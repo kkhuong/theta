@@ -24,6 +24,9 @@ pub mod icm;
 pub mod storage;
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
+mod lock;
+pub use lock::{lock, lock_schema, locks, locks_schema};
+use lock::{action_index, LockArgs};
 mod runout;
 use caps::{allin_commit, apply_caps};
 /// The settled-root check's readers on a spot (crate::settle).
@@ -781,8 +784,8 @@ pub fn solve_schema() -> Value {
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, memory_parts {rows, metadata, tables, scratch, base}, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
             "low_memory": {"type": "boolean", "default": false,
                            "description": "With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
-            "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact"], "default": "auto",
-                        "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17)."},
+            "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact", "compact_avg"], "default": "auto",
+                        "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (a prototype, never chosen by auto; CPU only): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20)."},
             "cfr_variant": {"type": "string", "enum": ["dcfr", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "dcfr",
                             "description": "With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
@@ -892,7 +895,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     };
     // The storage (spots::storage): asked, or auto, the first that fits. Low memory: regrets only, 4 bytes per entry
     // in f32, as much as 16-bit regrets and sums.
-    let asked = Storage::parse(a.storage.as_deref())?;
+    // storage compact_avg (a prototype, opt-in; results/storage_compare_2026-12-20): compact without the levers, plus
+    // strategy sums (u16 beside the 8-bit river rows, f32 before the river) and DCFR+'s average; CPU only.
+    let compact_avg = fast && a.storage.as_deref() == Some("compact_avg");
+    if a.storage.as_deref() == Some("compact_avg") && (!fast || a.low_memory.unwrap_or(false)) {
+        return Err("storage compact_avg needs algorithm \"theta\" and keeps strategy sums (not with low_memory)".into());
+    }
+    let asked = if compact_avg { Some(Storage::Compact) } else { Storage::parse(a.storage.as_deref())? };
     if matches!(asked, Some(Storage::Compact | Storage::Sixteen)) && !fast {
         return Err(format!("storage {} needs algorithm \"theta\" (the default)", asked.unwrap().name()));
     }
@@ -903,7 +912,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let sixteen_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
     // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
     let levers_bytes = if isomorphic { est.bytes_isomorphic_compact_levers } else { est.bytes_compact_levers };
-    let (levers, compact_bytes, levers_reason) = storage::choose_levers(storage::forced_levers()?, levers_bytes, limit_mb);
+    let (levers, mut compact_bytes, levers_reason) =
+        storage::choose_levers(if compact_avg { Some(CompactLevers::OFF) } else { storage::forced_levers()? }, levers_bytes, limit_mb);
+    if compact_avg {
+        let f32_bytes = if isomorphic { est.bytes_isomorphic } else { est.bytes_uncompressed };
+        let low = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
+        compact_bytes = storage::compact_avg_bytes(f32_bytes, low, compact_bytes);
+    }
     let low_memory_bytes = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
     let variant_ok = match a.cfr_variant.as_deref() {
         Some(v) => !matches!(theta_postflop::kernel::CfrVariant::parse(v)?, theta_postflop::kernel::CfrVariant::Dcfr | theta_postflop::kernel::CfrVariant::DcfrPf | theta_postflop::kernel::CfrVariant::Linear),
@@ -914,7 +929,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         sixteen_ok: fast && !low_asked,
         compact_ok: fast && variant_ok,
     };
-    let (storage, chosen_bytes, storage_reason) = storage::choose(asked, options, limit_mb);
+    let (storage, chosen_bytes, mut storage_reason) = storage::choose(asked, options, limit_mb);
+    if compact_avg {
+        storage_reason = format!("compact_avg (prototype): {storage_reason}");
+    }
     need_bytes = chosen_bytes;
     let compact = storage == Storage::Compact;
     let sixteen = storage == Storage::Sixteen;
@@ -944,7 +962,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
     });
-    estimate["storage"] = json!(storage.name());
+    estimate["storage"] = json!(if compact_avg { "compact_avg" } else { storage.name() });
     estimate["storage_reason"] = json!(storage_reason);
     {
         // The chosen storage's figure by part (theta_postflop::estimate::memory).
@@ -991,7 +1009,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             if compact { format!("; compact levers {levers_reason}") } else { String::new() }
         ));
     }
-    let kernel = kernel_options(a, compact)?;
+    let mut kernel = kernel_options(a, compact)?;
+    if compact_avg {
+        // DCFR+ (or the regret-clipping variant asked) with its average: the sums are kept.
+        kernel.last_iterate = false;
+    }
     if !fast && kernel != Default::default() {
         return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
     }
@@ -1004,7 +1026,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         let storage_bytes = if compact { est.bytes_compact_levers[CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0)] } else { est.bytes_low_memory };
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards))
     });
-    let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
+    let mut device = choose_device(if sixteen || compact_avg { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
     let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
     let strict = REQUIRED.with(|r| r.get()) || a.device.as_deref() == Some("gpu_only");
     if sixteen {
@@ -1082,6 +1104,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             }
         }
         estimate["bunching"] = info;
+    }
+    if compact_avg {
+        e.enable_compact_sums()?;
     }
     if fast && kernel != Default::default() {
         e.set_kernel_options(kernel)?;
@@ -1346,6 +1371,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     let tracked: Vec<String> = if settle.on() { tracked_decisions(spot, settle.config.early) } else { vec![] };
     let mut stopped_early = false;
     let mut target_at: Option<u64> = None;
+    // Per check: [iterations, ms since the start, ms spent iterating (the checks' exploitability walks left out)].
+    let mut timeline: Vec<Value> = Vec::new();
+    let mut iterate_ms = 0.0f64;
     // The limits now: `max` and `time_limit`, unless the guard extends them.
     let (mut cap, mut clock) = (max, time_limit);
     let mut est: Option<Value> = None;
@@ -1404,6 +1432,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             est = memory.clone();
             report(done, cap, &results, false, false, &est, &guard, &settle, None);
         }
+        let iter_started = Instant::now();
         let step = if let Some(b) = both.as_mut() {
             spot.engine.both_iterate(b, chunk)
         } else if let Some(g) = gpu.as_mut() {
@@ -1413,6 +1442,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         } else {
             spot.engine.iterate(chunk)
         };
+        iterate_ms += iter_started.elapsed().as_secs_f64() * 1000.0;
         let step = step.and_then(|_| spot_results(spot));
         match step {
             Ok(r) => results = r,
@@ -1429,6 +1459,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         }
         done += chunk;
         let state = guard.record(done, results.exploitability / scale * 100.0);
+        timeline.push(json!([done, (started.elapsed().as_secs_f64() * 1000.0).round(), iterate_ms.round()]));
         if settle.on() {
             let freqs = tracked.iter().map(|p| decision_frequencies(spot, p)).collect();
             settle.record(done, freqs, state == State::Spike);
@@ -1475,6 +1506,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
         "device_note": spot.device.note,
         "checks": crate::spike_guard::checks_json(&gr.checks),
+        "check_times": timeline,
+        "iterate_ms": iterate_ms.round(),
     });
     engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
     if spot.fast && !cancelled && spot.locked.is_empty() {
@@ -2241,434 +2274,6 @@ pub fn node(args: &Value) -> Result<Output, String> {
     n["results"] = results_json(&spot);
     let text = node_text(&n);
     Ok(Output { json: n, text })
-}
-
-// ---------------------------------------------------------------- lock
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FrequencyLock {
-    action: String,
-    frequency: f64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LockArgs {
-    handle: String,
-    line: String,
-    #[serde(default)]
-    strategy: Option<Map<String, Value>>,
-    #[serde(default)]
-    ranges: Option<Map<String, Value>>,
-    #[serde(default)]
-    frequency: Option<FrequencyLock>,
-    #[serde(default)]
-    partial: bool,
-    #[serde(default)]
-    unlock: bool,
-    #[serde(default)]
-    accuracy: Option<f64>,
-    #[serde(default)]
-    max_iterations: Option<u64>,
-    #[serde(default)]
-    check_every: Option<u64>,
-    #[serde(default)]
-    hands: bool,
-    /// Also lock every decision on the way to this one at its current strategy (both players).
-    #[serde(default)]
-    freeze_line: bool,
-    /// How a frequency lock picks the hands that change: "ev" (default) or "scale".
-    #[serde(default)]
-    fit: Option<String>,
-}
-
-pub fn lock_schema() -> Value {
-    json!({
-        "type": "object", "additionalProperties": false, "required": ["handle", "line"],
-        "properties": {
-            "handle": {"type": "string"},
-            "line": {"type": "string", "description": "The decision to lock, as postflop_node's line."},
-            "strategy": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "number"}},
-                         "description": "Frequencies of the node's actions in postflop_node's order, per \"all\" (every hand), hand class (\"AKs\", \"AK\", \"QQ\") or hand (\"AhKh\"); the more specific wins and rows are normalised. Also \"combos\": 1326 x actions numbers (action-major, Pio's hand order) for every hand at once."},
-            "ranges": {"type": "object", "additionalProperties": {"type": "string"},
-                       "description": "A range per action (key: an action as in a line: \"check\", \"bet 33\", \"allin\", \"f\", or its token \"b33\"): the hands of each range take that action with the range's weight; a hand in several ranges is split in proportion. E.g. {\"bet 75\": \"AA,KK,AK,65s:0.5\", \"check\": \"QQ-22\"}."},
-            "frequency": {"type": "object", "additionalProperties": false, "required": ["action", "frequency"],
-                          "description": "Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved.",
-                          "properties": {"action": {"type": "string"}, "frequency": {"type": "number"}}},
-            "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
-            "unlock": {"type": "boolean", "default": false, "description": "Unlock the node instead."},
-            "accuracy": {"type": "number", "default": 0.5, "description": "Solve again until exploitability is at most this % of the pot."},
-            "max_iterations": {"type": "integer", "default": 1000, "description": "Iterations of the new solve at most (0: lock only)."},
-            "check_every": {"type": "integer"},
-            "hands": {"type": "boolean", "default": false},
-            "freeze_line": {"type": "boolean", "default": false, "description": "Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved."},
-            "fit": {"type": "string", "enum": ["ev", "scale", "exploit"], "default": "ev", "description": "How a frequency lock reaches its number: \"ev\" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), \"scale\" (every hand's frequency of the action scaled by one factor, its other actions in proportion; a hand that never took the action still does not when the frequency goes down) or \"exploit\" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only)."},
-        }
-    })
-}
-
-/// The index of an action named as in a line ("check", "bet 33", "allin", "b33", "f").
-fn action_index(actions: &[Value], key: &str) -> Result<usize, String> {
-    let k = key.trim().to_ascii_lowercase();
-    let words: Vec<&str> = k.split_whitespace().collect();
-    let find = |f: &dyn Fn(&Value) -> bool| actions.iter().position(|a| f(a));
-    let found = if let Some(i) = find(&|a| a["token"].as_str() == Some(k.as_str())) {
-        Some(i)
-    } else {
-        match words.first().copied().unwrap_or("") {
-            "f" | "fold" => find(&|a| a["action"] == "fold"),
-            "x" | "check" => find(&|a| a["action"] == "check"),
-            "c" | "call" => find(&|a| a["action"] == "call" || a["action"] == "check"),
-            "a" | "allin" | "all-in" | "jam" => find(&|a| a["allin"] == true),
-            "bet" | "raise" | "b" | "r" => {
-                let bets: Vec<usize> = (0..actions.len()).filter(|&i| actions[i]["to"].is_number()).collect();
-                match words.get(1).and_then(|w| w.trim_end_matches('%').parse::<f64>().ok()) {
-                    None if bets.len() == 1 => Some(bets[0]),
-                    None => None,
-                    Some(want) => bets.into_iter().min_by(|&x, &y| {
-                        let d = |i: usize| (actions[i]["pct_pot"].as_f64().unwrap_or(0.0) - want).abs();
-                        d(x).partial_cmp(&d(y)).unwrap()
-                    }),
-                }
-            }
-            _ => None,
-        }
-    };
-    found.ok_or_else(|| {
-        let names: Vec<&str> = actions.iter().filter_map(|a| a["label"].as_str()).collect();
-        format!("no action \"{key}\" here; the actions are {}", names.join(", "))
-    })
-}
-
-/// The hands a key names: "all", a class ("AKs", "AK", "QQ") or a hand ("AhKh").
-fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
-    if key.eq_ignore_ascii_case("all") || key == "*" {
-        return (0, (0..NUM_COMBOS).collect());
-    }
-    if key.len() == 4 {
-        let k = key.to_ascii_lowercase();
-        let i = spot.hands.iter().position(|h| {
-            let h = h.to_ascii_lowercase();
-            h == k || format!("{}{}", &h[2..], &h[..2]) == k
-        });
-        return (2, i.into_iter().collect());
-    }
-    (1, class_members(&spot.classes, key))
-}
-
-/// The new strategy rows of a lock and which hands it names.
-fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
-    let mut strat = spot.strategy(path)?;
-    let n = strat.len();
-    let mut named = vec![false; NUM_COMBOS];
-    let report = node_report(spot, path, labels.to_vec(), true)?;
-    let actions: Vec<Value> = report["actions"].as_array().cloned().unwrap_or_default();
-    let ways = [a.strategy.is_some(), a.ranges.is_some(), a.frequency.is_some()].iter().filter(|x| **x).count();
-    if ways > 1 {
-        return Err("give one of strategy, ranges, frequency".into());
-    }
-    if let Some(spec) = &a.strategy {
-        if let Some(all) = spec.get("combos") {
-            let v: Vec<f64> = serde_json::from_value(all.clone()).map_err(|_| "strategy combos: numbers".to_string())?;
-            if v.len() != n * NUM_COMBOS {
-                return Err(format!("strategy combos: {} numbers, not {} ({n} actions x 1326)", v.len(), n * NUM_COMBOS));
-            }
-            for k in 0..n {
-                strat[k].copy_from_slice(&v[k * NUM_COMBOS..(k + 1) * NUM_COMBOS]);
-            }
-            named = vec![true; NUM_COMBOS];
-        }
-        let mut set: Vec<Option<(u8, Vec<f64>)>> = vec![None; NUM_COMBOS];
-        for (key, v) in spec.iter().filter(|(k, _)| k.as_str() != "combos") {
-            let freqs: Vec<f64> = serde_json::from_value(v.clone()).map_err(|_| format!("strategy \"{key}\": an array of numbers"))?;
-            if freqs.len() != n {
-                return Err(format!("strategy \"{key}\": {} frequencies for {n} actions", freqs.len()));
-            }
-            let total: f64 = freqs.iter().sum();
-            if !(total > 0.0) || freqs.iter().any(|f| *f < 0.0 || !f.is_finite()) {
-                return Err(format!("strategy \"{key}\": frequencies must be at least 0 and not all 0"));
-            }
-            let freqs: Vec<f64> = freqs.iter().map(|f| f / total).collect();
-            let (level, matches) = hands_named(spot, key);
-            if matches.is_empty() {
-                return Err(format!("strategy: \"{key}\" is not \"all\", a hand class or a hand"));
-            }
-            for i in matches {
-                if set[i].as_ref().is_none_or(|(l, _)| *l <= level) {
-                    set[i] = Some((level, freqs.clone()));
-                }
-            }
-        }
-        for (i, s) in set.iter().enumerate() {
-            if let Some((_, f)) = s {
-                for k in 0..n {
-                    strat[k][i] = f[k];
-                }
-                named[i] = true;
-            }
-        }
-    }
-    if let Some(ranges) = &a.ranges {
-        let mut w = vec![vec![0.0f64; NUM_COMBOS]; n];
-        for (key, text) in ranges {
-            let k = action_index(&actions, key)?;
-            let text = text.as_str().ok_or(format!("ranges \"{key}\": a range string"))?;
-            let combos = crate::gtow::weights(&crate::gtow::Source { text: Some(text.to_string()), combos: None, file: None, line: None, actor: None })
-                .map_err(|e| format!("ranges \"{key}\": {e}"))?;
-            for i in 0..NUM_COMBOS {
-                w[k][i] += combos[i];
-            }
-        }
-        for i in 0..NUM_COMBOS {
-            let total: f64 = (0..n).map(|k| w[k][i]).sum();
-            if total > 0.0 {
-                for k in 0..n {
-                    strat[k][i] = w[k][i] / total;
-                }
-                named[i] = true;
-            }
-        }
-    }
-    if let Some(fl) = &a.frequency {
-        if !(0.0..=1.0).contains(&fl.frequency) {
-            return Err("frequency: between 0 and 1".into());
-        }
-        let k = action_index(&actions, &fl.action)?;
-        if a.fit.as_deref() == Some("scale") {
-            // One factor for every hand: the action's share scaled toward the target from below,
-            // the rest's share from above; the other actions keep their proportions.
-            let range = row(&spot.range(if report["player"] == "OOP" { 0 } else { 1 }, path), 0).unwrap_or_default();
-            let total: f64 = range.iter().sum();
-            let now: f64 = (0..NUM_COMBOS).map(|i| range.get(i).copied().unwrap_or(0.0) * strat[k][i].max(0.0)).sum::<f64>() / total.max(1e-12);
-            for i in 0..NUM_COMBOS {
-                if !(range.get(i).copied().unwrap_or(0.0) > 0.0) {
-                    continue;
-                }
-                let old = strat[k][i].clamp(0.0, 1.0);
-                let new = if fl.frequency <= now { if now > 0.0 { old * fl.frequency / now } else { 0.0 } } else { 1.0 - (1.0 - old) * (1.0 - fl.frequency) / (1.0 - now).max(1e-12) };
-                let others: f64 = (0..n).filter(|&j| j != k).map(|j| strat[j][i].max(0.0)).sum();
-                for j in 0..n {
-                    strat[j][i] = if j == k { new } else if others > 0.0 { (1.0 - new) * strat[j][i].max(0.0) / others } else { (1.0 - new) / (n - 1).max(1) as f64 };
-                }
-                named[i] = true;
-            }
-            return Ok((strat, named));
-        }
-        // Per hand: weight, and the EV of the action over the best other one.
-        let hands = report["hands"].as_array().cloned().unwrap_or_default();
-        let mut order: Vec<(usize, f64, f64)> = Vec::new();
-        for h in &hands {
-            let name = h["hand"].as_str().unwrap_or("");
-            let Some(i) = spot.hands.iter().position(|x| x == name) else { continue };
-            let weight = h["weight"].as_f64().unwrap_or(0.0);
-            let aev: Vec<Option<f64>> = h["action_ev"].as_array().map(|a| a.iter().map(Value::as_f64).collect()).unwrap_or_default();
-            let mine = aev.get(k).copied().flatten().unwrap_or(f64::NEG_INFINITY);
-            let other = (0..n).filter(|&j| j != k).filter_map(|j| aev.get(j).copied().flatten()).fold(f64::NEG_INFINITY, f64::max);
-            order.push((i, weight, mine - other));
-        }
-        order.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
-        let total: f64 = order.iter().map(|o| o.1).sum();
-        let mut left = fl.frequency * total;
-        for &(i, weight, _) in &order {
-            let share = if weight <= 0.0 { 0.0 } else { (left / weight).clamp(0.0, 1.0) };
-            left -= share * weight;
-            // The rest of the hand plays the other actions as solved (or the best of them).
-            let others: f64 = (0..n).filter(|&j| j != k).map(|j| strat[j][i].max(0.0)).sum();
-            for j in 0..n {
-                strat[j][i] = if j == k {
-                    share
-                } else if others > 0.0 {
-                    (1.0 - share) * strat[j][i].max(0.0) / others
-                } else {
-                    (1.0 - share) / (n - 1).max(1) as f64
-                };
-            }
-            named[i] = true;
-        }
-    }
-    Ok((strat, named))
-}
-
-pub fn lock(args: &Value) -> Result<Output, String> {
-    let a: LockArgs = crate::parse(args)?;
-    let spot = get(&a.handle)?;
-    let mut spot = spot.lock().unwrap();
-    let (path, labels) = resolve(&mut spot, &a.line)?;
-    let NodeKind::Decision { .. } = spot.node(&path)? else {
-        return Err(format!("{path} is not a decision"));
-    };
-    let before = results_json(&spot);
-    let node_before = node_report(&mut spot, &path, labels.clone(), false)?;
-    let mut frozen = Vec::new();
-    let mut kind = "all";
-    if a.unlock {
-        if spot.fast {
-            spot.engine.fast_unlock(&path)?;
-        } else {
-            spot.engine.cmd(&format!("unlock_node {path}"))?;
-        }
-        spot.locked.retain(|l| l != &path);
-    } else if spot.fast {
-        let (strat, named) = if a.fit.as_deref() == Some("exploit") {
-            exploit::least_exploitable(&mut spot, &path, &a, &labels)?
-        } else {
-            lock_rows(&mut spot, &path, &a, &labels)?
-        };
-        if a.freeze_line {
-            frozen = freeze_line(&mut spot, &path)?;
-        }
-        if a.partial && !named.iter().any(|x| *x) {
-            return Err("partial: name the hands to lock (strategy or ranges)".into());
-        }
-        spot.engine.fast_lock(&path, &strat, if a.partial { Some(&named) } else { None })?;
-        if a.partial {
-            kind = "partial";
-        }
-        if !spot.locked.contains(&path) {
-            spot.locked.push(path.clone());
-        }
-    } else {
-        let (strat, named) = lock_rows(&mut spot, &path, &a, &labels)?;
-        if a.freeze_line {
-            frozen = freeze_line(&mut spot, &path)?;
-        }
-        let numbers: Vec<String> = strat.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
-        spot.engine.cmd(&format!("set_strategy {path} {}", numbers.join(" ")))?;
-        if a.partial {
-            if !named.iter().any(|x| *x) {
-                return Err("partial: name the hands to lock (strategy or ranges)".into());
-            }
-            let mask: Vec<&str> = named.iter().map(|x| if *x { "1" } else { "0" }).collect();
-            spot.engine.cmd(&format!("combo_lock_node {path} {}", mask.join(" ")))?;
-            kind = "partial";
-        } else {
-            spot.engine.cmd(&format!("lock_node {path}"))?;
-        }
-        if !spot.locked.contains(&path) {
-            spot.locked.push(path.clone());
-        }
-    }
-    let run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), a.max_iterations.unwrap_or(1000), a.check_every, Some(&a.handle))?;
-    let node = node_report(&mut spot, &path, labels, a.hands)?;
-    let after = results_json(&spot);
-    let compare = compare_nodes(&node_before, &node, &before, &after);
-    let mut text = format!(
-        "{} {path}; solved again: EV OOP {:.3} -> {:.3}, IP {:.3} -> {:.3}\n\n{}",
-        if a.unlock { "unlocked" } else { "locked" },
-        before["game_value"]["oop"].as_f64().unwrap_or(0.0),
-        after["game_value"]["oop"].as_f64().unwrap_or(0.0),
-        before["game_value"]["ip"].as_f64().unwrap_or(0.0),
-        after["game_value"]["ip"].as_f64().unwrap_or(0.0),
-        node_text(&node)
-    );
-    if let Some(line) = crate::spike_guard::run_text(&run) {
-        text.push_str(&format!("\n{line}"));
-    }
-    if let Some(line) = crate::settle::run_text(&run) {
-        text.push_str(&format!("\n{line}"));
-    }
-    Ok(Output {
-        json: json!({"handle": a.handle, "path": path, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked, "frozen": frozen,
-                     "before": before, "after": after, "compare": compare, "run": run, "node": node}),
-        text,
-    })
-}
-
-/// `freeze_line`: lock every decision before `path` on its line at its current strategy (unless
-/// locked already). Returns the paths it locked.
-fn freeze_line(spot: &mut Spot, path: &str) -> Result<Vec<String>, String> {
-    let tokens: Vec<&str> = path.split(':').collect();
-    let mut out = Vec::new();
-    for end in 2..tokens.len() {
-        let prefix = tokens[..end].join(":");
-        if spot.locked.contains(&prefix) {
-            continue;
-        }
-        if !matches!(spot.node(&prefix)?, NodeKind::Decision { .. }) {
-            continue;
-        }
-        let strat = spot.strategy(&prefix)?;
-        if spot.fast {
-            spot.engine.fast_lock(&prefix, &strat, None)?;
-        } else {
-            let numbers: Vec<String> = strat.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
-            spot.engine.cmd(&format!("set_strategy {prefix} {}", numbers.join(" ")))?;
-            spot.engine.cmd(&format!("lock_node {prefix}"))?;
-        }
-        spot.locked.push(prefix.clone());
-        out.push(prefix);
-    }
-    Ok(out)
-}
-
-/// Before and after a lock: game values, and at the node each action's frequency and EV, and
-/// each player's EV there.
-fn compare_nodes(nb: &Value, na: &Value, rb: &Value, ra: &Value) -> Value {
-    let d = |x: &Value, y: &Value| match (x.as_f64(), y.as_f64()) {
-        (Some(x), Some(y)) => json!(y - x),
-        _ => Value::Null,
-    };
-    let actions: Vec<Value> = na["actions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .zip(nb["actions"].as_array().into_iter().flatten())
-        .map(|(a, b)| {
-            json!({"label": a["label"], "frequency": {"before": b["frequency"], "after": a["frequency"], "change": d(&b["frequency"], &a["frequency"])},
-                   "ev": {"before": b["ev"], "after": a["ev"], "change": d(&b["ev"], &a["ev"])}})
-        })
-        .collect();
-    json!({
-        "game_value": {
-            "oop": {"before": rb["game_value"]["oop"], "after": ra["game_value"]["oop"], "change": d(&rb["game_value"]["oop"], &ra["game_value"]["oop"])},
-            "ip": {"before": rb["game_value"]["ip"], "after": ra["game_value"]["ip"], "change": d(&rb["game_value"]["ip"], &ra["game_value"]["ip"])},
-        },
-        "node_ev": {
-            "oop": {"before": nb["players"]["oop"]["ev"], "after": na["players"]["oop"]["ev"]},
-            "ip": {"before": nb["players"]["ip"]["ev"], "after": na["players"]["ip"]["ev"]},
-        },
-        "actions": actions,
-    })
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LocksArgs {
-    handle: String,
-}
-
-pub fn locks_schema() -> Value {
-    json!({"type": "object", "additionalProperties": false, "required": ["handle"], "properties": {"handle": {"type": "string"}}})
-}
-
-pub fn locks(args: &Value) -> Result<Output, String> {
-    let a: LocksArgs = crate::parse(args)?;
-    let spot = get(&a.handle)?;
-    let spot = spot.lock().unwrap();
-    let mut spot = spot;
-    let list = spot.locked.clone();
-    // What each lock is: who, where (the line in words) and the locked mix of the range.
-    let mut details = Vec::new();
-    for path in &list {
-        let Ok(NodeKind::Decision { player, board, pot, invested }) = spot.node(path) else { continue };
-        let children = spot.children(path).unwrap_or_default();
-        let range = row(&spot.range(player, path), 0).unwrap_or_default();
-        let strat = spot.strategy(path).unwrap_or_default();
-        let all: Vec<usize> = (0..NUM_COMBOS).collect();
-        let actions: Vec<Value> = children
-            .iter()
-            .enumerate()
-            .map(|(k, c)| {
-                let mut d = describe_action(c, player, pot, invested, spot.tree_stack);
-                d["frequency"] = strat.get(k).and_then(|r| mean(r, &range, &all)).map(finite).unwrap_or(Value::Null);
-                d
-            })
-            .collect();
-        details.push(json!({"path": path, "player": if player == 0 { "OOP" } else { "IP" }, "board": board, "actions": actions}));
-    }
-    let trust = if spot.fast { spot.engine.trust().ok().flatten().map(|(h, p)| json!({"hero": if h == 0 { "OOP" } else { "IP" }, "trust": p})) } else { None };
-    Ok(Output { text: if list.is_empty() { "no locked nodes".into() } else { list.join("\n") }, json: json!({"handle": a.handle, "locked": list, "details": details, "trust": trust, "model": as_model::chip(&a.handle)}) })
 }
 
 // ---------------------------------------------------------------- save, load, close
