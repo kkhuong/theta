@@ -436,8 +436,11 @@ CPU walks the few top nodes (`top_walk`), with every unit root as a leaf (the GP
 `gpu_share` is the GPU's fraction of the units' terminal work; units are dealt largest first to the side with the
 lower load per share. `None` calibrates: iterations 2-8 bisect the share by whether the CPU, having walked its units, still waits
 for the GPU (more than 0.1 ms or 5 % of its time: the share goes down, else up); fixed from iteration 9. `iterate(&mut game, n)`, `sync_strategy_sums`, `write_back`, `finish`, `share()`, `note()`, `units()`.
-`split_refusal(&game)` checks without building. Refused: no Metal device, what the subtree kernel refuses (compact
-storage, for now), one unit, rows the GPU had to copy (a tree under one 16 KB page).
+`split_refusal(&game)` checks without building. Refused: no Metal device, what the subtree kernel refuses (exact
+bunching, locks, 16-bit), one unit. Compact storage runs too: 8-bit top rows are decoded, updated and encoded by the
+CPU's top walk. Rows the CPU updates keep their scales in the nodes (`write_back_keeping`); a re-split loads every row
+into the GPU's buffers (`load_from_game`); copied rows (an arena under one 16 KB page) get the top rows after each top
+walk.
 
 Tests (`--lib gpu_split`):
 - `split_matches_the_cpu_kernel_row_by_row`: every row after 1 and 2 iterations, shares 0.25 / 0.5 / 0.75, f32 and

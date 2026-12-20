@@ -198,7 +198,7 @@ Not scheduled yet:
           2026-12-19): engine `theta_postflop::gpu_split` (the subtree kernel's units split between the GPU and the CPU
           each pass, the top tree on the CPU; results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU on this
           Mac, f32 a tie; the `device` value, tune's three-way choice and batch-level both are slot c's
-          (theta-device-both). Compact joins after the subtree kernel's 8-bit rows.
+          (theta-device-both). Compact runs in the split too (1.13-1.34x over the CPU on this Mac).
        5. **Device both: the CPU and the GPU together** (Kevin 2026-12-19: "use both the GPU and CPU; auto picks CPU
           only, GPU only or both by what is most efficient"; theta must never be slower). Slot c (theta-device-both):
           `device` cpu | gpu | both | auto on postflop_solve, postflop_report (and so report_queue, the Sims screen and

@@ -24,10 +24,13 @@
 //! solve). (Timing whole iterations at different shares picked too low a share for that reason, and a throughput
 //! model with each side timed alone under-rated the GPU: measured 2026-12-19, results/gpu_both_2026-12-19.)
 //!
-//! Supported: what the subtree kernel runs, with its rows wrapping the game's own arenas (f32 with sums, low_memory)
-//! and at least two units. Refused with the reason (`split_refusal`, `SplitRun::new`): no Metal device, a tree the
-//! subtree kernel refuses (exact bunching, compact storage for now, locks, 16-bit), one unit only, rows the GPU had to
-//! copy (a tree under one 16 KB page).
+//! Supported: what the subtree kernel runs, with its rows wrapping the game's own arenas (f32 with sums, low_memory,
+//! the compact storage's 8-bit rows since 2026-12-19) and at least two units. With 8-bit rows, a row the CPU updates
+//! keeps its scale in its node and a GPU row in the GPU's scale buffer; a re-split moves them across
+//! (`SubtreeSolver::write_back_keeping`, `load_scales`). Refused with the reason (`split_refusal`, `SplitRun::new`): no Metal device, a tree the
+//! subtree kernel refuses (exact bunching, locks, 16-bit), one unit only. Where the GPU copied
+//! rows (an arena under one 16 KB page), the top tree's rows go into its copies after each top walk, and every row at a
+//! re-split.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -50,9 +53,6 @@ const STEPS: u32 = 7;
 pub fn split_refusal(game: &Game) -> Option<String> {
     if !SubtreeSolver::available() {
         return Some("no Metal device".into());
-    }
-    if game.is_compact() {
-        return Some("the compact storage's 8-bit rows are not on the CPU+GPU split yet".into());
     }
     crate::gpu_kernel::subtree_unsupported(game).map(|w| format!("the CPU+GPU split needs the subtree kernel: {w}"))
 }
@@ -78,6 +78,9 @@ pub struct SplitRun {
     passes: u64,
     /// Unit root (pre-order index) -> its place in the dispatch order.
     place: HashMap<u32, usize>,
+    /// The nodes whose rows the CPU updates (pre-order): the top tree and the CPU's units. Their 8-bit rows' scales
+    /// live in the nodes; the GPU's scale buffer has the others' (`SubtreeSolver::write_back_keeping`).
+    cpu_owned: Vec<bool>,
 }
 
 impl SplitRun {
@@ -101,9 +104,6 @@ impl SplitRun {
         if gpu.units() < 2 {
             return Err("the tree is one unit for the subtree kernel: nothing to split (use the GPU or the CPU)".into());
         }
-        if !gpu.wraps_the_game() {
-            return Err("the GPU copied the rows (a tree under one 16 KB page): the CPU+GPU split needs the game's own rows; use the GPU or the CPU".into());
-        }
         let li = gpu.is_last_iterate();
         let pool = match cpu_threads {
             0 => None,
@@ -123,6 +123,7 @@ impl SplitRun {
             phases: [0.0; 3],
             passes: 0,
             place: HashMap::new(),
+            cpu_owned: vec![],
         };
         s.resplit()?;
         Ok(s)
@@ -151,6 +152,14 @@ impl SplitRun {
         g.extend(c);
         self.gpu.set_unit_order(&g)?;
         self.place = self.gpu.split_units().0.iter().enumerate().map(|(k, &v)| (v, k)).collect();
+        let (roots, _) = self.gpu.split_units();
+        let (size, top, _) = self.gpu.split_tree();
+        let mut owned = top.to_vec();
+        for &u in &roots[self.gpu_units..] {
+            let u = u as usize;
+            owned[u..u + size[u] as usize].fill(true);
+        }
+        self.cpu_owned = owned;
         Ok(())
     }
 
@@ -195,7 +204,7 @@ impl SplitRun {
             self.iteration += 1;
             let t = self.iteration;
             if self.calibrating {
-                self.calibrate(t);
+                self.calibrate(game, t);
             }
             self.gpu_first = true;
             for trav in 0..2u32 {
@@ -228,7 +237,7 @@ impl SplitRun {
 
     /// Before iteration `t` of a calibrated run: iterations 2 to 1 + `STEPS` take the middle of the share's range
     /// (narrowed after each by which side finished first); then the middle of what is left is kept.
-    fn calibrate(&mut self, t: u32) {
+    fn calibrate(&mut self, game: &mut Game, t: u32) {
         if t < 2 {
             return;
         }
@@ -241,8 +250,12 @@ impl SplitRun {
                 1 + STEPS
             ));
         }
-        // A failed re-split keeps the last order (the buffers are only replaced on success).
+        // Units change sides: the GPU's 8-bit scales into their nodes first (the CPU's stay), then every node's scale
+        // into the GPU's buffer for the new split. A failed re-split keeps the last order (the buffers are only
+        // replaced on success).
+        self.gpu.write_back_keeping(game, Some(&self.cpu_owned));
         let _ = self.resplit();
+        self.gpu.load_from_game(game, None);
     }
 
     /// The CPU's units of one pass (`walk_cpu_units`, in the CPU's thread pool): their value rows, by place in the
@@ -315,6 +328,7 @@ impl SplitRun {
             cpu: &cpu_rows,
         };
         let mut out = vec![0.0f32; nt];
+        let copies = !self.gpu.wraps_the_game();
         let (c, out) = (&c, &mut out);
         let job = move || {
             let root = root;
@@ -324,11 +338,17 @@ impl SplitRun {
             Some(pool) => pool.install(job),
             None => job(),
         }
+        if copies {
+            // The GPU reads the top rows for its units' reaches next pass: where its rows are copies (an arena under
+            // one 16 KB page), the top tree's new rows go in.
+            let top = self.gpu.split_tree().1.to_vec();
+            self.gpu.load_from_game(game, Some(&top));
+        }
     }
 
     /// The regrets, sums and iteration count into `game` (shared rows are the game's already).
     pub fn write_back(&mut self, game: &mut Game) {
-        self.gpu.write_back(game);
+        self.gpu.write_back_keeping(game, Some(&self.cpu_owned));
         game.iteration = self.iteration;
     }
 
@@ -381,7 +401,8 @@ impl Top<'_> {
     /// The current strategy (regret matching, `max(R, 0) / sum`, uniform if none) of a decision, action-major.
     fn strategy(&self, a: &crate::tree::ActionNode) -> Vec<f32> {
         let na = a.children.len();
-        let r: &[f32] = if self.li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
+        let decoded = regrets_of(a, self.li);
+        let r: &[f32] = &decoded;
         let n = r.len() / na;
         let mut den = vec![0.0f32; n];
         for i in 0..na {
@@ -407,6 +428,19 @@ impl Top<'_> {
     /// rule; worth 0, nothing below updated).
     fn pruned(&self, node: &Node, ro: &[f32]) -> bool {
         !matches!(node, Node::Action(a) if a.player == self.trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0
+    }
+}
+
+/// A decision's regrets as f32: the row itself, the strategy sums of a parked last-iterate row, or an 8-bit row decoded.
+fn regrets_of(a: &crate::tree::ActionNode, li: bool) -> std::borrow::Cow<'_, [f32]> {
+    match a.packed.as_deref() {
+        Some(pk) => {
+            let mut r = vec![0.0f32; pk.entries()];
+            pk.load_regrets(&mut r);
+            std::borrow::Cow::Owned(r)
+        }
+        None if li && a.regrets.is_empty() => std::borrow::Cow::Borrowed(&a.strat_sum),
+        None => std::borrow::Cow::Borrowed(&a.regrets),
     }
 }
 
@@ -553,15 +587,26 @@ fn top_walk(node: &mut Node, v: usize, c: &Top<'_>, rt: &[f32], ro: &[f32], out:
                     *o += row[h] * strat[i * n + h];
                 }
             }
-            let use_sums = c.li && a.regrets.is_empty();
-            let regrets: &mut [f32] = if use_sums { &mut a.strat_sum } else { &mut a.regrets };
-            for (i, row) in cv.iter().enumerate() {
-                for h in 0..n {
-                    let r = &mut regrets[i * n + h];
-                    let coef = if *r > 0.0 { c.pos } else { c.neg };
-                    let y = *r * coef + (row[h] - out[h]);
-                    *r = if c.li { y.max(0.0) } else { y };
+            let update = |regrets: &mut [f32]| {
+                for (i, row) in cv.iter().enumerate() {
+                    for h in 0..n {
+                        let r = &mut regrets[i * n + h];
+                        let coef = if *r > 0.0 { c.pos } else { c.neg };
+                        let y = *r * coef + (row[h] - out[h]);
+                        *r = if c.li { y.max(0.0) } else { y };
+                    }
                 }
+            };
+            if let Some(pk) = a.packed.as_deref_mut() {
+                // An 8-bit row (the compact storage, a river decision above the units): decoded, updated and encoded
+                // again as the CPU kernel does (`Packed::store_regrets`).
+                let mut r = vec![0.0f32; pk.entries()];
+                pk.load_regrets(&mut r);
+                update(&mut r);
+                pk.store_regrets(&r, n);
+            } else {
+                let use_sums = c.li && a.regrets.is_empty();
+                update(if use_sums { &mut a.strat_sum } else { &mut a.regrets });
             }
             if !c.li {
                 for (e, x) in a.strat_sum.iter_mut().enumerate() {
@@ -586,6 +631,13 @@ mod tests {
 
     /// A turn spot (50 % bets, 100 % raises, all-in, cap 2) in f32 storage, or low_memory (DCFR+ last iterate).
     fn turn(li: bool) -> Game {
+        turn_in(if li { "li" } else { "f32" })
+    }
+
+    /// The turn spot in a storage: "f32", "li" (low_memory) or "compact" (8-bit river rows, both levers: trimmed rows,
+    /// shared rivers).
+    fn turn_in(storage: &str) -> Game {
+        let li = storage != "f32";
         let mut cfg = TreeConfig { board: parse_board("Ks 7d 2c 5h").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
@@ -600,7 +652,11 @@ mod tests {
             g.rake_cap = 3.0;
             g
         };
-        if li {
+        if storage == "compact" {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::ON, make);
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        } else if li {
             let mut g = crate::tree::build_without_sums(make);
             g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
             g
@@ -618,9 +674,13 @@ mod tests {
         match n {
             Node::Action(a) => {
                 out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                if let Some(pk) = a.packed.as_deref() {
+                    out.extend(pk.regrets.iter().map(|&w| w as u16 as u32));
+                    out.push(pk.regret_scale.to_bits());
+                }
                 a.children.iter().for_each(|c| bits(c, out));
             }
-            Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
+            Node::Chance(c) => c.children_iter().for_each(|(_, ch)| ch.with(|x| bits(x, out))),
             _ => {}
         }
     }
@@ -642,13 +702,13 @@ mod tests {
         fn rows(n: &Node, out: &mut Vec<Vec<f32>>) {
             match n {
                 Node::Action(a) => {
-                    out.push(if a.regrets.is_empty() { a.strat_sum.to_vec() } else { a.regrets.to_vec() });
+                    out.push(regrets_of(a, true).to_vec());
                     if !a.regrets.is_empty() && !a.strat_sum.is_empty() {
                         out.push(a.strat_sum.to_vec());
                     }
                     a.children.iter().for_each(|c| rows(c, out));
                 }
-                Node::Chance(c) => c.children().iter().for_each(|c| rows(c, out)),
+                Node::Chance(c) => c.children_iter().for_each(|(_, ch)| ch.with(|x| rows(x, out))),
                 _ => {}
             }
         }
@@ -662,13 +722,14 @@ mod tests {
             }
             w
         };
-        for li in [false, true] {
+        for storage in ["f32", "li", "compact"] {
+            let li = storage != "f32";
             for iters in [1u32, 2] {
-                let mut cpu = turn(li);
+                let mut cpu = turn_in(storage);
                 for _ in 0..iters {
                     cpu.iterate();
                 }
-                let mut g = turn(li);
+                let mut g = turn_in(storage);
                 let mut s = SubtreeSolver::new(&mut g).unwrap();
                 s.iterate(iters);
                 s.finish(&mut g);
@@ -677,7 +738,7 @@ mod tests {
                 rows(&g.root, &mut rg);
                 let alone = worst(&rc, &rg);
                 for share in [0.25f32, 0.5, 0.75] {
-                    let mut g = turn(li);
+                    let mut g = turn_in(storage);
                     let mut s = SplitRun::new(&mut g, Some(share), 4).unwrap();
                     s.iterate(&mut g, iters);
                     s.finish(&mut g);
@@ -685,20 +746,24 @@ mod tests {
                     rows(&g.root, &mut rs);
                     assert_eq!(rs.len(), rc.len());
                     let split = worst(&rc, &rs);
-                    eprintln!("low_memory {li}, {iters} iterations, share {share}: largest gap to the CPU {split:.2e} (subtree kernel alone {alone:.2e})");
-                    assert!(split <= 2.0 * alone + 1e-5, "low_memory {li}, {iters} iterations, share {share}: gap {split} vs the subtree kernel's {alone}");
+                    eprintln!("{storage}, {iters} iterations, share {share}: largest gap to the CPU {split:.2e} (subtree kernel alone {alone:.2e}, low_memory {li})");
+                    assert!(split <= 2.0 * alone + 1e-5, "{storage}, {iters} iterations, share {share}: gap {split} vs the subtree kernel's {alone}");
                 }
             }
         }
     }
 
     /// The split converges as the CPU kernel does. The yardstick is the CPU's own rounding noise: the same CPU solve
-    /// with one range's weights times 1 + 2^-20 (`eo`; measured on this turn, f32: 0.0256 vs 0.0108 % of the pot at 500
+    /// with one range's weights times 1 + 2^-20 (measured on this turn, f32: 0.0256 vs 0.0108 % of the pot at 500
     /// iterations). f32 with sums after 120 iterations (fixed shares and the calibrated one): exploitability within
-    /// twice that noise plus a quarter of the CPU's plus 0.02 % of the pot (the GPU paths' bar); low_memory (the last
-    /// iterate) after 1000 iterations at fixed shares: at most 1.5x the CPU's plus twice the noise plus 0.01 %
-    /// (measured: CPU 0.037, shares 0.25 / 0.75 0.033 / 0.047). Each player's EV within the two exploitabilities (each
-    /// answer is an epsilon-equilibrium). Strategy sums read between chunks, as the solve loop does.
+    /// twice that noise plus a quarter of the CPU's plus 0.02 % of the pot (the GPU paths' bar). The last iterate
+    /// (low_memory, compact) spikes now and then on every kernel (the CPU's compact solve of this turn: 0.75 % at
+    /// iteration 1200 between 0.18 and 0.21; the reason for the spike guard), so there the best of the checks at
+    /// 800, 900 and 1000 iterations is compared, as the guard reads several checks: at most 1.5x the CPU's best plus
+    /// twice the noise plus 0.01 % (measured: low_memory CPU 0.037, shares 0.25 / 0.75 0.033 / 0.047). Each player's
+    /// EV at the end within the two exploitabilities there (each answer is an epsilon-equilibrium). Strategy sums read
+    /// between chunks, as the solve loop does; the calibrated compact run moves units across sides, 8-bit scales with
+    /// them.
     #[test]
     #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
     fn split_converges_like_the_cpu_kernel() {
@@ -706,37 +771,61 @@ mod tests {
             eprintln!("no Metal device: skipped");
             return;
         }
-        for (li, iters, shares) in [(false, 120u32, vec![Some(0.25f32), Some(0.75), None]), (true, 1000, vec![Some(0.25), Some(0.75)])] {
-            let mut cpu = turn(li);
-            for _ in 0..iters {
-                cpu.iterate();
-            }
-            let (ec, vc) = answer(&cpu);
-            let mut other = turn(li);
-            for w in other.t.weights[0].iter_mut() {
-                *w *= 1.0 + 1.0 / (1u32 << 20) as f32;
-            }
-            for _ in 0..iters {
-                other.iterate();
-            }
-            let noise = (answer(&other).0 - ec).abs();
+        let runs = [
+            ("f32", 120u32, vec![Some(0.25f32), Some(0.75), None]),
+            ("li", 1000, vec![Some(0.25), Some(0.75)]),
+            ("compact", 1000, vec![Some(0.25), Some(0.75), None]),
+        ];
+        for (storage, iters, shares) in runs {
+            let li = storage != "f32";
+            // Checks: the end (f32), or 800 / 900 / 1000 (the last iterate).
+            let checks: Vec<u32> = if li { vec![iters - 200, iters - 100, iters] } else { vec![iters] };
+            let best = |g: &mut dyn FnMut(u32) -> (f64, [f64; 2])| {
+                let (mut b, mut last) = (f64::MAX, (0.0, [0.0; 2]));
+                for &c in &checks {
+                    last = g(c);
+                    b = b.min(last.0);
+                }
+                (b, last)
+            };
+            let cpu_run = |w: Option<f32>| {
+                let mut g = turn_in(storage);
+                if let Some(x) = w {
+                    for v in g.t.weights[0].iter_mut() {
+                        *v *= x;
+                    }
+                }
+                let mut done = 0;
+                best(&mut |c| {
+                    while done < c {
+                        g.iterate();
+                        done += 1;
+                    }
+                    answer(&g)
+                })
+            };
+            let (ec, (ecl, vc)) = cpu_run(None);
+            let (eo, _) = cpu_run(Some(1.0 + 1.0 / (1u32 << 20) as f32));
+            let noise = (eo - ec).abs();
             for share in shares {
-                let mut g = turn(li);
+                let mut g = turn_in(storage);
                 let mut s = SplitRun::new(&mut g, share, 4).unwrap();
                 assert!(s.units().0 > 0 && s.units().0 < s.units().1, "both sides have units: {:?}", s.units());
-                s.iterate(&mut g, iters / 2);
-                s.sync_strategy_sums(&mut g);
-                assert!(g.exploitability_fast().0.is_finite());
-                s.iterate(&mut g, iters - iters / 2);
+                let mut done = 0;
+                let (eg, (egl, vg)) = best(&mut |c| {
+                    s.iterate(&mut g, c - done);
+                    done = c;
+                    s.sync_strategy_sums(&mut g);
+                    answer(&g)
+                });
                 let used = s.share();
                 s.finish(&mut g);
                 assert_eq!(g.iteration, iters);
-                let (eg, vg) = answer(&g);
-                eprintln!("low_memory {li}, share {share:?} (used {used:.2}): exploitability CPU {ec:.5} (rounding noise {noise:.5}) split {eg:.5}; EV {vc:?} vs {vg:?}");
+                eprintln!("{storage}, share {share:?} (used {used:.2}): exploitability CPU {ec:.5} (rounding noise {noise:.5}) split {eg:.5}; EV {vc:?} vs {vg:?}");
                 let ok = if li { eg <= 1.5 * ec + 2.0 * noise + 0.01 } else { (ec - eg).abs() <= 2.0 * noise + 0.25 * ec + 0.02 };
-                assert!(ok, "low_memory {li}, share {share:?}: exploitability {ec} vs {eg}");
+                assert!(ok, "{storage}, share {share:?}: exploitability {ec} vs {eg}");
                 for p in 0..2 {
-                    assert!((vc[p] - vg[p]).abs() <= ec + eg + 1e-3, "low_memory {li}, share {share:?}: EV {vc:?} vs {vg:?}");
+                    assert!((vc[p] - vg[p]).abs() <= ecl + egl + 1e-3, "{storage}, share {share:?}: EV {vc:?} vs {vg:?}");
                 }
             }
         }
@@ -751,11 +840,11 @@ mod tests {
             eprintln!("no Metal device: skipped");
             return;
         }
-        for li in [false, true] {
+        for storage in ["f32", "li", "compact"] {
             for share in [0.3f32, 0.6] {
                 let mut first: Option<Vec<u32>> = None;
                 for threads in [1, 4, 4] {
-                    let mut g = turn(li);
+                    let mut g = turn_in(storage);
                     let mut s = SplitRun::new(&mut g, Some(share), threads).unwrap();
                     s.iterate(&mut g, 12);
                     s.finish(&mut g);
@@ -763,14 +852,14 @@ mod tests {
                     bits(&g.root, &mut b);
                     match &first {
                         None => first = Some(b),
-                        Some(f) => assert!(f == &b, "li {li} share {share}: {threads} threads gave other bits"),
+                        Some(f) => assert!(f == &b, "{storage} share {share}: {threads} threads gave other bits"),
                     }
                 }
             }
         }
     }
 
-    /// What the split refuses, with the reason.
+    /// What the split refuses, with the reason, and a tree whose rows the GPU copies (it runs).
     #[test]
     #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
     fn split_refusals() {
@@ -780,13 +869,28 @@ mod tests {
         }
         let mut g = turn(false);
         assert!(SplitRun::new(&mut g, Some(1.5), 0).err().unwrap().contains("between 0 and 1"));
-        // A small river: its arena is under one page, so the GPU copies the rows.
-        let mut cfg = TreeConfig { board: parse_board("Ks 7d 2c 5h 9s").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 1, ..Default::default() };
+        // Exact bunching: the subtree kernel's refusal, with the reason.
+        let mut g = turn(false);
+        let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+"].iter().map(|r| Range::parse(r).unwrap()).collect();
+        let b = crate::bunching::Bunching::new(&folds, &parse_board("Ks 7d 2c 5h").unwrap(), crate::bunching::BunchingMethod::Exact).unwrap();
+        g.set_bunching(&b).unwrap();
+        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().contains("bunching"));
+        // A small river (its arena under one 16 KB page: the GPU copies the rows, and the split keeps the copies in
+        // step): runs, and agrees with the CPU after 200 iterations within the GPU paths' bar.
+        let mut cfg = TreeConfig { board: parse_board("Ks 7d 2c 5h 9s").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
         for p in 0..2 {
             cfg.sizes[p][2].bet = vec![50.0];
+            cfg.sizes[p][2].raise = vec![100.0];
         }
-        let mut g = Game::new(cfg, [&Range::parse("AA,KK,QQ,AK,AQ,KQ,KJ,QJ,JT").unwrap(), &Range::parse("AA,KK,JJ,AK,AJ,KQ,KT,QJ,JT").unwrap()]).unwrap();
-        let e = SplitRun::new(&mut g, Some(0.5), 0).err().unwrap();
-        assert!(e.contains("copied the rows") || e.contains("one unit") || e.contains("hands"), "{e}");
+        let make = || Game::new(cfg.clone(), [&Range::parse(OOP).unwrap(), &Range::parse(IP).unwrap()]).unwrap();
+        let (mut cpu, mut g) = (make(), make());
+        for _ in 0..200 {
+            cpu.iterate();
+        }
+        let mut s = SplitRun::new(&mut g, Some(0.5), 0).unwrap();
+        s.iterate(&mut g, 200);
+        s.finish(&mut g);
+        let (ec, eg) = (answer(&cpu).0, answer(&g).0);
+        assert!((ec - eg).abs() <= 0.25 * ec + 0.02, "river with copied rows: exploitability CPU {ec} split {eg}");
     }
 }
