@@ -153,3 +153,24 @@ iterate: the best of the checkpoints 400-800 within 1.5x the CPU's (`crate::li_b
 ties and oscillates; the CPU itself jumped from 0.0056 to 0.0204 % pot between 1200 and 1600 on KsKd5h). The wgpu
 shader with the reduced path is validated by naga (`wgpu_shader_validates`). The rest of the GPU suite (42 tests) and
 theta-api's GPU and device tests pass unchanged.
+
+**Measured** (`timings_iso.sh` under `scripts/bench.sh lock --quiet`, load 2.99 at the start, release build,
+`gpu_bench` spots: BB defend vs BTN open, pot 1000 chips, no ante; flops one 75 % bet per street, stack 3500; the turn
+33 / 75 % + all-in, cap 2, stack 2000; f32 with sums unless noted; medians of 3, alternating; raw
+`raw/timings_iso.txt`). Full tree = the path before (what `postflop_solve` built for a GPU run); reduced = now.
+
+| spot, kernel | full: ms / iteration, GPU bytes | reduced: ms / iteration, GPU bytes | speed-up |
+|---|---|---|---|
+| 7c7dAh flop, breadth-first | 48.98, 817 MB | 36.13, 515 MB | 1.36x |
+| 7c7d7h flop, breadth-first | 50.77, 847 MB | 19.03, 271 MB | 2.67x |
+| 7c7dAh flop, subtree | 122.6, 69 MB | 68.2, 32 MB | 1.80x |
+| 7c7d7h flop, subtree | 123.1, 71 MB | 31.1, 13 MB | 3.96x |
+| Kh9h5d2d turn, breadth-first | 2.020, 30.3 MB | 1.703, 22.1 MB | 1.19x |
+| Kh9h5d2d turn, subtree | 2.816, 1.82 MB | 2.706, 1.56 MB | 1.04x |
+| 7c7dAh flop, breadth-first, low_memory | 44.5, 819 MB | 33.5, 516 MB | 1.33x |
+| Kh9h5d2d turn, breadth-first, low_memory | 2.25, 30.3 MB | 1.63, 22.2 MB | 1.38x |
+
+No class got slower, so no routing to the old path was needed. Mean gain after the same iterations agrees to the
+solve's accuracy (7c7dAh 1.3588 vs 1.3634 % pot, OOP EV 435.157 vs 435.169). GPU bytes are `GpuSolver::bytes` /
+`SubtreeSolver::bytes` (beyond the game's own rows, which shrink in the same proportion: item 1's table). wgpu on
+NVIDIA: the kernel is the same plan and WGSL as the Metal subtree kernel's; a Runpod measurement can follow the merge.
