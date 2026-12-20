@@ -411,35 +411,48 @@ not depend on the machine.
     split to the remote `mirror-theta`; it skips at once when `theta/` is unchanged. A mirror failure does not undo
     the merge (the summary says `FAIL  mirror`); the next push retries. Don't push to `mirror-theta` by hand; read
     the CI runs with `gh run list -R kkhuong/theta`.
-  - **Tiers** (Kevin 2026-12-17): the diff to be pushed (origin/main..result) picks the gates, and the run prints the
-    tier and the file that decided it (`--tier full|web|docs` overrides):
-    - **docs**: only `*.md` / `*.tex` / `*.pdf` / `*.bib`, `docs/` (but `docs/operations.md`, which a test reads),
-      `results/` (but a results folder the code reads, and the app's smoke pages), `.github/`, LICENSE / NOTICE and
-      the scripts no gate runs (`NO_GATE_SCRIPTS` in integrate.sh): check-arch `--strict`, check-docs and the
-      stale-path check; no suite.
-    - **web**: only `crates/theta-server/web/**` and `results/gui_merge_2026-12-16/smoke/**` (plus docs-tier
-      files): the docs gates, theta-website's own tests, and the app smoke with every smoke page
-      (`APP_SMOKE_PAGES=all`).
-    - **full**: anything else (Rust, Cargo files, `.config/`, the gate scripts, fixtures and goldens, `safety/`,
-      `version.txt`; paths outside theta/, other projects' commits on main, do not count): check-arch, one fast-test build of every program (later steps run those binaries, no
-      `cargo run -p` that rebuilds shared crates with another feature set), check-docs, the nextest suite with the
-      doctests running beside it, the stale-path check, theta-check (river_polar, river_srp, turn_srp), the app
-      smoke, and the unsafe gate's heavy checks when a module with unsafe sites changed.
-      **Since 2026-12-18 the public CI is the heavy gate** (Kevin: higher throughput at the same bar): the train's
-      exact commit goes to github.com/kkhuong/theta first (`scripts/ci-branch.sh`: theta/ split, `secret-scan.sh`,
-      pushed to the mirror as `ci/train-<sha>`; `ci.yml` runs on `ci/**`: the suite in three shards on Linux x86_64
-      and aarch64, macOS arm64 and Windows (Intel macOS, macOS theta-check and satellites and the unsafe checks only on main: macOS runners queue), lint,
-      theta-check, the x86-64-v3 job), and while it runs the
-      Mac does the fast gates: check-arch, the fast-test build, check-docs, the train's own affected tests
-      (`scripts/test-affected.sh origin/main`), the stale-path check, theta-check, the app smoke and the unsafe gate's
-      heavy checks. The merge passes when both pass (a job that also failed in main's latest finished CI run is a known failure on
-      main: listed as `KNOWN` in the summary, not blocking; only new failures block); the CI branch is deleted afterwards (the run stays listed:
-      `gh run list -R kkhuong/theta`). If CI is unavailable (no `gh`, no mirror remote, the push or the secret scan
-      refused, no run within 10 minutes, none finished within 150) or `INTEGRATE_CI=off`, the whole suite runs on
-      the Mac instead. **`--tier full-local`** is the old full tier (the whole suite here); the nightly and the "is
-      main itself failing" check use it. `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to
-      run CI on any branch before queueing it. main's own push still updates the mirror's main as before.
-  - **Nightly**: `scripts/integrate.sh --nightly` runs the full tier (with every smoke page) on main as it is, no
+  - **Tiers by risk** (Kevin 2026-12-17; by what a change can break since 2026-12-20: "be smart on what to test and
+    what we can be more lax on"): the diff to be pushed (origin/main..result) picks the gates, the highest tier of
+    any file wins, and the run prints the tier and the file that decided it (`--tier docs|scripts|web|code|full|full-local`
+    overrides). The table is `tier_of()` in integrate.sh, checked by `scripts/integrate.sh --self-test` (in CI's
+    lint job and at the start of every train; if it fails, everything gates at full); `scripts/integrate.sh
+    --classify BASE HEAD` shows the tier of any diff file by file. A path is docs-tier only if no build, test or gate
+    reads it.
+
+    | tier | files | gates before the merge |
+    |---|---|---|
+    | docs | `*.md`, `*.tex`, `*.pdf`, `*.bib`, `docs/`, `pdf/`, `results/` (but the results folders a crate reads), LICENSE, NOTICE, `.gitignore` | check-arch only (15 s, builds nothing); no build, no bench-lock wait, no public CI, and the push carries `[skip ci]` so main's CI skips it too |
+    | scripts | scripts no gate, test or merge-path CI job runs (`NO_GATE_SCRIPTS`: ship.sh, soak.sh, build-pdfs.sh, the gpu-cloud scripts, the referee and GTOW helpers, ...) | check-arch and their syntax (`bash -n`, shellcheck `-S error` where installed, `node --check`, a snake parse); no build, no CI, `[skip ci]` |
+    | web | `crates/theta-server/web/**`, the app's smoke pages | check-arch, the build, stale paths, the app smoke with every smoke page; no Rust suite, no CI before the merge |
+    | code | Rust, the gate scripts, `safety/`, `version.txt`, `programs.toml`, `docs/operations.md` and `docs/USAGE.md` (a test and check-docs read them), the results folders the code reads, anything not listed | local: check-arch, script syntax, the build, check-docs, the train's affected tests (`scripts/test-affected.sh origin/main`), stale paths, the app smoke, the unsafe heavy checks when a module with unsafe sites changed; and the public CI's **core** jobs (`ci/train-<sha>`: the suite on Linux x86_64 and macOS arm64, lint, theta-check) |
+    | full | `.github/`, any `Cargo.toml`, `Cargo.lock`, `.cargo/`, `.config/`, the toolchain, `.gitattributes`, `fixtures/`, goldens (`*/tests/golden/`), the desktop schemas, setup.sh / setup.ps1 / build-native | as code, but all of the public CI on the train (`ci/full-<sha>`: every OS, gpu, setup) |
+
+    No test runs twice: theta-check runs in the public CI, not on the Mac (both run here only when CI is
+    unavailable, below). **`--tier full-local`** is the old full tier on this Mac (check-arch, the build,
+    check-docs, the nextest suite with the doctests beside it, stale paths, theta-check, the app smoke, the unsafe
+    heavy checks); the nightly and the "is main itself failing" check use it.
+    **The public CI is the heavy gate** (since 2026-12-18): the train's exact commit goes to github.com/kkhuong/theta
+    first (`scripts/ci-branch.sh`: theta/ split, `secret-scan.sh`, pushed to the mirror as `ci/train-<sha>` or
+    `ci/full-<sha>`), the Mac's fast gates run meanwhile, and the merge passes when both pass (a job that also
+    failed in main's latest finished CI run is a known failure on main: `KNOWN` in the summary, not blocking; only
+    new failures block). The CI branch is deleted afterwards (the run stays listed: `gh run list -R kkhuong/theta`).
+    If CI is unavailable (no `gh`, no mirror remote, the push or the secret scan refused, no run within 10 minutes,
+    none finished within 150) or `INTEGRATE_CI=off`, the whole suite and theta-check run on the Mac instead.
+    `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to run CI on any branch before queueing it
+    (any name but `train-*` runs every platform).
+  - **Core CI before the merge, the rest after** (Kevin 2026-12-20): a code train waits only for the core jobs.
+    Windows (MSVC tests, WARP, x86-64-v3, satellites), Linux arm64, Intel macOS, windows-gnu, the gpu and setup
+    workflows (bench_gpu.sh's container on `gpu/**` pushes), perf and the unsafe checks run on **every push to
+    main**, after the merge; main's runs are never cancelled by the next push, so each one finishes. A failure there
+    is loud: ci.yml's `main-report` job puts every job group's result in the run's summary with an error annotation,
+    and every integrate.sh run prints `WARNING: main's latest CI run failed (...): JOBS` at its start and `WARN` in
+    its summary, with the run's URL. **Agents who see it fix it** (a branch through the queue as usual) **or report
+    it** to Kevin in their reply; never ignore it. It does not block merges.
+  - **Quarantined gates** (Kevin 2026-12-20: one flake must not fail a 45-minute train): `QUARANTINE` in
+    integrate.sh lists known-flaky gates (the app smoke: "server did not start", 2026-12-20). Such a gate is retried
+    once; a pass on the retry is reported as `FLAKY` and does not block. Add one only with evidence in a results note,
+    and fix the flake later.
+  - **Nightly**: `scripts/integrate.sh --nightly` runs the full-local tier (with every smoke page) on main as it is, no
     merge, under the integrate lock; log `$TMPDIR/theta-nightly-<time>.log`, result in `~/Code/.integrate_nightly`
     (`last_run`, `last_pass` commit, `log`). No cron entry is installed; Kevin's to add, e.g. a crontab line
     `30 5 * * * /Users/kkhuong/Code/theta/scripts/integrate.sh --nightly >/dev/null 2>&1` (05:30, after the
