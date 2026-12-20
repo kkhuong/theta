@@ -1,0 +1,224 @@
+//! The CubeCL prototype of the subtree kernel (`gpu_cubecl`) against the CPU kernel and Theta's hand-written GPU
+//! kernels, same games, same iterations: results/gpu_cubecl_2026-12-20. One path per process (the first build pays the
+//! device and the compile), the games of wgpu_vs_metal (river_srp and friends).
+//!
+//! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-msl,gpu-cubecl-metal,gpu-cubecl-cuda,gpu,gpu-wgpu]
+//!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
+//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn. PAYOFF: plain | icm. STORAGE: f32 |
+//! li. PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) | wgpu (hand-written WGSL, feature gpu-wgpu) |
+//! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
+//! gpu-cubecl-msl, SPIR-V on Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime) | cc_cuda.
+//! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
+//! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
+//! No ante: the spots start postflop with the dead money in the pot (1000 chips; river_polar 100).
+
+use std::time::Instant;
+use theta_postflop::cards::parse_board;
+use theta_postflop::range::Range;
+use theta_postflop::tree::Node;
+use theta_postflop::{Game, StreetSizes, TreeConfig};
+
+const BB_DEF: &str = "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o";
+const BTN_OPEN: &str = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo";
+const ALL: &str = "22+,A2s+,K2s+,Q2s+,J2s+,T2s+,92s+,82s+,72s+,62s+,52s+,42s+,32s,A2o+,K2o+,Q2o+,J2o+,T2o+,92o+,82o+,72o+,62o+,52o+,42o+,32o";
+
+fn game(spot: &str, payoff: &str, storage: &str) -> Game {
+    let board = match spot {
+        "river_polar" => "KcQd7h4s2c",
+        "turn" => "Kh7d2c5s",
+        _ => "Kh7d2c5s9h",
+    };
+    let st = |bet: &[f64], raise: &[f64], allin: bool| StreetSizes { bet: bet.to_vec(), raise: raise.to_vec(), reraise: vec![], donk: None, allin };
+    let (sizes, stack, cap, pot, ranges) = match spot {
+        "river_polar" => (st(&[100.0], &[], true), 100.0, 2, 100.0, ["KK,65s", "QQ"]),
+        "river_big" => (st(&[25.0, 33.0, 50.0, 75.0, 100.0, 150.0], &[50.0, 100.0], true), 2000.0, 3, 1000.0, [BB_DEF, BTN_OPEN]),
+        "river_wide" => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [ALL, ALL]),
+        _ => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [BB_DEF, BTN_OPEN]),
+    };
+    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot, eff_stack: stack, cap, ..Default::default() };
+    for p in 0..2 {
+        for s in 0..3 {
+            cfg.sizes[p][s] = sizes.clone();
+        }
+    }
+    let build = || Game::new(cfg.clone(), [&Range::parse(ranges[0]).unwrap(), &Range::parse(ranges[1]).unwrap()]).unwrap();
+    let mut g = match storage {
+        "li" => theta_postflop::tree::build_without_sums(build),
+        _ => build(),
+    };
+    if storage != "f32" {
+        use theta_postflop::kernel::{CfrVariant, KernelOptions};
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+    }
+    if payoff == "icm" {
+        g.set_icm([pot + stack, pot + stack], &[2000.0], &[50.0, 30.0, 20.0]).unwrap();
+    }
+    g
+}
+
+/// FNV-1a over every regret and strategy sum's bits, in pre-order.
+fn bits(g: &Game) -> u64 {
+    fn walk(n: &Node, h: &mut u64) {
+        match n {
+            Node::Action(a) => {
+                for x in a.regrets.iter().chain(a.strat_sum.iter()) {
+                    for b in x.to_bits().to_le_bytes() {
+                        *h = (*h ^ b as u64).wrapping_mul(0x100000001b3);
+                    }
+                }
+                a.children.iter().for_each(|c| walk(c, h));
+            }
+            Node::Chance(c) => c.children().iter().for_each(|c| walk(c, h)),
+            _ => {}
+        }
+    }
+    let mut h = 0xcbf29ce484222325u64;
+    walk(&g.root, &mut h);
+    h
+}
+
+trait Path {
+    fn iterate(&mut self, n: u32);
+    fn sync(&self, g: &mut Game);
+    fn finish(self: Box<Self>, g: &mut Game);
+    fn units(&self) -> usize;
+}
+
+impl<R: cubecl::Runtime> Path for theta_postflop::gpu_cubecl::CubeclSolver<R> {
+    fn iterate(&mut self, n: u32) {
+        theta_postflop::gpu_cubecl::CubeclSolver::iterate(self, n).unwrap()
+    }
+    fn sync(&self, g: &mut Game) {
+        self.sync_strategy_sums(g).unwrap()
+    }
+    fn finish(self: Box<Self>, g: &mut Game) {
+        theta_postflop::gpu_cubecl::CubeclSolver::finish(*self, g).unwrap()
+    }
+    fn units(&self) -> usize {
+        theta_postflop::gpu_cubecl::CubeclSolver::units(self)
+    }
+}
+
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
+    fn iterate(&mut self, n: u32) {
+        theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n)
+    }
+    fn sync(&self, g: &mut Game) {
+        self.sync_strategy_sums(g)
+    }
+    fn finish(self: Box<Self>, g: &mut Game) {
+        theta_postflop::gpu_subtree::SubtreeSolver::finish(*self, g)
+    }
+    fn units(&self) -> usize {
+        theta_postflop::gpu_subtree::SubtreeSolver::units(self)
+    }
+}
+
+#[cfg(feature = "gpu-wgpu")]
+impl Path for theta_postflop::gpu_wgpu::WgpuSolver {
+    fn iterate(&mut self, n: u32) {
+        theta_postflop::gpu_wgpu::WgpuSolver::iterate(self, n).unwrap()
+    }
+    fn sync(&self, g: &mut Game) {
+        self.sync_strategy_sums(g).unwrap()
+    }
+    fn finish(self: Box<Self>, g: &mut Game) {
+        theta_postflop::gpu_wgpu::WgpuSolver::finish(*self, g).unwrap()
+    }
+    fn units(&self) -> usize {
+        theta_postflop::gpu_wgpu::WgpuSolver::units(self)
+    }
+}
+
+fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, String> {
+    use theta_postflop::gpu_cubecl::CubeclSolver;
+    Ok(match path {
+        "cc_wgsl" => Box::new(CubeclSolver::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>::new(&Default::default(), g)?),
+        "cc_auto" => Box::new(CubeclSolver::<cubecl::wgpu::WgpuRuntime>::new(&Default::default(), g)?),
+        #[cfg(feature = "gpu-cubecl-metal")]
+        "cc_metal" => Box::new(CubeclSolver::<cubecl::metal::MetalRuntime>::new(&Default::default(), g)?),
+        #[cfg(feature = "gpu-cubecl-cuda")]
+        "cc_cuda" => Box::new(CubeclSolver::<cubecl::cuda::CudaRuntime>::new(&Default::default(), g)?),
+        #[cfg(all(feature = "gpu", target_os = "macos"))]
+        "metal_sub" => Box::new(theta_postflop::gpu_subtree::SubtreeSolver::new(g)?),
+        #[cfg(feature = "gpu-wgpu")]
+        "wgpu" => Box::new(theta_postflop::gpu_wgpu::WgpuSolver::new(g)?),
+        _ => return Err(format!("path {path:?} is not in this build")),
+    })
+}
+
+fn js(x: f64) -> String {
+    if x.is_finite() {
+        format!("{x:.6}")
+    } else {
+        "null".into()
+    }
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let spot = a.first().map(String::as_str).unwrap_or("river");
+    let iters: u32 = a.get(1).and_then(|x| x.parse().ok()).unwrap_or(100).max(2);
+    let payoff = a.get(2).map(String::as_str).unwrap_or("plain");
+    let storage = a.get(3).map(String::as_str).unwrap_or("f32");
+    let path = a.get(4).map(String::as_str).unwrap_or("cpu");
+    let gain = |g: &Game| g.exploitability_per_player().iter().sum::<f64>() / 2.0 / g.cfg.pot * 100.0;
+    let mut g = game(spot, payoff, storage);
+    let (mut cold, mut warm, mut first, mut per, mut sync) = (f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN);
+    let mut units = 0usize;
+    let mut err = String::new();
+    if path == "cpu" {
+        let t0 = Instant::now();
+        g.iterate();
+        first = 1e3 * t0.elapsed().as_secs_f64();
+        let t0 = Instant::now();
+        for _ in 1..iters {
+            g.iterate();
+        }
+        per = 1e3 * t0.elapsed().as_secs_f64() / (iters - 1) as f64;
+    } else {
+        let t0 = Instant::now();
+        match solver(path, &mut g) {
+            Err(e) => err = e,
+            Ok(s) => {
+                cold = 1e3 * t0.elapsed().as_secs_f64();
+                drop(s);
+                let t0 = Instant::now();
+                let mut s = solver(path, &mut g).unwrap();
+                warm = 1e3 * t0.elapsed().as_secs_f64();
+                let t0 = Instant::now();
+                s.iterate(1);
+                first = 1e3 * t0.elapsed().as_secs_f64();
+                let t0 = Instant::now();
+                s.iterate(iters - 1);
+                per = 1e3 * t0.elapsed().as_secs_f64() / (iters - 1) as f64;
+                let mut v = vec![];
+                for _ in 0..5 {
+                    let t0 = Instant::now();
+                    s.sync(&mut g);
+                    v.push(1e3 * t0.elapsed().as_secs_f64());
+                }
+                v.sort_by(f64::total_cmp);
+                sync = v[2];
+                units = s.units();
+                s.finish(&mut g);
+            }
+        }
+    }
+    let (e, v, h) = if err.is_empty() { (gain(&g), g.ev_fast(), bits(&g)) } else { (f64::NAN, [f64::NAN; 2], 0) };
+    println!(
+        "RESULT {{\"spot\":\"{spot}\",\"payoff\":\"{payoff}\",\"storage\":\"{storage}\",\"path\":\"{path}\",\"iterations\":{iters},\
+         \"build_cold_ms\":{},\"build_warm_ms\":{},\"first_iter_ms\":{},\"ms_per_iter\":{},\"sync_ms\":{},\"units\":{units},\
+         \"gain_pct\":{},\"ev_oop\":{},\"ev_ip\":{},\"bits\":\"{h:016x}\",\"error\":\"{}\"}}",
+        js(cold),
+        js(warm),
+        js(first),
+        js(per),
+        js(sync),
+        js(e),
+        js(v[0]),
+        js(v[1]),
+        err.replace('"', "'").replace('\n', " ")
+    );
+}
