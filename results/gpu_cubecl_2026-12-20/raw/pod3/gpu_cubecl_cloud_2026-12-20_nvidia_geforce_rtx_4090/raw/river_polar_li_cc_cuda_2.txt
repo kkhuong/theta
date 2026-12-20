@@ -1,0 +1,1 @@
+RESULT {"spot":"river_polar","payoff":"plain","storage":"li","path":"cc_cuda","iterations":5000,"build_cold_ms":166.584529,"build_warm_ms":0.125480,"first_iter_ms":462.212987,"ms_per_iter":0.028839,"sync_ms":0.026300,"units":2,"gain_pct":0.736294,"ev_oop":64.308361,"ev_ip":35.691637,"bits":"0be49fc7a69d2d2c","error":""}
