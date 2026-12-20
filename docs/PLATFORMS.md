@@ -378,8 +378,8 @@ and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ra
   zero-reach add, the same bits, measured no faster).
 - **Compact storage, 8-bit guard** (`fp8::guard_words`): rows with an odd number of hands were ORed one byte at a
   time; now word by word (a row that starts mid-word: `(w[j] >> 8) | (w[j + 1] << 8)`). Encode 2.5-4.6x faster on
-  odd rows, equal on even ones; the compact turn solve 9.5-14 % faster and the compact river 15 % (Zen 3, Zen 5, Ice
-  Lake), the same codes (`fp8` tests against the byte encoder) and the same fingerprints.
+  odd rows, equal on even ones; the compact turn solve 9.5-14 % faster and the compact river 14-16 % (Zen 2, Zen 3, Zen 5,
+  Ice Lake, and this Mac: turn -13 %, river -16 %), the same codes (`fp8` tests against the byte encoder) and the same fingerprints.
 - Not changed: dispatch inside one binary (`#[target_feature]` copies) is not needed while the v3 build exists and
   the native build has no gathers; the portable build stays SSE2 (its compact storage is 25 % slower than v3's on
   Zen 5: SSE2 has no 32-bit multiply for the codec's hash), which the default `auto` now skips where v3 is present.
