@@ -495,6 +495,13 @@ not depend on the machine.
   so it spills and reloads solves; its summary lists every registry of the resource manager, and
   `SOAK_MAX_GROWTH_MB` fails the run when memory after closing stays above the reference by more);
   `scripts/check-arch.sh` lists where the code breaks ARCHITECTURE.md.
+  - **In CI** (2026-12-20): every push to main times ten small `bench.sh` cases on Linux x86_64 and aarch64, Windows
+    and macOS arm64 (`.github/workflows/perf.yml`), normalised by a calibration workload and compared with
+    `results/perf_ci/baseline.json`; a slowdown past ~15 % in two main runs in a row is a warning annotation, never a
+    failure. Read it with `gh run view ID -R kkhuong/theta` (job summary) or the `perf-NAME` artifacts; after an
+    intended speed change, rebaseline (`gh workflow run perf.yml -R kkhuong/theta --ref main -f rebaseline=true`,
+    which needs Kevin's rights, then commit the `perf-baseline` artifact's file). `scripts/ci-branch.sh REF --prefix perf` runs it alone on a
+    branch. Details and limits: docs/PLATFORMS.md "Speed regressions in CI".
   The 3-way postflop solves (`postflop_solve_multiway`) are not in the suite; their answer and speed check is
   `results/refactor_phase2_2026-12-16/3way/run.sh THETA_BIN OUT_DIR [reps]` then `3way/compare.sn BEFORE AFTER`
   (every number of the answers but the timing and memory fields).

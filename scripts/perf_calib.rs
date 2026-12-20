@@ -1,14 +1,14 @@
 // The calibration workload of the CI speed check (scripts/perf-ci.sh, .github/workflows/perf.yml, docs/PLATFORMS.md
-// "Speed regressions in CI"). A fixed piece of CPU and memory work that does not depend on theta's code: the CI job
+// "Speed regressions in CI"). A fixed piece of CPU and memory work that does not depend on Theta's code: the CI job
 // divides each solve's time by this program's time measured in the same job, so a slower or busier runner moves both
-// and the ratio stays put, while a slower theta moves only the solve.
+// and the ratio stays put, while a slower Theta moves only the solve.
 //
 //   rustc --edition 2021 -C opt-level=3 -C codegen-units=1 scripts/perf_calib.rs -o perf_calib
 //   ./perf_calib            -> "SINGLE_S<TAB>MULTI_S" (best of 3 each)
 //
 // The mix: a dependent integer + floating-point chain (latency), a vectorisable regret-matching-like pass over 4 MB
 // (cache, SIMD) and a streaming pass over 64 MB (memory bandwidth). SINGLE runs it on one thread; MULTI runs one copy
-// per logical CPU at once (std::thread::available_parallelism), the way theta's solves use every core.
+// per logical CPU at once (std::thread::available_parallelism), the way Theta's solves use every core.
 // Kept to the standard library and compiled with plain rustc, so it builds on every CI runner in a second.
 use std::hint::black_box;
 use std::time::Instant;

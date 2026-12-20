@@ -62,7 +62,7 @@ jobs:
           --example pf_perf --example pf_mem --example pf_perf_play --example fgs_bench --bin theta
       - name: Time the solves (scripts/perf-ci.sh)
         shell: bash
-        run: bash scripts/perf-ci.sh perf-out --rounds ${{ inputs.rebaseline && '7' || '5' }}
+        run: bash scripts/perf-ci.sh perf-out --rounds ${{ inputs.rebaseline && '9' || '7' }}
       - name: main's previous result (read-only, for the two-runs-in-a-row rule)
         continue-on-error: true
         shell: bash
