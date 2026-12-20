@@ -1,0 +1,21 @@
+realization round 1: spot 1/2 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.1155: R 0.976/1.022 (32.1s, 1.21% pot)
+realization round 1: spot 2/2 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0498: R 1.150/0.712 (29.2s, 1.86% pot)
+realization round 1: 2 heads-up ends solved exactly (29.9% of the flops seen), 6 postflop solves, sampling 3.3 s, tables 61.3 s
+       68.31 real       674.82 user         4.08 sys
+          3481632768  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              212802  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              502868  involuntary context switches
+       5910301568096  instructions retired
+       1784845320137  cycles elapsed
+          3456388072  peak memory footprint

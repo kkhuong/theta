@@ -1,0 +1,43 @@
+realization round 1: 8 heads-up ends solved exactly (58.5% of the flops seen), 0 postflop solves, sampling 21.2 s, tables 0.1 s (cached)
+realization round 2: 8 heads-up ends solved exactly (55.0% of the flops seen), 0 postflop solves, sampling 22.0 s, tables 0.1 s (cached), tables moved 0.0940 of the pot (rms), flop-end frequencies moved 33.86% of deals
+realization round 3: 8 heads-up ends solved exactly (55.3% of the flops seen), 0 postflop solves, sampling 20.9 s, tables 0.1 s (cached), tables moved 0.0731 of the pot (rms), flop-end frequencies moved 15.65% of deals
+realization round 4: 8 heads-up ends solved exactly (56.8% of the flops seen), 0 postflop solves, sampling 20.5 s, tables 0.1 s (cached), tables moved 0.0954 of the pot (rms), flop-end frequencies moved 5.86% of deals
+realization round 5: 8 heads-up ends solved exactly (59.9% of the flops seen), 0 postflop solves, sampling 20.2 s, tables 0.1 s (cached), tables moved 0.0484 of the pot (rms), flop-end frequencies moved 4.80% of deals
+realization round 6: spot 8/8 [F, R2, F, F, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0131: R 1.009/0.983 (78.4s, 1.03% pot)
+realization round 6: 8 heads-up ends solved exactly (61.7% of the flops seen), 8 postflop solves, sampling 20.0 s, tables 78.5 s (cached), tables moved 0.0513 of the pot (rms), flop-end frequencies moved 3.50% of deals
+realization round 7: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0594: R 0.926/1.079 (117.0s, 1.25% pot)
+realization round 7: spot 2/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0435: R 1.161/0.727 (127.5s, 1.28% pot)
+realization round 7: spot 3/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0429: R 1.147/0.773 (136.0s, 1.40% pot)
+realization round 7: spot 4/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0407: R 1.163/0.725 (113.7s, 1.52% pot)
+realization round 7: spot 5/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0357: R 1.155/0.730 (132.0s, 1.30% pot)
+realization round 7: spot 6/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0320: R 1.157/0.707 (102.6s, 1.61% pot)
+realization round 7: spot 7/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0305: R 1.157/0.703 (159.2s, 1.46% pot)
+realization round 7: spot 8/8 [F, F, F, F, F, F, C0.5, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0153: R 0.936/1.087 (64.4s, 1.39% pot)
+realization round 7: 8 heads-up ends solved exactly (63.3% of the flops seen), 64 postflop solves, sampling 22.9 s, tables 952.6 s, tables moved 0.0547 of the pot (rms), flop-end frequencies moved 3.76% of deals
+realization round 8: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0644: R 0.958/1.051 (83.5s, 1.16% pot)
+realization round 8: spot 2/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0451: R 1.134/0.820 (81.9s, 1.49% pot)
+realization round 8: spot 3/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0436: R 1.145/0.786 (76.5s, 1.56% pot)
+realization round 8: spot 4/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0434: R 1.157/0.767 (76.4s, 1.61% pot)
+realization round 8: spot 5/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0347: R 1.159/0.746 (76.2s, 1.67% pot)
+realization round 8: spot 6/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0332: R 1.153/0.748 (85.4s, 1.53% pot)
+realization round 8: spot 7/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0325: R 1.140/0.777 (86.2s, 1.52% pot)
+realization round 8: spot 8/8 [F, F, F, F, F, F, C0.5, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0147: R 0.971/1.035 (66.3s, 1.36% pot)
+realization round 8: 8 heads-up ends solved exactly (65.9% of the flops seen), 64 postflop solves, sampling 15.3 s, tables 632.5 s, tables moved 0.0547 of the pot (rms), flop-end frequencies moved 3.39% of deals
+     1877.01 real     15931.47 user        91.38 sys
+          3686547456  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              436080  page reclaims
+                 319  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  11  voluntary context switches
+            13286491  involuntary context switches
+     138837954047149  instructions retired
+      42125966577116  cycles elapsed
+          3668560968  peak memory footprint

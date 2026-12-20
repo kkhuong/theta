@@ -1,0 +1,15 @@
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+tables_warm         0.030      0.030    +0.0%     179.9     179.9    +0.0%  ok  identical
+fgs_ft6_1           0.070      0.070    +0.0%     190.5     190.7    +0.1%  ok  identical
+fgs_ft6_2           0.570      0.570    +0.0%     193.7     193.4    -0.2%  ok  identical
+fgs_ft9_2          15.330     15.450    +0.8%     234.1     238.6    +1.9%  ok  identical
+mtt150              0.050      0.050    +0.0%     209.1     209.3    +0.1%  ok  identical
+nash6               1.700      1.600    -5.9%     125.5     125.5    +0.0%  ok  identical
+mc6_det             3.060      3.190    +4.2%       8.9       8.9    +0.0%  TIME  identical
+
+1 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)
+exit 1
+
+mc6_det again, 7 reps:
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+mc6_det             3.090      3.060    -1.0%       8.9       8.9    +0.0%  ok  identical

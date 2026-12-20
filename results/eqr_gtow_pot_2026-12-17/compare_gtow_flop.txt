@@ -1,0 +1,192 @@
+note: below the flop, every turn uses the saved turn street's sizes and every river the saved river's (same % of the pot on every runout; GTOW picks river sizes per runout); --light: one bet and one raise size per player plus all-in on the turn and river
+
+== postflop_lib_8max_40bb_btn_bb_6d5c4h.json flop root: board 6d5c4h, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.81,a","donk":"32.79,a"},"turn":{"bet":"19.92,a","raise":"a","donk":""},"river":{"bet":"20.31,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"54.92,a","raise":"a"},"turn":{"bet":"19.92,a","raise":"a"},"river":{"bet":"75,a","raise":"a"}}} cap 3
+(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_6d5c4h_flop.cfr)
+theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
+TREE DIFF (5):
+  X (BTN): GTOW R1.2 1.2bb has no theta action
+  X (BTN): GTOW R2 2bb has no theta action
+  X (BTN): GTOW R5.05 5.05bb has no theta action
+  X (BTN): GTOW R7.6 7.6bb has no theta action
+  X-R3.35 (BB): GTOW R10.4 10.4bb has no theta action
+(--force: comparing anyway)
+
+flop root (BB to act, pot 6.1bb, 694.1 combos reach it): GTOW vs theta, % of the time
+  X 53.3 vs 39.7   R2 46.7 vs 60.3   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 23.30 points (actor's range weights)
+  BB  range  EV  3.04 vs  3.08 bb   EQ 51.0 vs 51.0%   EQR 97.9 vs 99.2% (P 6.10)   class gaps: EV 0.293bb EQ 0.00pt EQR 9.0pt   combo gaps: EV 0.294bb EQ 0.00pt EQR 9.0pt
+  BTN range  EV  3.06 vs  3.02 bb   EQ 49.0 vs 49.0%   EQR 102.2 vs 100.8% (P 6.10)   class gaps: EV 0.288bb EQ 0.00pt EQR 8.3pt   combo gaps: EV 0.288bb EQ 0.00pt EQR 8.4pt
+
+flop IP after check (BTN to act, pot 6.1bb, 628.8 combos reach it): GTOW vs theta, % of the time
+  X 52.2 vs 48.8   R1.2 0.9 vs -   R2 9.8 vs -   R3.35 17.6 vs 50.1   R5.05 17.6 vs -   R7.6 1.9 vs -   RAI 0.0 vs 1.1
+  per class: mean |strategy gap| 40.11 points (actor's range weights)
+  BB  range  EV  2.52 vs  2.27 bb   EQ 48.2 vs 45.3%   EQR 85.8 vs 82.0% (P 6.10)   class gaps: EV 0.277bb EQ 0.16pt EQR 8.9pt   combo gaps: EV 0.264bb EQ 0.00pt EQR 8.7pt
+  BTN range  EV  3.58 vs  3.83 bb   EQ 51.8 vs 54.7%   EQR 113.2 vs 114.9% (P 6.10)   class gaps: EV 0.529bb EQ 2.98pt EQR 13.2pt   combo gaps: EV 0.530bb EQ 2.98pt EQR 13.3pt
+
+flop OOP vs c-bet R3.35 (BB to act, pot 9.45bb, 369.9 combos reach it): GTOW vs theta, % of the time
+  F 38.6 vs 44.9   C 46.5 vs 38.5   R7.55 9.2 vs 9.0   R10.4 0.3 vs -   RAI 5.5 vs 7.6
+  per class: mean |strategy gap| 19.25 points (actor's range weights)
+  BB  range  EV  1.71 vs  1.73 bb   EQ 45.1 vs 44.4%   EQR 62.2 vs 64.0% (P 6.10, whole pot 9.4)   class gaps: EV 0.308bb EQ 1.18pt EQR 9.4pt   combo gaps: EV 0.285bb EQ 1.11pt EQR 8.8pt
+  BTN range  EV  7.74 vs  7.72 bb   EQ 54.9 vs 55.6%   EQR 149.1 vs 146.8% (P 9.45)   class gaps: EV 0.505bb EQ 2.15pt EQR 7.3pt   combo gaps: EV 0.506bb EQ 2.13pt EQR 7.3pt
+note: below the flop, every turn uses the saved turn street's sizes and every river the saved river's (same % of the pot on every runout; GTOW picks river sizes per runout); --light: one bet and one raise size per player plus all-in on the turn and river
+
+== postflop_lib_8max_40bb_btn_bb_Ah9d4c.json flop root: board Ah9d4c, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.94,a","donk":"32.79,a"},"turn":{"bet":"20,a","raise":"a","donk":""},"river":{"bet":"75.29,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"19.67,a","raise":"a"},"turn":{"bet":"20,a","raise":"a"},"river":{"bet":"50.59,a","raise":"a"}}} cap 3
+(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Ah9d4c_flop.cfr)
+theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
+TREE DIFF (5):
+  X (BTN): GTOW R2 2bb has no theta action
+  X (BTN): GTOW R3.35 3.35bb has no theta action
+  X (BTN): GTOW R5.05 5.05bb has no theta action
+  X (BTN): GTOW R7.6 7.6bb has no theta action
+  X-R1.2 (BB): GTOW R5.9 5.9bb has no theta action
+(--force: comparing anyway)
+
+flop root (BB to act, pot 6.1bb, 703.3 combos reach it): GTOW vs theta, % of the time
+  X 100.0 vs 97.9   R2 0.0 vs 2.1   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 2.08 points (actor's range weights)
+  BB  range  EV  1.44 vs  1.52 bb   EQ 38.0 vs 38.0%   EQR 62.1 vs 65.5% (P 6.10)   class gaps: EV 0.297bb EQ 0.00pt EQR 8.6pt   combo gaps: EV 0.297bb EQ 0.00pt EQR 8.6pt
+  BTN range  EV  4.66 vs  4.58 bb   EQ 62.0 vs 62.0%   EQR 123.2 vs 121.1% (P 6.10)   class gaps: EV 0.191bb EQ 0.00pt EQR 5.3pt   combo gaps: EV 0.192bb EQ 0.00pt EQR 5.3pt
+
+flop IP after check (BTN to act, pot 6.1bb, 584.7 combos reach it): GTOW vs theta, % of the time
+  X 0.0 vs 0.2   R1.2 44.3 vs 99.8   R2 35.6 vs -   R3.35 14.1 vs -   R5.05 2.0 vs -   R7.6 4.0 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 55.72 points (actor's range weights)
+  BB  range  EV  1.44 vs  1.49 bb   EQ 38.0 vs 37.7%   EQR 62.1 vs 64.7% (P 6.10)   class gaps: EV 0.298bb EQ 0.01pt EQR 8.7pt   combo gaps: EV 0.298bb EQ 0.00pt EQR 8.7pt
+  BTN range  EV  4.66 vs  4.61 bb   EQ 62.0 vs 62.3%   EQR 123.2 vs 121.4% (P 6.10)   class gaps: EV 0.196bb EQ 0.22pt EQR 5.1pt   combo gaps: EV 0.196bb EQ 0.22pt EQR 5.1pt
+
+flop OOP vs c-bet R1.2 (BB to act, pot 7.3bb, 703.3 combos reach it): GTOW vs theta, % of the time
+  F 46.0 vs 43.1   C 44.2 vs 42.1   R4 4.6 vs 14.8   R5.9 5.2 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 14.50 points (actor's range weights)
+  BB  range  EV  1.52 vs  1.49 bb   EQ 37.5 vs 37.7%   EQR 66.5 vs 64.7% (P 6.10, whole pot 7.3)   class gaps: EV 0.186bb EQ 1.39pt EQR 5.4pt   combo gaps: EV 0.186bb EQ 1.39pt EQR 5.4pt
+  BTN range  EV  5.78 vs  5.81 bb   EQ 62.5 vs 62.3%   EQR 126.7 vs 127.8% (P 7.30)   class gaps: EV 0.181bb EQ 0.23pt EQR 3.8pt   combo gaps: EV 0.181bb EQ 0.23pt EQR 3.8pt
+note: below the flop, every turn uses the saved turn street's sizes and every river the saved river's (same % of the pot on every runout; GTOW picks river sizes per runout); --light: one bet and one raise size per player plus all-in on the turn and river
+
+== postflop_lib_8max_40bb_btn_bb_Ks7d2c.json flop root: board Ks7d2c, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.94,a","donk":"32.79,a"},"turn":{"bet":"20,a","raise":"a","donk":""},"river":{"bet":"20,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"19.67,a","raise":"a"},"turn":{"bet":"20,a","raise":"a"},"river":{"bet":"50.59,a","raise":"a"}}} cap 3
+(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Ks7d2c_flop.cfr)
+theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
+TREE DIFF (5):
+  X (BTN): GTOW R2 2bb has no theta action
+  X (BTN): GTOW R3.35 3.35bb has no theta action
+  X (BTN): GTOW R5.05 5.05bb has no theta action
+  X (BTN): GTOW R7.6 7.6bb has no theta action
+  X-R1.2 (BB): GTOW R5.9 5.9bb has no theta action
+(--force: comparing anyway)
+
+flop root (BB to act, pot 6.1bb, 699.6 combos reach it): GTOW vs theta, % of the time
+  X 100.0 vs 95.4   R2 0.0 vs 4.6   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 4.61 points (actor's range weights)
+  BB  range  EV  2.01 vs  2.06 bb   EQ 42.6 vs 42.7%   EQR 77.2 vs 79.3% (P 6.10)   class gaps: EV 0.315bb EQ 0.00pt EQR 9.6pt   combo gaps: EV 0.315bb EQ 0.00pt EQR 9.6pt
+  BTN range  EV  4.09 vs  4.04 bb   EQ 57.4 vs 57.3%   EQR 117.0 vs 115.4% (P 6.10)   class gaps: EV 0.337bb EQ 0.00pt EQR 7.9pt   combo gaps: EV 0.337bb EQ 0.00pt EQR 7.9pt
+
+flop IP after check (BTN to act, pot 6.1bb, 608.1 combos reach it): GTOW vs theta, % of the time
+  X 9.0 vs 15.3   R1.2 57.6 vs 84.7   R2 32.3 vs -   R3.35 1.0 vs -   R5.05 0.2 vs -   R7.6 0.0 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 35.52 points (actor's range weights)
+  BB  range  EV  2.01 vs  2.02 bb   EQ 42.6 vs 42.2%   EQR 77.2 vs 78.4% (P 6.10)   class gaps: EV 0.316bb EQ 0.01pt EQR 9.7pt   combo gaps: EV 0.317bb EQ 0.00pt EQR 9.7pt
+  BTN range  EV  4.09 vs  4.08 bb   EQ 57.4 vs 57.8%   EQR 117.0 vs 115.8% (P 6.10)   class gaps: EV 0.410bb EQ 0.46pt EQR 9.7pt   combo gaps: EV 0.410bb EQ 0.46pt EQR 9.7pt
+
+flop OOP vs c-bet R1.2 (BB to act, pot 7.3bb, 699.6 combos reach it): GTOW vs theta, % of the time
+  F 31.8 vs 34.2   C 43.5 vs 40.7   R4 17.6 vs 25.1   R5.9 7.1 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 13.32 points (actor's range weights)
+  BB  range  EV  1.96 vs  1.87 bb   EQ 42.1 vs 41.3%   EQR 76.4 vs 74.2% (P 6.10, whole pot 7.3)   class gaps: EV 0.187bb EQ 0.88pt EQR 4.9pt   combo gaps: EV 0.187bb EQ 0.88pt EQR 4.9pt
+  BTN range  EV  5.34 vs  5.43 bb   EQ 57.9 vs 58.7%   EQR 126.3 vs 126.8% (P 7.30)   class gaps: EV 0.410bb EQ 0.47pt EQR 7.7pt   combo gaps: EV 0.409bb EQ 0.46pt EQR 7.7pt
+note: below the flop, every turn uses the saved turn street's sizes and every river the saved river's (same % of the pot on every runout; GTOW picks river sizes per runout); --light: one bet and one raise size per player plus all-in on the turn and river
+
+== postflop_lib_8max_40bb_btn_bb_Qs8s3s.json flop root: board Qs8s3s, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.94,a","donk":"32.79,a"},"turn":{"bet":"20,a","raise":"a","donk":""},"river":{"bet":"75.29,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"19.67,a","raise":"a"},"turn":{"bet":"20,a","raise":"a"},"river":{"bet":"100,a","raise":"a"}}} cap 3
+(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Qs8s3s_flop.cfr)
+theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
+TREE DIFF (5):
+  X (BTN): GTOW R2 2bb has no theta action
+  X (BTN): GTOW R3.35 3.35bb has no theta action
+  X (BTN): GTOW R5.05 5.05bb has no theta action
+  X (BTN): GTOW R7.6 7.6bb has no theta action
+  X-R1.2 (BB): GTOW R5.9 5.9bb has no theta action
+(--force: comparing anyway)
+
+flop root (BB to act, pot 6.1bb, 698.1 combos reach it): GTOW vs theta, % of the time
+  X 100.0 vs 97.0   R2 0.0 vs 3.0   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 3.04 points (actor's range weights)
+  BB  range  EV  2.19 vs  2.17 bb   EQ 43.2 vs 43.2%   EQR 83.2 vs 82.3% (P 6.10)   class gaps: EV 0.232bb EQ 0.00pt EQR 8.7pt   combo gaps: EV 0.283bb EQ 0.00pt EQR 8.9pt
+  BTN range  EV  3.91 vs  3.93 bb   EQ 56.8 vs 56.8%   EQR 112.8 vs 113.5% (P 6.10)   class gaps: EV 0.131bb EQ 0.00pt EQR 3.6pt   combo gaps: EV 0.230bb EQ 0.00pt EQR 6.7pt
+
+flop IP after check (BTN to act, pot 6.1bb, 602.7 combos reach it): GTOW vs theta, % of the time
+  X 29.6 vs 21.8   R1.2 30.3 vs 78.2   R2 20.8 vs -   R3.35 18.6 vs -   R5.05 0.7 vs -   R7.6 0.0 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 50.05 points (actor's range weights)
+  BB  range  EV  2.19 vs  2.14 bb   EQ 43.2 vs 42.9%   EQR 83.2 vs 81.9% (P 6.10)   class gaps: EV 0.247bb EQ 0.26pt EQR 9.0pt   combo gaps: EV 0.284bb EQ 0.00pt EQR 8.9pt
+  BTN range  EV  3.91 vs  3.96 bb   EQ 56.8 vs 57.1%   EQR 112.8 vs 113.6% (P 6.10)   class gaps: EV 0.150bb EQ 0.32pt EQR 4.0pt   combo gaps: EV 0.269bb EQ 0.32pt EQR 7.7pt
+
+flop OOP vs c-bet R1.2 (BB to act, pot 7.3bb, 698.1 combos reach it): GTOW vs theta, % of the time
+  F 30.5 vs 33.7   C 54.3 vs 45.0   R4 13.3 vs 21.3   R5.9 1.9 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 12.39 points (actor's range weights)
+  BB  range  EV  2.19 vs  2.02 bb   EQ 43.6 vs 42.5%   EQR 82.2 vs 78.0% (P 6.10, whole pot 7.3)   class gaps: EV 0.159bb EQ 0.91pt EQR 5.4pt   combo gaps: EV 0.148bb EQ 0.72pt EQR 3.6pt
+  BTN range  EV  5.12 vs  5.28 bb   EQ 56.4 vs 57.5%   EQR 124.2 vs 125.7% (P 7.30)   class gaps: EV 0.282bb EQ 1.43pt EQR 4.1pt   combo gaps: EV 0.270bb EQ 0.31pt EQR 6.2pt
+note: below the flop, every turn uses the saved turn street's sizes and every river the saved river's (same % of the pot on every runout; GTOW picks river sizes per runout); --light: one bet and one raise size per player plus all-in on the turn and river
+
+== postflop_lib_8max_40bb_btn_bb_QsQd5c.json flop root: board QsQd5c, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.94,a","donk":"32.79,a"},"turn":{"bet":"20,a","raise":"a","donk":""},"river":{"bet":"20,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"19.67,a","raise":"a"},"turn":{"bet":"20,a","raise":"a"},"river":{"bet":"100,a","raise":"a"}}} cap 3
+(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_QsQd5c_flop.cfr)
+theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
+TREE DIFF (5):
+  X (BTN): GTOW R2 2bb has no theta action
+  X (BTN): GTOW R3.35 3.35bb has no theta action
+  X (BTN): GTOW R5.05 5.05bb has no theta action
+  X (BTN): GTOW R7.6 7.6bb has no theta action
+  X-R1.2 (BB): GTOW R5.9 5.9bb has no theta action
+(--force: comparing anyway)
+
+flop root (BB to act, pot 6.1bb, 684.9 combos reach it): GTOW vs theta, % of the time
+  X 100.0 vs 95.6   R2 0.0 vs 4.4   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 4.39 points (actor's range weights)
+  BB  range  EV  1.96 vs  1.95 bb   EQ 41.6 vs 41.6%   EQR 77.1 vs 76.9% (P 6.10)   class gaps: EV 0.561bb EQ 0.00pt EQR 16.0pt   combo gaps: EV 0.561bb EQ 0.00pt EQR 16.0pt
+  BTN range  EV  4.14 vs  4.15 bb   EQ 58.4 vs 58.4%   EQR 116.3 vs 116.5% (P 6.10)   class gaps: EV 0.305bb EQ 0.00pt EQR 7.1pt   combo gaps: EV 0.305bb EQ 0.00pt EQR 7.1pt
+
+flop IP after check (BTN to act, pot 6.1bb, 591.8 combos reach it): GTOW vs theta, % of the time
+  X 0.2 vs 15.9   R1.2 77.9 vs 84.1   R2 21.2 vs -   R3.35 0.7 vs -   R5.05 0.0 vs -   R7.6 0.0 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 29.59 points (actor's range weights)
+  BB  range  EV  1.96 vs  1.90 bb   EQ 41.6 vs 41.1%   EQR 77.1 vs 75.8% (P 6.10)   class gaps: EV 0.562bb EQ 0.01pt EQR 16.0pt   combo gaps: EV 0.562bb EQ 0.00pt EQR 16.0pt
+  BTN range  EV  4.14 vs  4.20 bb   EQ 58.4 vs 58.9%   EQR 116.3 vs 116.9% (P 6.10)   class gaps: EV 0.374bb EQ 0.53pt EQR 8.3pt   combo gaps: EV 0.374bb EQ 0.53pt EQR 8.3pt
+
+flop OOP vs c-bet R1.2 (BB to act, pot 7.3bb, 684.9 combos reach it): GTOW vs theta, % of the time
+  F 34.5 vs 39.9   C 37.9 vs 29.6   R4 17.1 vs 30.6   R5.9 10.5 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 21.55 points (actor's range weights)
+  BB  range  EV  1.98 vs  1.78 bb   EQ 41.4 vs 40.7%   EQR 78.3 vs 71.7% (P 6.10, whole pot 7.3)   class gaps: EV 0.301bb EQ 0.95pt EQR 7.0pt   combo gaps: EV 0.302bb EQ 0.95pt EQR 7.0pt
+  BTN range  EV  5.32 vs  5.52 bb   EQ 58.6 vs 59.3%   EQR 124.5 vs 127.5% (P 7.30)   class gaps: EV 0.376bb EQ 0.55pt EQR 6.6pt   combo gaps: EV 0.373bb EQ 0.54pt EQR 6.6pt
+note: below the flop, every turn uses the saved turn street's sizes and every river the saved river's (same % of the pot on every runout; GTOW picks river sizes per runout); --light: one bet and one raise size per player plus all-in on the turn and river
+
+== postflop_lib_8max_40bb_btn_bb_Th9h6c.json flop root: board Th9h6c, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.81,a","donk":"32.79,a"},"turn":{"bet":"19.92,a","raise":"a","donk":""},"river":{"bet":"20.31,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"54.92,a","raise":"a"},"turn":{"bet":"19.92,a","raise":"a"},"river":{"bet":"75,a","raise":"a"}}} cap 3
+(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Th9h6c_flop.cfr)
+theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
+TREE DIFF (5):
+  X (BTN): GTOW R1.2 1.2bb has no theta action
+  X (BTN): GTOW R2 2bb has no theta action
+  X (BTN): GTOW R5.05 5.05bb has no theta action
+  X (BTN): GTOW R7.6 7.6bb has no theta action
+  X-R3.35 (BB): GTOW R10.4 10.4bb has no theta action
+(--force: comparing anyway)
+
+flop root (BB to act, pot 6.1bb, 687.7 combos reach it): GTOW vs theta, % of the time
+  X 99.6 vs 77.2   R2 0.4 vs 22.8   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 22.36 points (actor's range weights)
+  BB  range  EV  2.31 vs  2.33 bb   EQ 44.1 vs 44.1%   EQR 86.0 vs 86.7% (P 6.10)   class gaps: EV 0.135bb EQ 0.00pt EQR 4.2pt   combo gaps: EV 0.143bb EQ 0.00pt EQR 4.3pt
+  BTN range  EV  3.79 vs  3.77 bb   EQ 55.9 vs 55.9%   EQR 111.1 vs 110.5% (P 6.10)   class gaps: EV 0.105bb EQ 0.00pt EQR 3.0pt   combo gaps: EV 0.118bb EQ 0.00pt EQR 3.4pt
+
+flop IP after check (BTN to act, pot 6.1bb, 597.6 combos reach it): GTOW vs theta, % of the time
+  X 46.5 vs 49.7   R1.2 12.9 vs -   R2 13.3 vs -   R3.35 20.9 vs 50.3   R5.05 5.3 vs -   R7.6 1.2 vs -   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 36.91 points (actor's range weights)
+  BB  range  EV  2.31 vs  2.05 bb   EQ 44.1 vs 41.0%   EQR 85.9 vs 81.9% (P 6.10)   class gaps: EV 0.235bb EQ 0.65pt EQR 7.1pt   combo gaps: EV 0.145bb EQ 0.00pt EQR 4.4pt
+  BTN range  EV  3.79 vs  4.05 bb   EQ 55.9 vs 59.0%   EQR 111.1 vs 112.6% (P 6.10)   class gaps: EV 0.349bb EQ 2.98pt EQR 6.6pt   combo gaps: EV 0.383bb EQ 2.98pt EQR 8.8pt
+
+flop OOP vs c-bet R3.35 (BB to act, pot 9.45bb, 684.8 combos reach it): GTOW vs theta, % of the time
+  F 44.5 vs 50.3   C 43.5 vs 37.8   R7.55 3.4 vs 6.2   R10.4 7.9 vs -   RAI 0.7 vs 5.8
+  per class: mean |strategy gap| 15.77 points (actor's range weights)
+  BB  range  EV  1.65 vs  1.52 bb   EQ 41.0 vs 38.5%   EQR 66.1 vs 64.6% (P 6.10, whole pot 9.4)   class gaps: EV 0.321bb EQ 0.82pt EQR 10.2pt   combo gaps: EV 0.206bb EQ 0.47pt EQR 6.1pt
+  BTN range  EV  7.80 vs  7.93 bb   EQ 59.0 vs 61.5%   EQR 139.9 vs 136.5% (P 9.45)   class gaps: EV 0.396bb EQ 2.79pt EQR 4.6pt   combo gaps: EV 0.357bb EQ 2.60pt EQR 4.0pt
+
+== EQR check: theta's EQR (GTO Wizard's pot P) vs GTOW's, 36 range EQRs at 18 nodes
+  P: theta's eqr_pot vs GTOW's pot rule on every node and player; GTOW's EQR = its EV / (EQ x P) on 26014 range totals and combos; 0 EQ-0 combos: theta null = GTOW 0
+  range EQR gap theta vs GTOW (on-path nodes, 36): median 1.53 pts, max 6.57 pts
+  same range at the node (EQ within 1 pt, 28): median 1.38 pts, max 6.57 pts; of them where P is not the whole pot (a bet outstanding, 4): median 2.20 pts, max 6.57 pts
+EQR CHECK: pass

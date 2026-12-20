@@ -1,0 +1,369 @@
+spot	storage	node	actor	action	frequency
+deep_spr_Ah9d4c7s_100bb	compact	root	OOP	Check	0.56747
+deep_spr_Ah9d4c7s_100bb	compact	root	OOP	Bet 201 (33%)	0.43144
+deep_spr_Ah9d4c7s_100bb	compact	root	OOP	Bet 458 (75%)	0.00109
+deep_spr_Ah9d4c7s_100bb	compact	root	OOP	All-in 9770	0.00000
+deep_spr_Ah9d4c7s_100bb	compact	c	IP	Check	0.00389
+deep_spr_Ah9d4c7s_100bb	compact	c	IP	Bet 201 (33%)	0.82806
+deep_spr_Ah9d4c7s_100bb	compact	c	IP	Bet 458 (75%)	0.16805
+deep_spr_Ah9d4c7s_100bb	compact	c	IP	All-in 9770	0.00000
+deep_spr_Ah9d4c7s_100bb	compact	c, b201	OOP	Fold	0.66216
+deep_spr_Ah9d4c7s_100bb	compact	c, b201	OOP	Call 201	0.33784
+deep_spr_Ah9d4c7s_100bb	compact	c, b201	OOP	All-in 9770	0.00000
+deep_spr_Ah9d4c7s_100bb	compact	b201	IP	Fold	0.04819
+deep_spr_Ah9d4c7s_100bb	compact	b201	IP	Call 201	0.90346
+deep_spr_Ah9d4c7s_100bb	compact	b201	IP	All-in 9770	0.04836
+deep_spr_Ah9d4c7s_100bb	compact	b201, b9770	OOP	Fold	0.92626
+deep_spr_Ah9d4c7s_100bb	compact	b201, b9770	OOP	Call 9569	0.07374
+deep_spr_Ah9d4c7s_100bb	compact	b458	IP	Fold	0.25505
+deep_spr_Ah9d4c7s_100bb	compact	b458	IP	Call 458	0.70044
+deep_spr_Ah9d4c7s_100bb	compact	b458	IP	All-in 9770	0.04451
+deep_spr_Ah9d4c7s_100bb	compact	b458, b9770	OOP	Fold	0.90208
+deep_spr_Ah9d4c7s_100bb	compact	b458, b9770	OOP	Call 9312	0.09792
+deep_spr_Ah9d4c7s_100bb	compact	b9770	IP	Fold	0.85904
+deep_spr_Ah9d4c7s_100bb	compact	b9770	IP	Call 9770	0.14096
+deep_spr_Ah9d4c7s_100bb	f32	root	OOP	Check	0.56280
+deep_spr_Ah9d4c7s_100bb	f32	root	OOP	Bet 201 (33%)	0.43277
+deep_spr_Ah9d4c7s_100bb	f32	root	OOP	Bet 458 (75%)	0.00442
+deep_spr_Ah9d4c7s_100bb	f32	root	OOP	All-in 9770	0.00000
+deep_spr_Ah9d4c7s_100bb	f32	c	IP	Check	0.01524
+deep_spr_Ah9d4c7s_100bb	f32	c	IP	Bet 201 (33%)	0.79463
+deep_spr_Ah9d4c7s_100bb	f32	c	IP	Bet 458 (75%)	0.19010
+deep_spr_Ah9d4c7s_100bb	f32	c	IP	All-in 9770	0.00002
+deep_spr_Ah9d4c7s_100bb	f32	c, b201	OOP	Fold	0.66339
+deep_spr_Ah9d4c7s_100bb	f32	c, b201	OOP	Call 201	0.33655
+deep_spr_Ah9d4c7s_100bb	f32	c, b201	OOP	All-in 9770	0.00006
+deep_spr_Ah9d4c7s_100bb	f32	b201	IP	Fold	0.05372
+deep_spr_Ah9d4c7s_100bb	f32	b201	IP	Call 201	0.89612
+deep_spr_Ah9d4c7s_100bb	f32	b201	IP	All-in 9770	0.05017
+deep_spr_Ah9d4c7s_100bb	f32	b201, b9770	OOP	Fold	0.92628
+deep_spr_Ah9d4c7s_100bb	f32	b201, b9770	OOP	Call 9569	0.07372
+deep_spr_Ah9d4c7s_100bb	f32	b458	IP	Fold	0.26641
+deep_spr_Ah9d4c7s_100bb	f32	b458	IP	Call 458	0.69013
+deep_spr_Ah9d4c7s_100bb	f32	b458	IP	All-in 9770	0.04346
+deep_spr_Ah9d4c7s_100bb	f32	b458, b9770	OOP	Fold	0.89876
+deep_spr_Ah9d4c7s_100bb	f32	b458, b9770	OOP	Call 9312	0.10124
+deep_spr_Ah9d4c7s_100bb	f32	b9770	IP	Fold	0.86509
+deep_spr_Ah9d4c7s_100bb	f32	b9770	IP	Call 9770	0.13491
+deep_spr_Ah9d4c7s_100bb	low_memory	root	OOP	Check	0.57640
+deep_spr_Ah9d4c7s_100bb	low_memory	root	OOP	Bet 201 (33%)	0.42359
+deep_spr_Ah9d4c7s_100bb	low_memory	root	OOP	Bet 458 (75%)	0.00001
+deep_spr_Ah9d4c7s_100bb	low_memory	root	OOP	All-in 9770	0.00000
+deep_spr_Ah9d4c7s_100bb	low_memory	c	IP	Check	0.00007
+deep_spr_Ah9d4c7s_100bb	low_memory	c	IP	Bet 201 (33%)	0.82519
+deep_spr_Ah9d4c7s_100bb	low_memory	c	IP	Bet 458 (75%)	0.17475
+deep_spr_Ah9d4c7s_100bb	low_memory	c	IP	All-in 9770	0.00000
+deep_spr_Ah9d4c7s_100bb	low_memory	c, b201	OOP	Fold	0.65381
+deep_spr_Ah9d4c7s_100bb	low_memory	c, b201	OOP	Call 201	0.34619
+deep_spr_Ah9d4c7s_100bb	low_memory	c, b201	OOP	All-in 9770	0.00000
+deep_spr_Ah9d4c7s_100bb	low_memory	b201	IP	Fold	0.04264
+deep_spr_Ah9d4c7s_100bb	low_memory	b201	IP	Call 201	0.90884
+deep_spr_Ah9d4c7s_100bb	low_memory	b201	IP	All-in 9770	0.04852
+deep_spr_Ah9d4c7s_100bb	low_memory	b201, b9770	OOP	Fold	0.92655
+deep_spr_Ah9d4c7s_100bb	low_memory	b201, b9770	OOP	Call 9569	0.07345
+deep_spr_Ah9d4c7s_100bb	low_memory	b458	IP	Fold	0.26317
+deep_spr_Ah9d4c7s_100bb	low_memory	b458	IP	Call 458	0.69079
+deep_spr_Ah9d4c7s_100bb	low_memory	b458	IP	All-in 9770	0.04604
+deep_spr_Ah9d4c7s_100bb	low_memory	b458, b9770	OOP	Fold	0.94716
+deep_spr_Ah9d4c7s_100bb	low_memory	b458, b9770	OOP	Call 9312	0.05284
+deep_spr_Ah9d4c7s_100bb	low_memory	b9770	IP	Fold	0.86821
+deep_spr_Ah9d4c7s_100bb	low_memory	b9770	IP	Call 9770	0.13179
+monotone_Qs8s3s	compact	root	OOP	Check	0.84854
+monotone_Qs8s3s	compact	root	OOP	Bet 201 (33%)	0.15146
+monotone_Qs8s3s	compact	root	OOP	All-in 3770	0.00000
+monotone_Qs8s3s	compact	c	IP	Check	0.00013
+monotone_Qs8s3s	compact	c	IP	Bet 201 (33%)	0.94975
+monotone_Qs8s3s	compact	c	IP	Bet 458 (75%)	0.05012
+monotone_Qs8s3s	compact	c	IP	All-in 3770	0.00000
+monotone_Qs8s3s	compact	c, b201	OOP	Fold	0.39759
+monotone_Qs8s3s	compact	c, b201	OOP	Call 201	0.60241
+monotone_Qs8s3s	compact	c, b201	OOP	All-in 3770	0.00000
+monotone_Qs8s3s	compact	b201	IP	Fold	0.11151
+monotone_Qs8s3s	compact	b201	IP	Call 201	0.88849
+monotone_Qs8s3s	compact	b201	IP	All-in 3770	0.00000
+monotone_Qs8s3s	compact	b201, b3770	OOP	Fold	0.72516
+monotone_Qs8s3s	compact	b201, b3770	OOP	Call 3569	0.27484
+monotone_Qs8s3s	compact	b3770	IP	Fold	0.66242
+monotone_Qs8s3s	compact	b3770	IP	Call 3770	0.33758
+monotone_Qs8s3s	f32	root	OOP	Check	0.76129
+monotone_Qs8s3s	f32	root	OOP	Bet 201 (33%)	0.23871
+monotone_Qs8s3s	f32	root	OOP	All-in 3770	0.00000
+monotone_Qs8s3s	f32	c	IP	Check	0.01329
+monotone_Qs8s3s	f32	c	IP	Bet 201 (33%)	0.92059
+monotone_Qs8s3s	f32	c	IP	Bet 458 (75%)	0.06611
+monotone_Qs8s3s	f32	c	IP	All-in 3770	0.00001
+monotone_Qs8s3s	f32	c, b201	OOP	Fold	0.43683
+monotone_Qs8s3s	f32	c, b201	OOP	Call 201	0.56135
+monotone_Qs8s3s	f32	c, b201	OOP	All-in 3770	0.00182
+monotone_Qs8s3s	f32	b201	IP	Fold	0.12418
+monotone_Qs8s3s	f32	b201	IP	Call 201	0.87574
+monotone_Qs8s3s	f32	b201	IP	All-in 3770	0.00008
+monotone_Qs8s3s	f32	b201, b3770	OOP	Fold	0.72885
+monotone_Qs8s3s	f32	b201, b3770	OOP	Call 3569	0.27115
+monotone_Qs8s3s	f32	b3770	IP	Fold	0.67590
+monotone_Qs8s3s	f32	b3770	IP	Call 3770	0.32410
+monotone_Qs8s3s	low_memory	root	OOP	Check	0.84096
+monotone_Qs8s3s	low_memory	root	OOP	Bet 201 (33%)	0.15904
+monotone_Qs8s3s	low_memory	root	OOP	All-in 3770	0.00000
+monotone_Qs8s3s	low_memory	c	IP	Check	0.00045
+monotone_Qs8s3s	low_memory	c	IP	Bet 201 (33%)	0.93582
+monotone_Qs8s3s	low_memory	c	IP	Bet 458 (75%)	0.06372
+monotone_Qs8s3s	low_memory	c	IP	All-in 3770	0.00000
+monotone_Qs8s3s	low_memory	c, b201	OOP	Fold	0.40117
+monotone_Qs8s3s	low_memory	c, b201	OOP	Call 201	0.59883
+monotone_Qs8s3s	low_memory	c, b201	OOP	All-in 3770	0.00000
+monotone_Qs8s3s	low_memory	b201	IP	Fold	0.11201
+monotone_Qs8s3s	low_memory	b201	IP	Call 201	0.88799
+monotone_Qs8s3s	low_memory	b201	IP	All-in 3770	0.00000
+monotone_Qs8s3s	low_memory	b201, b3770	OOP	Fold	0.71481
+monotone_Qs8s3s	low_memory	b201, b3770	OOP	Call 3569	0.28519
+monotone_Qs8s3s	low_memory	b3770	IP	Fold	0.66374
+monotone_Qs8s3s	low_memory	b3770	IP	Call 3770	0.33626
+paired_QsQd5c8h	compact	root	OOP	Check	0.48509
+paired_QsQd5c8h	compact	root	OOP	Bet 201 (33%)	0.40651
+paired_QsQd5c8h	compact	root	OOP	Bet 458 (75%)	0.10841
+paired_QsQd5c8h	compact	root	OOP	All-in 3770	0.00000
+paired_QsQd5c8h	compact	c	IP	Check	0.00002
+paired_QsQd5c8h	compact	c	IP	Bet 201 (33%)	0.90064
+paired_QsQd5c8h	compact	c	IP	Bet 458 (75%)	0.09934
+paired_QsQd5c8h	compact	c	IP	All-in 3770	0.00000
+paired_QsQd5c8h	compact	c, b201	OOP	Fold	0.67248
+paired_QsQd5c8h	compact	c, b201	OOP	Call 201	0.32752
+paired_QsQd5c8h	compact	c, b201	OOP	All-in 3770	0.00000
+paired_QsQd5c8h	compact	b201	IP	Fold	0.05096
+paired_QsQd5c8h	compact	b201	IP	Call 201	0.91889
+paired_QsQd5c8h	compact	b201	IP	All-in 3770	0.03015
+paired_QsQd5c8h	compact	b201, b3770	OOP	Fold	0.81032
+paired_QsQd5c8h	compact	b201, b3770	OOP	Call 3569	0.18968
+paired_QsQd5c8h	compact	b458	IP	Fold	0.26518
+paired_QsQd5c8h	compact	b458	IP	Call 458	0.73482
+paired_QsQd5c8h	compact	b458	IP	All-in 3770	0.00000
+paired_QsQd5c8h	compact	b458, b3770	OOP	Fold	0.67802
+paired_QsQd5c8h	compact	b458, b3770	OOP	Call 3312	0.32198
+paired_QsQd5c8h	compact	b3770	IP	Fold	0.74731
+paired_QsQd5c8h	compact	b3770	IP	Call 3770	0.25269
+paired_QsQd5c8h	f32	root	OOP	Check	0.50767
+paired_QsQd5c8h	f32	root	OOP	Bet 201 (33%)	0.38480
+paired_QsQd5c8h	f32	root	OOP	Bet 458 (75%)	0.10753
+paired_QsQd5c8h	f32	root	OOP	All-in 3770	0.00000
+paired_QsQd5c8h	f32	c	IP	Check	0.00190
+paired_QsQd5c8h	f32	c	IP	Bet 201 (33%)	0.90704
+paired_QsQd5c8h	f32	c	IP	Bet 458 (75%)	0.09105
+paired_QsQd5c8h	f32	c	IP	All-in 3770	0.00001
+paired_QsQd5c8h	f32	c, b201	OOP	Fold	0.65040
+paired_QsQd5c8h	f32	c, b201	OOP	Call 201	0.34781
+paired_QsQd5c8h	f32	c, b201	OOP	All-in 3770	0.00178
+paired_QsQd5c8h	f32	b201	IP	Fold	0.04844
+paired_QsQd5c8h	f32	b201	IP	Call 201	0.92212
+paired_QsQd5c8h	f32	b201	IP	All-in 3770	0.02944
+paired_QsQd5c8h	f32	b201, b3770	OOP	Fold	0.81085
+paired_QsQd5c8h	f32	b201, b3770	OOP	Call 3569	0.18915
+paired_QsQd5c8h	f32	b458	IP	Fold	0.26358
+paired_QsQd5c8h	f32	b458	IP	Call 458	0.73606
+paired_QsQd5c8h	f32	b458	IP	All-in 3770	0.00036
+paired_QsQd5c8h	f32	b458, b3770	OOP	Fold	0.67555
+paired_QsQd5c8h	f32	b458, b3770	OOP	Call 3312	0.32445
+paired_QsQd5c8h	f32	b3770	IP	Fold	0.76365
+paired_QsQd5c8h	f32	b3770	IP	Call 3770	0.23635
+paired_QsQd5c8h	low_memory	root	OOP	Check	0.49693
+paired_QsQd5c8h	low_memory	root	OOP	Bet 201 (33%)	0.38845
+paired_QsQd5c8h	low_memory	root	OOP	Bet 458 (75%)	0.11461
+paired_QsQd5c8h	low_memory	root	OOP	All-in 3770	0.00000
+paired_QsQd5c8h	low_memory	c	IP	Check	0.00013
+paired_QsQd5c8h	low_memory	c	IP	Bet 201 (33%)	0.91122
+paired_QsQd5c8h	low_memory	c	IP	Bet 458 (75%)	0.08865
+paired_QsQd5c8h	low_memory	c	IP	All-in 3770	0.00000
+paired_QsQd5c8h	low_memory	c, b201	OOP	Fold	0.66469
+paired_QsQd5c8h	low_memory	c, b201	OOP	Call 201	0.33531
+paired_QsQd5c8h	low_memory	c, b201	OOP	All-in 3770	0.00000
+paired_QsQd5c8h	low_memory	b201	IP	Fold	0.04834
+paired_QsQd5c8h	low_memory	b201	IP	Call 201	0.91841
+paired_QsQd5c8h	low_memory	b201	IP	All-in 3770	0.03326
+paired_QsQd5c8h	low_memory	b201, b3770	OOP	Fold	0.80945
+paired_QsQd5c8h	low_memory	b201, b3770	OOP	Call 3569	0.19055
+paired_QsQd5c8h	low_memory	b458	IP	Fold	0.26278
+paired_QsQd5c8h	low_memory	b458	IP	Call 458	0.73722
+paired_QsQd5c8h	low_memory	b458	IP	All-in 3770	0.00000
+paired_QsQd5c8h	low_memory	b458, b3770	OOP	Fold	0.74916
+paired_QsQd5c8h	low_memory	b458, b3770	OOP	Call 3312	0.25084
+paired_QsQd5c8h	low_memory	b3770	IP	Fold	0.74884
+paired_QsQd5c8h	low_memory	b3770	IP	Call 3770	0.25116
+river_polar_Ks9d5c2h3s	compact	root	OOP	Check	1.00000
+river_polar_Ks9d5c2h3s	compact	root	OOP	Bet 660 (33%)	0.00000
+river_polar_Ks9d5c2h3s	compact	root	OOP	All-in 2000	0.00000
+river_polar_Ks9d5c2h3s	compact	c	IP	Check	0.36930
+river_polar_Ks9d5c2h3s	compact	c	IP	Bet 1500 (75%)	0.01081
+river_polar_Ks9d5c2h3s	compact	c	IP	All-in 2000	0.61989
+river_polar_Ks9d5c2h3s	compact	c, b2000	OOP	Fold	0.50914
+river_polar_Ks9d5c2h3s	compact	c, b2000	OOP	Call 2000	0.49086
+river_polar_Ks9d5c2h3s	compact	b660	IP	Fold	0.47657
+river_polar_Ks9d5c2h3s	compact	b660	IP	Call 660	0.02861
+river_polar_Ks9d5c2h3s	compact	b660	IP	All-in 2000	0.49481
+river_polar_Ks9d5c2h3s	compact	b2000	IP	Fold	0.56471
+river_polar_Ks9d5c2h3s	compact	b2000	IP	Call 2000	0.43529
+river_polar_Ks9d5c2h3s	f32	root	OOP	Check	0.99535
+river_polar_Ks9d5c2h3s	f32	root	OOP	Bet 660 (33%)	0.00457
+river_polar_Ks9d5c2h3s	f32	root	OOP	All-in 2000	0.00008
+river_polar_Ks9d5c2h3s	f32	c	IP	Check	0.36950
+river_polar_Ks9d5c2h3s	f32	c	IP	Bet 1500 (75%)	0.03414
+river_polar_Ks9d5c2h3s	f32	c	IP	All-in 2000	0.59636
+river_polar_Ks9d5c2h3s	f32	c, b2000	OOP	Fold	0.50593
+river_polar_Ks9d5c2h3s	f32	c, b2000	OOP	Call 2000	0.49407
+river_polar_Ks9d5c2h3s	f32	b660	IP	Fold	0.47069
+river_polar_Ks9d5c2h3s	f32	b660	IP	Call 660	0.02524
+river_polar_Ks9d5c2h3s	f32	b660	IP	All-in 2000	0.50408
+river_polar_Ks9d5c2h3s	f32	b660, b2000	OOP	Fold	0.36277
+river_polar_Ks9d5c2h3s	f32	b660, b2000	OOP	Call 1340	0.63723
+river_polar_Ks9d5c2h3s	f32	b2000	IP	Fold	0.56471
+river_polar_Ks9d5c2h3s	f32	b2000	IP	Call 2000	0.43529
+river_polar_Ks9d5c2h3s	low_memory	root	OOP	Check	1.00000
+river_polar_Ks9d5c2h3s	low_memory	root	OOP	Bet 660 (33%)	0.00000
+river_polar_Ks9d5c2h3s	low_memory	root	OOP	All-in 2000	0.00000
+river_polar_Ks9d5c2h3s	low_memory	c	IP	Check	0.37133
+river_polar_Ks9d5c2h3s	low_memory	c	IP	Bet 1500 (75%)	0.00832
+river_polar_Ks9d5c2h3s	low_memory	c	IP	All-in 2000	0.62035
+river_polar_Ks9d5c2h3s	low_memory	c, b2000	OOP	Fold	0.50122
+river_polar_Ks9d5c2h3s	low_memory	c, b2000	OOP	Call 2000	0.49878
+river_polar_Ks9d5c2h3s	low_memory	b660	IP	Fold	0.47993
+river_polar_Ks9d5c2h3s	low_memory	b660	IP	Call 660	0.02802
+river_polar_Ks9d5c2h3s	low_memory	b660	IP	All-in 2000	0.49206
+river_polar_Ks9d5c2h3s	low_memory	b2000	IP	Fold	0.56471
+river_polar_Ks9d5c2h3s	low_memory	b2000	IP	Call 2000	0.43529
+twotone_low_6h5h4cKd	compact	root	OOP	Check	0.43990
+twotone_low_6h5h4cKd	compact	root	OOP	Bet 201 (33%)	0.42359
+twotone_low_6h5h4cKd	compact	root	OOP	Bet 458 (75%)	0.13651
+twotone_low_6h5h4cKd	compact	root	OOP	All-in 3770	0.00000
+twotone_low_6h5h4cKd	compact	c	IP	Check	0.37103
+twotone_low_6h5h4cKd	compact	c	IP	Bet 201 (33%)	0.51807
+twotone_low_6h5h4cKd	compact	c	IP	Bet 458 (75%)	0.11090
+twotone_low_6h5h4cKd	compact	c	IP	All-in 3770	0.00000
+twotone_low_6h5h4cKd	compact	c, b201	OOP	Fold	0.38213
+twotone_low_6h5h4cKd	compact	c, b201	OOP	Call 201	0.56194
+twotone_low_6h5h4cKd	compact	c, b201	OOP	All-in 3770	0.05593
+twotone_low_6h5h4cKd	compact	b201	IP	Fold	0.15112
+twotone_low_6h5h4cKd	compact	b201	IP	Call 201	0.81331
+twotone_low_6h5h4cKd	compact	b201	IP	All-in 3770	0.03557
+twotone_low_6h5h4cKd	compact	b201, b3770	OOP	Fold	0.80595
+twotone_low_6h5h4cKd	compact	b201, b3770	OOP	Call 3569	0.19405
+twotone_low_6h5h4cKd	compact	b458	IP	Fold	0.32797
+twotone_low_6h5h4cKd	compact	b458	IP	Call 458	0.67203
+twotone_low_6h5h4cKd	compact	b458	IP	All-in 3770	0.00000
+twotone_low_6h5h4cKd	compact	b458, b3770	OOP	Fold	0.72146
+twotone_low_6h5h4cKd	compact	b458, b3770	OOP	Call 3312	0.27854
+twotone_low_6h5h4cKd	compact	b3770	IP	Fold	0.81307
+twotone_low_6h5h4cKd	compact	b3770	IP	Call 3770	0.18693
+twotone_low_6h5h4cKd	f32	root	OOP	Check	0.41336
+twotone_low_6h5h4cKd	f32	root	OOP	Bet 201 (33%)	0.44743
+twotone_low_6h5h4cKd	f32	root	OOP	Bet 458 (75%)	0.13920
+twotone_low_6h5h4cKd	f32	root	OOP	All-in 3770	0.00001
+twotone_low_6h5h4cKd	f32	c	IP	Check	0.35529
+twotone_low_6h5h4cKd	f32	c	IP	Bet 201 (33%)	0.54358
+twotone_low_6h5h4cKd	f32	c	IP	Bet 458 (75%)	0.10099
+twotone_low_6h5h4cKd	f32	c	IP	All-in 3770	0.00014
+twotone_low_6h5h4cKd	f32	c, b201	OOP	Fold	0.38655
+twotone_low_6h5h4cKd	f32	c, b201	OOP	Call 201	0.55458
+twotone_low_6h5h4cKd	f32	c, b201	OOP	All-in 3770	0.05888
+twotone_low_6h5h4cKd	f32	b201	IP	Fold	0.14941
+twotone_low_6h5h4cKd	f32	b201	IP	Call 201	0.81486
+twotone_low_6h5h4cKd	f32	b201	IP	All-in 3770	0.03573
+twotone_low_6h5h4cKd	f32	b201, b3770	OOP	Fold	0.80592
+twotone_low_6h5h4cKd	f32	b201, b3770	OOP	Call 3569	0.19408
+twotone_low_6h5h4cKd	f32	b458	IP	Fold	0.32698
+twotone_low_6h5h4cKd	f32	b458	IP	Call 458	0.67237
+twotone_low_6h5h4cKd	f32	b458	IP	All-in 3770	0.00065
+twotone_low_6h5h4cKd	f32	b458, b3770	OOP	Fold	0.72548
+twotone_low_6h5h4cKd	f32	b458, b3770	OOP	Call 3312	0.27452
+twotone_low_6h5h4cKd	f32	b3770	IP	Fold	0.80851
+twotone_low_6h5h4cKd	f32	b3770	IP	Call 3770	0.19149
+twotone_low_6h5h4cKd	low_memory	root	OOP	Check	0.42379
+twotone_low_6h5h4cKd	low_memory	root	OOP	Bet 201 (33%)	0.44305
+twotone_low_6h5h4cKd	low_memory	root	OOP	Bet 458 (75%)	0.13317
+twotone_low_6h5h4cKd	low_memory	root	OOP	All-in 3770	0.00000
+twotone_low_6h5h4cKd	low_memory	c	IP	Check	0.34341
+twotone_low_6h5h4cKd	low_memory	c	IP	Bet 201 (33%)	0.56882
+twotone_low_6h5h4cKd	low_memory	c	IP	Bet 458 (75%)	0.08777
+twotone_low_6h5h4cKd	low_memory	c	IP	All-in 3770	0.00000
+twotone_low_6h5h4cKd	low_memory	c, b201	OOP	Fold	0.38000
+twotone_low_6h5h4cKd	low_memory	c, b201	OOP	Call 201	0.55917
+twotone_low_6h5h4cKd	low_memory	c, b201	OOP	All-in 3770	0.06083
+twotone_low_6h5h4cKd	low_memory	b201	IP	Fold	0.14707
+twotone_low_6h5h4cKd	low_memory	b201	IP	Call 201	0.81777
+twotone_low_6h5h4cKd	low_memory	b201	IP	All-in 3770	0.03516
+twotone_low_6h5h4cKd	low_memory	b201, b3770	OOP	Fold	0.80676
+twotone_low_6h5h4cKd	low_memory	b201, b3770	OOP	Call 3569	0.19324
+twotone_low_6h5h4cKd	low_memory	b458	IP	Fold	0.32536
+twotone_low_6h5h4cKd	low_memory	b458	IP	Call 458	0.67464
+twotone_low_6h5h4cKd	low_memory	b458	IP	All-in 3770	0.00000
+twotone_low_6h5h4cKd	low_memory	b458, b3770	OOP	Fold	0.71977
+twotone_low_6h5h4cKd	low_memory	b458, b3770	OOP	Call 3312	0.28023
+twotone_low_6h5h4cKd	low_memory	b3770	IP	Fold	0.80936
+twotone_low_6h5h4cKd	low_memory	b3770	IP	Call 3770	0.19064
+wet_broadway_QhJhTc2s	compact	root	OOP	Check	0.74833
+wet_broadway_QhJhTc2s	compact	root	OOP	Bet 201 (33%)	0.25165
+wet_broadway_QhJhTc2s	compact	root	OOP	Bet 458 (75%)	0.00002
+wet_broadway_QhJhTc2s	compact	root	OOP	All-in 3770	0.00000
+wet_broadway_QhJhTc2s	compact	c	IP	Check	0.02719
+wet_broadway_QhJhTc2s	compact	c	IP	Bet 201 (33%)	0.85674
+wet_broadway_QhJhTc2s	compact	c	IP	Bet 458 (75%)	0.11607
+wet_broadway_QhJhTc2s	compact	c	IP	All-in 3770	0.00000
+wet_broadway_QhJhTc2s	compact	c, b201	OOP	Fold	0.43497
+wet_broadway_QhJhTc2s	compact	c, b201	OOP	Call 201	0.49148
+wet_broadway_QhJhTc2s	compact	c, b201	OOP	All-in 3770	0.07355
+wet_broadway_QhJhTc2s	compact	b201	IP	Fold	0.04037
+wet_broadway_QhJhTc2s	compact	b201	IP	Call 201	0.88902
+wet_broadway_QhJhTc2s	compact	b201	IP	All-in 3770	0.07060
+wet_broadway_QhJhTc2s	compact	b201, b3770	OOP	Fold	0.79909
+wet_broadway_QhJhTc2s	compact	b201, b3770	OOP	Call 3569	0.20091
+wet_broadway_QhJhTc2s	compact	b458	IP	Fold	0.25510
+wet_broadway_QhJhTc2s	compact	b458	IP	Call 458	0.69978
+wet_broadway_QhJhTc2s	compact	b458	IP	All-in 3770	0.04512
+wet_broadway_QhJhTc2s	compact	b458, b3770	OOP	Fold	0.60768
+wet_broadway_QhJhTc2s	compact	b458, b3770	OOP	Call 3312	0.39232
+wet_broadway_QhJhTc2s	compact	b3770	IP	Fold	0.74204
+wet_broadway_QhJhTc2s	compact	b3770	IP	Call 3770	0.25796
+wet_broadway_QhJhTc2s	f32	root	OOP	Check	0.67501
+wet_broadway_QhJhTc2s	f32	root	OOP	Bet 201 (33%)	0.32348
+wet_broadway_QhJhTc2s	f32	root	OOP	Bet 458 (75%)	0.00150
+wet_broadway_QhJhTc2s	f32	root	OOP	All-in 3770	0.00001
+wet_broadway_QhJhTc2s	f32	c	IP	Check	0.02408
+wet_broadway_QhJhTc2s	f32	c	IP	Bet 201 (33%)	0.86211
+wet_broadway_QhJhTc2s	f32	c	IP	Bet 458 (75%)	0.11366
+wet_broadway_QhJhTc2s	f32	c	IP	All-in 3770	0.00015
+wet_broadway_QhJhTc2s	f32	c, b201	OOP	Fold	0.48325
+wet_broadway_QhJhTc2s	f32	c, b201	OOP	Call 201	0.44438
+wet_broadway_QhJhTc2s	f32	c, b201	OOP	All-in 3770	0.07237
+wet_broadway_QhJhTc2s	f32	b201	IP	Fold	0.04305
+wet_broadway_QhJhTc2s	f32	b201	IP	Call 201	0.88080
+wet_broadway_QhJhTc2s	f32	b201	IP	All-in 3770	0.07615
+wet_broadway_QhJhTc2s	f32	b201, b3770	OOP	Fold	0.79646
+wet_broadway_QhJhTc2s	f32	b201, b3770	OOP	Call 3569	0.20354
+wet_broadway_QhJhTc2s	f32	b458	IP	Fold	0.26528
+wet_broadway_QhJhTc2s	f32	b458	IP	Call 458	0.67592
+wet_broadway_QhJhTc2s	f32	b458	IP	All-in 3770	0.05880
+wet_broadway_QhJhTc2s	f32	b458, b3770	OOP	Fold	0.70077
+wet_broadway_QhJhTc2s	f32	b458, b3770	OOP	Call 3312	0.29923
+wet_broadway_QhJhTc2s	f32	b3770	IP	Fold	0.73669
+wet_broadway_QhJhTc2s	f32	b3770	IP	Call 3770	0.26331
+wet_broadway_QhJhTc2s	low_memory	root	OOP	Check	0.73929
+wet_broadway_QhJhTc2s	low_memory	root	OOP	Bet 201 (33%)	0.26068
+wet_broadway_QhJhTc2s	low_memory	root	OOP	Bet 458 (75%)	0.00002
+wet_broadway_QhJhTc2s	low_memory	root	OOP	All-in 3770	0.00000
+wet_broadway_QhJhTc2s	low_memory	c	IP	Check	0.02819
+wet_broadway_QhJhTc2s	low_memory	c	IP	Bet 201 (33%)	0.85322
+wet_broadway_QhJhTc2s	low_memory	c	IP	Bet 458 (75%)	0.11859
+wet_broadway_QhJhTc2s	low_memory	c	IP	All-in 3770	0.00000
+wet_broadway_QhJhTc2s	low_memory	c, b201	OOP	Fold	0.44128
+wet_broadway_QhJhTc2s	low_memory	c, b201	OOP	Call 201	0.48527
+wet_broadway_QhJhTc2s	low_memory	c, b201	OOP	All-in 3770	0.07346
+wet_broadway_QhJhTc2s	low_memory	b201	IP	Fold	0.04015
+wet_broadway_QhJhTc2s	low_memory	b201	IP	Call 201	0.89063
+wet_broadway_QhJhTc2s	low_memory	b201	IP	All-in 3770	0.06922
+wet_broadway_QhJhTc2s	low_memory	b201, b3770	OOP	Fold	0.79935
+wet_broadway_QhJhTc2s	low_memory	b201, b3770	OOP	Call 3569	0.20065
+wet_broadway_QhJhTc2s	low_memory	b458	IP	Fold	0.24734
+wet_broadway_QhJhTc2s	low_memory	b458	IP	Call 458	0.71073
+wet_broadway_QhJhTc2s	low_memory	b458	IP	All-in 3770	0.04193
+wet_broadway_QhJhTc2s	low_memory	b458, b3770	OOP	Fold	0.66022
+wet_broadway_QhJhTc2s	low_memory	b458, b3770	OOP	Call 3312	0.33978
+wet_broadway_QhJhTc2s	low_memory	b3770	IP	Fold	0.73914
+wet_broadway_QhJhTc2s	low_memory	b3770	IP	Call 3770	0.26086

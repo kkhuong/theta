@@ -1,0 +1,608 @@
+{
+  "case": "saved_pio_export",
+  "about": "pio_export of saved hands",
+  "steps": [
+    {
+      "op": "pio_export",
+      "json": {
+        "node": 4,
+        "path": "[C50, X]",
+        "export_node": 4,
+        "export_path": "[C50, X]",
+        "text": {
+          "$string_len": 24747,
+          "$sha": "2ebcf8d55c262cfc",
+          "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 200.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 2100.0,\n      \"remainingStack\": 2000.0,\n      \"range\": {\n        \"22\": 0.141,\n        \"32o\": 0.258,\n        \"42o\": 0.991,\n        \"52o\": "
+        },
+        "replaced_model": "chip EV without rake"
+      },
+      "text": {
+        "$json_text": {
+          "formatType": "HRC Spot Export",
+          "formatVersion": "0.9.0",
+          "pot": 200.0,
+          "players": [
+            {
+              "index": 0,
+              "name": "BB",
+              "startingStack": 2100.0,
+              "remainingStack": 2000.0,
+              "range": {
+                "$object_len": 169,
+                "$sha": "22a18adeffcd48c9",
+                "$sample": {
+                  "22": 0.141,
+                  "32o": 0.258,
+                  "88": 0.37,
+                  "AA": 0.008
+                }
+              }
+            },
+            {
+              "index": 1,
+              "name": "SB",
+              "startingStack": 1500.0,
+              "remainingStack": 1400.0,
+              "range": {
+                "$object_len": 169,
+                "$sha": "0ead96ea652f9c57",
+                "$sample": {
+                  "22": 0.095,
+                  "32o": 0.006,
+                  "88": 0.045,
+                  "AA": 0.231
+                }
+              }
+            }
+          ],
+          "utilities": {
+            "$array_len": 145,
+            "$sha": "e071423f43655aa2",
+            "$sample": [
+              {
+                "i": 0,
+                "v": {
+                  "s": [
+                    600.0,
+                    3000.0
+                  ],
+                  "u": [
+                    600.0,
+                    3000.0
+                  ]
+                }
+              },
+              {
+                "i": 1,
+                "v": {
+                  "s": [
+                    600.03,
+                    2999.97
+                  ],
+                  "u": [
+                    600.03,
+                    2999.97
+                  ]
+                }
+              },
+              {
+                "i": 72,
+                "v": {
+                  "s": [
+                    2100.0,
+                    1500.0
+                  ],
+                  "u": [
+                    2100.0,
+                    1500.0
+                  ]
+                }
+              },
+              {
+                "i": 144,
+                "v": {
+                  "s": [
+                    3600.0,
+                    0.0
+                  ],
+                  "u": [
+                    3600.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "pio_export",
+      "json": {
+        "node": 2,
+        "path": "[C50]",
+        "export_node": 4,
+        "export_path": "[C50, X]",
+        "text": {
+          "$string_len": 24747,
+          "$sha": "2ebcf8d55c262cfc",
+          "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 200.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 2100.0,\n      \"remainingStack\": 2000.0,\n      \"range\": {\n        \"22\": 0.141,\n        \"32o\": 0.258,\n        \"42o\": 0.991,\n        \"52o\": "
+        },
+        "replaced_model": "chip EV without rake"
+      },
+      "text": {
+        "$json_text": {
+          "formatType": "HRC Spot Export",
+          "formatVersion": "0.9.0",
+          "pot": 200.0,
+          "players": [
+            {
+              "index": 0,
+              "name": "BB",
+              "startingStack": 2100.0,
+              "remainingStack": 2000.0,
+              "range": {
+                "$object_len": 169,
+                "$sha": "22a18adeffcd48c9",
+                "$sample": {
+                  "22": 0.141,
+                  "32o": 0.258,
+                  "88": 0.37,
+                  "AA": 0.008
+                }
+              }
+            },
+            {
+              "index": 1,
+              "name": "SB",
+              "startingStack": 1500.0,
+              "remainingStack": 1400.0,
+              "range": {
+                "$object_len": 169,
+                "$sha": "0ead96ea652f9c57",
+                "$sample": {
+                  "22": 0.095,
+                  "32o": 0.006,
+                  "88": 0.045,
+                  "AA": 0.231
+                }
+              }
+            }
+          ],
+          "utilities": {
+            "$array_len": 145,
+            "$sha": "e071423f43655aa2",
+            "$sample": [
+              {
+                "i": 0,
+                "v": {
+                  "s": [
+                    600.0,
+                    3000.0
+                  ],
+                  "u": [
+                    600.0,
+                    3000.0
+                  ]
+                }
+              },
+              {
+                "i": 1,
+                "v": {
+                  "s": [
+                    600.03,
+                    2999.97
+                  ],
+                  "u": [
+                    600.03,
+                    2999.97
+                  ]
+                }
+              },
+              {
+                "i": 72,
+                "v": {
+                  "s": [
+                    2100.0,
+                    1500.0
+                  ],
+                  "u": [
+                    2100.0,
+                    1500.0
+                  ]
+                }
+              },
+              {
+                "i": 144,
+                "v": {
+                  "s": [
+                    3600.0,
+                    0.0
+                  ],
+                  "u": [
+                    3600.0,
+                    0.0
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "op": "pio_export",
+      "json": {
+        "nodes": [
+          {
+            "node": 1,
+            "path": "[F, X]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              0
+            ]
+          },
+          {
+            "node": 2,
+            "path": "[C50]",
+            "export_node": 4,
+            "export_path": "[C50, X]",
+            "text": {
+              "$string_len": 31164,
+              "$sha": "2421b0a00bd72e0a",
+              "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 214.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 1799.01,\n      \"remainingStack\": 1692.01,\n      \"range\": {\n        \"22\": 0.614,\n        \"32o\": 0.993,\n        \"42o\": 0.995,\n        \"52o\""
+            },
+            "children": [
+              1
+            ]
+          },
+          {
+            "node": 3,
+            "path": "[C50, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              0
+            ]
+          },
+          {
+            "node": 4,
+            "path": "[C50, X]",
+            "export_node": 4,
+            "export_path": "[C50, X]",
+            "text": {
+              "$string_len": 31164,
+              "$sha": "2421b0a00bd72e0a",
+              "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 214.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 1799.01,\n      \"remainingStack\": 1692.01,\n      \"range\": {\n        \"22\": 0.614,\n        \"32o\": 0.993,\n        \"42o\": 0.995,\n        \"52o\""
+            },
+            "children": [
+              1,
+              1
+            ]
+          },
+          {
+            "node": 5,
+            "path": "[C50, R300]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2
+            ]
+          },
+          {
+            "node": 6,
+            "path": "[C50, R300, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2,
+              0
+            ]
+          },
+          {
+            "node": 7,
+            "path": "[C50, R300, C200]",
+            "export_node": 7,
+            "export_path": "[C50, R300, C200]",
+            "text": {
+              "$string_len": 15526,
+              "$sha": "63a2e15be42b7738",
+              "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 614.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 1799.01,\n      \"remainingStack\": 1492.01,\n      \"range\": {\n        \"22\": 0.386,\n        \"32o\": 0.007,\n        \"42o\": 0.005,\n        \"52o\""
+            },
+            "children": [
+              1,
+              2,
+              1
+            ]
+          },
+          {
+            "node": 8,
+            "path": "[C50, R300, R1792.01]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2,
+              2
+            ]
+          },
+          {
+            "node": 9,
+            "path": "[C50, R300, R1792.01, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2,
+              2,
+              0
+            ]
+          },
+          {
+            "node": 10,
+            "path": "[C50, R300, R1792.01, C1492.01]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2,
+              2,
+              1
+            ]
+          },
+          {
+            "node": 11,
+            "path": "[R350]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2
+            ]
+          },
+          {
+            "node": 12,
+            "path": "[R350, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2,
+              0
+            ]
+          },
+          {
+            "node": 13,
+            "path": "[R350, C250]",
+            "export_node": 13,
+            "export_path": "[R350, C250]",
+            "text": {
+              "$string_len": 14405,
+              "$sha": "5c5ae4848b74f417",
+              "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 714.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 1799.01,\n      \"remainingStack\": 1442.01,\n      \"range\": {\n        \"22\": 0.531,\n        \"32o\": 0.337,\n        \"42o\": 0.39,\n        \"52o\":"
+            },
+            "children": [
+              2,
+              1
+            ]
+          },
+          {
+            "node": 14,
+            "path": "[R350, R1792.01]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2,
+              2
+            ]
+          },
+          {
+            "node": 15,
+            "path": "[R350, R1792.01, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2,
+              2,
+              0
+            ]
+          },
+          {
+            "node": 16,
+            "path": "[R350, R1792.01, C1442.01]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2,
+              2,
+              1
+            ]
+          }
+        ]
+      },
+      "text": [
+        "    2  [C50]  ->  [C50, X]",
+        "    4  [C50, X]  ->  [C50, X]",
+        "    7  [C50, R300, C200]  ->  [C50, R300, C200]",
+        "   13  [R350, C250]  ->  [R350, C250]"
+      ]
+    },
+    {
+      "op": "pio_export",
+      "json": {
+        "nodes": [
+          {
+            "node": 1,
+            "path": "[F, X]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              0
+            ]
+          },
+          {
+            "node": 2,
+            "path": "[C50]",
+            "export_node": 4,
+            "export_path": "[C50, X]",
+            "text": {
+              "$string_len": 31164,
+              "$sha": "2421b0a00bd72e0a",
+              "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 214.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 1799.01,\n      \"remainingStack\": 1692.01,\n      \"range\": {\n        \"22\": 0.614,\n        \"32o\": 0.993,\n        \"42o\": 0.995,\n        \"52o\""
+            },
+            "children": [
+              1
+            ]
+          },
+          {
+            "node": 3,
+            "path": "[C50, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              0
+            ]
+          },
+          {
+            "node": 4,
+            "path": "[C50, X]",
+            "export_node": 4,
+            "export_path": "[C50, X]",
+            "text": {
+              "$string_len": 31164,
+              "$sha": "2421b0a00bd72e0a",
+              "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 214.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 1799.01,\n      \"remainingStack\": 1692.01,\n      \"range\": {\n        \"22\": 0.614,\n        \"32o\": 0.993,\n        \"42o\": 0.995,\n        \"52o\""
+            },
+            "children": [
+              1,
+              1
+            ]
+          },
+          {
+            "node": 5,
+            "path": "[C50, R300]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2
+            ]
+          },
+          {
+            "node": 6,
+            "path": "[C50, R300, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2,
+              0
+            ]
+          },
+          {
+            "node": 7,
+            "path": "[C50, R300, C200]",
+            "export_node": 7,
+            "export_path": "[C50, R300, C200]",
+            "text": {
+              "$string_len": 15526,
+              "$sha": "63a2e15be42b7738",
+              "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 614.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 1799.01,\n      \"remainingStack\": 1492.01,\n      \"range\": {\n        \"22\": 0.386,\n        \"32o\": 0.007,\n        \"42o\": 0.005,\n        \"52o\""
+            },
+            "children": [
+              1,
+              2,
+              1
+            ]
+          },
+          {
+            "node": 8,
+            "path": "[C50, R300, R1792.01]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2,
+              2
+            ]
+          },
+          {
+            "node": 9,
+            "path": "[C50, R300, R1792.01, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2,
+              2,
+              0
+            ]
+          },
+          {
+            "node": 10,
+            "path": "[C50, R300, R1792.01, C1492.01]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              1,
+              2,
+              2,
+              1
+            ]
+          },
+          {
+            "node": 11,
+            "path": "[R350]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2
+            ]
+          },
+          {
+            "node": 12,
+            "path": "[R350, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2,
+              0
+            ]
+          },
+          {
+            "node": 13,
+            "path": "[R350, C250]",
+            "export_node": 13,
+            "export_path": "[R350, C250]",
+            "text": {
+              "$string_len": 14405,
+              "$sha": "5c5ae4848b74f417",
+              "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 714.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 1799.01,\n      \"remainingStack\": 1442.01,\n      \"range\": {\n        \"22\": 0.531,\n        \"32o\": 0.337,\n        \"42o\": 0.39,\n        \"52o\":"
+            },
+            "children": [
+              2,
+              1
+            ]
+          },
+          {
+            "node": 14,
+            "path": "[R350, R1792.01]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2,
+              2
+            ]
+          },
+          {
+            "node": 15,
+            "path": "[R350, R1792.01, F]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2,
+              2,
+              0
+            ]
+          },
+          {
+            "node": 16,
+            "path": "[R350, R1792.01, C1442.01]",
+            "error": "The selected action can not be exported. Export to Pio is limited to spots with exactly two players in the pot when dealing the Flop. For Preflop nodes: there must be exactly two players involved in the pot; players who are still to act Preflop will be folded. For Postflop nodes: the export will only use the Preflop action sequence and ranges; postflop actions will not be considered.",
+            "children": [
+              2,
+              2,
+              1
+            ]
+          }
+        ]
+      },
+      "text": [
+        "    2  [C50]  ->  [C50, X]",
+        "    4  [C50, X]  ->  [C50, X]",
+        "    7  [C50, R300, C200]  ->  [C50, R300, C200]",
+        "   13  [R350, C250]  ->  [R350, C250]"
+      ]
+    }
+  ]
+}

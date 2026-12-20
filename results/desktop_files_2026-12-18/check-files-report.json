@@ -1,0 +1,98 @@
+{
+ "steps": [
+  {
+   "name": "bridge: ready",
+   "result": {
+    "sims_dir": "OUT/sims",
+    "platform": "macos",
+    "pending": 1
+   },
+   "ok": true
+  },
+  {
+   "name": "a file on the command line opens on its page",
+   "result": {
+    "hash": "#/postflop",
+    "actions": 2
+   },
+   "ok": true
+  },
+  {
+   "name": "bridge: refuses what the page may not ask",
+   "result": {
+    "badFormat": "preflop is not saved as .cfr",
+    "badKind": "kind \"secrets\": preflop, postflop, multiway, report or setup",
+    "recentOutside": "/etc/hosts: theta opens .theta, .hrcz, .hrcv, .cfr and .json files",
+    "notACommand": "Command plugin:dialog|open not allowed by ACL",
+    "coreEvent": "Command plugin:event|listen not allowed by ACL",
+    "outside": "/etc/hosts is outside OUT/root, the only directory this server uses"
+   },
+   "ok": true
+  },
+  {
+   "name": "Save As: theta sheet, then the system panel (answered), outside the root",
+   "result": {
+    "path": "OUT/outside/tree-saved.theta",
+    "size": 338880,
+    "detail": "theta Exact"
+   },
+   "ok": true
+  },
+  {
+   "name": "Open (the system panel, answered): the saved tree opens",
+   "result": {
+    "first": "OUT/outside/tree-saved.theta",
+    "actions": 2
+   },
+   "ok": true
+  },
+  {
+   "name": "Save Report and open it again: one file",
+   "result": {
+    "autosaved": "OUT/sims/Flop report 1 flops.theta",
+    "saved": "OUT/outside/report-saved.theta",
+    "flops": 1
+   },
+   "ok": true
+  },
+  {
+   "name": "autosave into the Sims folder, listed as recent",
+   "result": {
+    "path": "OUT/sims/Postflop Ks7s2h5h.theta",
+    "next": "OUT/sims/Postflop Ks7s2h5h 2.theta",
+    "recent": 5
+   },
+   "ok": true
+  },
+  {
+   "name": "the Start page lists the recent files",
+   "result": {
+    "rows": [
+     "PostflopPostflop Ks7s2h5h.thetatheta Exact",
+     "Reportreport-saved.thetaReport",
+     "ReportFlop report 1 flops.thetaReport",
+     "Postfloptree-saved.thetatheta Exact",
+     "Postflopopened.thetatheta Exact"
+    ]
+   },
+   "ok": true
+  },
+  {
+   "name": "the unsaved-changes mark",
+   "result": {
+    "edited": false
+   },
+   "ok": true
+  },
+  {
+   "name": "a cancelled Save writes nothing",
+   "result": {
+    "before": 5,
+    "after": 5
+   },
+   "ok": true
+  }
+ ],
+ "href": "http://127.0.0.1:56923/app/",
+ "closing": true
+}

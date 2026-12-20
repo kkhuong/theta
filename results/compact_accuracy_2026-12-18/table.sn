@@ -1,0 +1,17 @@
+# One row per spot from compare.sn's summary.json: exploitability, range-EV differences and the largest strategy
+# differences near the root, compact against f32 and against low_memory (the 8-bit river alone).
+#   snake table.sn SUMMARY_JSON
+import json, sys
+S = json.load(open(sys.argv[1]))
+print('| spot | expl. % pot f32 / li / compact | max ΔEV vs f32, % pot: li / compact | ΔEV compact vs li, % pot | max Δ action freq near the root (nodes reached by 2 %+), points: li vs f32 / compact vs f32 / compact vs li | mean per-combo distance (same) |')
+print('|---|---|---|---|---|---|')
+for spot, s in S.items():
+    ex = ' / '.join(f"{s[c]['exploitability_pct']:.3f}" for c in ('f32', 'low_memory', 'compact') if c in s)
+    dev = ' / '.join(f"{s[c]['dev_pct_pot']:.3f}" for c in ('low_memory', 'compact') if c in s)
+    dl = s.get('compact', {}).get('dev_vs_low_memory_pct_pot')
+    nodes = s.get('nodes', {})
+    def mx(key, field):
+        v = [st[key][field] for st in nodes.values() if key in st and st[key][field] is not None and not st[key].get('low_reach')]
+        return max(v) if v else float('nan')
+    keys = ('low_memory vs f32', 'compact vs f32', 'compact vs low_memory')
+    print(f"| {spot} | {ex} | {dev} | {dl:.3f} | " + ' / '.join(f"{mx(k, 'max_action_diff_pts'):.2f}" for k in keys) + ' | ' + ' / '.join(f"{mx(k, 'mean_combo_tv'):.3f}" for k in keys) + ' |')

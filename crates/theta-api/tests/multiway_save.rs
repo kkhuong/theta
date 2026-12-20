@@ -1,0 +1,126 @@
+//! The native save (`.theta`, kind multiway): solve, save, load from the file's own settings:
+//! strategies and values identical (f32 and 16-bit storage, isomorphic turn, locks), strategy16
+//! within its quantization, and a loaded game solves on.
+
+use theta_runtime::tempdir::TempDir;
+use serde_json::{json, Value};
+use theta_postflop::multiway::save::{file_kind, Index};
+use theta_api::postflop::multiway::solve;
+
+const R1: &str = "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s";
+const R2: &str = "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s";
+const R3: &str = "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo";
+
+fn temp(dir: &TempDir, name: &str) -> String {
+    dir.file(name)
+}
+
+fn river(extra: Value) -> Value {
+    let mut a = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "players": [{"name": "A", "stack": 100, "range": R1}, {"name": "B", "stack": 80, "range": R2}, {"name": "C", "stack": 60, "range": R3}],
+        "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 2,
+        "iterations": 60, "check_every": 1000, "threads": 2, "lines": ["x", "x-x"], "hand_evs": true,
+    });
+    for (k, v) in extra.as_object().unwrap() {
+        a[k] = v.clone();
+    }
+    a
+}
+
+/// What must not change between a solve and its reload.
+fn summary(out: &Value) -> Value {
+    json!({"players": out["players"], "nodes": out["nodes"], "lines": out["lines"], "iterations": out["iterations"]})
+}
+
+/// Load the file with its own settings and no more iterations.
+fn reload(path: &str) -> Value {
+    let index = Index::read_file(path).unwrap();
+    let mut args = index.settings().clone();
+    args["load"] = json!(path);
+    args["iterations"] = json!(index.iteration());
+    solve(args).unwrap()
+}
+
+fn round_trip(extra: Value, name: &str) {
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, name);
+    let mut args = river(extra);
+    args["save"] = json!(path);
+    let solved = solve(args).unwrap();
+    assert_eq!(solved["saved"]["kind"], "multiway");
+    assert_eq!(file_kind(&path), Some(2));
+    let loaded = reload(&path);
+    assert_eq!(loaded["loaded"]["iteration"], 60);
+    assert_eq!(summary(&solved), summary(&loaded), "{name}: reload differs");
+}
+
+#[test]
+fn f32_river_reloads_identically() {
+    round_trip(json!({"compress": false}), "f32.theta");
+}
+
+#[test]
+fn packed_river_reloads_identically() {
+    round_trip(json!({}), "packed.theta");
+}
+
+#[test]
+fn locked_river_reloads_identically() {
+    round_trip(json!({"compress": false, "locks": [{"line": "", "player": "A", "strategy": {"x": "KK,QQ,AK", "b15": "77,65s"}}]}), "locked.theta");
+}
+
+#[test]
+fn isomorphic_turn_reloads_identically_and_solves_on() {
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, "turn.theta");
+    let args = json!({
+        "board": "Ks 8d 4c 7h", "pot": 30,
+        "players": [{"name": "A", "stack": 60, "range": "AA,KK,88,AK,KQ,T9s,65s"}, {"name": "B", "stack": 60, "range": "QQ,77,AK,KJ,98s,A5s"}, {"name": "C", "stack": 60, "range": "JJ,44,AQ,KT,87s"}],
+        "bets": {"bet": [75], "raise": [], "allin": false}, "cap": 1,
+        "iterations": 20, "check_every": 1000, "threads": 2, "lines": ["x-x-x-/2c"], "save": path,
+    });
+    let solved = solve(args.clone()).unwrap();
+    let index = Index::read_file(&path).unwrap();
+    assert_eq!(index.meta["isomorphic"], true);
+    let loaded = reload(&path);
+    assert_eq!(summary(&solved), summary(&loaded));
+    // Solving on from the file is solving on from memory: 20 + 10 iterations either way.
+    let mut more = args.clone();
+    more["iterations"] = json!(30);
+    more.as_object_mut().unwrap().remove("save");
+    let straight = solve(more.clone()).unwrap();
+    more["load"] = json!(path);
+    let resumed = solve(more).unwrap();
+    assert_eq!(summary(&straight), summary(&resumed));
+}
+
+#[test]
+fn strategy16_is_close() {
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, "s16.theta");
+    let mut args = river(json!({"compress": false, "save_precision": "strategy16"}));
+    args["save"] = json!(path);
+    let solved = solve(args).unwrap();
+    let full = std::fs::metadata(&path).unwrap().len();
+    let loaded = reload(&path);
+    for (a, b) in solved["nodes"][0]["frequencies"].as_array().into_iter().flatten().zip(loaded["nodes"][0]["frequencies"].as_array().into_iter().flatten()) {
+        assert!((a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 1e-3, "{a} vs {b}");
+    }
+    for (a, b) in solved["players"].as_array().unwrap().iter().zip(loaded["players"].as_array().unwrap()) {
+        assert!((a["ev"].as_f64().unwrap() - b["ev"].as_f64().unwrap()).abs() < 0.05, "{a} vs {b}");
+    }
+    assert!(full > 0);
+}
+
+#[test]
+fn a_file_of_other_settings_is_refused() {
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, "other.theta");
+    let mut args = river(json!({"compress": false}));
+    args["save"] = json!(path);
+    solve(args).unwrap();
+    let mut other = river(json!({"compress": false, "bets": {"bet": [33, 75], "raise": [], "allin": false}}));
+    other["load"] = json!(path);
+    assert!(solve(other).is_err());
+}

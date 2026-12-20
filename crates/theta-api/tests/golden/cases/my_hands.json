@@ -1,0 +1,31 @@
+{
+ "about": "my_hands: preflop push/fold grading (ICM 50/30/20) and two small postflop solves",
+ "steps": [
+  {
+   "op": "my_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "max_iterations": 15,
+    "accuracy": 10,
+    "max_postflop": 1
+   }
+  },
+  {
+   "op": "my_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "postflop": false
+   }
+  },
+  {
+   "op": "my_hands",
+   "args": {},
+   "error": true
+  }
+ ]
+}

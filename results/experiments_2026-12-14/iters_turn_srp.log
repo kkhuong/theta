@@ -1,0 +1,21 @@
+load at start { 11.36 11.29 11.80 }
+turn_srp dcfr rep 0: 400 it, 3.34s, max rss 30 MB
+turn_srp dcfr-pf rep 0: 400 it, 3.65s, max rss 30 MB
+turn_srp pcfr+ rep 0: 400 it, 4.06s, max rss 42 MB
+turn_srp sapcfr+ rep 0: 400 it, 3.78s, max rss 42 MB
+turn_srp apcfr+ rep 0: 400 it, 5.59s, max rss 51 MB
+turn_srp apdcfr+ rep 0: 400 it, 5.77s, max rss 51 MB
+turn_srp sapdcfr+ rep 0: 400 it, 4.13s, max rss 51 MB
+turn_srp pdcfr+ rep 0: 400 it, 4.22s, max rss 51 MB
+turn_srp dcfr+ rep 0: 400 it, 3.62s, max rss 51 MB
+turn_srp iro-prm+ rep 0: 400 it, 12.46s, max rss 63 MB
+turn_srp ireg-prm+ rep 0: 400 it, 15.13s, max rss 65 MB
+turn_srp dcfr/li rep 0: 400 it, 3.51s, max rss 65 MB
+turn_srp dcfr+/li rep 0: 400 it, 3.61s, max rss 65 MB
+turn_srp pcfr+/li rep 0: 400 it, 4.07s, max rss 65 MB
+turn_srp sapcfr+/li rep 0: 400 it, 3.90s, max rss 65 MB
+turn_srp sapdcfr+/li rep 0: 400 it, 3.97s, max rss 65 MB
+turn_srp apdcfr+/li rep 0: 400 it, 5.33s, max rss 65 MB
+turn_srp iro-prm+/li rep 0: 400 it, 12.93s, max rss 65 MB
+turn_srp pdcfr+/li rep 0: 400 it, 4.33s, max rss 65 MB
+load at end { 12.23 11.49 11.80 }

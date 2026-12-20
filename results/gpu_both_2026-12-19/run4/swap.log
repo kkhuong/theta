@@ -1,0 +1,12 @@
+16:20:10 turn:30:plain:f32 swap 3778.38M load { 2.34 7.00 11.19 }
+16:20:11 turn:30:plain:li swap 3778.38M load { 2.34 7.00 11.19 }
+16:20:16 flop:8:plain:f32 swap 3778.38M load { 2.32 6.92 11.13 }
+16:20:22 flop:8:plain:li swap 3778.38M load { 2.21 6.82 11.08 }
+16:20:22 turn:30:plain:f32 swap 3778.38M load { 2.21 6.82 11.08 }
+16:20:23 turn:30:plain:li swap 3778.38M load { 2.21 6.82 11.08 }
+16:20:28 flop:8:plain:f32 swap 3778.38M load { 2.11 6.72 11.02 }
+16:20:34 flop:8:plain:li swap 3778.38M load { 2.98 6.75 10.97 }
+16:20:34 turn:30:plain:f32 swap 3778.38M load { 2.98 6.75 10.97 }
+16:20:35 turn:30:plain:li swap 3778.38M load { 2.98 6.75 10.97 }
+16:20:40 flop:8:plain:f32 swap 3778.38M load { 3.22 6.74 10.95 }
+16:20:46 flop:8:plain:li swap 3778.38M load { 4.09 6.86 10.96 }

@@ -1,0 +1,97 @@
+# Rented-GPU benchmark sessions (Runpod)
+
+The real-GPU measurement of the portable wgpu kernel (results/gpu_xplat_2026-12-19/README.md, "The plan for the
+real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVIDIA or AMD GPU.
+
+- `bench_gpu.sh` runs **inside the pod**: builds the checkout with `--release --features gpu-wgpu`, runs the kernel's
+  tests (`THETA_GPU_TEST=1`), times CPU vs wgpu (`wgpu_bench`: river_polar, river, river_big, river_wide, turn; chip
+  EV, ICM, low_memory; medians of 3; the one-set-of-sweep-rows A/B; one-thread CPU baseline), then theta's end-to-end
+  solve with `device: "gpu"` vs `"cpu"` and `theta tune` (not saved) if 20 minutes are left. Results:
+  `results/gpu_cloud_<date>_<gpu>/` (README with the settings and the ante structure, machine.txt with the commit,
+  driver, CPU, Vulkan ICD; raw/ with nvidia-smi, vulkaninfo, every run). Needs no key and no SSH.
+- `nvidia_vulkan.sh` (called by bench_gpu.sh first): Runpod's runtime mounts only the compute and utility parts of
+  the NVIDIA driver (phase 0, results/gpu_cloud_2026-12-19_nvidia_l4_phase0: no `libGLX_nvidia.so.0`, wgpu found no
+  adapter, even with `NVIDIA_DRIVER_CAPABILITIES=all`). It records what the container has, adds the host driver
+  version's user-space graphics libraries from NVIDIA's installer (`.run`, extracted only: no kernel module, nothing
+  mounted replaced), writes the ICD file, and requires `vulkaninfo` to show the NVIDIA GPU. If not, bench_gpu.sh
+  stops before the build (a few minutes) and prints the diagnosis. `THETA_BENCH_VULKAN_ONLY=1`: only this probe.
+  It is one self-contained call in bench_gpu.sh so that `scripts/setup.sh --yes` (slot a's one-command setup: Rust,
+  Vulkan loader, Mesa, the matching NVIDIA user-space libraries, the ICD, adapter check; in progress 2026-12-19) can
+  replace it once merged.
+- `runpod.sh` runs **on the Mac**: prices, balance, budget guard, launch, logs, fetch, terminate, cleanup, the ledger.
+
+The unchecked-shader A/B of the plan is not in it yet (`create_shader_module_trusted` is an `unsafe` call that needs
+its unsafe-gate entry: a separate change).
+
+## Budget and stops (Kevin's rule)
+
+- $15 in all for these sessions. Every session's actual cost goes into `results/gpu_cloud/ledger.tsv` (committed;
+  `terminate` and `run` append it, `ledger-add` for a console session). `launch` prints GPU, $/h, planned minutes, the
+  worst-case cost (minutes + 30), the balance and the ledger's total, refuses when the total would pass $15, and
+  launches only with `--yes`.
+- A pod launched by `runpod.sh` has three independent stops: (1) its command runs under `timeout` (minutes + 30), and
+  the pod is created with `restarts: {policy: NEVER, terminateOnExit: true}`, so when the container exits (results
+  printed, 10 idle minutes for the log to be read, or the timeout) Runpod **terminates** the pod; (2) `stopAt` at
+  minutes + 30 (Runpod stops it; no volume is mounted, so a stopped pod costs nothing); (3) a local watchdog
+  (`nohup`, terminates through the API at minutes + 30; needs the Mac awake). `run` terminates in an EXIT trap
+  whatever happens, then reports the cost. `cleanup` terminates every pod named `theta-bench-*`.
+- Inside the pod, `bench_gpu.sh` holds the work to `THETA_BENCH_MINUTES` (default 60) with `timeout`, packs whatever
+  finished, prints it, waits `THETA_IDLE_MINUTES` (10), exits.
+
+## Commands (on the Mac)
+
+    scripts/gpu-cloud/runpod.sh price [--gpu "NVIDIA L4"] [--cloud secure]   # $/h and stock; --all lists every GPU
+    scripts/gpu-cloud/runpod.sh balance
+    scripts/gpu-cloud/runpod.sh launch --gpu "NVIDIA L4" --minutes 60 --dry-run   # the guard and the request body, key redacted
+    scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA L4" --minutes 60 --yes          # the whole session, always terminated
+    scripts/gpu-cloud/runpod.sh status | logs POD [--follow] | fetch POD | terminate POD | cleanup
+    scripts/gpu-cloud/runpod.sh fetch-from-text LOGFILE                           # decode a saved console log
+    scripts/gpu-cloud/runpod.sh ledger-add --gpu "NVIDIA L4" --cloud secure --minutes 70 --cost 0.81 --note console
+
+GPUs: `"NVIDIA L4"` (secure only, $0.69/h on 2026-12-19), `"NVIDIA GeForce RTX 4090"` (community $0.34, secure
+$0.89), `"AMD Instinct MI300X OAM"` (secure $2.39, out of stock on 2026-12-19; Vulkan through Mesa RADV, untested), or
+any id from `price --all`. `--commit` defaults to the public mirror's main; `--quick` is a short smoke run.
+
+API: REST v2 (`https://api.runpod.io/v2`: create with `stopAt` and `restarts`, the SSE log stream, exec, terminate,
+billing) with the REST v1 delete as terminate's fallback; GraphQL (read only) for balance and prices. The key is read
+from `~/.runpod/key` into a variable and given to curl on a file descriptor: never printed, in argv, in a URL, in
+the ledger or in the pod.
+
+## How results come back
+
+`bench_gpu.sh` prints a summary table and the results folder as a base64 tarball between
+`=====THETA-RESULTS-BEGIN <name>.tgz sha256=<hex>=====` and `=====THETA-RESULTS-END=====` (lines of 1000
+characters, about 100-300 lines). `run` follows the pod's log stream (v2 `GET /pods/{id}/logs`) into
+`results/gpu_cloud/.log-POD.txt` and decodes it; `fetch POD` reads the log (or, failing that, the tarball through
+`POST /pods/{id}/exec`). From the web console: copy or download the pod's logs into a file, then `fetch-from-text`
+(timestamps or other prefixes before each line are fine; the checksum must match). A restarted container prints
+the same block again instead of rerunning.
+
+## The web console instead of the script
+
+Deploy a pod (Pods > Deploy, GPU e.g. L4, secure cloud) with a custom template / "Edit template":
+
+| setting | value |
+|---|---|
+| Container image | `ubuntu:24.04` |
+| Container disk | 40 GB |
+| Volume disk | 5 GB at `/workspace` (keeps the done marker, so a restarted container only reprints the results) |
+| Exposed ports | none needed (remove the HTTP / TCP defaults) |
+| Environment | `NVIDIA_DRIVER_CAPABILITIES=all`, `THETA_COMMIT=<mirror commit>`, `THETA_BENCH_MINUTES=60` (optional: `THETA_IDLE_MINUTES=10`, `THETA_BENCH_QUICK=1`, `THETA_BENCH_TUNE=0`) |
+| Container start command | the output of `runpod.sh start-command` (below) |
+
+    bash -c "export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/bench_gpu.sh"
+
+Nothing inside the container can stop billing (it has no key): terminate the pod in the console when the END marker
+is in the logs (or after `THETA_BENCH_MINUTES` + 15 minutes at most), then record the cost with `ledger-add`.
+
+`NVIDIA_DRIVER_CAPABILITIES=all` should make the NVIDIA container toolkit mount the driver's graphics libraries, but
+Runpod's runtime did not (phase 0); `nvidia_vulkan.sh` adds them either way. bench_gpu.sh records the ICD in
+machine.txt and pins `THETA_GPU_ADAPTER=nvidia`, so it never times Mesa's llvmpipe by mistake.
+
+## Checked for free first
+
+`.github/workflows/gpu.yml` job `bench-script` runs the pod's start command in an `ubuntu:24.04` container on GitHub
+(lavapipe, quick mode) and decodes the log with `fetch-from-text`, after installing driver 595.112.13's graphics
+libraries with `nvidia_vulkan.sh --extract-only` (no GPU there, so only the install is checked), on pushes to `gpu/**`:
+`scripts/ci-branch.sh REF --prefix gpu`.

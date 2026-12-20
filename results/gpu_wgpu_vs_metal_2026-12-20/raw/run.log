@@ -1,0 +1,24 @@
+lock taken 02:00:49
+quiet 02:01:49, load 2.85 5.51 6.57
+02:02:01 done: river_polar 5000 plain f32
+02:02:10 done: river_polar 5000 icm f32
+02:02:21 done: river_polar 5000 plain li
+02:02:26 done: river 1000 plain f32
+02:02:30 done: river 1000 icm f32
+02:02:36 done: river 1000 plain li
+02:02:42 done: river_big 300 plain f32
+02:02:46 done: river_big 300 icm f32
+02:02:52 done: river_big 300 plain li
+02:02:58 done: river_wide 300 plain f32
+02:03:02 done: river_wide 300 icm f32
+02:03:07 done: river_wide 300 plain li
+02:03:44 done: turn 200 plain f32
+02:04:16 done: turn 200 icm f32
+02:04:47 done: turn 200 plain li
+02:06:43 done: flop 20 plain f32
+02:08:26 done: flop 20 plain li
+02:08:29 done: river 1000 plain compact
+02:08:38 done: turn 200 plain compact
+02:09:13 done: flop 20 plain compact
+02:09:33 done: river 1000 exact f32
+02:11:28 done: turn 200 exact f32

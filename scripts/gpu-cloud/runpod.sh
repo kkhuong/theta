@@ -1,0 +1,412 @@
+#!/usr/bin/env bash
+# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: Kevin's $15 in all, the cost
+# shown before every launch, every pod terminated at the end and capped by three independent stops.
+#
+#   runpod.sh price     [--gpu G] [--cloud C]            $/h and stock (GraphQL + the v2 catalog)
+#   runpod.sh balance                                    account balance, spend rate, the ledger's total so far
+#   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--yes] [--dry-run]
+#   runpod.sh status    [POD]                            theta-bench-* pods (or one)
+#   runpod.sh logs      POD [--follow]                   the container's log (v2 SSE stream)
+#   runpod.sh fetch     POD                              results from the pod's log into results/gpu_cloud_<date>_<gpu>/
+#   runpod.sh terminate POD [--dry-run]                  terminate (not stop) and record the cost in the ledger
+#   runpod.sh cleanup   [--dry-run]                      terminate every pod named theta-bench-*
+#   runpod.sh run       [launch options] --yes           launch, follow, fetch, ALWAYS terminate (trap), report the cost
+#   runpod.sh fetch-from-text FILE                       decode a saved / pasted log (console) into results/
+#   runpod.sh ledger-add --gpu G --cloud C --minutes N --cost USD [--pod ID] [--note TEXT]   a console session's cost
+#   runpod.sh start-command [--commit SHA]               the pod start command (for the web console)
+#
+# --gpu: "NVIDIA L4" (default), "NVIDIA GeForce RTX 4090", "AMD Instinct MI300X OAM" (Vulkan through Mesa RADV,
+# untested; only secure cloud, often out of stock), or any id from `price --all`. --cloud: secure (default) | community.
+# --minutes: the planned work (default 60); the pod is stopped at minutes+30 whatever happens.
+#
+# API: Runpod REST v2 (https://api.runpod.io/v2: create, logs, exec, terminate, billing), with the REST v1
+# (https://rest.runpod.io/v1) delete as a fallback for terminate; GraphQL (read only) for balance and prices.
+# The key: ~/.runpod/key, read into a variable here and handed to curl through a file descriptor (never on a command
+# line, in a URL, in output, or in the pod). --dry-run prints each request with the key redacted and sends nothing.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+THETA=$(cd "$HERE/../.." && pwd)
+LEDGER="$THETA/results/gpu_cloud/ledger.tsv"
+BUDGET=${THETA_GPU_BUDGET:-15}
+V2=https://api.runpod.io/v2
+V1=https://rest.runpod.io/v1
+GQL=https://api.runpod.io/graphql
+MIRROR=https://github.com/kkhuong/theta
+IMAGE=${THETA_POD_IMAGE:-ubuntu:24.04}
+DISK=${THETA_POD_DISK:-40}
+PREFIX=theta-bench
+
+die() { echo "runpod.sh: $*" >&2; exit 1; }
+note() { echo "runpod.sh: $*" >&2; }
+
+GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
+COST=""; POD_ARG=""; NOTE=""; FILE=""
+
+KEY=""
+load_key() {
+  [ -n "$KEY" ] && return 0
+  [ -r "$HOME/.runpod/key" ] || die "no key at ~/.runpod/key"
+  KEY=$(tr -d ' \n\r' < "$HOME/.runpod/key")
+  [ -n "$KEY" ] || die "$HOME/.runpod/key is empty"
+}
+
+# api METHOD URL [JSON-BODY]: the response body on stdout; non-2xx fails with the status and body on stderr.
+api() {
+  local method=$1 url=$2 body=${3:-} out code
+  if [ "$DRY" = 1 ]; then
+    {
+      echo "--- dry run: $method $url"
+      echo "Authorization: Bearer <redacted>"
+      [ -n "$body" ] && { echo "Content-Type: application/json"; echo "$body" | jq .; }
+    } >&2
+    return 0
+  fi
+  load_key
+  out=$(mktemp)
+  # The key reaches curl as a config file on a file descriptor: not in argv (ps), not in the environment.
+  if [ -n "$body" ]; then
+    code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
+      -H 'Content-Type: application/json' --data-binary "$body" "$url") || { rm -f "$out"; return 1; }
+  else
+    code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
+      "$url") || { rm -f "$out"; return 1; }
+  fi
+  if [ "${code:0:1}" != 2 ]; then
+    echo "HTTP $code from $method $url: $(head -c 600 "$out")" >&2
+    rm -f "$out"
+    return 1
+  fi
+  cat "$out"; rm -f "$out"
+}
+
+gql() { # QUERY (read only)
+  api POST "$GQL" "$(jq -cn --arg q "$1" '{query: $q}')"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Ledger: one row per session, the actual cost (results/gpu_cloud/ledger.tsv, committed: no secrets in it).
+ledger_init() {
+  mkdir -p "$(dirname "$LEDGER")"
+  [ -f "$LEDGER" ] || printf 'date_utc\tpod_id\tgpu\tcloud\tusd_per_hr\tminutes\tcost_usd\tcost_source\tcommit\tnote\n' > "$LEDGER"
+}
+ledger_total() {
+  ledger_init
+  awk -F'\t' 'NR > 1 && $7 != "" { s += $7 } END { printf "%.2f\n", s + 0 }' "$LEDGER"
+}
+ledger_add() { # pod gpu cloud rate minutes cost source commit note
+  ledger_init
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" >> "$LEDGER"
+  note "ledger: $1 $2 ${5} min \$$6 ($7); total spent now \$$(ledger_total) of \$$BUDGET"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+cloud_upper() { echo "$CLOUD" | tr 'a-z' 'A-Z'; }
+
+# The $/h for GPU on CLOUD: the v2 catalog (which also says whether that cloud has the GPU at all), else GraphQL.
+rate() {
+  local cat r
+  cat=$(api GET "$V2/catalog/gpus?include=AVAILABILITY&product=POD") || return 1
+  r=$(echo "$cat" | jq -r --arg g "$GPU" --arg c "$CLOUD" '.gpus[] | select(.id == $g) | if .[$c] then .price[$c] else empty end')
+  [ -n "$r" ] && [ "$r" != 0 ] && { echo "$r"; return 0; }
+  return 1
+}
+
+cmd_price() {
+  local q cat
+  if [ "$ALL" = 1 ]; then
+    api GET "$V2/catalog/gpus?include=AVAILABILITY&product=POD" | jq -r '
+      ["gpu", "stock", "community $/h", "secure $/h"], (.gpus[] | select(.id != "unknown") |
+      [.id, .availability, (if .community then .price.community else "-" end), (if .secure then .price.secure else "-" end)]) | @tsv' \
+      | column -t -s "$(printf '\t')"
+    return
+  fi
+  q=$(printf 'query { gpuTypes(input:{id:"%s"}) { id displayName memoryInGb securePrice communityPrice lowestPrice(input:{gpuCount:1}){ uninterruptablePrice stockStatus } } }' "$GPU")
+  gql "$q" | jq -r '.data.gpuTypes[] | "GraphQL: \(.id) (\(.memoryInGb) GB): secure $\(.securePrice)/h, community $\(.communityPrice)/h; lowest $\(.lowestPrice.uninterruptablePrice)/h, stock \(.lowestPrice.stockStatus)"'
+  [ "$DRY" = 1 ] && return
+  cat=$(api GET "$V2/catalog/gpus?include=AVAILABILITY&product=POD")
+  echo "$cat" | jq -r --arg g "$GPU" '.gpus[] | select(.id == $g) |
+    "v2 catalog: stock \(.availability); secure \(if .secure then "$\(.price.secure)/h" else "not offered" end), community \(if .community then "$\(.price.community)/h" else "not offered" end); data centers: \([.dataCenters[]? | "\(.id) \(.availability)"] | join(", "))"'
+}
+
+cmd_balance() {
+  gql 'query { myself { clientBalance currentSpendPerHr } }' | jq -r '.data.myself | "balance $\(.clientBalance), spending now $\(.currentSpendPerHr)/h"'
+  [ "$DRY" = 1 ] || api GET "$V2/billing/balance" | jq -r '"v2: balance $\(.balanceAmount) (\(.billingMode))"'
+  echo "ledger ($LEDGER): \$$(ledger_total) spent of the \$$BUDGET budget"
+}
+
+start_command() { # the container's command: clone the public mirror at THETA_COMMIT and run bench_gpu.sh
+  printf '%s' 'bash -c "export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/bench_gpu.sh"'
+}
+
+mirror_head() { git ls-remote "$MIRROR" refs/heads/main 2>/dev/null | cut -f1; }
+
+pod_body() { # name stop_at
+  local inner
+  inner='export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/bench_gpu.sh'
+  jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
+    --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" '{
+      name: $name, image: $image, cloud: $cloud, disk: $disk,
+      gpu: {id: $gpu, count: 1},
+      entrypoint: ["/bin/bash", "-c"],
+      cmd: [("timeout --kill-after=60 " + ((($minutes | tonumber) + 30) * 60 | tostring) + " bash -c " + ($inner | @sh))],
+      ports: [],
+      env: {NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
+            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick},
+      restarts: {policy: "NEVER", terminateOnExit: true},
+      stopAt: $stop
+    }'
+}
+
+utc_in() { # minutes from now, RFC 3339
+  date -u -v+"$1"M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "+$1 minutes" +%Y-%m-%dT%H:%M:%SZ
+}
+
+LAUNCHED=""
+cmd_launch() {
+  local r est spent live total name stop body resp bal
+  [ -n "$COMMIT" ] || COMMIT=$(mirror_head)
+  [ -n "$COMMIT" ] || die "no --commit and the mirror's head could not be read"
+  # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
+  r=$(DRY=0 rate) || die "$GPU is not offered on the $CLOUD cloud (runpod.sh price --all)"
+  est=$(awk -v r="$r" -v m="$MINUTES" 'BEGIN { printf "%.2f", r * (m + 30) / 60 }')
+  spent=$(ledger_total)
+  # Pods launched and not yet terminated (their launch records) count at their worst case too: a second launch while
+  # one runs must not pass the guard on the ledger alone (review 2026-12-20).
+  live=$(cat "$THETA"/results/gpu_cloud/.pod-* 2>/dev/null | awk -F'\t' 'NF >= 5 { s += $4 * ($5 + 30) / 60 } END { printf "%.2f", s + 0 }')
+  spent=$(awk -v a="$spent" -v b="$live" 'BEGIN { printf "%.2f", a + b }')
+  total=$(awk -v a="$spent" -v b="$est" 'BEGIN { printf "%.2f", a + b }')
+  bal=$(DRY=0 gql 'query { myself { clientBalance currentSpendPerHr } }' | jq -r '.data.myself | "$\(.clientBalance) (spending $\(.currentSpendPerHr)/h now)"' || echo unknown)
+  echo "GPU:            $GPU ($CLOUD cloud)"
+  echo "price:          \$$r/h"
+  echo "planned:        $MINUTES min of work; hard stop at $((MINUTES + 30)) min"
+  echo "estimated cost: \$$est (worst case, the full $((MINUTES + 30)) min)"
+  echo "balance:        $bal"
+  echo "spent so far:   \$$spent (ledger $LEDGER, with \$$live for pods still running)"
+  echo "after this:     \$$total of the \$$BUDGET budget"
+  echo "commit:         $COMMIT ($MIRROR)"
+  echo "image:          $IMAGE, container disk $DISK GB"
+  awk -v t="$total" -v b="$BUDGET" 'BEGIN { exit !(t > b) }' && die "refused: \$$total would pass the \$$BUDGET budget"
+  if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then die "not launched: add --yes to launch (Kevin approves the cost first)"; fi
+  name="$PREFIX-$(date -u +%Y%m%d-%H%M%S)"
+  stop=$(utc_in $((MINUTES + 30)))
+  body=$(pod_body "$name" "$stop")
+  resp=$(api POST "$V2/pods" "$body") || die "create failed"
+  if [ "$DRY" = 1 ]; then LAUNCHED=dry-run-pod; return 0; fi
+  LAUNCHED=$(echo "$resp" | jq -r '.id')
+  [ -n "$LAUNCHED" ] && [ "$LAUNCHED" != null ] || die "create answered without an id: $resp"
+  mkdir -p "$THETA/results/gpu_cloud"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LAUNCHED" "$GPU" "$CLOUD" "$r" "$MINUTES" "$COMMIT" "$(date -u +%s)" > "$THETA/results/gpu_cloud/.pod-$LAUNCHED"
+  echo "launched pod $LAUNCHED ($name); Runpod stops it at $stop"
+  start_watchdog "$LAUNCHED" $(((MINUTES + 30) * 60))
+}
+
+# The local watchdog: terminates the pod after SECONDS even if this shell dies (needs this Mac awake and online;
+# the pod's own `timeout` + terminateOnExit and Runpod's stopAt do not).
+start_watchdog() { # pod seconds
+  [ "$DRY" = 1 ] && { note "dry run: a watchdog would terminate $1 after $2 s"; return 0; }
+  local log="$THETA/results/gpu_cloud/.watchdog-$1.log"
+  nohup bash -c 'sleep "$1"; "$2" terminate "$3" --reason watchdog' _ "$2" "$HERE/runpod.sh" "$1" > "$log" 2>&1 &
+  disown || true
+  note "watchdog pid $! terminates $1 in $(( $2 / 60 )) min (log $log)"
+}
+
+cmd_status() {
+  if [ -n "$POD_ARG" ]; then
+    api GET "$V2/pods/$POD_ARG" | jq '{id, name, status, cost, dataCenterId, gpu, createdAt, startedAt, stopAt, runtime}' ||
+      gql "$(printf 'query { pod(input:{podId:"%s"}) { id name desiredStatus costPerHr runtime { uptimeInSeconds } } }' "$POD_ARG")" | jq '.data.pod'
+  else
+    api GET "$V2/pods" | jq -r --arg p "$PREFIX-" '[.pods[] | select(.name | startswith($p))] |
+      if length == 0 then "no theta-bench pods" else .[] | "\(.id)\t\(.name)\t\(.status)\t$\(.cost)/h\t\(.stopAt)" end'
+  fi
+}
+
+# The container log as plain lines (SSE `data: {"line": ...}` events), backfilling up to 5000 lines.
+logs_raw() { # pod follow
+  load_key
+  local args=(-sS -N -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") -H 'Accept: text/event-stream')
+  [ "$2" = 1 ] || args+=(-m 60)
+  [ "$DRY" = 1 ] && { echo "--- dry run: GET $V2/pods/$1/logs?source=container&tail=5000 (Authorization: Bearer <redacted>)" >&2; return 0; }
+  curl "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
+}
+
+cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
+
+cmd_fetch() {
+  local f="$THETA/results/gpu_cloud/.log-$POD_ARG.txt"
+  mkdir -p "$(dirname "$f")"
+  logs_raw "$POD_ARG" 0 > "$f"
+  [ "$DRY" = 1 ] && return 0
+  if ! grep -q 'THETA-RESULTS-END' "$f"; then
+    note "no complete results block in the log yet; trying exec (cat the tarball)"
+    fetch_exec "$POD_ARG" "$f" || die "no results yet (log saved in $f)"
+  fi
+  fetch_from_text "$f"
+}
+
+# Fallback: read the tarball through POST /v2/pods/{id}/exec (stdout capped at 1 MiB).
+fetch_exec() { # pod logfile
+  local body resp
+  body=$(jq -cn '{command: ["sh", "-c", "t=$(cat /workspace/theta-bench/done /root/theta-bench/done 2>/dev/null | head -1); [ -n \"$t\" ] && cat /root/theta-bench/summary.txt /workspace/theta-bench/summary.txt 2>/dev/null; echo \"=====THETA-RESULTS-BEGIN $(basename $t) sha256=$(sha256sum $t | cut -d\" \" -f1)=====\"; base64 -w 1000 $t; echo =====THETA-RESULTS-END====="], timeoutSeconds: 25}')
+  resp=$(api POST "$V2/pods/$1/exec" "$body") || return 1
+  echo "$resp" | jq -r '.stdout' > "$2"
+  grep -q 'THETA-RESULTS-END' "$2"
+}
+
+# Decode a results block from any saved log: console copy-paste (timestamps or other prefixes before each line are
+# dropped: the base64 is the last field), the API's lines, or bench_gpu.sh's own stdout.
+fetch_from_text() { # file
+  local f=$1 hdr name sum tmp got dest
+  [ -r "$f" ] || die "cannot read $f"
+  hdr=$(grep -o '=====THETA-RESULTS-BEGIN [^ ]* sha256=[0-9a-f]*=====' "$f" | tail -1)
+  [ -n "$hdr" ] || die "no =====THETA-RESULTS-BEGIN ...===== line in $f"
+  name=$(echo "$hdr" | sed 's/=====THETA-RESULTS-BEGIN \([^ ]*\) .*/\1/')
+  sum=$(echo "$hdr" | sed 's/.*sha256=\([0-9a-f]*\)=====/\1/')
+  tmp=$(mktemp -d)
+  # The last block (a restarted pod prints it again): lines after the last BEGIN up to END, last field of each.
+  awk -v h="$hdr" 'index($0, h) { buf = ""; on = 1; next } /=====THETA-RESULTS-END=====/ { if (on) { out = buf }; on = 0; next }
+       on { n = split($0, a, /[ \t]+/); if (n) buf = buf a[n] } END { printf "%s", out }' "$f" | tr -cd 'A-Za-z0-9+/=' > "$tmp/b64"
+  (base64 -d < "$tmp/b64" 2>/dev/null || base64 -D < "$tmp/b64") > "$tmp/$name"
+  got=$( (shasum -a 256 "$tmp/$name" 2>/dev/null || sha256sum "$tmp/$name") | cut -d' ' -f1)
+  [ "$got" = "$sum" ] || die "checksum mismatch for $name (got $got, want $sum): the log is incomplete or was cut; files in $tmp"
+  dest="$THETA/results"
+  grep -qv '^gpu_cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
+  tar -C "$dest" -xzf "$tmp/$name"
+  rm -rf "$tmp"
+  echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"
+  [ -f "$dest/${name%.tgz}/summary.txt" ] && cat "$dest/${name%.tgz}/summary.txt"
+}
+
+# Terminate (never only stop): v2 DELETE, the v1 DELETE as a fallback; then the cost into the ledger.
+cmd_terminate() { # uses POD_ARG
+  local pod=$POD_ARG meta pod_json rate started mins cost src gpu cloud commit launched_at
+  pod_json=$(api GET "$V2/pods/$pod" 2>/dev/null || true)
+  if [ "$DRY" = 1 ]; then api DELETE "$V2/pods/$pod"; echo "dry run: would terminate $pod (v1 DELETE $V1/pods/$pod as the fallback)"; return 0; fi
+  if api DELETE "$V2/pods/$pod" > /dev/null; then
+    echo "terminated $pod (v2)"
+  elif api DELETE "$V1/pods/$pod" > /dev/null; then
+    echo "terminated $pod (v1)"
+  else
+    die "could not terminate $pod: check https://console.runpod.io/pods NOW"
+  fi
+  [ "$DRY" = 1 ] && return 0
+  meta="$THETA/results/gpu_cloud/.pod-$pod"
+  [ -f "$meta" ] || { note "no launch record for $pod; add its cost with ledger-add"; return 0; }
+  IFS=$'\t' read -r _ gpu cloud rate _ commit launched_at < "$meta"
+  # Billed time: from the pod's start (else the launch) until now, rounded up to a minute.
+  started=$(echo "$pod_json" | jq -r '.startedAt // .createdAt // empty' 2>/dev/null || true)
+  local t0=$launched_at
+  if [ -n "$started" ]; then
+    t0=$(date -u -j -f %Y-%m-%dT%H:%M:%S "${started%%.*}" +%s 2>/dev/null || date -u -d "$started" +%s 2>/dev/null || echo "$launched_at")
+    [ "$t0" -gt "$launched_at" ] 2>/dev/null || t0=$launched_at
+  fi
+  mins=$(( ($(date -u +%s) - t0 + 59) / 60 ))
+  cost=$(awk -v r="$rate" -v m="$mins" 'BEGIN { printf "%.3f", r * m / 60 }'); src="estimate (rate x minutes)"
+  # Runpod's own figure when billing has it (it lags by up to an hour; `balance` shows the account's).
+  local billed
+  billed=$(api GET "$V2/billing/pods?podId=$pod&bucketSize=day&lastN=2" 2>/dev/null | jq -r '.metadata.totals.totalAmount // empty' 2>/dev/null || true)
+  if [ -n "$billed" ] && awk -v b="$billed" 'BEGIN { exit !(b > 0) }'; then cost=$billed; src="runpod billing"; fi
+  ledger_add "$pod" "$gpu" "$cloud" "$rate" "$mins" "$cost" "$src" "$commit" "${REASON:-}"
+  rm -f "$meta"
+  echo "cost of $pod: \$$cost ($src, $mins min at \$$rate/h)"
+}
+
+cmd_cleanup() {
+  local ids id
+  ids=$(DRY=0 api GET "$V2/pods" | jq -r --arg p "$PREFIX-" '.pods[] | select(.name | startswith($p)) | .id')
+  [ -n "$ids" ] || { echo "no theta-bench pods"; return 0; }
+  for id in $ids; do POD_ARG=$id; cmd_terminate || note "terminate $id failed"; done
+}
+
+cmd_run() {
+  [ "$YES" = 1 ] || [ "$DRY" = 1 ] || die "run launches a pod: add --yes (Kevin approves the cost first)"
+  cmd_launch
+  [ "$DRY" = 1 ] && { note "dry run: would follow the log until the results block, fetch, then terminate"; return 0; }
+  local pod=$LAUNCHED log="$THETA/results/gpu_cloud/.log-$LAUNCHED.txt" deadline status
+  # Whatever happens from here (error, Ctrl-C, results), the pod is terminated.
+  trap 'POD_ARG='"$pod"'; REASON=run; cmd_terminate || note "TERMINATE FAILED: runpod.sh cleanup NOW"' EXIT
+  trap 'exit 130' INT TERM
+  deadline=$(( $(date +%s) + (MINUTES + 25) * 60 ))
+  note "waiting for $pod to run"
+  while :; do
+    status=$(api GET "$V2/pods/$pod" | jq -r '.status' || echo unknown)
+    case $status in RUNNING) break ;; EXITED|ERROR|TERMINATED) die "pod $pod is $status before running" ;; esac
+    [ "$(date +%s)" -lt "$deadline" ] || die "pod never started"
+    sleep 15
+  done
+  note "running; following the log into $log"
+  : > "$log"
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    # The stream drops now and then: reconnect with the full backfill, keep the longest copy.
+    logs_raw "$pod" 1 > "$log.part" &
+    local cpid=$!
+    while kill -0 "$cpid" 2>/dev/null; do
+      grep -q 'THETA-RESULTS-END' "$log.part" 2>/dev/null && break
+      [ "$(date +%s)" -lt "$deadline" ] || break
+      sleep 10
+    done
+    kill "$cpid" 2>/dev/null || true; wait "$cpid" 2>/dev/null || true
+    [ "$(wc -c < "$log.part")" -ge "$(wc -c < "$log")" ] && mv "$log.part" "$log"
+    grep -q 'THETA-RESULTS-END' "$log" && break
+    status=$(api GET "$V2/pods/$pod" | jq -r '.status' 2>/dev/null || echo gone)
+    case $status in RUNNING) sleep 5 ;; *) note "pod is $status"; break ;; esac
+  done
+  if grep -q 'THETA-RESULTS-END' "$log"; then
+    fetch_from_text "$log" || note "decode failed; the log is in $log"
+  else
+    fetch_exec "$pod" "$log.exec" && fetch_from_text "$log.exec" || note "no results (log in $log)"
+  fi
+}
+
+cmd_ledger_add() {
+  [ -n "$COST" ] || die "ledger-add needs --cost USD"
+  local r
+  r=$(awk -v c="$COST" -v m="$MINUTES" 'BEGIN { if (m > 0) printf "%.3f", c * 60 / m; else print "" }')
+  ledger_add "${POD_ARG:-console}" "$GPU" "$CLOUD" "$r" "$MINUTES" "$COST" "manual" "${COMMIT:-}" "$NOTE"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+[ $# -ge 1 ] || { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+CMD=$1; shift
+REASON=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --gpu) GPU=$2; shift ;;
+    --cloud) CLOUD=$2; shift ;;
+    --minutes) MINUTES=$2; shift ;;
+    --commit) COMMIT=$2; shift ;;
+    --cost) COST=$2; shift ;;
+    --pod) POD_ARG=$2; shift ;;
+    --note) NOTE=$2; shift ;;
+    --reason) REASON=$2; shift ;;
+    --yes) YES=1 ;;
+    --dry-run) DRY=1 ;;
+    --quick) QUICK=1 ;;
+    --follow) FOLLOW=1 ;;
+    --all) ALL=1 ;;
+    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) die "unknown option $1" ;;
+    *) if [ "$CMD" = fetch-from-text ]; then FILE=$1; else POD_ARG=$1; fi ;;
+  esac
+  shift
+done
+case $CLOUD in secure|community) ;; *) die "--cloud secure or community" ;; esac
+case $MINUTES in ''|*[!0-9]*) die "--minutes N (whole minutes)" ;; esac
+[ "$MINUTES" -ge 10 ] && [ "$MINUTES" -le 180 ] || die "--minutes between 10 and 180"
+case $GPU in "AMD "*) note "AMD: Vulkan through Mesa RADV in the container, untested on Runpod; secure cloud only" ;; esac
+
+case $CMD in
+  price) cmd_price ;;
+  balance) cmd_balance ;;
+  launch) cmd_launch ;;
+  status) cmd_status ;;
+  logs) [ -n "$POD_ARG" ] || die "logs POD"; cmd_logs ;;
+  fetch) [ -n "$POD_ARG" ] || die "fetch POD"; cmd_fetch ;;
+  terminate) [ -n "$POD_ARG" ] || die "terminate POD"; cmd_terminate ;;
+  cleanup) cmd_cleanup ;;
+  run) cmd_run ;;
+  fetch-from-text) [ -n "$FILE" ] || die "fetch-from-text FILE"; fetch_from_text "$FILE" ;;
+  ledger-add) cmd_ledger_add ;;
+  start-command) start_command; echo ;;
+  *) die "unknown command $CMD (price, balance, launch, status, logs, fetch, terminate, cleanup, run, fetch-from-text, ledger-add, start-command)" ;;
+esac

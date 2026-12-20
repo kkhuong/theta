@@ -1,0 +1,19 @@
+lock taken 10:01:18
+quiet 10:01:18, load { 2.16 3.12 4.45 }
+srp_k72r home 53.89 s 150 it 0.484 %
+srp_k72r break 31.07 s 77 it 1.315 %
+srp_k72r home_base 48.95 s 150 it 0.484 %
+3bp_a94r home 6.29 s 62 it 0.305 %
+3bp_a94r break 4.48 s 40 it 0.836 %
+3bp_a94r home_base 6.35 s 62 it 0.305 %
+turn_k72r4 home 0.22 s 77 it 0.438 %
+turn_k72r4 break 0.16 s 50 it 1.029 %
+turn_k72r4 home_base 0.23 s 77 it 0.438 %
+srp_big_menu home 169.3 s 433 it 0.455 %
+srp_big_menu break 29.06 s 150 it 1.279 %
+srp_big_menu home_base 167.1 s 433 it 0.455 %
+mtt home 3.79 s
+mtt break 1.93 s
+mtt home_base 3.62 s
+
+[exited with code 0]

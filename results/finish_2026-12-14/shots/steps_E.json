@@ -1,0 +1,5 @@
+["localStorage.removeItem('theta.postflop.handle'),[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Open…').click(),1",
+ {"wait": 500},
+ "(()=>{const d=document.querySelector('dialog[open]');[...d.querySelectorAll('.recent-item')].find(b=>b.textContent.includes('Ks7d2c5h9s')).click();[...d.querySelectorAll('footer button')].find(b=>b.textContent==='Open').click();return 2})()",
+ {"wait": 4000},
+ "location.hash + ' | ' + (document.querySelector('.toast')?.textContent||'no toast') + ' | ' + localStorage.getItem('theta.postflop.handle')"]

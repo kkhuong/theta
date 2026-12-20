@@ -1,0 +1,10 @@
+ft_eq30: tree built in 6.3s (3075 nodes)
+ft_eq30: preflop done in 24.3s
+ft_eq30 [F, F, F, F, F, R230, F, C130] pot 6.10 spr 4.38 freq 0.0697: curve 0.3s, solves 24/24/20s
+ft_eq30 [F, F, F, F, F, F, R350, C250] pot 8.00 spr 3.19 freq 0.0673: curve 0.2s, solves 22/22/16s
+ft_eq30 [F, F, F, F, R230, F, F, C130] pot 6.10 spr 4.38 freq 0.0550: curve 0.2s, solves 25/25/20s
+bubble_eq30: tree built in 5.5s (3075 nodes)
+bubble_eq30: preflop done in 23.3s
+bubble_eq30 [F, F, F, F, F, F, C50, X] pot 3.00 spr 9.33 freq 0.0754: curve 0.3s, solves 25/25/23s
+bubble_eq30 [F, F, F, F, F, R230, F, C130] pot 6.10 spr 4.38 freq 0.0705: curve 0.2s, solves 25/24/20s
+bubble_eq30 [F, F, F, F, R230, F, F, C130] pot 6.10 spr 4.38 freq 0.0580: curve 0.3s, solves 25/24/20s

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<session sessioncode="5123456790">
+<general>
+<tablename>Twister €5, 987654322</tablename>
+<buyin>€4.65 + €0.35</buyin>
+<nickname>Hero</nickname>
+<tournamentname>Twister €5</tournamentname>
+<startdate>2015-04-05 10:00:00</startdate>
+</general>
+<game gamecode="7654322001">
+<general>
+<startdate>2015-04-05 10:00:05</startdate>
+<players>
+<player seat="3" name="Hero" chips="500" dealer="1" win="0" bet="0" rebuy="0" addon="0" />
+<player seat="6" name="zed" chips="500" dealer="0" win="0" bet="0" rebuy="0" addon="0" />
+</players>
+</general>
+<round no="0">
+<action no="1" player="Hero" type="1" sum="10" cards="[cards]"/>
+<action no="2" player="zed" type="2" sum="20" cards="[cards]"/>
+</round>
+<round no="1">
+<cards type="Pocket" player="Hero">S2 D3</cards>
+<action no="3" player="Hero" type="0" sum="0" cards=""/>
+</round>
+</game>
+<game gamecode="7654322002">
+<general>
+<startdate>2015-04-05 10:01:05</startdate>
+<players>
+<player seat="3" name="Hero" chips="490" dealer="0" win="0" bet="0" rebuy="0" addon="0" />
+<player seat="6" name="zed" chips="510" dealer="1" win="0" bet="0" rebuy="0" addon="0" />
+</players>
+</general>
+<round no="0">
+<action no="1" player="zed" type="1" sum="10" cards="[cards]"/>
+<action no="2" player="somebody else" type="2" sum="20" cards="[cards]"/>
+</round>
+</game>
+</session>

@@ -1,0 +1,11 @@
+who,action,subset,n,air_pct,weak pair_pct,top pair/overpair_pct,two pair_pct,set/trips_pct,straight+_pct
+Humans,bet,all,1423,26.4,17.2,18.3,7.8,7.7,22.6
+Humans,bet,overbet,227,34.4,8.8,6.2,9.3,12.3,29.1
+Humans,faces bet: call,all,461,10.6,36.9,24.9,6.9,7.8,12.8
+Humans,faces bet: fold,all,888,45.9,42.1,7.8,1.8,0.9,1.5
+Humans,raise,all,128,9.4,9.4,7.0,4.7,13.3,56.2
+Pluribus,bet,all,262,29.0,17.6,20.2,4.2,8.4,20.6
+Pluribus,bet,overbet,49,32.7,10.2,10.2,4.1,12.2,30.6
+Pluribus,faces bet: call,all,105,3.8,39.0,26.7,13.3,6.7,10.5
+Pluribus,faces bet: fold,all,143,43.4,36.4,13.3,4.2,0.0,2.8
+Pluribus,raise,all,39,15.4,10.3,20.5,17.9,12.8,23.1

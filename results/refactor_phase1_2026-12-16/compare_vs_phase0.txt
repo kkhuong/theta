@@ -1,0 +1,35 @@
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r              111.210    116.770    +5.0%    4652.0    4652.5    +0.0%  TIME
+turn                0.280      0.300    +7.1%      37.2      37.9    +1.9%  TIME
+river               0.000      0.000    +0.0%       2.7       3.0   +11.1%  MEMORY
+river2k             0.120      0.120    +0.0%       2.7       3.0   +11.1%  MEMORY
+report             68.020     66.630    -2.0%    1132.1    1132.3    +0.0%  ok
+play_turn           1.100      1.250   +13.6%      63.7      64.5    +1.3%  TIME
+play_river          0.040      0.040    +0.0%       2.7       2.9    +7.4%  MEMORY
+save                0.280      0.290    +3.6%     147.8     147.6    -0.1%  TIME
+conc_turn4          1.329      1.340    +0.8%     105.1     107.8    +2.6%  MEMORY
+treebuild           0.160      0.160    +0.0%     200.4     201.0    +0.3%  ok
+tables_cold         0.300      0.290    -3.3%     337.5     337.5    +0.0%  ok
+tables_warm         0.030      0.030    +0.0%     179.9     179.9    +0.0%  ok
+fgs_ft6_1           0.060      0.070   +16.7%     190.4     190.0    -0.2%  TIME
+fgs_ft9_1           0.410      0.480   +17.1%     215.0     215.4    +0.2%  TIME
+fgs_ft8nl_1         0.210      0.220    +4.8%     203.2     203.6    +0.2%  TIME
+fgs_ft6ko_1         0.050      0.060   +20.0%     190.5     190.2    -0.2%  TIME
+fgs_ft6_2           0.520      0.580   +11.5%     193.7     194.0    +0.2%  TIME
+fgs_ft9_2          15.160     16.770   +10.6%     237.5     236.1    -0.6%  TIME
+fgs_ft8nl_2         5.830      7.040   +20.8%     214.8     215.2    +0.2%  TIME
+fgs_ft6ko_2         0.590      0.700   +18.6%     193.8     193.6    -0.1%  TIME
+fgs_ft6_3           9.310     11.180   +20.1%     224.9     223.9    -0.4%  TIME
+fgs_ft6ko_3        10.170     11.120    +9.3%     226.9     226.0    -0.4%  TIME
+mtt150              0.050      0.050    +0.0%     208.5     208.7    +0.1%  ok
+mtt1000             0.170      0.170    +0.0%     210.6     210.5    -0.0%  ok
+nash6               1.540      1.630    +5.8%     125.5     125.5    +0.0%  TIME
+mc6                 6.120      6.360    +3.9%      10.2      10.1    -1.0%  TIME
+conc_fgs4          70.168     73.655    +5.0%     853.7     850.4    -0.4%  TIME
+conc_nash6_4        4.144      4.769   +15.1%     494.8     493.7    -0.2%  TIME
+fgs_ft9_3      only in baseline  MISSING
+fgs_ft8nl_3    only in baseline  MISSING
+play100             0.100      0.100    +0.0%       7.7       7.5    -2.6%  ok
+mc6_det             3.090      3.120    +1.0%       8.8       8.8    +0.0%  ok
+
+24 case(s) flagged (time > 3 %, memory > 2 %, any fingerprint change; mc6 fingerprints not compared)

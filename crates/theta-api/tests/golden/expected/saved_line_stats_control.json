@@ -1,0 +1,35 @@
+{
+  "case": "saved_line_stats_control",
+  "about": "line_stats_control: pause, resume and stop a sampling without end (session)",
+  "steps": [
+    {
+      "op": "line_stats_control",
+      "error": "no line_stats with the session \"nobody\" is running"
+    },
+    {
+      "op": "line_stats_control",
+      "only": {
+        "/state": "paused"
+      }
+    },
+    {
+      "op": "line_stats_control",
+      "only": {
+        "/state": "running"
+      }
+    },
+    {
+      "op": "line_stats_control",
+      "only": {
+        "/state": "stopping"
+      }
+    },
+    {
+      "op": "line_stats",
+      "only": {
+        "/node": "[]",
+        "/players": null
+      }
+    }
+  ]
+}
