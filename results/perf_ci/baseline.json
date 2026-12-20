@@ -1,0 +1,899 @@
+{
+ "about": "Baseline of the CI speed check (.github/workflows/perf.yml, scripts/perf_ci.py, docs/PLATFORMS.md 'Speed regressions in CI'): per runner type and processor model, each case's normalised time (wall / calibration) and tolerance. Written by `perf_ci.py rebaseline`; committed by hand.",
+ "platforms": {
+  "linux-aarch64": {
+   "Neoverse-N2": {
+    "calib": {
+     "multi": 0.24682500000000002,
+     "single": 0.22517500000000001
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.017,
+      "class": "multi",
+      "norm": 6.64167,
+      "round_spread": 0.0669,
+      "tol": 0.15,
+      "wall": 1.63
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.0189,
+      "class": "multi",
+      "norm": 4.92449,
+      "round_spread": 0.0502,
+      "tol": 0.15,
+      "wall": 1.215
+     },
+     "mc6_det": {
+      "between_runs": 0.0102,
+      "class": "single",
+      "norm": 21.50956,
+      "round_spread": 0.0308,
+      "tol": 0.15,
+      "wall": 4.845
+     },
+     "mtt1000": {
+      "between_runs": 0.0002,
+      "class": "multi",
+      "norm": 0.89132,
+      "round_spread": 0.1524,
+      "tol": 0.15,
+      "wall": 0.22
+     },
+     "nash6": {
+      "between_runs": 0.0102,
+      "class": "multi",
+      "norm": 14.87255,
+      "round_spread": 0.0413,
+      "tol": 0.15,
+      "wall": 3.67
+     },
+     "play_turn": {
+      "between_runs": 0.0294,
+      "class": "multi",
+      "norm": 10.94777,
+      "round_spread": 0.045,
+      "tol": 0.15,
+      "wall": 2.69
+     },
+     "river2k": {
+      "between_runs": 0.0122,
+      "class": "single",
+      "norm": 0.62301,
+      "round_spread": 0.0144,
+      "tol": 0.15,
+      "wall": 0.14
+     },
+     "save": {
+      "between_runs": 0.0033,
+      "class": "multi",
+      "norm": 2.72147,
+      "round_spread": 0.0425,
+      "tol": 0.15,
+      "wall": 0.675
+     },
+     "treebuild": {
+      "between_runs": 0.0147,
+      "class": "single",
+      "norm": 1.24756,
+      "round_spread": 0.0225,
+      "tol": 0.15,
+      "wall": 0.28
+     },
+     "turn": {
+      "between_runs": 0.0002,
+      "class": "multi",
+      "norm": 2.71447,
+      "round_spread": 0.0461,
+      "tol": 0.15,
+      "wall": 0.67
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "Neoverse-N2",
+    "cpus": "4",
+    "date": "2026-12-20",
+    "os": "Linux 7.0.0-1020-azure",
+    "run_ids": [
+     "50610652605",
+     "50611983390"
+    ],
+    "runs": 2,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   },
+   "Neoverse-V3": {
+    "calib": {
+     "multi": 0.24,
+     "single": 0.224
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 4.21448,
+      "round_spread": 0.0748,
+      "tol": 0.15,
+      "wall": 1.01
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 3.209,
+      "round_spread": 0.0068,
+      "tol": 0.15,
+      "wall": 0.77
+     },
+     "mc6_det": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 15.93357,
+      "round_spread": 0.0071,
+      "tol": 0.15,
+      "wall": 3.56
+     },
+     "mtt1000": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 0.75047,
+      "round_spread": 0.1722,
+      "tol": 0.15,
+      "wall": 0.18
+     },
+     "nash6": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 10.12289,
+      "round_spread": 0.015,
+      "tol": 0.15,
+      "wall": 2.43
+     },
+     "play_turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 8.95647,
+      "round_spread": 0.0246,
+      "tol": 0.15,
+      "wall": 2.15
+     },
+     "river2k": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.53788,
+      "round_spread": 0.0076,
+      "tol": 0.167,
+      "wall": 0.12
+     },
+     "save": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.16802,
+      "round_spread": 0.0244,
+      "tol": 0.15,
+      "wall": 0.52
+     },
+     "treebuild": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 1.03093,
+      "round_spread": 0.0076,
+      "tol": 0.15,
+      "wall": 0.23
+     },
+     "turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.25047,
+      "round_spread": 0.0202,
+      "tol": 0.15,
+      "wall": 0.54
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "Neoverse-V3",
+    "cpus": "4",
+    "date": "2026-12-20",
+    "os": "Linux 7.0.0-1020-azure",
+    "run_ids": [
+     "50615828354"
+    ],
+    "runs": 1,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   }
+  },
+  "linux-x86_64": {
+   "AMD EPYC 9V74 80-Core Processor": {
+    "calib": {
+     "multi": 0.3932,
+     "single": 0.26065
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 4.04374,
+      "round_spread": 0.1507,
+      "tol": 0.15,
+      "wall": 1.59
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 3.30117,
+      "round_spread": 0.0128,
+      "tol": 0.15,
+      "wall": 1.3
+     },
+     "mc6_det": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 15.19664,
+      "round_spread": 0.0081,
+      "tol": 0.15,
+      "wall": 3.95
+     },
+     "mtt1000": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 0.76297,
+      "round_spread": 0.0039,
+      "tol": 0.15,
+      "wall": 0.3
+     },
+     "nash6": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 10.13625,
+      "round_spread": 0.0216,
+      "tol": 0.15,
+      "wall": 3.98
+     },
+     "play_turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 9.21941,
+      "round_spread": 0.0195,
+      "tol": 0.15,
+      "wall": 3.63
+     },
+     "river2k": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.38366,
+      "round_spread": 0.1109,
+      "tol": 0.2,
+      "wall": 0.1
+     },
+     "save": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.10767,
+      "round_spread": 0.0376,
+      "tol": 0.15,
+      "wall": 0.83
+     },
+     "treebuild": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.99751,
+      "round_spread": 0.0104,
+      "tol": 0.15,
+      "wall": 0.26
+     },
+     "turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.19025,
+      "round_spread": 0.0337,
+      "tol": 0.15,
+      "wall": 0.86
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpus": "4",
+    "date": "2026-12-20",
+    "os": "Linux 7.0.0-1020-azure",
+    "run_ids": [
+     "50610652605"
+    ],
+    "runs": 1,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   },
+   "Intel(R) Xeon(R) 6975P-C": {
+    "calib": {
+     "multi": 0.39635,
+     "single": 0.25095
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 3.79254,
+      "round_spread": 0.0377,
+      "tol": 0.15,
+      "wall": 1.51
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.92155,
+      "round_spread": 0.0146,
+      "tol": 0.15,
+      "wall": 1.16
+     },
+     "mc6_det": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 13.97571,
+      "round_spread": 0.0051,
+      "tol": 0.15,
+      "wall": 3.51
+     },
+     "mtt1000": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 0.73168,
+      "round_spread": 0.006,
+      "tol": 0.15,
+      "wall": 0.29
+     },
+     "nash6": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 9.10811,
+      "round_spread": 0.1028,
+      "tol": 0.15,
+      "wall": 3.61
+     },
+     "play_turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 8.23574,
+      "round_spread": 0.0154,
+      "tol": 0.15,
+      "wall": 3.27
+     },
+     "river2k": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.39872,
+      "round_spread": 0.0133,
+      "tol": 0.2,
+      "wall": 0.1
+     },
+     "save": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 1.94567,
+      "round_spread": 0.0112,
+      "tol": 0.15,
+      "wall": 0.77
+     },
+     "treebuild": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.91761,
+      "round_spread": 0.0364,
+      "tol": 0.15,
+      "wall": 0.23
+     },
+     "turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.07202,
+      "round_spread": 0.0579,
+      "tol": 0.15,
+      "wall": 0.82
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "Intel(R) Xeon(R) 6975P-C",
+    "cpus": "4",
+    "date": "2026-12-20",
+    "os": "Linux 7.0.0-1018-aws",
+    "run_ids": [
+     "50615828354"
+    ],
+    "runs": 1,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   },
+   "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz": {
+    "calib": {
+     "multi": 0.53745,
+     "single": 0.37005
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 4.27987,
+      "round_spread": 0.0457,
+      "tol": 0.15,
+      "wall": 2.3
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 3.4403,
+      "round_spread": 0.0196,
+      "tol": 0.15,
+      "wall": 1.85
+     },
+     "mc6_det": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 12.81532,
+      "round_spread": 0.0111,
+      "tol": 0.15,
+      "wall": 4.74
+     },
+     "mtt1000": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 0.86932,
+      "round_spread": 0.0217,
+      "tol": 0.15,
+      "wall": 0.47
+     },
+     "nash6": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 10.38043,
+      "round_spread": 0.0839,
+      "tol": 0.15,
+      "wall": 5.58
+     },
+     "play_turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 9.32211,
+      "round_spread": 0.0143,
+      "tol": 0.15,
+      "wall": 5.04
+     },
+     "river2k": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.37782,
+      "round_spread": 0.0075,
+      "tol": 0.15,
+      "wall": 0.14
+     },
+     "save": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.16406,
+      "round_spread": 0.0173,
+      "tol": 0.15,
+      "wall": 1.17
+     },
+     "treebuild": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.80939,
+      "round_spread": 0.0316,
+      "tol": 0.15,
+      "wall": 0.3
+     },
+     "turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.39532,
+      "round_spread": 0.0313,
+      "tol": 0.15,
+      "wall": 1.29
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+    "cpus": "4",
+    "date": "2026-12-20",
+    "os": "Linux 7.0.0-1020-azure",
+    "run_ids": [
+     "50611983390"
+    ],
+    "runs": 1,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   }
+  },
+  "macos-arm64": {
+   "Apple M1 (Virtual)": {
+    "calib": {
+     "multi": 0.39390000000000003,
+     "single": 0.3282
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.2803,
+      "class": "multi",
+      "norm": 3.89697,
+      "round_spread": 0.4162,
+      "tol": 0.4,
+      "wall": 1.46
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.2852,
+      "class": "multi",
+      "norm": 3.38983,
+      "round_spread": 0.3503,
+      "tol": 0.4,
+      "wall": 1.27
+     },
+     "mc6_det": {
+      "between_runs": 0.1622,
+      "class": "single",
+      "norm": 11.1093,
+      "round_spread": 0.2467,
+      "tol": 0.243,
+      "wall": 3.47
+     },
+     "mtt1000": {
+      "between_runs": 0.151,
+      "class": "multi",
+      "norm": 0.53383,
+      "round_spread": 0.2882,
+      "tol": 0.227,
+      "wall": 0.2
+     },
+     "nash6": {
+      "between_runs": 0.1267,
+      "class": "multi",
+      "norm": 8.83935,
+      "round_spread": 0.2447,
+      "tol": 0.19,
+      "wall": 3.89
+     },
+     "play_turn": {
+      "between_runs": 0.3814,
+      "class": "multi",
+      "norm": 9.19605,
+      "round_spread": 0.2288,
+      "tol": 0.4,
+      "wall": 3.35
+     },
+     "river2k": {
+      "between_runs": 0.1468,
+      "class": "single",
+      "norm": 0.35836,
+      "round_spread": 0.3299,
+      "tol": 0.22,
+      "wall": 0.11
+     },
+     "save": {
+      "between_runs": 0.8669,
+      "class": "multi",
+      "norm": 2.03275,
+      "round_spread": 0.2875,
+      "tol": 0.4,
+      "wall": 0.84
+     },
+     "treebuild": {
+      "between_runs": 0.2144,
+      "class": "single",
+      "norm": 0.72739,
+      "round_spread": 0.5929,
+      "tol": 0.322,
+      "wall": 0.23
+     },
+     "turn": {
+      "between_runs": 0.423,
+      "class": "multi",
+      "norm": 3.13655,
+      "round_spread": 0.8724,
+      "tol": 0.4,
+      "wall": 1.23
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "Apple M1 (Virtual)",
+    "cpus": "3",
+    "date": "2026-12-20",
+    "os": "Darwin 24.6.0",
+    "run_ids": [
+     "",
+     "50611983390",
+     "50615828354"
+    ],
+    "runs": 3,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   }
+  },
+  "windows-msvc": {
+   "AMD EPYC 9V45 96-Core Processor": {
+    "calib": {
+     "multi": 0.26555,
+     "single": 0.17795
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 4.99718,
+      "round_spread": 0.009,
+      "tol": 0.15,
+      "wall": 1.33
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 3.96393,
+      "round_spread": 0.0068,
+      "tol": 0.15,
+      "wall": 1.052
+     },
+     "mc6_det": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 16.86308,
+      "round_spread": 0.0336,
+      "tol": 0.15,
+      "wall": 3.005
+     },
+     "mtt1000": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 1.08404,
+      "round_spread": 0.0314,
+      "tol": 0.15,
+      "wall": 0.288
+     },
+     "nash6": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 11.35115,
+      "round_spread": 0.0642,
+      "tol": 0.15,
+      "wall": 3.016
+     },
+     "play_turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 9.39343,
+      "round_spread": 0.0093,
+      "tol": 0.15,
+      "wall": 2.492
+     },
+     "river2k": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.50719,
+      "round_spread": 0.013,
+      "tol": 0.222,
+      "wall": 0.09
+     },
+     "save": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.20469,
+      "round_spread": 0.0138,
+      "tol": 0.15,
+      "wall": 0.587
+     },
+     "treebuild": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 1.19854,
+      "round_spread": 0.0198,
+      "tol": 0.15,
+      "wall": 0.214
+     },
+     "turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.35824,
+      "round_spread": 0.1198,
+      "tol": 0.15,
+      "wall": 0.628
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cpus": "4",
+    "date": "2026-12-20",
+    "os": "MINGW64_NT-10.0-26100 3.6.12-d25c02bd.x86_64",
+    "run_ids": [
+     "50610652605"
+    ],
+    "runs": 1,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   },
+   "AMD EPYC 9V74 80-Core Processor": {
+    "calib": {
+     "multi": 0.4355,
+     "single": 0.3116
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 5.73165,
+      "round_spread": 0.3245,
+      "tol": 0.162,
+      "wall": 2.459
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 4.63067,
+      "round_spread": 0.2541,
+      "tol": 0.15,
+      "wall": 1.997
+     },
+     "mc6_det": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 17.6287,
+      "round_spread": 0.2038,
+      "tol": 0.15,
+      "wall": 5.479
+     },
+     "mtt1000": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 1.17111,
+      "round_spread": 0.2158,
+      "tol": 0.15,
+      "wall": 0.502
+     },
+     "nash6": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 12.51052,
+      "round_spread": 0.1792,
+      "tol": 0.15,
+      "wall": 5.398
+     },
+     "play_turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 11.01683,
+      "round_spread": 0.1875,
+      "tol": 0.15,
+      "wall": 4.713
+     },
+     "river2k": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.52445,
+      "round_spread": 0.1527,
+      "tol": 0.15,
+      "wall": 0.163
+     },
+     "save": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.57363,
+      "round_spread": 0.1974,
+      "tol": 0.15,
+      "wall": 1.101
+     },
+     "treebuild": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 1.15651,
+      "round_spread": 0.0905,
+      "tol": 0.15,
+      "wall": 0.361
+     },
+     "turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.82609,
+      "round_spread": 0.2019,
+      "tol": 0.15,
+      "wall": 1.209
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpus": "4",
+    "date": "2026-12-20",
+    "os": "MINGW64_NT-10.0-26100 3.6.12-d25c02bd.x86_64",
+    "run_ids": [
+     "50611983390"
+    ],
+    "runs": 1,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   },
+   "Intel(R) Xeon(R) 6973P-C": {
+    "calib": {
+     "multi": 0.45,
+     "single": 0.27990000000000004
+    },
+    "cases": {
+     "fgs_ft6_2": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 4.75721,
+      "round_spread": 0.394,
+      "tol": 0.197,
+      "wall": 2.087
+     },
+     "fgs_ft9_1": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 3.73798,
+      "round_spread": 0.3441,
+      "tol": 0.172,
+      "wall": 1.632
+     },
+     "mc6_det": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 15.61619,
+      "round_spread": 0.1454,
+      "tol": 0.15,
+      "wall": 4.378
+     },
+     "mtt1000": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 1.07421,
+      "round_spread": 0.2032,
+      "tol": 0.15,
+      "wall": 0.47
+     },
+     "nash6": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 11.20501,
+      "round_spread": 0.334,
+      "tol": 0.167,
+      "wall": 5.012
+     },
+     "play_turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 9.17087,
+      "round_spread": 0.3109,
+      "tol": 0.155,
+      "wall": 4.004
+     },
+     "river2k": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 0.50098,
+      "round_spread": 0.0455,
+      "tol": 0.15,
+      "wall": 0.141
+     },
+     "save": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.37288,
+      "round_spread": 0.2906,
+      "tol": 0.15,
+      "wall": 1.036
+     },
+     "treebuild": {
+      "between_runs": 0.0,
+      "class": "single",
+      "norm": 1.1771,
+      "round_spread": 0.3135,
+      "tol": 0.157,
+      "wall": 0.33
+     },
+     "turn": {
+      "between_runs": 0.0,
+      "class": "multi",
+      "norm": 2.25759,
+      "round_spread": 0.0861,
+      "tol": 0.15,
+      "wall": 1.021
+     }
+    },
+    "commit": "54f4d48b59c6",
+    "cpu": "Intel(R) Xeon(R) 6973P-C",
+    "cpus": "4",
+    "date": "2026-12-20",
+    "os": "MINGW64_NT-10.0-26100 3.6.12-d25c02bd.x86_64",
+    "run_ids": [
+     "50615828354"
+    ],
+    "runs": 1,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+   }
+  }
+ },
+ "version": 1
+}
