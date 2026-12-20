@@ -147,6 +147,7 @@ fn solve_theta(oop: &str, ip: &str, board: &str, tree: &str, target: f64, max_it
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
+        runout: Default::default(),
     };
     let t0 = Instant::now();
     let (ro, ri) = (Range::parse(oop).unwrap(), Range::parse(ip).unwrap());
