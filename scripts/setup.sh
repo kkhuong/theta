@@ -228,11 +228,13 @@ install() {
 # Vulkan (Linux, FreeBSD): the devices vulkaninfo lists, as "type|name|driver" lines.
 vk_devices() {
   have vulkaninfo || return 0
-  VK_LOADER_DEBUG=none vulkaninfo --summary 2>/dev/null | awk -F'= *' '
-    /^GPU[0-9]+:/ { if (n != "") print t "|" n "|" d; t = ""; n = ""; d = "" }
-    /deviceType/ { t = $2; sub(/PHYSICAL_DEVICE_TYPE_/, "", t) }
-    /deviceName/ { n = $2 }
-    /driverName/ { d = $2 }
+  # "key = value" (vulkaninfo 1.3) or "key: value"; a device starts at a line beginning with GPU (GPU0:, GPU id ...).
+  VK_LOADER_DEBUG=none vulkaninfo --summary 2>/dev/null | awk '
+    function val(s) { sub(/^[^=:]*[=:][ \t]*/, "", s); return s }
+    /^GPU/ { if (n != "") print t "|" n "|" d; t = ""; n = ""; d = "" }
+    /^[ \t]*deviceType/ { t = val($0); sub(/PHYSICAL_DEVICE_TYPE_/, "", t) }
+    /^[ \t]*deviceName/ { n = val($0) }
+    /^[ \t]*driverName/ { d = val($0) }
     END { if (n != "") print t "|" n "|" d }' | sed 's/ *|/|/g; s/ *$//'
 }
 vk_hardware() { vk_devices | grep -vE '^CPU\|' ; }
@@ -478,7 +480,7 @@ if [ "$OS" != Darwin ] && [ "$WANT_GPU" = 1 ] && [ "$DRY" = 0 ]; then
     hw=$(vk_hardware); all=$(vk_devices)
     VK_LINE=$(echo "${hw:-$all}" | head -3 | awk -F'|' 'NF { printf "%s%s (%s, %s)", s, $2, $1, $3; s = "; " }')
     say "vulkan: ${VK_LINE:-no device}"
-    [ -n "$all" ] || VK_LOADER_DEBUG=error vulkaninfo --summary 2>&1 | head -15 | sed 's/^/[setup] vulkaninfo: /'
+    [ -n "$all" ] || VK_LOADER_DEBUG=error vulkaninfo --summary 2>&1 | sed -n '/^Devices/,$p' | head -20 | sed 's/^/[setup] vulkaninfo: /'
     if [ "$HAS_NVIDIA" = 1 ] && ! echo "$all" | grep -qi nvidia; then
       problem "Vulkan does not see the NVIDIA GPU${NV_VERSION:+ (driver $NV_VERSION)}" "${FIX:-run scripts/setup.sh again and accept the NVIDIA install; details: VK_LOADER_DEBUG=error vulkaninfo --summary}"
     elif [ "$HAS_GPU" = 1 ] && [ -z "$hw" ]; then
