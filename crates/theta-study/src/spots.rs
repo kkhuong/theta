@@ -22,6 +22,8 @@ mod engine;
 pub mod exploit;
 /// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
 pub mod ladder;
+mod lock_compare;
+use lock_compare::compare_nodes;
 pub mod icm;
 pub mod storage;
 /// `allin_commit` and the cash-game caps of a call, into the engine.
@@ -2607,35 +2609,6 @@ fn freeze_line(spot: &mut Spot, path: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Before and after a lock: game values, and at the node each action's frequency and EV, and
-/// each player's EV there.
-fn compare_nodes(nb: &Value, na: &Value, rb: &Value, ra: &Value) -> Value {
-    let d = |x: &Value, y: &Value| match (x.as_f64(), y.as_f64()) {
-        (Some(x), Some(y)) => json!(y - x),
-        _ => Value::Null,
-    };
-    let actions: Vec<Value> = na["actions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .zip(nb["actions"].as_array().into_iter().flatten())
-        .map(|(a, b)| {
-            json!({"label": a["label"], "frequency": {"before": b["frequency"], "after": a["frequency"], "change": d(&b["frequency"], &a["frequency"])},
-                   "ev": {"before": b["ev"], "after": a["ev"], "change": d(&b["ev"], &a["ev"])}})
-        })
-        .collect();
-    json!({
-        "game_value": {
-            "oop": {"before": rb["game_value"]["oop"], "after": ra["game_value"]["oop"], "change": d(&rb["game_value"]["oop"], &ra["game_value"]["oop"])},
-            "ip": {"before": rb["game_value"]["ip"], "after": ra["game_value"]["ip"], "change": d(&rb["game_value"]["ip"], &ra["game_value"]["ip"])},
-        },
-        "node_ev": {
-            "oop": {"before": nb["players"]["oop"]["ev"], "after": na["players"]["oop"]["ev"]},
-            "ip": {"before": nb["players"]["ip"]["ev"], "after": na["players"]["ip"]["ev"]},
-        },
-        "actions": actions,
-    })
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2688,16 +2661,13 @@ fn native_path(path: &str) -> bool {
 }
 
 fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
-    let meta = json!({
+    let mut meta = json!({
         "format": "theta postflop 1", "spot": spot.spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
         "locked": spot.locked,
     });
-    let mut meta = meta;
-    if !spot.ladders.is_empty() {
-        // Only when there are some: a save without ladders stays byte for byte as before.
-        meta["ladders"] = json!(spot.ladders);
-    }
+    // Ladders only when there are some: a save without them stays byte for byte as before.
+    if !spot.ladders.is_empty() { meta["ladders"] = json!(spot.ladders); }
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
         if !spot.spec.is_object() {
