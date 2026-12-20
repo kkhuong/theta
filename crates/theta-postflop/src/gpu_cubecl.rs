@@ -60,6 +60,9 @@ pub struct Shape {
     pub ncap: usize,
     /// Rows of `maxh` floats in the sweep rows: the top walk prefetches the unit roots' value rows there.
     pub wrows: usize,
+    /// DEBUG (temporary, WARP): 1 the top walk uncached, 2 coefficients from device memory, 4 node records from device
+    /// memory.
+    pub dbg: u32,
 }
 
 /// The per-thread state the WGSL kernel keeps in private variables.
@@ -88,6 +91,8 @@ struct Ctx {
     gamma: f32,
     /// This cube's node records are in `Wg::tn` / `Wg::cf` (its unit fits `Shape::ncap`).
     cached: bool,
+    /// DEBUG: node records from the cache.
+    cnd: bool,
     /// The unit's showdown layout (`Plan::ulay`, 0: none), held in registers as `Lays::lh`.
     lh: u32,
 }
@@ -144,7 +149,7 @@ fn copy_row(src: &Array<f32>, dst: &mut Array<f32>, #[comptime] s: Shape) {
 #[cube]
 fn nd(tab: &[u32], c: &mut Ctx, wg: &mut Wg, v: u32, #[comptime] f: usize) -> u32 {
     let mut x = 0u32;
-    if c.cached {
+    if c.cnd {
         x = wg.tn[(v - c.s0) as usize * 8 + f];
     } else {
         x = tab[c.tbase + v as usize * 8 + f];
@@ -319,7 +324,7 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, lc: u32, au
     let mut cf1 = 0.0f32;
     let mut cf2 = 0.0f32;
     let mut cf3 = 0.0f32;
-    if c.cached {
+    if c.cached && comptime!(s.dbg & 2 == 0) {
         let ci = (v - c.s0) as usize * 4;
         cf0 = wg.cf[ci];
         cf1 = wg.cf[ci + 1];
@@ -863,6 +868,7 @@ fn walk(
         neg,
         gamma,
         cached: false,
+        cnd: false,
         lh: 0u32,
     };
     let off_nodes = tab[0] as usize;
@@ -876,7 +882,7 @@ fn walk(
     // when they fit (the native kernel's TN / CF).
     let un_size = tab[tbase + s0 as usize * 8 + 4] as usize;
     if comptime!(s.ncap > 0) {
-        if un_size <= s.ncap {
+        if un_size <= s.ncap && !(is_top && comptime!(s.dbg & 1 != 0)) && comptime!(s.dbg & 8 == 0) {
             c.cached = true;
             let mut i = lid;
             while i < un_size {
@@ -896,6 +902,7 @@ fn walk(
             }
         }
     }
+    c.cnd = c.cached && comptime!(s.dbg & 4 == 0);
     if !is_top {
         c.lh = tab[tab[10] as usize + CUBE_POS_X as usize];
     }
@@ -1080,6 +1087,9 @@ pub struct Variant {
     /// Workgroup memory to plan for, at most the device's (tests: a smaller device's shape, mixed cached and
     /// uncached units).
     pub wg_limit: Option<usize>,
+    /// DEBUG (temporary): `Shape::dbg`, and one set of sweep rows.
+    pub dbg: u32,
+    pub nb1: bool,
 }
 
 /// The subtree-major solver on a CubeCL runtime `R` (same interface as the wgpu and Metal subtree solvers).
@@ -1290,7 +1300,7 @@ impl CubeclSolver {
         // default only when measured better); the bits are the same either way (tests).
         let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1"));
         let per_node = if cache { 48 } else { 0 };
-        let nb = if workgroup_bytes(maxh, tg, 2, parts) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
+        let nb = if workgroup_bytes(maxh, tg, 2, parts) + 128 * per_node <= wg_limit && !variant.nb1 && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
         let need = workgroup_bytes(maxh, tg, nb, parts);
         if need > wg_limit {
             return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"));
@@ -1321,8 +1331,13 @@ impl CubeclSolver {
             ncb: 52usize.div_ceil((tg / 32).max(1)),
             ncap,
             wrows: nb * sweep / maxh.max(1),
+            dbg: variant.dbg,
         };
         let tab = table(&plan);
+        if variant.dbg != 0 || variant.nb1 || variant.cache == Some(true) {
+            let units = tab[tab[8] as usize..].len();
+            eprintln!("DBG shape {shape:?} top size {} unit table words {units} ncap {ncap}", tab[tab[1] as usize + 4]);
+        }
         let (r, sums) = plan.gather_rows(&order);
         drop(order);
         let entries = plan.entries.max(1);
@@ -1692,8 +1707,8 @@ mod tests {
             // units that do, one set of sweep rows).
             for limit in [None, Some(24576usize), Some(20480), Some(16384), Some(12288)] {
                 for plane in [false, true] {
-                    let Some((s0, b0, e0)) = run(&**make, Variant { plane: Some(plane), cache: Some(false), wg_limit: limit }) else { continue };
-                    let Some((s1, b1, e1)) = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit }) else { continue };
+                    let Some((s0, b0, e0)) = run(&**make, Variant { plane: Some(plane), cache: Some(false), wg_limit: limit, ..Default::default() }) else { continue };
+                    let Some((s1, b1, e1)) = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit, ..Default::default() }) else { continue };
                     assert!(s0.ncap == 0 && s1.ncap > 0, "{what}");
                     eprintln!("{what} limit {limit:?} plane {plane}: nb {}/{} ncap {} wrows {}/{} exploitability {e0:.6}/{e1:.6}", s0.nb, s1.nb, s1.ncap, s0.wrows, s1.wrows);
                     if limit.is_none() {
@@ -1703,7 +1718,7 @@ mod tests {
                         bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", diff(&out[if plane { 2 } else { 0 }], &b0)));
                     }
                     if b0 != b1 {
-                        let again = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit }).unwrap().1;
+                        let again = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit, ..Default::default() }).unwrap().1;
                         bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", diff(&b0, &b1), diff(&b1, &again)));
                     }
                 }
@@ -1729,6 +1744,36 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU driver")]
     fn gpu_cubecl_metal_cache_keeps_the_bits() {
         cache_bits::<cubecl::metal::MetalRuntime>(true);
+    }
+
+    /// DEBUG (temporary): which part of the cache changes the turn's bits on WARP.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn gpu_cubecl_wgsl_cache_dbg() {
+        type R = cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>;
+        if !gpu_or_skip::<R>() {
+            return;
+        }
+        let make = || game("Ks 7d 2c 5h", &[50.0], 2, false);
+        let run = |cache: bool, dbg: &str, nb1: bool| {
+            let mut g = make();
+            let v = Variant { plane: Some(false), cache: Some(cache), wg_limit: None, dbg: dbg.parse().unwrap(), nb1 };
+            let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, v).unwrap();
+            s.iterate(20).unwrap();
+            s.finish(&mut g).unwrap();
+            let mut b = vec![];
+            bits(&g.root, &mut b);
+            (b, g.exploitability_per_player().iter().sum::<f64>())
+        };
+        let (base, e) = run(false, "0", false);
+        eprintln!("DBG uncached: {e:.6}");
+        for (dbg, nb1) in [("0", false), ("0", true), ("1", false), ("2", false), ("4", false), ("6", false), ("7", false), ("8", false), ("8", true)] {
+            let (b, e) = run(true, dbg, nb1);
+            let n = b.iter().zip(&base).filter(|(p, q)| p != q).count();
+            eprintln!("DBG cached dbg {dbg} nb1 {nb1}: exploitability {e:.6}, {n} words differ");
+        }
+        let (b, e) = run(false, "0", true);
+        eprintln!("DBG uncached nb1: {e:.6}, {} words differ", b.iter().zip(&base).filter(|(p, q)| p != q).count());
     }
 
     #[test]
