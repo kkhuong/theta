@@ -455,6 +455,17 @@ not depend on the machine.
     integrate.sh lists known-flaky gates (the app smoke: "server did not start", 2026-12-20). Such a gate is retried
     once; a pass on the retry is reported as `FLAKY` and does not block. Add one only with evidence in a results note,
     and fix the flake later.
+  - **Docs trains cut in line** (Kevin 2026-12-20): while a code or full train waits for its public CI it **parks**:
+    local main goes back to the round's base, its state goes to `~/Code/.integrate_parked` and the integrate lock is
+    free. The next queued run may then merge and push a train of **docs-tier branches that change none of the parked
+    train's files**; other branches (and `--gates-only`, `--nightly`) wait. When CI ends the parked train takes the
+    lock back (nobody else may take it once it asks) and, if only such docs commits landed, merges main into its
+    tested result ("theta: merge main into the train ...", not re-gated: those files build nothing) and pushes; if
+    anything else landed (a `--run` commit, an overlap) or the merge conflicts, it merges its branches again on the
+    new main and gates again (straight to the bisect if its CI had failed). One writer to local main at a time; a
+    parked run that dies is recovered by the next lock holder (its branches go back into the queue; local main never
+    holds a parked train's merges). Scenario test: `scripts/test-integrate.sh` (fake gates, about 90 s; in CI's lint
+    job). A queued caller whose branch is in a parked train keeps waiting for its outcome.
   - **Nightly**: `scripts/integrate.sh --nightly` runs the full-local tier (with every smoke page) on main as it is, no
     merge, under the integrate lock; log `$TMPDIR/theta-nightly-<time>.log`, result in `~/Code/.integrate_nightly`
     (`last_run`, `last_pass` commit, `log`). No cron entry is installed; Kevin's to add, e.g. a crontab line
