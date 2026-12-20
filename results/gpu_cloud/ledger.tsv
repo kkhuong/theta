@@ -3,3 +3,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T06:59:40Z	gjvot0iznvd521	NVIDIA GeForce RTX 4090	community	0.34	2	0.011	estimate (rate x minutes)	5c859ef76fbf2f1bd3de4bba110016e8eb5905fa	run
 2026-12-20T09:27:18Z	f4p12e3xgnb0l7	NVIDIA GeForce RTX 4090	community	0.34	11	0.062	estimate (rate x minutes)	af6a3af	run
 2026-12-20T10:30:33Z	bnibvdqpavc72n	NVIDIA GeForce RTX 4090	community	0.34	10	0.057	estimate (rate x minutes)	542ad1d00672a76366d178e4d076509dee4255ab	run
+2026-12-20T10:56:49Z	pv7ngc8wpbhp7b	NVIDIA GeForce RTX 4090	community	0.34	14	0.079	estimate (rate x minutes)	f95139189e088356de281e29db8d0c5d3c45dbfb	run
