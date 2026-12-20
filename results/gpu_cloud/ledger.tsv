@@ -6,3 +6,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T11:24:36Z	morcz1evm5slzr	CPU cpu5c x8 (AMD EPYC 9575F)	secure	0.28	43	0.201	estimate (rate x minutes)	-	x86 CPU work (ssh box)
 2026-12-20T11:51:20Z	p3gi3v96ndl4iv	NVIDIA GeForce RTX 3070	community	0.13	41	0.089	estimate (rate x minutes)	-	x86 CPU work, host AMD Threadripper PRO 5995WX (ssh box)
 2026-12-20T11:57:27Z	wx0k6dmc90n7wz	NVIDIA GeForce RTX 4090	community	0.34	33	0.187	estimate (rate x minutes)	-	x86 CPU work, host Intel Xeon Platinum 8352V (exec API)
+2026-12-20T12:26:55Z	xbcigts59epfhr	NVIDIA GeForce RTX 3070	community	0.13	29	0.063	estimate (rate x minutes)	-	done
