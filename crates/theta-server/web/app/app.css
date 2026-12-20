@@ -1489,6 +1489,9 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-spot-f { display: flex; align-items: center; gap: 8px; margin-top: auto; }
 .sm-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; background: #FFFFFF; color: #00175A; font-size: 11px; font-weight: 700; }
 .sm-tag-s { height: 18px; background: #EEF3FA; }
+.sm-stop { margin-left: 4px; cursor: help; font-weight: 600; }
+.sm-stop-settled { background: #E3F1E4; color: #1E6B2A; }
+.sm-stop-moving { background: #fff1d6; color: #8a5a00; }
 .sm-linkbtn { border: 0; background: none; padding: 0; color: #0066BE; font-size: 12px; cursor: pointer; text-align: left; }
 .sm-spot .sm-linkbtn { color: #C9D6F2; font-size: 11px; }
 .sm-linkbtn:hover { color: #00175A; text-decoration: underline; }

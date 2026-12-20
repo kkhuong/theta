@@ -152,6 +152,13 @@ Not scheduled yet:
        cap with `settle_warning` (the app's Unsettled badge). On in `postflop_report` and Play (reviews against an
        unsettled solve are not graded), off by default in `postflop_solve`. Reports solve each flop until it settles
        (safety cap 6000 iterations / 3600 s) and give IP a 55 % raise against a lead where the tree had only all-in.
+       **Settled stop for Sims solves** (done 2026-12-20,
+       [results/sims_settled_2026-12-20](results/sims_settled_2026-12-20/README.md)): `settle: "early"`, sent by the
+       app's postflop solves: stop at the target or earlier once the street's first decisions (root, IP after a check,
+       the answers to the first bets) moved under 2 points over the last half of the solve with exploitability at most
+       a 0.5 % floor; the app labels each solve Settled or Target (amber while still moving). Saves time only below
+       the 0.5 % default (20-47 % at 0.05-0.1 % on turns / a 3-bet flop); at 0.2-0.5 % the target always comes first. Preflop not changed (enumerated: a fixed 150 / 300
+       iterations in seconds; Monte Carlo: its own CI target).
        **Storage auto** (done 2026-12-18): `postflop_solve`'s default `storage: "auto"` solves in f32 when it fits
        the memory limit (the same answer as before), else 16-bit, else compact (`run.estimate.storage` /
        `storage_reason`). **Compact accuracy sweep** (done 2026-12-18,
