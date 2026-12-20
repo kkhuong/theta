@@ -912,13 +912,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let (levers, mut compact_bytes, levers_reason) =
         storage::choose_levers(if compact_avg { Some(CompactLevers::OFF) } else { storage::forced_levers()? }, levers_bytes, limit_mb);
     if compact_avg {
-        // The sums on top of compact without the levers: 4 bytes per f32 entry (before the river: N) and 2 per river
-        // entry (R). f32 - low_memory = 4 (N + R); low_memory - compact = 3 R (rows only, near enough).
         let f32_bytes = if isomorphic { est.bytes_isomorphic } else { est.bytes_uncompressed };
         let low = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
-        let sums = f32_bytes.saturating_sub(low) as f64;
-        let river = low.saturating_sub(compact_bytes) as f64 / 3.0;
-        compact_bytes += (sums - 2.0 * river).max(0.0) as u64;
+        compact_bytes = storage::compact_avg_bytes(f32_bytes, low, compact_bytes);
     }
     let low_memory_bytes = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
     let variant_ok = match a.cfr_variant.as_deref() {
