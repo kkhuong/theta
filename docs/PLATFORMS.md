@@ -665,7 +665,7 @@ that machine.
 |---|---|---|---|---|
 | Linux | Vulkan | NVIDIA (proprietary driver), AMD and Intel (Mesa RADV / ANV) | CI: Mesa lavapipe (Vulkan on the CPU), every merge | no |
 | Windows | Vulkan, then DX12 (needs DXC's `dxcompiler.dll` next to the program or on the PATH, which `scripts\setup.ps1` puts there; FXC cannot compile the kernel) | NVIDIA, AMD, Intel drivers (all ship Vulkan) | CI: WARP (DX12 on the CPU) with DXC, every merge | no |
-| macOS | Metal (the native kernel, feature `gpu`, is the Mac's path; wgpu's Metal backend compiles with fast math, so a turn's last iterate drifts) | Apple GPUs | this Mac (M3 Pro): the same tests | no (not the Mac's path) |
+| macOS | Metal (the native kernel, feature `gpu`, is the Mac's path; wgpu's Metal backend runs through Theta's wgpu-hal copy, which compiles with IEEE math like the native kernel: third_party/README.md) | Apple GPUs | this Mac (M3 Pro): the same tests | no (not the Mac's path) |
 
 - Environment: `THETA_GPU_ADAPTER` (part of an adapter's name: `nvidia`, `radeon`, `intel`, `llvmpipe`),
   `THETA_GPU_FALLBACK=1` (a software adapter), wgpu's `WGPU_BACKEND` (`vulkan`, `dx12`, `metal`) and
