@@ -1,0 +1,13 @@
+theta setup
+  system     Linux x86_64, Ubuntu 24.04.5 LTS, container
+  cpu        Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz (144 threads)
+  gpu        NVIDIA GeForce RTX 4090 (NVIDIA driver 580.196.07)
+  rust       cargo 1.100.1 (installed by rustup)
+  installed  Rust (rustup); build-essential pkg-config; libvulkan1 vulkan-tools
+  build      cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu (ok, 3m27s)
+  tuned      not used: it failed to build or its answers differed (scripts/build-native.sh above); the portable build is used (+3m55s)
+  gpu path   NOT ACTIVE: device gpu ran on the CPU (solved on the CPU: NVIDIA GeForce RTX 4090 (driver 580.196.07) found, but no Vulkan driver (install the NVIDIA Vulkan ICD: libnvidia-gl-580, or the driver's full package); solving on the CPU)
+  why        Vulkan does not see the NVIDIA GPU (driver 580.196.07)
+  fix        run scripts/setup.sh again and accept the NVIDIA install; details: VK_LOADER_DEBUG=error vulkaninfo --summary
+  programs   /opt/theta/target/release/theta, theta-website, theta-upi
+  next       /opt/theta/target/release/theta --help; /opt/theta/target/release/theta-website (the app at http://127.0.0.1:8787/)

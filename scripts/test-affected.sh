@@ -31,7 +31,9 @@ while read -r f; do
     crates/*/*)
       dir=${f#crates/}; dir=${dir%%/*}
       [ -f "crates/$dir/Cargo.toml" ] || continue
-      grep -q "\"crates/$dir\"" Cargo.toml || continue          # not a workspace member (desktop, tracker)
+      # not a workspace member (desktop, tracker): look in `members` only; `exclude` names them too (2026-12-20: a
+      # change to theta-desktop's tauri.conf.json asked cargo for the package theta-desktop and failed the gate)
+      sed -n '/^members = \[/,/^\]/p' Cargo.toml | grep -q "\"crates/$dir\"" || continue
       name=$(sed -n 's/^name = "\(.*\)"/\1/p' "crates/$dir/Cargo.toml" | head -1)
       case " ${pkgs[*]-} " in *" $name "*) ;; *) pkgs+=("$name") ;; esac ;;
   esac
