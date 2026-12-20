@@ -364,9 +364,33 @@ back, with the same numbers, the next time their handle is used.
   first matching rule wins; decisions no rule matches keep `bets`. Suit isomorphism mirrors a card only when every menu
   below it matches under the suit swap, and the compact storage gives each river card its own subtree (no shared river
   subtrees), so a per-runout tree can take more memory than the same tree with one menu (`estimate` counts it
-  exactly). Rules that repeat `bets` solve bit for bit like no rules. `scripts/gtow_runout_spot.sn` writes the rules
+  exactly). Rules that repeat `bets` solve bit for bit like no rules. `"spr": [low, high]` (2026-12-20) matches by
+  the stack-to-pot ratio when the street begins (chips behind / pot; low included, high left out, `null` = no upper
+  bound): `{"street": "river", "spr": [2, 3.5], "oop": {"bet": "20,50,a"}}` gives every river that starts at SPR 2
+  to 3.5, on any runout and line, that lead menu. A rule with `spr` names no `cards`. `scripts/gtow_runout_spot.sn` writes the rules
   from GTO Wizard reads (`fixtures/gtow/k72_exact/`); `results/gtow_exact_trees_2026-12-19/` solves GTOW's Ks7d2c4h
   turn root on its own tree.
+- **Tree presets** (`tree_preset`, 2026-12-20): `"tree_preset": "gtow_library"` builds GTO Wizard's library tree for
+  a heads-up single-raised pot on any board: flop b33 donk and b20 / b33 / b55 / b83 / b125 c-bets, turn b20 / b50
+  leads and b20 / b33 / b55 / b83 / b125 / b200 bets, raises 33 % / 55 % then all-in, the all-in threshold 0.65 on
+  the flop and turn, cap 4, the min-raise, and on the river GTO Wizard's sizes by the river's starting SPR (two per
+  player per band, as `runout_bets` rules with `spr`; GTO Wizard picks one of them per runout):
+
+  | river SPR | OOP lead | IP bet | OOP raises | IP raises |
+  |---|---|---|---|---|
+  | 3.5 and up | b20, b75 | b50, b100 | 33 % / 75 % / all-in | 75 % / 75 % / all-in |
+  | 2 to 3.5 | b20, b50 | b75, b100 | 33 % / 75 % / all-in | 75 % / 75 % / all-in |
+  | 1.2 to 2 | b20, b33 | b75, b100 | 33 % / all-in | 33 % / all-in |
+  | 0.5 to 1.2 | b33, b50 | b50, b75 | all-in | all-in |
+  | below 0.5 | b20, b33 | all-in only | all-in | all-in |
+
+  Derived from GTO Wizard's 8-max MTT library, BTN vs BB at 40bb (the Ks7d2c4h turn root's 1,250 decisions read
+  per runout and the six library flops' saved rivers, which all fall in their band); how close it gets is measured
+  by the match suite (section 11, `results/gtow_suite_2026-12-20/`). Settings the call gives win (`bets` as a whole,
+  `cap`, `allin_commit`, `caps.min_bet`); its `runout_bets` rules come first. Opt-in: the default tree is unchanged.
+  GTO Wizard rounds amounts to 0.05bb: at 100 chips per bb add `chip_unit: 5`. Not for 3-bet pots (GTO Wizard's
+  library uses other menus there: the BB's flop c-bets are b10 / b25 / b50 / b75 / b100 in the 40bb BTN vs BB 3-bet
+  pot) nor multiway.
 - **Chip rounding** (`chip_unit`, chips): bet and raise totals are rounded to the nearest multiple (default 1, whole
   chips; 0.01 when a size would otherwise move). GTO Wizard computes raises as exact % (33 % / 55 % of the pot after
   calling) and rounds to 0.05bb: `chip_unit: 5` at 100 chips per bb, with those %, rebuilds its turn raises to the chip
@@ -1130,7 +1154,22 @@ EQ and EQR (theta's own EQR, which is GTOW's since 2026-12-17: no conversion); i
 differs from GTOW's or GTOW's EQR is not its EV / (EQ x $P$). `--turn` / `--flop` also solve the turn / flop root
 from GTOW's ranges (`--flop --light --lighter --cap 3` keeps a flop tree near 3 GB: GTOW's c-bet size and all-in on the
 flop, one size and all-in raises below, with `--memory-mb 3500`; `--estimate` prints the tree's memory and stops;
-`--reuse` reads the .cfr files of an earlier run in `--out` again; `--no-river` skips the rivers). Results in `results/gtow_reference_2026-12-17/` and `results/eqr_gtow_pot_2026-12-17/`.
+`--reuse` reads the .cfr files of an earlier run in `--out` again; `--no-river` skips the rivers; `--river-menus
+saved|preset|RULES.json` sets the river menus below a turn or flop solve: the saved river's, `tree_preset
+gtow_library`, or `runout_bets` rules read from GTO Wizard; `--gtow-rounding` rounds the turn and flop sizes to GTO
+Wizard's whole % with `chip_unit` 5). Results in `results/gtow_reference_2026-12-17/` and `results/eqr_gtow_pot_2026-12-17/`.
+
+**GTO Wizard match suite** (2026-12-20; run it before a release): `scripts/gtow_suite.sh --theta <bin> [--tier
+quick|standard|full]` solves GTO Wizard library spots on GTO Wizard's own trees and grades each against GTO Wizard's
+answer with limits set by GTO Wizard's accuracy (its library is solved to 0.3 % of the pot): `quick` (about a minute)
+= heads-up push/fold 5.125bb and the river roots of the six 40bb flops (whole river subtrees, exact trees);
+`standard` (about 20 minutes) adds the six turn roots with `tree_preset gtow_library` below and the Ks7d2c4h turn
+root on GTO Wizard's exact per-runout tree; `full` adds the six turn roots with the saved river menu (controls: graded for the table, never failing).
+Exact trees pass at an EV gap up to 0.3 % of the pot (warn 0.6 %), root actions within 3 points (warn 6), per-class
+strategies within 5 points on average (warn 8); approximate trees (the turn roots whose rivers are not GTO Wizard's)
+at 0.6 % / 8 / 10 (warn 1.2 % / 12 / 15). A tree difference or an EQR-check failure fails. It prints a table and
+writes `suite.txt` / `suite.json` and each check's `compare_gtow` output under `--out` (default
+`results/gtow_suite_<date>/run/`); exit code 1 on a failure. Results: `results/gtow_suite_2026-12-20/`.
 
 ## 12. Saved hands, exports and analysis
 

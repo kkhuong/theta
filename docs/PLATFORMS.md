@@ -378,8 +378,8 @@ and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ra
   zero-reach add, the same bits, measured no faster).
 - **Compact storage, 8-bit guard** (`fp8::guard_words`): rows with an odd number of hands were ORed one byte at a
   time; now word by word (a row that starts mid-word: `(w[j] >> 8) | (w[j + 1] << 8)`). Encode 2.5-4.6x faster on
-  odd rows, equal on even ones; the compact turn solve 9.5-14 % faster and the compact river 15 % (Zen 3, Zen 5, Ice
-  Lake), the same codes (`fp8` tests against the byte encoder) and the same fingerprints.
+  odd rows, equal on even ones; the compact turn solve 9.5-14 % faster and the compact river 14-16 % (Zen 2, Zen 3, Zen 5,
+  Ice Lake, and this Mac: turn -13 %, river -16 %), the same codes (`fp8` tests against the byte encoder) and the same fingerprints.
 - Not changed: dispatch inside one binary (`#[target_feature]` copies) is not needed while the v3 build exists and
   the native build has no gathers; the portable build stays SSE2 (its compact storage is 25 % slower than v3's on
   Zen 5: SSE2 has no 32-bit multiply for the codec's hash), which the default `auto` now skips where v3 is present.
@@ -636,6 +636,15 @@ buffers, launches kernels and waits for them.
   first left out as a large dependency for machines whose CPUs have more cores; 2026-12-19 it carries the subtree
   kernel behind its own off-by-default feature, because it is the one backend testable on GPU-less CI.)
 - **Vulkan / DX12 (Linux, Windows)**: the subtree kernel through wgpu, next section.
+
+### CubeCL prototype (evaluation only; 2026-12-20)
+
+theta-postflop's `gpu_cubecl` (feature `gpu-cubecl`, off by default; sub-features `gpu-cubecl-msl`, `-spirv`,
+`-metal`, `-cuda`): the subtree walk written once in Rust with CubeCL, run on CubeCL's wgpu, native Metal or CUDA
+runtime; `examples/cubecl_bench.rs` times it against the hand-written kernels. Not a solver path (`gpu_kernel` never
+picks it). Verdict: keep the hand-written Metal and WGSL kernels. CubeCL's Metal kernel gives the native kernel's
+exact bits but is 1.02-1.45x slower; CubeCL-CUDA is the fastest NVIDIA path measured (0.5-1.0x the WGSL kernel's
+time), the option for a future CUDA kernel. Details: results/gpu_cubecl_2026-12-20/README.md.
 
 ### Portable GPU kernel (wgpu: Linux, Windows; 2026-12-19)
 

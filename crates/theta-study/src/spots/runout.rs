@@ -10,6 +10,9 @@
 //! - `line` (optional): the node path's action tokens since the root, chance cards left out ("c:c" = check,
 //!   check; "b170:c" = a bet to 170 chips since the root, called; "" = the street's first decision at the root);
 //!   absent = any line;
+//! - `spr` (optional): `[low, high]`, the stack-to-pot ratio when the street begins (chips behind / pot), low
+//!   included, high left out (`null` or absent: no upper bound); such a rule names no `cards`. GTO Wizard's library
+//!   picks its river sizes by it (`tree_preset: "gtow_library"`, `spots::preset`);
 //! - `oop` / `ip` (optional): that player's menu on the street, as `bets`' street objects (`bet`, `raise` with
 //!   levels, `donk`); kinds left out keep the spot's `bets`, a player left out keeps them all. "a" in any list
 //!   offers the all-in.
@@ -23,7 +26,7 @@ use theta_postflop::cards::parse_card;
 use theta_postflop::tree::{fmt_chips, RunoutRule, RunoutSizes, StreetSizes};
 
 /// The rules of a solve's `runout_bets` as JSON (the file read when it names one).
-fn rules_json(v: &Value) -> Result<Vec<Value>, String> {
+pub(super) fn rules_json(v: &Value) -> Result<Vec<Value>, String> {
     match v {
         Value::Array(a) => Ok(a.clone()),
         Value::Object(m) if m.contains_key("rules") => rules_json(&m["rules"]),
@@ -114,8 +117,8 @@ pub(super) fn parse(v: &Value, board_cards: usize, base: &[[StreetSizes; 3]; 2])
         let what = format!("runout_bets[{i}]");
         let m = r.as_object().ok_or_else(|| format!("{what}: an object"))?;
         for k in m.keys() {
-            if !matches!(k.as_str(), "street" | "cards" | "line" | "oop" | "ip" | "note") {
-                return Err(format!("{what}: unknown key \"{k}\" (street, cards, line, oop, ip, note)"));
+            if !matches!(k.as_str(), "street" | "cards" | "line" | "spr" | "oop" | "ip" | "note") {
+                return Err(format!("{what}: unknown key \"{k}\" (street, cards, line, spr, oop, ip, note)"));
             }
         }
         let street = match m.get("street").and_then(Value::as_str) {
@@ -162,13 +165,31 @@ pub(super) fn parse(v: &Value, board_cards: usize, base: &[[StreetSizes; 3]; 2])
                 None => t,
             }).collect()
         });
+        let spr = match m.get("spr") {
+            None | Some(Value::Null) => None,
+            Some(Value::Array(a)) if (1..=2).contains(&a.len()) => {
+                let lo = a[0].as_f64().ok_or_else(|| format!("{what}.spr: [low, high] numbers (high null: no bound)"))?;
+                let hi = match a.get(1) {
+                    None | Some(Value::Null) => f64::INFINITY,
+                    Some(x) => x.as_f64().ok_or_else(|| format!("{what}.spr: [low, high] numbers (high null: no bound)"))?,
+                };
+                if !(lo >= 0.0 && lo < hi) {
+                    return Err(format!("{what}.spr: [{lo}, {hi}] is empty or negative"));
+                }
+                if cards.iter().any(Option::is_some) {
+                    return Err(format!("{what}: a rule with spr names no cards"));
+                }
+                Some((lo, hi))
+            }
+            Some(_) => return Err(format!("{what}.spr: [low, high] (the street's starting stack-to-pot ratio)")),
+        };
         let mut sizes = [None, None];
         for (p, key) in ["oop", "ip"].iter().enumerate() {
             if let Some(x) = m.get(*key) {
                 sizes[p] = Some(street_sizes(x, &base[p][street], &format!("{what}.{key}"))?);
             }
         }
-        rules.push(RunoutRule { street, cards, line, sizes });
+        rules.push(RunoutRule { street, cards, line, spr, sizes });
     }
     let out = RunoutSizes { rules };
     out.check(board_cards)?;
@@ -195,6 +216,16 @@ mod tests {
     fn base() -> [[StreetSizes; 3]; 2] {
         let s = StreetSizes { bet: vec![33.0], raise: vec![60.0], reraise: vec![], donk: None, allin: true };
         [[s.clone(), s.clone(), s.clone()], [s.clone(), s.clone(), s]]
+    }
+
+    #[test]
+    fn spr_ranges_parse_and_bad_ones_are_refused() {
+        let r = parse(&json!([{"street": "river", "spr": [2, null], "oop": {"bet": "20,a"}}, {"street": "river", "spr": [0, 2]}]), 3, &base()).unwrap();
+        assert_eq!(r.rules[0].spr, Some((2.0, f64::INFINITY)));
+        assert_eq!(r.rules[1].spr, Some((0.0, 2.0)));
+        for bad in [json!([{"street": "river", "spr": [2, 2]}]), json!([{"street": "river", "spr": "2"}]), json!([{"street": "river", "cards": "* 9s", "spr": [0, 1]}])] {
+            assert!(parse(&bad, 3, &base()).is_err(), "{bad}");
+        }
     }
 
     #[test]
