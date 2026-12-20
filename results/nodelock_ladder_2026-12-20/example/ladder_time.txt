@@ -1,0 +1,19 @@
+theta: GPU not used, solved on the CPU: Apple M3 Pro, 14 cores found, but this theta was built without the GPU (cargo build --release --features gpu); solving on the CPU
+       12.62 real         4.21 user         0.23 sys
+           285392896  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               19479  page reclaims
+                   3  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  20  voluntary context switches
+               22048  involuntary context switches
+         39025795758  instructions retired
+         11604461389  cycles elapsed
+           268387024  peak memory footprint
