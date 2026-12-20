@@ -61,7 +61,7 @@ pub fn solve_flop_evs(
     target_pct: f64,
     max_iterations: u32,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None, None)
 }
 
 /// Tournament payouts for [`solve_flop_evs_icm`]: the two players' stacks behind at the flop
@@ -160,6 +160,69 @@ pub fn solve_flop_evs_curve(
     max_iterations: u32,
     curve: &FlopCurve,
 ) -> Result<FlopEvs, String> {
+    let curve = curve_checked(curve, pot, eff_stack)?;
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(&curve)), None)
+}
+
+/// Where a flop solve's time goes (process CPU seconds, so meaningful with one solver thread) and, when
+/// `snapshots` is set, the hand EVs at every exploitability check: what a solve stopped at that check would
+/// have returned (DCFR's averages do not depend on when the solve stops). For the training-data tools
+/// (`leafnet_data`, `datagen_probe`): the label noise of a stopping rule and the cost of each phase.
+#[derive(Clone, Debug, Default)]
+pub struct FlopTrace {
+    pub snapshots: bool,
+    /// Building the bet tree (and its payoff table).
+    pub build: f64,
+    /// CFR iterations.
+    pub iterate: f64,
+    /// Exploitability checks.
+    pub check: f64,
+    /// Building and evaluating the check-down game.
+    pub checkdown: f64,
+    /// Reading the hand EVs.
+    pub evs: f64,
+    /// Bytes of the bet tree's storage (`Game::memory_bytes`).
+    pub memory: usize,
+    /// (iteration, exploitability in the returned units, the solve's result had it stopped there).
+    pub at: Vec<(u32, f64, FlopEvs)>,
+}
+
+/// [`solve_flop_evs_curve`] recording a [`FlopTrace`].
+#[allow(clippy::too_many_arguments)]
+pub fn solve_flop_evs_curve_traced(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    curve: &FlopCurve,
+    trace: &mut FlopTrace,
+) -> Result<FlopEvs, String> {
+    let curve = curve_checked(curve, pot, eff_stack)?;
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(&curve)), Some(trace))
+}
+
+/// [`solve_flop_evs_icm`] recording a [`FlopTrace`].
+#[allow(clippy::too_many_arguments)]
+pub fn solve_flop_evs_icm_traced(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    icm: &FlopIcm,
+    trace: &mut FlopTrace,
+) -> Result<FlopEvs, String> {
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)), Some(trace))
+}
+
+/// The curve [`solve_flop_evs_curve`] solves with: validated, stacks a rounding below the effective stack lifted to it,
+/// every player's swing positive.
+fn curve_checked(curve: &FlopCurve, pot: f64, eff_stack: f64) -> Result<FlopCurve, String> {
     curve.validate()?;
     // Stacks read off a chip grid can sit a rounding below the effective stack.
     let mut curve = curve.clone();
@@ -168,13 +231,13 @@ pub fn solve_flop_evs_curve(
             *b = eff_stack;
         }
     }
-    let curve = &curve;
     let s = curve.swing(pot);
     if s.iter().any(|&x| !(x > 0.0)) {
         return Err(format!("the value curve gives a pot no worth to a player (swings {s:?})"));
     }
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(curve)))
+    Ok(curve)
 }
+
 
 #[derive(Clone, Copy)]
 enum Payoff<'a> {
@@ -223,7 +286,7 @@ pub fn solve_flop_evs_icm(
     max_iterations: u32,
     icm: &FlopIcm,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)))
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)), None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -236,7 +299,9 @@ fn solve_flop_evs_with(
     target_pct: f64,
     max_iterations: u32,
     icm: Option<Payoff>,
+    mut trace: Option<&mut FlopTrace>,
 ) -> Result<FlopEvs, String> {
+    let mut clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let board = crate::cards::parse_board(board)?;
     let base = TreeConfig { board, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, ..Default::default() };
@@ -251,35 +316,82 @@ fn solve_flop_evs_with(
         }
         None => 1.0,
     };
+    if let Some(t) = trace.as_deref_mut() {
+        t.memory = game.memory_bytes();
+    }
+    clock.mark(&mut trace, |t| &mut t.build);
     let target = target_pct / 100.0 * pot * scale;
+    // The check-down game: its EVs, and the map to chips of a pot-sized swing (identity without ICM). First when
+    // snapshots are wanted (each snapshot needs its EVs).
+    let checkdown = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], [(f64, f64); 2]), String> {
+        let mut check = Game::with_options(base.clone(), [&ranges[0], &ranges[1]], SMALL)?;
+        check.set_fast_isomorphism(true);
+        let mut to_chips = [(0.0, 1.0); 2];
+        if let Some(i) = icm {
+            i.set(&mut check)?;
+            let s = i.swing(pot);
+            to_chips = [0, 1].map(|p| (i.lose(pot, p), pot / s[p]));
+        }
+        let down = [0, 1].map(|p| check.hand_evs_fast(p));
+        clock.mark(trace, |t| &mut t.checkdown);
+        Ok((down, to_chips))
+    };
+    let snapshots = trace.as_ref().is_some_and(|t| t.snapshots);
+    let mut early = if snapshots { Some(checkdown(&mut clock, &mut trace)?) } else { None };
+    // The hands' EVs from `post` (per player, `Game::hand_evs_fast`) and the check-down's.
+    let read = |game: &Game, post: &[Vec<f64>; 2], down: &[Vec<f64>; 2], to_chips: &[(f64, f64); 2]| -> [Vec<(usize, f64, f64)>; 2] {
+        [0, 1].map(|p| {
+            let post = &post[p];
+            let (lose, k) = to_chips[p];
+            let chips = |x: f64| if icm.is_some() { (x - lose) * k } else { x };
+            game.t.hands[p].iter().zip(post.iter().zip(&down[p])).map(|(&(a, b), (&x, &y))| (crate::cards::combo_index(a, b), chips(x), chips(y))).collect()
+        })
+    };
     let mut expl = f64::INFINITY;
+    // The hand EVs the last check walked (games with payoffs: `exploitability_fast_evs`), reused at the end.
+    let mut post: Option<[Vec<f64>; 2]> = None;
     while game.iteration < max_iterations {
         for _ in 0..20 {
             game.iterate();
         }
-        expl = game.exploitability_fast().0;
+        clock.mark(&mut trace, |t| &mut t.iterate);
+        let ((e, _), evs) = game.exploitability_fast_evs();
+        (expl, post) = (e, evs);
+        clock.mark(&mut trace, |t| &mut t.check);
+        if let Some((down, to_chips)) = &early {
+            let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)));
+            let hands = read(&game, &evs, down, to_chips);
+            if let Some(t) = trace.as_deref_mut() {
+                t.at.push((game.iteration, expl / scale, FlopEvs { hands, exploitability: expl / scale, iterations: game.iteration }));
+            }
+            clock.mark(&mut trace, |t| &mut t.evs);
+        }
         if expl <= target {
             break;
         }
     }
-    let mut check = Game::with_options(base, [&ranges[0], &ranges[1]], SMALL)?;
-    check.set_fast_isomorphism(true);
-    // Chips of a pot-sized swing (identity without ICM).
-    let mut to_chips = [(0.0, 1.0); 2];
-    if let Some(i) = icm {
-        i.set(&mut check)?;
-        let s = i.swing(pot);
-        to_chips = [0, 1].map(|p| (i.lose(pot, p), pot / s[p]));
-    }
-    let mut hands: [Vec<(usize, f64, f64)>; 2] = [Vec::new(), Vec::new()];
-    for (p, out) in hands.iter_mut().enumerate() {
-        let post = game.hand_evs_fast(p);
-        let down = check.hand_evs_fast(p);
-        let (lose, k) = to_chips[p];
-        let chips = |x: f64| if icm.is_some() { (x - lose) * k } else { x };
-        *out = game.t.hands[p].iter().zip(post.iter().zip(&down)).map(|(&(a, b), (&x, &y))| (crate::cards::combo_index(a, b), chips(x), chips(y))).collect();
-    }
+    let (down, to_chips) = match early.take() {
+        Some(x) => x,
+        None => checkdown(&mut clock, &mut trace)?,
+    };
+    let post = post.unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)));
+    let hands = read(&game, &post, &down, &to_chips);
+    clock.mark(&mut trace, |t| &mut t.evs);
     Ok(FlopEvs { hands, exploitability: expl / scale, iterations: game.iteration })
+}
+
+/// The CPU clock of a [`FlopTrace`] (None: not tracing).
+struct Clock(Option<f64>);
+
+impl Clock {
+    /// Adds the CPU time since the last mark to the phase `f` picks.
+    fn mark(&mut self, trace: &mut Option<&mut FlopTrace>, f: fn(&mut FlopTrace) -> &mut f64) {
+        if let (Some(t), Some(c)) = (trace.as_deref_mut(), self.0.as_mut()) {
+            let now = theta_runtime::os::process_cpu_seconds();
+            *f(t) += now - *c;
+            *c = now;
+        }
+    }
 }
 
 #[cfg(test)]

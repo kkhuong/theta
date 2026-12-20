@@ -16,6 +16,46 @@ impl Rng {
 }
 
 
+/// One training spot of `leafnet_data`, drawn from its number alone (so every tool that reads spot `n` sees the
+/// same spot): both ranges, the stack-to-pot ratio, the flop (from [`theta_preflop::realize::FLOPS44`] by weight)
+/// and, with `icm_mode`, the tournament around the pot. The draws are in leafnet_data's original order.
+#[allow(dead_code)]
+pub struct Drawn {
+    pub oop: Vec<f64>,
+    pub ip: Vec<f64>,
+    pub spr: f64,
+    pub flop: &'static str,
+    pub tour: Option<(theta_postflop::realize::FlopIcm, &'static str)>,
+}
+
+/// [`Drawn`] for spot `n`; `order` the 169 classes strongest first, the pot 10 big blinds.
+#[allow(dead_code)]
+pub fn draw(n: usize, order: &[usize], spr_max: f64, icm_mode: bool) -> Drawn {
+    use theta_preflop::realize::FLOPS44;
+    let total_weight: f64 = FLOPS44.iter().map(|f| f.1 as f64).sum();
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (n as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
+    for _ in 0..4 {
+        rng.next();
+    }
+    // Out of position: often the wider caller (BB defence), in position the raiser; both ways.
+    let oop = range(&mut rng, order, 0.4);
+    let ip = range(&mut rng, order, 0.15);
+    let spr = (0.6f64.ln() + rng.next() * (spr_max.max(0.7).ln() - 0.6f64.ln())).exp();
+    let pot = 10.0;
+    let mut x = rng.next() * total_weight;
+    let mut flop = FLOPS44[0].0;
+    for (f, w) in FLOPS44 {
+        if x < w as f64 {
+            flop = f;
+            break;
+        }
+        x -= w as f64;
+    }
+    let tour = icm_mode.then(|| tournament(&mut rng, spr * pot));
+    Drawn { oop, ip, spr, flop, tour }
+}
+
+
 /// A random preflop range: 169 weights.
 pub fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
     let width = 0.06 + rng.next() * 0.59;
@@ -77,6 +117,7 @@ pub fn tournament(rng: &mut Rng, eff: f64) -> (theta_postflop::realize::FlopIcm,
 }
 
 /// `theta_api::realize_solve_flop` under the tournament `icm`.
+#[allow(dead_code)]
 pub fn solve_icm(r: &FlopRequest, icm: &theta_postflop::realize::FlopIcm) -> Result<FlopEvs, String> {
     let b = &r.bets;
     let bets = theta_postflop::realize::FlopBets {
