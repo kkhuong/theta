@@ -17,14 +17,18 @@
 //!   by the GPU), not copied into workgroup memory.
 //! - **Copies.** wgpu cannot wrap host memory, so the regrets and strategy sums are copied to the GPU at the start
 //!   and back at each `sync_strategy_sums` / `finish` (on a discrete GPU a copy is needed anyway).
-//! - **Bounds-checked.** The shader is created with wgpu's checked path (every buffer index clamped); no `unsafe` in
-//!   this module. The unchecked variant (`create_shader_module_trusted`) is a later A/B on real hardware.
+//! - **Bounds checks off** (2026-12-20, +16-40 % on the M3 Pro: results/gpu_wgpu_vs_metal_2026-12-20). The shader is
+//!   created with `create_shader_module_trusted` and no runtime checks, the module's one `unsafe` call (the unsafe
+//!   gate, safety/unsafe_sites.toml). Every index the WGSL computes is in range by construction of the plan:
+//!   [`shader_bounds`] checks that on every plan before the unchecked shader is used, and a plan that fails it runs
+//!   on the checked shader (a debug build panics instead). wgpu's checked shader (every index clamped) runs with the
+//!   `checked-kernels` feature or `THETA_WGPU_CHECKED=1`, and the tests compare the two bit for bit.
 //!
 //! Supported as the Metal kernel: chip EV with rake, utility tables (ICM, bounties), DCFR with sums (f32) and DCFR+
 //! last iterate without sums (low_memory), chance nodes (turns, flops). Refused with the reason: compact and 16-bit
 //! storage, bunching, locks (`subtree_plan::prepare`).
 //!
-//! Environment: `THETA_GPU_ADAPTER` (a part of the adapter's name to pick, e.g. `nvidia`, `llvmpipe`),
+//! Environment: `THETA_WGPU_CHECKED=1` (the bounds-checked shader), `THETA_GPU_ADAPTER` (a part of the adapter's name to pick, e.g. `nvidia`, `llvmpipe`),
 //! `THETA_GPU_FALLBACK=1` (a software adapter), and wgpu's own `WGPU_BACKEND` (`vulkan`, `dx12`, `metal`),
 //! `WGPU_DX12_COMPILER` (`dxc`, `fxc`).
 
@@ -177,17 +181,28 @@ fn shared() -> Result<Arc<Shared>, String> {
 }
 
 impl Shared {
-    /// The compiled kernel for `src` (from the cache, or compiled now).
-    fn pipeline(&self, src: String) -> Result<wgpu::ComputePipeline, String> {
+    /// The compiled kernel for `src` (from the cache, or compiled now). `checked`: wgpu's bounds-checked shader;
+    /// otherwise the caller has checked the plan with [`shader_bounds`].
+    fn pipeline(&self, src: String, checked: bool) -> Result<wgpu::ComputePipeline, String> {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         src.hash(&mut h);
+        checked.hash(&mut h);
         let key = h.finish();
         if let Some((_, p)) = self.pipelines.lock().unwrap_or_else(|p| p.into_inner()).iter().find(|(k, _)| *k == key) {
             return Ok(p.clone());
         }
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("theta subtree walk"), source: wgpu::ShaderSource::Wgsl(src.into()) });
+        let desc = wgpu::ShaderModuleDescriptor { label: Some("theta subtree walk"), source: wgpu::ShaderSource::Wgsl(src.into()) };
+        let module = if checked {
+            self.device.create_shader_module(desc)
+        } else {
+            // SAFETY: the shader is gpu_wgpu.wgsl with the constants of a plan that passed `shader_bounds` (the
+            // caller's duty, see `WgpuSolver::with_options`), so every buffer, workgroup and private array index it
+            // computes is in range (the proof is at `shader_bounds`), and every loop counts up or down to a bound
+            // (a constant, a table entry or a node's child count), so none runs forever.
+            unsafe { self.device.create_shader_module_trusted(desc, wgpu::ShaderRuntimeChecks::unchecked()) }
+        };
         let pipeline = self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("theta subtree walk"),
             layout: Some(&self.pipeline_layout),
@@ -226,6 +241,7 @@ pub struct WgpuSolver {
     iteration: u32,
     info: wgpu::AdapterInfo,
     bytes: usize,
+    checked: bool,
 }
 
 /// The shader for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows.
@@ -269,6 +285,156 @@ fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize) -> usize {
     [nb * (4 * maxh + 53), tg, tg.div_ceil(32), 52 * parts, 3].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
 }
 
+/// Whether wgpu's bounds-checked shader runs: the `checked-kernels` feature or `THETA_WGPU_CHECKED=1` (the A/B and the
+/// tests' reference); otherwise the unchecked one, for a plan that passes [`shader_bounds`].
+fn force_checked() -> bool {
+    cfg!(feature = "checked-kernels") || std::env::var("THETA_WGPU_CHECKED").is_ok_and(|v| v == "1")
+}
+
+/// Every index the kernel (gpu_wgpu.wgsl) computes from `plan`'s tables is in range, the condition of the unchecked
+/// shader (`Shared::pipeline`). With `tg` threads of `hpt` hands, C = 2 * maxh + 52 the card segments' floats.
+///
+/// What is checked here, per table entry, and the index it bounds:
+/// - hands: n0, n1 <= maxh <= tg * hpt; `hands` and `weights` hold n0 + n1 (the `OFF_HANDS` / `OFF_WEIGHTS` reads,
+///   `h < n`); a value row is maxh floats (`vrow[slot * MAXH + h]`, `h < nt`).
+/// - nodes (both tables): kind <= SHOW; a decision's player <= 1 and 1 <= actions <= amax (`buf[a]`), its row
+///   `roff + actions * n[player] <= entries` (`regrets` / `ssum[roff + i * np + h]`, np = n[player], i < actions);
+///   a decision's or chance node's children `v + 1`, then `+ size`, stay inside its subtree (`nd(ch, ..)`); a
+///   terminal's layout < the layouts and `2 * aux + 1 < coefs` (`OFF_COEF + (aux * 2 + ct) * 4 + 3`); a unit root
+///   in the top table (a leaf there) and every walk's start have `vslot < slots`.
+/// - units: each < nodes, depth <= tree depth + 1 (`path[i]`, DMAX = depth + 2), the parent chain inside the table,
+///   each step's edge < its decision's actions.
+/// - layouts, each player c: the 54 segment words inside `seg`, ns = seg[53] <= maxh (the sorted row), seg[k] <
+///   seg[k + 1] for k < 52 and seg[52] <= C (`W[cb + seg[k + 1] - 1]` never wraps); `oh` and `th` hold n[c] entries
+///   from the layout's offsets; an `oh` entry's sorted place < ns and its card places < C; a `th` entry read by a
+///   fold (every hand) or a showdown (hands with lo != NONE): `same` < maxh, the card places < C.
+///
+/// What holds by the constants alone (shader_source): the sweep set `tb * SWEEP + SWEEP <= WSIZE` (tb < NB); the
+/// sorted row's chunks `i < ns`, its chunk `i / k1 < TG` (k1 = ceil(ns / TG)) and group `< NG`; `T1[lid]`, `G[lid]`
+/// (lid < NG), `CT[j]` (j < NCT); `flags[k % 3]`; a row's `[q]` (q < HPT); the uniform's n0, n1 are `plan.n`. The
+/// tables sit in `tab` at the header's offsets (`with_options` lays them out), the buffers are `entries` floats
+/// (sums: none in the last-iterate mode, where the kernel never touches them) and `slots * maxh` value floats.
+pub(crate) fn shader_bounds(plan: &Plan, tg: usize, hpt: usize) -> Result<(), String> {
+    use subtree_plan::{ACTION, CHANCE, FOLD, NONE, SHOW, UNIT_ROOT};
+    let maxh = plan.maxh;
+    let cl = 2 * maxh + 52;
+    let n = [plan.n[0] as usize, plan.n[1] as usize];
+    let fail = |what: String| Err(format!("the wgpu kernel's bounds: {what}"));
+    if n[0] > maxh || n[1] > maxh || maxh > tg * hpt || plan.hands.len() < n[0] + n[1] || plan.weights.len() < n[0] + n[1] {
+        return fail(format!("hands {n:?}, maxh {maxh}, {tg} x {hpt} threads, {} hands and {} weights", plan.hands.len(), plan.weights.len()));
+    }
+    let nl = plan.loff.len() / 4;
+    if plan.seg.len() < nl * 2 * 54 {
+        return fail(format!("{} segment words for {nl} layouts", plan.seg.len()));
+    }
+    // Layouts a fold / a showdown reads.
+    let (mut by_fold, mut by_show) = (vec![false; nl], vec![false; nl]);
+    let tables: [(&str, &[subtree_plan::GNode]); 2] = [("nodes", &plan.nodes), ("top", if plan.single { &[] } else { &plan.topt })];
+    for (name, t) in tables {
+        for (v, g) in t.iter().enumerate() {
+            let kind = g.kp & 15;
+            let at = || format!("{name} node {v}");
+            if name == "top" && v > 0 && g.kp & UNIT_ROOT != 0 {
+                // A leaf of the top walk: its value row from the units' pass; never expanded there.
+                if g.vslot >= plan.slots {
+                    return fail(format!("{}: value slot {} of {}", at(), g.vslot, plan.slots));
+                }
+                continue;
+            }
+            match kind {
+                ACTION | CHANCE => {
+                    let na = (g.kp >> 16) as usize;
+                    if kind == ACTION {
+                        let pl = ((g.kp >> 8) & 15) as usize;
+                        if pl > 1 || na == 0 || na > plan.amax || g.roff as usize + na * n[pl] > plan.entries {
+                            return fail(format!("{}: player {pl}, {na} actions (amax {}), row {} + {na} x {} of {}", at(), plan.amax, g.roff, n[pl], plan.entries));
+                        }
+                    }
+                    let end = v + g.size as usize;
+                    let mut ch = v + 1;
+                    for _ in 0..na {
+                        if ch >= end.min(t.len()) || t[ch].size == 0 {
+                            return fail(format!("{}: a child at {ch} outside its subtree (end {end}, table {})", at(), t.len()));
+                        }
+                        ch += t[ch].size as usize;
+                    }
+                }
+                FOLD | SHOW => {
+                    let l = (g.lc & 0xFF_FFFF) as usize;
+                    if l >= nl || 2 * g.aux as usize + 1 >= plan.coefs.len() {
+                        return fail(format!("{}: layout {l} of {nl}, coefficients {} of {}", at(), g.aux, plan.coefs.len()));
+                    }
+                    if kind == FOLD { by_fold[l] = true } else { by_show[l] = true }
+                }
+                _ => return fail(format!("{}: kind {kind}", at())),
+            }
+        }
+    }
+    // The walks' starts: the units, and the top tree's root.
+    if !plan.single && plan.topt.first().is_none_or(|g| g.vslot >= plan.slots) {
+        return fail("the top tree's root value slot".into());
+    }
+    let nodes = &plan.nodes;
+    for &u in &plan.units {
+        let u = u as usize;
+        let Some(g) = nodes.get(u) else { return fail(format!("unit {u} of {} nodes", nodes.len())) };
+        let du = (g.de & 0xFFFF) as usize;
+        if g.vslot >= plan.slots || du > plan.depth + 1 {
+            return fail(format!("unit {u}: value slot {} of {}, depth {du} of {}", g.vslot, plan.slots, plan.depth));
+        }
+        // path[du] = u, path[i - 1] = parent(path[i]) (path[0] is the root, 0), each read inside the table.
+        let mut path = vec![0usize; du + 1];
+        let mut x = u;
+        for i in (1..=du).rev() {
+            if x >= nodes.len() {
+                return fail(format!("unit {u}: the path leaves the table at {x}"));
+            }
+            path[i] = x;
+            x = nodes[x].parent as usize;
+        }
+        for i in 0..du {
+            let (a, c) = (&nodes[path[i]], &nodes[path[i + 1]]);
+            if a.kp & 15 == ACTION && (c.de >> 16) >= a.kp >> 16 {
+                return fail(format!("unit {u}: edge {} of {} actions", c.de >> 16, a.kp >> 16));
+            }
+        }
+    }
+    for l in 0..nl {
+        for c in 0..2 {
+            let sg = &plan.seg[(l * 2 + c) * 54..(l * 2 + c) * 54 + 54];
+            let ns = sg[53] as usize;
+            if ns > maxh || (0..52).any(|k| sg[k] >= sg[k + 1]) || sg[52] as usize > cl {
+                return fail(format!("layout {l} player {c}: segments {sg:?} (maxh {maxh})"));
+            }
+            let (o, t) = (plan.loff[(l * 2 + c) * 2] as usize, plan.loff[(l * 2 + c) * 2 + 1] as usize);
+            if o + n[c] > plan.oh.len() || t + n[c] > plan.th.len() {
+                return fail(format!("layout {l} player {c}: oh {o} + {} of {}, th {t} of {}", n[c], plan.oh.len(), plan.th.len()));
+            }
+            for (j, e) in plan.oh[o..o + n[c]].iter().enumerate() {
+                let bad_ps = e.ps != NONE && e.ps as usize >= ns;
+                let bad_c = e.c0 != NONE && (e.c0 as usize >= cl || e.c1 as usize >= cl);
+                if bad_ps || bad_c {
+                    return fail(format!("layout {l} player {c} hand {j}: {e:?} (ns {ns})"));
+                }
+            }
+            for (h, e) in plan.th[t..t + n[c]].iter().enumerate() {
+                let show = by_show[l] && e.lo != NONE;
+                if !(by_fold[l] || show) {
+                    continue;
+                }
+                let mut places = vec![e.ena, e.enb];
+                if show {
+                    places.extend([e.lta, e.lea, e.ltb, e.leb]);
+                }
+                if places.iter().any(|&x| x as usize >= cl) || (e.same >= 0 && e.same as usize >= maxh) {
+                    return fail(format!("layout {l} player {c} hand {h}: {e:?}"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn words_f32(x: &[f32]) -> impl Iterator<Item = u32> + '_ {
     x.iter().map(|v| v.to_bits())
 }
@@ -295,6 +461,11 @@ impl WgpuSolver {
 
     /// `new` with an explicit unit target (tests; default: the best cut, or `THETA_GPU_SUBTREE_UNITS`).
     pub fn with_options(game: &mut Game, units: Option<usize>) -> Result<WgpuSolver, String> {
+        Self::build(game, units, force_checked())
+    }
+
+    /// `with_options`; `checked`: wgpu's bounds-checked shader whatever the plan (the tests' reference).
+    fn build(game: &mut Game, units: Option<usize>, checked: bool) -> Result<WgpuSolver, String> {
         let li = subtree_plan::prepare(game)?;
         let gpu = shared()?;
         let info = gpu.info.clone();
@@ -369,7 +540,13 @@ impl WgpuSolver {
         if (plan.units.len() as u32) > limits.max_compute_workgroups_per_dimension {
             return Err(format!("GPU {}: {} units, the adapter dispatches {} workgroups at most", info.name, plan.units.len(), limits.max_compute_workgroups_per_dimension));
         }
-        let pipeline = gpu.pipeline(shader_source(&plan, tg, hpt, nb, parts))?;
+        // The unchecked shader only for a plan whose every index is in range (`shader_bounds`).
+        let checked = checked || {
+            let b = shader_bounds(&plan, tg, hpt);
+            debug_assert!(b.is_ok(), "the wgpu kernel's index bounds: {}", b.as_ref().err().map_or("", |e| e.as_str()));
+            b.is_err()
+        };
+        let pipeline = gpu.pipeline(shader_source(&plan, tg, hpt, nb, parts), checked)?;
         let (device, queue) = (gpu.device.clone(), gpu.queue.clone());
         let buffer = |label: &str, size: u64, usage: wgpu::BufferUsages| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false });
         let rw = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
@@ -399,7 +576,7 @@ impl WgpuSolver {
             ],
         });
         let bytes = (tab.len() * 4) as usize + row_bytes as usize * if li { 1 } else { 2 } + vrow_bytes as usize + params.size() as usize;
-        let s = WgpuSolver { gpu, device, queue, pipeline, bind, params, regrets, ssum, plan, tg, nb, iteration: game.iteration, info, bytes };
+        let s = WgpuSolver { gpu, device, queue, pipeline, bind, params, regrets, ssum, plan, tg, nb, iteration: game.iteration, info, bytes, checked };
         s.check()?;
         Ok(s)
     }
@@ -434,6 +611,12 @@ impl WgpuSolver {
     /// The adapter: name, backend (Vulkan, Dx12, Metal), type (discrete, integrated, CPU), driver.
     pub fn adapter(&self) -> &wgpu::AdapterInfo {
         &self.info
+    }
+
+    /// Whether the shader is wgpu's bounds-checked one (`THETA_WGPU_CHECKED=1`, the `checked-kernels` feature, or a
+    /// plan `shader_bounds` rejected); otherwise the unchecked one.
+    pub fn bounds_checked(&self) -> bool {
+        self.checked
     }
 
     /// The game's rows are never wrapped in place (wgpu copies them).
@@ -732,6 +915,90 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The unchecked shader (no bounds checks, `create_shader_module_trusted`) gives the same bits as wgpu's checked
+    /// one: rivers (one unit, many, 1081 hands), a turn, the last-iterate mode; and `shader_bounds` passes on each plan.
+    #[test]
+    #[cfg_attr(miri, ignore = "wgpu (calls into the GPU driver), which Miri cannot run")]
+    fn wgpu_unchecked_matches_checked() {
+        if !gpu_or_skip() {
+            return;
+        }
+        use crate::kernel::{CfrVariant, KernelOptions};
+        fn bits(n: &Node, out: &mut Vec<u32>) {
+            match n {
+                Node::Action(a) => {
+                    out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                    a.children.iter().for_each(|c| bits(c, out));
+                }
+                Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
+                _ => {}
+            }
+        }
+        let li_game = |board: &str| {
+            let mut g = crate::tree::build_without_sums(|| game(board, &[50.0], 2, false));
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        };
+        type Make = Box<dyn Fn() -> Game>;
+        let spots: Vec<(&str, Make, Option<usize>, u32)> = vec![
+            ("river 1 unit", Box::new(|| game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false)), Some(1), 30),
+            ("river 48 units", Box::new(|| game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false)), Some(48), 30),
+            ("wide river", Box::new(|| game("Ks 7d 2c 5h 9s", &[50.0], 2, true)), None, 20),
+            ("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false)), Some(6), 8),
+            ("turn low_memory", Box::new(move || li_game("Ks 7d 2c 5h")), None, 8),
+        ];
+        for (what, make, units, iters) in spots.into_iter().take(if small_only() { 1 } else { 5 }) {
+            let mut out = vec![];
+            for checked in [true, false] {
+                let mut g = make();
+                let mut s = WgpuSolver::build(&mut g, units, checked).unwrap();
+                if !checked {
+                    shader_bounds(&s.plan, s.tg, s.plan.maxh.div_ceil(s.tg)).unwrap();
+                }
+                s.iterate(iters).unwrap();
+                s.finish(&mut g).unwrap();
+                let mut b = vec![];
+                bits(&g.root, &mut b);
+                out.push(b);
+            }
+            eprintln!("{what}: {} values, checked and unchecked {}", out[0].len(), if out[0] == out[1] { "the same bits" } else { "differ" });
+            assert!(out[0] == out[1], "{what}: the unchecked shader gave other bits");
+        }
+    }
+
+    /// `shader_bounds` catches a plan entry out of range (a row past the regrets, a layout past the tables, a unit's
+    /// value slot), so the unchecked shader never sees it (no GPU needed).
+    #[test]
+    fn wgpu_shader_bounds_catch_bad_plans() {
+        let g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        let order = subtree_plan::preorder(&g);
+        let plan = Plan::build(&g, &order, PlanOptions { units: Some(6), cap: usize::MAX, arena_offsets: false, li: false, rows8: false, fp8_arena_offsets: false }).unwrap();
+        let tg = plan.maxh.div_ceil(32) * 32;
+        shader_bounds(&plan, tg, 1).unwrap();
+        let act = plan.nodes.iter().position(|g| g.kp & 15 == subtree_plan::ACTION).unwrap();
+        let term = plan.nodes.iter().position(|g| g.kp & 15 == subtree_plan::SHOW).unwrap();
+        let mut bad: Vec<(&str, Plan)> = vec![];
+        let mut p = plan.clone();
+        p.nodes[act].roff = plan.entries as u32;
+        bad.push(("row", p));
+        let mut p = plan.clone();
+        p.nodes[term].lc = (plan.loff.len() / 4) as u32;
+        bad.push(("layout", p));
+        let mut p = plan.clone();
+        p.nodes[plan.units[0] as usize].vslot = plan.slots;
+        bad.push(("value slot", p));
+        let mut p = plan.clone();
+        p.th[0].ena = (2 * plan.maxh + 52) as u16;
+        bad.push(("card place", p));
+        let mut p = plan.clone();
+        p.seg[5] = p.seg[4];
+        bad.push(("segment", p));
+        for (what, p) in bad {
+            assert!(shader_bounds(&p, tg, 1).is_err(), "{what}: not caught");
+        }
+        assert!(shader_bounds(&plan, 1, 1).is_err(), "too few threads: not caught");
     }
 
     /// ICM (a utility table, general-sum): per-player gains, values and every hand's EV at the root agree with the CPU
