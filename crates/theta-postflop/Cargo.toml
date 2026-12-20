@@ -17,6 +17,8 @@ libloading = { version = "0.8", optional = true }
 # generated WGSL in a test without an adapter. Off by default: a large dependency tree only that build sees.
 wgpu = { version = "31", optional = true, default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
 naga = { version = "31", optional = true, default-features = false, features = ["wgsl-in"] }
+# f32 rows as bytes for wgpu's staging buffers, without a copy (already in the tree through wgpu).
+bytemuck = { version = "1", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 # Arena blocks are mapped from the OS (src/arena.rs).
@@ -32,7 +34,7 @@ gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
 gpu-rt = ["dep:libloading"]
 # The subtree-major DCFR kernel on any GPU through wgpu (`gpu_wgpu`: Vulkan on Linux and Windows, DX12 on Windows,
 # Metal on macOS; NVIDIA, AMD, Intel). Off by default; used only where `device: "gpu"` asks for it (docs/PLATFORMS.md).
-gpu-wgpu = ["dep:wgpu", "dep:naga"]
+gpu-wgpu = ["dep:wgpu", "dep:naga", "dep:bytemuck"]
 # The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): bounds-checked showdown
 # sweep, arena rows and node lists in their own heap blocks. Same answers, bit for bit; slower or bigger, which is
 # why the default build does not use it. `cargo test --features theta-postflop/checked-kernels` runs the suite on it.
