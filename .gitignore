@@ -20,3 +20,7 @@ results/format_2026-12-14/*.theta
 # Stray output of a UPI stdoutredi test run from theta/ (Windows cannot check out a name with a colon).
 /r:0
 /r:0:*
+
+# PDFs are built into pdf/ by scripts/build-pdfs.sh; a build next to the .tex is a stray copy
+docs/architecture/*.pdf
+docs/paper/*.pdf

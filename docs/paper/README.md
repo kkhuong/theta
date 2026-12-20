@@ -5,11 +5,10 @@ poker research community. Every number in it is listed with its source file in `
 
 Build (self-contained; the figures are TikZ/pgfplots read from `data/`):
 
-    cd docs/paper && tectonic theta.tex          # writes theta.pdf (tectonic fetches LaTeX packages on first use)
+    scripts/build-pdfs.sh      # both PDFs into pdf/ (pdf/theta_paper.pdf, pdf/theta_architecture.pdf), linked from README.md
 
-or with a TeX Live installation:
-
-    cd docs/paper && latexmk -pdf theta.tex
+It uses tectonic (`brew install tectonic`; it fetches LaTeX packages on first use). A build next to the `.tex`
+(`tectonic theta.tex`, or `latexmk -pdf theta.tex` with TeX Live) is only a local copy and is ignored by git.
 
 `data/`: `turn_srp_*.dat`, `icm_turn_*.dat` are extracted from `results/experiments_2026-12-14/iters_{turn_srp,icm_turn}.tsv`
 (columns `iter`, `gap_pct`, repeat 0); `stochastic_turn_srp_800.tsv` is a copy of
