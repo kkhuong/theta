@@ -9,9 +9,8 @@ use theta_preflop::tuning;
 /// default; the GPU must agree and be faster by [`MARGIN`].
 pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
     const KNOB: &str = "postflop.device";
-    if !crate::postflop::gpu_ready() {
-        s.knobs.insert(KNOB.into(), json!({"value": null, "measured": null,
-            "note": "no GPU path in this build or machine (cargo build --release --features gpu, macOS): the CPU"}));
+    if let Some(why) = crate::postflop::gpu_unready_reason() {
+        s.knobs.insert(KNOB.into(), json!({"value": null, "measured": null, "note": format!("{why}: the CPU")}));
         return Ok(());
     }
     let profile = s.profile;
@@ -201,8 +200,8 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
 /// Not measured by the quick profile (auto then keeps the CPU worker alone).
 pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
     const KNOB: &str = "batch.device";
-    if !crate::postflop::gpu_ready() {
-        s.skip(KNOB, "no GPU path in this build or machine: the CPU worker alone");
+    if let Some(why) = crate::postflop::gpu_unready_reason() {
+        s.skip(KNOB, &format!("{why}: the CPU worker alone"));
         return Ok(());
     }
     if s.profile == Profile::Quick {

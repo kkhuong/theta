@@ -103,6 +103,12 @@ jobs:
       THETA_GPU_ADAPTER: llvmpipe
     steps:
       - uses: actions/checkout@v4
+      - name: NVIDIA Vulkan user-space install from the driver's installer (no GPU here, so no verification)
+        shell: bash
+        run: |
+          THETA_NVIDIA_VERSION=595.112.13 bash scripts/gpu-cloud/nvidia_vulkan.sh --extract-only "$RUNNER_TEMP/nv"
+          cat "$RUNNER_TEMP/nv/vulkan_setup.txt"
+          ldconfig -p | grep -E 'libGLX_nvidia.so.0|libnvidia-glvkspirv'
       - name: The pod's start command
         shell: bash
         run: |
