@@ -332,10 +332,12 @@ fn reference_resolve(pack: &Pack, e: &Entry) -> Value {
     if e.format == Format::Icm || e.format == Format::Bounty {
         notes.push("The pack has no payouts: chip EV until the payouts are set.".to_string());
     }
+    // Limps in the line (calls before the first raise) need limps in the tree, and the SB's complete.
+    let limps = line::parse(&e.line).unwrap_or_default().iter().take_while(|a| !matches!(a, line::Act::Raise(_))).filter(|a| matches!(a, line::Act::Call)).count();
     let mut nash = json!({
         "stacks": stacks, "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": ante_type,
         "equity": {"model": "chip_ev"},
-        "tree": {"type": "simple", "preflop_sizes": tree_sizes(pack, e), "allowed_flats_per_raise": [0, 1, 1, 1, 0]},
+        "tree": {"type": "simple", "preflop_sizes": tree_sizes(pack, e), "allowed_flats_per_raise": [limps.min(2), 1, 1, 1, 0], "allow_sb_complete": true},
     });
     let (locks, more) = line_locks(pack, e, &nash);
     notes.extend(more);
