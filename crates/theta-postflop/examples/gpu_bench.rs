@@ -17,8 +17,7 @@
 //! threads.
 //! `GPU_PS=0`: the breadth-first kernel's terminals with the kernel before the prefix-sum one (`term_tg`; A/B of
 //! GTOpen 1.55.3's idea). `GPU_BUILDS=N`: before the run, put a fresh game on the GPU N times and print each set-up's
-//! time (the compile cache, `gpu_cache`: the first compiles, the others reuse; `THETA_GPU_PIPELINES=0` compiles every
-//! time, as before the cache).
+//! time (GTOpen 1.55.1's question: what keeping the GPU set-up between flops would save; results/gtopen_port_2026-12-20).
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -173,6 +172,7 @@ fn main() {
                 gpu.iterate(iters - 1);
                 tg = t0.elapsed().as_secs_f64();
                 bytes = gpu.bytes();
+                eprintln!("prefix-sum layouts {} KB", gpu.layout_bytes() >> 10);
                 gpu.finish(&mut g);
             }
             (eg, vg) = (gain(&g), g.ev_fast());
