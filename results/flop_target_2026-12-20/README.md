@@ -1,4 +1,12 @@
-# Flop accuracy target 0.22 % of the pot (2026-12-20, branch theta-flop-target)
+# Flop accuracy target: 0.05 % of the pot (2026-12-20; measured as 0.22 %, branch theta-flop-target)
+
+**Decision, later the same day** (Kevin: "for flops i think we do 0.05%"): the flop default is **0.05 %** of the pot,
+not the 0.22 % measured below. The table shows why: at 0.22 % the K72 BB root is still 41.5 points off the converged
+answer; it needs about 0.05 % to settle (about 1,300 iterations, roughly 9x the 0.5 % time). Turns and rivers stay
+0.5 %, Fast mode 1.5 %. Note: `max_iterations` still defaults to 1000, so a flop like K72 stops there (short of
+0.05 %) unless a call raises it. The measurements below are of the 0.22 % version and were not rerun at 0.05 %.
+
+## As measured: 0.22 %
 
 Kevin (2026-12-20): "lets go for more accuracy then, like 0.22% target", after results/sims_settled_2026-12-20
 showed the 40bb SRP K72r flop's BB root checking 44 % at the 0.5 % default and 94 % at 0.03 %.

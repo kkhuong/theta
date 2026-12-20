@@ -671,7 +671,7 @@ enum PostflopAction {
         /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.
         #[arg(long)]
         table: Option<String>,
-        /// Target exploitability, % of the pot (default 0.22 on a flop, 0.5 on a turn or river; --mode fast: 1.5).
+        /// Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5).
         #[arg(long)]
         accuracy: Option<f64>,
         #[arg(long, default_value_t = 1000)]
