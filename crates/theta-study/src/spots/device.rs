@@ -174,12 +174,12 @@ pub(super) fn choose_device(
         None => full_tree_bytes as f64 * 1.5 / 1e6,
     };
     // The hardware's own line first (which GPU is there and what it lacks), probed only when the GPU is unusable.
-    let unusable = !engine::gpu_built() || !engine::gpu_available();
+    let unusable = !engine::gpu_built() || !gpu_available_cached();
     let why_not = if let Some(why) = unusable.then(gpu_unused_reason).flatten() {
         Some(why)
     } else if !engine::gpu_built() {
         Some("this theta was built without the GPU (cargo build --release --features gpu on macOS, --features gpu-wgpu elsewhere)".to_string())
-    } else if !engine::gpu_available() {
+    } else if !gpu_available_cached() {
         Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "no Metal device" } else { "no GPU adapter (Vulkan or DX12)" }.into())
     } else if !fast {
         Some("Pio's algorithms run on the CPU".into())
@@ -319,14 +319,23 @@ pub fn gpu_unready_reason() -> Option<String> {
     })
 }
 
+/// Whether the GPU is there, probed once per process: wgpu's probe makes a new instance and enumerates the adapters
+/// each time, and on an NVIDIA container (RTX 4090, driver 580; results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090)
+/// the hundreds of probes of a `theta tune` started failing ("no GPU adapter") while one solve's probe found the GPU.
+fn gpu_available_cached() -> bool {
+    static A: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *A.get_or_init(engine::gpu_available)
+}
+
 /// Whether postflop_solve can use the GPU here: built with the `gpu` feature and a Metal device.
 pub fn gpu_ready() -> bool {
-    engine::gpu_built() && engine::gpu_available()
+    engine::gpu_built() && gpu_available_cached()
 }
 
 /// The GPU this build would use: its name, API and driver as one text, and whether it is a software GPU (Mesa
 /// lavapipe / llvmpipe, Microsoft WARP, Apple's paravirtual device in a virtual machine). theta tune never measures
 /// a software GPU (it can never beat the CPU it runs on). None: no GPU path or no GPU.
+#[derive(Clone, Debug)]
 pub struct GpuIdentity {
     pub text: String,
     pub software: bool,
@@ -375,6 +384,11 @@ pub fn gpu_unused_reason() -> Option<String> {
 }
 
 pub fn gpu_identity() -> Option<GpuIdentity> {
+    static ID: std::sync::OnceLock<Option<GpuIdentity>> = std::sync::OnceLock::new();
+    ID.get_or_init(gpu_identity_probe).clone()
+}
+
+fn gpu_identity_probe() -> Option<GpuIdentity> {
     if !gpu_ready() {
         return None;
     }
@@ -424,4 +438,54 @@ pub(super) fn observe_solve(d: &Device, on_gpu: bool, both_share: Option<f32>, s
         None => "cpu".into(),
     };
     theta_preflop::tuning::observe(class, &device, seconds / iterations as f64 / (d.tree_bytes as f64 / 1e9));
+}
+
+/// Starts the GPU (device gpu) or the CPU+GPU split (device both) of a fast-kernel solve with iterations to run; a
+/// lock or a refusal leaves the spot on the CPU with the reason (an error for a required device or gpu_only).
+pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Option<engine::Both>), String> {
+    let mut gpu: Option<engine::Gpu> = None;
+    // Both: the CPU and the GPU on one solve (theta-postflop gpu_split).
+    let mut both: Option<engine::Both> = None;
+    // Both: the CPU and the GPU on one solve (theta-postflop gpu_split), when the spot was built for it.
+    {
+        if let Some(share) = spot.device.both {
+            let refused = if !spot.locked.is_empty() {
+                Some("node locks are not on the GPU".to_string())
+            } else {
+                match spot.engine.both_start(share, spot.threads) {
+                    Ok(b) => {
+                        both = Some(b);
+                        None
+                    }
+                    Err(e) => Some(e),
+                }
+            };
+            if let Some(e) = refused {
+                if REQUIRED.with(|r| r.get()) {
+                    return Err(format!("{DEVICE_REFUSED}both: {e}"));
+                }
+                let (class, bytes) = (spot.device.class.take(), spot.device.tree_bytes);
+                spot.device = Device { class, tree_bytes: bytes, warning: loud(&format!("device both refused: {e}")), ..Device::cpu(Some(format!("device both refused: {e}; solved on the CPU"))) };
+            }
+        }
+    }
+    if spot.device.gpu && spot.device.both.is_none() {
+        if !spot.locked.is_empty() {
+            if spot.device.strict {
+                return Err(format!("{DEVICE_REFUSED}gpu_only: node locks are not on the GPU"));
+            }
+            spot.device.note = Some("solved on the CPU: node locks are not on the GPU".into());
+            spot.device.warning = loud("node locks are not on the GPU");
+        } else {
+            match spot.engine.gpu_start() {
+                Ok(g) => gpu = Some(g),
+                Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
+                Err(e) => {
+                    spot.device.note = Some(format!("solved on the CPU: {e}"));
+                    spot.device.warning = loud(&e);
+                }
+            }
+        }
+    }
+    Ok((gpu, both))
 }
