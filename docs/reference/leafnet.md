@@ -104,3 +104,34 @@ stack-off rule; theta trains on ICM solves directly):
 - **Accuracy** (`examples/leafnet_icm_eval.rs`: 9 test spots solved exactly with ICM on 8 flops each): whole-range
   error 5.9 % of the pot's prize-money swing (RMS) against 16.6 % for the chip net and 16.2 % for the check-down;
   single class 6.2 vs 14.6 %. A first check on few spots: `results/gtopen2_2026-12-16/README.md`, section 4.
+
+## The tournament net (ICM, MTT ICM, FGS, bounties)
+
+Under FGS (and MTT ICM, bounties) theta used to value a flop with the chip net, its shares applied as shares of the
+pot's prize-money swing: off by 19 % of the swing against flop solves paid the FGS value of the stacks after the
+hand (results/leafnet_fgs_2026-12-20: 28 heads-up ends of 8-max 20-40bb FGS spots). Realization's chip solves,
+applied the same way, were off by 13 %. A pot that goes postflop can bust a player, and then there is no next hand.
+The tournament net prices that under any valuation:
+
+- **Inputs**: the chip net's 31 plus eight, `realize::leafnet::tournament_features`, read off the active valuation's
+  value curve of the end (`realize::end_curve`: `Valuation::end` of every stack the out-of-position player can end
+  the hand with; under FGS the next hands simulated, then ICM; a stack of 0 busts its owner). For each player (own,
+  then other), four log ratios to a chip game (0 there): what winning the pot plus the effective stack E adds over
+  winning the pot, per the player's swing, against E / pot; what losing E after losing the pot costs, likewise; the
+  same two at E / 2 (the curve's bend). The ICM net's two features were the log ratio of the first two.
+- **Target**: as the ICM net's: postflop minus check-down value as a share of the player's swing, from exact flop
+  solves whose terminals are paid the valuation's value of the stacks after the hand
+  (`theta_postflop::realize::solve_flop_evs_curve`, `Game::set_utility` on the bet tree and the check-down tree).
+- **Data**: `leafnet_data` with `LEAFNET_ICM=1` (features from the spot's ICM table,
+  `tournament_features_icm`) and with `LEAFNET_FGS=1` (the same tournaments valued by FGS at depth 2: the two
+  players on the button and in the big blind, blinds 0.5/1, BB ante 1bb posted first from the stack; the line gains
+  `tour` with the features and the curve). `leafnet_train` with `LEAFNET_TOUR=1` trains it (chip spots get
+  features 0).
+- **In a solve**: `postflop: {"type": "leafnet", "icm": true}` under any tournament model uses the tournament net
+  when there is one (`THETA_LEAFNET_TOUR=file.tdat`, or a shipped `data/leafnet_tour.tdat`), else the ICM net (plain
+  ICM only). Each end's curve costs 0.2-0.9 s under FGS at depth 2 and next to nothing under ICM.
+- **Exact alternative**: realization with `tournament: true` solves each end's flops with the same payoffs
+  (docs/USAGE.md §8).
+- **Accuracy**: `examples/leafnet_tour_eval.rs` (theta-preflop) against the 28 FGS-exact ends, and
+  `leafnet_icm_eval` with `LEAFNET_TOUR_NET` against the 9 exact ICM test spots; the numbers per model are in
+  results/leafnet_fgs_2026-12-20/README.md.
