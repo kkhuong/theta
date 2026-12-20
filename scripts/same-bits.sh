@@ -34,7 +34,10 @@ W="${SAME_BITS_KEEP:-$(mktemp -d)}"; mkdir -p "$W"
 [ -n "${SAME_BITS_KEEP:-}" ] || trap 'rm -rf "$W"' EXIT
 export THETA_DATA_DIR="${THETA_DATA_DIR:-$(native "$ROOT/crates/theta-preflop/data")}"
 export THETA_CACHE=off THETA_TUNE=off THETA_THREADS=4 THETA_MEMORY_MB=4096
-unset THETA_COMPAT THETA_X86_LEVEL
+unset THETA_COMPAT
+# Each build runs itself: a baseline build would otherwise start the x86-64-v3 copy next to it (the default since
+# 2026-12-20, crates/theta-runtime/src/x86_level.rs), and the two sides would be the same program.
+export THETA_X86_LEVEL=baseline
 
 # Preflop: the cases of build-native.sh (one sampling thread, so each run repeats itself).
 TREE='{"type":"general","sizes_open_others":"2bb","sizes_open_bu":"2bb","sizes_open_sb":"3bb","sizes_open_bb":"3bb","allowed_flats_per_raise":[0,1,1,0,0],"allow_sb_complete":true}'
