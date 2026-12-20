@@ -22,22 +22,51 @@
 //! 75 %, river check / all-in, 2 % of the pot or 60 iterations). The line holds the inputs and,
 //! per player (out of position first) and class, the postflop minus check-down value (share of the
 //! pot) and the class's weight on the board. It waits while `theta tune` runs or while swap grows
-//! by 256 MB or more in a minute (Kevin's rule: never grow swap).
+//! by 256 MB or more in a minute (Kevin's rule: never grow swap), while less than LEAFNET_MIN_FREE_PCT (10) % of
+//! memory is free and while the output's disk has less than LEAFNET_MIN_DISK_GB (25) GB free. A stop at any moment
+//! loses at most the spot being solved: lines are written whole, and a half-written last line is dropped on resume.
 
 use std::io::{BufRead, Write};
 use theta_api::realize_solve_flop;
 use theta_preflop::hands::NUM_CLASSES;
-use theta_preflop::realize::{aggregate, equity_vs, solve_flops, FlopRequest, Settings, Spot, FLOPS44};
+use theta_preflop::realize::{aggregate, equity_vs, solve_flops, FlopRequest, Settings, Spot};
 
 #[path = "leafnet_spots/mod.rs"]
 mod spots;
-use spots::{fgs_curve, range, solve_curve, solve_icm, tournament, Rng};
+use spots::{fgs_curve, solve_curve, solve_icm};
 
 fn swap_used_mb() -> f64 {
     let out = std::process::Command::new("sysctl").arg("vm.swapusage").output().ok();
     let text = out.map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
     // "vm.swapusage: total = 4096.00M  used = 2932.19M  free = ..."
     text.split("used = ").nth(1).and_then(|s| s.split('M').next()).and_then(|s| s.trim().parse().ok()).unwrap_or(0.0)
+}
+
+/// Free space (GB) on the file system holding `path` (`df -k`); None when unknown.
+fn disk_free_gb(path: &std::path::Path) -> Option<f64> {
+    let out = std::process::Command::new("df").arg("-k").arg(path).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let kb: f64 = text.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()?;
+    Some(kb / 1048576.0)
+}
+
+/// Available memory as a share of the total; None when unknown.
+fn memory_free_share() -> Option<f64> {
+    let (a, t) = (theta_runtime::sysinfo::available_memory()?, theta_runtime::sysinfo::total_memory()?);
+    (t > 0).then(|| a as f64 / t as f64)
+}
+
+/// Drops a last line a stop in the middle of a write left without its newline (so resuming never keeps half a spot).
+fn drop_partial_line(path: &str) {
+    let Ok(bytes) = std::fs::read(path) else { return };
+    if bytes.is_empty() || bytes.ends_with(b"\n") {
+        return;
+    }
+    let keep = bytes.iter().rposition(|&b| b == b'\n').map(|i| i + 1).unwrap_or(0);
+    eprintln!("{path}: dropping a partial last line ({} bytes)", bytes.len() - keep);
+    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(path) {
+        f.set_len(keep as u64).ok();
+    }
 }
 
 fn tune_running() -> bool {
@@ -48,6 +77,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let out_path = args.first().expect("OUT.jsonl").clone();
     let count: usize = args.get(1).and_then(|x| x.parse().ok()).unwrap_or(1000);
+    drop_partial_line(&out_path);
     let done = std::fs::File::open(&out_path).map(|f| std::io::BufReader::new(f).lines().count()).unwrap_or(0);
     let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&out_path).expect("open output");
     let strength = equity_vs(&vec![1.0; NUM_CLASSES], theta_preflop::compat::mode());
@@ -71,8 +101,9 @@ fn main() {
     let workers = envf("LEAFNET_WORKERS", 1.0).max(1.0) as usize;
     // Stop at this time (unix seconds), e.g. 8am.
     let stop_at = envf("LEAFNET_STOP_AT", f64::INFINITY);
+    let min_free_pct = envf("LEAFNET_MIN_FREE_PCT", 10.0);
+    let min_disk_gb = envf("LEAFNET_MIN_DISK_GB", 25.0);
     let pause = std::path::Path::new(&out_path).parent().map(|d| d.join("PAUSE")).unwrap_or_else(|| "PAUSE".into());
-    let total_weight: f64 = FLOPS44.iter().map(|f| f.1 as f64).sum();
     let swap0 = swap_used_mb();
     let mut last_swap = swap0;
     eprintln!("{done} examples in {out_path}; making {} more (swap at start {swap0:.0} MB)", count.saturating_sub(done));
@@ -109,26 +140,23 @@ fn main() {
                 continue;
             }
             last_swap = s;
+            // Kevin's machine rules: at least LEAFNET_MIN_FREE_PCT (10) % of memory free and LEAFNET_MIN_DISK_GB (25)
+            // free on the output's disk, else wait.
+            if let Some(f) = memory_free_share().filter(|&f| f * 100.0 < min_free_pct) {
+                eprintln!("memory {:.0} % free (< {min_free_pct} %): waiting", f * 100.0);
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                continue;
+            }
+            let dir = std::path::Path::new(&out_path).parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+            if let Some(g) = disk_free_gb(dir).filter(|&g| g < min_disk_gb) {
+                eprintln!("disk {g:.1} GB free (< {min_disk_gb} GB): waiting");
+                std::thread::sleep(std::time::Duration::from_secs(300));
+                continue;
+            }
             break;
         }
-        let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (n as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
-        for _ in 0..4 {
-            rng.next();
-        }
-        // Out of position: often the wider caller (BB defence), in position the raiser; both ways.
-        let oop = range(&mut rng, &order, 0.4);
-        let ip = range(&mut rng, &order, 0.15);
-        let spr = (0.6f64.ln() + rng.next() * (spr_max.max(0.7).ln() - 0.6f64.ln())).exp();
+        let spots::Drawn { oop, ip, spr, flop, tour } = spots::draw(n, &order, spr_max, icm_mode);
         let pot = 10.0;
-        let mut x = rng.next() * total_weight;
-        let mut flop = FLOPS44[0].0;
-        for (f, w) in FLOPS44 {
-            if x < w as f64 {
-                flop = f;
-                break;
-            }
-            x -= w as f64;
-        }
         let spot = Spot {
             node: 0,
             path: format!("leafnet-{n}"),
@@ -141,7 +169,6 @@ fn main() {
         };
         let t = std::time::Instant::now();
         let flops = vec![(flop.to_string(), 1.0)];
-        let tour = icm_mode.then(|| tournament(&mut rng, spr * pot));
         let curve = match (&tour, fgs_mode) {
             (Some((icm, _)), true) => match fgs_curve(icm, pot, fgs_depth) {
                 Ok(c) => Some(c),

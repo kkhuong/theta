@@ -278,6 +278,12 @@ total with the other agents' sessions at 08:30 PST: $8.56 of the $15.
 
 Runpod is frozen since 08:35 PST (balance $6.17; about $8.80 of the $15 spent). Nothing below has been run.
 
+**Update (results/datagen_fast_2026-12-20):** the data code is 7 % cheaper per spot with bit-identical labels, and the
+default layout is now one thread per worker (expected ~710 spots per pod-hour, ~$1.35 per 1,000 spots, against 550 and
+$1.75). The Mac can make the data for free: `mac_data.sh night` gives an estimated 2,900-4,300 spots a night, so
+3,000 spots take one night and 5,000 about two. Cost table for Runpod (expected): 3,000 spots 4.6 pod-hours $4.38;
+5,000 7.6 pod-hours $7.30; 10,000 15.2 pod-hours $14.60.
+
 1. **Collect** (`big_run.sh PODS`, on the Mac, from theta/, after the branch is merged). It launches cpu3c-32 pods
    two at a time. Each runs `data.sh` for 100 minutes (2 FGS + 2 ICM workers, 8 threads each) at its own spot
    numbers (FGS from 4,000,000 + 100,000 k, ICM from 5,000,000 + 100,000 k), and collect.sh fetches `pod_bigK/`
