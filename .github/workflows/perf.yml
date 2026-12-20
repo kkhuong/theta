@@ -1,0 +1,121 @@
+# Speed-regression check on every OS (Kevin 2026-12-20: "Windows speed still important because we care about Windows
+# users too"; GitHub's minutes are free for the public repository). One job per runner type times a few small fixed
+# solves (scripts/perf-ci.sh: scripts/bench.sh cases in rounds, the calibration workload scripts/perf_calib.rs timed
+# after every round), divides each solve's time by the calibration's, and compares that with the baseline of the same
+# runner type and processor (results/perf_ci/baseline.json) and with main's previous run (scripts/perf_ci.py). Shared
+# runners are noisy, so it never fails: a slowdown past the tolerance in one run is a notice, in two main runs in a
+# row a warning annotation; the table is in the job summary, the numbers in the artifact perf-NAME.
+# Called by ci.yml on pushes to main and on demand; runs alone for a push to perf/** (`scripts/ci-branch.sh REF
+# --prefix perf`). Rebaseline: `gh workflow run perf.yml -R kkhuong/theta --ref main -f rebaseline=true`; the run's
+# artifact perf-baseline holds the new baseline.json, which Kevin or an agent commits to results/perf_ci/ (nothing is
+# committed or opened automatically). docs/PLATFORMS.md "Speed regressions in CI".
+name: perf
+
+on:
+  push:
+    branches: ["perf/**"]
+  workflow_call:
+    inputs:
+      rebaseline:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      rebaseline:
+        description: "Also write a new baseline (artifact perf-baseline; commit it to results/perf_ci/baseline.json)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read # main's previous perf artifact (read-only)
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # The same build as ci.yml's release jobs (thin LTO); the baseline was measured with it, so keep them alike.
+  CARGO_PROFILE_RELEASE_LTO: thin
+  RUST_BACKTRACE: "1"
+
+jobs:
+  perf:
+    name: perf ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm }
+          - { name: windows-msvc, os: windows-2025 }
+          - { name: macos-arm64, os: macos-15 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: perf-${{ matrix.name }}
+      - name: Build the benchmark programs (release)
+        run: >-
+          cargo build --release --locked -p theta-postflop -p theta-play -p theta-preflop -p theta-cli
+          --example pf_perf --example pf_mem --example pf_perf_play --example fgs_bench --bin theta
+      - name: Time the solves (scripts/perf-ci.sh)
+        shell: bash
+        run: bash scripts/perf-ci.sh perf-out --rounds ${{ inputs.rebaseline && '7' || '5' }}
+      - name: main's previous result (read-only, for the two-runs-in-a-row rule)
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=perf-${{ matrix.name }}&per_page=50" \
+            -q "[.artifacts[] | select(.expired == false and .workflow_run.head_branch == \"main\" and .workflow_run.id != $GITHUB_RUN_ID)][0].id")
+          echo "previous artifact: ${id:-none}"
+          if [ -n "$id" ] && [ "$id" != null ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > perf-prev.zip
+            $PY -m zipfile -e perf-prev.zip perf-prev
+          fi
+      - name: Compare with the baseline (scripts/perf_ci.py)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY scripts/perf_ci.py report perf-out --platform ${{ matrix.name }} \
+            --baseline results/perf_ci/baseline.json --previous perf-prev --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-${{ matrix.name }}
+          path: |
+            perf-out/result.json
+            perf-out/summary.md
+            perf-out/calib.tsv
+            perf-out/machine.txt
+            perf-out/bench.log
+            perf-out/bench/runs.tsv
+            perf-out/bench/meta.txt
+          retention-days: 90
+
+  # The new baseline from this run's four results, merged into the committed one (other processors kept).
+  rebaseline:
+    needs: perf
+    if: ${{ inputs.rebaseline }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: perf-*
+          path: perf-all
+      - name: perf_ci.py rebaseline
+        run: |
+          python3 scripts/perf_ci.py rebaseline --baseline results/perf_ci/baseline.json --out baseline.json perf-all
+          { echo '### New baseline (artifact perf-baseline; commit it as results/perf_ci/baseline.json)'; echo
+            echo '```'; git diff --no-index --stat results/perf_ci/baseline.json baseline.json || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: perf-baseline
+          path: baseline.json
+          retention-days: 90
