@@ -571,7 +571,11 @@ markers in its log. `scripts/gpu-cloud/runpod.sh` (on the Mac) shows prices and 
 under Kevin's **$15 budget** (worst-case cost and the ledger `results/gpu_cloud/ledger.tsv` shown first; refused past
 $15), and stops every pod three ways: the container's `timeout` with terminate-on-exit, Runpod's `stopAt`, and a local
 watchdog; `run` always terminates and records the cost. Commands, the console settings and how results come back:
-scripts/gpu-cloud/README.md. Postflop spots, no ante; the dead money is in the pot.
+scripts/gpu-cloud/README.md. Postflop spots, no ante; the dead money is in the pot. Runpod containers get only the
+compute part of the NVIDIA driver (phase 0: wgpu found no adapter, results/gpu_cloud_2026-12-19_nvidia_l4_phase0), so
+`nvidia_vulkan.sh` adds the host driver version's graphics libraries from NVIDIA's installer (extracted, no kernel
+module) and checks `vulkaninfo` before anything is built; `theta tune` and the device notes now say whether a build
+lacks the GPU feature or the machine lacks an adapter.
 
 ## Per-OS audit (2026-12-18) and ranked fixes
 

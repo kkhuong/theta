@@ -1486,8 +1486,8 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     }
     let label = if requested == "both" { "both refused" } else { "auto: both was measured faster, but" };
     let refuse = |why: String| Ok(cpu_only(None, Some(format!("{label} {why}"))));
-    if !crate::spots::gpu_ready() {
-        return refuse("no GPU path in this build or machine (cargo build --release --features gpu, macOS)".into());
+    if let Some(why) = crate::spots::gpu_unready_reason() {
+        return refuse(why);
     }
     if a.villain_model.as_ref().is_some_and(|v| !v.is_null()) {
         return refuse("a villain_model locks every flop, and locked solves run on the CPU".into());
