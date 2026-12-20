@@ -202,13 +202,17 @@ utc_in() { # minutes from now, RFC 3339
 
 LAUNCHED=""
 cmd_launch() {
-  local r est spent total name stop body resp bal
+  local r est spent live total name stop body resp bal
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || COMMIT=$(mirror_head)
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
   # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
   r=$(DRY=0 rate) || die "$(machine) is not offered (runpod.sh price --all / price --cpu)"
   est=$(awk -v r="$r" -v m="$MINUTES" 'BEGIN { printf "%.2f", r * (m + 30) / 60 }')
   spent=$(ledger_total)
+  # Pods launched and not yet terminated (their launch records) count at their worst case too: a second launch while
+  # one runs must not pass the guard on the ledger alone (review 2026-12-20).
+  live=$({ cat "$THETA"/results/gpu_cloud/.pod-* 2>/dev/null || true; } | awk -F'\t' 'NF >= 5 { s += $4 * ($5 + 30) / 60 } END { printf "%.2f", s + 0 }')
+  spent=$(awk -v a="$spent" -v b="$live" 'BEGIN { printf "%.2f", a + b }')
   total=$(awk -v a="$spent" -v b="$est" 'BEGIN { printf "%.2f", a + b }')
   bal=$(DRY=0 gql 'query { myself { clientBalance currentSpendPerHr } }' | jq -r '.data.myself | "$\(.clientBalance) (spending $\(.currentSpendPerHr)/h now)"' || echo unknown)
   echo "machine:        $(machine)"
@@ -216,7 +220,7 @@ cmd_launch() {
   echo "planned:        $MINUTES min of work; hard stop at $((MINUTES + 30)) min"
   echo "estimated cost: \$$est (worst case, the full $((MINUTES + 30)) min)"
   echo "balance:        $bal"
-  echo "spent so far:   \$$spent (ledger $LEDGER)"
+  echo "spent so far:   \$$spent (ledger $LEDGER, with \$$live for pods still running)"
   echo "after this:     \$$total of the \$$BUDGET budget"
   echo "commit:         $COMMIT ($MIRROR)"
   echo "image:          $IMAGE, container disk $DISK GB"

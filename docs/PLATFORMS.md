@@ -528,8 +528,11 @@ section 9):
 - **Design**: the tree is flattened breadth-first into shared-memory buffers (unified memory: no copies, the CPU
   reads the results in place). Per iteration and traverser: regret matching (only the decisions of the player
   updated last), reaches down one dispatch per depth (only that player's; terminals read theirs from the parent),
-  terminal values (one threadgroup of 64 threads per terminal: slice sums of the opponent's strength-sorted hands,
-  per-card prefix sums, then each hand's place by binary search), then values and the regret / strategy-sum update
+  terminal values (since 2026-12-20 `term_ps`, GTOpen 1.55.3's idea: one threadgroup of 128 threads per terminal,
+  prefix sums of the opponent's reach by strength and per card segment, then each hand reads its sums from positions
+  precomputed per board, the subtree kernel's sweep layouts; O(m_o + m_p) per terminal; 1.4-2.3x the kernel before
+  it on rivers, 1.9x on turn_srp and a small flop, results/gtopen_port_2026-12-20; the kernel before it, one threadgroup
+  of 64 threads with a binary search per hand, is `set_prefix_terminals(false)`), then values and the regret / strategy-sum update
   up one dispatch per depth. f32 throughout (Metal has no f64), so results agree with the CPU to float noise
   (exploitability 0.387 vs 0.403 % pot after 100 turn iterations), not bit for bit; `write_back` puts the state into
   the `Game`, whose readers then check it. Other terminal kernels, kept as options: the CPU's sequential sweep in 8
@@ -577,7 +580,12 @@ section 9):
   (`run.device_note`), as before. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
-  `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target).
+  `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target), `GPU_PS=0`
+  the breadth-first kernel's terminals before `term_ps`, `GPU_BUILDS=N` times N set-ups in a row. Since `term_ps` the
+  breadth-first kernel measured faster than the subtree one on river_srp (0.097 vs 0.156 ms) and turn_srp (1.98 vs
+  2.97 ms) at ~16x the GPU memory; the routing is not changed yet (results/gtopen_port_2026-12-20). Keeping the GPU
+  set-up between flops (GTOpen 1.55.1) gains nothing measurable on Metal: Metal caches compiled shaders itself, and a
+  flop's set-up is the CPU's table building (same README).
 - **CPU and GPU on one solve** (`device: "both"`, engine `theta_postflop::gpu_split`, 2026-12-19): each pass the
   subtree kernel's units are split between the GPU and the CPU (each walks its units over the same shared rows), then
   the CPU walks the top tree. The GPU's share of the work is given (theta tune) or calibrated (iterations 2-8 bisect it to where both sides finish together). Fixed shares give the same bits every run. `gpu_bench` with `GPU_SPLIT=0.4` (or

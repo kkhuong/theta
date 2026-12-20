@@ -206,6 +206,10 @@ input[type="range"] { accent-color: var(--accent); }
 .brand-mark { width: 24px; height: 19px; flex: none; }
 .brand-name { color: #00175a; white-space: nowrap; }
 .brand-sub { font-weight: 400; }
+/* About's product line: the same wordmark, a little larger, shown on phones too. */
+.about-brand { font-size: 20px; gap: 9px; margin-bottom: var(--s3); }
+.about-brand .brand-mark { width: 30px; height: 24px; }
+.about-brand .brand-name { display: inline; }
 .nav { display: flex; gap: 2px; height: 100%; }
 .nav a { display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--text-2); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; }
 .nav a:hover { color: var(--text); }
@@ -2030,3 +2034,14 @@ dd.im-v-mistake { color: var(--danger); }
 @media (max-width: 900px) {
   .bar-crumb:not(.bc-tabs) > a, .bar-crumb:not(.bc-tabs) > .bc-sep { display: none; }
 }
+/* My Hands: ODDS rows (name, number, bar with the mark it is read against, the sum) and the Best tag of WHY. */
+.mh-odds { display: grid; grid-template-columns: auto auto 56px minmax(0, 1fr); gap: 2px 6px; align-items: center; margin: 3px 0 0 4px; }
+.mh-odds-row { display: contents; }
+.mh-odds-row .up { color: var(--ok); }
+.mh-odds-row .down { color: var(--danger); }
+.mh-odds-row .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-odds-bar { position: relative; display: block; height: 6px; border-radius: 2px; background: var(--surface-3); }
+.mh-odds-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #7d93b5; }
+.mh-odds-bar > b { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); }
+.mh-odds-sep { grid-column: 1 / -1; border-top: 1px solid var(--line); margin: 1px 0; }
+.mh-tag { display: inline-block; padding: 0 4px; margin-right: 4px; border-radius: 2px; background: var(--accent-weak); color: var(--accent); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; }

@@ -53,8 +53,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 ## Screens
 
-- **Top bar** (the redesign, 2026-12-19): the Theta Poker logo (one-line form, `docs/design/brand/`; the window and
-  app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
+- **Top bar** (the redesign, 2026-12-19): the Theta Solver logo (the bird + "Theta Solver", one-line
+  form, `docs/design/brand/`; the brand is one switch, `BRAND` in `js/brand.js`, which also sets About's product line;
+  the window and app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
   Import) and **Tools** (Tools, Range editor, Models, Files), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
   Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
   as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
@@ -390,8 +391,15 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the cards shown, your result in bb, rake only where it can be rake). A graded postflop decision shows the hand's own
   action and theta's in bb (chips on hover), says when your size was graded as the tree's nearest one or the hand was
   solved in the smaller tree (2026-12-17). Each graded postflop decision shows theta's
-  mix and an Insights block (`decisions[].why`: gains and costs of the bet for your hand, with the kinds of hand they come
-  from). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
+  mix, an Odds block and a Why block per other choice. Odds (`decisions[].odds`, after GTOpen 1.53-1.54): one row each
+  for pot odds, equity, the call's EQR, call − fold (bb), MDF and the folds a bluff needs: the number, a bar with a
+  line at the number it is read against (equity and the call's share against the pot odds, the solve's continue share
+  against MDF, the solve's folds against what a bluff needs), and the sum in the hand's own amounts; definitions in the
+  rows' tooltips (formulas: docs/reference/my_hands_odds.md). Why (`decisions[].whys`, after GTOpen 1.52): your action
+  against every other choice the solve has there, folds included; where yours is not the solve's best, the best
+  comes first with a Best tag; each block "louder over quieter: ±bb", yours marked, the kind of bet or call, then the
+  parts (a call against the fold: Ahead, Catches up, Loses, Loses later). A result without `whys` shows the older
+  Insights block (`decisions[].why`: the bet against the check). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
   set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
   (results/gtopen3_2026-12-17).
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
