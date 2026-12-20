@@ -46,7 +46,7 @@ down, one implementation of every foundation concept, engines that use Theta Sol
 translated at the edges, an operation registry as the only API, and the guardrails (golden tests, benchmarks, an
 architecture check, an accuracy contract) that keep the shape from eroding.
 
-Part~\ref{part:solver} is a teaching part for first- and second-year computer science students. It says what Theta
+Part~\ref{part:solver} says what Theta
 Solver does, then builds up, step by step and on one running example, how its postflop solver computes a strategy: game
 trees, regret matching, counterfactual regret minimisation (CFR) and what Theta Solver adds to it (discounting, storage
 in 32, 16 and 8 bits, multithreading, GPU kernels, stopping rules). It ends with how Theta Solver differs from other
@@ -422,8 +422,7 @@ Postflop cases have no ante; preflop cases post a 1\,bb big-blind ante from the 
 \part{How the solver works}\label{part:solver}
 %=====================================================================
 
-This part is written for students who know programming, arrays, recursion, trees and basic probability, and nothing
-about game theory or poker. Every algorithm is described as Theta Solver's code runs it (file names are given so you
+Every algorithm is described as Theta Solver's code runs it (file names are given so you
 can read along); where Theta Solver differs from the textbook, the text says so. Every number in the examples was
 computed by the script \code{docs/architecture/teach\_numbers.sn} (run it with \code{snake}), and the running example
 was also solved by Theta Solver itself, which gave the same values (Section~\ref{sec:t-oneit}).
