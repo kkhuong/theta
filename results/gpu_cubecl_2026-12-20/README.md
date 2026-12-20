@@ -4,7 +4,29 @@ Kevin's rule, set beforehand: if CubeCL (github.com/tracel-ai/cubecl, the Burn p
 the hand-written kernels (speed within ~5 %, the same answers) on Metal and on NVIDIA, Theta adopts it as the one
 kernel source. If it doesn't, Theta keeps the hand-written kernels (Metal + WGSL, maybe CUDA later).
 
-## Verdict: DON'T (not yet). Keep the hand-written Metal + WGSL kernels.
+## Decision (Kevin, 2026-12-20): native Metal on the Mac, CubeCL everywhere else
+
+The verdict below was the evaluation's. Kevin's decision after it: **native Metal kernels stay on the Mac; CubeCL becomes
+the GPU kernel for everything else** (NVIDIA through CUDA or Vulkan, AMD, Intel), replacing the hand-written WGSL kernel.
+
+Migration, phase 1 (Mac only, no cloud):
+1. **Router** (branch theta-cubecl-router): `gpu_kernel` routes `device: "gpu"` to CubeCL off macOS (CUDA when built and
+   its driver starts, else CubeCL's wgpu runtime on Vulkan / DX12); `THETA_GPU_KERNEL=metal|cubecl|wgsl`,
+   `THETA_CUBECL_RUNTIME=cuda|wgpu|metal`; `theta tune`'s fingerprint names the kernel and runtime; every refusal loud.
+   CI job `gpu cubecl` on lavapipe and WARP.
+2. **Node and layout caching** (branch theta-cubecl-cache): the native Metal kernel's remaining design ported (below,
+   "Phase 1 Mac numbers").
+3. **Parity plan** with estimates, ordered: docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL": caching, bounds checks
+   per backend, suit isomorphism, compact 8-bit rows, flops, exact bunching, batch mode, both mode, then host-paged turn
+   groups for trees larger than a discrete card's memory (GTOpen PR #255's design, Apache-2.0; added by Kevin
+   2026-12-20; irrelevant on Apple unified memory), then removing the WGSL kernel.
+4. **Bounds checks per backend**: CUDA and native Metal checked (cheap there); WGSL backends unchecked behind Theta's
+   unsafe gate, the SAFETY argument the plan checker `shader_bounds` (shared with the WGSL kernel once
+   theta-wgpu-unchecked merges), the checked path kept in the tests.
+
+NVIDIA confirmation runs (Runpod, a separate brief with a dollar cap) come after phase 1.
+
+## Verdict of the evaluation: DON'T (not yet). Keep the hand-written Metal + WGSL kernels.
 
 The answers are no problem: CubeCL gives the same answers, often bit for bit. NVIDIA is no problem either: CubeCL
 is ahead there. Apple misses the bar. With the same algorithm, giving the same bits, CubeCL's Metal kernel is
