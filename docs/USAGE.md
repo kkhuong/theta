@@ -374,7 +374,8 @@ back, with the same numbers, the next time their handle is used.
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
   through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
   `settle` (stop at the target only once the first decisions' frequencies have settled, else flag the answer:
-  "Settled-root check" below; off by default, on in `postflop_report` and Play).
+  "Settled-root check" below; off by default, on in `postflop_report` and Play; `"early"`: stop at the target or
+  earlier once the street's first decisions have settled under a minimum accuracy, the app's Sims solves).
   `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
   a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Default mode"). `threads` (0 = every
   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
@@ -890,6 +891,25 @@ frequencies (`history: [{iteration, frequencies: [[root actions], [after-check a
 reads the strategy the GPU writes back after each chunk). Off (the default for `postflop_solve`), a solve is exactly
 what it was: same checks, same answer, no new keys. On in `postflop_report` (every flop) and in Play's postflop solves
 (their reviews are graded only against a settled solve, §18). theta-postflop: `settle` (`Settle`, `SettleConfig`).
+
+**Early stop** (`"settle": "early"`; 2026-12-20, `results/sims_settled_2026-12-20/README.md`; what the app's Sims
+solves send). The other way round from `true`: the solve stops at its accuracy target exactly as without the check,
+**or earlier**, at the first check where (1) the street's first decisions have settled: the root, the in-position
+player's first decision after a check and every decision one step after those (the answers to the first bets and
+raises; at most 12), each action's share of the range within `band_pp` (**2**) percentage points over the last half
+of the solve (`span` 0.5, at least 3 checks), after at least `min_iterations` (100), not in a spike; and (2)
+exploitability is at most `floor_pct` (**0.5 %** of the pot, Default mode's target): the minimum accuracy an early
+stop always has, so a settled solve never stops while still far from an equilibrium. A floor at or under the target
+never stops a solve early: at the app's default 0.5 % (and Fast's 1.5 %) the target always comes first, and the early
+stop shortens only stricter solves (measured: 20-47 % fewer iterations at 0.05-0.1 % on turns and a 3-bet flop,
+within 0.4 points of the full solve; none at 0.2-0.5 %, where the first decisions still move far more than 2 points). `run.stopped_by` is `"settled"` (the early
+stop), `"target"`, or a limit (`"iterations"`, `"time"`, `"cancelled"`); `run.settle` adds `early: true`,
+`floor_pct` and `stopped_early`; `accuracy.stopped_by` follows `run.stopped_by`. A solve that reaches its target
+unsettled stops there, unflagged (its `run.settle.settled` is false and `movement_pp` says how much it still moved);
+one stopped by a limit unsettled carries `settle_warning` as with `true`. An object: `{"early": true, "floor_pct":
+0.3, "band_pp": 1.5, ...}` (`floor_pct` only with `early`). The app shows how a solve stopped as a short label,
+**Settled** or **Target**, with the numbers in its tooltip (docs/GUI.md). Re-solves of the open spot (locks,
+Exact, re-solve) keep the spot's `settle`.
 
 **GPU** (`device`, macOS, a theta built with the GPU: `scripts/setup.sh` does it, or `cargo build --release -p theta-cli
 -p theta-server --features gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on

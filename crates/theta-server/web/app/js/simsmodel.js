@@ -137,6 +137,39 @@ export function cardText(id) {
 }
 export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
 
+/** A number with at most `d` decimals, trailing zeros dropped (1 -> "1", 0.625 -> "0.63"). */
+const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
+
+/**
+ * How a postflop_solve answer stopped, for the status: { label: 'Settled' | 'Target', tip, kind } or null (a limit,
+ * a cancel, or an answer without a run: the Unsettled / Unstable badges and the accuracy text say those).
+ * Settled: the early stop (settle "early", run.stopped_by "settled"): the street's first decisions stopped moving
+ * with exploitability under the floor, before the target. Target: the accuracy target reached (kind 'moving' when
+ * the early check saw the first decisions still move more than its band: shown amber). The tooltip has the numbers
+ * only.
+ */
+export function stopLabel(r) {
+  const run = r?.run;
+  if (!run || run.cancelled) return null;
+  const by = run.stopped_by || r?.accuracy?.stopped_by || (run.converged ? 'target' : null);
+  const st = run.settle || null;
+  const reached = r?.exploitability_pct ?? r?.accuracy?.exploitability_pct ?? null;
+  const target = run.target_exploitability_pct ?? r?.accuracy?.target_pct ?? null;
+  const moved = st?.movement_pp != null ? `Moved ${num(st.movement_pp, 1)} pts · Band ${num(st.band_pp, 1)} pts` : null;
+  const parts = (xs) => xs.filter(Boolean).join(' · ');
+  if (by === 'settled') {
+    return { label: 'Settled', kind: 'settled',
+      tip: parts([moved, `${num(reached, 2)}% of the pot`, st?.floor_pct != null ? `Floor ${num(st.floor_pct)}%` : null, target != null ? `Target ${num(target)}%` : null, `${num(run.iterations, 0)} it`]) };
+  }
+  if (by === 'target') {
+    // Still moving: the early check ran and the first decisions moved more than its band at the target (amber).
+    const moving = !!st?.early && st.settled === false && st.movement_pp != null && st.movement_pp > st.band_pp;
+    return { label: 'Target', kind: moving ? 'moving' : 'target',
+      tip: parts([`${num(reached, 2)}% of the pot`, target != null ? `Target ${num(target)}%` : null, st?.early ? moved : null, `${num(run.iterations, 0)} it`]) };
+  }
+  return null;
+}
+
 /**
  * A postflop_node answer (with hands) as the screen draws it.
  * ctx: { pos: { oop: 'BB', ip: 'BTN' } (or OOP / IP), stack (effective stack at the root), pot0 (the root's pot) }.

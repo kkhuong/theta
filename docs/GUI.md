@@ -298,6 +298,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   **Unsettled** badge (amber) sits in the same places when a solve run with the settled-root check (`settle`) stopped
   at a limit with its first decisions still moving (`settle_warning`; tooltip "Moved 8.9 pts · Band 5 pts · 300
   it").
+  The app's postflop solves send `settle: "early"` (2026-12-20, docs/USAGE.md "Early stop"): a solve stops at the
+  accuracy or earlier once the street's first decisions have settled under the 0.5 % floor. A label first on the
+  accuracy line says how it stopped: **Settled** (accent: the early stop; tooltip "Moved 0.2 pts · Band 2 pts · 0.09%
+  of the pot · Floor 0.5% · Target 0.05% · 187 it") or **Target** (the accuracy reached; tooltip the exploitability, the
+  target and the iterations, and how much the first decisions still moved; amber when they still moved more than the
+  band, so the shown frequencies may not be final). The Sims screen's spot card shows the
+  same label after the cEV / ICM tag (`stopLabel` in `js/simsmodel.js`). A limit, a cancel or an opened tree has no
+  label (the Unsettled / Unstable badges and the accuracy text say those).
   A **device badge** follows them (2026-12-19, `deviceBadge` in `js/postflop.js`): **GPU** or **CPU+GPU** (accent;
   tooltip the kernel or the GPU's share), **CPU · GPU unavailable** (amber, `run.device_warning`: a GPU is there but
   the solve ran on the CPU; the tooltip is the reason and its fix, e.g. "no Vulkan driver (install the NVIDIA Vulkan
