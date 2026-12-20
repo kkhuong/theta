@@ -1,8 +1,8 @@
 #!/usr/bin/env snake
-"""Numbers for Part II of theta_architecture.tex ("How the solver works").
+"""Numbers for Part I of docs/guide/theta_solver.tex ("How a solver works").
 
-Run:  snake docs/architecture/teach_numbers.sn            (prints every number the text uses)
-      snake docs/architecture/teach_numbers.sn --plots    (also writes the plot data files next to it)
+Run:  snake docs/guide/teach_numbers.sn            (prints every number the text uses)
+      snake docs/guide/teach_numbers.sn --plots    (also writes the plot data files next to it)
 
 Two toys, both written to follow theta's code, not a textbook:
 
