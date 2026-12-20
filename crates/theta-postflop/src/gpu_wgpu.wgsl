@@ -2,7 +2,7 @@
 // unit (or the top tree) depth-first; every thread owns HPT hands of each player, whose numbers never leave it. The host
 // prepends the constants: TG (threads), HPT, MAXH, AMAX, DMAX (tree depth + 2), NB (sets of sweep rows), SWEEP (floats
 // per set), PARTS (threads per card segment), NCT (52 * PARTS), NG (TG / 32 rounded up), LI (1: DCFR+ last iterate,
-// no sums) and the per-level `visit_D` functions (generated from VISIT, one per level of the tree). Nothing depends on
+// no sums), POISON (1: a debug pass that fills each sweep's workgroup rows with NaN first) and the per-level `visit_D` functions (generated from VISIT, one per level of the tree). Nothing depends on
 // the cut: the tables' offsets are the first words of `tab`, so every cut of a game runs the same compiled program.
 // No subgroup operations: the prefix sums are serial per thread over fixed chunks, so the arithmetic (and the bits)
 // depends only on TG and the layouts, the same on every adapter and every cut.
@@ -106,6 +106,17 @@ fn sweep(lc: u32, aux: u32, kind: u32, ro: Row) -> Row {
     let ci = OFF_COEF + (aux * 2u + ct) * 4u;
     let cf = vec4<f32>(bitcast<f32>(tab[ci]), bitcast<f32>(tab[ci + 1u]), bitcast<f32>(tab[ci + 2u]), bitcast<f32>(tab[ci + 3u]));
     if (NB == 1u) { workgroupBarrier(); }
+    if (POISON == 1u) {
+        // Debug (the tests): this sweep's workgroup rows start as NaN, so a read of anything this sweep did not
+        // write (uninitialised or left from an earlier sweep) turns the answer into NaN.
+        workgroupBarrier();
+        let nan = bitcast<f32>(0x7fc00000u);
+        for (var i = lid; i < SWEEP; i += TG) { W[rb + i] = nan; }
+        T1[lid] = nan;
+        if (lid < NG) { G[lid] = nan; }
+        for (var i = lid; i < NCT; i += TG) { CT[i] = nan; }
+        workgroupBarrier();
+    }
     for (var q = 0u; q < HPT; q++) {
         let j = lid + q * TG;
         if (j < no) {
@@ -291,7 +302,11 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
     var den = zero_row();
     if (!chance) { den = denominators(roff, na, np); }
     var acc = zero_row();
-    var buf: array<Row, AMAX>;
+    // The children's values, flat (child a's hand q at a * HPT + q). Not `array<Row, AMAX>`: NVIDIA's driver
+    // 595.112.07 miscompiled the bounds-checked form of that nested private array on a river with tiny ranges
+    // (river_polar: AMAX 2, HPT 1; exploitability 78.6 % of the pot against the CPU's 0.005 %; driver 580 and every
+    // other adapter were right; results/gpu_wgpu_fixes_2026-12-20).
+    var buf: array<f32, AMAX * HPT>;
     var ch = v + 1u;
     for (var a = 0u; a < na; a++) {
         let card = nd(ch, 5u) >> 24u;
@@ -311,7 +326,7 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
         }
         let cv = visit_D1(ch, ro2, rt2);
         if (travdec) {
-            buf[a] = cv;
+            for (var q = 0u; q < HPT; q++) { buf[a * HPT + q] = cv[q]; }
         } else {
             for (var q = 0u; q < HPT; q++) {
                 var x = cv[q];
@@ -339,7 +354,7 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
             let x = regrets[roff + k * np + h];
             var s = 1.0 / f32(na);
             if (den[q] > 0.0) { s = max(x, 0.0) / den[q]; }
-            if (k == 0u) { vv = buf[k][q] * s; } else { vv = vv + buf[k][q] * s; }
+            if (k == 0u) { vv = buf[k * HPT + q] * s; } else { vv = vv + buf[k * HPT + q] * s; }
         }
         for (var k = 0u; k < na; k++) {
             let e = roff + k * np + h;
@@ -347,11 +362,11 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
             var f = p.neg;
             if (x > 0.0) { f = p.pos; }
             if (LI == 1u) {
-                regrets[e] = max(x * f + (buf[k][q] - vv), 0.0);
+                regrets[e] = max(x * f + (buf[k * HPT + q] - vv), 0.0);
             } else {
                 var s = 1.0 / f32(na);
                 if (den[q] > 0.0) { s = max(x, 0.0) / den[q]; }
-                regrets[e] = x * f + (buf[k][q] - vv);
+                regrets[e] = x * f + (buf[k * HPT + q] - vv);
                 ssum[e] = ssum[e] * p.gamma + s * rt[q];
             }
         }
