@@ -1664,7 +1664,7 @@ mod tests {
             ("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))),
             ("river li", Box::new(move || li(game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false)))),
         ];
-        let run = |make: &dyn Fn() -> Game, v: Variant| -> Option<(Shape, Vec<u32>)> {
+        let run = |make: &dyn Fn() -> Game, v: Variant| -> Option<(Shape, Vec<u32>, f64)> {
             let mut g = make();
             let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, v).ok()?;
             let shape = s.shape();
@@ -1672,46 +1672,40 @@ mod tests {
             s.finish(&mut g).unwrap();
             let mut b = vec![];
             bits(&g.root, &mut b);
-            Some((shape, b))
+            Some((shape, b, g.exploitability_per_player().iter().sum::<f64>()))
         };
+        // How two runs differ: a few ulps (the compiler fused differently) or wrong values.
+        let diff = |x: &[u32], y: &[u32]| {
+            let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
+            let rel = x.iter().zip(y).map(|(p, q)| {
+                let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
+                (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
+            }).fold(0.0f64, f64::max);
+            format!("{n} of {} words differ, relative {rel:.2e}", x.len())
+        };
+        let props = client::<R>().properties().hardware.clone();
+        eprintln!("device: {} bytes of workgroup memory, {} threads per cube, planes {}-{}", props.max_shared_memory_size, props.max_units_per_cube, props.plane_size_min, props.plane_size_max);
+        let mut bad: Vec<String> = vec![];
         for (what, make) in &makes {
             let mut out: Vec<Vec<u32>> = vec![];
-            for plane in [false, true] {
-                for cache in [false, true] {
-                    let (shape, b) = run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None }).unwrap();
-                    assert_eq!(shape.ncap > 0, cache, "{what}");
-                    out.push(b);
-                }
-            }
-            for (a, b, sweep) in [(0, 1, "WGSL-style sweep"), (2, 3, "plane sweep")] {
-                if out[a] != out[b] {
-                    // Say how: a few ulps everywhere (the compiler fused differently) or wrong values (a race), and
-                    // whether each variant repeats its own bits.
-                    let diff = |x: &[u32], y: &[u32]| {
-                        let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
-                        let ulps = x.iter().zip(y).map(|(p, q)| (*p as i64 - *q as i64).unsigned_abs()).max().unwrap_or(0);
-                        let rel = x.iter().zip(y).map(|(p, q)| {
-                            let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
-                            (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
-                        }).fold(0.0f64, f64::max);
-                        format!("{n} of {} words differ, at most {ulps} ulps, relative {rel:.2e}", x.len())
-                    };
-                    let plane = a == 2;
-                    let again = |cache| run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None }).unwrap().1;
-                    let (u2, c2) = (again(false), again(true));
-                    panic!("{what}: the cache changed the bits ({sweep}): {}; uncached again: {}; cached again: {}",
-                        diff(&out[a], &out[b]), diff(&out[a], &u2), diff(&out[b], &c2));
-                }
-            }
-            // Smaller devices' shapes (fewer cached records, units that do not fit beside units that do, one set of
-            // sweep rows): still the same bits.
-            for limit in [24576usize, 20480, 16384, 12288] {
+            // The device's own limit, then smaller devices' shapes (fewer cached records, units that do not fit beside
+            // units that do, one set of sweep rows).
+            for limit in [None, Some(24576usize), Some(20480), Some(16384), Some(12288)] {
                 for plane in [false, true] {
-                    let Some((s0, b0)) = run(&**make, Variant { plane: Some(plane), cache: Some(false), wg_limit: Some(limit) }) else { continue };
-                    let Some((s1, b1)) = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: Some(limit) }) else { continue };
-                    eprintln!("{what} limit {limit} plane {plane}: nb {}/{} ncap {} wrows {}/{}", s0.nb, s1.nb, s1.ncap, s0.wrows, s1.wrows);
-                    assert!(b0 == out[if plane { 2 } else { 0 }], "{what}: {limit} bytes of workgroup memory changed the bits");
-                    assert!(b0 == b1, "{what}: the cache changed the bits with {limit} bytes of workgroup memory (plane {plane})");
+                    let Some((s0, b0, e0)) = run(&**make, Variant { plane: Some(plane), cache: Some(false), wg_limit: limit }) else { continue };
+                    let Some((s1, b1, e1)) = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit }) else { continue };
+                    assert!(s0.ncap == 0 && s1.ncap > 0, "{what}");
+                    eprintln!("{what} limit {limit:?} plane {plane}: nb {}/{} ncap {} wrows {}/{} exploitability {e0:.6}/{e1:.6}", s0.nb, s1.nb, s1.ncap, s0.wrows, s1.wrows);
+                    if limit.is_none() {
+                        out.push(b0.clone());
+                        out.push(b1.clone());
+                    } else if b0 != out[if plane { 2 } else { 0 }] {
+                        bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", diff(&out[if plane { 2 } else { 0 }], &b0)));
+                    }
+                    if b0 != b1 {
+                        let again = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit }).unwrap().1;
+                        bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", diff(&b0, &b1), diff(&b1, &again)));
+                    }
                 }
             }
             #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -1727,6 +1721,7 @@ mod tests {
                 assert!(b == out[3], "{what}: not the native Metal kernel's bits");
             }
         }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     #[cfg(feature = "gpu-cubecl-metal")]
