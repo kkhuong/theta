@@ -17,8 +17,9 @@
 #   THETA_IDLE_MINUTES   after printing, wait this long (default 10: time to read the logs), then exit. Under
 #                        runpod.sh the pod has restarts NEVER + terminateOnExit, so the exit terminates it; a console
 #                        pod restarts the container, finds the done marker (/workspace, when a volume is mounted) and
-#                        only prints the results again
+#                        only prints the results again; 2 minutes at most after a failure (no NVIDIA Vulkan)
 #   THETA_BENCH_QUICK=1  a short smoke run (fewer spots and iterations; for checking the pipeline)
+#   THETA_BENCH_VULKAN_ONLY=1  only make NVIDIA Vulkan work and verify it (a ~5-minute probe), no build
 #   THETA_BENCH_TUNE=0   skip building theta-cli and `theta tune` (about 10 minutes of build)
 #   THETA_GPU_ADAPTER    passed through (part of the adapter's name); WGPU_BACKEND defaults to vulkan
 #
@@ -50,6 +51,7 @@ print_results() { # tgz
 }
 
 idle_then_exit() {
+  [ -f "$STATE/failed" ] && [ "$IDLE" -gt 2 ] && IDLE=2
   say "done; waiting ${IDLE} min for the logs to be read, then exiting (terminate the pod now if you have the results)"
   sleep "$((IDLE * 60))"
   exit 0
@@ -104,26 +106,30 @@ mkdir -p "$OUT/raw"
 echo "$OUT" > "$STATE/outdir"
 say "GPU: $GPU_NAME -> $OUT"
 
-# The NVIDIA Vulkan ICD. The container toolkit mounts the driver's libGLX_nvidia.so.0 only with the graphics
-# capability (NVIDIA_DRIVER_CAPABILITIES=all or including graphics), and not always the ICD json: write it if missing.
-icd=""
-for f in /etc/vulkan/icd.d/nvidia_icd.json /usr/share/vulkan/icd.d/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.*.json; do
-  [ -f "$f" ] && { icd=$f; break; }
-done
+# NVIDIA Vulkan. Runpod's runtime mounts only the compute and utility parts of the driver (phase 0, 2026-12-19: no
+# libGLX_nvidia.so.0 even with NVIDIA_DRIVER_CAPABILITIES=all), so nvidia_vulkan.sh adds the same driver version's
+# graphics libraries from NVIDIA's installer (extracted, no kernel module) and the ICD, and checks with vulkaninfo.
+# Fail fast: without a working NVIDIA Vulkan device nothing else runs (the pod costs cents, not an hour).
 if command -v nvidia-smi >/dev/null; then
-  if [ -z "$icd" ]; then
-    if grep -q libGLX_nvidia.so.0 < <(ldconfig -p); then
-      mkdir -p /etc/vulkan/icd.d
-      printf '{ "file_format_version": "1.0.0", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version": "1.3.0" } }\n' \
-        > /etc/vulkan/icd.d/nvidia_icd.json
-      icd="/etc/vulkan/icd.d/nvidia_icd.json (written by bench_gpu.sh)"
-    else
-      icd="MISSING: libGLX_nvidia.so.0 is not in the container; the pod needs NVIDIA_DRIVER_CAPABILITIES=all"
-    fi
+  say "NVIDIA Vulkan: diagnose, add the driver's graphics libraries if missing, verify"
+  if timeout 420 bash "$HERE/nvidia_vulkan.sh" "$OUT/raw"; then
+    icd=$(cat /usr/share/vulkan/icd.d/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json 2>/dev/null | tr -d '\n' | tr -s ' ' | cut -c1-160)
+  else
+    say "FAILED: no NVIDIA Vulkan device (raw/vulkan_diag.txt, raw/vulkan_setup.txt); aborting before the build"
+    echo "vulkan: failed" > "$OUT/machine.txt"
+    touch "$STATE/failed"
+    { echo "theta GPU benchmark: FAILED, no NVIDIA Vulkan device ($GPU_NAME)"; tail -25 "$OUT/raw/vulkan_setup.txt"; } > "$STATE/summary.txt"
+    exit 3
   fi
-  say "NVIDIA Vulkan ICD: $icd"
   # Benchmark the NVIDIA adapter or fail loudly: never time Mesa's llvmpipe (also installed) by mistake.
   export THETA_GPU_ADAPTER=${THETA_GPU_ADAPTER:-nvidia}
+  if [ "${THETA_BENCH_VULKAN_ONLY:-0}" = 1 ]; then
+    say "THETA_BENCH_VULKAN_ONLY=1: Vulkan works; stopping before the build"
+    { echo "vulkan: ok"; echo "nvidia_icd: $icd"; } > "$OUT/machine.txt"
+    (nvidia-smi 2>&1 || true) > "$OUT/raw/nvidia-smi.txt"
+    { echo "theta Vulkan probe: OK on $GPU_NAME"; grep -E 'deviceName|driverName|driverInfo|apiVersion' "$OUT/raw/vulkaninfo.txt" || true; } > "$STATE/summary.txt"
+    exit 0
+  fi
 elif grep -qiE '(vga|display|3d).*(amd|ati)' < <(lspci 2>/dev/null); then
   export THETA_GPU_ADAPTER=${THETA_GPU_ADAPTER:-amd}
 fi

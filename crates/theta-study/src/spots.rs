@@ -31,7 +31,7 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod device;
 use device::{choose_device, Device, REQUIRED};
-pub use device::{gpu_ready, with_required_device, DEVICE_REFUSED};
+pub use device::{gpu_ready, gpu_unready_reason, with_required_device, DEVICE_REFUSED};
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};

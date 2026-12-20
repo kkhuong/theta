@@ -209,7 +209,8 @@ start_watchdog() { # pod seconds
 
 cmd_status() {
   if [ -n "$POD_ARG" ]; then
-    api GET "$V2/pods/$POD_ARG" | jq '{id, name, status, cost, dataCenterId, gpu, createdAt, startedAt, stopAt, runtime}'
+    api GET "$V2/pods/$POD_ARG" | jq '{id, name, status, cost, dataCenterId, gpu, createdAt, startedAt, stopAt, runtime}' ||
+      gql "$(printf 'query { pod(input:{podId:"%s"}) { id name desiredStatus costPerHr runtime { uptimeInSeconds } } }' "$POD_ARG")" | jq '.data.pod'
   else
     api GET "$V2/pods" | jq -r --arg p "$PREFIX-" '[.pods[] | select(.name | startswith($p))] |
       if length == 0 then "no theta-bench pods" else .[] | "\(.id)\t\(.name)\t\(.status)\t$\(.cost)/h\t\(.stopAt)" end'
