@@ -13,14 +13,24 @@ pub(super) struct Device {
     /// Device both: Some(the GPU's share, or None to let the engine measure it in the solve).
     pub(super) both: Option<Option<f32>>,
     pub(super) note: Option<String>,
+    /// The tree's device class and full-tree bytes: a real solve's cost is recorded under them
+    /// (theta_runtime::tuning::observe), so auto can learn from solves.
+    pub(super) class: Option<String>,
+    pub(super) tree_bytes: u64,
+    /// A GPU is there but this solve runs on the CPU for a reason other than auto having measured the CPU faster: the
+    /// answer's `warnings`, `run.device_warning`, stderr once per process, the app's device badge (Kevin 2026-12-19:
+    /// never silently use the CPU when a GPU is available).
+    pub(super) warning: Option<String>,
+    /// `device: "gpu_only"`: refuse rather than fall back to the CPU (benchmarks, scripts).
+    pub(super) strict: bool,
 }
 
 impl Device {
     pub(super) fn cpu(note: Option<String>) -> Device {
-        Device { gpu: false, both: None, note }
+        Device { gpu: false, both: None, note, ..Device::default() }
     }
     pub(super) fn gpu(note: Option<String>) -> Device {
-        Device { gpu: true, both: None, note }
+        Device { gpu: true, both: None, note, ..Device::default() }
     }
     pub(super) fn name(&self) -> &'static str {
         match (self.gpu, self.both) {
@@ -53,11 +63,57 @@ pub fn with_required_device<R>(f: impl FnOnce() -> R) -> R {
 /// The start of the error of a required device that cannot be used ([`with_required_device`]).
 pub const DEVICE_REFUSED: &str = "device refused: ";
 
-/// Why device both (the CPU and the GPU on one solve, the river subtrees divided between them each iteration) cannot
-/// run here; None when it can. The split engine is slot a's `Engine::both_start` (docs/ROADMAP.md); until it is in
-/// this theta, both is refused with this reason and auto never picks it.
+/// Whether this machine has a GPU worth telling the user about: one this build can use, or GPU hardware found
+/// without a GPU API (theta_runtime::sysinfo::gpu_hardware; cached).
+pub(super) fn gpu_present() -> bool {
+    static P: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *P.get_or_init(|| (gpu_ready() && !gpu_identity().is_some_and(|g| g.software)) || !theta_runtime::sysinfo::gpu_hardware().is_empty())
+}
+
+thread_local! {
+    static FORCE_WARNINGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with the device warnings on whatever `THETA_DEVICE_WARNINGS` says (tests of the warnings).
+pub fn with_device_warnings<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            FORCE_WARNINGS.with(|r| r.set(self.0));
+        }
+    }
+    let _r = Restore(FORCE_WARNINGS.with(|r| r.replace(true)));
+    f()
+}
+
+/// The loud form of a reason the GPU was not used: Some only when a GPU is there (and `THETA_DEVICE_WARNINGS` is not
+/// `off`: the test suite's setting, `.cargo/config.toml`, so the goldens do not depend on the machine's GPU).
+pub(super) fn loud(why: &str) -> Option<String> {
+    gpu_worth_telling().then(|| format!("GPU not used, solved on the CPU: {why}"))
+}
+
+/// A GPU is there and the device warnings are on (`THETA_DEVICE_WARNINGS` not `off`, or [`with_device_warnings`]).
+pub(super) fn gpu_worth_telling() -> bool {
+    let on = FORCE_WARNINGS.with(|r| r.get()) || !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
+    on && gpu_present()
+}
+
+/// Prints a device warning on stderr, once per process.
+pub(super) fn warn_once(w: &str) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| eprintln!("theta: {w}"));
+}
+
+/// Why device both (the CPU and the GPU on one solve, the units of the subtree kernel divided between them each
+/// iteration: theta-postflop `gpu_split`) cannot run here before the tree is built; None when it may. The engine's own
+/// refusals (one unit, a tree the subtree kernel refuses, copied rows) come from `Engine::both_start` once it is built,
+/// and the solve then runs on the CPU with the reason.
 fn both_refusal() -> Option<String> {
-    Some("the CPU+GPU split engine is not in this theta yet".into())
+    if cfg!(all(feature = "gpu", target_os = "macos")) {
+        None
+    } else {
+        Some("the CPU+GPU split runs on the Metal kernel only (macOS, --features gpu)".into())
+    }
 }
 
 /// `device`: "cpu", "gpu", "both" or "auto" (the argument, else `THETA_DEVICE`, else auto). auto uses
@@ -90,15 +146,23 @@ pub(super) fn choose_device(
         (src == theta_preflop::tuning::Source::Environment).then(|| v.as_str().map(str::to_string)).flatten()
     });
     let requested = requested.filter(|r| *r != "auto").map(str::to_string).or(env).unwrap_or_else(|| "auto".into());
-    let requested = requested.as_str();
+    // gpu_only: the GPU or an error, never the CPU (benchmarks, scripts: a missing driver fails fast).
+    let strict = requested == "gpu_only";
+    let requested = if strict { "gpu" } else { requested.as_str() };
     let exact = bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) == Some("exact"));
     if !["auto", "cpu", "gpu", "both"].contains(&requested) {
-        return Err(format!("device {requested:?}: auto, cpu, gpu or both"));
+        return Err(format!("device {requested:?}: auto, cpu, gpu, gpu_only or both"));
     }
     if requested == "cpu" {
-        return Ok(Device::default());
+        // Recorded under its class too: explicit CPU solves are real data for auto.
+        let feature = if exact { "exact" } else if payoffs { "payoffs" } else { "chipev" };
+        let feature = match last_iterate {
+            Some((storage, _)) => format!("{feature}-{storage}"),
+            None => feature.to_string(),
+        };
+        return Ok(Device { class: Some(theta_preflop::tuning::device_class(board_cards, full_tree_bytes, &feature)), tree_bytes: full_tree_bytes, ..Device::default() });
     }
-    let required = REQUIRED.with(|r| r.get());
+    let required = REQUIRED.with(|r| r.get()) || strict;
     // The GPU uses the game's own regret and strategy-sum arenas (no copies) and keeps the
     // current strategy (4 bytes per entry), reaches and a value row per node: about 1.5 times the
     // full tree in all (measured: a flop of 0.72 GB solves in 1.03 GB peak on the GPU, 2.05 GB
@@ -109,8 +173,14 @@ pub(super) fn choose_device(
         Some((_, bytes)) => bytes as f64 / 1e6,
         None => full_tree_bytes as f64 * 1.5 / 1e6,
     };
-    let why_not = if let Some(why) = gpu_unready_reason() {
+    // The hardware's own line first (which GPU is there and what it lacks), probed only when the GPU is unusable.
+    let unusable = !engine::gpu_built() || !gpu_available_cached();
+    let why_not = if let Some(why) = unusable.then(gpu_unused_reason).flatten() {
         Some(why)
+    } else if !engine::gpu_built() {
+        Some("this theta was built without the GPU (cargo build --release --features gpu on macOS, --features gpu-wgpu elsewhere)".to_string())
+    } else if !gpu_available_cached() {
+        Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "no Metal device" } else { "no GPU adapter (Vulkan or DX12)" }.into())
     } else if !fast {
         Some("Pio's algorithms run on the CPU".into())
     } else if bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) != Some("exact")) {
@@ -143,52 +213,279 @@ pub(super) fn choose_device(
             None => note,
         });
         if let Some(why) = &why_not {
-            return Device::cpu(if engine::gpu_built() || prefix.is_some() { with(format!("auto chose the CPU: {why}")) } else { None });
+            let mut d = Device::cpu(if engine::gpu_built() || prefix.is_some() || gpu_worth_telling() { with(format!("auto chose the CPU: {why}")) } else { None });
+            // Pio's algorithms are the user's choice of algorithm, not a GPU left unused: no warning under auto.
+            if fast || prefix.is_some() {
+                d.warning = loud(&match &prefix {
+                    Some(p) => format!("{p}; {why}"),
+                    None => why.clone(),
+                });
+            }
+            return d;
         }
-        match theta_preflop::tuning::tuned_device(board_cards, full_tree_bytes, &feature) {
+        let actual = theta_preflop::tuning::device_class(board_cards, full_tree_bytes, &feature);
+        // Real solves of this class that disagree with the calibration by more than the noise overrule it.
+        let tuned = theta_preflop::tuning::tuned_device(board_cards, full_tree_bytes, &feature).map(|(d, class)| {
+            match theta_preflop::tuning::learned_device(&actual, d).filter(|_| class == actual) {
+                Some((ld, why)) => (ld, why),
+                None => (d, class),
+            }
+        });
+        match tuned {
             Some((d, class)) => {
-                let measured = |what: &str| with(format!("auto chose {what} as measured on this machine for {class} (theta tune)"));
+                let low = if theta_preflop::tuning::low_confidence() { "; low confidence: measured on a busy or throttled machine" } else { "" };
+                let measured = |what: &str| with(format!("auto chose {what} as measured on this machine for {class} (theta tune{low})"));
                 match d {
-                    theta_preflop::tuning::TunedDevice::Cpu => Device::cpu(measured("the CPU")),
+                    theta_preflop::tuning::TunedDevice::Cpu => Device::cpu(with(match theta_preflop::tuning::measured_margin(&actual) {
+                        Some((ratio, other)) => format!("CPU: measured {ratio:.1}x faster than the {other} for {class} on this machine (theta tune{low})"),
+                        None => format!("CPU: measured fastest for {class} on this machine (theta tune{low})"),
+                    })),
                     theta_preflop::tuning::TunedDevice::Gpu => Device::gpu(measured("the GPU")),
                     theta_preflop::tuning::TunedDevice::Both(share) => match &both_why {
-                        None => Device { gpu: true, both: Some(Some(share)), note: measured(&format!("both (the GPU's share {share:.2})")) },
+                        None => Device { gpu: true, both: Some(Some(share)), note: measured(&format!("both (the GPU's share {share:.2})")), ..Device::default() },
                         // Measured, but not possible on this spot: the CPU (never a mode not measured faster).
-                        Some(why) => Device::cpu(with(format!("auto chose the CPU: both was measured fastest for {class} but {why}"))),
+                        Some(why) => Device { warning: loud(&format!("both was measured fastest for {class} but {why}")), ..Device::cpu(with(format!("auto chose the CPU: both was measured fastest for {class} but {why}"))) },
                     },
                 }
             }
             // Not measured: Metal's built-in rule (exact bunching); the wgpu kernel never without a measurement.
-            None => Device { gpu: exact && cfg!(all(feature = "gpu", target_os = "macos")), both: None, note: prefix },
+            // A valid tuning file without this class (nor a smaller one): the CPU, never a guess.
+            None if theta_preflop::tuning::file_valid() => {
+                // A class the file does not have: measured in the background (a longer profile), the CPU until then.
+                let started = theta_preflop::tuning::request_background(&format!("{actual} not measured"));
+                Device::cpu(with(if started {
+                    format!("CPU while the GPU is being measured for {actual} (in the background)")
+                } else {
+                    format!("auto chose the CPU: {actual} not measured on this machine (theta tune --thorough measures it)")
+                }))
+            }
+            // Not measured yet (the calibration runs in the background, theta-api tune::ensure): the CPU, never a guess.
+            None if !theta_preflop::tuning::disabled() => Device::cpu(with(match theta_preflop::tuning::stale_reason() {
+                Some(why) => format!("CPU while the GPU is being measured (the tuning file was not used: {why})"),
+                None => "CPU while the GPU is being measured (first run on this machine; theta tune to do it now)".into(),
+            })),
+            // THETA_TUNE=off (tests, benchmarks): Metal's built-in rule (exact bunching); the wgpu kernel never without
+            // a measurement.
+            None => Device {
+                gpu: exact && cfg!(all(feature = "gpu", target_os = "macos")),
+                both: None,
+                note: match theta_preflop::tuning::stale_reason() {
+                    Some(why) => with(format!("the tuning file was not used ({why}): the built-in rule")),
+                    None => prefix.clone(),
+                },
+                ..Device::default()
+            },
         }
     };
-    Ok(match requested {
+    let class = theta_preflop::tuning::device_class(board_cards, full_tree_bytes, &feature);
+    let mut chosen = match requested {
         "gpu" => match why_not {
             None => Device::gpu(None),
-            Some(why) => Device::cpu(Some(format!("solved on the CPU: {why}"))),
+            Some(why) => Device { warning: loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) },
         },
         "both" => match both_why.clone() {
-            None => Device { gpu: true, both: Some(gpu_share), note: None },
-            Some(why) => auto(Some(format!("device both refused: {why}"))),
+            None => Device { gpu: true, both: Some(gpu_share), note: None, ..Device::default() },
+            Some(why) => {
+                let mut d = auto(Some(format!("device both refused: {why}")));
+                if !d.gpu && d.warning.is_none() {
+                    d.warning = loud(&format!("device both refused: {why}"));
+                }
+                d
+            }
         },
         _ => auto(None),
+    };
+    chosen.class = Some(class);
+    chosen.tree_bytes = full_tree_bytes;
+    chosen.strict = strict;
+    Ok(chosen)
+}
+
+/// Why this theta has no GPU path on this machine (None: [`gpu_ready`]): the GPU found in the hardware and what it lacks
+/// ([`gpu_unused_reason`]), else built without a GPU feature, or built with one but no device found (a Linux container
+/// without the NVIDIA Vulkan driver: results/gpu_cloud_2026-12-19_nvidia_l4_phase0).
+pub fn gpu_unready_reason() -> Option<String> {
+    if gpu_ready() {
+        return None;
+    }
+    gpu_unused_reason().or_else(|| {
+        Some(if !engine::gpu_built() {
+            format!("this theta was built without the GPU ({})", gpu_build_hint())
+        } else if cfg!(all(feature = "gpu", target_os = "macos")) {
+            "no Metal device".into()
+        } else {
+            "no GPU adapter (wgpu found no Vulkan or DX12 GPU)".into()
+        })
     })
+}
+
+/// Whether the GPU is there, probed once per process: wgpu's probe makes a new instance and enumerates the adapters
+/// each time, and on an NVIDIA container (RTX 4090, driver 580; results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090)
+/// the hundreds of probes of a `theta tune` started failing ("no GPU adapter") while one solve's probe found the GPU.
+fn gpu_available_cached() -> bool {
+    static A: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *A.get_or_init(engine::gpu_available)
 }
 
 /// Whether postflop_solve can use the GPU here: built with the `gpu` feature and a Metal device.
 pub fn gpu_ready() -> bool {
-    engine::gpu_built() && engine::gpu_available()
+    engine::gpu_built() && gpu_available_cached()
 }
 
-/// Why this theta has no GPU path on this machine (None: [`gpu_ready`]): built without a GPU feature, or built with
-/// one but no device found (a Linux container without the NVIDIA Vulkan driver: results/gpu_cloud_2026-12-19_nvidia_l4_phase0).
-pub fn gpu_unready_reason() -> Option<String> {
-    if !engine::gpu_built() {
-        Some("this theta was built without the GPU (cargo build --release --features gpu on macOS, --features gpu-wgpu elsewhere)".into())
-    } else if !engine::gpu_available() {
-        Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "no Metal device" } else { "no GPU adapter (wgpu found no Vulkan or DX12 GPU)" }.into())
-    } else {
-        None
+/// The GPU this build would use: its name, API and driver as one text, and whether it is a software GPU (Mesa
+/// lavapipe / llvmpipe, Microsoft WARP, Apple's paravirtual device in a virtual machine). theta tune never measures
+/// a software GPU (it can never beat the CPU it runs on). None: no GPU path or no GPU.
+#[derive(Clone, Debug)]
+pub struct GpuIdentity {
+    pub text: String,
+    pub software: bool,
+}
+
+/// How to build theta with this platform's GPU path.
+pub fn gpu_build_hint() -> &'static str {
+    if cfg!(target_os = "macos") { "cargo build --release --features gpu" } else { "cargo build --release --features gpu-wgpu" }
+}
+
+/// Why the GPU in this machine is not used, in one line ("NVIDIA L4 (driver 595.112.13) found, but no Vulkan driver
+/// (install the NVIDIA Vulkan ICD: libnvidia-gl-595); solving on the CPU"), from the hardware found without a GPU API
+/// (theta_runtime::sysinfo::gpu_hardware). None: no GPU hardware found, or the GPU is usable. Spawns programs once per
+/// process (cached).
+pub fn gpu_unused_reason() -> Option<String> {
+    static WHY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    WHY.get_or_init(|| {
+        let hw = theta_runtime::sysinfo::gpu_hardware();
+        let usable = gpu_ready() && !gpu_identity().is_some_and(|g| g.software);
+        if usable || hw.is_empty() {
+            return None;
+        }
+        let g = &hw[0];
+        let found = match &g.driver {
+            Some(d) => format!("{} (driver {d}) found", g.name),
+            None => format!("{} found", g.name),
+        };
+        let fix = if !engine::gpu_built() {
+            format!("this theta was built without the GPU ({})", gpu_build_hint())
+        } else if cfg!(target_os = "macos") {
+            "no Metal device".to_string()
+        } else if cfg!(windows) {
+            "no DX12 or Vulkan adapter (update the GPU driver)".to_string()
+        } else {
+            let major = g.driver.as_deref().and_then(|d| d.split('.').next()).unwrap_or("NNN").to_string();
+            let what = match g.vendor {
+                "NVIDIA" => format!("install the NVIDIA Vulkan ICD: libnvidia-gl-{major}, or the driver's full package"),
+                "AMD" => "install Mesa's Vulkan driver RADV: mesa-vulkan-drivers".to_string(),
+                "Intel" => "install Mesa's Vulkan driver ANV: mesa-vulkan-drivers".to_string(),
+                _ => "install the GPU's Vulkan driver".to_string(),
+            };
+            if gpu_ready() { format!("only a software Vulkan adapter is visible ({what})") } else { format!("no Vulkan driver ({what})") }
+        };
+        Some(format!("{found}, but {fix}; solving on the CPU"))
+    }).clone()
+}
+
+pub fn gpu_identity() -> Option<GpuIdentity> {
+    static ID: std::sync::OnceLock<Option<GpuIdentity>> = std::sync::OnceLock::new();
+    ID.get_or_init(gpu_identity_probe).clone()
+}
+
+fn gpu_identity_probe() -> Option<GpuIdentity> {
+    if !gpu_ready() {
+        return None;
     }
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    {
+        let name = theta_postflop::gpu::GpuSolver::device_name().unwrap_or_else(|| "Metal device".into());
+        let model = match theta_runtime::sysinfo::gpu() {
+            Some(g) => format!("{name} ({g})"),
+            None => name,
+        };
+        let os = std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion").output().ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let software = model.to_ascii_lowercase().contains("paravirtual");
+        return Some(GpuIdentity { text: format!("Metal: {model}; macOS {os}"), software });
+    }
+    #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+    {
+        let i = theta_postflop::gpu_wgpu::adapter_info()?;
+        let software = format!("{:?}", i.device_type) == "Cpu" || {
+            let n = i.name.to_ascii_lowercase();
+            n.contains("llvmpipe") || n.contains("lavapipe") || n.contains("warp") || n.contains("swiftshader") || n.contains("basic render")
+        };
+        return Some(GpuIdentity { text: format!("{} ({:?}, {:?}); driver {} {}", i.name, i.backend, i.device_type, i.driver, i.driver_info), software });
+    }
+    #[allow(unreachable_code)]
+    None
 }
 
+
+/// A run on both: (the GPU's share, the engine's note, (units on the GPU, all units)).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub(super) fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize)) {
+    (b.share(), b.note().map(str::to_string), b.units())
+}
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+pub(super) fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize)) {
+    match *b {}
+}
+
+/// A real solve's cost (seconds per iteration per GB of the full tree) under its class and device, for auto to learn
+/// from (theta_runtime::tuning::observe; nothing with THETA_TUNE=off or no valid tuning file, nor under 10 iterations).
+pub(super) fn observe_solve(d: &Device, on_gpu: bool, both_share: Option<f32>, seconds: f64, iterations: u64) {
+    let Some(class) = d.class.as_deref().filter(|_| d.tree_bytes > 0 && iterations >= 10) else { return };
+    let device = match both_share {
+        Some(share) => format!("both:{share:.1}"),
+        None if on_gpu => "gpu".into(),
+        None => "cpu".into(),
+    };
+    theta_preflop::tuning::observe(class, &device, seconds / iterations as f64 / (d.tree_bytes as f64 / 1e9));
+}
+
+/// Starts the GPU (device gpu) or the CPU+GPU split (device both) of a fast-kernel solve with iterations to run; a
+/// lock or a refusal leaves the spot on the CPU with the reason (an error for a required device or gpu_only).
+pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Option<engine::Both>), String> {
+    let mut gpu: Option<engine::Gpu> = None;
+    // Both: the CPU and the GPU on one solve (theta-postflop gpu_split).
+    let mut both: Option<engine::Both> = None;
+    // Both: the CPU and the GPU on one solve (theta-postflop gpu_split), when the spot was built for it.
+    {
+        if let Some(share) = spot.device.both {
+            let refused = if !spot.locked.is_empty() {
+                Some("node locks are not on the GPU".to_string())
+            } else {
+                match spot.engine.both_start(share, spot.threads) {
+                    Ok(b) => {
+                        both = Some(b);
+                        None
+                    }
+                    Err(e) => Some(e),
+                }
+            };
+            if let Some(e) = refused {
+                if REQUIRED.with(|r| r.get()) {
+                    return Err(format!("{DEVICE_REFUSED}both: {e}"));
+                }
+                let (class, bytes) = (spot.device.class.take(), spot.device.tree_bytes);
+                spot.device = Device { class, tree_bytes: bytes, warning: loud(&format!("device both refused: {e}")), ..Device::cpu(Some(format!("device both refused: {e}; solved on the CPU"))) };
+            }
+        }
+    }
+    if spot.device.gpu && spot.device.both.is_none() {
+        if !spot.locked.is_empty() {
+            if spot.device.strict {
+                return Err(format!("{DEVICE_REFUSED}gpu_only: node locks are not on the GPU"));
+            }
+            spot.device.note = Some("solved on the CPU: node locks are not on the GPU".into());
+            spot.device.warning = loud("node locks are not on the GPU");
+        } else {
+            match spot.engine.gpu_start() {
+                Ok(g) => gpu = Some(g),
+                Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
+                Err(e) => {
+                    spot.device.note = Some(format!("solved on the CPU: {e}"));
+                    spot.device.warning = loud(&e);
+                }
+            }
+        }
+    }
+    Ok((gpu, both))
+}

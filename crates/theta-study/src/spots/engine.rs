@@ -686,14 +686,12 @@ impl Engine {
 // `gpu_share` gives the same bits every run; `None` calibrates it (bisected in iterations 2-8 to where both sides finish together).
 
 /// The CPU+GPU run of a solve (a stand-in without the feature: never constructed).
-// The solve loop's `device: "both"` (slot c's theta-device-both) calls these; until it lands they are unused.
+// The solve loop's `device: "both"` (spots.rs) calls these.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
-#[allow(dead_code)]
 pub(crate) type Both = tp::gpu_split::SplitRun;
 #[cfg(not(all(feature = "gpu", target_os = "macos")))]
 pub(crate) enum Both {}
 
-#[allow(dead_code)]
 impl Engine {
     /// Splits the built game's units between the GPU and `cpu_threads` CPU threads (0: the pool as it is); `gpu_share`
     /// the GPU's fraction of the work in (0, 1), `None` calibrated. An error says why it cannot (no Metal device, a

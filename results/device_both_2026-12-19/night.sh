@@ -16,4 +16,8 @@ for t in 1 4; do
 done
 mkdir -p "$HERE/raw/tune"
 "$LOCK" lock --quiet -- env THETA_TUNING_FILE="$HERE/raw/tune/tuning.json" THETA_CACHE=off \
-  "$BIN" tune --json > "$HERE/raw/tune/tune.json" 2> "$HERE/raw/tune/tune.err" || true
+  "$BIN" tune > "$HERE/raw/tune/tune.txt" 2>&1 || true
+# 4. the full mode (theta tune --thorough: the flop classes too), the table of results/tune_any_machine_2026-12-19.
+mkdir -p "$HERE/raw/tune_thorough"
+"$LOCK" lock --quiet -- env THETA_TUNING_FILE="$HERE/raw/tune_thorough/tuning.json" THETA_CACHE=off \
+  "$BIN" tune --thorough > "$HERE/raw/tune_thorough/tune.txt" 2>&1 || true

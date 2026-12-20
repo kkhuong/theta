@@ -205,9 +205,15 @@ Not scheduled yet:
           the report cache), the CLI's `postflop solve --device`; refusals fall back with the reason; tuning file
           format 2 (cpu / gpu / `{"both": share}` per class, the devices measured listed; format 1 is measured again);
           `batch.device`: a GPU worker taking whole flops beside the CPU worker, measured by theta tune on a 4-flop
-          report ([results/device_both_2026-12-19](results/device_both_2026-12-19/README.md)). It uses slot a's
-          split engine (`Engine::both_start`, theta-postflop `gpu_split`): one solve's river subtrees divided between
-          the CPU and the GPU each iteration; then postflop_solve's both runs and theta tune measures it per class.
+          report ([results/device_both_2026-12-19](results/device_both_2026-12-19/README.md)). Done 2026-12-19 (slot c):
+          postflop_solve both runs on slot a's split engine (`Engine::both_start`, theta-postflop `gpu_split`); theta
+          tune races cpu / gpu / both 0.3 / 0.5 to an exploitability target with a noise margin, a holdout (regret max
+          4.8 %, mean 2.0 % on this Mac) and a quiet check
+          ([results/tune_any_machine_2026-12-19](results/tune_any_machine_2026-12-19/README.md)); never silent about
+          the GPU (hardware found without a GPU API, loud fallbacks, `gpu_only`, background calibration, learning from
+          real solves). Measured: the report's GPU worker 11 % slower (auto keeps the CPU worker); both never cleared
+          the noise margin on this Mac (its turn runs swing ±24-90 %). Open: one candidate per wgpu adapter and the
+          breadth-first kernel as its own candidate; a tune run on the RTX 4090 with the probe fix.
        2. ~~**Warm start from a coarse solve.**~~ Done 2026-12-18: **goal not met, total time not lower; not a solve
           option** ([results/warm_start_2026-12-18](results/warm_start_2026-12-18/README.md)). A coarse tree (one size
           per menu, all-ins kept) solved to 2 % of the pot, its regrets mapped onto the full tree (nearest size on a log

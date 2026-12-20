@@ -288,6 +288,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   **Unsettled** badge (amber) sits in the same places when a solve run with the settled-root check (`settle`) stopped
   at a limit with its first decisions still moving (`settle_warning`; tooltip "Moved 8.9 pts · Band 5 pts · 300
   it").
+  A **device badge** follows them (2026-12-19, `deviceBadge` in `js/postflop.js`): **GPU** or **CPU+GPU** (accent;
+  tooltip the kernel or the GPU's share), **CPU · GPU unavailable** (amber, `run.device_warning`: a GPU is there but
+  the solve ran on the CPU; the tooltip is the reason and its fix, e.g. "no Vulkan driver (install the NVIDIA Vulkan
+  ICD: libnvidia-gl-595)"), **CPU · GPU being measured** (grey; tooltip the class) and **CPU** (grey; tooltip "CPU:
+  measured 1.8x faster than the gpu for turn/small/chipev on this machine"). No badge on a machine without a GPU.
   **Packs…** (fast packs) in the pane head: the server's packs
   (`fast_pack`) with how many spots are ready and the disk they take, Run pack (overnight; a job with progress and
   Stop), Clear, and Open on each spot (fills the form with exactly that spot and solves it: instant when ready).

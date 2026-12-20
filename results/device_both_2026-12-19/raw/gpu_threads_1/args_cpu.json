@@ -1,0 +1,1 @@
+{"spot":{"pot":1000,"stack":4000,"oop_range":"99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o","ip_range":"22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo"},"standard_sizes":true,"flops":["Kh7d2c","9s8s4d","AhJc5d","Qc6c3s","Td9h2s","7c7d3h"],"refresh":true,"device":"cpu"}
