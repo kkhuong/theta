@@ -1,7 +1,7 @@
 #!/bin/bash
 # The CI speed-regression check's measurement (.github/workflows/perf.yml; docs/PLATFORMS.md "Speed regressions in
 # CI"). On one runner, in one job: a few small fixed solves of scripts/bench.sh, in rounds, with the calibration
-# workload scripts/perf_calib.rs (fixed CPU + memory work, independent of theta's code) timed before the first round
+# workload scripts/perf_calib.rs (fixed CPU + memory work, independent of Theta's code) timed before the first round
 # and after every round. scripts/perf_ci.py then divides each solve's median time by the calibration's median and
 # compares that ratio with the baseline of the same runner type (results/perf_ci/baseline.json).
 #
@@ -16,7 +16,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT=${1:?OUT_DIR}; shift
-ROUNDS=5
+ROUNDS=7
 # Small solves, 0.3-10 s each on a 4-vCPU runner: postflop DCFR (turn: every core; river2k: one thread), a .theta
 # save + load, a tree build, Play's turn re-solve, FGS (two depths), the MTT DE-ICM tree, enumerated 6-max Nash and
 # one-thread Monte Carlo. Never k72r or report (minutes on a runner).

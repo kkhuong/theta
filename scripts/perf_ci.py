@@ -30,7 +30,7 @@ import sys
 DEFAULT_TOL = 0.15
 # Cases that run on one thread: normalised by the single-thread calibration. The rest use every core.
 SINGLE = {"river2k", "treebuild", "mc6_det", "river", "play_river", "tables_cold", "tables_warm"}
-NOISY = 0.30  # a case whose rounds spread more than this (max-min over median) is not escalated
+NOISY = 0.30  # a case whose rounds spread more than this (spread(): middle rounds, over the median) is not escalated
 
 
 def read_kv(path):
@@ -93,11 +93,21 @@ def measure(out, platform):
             "norm": med,
             "walls": walls,
             "norms": norms,
-            "spread": (max(norms) - min(norms)) / med if med > 0 else 0.0,
+            "spread": spread(norms),
             "failed": any(f in ("FAILED", "MISMATCH") for f in fps),
             "fingerprints": sorted(fps),
         }
     return res
+
+
+def spread(norms):
+    """The rounds' spread over their median, without the fastest and slowest round when there are 5 or more (a
+    shared runner's one-off stall should not mark a case noisy)."""
+    xs = sorted(norms)
+    if len(xs) >= 5:
+        xs = xs[1:-1]
+    med = statistics.median(norms)
+    return (xs[-1] - xs[0]) / med if med > 0 else 0.0
 
 
 def baseline_entry(base, res):
