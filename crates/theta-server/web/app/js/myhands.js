@@ -12,7 +12,10 @@
 // replays from the deal with the players still in it standing out and ends with how the hand ended;
 // WHY at each postflop decision; Open in Postflop fills the bet sizing with the hand's sizes and
 // common ones, as wide as memory allows; the Played text takes the action's colour; the opened
-// hand's rows are outlined all the way round.
+// hand's rows are outlined all the way round. From GTOpen 1.52-1.54 (results/gtopen_port_2026-12-20): WHY
+// against every other choice at a decision, folds included, best first (`whys`; a call against the fold in
+// the call's own words), and ODDS (`odds`: pot odds, equity, the call's EQR, call minus fold, MDF, the folds a
+// bluff needs), computed by my_hands from the solve; the page only draws them.
 
 import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff } from './ui.js';
 import { cardsText } from './rangeviewer.js';
@@ -20,6 +23,24 @@ import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
 import { REASONS, COSTS } from './exploit.js';
+
+/** A call explained against the fold: the call's parts in its own words (GTOpen 1.52.0's). */
+const CALL_WORDS = {
+  value: { label: 'Ahead', tip: 'Hands you beat now: the call wins against them' },
+  draw: { label: 'Catches up', tip: 'Hands ahead of you now that the call still gains against by the river' },
+  pays: { label: 'Loses', tip: 'Hands ahead of you that stay ahead: the call pays them' },
+  bloat: { label: 'Loses later', tip: 'Hands you beat now that win by the river' },
+};
+
+/** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */
+const ODDS_TIPS = {
+  odds: 'Pot odds: the call ÷ (the pot + the call), the share of the pot with your call in it that the call has to win back',
+  eq: 'Equity: how often your two cards win against the range that bets here, the rest of the board dealt with no more betting; a tie counts half',
+  eqr: 'Call EQR: the share of your equity the call turns into chips, by the solve\'s play from here on: (EV call − EV fold + call) ÷ ((pot + call) × equity). 100% after a river or all-in call (no rake)',
+  net: 'Call − fold: EV of the call minus EV of the fold for your hand; equals (what the call gets − pot odds) × (pot + call)',
+  mdf: 'Minimum defence frequency: pot before the bet ÷ (that pot + the bet), the share of your range that has to continue so that a bet with any two cards does not profit; beside it, the share the solve continues with',
+  bluff: 'Folds a bluff needs: the bet ÷ (the bet + the pot), to break even with no chance when called (a draw needs fewer); beside it, how often the solve\'s other player folds to it against your two cards',
+};
 
 /** The kind of an action's text, for its colour: fold, check or call, bet or raise, all-in. */
 function actionKind(text) {
@@ -281,7 +302,8 @@ export function myHandsPage() {
       h('div', { class: 'small', title: d.action_chips ? `In chips: played ${d.action_chips}, theta ${d.best_chips}` : null }, 'Played ', played(d.played || d.action), `; theta ${d.best}${d.frequency != null ? ` (it plays yours ${fmt.pct(d.frequency)})` : ''}; ${d.verdict}${(d.loss_bb || 0) > 0 ? `, ${fmt.num(d.loss_bb, 2)} bb` : ''}`),
       d.mapped || d.tree_note ? h('div', { class: 'small muted' }, [d.mapped, d.tree_note].filter(Boolean).join('; ')) : null,
       d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev_bb ?? m.ev / r.big_blind, 2)})`).join(' · ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
-      d.why ? whyBlock(d) : null,
+      d.odds ? oddsBlock(d.odds) : null,
+      d.whys?.length ? d.whys.map((w) => whyBlock(d, w)) : d.why ? whyBlock(d, d.why) : null,
       d.open ? button('Open in Postflop', () => openPostflop(d, r), { kind: 'sm', title: 'Put this spot on the Postflop page: board, pot, stack, the assumed ranges, and bet sizing with the hand\'s own sizes and common ones (as many as fit in memory)' }) : null,
       d.street === 'preflop' ? button('Solve in Preflop', () => solvePreflop(r), { kind: 'sm', title: 'This hand\'s stacks, blinds, antes and payouts in the Preflop spot form' }) : null));
     const stepLabel = step === 0 ? 'The deal' : atEnd ? 'Result' : `Step ${step} of ${acts.length}`;
@@ -324,23 +346,70 @@ export function myHandsPage() {
         !e.from_text && won ? ' · from the actions (the file does not say who took the pot)' : ''));
   }
 
-  /** WHY at a postflop decision: what the bet or raise gains over the check or call for your hand, in bb. */
-  function whyBlock(d) {
-    const w = d.why;
+  /** WHY at a postflop decision: what the louder action gains over the quieter one for your hand, in bb. `w`: one
+   *  of `d.whys` (your action against another, `other`; `best` when that one is the solve's best) or the older
+   *  `d.why` (the bet against the check). A call against the fold (`closes`) reads in the call's own words. */
+  function whyBlock(d, w) {
     const parts = w.parts || {};
     const from = (key) => (w.who?.[key] || []).slice().sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2).map((o) => o.kind).join(', ');
+    const words = (x) => (w.closes && CALL_WORDS[x.key]) || x;
     const row = (x, sign) => {
       const v = parts[x.key] || 0;
       if (Math.abs(v) < 0.005) return null;
       const f = from(x.key);
-      return h('div', { class: 'mh-why-row', title: x.tip }, h('span', { class: `sw${sign > 0 ? '' : ' cost'}`, style: sign > 0 ? { background: x.color } : null }), h('span', null, x.label), h('span', { class: 'num' }, fmt.signed(v, 2)), h('span', { class: 'faint' }, f ? `from ${f}` : ''));
+      const t = words(x);
+      return h('div', { class: 'mh-why-row', title: t.tip }, h('span', { class: `sw${sign > 0 ? '' : ' cost'}`, style: sign > 0 ? { background: x.color } : null }), h('span', null, t.label), h('span', { class: 'num' }, fmt.signed(v, 2)), h('span', { class: 'faint' }, f ? `from ${f}` : ''));
     };
-    const yours = /bet|raise|all-in/i.test(d.action || '');
+    const mark = (side) => (w.yours === side ? h('span', { class: 'faint' }, ' (yours)') : null);
+    const kind = [w.kind, w.bet && w.bet !== 'none' ? w.bet : null].filter(Boolean).join(', ');
+    const head = w.other == null
+      ? [`${w.target} over ${w.base}`, /bet|raise|all-in/i.test(d.action || '') ? '' : ' (the solve\'s most played bet)']
+      : [w.best ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null, w.target, mark('target'), ' over ', w.base, mark('base')];
     return h('details', { class: 'mh-why', open: true },
-      h('summary', null, h('b', null, 'Insights: '), `${w.target} over ${w.base}`, yours ? '' : ' (the bet the solve makes most here)', ': ',
-        h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), ` for your hand · ${w.kind}${w.bet && w.bet !== 'none' ? `, ${w.bet}` : ''} · bets it ${fmt.pct(w.frequency || 0)}`),
+      h('summary', { title: w.edge_bb != null ? `Your EV minus ${w.other}'s: ${fmt.signed(w.edge_bb, 2)} bb` : null }, h('b', null, 'Why '), ...head, ': ',
+        h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), kind ? ` · ${kind}` : '', w.frequency != null && !w.closes ? ` · ${fmt.pct(w.frequency)}` : ''),
       h('div', { class: 'mh-why-rows small' }, REASONS.map((x) => row(x, 1)), COSTS.map((x) => row(x, -1))),
-      w.solved === false || (w.notes || []).length ? h('div', { class: 'small faint' }, (w.notes || []).join('; ') || 'One of the two actions is hardly played here: the split is rough.') : null);
+      w.solved === false || (w.notes || []).length ? h('div', { class: 'small faint' }, (w.notes || []).join('; ') || 'Hardly played line: rough split') : null);
+  }
+
+  /** ODDS at a postflop decision (`d.odds`, my_hands): numbers in bb, the sums in the hand's amounts. */
+  function oddsBlock(o) {
+    const n = (x) => fmt.num(x, Math.abs(x) < 10 ? 2 : 1);
+    const p1 = (x) => `${(x * 100).toFixed(1)}%`;
+    const bar = (fill, mark) => (fill == null && mark == null ? h('span') : h('span', { class: 'mh-odds-bar' },
+      fill != null ? h('i', { style: { width: `${Math.max(0, Math.min(1, fill)) * 100}%` } }) : null,
+      mark != null ? h('b', { style: { left: `${Math.max(0, Math.min(1, mark)) * 100}%` } }) : null));
+    const row = (label, tip, value, fill, mark, sum, ok) => h('div', { class: 'mh-odds-row', title: tip },
+      h('span', null, label), h('span', { class: `num${ok === true ? ' up' : ok === false ? ' down' : ''}` }, value), bar(fill, mark), h('span', { class: 'faint' }, sum || ''));
+    const rows = [];
+    const sum = [];
+    const c = o.call;
+    if (c) {
+      rows.push(row('Pot odds', ODDS_TIPS.odds, fmt.pct(c.pot_odds), c.pot_odds, null, `${n(c.call)} ÷ (${n(c.pot)} + ${n(c.call)})`));
+      sum.push(`pot odds ${fmt.pct(c.pot_odds)}`);
+      if (c.equity != null) { rows.push(row('Equity', ODDS_TIPS.eq, fmt.pct(c.equity), c.equity, c.pot_odds, null)); sum.push(`equity ${fmt.pct(c.equity)}`); }
+      if (c.eqr != null) { rows.push(row('Call EQR', ODDS_TIPS.eqr, fmt.pct(c.eqr), c.got, c.pot_odds, `${fmt.pct(c.equity)} × ${fmt.pct(c.eqr)} = ${p1(c.got)}`, c.got >= c.pot_odds)); sum.push(`EQR ${fmt.pct(c.eqr)}`); }
+      if (c.gain != null) {
+        rows.push(row('Call − fold', ODDS_TIPS.net, `${fmt.signed(c.gain, 2)} bb`, null, null, `(${p1(c.got)} − ${p1(c.pot_odds)}) × ${n(c.pot + c.call)}`, c.gain >= 0));
+      }
+    }
+    if (o.mdf) {
+      const m = o.mdf;
+      rows.push(h('div', { class: 'mh-odds-sep' }));
+      rows.push(row('MDF', ODDS_TIPS.mdf, fmt.pct(m.mdf), m.defends, m.mdf, `${n(m.before)} ÷ (${n(m.before)} + ${n(m.bet)}) · continues ${fmt.pct(m.defends)}`, m.defends >= m.mdf));
+      sum.push(`MDF ${fmt.pct(m.mdf)}`);
+    }
+    if (o.bluffs?.length) {
+      rows.push(h('div', { class: 'mh-odds-sep' }));
+      for (const b of o.bluffs) {
+        rows.push(row('Bluff needs', ODDS_TIPS.bluff, fmt.pct(b.needs), b.folds, b.needs,
+          `${b.action}${b.mine ? ' (yours)' : ''}: ${n(b.risk)} ÷ (${n(b.risk)} + ${n(b.pot)})${b.folds != null ? ` · folds ${fmt.pct(b.folds)}` : ''}${b.semi ? ' · semi-bluff' : ''}`,
+          b.folds != null ? b.folds >= b.needs : null));
+      }
+      sum.push(`bluff needs ${o.bluffs.map((b) => fmt.pct(b.needs)).join(', ')}`);
+    }
+    if (!rows.length) return null;
+    return h('details', { class: 'mh-why', open: true }, h('summary', null, h('b', null, 'Odds '), sum.join(' · ')), h('div', { class: 'mh-odds small' }, rows));
   }
 
   function nextMistake() {

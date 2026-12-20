@@ -33,4 +33,47 @@ fn reviews_preflop_and_postflop_decisions() {
     assert_eq!(r["trend"].as_array().unwrap().len(), 2);
     // Every postflop decision can be opened in Postflop.
     assert!(h1[0]["open"]["spot"]["board"].as_str().unwrap().len() == 6);
+    // ODDS and WHY against every other choice (GTOpen 1.52 / 1.53's ideas).
+    let mut faced = 0;
+    for d in decisions.iter().filter(|d| d["street"] != "preflop") {
+        let ev = |label: &serde_json::Value| d["mix"].as_array().unwrap().iter().find(|m| m["label"] == *label).map(|m| m["ev_bb"].as_f64().unwrap());
+        // Each WHY: the parts add up to its gain; its edge is the EV of the hero's action less the other's.
+        for w in d["whys"].as_array().into_iter().flatten() {
+            let sum: f64 = w["parts"].as_object().unwrap().values().map(|v| v.as_f64().unwrap()).sum();
+            assert!((sum - w["gain_bb"].as_f64().unwrap()).abs() < 0.01, "{w}");
+            let (mine, other) = (ev(&d["action"]).unwrap(), ev(&w["other"]).unwrap());
+            assert!((w["edge_bb"].as_f64().unwrap() - (mine - other)).abs() < 0.002, "{w}");
+            let sign = if w["yours"] == "target" { 1.0 } else { -1.0 };
+            assert!((sign * w["gain_bb"].as_f64().unwrap() - (mine - other)).abs() < 0.01, "{w} vs {mine} - {other}");
+            assert!(w["other"] != d["action"]);
+        }
+        // A call faced: the sums close, what the call gets less what it needs, times the pot with the call in it,
+        // is the call's EV over the fold.
+        if let Some(c) = d["odds"]["call"].as_object() {
+            faced += 1;
+            let (pot, call, odds) = (c["pot"].as_f64().unwrap(), c["call"].as_f64().unwrap(), c["pot_odds"].as_f64().unwrap());
+            assert!((odds - call / (pot + call)).abs() < 1e-3, "{d}");
+            if let (Some(net), Some(gain)) = (c.get("net").and_then(|x| x.as_f64()), c.get("gain").and_then(|x| x.as_f64())) {
+                assert!((net * (pot + call) - gain).abs() < 0.01, "{d}");
+                let fold = d["mix"].as_array().unwrap().iter().find(|m| m["label"] == "Fold").unwrap()["ev_bb"].as_f64().unwrap();
+                let calls = d["mix"].as_array().unwrap().iter().find(|m| m["label"].as_str().unwrap().starts_with("Call")).unwrap()["ev_bb"].as_f64().unwrap();
+                assert!((gain - (calls - fold)).abs() < 0.01, "{d}");
+                if let Some(eqr) = c.get("eqr").and_then(|x| x.as_f64()) {
+                    let eq = c["equity"].as_f64().unwrap();
+                    assert!((eqr * eq - c["got"].as_f64().unwrap()).abs() < 1e-4);
+                }
+            }
+            let mdf = &d["odds"]["mdf"];
+            assert!((0.0..=1.0).contains(&mdf["mdf"].as_f64().unwrap()) && (0.0..=1.0 + 1e-6).contains(&mdf["defends"].as_f64().unwrap()), "{d}");
+        }
+        for b in d["odds"]["bluffs"].as_array().into_iter().flatten() {
+            let (risk, pot, needs) = (b["risk"].as_f64().unwrap(), b["pot"].as_f64().unwrap(), b["needs"].as_f64().unwrap());
+            assert!((needs - risk / (risk + pot)).abs() < 1e-3, "{b}");
+            assert!(b["folds"].is_null() || (0.0..=1.0).contains(&b["folds"].as_f64().unwrap()), "{b}");
+        }
+    }
+    // Hand 1's hero calls the c-bet: that decision has a call's ODDS and a WHY of the call against the fold.
+    assert!(faced >= 1, "no ODDS facing a bet: {decisions:?}");
+    let call = h1.iter().find(|d| d["spot"] == "facing a c-bet").unwrap();
+    assert!(call["whys"].as_array().unwrap().iter().any(|w| w["closes"] == true && w["base"] == "Fold"), "{call}");
 }
