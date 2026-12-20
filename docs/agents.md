@@ -401,7 +401,9 @@ not depend on the machine.
     conflict skips that branch only), the gates run once on the result, and a failed gate bisects (the train cut to
     its first half with `git reset --keep`, which never touches other projects' files, and gated again) until the
     first failing branch is found; that one stays unmerged, the branches after it are merged again and gated, and
-    the passing result is pushed. Each branch's outcome goes to `~/Code/.integrate_done`; the queued caller prints
+    the passing result is pushed. A failed local gate (check-arch, the build, affected tests, app smoke; anything but
+    the public CI) is bisected with the local gates alone, without a CI run per prefix, and then the round without the
+    failing branch is merged again and gated whole, CI included (2026-12-20). Each branch's outcome goes to `~/Code/.integrate_done`; the queued caller prints
     its own and exits 0 only when its branch went in. Fix a failed or conflicting branch in its slot and queue it
     again. By hand: `scripts/integrate.sh --train B1 B2 ... --push` (or one `BRANCH --push`); any run with `--push`
     also takes the queue. `--gates-only [--push]` gates main as it is (after a fix on top of main).
