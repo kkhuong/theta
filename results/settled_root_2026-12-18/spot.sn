@@ -1,0 +1,46 @@
+# The 40bb BTN vs BB single-raised-pot spot of the six GTO Wizard library flops (MTTGeneral 40.125bb, 8-max,
+# ante 0.125bb from every player, from the stack; BTN opens 2bb, BB calls; flop pot 6.1bb = 610 chips, 37.7bb
+# behind), with the report tree of results/report_flops44_btn_bb_40bb_2026-12-18/req.js (flop BB b33 + check,
+# BTN b20 / b33 / b75 after a check, raises all-in; turn and river b75 + all-in; cap 3; all-in commit 0.65).
+# Ranges: the flop-root ranges of the six fixtures merged (each fixture zeroes the combos its own board blocks; a
+# combo takes its weight from the fixtures that have it, and they agree there), so every flop gets the whole
+# preflop range. Usage: snake spot.sn OUT.json [accuracy] [max_iterations] [KEY=JSON ...] (each merged into the spot;
+# a value that is not JSON is taken as text, e.g. board=Ks7d2c; null removes the key).
+import json, sys
+FX = '/Users/kkhuong/code-wt-theta-b/theta/fixtures/gtow/postflop_lib_8max_40bb_btn_bb_%s.json'
+SIX = ['Ks7d2c', 'Ah9d4c', 'Qs8s3s', 'QsQd5c', 'Th9h6c', '6d5c4h']
+
+def ranges():
+    out = {'OOP': [0.0] * 1326, 'IP': [0.0] * 1326}
+    for f in SIX:
+        root = json.load(open(FX % f))['nodes']['flop root']
+        for r in root['range']:
+            w = out[r['oop_ip']]
+            for i, x in enumerate(r['range']):
+                if x > 0:
+                    assert w[i] == 0 or abs(w[i] - x) < 1e-6, (f, i, w[i], x)
+                    w[i] = x
+    return out
+
+def spot(accuracy=1.5, max_iterations=300):
+    r = ranges()
+    b20, b33 = '%.4f' % (100 * 120 / 610), '%.4f' % (100 * 200 / 610)
+    return {
+        'pot': 610, 'stack': 3770, 'oop_range': {'combos': r['OOP']}, 'ip_range': {'combos': r['IP']},
+        'bets': {'oop': {'flop': {'bet': b33, 'donk': '', 'raise': 'a'}, 'turn': {'bet': '75,a', 'donk': '', 'raise': 'a'}, 'river': {'bet': '75,a', 'donk': '', 'raise': 'a'}},
+                 'ip': {'flop': {'bet': '%s,%s,75' % (b20, b33), 'raise': 'a'}, 'turn': {'bet': '75,a', 'raise': 'a'}, 'river': {'bet': '75,a', 'raise': 'a'}}},
+        'cap': 3, 'allin_commit': {'flop': 0.65, 'turn': 0.65}, 'accuracy': accuracy, 'max_iterations': max_iterations, 'memory_mb': 4500,
+    }
+
+if __name__ == '__main__':
+    s = spot(float(sys.argv[2]) if len(sys.argv) > 2 else 1.5, int(sys.argv[3]) if len(sys.argv) > 3 else 300)
+    for kv in sys.argv[4:]:
+        k, v = kv.split('=', 1)
+        try:
+            s[k] = json.loads(v)
+        except ValueError:
+            s[k] = v
+        if s[k] is None:
+            del s[k]
+    json.dump(s, open(sys.argv[1], 'w'))
+    print('OOP combos', sum(1 for x in s['oop_range']['combos'] if x > 0), 'IP combos', sum(1 for x in s['ip_range']['combos'] if x > 0))

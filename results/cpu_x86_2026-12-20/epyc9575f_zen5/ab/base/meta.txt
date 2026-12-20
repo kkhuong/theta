@@ -1,0 +1,10 @@
+date: 2026-12-20 11:22:26 UTC
+host: AMD EPYC 9575F 64-Core Processor, 8 cpus, 377 GB
+os: Linux 6.8.0-147-generic
+git:  (crates modified)
+bin: /root/theta/target/x86_64-unknown-linux-gnu/release
+reps: 3
+cases: turn river2k play_turn save nash6 mc6_det
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /root/out/ab/base/raw/warm (tables_cold: an empty directory)
+load at start: 25.03 29.08 30.47
+load at end: 24.62 28.43 30.18

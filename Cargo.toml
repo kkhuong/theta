@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+# theta-desktop (Tauri) and theta-tracker (PostgreSQL feature) are built on their own, as in pie-rs.
+members = [
+  "crates/theta-runtime", "crates/theta-cards", "crates/theta-payout",
+  "crates/theta-hrc",
+  "crates/theta-preflop", "crates/theta-postflop", "crates/theta-library", "crates/theta-save", "crates/theta-script",
+  "crates/theta-history", "crates/theta-study", "crates/theta-play", "crates/theta-api", "crates/theta-cli", "crates/theta-server", "crates/theta-data", "crates/theta-update",
+  "crates/theta-pio", "crates/theta-check",
+]
+exclude = ["crates/theta-desktop", "crates/theta-tracker"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+# Whole-program optimisation (pie-rs). Neither setting changes floating-point results.
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+
+[profile.fast-test]
+# Correctness tests only (`cargo test --profile fast-test`): release optimisation without LTO and with parallel
+# code generation, much faster to build and link (about 125 test binaries). Same answers as release (goldens and
+# benchmark fingerprints); benchmarks and timings use the full release profile above.
+inherits = "release"
+lto = "off"
+codegen-units = 16
+# debug_assert! runs in every test run (refactor phase 6, Kevin 2026-12-17): the unchecked reads of the showdown
+# sweep (theta-postflop src/sweep.rs) are bounds-checked here, and std's own checks of unchecked calls with them.
+# No theta code changes behaviour under debug_assertions; release (benchmarks, timings, shipped builds) keeps it off.
+debug-assertions = true

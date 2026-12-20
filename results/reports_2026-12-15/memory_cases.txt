@@ -1,0 +1,8 @@
+hu_pf|{"stacks":[20,20],"big_blind":1,"small_blind":0.5,"iterations":200}
+3way_pf|{"stacks":[30,30,30],"big_blind":1,"small_blind":0.5,"iterations":100}
+hu_simple_big|{"stacks":[100,100],"big_blind":1,"small_blind":0.5,"iterations":50,"tree":{"type":"simple","preflop_sizes":["2bb,2.5bb,3bb,4bb","2.5x,3x,4x","2x,2.5x","2x"],"allowed_flats_per_raise":[1,1,1,1,1],"allow_sb_complete":true}}
+3way_simple_big|{"stacks":[60,60,60],"big_blind":1,"small_blind":0.5,"iterations":30,"tree":{"type":"simple","preflop_sizes":["2bb,2.5bb,3bb","2.5x,3x,4x","2x,2.5x","all-in"],"allowed_flats_per_raise":[1,1,1,1,0],"allow_sb_complete":true}}
+mc_post|{"stacks":[100,100],"big_blind":1,"small_blind":0.5,"engine":"monte_carlo","iterations":300000,"tree":{"type":"simple","preflop_sizes":["2.5bb","3x","2.2x"],"allowed_flats_per_raise":[1,1,1,0,0]},"postflop":{"type":"basic"}}
+mc_big|{"stacks":[100,100],"big_blind":1,"small_blind":0.5,"engine":"monte_carlo","iterations":300000,"tree":{"type":"simple","preflop_sizes":["2bb,2.5bb,3bb","3x,4x","2.2x"],"allowed_flats_per_raise":[1,1,1,0,0]},"postflop":{"type":"basic"}}
+mc_3way|{"stacks":[40,40,40],"big_blind":1,"small_blind":0.5,"engine":"monte_carlo","iterations":300000,"tree":{"type":"simple","preflop_sizes":["2.2bb","3x","all-in"],"allowed_flats_per_raise":[1,1,0,0,0]},"postflop":{"type":"basic"}}
+mc_nopost|{"stacks":[100,100],"big_blind":1,"small_blind":0.5,"engine":"monte_carlo","iterations":100000,"tree":{"type":"simple","preflop_sizes":["2.5bb","3x","2.2x"],"allowed_flats_per_raise":[1,1,1,0,0]}}

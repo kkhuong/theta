@@ -1,0 +1,277 @@
+$ theta --json postflop solve --board Ks9d5c2h2d --pot 20 --stack 40 --oop AA,KK,AK --ip QQ,JJ,AQ --accuracy 0.5 --max-iterations 200
+exit: 0
+--- stdout
+{
+  "game_value": {
+    "oop": 20.0000216,
+    "ip": -0.0000206111941
+  },
+  "best_response": {
+    "oop": 20.0000346,
+    "ip": 2.40372303
+  },
+  "exploitability": 1.20187882,
+  "exploitability_pct": 6.0093941,
+  "gain": {
+    "oop": 0.0000130257955,
+    "ip": 2.40374364
+  },
+  "units": "chips",
+  "pot_value": 20.0,
+  "algorithm": "theta",
+  "iterations": 200,
+  "isomorphic": false,
+  "handle": "pf1",
+  "pot": 20.0,
+  "stack": 40.0,
+  "board": "Ks9d5c2h2d",
+  "tree": {
+    "nodes": 33.0,
+    "memory_mb": 0.0,
+    "isomorphic": false
+  },
+  "run": {
+    "iterations": 200,
+    "total_iterations": 200,
+    "elapsed_ms": "<masked>",
+    "target_exploitability_pct": 0.5,
+    "converged": false,
+    "cancelled": false,
+    "estimate": {
+      "memory_bytes": 13670386,
+      "memory_bytes_compressed": 13667826,
+      "isomorphic": true,
+      "memory_bytes_full_tree": 13670386,
+      "low_memory": false,
+      "available_memory": "<masked>",
+      "ram_bytes": "<masked>",
+      "memory_limit": 4294967296,
+      "fits_in_memory": true,
+      "threads": "<masked>",
+      "nodes": 33,
+      "hands": [
+        21,
+        28
+      ],
+      "seconds_per_iteration": "<masked>",
+      "est_iterations": "<masked>",
+      "est_seconds": "<masked>",
+      "est_seconds_range": "<masked>",
+      "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
+      "storage": "f32",
+      "storage_reason": "auto: 14 MB fits the 4295 MB memory limit",
+      "memory_parts": {
+        "rows": 6272,
+        "metadata": 2912,
+        "tables": 976,
+        "scratch": 28672,
+        "base": 13631554
+      },
+      "device": "cpu"
+    },
+    "device": "cpu",
+    "device_note": null,
+    "checks": [
+      {
+        "iteration": 10,
+        "exploitability_pct": 6.53403174
+      },
+      {
+        "iteration": 20,
+        "exploitability_pct": 6.07970633
+      },
+      {
+        "iteration": 30,
+        "exploitability_pct": 6.03067887
+      },
+      {
+        "iteration": 40,
+        "exploitability_pct": 6.01844028
+      },
+      {
+        "iteration": 50,
+        "exploitability_pct": 6.01401639
+      },
+      {
+        "iteration": 62,
+        "exploitability_pct": 6.0118034
+      },
+      {
+        "iteration": 77,
+        "exploitability_pct": 6.0106134
+      },
+      {
+        "iteration": 96,
+        "exploitability_pct": 6.00998956
+      },
+      {
+        "iteration": 120,
+        "exploitability_pct": 6.0096612
+      },
+      {
+        "iteration": 150,
+        "exploitability_pct": 6.0094921
+      },
+      {
+        "iteration": 187,
+        "exploitability_pct": 6.00940859
+      },
+      {
+        "iteration": 200,
+        "exploitability_pct": 6.0093941
+      }
+    ]
+  },
+  "root": {
+    "path": "r:0",
+    "line": [],
+    "ev_units": "chips",
+    "eqr_pot": {
+      "oop": 20.0,
+      "ip": 20.0
+    },
+    "type": "decision",
+    "player": "OOP",
+    "board": "Ks9d5c2h2d",
+    "pot": 20.0,
+    "invested": {
+      "oop": 0.0,
+      "ip": 0.0
+    },
+    "to_call": 0.0,
+    "locked": false,
+    "actions": [
+      {
+        "token": "c",
+        "action": "check",
+        "label": "Check",
+        "frequency": 0.737337981,
+        "ev": 20.0000254
+      },
+      {
+        "token": "b6.60",
+        "action": "bet",
+        "allin": false,
+        "amount": 6.6,
+        "to": 6.6,
+        "pct_pot": 33.0,
+        "label": "Bet 6.60 (33%)",
+        "frequency": 0.211400539,
+        "ev": 20.0000125
+      },
+      {
+        "token": "b15",
+        "action": "bet",
+        "allin": false,
+        "amount": 15.0,
+        "to": 15.0,
+        "pct_pot": 75.0,
+        "label": "Bet 15 (75%)",
+        "frequency": 0.0512615144,
+        "ev": 20.0000109
+      }
+    ],
+    "grid": {
+      "AA": {
+        "combos": 6.0,
+        "strategy": [
+          0.73733747,
+          0.211400717,
+          0.0512618273
+        ],
+        "ev": 20.0000234,
+        "equity": 1.0,
+        "action_ev": [
+          20.0000254,
+          20.0000125,
+          20.0000109
+        ],
+        "eqr": 1.00000117
+      },
+      "AKs": {
+        "combos": 3.0,
+        "strategy": [
+          0.73733747,
+          0.211400673,
+          0.0512619019
+        ],
+        "ev": 20.0000228,
+        "equity": 1.0,
+        "action_ev": [
+          20.0000254,
+          20.0000125,
+          20.0000109
+        ],
+        "eqr": 1.00000114
+      },
+      "AKo": {
+        "combos": 9.0,
+        "strategy": [
+          0.73733747,
+          0.211400673,
+          0.0512619019
+        ],
+        "ev": 20.0000228,
+        "equity": 1.0,
+        "action_ev": [
+          20.0000254,
+          20.0000125,
+          20.0000109
+        ],
+        "eqr": 1.00000114
+      },
+      "KK": {
+        "combos": 3.0,
+        "strategy": [
+          0.737341046,
+          0.211399645,
+          0.0512593389
+        ],
+        "ev": 20.0000222,
+        "equity": 1.0,
+        "action_ev": [
+          20.0000254,
+          20.0000125,
+          20.0000109
+        ],
+        "eqr": 1.00000111
+      }
+    },
+    "players": {
+      "oop": {
+        "combos": 21.0,
+        "ev": 20.0000229,
+        "equity": 1.0,
+        "grid": {
+          "AA": 6.0,
+          "AKs": 3.0,
+          "AKo": 9.0,
+          "KK": 3.0
+        },
+        "values": {
+          "ev": 20.0000229,
+          "eq": 1.0,
+          "eqr": 1.00000114
+        }
+      },
+      "ip": {
+        "combos": 28.0,
+        "ev": -0.0000206111943,
+        "equity": 0.0,
+        "grid": {
+          "AQs": 4.0,
+          "AQo": 12.0,
+          "QQ": 6.0,
+          "JJ": 6.0
+        },
+        "values": {
+          "ev": -0.0000206111943,
+          "eq": 0.0,
+          "eqr": null
+        }
+      }
+    }
+  }
+}
+--- stderr
+

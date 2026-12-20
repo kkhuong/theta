@@ -1,0 +1,21 @@
+[package]
+name = "theta-check"
+license = "AGPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+description = "hiros vs postflop-solver on fixed heads-up spots"
+# Links postflop-solver (AGPL-3.0): a local test harness, never distributed.
+publish = false
+
+[dependencies]
+theta-postflop = { path = "../theta-postflop" }
+postflop-solver = { git = "https://github.com/b-inary/postflop-solver", rev = "9d1509fe5077d019825f833eed04b16d342dfda1", default-features = false, features = ["rayon"] }
+serde_json = "1"
+
+[features]
+# `THETA_CHECK_GPU=1` then solves theta's side on the Metal prototype (theta-postflop `gpu`, macOS).
+gpu = ["theta-postflop/gpu"]
+
+[[bin]]
+name = "theta-check"
+path = "src/main.rs"

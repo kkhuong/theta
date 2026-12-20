@@ -1,0 +1,18 @@
+== after setup.sh
+cargo       /root/.cargo/bin/cargo
+rustc       /root/.cargo/bin/rustc
+cc          /usr/bin/cc
+vulkaninfo  /usr/bin/vulkaninfo
+== ICD files
+ls: cannot access '/usr/share/vulkan/icd.d': No such file or directory
+/etc/vulkan/icd.d:
+total 4
+-rw-r--r-- 1 nobody nogroup 140 Oct  7 18:57 nvidia_icd.json
+== vulkaninfo --summary
+== disk
+Filesystem      Size  Used Avail Use% Mounted on
+overlay          40G  4.2G   36G  11% /
+1.2G	/opt/theta/target
+1.2G	/opt/theta/target-native
+162M	/root/.cargo
+600M	/root/.rustup

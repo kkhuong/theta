@@ -1,0 +1,13 @@
+{
+ "about": "spot_fingerprint: the same spot whatever the solving settings (accuracy, mode, iterations, threads, spaces in a range), another spot after an edit (board, ante, push/fold -> full tree), stale against a result's fingerprint",
+ "steps": [
+  {"op": "spot_fingerprint", "args": {"operation": "postflop_solve", "args": {"board": "Ks7d2c", "pot": 6.1, "stack": 37.7, "oop_range": "AA,KK", "ip_range": "QQ,AK", "accuracy": 0.5}}},
+  {"op": "spot_fingerprint", "args": {"operation": "postflop_solve", "args": {"board": "Ks7d2c", "pot": 6.1, "stack": 37.7, "oop_range": "AA, KK", "ip_range": "QQ,AK", "accuracy": 0.2, "max_iterations": 50, "mode": "fast", "threads": 2},
+                                       "result": "525f1fb5c90b2c62"}},
+  {"op": "spot_fingerprint", "args": {"operation": "postflop_solve", "args": {"board": "Kh7d2c", "pot": 6.1, "stack": 37.7, "oop_range": "AA,KK", "ip_range": "QQ,AK"}}},
+  {"op": "spot_fingerprint", "args": {"operation": "nash", "args": {"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first", "iterations": 50}}},
+  {"op": "spot_fingerprint", "args": {"operation": "nash", "args": {"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0}, "result": "0e6bb2dbe590d33f"}},
+  {"op": "spot_fingerprint", "args": {"operation": "nash", "args": {"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first", "engine": "monte_carlo"}, "result": "0e6bb2dbe590d33f"}},
+  {"op": "spot_fingerprint", "args": {"operation": "nope", "args": {}}, "error": true}
+ ]
+}

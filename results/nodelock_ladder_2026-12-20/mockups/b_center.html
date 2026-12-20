@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>theta</title><link rel="stylesheet" href="../../../crates/theta-server/web/app/app.css"><script src="mock.js"></script></head><body><script>
+// B: "Ladder" is a fourth view of the centre (Solved · Best response · Insights · Ladder): setup row, one column
+// per step with the other player's reply (bar + 13x13 by hand class) and EV, then the lines that change most.
+const pick = 2;
+const seg = el('div', { class: 'seg seg-sm', role: 'radiogroup' }, ['Solved', 'Best response', 'Insights', 'Ladder'].map((t) => el('button', { 'aria-checked': t === 'Ladder' ? 'true' : 'false' }, t)));
+const setup = el('div', { class: 'lad-setup small' },
+  el('b', {}, 'BB'),
+  el('select', {}, el('option', {}, 'over-folds vs b33')),
+  el('span', { class: 'muted' }, 'steps'), el('input', { type: 'text', value: '+5 +10 +20', style: { width: '90px' } }),
+  el('label', { class: 'chk', title: 'BB\'s earlier decisions on this line stay at theory' }, el('input', { type: 'checkbox', checked: '' }), 'earlier BB nodes at theory'),
+  el('span', { class: 'bar-spacer' }),
+  el('span', { class: 'faint' }, '4 solves · 1.2 GB'),
+  el('button', { class: 'btn sm primary' }, 'Run ladder'));
+const cols = el('div', { class: 'stepcols' }, STEPS.map((s, k) => el('div', { class: 'stepcol' + (k === pick ? ' pick' : ''), title: 'Click to open this step\'s solved tree' },
+  el('h3', {}, el('span', {}, s.label), el('span', { class: 'small muted', title: 'BB folds to b33 this % of the time' }, 'BB F ' + s.fold.toFixed(0) + '%')),
+  el('div', { class: 'small muted' }, 'BTN after BB x'),
+  el('div', {}, bar(s.resp, 170)),
+  el('div', { class: 'small num', style: { textAlign: 'left' } }, ['b75', 'b33', 'x'].map((a) => [sw(a), `${a} ${s.resp[a]}%  `])),
+  miniGrid(k, 176),
+  el('dl', { class: 'kv' }, el('dt', {}, 'BTN EV'), el('dd', { class: k ? 'up' : '' }, k ? sgn(s.ev.BTN - STEPS[0].ev.BTN) + ' bb' : s.ev.BTN.toFixed(2) + ' bb'), el('dt', {}, 'BB EV'), el('dd', { class: k ? 'down' : '' }, k ? sgn(s.ev.BB - STEPS[0].ev.BB) + ' bb' : s.ev.BB.toFixed(2) + ' bb')))));
+const lines = el('table', { class: 'tbl' },
+  el('thead', {}, el('tr', {}, el('th', {}, 'Lines that change most'), el('th', {}, ''), STEPS.slice(1).map((s) => el('th', { class: 'num' }, s.label)))),
+  el('tbody', {}, [0, 1, 2].map((r) => el('tr', {}, el('td', {}, LINES[1][r].line), el('td', {}, sw(LINES[1][r].act), LINES[1][r].act), [1, 2, 3].map((k) => el('td', { class: 'num' }, sgn(LINES[k][r].d, 0)))))));
+shell([el('div', { class: 'lad-h' }, seg, el('span', { class: 'row', style: { alignItems: 'center' } }, el('button', { class: 'btn ghost sm' }, 'Export'))), setup, cols, lines],
+  [el('div', { class: 'sec' }, el('div', { class: 'sec-t' }, 'Lock this decision'), el('div', { class: 'rin-btns' }, el('button', { class: 'btn sm' }, 'Lock as is'), el('button', { class: 'btn sm' }, 'Set frequencies…'), el('button', { class: 'btn sm' }, 'Paint an action…'), el('button', { class: 'btn sm' }, 'Exploit…'))),
+   el('div', { class: 'sec' }, el('div', { class: 'sec-t' }, 'Ladders saved with this spot'), el('table', { class: 'tbl' }, el('tbody', {}, el('tr', {}, el('td', {}, el('b', {}, 'BB'), ' over-folds vs b33'), el('td', { class: 'num faint' }, '+5 +10 +20')), el('tr', {}, el('td', {}, el('b', {}, 'BTN'), ' under-bluffs river'), el('td', { class: 'num faint' }, '+10 +20')))))]);
+</script></body></html>

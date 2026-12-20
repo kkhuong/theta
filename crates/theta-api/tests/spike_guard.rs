@@ -1,0 +1,144 @@
+//! `postflop_solve`'s spike guard end to end (theta-postflop `convergence`, theta-study `spike_guard`): the small
+//! turn toy whose last iterate spikes (results/speed_pass_2026-12-17), solved in the last-iterate modes with low
+//! `max_iterations`. Without the guard some caps end mid-spike; with it (the default there) none do unless the
+//! answer is flagged; the checks, the extension and the flag are in the result, the text and the job progress.
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Value};
+use theta_api::control::{call_with, Control};
+
+/// The toy of theta-postflop's `compact_storage_on_an_isomorphic_tree`: Kh7h2h5d, pot 100, 150 behind, 75 % and
+/// all-in on the turn and river, raises all-in, cap 2. No ante (the pot is dead money at the root).
+fn toy(extra: Value) -> Value {
+    let r = "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s";
+    let mut a = json!({"board": "Kh7h2h5d", "pot": 100, "stack": 150, "oop_range": r, "ip_range": r,
+        "bets": {"turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2,
+        "threads": 2, "accuracy": 0.01, "check_every": 10, "cache": false});
+    for (k, v) in extra.as_object().unwrap() {
+        a[k] = v.clone();
+    }
+    a
+}
+
+fn solve(args: Value) -> (Value, String) {
+    let out = theta_api::call("postflop_solve", &args).unwrap_or_else(|e| panic!("postflop_solve: {e}"));
+    let handle = out.json["handle"].clone();
+    theta_api::call("postflop_close", &json!({"handle": handle})).unwrap();
+    (out.json, out.text)
+}
+
+fn f(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
+}
+
+/// Mid-spike by a rule independent of the detector: the final check at least 3x the best before it and 0.5 % of
+/// the pot above it.
+fn mid_spike(checks: &[Value]) -> bool {
+    let (last, before) = checks.split_last().unwrap();
+    let best = before.iter().map(|c| f(&c["exploitability_pct"])).fold(f64::INFINITY, f64::min);
+    let last = f(&last["exploitability_pct"]);
+    last >= 3.0 * best && last - best >= 0.5
+}
+
+#[test]
+fn last_iterate_solves_never_end_mid_spike_unflagged() {
+    for mode in [json!({"low_memory": true}), json!({"storage": "compact"})] {
+        let (mut unguarded, mut extended) = (vec![], 0);
+        for cap in (60..=300).step_by(20) {
+            let with = |g: Value| {
+                let mut a = toy(json!({"max_iterations": cap, "spike_guard": g}));
+                for (k, v) in mode.as_object().unwrap() {
+                    a[k] = v.clone();
+                }
+                if a["spike_guard"].is_null() {
+                    a.as_object_mut().unwrap().remove("spike_guard");
+                }
+                solve(a)
+            };
+            let (off, _) = with(json!(false));
+            let checks = off["run"]["checks"].as_array().unwrap();
+            assert_eq!(off["run"]["iterations"], cap);
+            assert_eq!(checks.last().unwrap()["iteration"], cap);
+            assert_eq!(f(&checks.last().unwrap()["exploitability_pct"]), f(&off["exploitability_pct"]));
+            assert!(off["run"].get("spike_guard").is_none() && off.get("accuracy_warning").is_none());
+            if mid_spike(checks) {
+                unguarded.push(cap);
+            }
+            // The default for the last-iterate modes: on.
+            let (on, text) = with(Value::Null);
+            let checks = on["run"]["checks"].as_array().unwrap();
+            let it = on["run"]["iterations"].as_u64().unwrap();
+            assert_eq!(checks.last().unwrap()["iteration"], it);
+            // Up to the cap, the same checks as without the guard.
+            assert_eq!(&checks[..cap as usize / 10], &off["run"]["checks"].as_array().unwrap()[..], "cap {cap}");
+            match on["run"].get("spike_guard") {
+                None => assert_eq!(it, cap),
+                Some(g) => {
+                    extended += 1;
+                    assert!(it > cap && it <= g["max_iterations"].as_u64().unwrap(), "{g}");
+                    assert_eq!(g["at_iteration"], cap);
+                    assert_eq!(g["grace_iterations"], it - cap as u64);
+                    // From the cap on the checks are 5 iterations apart (check_every 10, halved).
+                    for w in checks[cap as usize / 10 - 1..].windows(2) {
+                        assert_eq!(w[1]["iteration"].as_u64().unwrap() - w[0]["iteration"].as_u64().unwrap(), 5);
+                    }
+                    assert!(text.contains("spike guard: ") || text.contains("accuracy warning: "), "{text}");
+                }
+            }
+            match on.get("accuracy_warning") {
+                Some(w) => {
+                    assert_eq!(w, &on["run"]["accuracy_warning"]);
+                    assert_eq!(w["kind"], "spike");
+                    assert_eq!(on["run"]["spike_guard"]["ending"], "grace_exhausted");
+                    assert!(text.contains("accuracy warning: unstable solve"), "{text}");
+                }
+                None => assert!(!mid_spike(checks), "{mode} cap {cap}: ended mid-spike unflagged: {checks:?}"),
+            }
+            println!("{mode} cap {cap}: off {:.3}%{}; on {it} it {:.3}% {}", f(&off["exploitability_pct"]),
+                     if mid_spike(off["run"]["checks"].as_array().unwrap()) { " MID-SPIKE" } else { "" },
+                     f(&on["exploitability_pct"]), on["run"]["spike_guard"]["ending"]);
+        }
+        println!("{mode}: mid-spike without the guard at caps {unguarded:?}; {extended} runs extended");
+        assert!(!unguarded.is_empty(), "{mode}: no cap ended mid-spike without the guard");
+        assert!(extended >= unguarded.len());
+    }
+}
+
+/// DCFR's average (the default) has the guard off: only the checks are new; `spike_guard: true` turns it on.
+#[test]
+fn the_default_solve_reports_its_checks_and_takes_the_guard_on_request() {
+    let (r, _) = solve(toy(json!({"accuracy": 0.5, "max_iterations": 1000, "check_every": null})));
+    assert!(f(&r["exploitability_pct"]) <= 0.5);
+    let checks = r["run"]["checks"].as_array().unwrap();
+    assert!(checks.len() >= 2);
+    assert_eq!(checks.last().unwrap()["iteration"], r["run"]["iterations"]);
+    assert!(r["run"].get("spike_guard").is_none() && r.get("accuracy_warning").is_none());
+    let (on, _) = solve(toy(json!({"accuracy": 0.5, "max_iterations": 1000, "check_every": null, "spike_guard": true, "spike_grace": 0.5})));
+    // It reached its target: the same solve.
+    assert_eq!(on["run"]["checks"], r["run"]["checks"]);
+    assert_eq!(on["game_value"], r["game_value"]);
+    assert!(theta_api::call("postflop_solve", &toy(json!({"spike_grace": -1}))).is_err());
+}
+
+/// As a job: the progress has the checks so far, the latest check's state with the guard on, and at the end the flag.
+#[test]
+fn progress_has_the_checks() {
+    let seen = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let sink = seen.clone();
+    let control = Control { progress: Some(Arc::new(move |p: &Value| sink.lock().unwrap().push(p.clone()))), ..Default::default() };
+    let out = call_with("postflop_solve", &toy(json!({"low_memory": true, "max_iterations": 100})), control).unwrap();
+    theta_api::call("postflop_close", &json!({"handle": out.json["handle"]})).unwrap();
+    let seen = seen.lock().unwrap();
+    let solving: Vec<&Value> = seen.iter().filter(|p| p["phase"] == "postflop").collect();
+    let last = solving.last().unwrap();
+    assert_eq!(last["done"], true);
+    assert_eq!(last["checks"], out.json["run"]["checks"]);
+    assert!(last["convergence"].is_string());
+    assert_eq!(last.get("accuracy_warning"), out.json.get("accuracy_warning"));
+    // Every report after a check lists every check so far.
+    for p in solving.iter().filter(|p| p["iterations"].as_u64().unwrap_or(0) > 0) {
+        let c = p["checks"].as_array().unwrap();
+        assert_eq!(c.last().unwrap()["iteration"], p["iterations"]);
+    }
+}

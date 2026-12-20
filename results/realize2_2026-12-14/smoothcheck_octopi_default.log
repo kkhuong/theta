@@ -1,0 +1,62 @@
+AcTc6d expl 1.351% pot, 40 its (16s)
+Kc9d5c expl 1.604% pot, 40 its (16s)
+Qc8d6c expl 1.627% pot, 40 its (44s)
+AcTd6h expl 0.931% pot, 60 its (44s)
+Kc9d5h expl 1.793% pot, 40 its (63s)
+Jc7c6d expl 1.747% pot, 40 its (63s)
+8c5c4d expl 1.478% pot, 40 its (81s)
+9c5c4d expl 1.573% pot, 40 its (81s)
+Qc8d6h expl 1.712% pot, 40 its (115s)
+Tc7c2d expl 1.657% pot, 40 its (115s)
+Jc7d6h expl 1.808% pot, 40 its (152s)
+9c5d5h expl 1.788% pot, 40 its (152s)
+9c5c5d expl 1.588% pot, 40 its (188s)
+8c5d4h expl 1.807% pot, 40 its (188s)
+9c5d4h expl 1.786% pot, 40 its (233s)
+Tc7d2h expl 1.781% pot, 40 its (233s)
+Ac5c4d expl 1.514% pot, 40 its (271s)
+AcKdKh expl 1.808% pot, 60 its (271s)
+AcKcKd expl 1.908% pot, 40 its (310s)
+Ac5d4h expl 1.556% pot, 40 its (310s)
+KcQdQh expl 1.383% pot, 60 its (350s)
+KcQcQd expl 1.111% pot, 60 its (350s)
+AcTc6c expl 1.715% pot, 40 its (365s)
+QcJdJh expl 1.230% pot, 60 its (365s)
+QcJcJd expl 1.801% pot, 60 its (379s)
+Kc9c5c expl 1.915% pot, 40 its (379s)
+JcTdTh expl 1.286% pot, 60 its (401s)
+JcTcTd expl 1.278% pot, 60 its (401s)
+Jc9c8d expl 1.482% pot, 40 its (421s)
+KcJcTd expl 1.731% pot, 40 its (421s)
+QcTc9d expl 1.736% pot, 40 its (436s)
+Tc8c7d expl 1.472% pot, 40 its (436s)
+Tc9d9h expl 1.441% pot, 60 its (456s)
+Tc9c9d expl 1.284% pot, 40 its (456s)
+Qc8c6c expl 1.715% pot, 40 its (486s)
+Jc9d8h expl 1.672% pot, 40 its (486s)
+KcJdTh expl 0.885% pot, 60 its (539s)
+QcTd9h expl 0.873% pot, 60 its (539s)
+Tc8d7h expl 1.519% pot, 40 its (553s)
+Jc7c6c expl 1.820% pot, 40 its (553s)
+8c5c4c expl 0.900% pot, 60 its (561s)
+9c5c4c expl 1.849% pot, 40 its (561s)
+Tc7c2c expl 1.791% pot, 40 its (568s)
+5c5d5h expl 1.932% pot, 40 its (568s)
+      568.25 real      3702.00 user        14.79 sys
+          2979627008  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              256225  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+             1970507  involuntary context switches
+      34816199868263  instructions retired
+       9771219520202  cycles elapsed
+          2949728704  peak memory footprint

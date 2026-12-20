@@ -1,0 +1,13 @@
+leaf net crates/theta-realize/data/leafnet.tdat (spots 204, held-out rms 0.3150497866340639)
+CO (in position): rms net 0.0476, check-down 0.1457; bias +0.0053 (net +0.1124 vs truth +0.1071 over the range)
+    53o  net -0.003 truth +0.193
+    42o  net -0.019 truth +0.177
+    54o  net +0.120 truth +0.282
+    42s  net +0.040 truth +0.197
+    54s  net +0.144 truth +0.288
+BB (out of position): rms net 0.0967, check-down 0.1235; bias +0.0539 (net -0.0536 vs truth -0.1075 over the range)
+    K6o  net +0.052 truth -0.200
+    33   net -0.076 truth -0.306
+    K7o  net +0.047 truth -0.178
+    K6s  net +0.096 truth -0.126
+    K4o  net +0.045 truth -0.173

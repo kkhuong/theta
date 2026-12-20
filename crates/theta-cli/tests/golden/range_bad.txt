@@ -1,0 +1,6 @@
+$ theta range ZZ+
+exit: 1
+--- stdout
+
+--- stderr
+error: not a valid range

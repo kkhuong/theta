@@ -1,0 +1,8 @@
+== flop_srp20 · Kh7d2c · pot 1000 · stack 3500 · bets [33.0, 75.0] + all-in
+  hiros             240 iters   562.3s  exploitability 0.287% pot  OOP value 26.099% pot  root: Check 75.3%, Bet(330.0) 24.5%, Bet(750.0) 0.2%, Bet(3500.0) 0.0%
+  postflop-solver   270 iters   182.5s  exploitability 0.277% pot  OOP value 26.089% pot  root: Check 78.0%, Bet(330) 21.9%, Bet(750) 0.0%, AllIn(3500) 0.0%
+  OOP: per-hand EV mean |diff| 0.230% pot over 432 combos
+  IP: per-hand EV mean |diff| 0.405% pot over 333 combos
+  value diff 0.010% pot (allowed 0.665: both exploitabilities + 0.1) -> PASS
+
+[exited with code 0]

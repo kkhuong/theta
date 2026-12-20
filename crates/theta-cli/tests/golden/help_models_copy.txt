@@ -1,0 +1,16 @@
+$ theta models copy --help
+exit: 0
+--- stdout
+Copy a model (a preset too) under a new name, to edit it
+
+Usage: theta models copy [OPTIONS] <FROM> <TO>
+
+Arguments:
+  <FROM>  
+  <TO>    
+
+Options:
+      --json     Print a JSON object instead of text
+      --no-tune  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help     Print help
+--- stderr

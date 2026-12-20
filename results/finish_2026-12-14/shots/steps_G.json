@@ -1,0 +1,3 @@
+[{"wait": 1500},
+ "(async()=>{const info=await (await fetch('/api/fs/info')).json().catch(()=>null);const m=await import('/js/files.js');const h=await m.loadHand('/private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/ws/hands/odd_chips.theta');window._h=h;setTimeout(()=>m.saveHandAs(h),100);return !!h})()",
+ {"wait": 1500}]

@@ -1,0 +1,60 @@
+#!/usr/bin/env snake
+# Builds crates/theta-study/data/packs/mtt-40bb.json (the built-in break pack) from the GTO Wizard 40bb library
+# fixture (fixtures/gtow/preflop_lib_8max_40bb_regular_ante.json: MTTGeneral 8-max ChipEV 40.125, every player antes
+# 0.125bb out of the stack, pot 2.5bb). Ranges per hand class, rounded to 3 decimals.
+#   snake results/break_mode_2026-12-17/make_pack.sn
+# Every range is read BY HAND NAME (2026-12-17, results/pack_ranges_fix_2026-12-17): the fixture's order169 must be the
+# 13x13 grid order (AA AKs .. A2s / AKo KK .. / .. 22), checked here, and each class is looked up by its name. The
+# BB's SRP range has no pocket pair on purpose: GTOW's BB never just calls one over the 2.3bb open at this depth
+# (22, 33, 77, 88 jam 100% of the time; 44-66 jam or 3-bet), and the pack has no BB-jam pot.
+# Check the result with: snake results/pack_ranges_fix_2026-12-17/check_pack.sn
+import json, pathlib
+root = pathlib.Path(__file__).resolve().parents[2]
+d = json.load(open(root / "fixtures/gtow/preflop_lib_8max_40bb_regular_ante.json"))
+R = "AKQJT98765432"
+GRID = [R[i] + R[j] if i == j else (R[i] + R[j] + "s" if i < j else R[j] + R[i] + "o") for i in range(13) for j in range(13)]
+order = d["meta"]["order169"]
+assert sorted(order) == sorted(GRID) and len(order) == 169, "order169 is not the 169 hand classes"
+IDX = {h: k for k, h in enumerate(order)}
+spots = d["spots"]
+
+def freq(spot, code):
+    """The action's frequency per hand class, by name, as a share (0..1)."""
+    s = spots[spot]
+    i = [a["code"] for a in s["actions"]].index(code)
+    return {h: s["strategy"][i][IDX[h]] / 100.0 for h in GRID}
+
+def text(weights):
+    parts = []
+    for h in GRID:
+        w = round(weights[h], 3)
+        if w > 0:
+            parts.append(h if w >= 1 else f"{h}:{w:g}")
+    return ",".join(parts)
+
+btn_open = freq("BTN open", "R2.3")
+bb_call = freq("BB vs BTN open", "C")
+bb_3bet = freq("BB vs BTN open", "R9.2")
+btn_call3 = freq("BTN vs BB 3-bet", "C")
+btn_vs3 = {h: btn_open[h] * btn_call3[h] for h in GRID}
+
+srp_bets = {"flop": {"bet": "33", "raise": "a"}, "turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}
+tbp_bets = {"flop": {"bet": "25", "raise": "a"}, "turn": {"bet": "50", "raise": "a"}, "river": {"bet": "a", "raise": "a"}}
+pack = {
+    "name": "mtt-40bb",
+    "title": "MTT 40bb: BTN vs BB, SRP and 3-bet pot; 8-max push/fold",
+    "description": "GTO Wizard's 40bb library ranges (MTTGeneral 8-max ChipEV): BTN opens to 2.3bb, BB calls (SRP, pot 6.1bb, 37.7bb behind) or 3-bets to 9.2bb and BTN calls (3-bet pot, pot 19.9bb, 30.8bb behind), each on theta's 12-flop subset with the app's SRP / 3-bet pot bet sizes; and 8-max push/fold at 10 and 15bb (chip EV). Solved exactly (0.5 % of the pot).",
+    "ante": "Postflop: GTOW's library structure, every player antes 0.125bb out of a 40.125bb stack (1bb in all, dead in the pot). Push/fold: a 1bb BB ante, blind first, out of the stack.",
+    "items": [
+        {"label": "SRP BTN vs BB 40bb", "operation": "postflop_solve", "flops": 12,
+         "args": {"pot": 6.1, "stack": 37.7, "oop_range": text(bb_call), "ip_range": text(btn_open), "bets": srp_bets, "cap": 2}},
+        {"label": "3BP BB vs BTN 40bb", "operation": "postflop_solve", "flops": 12,
+         "args": {"pot": 19.9, "stack": 30.8, "oop_range": text(bb_3bet), "ip_range": text(btn_vs3), "bets": tbp_bets, "cap": 2}},
+    ],
+}
+for bb in (10, 15):
+    pack["items"].append({"label": f"8-max push/fold {bb}bb", "operation": "nash",
+                          "args": {"stacks": [bb] * 8, "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_blind_first"}})
+out = root / "crates/theta-study/data/packs/mtt-40bb.json"
+out.write_text(json.dumps(pack, indent=1) + "\n")
+print(out, len(pack["items"][0]["args"]["oop_range"]), len(pack["items"][0]["args"]["ip_range"]))
