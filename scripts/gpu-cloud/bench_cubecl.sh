@@ -2,7 +2,7 @@
 # The CubeCL prototype of the subtree kernel on a rented NVIDIA GPU (results/gpu_cubecl_2026-12-20), run INSIDE the
 # container like bench_gpu.sh (same wrapper: hard time limit, results printed as a base64 tarball between
 # =====THETA-RESULTS-BEGIN ...===== and =====THETA-RESULTS-END=====, then idle and exit). Started by
-#   THETA_POD_SCRIPT=bench_cubecl.sh scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA GeForce RTX 4090" --cloud community ...
+#   scripts/gpu-cloud/runpod.sh run --script scripts/gpu-cloud/bench_cubecl.sh --gpu "NVIDIA GeForce RTX 4090" --cloud community ...
 #
 # It builds `cubecl_bench` with the hand-written WGSL kernel (gpu-wgpu) and the CubeCL kernel on CubeCL's wgpu runtime
 # (WGSL through naga, on a device Theta requests: cc_min) and its CUDA runtime (gpu-cubecl-cuda: LLVM NVPTX, PTX loaded by

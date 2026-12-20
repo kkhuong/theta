@@ -40,6 +40,17 @@ fn rules_json(v: &Value) -> Result<Vec<Value>, String> {
     }
 }
 
+/// `runout_bets` as a spot keeps it (its settings, saved in .theta / .cfr files): the rules themselves, the file read
+/// when it names one, so a save loads back after the rules file moved or changed. As given when it cannot be read
+/// (the solve that built the tree read it, so that happens only if it changed in between).
+pub(super) fn as_saved(v: &Option<Value>) -> Value {
+    match v {
+        None => Value::Null,
+        Some(x @ Value::Object(m)) if m.contains_key("file") => rules_json(x).map(Value::Array).unwrap_or_else(|_| x.clone()),
+        Some(x) => x.clone(),
+    }
+}
+
 /// Sizes (% of the pot) of a size list, and whether it offers the all-in.
 fn sizes_of(v: &Value, what: &str) -> Result<(Vec<f64>, bool), String> {
     let toks = size_tokens(v, what)?;
@@ -234,6 +245,21 @@ mod tests {
             let e = parse(&v, cards, &b).unwrap_err();
             assert!(e.contains(want), "{v}: {e}");
         }
+    }
+
+    #[test]
+    fn a_spot_keeps_the_rules_not_the_file() {
+        let d = theta_runtime::tempdir::TempDir::new("runout-saved");
+        let path = d.join("rules.json");
+        let rules = json!([{"street": "turn", "cards": "4h", "oop": {"bet": "75"}}]);
+        std::fs::write(&path, json!({"rules": rules}).to_string()).unwrap();
+        let saved = as_saved(&Some(json!({"file": path.to_str().unwrap()})));
+        assert_eq!(saved, rules);
+        // A list or {"rules": [...]} stays as given; none is null; an unreadable file is kept as given.
+        assert_eq!(as_saved(&Some(rules.clone())), rules);
+        assert_eq!(as_saved(&None), Value::Null);
+        let gone = json!({"file": d.join("missing.json").to_str().unwrap()});
+        assert_eq!(as_saved(&Some(gone.clone())), gone);
     }
 
     #[test]

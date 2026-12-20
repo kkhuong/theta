@@ -131,8 +131,8 @@ river_polar 100).
 
   Build: `cargo build --release -p theta-postflop --features gpu,gpu-wgpu,gpu-cubecl,gpu-cubecl-msl,gpu-cubecl-metal
   --example cubecl_bench`.
-- **RTX 4090 (Runpod)**, `scripts/gpu-cloud/bench_cubecl.sh` through `THETA_POD_SCRIPT=bench_cubecl.sh
-  scripts/gpu-cloud/runpod.sh run`:
+- **RTX 4090 (Runpod)**, `scripts/gpu-cloud/bench_cubecl.sh` (run then through an env variable; on main now
+  `runpod.sh run --script scripts/gpu-cloud/bench_cubecl.sh`):
   - **pods 1 and 2**: community, Xeon 8352V, driver 580.173.02. **CUDA did not work on either host** (`cuInit`
     returned 999 even from a plain C program), so only Vulkan was measured there;
   - **pod 3**: secure, image `nvidia/cuda:12.8.1-base-ubuntu24.04`, EPYC 7532, driver 595.112.07. CUDA worked:
@@ -295,7 +295,7 @@ Total for this task: about **$0.80** (estimates: rate × minutes). Every pod was
 left). Ledger: `results/gpu_cloud/ledger.tsv`.
 
 The prototype's tooling also changed `scripts/gpu-cloud/runpod.sh`:
-- `THETA_POD_SCRIPT` picks the pod's script;
 - `THETA_BENCH_DEV` and `THETA_BENCH_SKIP_MAIN` are passed through;
 - results folders named `gpu_cubecl_cloud_` are accepted;
-- a bug is fixed: with no live pod, `launch` died silently (`cat .pod-*` under `pipefail`).
+- the launch bug (`launch` dying silently with no live pod) and a `--script` option were also fixed on main in
+  parallel; main's versions were kept at the merge.

@@ -18,12 +18,23 @@ real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVI
   It is one self-contained call in bench_gpu.sh so that `scripts/setup.sh --yes` (slot a's one-command setup: Rust,
   Vulkan loader, Mesa, the matching NVIDIA user-space libraries, the ICD, adapter check; in progress 2026-12-19) can
   replace it once merged.
-- `bench_cubecl.sh` runs **inside the pod** instead when `THETA_POD_SCRIPT=bench_cubecl.sh` is set for `runpod.sh`:
-  the CubeCL prototype (results/gpu_cubecl_2026-12-20) against the hand-written WGSL kernel, CubeCL on Vulkan and on
-  CUDA (`THETA_POD_IMAGE=nvidia/cuda:12.8.1-base-ubuntu24.04`: on two community 4090 hosts with `ubuntu:24.04`
-  `cuInit` failed with 999). `THETA_BENCH_DEV=1` (wait for `/root/dev-go`, for patching through the exec API) and
+- `runpod.sh` runs **on the Mac**: prices, balance, budget guard, launch (GPU or CPU pods; `--ssh`: a pod to work in
+  over ssh, "CPU pods over ssh" below), logs, fetch, terminate, cleanup, the ledger.
+  `--script scripts/gpu-cloud/NAME.sh` runs another in-pod script instead of bench_gpu.sh (same stops, results
+  block and ledger).
+- `setup_check.sh` runs **inside the pod** (`--script scripts/gpu-cloud/setup_check.sh`): the one-command setup checked
+  on the bare `ubuntu:24.04` image, as a user runs it: `scripts/setup.sh --yes` (Rust, the Vulkan loader, the NVIDIA
+  user-space libraries / ICD, the gpu-wgpu feature, the portable and tuned builds, the adapter check), then
+  `theta tune --quick` and a tiny `postflop_solve` with `device: "gpu_only"` (and the same on the CPU). Records the
+  apt packages setup added, each step's start and duration (`step_times.txt`, from setup.sh's own lines stamped with
+  the seconds since it started), setup's summary, and the solves, in `results/gpu_cloud_<date>_setup_check/`. Fails
+  fast: when setup.sh fails nothing else runs and the results print at once (2 idle minutes). gpu.yml's
+  `setup-check-script` job runs it on lavapipe (`THETA_SETUP_ARGS="--yes --gpu --portable"`) on pushes to `gpu/**`.
+- `bench_cubecl.sh` runs **inside the pod** with `--script scripts/gpu-cloud/bench_cubecl.sh`: the CubeCL prototype
+  (results/gpu_cubecl_2026-12-20) against the hand-written WGSL kernel, CubeCL on Vulkan and on CUDA (use
+  `THETA_POD_IMAGE=nvidia/cuda:12.8.1-base-ubuntu24.04`: on two community 4090 hosts with `ubuntu:24.04` `cuInit`
+  failed with 999). `THETA_BENCH_DEV=1` (wait for `/root/dev-go`, for patching through the exec API) and
   `THETA_BENCH_SKIP_MAIN=1` (only the variants' A/B) are passed to the pod.
-- `runpod.sh` runs **on the Mac**: prices, balance, budget guard, launch, logs, fetch, terminate, cleanup, the ledger.
 
 The unchecked-shader A/B of the plan is not in it yet (`create_shader_module_trusted` is an `unsafe` call that needs
 its unsafe-gate entry: a separate change).
@@ -49,6 +60,8 @@ its unsafe-gate entry: a separate change).
     scripts/gpu-cloud/runpod.sh balance
     scripts/gpu-cloud/runpod.sh launch --gpu "NVIDIA L4" --minutes 60 --dry-run   # the guard and the request body, key redacted
     scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA L4" --minutes 60 --yes          # the whole session, always terminated
+    scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA GeForce RTX 4090" --cloud community --minutes 30 \
+        --script scripts/gpu-cloud/setup_check.sh --commit SHA --yes                # the one-command setup on a real GPU
     scripts/gpu-cloud/runpod.sh status | logs POD [--follow] | fetch POD | terminate POD | cleanup
     scripts/gpu-cloud/runpod.sh fetch-from-text LOGFILE                           # decode a saved console log
     scripts/gpu-cloud/runpod.sh ledger-add --gpu "NVIDIA L4" --cloud secure --minutes 70 --cost 0.81 --note console
@@ -71,6 +84,30 @@ characters, about 100-300 lines). `run` follows the pod's log stream (v2 `GET /p
 `POST /pods/{id}/exec`). From the web console: copy or download the pod's logs into a file, then `fetch-from-text`
 (timestamps or other prefixes before each line are fine; the checksum must match). A restarted container prints
 the same block again instead of rerunning.
+
+## CPU pods over ssh (x86 CPU work, 2026-12-20)
+
+For CPU measurements (results/cpu_x86_2026-12-20) a pod is a plain x86 machine reached over ssh, with the work copied
+in by rsync (a branch not yet on the public mirror included):
+
+    scripts/gpu-cloud/runpod.sh price --cpu all                                   # CPU flavours, $/vCPU/h
+    scripts/gpu-cloud/runpod.sh launch --cpu cpu3c --vcpu 8 --ssh --minutes 50 --yes
+    scripts/gpu-cloud/runpod.sh ssh POD                                           # the ssh command (direct, 22/tcp)
+    rsync -az -e "ssh -p PORT" --exclude results/ --exclude 'target*/' theta/ root@HOST:/root/theta/
+    scripts/gpu-cloud/runpod.sh terminate POD                                     # when done (or let it end)
+
+- `--cpu FLAVOR --vcpu N`: a CPU pod (secure cloud; 2026-12-20: cpu3c $0.03 and cpu5c $0.035 per vCPU-hour, 2 GB RAM
+  per vCPU; cpu3c was an AMD EPYC 9654, cpu5c an EPYC 9575F, both with AVX-512). `--ssh` works for GPU pods too: their
+  hosts are other x86 processors (an RTX 3070 community pod ran on a Threadripper PRO 5995WX and on an EPYC 7B12, an
+  RTX 4090 on an Intel Xeon Platinum 8352V); the host is random per launch, so read `/proc/cpuinfo` first.
+- `--ssh`: no script and no clone; the container installs sshd, trusts the public key from
+  `~/.ssh/id_ed25519.pub` (`THETA_SSH_PUBKEY=FILE`; only the key type and key go into the pod, not the comment) and
+  waits `--minutes`, then exits, so Runpod terminates it; `touch /root/stop` ends it earlier. The three stops above
+  hold as for any launch.
+- Some community hosts publish no TCP port: `ssh POD` then keeps answering "no direct ssh yet". Such a pod can still be
+  driven through the v2 exec API (`POST /v2/pods/{id}/exec`: a command of up to 256 arguments of 4096 characters,
+  25 s, 1 MiB of output): files go in as base64 arguments, long jobs run under `nohup`, results come back as base64.
+- In a container `perf` is not allowed (`perf_event_paranoid` 4); valgrind's callgrind works (no AVX-512 code).
 
 ## The web console instead of the script
 

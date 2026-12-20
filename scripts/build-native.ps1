@@ -33,7 +33,13 @@ if (-not (Invoke-Cargo (@('build', '--release') + $Packages))) { throw 'theta di
 
 [Console]::Error.WriteLine('Building theta (tuned for this processor) ...')
 $savedFlags = $env:RUSTFLAGS; $savedDir = $env:CARGO_TARGET_DIR
-$env:RUSTFLAGS = (($savedFlags, '-C target-cpu=native') -join ' ').Trim()
+# x86_64: no gather / scatter instructions (LLVM tuning features; the instruction set is the same): with AVX-512 the
+# native build was twice as slow as x86-64-v3 on an Intel Xeon (Ice Lake) and 4-22 % slower on AMD Zen 4 because of
+# them, and as fast without them (results/cpu_x86_2026-12-20; scripts/build-native.sh). `-A warnings` hides rustc's
+# note that these two are not Rust features (the portable build above shows the code's own warnings).
+$nativeFlags = '-C target-cpu=native'
+if ($env:PROCESSOR_ARCHITECTURE -eq 'AMD64') { $nativeFlags += ' -C target-feature=+prefer-no-gather,+prefer-no-scatter -A warnings' }
+$env:RUSTFLAGS = (($savedFlags, $nativeFlags) -join ' ').Trim()
 $env:CARGO_TARGET_DIR = Join-Path $Root 'target-native'
 $tunedBuilt = Invoke-Cargo (@('build', '--release') + $Packages)
 $env:RUSTFLAGS = $savedFlags; $env:CARGO_TARGET_DIR = $savedDir
