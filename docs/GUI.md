@@ -53,8 +53,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 ## Screens
 
-- **Top bar** (the redesign, 2026-12-19): the Theta Poker logo (one-line form, `docs/design/brand/`; the window and
-  app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
+- **Top bar** (the redesign, 2026-12-19): the Theta Solver logo (the bird + "Theta Solver", one-line
+  form, `docs/design/brand/`; the brand is one switch, `BRAND` in `js/brand.js`, which also sets About's product line;
+  the window and app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
   Import) and **Tools** (Tools, Range editor, Models, Files), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
   Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
   as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
