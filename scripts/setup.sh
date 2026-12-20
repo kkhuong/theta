@@ -365,7 +365,15 @@ nv_from_installer() {
   rm -rf "$tmp"
 }
 
-nv_libs_present() { LIB=$(lib_dir); [ -e "$LIB/libGLX_nvidia.so.$NV_VERSION" ] || ldconfig -p 2>/dev/null | grep -q "libGLX_nvidia.so.0"; }
+# The driver's Vulkan needs libGLX_nvidia and libnvidia-glvkspirv of the running version. Some GPU clouds mount them
+# and only the ICD file is missing (Runpod RTX 4090, ubuntu:24.04 image, driver 580.173.02); others mount neither
+# (Runpod L4, runpod/pytorch image, 595.112.13): then they come from NVIDIA's installer.
+nv_libs_present() {
+  LIB=$(lib_dir)
+  for l in libGLX_nvidia libnvidia-glvkspirv; do
+    [ -e "$LIB/$l.so.$NV_VERSION" ] || ldconfig -p 2>/dev/null | grep -q "$l.so.$NV_VERSION" || return 1
+  done
+}
 
 setup_nvidia() {
   if [ -z "$NV_VERSION" ]; then
@@ -382,8 +390,9 @@ setup_nvidia() {
     return 1
   fi
   if nv_libs_present && [ -n "$(nv_icd)" ]; then
-    say "NVIDIA: libGLX_nvidia and the Vulkan ICD are present"
+    say "NVIDIA: the $NV_VERSION Vulkan libraries and the ICD are present"
   elif nv_libs_present; then
+    say "NVIDIA: the $NV_VERSION Vulkan libraries are present (mounted); only the Vulkan ICD file is missing"
     write_nv_icd
   elif [ "$CONTAINER" = 1 ]; then
     install "NVIDIA $NV_VERSION libraries' dependencies" $(nv_runtime_pkgs) || true
