@@ -735,6 +735,34 @@ enum PostflopAction {
         #[arg(long)]
         save: Option<String>,
     },
+    /// Exploit ladder at a decision of a saved tree (postflop_ladder): lock a leak in steps and solve each again.
+    Ladder {
+        file: String,
+        #[arg(long, default_value = "")]
+        line: String,
+        /// overfold, overcall, underbluff or passive.
+        #[arg(long, default_value = "overfold")]
+        leak: String,
+        /// Points of the range per step, e.g. 5,10,20.
+        #[arg(long, value_delimiter = ',', default_value = "5,10,20")]
+        steps: Vec<f64>,
+        #[arg(long, default_value_t = 0.5)]
+        accuracy: f64,
+        #[arg(long, default_value_t = 1000)]
+        max_iterations: u64,
+        /// Leave the player's earlier decisions free (default: locked at their solved strategy).
+        #[arg(long)]
+        earlier_free: bool,
+        /// Folder for the steps' trees.
+        #[arg(long)]
+        save_to: Option<String>,
+        /// Save the spot with the ladder (a .theta file).
+        #[arg(long)]
+        save: Option<String>,
+        /// Also write the ladder as CSV.
+        #[arg(long)]
+        csv: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1879,6 +1907,25 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                 args["strategy"] = serde_json::from_str(t).map_err(|e| format!("--strategy is not JSON: {e}"))?;
             }
             let mut out = theta_api::call("postflop_lock", &args)?;
+            if let Some(path) = save {
+                theta_api::call("postflop_save", &json!({"handle": handle, "save": path}))?;
+                out.text.push_str(&format!("\nsaved to {path}"));
+            }
+            Ok(out)
+        }
+        PostflopAction::Ladder { file, line, leak, steps, accuracy, max_iterations, earlier_free, save_to, save, csv } => {
+            let loaded = theta_api::call("postflop_load", &json!({"file": file}))?;
+            let handle = loaded.json["handle"].clone();
+            let mut args = json!({"handle": handle, "line": line, "leak": leak, "steps": steps, "accuracy": accuracy,
+                                  "max_iterations": max_iterations, "earlier_at_theory": !earlier_free});
+            if let Some(d) = save_to {
+                args["save_to"] = json!(d);
+            }
+            let mut out = theta_api::call("postflop_ladder", &args)?;
+            if let Some(path) = csv {
+                theta_api::call("postflop_ladders", &json!({"handle": handle, "index": out.json["index"], "format": "csv", "file": path}))?;
+                out.text.push_str(&format!("\nCSV written to {path}"));
+            }
             if let Some(path) = save {
                 theta_api::call("postflop_save", &json!({"handle": handle, "save": path}))?;
                 out.text.push_str(&format!("\nsaved to {path}"));

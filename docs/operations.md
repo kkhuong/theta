@@ -78,6 +78,8 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_trust`](#postflop_trust) | "Trust the read" (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007) on a solved heads-up postflop spot: the villain's node locks are the read; the hero solves against a villain who plays the read with probability trust (0 to 1) and adapts freely otherwise. 1 is the maximal exploit, 0 the equilibrium. |
 | [`postflop_resolve`](#postflop_resolve) | Solve an open postflop spot further as it stands (its locks and trust level): after lock edits made without solving (postflop_lock with max_iterations 0), or to reach a tighter accuracy. |
 | [`postflop_why`](#postflop_why) | Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), equity denial (folds out worse that had equity), draw / block (called by better yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). |
+| [`postflop_ladder`](#postflop_ladder) | Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. |
+| [`postflop_ladders`](#postflop_ladders) | The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
 | [`play_act`](#play_act) | Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. |
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
@@ -2194,6 +2196,43 @@ Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kerne
 | `hands` | boolean |  | `true` | Every hand of the range with its split. |
 | `threads` | integer |  |  |  |
 | `aside` | boolean |  | `true` | Where the range takes one of the two actions under 5 % of the time (its line was hardly solved, so hand by hand the split would be wrong), split on a private copy of the spot instead: the same locks, the line to the decision held as solved, every hand taking the rare action half the time at the decision, solved to the spot's accuracy; shown with the spot's own frequencies (aside: true). Costs one solve of the spot; the spot itself is not touched. |
+
+
+## postflop_ladder
+
+Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. Per step: the decision as played, both players' EV and change, the other player's replies (frequencies, per hand class), the lines that change most on the street and the step's saved tree. Kept with the spot. Run it as a job.
+
+`theta --json call postflop_ladder '{..}'` · `POST /api/postflop_ladder` · MCP tool `postflop_ladder`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string | yes |  | A spot from postflop_solve or postflop_load (theta's kernel). |
+| `line` | string | yes |  | The decision of the player with the leak, as postflop_node's line. |
+| `leak` | "overfold" \| "overcall" \| "underbluff" \| "passive" |  | `"overfold"` | overfold: calls become folds, lowest call EV over the fold first (GTO Wizard's overfold ladder). overcall: folds become calls, highest call EV first. underbluff: bets and raises with the least equity become checks (folds facing a bet). passive: bets and raises become checks or calls, the smallest EV gain of the bet first (100 points: never bets or raises here). |
+| `steps` | array of number |  | `[5,10,20]` | Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied). |
+| `earlier_at_theory` | boolean |  | `true` | Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it. |
+| `accuracy` | number |  | `0.5` | Each step solves until exploitability is at most this % of the pot. |
+| `max_iterations` | integer |  | `1000` | Iterations per step at most. |
+| `save_to` | string |  |  | Folder for the steps' trees (step-5.theta, ...). Default: theta's cache folder, ladders/<handle>-<time>. |
+| `keep_trees` | boolean |  | `true` | Save each step's solved tree (postflop_load opens it). |
+| `precision` | "f32" \| "strategy16" |  | `"strategy16"` | The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further). |
+| `name` | string |  |  | A name for the ladder. |
+| `lines` | integer |  | `5` | How many of the lines that change most to list per step. |
+
+
+## postflop_ladders
+
+The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one.
+
+`theta --json call postflop_ladders '{..}'` · `POST /api/postflop_ladders` · MCP tool `postflop_ladders`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string | yes |  |  |
+| `index` | integer |  |  | One ladder (0 = the first run): the whole record, or its export. |
+| `format` | "json" \| "csv" |  | `"json"` | With index: the export's format (the text of the reply; file writes it). |
+| `file` | string |  |  | With index: write the export to this file. |
+| `remove` | boolean |  | `false` | With index: forget the ladder (its step trees stay on disk). |
 
 
 ## play_new

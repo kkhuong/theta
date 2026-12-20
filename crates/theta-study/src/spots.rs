@@ -20,6 +20,8 @@ pub mod as_model;
 pub mod bunching;
 mod engine;
 pub mod exploit;
+/// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
+pub mod ladder;
 pub mod icm;
 pub mod storage;
 /// `allin_commit` and the cash-game caps of a call, into the engine.
@@ -65,6 +67,8 @@ struct Spot {
     iterations: u64,
     /// Nodes locked by `postflop_lock`, by path.
     locked: Vec<String>,
+    /// Exploit ladders run on the spot (`postflop_ladder`), saved with it.
+    ladders: Vec<Value>,
     /// Solved with theta's fast DCFR kernel (`algorithm` "theta", the default) rather than one of
     /// Pio's algorithms through UPI `go`.
     fast: bool,
@@ -975,7 +979,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if a.estimate_only {
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
-                          iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false,
+                          iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false,
                           fast_run: None },
                    json!({"estimate": estimate})));
     }
@@ -1103,6 +1107,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         results: Results::default(),
         iterations: 0,
         locked: vec![],
+        ladders: vec![],
         fast,
         threads,
         general,
@@ -2671,7 +2676,7 @@ fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, Str
     let meta = json!({
         "format": "theta postflop 1", "spot": spot.spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
-        "locked": spot.locked,
+        "locked": spot.locked, "ladders": spot.ladders,
     });
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
@@ -2726,6 +2731,7 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
+    spot.ladders = serde_json::from_value(meta["ladders"].clone()).unwrap_or_default();
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
     Ok(spot)
@@ -2774,7 +2780,8 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None })
+    let ladders = meta.as_ref().and_then(|m| serde_json::from_value(m["ladders"].clone()).ok()).unwrap_or_default();
+    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, ladders, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None })
 }
 
 #[derive(Deserialize)]
@@ -2965,7 +2972,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

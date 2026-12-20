@@ -576,6 +576,43 @@ at the node, before and after):
   `aside: true` in the result, the spot's own frequencies shown; one extra solve); `aside: false` only warns. A river takes well under a
   second; a flop runs one walk of the turn and river per opponent piece (minutes on a big tree).
 
+**Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service
+`crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-postflop/src/ladder.rs`): "what if this player
+over-folds by 5, 10, 20 points?", the node-locking method of the coaching notes (`../poker-coach/tools/NODELOCK.md`) in
+one call:
+
+    theta --json call postflop_ladder '{"handle":"pf1","line":"check, bet 50","leak":"overfold","steps":[5,10,20]}'
+    theta --json call postflop_ladders '{"handle":"pf1"}'                                   # the spot's ladders
+    theta --json call postflop_ladders '{"handle":"pf1","index":0,"format":"csv","file":"ladder.csv"}'
+    theta postflop ladder river.theta --line "check, bet 50" --leak overfold --steps 5,10,20 --save river-ladder.theta
+
+- `line` is the decision of the player with the leak. `leak`: `overfold` (calls become folds, the lowest call EV over
+  the fold first: GTO Wizard's overfold ladder), `overcall` (folds become calls, the highest call EV first),
+  `underbluff` (bets and raises with the least equity become checks, or folds facing a bet), `passive` (bets and raises
+  become checks or calls, the smallest EV gain first; `steps: [100]` is "never raises here").
+- `steps`: points of the player's range (by reach at the decision) the leak moves; a step the range cannot fill is
+  capped (`applied`, `available`).
+- The method: the **whole decision** is locked (hands the leak does not move keep their solved mix, so the rest of the
+  range cannot make up for the leak); the leak is a **composition** (which hands leak, in the order above), not only a
+  frequency; the player's **earlier decisions** on the line are locked at their solved strategy (`earlier_at_theory`,
+  default true: GTO Wizard's "lock this player's previous nodes"), so he cannot dodge the leak before it.
+- The spot itself is not changed: the steps are solved one after another on one private copy (exact: a `.theta` file
+  in f32 and back), each warm-started from the step before (`accuracy`, `max_iterations` per step). When the machine
+  has less free memory than the tree, the spot is set aside in that file while the copy runs and read back after, so
+  a ladder never holds more than one extra tree. Run it as a job: the progress has `ladder: {step, steps, points}`;
+  a cancel keeps the steps solved so far (`cancelled: true`).
+- Per step (`rows[]`, theory in `theory`): `node` (the locked decision as played: every action's `short` name, f / x /
+  c / bNN / rNN / allin, and frequency), `game_value` and `change` (both players' EV at the root against theory, in
+  the spot's units: chips, bb for a spot set in bb), `node_ev` / `node_ev_change` (at the decision), `replies` (the
+  other player's decision before this one on the street and his decisions right after each action: `actions` with
+  frequencies and `grid` per hand class), `lines` (the street's decisions whose action frequencies moved most against
+  theory, both players, locked decisions and lines reached under 1 % left out: `line`, `action`, `before`, `after`,
+  `change`), `file` (the step's tree, `save_to` or Theta's cache folder `ladders/<handle>-<time>/step-<points>.theta`,
+  `precision` strategy16 by default; `postflop_load` opens it, its locks listed) and `run`.
+- The ladder is kept with the spot: `postflop_ladders` lists them (`index`), returns one (`index`) as JSON or CSV
+  (`format`; `file` writes it), or forgets one (`remove`). `postflop_save` to a `.theta` file keeps them (the save's
+  settings, `ladders`), `postflop_load` reads them back.
+
 **Study tools** (GTO Wizard / Pio style; on any open spot, `handle` or `file`):
 
     theta --json call hand_categories '{"board":"Kh7d2c","range":"KK,AK,QQ,87s"}'      # made hands and draws
