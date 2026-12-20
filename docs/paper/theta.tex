@@ -779,7 +779,7 @@ software adapters (Mesa lavapipe on Linux, WARP on Windows): on a river every cu
 $2.4\times10^{-3}$ (Metal subtree kernel $1.3\times10^{-3}$, breadth-first $5.8\times10^{-3}$; single entries can differ by up to
 0.35 where two actions' values tie exactly in the CPU's f64 sums and f32 splits them). wgpu's Metal backend compiles with fast
 math on, under which a turn's last iterate drifted from the CPU's (0.49 vs 0.15\pct{} of the pot after 200 iterations); macOS
-therefore uses the native Metal kernels. Its speed on discrete GPUs has not been measured (\S\ref{sec:limits}).
+therefore uses the native Metal kernels. On an NVIDIA RTX 4090 the portable kernel is correct and runs at 0.6--1.2$\times$ a desktop CPU (\S\ref{sec:limits}).
 
 \paragraph{CPU and GPU on one solve.} A third mode splits each pass of one solve between the devices: the GPU walks a share of
 the subtree kernel's units (one dispatch over the first units of a permuted order) while the CPU walks the others with its own
@@ -1375,7 +1375,7 @@ postflop-solver and GTOpen offer 16-bit storage (GTOpen with stochastic rounding
 that keeps regrets in 8 bits during the solve (reduced precision in saved files is a different matter), and theta measures
 exploitability on the decoded stored strategy, so the reported accuracy is that of what is held. \emph{GPU:} among the tools in
 Table~\ref{tab:field} only GTOpen documents a GPU path (CUDA); GPU-CFR~\cite{gpucfr2026} is a research system for CUDA. theta's
-kernels run on Apple GPUs and, through wgpu, on Vulkan and DirectX~12 devices, but their speed on discrete GPUs is unmeasured.
+kernels run on Apple GPUs and, through wgpu, on Vulkan and DirectX~12 devices, and on an NVIDIA RTX 4090 the portable kernel ran at 0.6--1.2$\times$ a 20-thread desktop CPU (\S\ref{sec:limits}).
 \emph{Determinism:} our sources do not state whether the other tools' results are repeatable; theta's CPU results are bit-identical
 for any thread count, and its GPU results for any cut of the tree and any run on one adapter. It has no ready-solved library (every answer is a fresh solve, then cached), its multiway reach is
 smaller than abstraction-based tools', and its Monte Carlo preflop solutions carry about one point per action of run-to-run noise
@@ -1387,9 +1387,11 @@ at 100M deals.
 \begin{itemize}\itemsep1pt
 \item \textbf{No validation against PioSOLVER yet.} PioSOLVER does not run on the measurement machine; comparisons require exports from a
 Windows machine. TexasSolver is another open reference not yet used.
-\item \textbf{GPU speed on NVIDIA and AMD is unmeasured.} The portable kernel is correct on software adapters. On rented NVIDIA
-GPUs, the first session (an L4) found no Vulkan driver inside the container; a second (an RTX 4090, driver 580) had a working Vulkan
-driver, but its benchmark was cut short by a setup bug, so no timing is recorded yet. No AMD GPU has been tried. On the M3 Pro the GPU alone is not faster than the CPU
+\item \textbf{The portable kernel does not beat a desktop CPU on NVIDIA.} It is correct on software adapters and on a rented NVIDIA
+RTX 4090 (driver 580, Vulkan; the kernel's tests pass). Per iteration it ran at 1.4--2.6$\times$ a 17-thread container CPU slice on
+rivers and the turn, but at 0.6--1.2$\times$ a 20-thread desktop CPU (Intel i5-13600K) and 0.03--0.04$\times$ on a tiny river, so
+\code{theta tune} keeps every class it measured there (rivers and turns) on the CPU. The first rented session (an L4) found no Vulkan driver inside the
+container. No AMD GPU has been tried. On the M3 Pro the GPU alone is not faster than the CPU
 for chip EV and payoff tables in f32 except on large rivers, and flops run on the breadth-first kernel because the subtree kernel's top
 walk is serial. The CPU+GPU split of one solve runs only on the Metal kernel.
 \item \textbf{Library trees are read one spot at a time.} theta builds per-runout menus (\code{runout\_bets}) and matches GTO Wizard's
