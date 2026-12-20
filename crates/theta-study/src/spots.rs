@@ -2676,8 +2676,13 @@ fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, Str
     let meta = json!({
         "format": "theta postflop 1", "spot": spot.spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
-        "locked": spot.locked, "ladders": spot.ladders,
+        "locked": spot.locked,
     });
+    let mut meta = meta;
+    if !spot.ladders.is_empty() {
+        // Only when there are some: a save without ladders stays byte for byte as before.
+        meta["ladders"] = json!(spot.ladders);
+    }
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
         if !spot.spec.is_object() {
