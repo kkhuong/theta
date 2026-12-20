@@ -204,10 +204,12 @@ impl Game {
         // the target, the bet or raise the range uses most among those louder than the base.
         let base = match (base, target) {
             (Some(b), _) => b,
+            // A check alone is the quietest action there is: nothing to explain it against.
+            (None, Some(t)) if matches!(a.actions[t], Action::Check) => return Err("the action to explain must be a bet or a raise".into()),
             (None, Some(t)) => (0..na)
                 .find(|&k| passive(&a.actions[k]) && loud(k) < loud(t))
                 .or_else(|| (0..na).find(|&k| matches!(a.actions[k], Action::Fold)))
-                .ok_or("nothing quieter here to compare this action with")?,
+                .ok_or("the action to explain must be a bet or a raise, or a call")?,
             (None, None) => a.actions.iter().position(passive).ok_or("no check or call here to compare a bet with")?,
         };
         let target = match target {
