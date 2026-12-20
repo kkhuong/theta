@@ -1,3 +1,5 @@
+// Superseded by results/gui_merge_2026-12-16/smoke/device_audit.js (run by devices.mjs in every engine and size;
+// results/sims_polish_2026-12-19). Kept as the stage 5 audit that produced the numbers in this folder's README.
 // The phone / tablet audit (results/sims_redesign_2026-12-19/README.md, stage 5): evaluated in a page in headless
 // Chrome (CDP Runtime.evaluate) at 390x844 (mobile) and 834x1194 (touch emulation): the page's sideways overflow
 // (over), every visible control under 44px (grid cells and the card picker left out), and the elements that scroll
