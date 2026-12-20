@@ -9,6 +9,15 @@ real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVI
   solve with `device: "gpu"` vs `"cpu"` and `theta tune` (not saved) if 20 minutes are left. Results:
   `results/gpu_cloud_<date>_<gpu>/` (README with the settings and the ante structure, machine.txt with the commit,
   driver, CPU, Vulkan ICD; raw/ with nvidia-smi, vulkaninfo, every run). Needs no key and no SSH.
+- `nvidia_vulkan.sh` (called by bench_gpu.sh first): Runpod's runtime mounts only the compute and utility parts of
+  the NVIDIA driver (phase 0, results/gpu_cloud_2026-12-19_nvidia_l4_phase0: no `libGLX_nvidia.so.0`, wgpu found no
+  adapter, even with `NVIDIA_DRIVER_CAPABILITIES=all`). It records what the container has, adds the host driver
+  version's user-space graphics libraries from NVIDIA's installer (`.run`, extracted only: no kernel module, nothing
+  mounted replaced), writes the ICD file, and requires `vulkaninfo` to show the NVIDIA GPU. If not, bench_gpu.sh
+  stops before the build (a few minutes) and prints the diagnosis. `THETA_BENCH_VULKAN_ONLY=1`: only this probe.
+  It is one self-contained call in bench_gpu.sh so that `scripts/setup.sh --yes` (slot a's one-command setup: Rust,
+  Vulkan loader, Mesa, the matching NVIDIA user-space libraries, the ICD, adapter check; in progress 2026-12-19) can
+  replace it once merged.
 - `runpod.sh` runs **on the Mac**: prices, balance, budget guard, launch, logs, fetch, terminate, cleanup, the ledger.
 
 The unchecked-shader A/B of the plan is not in it yet (`create_shader_module_trusted` is an `unsafe` call that needs
@@ -76,13 +85,13 @@ Deploy a pod (Pods > Deploy, GPU e.g. L4, secure cloud) with a custom template /
 Nothing inside the container can stop billing (it has no key): terminate the pod in the console when the END marker
 is in the logs (or after `THETA_BENCH_MINUTES` + 15 minutes at most), then record the cost with `ledger-add`.
 
-`NVIDIA_DRIVER_CAPABILITIES=all` makes the NVIDIA container toolkit mount the driver's graphics libraries
-(`libGLX_nvidia.so.0`, the Vulkan driver); `bench_gpu.sh` writes `/etc/vulkan/icd.d/nvidia_icd.json` when the
-toolkit did not, records the ICD in machine.txt, and pins `THETA_GPU_ADAPTER=nvidia` so it never times Mesa's
-llvmpipe by mistake.
+`NVIDIA_DRIVER_CAPABILITIES=all` should make the NVIDIA container toolkit mount the driver's graphics libraries, but
+Runpod's runtime did not (phase 0); `nvidia_vulkan.sh` adds them either way. bench_gpu.sh records the ICD in
+machine.txt and pins `THETA_GPU_ADAPTER=nvidia`, so it never times Mesa's llvmpipe by mistake.
 
 ## Checked for free first
 
 `.github/workflows/gpu.yml` job `bench-script` runs the pod's start command in an `ubuntu:24.04` container on GitHub
-(lavapipe, quick mode) and decodes the log with `fetch-from-text`, on pushes to `gpu/**`:
+(lavapipe, quick mode) and decodes the log with `fetch-from-text`, after installing driver 595.112.13's graphics
+libraries with `nvidia_vulkan.sh --extract-only` (no GPU there, so only the install is checked), on pushes to `gpu/**`:
 `scripts/ci-branch.sh REF --prefix gpu`.
