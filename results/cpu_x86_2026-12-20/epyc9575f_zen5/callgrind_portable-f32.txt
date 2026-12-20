@@ -1,0 +1,1629 @@
+--------------------------------------------------------------------------------
+Profile data file 'cg-portable-f32.out' (creator: callgrind-3.22.0)
+--------------------------------------------------------------------------------
+I1 cache: 
+D1 cache: 
+LL cache: 
+Timerange: Basic block 0 - 2789208669
+Trigger: Program termination
+Profiled target:  /root/tp-portable/release/examples/pf_perf turn_srp /tmp/x-portable-f32 (PID 6970, part 1)
+Events recorded:  Ir
+Events shown:     Ir
+Event sort order: Ir
+Thresholds:       99
+Include dirs:     
+User annotated:   
+Auto-annotation:  on
+
+--------------------------------------------------------------------------------
+Ir                      
+--------------------------------------------------------------------------------
+23,551,321,240 (100.0%)  PROGRAM TOTALS
+
+--------------------------------------------------------------------------------
+Ir                       file:function
+--------------------------------------------------------------------------------
+11,093,212,282 (47.10%)  /root/theta/crates/theta-postflop/src/sweep.rs:theta_postflop::solver::fast::sweep::showdown_into [/root/tp-portable/release/examples/pf_perf]
+ 2,165,142,747 ( 9.19%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::walk'2 [/root/tp-portable/release/examples/pf_perf]
+ 1,900,867,326 ( 8.07%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::fold_into [/root/tp-portable/release/examples/pf_perf]
+ 1,855,173,676 ( 7.88%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/zip.rs:theta_postflop::solver::fast::sweep::showdown_into
+ 1,698,286,012 ( 7.21%)  /root/theta/crates/theta-postflop/src/simd.rs:theta_postflop::solver::fast::regret_match_into
+   606,826,927 ( 2.58%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/zip.rs:theta_postflop::solver::fast::walk'2
+   578,614,780 ( 2.46%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/zip.rs:theta_postflop::solver::fast::regret_match_into
+   479,945,375 ( 2.04%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/num/f32.rs:theta_postflop::solver::fast::walk'2
+   383,531,626 ( 1.63%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/index.rs:theta_postflop::solver::fast::sweep::showdown_into
+   371,902,866 ( 1.58%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/zip.rs:theta_postflop::solver::fast::fold_into
+   351,104,155 ( 1.49%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/index.rs:theta_postflop::solver::fast::fold_into
+   345,611,081 ( 1.47%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ptr/non_null.rs:theta_postflop::solver::fast::sweep::showdown_into
+   212,564,464 ( 0.90%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/iter/macros.rs:theta_postflop::solver::fast::walk'2
+   178,133,870 ( 0.76%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/iter/macros.rs:theta_postflop::solver::fast::sweep::showdown_into
+   110,849,181 ( 0.47%)  ./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S:__memset_avx2_unaligned_erms [/usr/lib/x86_64-linux-gnu/libc.so.6]
+   104,672,740 ( 0.44%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::average_into [/root/tp-portable/release/examples/pf_perf]
+    86,814,289 ( 0.37%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/convert/num.rs:theta_postflop::solver::fast::sweep::showdown_into
+    86,498,311 ( 0.37%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/num/uint_macros.rs:theta_postflop::solver::fast::sweep::showdown_into
+    78,355,679 ( 0.33%)  ./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:__memcpy_avx_unaligned_erms [/usr/lib/x86_64-linux-gnu/libc.so.6]
+    73,775,360 ( 0.31%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::chance_sum [/root/tp-portable/release/examples/pf_perf]
+    62,178,850 ( 0.26%)  /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new [/root/tp-portable/release/examples/pf_perf]
+    48,794,256 ( 0.21%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/num/f32.rs:theta_postflop::solver::fast::walk::{closure#1}
+    45,025,596 ( 0.19%)  /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf as core::ops::drop::Drop>::drop [/root/tp-portable/release/examples/pf_perf]
+    28,518,272 ( 0.12%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/zip.rs:theta_postflop::solver::fast::chance_sum
+    24,015,623 ( 0.10%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/num/uint_macros.rs:theta_postflop::solver::fast::walk'2
+    23,713,823 ( 0.10%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/cmp.rs:theta_postflop::solver::fast::walk'2
+    23,506,496 ( 0.10%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::br_walk'2 [/root/tp-portable/release/examples/pf_perf]
+    22,859,205 ( 0.10%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/iter/macros.rs:theta_postflop::solver::fast::walk::{closure#1}
+    18,412,526 ( 0.08%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/iter.rs:theta_postflop::solver::fast::walk'2
+    17,732,926 ( 0.08%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/num/f32.rs:theta_postflop::solver::fast::br_walk'2
+    17,152,608 ( 0.07%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/mem/mod.rs:<theta_postflop::solver::fast::Buf as core::ops::drop::Drop>::drop
+    17,080,608 ( 0.07%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::deal [/root/tp-portable/release/examples/pf_perf]
+    15,970,860 ( 0.07%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/zip.rs:theta_postflop::solver::fast::average_into
+    14,659,203 ( 0.06%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::fold_call_rows [/root/tp-portable/release/examples/pf_perf]
+    14,212,733 ( 0.06%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::walk::{closure#1} [/root/tp-portable/release/examples/pf_perf]
+    13,281,922 ( 0.06%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs:theta_postflop::solver::fast::walk'2
+    13,125,011 ( 0.06%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::sweep::showdown_into
+    11,460,072 ( 0.05%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::regret_match_into [/root/tp-portable/release/examples/pf_perf]
+    10,720,528 ( 0.05%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/alloc/src/vec/mod.rs:<theta_postflop::solver::fast::Buf as core::ops::drop::Drop>::drop
+    10,720,380 ( 0.05%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/cell.rs:<theta_postflop::solver::fast::Buf as core::ops::drop::Drop>::drop
+    10,720,380 ( 0.05%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/cell.rs:<theta_postflop::solver::fast::Buf>::new
+    10,719,876 ( 0.05%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/alloc/src/vec/mod.rs:<theta_postflop::solver::fast::Buf>::new
+    10,224,102 ( 0.04%)  /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf64 as core::ops::drop::Drop>::drop [/root/tp-portable/release/examples/pf_perf]
+     9,168,109 ( 0.04%)  /root/theta/crates/theta-postflop/src/arena.rs:theta_postflop::solver::fast::walk'2
+     8,867,581 ( 0.04%)  /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::showdown_terminal [/root/tp-portable/release/examples/pf_perf]
+     8,615,197 ( 0.04%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/range.rs:theta_postflop::solver::fast::walk'2
+     8,575,296 ( 0.04%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/std/src/thread/local.rs:<theta_postflop::solver::fast::Buf>::new
+     8,265,554 ( 0.04%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/zip.rs:theta_postflop::solver::fast::br_walk'2
+     7,196,827 ( 0.03%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/mod.rs:theta_postflop::solver::fast::walk'2
+     7,162,545 ( 0.03%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/iter.rs:theta_postflop::solver::fast::regret_match_into
+     6,772,541 ( 0.03%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/iter/macros.rs:theta_postflop::solver::fast::br_walk'2
+     6,709,698 ( 0.03%)  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ptr/mut_ptr.rs:theta_postflop::solver::fast::walk'2
+
+--------------------------------------------------------------------------------
+-- Auto-annotated source: /root/theta/crates/theta-postflop/src/simd.rs
+--------------------------------------------------------------------------------
+Ir                   
+
+-- line 27 ----------------------------------------
+          .                       *x = if d > 0.0 { *x / d } else { uniform };
+          .                   }
+          .               }
+          .           }
+          .           
+          .           /// Scalar regret matching in two passes over `regrets` (denominators into `denom`, then the
+          .           /// rows): same sums in the same order, so the same bits as `regret_match_ref`.
+          .           pub fn regret_match_fused(regrets: &[f32], n: usize, denom: &mut [f32], out: &mut [f32]) {
+  4,775,030 ( 0.02%)      let n_act = regrets.len() / n;
+          .               let denom = &mut denom[..n];
+ 45,833,787 ( 0.19%)      for (d, &r) in denom.iter_mut().zip(&regrets[..n]) {
+ 91,667,574 ( 0.39%)          *d = if r > 0.0 { r } else { 0.0 };
+          .               }
+          .               for row in regrets[n..].chunks_exact(n) {
+ 74,617,850 ( 0.32%)          for (d, &r) in denom.iter_mut().zip(row) {
+295,359,590 ( 1.25%)              *d += if r > 0.0 { r } else { 0.0 };
+          .                   }
+          .               }
+          .               let uniform = 1.0 / n_act as f32;
+          .               for (orow, rrow) in out.chunks_exact_mut(n).zip(regrets.chunks_exact(n)) {
+234,623,409 ( 1.00%)          for ((o, &r), &d) in orow.iter_mut().zip(rrow).zip(denom.iter()) {
+116,057,950 ( 0.49%)              let x = if r > 0.0 { r } else { 0.0 };
+827,400,748 ( 3.51%)              *o = if d > 0.0 { x / d } else { uniform };
+          .                   }
+          .               }
+          .           }
+          .           
+          .           
+          .           /// The DCFR regret update `R = R * (R > 0 ? pos : neg) + (c - v)` of one action row (scalar).
+          .           pub fn regret_update_ref(r: &mut [f32], c: &[f32], v: &[f32], pos: f32, neg: f32) {
+          .               for ((x, &c), &v) in r.iter_mut().zip(c).zip(v) {
+-- line 57 ----------------------------------------
+
+  7,950,074 ( 0.03%)  <counts for unidentified lines in /root/theta/crates/theta-postflop/src/simd.rs>
+
+--------------------------------------------------------------------------------
+-- Auto-annotated source: /root/theta/crates/theta-postflop/src/arena.rs
+--------------------------------------------------------------------------------
+Ir                 
+
+-- line 50 ----------------------------------------
+        .           macro_rules! zeroable {
+        .               ($($t:ty),*) => {$(impl sealed::Sealed for $t {} impl Zeroable for $t {})*};
+        .           }
+        .           zeroable!(f32, f64, i16, u16, i32, u32, u8, i8, u64, i64);
+        .           
+        .           /// Blocks and chunks are mapped from the OS from this size on, except under AddressSanitizer (`--cfg theta_asan`)
+        .           /// and Kani, where every block comes from the global allocator so the tool tracks it.
+        .           const fn mapped_from_os(bytes: usize, threshold: usize) -> bool {
+        6 ( 0.00%)      bytes >= threshold && !cfg!(any(theta_asan, kani))
+        .           }
+        .           
+        .           /// One zero-filled allocation of `len` entries, freed when the last row in it is dropped.
+        .           ///
+        .           /// A large block ([`Block::OS`] bytes or more: a tree's arena) is mapped from the OS and given
+        .           /// back to it when dropped, whatever the program's global allocator is: `mmap` / `munmap`
+        .           /// (anonymous, private) on Unix, the system heap on other platforms (Windows serves blocks of
+        .           /// this size with `VirtualAlloc` / `VirtualFree`). The pages are the OS's zero pages, untouched
+-- line 66 ----------------------------------------
+-- line 87 ----------------------------------------
+        .           // rules), so sharing it is as safe as sharing `T`s.
+        .           unsafe impl<T: Sync> Sync for Block<T> {}
+        .           
+        .           /// Zeroed pages from the OS (null on failure).
+        .           #[cfg(unix)]
+        .           fn os_map(bytes: usize) -> *mut u8 {
+        .               // SAFETY: a new private anonymous mapping (no file, no fixed address) touches no existing memory; the kernel
+        .               // returns fresh zero pages or MAP_FAILED.
+       16 ( 0.00%)      let p = unsafe { libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0) };
+       52 ( 0.00%)  => ./misc/../sysdeps/unix/sysv/linux/mmap64.c:mmap (2x)
+        .               if p == libc::MAP_FAILED {
+        .                   std::ptr::null_mut()
+        .               } else {
+        .                   p as *mut u8
+        .               }
+        .           }
+        .           
+        .           /// Unmaps a block of [`os_map`].
+        .           ///
+        .           /// # Safety
+        .           /// `p` and `bytes` are a mapping [`os_map`] returned (non-null), not unmapped before, and nothing reads or writes
+        .           /// it afterwards.
+        .           #[cfg(unix)]
+        .           unsafe fn os_unmap(p: *mut u8, bytes: usize) {
+        .               // SAFETY: the caller's contract: `p` / `bytes` are exactly one live mapping of ours.
+        2 ( 0.00%)      unsafe { libc::munmap(p as *mut libc::c_void, bytes) };
+       12 ( 0.00%)  => ./misc/../sysdeps/unix/syscall-template.S:munmap (2x)
+        .           }
+        .           
+        .           #[cfg(not(unix))]
+        .           fn os_map(bytes: usize) -> *mut u8 {
+        .               use std::alloc::GlobalAlloc;
+        .               let layout = std::alloc::Layout::from_size_align(bytes, 16).expect("arena block layout");
+        .               // SAFETY: `layout` has a non-zero size (blocks are at least one page; callers pass `bytes > 0`).
+        .               unsafe { std::alloc::System.alloc_zeroed(layout) }
+-- line 119 ----------------------------------------
+-- line 134 ----------------------------------------
+        .           impl<T: Zeroable> Block<T> {
+        .               /// Page granularity the sizes are padded to: a multiple of the page size of every supported OS
+        .               /// and CPU (4 KiB x86_64, 16 KiB Apple silicon, 4-64 KiB aarch64 Linux).
+        .               const PAGE: usize = 16 << 10;
+        .               /// Blocks from this size on are mapped from the OS.
+        .               const OS: usize = 1 << 20;
+        .           
+        .               /// `len` zero entries (`T`'s all-zero bit pattern is its zero: f32, i16, u16).
+       14 ( 0.00%)      fn zeroed(len: usize) -> Block<T> {
+        .                   use std::alloc::Layout;
+        .                   const { assert!(std::mem::size_of::<T>() > 0) };
+        .                   let bytes = len.max(1).checked_mul(std::mem::size_of::<T>()).expect("arena block size");
+        .                   let os = mapped_from_os(bytes, Self::OS);
+        4 ( 0.00%)          let layout = if bytes >= Self::PAGE {
+       10 ( 0.00%)              Layout::from_size_align(bytes.div_ceil(Self::PAGE) * Self::PAGE, Self::PAGE)
+        .                   } else {
+        .                       Layout::from_size_align(bytes, 64usize.max(std::mem::align_of::<T>()))
+        .                   }
+        .                   .expect("arena layout");
+        2 ( 0.00%)          let p = if os {
+        .                       os_map(layout.size())
+        .                   } else {
+        .                       // SAFETY: `layout` has a non-zero size (`len.max(1)` entries of a non-zero-sized `T`).
+        .                       unsafe { std::alloc::alloc_zeroed(layout) }
+        .                   } as *mut T;
+        .                   let ptr = NonNull::new(p).unwrap_or_else(|| std::alloc::handle_alloc_error(layout));
+       10 ( 0.00%)          Block { ptr, len, layout, os }
+       16 ( 0.00%)      }
+        .           
+        .               fn from_slice(v: &[T]) -> Block<T> {
+        .                   let b = Block::zeroed(v.len());
+        .                   // SAFETY: the new block holds `v.len()` entries (more when padded), is ours alone and cannot overlap `v`;
+        .                   // `T: Copy`, so copying the bits is a copy of the values.
+        .                   unsafe { std::ptr::copy_nonoverlapping(v.as_ptr(), b.ptr.as_ptr(), v.len()) };
+        .                   b
+        .               }
+-- line 169 ----------------------------------------
+-- line 174 ----------------------------------------
+        .               fn bytes(&self) -> usize {
+        .                   self.layout.size()
+        .               }
+        .           }
+        .           
+        .           impl<T> Drop for Block<T> {
+        .               fn drop(&mut self) {
+        .                   // No row is alive any more (each holds an `Arc` of the block). Freed where it came from.
+        4 ( 0.00%)          if self.os {
+        .                       // SAFETY: mapped by `os_map` with this size in `zeroed`, freed once (here), unused after.
+        .                       unsafe { os_unmap(self.ptr.as_ptr() as *mut u8, self.layout.size()) }
+        .                   } else {
+        .                       // SAFETY: allocated by `alloc_zeroed` with this layout in `zeroed`, freed once (here), unused after.
+        .                       unsafe { std::alloc::dealloc(self.ptr.as_ptr() as *mut u8, self.layout) }
+        .                   }
+        .               }
+        .           }
+-- line 190 ----------------------------------------
+-- line 234 ----------------------------------------
+        .                   let b = self.owner.as_ref()?;
+        .                   Some((b.ptr.as_ptr() as usize, self.off as usize))
+        .               }
+        .           
+        .               /// The first entry's address: the block's base plus the offset (inside the block: `Arena::row` and the block
+        .               /// constructors keep `off + len <= block length`), dangling for an empty row.
+        .               #[inline]
+        .               fn start(&self) -> *mut T {
+3,649,689 ( 0.02%)          match &self.owner {
+  974,390 ( 0.00%)              Some(b) => b.ptr.as_ptr().wrapping_add(self.off as usize),
+        .                       None => NonNull::dangling().as_ptr(),
+        .                   }
+        .               }
+        .           
+        .               /// The block's entry count (the whole arena the row lives in), 0 for an empty row.
+        .               pub fn block_len(&self) -> usize {
+        .                   self.owner.as_ref().map_or(0, |b| b.len)
+        .               }
+-- line 251 ----------------------------------------
+-- line 335 ----------------------------------------
+        .           impl<T> std::ops::Deref for Row<T> {
+        .               type Target = [T];
+        .               #[inline]
+        .               fn deref(&self) -> &[T] {
+        .                   // SAFETY: `start()` is `len` initialised entries inside the block `owner` keeps alive (`Arena::row` checked
+        .                   // `off + len <= block len`, the block constructors set `off` 0 and `len` the block's; zeroed `Zeroable`s
+        .                   // or copied values), or dangling with `len` 0 (no owner: `Row::new`, `truncate` to 0); no `&mut` to them
+        .                   // exists while `&self` is borrowed (rows are disjoint and never cloned as handles).
+  502,585 ( 0.00%)          unsafe { std::slice::from_raw_parts(self.start(), self.len as usize) }
+        .               }
+        .           }
+        .           
+        .           impl<T> std::ops::DerefMut for Row<T> {
+        .               #[inline]
+        .               fn deref_mut(&mut self) -> &mut [T] {
+        .                   // SAFETY: as in `deref`; `&mut self` is the only handle to these entries (no other row overlaps them), so
+        .                   // this is the only reference.
+  242,173 ( 0.00%)          unsafe { std::slice::from_raw_parts_mut(self.start(), self.len as usize) }
+        .               }
+        .           }
+        .           
+        .           /// A copy of the numbers in a row of its own (not in the arena).
+        .           impl<T: Zeroable> Clone for Row<T> {
+        .               fn clone(&self) -> Row<T> {
+        .                   Row::from(&self[..])
+        .               }
+-- line 360 ----------------------------------------
+-- line 424 ----------------------------------------
+        .                   Arena::with_block_limit(entries, MAX_BLOCK)
+        .               }
+        .           
+        .               /// `with_capacity` with blocks of at most `max_block` entries (at most [`MAX_BLOCK`]): what a tree larger than
+        .               /// one block gets, at a size tests can reach.
+        .               pub fn with_block_limit(entries: usize, max_block: usize) -> Arena<T> {
+        .                   let max_block = max_block.clamp(1, MAX_BLOCK);
+        .                   let mut a = Arena { block: None, used: 0, total: 0, blocks: 0, planned: entries, max_block };
+        4 ( 0.00%)          if entries > 0 {
+        .                       a.grow(entries.min(max_block));
+        .                   }
+        7 ( 0.00%)          a
+        .               }
+        .           
+        .               fn grow(&mut self, entries: usize) {
+        2 ( 0.00%)          self.block = Some(Arc::new(Block::zeroed(entries)));
+      168 ( 0.00%)  => /root/theta/crates/theta-postflop/src/arena.rs:<theta_postflop::arena_fast::Block<f32>>::zeroed (2x)
+        .                   self.used = 0;
+        .                   self.blocks += 1;
+        1 ( 0.00%)      }
+        .           
+        .               /// The next `n` entries (zero) as a row.
+   20,064 ( 0.00%)      pub fn row(&mut self, n: usize) -> Row<T> {
+   10,032 ( 0.00%)          if n == 0 {
+        .                       return Row::new();
+        .                   }
+   15,048 ( 0.00%)          assert!(n <= self.max_block, "a row of more than one block");
+   20,064 ( 0.00%)          let room = self.block.as_ref().map_or(0, |b| b.len - self.used);
+   10,032 ( 0.00%)          if room < n {
+        .                       // The rest of the planned count (a tree past one block), else a spill block for a short count.
+        .                       let rest = self.planned.saturating_sub(self.total);
+        .                       self.grow(n.max(rest).max(Self::SPILL).min(self.max_block));
+        .                   }
+        .                   let b = self.block.as_ref().expect("block");
+        .                   // In bounds: `used + n <= len <= MAX_BLOCK` after the check above, so the offset and length fit 32 bits (the
+        .                   // address is formed in `Row::start`).
+   25,080 ( 0.00%)          assert!(self.used + n <= b.len && b.len <= MAX_BLOCK);
+        .                   let off = self.used as u32;
+    5,016 ( 0.00%)          self.used += n;
+    5,016 ( 0.00%)          self.total += n;
+   15,048 ( 0.00%)          Row { owner: Some(b.clone()), off, len: n as u32 }
+   20,064 ( 0.00%)      }
+        .           
+        .               /// Blocks allocated so far (1 when the count was exact).
+        .               pub fn blocks(&self) -> usize {
+        .                   self.blocks
+        .               }
+        .           
+        .               /// Entries handed out.
+        .               pub fn used(&self) -> usize {
+-- line 472 ----------------------------------------
+-- line 502 ----------------------------------------
+        .           
+        .           impl Chunk {
+        .               /// Largest alignment a value in a chunk may need.
+        .               const ALIGN: usize = 64;
+        .           
+        .               fn new(bytes: usize) -> Chunk {
+        .                   use std::alloc::Layout;
+        .                   let os = mapped_from_os(bytes, META_OS);
+        2 ( 0.00%)          let layout = if bytes >= META_PAGE {
+        5 ( 0.00%)              Layout::from_size_align(bytes.div_ceil(META_PAGE) * META_PAGE, META_PAGE)
+        .                   } else {
+        .                       Layout::from_size_align(bytes.max(1), Self::ALIGN)
+        .                   }
+        .                   .expect("metadata chunk layout");
+        1 ( 0.00%)          let p = if os {
+        .                       os_map(layout.size())
+        .                   } else {
+        .                       // SAFETY: `layout` has a non-zero size (`bytes.max(1)`, or whole pages).
+        .                       unsafe { std::alloc::alloc(layout) }
+        .                   };
+        .                   let ptr = NonNull::new(p).unwrap_or_else(|| std::alloc::handle_alloc_error(layout));
+        .                   Chunk { ptr, layout, os }
+        .               }
+        .           }
+        .           
+        .           impl Drop for Chunk {
+        .               fn drop(&mut self) {
+        .                   // Every handle into the chunk is gone (each holds an `Arc` of it) and dropped its values.
+        2 ( 0.00%)          if self.os {
+        .                       // SAFETY: mapped by `os_map` with this size in `Chunk::new`, freed once (here), unused after.
+        .                       unsafe { os_unmap(self.ptr.as_ptr(), self.layout.size()) }
+        .                   } else {
+        .                       // SAFETY: allocated by `alloc` with this layout in `Chunk::new`, freed once (here), unused after.
+        .                       unsafe { std::alloc::dealloc(self.ptr.as_ptr(), self.layout) }
+        .                   }
+        .               }
+        .           }
+-- line 538 ----------------------------------------
+-- line 557 ----------------------------------------
+        .           
+        .           impl NodeArena {
+        .               /// Bytes of a further chunk when the first one is full.
+        .               pub const SPILL: usize = 1 << 20;
+        .           
+        .               /// An arena whose first chunk holds `bytes` (allocated now; at most [`MAX_CHUNK`], a further chunk takes the
+        .               /// rest).
+        .               pub fn with_capacity(bytes: usize) -> NodeArena {
+        5 ( 0.00%)          let mut a = NodeArena { chunk: None, used: 0, cap: 0, chunks: 0, bytes: 0, planned: bytes };
+        2 ( 0.00%)          if bytes > 0 {
+        1 ( 0.00%)              a.grow(bytes.min(MAX_CHUNK));
+    4,364 ( 0.00%)  => /root/theta/crates/theta-postflop/src/arena.rs:<theta_postflop::arena_fast::NodeArena>::grow (1x)
+        .                   }
+       12 ( 0.00%)          a
+        .               }
+        .           
+        9 ( 0.00%)      fn grow(&mut self, bytes: usize) {
+        1 ( 0.00%)          self.chunk = Some(Arc::new(Chunk::new(bytes)));
+        1 ( 0.00%)          self.used = 0;
+        1 ( 0.00%)          self.cap = bytes;
+        1 ( 0.00%)          self.chunks += 1;
+        6 ( 0.00%)      }
+        .           
+        .               /// Room for `n` values of `T` (uninitialised): its address and the chunk it is in (`None`
+        .               /// for zero bytes).
+   10,032 ( 0.00%)      fn take<T>(&mut self, n: usize) -> (NonNull<T>, Option<Arc<Chunk>>) {
+        .                   let size = std::mem::size_of::<T>().checked_mul(n).expect("metadata size");
+    5,115 ( 0.00%)          if size == 0 {
+        .                       return (NonNull::dangling(), None);
+        .                   }
+        .                   let align = std::mem::align_of::<T>();
+        .                   assert!(align <= Chunk::ALIGN, "metadata alignment");
+    5,060 ( 0.00%)          let mut at = self.used.next_multiple_of(align);
+   20,196 ( 0.00%)          if self.chunk.is_none() || at + size > self.cap {
+        .                       assert!(size <= MAX_CHUNK, "metadata of more than one chunk");
+        .                       // The rest of the planned bytes (a tree past one chunk), else a spill chunk for a short count.
+        .                       let rest = self.planned.saturating_sub(self.bytes);
+        .                       self.grow(size.max(rest).max(Self::SPILL).min(MAX_CHUNK));
+        .                       at = 0;
+        .                   }
+        .                   let c = self.chunk.as_ref().expect("chunk");
+        .                   // In bounds: `at + size <= cap`, the chunk's size; `at` is aligned and so is the base (64 bytes or whole
+        .                   // pages). Safe code since the unsafe gate's burn-down (a wrapping offset and a null check, at build time).
+        .                   debug_assert!(at + size <= c.layout.size() && (c.ptr.as_ptr() as usize + at) % align == 0);
+       11 ( 0.00%)          let ptr = NonNull::new(c.ptr.as_ptr().wrapping_add(at) as *mut T).expect("arena place");
+   20,218 ( 0.00%)          self.bytes += at + size - self.used;
+    5,049 ( 0.00%)          self.used = at + size;
+        .                   (ptr, Some(c.clone()))
+   10,032 ( 0.00%)      }
+        .           
+        .               /// The place of one value, to be written later ([`Reserved::init`]): the builder reserves a
+        .               /// node's body before building its subtree, so the body comes first (pre-order).
+        .               pub fn reserve<T>(&mut self) -> Reserved<T> {
+   12,540 ( 0.00%)          let (ptr, owner) = self.take::<T>(1);
+       27 ( 0.00%)  => /root/theta/crates/theta-postflop/src/arena.rs:<theta_postflop::arena_fast::NodeArena>::take::<theta_postflop::tree::ActionNode> (1x)
+        .                   Reserved { ptr, owner }
+        .               }
+        .           
+        .               /// `v` in the arena.
+        .               pub fn boxed<T>(&mut self, v: T) -> NodeBox<T> {
+        .                   self.reserve().init(v)
+        .               }
+        .           
+        .               /// The places of `n` values, filled one by one ([`SeqBuilder::push`]).
+   12,595 ( 0.00%)      pub fn reserve_seq<T>(&mut self, n: usize) -> SeqBuilder<T> {
+    7,623 ( 0.00%)          assert!(n <= u32::MAX as usize, "a list of more than 2^32 values");
+        .                   let (ptr, owner) = self.take::<T>(n);
+   10,076 ( 0.00%)          SeqBuilder { ptr, cap: n, filled: 0, owner }
+   15,114 ( 0.00%)      }
+        .           
+        .               /// The values of `items` in the arena.
+        .               pub fn seq<T, I>(&mut self, items: I) -> Seq<T>
+        .               where
+        .                   I: IntoIterator<Item = T>,
+        .                   I::IntoIter: ExactSizeIterator,
+        .               {
+        .                   let it = items.into_iter();
+        .                   let mut s = self.reserve_seq(it.len());
+        .                   for v in it {
+        .                       s.push(v);
+        .                   }
+      121 ( 0.00%)          s.finish()
+        .               }
+        .           
+        .               /// The values of `items` as a list several nodes may share ([`SharedSeq`]: a heap block of its own, not in the
+        .               /// arena; nothing of the arena is used).
+        .               pub fn shared<T, I>(&mut self, items: I) -> SharedSeq<T>
+        .               where
+        .                   T: Copy,
+        .                   I: IntoIterator<Item = T>,
+-- line 644 ----------------------------------------
+-- line 681 ----------------------------------------
+        .               ptr: NonNull<T>,
+        .               cap: usize,
+        .               filled: usize,
+        .               owner: Option<Arc<Chunk>>,
+        .           }
+        .           
+        .           impl<T> SeqBuilder<T> {
+        .               pub fn push(&mut self, v: T) {
+   14,121 ( 0.00%)          assert!(self.filled < self.cap, "more values than reserved");
+        .                   let place = self.ptr.as_ptr().wrapping_add(self.filled);
+        .                   // SAFETY: place `filled` < `cap` is in the reserved range (aligned, inside the chunk `owner` keeps alive) and
+        .                   // not written yet (`filled` only grows).
+        .                   unsafe { place.write(v) };
+    6,659 ( 0.00%)          self.filled += 1;
+        .               }
+        .           
+        .               /// The list, once every place is written.
+   12,595 ( 0.00%)      pub fn finish(mut self) -> Seq<T> {
+    7,601 ( 0.00%)          assert_eq!(self.filled, self.cap, "fewer values than reserved");
+        .                   let owner = self.owner.take();
+        .                   // The places' byte offset in their chunk (below MAX_CHUNK: `NodeArena::take`), 0 without a chunk.
+    5,049 ( 0.00%)          let off = owner.as_ref().map_or(0, |c| self.ptr.as_ptr() as usize - c.ptr.as_ptr() as usize);
+    7,557 ( 0.00%)          let s = Seq { owner, off: u32::try_from(off).expect("chunk offset"), len: self.cap as u32, _values: PhantomData };
+    2,519 ( 0.00%)          self.filled = 0;
+        .                   s
+   15,114 ( 0.00%)      }
+   52,899 ( 0.00%)  => /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ptr/mod.rs:core::ptr::drop_glue::<theta_postflop::arena_fast::SeqBuilder<theta_postflop::tree::Node>> (2,519x)
+        .           }
+        .           
+        .           impl<T> Drop for SeqBuilder<T> {
+        .               fn drop(&mut self) {
+        .                   // Only on an unfinished list (a panic while building): drop what was written.
+        .                   // SAFETY: the first `filled` places hold values written by `push` and owned by nobody else (`finish` sets
+        .                   // `filled` to 0 when it hands them to the `Seq`); each is dropped once.
+        .                   unsafe { std::ptr::drop_in_place(std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr(), self.filled)) };
+-- line 714 ----------------------------------------
+-- line 743 ----------------------------------------
+        .               /// Allocated bytes of the chunk the value is in (`None` in a heap box), for memory reports.
+        .               pub fn chunk_bytes(&self) -> Option<usize> {
+        .                   self.owner.as_ref().map(|c| c.layout.size())
+        .               }
+        .           }
+        .           
+        .           impl<T> Drop for NodeBox<T> {
+        .               fn drop(&mut self) {
+    2,519 ( 0.00%)          if self.owner.is_some() {
+        .                       // SAFETY: the value was written by `Reserved::init` and is owned by this handle alone; dropped once. The
+        .                       // chunk's memory is freed later, with the last handle into it.
+        .                       unsafe { std::ptr::drop_in_place(self.ptr.as_ptr()) };
+        .                   } else {
+        .                       // SAFETY: a heap box of its own: `ptr` came from `Box::leak` in `NodeBox::new`, freed once (here).
+        .                       drop(unsafe { Box::from_raw(self.ptr.as_ptr()) });
+        .                   }
+        .               }
+-- line 759 ----------------------------------------
+-- line 818 ----------------------------------------
+        .               pub const fn new() -> Seq<T> {
+        .                   Seq { owner: None, off: 0, len: 0, _values: PhantomData }
+        .               }
+        .           
+        .               /// The first value's address: the chunk's base plus the offset (the places `NodeArena::take` handed out, inside
+        .               /// the chunk and aligned for `T`), dangling without a chunk (empty, or zero-sized values).
+        .               #[inline]
+        .               fn start(&self) -> *mut T {
+2,944,683 ( 0.01%)          match &self.owner {
+  970,476 ( 0.00%)              Some(c) => c.ptr.as_ptr().wrapping_add(self.off as usize) as *mut T,
+        .                       None => NonNull::dangling().as_ptr(),
+        .                   }
+        .               }
+        .           
+        .               /// Where the list sits: its chunk's address and its byte offset in it, `None` without a chunk (empty).
+        .               pub fn placement(&self) -> Option<(usize, usize)> {
+        .                   let c = self.owner.as_ref()?;
+        .                   Some((c.ptr.as_ptr() as usize, self.off as usize))
+-- line 835 ----------------------------------------
+-- line 872 ----------------------------------------
+        .               /// The values as an immutable list that several nodes may share ([`SharedSeq`], a heap block of its own).
+        .               pub fn share(self) -> SharedSeq<T> {
+        .                   SharedSeq::from(&self[..])
+        .               }
+        .           }
+        .           
+        .           impl<T> Drop for Seq<T> {
+        .               fn drop(&mut self) {
+    2,519 ( 0.00%)          let s = std::ptr::slice_from_raw_parts_mut(self.start(), self.len as usize);
+        .                   // SAFETY: the list's `len` initialised values (in the chunk `owner` keeps alive, or zero-sized), owned by this
+        .                   // handle alone; dropped once. The chunk is freed with its last handle.
+        .                   unsafe { std::ptr::drop_in_place(s) };
+        .               }
+        .           }
+        .           
+        .           impl<T> Default for Seq<T> {
+        .               fn default() -> Seq<T> {
+-- line 888 ----------------------------------------
+-- line 916 ----------------------------------------
+        .           
+        .           impl<T> std::ops::Deref for Seq<T> {
+        .               type Target = [T];
+        .               #[inline]
+        .               fn deref(&self) -> &[T] {
+        .                   // SAFETY: `start()` is `len` initialised values owned by this handle (places `NodeArena::take` handed out
+        .                   // once, aligned and inside the chunk `owner` keeps alive), or dangling with `len` 0 or zero-sized values; no
+        .                   // `&mut` to them exists while `&self` is borrowed.
+  291,071 ( 0.00%)          unsafe { std::slice::from_raw_parts(self.start(), self.len as usize) }
+        .               }
+        .           }
+        .           
+        .           impl<T> std::ops::DerefMut for Seq<T> {
+        .               #[inline]
+        .               fn deref_mut(&mut self) -> &mut [T] {
+        .                   // SAFETY: as in `deref`; `&mut self` is the only way to the values.
+   16,922 ( 0.00%)          unsafe { std::slice::from_raw_parts_mut(self.start(), self.len as usize) }
+        .               }
+        .           }
+        .           
+        .           /// A copy of the values in a chunk of their own (not in the tree's arena).
+        .           impl<T: Clone> Clone for Seq<T> {
+        .               fn clone(&self) -> Seq<T> {
+        .                   Seq::from(&self[..])
+        .               }
+-- line 940 ----------------------------------------
+
+   36,436 ( 0.00%)  <counts for unidentified lines in /root/theta/crates/theta-postflop/src/arena.rs>
+
+--------------------------------------------------------------------------------
+-- Auto-annotated source: /root/theta/crates/theta-postflop/src/fast.rs
+--------------------------------------------------------------------------------
+Ir                   
+
+-- line 50 ----------------------------------------
+          .           
+          .           /// Size classes of the scratch pools: class `c` holds vectors of `2^(c-1) + 1 ..= 2^c` entries (class 0: 0 or 1).
+          .           const CLASSES: usize = usize::BITS as usize + 1;
+          .           
+          .           /// The pool class of a scratch request of `len` entries: the smallest `c` with `2^c >= len`. A vector keeps the
+          .           /// largest length asked of it, which stays in its class, so it goes back to the class it came from.
+          .           #[inline]
+          .           fn class(len: usize) -> usize {
+ 22,974,726 ( 0.10%)      if len <= 1 { 0 } else { (usize::BITS - (len - 1).leading_zeros()) as usize }
+          .           }
+          .           
+          .           thread_local! {
+          .               /// Per-thread free lists of scratch vectors, one per size class (`class`), so the walk does not call the
+          .               /// allocator per node. One list for all sizes (before 2026-12-18) let a decision's row take a chance node's
+          .               /// `cards x hands` vector and keep it, so every pooled vector grew to the largest size (about 11 MB per thread
+          .               /// on a GTO Wizard turn, the most of a turn solve's memory; results/arena_storage_2026-12-18); by class, a
+          .               /// vector holds at most twice what it was asked for.
+          .               static POOL: RefCell<[Vec<Vec<f32>>; CLASSES]> = const { RefCell::new([const { Vec::new() }; CLASSES]) };
+          .           }
+          .           
+          .           /// Scratch `[f32]` from `POOL`. Its contents are stale: every user overwrites all of it.
+          .           struct Buf(Vec<f32>, usize);
+          .           
+          .           impl Buf {
+ 15,008,532 ( 0.06%)      fn new(len: usize) -> Buf {
+  4,287,900 ( 0.02%)          let mut v = POOL.with(|p| p.borrow_mut()[class(len)].pop()).unwrap_or_default();
+  8,575,855 ( 0.04%)          if v.len() < len {
+          .                       // Exactly `len` (no doubling of the capacity: the vector stays in its class's bytes).
+          .                       v.reserve_exact(len - v.len());
+          .                       v.resize(len, 0.0);
+          .                   }
+          .                   // The vector came from `len`'s class (or is new and now `len` long): it goes back there.
+          .                   debug_assert_eq!(class(v.len()), class(len));
+  8,576,304 ( 0.04%)          Buf(v, len)
+ 17,152,608 ( 0.07%)      }
+          .               fn copy_of(src: &[f32]) -> Buf {
+    408,888 ( 0.00%)          let mut b = Buf::new(src.len());
+    702,240 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (12,540x)
+          .                   b.copy_from_slice(src);
+    915,312 ( 0.00%)          b
+          .               }
+          .           }
+          .           
+          .           impl Deref for Buf {
+          .               type Target = [f32];
+          .               fn deref(&self) -> &[f32] {
+  2,853,203 ( 0.01%)          &self.0[..self.1]
+          .               }
+          .           }
+          .           
+          .           impl DerefMut for Buf {
+          .               fn deref_mut(&mut self) -> &mut [f32] {
+  3,803,125 ( 0.02%)          &mut self.0[..self.1]
+          .               }
+          .           }
+          .           
+          .           impl Drop for Buf {
+ 15,008,532 ( 0.06%)      fn drop(&mut self) {
+          .                   let v = std::mem::take(&mut self.0);
+  4,288,152 ( 0.02%)          POOL.with(|p| p.borrow_mut()[class(v.len())].push(v));
+ 17,152,608 ( 0.07%)      }
+          .           }
+          .           
+          .           thread_local! {
+          .               /// `POOL` for f64 scratch (the showdown sweep's per-hand sums), by size class as `POOL`.
+          .               static POOL64: RefCell<[Vec<Vec<f64>>; CLASSES]> = const { RefCell::new([const { Vec::new() }; CLASSES]) };
+          .           }
+          .           
+          .           /// Scratch `[f64]` from `POOL64`; stale contents, as `Buf`.
+-- line 117 ----------------------------------------
+-- line 118 ----------------------------------------
+          .           struct Buf64(Vec<f64>, usize);
+          .           
+          .           impl Buf64 {
+          .               fn new(len: usize) -> Buf64 {
+          .                   // Kani (the unsafe gate's proofs, sweep.rs) cannot compile the thread-local pool: a plain vector there.
+          .                   #[cfg(kani)]
+          .                   return Buf64(vec![0.0; len], len);
+          .                   #[cfg_attr(kani, allow(unreachable_code))]
+  1,947,432 ( 0.01%)          let mut v = POOL64.with(|p| p.borrow_mut()[class(len)].pop()).unwrap_or_default();
+  1,947,427 ( 0.01%)          if v.len() < len {
+          .                       v.reserve_exact(len - v.len());
+          .                       v.resize(len, 0.0);
+          .                   }
+  5,355,482 ( 0.02%)          Buf64(v, len)
+ 24,343,100 ( 0.10%)  => ./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S:__memset_avx2_unaligned_erms (486,862x)
+          .               }
+          .           }
+          .           
+          .           impl Deref for Buf64 {
+          .               type Target = [f64];
+          .               fn deref(&self) -> &[f64] {
+          .                   &self.0[..self.1]
+          .               }
+-- line 139 ----------------------------------------
+-- line 141 ----------------------------------------
+          .           
+          .           impl DerefMut for Buf64 {
+          .               fn deref_mut(&mut self) -> &mut [f64] {
+          .                   &mut self.0[..self.1]
+          .               }
+          .           }
+          .           
+          .           impl Drop for Buf64 {
+  3,408,034 ( 0.01%)      fn drop(&mut self) {
+          .                   let v = std::mem::take(&mut self.0);
+          .                   #[cfg(not(kani))]
+    973,724 ( 0.00%)          POOL64.with(|p| p.borrow_mut()[class(v.len())].push(v));
+          .                   #[cfg(kani)]
+          .                   drop(v);
+  3,894,896 ( 0.02%)      }
+          .           }
+          .           
+          .           /// How terminals pay: chips (zero-sum, with rake) or a utility table (general-sum, e.g. ICM).
+          .           #[derive(Clone, Copy)]
+          .           pub(super) enum PayKind<'a> {
+          .               /// Rake, and whether folds are raked.
+          .               Chips(Rake, bool),
+          .               Table(&'a TerminalTable),
+-- line 163 ----------------------------------------
+-- line 168 ----------------------------------------
+          .           #[derive(Clone, Copy)]
+          .           pub(super) struct Pay<'a> {
+          .               pub kind: PayKind<'a>,
+          .               pub board: u64,
+          .           }
+          .           
+          .           impl<'a> Pay<'a> {
+          .               pub(super) fn new(kind: PayKind<'a>, board: &[Card]) -> Pay<'a> {
+        460 ( 0.00%)          Pay { kind, board: board.iter().fold(0u64, |m, &c| m | 1 << c) }
+          .               }
+          .           
+          .               /// The same pay below a dealt card.
+          .               #[inline]
+          .               fn deal(self, c: Card) -> Pay<'a> {
+    198,182 ( 0.00%)          Pay { board: self.board | 1 << c, ..self }
+          .               }
+          .           
+          .               /// Value of `trav` when `folder` folds.
+          .               #[inline]
+          .               fn fold(self, trav: usize, folder: usize, pot: f64, invested: [f64; 2]) -> f64 {
+    777,076 ( 0.00%)          match self.kind {
+          .                       PayKind::Chips(rake, folds) => {
+    777,076 ( 0.00%)                  if folder == trav {
+    807,474 ( 0.00%)                      -invested[trav]
+          .                           } else {
+    373,762 ( 0.00%)                      let paid = if folds { rake.taken(pot, invested) } else { 0.0 };
+  1,115,208 ( 0.00%)                      pot + invested[1 - trav] - paid
+          .                           }
+          .                       }
+          .                       PayKind::Table(t) => t.fold(trav, folder, pot, invested),
+          .                   }
+          .               }
+          .           
+          .               /// Showdown coefficients of `trav`: value = `cw * W + cl * L + cm * matched` with W / L the
+          .               /// opponent reach we beat / lose to and `matched` all compatible opponent reach.
+          .               #[inline]
+          .               fn showdown(self, trav: usize, pot: f64, invested: [f64; 2]) -> (f64, f64, f64) {
+    572,102 ( 0.00%)          match self.kind {
+    286,051 ( 0.00%)              PayKind::Chips(rake, _) => {
+    486,862 ( 0.00%)                  let pot = pot - rake.taken(pot, invested);
+  2,720,361 ( 0.01%)                  let a = pot / 2.0 + invested[trav];
+  1,174,535 ( 0.00%)                  (a, -a, pot / 2.0)
+          .                       }
+          .                       PayKind::Table(t) => {
+          .                           let [w, l, tie] = t.showdown(trav, pot, invested);
+          .                           (w - tie, l - tie, tie)
+          .                       }
+          .                   }
+          .               }
+          .           }
+          .           
+          .           /// Values of `trav` at `node` into `out` (one entry per `trav` hand), updating `trav`'s regrets
+          .           /// and strategy sums on the way.
+ 17,280,000 ( 0.07%)  pub(super) fn walk(
+          .               g: &Tables,
+          .               node: &mut Node,
+          .               trav: usize,
+          .               reach_t: &[f32],
+          .               reach_o: &[f32],
+          .               d: Discount,
+          .               pay: Pay<'_>,
+          .               out: &mut [f32],
+          .           ) {
+          .               // Anything but our own decision is worth 0 without opponent reach (our decisions still
+          .               // discount their regrets). Reach is never negative, so the max is a branch-free test.
+  5,782,516 ( 0.02%)      let pruned = !matches!(node, Node::Action(a) if a.player == trav);
+  1,457,731 ( 0.01%)      if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+          .                   out.fill(0.0);
+          .                   return;
+          .               }
+  2,087,250 ( 0.01%)      match node {
+          .                   Node::Fold {
+          .                       folder,
+          .                       pot,
+          .                       invested,
+          .                       ..
+          .                   } => {
+  2,724,285 ( 0.01%)              fold_terminal(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), pay.board, out)
+2,567,458,695 (10.90%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::fold_terminal (181,619x)
+          .                   }
+          .                   Node::Showdown {
+          .                       pot,
+          .                       invested,
+          .                       table,
+          .                       ..
+          .                   } => {
+  1,107,340 ( 0.00%)              let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
+  2,768,350 ( 0.01%)              showdown_terminal(g, table, trav, reach_o, (cw, cl, cm), pay.board, out)
+7,108,028,368 (30.18%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::showdown_terminal (276,835x)
+          .                   }
+          .                   Node::Chance(ch) => {
+      1,966 ( 0.00%)              let ch = &mut **ch;
+          .                       let n = out.len();
+          .                       let k = ch.cards.len();
+      5,898 ( 0.00%)              let mut cfv = Buf::new(k * n);
+  1,259,026 ( 0.01%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (1,966x)
+          .                       let reps = iso_reps(g, &ch.board, &ch.cards);
+          .                       // Every chance node is before the river. Shared river subtrees (compact storage) are walked as instances
+          .                       // (`crate::rivers`); one the walk would not enter (no opponent reach, not our decision) is not built.
+  1,165,838 ( 0.00%)              ch.par_children_mut(cfv.chunks_mut(n).collect(), |i, c, child, row| {
+     94,368 ( 0.00%)                  if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+          .                               return;
+          .                           }
+  2,264,832 ( 0.01%)                  let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
+ 73,460,321 ( 0.31%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::deal (94,368x)
+    281,453 ( 0.00%)                  if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+          .                               row.fill(0.0);
+          .                           } else {
+  2,358,475 ( 0.01%)                      child.with(|child| walk(g, child, trav, &rt, &ro, d, pay.deal(c), row));
+22,336,438,464 (94.84%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::walk'2 (94,189x)
+ 68,010,743 ( 0.29%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::walk (150x)
+          .                           }
+  2,038,312 ( 0.01%)                  for &h in &g.card_hands[trav][c as usize] {
+  4,416,312 ( 0.02%)                      row[h as usize] = 0.0;
+          .                           }
+    754,944 ( 0.00%)              });
+     25,558 ( 0.00%)              let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
+106,581,337 ( 0.45%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::chance_sum (1,966x)
+          .                       let w = ch.weight;
+      3,932 ( 0.00%)              for (o, s) in out.iter_mut().zip(&sum) {
+    740,084 ( 0.00%)                  *o = (s * w) as f32;
+          .                       }
+          .                   }
+          .                   Node::Action(a) => {
+  1,903,169 ( 0.01%)              let n = g.hands[a.player].len();
+          .                       let nt = out.len();
+    477,503 ( 0.00%)              let n_act = a.actions.len();
+    477,503 ( 0.00%)              let p = a.player;
+    955,006 ( 0.00%)              let par = a.board.len() < crate::kernel::split_below();
+          .                       let mut down = action_down(g, a, trav, reach_t, reach_o);
+  2,387,515 ( 0.01%)              let mut cfv = Buf::new(n_act * nt);
+    130,156 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (1,164x)
+  4,062,197 ( 0.02%)              let pair = if p == trav { fold_call(g, &a.children, trav) } else { None };
+  9,550,060 ( 0.04%)              let run = |(i, (row, (child, r))): (usize, (&mut [f32], (&mut Node, &[f32])))| {
+  1,468,242 ( 0.01%)                  if pair.is_some_and(|(f, s)| i == f || i == s) {
+          .                               return;
+          .                           }
+  4,327,305 ( 0.02%)                  if p == trav {
+  5,642,200 ( 0.02%)                      walk(g, child, trav, r, reach_o, d, pay, row)
+  5,051,638 ( 0.02%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::walk'2 (36x)
+          .                           } else {
+ 15,497,101 ( 0.07%)                      walk(g, child, trav, reach_t, r, d, pay, row)
+ 60,805,474 ( 0.26%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::walk'2 (534x)
+          .                           }
+          .                       };
+  1,432,509 ( 0.01%)              if par && n_act > 1 {
+          .                           cfv.par_chunks_mut(nt)
+          .                               .zip(a.children.par_iter_mut().zip(down.reach.par_chunks(n)))
+          .                               .enumerate()
+          .                               .for_each(run);
+          .                       } else {
+          .                           cfv.chunks_mut(nt)
+    475,142 ( 0.00%)                      .zip(a.children.iter_mut().zip(down.reach.chunks(n)))
+          .                               .enumerate()
+          .                               .for_each(run);
+          .                       }
+  1,237,746 ( 0.01%)              if let Some(fs) = pair {
+  1,752,867 ( 0.01%)                  fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
+6,616,358,732 (28.09%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::fold_call_rows (194,763x)
+          .                       }
+    477,503 ( 0.00%)              action_up(g, a, trav, reach_o, d, pay, &mut down, &mut cfv, out);
+    955,006 ( 0.00%)          }
+    141,911 ( 0.00%)  => /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ptr/mod.rs:core::ptr::drop_glue::<theta_postflop::solver::fast::Down> (1,164x)
+          .               }
+  7,321,765 ( 0.03%)  }
+          .           
+          .           /// What a decision passes down in the fast walk: the acting player's current strategy (regret
+          .           /// match, locked rows replaced), the regrets decoded from 16-bit storage (if packed), and the
+          .           /// acting player's reach after each action (`strategy x reach`, action-major).
+          .           struct Down {
+          .               strat: Buf,
+          .               unpacked: Option<Buf>,
+          .               reach: Buf,
+          .           }
+          .           
+          .           /// The first half of `walk` at a decision (before the children).
+          .           fn action_down(g: &Tables, a: &crate::tree::ActionNode, trav: usize, reach_t: &[f32], reach_o: &[f32]) -> Down {
+          .               let p = a.player;
+          .               let n_act = a.actions.len();
+          .               let n = g.hands[p].len();
+  1,910,012 ( 0.01%)      let mut strat = Buf::new(n_act * n);
+    124,533 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (1,164x)
+          .               // 16-bit storage (`Game::set_compression`): decode the regrets first.
+          .               let unpacked = a.packed.as_ref().map(|pk| {
+          .                   let mut b = Buf::new(n_act * n);
+          .                   pk.load_regrets(&mut b);
+          .                   b
+          .               });
+  1,910,012 ( 0.01%)      regret_match_into(unpacked.as_deref().unwrap_or(&a.regrets[..]), n, &mut strat);
+  6,930,738 ( 0.03%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::regret_match_into (1,164x)
+          .               // Locked hands play their locked rows.
+          .               if let Some(l) = a.strategy_lock() {
+          .                   for (srow, lrow) in strat.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
+          .                       for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(&l.mask) {
+          .                           if m {
+          .                               *s = x;
+          .                           }
+          .                       }
+          .                   }
+          .               }
+          .               // Reach of the acting player after each action.
+  3,342,521 ( 0.01%)      let base = if p == trav { reach_t } else { reach_o };
+          .               // One pass (strategy x reach), not a copy and then a multiply: the same products.
+    477,503 ( 0.00%)      let mut reach = Buf::new(n_act * n);
+    120,265 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (1,164x)
+          .               for (row, srow) in reach.chunks_exact_mut(n).zip(strat.chunks_exact(n)) {
+235,880,861 ( 1.00%)          for ((r, &x), &b) in row.iter_mut().zip(srow).zip(base) {
+240,903,274 ( 1.02%)              *r = x * b;
+          .                   }
+          .               }
+  6,207,539 ( 0.03%)      Down { strat, unpacked, reach }
+          .           }
+          .           
+          .           /// The second half of `walk` at a decision: the node value into `out` from the children's
+          .           /// values `cfv` (rows of `out.len()`), and at the traverser's own decision the regret and
+          .           /// strategy-sum updates.
+          .           #[allow(clippy::too_many_arguments)]
+          .           fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: &[f32], d: Discount, pay: Pay<'_>, down: &mut Down, cfv: &mut [f32], out: &mut [f32]) {
+    477,503 ( 0.00%)      let p = a.player;
+          .               let n_act = a.actions.len();
+    955,006 ( 0.00%)      let n = g.hands[p].len();
+          .               let nt = out.len();
+          .               let Down { strat, unpacked, reach } = down;
+  1,432,509 ( 0.01%)      if p == trav {
+          .                   // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
+          .                   // each action's value gains incentive x the hand's matchup, before the regret
+          .                   // update. The readers (EVs, best responses) never see them.
+    484,346 ( 0.00%)          if let Some(inc) = a.incentives().filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
+          .                       let mut m = Buf::new(n);
+          .                       fold_terminal(g, trav, reach_o, 1.0, pay.board, &mut m);
+          .                       for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
+          .                           if b != 0.0 {
+          .                               for (c, &x) in row.iter_mut().zip(m.iter()) {
+          .                                   *c += b * x;
+          .                               }
+          .                           }
+          .                       }
+          .                   }
+          .                   // Node value: strategy-weighted sum of the action values.
+ 45,960,286 ( 0.20%)          for ((o, &c), &s) in out.iter_mut().zip(&cfv[..n]).zip(&strat[..n]) {
+ 46,678,562 ( 0.20%)              *o = c * s;
+          .                   }
+          .                   for (crow, srow) in cfv[n..].chunks_exact(n).zip(strat[n..].chunks_exact(n)) {
+ 74,119,177 ( 0.31%)              for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
+149,797,755 ( 0.64%)                  *o += c * s;
+          .                       }
+          .                   }
+          .                   // A locked node keeps the regret-match it had. Children still see that
+          .                   // strategy, and the opponent's reach still flows through it.
+    484,346 ( 0.00%)          if !a.locked {
+    484,346 ( 0.00%)              let (pos, neg) = (d.pos, d.neg);
+          .                       let regrets: &mut [f32] = match unpacked.as_deref_mut() {
+          .                           Some(b) => b,
+          .                           None => &mut a.regrets,
+          .                       };
+          .                       // Hands that do not learn: a `lock_strategy` mask, else the frozen hands
+          .                       // (theta-pio's `combo_lock_node`: a frozen hand keeps playing its regret match).
+          .                       let mask = crate::tree::learn_mask(&a.extra);
+    242,173 ( 0.00%)              for (rrow, crow) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)) {
+          .                           match mask {
+          .                               None => {
+119,837,290 ( 0.51%)                          for ((r, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
+428,249,990 ( 1.82%)                              let coef = if *r > 0.0 { pos } else { neg };
+244,714,280 ( 1.04%)                              *r = *r * coef + (c - v);
+          .                                   }
+          .                               }
+          .                               Some(mask) => {
+          .                                   for (((r, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(mask) {
+          .                                       if !m {
+          .                                           let coef = if *r > 0.0 { pos } else { neg };
+          .                                           *r = *r * coef + (c - v);
+          .                                       }
+          .                                   }
+          .                               }
+          .                           }
+          .                       }
+    484,346 ( 0.00%)              let gamma = d.strat;
+          .                       // Locked hands keep their strategy sum (the locked rows, set by
+          .                       // `Game::lock_strategy`).
+          .                       let keep = |s: &mut [f32], old: &[f32]| {
+          .                           if let Some(mask) = mask {
+          .                               for (srow, orow) in s.chunks_exact_mut(n).zip(old.chunks_exact(n)) {
+          .                                   for ((x, &o), &m) in srow.iter_mut().zip(orow).zip(mask) {
+          .                                       if m {
+          .                                           *x = o;
+-- line 437 ----------------------------------------
+-- line 448 ----------------------------------------
+          .                           for (s, &r) in ss.iter_mut().zip(reach.iter()) {
+          .                               *s = *s * gamma + r;
+          .                           }
+          .                           if let Some(old) = old {
+          .                               keep(&mut ss, &old);
+          .                           }
+          .                           pk.store_strat(&ss);
+          .                       } else {
+    242,173 ( 0.00%)                  let old = mask.map(|_| Buf::copy_of(&a.strat_sum));
+ 59,288,839 ( 0.25%)                  for (s, &r) in a.strat_sum.iter_mut().zip(reach.iter()) {
+239,621,307 ( 1.02%)                      *s = *s * gamma + r;
+          .                           }
+    484,346 ( 0.00%)                  if let Some(old) = old {
+          .                               keep(&mut a.strat_sum, &old);
+          .                           }
+          .                       }
+          .                   }
+          .               } else {
+          .                   out.copy_from_slice(&cfv[..nt]);
+          .                   for row in cfv[nt..].chunks_exact(nt) {
+ 37,079,807 ( 0.16%)              for (o, &c) in out.iter_mut().zip(row) {
+109,714,398 ( 0.47%)                  *o += c;
+          .                       }
+          .                   }
+          .               }
+          .           }
+          .           
+          .           /// Best-response values of `trav` against the opponent's average strategy (`Mode::BestResponse`
+          .           /// of `values`, in f32 with this file's terminals and parallel split).
+    456,570 ( 0.00%)  pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, avg: bool, out: &mut [f32]) {
+          .               // Anything but our own decision is worth 0 without opponent reach (our decisions still
+          .               // discount their regrets). Reach is never negative, so the max is a branch-free test.
+    136,458 ( 0.00%)      let pruned = !matches!(node, Node::Action(a) if a.player == trav);
+     45,828 ( 0.00%)      if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+          .                   out.fill(0.0);
+          .                   return;
+          .               }
+     68,742 ( 0.00%)      match node {
+          .                   Node::Fold {
+          .                       folder,
+          .                       pot,
+          .                       invested,
+          .                       ..
+          .                   } => {
+     91,620 ( 0.00%)              fold_terminal(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), pay.board, out)
+ 86,208,312 ( 0.37%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::fold_terminal (6,108x)
+          .                   }
+          .                   Node::Showdown {
+          .                       pot,
+          .                       invested,
+          .                       table,
+          .                       ..
+          .                   } => {
+     27,648 ( 0.00%)              let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
+     92,160 ( 0.00%)              showdown_terminal(g, table, trav, reach_o, (cw, cl, cm), pay.board, out)
+252,357,171 ( 1.07%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::showdown_terminal (9,216x)
+          .                   }
+          .                   Node::Chance(ch) => {
+          .                       let n = out.len();
+        264 ( 0.00%)              let mut cfv = Buf::new(ch.cards.len() * n);
+      3,696 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (66x)
+          .                       let reps = iso_reps(g, &ch.board, &ch.cards);
+          .                       // Shared river subtrees as instances (`crate::rivers`), not built where the walk would not enter.
+        726 ( 0.00%)              ch.par_children(cfv.chunks_mut(n).collect(), |i, c, child, row| {
+      3,168 ( 0.00%)                  if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+          .                               return;
+          .                           }
+      6,336 ( 0.00%)                  let mut ro = Buf::copy_of(reach_o);
+     80,784 ( 0.00%)                  for &h in &g.card_hands[1 - trav][c as usize] {
+    147,312 ( 0.00%)                      ro[h as usize] = 0.0;
+          .                           }
+      8,784 ( 0.00%)                  if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+          .                               row.fill(0.0);
+          .                           } else {
+     63,360 ( 0.00%)                      child.with(|child| br_walk(g, child, trav, &ro, pay.deal(c), avg, row));
+748,055,459 ( 3.18%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::br_walk'2 (3,168x)
+          .                           }
+     77,616 ( 0.00%)                  for &h in &g.card_hands[trav][c as usize] {
+    147,312 ( 0.00%)                      row[h as usize] = 0.0;
+          .                           }
+          .                       });
+        858 ( 0.00%)              let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
+  3,553,963 ( 0.02%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::chance_sum (66x)
+        198 ( 0.00%)              for (o, s) in out.iter_mut().zip(&sum) {
+     24,684 ( 0.00%)                  *o = (s * ch.weight) as f32;
+          .                       }
+          .                   }
+          .                   Node::Action(a) => {
+     15,048 ( 0.00%)              let p = a.player;
+     30,096 ( 0.00%)              let n = g.hands[p].len();
+          .                       let nt = out.len();
+     60,192 ( 0.00%)              let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
+     75,240 ( 0.00%)              let mut cfv = Buf::new(a.children.len() * nt);
+      1,680 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (30x)
+     75,240 ( 0.00%)              if p == trav {
+      7,524 ( 0.00%)                  let pair = fold_call(g, &a.children, trav);
+     67,716 ( 0.00%)                  let run = |(i, (row, child)): (usize, (&mut [f32], &Node))| {
+     45,504 ( 0.00%)                      if !pair.is_some_and(|(f, s)| i == f || i == s) {
+    136,704 ( 0.00%)                          br_walk(g, child, trav, reach_o, pay, avg, row)
+650,245,574 ( 2.76%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::br_walk'2 (7,488x)
+          .                               }
+          .                           };
+     30,096 ( 0.00%)                  if par {
+         36 ( 0.00%)                      cfv.par_chunks_mut(nt).zip(a.children.par_iter()).enumerate().for_each(run);
+          .                           } else {
+          .                               cfv.chunks_mut(nt).zip(a.children.iter()).enumerate().for_each(run);
+          .                           }
+     15,084 ( 0.00%)                  if let Some(fs) = pair {
+     60,480 ( 0.00%)                      fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
+221,390,694 ( 0.94%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::fold_call_rows (6,048x)
+          .                           }
+     15,048 ( 0.00%)                  if avg {
+     15,048 ( 0.00%)                      let mut st = Buf::new(a.actions.len() * n);
+        560 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (10x)
+     25,080 ( 0.00%)                      average_of(a, n, &mut st);
+    116,298 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::average_of (10x)
+          .                               out.fill(0.0);
+          .                               for (crow, srow) in cfv.chunks_exact(nt).zip(st.chunks_exact(n)) {
+  2,466,560 ( 0.01%)                          for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
+  4,985,600 ( 0.02%)                              *o += c * s;
+          .                                   }
+          .                               }
+          .                           } else {
+          .                               out.copy_from_slice(&cfv[..nt]);
+          .                               for row in cfv[nt..].chunks_exact(nt) {
+    388,992 ( 0.00%)                          for (o, &c) in out.iter_mut().zip(row) {
+    777,984 ( 0.00%)                              *o = o.max(c);
+          .                                   }
+          .                               }
+          .                               // A best response cannot deviate where the strategy is locked.
+      2,508 ( 0.00%)                      if let Some(l) = a.strategy_lock() {
+          .                                   for h in 0..n {
+          .                                       if l.mask[h] {
+          .                                           out[h] = (0..a.children.len()).map(|i| cfv[i * nt + h] * l.strategy[i * n + h]).sum();
+          .                                       }
+          .                                   }
+          .                               }
+          .                           }
+          .                       } else {
+     22,572 ( 0.00%)                  let mut reach = Buf::new(a.actions.len() * n);
+        840 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (15x)
+     30,096 ( 0.00%)                  average_of(a, n, &mut reach);
+    174,375 ( 0.00%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::average_of (15x)
+          .                           for row in reach.chunks_exact_mut(n) {
+  1,889,280 ( 0.01%)                      for (r, &b) in row.iter_mut().zip(reach_o) {
+  5,589,120 ( 0.02%)                          *r *= b;
+          .                               }
+          .                           }
+    455,388 ( 0.00%)                  let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| br_walk(g, child, trav, r, pay, avg, row);
+863,524,206 ( 3.67%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::br_walk'2 (19,584x)
+     15,048 ( 0.00%)                  if par {
+         36 ( 0.00%)                      cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(reach.par_chunks(n))).for_each(run);
+          .                           } else {
+          .                               cfv.chunks_mut(nt).zip(a.children.iter().zip(reach.chunks(n))).for_each(run);
+          .                           }
+          .                           out.copy_from_slice(&cfv[..nt]);
+          .                           for row in cfv[nt..].chunks_exact(nt) {
+  1,166,976 ( 0.00%)                      for (o, &c) in out.iter_mut().zip(row) {
+  3,452,304 ( 0.01%)                          *o += c;
+          .                               }
+          .                           }
+          .                       }
+          .                   }
+          .               }
+    237,396 ( 0.00%)  }
+          .           
+          .           /// At a decision of the traverser: a child where the traverser folds and a showdown child
+          .           /// (calling), which share the opponent's reach, so one showdown sweep gives both rows
+          .           /// (`fold_call_rows`). Not with bunching (its terminals weigh pairs per board).
+          .           pub(super) fn fold_call(g: &Tables, children: &[Node], trav: usize) -> Option<(usize, usize)> {
+    499,394 ( 0.00%)      if g.bunching.is_some() {
+          .                   return None;
+          .               }
+    952,213 ( 0.00%)      let f = children.iter().position(|c| matches!(c, Node::Fold { folder, .. } if *folder == trav))?;
+    404,090 ( 0.00%)      let s = children.iter().position(|c| matches!(c, Node::Showdown { .. }))?;
+    608,481 ( 0.00%)      Some((f, s))
+    194,763 ( 0.00%)  }
+          .           
+          .           /// The rows of `fold_call`'s two children in `cfv` (rows of `nt`), from one sweep.
+          .           #[allow(clippy::too_many_arguments)]
+  1,606,488 ( 0.01%)  pub(super) fn fold_call_rows(g: &Tables, children: &[Node], (f, s): (usize, usize), trav: usize, reach_o: &[f32], pay: Pay<'_>, cfv: &mut [f32], nt: usize) {
+  2,409,732 ( 0.01%)      let (Node::Fold { folder, pot, invested, .. }, Node::Showdown { pot: sp, invested: si, table, .. }) = (&children[f], &children[s]) else {
+          .                   unreachable!("fold_call gives a fold and a showdown")
+          .               };
+  1,204,866 ( 0.01%)      let u = pay.fold(trav, *folder, *pot, *invested);
+    602,433 ( 0.00%)      let (cw, cl, cm) = pay.showdown(trav, *sp, *si);
+    401,622 ( 0.00%)      let (frow, srow) = if f < s {
+    200,811 ( 0.00%)          let (lo, hi) = cfv.split_at_mut(s * nt);
+    803,244 ( 0.00%)          (&mut lo[f * nt..(f + 1) * nt], &mut hi[..nt])
+          .               } else {
+          .                   let (lo, hi) = cfv.split_at_mut(f * nt);
+          .                   (&mut hi[..nt], &mut lo[s * nt..(s + 1) * nt])
+          .               };
+  1,807,299 ( 0.01%)      showdown_into(g, table, trav, reach_o, cw, cl, cm, srow, Some((u, frow)));
+6,816,262,649 (28.94%)  => /root/theta/crates/theta-postflop/src/sweep.rs:theta_postflop::solver::fast::sweep::showdown_into (200,811x)
+  1,405,677 ( 0.01%)  }
+          .           
+          .           /// `average_into` of a node's strategy sums, f32 or 16-bit.
+    125,400 ( 0.00%)  pub(super) fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32]) {
+          .               match a.packed.as_deref() {
+          .                   Some(pk) => {
+          .                       let mut ss = Buf::new(out.len());
+          .                       pk.load_strat(&mut ss);
+          .                       average_into(&ss, n, out);
+          .                   }
+          .                   // Low-memory mode (`KernelOptions::last_iterate`): no sums, the current strategy.
+     12,540 ( 0.00%)          None if a.strat_sum.is_empty() && !a.regrets.is_empty() => regret_match_into(&a.regrets, n, out),
+    137,940 ( 0.00%)          None => average_into(&a.strat_sum, n, out),
+124,846,678 ( 0.53%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::average_into (12,540x)
+          .               }
+          .           }
+          .           
+          .           /// Normalised average strategy of action-major `strat_sum` into `out`; an all-zero hand is uniform.
+     87,780 ( 0.00%)  pub(super) fn average_into(strat_sum: &[f32], n: usize, out: &mut [f32]) {
+    125,400 ( 0.00%)      let n_act = strat_sum.len() / n;
+          .               let mut denom = Buf::copy_of(&strat_sum[..n]);
+          .               for row in strat_sum[n..].chunks_exact(n) {
+  1,944,960 ( 0.01%)          for (d, &x) in denom.iter_mut().zip(row) {
+  5,753,840 ( 0.02%)              *d += x;
+          .                   }
+          .               }
+          .               let uniform = 1.0 / n_act as f32;
+          .               for (orow, srow) in out.chunks_exact_mut(n).zip(strat_sum.chunks_exact(n)) {
+ 23,897,280 ( 0.10%)          for ((o, &x), &d) in orow.iter_mut().zip(srow).zip(denom.iter()) {
+ 66,398,440 ( 0.28%)              *o = if d > 0.0 { x / d } else { uniform };
+          .                   }
+          .               }
+    100,320 ( 0.00%)  }
+          .           
+          .           pub(super) use crate::tree::{swap_suits, SUIT_PAIRS};
+          .           
+          .           /// `Tables::suit_perm` of one player.
+         24 ( 0.00%)  pub(super) fn suit_perms(hands: &[(Card, Card)], weights: &[f32]) -> Vec<Option<Vec<u32>>> {
+          .               let mut lookup = vec![u32::MAX; crate::cards::NUM_COMBOS];
+          .               for (i, &(a, b)) in hands.iter().enumerate() {
+        744 ( 0.00%)          lookup[crate::cards::combo_index(a, b)] = i as u32;
+          .               }
+          .               SUIT_PAIRS
+          .                   .iter()
+          .                   .map(|&pair| {
+          .                       let mut perm = Vec::with_capacity(hands.len());
+        342 ( 0.00%)              for (h, &(a, b)) in hands.iter().enumerate() {
+        513 ( 0.00%)                  let j = lookup[crate::cards::combo_index(swap_suits(a, pair), swap_suits(b, pair))];
+      1,443 ( 0.00%)                  if j == u32::MAX || weights[j as usize] != weights[h] {
+          .                               return None;
+          .                           }
+          .                           perm.push(j);
+          .                       }
+          .                       Some(perm)
+        183 ( 0.00%)          })
+          .                   .collect()
+          .           }
+          .           
+          .           /// For each card of a chance node: `Some((child index of its representative, suit pair))` when
+          .           /// fast isomorphism skips it, or `None` for a walked card. `None` overall when nothing is skipped.
+          .           fn iso_reps(g: &Tables, board: &[Card], cards: &[Card]) -> Option<Vec<Option<(usize, usize)>>> {
+      6,030 ( 0.00%)      if !g.fast_iso {
+      2,098 ( 0.00%)          return None;
+          .               }
+          .               let sym = g.sym_pairs();
+          .               let reps = crate::tree::iso_mirrors(board, cards, &sym);
+          .               reps.iter().any(|r| r.is_some()).then(|| reps.into_iter().map(|r| r.map(|(j, p)| (j, p as usize))).collect())
+      1,966 ( 0.00%)  }
+          .           
+          .           /// Sum of a chance node's child rows (f64), a skipped card taking its twin's row permuted, and
+          .           /// each card left out of the tree (`mirrors`) its representative's row permuted.
+     20,320 ( 0.00%)  fn chance_sum(
+          .               g: &Tables,
+          .               trav: usize,
+          .               cfv: &[f32],
+          .               n: usize,
+          .               reps: Option<&[Option<(usize, usize)>]>,
+          .               mirrors: &[Mirror],
+          .           ) -> Vec<f64> {
+          .               let mut sum = vec![0.0f64; n];
+    306,832 ( 0.00%)      chance_sum_into(g, trav, |i| &cfv[i * n..(i + 1) * n], cfv.len() / n, reps, mirrors, &mut sum);
+      6,096 ( 0.00%)      sum
+     16,256 ( 0.00%)  }
+          .           
+          .           /// `chance_sum` into `sum` (overwritten), the child rows given by `row(i)` for `i < rows`.
+          .           fn chance_sum_into<'r>(
+          .               g: &Tables,
+          .               trav: usize,
+          .               row: impl Fn(usize) -> &'r [f32],
+          .               rows: usize,
+          .               reps: Option<&[Option<(usize, usize)>]>,
+          .               mirrors: &[Mirror],
+          .               sum: &mut [f64],
+          .           ) {
+          .               sum.fill(0.0);
+          .               for i in 0..rows {
+          .                   match reps.and_then(|r| r[i]) {
+          .                       None => {
+    199,872 ( 0.00%)                  for (s, &v) in sum.iter_mut().zip(row(i)) {
+ 73,217,856 ( 0.31%)                      *s += v as f64;
+          .                           }
+          .                       }
+          .                       Some((j, pair)) => {
+          .                           let twin = row(j);
+          .                           let perm = g.suit_perm[trav][pair].as_ref().unwrap();
+          .                           for (s, &q) in sum.iter_mut().zip(perm) {
+          .                               *s += twin[q as usize] as f64;
+          .                           }
+-- line 735 ----------------------------------------
+-- line 965 ----------------------------------------
+          .               }
+          .           }
+          .           
+          .           /// Regret matching of action-major `regrets` (rows of `n`) into `out`; a hand whose positive
+          .           /// regrets sum to zero plays uniformly. Two passes over `regrets` (denominators, then the rows:
+          .           /// `simd::regret_match_fused`, same bits as the three-pass loop it replaced and 1-5 % faster;
+          .           /// hand-written NEON was not faster: results/kernel_2026-12-14.md).
+          .           #[inline(never)]
+  5,730,036 ( 0.02%)  pub(super) fn regret_match_into(regrets: &[f32], n: usize, out: &mut [f32]) {
+    955,006 ( 0.00%)      let mut denom = Buf::new(n);
+ 26,750,808 ( 0.11%)  => /root/theta/crates/theta-postflop/src/fast.rs:<theta_postflop::solver::fast::Buf>::new (477,503x)
+    477,503 ( 0.00%)      crate::simd::regret_match_fused(regrets, n, &mut denom, out);
+  3,342,521 ( 0.01%)  }
+          .           
+  1,321,152 ( 0.01%)  fn deal(g: &Tables, trav: usize, c: Card, rt: &[f32], ro: &[f32]) -> (Buf, Buf) {
+          .               let mut rt = Buf::copy_of(rt);
+          .               let mut ro = Buf::copy_of(ro);
+  2,038,312 ( 0.01%)      for &h in &g.card_hands[trav][c as usize] {
+  4,416,312 ( 0.02%)          rt[h as usize] = 0.0;
+          .               }
+  1,736,408 ( 0.01%)      for &h in &g.card_hands[1 - trav][c as usize] {
+  4,359,912 ( 0.02%)          ro[h as usize] = 0.0;
+          .               }
+    754,944 ( 0.00%)      (rt, ro)
+    754,944 ( 0.00%)  }
+          .           
+          .           /// A fold terminal: `fold_into`, or with the bunching weights of `board` (`Tables::bunching`).
+          .           #[inline]
+  2,064,997 ( 0.01%)  fn fold_terminal(g: &Tables, trav: usize, reach_o: &[f32], u: f64, board: u64, out: &mut [f32]) {
+          .               let Some(w) = g.bunching.as_deref().map(|b| b.at(board)) else {
+  2,252,724 ( 0.01%)          return fold_into(g, trav, reach_o, u, out);
+2,648,786,105 (11.25%)  => /root/theta/crates/theta-postflop/src/fast.rs:theta_postflop::solver::fast::fold_into (187,727x)
+          .               };
+          .               match w.marginal() {
+          .                   Some((rb, q)) => {
+          .                       fold_into(g, trav, &marginal_reach(reach_o, &q[1 - trav]), u, out);
+          .                       marginal_scale(out, rb, &q[trav]);
+          .                   }
+          .                   None => crate::bunching::fold_into(&g.hands, &g.same, w, trav, reach_o, u, out),
+          .               }
+          .           }
+          .           
+          .           /// A showdown terminal: `showdown_into`, or with the bunching weights of `board`.
+          .           #[inline]
+  4,004,714 ( 0.02%)  fn showdown_terminal(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f32], (cw, cl, cm): (f64, f64, f64), board: u64, out: &mut [f32]) {
+          .               let Some(w) = g.bunching.as_deref().map(|b| b.at(board)) else {
+  2,574,459 ( 0.01%)          return showdown_into(g, t, trav, reach_o, cw, cl, cm, out, None);
+7,350,659,805 (31.21%)  => /root/theta/crates/theta-postflop/src/sweep.rs:theta_postflop::solver::fast::sweep::showdown_into (286,051x)
+          .               };
+          .               match w.marginal() {
+          .                   Some((rb, q)) => {
+          .                       showdown_into(g, t, trav, &marginal_reach(reach_o, &q[1 - trav]), cw, cl, cm, out, None);
+          .                       marginal_scale(out, rb, &q[trav]);
+          .                   }
+          .                   None => crate::bunching::showdown_into(&g.hands, &g.same, w, t, trav, reach_o, cw, cl, cm, out),
+          .               }
+  2,288,408 ( 0.01%)  }
+          .           
+          .           /// Bunching, `Marginal` weights: the opponent's reach times its hands' weights.
+          .           fn marginal_reach(reach_o: &[f32], q: &[f32]) -> Buf {
+          .               let mut ro = Buf::copy_of(reach_o);
+          .               for (r, &w) in ro.iter_mut().zip(q) {
+          .                   *r *= w;
+          .               }
+          .               ro
+-- line 1026 ----------------------------------------
+-- line 1036 ----------------------------------------
+          .           /// Banks of fold accumulators (`fold_into`): 4 measured fastest (results/pf_perf_2026-12-15).
+          .           const FOLD_BANKS: usize = 4;
+          .           
+          .           /// `u` times the opponent reach that shares no card with each of our hands. The opponent's
+          .           /// hands add into `FOLD_BANKS` banks of sums (hand `j` into bank `j % FOLD_BANKS`), so
+          .           /// consecutive hands sharing a card (the hand list is sorted by its higher card) do not wait on
+          .           /// each other's store; no branch on zero reach (adding +0 changes nothing). f64 throughout.
+          .           #[inline(never)]
+  1,689,543 ( 0.01%)  fn fold_into(g: &Tables, trav: usize, reach_o: &[f32], u: f64, out: &mut [f32]) {
+          .               const B: usize = FOLD_BANKS;
+    187,727 ( 0.00%)      let opp = 1 - trav;
+    563,181 ( 0.00%)      let hands = &g.hands[opp];
+    375,454 ( 0.00%)      assert!(reach_o.len() == hands.len());
+          .               let mut bank = [[0.0f64; 64]; B];
+          .               let mut tot = [0.0f64; B];
+          .               let full = hands.len() / B * B;
+          .               for (hs, rs) in hands[..full].chunks_exact(B).zip(reach_o[..full].chunks_exact(B)) {
+          .                   for k in 0..B {
+ 34,540,412 ( 0.15%)              let r = rs[k] as f64;
+          .                       let (a, b) = hs[k];
+ 34,540,412 ( 0.15%)              tot[k] += r;
+241,782,884 ( 1.03%)              bank[k][a as usize & 63] += r;
+431,755,150 ( 1.83%)              bank[k][b as usize & 63] += r;
+          .                   }
+          .               }
+    367,233 ( 0.00%)      for (&(a, b), &r) in hands[full..].iter().zip(&reach_o[full..]) {
+    742,687 ( 0.00%)          let r = r as f64;
+    554,960 ( 0.00%)          tot[0] += r;
+  1,468,932 ( 0.01%)          bank[0][a as usize & 63] += r;
+  1,191,452 ( 0.01%)          bank[0][b as usize & 63] += r;
+          .               }
+          .               let mut per_card = bank[0];
+          .               let mut total = tot[0];
+          .               for k in 1..B {
+  1,126,362 ( 0.00%)          total += tot[k];
+ 18,021,792 ( 0.08%)          for (p, &x) in per_card.iter_mut().zip(&bank[k]) {
+ 36,043,584 ( 0.15%)              *p += x;
+          .                   }
+          .               }
+    563,181 ( 0.00%)      if total == 0.0 {
+          .                   out.fill(0.0);
+          .                   return;
+          .               }
+  1,501,816 ( 0.01%)      assert!(g.same[trav].len() == out.len() && g.hands[trav].len() == out.len());
+210,662,493 ( 0.89%)      for ((o, &(a, b)), &s) in out.iter_mut().zip(&g.hands[trav]).zip(&g.same[trav]) {
+          .                   let back = match reach_o.get(s as usize) {
+107,004,390 ( 0.45%)              Some(&r) if s >= 0 => r as f64,
+          .                       _ => 0.0,
+          .                   };
+702,208,310 ( 2.98%)          *o = (u * (total - per_card[a as usize & 63] - per_card[b as usize & 63] + back)) as f32;
+          .               }
+  1,501,816 ( 0.01%)  }
+          .           
+          .           /// `K` showdowns of one board in one sweep (`showdown_into` per terminal, the same f64 sums in
+          .           /// the same order per terminal, zero reach added instead of skipped). Measured, not used: 40 %
+          .           /// faster per showdown in the microbenchmark, but walking river subtrees in phases to batch them
+          .           /// made the K72r solve 15 % slower (results/pf_perf_2026-12-15). Kept for `terminal_speed`.
+          .           #[cfg(test)]
+          .           #[inline(never)]
+          .           fn showdown_batch<const K: usize>(g: &Tables, t: &Showdown, trav: usize, reach: [&[f32]; K], coef: [(f64, f64, f64); K], out: &mut [(&mut [f32], Option<(f64, &mut [f32])>); K]) {
+-- line 1095 ----------------------------------------
+
+ 92,295,296 ( 0.39%)  <counts for unidentified lines in /root/theta/crates/theta-postflop/src/fast.rs>
+
+--------------------------------------------------------------------------------
+-- Auto-annotated source: /root/theta/crates/theta-postflop/src/sweep.rs
+--------------------------------------------------------------------------------
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@@ WARNING @@ WARNING @@ WARNING @@ WARNING @@ WARNING @@ WARNING @@ WARNING @@
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@ Source file '/root/theta/crates/theta-postflop/src/sweep.rs' is more recent than input file 'cg-portable-f32.out'.
+@ Annotations may not be correct.
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+
+Ir                     
+
+-- line 30 ----------------------------------------
+            .           /// removal through per-card sums; our exact combo in the opponent's list ties and is subtracted
+            .           /// twice, so it is added back. Every sum and the payoff arithmetic are f64 until the final
+            .           /// value: rounding W or `upto` to f32 first loses the difference of nearly equal masses
+            .           /// (GTOpen PR #219; test `showdown_keeps_tiny_and_balanced_masses`), and keeping them in f64 was
+            .           /// also 12 % faster (results/pf_perf_2026-12-15).
+            .           #[inline(never)]
+            .           #[allow(clippy::too_many_arguments)]
+            .           #[cfg_attr(feature = "checked-kernels", allow(dead_code))]
+    3,894,896 ( 0.02%)  pub(super) fn showdown_into(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f32], cw: f64, cl: f64, cm: f64, out: &mut [f32], fold: Option<(f64, &mut [f32])>) {
+            .               let opp = 1 - trav;
+    3,408,034 ( 0.01%)      let (mine, theirs) = (&t.items[trav], &t.items[opp]);
+            .               let same = &g.same[trav];
+    1,947,448 ( 0.01%)      assert!(reach_o.len() == g.hands[opp].len() && out.len() == g.hands[trav].len());
+    2,921,172 ( 0.01%)      assert!(same.len() == out.len() && mine.len() >= 2 && theirs.len() >= 2);
+    1,947,448 ( 0.01%)      assert!(theirs[0].strength == 0 && theirs[theirs.len() - 1].strength == u32::MAX);
+            .               let valid = &mine[1..mine.len() - 1];
+            .               let last = theirs.len() - 1;
+            .               #[inline(always)]
+            .               fn add(reach_o: &[f32], it: &ShowItem, cum: &mut f64, card: &mut [f64; 64]) {
+            .                   debug_assert!((it.index as usize) < reach_o.len() && it.cards[0] < 64 && it.cards[1] < 64);
+            .                   // SAFETY: `it` is an opponent item: its index is below the opponent's hand count, which is
+            .                   // `reach_o.len()` (asserted by the caller).
+  345,086,390 ( 1.47%)          let r = unsafe { *reach_o.get_unchecked(it.index as usize) };
+  480,059,771 ( 2.04%)          if r != 0.0 {
+   78,538,310 ( 0.33%)              let r = r as f64;
+   78,538,310 ( 0.33%)              *cum += r;
+            .                       // SAFETY: cards are below 52 and `card` has 64 slots.
+  314,153,240 ( 1.33%)              *unsafe { card.get_unchecked_mut(it.cards[0] as usize) } += r;
+            .                       // SAFETY: as above.
+  314,153,240 ( 1.33%)              *unsafe { card.get_unchecked_mut(it.cards[1] as usize) } += r;
+            .                   }
+            .               }
+            .               /// `cum` minus the card sums of `it`'s two cards.
+            .               #[inline(always)]
+            .               fn minus_cards(cum: f64, card: &[f64; 64], it: &ShowItem) -> f64 {
+            .                   debug_assert!(it.cards[0] < 64 && it.cards[1] < 64);
+            .                   // SAFETY: cards are below 52 and `card` has 64 slots.
+  520,398,044 ( 2.21%)          let a = unsafe { *card.get_unchecked(it.cards[0] as usize) };
+            .                   // SAFETY: as above.
+  520,398,044 ( 2.21%)          let b = unsafe { *card.get_unchecked(it.cards[1] as usize) };
+1,561,194,132 ( 6.63%)          cum - a - b
+            .               }
+            .               // W and `upto` (without the same-combo term) of each of our items, in `valid` order.
+      486,862 ( 0.00%)      let mut wu = Buf64::new(2 * valid.len());
+            .               let mut cum = 0.0f64;
+            .               // 64 slots so that `& 63` indexing needs no bounds check (cards are below 52).
+            .               let mut card = [0.0f64; 64];
+            .               let mut j = 1;
+            .               let mut i = 0;
+   53,792,592 ( 0.23%)      while i < valid.len() {
+   68,273,907 ( 0.29%)          let s = valid[i].strength;
+            .                   let mut k = i + 1;
+1,030,851,992 ( 4.38%)          while k < valid.len() && valid[k].strength == s {
+            .                       k += 1;
+            .                   }
+            .                   debug_assert!(s < u32::MAX, "a real hand has the sentinel's strength");
+            .                   loop {
+            .                       debug_assert!(j < theirs.len());
+            .                       // SAFETY: (this scan and the next) `theirs` ends with strength u32::MAX (asserted), above
+            .                       // every real strength `s`, so `j` stops at or before its last index.
+            .                       let it = unsafe { theirs.get_unchecked(j) };
+  235,067,313 ( 1.00%)              if it.strength >= s {
+            .                           break;
+            .                       }
+            .                       add(reach_o, it, &mut cum, &mut card);
+            .                       j += 1;
+            .                   }
+            .                   for (x, it) in (i..k).zip(&valid[i..k]) {
+            .                       debug_assert!(2 * x + 1 < wu.len());
+            .                       let v = minus_cards(cum, &card, it);
+            .                       // SAFETY: x < valid.len() and `wu` holds 2 * valid.len().
+  174,601,359 ( 0.74%)              *unsafe { wu.get_unchecked_mut(2 * x) } = v;
+            .                   }
+            .                   loop {
+            .                       debug_assert!(j < theirs.len());
+            .                       // SAFETY: as in the scan above.
+            .                       let it = unsafe { theirs.get_unchecked(j) };
+  608,600,463 ( 2.58%)              if it.strength != s {
+            .                           break;
+            .                       }
+            .                       add(reach_o, it, &mut cum, &mut card);
+            .                       j += 1;
+            .                   }
+            .                   for (x, it) in (i..k).zip(&valid[i..k]) {
+            .                       let v = minus_cards(cum, &card, it);
+            .                       // SAFETY: x < valid.len() and `wu` holds 2 * valid.len().
+  174,601,359 ( 0.74%)              *unsafe { wu.get_unchecked_mut(2 * x + 1) } = v;
+            .                   }
+            .                   i = k;
+            .               }
+            .               for it in &theirs[j..last] {
+            .                   add(reach_o, it, &mut cum, &mut card);
+            .               }
+            .               out.fill(0.0);
+    1,460,586 ( 0.01%)      if let Some((u, f)) = fold {
+            .                   fold_from_sweep(g, trav, reach_o, same, cum, &card, u, f, out.len());
+            .               }
+      983,837 ( 0.00%)      if cum == 0.0 {
+            .                   return;
+            .               }
+            .               for (x, it) in valid.iter().enumerate() {
+  171,195,326 ( 0.73%)          let h = it.index as usize;
+            .                   debug_assert!(h < same.len() && h < out.len() && 2 * x + 1 < wu.len());
+            .                   // SAFETY: `it` is one of our items, so `h` is below our hand count = out.len() = same.len() (asserted).
+  342,390,652 ( 1.45%)          let sm = unsafe { *same.get_unchecked(h) };
+            .                   debug_assert!(sm < 0 || (sm as usize) < reach_o.len());
+            .                   // SAFETY: `same[h]` is -1 or an index into the opponent's hands, whose count is reach_o.len().
+  342,390,652 ( 1.45%)          let back = if sm >= 0 { f64::from(unsafe { *reach_o.get_unchecked(sm as usize) }) } else { 0.0 };
+  171,195,326 ( 0.73%)          let matched = minus_cards(cum, &card, it) + back;
+            .                   // SAFETY: x < valid.len() and `wu` holds 2 * valid.len().
+            .                   let w = unsafe { *wu.get_unchecked(2 * x) };
+            .                   // SAFETY: as above.
+  342,390,652 ( 1.45%)          let upto = unsafe { *wu.get_unchecked(2 * x + 1) } + back;
+            .                   // SAFETY: `h` is below out.len(), as above.
+1,711,953,260 ( 7.27%)          *unsafe { out.get_unchecked_mut(h) } = (cw * w + cl * (matched - upto) + cm * matched) as f32;
+            .               }
+    3,894,896 ( 0.02%)  }
+            .           
+            .           /// The traverser folding instead (`fold_call`): `fold_into`'s values from the sweep's sums, for every hand as
+            .           /// there (shared by both variants).
+            .           #[inline(always)]
+            .           #[allow(clippy::too_many_arguments)]
+            .           fn fold_from_sweep(g: &Tables, trav: usize, reach_o: &[f32], same: &[i32], cum: f64, card: &[f64; 64], u: f64, f: &mut [f32], n: usize) {
+      401,622 ( 0.00%)      assert!(f.len() == n);
+      411,735 ( 0.00%)      if cum == 0.0 {
+            .                   f.fill(0.0);
+            .               } else {
+  214,281,138 ( 0.91%)          for ((o, &(a, b)), &s) in f.iter_mut().zip(&g.hands[trav]).zip(same) {
+            .                       let back = match reach_o.get(s as usize) {
+  108,697,860 ( 0.46%)                  Some(&r) if s >= 0 => r as f64,
+            .                           _ => 0.0,
+            .                       };
+  714,270,460 ( 3.03%)              *o = (u * (cum - card[a as usize & 63] - card[b as usize & 63] + back)) as f32;
+            .                   }
+            .               }
+            .           }
+            .           
+            .           /// [`showdown_into`] with checked indexing: the safe variant (the `checked-kernels` feature), the same operations
+            .           /// in the same order, so the same bits. Measured slower in release (results/refactor_phase6_unsafe_2026-12-17:
+            .           /// K72r +2.9 % CPU), so the default build uses the unchecked one.
+            .           #[inline(never)]
+-- line 170 ----------------------------------------
+
+  394,379,954 ( 1.67%)  <counts for unidentified lines in /root/theta/crates/theta-postflop/src/sweep.rs>
+
+--------------------------------------------------------------------------------
+The following files chosen for auto-annotation could not be found:
+--------------------------------------------------------------------------------
+  ./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+  ./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/alloc/src/vec/mod.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/cell.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/cmp.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/convert/num.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/adapters/zip.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/range.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/mem/mod.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/num/f32.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/num/uint_macros.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ptr/mut_ptr.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/ptr/non_null.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/index.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/iter.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/iter/macros.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/mod.rs
+  /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/std/src/thread/local.rs
+
+--------------------------------------------------------------------------------
+Ir                      
+--------------------------------------------------------------------------------
+16,782,728,215 (71.26%)  events annotated
+

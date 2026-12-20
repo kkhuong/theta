@@ -8,12 +8,16 @@
 # 1. `git subtree split --prefix=theta REF` in ~/Code (theta/ of REF as the mirror's history);
 # 2. scripts/secret-scan.sh on the commits the mirror's main does not have (nothing is published if it finds one);
 # 3. pushes the split to the mirror (remote mirror-theta) as branch `ci/NAME` (default: the split's short hash);
-#    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS, lint, theta-check, x86-v3);
+#    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS but Intel macOS, lint,
+#    theta-check, x86-v3, gpu, setup). A NAME starting `train-` (integrate.sh's code tier) runs only the core jobs:
+#    the suite on Linux x86_64 and macOS arm64, lint, theta-check (Kevin 2026-12-20: core CI before the merge, the
+#    other platforms on main's push after it); integrate.sh's full tier uses `full-<sha>` (all of them);
 # 4. waits read-only (`gh run list` / `gh run view -R kkhuong/theta`) for the run of exactly that commit, prints each
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
 # --prefix gpu pushes `gpu/NAME` instead, which runs only gpu.yml (the portable GPU kernel on software adapters, a few
 # minutes): for iterating on that kernel without the whole CI. --prefix setup pushes `setup/NAME`, which runs only
 # setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-wgpu feature's build cost).
+# --prefix perf pushes `perf/NAME`, which runs only perf.yml (the speed-regression check on four OSes, ~10 minutes).
 #
 # Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished
 # run ("known failure on main", printed). 1: a new failure (the failing jobs are listed; logs:
@@ -47,7 +51,7 @@ git -C "$CODE" fetch -q "$MIRROR" main 2>/dev/null || true
 range=$split
 git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null && range="refs/remotes/$MIRROR/main..$split"
 "$CODE/theta/scripts/secret-scan.sh" "$range" || unavailable "scripts/secret-scan.sh refused $range"
-case $prefix in ci|gpu|setup) ;; *) echo "ci-branch: --prefix ci, gpu or setup" >&2; exit 2 ;; esac
+case $prefix in ci|gpu|setup|perf) ;; *) echo "ci-branch: --prefix ci, gpu, setup or perf" >&2; exit 2 ;; esac
 git -C "$CODE" push -q -f "$MIRROR" "$split:refs/heads/$prefix/$name" || unavailable "push to $MIRROR $prefix/$name failed"
 echo "ci-branch: pushed $(git -C "$CODE" rev-parse --short "$split") as $prefix/$name; waiting for its run"
 cleanup() { [ $keep = 1 ] || git -C "$CODE" push -q "$MIRROR" ":refs/heads/$prefix/$name" 2>/dev/null || true; }
@@ -73,12 +77,19 @@ conclusion=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion)
 echo "ci-branch: run $id $conclusion after $(( (SECONDS - start) / 60 )) min"
 [ "$conclusion" = success ] && exit 0
 # Only new failures block (coordinator 2026-12-18): a job that also failed in main's latest finished run is a known
-# failure on main, printed, not counted. A cancelled run of main does not count as a reference.
+# failure on main, printed, not counted. A cancelled run of main does not count as a reference. Since 2026-12-20
+# main's push runs only what its train did not (the core jobs ran on the train), so the reference is the latest
+# finished push run and the latest finished nightly (schedule) run together.
 failed=$(gh run view "$id" -R "$REPO" --json jobs -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name')
-mainrun=$(gh run list -R "$REPO" --branch main --event push --limit 10 --json databaseId,status,conclusion \
+known="" mainrun=""
+for ev in push schedule; do
+  r=$(gh run list -R "$REPO" --workflow ci.yml --branch main --event $ev --limit 10 --json databaseId,status,conclusion \
       -q '[.[] | select(.status == "completed" and (.conclusion == "success" or .conclusion == "failure"))][0].databaseId' 2>/dev/null)
-known=""
-[ -n "$mainrun" ] && known=$(gh run view "$mainrun" -R "$REPO" --json jobs -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name' 2>/dev/null)
+  [ -n "$r" ] || continue
+  mainrun="${mainrun:+$mainrun, }$r"
+  known="$known
+$(gh run view "$r" -R "$REPO" --json jobs -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name' 2>/dev/null)"
+done
 new=""
 while IFS= read -r job; do
   [ -n "$job" ] || continue

@@ -366,7 +366,8 @@ back, with the same numbers, the next time their handle is used.
   player per runout and per line (on Ks7d2c4h the BB's river lead is b20, b33, b50, b75 or b100 and the BTN's bet b51,
   b75 or b100 depending on the river card and the turn line), and raise sizes per runout too, so no fixed menu can
   rebuild them. `runout_bets` is a list of rules (or `{"file": "rules.json"}`, a file holding the list or
-  `{"rules": [...]}`): `{"street": "river", "cards": "9s", "line": "c:c", "oop": {"bet": "20,a", "donk": "20,a",
+  `{"rules": [...]}`; the spot keeps, and its .theta / .cfr saves store, the rules read from the file, not its path,
+  so a save loads back after the file moved): `{"street": "river", "cards": "9s", "line": "c:c", "oop": {"bet": "20,a", "donk": "20,a",
   "raise": "33,a | 75,a | a"}, "ip": {"bet": "50.59,a", "raise": "75,a | 75,a | a"}}`. `cards` are the cards dealt
   after the spot's board, turn first (`"4h 9s"`, `"* 9s"` = any turn, `"9s"` on a turn root; absent = any runout);
   `line` is the node path's action tokens since the root with the cards left out (`c` check or call, `b<chips>` a bet
@@ -386,7 +387,8 @@ back, with the same numbers, the next time their handle is used.
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
   through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
   `settle` (stop at the target only once the first decisions' frequencies have settled, else flag the answer:
-  "Settled-root check" below; off by default, on in `postflop_report` and Play).
+  "Settled-root check" below; off by default, on in `postflop_report` and Play; `"early"`: stop at the target or
+  earlier once the street's first decisions have settled under a minimum accuracy, the app's Sims solves).
   `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
   a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Default mode"). `threads` (0 = every
   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
@@ -574,7 +576,12 @@ at the node, before and after):
   100%, 10.00 at 50%, 9.59 at 0%; worst case 3.59, 8.40, 8.67 (pot 20): half trust keeps most of the exploit and
   almost all the safety.
 - `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
-  (`base`), each hand's EV gain split by the opponent's holding and reply: `value` (called by worse), `bluff` (folds
+  (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
+  against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain
+  split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
+  gain over the fold falls in `value` (ahead now), `draw` (behind now, catches up), `pays` (behind, loses) and `bloat`
+  (ahead now, loses later), and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
+  call to improve). The parts of a bet: `value` (called by worse), `bluff` (folds
   out better; a river raise-back too), `denial` (folds out worse that had equity), `draw` (called by better and still
   ahead of the check: a draw's bigger pot or a made hand's cheaper showdown, a block bet), and the costs `pays`
   (called by better), `bloat`, `raised`, `lost` (folds out hands that would have paid). Exact: the opponent's range is
@@ -898,6 +905,25 @@ reads the strategy the GPU writes back after each chunk). Off (the default for `
 what it was: same checks, same answer, no new keys. On in `postflop_report` (every flop) and in Play's postflop solves
 (their reviews are graded only against a settled solve, §18). theta-postflop: `settle` (`Settle`, `SettleConfig`).
 
+**Early stop** (`"settle": "early"`; 2026-12-20, `results/sims_settled_2026-12-20/README.md`; what the app's Sims
+solves send). The other way round from `true`: the solve stops at its accuracy target exactly as without the check,
+**or earlier**, at the first check where (1) the street's first decisions have settled: the root, the in-position
+player's first decision after a check and every decision one step after those (the answers to the first bets and
+raises; at most 12), each action's share of the range within `band_pp` (**2**) percentage points over the last half
+of the solve (`span` 0.5, at least 3 checks), after at least `min_iterations` (100), not in a spike; and (2)
+exploitability is at most `floor_pct` (**0.5 %** of the pot, Default mode's target): the minimum accuracy an early
+stop always has, so a settled solve never stops while still far from an equilibrium. A floor at or under the target
+never stops a solve early: at the app's default 0.5 % (and Fast's 1.5 %) the target always comes first, and the early
+stop shortens only stricter solves (measured: 20-47 % fewer iterations at 0.05-0.1 % on turns and a 3-bet flop,
+within 0.4 points of the full solve; none at 0.2-0.5 %, where the first decisions still move far more than 2 points). `run.stopped_by` is `"settled"` (the early
+stop), `"target"`, or a limit (`"iterations"`, `"time"`, `"cancelled"`); `run.settle` adds `early: true`,
+`floor_pct` and `stopped_early`; `accuracy.stopped_by` follows `run.stopped_by`. A solve that reaches its target
+unsettled stops there, unflagged (its `run.settle.settled` is false and `movement_pp` says how much it still moved);
+one stopped by a limit unsettled carries `settle_warning` as with `true`. An object: `{"early": true, "floor_pct":
+0.3, "band_pp": 1.5, ...}` (`floor_pct` only with `early`). The app shows how a solve stopped as a short label,
+**Settled** or **Target**, with the numbers in its tooltip (docs/GUI.md). Re-solves of the open spot (locks,
+Exact, re-solve) keep the spot's `settle`.
+
 **GPU** (`device`, macOS, a theta built with the GPU: `scripts/setup.sh` does it, or `cargo build --release -p theta-cli
 -p theta-server --features gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
 this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; `theta tune`, §15
@@ -953,9 +979,11 @@ and are never left on the CPU silently when a GPU is there):
   waits up to 10 minutes for a quiet machine (`THETA_TUNE_BACKGROUND_WAIT` seconds) and saves the file; the solve
   itself runs at once on the built-in thread counts with postflop on the CPU. A class the valid file lacks starts the
   next longer profile in the background (quick, default, thorough), once per process.
-- **Learning from real solves**: every theta-kernel solve of 10+ iterations records its cost (seconds per iteration per
-  GB of the full tree) under its class and device in `observed.json` beside the tuning file (the last 20 per class and
-  device, this machine and build only). When at least 5 real solves of auto's choice cost more than another path
+- **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or
+  more) and alone in its process records its cost (seconds per iteration per GB of the full tree) under its class and
+  device in `observed.json` beside the tuning file (the last 20 per class and device, this machine and build only). A
+  `threads: 2` solve, or one beside another solve (several at once in theta-website), is several times slower than
+  the calibration's machine and is not recorded (review 2026-12-20, `representative` in theta-study `spots/device.rs`). When at least 5 real solves of auto's choice cost more than another path
   (its own 5+ real solves, else its calibrated cost) by `max(5 %, twice their noise)`, auto switches and says so in
   `run.device_note` ("learned").
 - **A warm race (a few iterations on each device, then continuing on the winner) was not built**: the GPU accumulates in
@@ -1205,6 +1233,21 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
   equity denial, draw / block and the costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes
   from (`decisions[].why`: target, base, gain_bb, kind, bet, frequency, parts, who, notes). `why: false` skips it (one
   best-response walk per decision; seconds on a wide flop).
+- WHY against every other choice (`decisions[].whys`, with `why`; after GTOpen 1.52.0): at each graded postflop
+  decision, folds included, the hero's action against every other action the solve has there that is solved (the
+  fold, or one the range takes at least 5 % of the time), each the exact split of the louder action over the quieter
+  (`postflop_why` with both): `other`, `target`, `base`, `yours` (which of the two the hero played), `edge_bb`
+  (EV(yours) - EV(other) for the combo), `best` (the other is the solve's best and yours is not; it comes first, then
+  the others by how often the solve plays them with the combo), `closes` (a call against the fold, in the call's
+  parts), and the fields of `why`. docs/reference/my_hands_odds.md.
+- ODDS (`decisions[].odds`, after GTOpen 1.53.0 / 1.54.0; formulas in docs/reference/my_hands_odds.md): facing a bet,
+  `call` with the hand's own amounts in bb (`pot`, `call`, `bet`, `before`, `raise`, `to`) and `pot_odds` = call /
+  (pot + call), `equity` (the combo against the betting range, no more betting), `gain` = EV(call) - EV(fold) in bb,
+  `got` = (gain + call) / (pot + call), `eqr` = got / equity (the call's EQR, not the range viewer's) and `net` = got -
+  pot_odds, with net x (pot + call) = gain exactly; `mdf` (`mdf` = before / (before + bet) beside `defends` = `calls`
+  + `raises`, the share of the hero's range the solve continues with); `bluffs`, the hero's own bet or raise and the
+  ones the solve makes with the combo that are bluffs or semi-bluffs with it: `needs` = risk / (risk + pot) beside
+  `folds`, how often the solve's other player folds to it against the hero's two cards (two at most).
 - A hand read twice (the same site and hand number: one file dropped twice, or a newer export of the same tables) is
   kept once; `duplicates` counts the copies dropped, and a note says so.
 - Result: `decisions` (street, spot (c-bet or check, facing a c-bet, bet or check, facing a bet, push or fold, call a
@@ -1247,9 +1290,9 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
   for preflop / PioSOLVER .cfr for postflop) and Precision for .theta (Exact: the same numbers, can keep solving;
   Small: strategies only), then the system's panel names the file and the folder (it starts in the Sims folder).
 - **Double-click** a `.theta`, `.hrcz` or `.cfr` in Finder or Explorer to open it in theta (the app bundle registers
-  the three; macOS draws their icons from the Theta Poker app icon), or **drop** one on the window. A file named on
+  the three; macOS draws their icons from the app's icon, the bird), or **drop** one on the window. A file named on
   the command line (`theta-desktop FILE`) opens too.
-- **The Sims folder** (`~/Documents/Theta Poker/Sims`, or the documents folder of Windows and Linux; Settings, Library
+- **The Sims folder** (`~/Documents/Theta Poker/Sims`: the folder keeps its name whatever the brand, so saved sims stay put; or the documents folder of Windows and Linux; Settings, Library
   files: Change…, or `THETA_SIMS_DIR`): every finished solve is saved there on its own, exact (a Monte Carlo preflop
   hand after each solve or Continue, a postflop tree after Solve or Exact, a finished flop report), never over
   another file; saved and opened files are listed under Continue on the Sims home and in Open Recent.
@@ -1597,12 +1640,13 @@ in memory, never an answer.
   other tables 0.18 -> 0.12 s (`results/speed_fgs_icm_2026-12-16/README.md`, [reference/solver.md](reference/solver.md)).
   `THETA_DEICM_WINDOW=paper` keeps the whole window, for comparisons.
 - CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows), which `scripts/setup.sh` runs by default after the portable build (`--portable` skips it). Platform notes: [PLATFORMS.md](PLATFORMS.md).
-- **x86_64 (Intel / AMD) with AVX2** (2026-12-18, off by default): `scripts/build-x86-v3.sh` builds an x86-64-v3 copy of
+- **x86_64 (Intel / AMD) with AVX2** (2026-12-18; on by default since 2026-12-20): `scripts/build-x86-v3.sh` builds an x86-64-v3 copy of
   `theta`, `theta-upi`, `theta-website` and `theta-data` (AVX2, FMA; processors since Intel Haswell 2013 / AMD 2015) into
   an `x86-64-v3/` folder next to the portable programs and checks that both give the same bits (`scripts/same-bits.sh`).
-  `THETA_X86_LEVEL=auto` makes the portable programs start that copy on a processor that has those instructions
-  (`baseline`, the default, runs the program as it is). It is switched on by default only once measured faster on x86
-  hardware (`scripts/x86-ab.sh`); answers are identical either way. A v3 program on a processor without AVX2 stops
+  The portable programs start that copy on a processor that has those instructions (`THETA_X86_LEVEL` unset or `auto`;
+  `baseline` runs the program as it is): 5-15 % faster on Intel and AMD machines (results/cpu_x86_2026-12-20), answers
+  identical either way. On x86_64 `scripts/build-native.sh` builds without gather / scatter instructions (they made the
+  tuned build twice as slow on an Intel Xeon). A v3 program on a processor without AVX2 stops
   with a message (`THETA_X86_UNCHECKED=1` overrides, for emulators such as Rosetta 2 that run AVX2 without reporting
   it). [PLATFORMS.md](PLATFORMS.md), "x86_64: AVX2 and FMA".
 
