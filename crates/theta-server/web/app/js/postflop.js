@@ -15,7 +15,7 @@
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
 
-import { run, fs, joinPath } from './api.js';
+import { run, call as apiCall, fs, joinPath } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText, parseRangeFull, importRange } from './rangeviewer.js';
@@ -31,6 +31,8 @@ import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent, openFile, autosave } from './files.js';
 import * as desktop from './desktop.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
+import { ladderPanel } from './ladder.js';
+import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
@@ -316,6 +318,10 @@ export function postflopPage() {
   let whyTarget = null;
   let trustState = { level: 1, points: [], on: false, hero: null };
   const lockOpts = store.get('postflop.lockOpts', { solve: true, freeze: false, fit: 'ev' });
+  // The exploit ladder (ladder.js): the record shown, the spot it ran on ({ handle, path }), the column picked, the reply
+  // shown, the spot's saved ladders, and the step trees opened (column key -> handle).
+  let ladder = { record: null, base: null, picked: 'theory', reply: 0, saved: [], savedIndex: null, steps: new Map(), loadedFor: null };
+  let ladderSetup = store.get('postflop.ladderSetup', { leak: 'overfold', steps: '+5 +10 +20', earlier: true });
 
   async function startSolve() {
     if (job) return;
@@ -349,6 +355,7 @@ export function postflopPage() {
     solveTick++;
     trustState = { level: 1, points: [], on: false, hero: null };
     locks.reset();
+    ladderReset();
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Building the tree…');
@@ -735,7 +742,7 @@ export function postflopPage() {
     rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', ...eqrExtras() });
-    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
+    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);
@@ -743,7 +750,8 @@ export function postflopPage() {
     const ow = new Float64Array(169);
     for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
     pair.set([{ id: opp, label: opp.toUpperCase(), weights: ow }], opp);
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
+    if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl), alt.panel);
+    else clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
     if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, deco).then(() => study.setNode(node)); }
     study.setNode(node);
     drawSide(deco);
@@ -799,6 +807,7 @@ export function postflopPage() {
   }
   function altView(deco) {
     if (view === 'solved' || node.type !== 'decision') return null;
+    if (view === 'ladder') return { panel: ladderView(), replace: true };
     const key = viewKey();
     const r = viewCache.get(key);
     if (!r) {
@@ -834,6 +843,139 @@ export function postflopPage() {
       onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${node.player}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? ` · ${k ?? whyPin}` : ''}`); rv.set({ ...withEq(whyView(c, whyPreview ?? whyPin)), unit: unitOf(), ...eqrExtras() }); } },
       onPin: (k) => { whyPin = k; whyPreview = null; draw(); },
     }) };
+  }
+
+  // ---------- exploit ladder (ladder.js, laddermodel.js) ----------
+  /** Our position names for OOP and IP. */
+  function ladderNames() {
+    const sp = store.get('postflop.solvedSpot', {}) || {};
+    const ok = (x) => x && x !== 'OOP' && x !== 'IP';
+    return { oop: ok(sp.oop) ? sp.oop : f.oopPos || 'OOP', ip: ok(sp.ip) ? sp.ip : f.ipPos || 'IP' };
+  }
+  /** The base spot's ladders: the list, and the newest one shown when none is. */
+  async function ladderLoad() {
+    const base = ladder.base?.handle || handle;
+    const key = `${base}|${solveTick}`;
+    if (ladder.loadedFor === key || !base) return;
+    ladder.loadedFor = key;
+    try {
+      const l = await run('postflop_ladders', { handle: base });
+      ladder.saved = (l.ladders || []).map((x) => ({ index: x.index, name: x.name }));
+      if (!ladder.record && ladder.saved.length) {
+        const last = ladder.saved[ladder.saved.length - 1].index;
+        const r = await run('postflop_ladders', { handle: base, index: last });
+        ladder.record = r.ladder;
+        ladder.savedIndex = last;
+        ladder.base = { handle: base, path: r.ladder.path };
+      }
+    } catch { ladder.saved = []; }
+    if (view === 'ladder' && node) draw();
+  }
+  function ladderView() {
+    ladderLoad();
+    return ladderPanel({
+      record: ladder.record,
+      names: ladderNames(),
+      node,
+      picked: ladder.picked,
+      reply: ladder.reply,
+      busy: !!job,
+      unit: unitOf(),
+      setup: ladderSetup,
+      saved: ladder.saved,
+      savedIndex: ladder.savedIndex,
+      onSetup: (s) => { ladderSetup = s; store.set('postflop.ladderSetup', s); },
+      onRun: (s) => { ladderSetup = s; store.set('postflop.ladderSetup', s); runLadder(); },
+      onPick: (c) => pickStep(c),
+      onReply: (i) => { ladder.reply = i; draw(); },
+      onExport: (format) => exportLadder(format),
+      onSaved: async (i) => {
+        const base = ladder.base?.handle || handle;
+        const r = await run('postflop_ladders', { handle: base, index: i }).catch((e) => { toast(e.message, 'error'); return null; });
+        if (!r) return;
+        await ladderBack();
+        ladder.record = r.ladder;
+        ladder.savedIndex = i;
+        ladder.picked = 'theory';
+        ladder.base = { handle: base, path: r.ladder.path };
+        draw();
+      },
+    });
+  }
+  async function runLadder() {
+    if (!handle || job || node?.type !== 'decision') return;
+    let args;
+    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${Date.now()}` }); } catch (e) { toast(e.message, 'error'); return; }
+    const started = Date.now();
+    setBusy(true);
+    pb.set(null, 'Ladder: solving the steps…');
+    job = runJob('postflop_ladder', args, (p) => { progress(p, started); if (p.ladder) setStatus(`Ladder step ${p.ladder.step} of ${p.ladder.steps} (+${p.ladder.points})`); });
+    stopBtn.hidden = false;
+    try {
+      const r = await job.promise;
+      closeSteps();
+      ladder = { ...ladder, record: r, base: { handle, path }, picked: 'theory', reply: 0, savedIndex: r.index, loadedFor: null };
+      toast(r.cancelled ? 'Ladder stopped: the steps so far' : 'Ladder solved');
+      draw();
+    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); setStatus(); }
+  }
+  /** Open a step's tree (Theory: back to the spot); the line stays the ladder's decision. */
+  async function pickStep(c) {
+    if (!ladder.base) return;
+    if (c.key === 'theory') { await ladderBack(); return; }
+    if (!c.file) return;
+    let h2 = ladder.steps.get(c.key);
+    try {
+      if (!h2) {
+        setStatus(`Opening ${c.label}…`);
+        const r = await run('postflop_load', { file: c.file });
+        h2 = r.handle;
+        ladder.steps.set(c.key, h2);
+      }
+      ladder.picked = c.key;
+      await switchHandle(h2);
+    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+  }
+  async function ladderBack() {
+    if (!ladder.base) return;
+    ladder.picked = 'theory';
+    if (handle !== ladder.base.handle) await switchHandle(ladder.base.handle);
+    else draw();
+  }
+  /** Show another open spot (a ladder step or its base) on this page without closing the one shown. */
+  async function switchHandle(h2) {
+    handle = h2;
+    solveTick++;
+    lockCompare = null;
+    locks.reset();
+    locks.refresh();
+    const n = await run('postflop_node', { handle, line: 'r:0' });
+    solveInfo = { ...n.results, board: n.board };
+    history.length = 0;
+    await goLine(ladder.base?.path || 'r:0');
+  }
+  function closeSteps() {
+    for (const h2 of ladder.steps.values()) if (h2 !== handle) run('postflop_close', { handle: h2 }).catch(() => {});
+    ladder.steps = new Map();
+  }
+  /** Before another solve or file: the step trees close, and the ladder's spot if another one is shown. */
+  function ladderReset() {
+    const base = ladder.base?.handle;
+    closeSteps();
+    if (base && base !== handle) run('postflop_close', { handle: base }).catch(() => {});
+    ladder = { record: null, base: null, picked: 'theory', reply: 0, saved: [], savedIndex: null, steps: new Map(), loadedFor: null };
+  }
+  async function exportLadder(format) {
+    const base = ladder.base?.handle;
+    if (!base || ladder.savedIndex == null) return;
+    try {
+      const r = await apiCall('postflop_ladders', { handle: base, index: ladder.savedIndex, format });
+      const blob = new Blob([r.text], { type: format === 'csv' ? 'text/csv' : 'application/json' });
+      const a = h('a', { href: URL.createObjectURL(blob), download: `theta-ladder-${(ladder.record?.name || 'ladder').replace(/[^\w+-]+/g, '_')}.${format}` });
+      document.body.append(a);
+      a.click();
+      a.remove();
+    } catch (e) { toast(e.message, 'error'); }
   }
 
   async function goLine(p) {
@@ -1010,6 +1152,7 @@ export function postflopPage() {
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
         button('Paint an action…', () => lockPaint(deco), { kind: 'sm', title: 'Paint the combos that take an action with the range editor' }),
         sel != null ? button(`Set ${CLASS_NAMES[sel]}…`, () => lockHand(deco, CLASS_NAMES[sel]), { kind: 'sm' }) : null,
+        button('Exploit…', () => setView('ladder'), { kind: 'sm', title: 'Exploit ladder: lock a leak in steps (+5, +10, +20 points) and solve each again (X)' }),
         node.locked ? button('Unlock', () => doLock({ unlock: true }), { kind: 'sm danger' }) : null));
     if (lockCompare) {
       const b = lockCompare.before?.game_value || {};
@@ -1162,6 +1305,7 @@ export function postflopPage() {
     setStatus(`Opening ${path}…`);
     try {
       const r = await run('postflop_load', { file: path });
+      ladderReset();
       if (handle) run('postflop_close', { handle }).catch(() => {});
       handle = r.handle;
       solveInfo = r;
@@ -1373,6 +1517,7 @@ export function postflopPage() {
     if (e.key === 'v' && node.type === 'decision') { pair.toggle(); return true; }
     if (e.key === 'b' && node.type === 'decision') { setView(view === 'best' ? 'solved' : 'best'); return true; }
     if (e.key === 'w' && node.type === 'decision') { setView(view === 'why' ? 'solved' : 'why'); return true; }
+    if (e.key === 'x' && node.type === 'decision') { setView(view === 'ladder' ? 'solved' : 'ladder'); return true; }
     if (e.key === 'ArrowLeft') return stepCard(-1);
     if (e.key === 'ArrowRight') return stepCard(1);
     return false;
