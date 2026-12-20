@@ -1,0 +1,8 @@
+case	n	wall_s	cpu_s	rss_mb	footprint_mb	rss_max_mb	fingerprint	stable
+k72r	3	66.480	1113.14	4567.7	0.0	4567.7	3b976c2fcce0e77c	yes
+turn	3	0.190	3.01	23.6	0.0	23.6	8c44dc1313a9a18c	yes
+river2k	3	0.200	0.20	2.4	0.0	2.4	9cc2ce90ade7931d	yes
+play_turn	3	0.650	10.59	44.8	0.0	44.8	25eb77450c5a94c0	yes
+save	3	0.370	2.76	110.4	0.0	110.4	8f832d1fc49bdf89	yes
+nash6	3	2.430	14.74	147.9	0.0	147.9	1a82beadd319c8f4	yes
+mc6_det	3	5.180	5.18	18.8	0.0	18.8	9216b87716810406	yes

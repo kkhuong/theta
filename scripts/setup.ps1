@@ -115,7 +115,8 @@ function Setup-Rust {
             $exe = Join-Path ([IO.Path]::GetTempPath()) 'rustup-init.exe'
             Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $exe
             $sig = Get-AuthenticodeSignature $exe
-            if ($sig.Status -ne 'Valid') { Say "note: rustup-init.exe signature status: $($sig.Status)" }
+            # Run only when validly signed (review 2026-12-20: it used to print a note and run it anyway).
+            if ($sig.Status -ne 'Valid') { Remove-Item $exe -ErrorAction SilentlyContinue; Set-Problem "rustup-init.exe is not validly signed ($($sig.Status)): not run" 'install Rust from https://rustup.rs, then rerun scripts\setup.ps1'; $script:Fail = $true; return }
             & $exe -y --profile minimal
             if ($LASTEXITCODE -ne 0) { Set-Problem 'rustup failed' 'see https://rustup.rs'; $script:Fail = $true; return }
             $env:Path = "$cargoHome;$env:Path"

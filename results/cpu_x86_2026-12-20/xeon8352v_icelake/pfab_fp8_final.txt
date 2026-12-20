@@ -1,0 +1,21 @@
+turn_srp f32 base-v3 0.469 8020dfce2287
+turn_srp f32 new4-v3 0.466 8020dfce2287
+turn_srp compact base-v3 0.602 3be205e977b0
+turn_srp compact new4-v3 0.514 3be205e977b0
+turn_srp f32 base-v3 0.427 8020dfce2287
+turn_srp f32 new4-v3 0.443 8020dfce2287
+turn_srp compact base-v3 0.584 3be205e977b0
+turn_srp compact new4-v3 0.513 3be205e977b0
+turn_srp f32 base-v3 0.433 8020dfce2287
+turn_srp f32 new4-v3 0.459 8020dfce2287
+turn_srp compact base-v3 0.645 3be205e977b0
+turn_srp compact new4-v3 0.567 3be205e977b0
+turn_srp f32 base-v3 0.430 8020dfce2287
+turn_srp f32 new4-v3 0.483 8020dfce2287
+turn_srp compact base-v3 0.599 3be205e977b0
+turn_srp compact new4-v3 0.567 3be205e977b0
+turn_srp f32 base-v3 0.460 8020dfce2287
+turn_srp f32 new4-v3 0.512 8020dfce2287
+turn_srp compact base-v3 0.619 3be205e977b0
+turn_srp compact new4-v3 0.535 3be205e977b0
+

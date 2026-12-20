@@ -53,8 +53,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 ## Screens
 
-- **Top bar** (the redesign, 2026-12-19): the Theta Poker logo (one-line form, `docs/design/brand/`; the window and
-  app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
+- **Top bar** (the redesign, 2026-12-19): the Theta Solver logo (the bird + "Theta Solver", one-line
+  form, `docs/design/brand/`; the brand is one switch, `BRAND` in `js/brand.js`, which also sets About's product line;
+  the window and app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
   Import) and **Tools** (Tools, Range editor, Models, Files), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
   Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
   as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
@@ -297,6 +298,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   **Unsettled** badge (amber) sits in the same places when a solve run with the settled-root check (`settle`) stopped
   at a limit with its first decisions still moving (`settle_warning`; tooltip "Moved 8.9 pts · Band 5 pts · 300
   it").
+  The app's postflop solves send `settle: "early"` (2026-12-20, docs/USAGE.md "Early stop"): a solve stops at the
+  accuracy or earlier once the street's first decisions have settled under the 0.5 % floor. A label first on the
+  accuracy line says how it stopped: **Settled** (accent: the early stop; tooltip "Moved 0.2 pts · Band 2 pts · 0.09%
+  of the pot · Floor 0.5% · Target 0.05% · 187 it") or **Target** (the accuracy reached; tooltip the exploitability, the
+  target and the iterations, and how much the first decisions still moved; amber when they still moved more than the
+  band, so the shown frequencies may not be final). The Sims screen's spot card shows the
+  same label after the cEV / ICM tag (`stopLabel` in `js/simsmodel.js`). A limit, a cancel or an opened tree has no
+  label (the Unsettled / Unstable badges and the accuracy text say those).
   A **device badge** follows them (2026-12-19, `deviceBadge` in `js/postflop.js`): **GPU** or **CPU+GPU** (accent;
   tooltip the kernel or the GPU's share), **CPU · GPU unavailable** (amber, `run.device_warning`: a GPU is there but
   the solve ran on the CPU; the tooltip is the reason and its fix, e.g. "no Vulkan driver (install the NVIDIA Vulkan
