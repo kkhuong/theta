@@ -20,7 +20,7 @@ values miss that.
 
 **What fixes it is pricing the tournament at all; FGS itself adds little.** Flop solves paid the plain-ICM value of
 the stacks after the hand land within 0.8 % of the swing of solves paid the FGS value (at most 1.7 %, the 20bb
-bubble). So one net that reads the payoff pressure from whatever valuation is active serves ICM and FGS alike. The
+bubble; 0.7 % RMS over all ends). So one net that reads the payoff pressure from whatever valuation is active serves ICM and FGS alike. The
 first such net, trained on the same 100 ICM spots as the ICM net, is off by **5.5 %** on the FGS ends, against
 9.2 % for the ICM net.
 
@@ -58,7 +58,7 @@ Cases (stacks in bb, seats UTG..BB; payouts relative 1, .68, .5, .38, .3, .24, .
 
 | | check-down | chip exact, mapped (realization today) | chip net, mapped (leafnet today) | ICM net | ICM exact | **tournament net v0** |
 |---|---|---|---|---|---|---|
-| all 28 ends | 15.0 / 14.3 | 12.7 / 12.5 | 19.4 / 19.5 | 9.2 / 10.0 | 0.8 / 0.5 | **5.5 / 7.8** |
+| all 28 ends | 15.0 / 14.3 | 12.7 / 12.5 | 19.4 / 19.4 | 9.2 / 10.0 | 0.7 / 0.5 | **5.5 / 7.8** |
 
 Per case, whole range RMS (from `tour_eval_v0.txt`):
 
@@ -78,6 +78,17 @@ FGS-exact range means (postflop minus check-down, share of own swing) run from -
 the BTN. The chip model says the BTN wins postflop. Per end: `summarize.py` over `pod*/eval.jsonl`.
 
 The FGS curve costs 0.2-0.9 s per end (depth 2), next to 20-55 s for the end's 6-flop solve.
+
+### A bug found on the way: prize-unit tables were forced to zero-sum
+
+Realization subtracted from each heads-up end's two range means their average, so that they add up to zero: right
+for chips, which only move between the two players. In prize units it is wrong: two players gambling postflop hand
+prize money to the rest of the table, so both lose (the FGS-exact means above add up to about -20 to -30 % of the swing).
+The correction handed that back to both, which cancelled most of the tournament effect. It hit the ICM net (since
+2026-12-16) as well as the new tournament payoffs. Now tables in prize units (the ICM and tournament nets,
+`tournament: true` solves, and kind means when the solved ends are in prize units) keep their means.
+`old_zero_sum_*` in `pod_preflop2/` is a run from before the fix: with it, the BB called a BTN open 59 % of the time (chip solves:
+18 %), the opposite of what the payoffs say.
 
 ### Preflop effect
 
