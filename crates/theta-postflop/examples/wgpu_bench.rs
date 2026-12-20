@@ -8,10 +8,13 @@
 //! 2000, bets 33 / 75 % + all-in, cap 2), river_polar (KcQd7h4s2c, KK,65s vs QQ, pot 100, stack 100, bet 100 % +
 //! all-in), river_big (river_srp's board and ranges, bets 25 / 33 / 50 / 75 / 100 / 150 % + all-in, raises 50 / 100 %
 //! + all-in, cap 3), river_wide (river_srp with every hand for both players, 1081 combos each), turn (Kh7d2c5s,
-//! river_srp's tree). icm: 50/30/20 with a third stack of 2000 chips. Storage: f32 (DCFR with strategy sums), li
+//! river_srp's tree), flop (Kh7d2c, river_srp's ranges, one 75 % bet per street, no raises, cap 1, stack 3500: the
+//! small flop of pf_perf and gpu_bench). icm: 50/30/20 with a third stack of 2000 chips. Storage: f32 (DCFR with strategy sums), li
 //! (low_memory: f32 regrets, no sums, DCFR+ last iterate).
 //! Environment: `REPEATS` (3), `ONLY=cpu|gpu`, `THETA_GPU_SUBTREE_NB=1` (one set of sweep rows instead of two: the
-//! A/B), `THETA_GPU_ADAPTER`, `WGPU_BACKEND`; rayon's `RAYON_NUM_THREADS` for the CPU side.
+//! A/B), `THETA_WGPU_CHECKED=1` (wgpu's bounds-checked shader: the A/B), `THETA_GPU_ADAPTER`, `WGPU_BACKEND`; rayon's
+//! `RAYON_NUM_THREADS` for the CPU side. The GPU side also times `sync_strategy_sums` (median of 5, what the solve loop
+//! calls between chunks) and reports the process's peak RSS at the end.
 //! Output: a human line, then one `RESULT {json}` line per spot for scripts.
 //! No ante: the spots start postflop with the dead money in the pot as given (1000 chips; river_polar 100).
 
@@ -47,6 +50,7 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
             [BB_DEF, BTN_OPEN],
         ),
         "river_wide" => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [ALL, ALL]),
+        "flop" => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
         _ => (
             st(&[33.0, 75.0], &[], true),
             2000.0,
@@ -130,8 +134,9 @@ fn main() {
     let board = match name {
         "river_polar" => "KcQd7h4s2c",
         "turn" => "Kh7d2c5s",
+        "flop" => "Kh7d2c",
         "river" | "river_srp" | "river_big" | "river_wide" => "Kh7d2c5s9h",
-        _ => panic!("spot: river, river_polar, river_big, river_wide or turn"),
+        _ => panic!("spot: river, river_polar, river_big, river_wide, turn or flop"),
     };
     let repeats: usize = std::env::var("REPEATS")
         .ok()
@@ -152,6 +157,7 @@ fn main() {
     let (mut tc, mut tg, mut tb) = (vec![], vec![], vec![]);
     let (mut ec, mut vc, mut eg, mut vg) = (f64::NAN, f64::NAN, f64::NAN, f64::NAN);
     let (mut units, mut threads, mut sets, mut bytes) = (0, 0, 0, 0);
+    let (mut ts, mut checked) = (vec![], false);
     let mut err = String::new();
     for _ in 0..repeats {
         if only != "gpu" {
@@ -173,8 +179,14 @@ fn main() {
                     let t0 = Instant::now();
                     gpu.iterate(iters - 1).unwrap();
                     tg.push(1e3 * t0.elapsed().as_secs_f64() / (iters - 1) as f64);
+                    for _ in 0..5 {
+                        let t0 = Instant::now();
+                        gpu.sync_strategy_sums(&mut g).unwrap();
+                        ts.push(1e3 * t0.elapsed().as_secs_f64());
+                    }
                     (units, threads, sets, bytes) =
                         (gpu.units(), gpu.threads(), gpu.sweep_sets(), gpu.bytes());
+                    checked = gpu.bounds_checked();
                     gpu.finish(&mut g).unwrap();
                     (eg, vg) = (gain(&g), g.ev_fast()[0]);
                 }
@@ -185,7 +197,8 @@ fn main() {
             }
         }
     }
-    let (mc, mg, mb) = (median(tc.clone()), median(tg.clone()), median(tb.clone()));
+    let (mc, mg, mb, msync) = (median(tc.clone()), median(tg.clone()), median(tb.clone()), median(ts.clone()));
+    let peak_mb = theta_runtime::os::peak_rss_bytes().map_or(f64::NAN, |b| b as f64 / 1048576.0);
     let speedup = mc / mg;
     println!(
         "{name} {payoff} {storage}: {iters} iterations x {repeats}; CPU {mc:.4} ms/iteration ({} threads); wgpu {mg:.4} ms/iteration \
@@ -204,7 +217,7 @@ fn main() {
     println!(
         "RESULT {{\"spot\":\"{name}\",\"payoff\":\"{payoff}\",\"storage\":\"{storage}\",\"iterations\":{iters},\"repeats\":{repeats},\
          \"cpu_threads\":{},\"cpu_ms_per_iter\":{},\"gpu_ms_per_iter\":{},\"gpu_build_ms\":{},\"cpu_over_gpu\":{},\
-         \"cpu_samples\":[{}],\"gpu_samples\":[{}],\"units\":{units},\"threads\":{threads},\"sweep_sets\":{sets},\"gpu_kb\":{},\
+         \"cpu_samples\":[{}],\"gpu_samples\":[{}],\"units\":{units},\"threads\":{threads},\"sweep_sets\":{sets},\"gpu_kb\":{},\"gpu_sync_ms\":{},\"bounds_checked\":{checked},\"peak_rss_mb\":{},\
          \"gain_cpu_pct\":{},\"gain_gpu_pct\":{},\"oop_ev_cpu\":{},\"oop_ev_gpu\":{},\"adapter\":\"{}\",\"error\":\"{}\"}}",
         rayon::current_num_threads(),
         js(mc),
@@ -214,6 +227,8 @@ fn main() {
         list(&tc),
         list(&tg),
         bytes >> 10,
+        js(msync),
+        js(peak_mb),
         js(ec),
         js(eg),
         js(vc),

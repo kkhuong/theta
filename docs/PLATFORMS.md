@@ -671,7 +671,9 @@ that machine.
   compact and 16-bit storages, bunching, locks, other CFR variants.
 - Workgroup memory: about 26.7 KB at 1326 hands; every adapter tested has 32 KB or more (WebGPU's 16 KB default is
   raised to what the kernel needs, refused with the reason when the adapter has less). Regrets and strategy sums are
-  copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas. A process keeps one
+  copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas: in chunks of at most
+  32 MB straight between the rows and wgpu's staging memory, and a sync between chunks of iterations reads only the
+  sums (low_memory: the regrets). A process keeps one
   device and its compiled kernels (by game shape, 16 at most), so a second solve of the same shape compiles nothing.
 - **Not measured on a real NVIDIA / AMD / Intel GPU yet**; the plan is in the results README and ROADMAP's
   cross-platform item 3, run on a rented Runpod GPU (below).

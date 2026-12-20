@@ -31,8 +31,9 @@ real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVI
   fast: when setup.sh fails nothing else runs and the results print at once (2 idle minutes). gpu.yml's
   `setup-check-script` job runs it on lavapipe (`THETA_SETUP_ARGS="--yes --gpu --portable"`) on pushes to `gpu/**`.
 
-The unchecked-shader A/B of the plan is not in it yet (`create_shader_module_trusted` is an `unsafe` call that needs
-its unsafe-gate entry: a separate change).
+It also runs the bounds-checked shader A/B (`THETA_WGPU_CHECKED=1` against the unchecked default, which
+`create_shader_module_trusted` gives since 2026-12-20) and the small flop on the GPU with its sums-sync time and peak
+RSS (results/gpu_wgpu_fixes_2026-12-20).
 
 ## Budget and stops (Kevin's rule)
 
