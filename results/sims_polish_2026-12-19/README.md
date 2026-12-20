@@ -17,7 +17,8 @@ Screenshots: `before_*` are the app as merged before this pass (76b865f), `after
 1. **All-in labelled as a bet ("b607").** Cause: UPI's `set_eff_stack` builds the tree with whole chips, so 37.71bb
    behind builds an all-in token of b37, and theta-study's `describe_action` compared it with the asked 37.71: not an
    all-in, so "Bet 37 (607%)" at the root and "b281" on the turn (`before_allin_b607_*`). Now the spot keeps the
-   tree's own stack (`Spot::tree_stack`, `show_effective_stack`) and every action is compared with it
+   tree's own stack (`Spot::tree_stack`: `set_eff_stack`'s whole number, not `show_effective_stack`, the most put in
+   along the tree, which the API golden postflop_report_settle_off caught) and every action is compared with it
    (`all_in_with_a_fractional_stack` in theta-study's spots tests). The screen and the reports also read a bet or raise
    that leaves under a chip and a tenth of the stack behind as the all-in, so older answers and report files saved
    with "bet 607" read All-in too (`sims_model.mjs`, `sims_report_model.mjs` checks). All-in shows the chips behind
