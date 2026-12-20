@@ -1,0 +1,12 @@
+theta setup
+  system     Linux x86_64, Ubuntu 24.04.5 LTS, container
+  cpu        Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz (144 threads)
+  gpu        NVIDIA GeForce RTX 4090 (NVIDIA driver 580.196.07)
+  rust       cargo 1.100.1 (installed by rustup)
+  installed  Rust (rustup); build-essential pkg-config; libvulkan1 vulkan-tools; libglvnd0 libegl1; python3
+  vulkan     NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
+  build      cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu (ok, 4m32s)
+  tuned      used: the same answers as the portable build, byte for byte (+5m19s)
+  gpu path   ACTIVE: a postflop solve with device gpu ran on the GPU (wgpu kernel): NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
+  programs   /opt/theta/target-native/release/theta, theta-website, theta-upi
+  next       /opt/theta/target-native/release/theta --help; /opt/theta/target-native/release/theta-website (the app at http://127.0.0.1:8787/)
