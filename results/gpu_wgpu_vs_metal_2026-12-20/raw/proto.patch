@@ -1,0 +1,30 @@
+diff --git a/theta/Cargo.toml b/theta/Cargo.toml
+index 8dab472..cd15c0c 100644
+--- a/theta/Cargo.toml
++++ b/theta/Cargo.toml
+@@ -31,3 +31,6 @@ codegen-units = 16
+ # sweep (theta-postflop src/sweep.rs) are bounds-checked here, and std's own checks of unchecked calls with them.
+ # No theta code changes behaviour under debug_assertions; release (benchmarks, timings, shipped builds) keeps it off.
+ debug-assertions = true
++
++[patch.crates-io]
++wgpu-hal = { path = "SCRATCH/wgpu-hal" }
+diff --git a/theta/crates/theta-postflop/src/gpu_wgpu.rs b/theta/crates/theta-postflop/src/gpu_wgpu.rs
+index cbc83c3..1b6cc19 100644
+--- a/theta/crates/theta-postflop/src/gpu_wgpu.rs
++++ b/theta/crates/theta-postflop/src/gpu_wgpu.rs
+@@ -187,7 +187,13 @@ impl Shared {
+             return Ok(p.clone());
+         }
+         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+-        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("theta subtree walk"), source: wgpu::ShaderSource::Wgsl(src.into()) });
++        let desc = wgpu::ShaderModuleDescriptor { label: Some("theta subtree walk"), source: wgpu::ShaderSource::Wgsl(src.into()) };
++        // Prototype (results/gpu_wgpu_vs_metal_2026-12-20): THETA_WGPU_UNCHECKED=1 drops the bounds checks.
++        let module = if std::env::var("THETA_WGPU_UNCHECKED").is_ok_and(|v| v == "1") {
++            unsafe { self.device.create_shader_module_trusted(desc, wgpu::ShaderRuntimeChecks::unchecked()) }
++        } else {
++            self.device.create_shader_module(desc)
++        };
+         let pipeline = self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+             label: Some("theta subtree walk"),
+             layout: Some(&self.pipeline_layout),

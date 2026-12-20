@@ -20,8 +20,8 @@
 # script); on Linux only user-space packages through the system's package manager (asked first, sudo when not root):
 # the Vulkan loader and vulkaninfo, Mesa's Vulkan driver for AMD and Intel GPUs, and for NVIDIA the graphics libraries
 # of exactly the version of the running kernel driver (the distribution's package of that version on a normal host;
-# inside a container, the libraries extracted from NVIDIA's own installer of that version, which is never run, so
-# nothing the container runtime mounted is replaced). Never a kernel driver, never a different driver version: when
+# inside a container, the libraries extracted from NVIDIA's own installer of that version: only its self-extractor
+# runs, with -x, so no kernel module is built and nothing the container runtime mounted is replaced). Never a kernel driver, never a different driver version: when
 # the versions cannot be matched it says so and theta stays on the CPU. Safe to run again (installs only what is
 # missing). macOS needs no GPU driver (Metal is part of the system).
 #
@@ -318,8 +318,9 @@ nv_host_pkgs() {
 }
 
 # NVIDIA in a container: the graphics libraries of the host driver's version, extracted from NVIDIA's installer
-# (downloaded over HTTPS from nvidia.com; the installer checks its own archive's checksum when extracting; never run:
-# no kernel module, no file the runtime mounted is replaced). Proven on a Runpod L4 (results/gpu_cloud_2026-12-19_nvidia_l4_phase0,
+# (downloaded over HTTPS from nvidia.com; the installer checks its own archive's checksum when extracting, which guards
+# against a damaged download, not a forged one; only its self-extractor runs, with -x: no kernel module, no file the
+# runtime mounted is replaced). Proven on a Runpod L4 (results/gpu_cloud_2026-12-19_nvidia_l4_phase0,
 # scripts/gpu-cloud/nvidia_vulkan.sh).
 nv_from_installer() {
   V=$NV_VERSION
@@ -340,7 +341,7 @@ nv_from_installer() {
            "https://us.download.nvidia.com/XFree86/Linux-$ARCH/$V/$run_name"; do
     say "download $u"
     if have curl; then curl -fsSL --proto '=https' --retry 3 -m 600 -o "$tmp/$run_name" "$u" && { ok=1; break; }
-    elif have wget; then wget -q -O "$tmp/$run_name" "$u" && { ok=1; break; }; fi
+    elif have wget; then wget -q --https-only -O "$tmp/$run_name" "$u" && { ok=1; break; }; fi
   done
   if [ "$ok" = 0 ]; then
     rm -rf "$tmp"; problem "could not download NVIDIA's installer for driver $V" "download $run_name from nvidia.com and rerun"; return 1
@@ -394,13 +395,24 @@ setup_nvidia() {
     # X11 client libraries, which a bare image lacks; without them the loader skips the ICD and Vulkan lists no device
     # (Runpod RTX 4090, ubuntu:24.04, driver 580.196.07: results/gpu_cloud_2026-12-20_setup_check).
     install "NVIDIA $NV_VERSION libraries' dependencies" $(nv_runtime_pkgs) || true
-    if [ -n "$(nv_icd)" ]; then say "NVIDIA: the $NV_VERSION Vulkan libraries and the ICD are present"
-    else say "NVIDIA: the $NV_VERSION Vulkan libraries are present (mounted); only the Vulkan ICD file is missing"; write_nv_icd; fi
+    if [ -n "$(nv_icd)" ]; then
+      say "NVIDIA: the $NV_VERSION Vulkan libraries and the ICD are present"
+    else
+      say "NVIDIA: the $NV_VERSION Vulkan libraries are present (mounted); only the Vulkan ICD file is missing"
+      if [ "$DRY" = 1 ] || ask "NVIDIA $NV_VERSION: write the Vulkan ICD file /usr/share/vulkan/icd.d/nvidia_icd.json (${SUDO:+$SUDO }tee)?"; then
+        write_nv_icd
+      else
+        add SKIPPED "the NVIDIA Vulkan ICD file"; problem "the NVIDIA Vulkan ICD file is missing (declined)" "scripts/setup.sh --yes"; return 1
+      fi
+    fi
   elif [ "$CONTAINER" = 1 ]; then
     install "NVIDIA $NV_VERSION libraries' dependencies" $(nv_runtime_pkgs) || true
     nv_from_installer || return 1
   else
-    [ "$PM" = apt-get ] && [ "$DRY" = 0 ] && [ -z "$(ls /var/lib/apt/lists/*Packages 2>/dev/null | head -1)" ] && pm_refresh
+    # No package lists yet (a fresh image): refreshing them runs apt-get update as root, so it is asked first.
+    if [ "$PM" = apt-get ] && [ "$DRY" = 0 ] && [ -z "$(ls /var/lib/apt/lists/*Packages 2>/dev/null | head -1)" ]; then
+      ask "refresh the package lists (${SUDO:+$SUDO }apt-get update) to look for the NVIDIA $NV_VERSION package?" && pm_refresh
+    fi
     pk=$(nv_host_pkgs)
     M=${NV_VERSION%%.*}
     if [ -z "$pk" ] && [ "$DRY" = 1 ]; then
@@ -569,7 +581,8 @@ if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ] && [ "$DRY" = 0 ] && [ "$VERIFY" = 1 
   # An empty WGPU_BACKEND makes wgpu enable no backend at all (CI matrices that set it for one OS only).
   [ -n "${WGPU_BACKEND+set}" ] && [ -z "$WGPU_BACKEND" ] && unset WGPU_BACKEND
   out=$(THETA_TUNE=off "$BIN_DIR/theta" --json call postflop_solve "$args" 2>&1)
-  dev=$(echo "$out" | grep -oE '"device":"[a-z]+"' | grep -c '"gpu"')
+  # run.device (followed by run.device_note), not the estimate's device, which says what was asked for.
+  dev=$(echo "$out" | grep -oE '"device":"[a-z]+","device_note"' | grep -c '"gpu"')
   kern=$(echo "$out" | grep -oE '"gpu_kernel":"[a-z0-9_-]+"' | head -1 | cut -d'"' -f4)
   note=$(echo "$out" | grep -oE '"device_note":"[^"]*"' | head -1 | cut -d'"' -f4)
   if [ "$dev" -gt 0 ]; then GPU_LINE="ACTIVE: a postflop solve with device gpu ran on the GPU${kern:+ ($kern kernel)}${VK_LINE:+: $VK_LINE}"

@@ -68,8 +68,9 @@ Also improved: when Vulkan lists no device, setup.sh prints the loader's own err
 after `Devices`, which was empty here. setup_check.sh records the full `vulkaninfo --summary` and `ldd` of
 `libGLX_nvidia` in `raw/after.txt`.
 
-Unrelated, fixed along the way: gpu.yml's `bench-script` job had failed since 09:16 in its tune step
-(`cargo: command not found`: rustup's cargo was not on that step's PATH).
+Unrelated: gpu.yml's `bench-script` job had failed since 09:16 in its tune step (`cargo: command not found`:
+rustup's cargo was not on that step's PATH). It was fixed here and, at the same time, on main. Main's fix was kept
+in the merge.
 
 ## Cost
 
