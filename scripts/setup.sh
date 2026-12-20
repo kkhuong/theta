@@ -232,13 +232,19 @@ install() {
 vk_devices() {
   have vulkaninfo || return 0
   # "key = value" (vulkaninfo 1.3) or "key: value"; a device starts at a line beginning with GPU (GPU0:, GPU id ...).
-  VK_LOADER_DEBUG=none vulkaninfo --summary 2>/dev/null | awk '
-    function val(s) { sub(/^[^=:]*[=:][ \t]*/, "", s); return s }
-    /^GPU/ { if (n != "") print t "|" n "|" d; t = ""; n = ""; d = "" }
-    /^[ \t]*deviceType/ { t = val($0); sub(/PHYSICAL_DEVICE_TYPE_/, "", t) }
-    /^[ \t]*deviceName/ { n = val($0) }
-    /^[ \t]*driverName/ { d = val($0) }
-    END { if (n != "") print t "|" n "|" d }' | sed 's/ *|/|/g; s/ *$//'
+  # Plain sh, no awk: minimal images (openSUSE's) have none.
+  VK_LOADER_DEBUG=none vulkaninfo --summary 2>/dev/null | {
+    t=; n=; d=
+    while IFS= read -r line; do
+      case $line in
+        GPU*) [ -n "$n" ] && echo "$t|$n|$d"; t=; n=; d= ;;
+        *deviceType*) t=$(echo "$line" | sed 's/^[^=:]*[=:][[:space:]]*//; s/PHYSICAL_DEVICE_TYPE_//') ;;
+        *deviceName*) n=$(echo "$line" | sed 's/^[^=:]*[=:][[:space:]]*//') ;;
+        *driverName*) d=$(echo "$line" | sed 's/^[^=:]*[=:][[:space:]]*//') ;;
+      esac
+    done
+    [ -n "$n" ] && echo "$t|$n|$d"
+  } | sed 's/ *|/|/g; s/ *$//'
 }
 vk_hardware() { vk_devices | grep -vE '^CPU\|' ; }
 vk_has() { vk_devices | grep -qiE "$1"; }
@@ -481,7 +487,7 @@ VK_LINE=
 if [ "$OS" != Darwin ] && [ "$WANT_GPU" = 1 ] && [ "$DRY" = 0 ]; then
   if have vulkaninfo; then
     hw=$(vk_hardware); all=$(vk_devices)
-    VK_LINE=$(echo "${hw:-$all}" | head -3 | awk -F'|' 'NF { printf "%s%s (%s, %s)", s, $2, $1, $3; s = "; " }')
+    VK_LINE=$(echo "${hw:-$all}" | head -3 | sed -n 's/^\([^|]*\)|\([^|]*\)|\(.*\)$/\2 (\1, \3)/p' | paste -sd';' - | sed 's/;/; /g')
     say "vulkan: ${VK_LINE:-no device}"
     [ -n "$all" ] || VK_LOADER_DEBUG=error vulkaninfo --summary 2>&1 | sed -n '/^Devices/,$p' | head -20 | sed 's/^/[setup] vulkaninfo: /'
     if [ "$HAS_NVIDIA" = 1 ] && ! echo "$all" | grep -qi nvidia; then
