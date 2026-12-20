@@ -31,4 +31,6 @@ impl theta_study::host::Host for Api {
 pub(crate) fn install() {
     static API: Api = Api;
     theta_study::host::install(&API);
+    // The tuning file's fingerprint also names this build's GPU features and the GPU adapter and driver.
+    theta_preflop::tuning::set_fingerprint_extra(crate::tune::fingerprint_extra);
 }

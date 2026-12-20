@@ -49,17 +49,56 @@ fn unknown_devices_and_shares_are_refused() {
     assert!(e.contains("auto, cpu, gpu or both"), "{e}");
 }
 
-/// Both cannot run here (no split engine yet, or no GPU): the solve runs where auto would put it, and the note says
-/// why both was refused. cpu is never refused.
+/// cpu is never refused and has no note. Without the GPU, both runs where auto would put it (the CPU) and the note
+/// says why both was refused.
 #[test]
 fn both_falls_back_with_the_reason() {
-    let r = call("postflop_solve", river("both"));
-    assert_ne!(r["run"]["device"], "both");
-    let note = r["run"]["device_note"].as_str().unwrap_or_default();
-    assert!(note.starts_with("device both refused: "), "{}", r["run"]);
     let r = call("postflop_solve", river("cpu"));
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].is_null());
+    if !theta_study::spots::gpu_ready() {
+        let r = call("postflop_solve", river("both"));
+        assert_eq!(r["run"]["device"], "cpu");
+        assert!(r["run"]["device_note"].as_str().unwrap_or_default().starts_with("device both refused: "), "{}", r["run"]);
+    }
+}
+
+/// A turn with several river subtrees: both runs (the split engine), reports its share and units, agrees with the CPU
+/// within both exploitabilities + 0.2 % of the pot, and a fixed share gives the same bits twice.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn both_runs_a_turn_and_agrees_with_the_cpu() {
+    if !theta_study::spots::gpu_ready() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let turn = |device: &str, share: Option<f64>| {
+        let mut a = json!({"board": "Ks7d2c5h", "pot": 100, "stack": 150, "oop_range": R, "ip_range": R,
+            "bets": {"turn": {"bet": "50,a", "raise": "a"}, "river": {"bet": "50,a", "raise": "a"}}, "cap": 2,
+            "accuracy": 0, "max_iterations": 60, "check_every": 60, "threads": 4, "device": device, "cache": false});
+        if let Some(x) = share {
+            a["gpu_share"] = json!(x);
+        }
+        call("postflop_solve", a)
+    };
+    let cpu = turn("cpu", None);
+    let both = turn("both", Some(0.4));
+    assert_eq!(both["run"]["device"], "both", "{}", both["run"]);
+    assert!((f(&both["run"]["gpu_share"]) - 0.4).abs() < 0.2, "{}", both["run"]);
+    assert!(both["run"]["gpu_units"]["all"].as_u64().unwrap() >= 2);
+    let bound = f(&cpu["exploitability"]) + f(&both["exploitability"]) + 0.2;
+    for p in ["oop", "ip"] {
+        let (a, b) = (f(&cpu["game_value"][p]), f(&both["game_value"][p]));
+        assert!((a - b).abs() <= bound, "{p}: cpu {a} both {b}, bound {bound}");
+    }
+    let again = turn("both", Some(0.4));
+    assert_eq!(again["game_value"], both["game_value"]);
+    assert_eq!(again["exploitability"], both["exploitability"]);
+    // Calibrated in the solve: some share in (0, 1).
+    let auto_share = turn("both", None);
+    assert_eq!(auto_share["run"]["device"], "both");
+    let x = f(&auto_share["run"]["gpu_share"]);
+    assert!(x > 0.0 && x < 1.0, "{x}");
 }
 
 /// The CPU worker alone: every row solved on the CPU, the run_device block says so.

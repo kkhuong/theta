@@ -2125,7 +2125,7 @@ Measure theta's speed-only settings on this machine (threads of each part, Monte
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `profile` | "quick" \| "default" \| "thorough" |  |  | Required to measure (theta tune passes default). quick (~15 s: thread counts of the main parts, river GPU classes; what runs on first use), default (~60-90 s: every knob, river and turn GPU classes), thorough (several minutes: more candidates and repeats, larger workloads, a flop GPU class). |
+| `profile` | "quick" \| "default" \| "thorough" |  |  | Required to measure (theta tune passes default). quick (~15 s, about a minute with a GPU: thread counts of the main parts, the river device classes and the turn with exact bunching; what runs on first use), default (a few minutes: every knob, river and turn device classes in every storage, the batch device, a holdout check), thorough (the full mode: more candidates and repeats, larger workloads, the flop device classes). Devices are raced to an exploitability target; a path other than the CPU needs to beat it by max(5 %, twice the noise). |
 | `show` | boolean |  | `false` | Print the tuning file and every knob's value now and where it comes from (argument, environment, tuning file, default); measures nothing. |
 | `reset` | boolean |  | `false` | Delete the tuning file (the next solve measures again unless THETA_TUNE=off). |
 | `save` | boolean |  | `true` | Write the result to the tuning file (false: measure and report only). |

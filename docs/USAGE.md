@@ -1545,9 +1545,9 @@ in memory, never an answer.
 theta's speed-only settings ("knobs": they never change an answer beyond what is already accepted) are measured on
 each machine and saved in a tuning file; every later call uses them when the setting is not given or is `auto`.
 
-    theta tune                 # measure every knob (~60-90 s) and save the file
-    theta tune --quick         # the short profile (~15 s; what runs before the first solve)
-    theta tune --thorough      # several minutes: more candidates and repeats, larger workloads, a flop GPU class
+    theta tune                 # measure every knob and the device classes of the river and turn (a few minutes)
+    theta tune --quick         # the short profile (~15 s, about a minute with a GPU; what runs before the first solve)
+    theta tune --thorough      # the full mode: more candidates and repeats, larger workloads, the flop device classes
     theta tune --show          # the file, and each knob's value now and where it comes from
     theta tune --reset         # delete the file
     theta tune --no-save       # measure and report only
@@ -1591,10 +1591,42 @@ them with the reason.
 measured (`measured`), and `batch.device` is new. A format-1 file (CPU and GPU only) is not read: the first solve
 measures again, so auto never picks a mode the file did not measure.
 
+**The device: the fastest path on any machine** (2026-12-19, `results/tune_any_machine_2026-12-19/README.md`;
+Kevin: "never slower" on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
+exact bunching, storage f32 / `-lowmem` / `-compact`; 16-bit storage runs on the CPU only), `theta tune` races every
+path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Metal's subtree kernel, else its
+breadth-first one; elsewhere the wgpu kernel on the adapter wgpu picks, `THETA_GPU_ADAPTER` to pick another); `both`
+at the GPU's share 0.3 and 0.5. A software GPU (Mesa lavapipe / llvmpipe, WARP, a virtual machine's paravirtual
+Metal device) is never measured and never chosen.
+- **Time to the target**, not per iteration: each run is a whole `postflop_solve` to an exploitability target (0.3 %
+  of the pot, 0.5 % with exact bunching or the quick profile, 1 % for the quick profile's turn), so tree building, the
+  copies to and from the GPU and the checks count, and a path that needs more iterations pays for them. A path that
+  does not reach the target within its cap cannot be chosen.
+- **Statistics**: a warm-up, then at least 3 runs per path, interleaved; medians; noise = half the runs' spread over
+  the median. A path other than the CPU must agree with the CPU's answer and beat its median by `max(5 %, twice the
+  larger noise)`; ties go to the CPU.
+- **Memory**: a path whose estimate (the CPU's tree; the GPU's full tree at 1.5x) is over what the calibration may use
+  is not run and cannot be chosen; each path's estimate and the process's peak after it are in the file.
+- **Classes not measured**: the choice of the nearest *smaller* measured class of the same street and feature (a
+  smaller tree is harder for the GPU and both: a win there carries up), else the CPU; never a guess. With no tuning
+  file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching).
+- **Fingerprint**: also the build's GPU features and the GPU with its driver (`gpu_adapter`: the Metal device and macOS
+  version; wgpu's adapter, backend and driver). Any change measures again; a solve that found the file stale says so
+  in `run.device_note`.
+- **Quiet machine**: the load and (macOS) the thermal state are read before each class; measured busy or throttled,
+  the file says `confidence: low` and every choice from it says so in `run.device_note`. For timings that matter, run
+  `theta tune` on a quiet machine (here: under `scripts/bench.sh lock --quiet`).
+- **Holdout** (default and thorough profiles): other spots of the measured classes, every path on each; `device_holdout`
+  reports the regret of the table's choice (its median over the fastest path's, minus 1).
+- **Profiles**: quick (first use, about a minute: the river's chip EV, payoffs and exact bunching, the turn with exact
+  bunching), default (a few minutes: river and turn in every feature and storage, the batch device, the holdout),
+  thorough (the full mode: also the flop). The text table shows each class's choice, its margin over the CPU, and every
+  path's median and noise.
+
 **How it measures.** Small representative workloads through the real operations: Monte Carlo push/fold (6 players,
 10 bb, SB 0.5 / BB 1, ante 0.125 bb from every stack, "regular", chip EV), enumerated ICM and FGS (a 6- or 9-player
 final table, BB 100 / SB 50, no ante), MTT ICM with 300-1000 players at other tables, theta-check's turn_srp and
-river_srp (pot 1000, stack 2000, no ante) on the CPU and the GPU (chip EV, ICM 50/30/20, exact bunching), Pio's
+river_srp (pot 1000, stack 2000, no ante) on every device path (above), Pio's
 pio_cfr, a 3-way turn. Each candidate value is run after a warm-up, interleaved with the others and repeated (3 times,
 5 with `--thorough`); the median wall time counts. A value is accepted only if its answers agree with the default's on
 the same inputs (bit for bit for the deterministic parts; Monte Carlo frequencies within 3x the spread of two default

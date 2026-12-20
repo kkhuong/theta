@@ -83,3 +83,34 @@ jobs:
           jq -e -n --slurpfile c solve_cpu.json --slurpfile g solve_gpu.json \
             '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
           rm solve_cpu.json solve_gpu.json
+      # theta tune end to end on a software GPU (results/tune_any_machine_2026-12-19): the adapter is flagged as
+      # software, never measured, and every device choice is the CPU (a software GPU must never win).
+      - name: theta tune picks the CPU on a software GPU
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          cargo build --profile fast-test --locked -p theta-cli --features gpu-wgpu
+          bin=target/fast-test/theta; [ -x "$bin" ] || bin=target/fast-test/theta.exe
+          THETA_TUNING_FILE="$RUNNER_TEMP/tuning.json" THETA_CACHE=off "$bin" --json tune --quick > tune.json
+          jq -c '{gpu: .knobs["postflop.device"].gpu, note: .knobs["postflop.device"].note, value: .knobs["postflop.device"].value, batch: .knobs["batch.device"].value}' tune.json
+          jq -e '(.knobs["postflop.device"].value // {} | [.[]] | all(. == "cpu")) and ((.knobs["batch.device"].value // {"flop": "cpu"}).flop == "cpu")' tune.json > /dev/null
+          rm tune.json
+
+  # theta tune end to end on an Intel Mac (a virtual machine: Apple's paravirtual Metal device or none): every device
+  # choice is the CPU.
+  tune-intel-mac:
+    name: gpu tune macos-x86_64
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-macos-intel
+      - name: theta tune picks the CPU
+        run: |
+          cargo build --profile fast-test --locked -p theta-cli --features gpu
+          THETA_TUNING_FILE="$RUNNER_TEMP/tuning.json" THETA_CACHE=off target/fast-test/theta --json tune --quick > tune.json
+          jq -c '{gpu: .knobs["postflop.device"].gpu, note: .knobs["postflop.device"].note, value: .knobs["postflop.device"].value, classes: (.knobs["postflop.device"].classes // {} | map_values(.margin))}' tune.json
+          jq -e '(.knobs["postflop.device"].value // {} | [.[]] | all(. == "cpu"))' tune.json > /dev/null

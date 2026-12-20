@@ -31,7 +31,7 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod device;
 use device::{choose_device, Device, REQUIRED};
-pub use device::{gpu_ready, with_required_device, DEVICE_REFUSED};
+pub use device::{gpu_identity, gpu_ready, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
@@ -91,6 +91,16 @@ struct FastRun {
     done: u64,
     tree: Value,
     estimate: Option<Value>,
+}
+
+/// A run on both: (the GPU's share, the engine's note, (units on the GPU, all units)).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize)) {
+    (b.share(), b.note().map(str::to_string), b.units())
+}
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize)) {
+    match *b {}
 }
 
 /// The node readers: a fast-kernel spot reads theta-postflop's `Game` (works on the
@@ -1347,7 +1357,30 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     };
     // The GPU, when the spot was built for it and has no locks (a lock moves it to the CPU).
     let mut gpu: Option<engine::Gpu> = None;
-    if spot.fast && spot.device.gpu && max > 0 {
+    // Both: the CPU and the GPU on one solve (theta-postflop gpu_split), when the spot was built for it.
+    let mut both: Option<engine::Both> = None;
+    if spot.fast && max > 0 {
+        if let Some(share) = spot.device.both {
+            let refused = if !spot.locked.is_empty() {
+                Some("node locks are not on the GPU".to_string())
+            } else {
+                match spot.engine.both_start(share, spot.threads) {
+                    Ok(b) => {
+                        both = Some(b);
+                        None
+                    }
+                    Err(e) => Some(e),
+                }
+            };
+            if let Some(e) = refused {
+                if REQUIRED.with(|r| r.get()) {
+                    return Err(format!("{DEVICE_REFUSED}both: {e}"));
+                }
+                spot.device = Device::cpu(Some(format!("device both refused: {e}; solved on the CPU")));
+            }
+        }
+    }
+    if spot.fast && spot.device.gpu && spot.device.both.is_none() && max > 0 {
         if !spot.locked.is_empty() {
             spot.device.note = Some("solved on the CPU: node locks are not on the GPU".into());
         } else {
@@ -1380,7 +1413,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             est = memory.clone();
             report(done, cap, &results, false, false, &est, &guard, &settle, None);
         }
-        let step = if let Some(g) = gpu.as_mut() {
+        let step = if let Some(b) = both.as_mut() {
+            spot.engine.both_iterate(b, chunk)
+        } else if let Some(g) = gpu.as_mut() {
             spot.engine.gpu_iterate(g, chunk)
         } else if spot.fast {
             spot.engine.fast_iterate(chunk, spot.threads)
@@ -1394,6 +1429,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
                 // The regrets go back into the game before the error is reported.
                 if let Some(g) = gpu.take() {
                     spot.engine.gpu_finish(g)?;
+                }
+                if let Some(b) = both.take() {
+                    spot.engine.both_finish(b)?;
                 }
                 return Err(e);
             }
@@ -1420,6 +1458,11 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     if let Some(g) = gpu.take() {
         spot.engine.gpu_finish(g)?;
     }
+    // Both: the share it ran at and why it calibrated or clamped, before the run is handed back.
+    let both_info = both.as_ref().map(both_info);
+    if let Some(b) = both.take() {
+        spot.engine.both_finish(b)?;
+    }
     let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
     let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
     report(done, cap, &results, true, cancelled, &est, &guard, &settle, warning.clone());
@@ -1433,11 +1476,21 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "converged": results.exploitability <= target,
         "cancelled": cancelled,
         "estimate": est,
-        "device": if on_gpu { "gpu" } else { "cpu" },
+        "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
         "device_note": spot.device.note,
         "checks": crate::spike_guard::checks_json(&gr.checks),
     });
     engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
+    if let Some((share, note, units)) = both_info {
+        run["gpu_share"] = json!((share as f64 * 1000.0).round() / 1000.0);
+        run["gpu_units"] = json!({"gpu": units.0, "all": units.1});
+        if let Some(n) = note {
+            run["device_note"] = json!(match run["device_note"].as_str() {
+                Some(before) => format!("{before}; {n}"),
+                None => n,
+            });
+        }
+    }
     if let Some(x) = crate::spike_guard::extension_json(&gr) {
         run["spike_guard"] = x;
     }

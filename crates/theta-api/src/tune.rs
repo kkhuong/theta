@@ -9,7 +9,7 @@
 //! the device) and when it is at least [`MARGIN`] faster than the default; otherwise the default
 //! stays. Knobs are tuned one after another, each with the values already chosen in force.
 //!
-//! Profiles: `quick` (~15 s: the thread counts of the main parts and the river device classes;
+//! Profiles: `quick` (~15 s, about a minute with a GPU: the thread counts of the main parts and the river device classes;
 //! what runs on first use), `default` (~60-90 s: every knob, river and turn device classes),
 //! `thorough` (several minutes: more candidates, more repeats, larger workloads, flop classes).
 //!
@@ -105,6 +105,22 @@ const SOLVES: &[&str] = &[
     "bunching",
 ];
 
+/// The fingerprint fields theta-api adds (theta_runtime::tuning::set_fingerprint_extra): the GPU features this program
+/// was built with, and the GPU it would use with its driver (a measurement on another GPU, driver or build is redone).
+pub fn fingerprint_extra() -> Map<String, Value> {
+    let mut m = Map::new();
+    let mut features = Vec::new();
+    if cfg!(feature = "gpu") {
+        features.push("gpu");
+    }
+    if cfg!(feature = "gpu-wgpu") {
+        features.push("gpu-wgpu");
+    }
+    m.insert("features".into(), json!(features));
+    m.insert("gpu_adapter".into(), theta_study::spots::gpu_identity().map_or(Value::Null, |g| json!(g.text)));
+    m
+}
+
 /// Before a solving operation: when the tuning file is missing or not valid for this machine and
 /// theta, runs the quick profile and writes it (see the module documentation). Does nothing with
 /// `THETA_TUNE=off`, `--no-tune`, for `estimate_only` calls, or inside a calibration.
@@ -122,7 +138,7 @@ pub fn ensure(name: &str, args: &Value) {
         tuning::State::Invalid(why) => format!("the speed settings need measuring again ({why})"),
     };
     let path = tuning::path().map_or("?".into(), |p| p.display().to_string());
-    let note = format!("{why}: measuring speed settings (~15 s, saved to {path}; THETA_TUNE=off or --no-tune to skip)...");
+    let note = format!("{why}: measuring speed settings (~15 s, about a minute with a GPU; saved to {path}; THETA_TUNE=off or --no-tune to skip)...");
     eprintln!("theta: {note}");
     let outer = control::current();
     if let Some(p) = outer.as_ref().and_then(|c| c.progress.clone()) {
@@ -350,6 +366,10 @@ struct Session<'a> {
     speeds: Map<String, Value>,
     /// Chosen values kept in force for the knobs measured later.
     chosen: Vec<(String, Value)>,
+    /// A device measurement ran on a busy or throttled machine (the file says `confidence: low`).
+    low_confidence: bool,
+    /// The device holdout: every path on other spots, the regret of the table's choices.
+    holdout: Option<Value>,
 }
 
 impl Session<'_> {
@@ -592,7 +612,7 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
     let machine = Machine::now();
     let deadline = if machine.busy { profile.budget() } else { profile.budget().mul_f64(1.5) };
     let busy = machine.busy;
-    let mut s = Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new() };
+    let mut s = Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, holdout: None };
     let quick = profile == Profile::Quick;
     let thorough = profile == Profile::Thorough;
     let threads = thread_candidates(profile);
@@ -734,6 +754,8 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
         "profile": profile.name(),
         "seconds": (s.start.elapsed().as_secs_f64() * 10.0).round() / 10.0,
         "margin": MARGIN,
+        "confidence": if s.low_confidence || s.machine.busy { "low" } else { "normal" },
+        "device_holdout": s.holdout,
         "knobs": s.knobs,
         "speeds": s.speeds,
         "machine": {
@@ -768,22 +790,23 @@ fn table_text(doc: &Value) -> String {
             for (class, c) in classes {
                 match c.get("error") {
                     Some(e) => out.push_str(&format!("  {class:<24} not measured: {e}\n")),
-                    None if c.get("cpu_ms").is_none() => out.push_str(&format!("  {class:<24} {}\n", c["note"].as_str().unwrap_or("not measured"))),
-                    None => out.push_str(&format!(
-                        "  {class:<24} {} (CPU {} ms, GPU {} ms, GPU {}x{}{})\n",
-                        tuning::TunedDevice::parse(&k["value"][class]).map_or("?".to_string(), |d| match d {
-                            tuning::TunedDevice::Both(x) => format!("both {x:.2}"),
+                    None if c.get("paths").is_none() => out.push_str(&format!("  {class:<24} {}\n", c["note"].as_str().unwrap_or("not measured"))),
+                    None => {
+                        let choice = tuning::TunedDevice::parse(&c["choice"]).map_or("?".to_string(), |d| match d {
+                            tuning::TunedDevice::Both(x) => format!("both {x:.1}"),
                             d => d.name().to_string(),
-                        }),
-                        c["cpu_ms"],
-                        c["gpu_ms"],
-                        c["gpu_speedup"],
-                        if c["agrees"] == true { "" } else { ", answers differ" },
-                        match c.get("both_ms") {
-                            Some(b) => format!(", both {b} ms ({}x)", c["both_speedup"]),
-                            None => String::new(),
-                        }
-                    )),
+                        });
+                        let paths: Vec<String> = c["paths"].as_object().into_iter().flatten().map(|(n, p)| {
+                            let flag = if p["converged"] == false { " (target not reached)" } else if p["agrees"] == false { " (differs)" } else { "" };
+                            format!("{n} {} ms ±{:.0}%{flag}", p["median_ms"], p["noise"].as_f64().unwrap_or(0.0) * 100.0)
+                        }).collect();
+                        out.push_str(&format!(
+                            "  {class:<26} {choice:<8} margin {:>+5.1}%{}  [{}]\n",
+                            c["margin"].as_f64().unwrap_or(0.0) * 100.0,
+                            if c["low_confidence"] == true { " (low confidence)" } else { "" },
+                            paths.join(", ")
+                        ));
+                    }
                 }
             }
             if classes.is_empty() {
@@ -813,6 +836,16 @@ fn table_text(doc: &Value) -> String {
             .map(|(c, r)| format!("{c}: {} ms{}", r["median_ms"], if r["agrees"] == true { "" } else { " (differs)" }))
             .collect();
         out.push_str(&format!("{name:<18} {:<6} x{:<6} [{}]\n", label(&k["value"]), k["speedup"], cands.join(", ")));
+    }
+    if let Some(h) = doc.get("device_holdout").filter(|h| h.is_object()) {
+        out.push_str(&format!("device holdout: max regret {:.1}%, mean {:.1}%\n", h["max_regret"].as_f64().unwrap_or(f64::NAN) * 100.0, h["mean_regret"].as_f64().unwrap_or(f64::NAN) * 100.0));
+        for r in h["spots"].as_array().into_iter().flatten() {
+            out.push_str(&format!("  {:<12} {:<26} table {:<8} fastest {:<8} regret {:.1}%\n", r["board"].as_str().unwrap_or("?"), r["class"].as_str().unwrap_or("?"),
+                r["table_choice"].as_str().unwrap_or("?"), r["fastest"].as_str().unwrap_or("?"), r["regret"].as_f64().unwrap_or(f64::NAN) * 100.0));
+        }
+    }
+    if doc["confidence"] == "low" {
+        out.push_str("confidence: low (measured on a busy or throttled machine; theta tune on a quiet one measures again)\n");
     }
     if let Some(sp) = doc["speeds"].as_object() {
         for (k, v) in sp {
@@ -876,7 +909,7 @@ pub fn schema() -> Value {
         "type": "object",
         "properties": {
             "profile": {"type": "string", "enum": ["quick", "default", "thorough"],
-                        "description": "Required to measure (theta tune passes default). quick (~15 s: thread counts of the main parts, river GPU classes; what runs on first use), default (~60-90 s: every knob, river and turn GPU classes), thorough (several minutes: more candidates and repeats, larger workloads, a flop GPU class)."},
+                        "description": "Required to measure (theta tune passes default). quick (~15 s, about a minute with a GPU: thread counts of the main parts, the river device classes and the turn with exact bunching; what runs on first use), default (a few minutes: every knob, river and turn device classes in every storage, the batch device, a holdout check), thorough (the full mode: more candidates and repeats, larger workloads, the flop device classes). Devices are raced to an exploitability target; a path other than the CPU needs to beat it by max(5 %, twice the noise)."},
             "show": {"type": "boolean", "default": false, "description": "Print the tuning file and every knob's value now and where it comes from (argument, environment, tuning file, default); measures nothing."},
             "reset": {"type": "boolean", "default": false, "description": "Delete the tuning file (the next solve measures again unless THETA_TUNE=off)."},
             "save": {"type": "boolean", "default": true, "description": "Write the result to the tuning file (false: measure and report only)."},

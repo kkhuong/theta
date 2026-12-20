@@ -325,10 +325,11 @@ impl TunedDevice {
     }
 }
 
-/// The tuned device of a tree class: Some((device, class measured)) from a calibration override or
-/// the tuning file: the class itself, else the same street and feature at the nearest size
-/// measured. None: not measured (the built-in rule applies). A value that is not a device (another format's) is
-/// skipped as not measured.
+/// The tuned device of a tree class: Some((device, class measured)) from a calibration override or the tuning file:
+/// the class itself, else the same street and feature at the nearest **smaller** size measured (a smaller tree is
+/// harder for the GPU and both, whose fixed costs weigh more there: a win there carries to bigger trees, a win on a
+/// bigger tree says nothing about a smaller one). None: not measured; the caller then takes the CPU when the tuning file
+/// is valid ([`file_valid`]), never a guess. A value that is not a device (another format's) is skipped.
 pub fn tuned_device(board_cards: usize, full_tree_bytes: u64, feature: &str) -> Option<(TunedDevice, String)> {
     let table = match overrides().read().unwrap().get("postflop.device") {
         Some(v) => v.clone(),
@@ -339,15 +340,19 @@ pub fn tuned_device(board_cards: usize, full_tree_bytes: u64, feature: &str) -> 
     let st = street(board_cards);
     let sizes = ["small", "medium", "large"];
     let at = sizes.iter().position(|s| *s == size_bucket(full_tree_bytes)).unwrap_or(0);
-    let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by_key(|&i| (i as i64 - at as i64).abs());
-    for i in order {
+    for i in (0..=at).rev() {
         let class = format!("{st}/{}/{feature}", sizes[i]);
         if let Some(d) = table.get(&class).and_then(TunedDevice::parse) {
-            return Some((d, if class == want { class } else { format!("{class} (nearest measured to {want})") }));
+            return Some((d, if class == want { class } else { format!("{class} (the nearest smaller class measured, for {want})") }));
         }
     }
     None
+}
+
+/// Whether a tuning file valid for this machine and build is loaded (or a calibration is running with a device
+/// table): an unmeasured class then runs on the CPU rather than the built-in rule.
+pub fn file_valid() -> bool {
+    overrides().read().unwrap().contains_key("postflop.device") || loaded().valid
 }
 
 /// The batch device of `street` ("flop": postflop_report's flops): Some(("cpu" or "both", where it came from)) from
@@ -416,13 +421,27 @@ fn registry_hash() -> String {
     format!("{h:016x}")
 }
 
-/// The fields of the fingerprint that must match for a file to be used.
+/// The fields of the fingerprint that must match for a file to be used (with the fields of [`set_fingerprint_extra`]).
 pub const COMPARED: &[&str] = &["cpu", "cores", "performance_cores", "memory_gb", "os", "arch", "theta_version", "knobs"];
+
+/// More fields the program adds to the fingerprint, all compared: the build's GPU features and the GPU adapter and
+/// its driver (theta-api: a measurement on another GPU, driver or build is not used). Computed once, on first use.
+static EXTRA_FN: OnceLock<fn() -> Map<String, Value>> = OnceLock::new();
+static EXTRA: OnceLock<Map<String, Value>> = OnceLock::new();
+
+/// Sets the function that gives the extra fingerprint fields (the first call wins; before any tuning read).
+pub fn set_fingerprint_extra(f: fn() -> Map<String, Value>) {
+    let _ = EXTRA_FN.set(f);
+}
+
+fn extra() -> &'static Map<String, Value> {
+    EXTRA.get_or_init(|| EXTRA_FN.get().map(|f| f()).unwrap_or_default())
+}
 
 /// The machine and the program, as compared ([`COMPARED`]).
 pub fn fingerprint() -> Value {
     let gb = crate::sysinfo::total_memory().map(|b| ((b as f64) / (1u64 << 30) as f64).round() as u64);
-    json!({
+    let f = json!({
         "cpu": crate::sysinfo::cpu_model(),
         "cores": crate::sysinfo::cores(),
         "performance_cores": crate::sysinfo::performance_cores(),
@@ -431,7 +450,12 @@ pub fn fingerprint() -> Value {
         "arch": std::env::consts::ARCH,
         "theta_version": theta_version(),
         "knobs": registry_hash(),
-    })
+    });
+    let mut f = f;
+    for (k, v) in extra() {
+        f[k] = v.clone();
+    }
+    f
 }
 
 /// [`fingerprint`] with what is recorded but not compared: the GPU and the program's build
@@ -471,7 +495,7 @@ pub fn check(doc: &Value) -> Result<(), String> {
     }
     let here = fingerprint();
     let there = doc.get("fingerprint").ok_or("no fingerprint")?;
-    for key in COMPARED {
+    for key in COMPARED.iter().copied().chain(extra().keys().map(String::as_str)) {
         if here.get(key) != there.get(key) {
             return Err(format!("tuned for {key} {} (this one: {})", there.get(key).unwrap_or(&Value::Null), here[key]));
         }
@@ -507,6 +531,12 @@ struct Loaded {
     /// Resource limits (`limits`: open solves' memory budget, cache sizes, idle times;
     /// [`crate::registry::setting`]). Not knobs: they decide what stays in memory, not how fast.
     limits: HashMap<String, u64>,
+    /// [`stale_reason`].
+    stale: Option<String>,
+    /// [`low_confidence`].
+    low_confidence: bool,
+    /// [`file_valid`].
+    valid: bool,
 }
 
 fn cell() -> &'static RwLock<Option<Arc<Loaded>>> {
@@ -520,6 +550,7 @@ fn loaded() -> Arc<Loaded> {
     }
     let l = Arc::new(match state() {
         State::Valid(doc) => parse(&doc),
+        State::Invalid(why) => Loaded { stale: Some(why), ..Loaded::default() },
         _ => Loaded::default(),
     });
     *cell().write().unwrap() = Some(l.clone());
@@ -527,7 +558,7 @@ fn loaded() -> Arc<Loaded> {
 }
 
 fn parse(doc: &Value) -> Loaded {
-    let mut out = Loaded::default();
+    let mut out = Loaded { low_confidence: doc["confidence"] == "low", valid: true, ..Loaded::default() };
     if let Some(knobs) = doc["knobs"].as_object() {
         for (name, entry) in knobs {
             if knob(name).is_some() {
@@ -552,6 +583,17 @@ fn parse(doc: &Value) -> Loaded {
         }
     }
     out
+}
+
+/// Why the tuning file is not used now (another machine, GPU, driver, build or format; unreadable): for notes. None:
+/// valid, missing or off.
+pub fn stale_reason() -> Option<String> {
+    loaded().stale.clone()
+}
+
+/// Whether the file's device measurements were taken on a busy or throttled machine (`confidence: low`).
+pub fn low_confidence() -> bool {
+    loaded().low_confidence
 }
 
 /// A resource limit from the tuning file's `limits` object (e.g. `open_solves_mb`), when the file is
@@ -711,7 +753,7 @@ mod tests {
         let table = json!({"turn/small/exact": "gpu", "turn/large/chipev": "cpu", "turn/small/chipev": "gpu"});
         with_override("postflop.device", table, || {
             assert_eq!(tuned_device(4, 1 << 20, "exact").unwrap().0, TunedDevice::Gpu);
-            // medium: small and large are as near; small comes first.
+            // medium, not measured: the smaller class (small) stands for it.
             assert_eq!(tuned_device(4, 100 << 20, "chipev").unwrap().0, TunedDevice::Gpu);
             assert_eq!(tuned_device(4, 3 << 30, "chipev").unwrap().0, TunedDevice::Cpu);
             assert!(tuned_device(5, 1 << 20, "exact").is_none());
@@ -726,6 +768,17 @@ mod tests {
         with_override("postflop.device", json!({"flop/medium/chipev": {"both": 0.4}, "turn/small/chipev": "fast", "turn/large/chipev": {"both": 1.5}}), || {
             assert_eq!(tuned_device(3, 100 << 20, "chipev").unwrap().0, TunedDevice::Both(0.4));
             assert!(tuned_device(4, 1 << 20, "chipev").is_none());
+        });
+    }
+
+    #[test]
+    fn an_unmeasured_class_never_borrows_from_a_bigger_one() {
+        with_override("postflop.device", json!({"turn/large/chipev": "gpu", "turn/medium/exact": {"both": 0.3}}), || {
+            assert_eq!(tuned_device(4, 1 << 20, "chipev"), None);
+            assert_eq!(tuned_device(4, 100 << 20, "chipev"), None);
+            assert_eq!(tuned_device(4, 1 << 20, "exact"), None);
+            assert_eq!(tuned_device(4, 3 << 30, "exact").unwrap().0, TunedDevice::Both(0.3));
+            assert!(file_valid());
         });
     }
 

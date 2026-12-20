@@ -53,11 +53,16 @@ pub fn with_required_device<R>(f: impl FnOnce() -> R) -> R {
 /// The start of the error of a required device that cannot be used ([`with_required_device`]).
 pub const DEVICE_REFUSED: &str = "device refused: ";
 
-/// Why device both (the CPU and the GPU on one solve, the river subtrees divided between them each iteration) cannot
-/// run here; None when it can. The split engine is slot a's `Engine::both_start` (docs/ROADMAP.md); until it is in
-/// this theta, both is refused with this reason and auto never picks it.
+/// Why device both (the CPU and the GPU on one solve, the units of the subtree kernel divided between them each
+/// iteration: theta-postflop `gpu_split`) cannot run here before the tree is built; None when it may. The engine's own
+/// refusals (one unit, a tree the subtree kernel refuses, copied rows) come from `Engine::both_start` once it is built,
+/// and the solve then runs on the CPU with the reason.
 fn both_refusal() -> Option<String> {
-    Some("the CPU+GPU split engine is not in this theta yet".into())
+    if cfg!(all(feature = "gpu", target_os = "macos")) {
+        None
+    } else {
+        Some("the CPU+GPU split runs on the Metal kernel only (macOS, --features gpu)".into())
+    }
 }
 
 /// `device`: "cpu", "gpu", "both" or "auto" (the argument, else `THETA_DEVICE`, else auto). auto uses
@@ -149,7 +154,8 @@ pub(super) fn choose_device(
         }
         match theta_preflop::tuning::tuned_device(board_cards, full_tree_bytes, &feature) {
             Some((d, class)) => {
-                let measured = |what: &str| with(format!("auto chose {what} as measured on this machine for {class} (theta tune)"));
+                let low = if theta_preflop::tuning::low_confidence() { "; low confidence: measured on a busy or throttled machine" } else { "" };
+                let measured = |what: &str| with(format!("auto chose {what} as measured on this machine for {class} (theta tune{low})"));
                 match d {
                     theta_preflop::tuning::TunedDevice::Cpu => Device::cpu(measured("the CPU")),
                     theta_preflop::tuning::TunedDevice::Gpu => Device::gpu(measured("the GPU")),
@@ -161,7 +167,21 @@ pub(super) fn choose_device(
                 }
             }
             // Not measured: Metal's built-in rule (exact bunching); the wgpu kernel never without a measurement.
-            None => Device { gpu: exact && cfg!(all(feature = "gpu", target_os = "macos")), both: None, note: prefix },
+            // A valid tuning file without this class (nor a smaller one): the CPU, never a guess.
+            None if theta_preflop::tuning::file_valid() => Device::cpu(with(format!(
+                "auto chose the CPU: {} not measured on this machine (theta tune measures it)",
+                theta_preflop::tuning::device_class(board_cards, full_tree_bytes, &feature)
+            ))),
+            // No tuning file (THETA_TUNE=off, or none could be written): Metal's built-in rule (exact bunching); the
+            // wgpu kernel never without a measurement. A stale file says why it was not used.
+            None => Device {
+                gpu: exact && cfg!(all(feature = "gpu", target_os = "macos")),
+                both: None,
+                note: match theta_preflop::tuning::stale_reason() {
+                    Some(why) => with(format!("the tuning file was not used ({why}): the built-in rule")),
+                    None => prefix.clone(),
+                },
+            },
         }
     };
     Ok(match requested {
@@ -180,5 +200,42 @@ pub(super) fn choose_device(
 /// Whether postflop_solve can use the GPU here: built with the `gpu` feature and a Metal device.
 pub fn gpu_ready() -> bool {
     engine::gpu_built() && engine::gpu_available()
+}
+
+/// The GPU this build would use: its name, API and driver as one text, and whether it is a software GPU (Mesa
+/// lavapipe / llvmpipe, Microsoft WARP, Apple's paravirtual device in a virtual machine). theta tune never measures
+/// a software GPU (it can never beat the CPU it runs on). None: no GPU path or no GPU.
+pub struct GpuIdentity {
+    pub text: String,
+    pub software: bool,
+}
+
+pub fn gpu_identity() -> Option<GpuIdentity> {
+    if !gpu_ready() {
+        return None;
+    }
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    {
+        let name = theta_postflop::gpu::GpuSolver::device_name().unwrap_or_else(|| "Metal device".into());
+        let model = match theta_runtime::sysinfo::gpu() {
+            Some(g) => format!("{name} ({g})"),
+            None => name,
+        };
+        let os = std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion").output().ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let software = model.to_ascii_lowercase().contains("paravirtual");
+        return Some(GpuIdentity { text: format!("Metal: {model}; macOS {os}"), software });
+    }
+    #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+    {
+        let i = theta_postflop::gpu_wgpu::adapter_info()?;
+        let software = format!("{:?}", i.device_type) == "Cpu" || {
+            let n = i.name.to_ascii_lowercase();
+            n.contains("llvmpipe") || n.contains("lavapipe") || n.contains("warp") || n.contains("swiftshader") || n.contains("basic render")
+        };
+        return Some(GpuIdentity { text: format!("{} ({:?}, {:?}); driver {} {}", i.name, i.backend, i.device_type, i.driver, i.driver_info), software });
+    }
+    #[allow(unreachable_code)]
+    None
 }
 
