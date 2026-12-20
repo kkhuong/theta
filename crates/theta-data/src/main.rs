@@ -497,7 +497,7 @@ fn run(args: &[String]) -> Result<(), String> {
 }
 
 fn main() {
-    // x86_64: the x86-64-v3 build next to this one when THETA_X86_LEVEL=auto (off by default; docs/PLATFORMS.md).
+    // x86_64: the x86-64-v3 build beside this one, if any (on by default; THETA_X86_LEVEL=baseline: off).
     theta_runtime::x86_level::select_build();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Err(message) = run(&args) {
