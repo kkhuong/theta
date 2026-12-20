@@ -1,0 +1,10 @@
+ft_mixed: tree built in 13.2s (2777 nodes)
+ft_mixed: preflop done in 38.0s
+ft_mixed [F, F, F, F, F, R230, F, C130] pot 6.10 spr 3.89 freq 0.0602: curve 0.5s, solves 44/44/35s
+ft_mixed [F, F, R230, F, F, F, F, C130] pot 6.10 spr 3.89 freq 0.0514: curve 0.4s, solves 43/43/29s
+ft_mixed [F, F, F, R230, F, F, F, C130] pot 6.10 spr 3.72 freq 0.0512: curve 0.5s, solves 43/43/32s
+bubble_mixed: tree built in 15.2s (3087 nodes)
+bubble_mixed: preflop done in 40.0s
+bubble_mixed [F, F, F, F, F, F, C50, X] pot 3.00 spr 8.00 freq 0.0959: curve 0.4s, solves 41/42/40s
+bubble_mixed [F, F, F, F, R230, F, F, C130] pot 6.10 spr 4.70 freq 0.0616: curve 0.4s, solves 42/42/36s
+bubble_mixed [F, R230, F, F, F, F, F, C130] pot 6.10 spr 4.70 freq 0.0497: curve 0.4s, solves 42/41/39s
