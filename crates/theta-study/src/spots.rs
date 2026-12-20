@@ -1340,7 +1340,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     let mut guard = Guard::new(crate::spike_guard::config(last_iterate, spike_guard, spike_grace)?, accuracy.max(0.0));
     // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
     let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
-    let tracked: Vec<String> = if settle.on() { tracked_decisions(spot) } else { vec![] };
+    let tracked: Vec<String> = if settle.on() { tracked_decisions(spot, settle.config.early) } else { vec![] };
+    let mut stopped_early = false;
     let mut target_at: Option<u64> = None;
     // The limits now: `max` and `time_limit`, unless the guard extends them.
     let (mut cap, mut clock) = (max, time_limit);
@@ -1379,7 +1380,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // The GPU or both, when the spot was built for it (a lock or a refusal moves it to the CPU, with the reason).
     let (mut gpu, mut both) = if spot.fast && max > 0 { device::start(spot)? } else { (None, None) };
     let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
-    while done < cap && !(done > 0 && results.exploitability <= target && settle.settled()) {
+    while done < cap && !(done > 0 && results.exploitability <= target && settle.may_stop_at_target()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
             cancelled = true;
             break;
@@ -1434,6 +1435,11 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         }
         report(done, cap, &results, false, false, &est, &guard, &settle, None);
         if guard.settled() {
+            break;
+        }
+        // The early stop (crate::settle "early"): settled under the floor, before the target.
+        if results.exploitability > target && settle.stop_early(results.exploitability / scale * 100.0) {
+            stopped_early = true;
             break;
         }
         // The iteration limit in a spike: the guard keeps going (once).
@@ -1494,19 +1500,23 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     }
     if settle.on() {
         let sr = settle.report();
-        run["settle"] = crate::settle::run_json(&sr, &tracked, target_at);
+        run["settle"] = crate::settle::run_json(&sr, &tracked, target_at, stopped_early);
         if let Some(w) = crate::settle::warning_json(&sr, if timed_out { "time" } else { "iterations" }).filter(|_| !cancelled) {
             run["settle_warning"] = w;
         }
     }
-    // Only a run with a clock says why it stopped (a Default run's answer stays as it was).
-    if let Some(t) = time_limit {
-        run["time_limit_s"] = json!(t);
+    // Only a run with a clock, or with the early stop, says why it stopped (a Default run's answer stays as it was).
+    if time_limit.is_some() || settle.config.early {
+        if let Some(t) = time_limit {
+            run["time_limit_s"] = json!(t);
+        }
         run["stopped_by"] = json!(if cancelled {
             "cancelled"
+        } else if stopped_early {
+            "settled"
         } else if timed_out {
             "time"
-        } else if results.exploitability <= target && settle.settled() {
+        } else if results.exploitability <= target && settle.may_stop_at_target() {
             "target"
         } else if gr.ending == Some(Ending::Recovered) {
             "recovered"

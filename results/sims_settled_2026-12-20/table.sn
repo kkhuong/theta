@@ -1,0 +1,27 @@
+#!/usr/bin/env snake
+# Markdown tables for README.md: calibration.json (calibrate.sn at band 2, floor 0.5) and measure.json
+# (sims_settled_eval).   snake table.sn
+import json, pathlib
+here = pathlib.Path(__file__).parent
+cal = json.load(open(here / "calibration.json"))
+print("| spot | target % | full solve: it | early stop: it | saved | early vs full (pp) | full vs long (pp) |")
+print("|---|---|---|---|---|---|---|")
+for r in cal:
+    if r["band"] != 2.0 or r["floor"] != 0.5:
+        continue
+    print(f"| {r['id']} | {r['target']} | {r['target_it']} | {r['stop_it'] if r['early'] else '-'} | "
+          f"{r['saved']*100:.0f} % | {r['pp_vs_target']:.2f} | {r['target_pp_vs_long']:.2f} |")
+m = here / "measure.json"
+if m.exists():
+    print()
+    print("| spot | target % | full: s (it) | early: s (it) | stopped by | saved | max pp (tracked) | max action EV | game value diff (OOP / IP) | control node pp |")
+    print("|---|---|---|---|---|---|---|---|---|---|")
+    for r in json.load(open(m)):
+        e, f = r["early"], r["full"]
+        ctl = [n for n in r["nodes"] if not n["tracked"]]
+        print(f"| {r['id']} | {r['target_pct']} | {f['wall_s']:.2f} ({f['iterations']}) | {e['wall_s']:.2f} ({e['iterations']}) | {e['stopped_by']} | "
+              f"{(1 - e['wall_s'] / f['wall_s']) * 100:.0f} % | {r['max_pp_tracked']:.2f} | {r['max_action_ev_tracked']:.3f} | "
+              f"{r['game_value_diff']['oop']:+.3f} / {r['game_value_diff']['ip']:+.3f} | {ctl[0]['max_pp']:.2f} |" if ctl else
+              f"| {r['id']} | {r['target_pct']} | {f['wall_s']:.2f} ({f['iterations']}) | {e['wall_s']:.2f} ({e['iterations']}) | {e['stopped_by']} | "
+              f"{(1 - e['wall_s'] / f['wall_s']) * 100:.0f} % | {r['max_pp_tracked']:.2f} | {r['max_action_ev_tracked']:.3f} | "
+              f"{r['game_value_diff']['oop']:+.3f} / {r['game_value_diff']['ip']:+.3f} | - |")
