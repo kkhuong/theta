@@ -2693,7 +2693,7 @@ pub(crate) mod tests {
                 let mut g = li_game(board, compact);
                 let r = [Range::parse(LI_OOP).unwrap(), Range::parse(LI_IP).unwrap()];
                 let est = crate::estimate::estimate(&g.cfg, [&r[0], &r[1]], 1, 0.3).unwrap();
-                let want = crate::estimate::gpu_working_bytes(&est.count, est.hands);
+                let want = crate::estimate::gpu_working_bytes(&est.count, est.hands, g.cfg.board.len());
                 let gpu = GpuSolver::new(&mut g).unwrap();
                 let got = gpu.bytes() as u64;
                 println!("{board} compact {compact}: estimate {want} bytes, solver {got}");
