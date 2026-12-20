@@ -50,6 +50,11 @@ struct Spot {
     /// Chips in the pot at the root, the effective stack behind, the board at the root.
     pot: f64,
     stack: f64,
+    /// The effective stack the tree was built with: what an all-in puts in. A new solve's is `set_eff_stack`'s whole
+    /// number (UPI takes whole chips), so a stack of 37.71 builds a tree whose all-in is 37: every bet token is
+    /// compared with this one, not with `stack`, to tell an all-in from a bet (2026-12-19: "b607" on the
+    /// screen). A loaded spot has the engine's own numbers (`read_params`).
+    tree_stack: f64,
     board: String,
     /// Pio's 1326 hand names, and the hand class of each ("AKs").
     hands: Vec<String>,
@@ -969,7 +974,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         estimate["bunching"] = bunching::estimate(b, est.hands, cards)?;
     }
     if a.estimate_only {
-        return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
+        return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
                           iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false,
                           fast_run: None },
                    json!({"estimate": estimate})));
@@ -1081,10 +1086,14 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     drop(_building);
     theta_runtime::control::building_done();
+    // `set_eff_stack` reads the stack as a whole number (`%lld`: 37.71 is 37); not `show_effective_stack`, which is
+    // the most anyone puts in along the tree (5 in a 10bb pot with only a half-pot bet and no all-in).
+    let tree_stack = if a.stack >= 1.0 { a.stack.trunc() } else { a.stack };
     let mut spot = Spot {
         engine: e,
         pot: a.pot,
         stack: a.stack,
+        tree_stack,
         board,
         hands,
         classes,
@@ -1745,12 +1754,12 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
                 let bets: Vec<(String, Value)> = children
                     .iter()
                     .filter(|c| c.starts_with('b'))
-                    .map(|c| (c.clone(), describe_action(c, *player, *pot, *invested, spot.stack)))
+                    .map(|c| (c.clone(), describe_action(c, *player, *pot, *invested, spot.tree_stack)))
                     .collect();
                 let options = || {
                     children
                         .iter()
-                        .map(|c| describe_action(c, *player, *pot, *invested, spot.stack)["label"].as_str().unwrap_or("").to_string())
+                        .map(|c| describe_action(c, *player, *pot, *invested, spot.tree_stack)["label"].as_str().unwrap_or("").to_string())
                         .collect::<Vec<_>>()
                         .join(", ")
                 };
@@ -1793,7 +1802,7 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
         let label = match &kind {
             NodeKind::Decision { player, pot, invested, .. } => {
                 let who = if *player == 0 { "OOP" } else { "IP" };
-                format!("{who} {}", describe_action(&next, *player, *pot, *invested, spot.stack)["label"].as_str().unwrap_or(""))
+                format!("{who} {}", describe_action(&next, *player, *pot, *invested, spot.tree_stack)["label"].as_str().unwrap_or(""))
             }
             _ => next.clone(),
         };
@@ -1985,7 +1994,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             let p = *player;
             let name = if p == 0 { "OOP" } else { "IP" };
             let children = spot.children(path)?;
-            let actions: Vec<Value> = children.iter().map(|c| describe_action(c, p, *pot, *invested, spot.stack)).collect();
+            let actions: Vec<Value> = children.iter().map(|c| describe_action(c, p, *pot, *invested, spot.tree_stack)).collect();
             let strat = spot.strategy(path)?;
             if strat.len() != children.len() {
                 return Err(format!("show_strategy {path}: {} rows for {} actions", strat.len(), children.len()));
@@ -2612,7 +2621,7 @@ pub fn locks(args: &Value) -> Result<Output, String> {
             .iter()
             .enumerate()
             .map(|(k, c)| {
-                let mut d = describe_action(c, player, pot, invested, spot.stack);
+                let mut d = describe_action(c, player, pot, invested, spot.tree_stack);
                 d["frequency"] = strat.get(k).and_then(|r| mean(r, &range, &all)).map(finite).unwrap_or(Value::Null);
                 d
             })
@@ -2741,7 +2750,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None })
+    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None })
 }
 
 #[derive(Deserialize)]
@@ -2912,7 +2921,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
             if let Ok((pot, stack, board)) = read_params(&mut spot.engine) {
                 if pot > 0.0 {
-                    (spot.pot, spot.stack, spot.board) = (pot, stack, board);
+                    (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
                 }
             }
             if let Ok(r) = spot.engine.results() {
@@ -2932,7 +2941,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)
