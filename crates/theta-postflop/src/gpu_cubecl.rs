@@ -1077,6 +1077,9 @@ pub struct Variant {
     pub plane: Option<bool>,
     /// Node records, coefficients and layouts cached in workgroup memory and registers.
     pub cache: Option<bool>,
+    /// Workgroup memory to plan for, at most the device's (tests: a smaller device's shape, mixed cached and
+    /// uncached units).
+    pub wg_limit: Option<usize>,
 }
 
 /// The subtree-major solver on a CubeCL runtime `R` (same interface as the wgpu and Metal subtree solvers).
@@ -1280,7 +1283,7 @@ impl CubeclSolver {
         let parts = (tg / 52).max(1);
         let hw = &props.hardware;
         let plane = variant.plane.unwrap_or_else(|| std::env::var("THETA_CUBECL_PLANE").is_ok_and(|v| v == "1")) && hw.plane_size_min == 32 && hw.plane_size_max == 32;
-        let wg_limit = props.hardware.max_shared_memory_size;
+        let wg_limit = variant.wg_limit.map_or(props.hardware.max_shared_memory_size, |w| w.min(props.hardware.max_shared_memory_size));
         // Workgroup memory: the sweep rows (two sets when 128 cached node records still fit beside them, as the native
         // kernel), then as many cached node records (8 words) and terminal coefficients (4 floats) as fit.
         // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (Kevin's rule: GPU changes ship on by
@@ -1661,23 +1664,56 @@ mod tests {
             ("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))),
             ("river li", Box::new(move || li(game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false)))),
         ];
-        let _ = native;
+        let run = |make: &dyn Fn() -> Game, v: Variant| -> Option<(Shape, Vec<u32>)> {
+            let mut g = make();
+            let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, v).ok()?;
+            let shape = s.shape();
+            s.iterate(20).unwrap();
+            s.finish(&mut g).unwrap();
+            let mut b = vec![];
+            bits(&g.root, &mut b);
+            Some((shape, b))
+        };
         for (what, make) in &makes {
             let mut out: Vec<Vec<u32>> = vec![];
             for plane in [false, true] {
                 for cache in [false, true] {
-                    let mut g = make();
-                    let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, Variant { plane: Some(plane), cache: Some(cache) }).unwrap();
-                    assert_eq!(s.shape().ncap > 0, cache, "{what}");
-                    s.iterate(20).unwrap();
-                    s.finish(&mut g).unwrap();
-                    let mut b = vec![];
-                    bits(&g.root, &mut b);
+                    let (shape, b) = run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None }).unwrap();
+                    assert_eq!(shape.ncap > 0, cache, "{what}");
                     out.push(b);
                 }
             }
-            assert!(out[0] == out[1], "{what}: the cache changed the bits (WGSL-style sweep)");
-            assert!(out[2] == out[3], "{what}: the cache changed the bits (plane sweep)");
+            for (a, b, sweep) in [(0, 1, "WGSL-style sweep"), (2, 3, "plane sweep")] {
+                if out[a] != out[b] {
+                    // Say how: a few ulps everywhere (the compiler fused differently) or wrong values (a race), and
+                    // whether each variant repeats its own bits.
+                    let diff = |x: &[u32], y: &[u32]| {
+                        let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
+                        let ulps = x.iter().zip(y).map(|(p, q)| (*p as i64 - *q as i64).unsigned_abs()).max().unwrap_or(0);
+                        let rel = x.iter().zip(y).map(|(p, q)| {
+                            let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
+                            (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
+                        }).fold(0.0f64, f64::max);
+                        format!("{n} of {} words differ, at most {ulps} ulps, relative {rel:.2e}", x.len())
+                    };
+                    let plane = a == 2;
+                    let again = |cache| run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None }).unwrap().1;
+                    let (u2, c2) = (again(false), again(true));
+                    panic!("{what}: the cache changed the bits ({sweep}): {}; uncached again: {}; cached again: {}",
+                        diff(&out[a], &out[b]), diff(&out[a], &u2), diff(&out[b], &c2));
+                }
+            }
+            // Smaller devices' shapes (fewer cached records, units that do not fit beside units that do, one set of
+            // sweep rows): still the same bits.
+            for limit in [24576usize, 20480, 16384, 12288] {
+                for plane in [false, true] {
+                    let Some((s0, b0)) = run(&**make, Variant { plane: Some(plane), cache: Some(false), wg_limit: Some(limit) }) else { continue };
+                    let Some((s1, b1)) = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: Some(limit) }) else { continue };
+                    eprintln!("{what} limit {limit} plane {plane}: nb {}/{} ncap {} wrows {}/{}", s0.nb, s1.nb, s1.ncap, s0.wrows, s1.wrows);
+                    assert!(b0 == out[if plane { 2 } else { 0 }], "{what}: {limit} bytes of workgroup memory changed the bits");
+                    assert!(b0 == b1, "{what}: the cache changed the bits with {limit} bytes of workgroup memory (plane {plane})");
+                }
+            }
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             if native {
                 let mut g = make();
