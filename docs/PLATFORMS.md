@@ -688,6 +688,69 @@ compute part of the NVIDIA driver (phase 0: wgpu found no adapter, results/gpu_c
 module) and checks `vulkaninfo` before anything is built; `theta tune` and the device notes now say whether a build
 lacks the GPU feature or the machine lacks an adapter.
 
+## Speed regressions in CI (2026-12-20)
+
+Kevin 2026-12-20: "Windows speed still important because we care about Windows users too". GitHub's minutes are free
+for the public repository, so every push to main times a few solves on four runner types and flags a clear slowdown
+the day it lands. Files: `.github/workflows/perf.yml` (called by ci.yml), `scripts/perf-ci.sh` (the measurement),
+`scripts/perf_calib.rs` (the calibration workload), `scripts/perf_ci.py` (comparison and rebaseline),
+`results/perf_ci/baseline.json` (the baseline) and `results/perf_ci/README.md` (the noise measured when it was set up).
+
+**What runs where.** One job each on `ubuntu-24.04` (linux-x86_64), `ubuntu-24.04-arm` (linux-aarch64),
+`windows-2025` (windows-msvc, timed through Git Bash) and `macos-15` (macos-arm64); Intel macOS is left out (few
+runners, long queues). When: pushes to main and `workflow_dispatch` of ci.yml or perf.yml; a push to `perf/**`
+runs perf.yml alone (`scripts/ci-branch.sh REF --prefix perf`). Not on merge trains (`ci/**`) or pull requests.
+Each job builds the benchmark programs (release, thin LTO as in ci.yml's release jobs; rust-cache per runner type),
+then `scripts/perf-ci.sh` runs one untimed warm-up round and seven timed rounds (nine when rebaselining) of ten
+`scripts/bench.sh` cases: `turn`, `river2k`, `save`, `treebuild`, `play_turn`, `fgs_ft9_1`, `fgs_ft6_2`, `mtt1000`,
+`nash6`, `mc6_det` (postflop DCFR on every core and on one thread, a `.theta` save + load, a tree build, Play's turn
+re-solve, FGS at two depths, the MTT DE-ICM tree, enumerated 6-max Nash, one-thread Monte Carlo; settings and ante
+structure as in `scripts/bench.sh list`: postflop no ante, preflop BB ante 1bb first, from the stack). Never `k72r`
+(6-8 minutes on a runner) or `report`.
+
+**Normalising.** `scripts/perf_calib.rs` (standard library only, compiled with plain `rustc -O` in a second) is a
+fixed mix of a dependent integer and floating-point chain, a regret-matching-like vector pass over 4 MB and a stream
+over 64 MB, timed best-of-3 on one thread (SINGLE) and as one copy per logical CPU at once (MULTI), before the first
+round and after every round. A case's normalised time is the median over rounds of its wall time divided by the
+calibration around that round (SINGLE for the one-thread cases `river2k`, `treebuild`, `mc6_det`; MULTI for the
+rest). A busier or slower runner slows both; a slower Theta slows only the case.
+
+**Deciding.** `perf_ci.py report` compares each case's normalised time with the baseline entry of the same runner
+type **and processor model** (one label lands on different processors: AMD EPYC and Intel Xeon on x86_64), using the
+case's tolerance (15 %, wider where the baseline's own runs or rounds spread more or the case is a few timer ticks long,
+at most 40 %; results/perf_ci/README.md has the noise behind it):
+
+| status | meaning | shows as |
+|---|---|---|
+| `ok` | within the tolerance | table only |
+| `faster` | below the baseline by more than the tolerance: a speed-up landed (rebaseline) | table only |
+| `slower?` | above it in this run | notice annotation |
+| `slower? (noisy)` | above it, but the run's middle rounds (all but the fastest and slowest) spread more than 30 % | table only |
+| `REGRESSION` | above it in this run and in main's previous run on the same runner type, each against the baseline of its own processor | **warning annotation** |
+| `FAILED` | the case failed or its processes disagreed | warning annotation |
+
+main's previous result comes from that run's `perf-NAME` artifact (read-only, `gh api .../actions/artifacts`).
+A processor the baseline does not know is compared for information only (a notice says so). The job never fails on
+timings: the table is in the job summary and the numbers in the artifact `perf-NAME` (90 days). It fails only when
+the programs do not build or a script breaks.
+
+**Rebaseline** after an intended speed change, a runner image or compiler change that moves every case, or to add a
+processor: `gh workflow run perf.yml -R kkhuong/theta --ref main -f rebaseline=true` (dispatching needs the repository
+owner's rights: Kevin's `gh`, or Actions > perf > Run workflow on github.com; the agents' token gets HTTP 403). Its `rebaseline` job merges the
+four new results into the committed baseline (other processors kept) and uploads `baseline.json` as the artifact
+`perf-baseline`; commit it to `results/perf_ci/baseline.json` by hand (nothing is committed or opened
+automatically). Several runs can be merged locally: `snake scripts/perf_ci.py rebaseline --baseline
+results/perf_ci/baseline.json --out results/perf_ci/baseline.json DIR...` with the downloaded `perf-*` artifacts.
+
+**What it can detect:** a slowdown of about 15 % or more in one of the ten solves on any of the four OSes, Windows
+included, within two pushes to main; a case that crashes; a Windows-only or arm64-only slowdown (each OS has its own
+baseline). **What it cannot:** slowdowns under the tolerance (use `scripts/bench.sh ab` on a quiet machine: 2-3 %
+there is real); anything in cases it does not run (large flops, `k72r`, `report`, memory, the GPU paths, Intel
+macOS); fat-LTO effects (CI builds thin LTO); which commit caused it when several land between two runs (bisect
+with `bench.sh ab`); a slowdown that also slows the calibration (a compiler regression in plain loops); and changes
+on a processor the baseline lacks. Shared runners also move in steps when GitHub changes images or hardware: if every
+case on one OS moves together, suspect the runner and rebaseline.
+
 ## Per-OS audit (2026-12-18) and ranked fixes
 
 Cross-platform phase 1 (docs/ROADMAP.md): what theta does today on each OS, whether it is efficient, the fix, and
