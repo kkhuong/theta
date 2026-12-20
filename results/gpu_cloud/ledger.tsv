@@ -4,3 +4,5 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T09:27:18Z	f4p12e3xgnb0l7	NVIDIA GeForce RTX 4090	community	0.34	11	0.062	estimate (rate x minutes)	af6a3af	run
 2026-12-20T12:19:01Z	ff0r2i44le4a6z	cpu cpu3c-32	secure	0.96	12	0.192	estimate (rate x minutes)	3d9cc9342d1e462fcd13a44cb184d5a19966cafe+leafnet-fgs patch	pod1-eval
 2026-12-20T12:33:13Z	6815yq2p14wryu	cpu cpu3c-32	secure	0.96	23	0.368	estimate (rate x minutes)	3d9cc9342d1e462fcd13a44cb184d5a19966cafe+leafnet-fgs patch	pod2-eval
+2026-12-20T12:40:08Z	lwj8mstw2aukgo	cpu cpu3c-32	secure	0.96	7	0.112	estimate (rate x minutes)	e23ad2a0e97c0906b78f98bcc01ab79e11ac937d+leafnet-fgs patch	preflop
+2026-12-20T12:56:59Z	h7aojo0c2fycab	cpu cpu3c-32	secure	0.96	38	0.608	estimate (rate x minutes)	3d9cc9342d1e462fcd13a44cb184d5a19966cafe+leafnet-fgs patch	pod3-eval
