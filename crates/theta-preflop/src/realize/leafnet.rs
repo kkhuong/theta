@@ -672,7 +672,7 @@ mod tests {
         let range: Vec<f64> = (0..crate::hands::NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.3 }).collect();
         let spot = super::Spot { node: 0, path: "t".into(), players: vec![0, 1], order: vec![1, 0], pot: 6.0, behind: vec![27.0, 27.0], reach: vec![range.clone(), range], frequency: 1.0 };
         for f in [[[0.0; 4]; 2], super::tournament_features_icm(6.0, [27.0, 27.0], &[30.0, 30.0], &[0.5, 0.3, 0.2])] {
-            let s = net.predict_tour(&spot, f, crate::compat::mode());
+            let s = net.predict_tour(&spot, f, super::Compat::Fixed);
             assert!(s.delta.iter().flatten().all(|x| x.is_finite() && x.abs() <= 3.0));
         }
     }
