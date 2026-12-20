@@ -83,8 +83,8 @@ put) # ID LOCAL REMOTE: a file into the pod through exec (gzip + base64 in piece
   ex "mkdir -p \$(dirname $4); : > $4.b64" "$2" >/dev/null
   i=0
   while [ $i -lt ${#b64} ]; do
-    ex "printf %s '${b64:$i:60000}' >> $4.b64" "$2" >/dev/null || { echo "put failed at $i"; exit 1; }
-    i=$((i + 60000))
+    ex "printf %s '${b64:$i:2000}' >> $4.b64" "$2" >/dev/null || { echo "put failed at $i"; exit 1; }
+    i=$((i + 2000))
   done
   ex "base64 -d $4.b64 | gunzip > $4 && wc -c < $4" "$2" | jq -r '.stdout'
   ;;

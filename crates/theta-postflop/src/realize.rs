@@ -161,6 +161,14 @@ pub fn solve_flop_evs_curve(
     curve: &FlopCurve,
 ) -> Result<FlopEvs, String> {
     curve.validate()?;
+    // Stacks read off a chip grid can sit a rounding below the effective stack.
+    let mut curve = curve.clone();
+    for b in &mut curve.behind {
+        if *b < eff_stack && *b > eff_stack - 1e-3 {
+            *b = eff_stack;
+        }
+    }
+    let curve = &curve;
     let s = curve.swing(pot);
     if s.iter().any(|&x| !(x > 0.0)) {
         return Err(format!("the value curve gives a pot no worth to a player (swings {s:?})"));

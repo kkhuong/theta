@@ -147,7 +147,7 @@ fn main() {
                 }
                 whole[m] += (e / wsum).powi(2);
                 class[m] += a / wsum;
-                let k = by_kind.entry(line["kind"].as_str().unwrap_or("?").to_string()).or_insert(([0.0; 3], 0));
+                let k = by_kind.entry(line["kind"].as_str().unwrap_or("?").to_string()).or_insert(([0.0; 4], 0));
                 k.0[m] += (e / wsum).powi(2);
                 if m == 2 {
                     k.1 += 1;
