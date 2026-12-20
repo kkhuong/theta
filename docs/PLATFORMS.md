@@ -53,6 +53,9 @@ What it does per system and GPU:
   runs `ldconfig` and writes the ICD file. The distribution's packages are not used there: they would try to replace the
   runtime's mounted compute libraries. Running the installer with `--no-kernel-module` was the other option; the
   extraction (scripts/gpu-cloud/nvidia_vulkan.sh first) is what was proven on an L4 with driver 595.112.13.
+  Where the runtime does mount the graphics libraries and the ICD (Runpod RTX 4090, driver 580.196.07), setup adds
+  only what NVIDIA's GLX library links against (`libglvnd0`, `libegl1` on Ubuntu): without libglvnd the loader skips
+  the ICD and Vulkan lists no device.
 - `auto` stays on the CPU until `theta tune` has measured the GPU faster on that machine, so building with the GPU
   feature changes no answer and no speed by itself; only `"device": "gpu"` (or `THETA_DEVICE=gpu`) asks for it.
 - Exit status: 0 done (the GPU path works, or there is no GPU and the CPU build is right); 1 a step failed; 2 usage;
@@ -66,6 +69,10 @@ What it does per system and GPU:
   Fedora 41, Arch, openSUSE Tumbleweed and Alpine containers; a real setup on the Ubuntu runner (lavapipe as the GPU)
   and the Windows runner (WARP, DX12 with the downloaded DXC), each ending in a solve that must run on the GPU; a dry
   run on macOS. Not tested by CI: real NVIDIA, AMD and Intel GPUs (Linux hosts and Windows), FreeBSD.
+- On a real NVIDIA GPU: `scripts/gpu-cloud/runpod.sh run --script scripts/gpu-cloud/setup_check.sh` runs
+  `scripts/setup.sh --yes` on a bare `ubuntu:24.04` pod, then `theta tune --quick` and a `gpu_only` solve
+  (results/gpu_cloud_2026-12-20_setup_check: RTX 4090 in a container, 11 minutes end to end, GPU path active).
+  The tuned build needs Python for its same-bits check; setup installs `python3` when there is none (asked).
 - Whether `gpu-wgpu` should be a default feature: results/setup_2026-12-19/README.md.
 
 ### By hand

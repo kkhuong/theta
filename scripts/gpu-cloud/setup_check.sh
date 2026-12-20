@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theta's one-command setup checked on a clean rented GPU machine, run INSIDE the pod (scripts/gpu-cloud/README.md,
+# Theta's one-command setup checked on a clean rented GPU machine, run INSIDE the pod (scripts/gpu-cloud/README.md,
 # "The setup check"): the bare ubuntu:24.04 image runpod.sh uses, the public mirror cloned at THETA_COMMIT by the start
 # command, then exactly what a user runs, `scripts/setup.sh --yes` (Rust, the Vulkan loader, the NVIDIA user-space
 # libraries of the host driver / the ICD, the gpu-wgpu feature, the build, the tuned build, the adapter check), then
@@ -90,7 +90,8 @@ comm -13 "$STATE/pkgs_before" "$STATE/pkgs_after" > "$OUT/raw/apt_packages_added
   echo "== after setup.sh"
   for c in cargo rustc cc vulkaninfo; do printf '%-11s %s\n' "$c" "$(command -v $c || ls "$HOME/.cargo/bin/$c" 2>/dev/null || echo missing)"; done
   echo "== ICD files"; ls -l /usr/share/vulkan/icd.d /etc/vulkan/icd.d 2>&1; cat /usr/share/vulkan/icd.d/nvidia_icd*.json 2>/dev/null
-  echo "== vulkaninfo --summary"; VK_LOADER_DEBUG=none vulkaninfo --summary 2>&1 | sed -n '/^Devices/,$p'
+  echo "== vulkaninfo --summary (loader errors shown)"; VK_LOADER_DEBUG=error vulkaninfo --summary 2>&1 | head -80
+  echo "== libGLX_nvidia's links"; ldd "$(ldconfig -p | sed -n 's/.*libGLX_nvidia.so.0 .*=> //p' | head -1)" 2>&1
   echo "== disk"; df -h / 2>&1; du -sh "$THETA/target" "$THETA/target-native" "$HOME/.cargo" "$HOME/.rustup" 2>/dev/null
 } > "$OUT/raw/after.txt" 2>&1
 
