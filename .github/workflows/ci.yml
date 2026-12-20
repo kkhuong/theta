@@ -130,6 +130,16 @@ jobs:
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') }}
     uses: ./.github/workflows/setup.yml
 
+  # Speed regressions on Linux x86_64 and aarch64, Windows and macOS (perf.yml; docs/PLATFORMS.md "Speed regressions in
+  # CI"): small fixed solves normalised by a calibration workload, against results/perf_ci/baseline.json. Pushes to
+  # main and on demand only; never fails (warning annotations, job summary, artifacts).
+  perf:
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/perf.yml
+
   # theta against postflop-solver on fixed heads-up spots (release build: minutes, and a git dependency).
   theta-check:
     name: theta-check ${{ matrix.os }}

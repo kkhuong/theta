@@ -24,6 +24,7 @@ pub mod icm;
 pub mod storage;
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
+mod preset;
 mod runout;
 use caps::{allin_commit, apply_caps};
 /// The settled-root check's readers on a spot (crate::settle).
@@ -574,6 +575,9 @@ struct SolveArgs {
     /// Bet menus by runout and line (`spots::runout`): rules, or {"file": path}.
     #[serde(default)]
     runout_bets: Option<Value>,
+    /// Whole tree settings by name (`spots::preset`), already filled into the other fields by `with_presets`.
+    #[serde(default)]
+    tree_preset: Option<String>,
     /// Bet and raise totals are rounded to multiples of this many chips (`TreeConfig::chip_unit`).
     #[serde(default)]
     chip_unit: Option<f64>,
@@ -750,10 +754,12 @@ pub fn solve_schema() -> Value {
             "allin_commit": {"type": ["number", "object"], "additionalProperties": false,
                              "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
                              "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off."},
+            "tree_preset": {"type": "string", "enum": preset::NAMES,
+                            "description": "Whole tree settings by name, filled in where the call does not give them. \"gtow_library\": GTO Wizard's library trees for heads-up single-raised pots (flop b33 donk and b20/b33/b55/b83/b125 bets, turn b20/b50 leads and b20-b200 bets, raises 33/55 % then all-in, all-in threshold 0.65, cap 4, min-raise) with GTO Wizard's river sizes by the river's starting SPR as runout_bets rules (two sizes per player per band; GTO Wizard picks one per runout). The call's bets, cap, allin_commit and caps.min_bet win; its runout_bets rules come first."},
             "chip_unit": {"type": "number", "exclusiveMinimum": 0,
                           "description": "Bet and raise totals are rounded to the nearest multiple of this many chips (default 1, whole chips as Pio; 0.01 when a size would otherwise move). GTO Wizard rounds its amounts to 0.05bb: 5 at 100 chips per bb reproduces its raises exactly."},
             "runout_bets": {"type": ["array", "object"],
-                            "description": "Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {\"file\": path} of a JSON file holding the list (or {\"rules\": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {\"street\": \"turn\"|\"river\", \"cards\": \"4h 9s\" (cards dealt after the board, turn first; \"*\" any card; absent: any runout), \"line\": \"c:c\" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; \"\" the street's first decision at the root; absent: any line), \"oop\" / \"ip\": {bet, raise, donk} as in bets (kinds left out keep bets)}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage.",
+                            "description": "Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {\"file\": path} of a JSON file holding the list (or {\"rules\": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {\"street\": \"turn\"|\"river\", \"cards\": \"4h 9s\" (cards dealt after the board, turn first; \"*\" any card; absent: any runout), \"line\": \"c:c\" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; \"\" the street's first decision at the root; absent: any line), \"spr\": [low, high] (the street's starting stack-to-pot ratio, high null = no bound; such a rule names no cards), \"oop\" / \"ip\": {bet, raise, donk} as in bets (kinds left out keep bets)}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage.",
                             "items": {"type": "object"}},
             "rake": {"type": "object", "additionalProperties": false, "required": ["fraction"],
                      "description": "Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt).",
@@ -1178,6 +1184,13 @@ pub fn with_cash(args: &Value) -> Result<Value, String> {
     Ok(args)
 }
 
+/// `with_cash`, then the tree preset (`tree_preset`, `spots::preset`).
+pub fn with_presets(args: &Value) -> Result<Value, String> {
+    let mut args = with_cash(args)?;
+    preset::apply(&mut args)?;
+    Ok(args)
+}
+
 /// The settings of a solve, without where it is kept.
 fn spec_of(a: &SolveArgs) -> Value {
     let mut v = json!({"board": a.board, "pot": a.pot, "stack": a.stack, "oop_range": a.oop_range, "ip_range": a.ip_range});
@@ -1193,6 +1206,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "allin_commit", json!(a.allin_commit));
     // The rules themselves, not a file's path: a save must load back after the file moved (review 2026-12-20 #18).
     opt(m, "runout_bets", runout::as_saved(&a.runout_bets));
+    opt(m, "tree_preset", json!(a.tree_preset));
     opt(m, "chip_unit", json!(a.chip_unit));
     opt(m, "rake", json!(a.rake));
     opt(m, "caps", json!(a.caps));
@@ -1576,7 +1590,7 @@ fn results_json(spot: &Spot) -> Value {
 }
 
 pub fn solve(args: &Value) -> Result<Output, String> {
-    let a: SolveArgs = crate::parse(&with_cash(args)?)?;
+    let a: SolveArgs = crate::parse(&with_presets(args)?)?;
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     // Default on the handle of a Fast solve of the same question: continue it ("Exact", crate::mode).
     if !a.estimate_only && !is_fast(&a)? {

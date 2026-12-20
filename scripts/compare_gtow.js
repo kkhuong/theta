@@ -2,7 +2,12 @@
 // Compare theta with a GTO Wizard reference fixture (fixtures/gtow/, README there).
 //   node scripts/compare_gtow.js <fixture.json>... [--theta BIN] [--out DIR] [--turn] [--flop] [--no-river] [--force]
 //        [--accuracy PCT] [--light] [--estimate] [--cap N] [--lighter] [--memory-mb MB] [--reuse] [--old-tree] [--solve-only]
-//        [--storage f32|compact]
+//        [--storage f32|compact] [--river-menus saved|preset|RULES.json] [--gtow-rounding]
+// --river-menus (turn and flop solves): what sizes the rivers below the solved street get. saved (default): the saved
+// river's menu on every river; preset: theta's tree_preset "gtow_library" (GTO Wizard's river sizes by the river's
+// starting SPR, two per player); RULES.json: runout_bets rules read from GTO Wizard (fixtures/gtow/k72_exact/).
+// --gtow-rounding: GTO Wizard's amounts on the turn and flop: whole-% sizes (33.19 -> 33) with chip_unit 5 (0.05bb
+// at 100 chips per bb), as GTO Wizard computes exact % and rounds to 0.05bb (needed for rules naming lines by chips).
 // --flop solves each postflop fixture's flop root from GTOW's ranges (GTOW's flop menus; below them the turn sizes
 // of the saved turn street and the saved river's sizes, the same % on every runout; --light keeps one turn and one
 // river size per player plus all-in, to keep the tree small) and compares the flop root, IP after the check and OOP
@@ -27,9 +32,15 @@ const { execFileSync } = require('child_process');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const flag = (k) => args.includes(k);
-const files = args.filter((a, i) => !a.startsWith('--') && !['--theta', '--out', '--accuracy', '--cap', '--memory-mb', '--storage'].includes(args[i - 1]));
+const files = args.filter((a, i) => !a.startsWith('--') && !['--theta', '--out', '--accuracy', '--cap', '--memory-mb', '--storage', '--river-menus'].includes(args[i - 1]));
+const RIVER_MENUS = opt('--river-menus', 'saved');
+const GTOW_ROUND = flag('--gtow-rounding');
+// GTO Wizard's sizes are whole % of the pot (its amounts are rounded, so the ratios read are not): 32.94 -> 33.
+const wholePct = (list) => list.split('|').map((lv) => lv.split(',').map((t) => { t = t.trim(); const x = +t; return t && t !== 'a' && Number.isFinite(x) && Math.abs(x - Math.round(x)) <= 0.6 ? String(Math.round(x)) : t; }).join(',')).join(' | ');
+const roundStreet = (x) => (x ? { ...x, ...(x.bet != null ? { bet: wholePct(x.bet) } : {}), ...(x.donk != null ? { donk: wholePct(x.donk) } : {}), ...(x.raise != null ? { raise: wholePct(x.raise) } : {}) } : x);
 const THETA = opt('--theta', process.env.THETA || 'theta');
 const OUT = opt('--out', null);
+if (OUT) fs.mkdirSync(OUT, { recursive: true }); // solves save into it
 const FORCE = flag('--force');
 // --old-tree: the trees of before 2026-12-17 (one raise list for every raise level, no min-raise rule, no GTOW all-in
 // threshold), to reproduce
@@ -217,10 +228,18 @@ function postflop(fx, name, street) {
       // saved river's BB b20 everywhere, 85.5 % with b75 everywhere, 82.1 % with both, GTOW 82.7 %; EVs move 0.03bb).
       say('note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW picks river sizes per runout and those were not read, so the turn root\'s frequencies are approximate (BB check 75 % to 86 % on Ks7d2c4h depending on the BB\'s river size alone: results/k72_gtow_gap_2026-12-19); compare EVs, not exact mixes');
       return { oop: { turn: { ...b.oop, donk: b.oop.bet }, river: { ...rv.oop, donk: rv.oop.bet } }, ip: { turn: b.ip, river: rv.ip } }; })();
+  if (GTOW_ROUND) for (const side of ['oop', 'ip']) for (const st of ['flop', 'turn']) if (bets[side][st]) bets[side][st] = roundStreet(bets[side][st]);
+  // Rivers below a turn or flop solve: the saved river's menu (bets), the preset, or rules read from GTO Wizard.
+  // A river root with --river-menus preset: the preset's river menus for the root's SPR instead of GTOW's (a tree
+  // that differs on purpose: compare with --force to measure the preset).
+  if (street === 'river' && RIVER_MENUS === 'preset') say('river root on tree_preset gtow_library (its menus, not GTOW\'s): compare with --force');
+  const riverMenus = street === 'river' ? (RIVER_MENUS === 'preset' ? { tree_preset: 'gtow_library' } : {}) : RIVER_MENUS === 'preset' ? { tree_preset: 'gtow_library' }
+    : RIVER_MENUS === 'saved' ? {} : { runout_bets: { file: path.resolve(RIVER_MENUS) } };
+  if (street !== 'river' && RIVER_MENUS !== 'saved') say(`rivers below: ${RIVER_MENUS === 'preset' ? 'tree_preset gtow_library (river sizes by SPR)' : 'runout_bets ' + RIVER_MENUS}`);
   // theta's own save (.theta): a .cfr of a tree with caps (the min-raise rule) does not load back (2026-12-17: the
   // .cfr reader rebuilds the tree without the caps); --old-tree keeps the .cfr of the first comparison.
   const cfr = path.join(OUT || '.', `${name.replace(/\.json$/, '')}_${street}.${OLD_TREE ? 'cfr' : 'theta'}`);
-  const req = { board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, bets, cap: opt('--cap', null) != null ? +opt('--cap') : Math.max(b.cap, rvCap, 1),
+  const req = { board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, ...(street === 'river' && RIVER_MENUS === 'preset' ? {} : { bets }), cap: opt('--cap', null) != null ? +opt('--cap') : Math.max(b.cap, rvCap, 1),
     accuracy: +opt('--accuracy', street === 'river' ? 0.05 : street === 'turn' ? 0.2 : 0.3), max_iterations: 5000, ...(flag('--solve-only') ? {} : { save: cfr }), cache: false,
     // No-limit's min-raise (a raise is at least the bet or raise it faces), as GTOW builds it: theta's plain trees
     // (Pio's) do not enforce it; the caps' min_bet of one chip turns it on (BB facing b10.6 raises to 21.2, not 20.5).
@@ -230,6 +249,7 @@ function postflop(fx, name, street) {
     // river menus keep bigger raises (a 90% re-raise on Ks7d2c), so the river has none.
     ...(OLD_TREE || street === 'river' ? {} : { allin_commit: street === 'flop' ? { flop: 0.65, turn: 0.65 } : { turn: 0.65 } }),
     ...(opt('--memory-mb', null) != null ? { memory_mb: +opt('--memory-mb') } : {}),
+    ...riverMenus, ...(GTOW_ROUND ? { chip_unit: 5 } : {}),
     // --storage compact: 8-bit river regrets, no sums (postflop_solve's storage; results/speed_pass_2026-12-17).
     ...(opt('--storage', null) != null ? { storage: opt('--storage') } : {}) };
   say(`\n== ${name} ${street} root: board ${board}, pot ${root.pot}bb, ${stackBB}bb behind (chips: 1bb = ${SCALE_POST})`);
@@ -243,7 +263,7 @@ function postflop(fx, name, street) {
   if (flag('--solve-only')) { const t = res.tree || {}, e = res.run?.estimate || {}; say(`size: ${t.nodes} nodes, estimate ${(e.memory_bytes / 2 ** 20).toFixed(0)} MB (isomorphic ${t.isomorphic}), theta's tree ${t.memory_mb} MB`); return { fixture: name, street, iterations: res.iterations, exploitability_pct: res.exploitability_pct, seconds: (Date.now() - t0) / 1000, nodes: t.nodes, estimate_mb: e.memory_bytes / 2 ** 20, tree_mb: t.memory_mb }; }
   // walk GTOW's saved nodes of this street, mapping GTOW codes to theta tokens
   const node = (toks, hands) => theta('postflop_node', { file: cfr, line: toks.join(', '), hands });
-  const diffs = [], pairs = [], badLines = new Set();
+  const diffs = [], pairs = [], badLines = new Set(), freqAt = {};
   const bad = (ra, msg) => { diffs.push(msg); badLines.add(ra); };
   const keys = Object.keys(fx.tree).filter((k) => k.startsWith(pre)).sort((a, b) => a.length - b.length);
   const tokFor = {}; tokFor[''] = [];
@@ -284,10 +304,16 @@ function postflop(fx, name, street) {
       if (!a.end && a.code !== 'F' && a.code !== 'C') { const key = ra ? ra + '-' + a.code : a.code; tokFor[key] = [...tokFor[ra], x.token]; }
     }
     tn.actions.forEach((x, i) => { if (!used.has(i)) bad(ra, `${ra || 'root'} (${gm.actor}): theta has an extra action ${x.label}`); });
+    // Action totals at every decision of the saved street where GTOW's tree kept them (turnTree's menus carry `freq`),
+    // paired with theta's (same pairing as the numbers below): the suite's look at nodes with no saved hands.
+    if (gm.actions.every((a) => a.freq != null)) {
+      const tf = gm.actions.map((a) => { const t = rows.find((r) => r.startsWith(a.code + '~')); const tok = t ? t.split('~')[1].replace(/\(.*$/, '') : null; const k = tn.actions.findIndex((x) => x.token === tok); return k >= 0 && tn.actions[k].frequency != null ? 100 * tn.actions[k].frequency : null; });
+      freqAt[ra] = { actor: gm.actor, codes: gm.actions.map((a) => a.code), gtow: gm.actions.map((a) => a.freq), theta: tf };
+    }
     pairs.push({ ra, gm, tokens: tokFor[ra], map: rows });
   }
   say(diffs.length ? `TREE DIFF (${diffs.length}):\n  ` + diffs.join('\n  ') : `tree: same (${pairs.length} decisions on GTOW's saved lines: actions and sizes within ${TOL_BB}bb / ${100 * TOL_REL}%)`);
-  const rep = { fixture: name, street, tree_same: !diffs.length, tree_diff: diffs, solve: { iterations: res.iterations, exploitability_pct: res.exploitability_pct, bets, cap: req.cap }, nodes: {} };
+  const rep = { fixture: name, street, tree_same: !diffs.length, tree_diff: diffs, solve: { iterations: res.iterations, exploitability_pct: res.exploitability_pct, bets, cap: req.cap }, nodes: {}, freq_at: freqAt };
   if (diffs.length && !FORCE) { say('numbers not compared (tree differs)'); return rep; }
   if (diffs.length) say('(--force: comparing anyway)');
   // numbers per saved node
