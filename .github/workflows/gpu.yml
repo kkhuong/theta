@@ -127,6 +127,8 @@ jobs:
         timeout-minutes: 20
         shell: bash
         run: |
+          # rustup came with the start command above (bench_gpu.sh): its cargo is not on this step's PATH yet
+          export PATH="$HOME/.cargo/bin:/root/.cargo/bin:$PATH"
           cargo build --profile fast-test --locked -p theta-cli --features gpu-wgpu
           bin=target/fast-test/theta; [ -x "$bin" ] || bin=target/fast-test/theta.exe
           THETA_TUNING_FILE="$RUNNER_TEMP/tuning.json" THETA_CACHE=off "$bin" --json tune --quick > tune.json
