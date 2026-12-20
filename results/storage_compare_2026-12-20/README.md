@@ -54,18 +54,22 @@ version is in the loaded pass.
 | turn_wet | low_memory | 1 | 0.91 | 190 | 1.88 | 370 | 4.31 | 46 | 57 |
 | turn_wet | compact | 1 | 1.05 | 160 | 2.45 | 420 | 5.03 | 38 | 47 |
 | turn_wet | compact_avg | 1 | 1.21 | 150 | 2.66 | 370 | 6.24 | 44 | 54 |
+| flop_small | f32 | 1 | 119.36 | 210 | 302.63 | 720 | 341.66 | 2482 | 2593 |
 | flop_small | 16bit_sr | 1 | 109.81 | 210 | 388.97 | 750 | 432.94 | 1310 | 1362 |
 | flop_small | f32_dcfrp | 1 | 142.32 | 310 | 294.39 | 660 | 368.59 | 2485 | 2593 |
-| flop_small | low_memory | 1 | 173.05 | 300 | 710.21 | 1270 | 474.96 | 1347 | 1362 |
+| flop_small | low_memory | 1 | 173.05 | 300 | 710.21 | 1270 | 474.96 | 1300 | 1354 |
+| flop_small | compact | 1 | 288.86 | 310 | 1312.51 | 1330 | 867.41 | 430 | 438 |
+| flop_small | compact_avg | 1 | 231.47 | 270 | 654.20 | 650 | 876.14 | 1022 | 1068 |
+| flop_mono | 16bit_sr | 1 | 31.91 | 250 | 69.70 | 440 | 132.10 | 390 | 424 |
 
-The flops ran last, on a machine at load 25-60 (other agents' solves and builds; a `flop_small` solve got about 2 of
-the 11 cores): compact, compact_avg and f32 on `flop_small` and all of `flop_mono` were still running or
-queued when this was merged (to come: Runpod, below). Note `flop_small` is small only in compact: 2.6 GB in f32.
-
+The flops ran last, on a machine at load 25-60 (other agents' solves and builds; a `flop_small` solve got 2-3 of the
+11 cores), so their ms per iteration carry the load (and favour none: the six `flop_small` runs met the same load over
+70 minutes). `flop_mono`'s other storages were still running when this was written (to come: Runpod, below). Note
+`flop_small` is small only in compact: 2.6 GB in f32.
 
 ## The split: why compact is slower
 
-Ratios against f32 from the quiet pass (the iterations are the same in both passes):
+Ratios against f32 (turns: the quiet pass; `flop_small`: the loaded pass, so its per-iteration ratios are rougher):
 
 | spot | target | time compact / f32 | iterations low_memory / f32 (last iterate) | iterations compact / low_memory (8-bit) | ms per iteration compact / f32 | of which low_memory / f32 (DCFR+ kernel) | of which compact / low_memory (encode, decode) |
 |---|---|---|---|---|---|---|---|
@@ -73,66 +77,65 @@ Ratios against f32 from the quiet pass (the iterations are the same in both pass
 | turn | 0.1 % | 2.29 | 1.00 | 1.44 | 1.72 | 1.20 | 1.44 |
 | turn_wet | 0.3 % | 1.34 | 1.27 | 0.84 | 1.39 | 1.05 | 1.32 |
 | turn_wet | 0.1 % | 1.50 | 1.03 | 1.14 | 1.39 | 1.05 | 1.32 |
+| flop_small | 0.3 % | 2.42 | 1.43 | 1.03 | 2.54 | 1.39 | 1.83 |
+| flop_small | 0.1 % | 4.34 | 1.76 | 1.05 | 2.54 | 1.39 | 1.83 |
 
-- **(a) The last iterate itself costs little at 0.1 %**: low_memory (DCFR+ last iterate, f32) needs as many iterations
-  as f32 (430 / 430, 370 / 360); at 0.3 % it needs 25 % more. DCFR+ *with* its average (`f32_dcfrp`) needs the fewest
-  at 0.1 % (340, 330), but its kernel is slower per iteration (the generic variants walk, not f32's dedicated DCFR
-  walk), so it is no faster than f32.
-- **The 8-bit river costs iterations of its own**: compact needs 1.44x low_memory's iterations on `turn` (620 vs 430)
-  and 1.14x on `turn_wet`. That is the rounding noise of the 8-bit regrets, not the last iterate.
-- **(b) Each iteration costs 1.4-1.7x f32's**: 1.05-1.20x is the DCFR+ kernel path that low_memory shares (the generic
-  `variants::walk_k` against f32's `fast::walk`), 1.32-1.44x the 8-bit decode and encode on the river.
-- So on these turns compact's 1.5-2.3x (to 0.1 %) is about half more iterations from the 8-bit rounding and half
-  dearer iterations; the last-iterate-vs-average part, which the prototype targets, is the smallest share at 0.1 %.
-- **On the flop it is the other way round**: on `flop_small` the last iterate (low_memory) needs **1270** iterations to
-  0.1 % against 660 for DCFR+ with its average and 750 for 16-bit (stochastic sums); to 0.3 % 300 against 310 / 210.
-  So on flops (a) is the larger share, as results/compact_accuracy_2026-12-18 saw, and an average is worth up to
-  1.9x fewer iterations there. f32's and compact's flop runs were not done at merge time.
-  (results/compact_accuracy_2026-12-18's flop numbers, fast-test on a busy machine, pointed the other way; the flops
-  here are in the loaded pass.)
+- **On the flop, (a) the last iterate is the larger share of the iterations**: low_memory needs 1270 iterations to
+  0.1 % against f32's 720 (1.76x), and DCFR+ *with* its average (`f32_dcfrp`) 660, so the missing average, not DCFR+,
+  costs them. The 8-bit river adds only 5 % (compact 1330).
+- **On the turns it is small at 0.1 %**: low_memory needs as many iterations as f32 (430 / 430, 370 / 360; 1.25x at
+  0.3 %), and the 8-bit river adds 1.14-1.44x of its own there (its rounding noise).
+- **(b) Each iteration costs 1.4-1.7x f32's on the turns (quiet), about 2.5x on the flop (loaded)**: 1.05-1.4x is the
+  DCFR+ kernel path that low_memory shares (the generic `variants::walk_k` against f32's dedicated `fast::walk`), the
+  rest (1.3-1.8x) the 8-bit decode and encode on the river.
+- So compact's 4.3x on `flop_small` (to 0.1 %) is 1.85x iterations (nearly all from the last iterate) times 2.5x per
+  iteration; on the turns (1.5-2.3x) it is about half each, and the iterations there come from the 8-bit rounding.
 
 ## Finding on the way: the default 16-bit storage cannot reach 0.1 %
 
 `storage: "16bit"` (and `auto` when f32 does not fit) rounds its u16 strategy sums to nearest. A hand whose sums are
 small against the decision's largest entry stops learning (its increments round away), and the average stalls: 0.65 %
 of the pot on `turn` and 0.30 % on `turn_wet` after 4000 iterations (`raw/first_pass/runs.tsv`). With the sums rounded
-stochastically (`THETA_STOCHASTIC_ROUNDING=strategy`, an existing switch) it reaches 0.1 % in **fewer** iterations than
-f32 (330 vs 430 on `turn`, 320 vs 360 on `turn_wet`; 750 on `flop_small`), at 4 bytes per entry against f32's 8
-(`raw/first_pass/stochastic_probe.tsv`, `raw/loaded/runs.tsv`). Regrets rounded stochastically too
+stochastically (`THETA_STOCHASTIC_ROUNDING=strategy`, an existing switch) it reaches 0.1 % in as many iterations as f32
+or fewer (330 vs 430 on `turn`, 320 vs 360 on `turn_wet`, 750 vs 720 on `flop_small`), at 4 bytes per entry against
+f32's 8 (`raw/first_pass/stochastic_probe.tsv`, `raw/loaded/runs.tsv`). Regrets rounded stochastically too
 (`THETA_STOCHASTIC_ROUNDING=1`) gave 320 iterations on `turn`, no better. **Not changed here** (a default change is
 Kevin's call): making `strategy` the 16-bit default is a one-line change in theta-postflop `tree.rs` (`stochastic_mode`).
 
 ## What the prototype buys (iterations exact; times from the loaded pass)
 
-| spot | compact: iterations 0.3 % / 0.1 % | compact_avg: iterations 0.3 % / 0.1 % | s to 0.1 % compact / compact_avg | ms / iteration compact / compact_avg | estimate MB compact / compact_avg / 16bit |
+| spot | compact: iterations 0.3 % / 0.1 % | compact_avg: iterations 0.3 % / 0.1 % | s to 0.1 % compact / compact_avg / 16bit_sr | ms / iteration compact / compact_avg | estimate MB compact / compact_avg / 16bit |
 |---|---|---|---|---|---|
-| turn | 320 / 620 | 170 / 470 | 25.4 / 21.4 | 36.0 / 39.5 | 66 / 111 / 132 |
-| turn_wet | 160 / 420 | 150 / 370 | 2.45 / 2.66 | 5.03 / 6.24 | 47 / 54 / 57 |
+| turn | 320 / 620 | 170 / 470 | 25.4 / 21.4 / 17.0 | 36.0 / 39.5 | 66 / 111 / 132 |
+| turn_wet | 160 / 420 | 150 / 370 | 2.45 / 2.66 / 2.20 | 5.03 / 6.24 | 47 / 54 / 57 |
+| flop_small | 310 / 1330 | 270 / **650** | 1313 / **654** / 389 | 867 / 876 | 438 / 1068 / 1362 |
 
-The average halves the iterations to 0.3 % on `turn` and saves 12-24 % of them to 0.1 %, but each iteration costs
-10-25 % more (the u16 sums decoded and encoded beside the 8-bit regrets) and the memory is 1.15-1.7x compact's: on
-these turns it lands at 85-95 % of the 16-bit storage's estimate, which (with stochastic sums) needs fewer iterations
-still and is cheaper per iteration than compact. On a flop, where the river holds nearly all entries, the sums add
-2 bytes to each 1-byte river entry: about 3x compact's rows, three quarters of 16-bit's.
+- **On the flop the average halves compact's iterations and its time to 0.1 %** (1330 -> 650 iterations, 1313 -> 654 s
+  under the same load), with no measurable extra cost per iteration (867 / 876 ms), as many iterations as f32 (720)
+  and DCFR+ with f32 sums (660).
+- **It costs memory**: 1068 MB against compact's 438 (2.4x) and 16-bit's 1362 (0.78x). Most of the extra is not the
+  river's u16 sums but the f32 sums before the river (4 bytes per flop and turn entry): `flop_small`'s turn rows are
+  a large share of a one-size flop. u16 sums there too would bring it nearer 2x compact.
+- **16-bit with stochastic sums is still faster** (389 s, 1.3x compact_avg's memory) where it fits. So compact_avg is a
+  middle tier: for trees that do not fit in 16-bit but fit in about 0.8x of it.
+- On the turns the average helps less (12-24 % fewer iterations to 0.1 %, half to 0.3 % on `turn`) and costs 10-25 %
+  per iteration there.
 
 ## Recommendation
 
 1. **Make stochastic rounding of the sums the default of the 16-bit storage** (Kevin's call; one line). Today the
-   16-bit storage, which `auto` picks whenever f32 does not fit, cannot reach 0.1 % of the pot; with it, it reaches
-   0.1 % in fewer iterations than f32 at half the memory.
-2. **compact_avg: not on turns; undecided on flops.** On the turns it makes compact faster to 0.3 % but barely to
-   0.1 %, and gives up most of compact's memory saving (compact's only reason to exist: trees that fit nowhere else).
-   On the flop the average is worth up to 1.9x fewer iterations (low_memory 1270 vs DCFR+ with average 660), so there it
-   may pay, at about 3 bytes per river entry instead of 1 (three quarters of 16-bit's 4). It stays an opt-in prototype
-   (`storage: "compact_avg"`, never picked by auto) until both flops are measured in compact and compact_avg; if it
-   does not beat compact's time by more than its memory costs, remove it.
-3. **To make compact cheaper, work on its cost per iteration**, which is half of its slowdown and the part the 8-bit
-   format does not force: the last-iterate modes run the generic `variants::walk_k` (1.05-1.2x f32's dedicated walk
-   per iteration, on low_memory too) and the river's decode and encode (1.3-1.45x on top). A dedicated DCFR+ walk and a
-   fused decode-update-encode per river row are the next things to try; the iterations the 8-bit rounding adds
-   (1.14-1.44x) are the accuracy question of the 8-bit format itself.
-4. Still to measure, on a Runpod CPU pod (quiet, parallel): three repeats of everything, and both flops in every storage.
-   Not run tonight: the pods build the public mirror, which does not have this branch (a ship is Kevin's call).
+   16-bit storage, which `auto` picks whenever f32 does not fit, cannot reach 0.1 % of the pot; with it, it needs about
+   f32's iterations at half the memory.
+2. **Keep compact_avg as an opt-in prototype and develop it into a fourth tier**: it halves compact's time to 0.1 % on
+   the flop. Next: u16 sums before the river too (cuts the f32 sums, about 2x compact instead of 2.4x), then three
+   quiet repeats on both flops (Runpod) and, if it holds, `auto` = f32, 16-bit, compact_avg, compact (Kevin's call: a
+   default change).
+3. **Compact's cost per iteration is the other half**: the last-iterate modes run the generic `variants::walk_k`
+   (1.05-1.4x f32's dedicated walk per iteration, on low_memory too) and the river's decode and encode (1.3-1.8x on
+   top). A dedicated DCFR+ walk and a fused decode-update-encode per river row are the next things to try; they would
+   speed compact_avg as much.
+4. Still to measure, on a Runpod CPU pod (quiet, parallel): three repeats of everything, and `flop_mono` in every
+   storage. Not run tonight: the pods build the public mirror, which does not have this branch (a ship is Kevin's call).
 
 ## Settings
 
