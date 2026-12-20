@@ -47,7 +47,8 @@ jobs:
   # LTO, debug assertions on: what the Mac's merge gates run). One job of the whole suite took more than 90 minutes on
   # GitHub's 4-vCPU Windows and Intel macOS runners (run 50385295227 was cancelled there at 90 minutes, 2026-12-18);
   # a shard builds once (cache shared per platform) and runs a third of the tests. Shard 1 also runs the doctests,
-  # the docs and architecture checks and the smoke test.
+  # the docs and architecture checks and the smoke test; on a train (ci/train-*) the doctests and those checks run on
+  # Linux x86_64 only (they are the same everywhere; macOS shard 1 was a train's slowest job, 24 min, 2026-12-20).
   test:
     name: test ${{ matrix.platform.name }} ${{ matrix.shard }}/3
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
@@ -90,17 +91,17 @@ jobs:
       - name: Build
         run: cargo build --profile fast-test --locked --workspace
       - name: Docs cover every operation and command
-        if: matrix.shard == 1 && runner.os != 'Windows'
+        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-')) && runner.os != 'Windows'
         run: sh scripts/check-docs.sh target/fast-test/theta
       - name: Architecture (scripts/check-arch.sh --strict)
-        if: matrix.shard == 1 && runner.os != 'Windows'
+        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-')) && runner.os != 'Windows'
         run: bash scripts/check-arch.sh --strict
       - name: Test, shard ${{ matrix.shard }} of 3 (all but theta-check)
         run: >-
           cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
           --no-fail-fast --partition hash:${{ matrix.shard }}/3
       - name: Doctests
-        if: matrix.shard == 1
+        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-'))
         run: cargo test --profile fast-test --locked --doc --workspace --exclude theta-check
       - name: Smoke test the binaries
         if: matrix.shard == 1
@@ -143,14 +144,15 @@ jobs:
   # theta against postflop-solver on fixed heads-up spots (release build: minutes, and a git dependency).
   theta-check:
     name: theta-check ${{ matrix.os }}
-    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        # A train runs Linux; main's push adds macOS (Linux ran on the train); the schedule and the rest both.
-        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["ubuntu-24.04"]' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && '["macos-15"]' || '["ubuntu-24.04", "macos-15"]') }}
+        # A train runs Linux; the schedule and the rest both (not main's push: Linux ran on the train, and macOS runners,
+        # five at a time for the account, are what trains queue for).
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-15"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -323,7 +325,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "macos-15", "windows-2025"]') }}
+        # macOS on the schedule, pull requests and on demand only (trains queue for macOS runners).
+        os: ${{ fromJSON((startsWith(github.ref, 'refs/heads/ci/') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "macos-15", "windows-2025"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -387,6 +390,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: The merge train's tier classifier (scripts/integrate.sh --self-test)
         run: bash scripts/integrate.sh --self-test
+      - name: The merge train's parking scenarios (scripts/test-integrate.sh, fake gates, about 90 s)
+        run: bash scripts/test-integrate.sh
       - run: cargo fmt --all --check
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness
