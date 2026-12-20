@@ -1109,6 +1109,11 @@ where
 /// device request asks for every feature the adapter lists, which Runpod's partly mounted NVIDIA driver refuses
 /// ("Initialization of an object has failed") while Theta's minimal request works.
 pub fn wgpu_client_minimal() -> Result<Client, String> {
+    wgpu_client_minimal_backend().map(|(c, _)| c)
+}
+
+/// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
+fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     use cubecl::wgpu::wgpu;
     let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
@@ -1132,9 +1137,10 @@ pub fn wgpu_client_minimal() -> Result<Client, String> {
         ..Default::default()
     }))
     .map_err(|e| format!("CubeCL wgpu: no device ({e})"))?;
+    let name = format!("{backend:?}").to_ascii_lowercase();
     let setup = cubecl::wgpu::WgpuSetup { instance, adapter, device, queue, backend };
     let dev = cubecl::wgpu::init_device(setup, Default::default());
-    Ok(<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev))
+    Ok((<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev), name))
 }
 
 /// The device a solver run uses (`gpu_kernel`'s CubeCL kernel): which runtime, the device's name, whether it is a
@@ -1179,7 +1185,7 @@ pub fn runtimes() -> Vec<&'static str> {
 
 /// A client of `runtime` ("cuda", "metal", "wgpu"), or why not. CubeCL panics when a runtime finds no device (CUDA's
 /// `cuInit` failing, no Metal device): caught here and returned as the error.
-fn client_of(runtime: &str) -> Result<Client, String> {
+fn client_of(runtime: &str) -> Result<(Client, String), String> {
     #[cfg_attr(not(any(feature = "gpu-cubecl-cuda", feature = "gpu-cubecl-metal")), allow(unused_variables))]
     let caught = |f: &dyn Fn() -> Client| {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|p| {
@@ -1189,22 +1195,14 @@ fn client_of(runtime: &str) -> Result<Client, String> {
     };
     match runtime {
         #[cfg(feature = "gpu-cubecl-cuda")]
-        "cuda" => caught(&|| client::<cubecl::cuda::CudaRuntime>()),
+        "cuda" => caught(&|| client::<cubecl::cuda::CudaRuntime>()).map(|c| (c, "cuda".to_string())),
         #[cfg(feature = "gpu-cubecl-metal")]
-        "metal" => caught(&|| client::<cubecl::metal::MetalRuntime>()),
-        "wgpu" => std::panic::catch_unwind(wgpu_client_minimal).unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into())),
+        "metal" => caught(&|| client::<cubecl::metal::MetalRuntime>()).map(|c| (c, "metal".to_string())),
+        "wgpu" => std::panic::catch_unwind(wgpu_client_minimal_backend)
+            .unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into()))
+            .map(|(c, b)| (c, format!("wgpu-{b}"))),
         other => Err(format!("THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {}", runtimes().join(", "))),
     }
-}
-
-/// The runtime name of a wgpu client's backend ("wgpu-vulkan"), else CubeCL's own name of the runtime.
-fn runtime_label(runtime: &str, c: &Client) -> String {
-    if runtime != "wgpu" {
-        return runtime.to_string();
-    }
-    let n = c.properties().identity.fingerprint.to_ascii_lowercase();
-    let b = ["vulkan", "dx12", "metal", "gl"].into_iter().find(|b| n.contains(b));
-    b.map_or_else(|| "wgpu".to_string(), |b| format!("wgpu-{b}"))
 }
 
 /// The process's CubeCL device (made on first use and kept, so its compiled kernels are reused by every later solve of
@@ -1221,7 +1219,7 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
         let mut failed: Vec<String> = vec![];
         for r in &order {
             match client_of(r) {
-                Ok(c) => {
+                Ok((c, label)) => {
                     let id = &c.properties().identity;
                     let name = if id.name.is_empty() { c.name().to_string() } else { id.name.clone() };
                     let lower = name.to_ascii_lowercase();
@@ -1230,7 +1228,7 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     if let Some(f) = &fallback {
                         eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
                     }
-                    let info = DeviceInfo { runtime: runtime_label(r, &c), name, software, fallback };
+                    let info = DeviceInfo { runtime: label, name, software, fallback };
                     return Ok((c, info));
                 }
                 Err(e) => failed.push(e),

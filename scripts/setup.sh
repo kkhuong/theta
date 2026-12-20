@@ -494,10 +494,13 @@ case $OS in
     elif [ "$ARCH" = arm64 ]; then FEATURE=gpu; WHY_FEATURE="Apple silicon: the Metal kernel"
     else WHY_FEATURE="Intel Mac: theta's Metal kernel is built for Apple silicon"; [ "$FORCE" = gpu ] && warn "--gpu ignored on an Intel Mac"; fi ;;
   *)
-    if [ "$WANT_GPU" = 1 ]; then FEATURE=gpu-wgpu; WHY_FEATURE="the portable kernel (Vulkan)$( [ "$HAS_GPU" = 0 ] && echo ', --gpu without a GPU found')"
+    # CubeCL is the GPU kernel off the Mac (Kevin 2026-12-20); the hand-written WGSL kernel is built beside it
+    # (THETA_GPU_KERNEL=wgsl) until CubeCL reaches parity. CUDA (gpu-cubecl-cuda) after the NVIDIA session.
+    if [ "$WANT_GPU" = 1 ]; then FEATURE=gpu-cubecl; WHY_FEATURE="the CubeCL kernel (Vulkan)$( [ "$HAS_GPU" = 0 ] && echo ', --gpu without a GPU found')"
     else WHY_FEATURE=$( [ "$FORCE" = cpu ] && echo "--cpu" || echo "no GPU found"); fi ;;
 esac
 FEATURES=; [ -n "$FEATURE" ] && FEATURES="theta-cli/$FEATURE,theta-server/$FEATURE"
+[ "$FEATURE" = gpu-cubecl ] && FEATURES="$FEATURES,theta-cli/gpu-wgpu,theta-server/gpu-wgpu"
 [ "$DEPS_ONLY" = 1 ] || say "build: ${FEATURE:-CPU only} ($WHY_FEATURE)"
 
 # ---------------------------------------------------------------------------------------------------------------

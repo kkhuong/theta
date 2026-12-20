@@ -682,9 +682,9 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   `gpu cubecl` job on Mesa lavapipe (Vulkan) and WARP (DX12, smallest river), plus a `postflop_solve` with
   `device: "gpu"` that must report `run.gpu_kernel: "cubecl"` and agree with the CPU. Real NVIDIA / AMD / Intel runs
   come in a separate Runpod session (CUDA and Vulkan; what they must answer is in the results README).
-- **Setup** (`scripts/setup.sh`, `setup.ps1`) still builds `gpu-wgpu` until CI's `gpu cubecl` job has passed on its
-  software adapters; then it builds `gpu-cubecl` (and `gpu-cubecl-cuda` with an NVIDIA driver), with `gpu-wgpu` beside
-  it until parity item 9.
+- **Setup** (`scripts/setup.sh`, `setup.ps1`) builds `gpu-cubecl` with `gpu-wgpu` beside it (`THETA_GPU_KERNEL=wgsl`)
+  until parity item 10, since CI's `gpu cubecl` job passed on lavapipe and WARP (2026-12-20). `gpu-cubecl-cuda` with an
+  NVIDIA driver comes after the NVIDIA session (its bundled-LLVM build is untested on user machines).
 
 **Bounds checks, per backend** (the decision; implemented on branch theta-cubecl-unchecked after the WGSL kernel's
 plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, same table layout):
@@ -715,7 +715,44 @@ agent; each item lands as its own small branch with the CPU bars, the differenti
 | 6 | Exact bunching | not on any subtree kernel yet (Metal runs it breadth-first): the bunching weights in the sweep, first on CubeCL, then the same in the native kernel | 2-3 | 1 |
 | 7 | Batch mode (the batch report's GPU worker) | its gates (`report_with_a_gpu_worker`) opened to the portable family | 0.5 | — |
 | 8 | Both (CPU+GPU split) | a split with copies: per pass the GPU's unit rows to the host and back, or the CPU's units' rows to the device; worth it only where PCIe is fast enough (measure) | 2-3 | NVIDIA measurements |
-| 9 | Remove the WGSL kernel | once CubeCL is within 5 % of it (or faster) on Vulkan, DX12 and lavapipe CI, with items 1-4 done | 0.5 | 1-4, NVIDIA run |
+| 9 | Trees larger than the card's memory: host-paged turn groups (GTOpen PR #255, below) | discrete NVIDIA / AMD cards only; see the next paragraph | 5-8 | 3-6, NVIDIA run |
+| 10 | Remove the WGSL kernel | once CubeCL is within 5 % of it (or faster) on Vulkan, DX12 and lavapipe CI, with items 1-4 done | 0.5 | 1-4, NVIDIA run |
+
+**Item 9: big flops on discrete cards** (Kevin approved adding it 2026-12-20; plan only, nothing implemented). Source:
+GTOpen PR #255 (github.com/MatthewPDingle/GTOpen/pull/255, open, Apache-2.0, head 2c59dc8: `crates/solver/src/gpu/paging.rs`,
+`crates/solver/src/compact.rs`), "Host-paged turn groups and a compact host store". Its design:
+- the turn groups whose regret and strategy arenas do not fit on the device stay in page-locked host memory; the device
+  keeps the resident part (the root and the groups that fit) plus two windows the size of the largest paged group;
+- a double-buffered pipeline on an upload and a download stream fills one window while the compute stream sweeps the
+  other: a traverser-p sweep uploads both players' regrets and S_p and downloads R_p and S_p; an evaluation sweep
+  uploads both strategy sums. The kernels read the same values from other addresses, so the answers are bit for bit
+  those of the resident layout; the copies are forked and joined inside each sweep, so CUDA graphs still capture it;
+- the layout is chosen before anything is allocated, paging as few bytes as possible, with a page-locked host budget
+  (default 80 % of available RAM) that refuses with the exact numbers;
+- a compact host store keeps only the strategy blocks a suit-isomorphic traversal reaches (1/1.7 of the arenas on
+  two-tone flops, 1/3.7 on monotone, all on rainbow) plus a per-node view (representative block, hand permutation).
+
+How it maps onto Theta (re-implemented in Theta's own layout, credited in the file headers and `NOTICE` only if code is
+copied, per the outside-code rule):
+- **Units are already the paging grain.** `subtree_plan`'s cut gives units (turn or river subtrees) with contiguous row
+  ranges; paging a set of units is the same idea as paging turn groups, with the top walk resident.
+- **Theta's 8-bit compact storage** (`storage: "compact"`, parity item 4) shrinks what is paged 2-4x: the host keeps the
+  8-bit rows and scales, the windows hold them as the kernel reads them, so PCIe bytes per iteration drop by the same
+  factor. f32 paging comes first (simpler, the bit-for-bit test against the resident layout), 8-bit after item 4.
+- **Suit isomorphism** (item 3) plays the compact host store's part: Theta's isomorphic trees already store only the
+  representatives, so the host side needs no second store; the plan pages the representatives' rows.
+- **Refuse before start still holds.** `estimate::gpu_working_bytes` and `choose_device` gain the paged layout: device
+  bytes = resident units + two windows, pinned host bytes = the paged units' rows, each against its budget (the device's
+  memory, the memory limit `limit_mb` for the host), and the PCIe bytes per iteration for the note. A layout over
+  either budget is refused with both numbers before the tree is built for the GPU, as today; `auto` picks a paged GPU run
+  only where `theta tune` measured it faster than the CPU (paging adds PCIe time per iteration).
+- **CubeCL's gap**: it exposes streams but no page-locked host allocation or async copy API of its own; on CUDA this
+  needs cudarc's pinned buffers and copy streams beside CubeCL's client (or an upstream addition), the main risk in the
+  estimate. Vulkan / AMD: host-visible memory through wgpu's mapped buffers, slower; measured before it is offered.
+- **Irrelevant on Apple silicon**: unified memory has no device copy to page; native Metal already wraps the game's own
+  arenas, and a tree that does not fit RAM does not fit either way.
+- Target: big flop trees on a 24 GB RTX 4090 (and 8-16 GB cards), measured in a Runpod session against the resident
+  layout (same bits) and the CPU (time to the target).
 
 ### CubeCL evaluation (2026-12-20)
 
@@ -727,7 +764,7 @@ keeps the Mac on native Metal and moves the rest to CubeCL. Details: results/gpu
 ### Portable GPU kernel (wgpu: Linux, Windows; 2026-12-19)
 
 **Being replaced by CubeCL** (above, Kevin 2026-12-20): a build with both features runs CubeCL unless
-`THETA_GPU_KERNEL=wgsl`; this kernel is removed once CubeCL reaches parity (parity item 9).
+`THETA_GPU_KERNEL=wgsl`; this kernel is removed once CubeCL reaches parity (parity item 10).
 
 theta-postflop's `gpu_wgpu` (feature `gpu-wgpu`, off by default; theta-api, theta-study, theta-cli and theta-website pass
 it through): the subtree-major DCFR kernel of the Mac (`gpu_subtree`, results/gpu_subtree_2026-12-18) in WGSL through
