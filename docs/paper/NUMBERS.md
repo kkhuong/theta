@@ -160,10 +160,19 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 ## Unverified bibliographic details
 - Checked against the arXiv abstract pages (2026-12-15): titles and authors of 2601.17131, 2510.04407, 2609.11923, 2503.12770,
   2611.36410 and 2608.09586.
-- Sychrovský et al. (2504.18868): only the first author is given; the full list (Sychrovský, MacQueen, Wright, Solinas, Wang,
-  Sturtevant, Bowling) is known but first names are not recorded.
+- Sychrovský et al. (2504.18868): verified 2026-12-20 against the arXiv abstract page; all seven authors now given in arXiv's
+  order (Sychrovský, Solinas, MacQueen, Wang, Wright, Sturtevant, Bowling). No venue on arXiv.
+- Inariba 2026 (2610.06028): title and sole author verified 2026-12-20 against the arXiv abstract page (submitted 5 Oct 2026).
 - Venues and page numbers of the classic papers (CFR, CFR+, DCFR, PCFR+, RNR, decomposition, safe subgame solving, max-margin, DeepStack,
   Libratus, Pluribus, ReBeL, LBR, MacQueen & Wright, Harville, Ganzfried & Sandholm, Hart & Mas-Colell, Abou Risk & Szafron, MCCFR,
   VR-MCCFR, regret-based pruning, Johanson et al. 2013, Tammelin et al. 2015) are from the author's knowledge, not from the project files;
   check them before submission.
-- Added 2026-12-19, from the author's knowledge: Gupta et al. 2015 (ICML, pages 1737-1746), Micikevicius et al. 2022 (arXiv 2209.05433, author list), the wgpu repository entry; check before submission.
+- Verified 2026-12-20 (were from the author's knowledge, added 2026-12-19):
+  - Gupta et al. 2015: proceedings.mlr.press/v37/gupta15.html: title, the four authors, ICML 2015 (PMLR volume 37), pages
+    1737-1746 all as written; PMLR series, volume and URL added.
+  - Micikevicius et al. 2022: arxiv.org/abs/2209.05433: title and all 15 authors in order as written; submitted 12 Sep 2022, no
+    venue on arXiv; URL added.
+  - wgpu: github.com/gfx-rs/wgpu: tagline "A cross-platform, safe, pure-Rust graphics API" as written; MIT or Apache-2.0;
+    native backends Vulkan, Metal, D3D12 and OpenGL (OpenGL added to the note); version 31.0.1 from Cargo.lock.
+- Other entries checked 2026-12-20 for year / venue / volume against well-known publication data: no errors found (Zinkevich et al.
+  is NIPS 20, held 2007, proceedings dated 2008, kept as written).
