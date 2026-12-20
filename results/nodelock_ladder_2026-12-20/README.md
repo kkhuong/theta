@@ -51,3 +51,13 @@ kept here). Base solve 7.3 s; the whole ladder (three solves) 12.6 s wall, 285 M
 
 As in NODELOCK.md #5: BTN's strategy swings long before the EV does (+10: checks 44 → 21 % of the time, worth
 0.12 bb); +20 is worth 0.59 bb (6 % of the pot).
+
+## The app (`app/`, the real page, `app/shots.mjs`)
+
+A river spot (Ks9d5c2h2d, pot 20, stacks 40, bets 50 / 100 %, raise 100 %; the API golden's spot, chip EV, no ante:
+a fixture) solved through the API; the postflop page at BB (OOP) facing BTN's b50 after the check; Run ladder with
+over-folds +5 +10 +20. `ladder_setup_1440x900.png` (the view before a run), `ladder_1440x900.png` and
+`ladder_1280x720.png` (the ladder: BB folds 38 → 43 / 48 / 58 % of the time; BTN after BB x bets b50 17 → 24 / 31 /
+53 %; BTN +0.05 / +0.21 / +1.07 bb), `ladder_step20_1440x900.png` (the +20 column clicked: its saved tree on the
+page, the locks bar listing BB's check at theory and the locked decision). No page overflow sideways. Step trees go to
+`work/ladders/<time>/` in the server's folder (a confined server refuses files outside it).
