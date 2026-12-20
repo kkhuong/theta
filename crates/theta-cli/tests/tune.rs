@@ -133,31 +133,41 @@ fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
         assert!(out.status.success());
         assert!(!String::from_utf8_lossy(&out.stderr).contains("measuring"), "{what}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "{what}: --no-tune wrote the file");
-        // A solve measures first (stderr says so), writes a valid file, then answers.
-        let out = theta(&file, &["call", "--json", "nash", SMALL_SOLVE], &[]);
+        // A solve answers at once and starts the measurement in the background (stderr says so; Kevin 2026-12-19:
+        // never block a solve); the background `theta tune --quick` then writes a valid file.
+        let t = Instant::now();
+        let out = theta(&file, &["call", "--json", "nash", SMALL_SOLVE], &[("THETA_TUNE_BACKGROUND_WAIT", "0")]);
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{what}: {err}");
-        assert!(err.contains("measuring speed settings"), "{what}: {err}");
+        assert!(err.contains("in the background"), "{what}: {err}");
+        assert!(t.elapsed().as_secs() < 30, "{what}: the solve waited for the measurement");
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert!(v["ev"].is_array() || v["ev"].is_object(), "{what}: the solve answered after tuning");
-        let shown = json_of(&theta(&file, &["tune", "--show", "--json"], &[]));
-        assert_eq!(shown["state"], "valid", "{what}");
+        assert!(v["ev"].is_array() || v["ev"].is_object(), "{what}: the solve answered");
+        let start = Instant::now();
+        loop {
+            let shown = json_of(&theta(&file, &["tune", "--show", "--json"], &[]));
+            if shown["state"] == "valid" {
+                break;
+            }
+            assert!(start.elapsed().as_secs() < 300, "{what}: no valid file from the background measurement: {}", shown["state"]);
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
     }
 }
 
 #[test]
-fn a_held_lock_waits_then_uses_the_defaults() {
+fn a_held_lock_never_blocks_a_solve() {
     let d = dir("lock");
     let file = d.join("tuning.json");
     std::fs::write(d.join("tuning.json.lock"), "1\n").unwrap();
-    // Another process "is measuring": `theta tune` refuses, a solve waits (a minute) and runs on the defaults.
+    // Another process "is measuring": `theta tune` refuses; a solve does not wait (it runs on the defaults at once).
     let out = theta(&file, &["tune", "--quick"], &[]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("another theta is measuring"));
     let t = Instant::now();
     let out = theta(&file, &["call", "--json", "nash", SMALL_SOLVE], &[]);
     assert!(out.status.success());
-    assert!(t.elapsed().as_secs() >= 55, "waited for the other process");
+    assert!(t.elapsed().as_secs() < 30, "a solve never waits for the measurement");
     assert!(String::from_utf8_lossy(&out.stderr).contains("built-in defaults"));
     assert!(!file.exists());
 }

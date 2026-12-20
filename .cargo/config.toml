@@ -18,3 +18,6 @@ THETA_MEMORY_MB = "4096"
 # crates/theta-postflop/src/estimate.rs `os_overhead`, results/mem_xplat_2026-12-19), so recorded figures match on
 # macOS, Linux and Windows CI alike.
 THETA_MEMORY_OVERHEAD = "none"
+# The device warnings (a GPU is there but a solve ran on the CPU; theta-study spots/device.rs) depend on the machine's
+# GPU hardware: off in tests, so answers and goldens are the same on every machine. Their own tests turn them on.
+THETA_DEVICE_WARNINGS = "off"

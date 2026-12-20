@@ -40,7 +40,7 @@ fn report(device: &str) -> Value {
 #[test]
 fn unknown_devices_and_shares_are_refused() {
     let e = theta_api::call("postflop_solve", &river("fast")).unwrap_err();
-    assert!(e.contains("auto, cpu, gpu or both"), "{e}");
+    assert!(e.contains("auto, cpu, gpu, gpu_only or both"), "{e}");
     let mut a = river("both");
     a["gpu_share"] = json!(1.5);
     let e = theta_api::call("postflop_solve", &a).unwrap_err();
@@ -176,4 +176,43 @@ fn a_required_device_is_an_error() {
     // Not required: the CPU with a note.
     let r = call("postflop_solve", a);
     assert_eq!(r["run"]["device"], "cpu");
+}
+
+/// gpu_only: the GPU or an error (DEVICE_REFUSED), never a CPU solve: Pio's algorithm, and without a GPU any tree.
+#[test]
+fn gpu_only_refuses_instead_of_falling_back() {
+    let mut a = river("gpu_only");
+    a["algorithm"] = json!("pio_cfr");
+    a.as_object_mut().unwrap().remove("cache");
+    let e = theta_api::call("postflop_solve", &a).unwrap_err();
+    assert!(e.contains(theta_study::spots::DEVICE_REFUSED), "{e}");
+    if !theta_study::spots::gpu_ready() {
+        let e = theta_api::call("postflop_solve", &river("gpu_only")).unwrap_err();
+        assert!(e.contains(theta_study::spots::DEVICE_REFUSED), "{e}");
+    }
+}
+
+/// A GPU in the machine and a solve on the CPU for a reason other than auto's measurement: run.device_warning and the
+/// answer's warnings say so (off in the test suite by default, THETA_DEVICE_WARNINGS=off; turned on here). Without
+/// GPU hardware there is nothing to warn about.
+#[test]
+fn a_gpu_left_unused_is_loud() {
+    let gpu_here = theta_study::spots::gpu_ready() || !theta_runtime::sysinfo::gpu_hardware().is_empty();
+    let mut a = river("gpu");
+    a["algorithm"] = json!("pio_cfr");
+    a.as_object_mut().unwrap().remove("cache");
+    let quiet = theta_study::spots::solve(&a).unwrap().json;
+    assert!(quiet["run"].get("device_warning").is_none(), "off in tests: {}", quiet["run"]);
+    let loud = theta_study::spots::with_device_warnings(|| theta_study::spots::solve(&a)).unwrap().json;
+    assert_eq!(loud["run"]["device"], "cpu");
+    if gpu_here {
+        let w = loud["run"]["device_warning"].as_str().unwrap_or_else(|| panic!("a warning: {}", loud["run"]));
+        assert!(w.starts_with("GPU not used"), "{w}");
+        assert!(loud["warnings"].as_array().unwrap().iter().any(|x| x == w), "{}", loud["warnings"]);
+    } else {
+        assert!(loud["run"].get("device_warning").is_none());
+    }
+    // An explicit CPU solve is never a warning.
+    let cpu = theta_study::spots::with_device_warnings(|| theta_api::call("postflop_solve", &river("cpu"))).unwrap().json;
+    assert!(cpu["run"].get("device_warning").is_none());
 }
