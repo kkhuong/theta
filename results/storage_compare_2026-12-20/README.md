@@ -56,9 +56,10 @@ version is in the loaded pass.
 | turn_wet | compact_avg | 1 | 1.21 | 150 | 2.66 | 370 | 6.24 | 44 | 54 |
 | flop_small | 16bit_sr | 1 | 109.81 | 210 | 388.97 | 750 | 432.94 | 1310 | 1362 |
 | flop_small | f32_dcfrp | 1 | 142.32 | 310 | 294.39 | 660 | 368.59 | 2485 | 2593 |
+| flop_small | low_memory | 1 | 173.05 | 300 | 710.21 | 1270 | 474.96 | 1347 | 1362 |
 
 The flops ran last, on a machine at load 25-60 (other agents' solves and builds; a `flop_small` solve got about 2 of
-the 11 cores): low_memory, compact, compact_avg and f32 on `flop_small` and all of `flop_mono` were still running or
+the 11 cores): compact, compact_avg and f32 on `flop_small` and all of `flop_mono` were still running or
 queued when this was merged (to come: Runpod, below). Note `flop_small` is small only in compact: 2.6 GB in f32.
 
 
@@ -83,6 +84,10 @@ Ratios against f32 from the quiet pass (the iterations are the same in both pass
   `variants::walk_k` against f32's `fast::walk`), 1.32-1.44x the 8-bit decode and encode on the river.
 - So on these turns compact's 1.5-2.3x (to 0.1 %) is about half more iterations from the 8-bit rounding and half
   dearer iterations; the last-iterate-vs-average part, which the prototype targets, is the smallest share at 0.1 %.
+- **On the flop it is the other way round**: on `flop_small` the last iterate (low_memory) needs **1270** iterations to
+  0.1 % against 660 for DCFR+ with its average and 750 for 16-bit (stochastic sums); to 0.3 % 300 against 310 / 210.
+  So on flops (a) is the larger share, as results/compact_accuracy_2026-12-18 saw, and an average is worth up to
+  1.9x fewer iterations there. f32's and compact's flop runs were not done at merge time.
   (results/compact_accuracy_2026-12-18's flop numbers, fast-test on a busy machine, pointed the other way; the flops
   here are in the loaded pass.)
 
@@ -115,10 +120,12 @@ still and is cheaper per iteration than compact. On a flop, where the river hold
 1. **Make stochastic rounding of the sums the default of the 16-bit storage** (Kevin's call; one line). Today the
    16-bit storage, which `auto` picks whenever f32 does not fit, cannot reach 0.1 % of the pot; with it, it reaches
    0.1 % in fewer iterations than f32 at half the memory.
-2. **Do not adopt compact_avg.** It makes compact faster to 0.3 % but not by enough to 0.1 %, and it gives up most of
-   compact's memory saving, which is compact's only reason to exist (the trees that fit nowhere else). It stays in the
-   code as an opt-in prototype (`storage: "compact_avg"`, never picked by auto) so the flop numbers can be measured;
-   remove it if they agree.
+2. **compact_avg: not on turns; undecided on flops.** On the turns it makes compact faster to 0.3 % but barely to
+   0.1 %, and gives up most of compact's memory saving (compact's only reason to exist: trees that fit nowhere else).
+   On the flop the average is worth up to 1.9x fewer iterations (low_memory 1270 vs DCFR+ with average 660), so there it
+   may pay, at about 3 bytes per river entry instead of 1 (three quarters of 16-bit's 4). It stays an opt-in prototype
+   (`storage: "compact_avg"`, never picked by auto) until both flops are measured in compact and compact_avg; if it
+   does not beat compact's time by more than its memory costs, remove it.
 3. **To make compact cheaper, work on its cost per iteration**, which is half of its slowdown and the part the 8-bit
    format does not force: the last-iterate modes run the generic `variants::walk_k` (1.05-1.2x f32's dedicated walk
    per iteration, on low_memory too) and the river's decode and encode (1.3-1.45x on top). A dedicated DCFR+ walk and a
