@@ -15,6 +15,7 @@
 //   setMenu({ save, setup, report, exportHrcz, exportCfr }) which File menu items apply
 //   setFileActions(handlers)          the page on screen handles the File menu (null: none)
 //   showSimsFolder(), chooseSimsFolder()
+//   chooseReferenceFolder(), keepReferenceFolders(dirs)   the Library's reference folders (granted, kept)
 
 const tauri = () => (typeof window !== 'undefined' ? window.__TAURI_INTERNALS__ : null);
 
@@ -38,6 +39,16 @@ export const noteRecent = ({ path, kind, detail = '' }) => invoke('desktop_note_
 export const recentFiles = () => invoke('desktop_recent').then((x) => x || []);
 export const forgetRecent = (path) => invoke('desktop_forget_recent', { path });
 export const showSimsFolder = () => invoke('desktop_show_sims_folder');
+/** A folder panel for a Library reference folder (granted to the server, kept): the path, or null. */
+export const chooseReferenceFolder = () => invoke('desktop_choose_reference_folder').then((dir) => {
+  if (dir && readyPromise) readyPromise = readyPromise.then((r) => ({ ...r, reference_dirs: [...new Set([...(r.reference_dirs || []), dir])] }));
+  return dir;
+});
+/** The reference folders to keep (only ones chosen in the panel before): the ones kept. */
+export const keepReferenceFolders = (dirs) => invoke('desktop_keep_reference_folders', { dirs }).then((kept) => {
+  if (readyPromise) readyPromise = readyPromise.then((r) => ({ ...r, reference_dirs: kept }));
+  return kept;
+});
 export const chooseSimsFolder = () => invoke('desktop_choose_sims_folder').then((dir) => {
   if (dir && readyPromise) readyPromise = readyPromise.then((r) => ({ ...r, sims_dir: dir }));
   return dir;

@@ -69,7 +69,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   --release`). On phones the text takes two lines at most. The shell's rows are bar / restart note / update line /
   page, each child pinned to its row (`.app` in `app.css`), so a note never takes the page's row (before 2026-12-20
   a note without the other stretched into a tall block, `results/update_line_2026-12-20/`); a Sims screen on a phone
-  drops the bar and keeps both notes above the page. The page keys (P, F, R, G, M, O, K, D, I) still open each page. Phones: the sections scroll inside
+  drops the bar and keeps both notes above the page. The page keys (P, F, R, G, M, O, K, D, I, L for the Library) still open each page. Phones: the sections scroll inside
   the 44px bar; the breadcrumb is hidden, a section's tabs stay.
 - **Sims home** (`js/home.js`, the design's Home board; 2026-12-19): four ways to start (Tournament spot: the
   tournament setup (the Quick MTT form); Postflop spot; Cash game: the cash form; Open a file: the system's Open panel, ⌘O, in the desktop app,
@@ -78,6 +78,25 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   with a Sims folder button) and **Tournaments** (each tournament solved in the Quick MTT form, by name: entries,
   places paid, the stages saved by players left; a click opens its last form, Add starts a new one, × forgets it;
   `js/simsstore.js`), then the version, the theta folder and Help. Phones: one column.
+  Since 2026-12-20 (the Library's layout A) two entries on top: **Library** (the formats as chips with their spot
+  counts, a search box that opens the Library with the query) and **New sim** (the four ways to start as chips), and
+  on the right **Favourites** (starred Library spots, source and state) above Tournaments.
+- **Library** (`js/simslibrary.js`, `#/library`, key L; 2026-12-20, Kevin's layout A with C's token search,
+  `results/sims_library_mockups_2026-12-20/`). Ready-made solutions from theta's library folder (Settings
+  `libraryFolder`, '' = `library` in the theta folder) and read-only reference folders (Settings
+  `libraryReference`; Range Library packs, saved GTOW and Octopi trees, read in place and never copied; in the
+  desktop app chosen in a folder panel, granted to the server and kept, `desktop_choose_reference_folder`). Three
+  panes: the tree (search; Favourites, Downloaded; Format › stage › players › depth with counts; the sources as
+  switches; Reference folders…), the spots (breadcrumb or the search's tokens, All | Downloaded | Theta only; ★,
+  spot, source, Expl as % of the pot, ante, state; when nothing matches, near spots grouped as other depths, other
+  stages, other formats) and the spot (Open, Re-solve…, Remove for a download; the 13x13 and each action's
+  frequency; Source, Format, Expl, the ante spelled out, Tree, Version, State, File; Same spot, other sources).
+  Phones: a drill-down (format, stage, players, then depths as chips and rows with a small chart). A reference spot
+  opens as a Sims screen at `#/library?spot=ID` (strategy only: no EV, EQ or EQR in a pack), a Theta spot opens its
+  file on the Preflop page; both get the one-line settings strip under the decision strip (adapter `below`) with
+  **Re-solve from here**: a Theta spot's tree in the spot form; a reference spot solved at once (`library_spot`
+  resolve: its stacks, ante and sizes, the line locked to the pack's ranges). Model: `js/librarymodel.js` (tested in
+  node by `crates/theta-server/tests/sims_library.rs`, synthetic answers only).
 - **Sims screen foundation** (2026-12-19; the design's Study board: the whole hand on one screen). Every Sims page
   (postflop, preflop, ICM, reports) is built on two modules and does not change them; a page writes an adapter.
   - `js/simsmodel.js` (no DOM, no imports; tested in node by `crates/theta-server/tests/sims_model.rs`): `bb(x)`
@@ -96,6 +115,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
     past card to take that line; hovering a past card previews its range), the grid (views EV, Equity, EQR,
     Strategy; Normalized | Range height; Vertical | Horizontal; remembered), a card picker at a chance node, and
     the panel shell. Keys: 1-9 play an action, Backspace / ← back, → forward, Home the first decision. Also exports
+    The strip groups seats that folded one after another into one card ("U8–CO", "Fold ×5" with how often all of
+    them fold; `groupFolds` in simsmodel.js; click it to show the seats) so an 8-max line fits at 1280px. An adapter
+    may give `back()` (the ‹ card) and `below()` (a line under the strip); a page may also set `screen.back` and
+    `screen.below`. Also exports
     `seg(options, value, onPick)`, `cardChip(id)`, `handPanel(ctx, { evLabel })` (the Hand panel: mix, Action /
     Frequency / EV, EV / EQ / EQR tiles, Each combo), `ev2`, `pc1`.
   - **adapter**: `root()`, `prefixes(path)` (the paths from the root to it), `child(path, token)`, `stepOf(path)`

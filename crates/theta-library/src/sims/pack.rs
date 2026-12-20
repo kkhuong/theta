@@ -305,7 +305,7 @@ impl Pack {
                 exploitability_pct: None,
                 ante: self.ante,
                 tree: tree.clone(),
-                version: if self.date.is_empty() { "pack".into() } else { self.date.clone() },
+                version: if self.date.is_empty() { "—".into() } else { self.date.clone() },
                 state: State::Local,
                 bytes,
                 path: self.path.display().to_string(),
