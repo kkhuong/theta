@@ -64,13 +64,13 @@ fn rules_with_the_fixed_menu_solve_bit_for_bit() {
         for line in &turn_lines {
             for c in all_cards().into_iter().filter(|c| !used.contains(c)) {
                 let cards = if board.len() == 8 { vec![Some(c)] } else { vec![None, Some(c)] };
-                rules.push(RunoutRule { street: 2, cards, line: Some(line.clone()), sizes: [Some(base.sizes[0][2].clone()), Some(base.sizes[1][2].clone())] });
+                rules.push(RunoutRule { street: 2, spr: None, cards, line: Some(line.clone()), sizes: [Some(base.sizes[0][2].clone()), Some(base.sizes[1][2].clone())] });
             }
         }
         if board.len() == 6 {
-            rules.push(RunoutRule { street: 1, cards: vec![None], line: None, sizes: [Some(base.sizes[0][1].clone()), None] });
+            rules.push(RunoutRule { street: 1, spr: None, cards: vec![None], line: None, sizes: [Some(base.sizes[0][1].clone()), None] });
         }
-        rules.push(RunoutRule { street: 2, cards: vec![], line: None, sizes: [None, Some(base.sizes[1][2].clone())] });
+        rules.push(RunoutRule { street: 2, spr: None, cards: vec![], line: None, sizes: [None, Some(base.sizes[1][2].clone())] });
         same.runout = RunoutSizes { rules };
         let (mut a, mut b) = (game(base, false), game(same, false));
         for _ in 0..25 {
@@ -92,7 +92,7 @@ fn a_rule_changes_only_its_runout_and_line() {
     let mut c = base.clone();
     let nine = parse_card("9s").unwrap();
     c.runout = RunoutSizes {
-        rules: vec![RunoutRule { street: 2, cards: vec![Some(nine)], line: Some(vec!["c".into(), "c".into()]), sizes: [Some(sizes(&[20.0], &[50.0])), None] }],
+        rules: vec![RunoutRule { street: 2, spr: None, cards: vec![Some(nine)], line: Some(vec!["c".into(), "c".into()]), sizes: [Some(sizes(&[20.0], &[50.0])), None] }],
     };
     let g = game(c, false);
     let root = |path: &str| -> Vec<Action> {
@@ -119,10 +119,10 @@ fn count_is_exact_with_runout_rules() {
         for (i, card) in all_cards().into_iter().enumerate() {
             let bet = [20.0, 50.0, 100.0][i % 3];
             let cards = if board.len() == 8 { vec![Some(card)] } else { vec![None, Some(card)] };
-            rules.push(RunoutRule { street: 2, cards, line: Some(vec!["c".into(), "c".into()]), sizes: [Some(sizes(&[bet], &[60.0])), None] });
+            rules.push(RunoutRule { street: 2, spr: None, cards, line: Some(vec!["c".into(), "c".into()]), sizes: [Some(sizes(&[bet], &[60.0])), None] });
         }
         if board.len() == 6 {
-            rules.push(RunoutRule { street: 1, cards: vec![parse_card("Ah")], line: None, sizes: [None, Some(sizes(&[100.0], &[]))] });
+            rules.push(RunoutRule { street: 1, spr: None, cards: vec![parse_card("Ah")], line: None, sizes: [None, Some(sizes(&[100.0], &[]))] });
         }
         c.runout = RunoutSizes { rules };
         let g0 = game(c.clone(), false);
@@ -170,7 +170,7 @@ fn isomorphism_keeps_cards_with_different_menus_apart() {
     }
     let nine_c = parse_card("9c").unwrap();
     c.runout = RunoutSizes {
-        rules: vec![RunoutRule { street: 1, cards: vec![Some(nine_c)], line: None, sizes: [Some(sizes(&[100.0], &[])), None] }],
+        rules: vec![RunoutRule { street: 1, spr: None, cards: vec![Some(nine_c)], line: None, sizes: [Some(sizes(&[100.0], &[])), None] }],
     };
     let r = [Range::parse("AA,KK,QQ,AK,KQ,76s,65s").unwrap(), Range::parse("AA,KK,JJ,AQ,KJ,T9s,54s").unwrap()];
     let (mut iso, mut full) = (
@@ -202,9 +202,78 @@ fn isomorphism_keeps_cards_with_different_menus_apart() {
 #[test]
 fn bad_rules_are_refused() {
     let mut c = cfg("Ks7d2c4h");
-    c.runout = RunoutSizes { rules: vec![RunoutRule { street: 1, cards: vec![], line: None, sizes: [None, None] }] };
+    c.runout = RunoutSizes { rules: vec![RunoutRule { street: 1, spr: None, cards: vec![], line: None, sizes: [None, None] }] };
     let r = ranges();
     assert!(Game::new(c.clone(), [&r[0], &r[1]]).is_err());
-    c.runout = RunoutSizes { rules: vec![RunoutRule { street: 2, cards: vec![None, None], line: None, sizes: [None, None] }] };
+    c.runout = RunoutSizes { rules: vec![RunoutRule { street: 2, spr: None, cards: vec![None, None], line: None, sizes: [None, None] }] };
     assert!(Game::new(c, [&r[0], &r[1]]).is_err());
+}
+
+/// Rules by the street's starting SPR (`RunoutRule::spr`, `tree_preset: "gtow_library"`): rules covering every SPR
+/// with the fixed menus solve bit for bit like no rules (isomorphic flop root and turn root), and a rule changes
+/// exactly the streets whose SPR falls in its range.
+#[test]
+fn spr_rules_with_the_fixed_menu_solve_bit_for_bit() {
+    for board in ["Ks7d2c4h", "Ks7d2c"] {
+        let base = cfg(board);
+        let mut same = base.clone();
+        let menus = |st: usize| [Some(base.sizes[0][st].clone()), Some(base.sizes[1][st].clone())];
+        same.runout = RunoutSizes {
+            rules: vec![
+                RunoutRule { street: 2, spr: Some((0.0, 2.0)), cards: vec![], line: None, sizes: menus(2) },
+                RunoutRule { street: 2, spr: Some((2.0, f64::INFINITY)), cards: vec![], line: None, sizes: menus(2) },
+                RunoutRule { street: 1, spr: Some((0.0, f64::INFINITY)), cards: vec![], line: None, sizes: menus(1) },
+            ],
+        };
+        if board.len() == 8 {
+            same.runout.rules.pop();
+        }
+        for iso in [false, true] {
+            let (mut a, mut b) = (game(base.clone(), iso), game(same.clone(), iso));
+            for _ in 0..25 {
+                a.iterate();
+                b.iterate();
+            }
+            let (mut da, mut db) = (vec![], vec![]);
+            dump(&a.root, &mut da);
+            dump(&b.root, &mut db);
+            assert!(da.len() > 100, "{board}: {} decisions", da.len());
+            assert!(da == db, "{board} iso {iso}: SPR rules with the fixed menus differ from no rules");
+        }
+    }
+}
+
+#[test]
+fn spr_rules_pick_the_menu_by_the_streets_spr() {
+    let mut c = cfg("Ks7d2c4h");
+    // pot 100, 300 behind: the river after turn X-X starts at SPR 3, after b50-call at 250 / 200 = 1.25.
+    c.runout = RunoutSizes {
+        rules: vec![
+            RunoutRule { street: 2, spr: Some((2.0, f64::INFINITY)), cards: vec![], line: None, sizes: [Some(sizes(&[20.0], &[])), None] },
+            RunoutRule { street: 2, spr: Some((0.0, 2.0)), cards: vec![], line: None, sizes: [Some(sizes(&[100.0], &[])), Some(sizes(&[50.0], &[]))] },
+        ],
+    };
+    let g = game(c, false);
+    let at = |path: &str| -> Vec<Action> {
+        let Node::Action(a) = find(&g.root, path).unwrap() else { panic!("{path}") };
+        a.actions.to_vec()
+    };
+    assert_eq!(at("r:0:c:c:9s"), vec![Action::Check, Action::Bet(20.0), Action::Bet(300.0)]);
+    assert_eq!(at("r:0:c:c:9s:c"), vec![Action::Check, Action::Bet(33.0), Action::Bet(75.0), Action::Bet(300.0)], "IP keeps bets at SPR 3");
+    assert_eq!(at("r:0:b50:c:9s"), vec![Action::Check, Action::Bet(200.0), Action::Bet(250.0)]);
+    assert_eq!(at("r:0:b50:c:9s:c"), vec![Action::Check, Action::Bet(100.0), Action::Bet(250.0)]);
+    // The rule is the street's: facing a bet on the river, the SPR when the street began still decides.
+    assert_eq!(at("r:0:b50:c:9s:b250").len(), 3, "fold, call, all-in");
+    // The turn has no rule: the fixed menu.
+    assert_eq!(at("r:0"), vec![Action::Check, Action::Bet(50.0), Action::Bet(300.0)]);
+}
+
+#[test]
+fn bad_spr_rules_are_refused() {
+    let r = ranges();
+    let mut c = cfg("Ks7d2c");
+    c.runout = RunoutSizes { rules: vec![RunoutRule { street: 2, spr: Some((0.0, 2.0)), cards: vec![None, parse_card("9s")], line: None, sizes: [None, None] }] };
+    assert!(Game::new(c.clone(), [&r[0], &r[1]]).is_err(), "an SPR rule naming a card");
+    c.runout = RunoutSizes { rules: vec![RunoutRule { street: 2, spr: Some((2.0, 2.0)), cards: vec![], line: None, sizes: [None, None] }] };
+    assert!(Game::new(c, [&r[0], &r[1]]).is_err(), "an empty SPR range");
 }

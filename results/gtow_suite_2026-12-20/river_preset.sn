@@ -1,0 +1,35 @@
+# The six library river roots (after turn X-X) solved on tree_preset "gtow_library" (two sizes per player for the
+# root's SPR band) vs on GTO Wizard's own river menu (one size, read): root range EVs and action totals against GTOW.
+#   snake river_preset.sn THETA_BIN   -> river_preset.json and a table
+import json, os, subprocess, sys
+here = os.path.dirname(os.path.abspath(__file__))
+FX = os.path.join(here, '..', '..', 'fixtures', 'gtow')
+theta = sys.argv[1]
+def call(op, args):
+    out = subprocess.run([theta, '--json', 'call', op, json.dumps(args)], capture_output=True, text=True, env=dict(os.environ, THETA_TUNE='off', THETA_CACHE='off'))
+    r = json.loads(out.stdout)
+    if 'error' in r:
+        raise SystemExit(r['error'])
+    return r
+rows = []
+for b in ['Ks7d2c', 'Ah9d4c', 'Qs8s3s', '6d5c4h', 'QsQd5c', 'Th9h6c']:
+    fx = json.load(open(os.path.join(FX, f'postflop_lib_8max_40bb_btn_bb_{b}.json')))
+    g = fx['nodes']['river root']
+    rng = {r['oop_ip']: r for r in g['range']}
+    stack = min(p['behind'] for p in g['players'])
+    base = {'board': g['board'].replace(' ', ''), 'pot': round(g['pot'] * 100), 'stack': round(stack * 100),
+            'oop_range': {'combos': rng['OOP']['range']}, 'ip_range': {'combos': rng['IP']['range']},
+            'tree_preset': 'gtow_library', 'accuracy': 0.05, 'max_iterations': 5000, 'cache': False, 'handle': 'rp'}
+    r = call('postflop_solve', dict(base, save=os.path.join('/tmp', f'theta_rp_{b}.theta')))
+    root = call('postflop_node', {'file': os.path.join('/tmp', f'theta_rp_{b}.theta'), 'line': ''})
+    os.remove(os.path.join('/tmp', f'theta_rp_{b}.theta'))
+    ev = {'BB': r['game_value']['oop'] / 100, 'BTN': r['game_value']['ip'] / 100}
+    gev = {'BB': rng['OOP']['ev'], 'BTN': rng['IP']['ev']}
+    gap = max(abs(ev[k] - gev[k]) for k in ev) / g['pot'] * 100
+    th = ' '.join(f"{a['label']} {100 * a['frequency']:.1f}" for a in root['actions'])
+    gt = ' '.join(f"{a['code']} {a['freq']:.1f}" for a in g['actions'])
+    spr = stack / g['pot']
+    rows.append({'board': g['board'], 'spr': spr, 'gtow_menu': [a['pct'] for a in g['actions'] if a['code'][0] == 'R' and not a['allin']],
+                 'ev_gtow': gev, 'ev_theta': ev, 'ev_gap_pct_pot': gap, 'root_gtow': gt, 'root_theta': th, 'exploitability_pct': r['exploitability_pct']})
+    print(f"| {g['board']} | {spr:.2f} | {gt} | {th} | {gev['BB']:.3f} / {ev['BB']:.3f} | {gap:.3f} |", flush=True)
+json.dump(rows, open(os.path.join(here, 'river_preset.json'), 'w'), indent=1)

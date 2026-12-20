@@ -1,0 +1,29 @@
+Theta vs GTO Wizard match suite, tier full, 2026-12-20T11:29Z, theta ~/Code/.theta-target-gtowsuite/fast-test/theta
+Spots: GTO Wizard library MTTGeneral 8-max ChipEV, no rake, ante 0.125bb from every player (from the stack); BTN opens 2.3bb, SB folds, BB calls (40.125bb); heads-up MTTHUGeneral 5.125bb.
+Limits (pass / warn): exact trees EV 0.3 / 0.6 % of the pot, root action 3 / 6 pts, class mean 5 / 8 pts; approximate trees 0.6 / 1.2 %, 8 / 12 pts, 10 / 15 pts; push/fold EV 0.002 / 0.005bb, 0.1 / 0.5 pts. Tree differences and EQR-check failures fail.
+
+| check | tree | kind | EV gap (% pot; push/fold bb) | root: action gap (pts) | IP after check (pts) | class gap (pts) | root GTOW / Theta (% of the time) | verdict | s |
+|---|---|---|---|---|---|---|---|---|---|
+| hu_pushfold_5.125 | same | pushfold | 0.0012 | 0.0 | - | 0.0 | SB first in: 24.13/24.13 75.87/75.87; BB vs SB jam: 32.28/32.28 67.72/67.72 | pass | 0 |
+| river_Ks7d2c | same | exact | 0.007 | 0.8 | 0.1 | 2.6 | X 49.4/50.1 R1.7 35.4/34.6 R36.5 15.2/15.3 | pass | 3 |
+| river_Ah9d4c | same | exact | 0.004 | 0.3 | 0.1 | 2.2 | X 55.4/55.1 R6.4 30.8/31.1 R36.5 13.8/13.8 | pass | 2 |
+| river_Qs8s3s | same | exact | 0.005 | 0.9 | 0.2 | 2.7 | X 48.9/49.9 R6.4 48.9/48.0 R36.5 2.2/2.2 | pass | 2 |
+| river_6d5c4h | same | exact | 0.004 | 0.6 | 0.1 | 3.5 | X 45.3/44.7 R2.6 29.9/30.6 R34.35 24.8/24.7 | pass | 3 |
+| river_QsQd5c | same | exact | 0.014 | 0.0 | 0.1 | 3.2 | X 55.9/55.9 R1.7 36.8/36.8 R36.5 7.3/7.3 | pass | 4 |
+| river_Th9h6c | same | exact | 0.003 | 0.2 | 0.5 | 3.5 | X 8.0/8.2 R2.6 61.5/61.3 R34.35 30.5/30.5 | pass | 2 |
+| turn_Ks7d2c_exact | same | exact | 0.218 | 1.5 | 1.5 | 4.6 | X 82.7/81.2 R1.7 17.3/18.8 R4.25 0.0/0.0 RAI 0.0/0.0; IP after check: X 56.5/56.6 R1.7 0.9/0.2 R2.8 1.9/3.4 R4.7 1.9/1.4 R7.05 7.0/5.6 R10.6 20.1/21.2 R17 11.8/11.7 RAI 0.0/0.0 | pass | 137 |
+| turn_Ks7d2c_preset | same | approx | 0.133 | 3.0 | 3.7 | 4.6 | X 82.7/79.7 R1.7 17.3/20.3 R4.25 0.0/0.0 RAI 0.0/0.0; IP after check: X 56.5/56.1 R1.7 0.9/0.2 R2.8 1.9/1.7 R4.7 1.9/2.0 R7.05 7.0/6.3 R10.6 20.1/23.8 R17 11.8/9.9 RAI 0.0/0.0 | pass | 103 |
+| turn_Ah9d4c_preset | same | approx | 0.072 | 0.1 | 1.0 | 0.1 | X 100.0/99.9 R1.7 0.0/0.1 R4.25 0.0/0.0 RAI 0.0/0.0; IP after check: X 43.9/42.9 R1.7 0.0/0.0 R2.8 0.8/0.2 R4.7 14.5/15.2 R7.05 23.0/23.7 R10.6 17.8/18.0 R17 0.0/0.1 RAI 0.0/0.0 | pass | 57 |
+| turn_Qs8s3s_preset | same | approx | 0.083 | 0.3 | 4.1 | 1.0 | X 97.0/97.1 R1.7 2.2/2.4 R4.25 0.8/0.5 RAI 0.0/0.0; IP after check: X 57.3/56.9 R1.7 0.7/0.1 R2.8 1.4/0.3 R4.7 11.3/10.3 R7.05 27.6/31.7 R10.6 1.8/0.7 R17 0.0/0.0 RAI 0.0/0.0 | pass | 210 |
+| turn_6d5c4h_preset | same | approx | 0.021 | 0.5 | 4.0 | 0.5 | X 100.0/99.5 R2.55 0.0/0.3 R6.4 0.0/0.2 RAI 0.0/0.0; IP after check: X 39.4/39.5 R2.55 0.0/0.1 R4.2 1.1/0.8 R7.05 47.9/43.8 R10.6 11.7/15.5 R16 0.0/0.2 RAI 0.0/0.0 | pass | 52 |
+| turn_QsQd5c_preset | same | approx | 0.085 | 0.1 | 5.8 | 0.1 | X 100.0/99.9 R1.7 0.0/0.1 R4.25 0.0/0.0 RAI 0.0/0.0; IP after check: X 39.5/40.0 R1.7 5.3/2.1 R2.8 3.1/3.5 R4.7 28.9/34.7 R7.05 23.0/19.3 R10.6 0.3/0.4 R17 0.0/0.0 RAI 0.0/0.0 | pass | 136 |
+| turn_Th9h6c_preset | same | approx | 0.025 | 0.1 | 0.8 | 0.3 | X 99.3/99.2 R2.55 0.7/0.7 R6.4 0.0/0.1 RAI 0.0/0.0; IP after check: X 39.7/39.7 R2.55 0.0/0.1 R4.2 0.0/0.1 R7.05 1.5/2.1 R10.6 56.4/55.6 R16 2.4/2.4 RAI 0.0/0.0 | pass | 64 |
+| turn_Ks7d2c_saved | same | approx | 0.559 | 8.3 | 12.1 | 10.1 | X 82.7/74.4 R1.7 17.3/25.6 R4.25 0.0/0.0 RAI 0.0/0.0; IP after check: X 56.5/52.3 R1.7 0.9/0.1 R2.8 1.9/1.0 R4.7 1.9/4.6 R7.05 7.0/5.9 R10.6 20.1/32.2 R17 11.8/3.8 RAI 0.0/0.0 | FAIL | 65 |
+| turn_Ah9d4c_saved | same | approx | 0.035 | 0.1 | 3.6 | 0.1 | X 100.0/99.9 R1.7 0.0/0.1 R4.25 0.0/0.0 RAI 0.0/0.0; IP after check: X 43.9/42.7 R1.7 0.0/0.0 R2.8 0.8/0.2 R4.7 14.5/18.1 R7.05 23.0/19.8 R10.6 17.8/19.0 R17 0.0/0.1 RAI 0.0/0.0 | pass | 31 |
+| turn_Qs8s3s_saved | same | approx | 0.351 | 1.8 | 0.7 | 2.3 | X 97.0/95.3 R1.7 2.2/4.1 R4.25 0.8/0.6 RAI 0.0/0.0; IP after check: X 57.3/57.7 R1.7 0.7/0.2 R2.8 1.4/0.8 R4.7 11.3/11.4 R7.05 27.6/28.3 R10.6 1.8/1.5 R17 0.0/0.0 RAI 0.0/0.0 | pass | 47 |
+| turn_6d5c4h_saved | same | approx | 0.132 | 0.3 | 4.8 | 0.3 | X 100.0/99.7 R2.55 0.0/0.2 R6.4 0.0/0.1 RAI 0.0/0.0; IP after check: X 39.4/39.9 R2.55 0.0/0.0 R4.2 1.1/0.4 R7.05 47.9/43.2 R10.6 11.7/16.5 R16 0.0/0.0 RAI 0.0/0.0 | pass | 21 |
+| turn_QsQd5c_saved | same | approx | 0.334 | 0.2 | 15.3 | 0.2 | X 100.0/99.8 R1.7 0.0/0.1 R4.25 0.0/0.1 RAI 0.0/0.0; IP after check: X 39.5/37.8 R1.7 5.3/1.2 R2.8 3.1/3.0 R4.7 28.9/44.1 R7.05 23.0/13.4 R10.6 0.3/0.4 R17 0.0/0.0 RAI 0.0/0.0 | FAIL | 53 |
+| turn_Th9h6c_saved | same | approx | 0.128 | 0.0 | 0.4 | 0.2 | X 99.3/99.3 R2.55 0.7/0.6 R6.4 0.0/0.0 RAI 0.0/0.0; IP after check: X 39.7/39.3 R2.55 0.0/0.0 R4.2 0.0/0.1 R7.05 1.5/1.4 R10.6 56.4/56.8 R16 2.4/2.3 RAI 0.0/0.0 | pass | 23 |
+
+20 checks: 18 pass, 0 warn, 2 fail
+
