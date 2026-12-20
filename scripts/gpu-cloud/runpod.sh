@@ -184,13 +184,14 @@ pod_body() { # name stop_at
   fi
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
-    --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" '{
+    --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
       cmd: [("timeout --kill-after=60 " + ((($minutes | tonumber) + 30) * 60 | tostring) + " bash -c " + ($inner | @sh))],
       ports: (if $pub != "" then ["22/tcp"] else [] end),
       env: ({NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
-            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)),
+            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick, THETA_BENCH_DEV: $dev,
+            THETA_BENCH_SKIP_MAIN: $skip} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)),
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
     } + (if $cpu != "" then {cpu: {id: $cpu, vcpuCount: $vcpu}} else {gpu: {id: $gpu, count: 1}} end)'
@@ -313,7 +314,7 @@ fetch_from_text() { # file
   got=$( (shasum -a 256 "$tmp/$name" 2>/dev/null || sha256sum "$tmp/$name") | cut -d' ' -f1)
   [ "$got" = "$sum" ] || die "checksum mismatch for $name (got $got, want $sum): the log is incomplete or was cut; files in $tmp"
   dest="$THETA/results"
-  grep -qv '^gpu_cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
+  grep -qvE '^gpu_(cubecl_)?cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
   tar -C "$dest" -xzf "$tmp/$name"
   rm -rf "$tmp"
   echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"
