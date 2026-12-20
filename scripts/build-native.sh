@@ -37,7 +37,14 @@ if [ "$CHECK_ONLY" = 0 ]; then
 echo "Building theta (portable) ..." >&2
 cargo build --release "${PACKAGES[@]}" >&2
 echo "Building theta (tuned for this processor: $(rustc --print=cfg -C target-cpu=native | grep -oE '^target_feature="(avx512f|avx2|fma|neon|sve|sve2|dotprod|i8mm)"$' | cut -d'"' -f2 | tr '\n' ' ')) ..." >&2
-if ! RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=native" CARGO_TARGET_DIR="$ROOT/target-native" \
+# x86_64: no gather / scatter instructions (LLVM tuning features; the instruction set is the same). With AVX-512,
+# LLVM vectorises the showdown and fold sweeps' card-indexed loops with gathers and scatters: the native build was
+# twice as slow as x86-64-v3 on an Intel Xeon (Ice Lake) and 4-22 % slower on AMD Zen 4; without them it is as fast
+# as x86-64-v3 or a little faster (results/cpu_x86_2026-12-20). rustc notes once per crate that these two are not
+# Rust features: `-A warnings` hides that note (the portable build above shows the code's own warnings).
+NATIVE_FLAGS="-C target-cpu=native"
+case "$(uname -m)" in x86_64|amd64) NATIVE_FLAGS+=" -C target-feature=+prefer-no-gather,+prefer-no-scatter -A warnings" ;; esac
+if ! RUSTFLAGS="${RUSTFLAGS:-} $NATIVE_FLAGS" CARGO_TARGET_DIR="$ROOT/target-native" \
     cargo build --release "${PACKAGES[@]}" >&2; then
   echo "The tuned build failed; using the portable one." >&2
   echo "$PORTABLE_DIR"

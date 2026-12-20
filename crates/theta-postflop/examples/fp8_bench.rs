@@ -1,12 +1,13 @@
 //! ns per entry of the compact storage's 8-bit codec (`theta_postflop::fp8`): encode and decode of a river-sized row
-//! (3 actions x 700 hands), one thread. A guide for the codec's own speed, not a benchmark of record.
+//! (3 actions x 700 hands, or `FP8_BENCH_N`), one thread. A guide for the codec's own speed, not a benchmark of record.
 //!
 //!   cargo run --release -p theta-postflop --example fp8_bench
 use std::time::Instant;
 use theta_postflop::fp8;
 
 fn main() {
-    let n = 700;
+    // FP8_BENCH_N: hands per row (default 700; an odd count puts every other action row in the middle of a word).
+    let n: usize = std::env::var("FP8_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(700);
     let len = 3 * n;
     let rows: Vec<Vec<f32>> = (0..64).map(|r| (0..len).map(|i| (((i * 7919 + r * 104729) % 1009) as f32).powf(1.3) * if i % 5 == 0 { 0.0 } else { 1.0 }).collect()).collect();
     let mut words = vec![0i16; fp8::words(len)];

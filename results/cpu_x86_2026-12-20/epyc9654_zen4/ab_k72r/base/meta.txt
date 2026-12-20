@@ -1,0 +1,10 @@
+date: 2026-12-20 10:48:47 UTC
+host: AMD EPYC 9654 96-Core Processor, 8 cpus, 755 GB
+os: Linux 6.8.0-138-generic
+git:  (crates modified)
+bin: /root/theta/target/x86_64-unknown-linux-gnu/release
+reps: 2
+cases: k72r
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /root/out/ab_k72r/base/raw/warm (tables_cold: an empty directory)
+load at start: 27.04 37.44 34.50
+load at end: 39.60 39.02 37.01

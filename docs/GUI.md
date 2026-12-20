@@ -298,6 +298,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   **Unsettled** badge (amber) sits in the same places when a solve run with the settled-root check (`settle`) stopped
   at a limit with its first decisions still moving (`settle_warning`; tooltip "Moved 8.9 pts · Band 5 pts · 300
   it").
+  The app's postflop solves send `settle: "early"` (2026-12-20, docs/USAGE.md "Early stop"): a solve stops at the
+  accuracy or earlier once the street's first decisions have settled under the 0.5 % floor. A label first on the
+  accuracy line says how it stopped: **Settled** (accent: the early stop; tooltip "Moved 0.2 pts · Band 2 pts · 0.09%
+  of the pot · Floor 0.5% · Target 0.05% · 187 it") or **Target** (the accuracy reached; tooltip the exploitability, the
+  target and the iterations, and how much the first decisions still moved; amber when they still moved more than the
+  band, so the shown frequencies may not be final). The Sims screen's spot card shows the
+  same label after the cEV / ICM tag (`stopLabel` in `js/simsmodel.js`). A limit, a cancel or an opened tree has no
+  label (the Unsettled / Unstable badges and the accuracy text say those).
   A **device badge** follows them (2026-12-19, `deviceBadge` in `js/postflop.js`): **GPU** or **CPU+GPU** (accent;
   tooltip the kernel or the GPU's share), **CPU · GPU unavailable** (amber, `run.device_warning`: a GPU is there but
   the solve ran on the CPU; the tooltip is the reason and its fix, e.g. "no Vulkan driver (install the NVIDIA Vulkan
@@ -391,8 +399,15 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the cards shown, your result in bb, rake only where it can be rake). A graded postflop decision shows the hand's own
   action and theta's in bb (chips on hover), says when your size was graded as the tree's nearest one or the hand was
   solved in the smaller tree (2026-12-17). Each graded postflop decision shows theta's
-  mix and an Insights block (`decisions[].why`: gains and costs of the bet for your hand, with the kinds of hand they come
-  from). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
+  mix, an Odds block and a Why block per other choice. Odds (`decisions[].odds`, after GTOpen 1.53-1.54): one row each
+  for pot odds, equity, the call's EQR, call − fold (bb), MDF and the folds a bluff needs: the number, a bar with a
+  line at the number it is read against (equity and the call's share against the pot odds, the solve's continue share
+  against MDF, the solve's folds against what a bluff needs), and the sum in the hand's own amounts; definitions in the
+  rows' tooltips (formulas: docs/reference/my_hands_odds.md). Why (`decisions[].whys`, after GTOpen 1.52): your action
+  against every other choice the solve has there, folds included; where yours is not the solve's best, the best
+  comes first with a Best tag; each block "louder over quieter: ±bb", yours marked, the kind of bet or call, then the
+  parts (a call against the fold: Ahead, Catches up, Loses, Loses later). A result without `whys` shows the older
+  Insights block (`decisions[].why`: the bet against the check). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
   set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
   (results/gtopen3_2026-12-17).
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
