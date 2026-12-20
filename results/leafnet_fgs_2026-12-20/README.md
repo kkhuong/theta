@@ -276,7 +276,7 @@ total with the other agents' sessions at 08:30 PST: $8.56 of the $15.
 
 ## Plan: the big data run (waiting for Kevin's go-ahead on the budget)
 
-Runpod is frozen at 08:55 PST (balance $6.17; about $8.80 of the $15 spent). Nothing below has been run.
+Runpod is frozen since 08:35 PST (balance $6.17; about $8.80 of the $15 spent). Nothing below has been run.
 
 1. **Collect** (`big_run.sh PODS`, on the Mac, from theta/, after the branch is merged). It launches cpu3c-32 pods
    two at a time. Each runs `data.sh` for 100 minutes (2 FGS + 2 ICM workers, 8 threads each) at its own spot
