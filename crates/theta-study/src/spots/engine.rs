@@ -668,7 +668,7 @@ impl Engine {
 //
 // theta-postflop's `gpu_split::SplitRun`: the subtree kernel's units split between the GPU and the CPU each pass (the
 // CPU walks its units with its own kernel over the same rows, unified memory), then the top walk on the GPU. A fixed
-// `gpu_share` gives the same bits every run; `None` calibrates it from the measured throughput in iterations 2-3.
+// `gpu_share` gives the same bits every run; `None` calibrates it (bisected in iterations 2-8 to where both sides finish together).
 
 /// The CPU+GPU run of a solve (a stand-in without the feature: never constructed).
 // The solve loop's `device: "both"` (slot c's theta-device-both) calls these; until it lands they are unused.
