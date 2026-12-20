@@ -34,7 +34,11 @@ launch)
   echo "pod $name: $flavor $vcpu vCPU at \$$rate/h, $minutes min (worst case \$$worst); spent \$$(spent) + live \$$(live) -> \$$total of \$15" >&2
   awk -v t="$total" 'BEGIN { exit !(t > 15) }' && { echo "refused: over the \$15 budget"; exit 1; }
   commit=$(git ls-remote https://github.com/kkhuong/theta refs/heads/main | cut -f1)
-  patch=$(git -C "$THETA" diff "${PATCH_BASE:-49514ff}" ${PATCH_TO:-} --relative=theta -- . ':(exclude)results/leafnet_fgs_2026-12-20/pod*/*' ':(exclude)results/gpu_cloud/*' | gzip -9 | base64 | tr -d '\n')
+  if [ -n "${PATCH_PATHS:-}" ]; then  # e.g. "crates :(exclude)crates/*/tests/*" (word-split on purpose)
+    patch=$(git -C "$THETA" diff "${PATCH_BASE:-49514ff}" ${PATCH_TO:-} --relative=theta -- $PATCH_PATHS | gzip -9 | base64 | tr -d '\n')
+  else
+    patch=$(git -C "$THETA" diff "${PATCH_BASE:-49514ff}" ${PATCH_TO:-} --relative=theta -- . ':(exclude)results/leafnet_fgs_2026-12-20/pod*/*' ':(exclude)results/gpu_cloud/*' | gzip -9 | base64 | tr -d '\n')
+  fi
   job=$(base64 < "$HERE/job.sh" | tr -d '\n')
   stop=$(date -u -v+$((minutes + 15))M +%Y-%m-%dT%H:%M:%SZ)
   body=$(jq -cn --arg name "$name" --arg flavor "$flavor" --argjson vcpu "$vcpu" --arg commit "$commit" --arg patch "$patch" \
