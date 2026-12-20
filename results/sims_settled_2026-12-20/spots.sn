@@ -1,0 +1,45 @@
+#!/usr/bin/env snake
+# The spots of results/sims_settled_2026-12-20 (README "Settings"). Imported by trace.sn and measure.sn.
+#
+# Ante structure (every spot states it):
+# - 40bb spots: GTO Wizard library structure, 0.125bb from every player out of a 40.125bb stack (1bb dead in the
+#   pot, from the stack); BTN opens 2.3bb, BB calls (or 3-bets 9.2bb); ranges per hand class from
+#   fixtures/gtow/preflop_lib_8max_40bb_regular_ante.json (the built-in pack mtt-40bb, results/break_mode_2026-12-17).
+# - toy_turn (the settled-root / spike-guard test toy): no ante, pot 100 dead money at the root.
+# - big_menu (100bb): no ante, pot 6bb.
+# - mtt_icm_8max (preflop): BB ante 1bb posted after the blind, from the stack (bb_blind_first).
+import json, pathlib
+root = pathlib.Path(__file__).resolve().parents[2]
+pack = json.load(open(root / "crates/theta-study/data/packs/mtt-40bb.json"))
+srp, tbp = pack["items"][0]["args"], pack["items"][1]["args"]
+toy_r = "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s"
+app_oop = "AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo"
+app_ip = "QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo"
+
+POSTFLOP = [
+    {"id": "toy_turn", "what": "smoke: the settled-root test toy turn Kh7h2h5d, pot 100, 150 behind, no ante",
+     "args": {"board": "Kh7h2h5d", "pot": 100, "stack": 150, "oop_range": toy_r, "ip_range": toy_r,
+              "bets": {"turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2}},
+    {"id": "srp_k72r", "what": "SRP flop Ks7d2c, BB vs BTN 40bb (GTOW ranges), app SRP sizes",
+     "args": dict(srp, board="Ks7d2c")},
+    {"id": "3bp_a94r", "what": "3-bet pot flop Ah9d4c, BB 3-bettor vs BTN 40bb, app 3-bet-pot sizes",
+     "args": dict(tbp, board="Ah9d4c")},
+    {"id": "turn_k72r4", "what": "SRP turn Ks7d2c4h after flop b33-call (pot 10.1, 35.7 behind)",
+     "args": dict(srp, board="Ks7d2c4h", pot=10.1, stack=35.7, bets={"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}})},
+    {"id": "river_k72r49", "what": "SRP river Ks7d2c4h9s after b33-call, x-x (pot 10.1, 35.7 behind)",
+     "args": dict(srp, board="Ks7d2c4h9s", pot=10.1, stack=35.7, bets={"river": {"bet": "75,a", "raise": "a"}})},
+    {"id": "big_menu", "what": "SRP flop Kh7d2c 100bb (app default ranges), 33/75 every street, river +all-in",
+     "args": {"board": "Kh7d2c", "pot": 6, "stack": 97, "oop_range": app_oop, "ip_range": app_ip, "cap": 2,
+              "bets": {"flop": {"bet": "33,75", "raise": "a"}, "turn": {"bet": "33,75", "raise": "a"}, "river": {"bet": "33,75,a", "raise": "a"}}}},
+]
+
+MTT = {"stacks": [3000, 2500, 2000, 4000, 1500, 3500, 2200, 1800], "big_blind": 100, "small_blind": 50, "ante": 100,
+       "ante_type": "bb_blind_first", "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "all-in"]},
+       "equity": {"model": "mtt_icm", "payouts": [22.5, 15, 10.5, 8, 6.5, 5.4, 4.5, 3.8, 3.3, 3.0, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2],
+                  "other_stacks": [2600] * 22}}
+
+if __name__ == "__main__":
+    # snake spots.sn OUT.json [ids,...]: the postflop spots as sims_settled_eval takes them.
+    import sys
+    only = sys.argv[2].split(",") if len(sys.argv) > 2 else None
+    json.dump([s for s in POSTFLOP if not only or s["id"] in only], open(sys.argv[1], "w"), indent=1)

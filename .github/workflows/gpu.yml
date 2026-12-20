@@ -140,8 +140,9 @@ jobs:
   # choice is the CPU.
   tune-intel-mac:
     name: gpu tune macos-x86_64
-    # Intel macOS runners are few and queue for long: main's pushes only (as ci.yml's macos-x86_64), not merge trains.
-    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+    # Intel macOS runners are few and queue for long: the nightly schedule and on demand only (as ci.yml's
+    # macos-x86_64), not merge trains or main's pushes.
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -156,3 +157,34 @@ jobs:
           THETA_TUNING_FILE="$RUNNER_TEMP/tuning.json" THETA_CACHE=off target/fast-test/theta --json tune --quick > tune.json
           jq -c '{gpu: .knobs["postflop.device"].gpu, note: .knobs["postflop.device"].note, value: .knobs["postflop.device"].value, classes: (.knobs["postflop.device"].classes // {} | map_values(.margin))}' tune.json
           jq -e '(.knobs["postflop.device"].value // {} | [.[]] | all(. == "cpu"))' tune.json > /dev/null
+
+  # scripts/gpu-cloud/setup_check.sh (the one-command setup checked on a rented GPU) on a software adapter: the
+  # script's plumbing (setup.sh, the step times, tune, the gpu_only solve, the results block) before a pod is paid for.
+  setup-check-script:
+    name: gpu setup_check.sh (lavapipe, portable)
+    if: startsWith(github.ref, 'refs/heads/gpu/')
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 40
+    env:
+      THETA_COMMIT: ${{ github.sha }}
+      THETA_BENCH_MINUTES: "35"
+      THETA_IDLE_MINUTES: "0"
+      THETA_GPU_ADAPTER: llvmpipe
+      THETA_SETUP_ARGS: "--yes --gpu --portable"
+    steps:
+      - uses: actions/checkout@v4
+      - name: The pod's start command with --script setup_check.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          eval "$(bash scripts/gpu-cloud/runpod.sh start-command --script scripts/gpu-cloud/setup_check.sh)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
+      - name: Decode the results from the log
+        shell: bash
+        run: |
+          bash scripts/gpu-cloud/runpod.sh fetch-from-text "$RUNNER_TEMP/pod.log"
+          d=$(ls -d results/gpu_cloud_*_setup_check)
+          grep -q 'exit 0 in' "$d/summary.txt"
+          grep -q 'theta setup' "$d/setup_summary.txt"
+          test -s "$d/step_times.txt"
+          test -s "$d/raw/solve_cpu.json"

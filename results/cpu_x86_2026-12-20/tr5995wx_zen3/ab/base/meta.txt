@@ -1,0 +1,10 @@
+date: 2026-12-20 11:22:37 UTC
+host: AMD Ryzen Threadripper PRO 5995WX 64-Cores, 128 cpus, 125 GB
+os: Linux 6.8.0-57-generic
+git:  (crates modified)
+bin: /root/theta/target/x86_64-unknown-linux-gnu/release
+reps: 3
+cases: k72r turn river2k play_turn save nash6 mc6_det
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /root/out/ab/base/raw/warm (tables_cold: an empty directory)
+load at start: 24.63 21.56 19.52
+load at end: 29.65 33.18 26.07

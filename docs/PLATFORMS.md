@@ -53,6 +53,9 @@ What it does per system and GPU:
   runs `ldconfig` and writes the ICD file. The distribution's packages are not used there: they would try to replace the
   runtime's mounted compute libraries. Running the installer with `--no-kernel-module` was the other option; the
   extraction (scripts/gpu-cloud/nvidia_vulkan.sh first) is what was proven on an L4 with driver 595.112.13.
+  Where the runtime does mount the graphics libraries and the ICD (Runpod RTX 4090, driver 580.196.07), setup adds
+  only what NVIDIA's GLX library links against (`libglvnd0`, `libegl1` on Ubuntu): without libglvnd the loader skips
+  the ICD and Vulkan lists no device.
 - `auto` stays on the CPU until `theta tune` has measured the GPU faster on that machine, so building with the GPU
   feature changes no answer and no speed by itself; only `"device": "gpu"` (or `THETA_DEVICE=gpu`) asks for it.
 - Exit status: 0 done (the GPU path works, or there is no GPU and the CPU build is right); 1 a step failed; 2 usage;
@@ -66,6 +69,10 @@ What it does per system and GPU:
   Fedora 41, Arch, openSUSE Tumbleweed and Alpine containers; a real setup on the Ubuntu runner (lavapipe as the GPU)
   and the Windows runner (WARP, DX12 with the downloaded DXC), each ending in a solve that must run on the GPU; a dry
   run on macOS. Not tested by CI: real NVIDIA, AMD and Intel GPUs (Linux hosts and Windows), FreeBSD.
+- On a real NVIDIA GPU: `scripts/gpu-cloud/runpod.sh run --script scripts/gpu-cloud/setup_check.sh` runs
+  `scripts/setup.sh --yes` on a bare `ubuntu:24.04` pod, then `theta tune --quick` and a `gpu_only` solve
+  (results/gpu_cloud_2026-12-20_setup_check: RTX 4090 in a container, 11 minutes end to end, GPU path active).
+  The tuned build needs Python for its same-bits check; setup installs `python3` when there is none (asked).
 - Whether `gpu-wgpu` should be a default feature: results/setup_2026-12-19/README.md.
 
 ### By hand
@@ -104,7 +111,10 @@ were built from (theta's `.tdat` first, then HRC's `3wh.dat` / `.dat.br`), so a 
 and prints the directory to use: the tuned one only if every result is byte-identical. `--fast` / `-Fast` uses
 thin LTO. Worth it most on x86_64 (AVX2 + FMA, see SIMD below); on Apple silicon the portable build already
 targets the M1 and later. For x86_64 builds that run on any machine since 2013-2015, `scripts/build-x86-v3.sh` builds an
-x86-64-v3 copy next to the portable one, and `THETA_X86_LEVEL=auto` starts it (off by default; "x86_64: AVX2 and FMA").
+x86-64-v3 copy next to the portable one, which the portable programs start on a processor that has AVX2 (the default
+since 2026-12-20; `THETA_X86_LEVEL=baseline` turns it off; "x86_64: AVX2 and FMA"). On x86_64 the tuned build avoids
+gather / scatter instructions (`+prefer-no-gather,+prefer-no-scatter`): with them it was twice as slow on an Intel
+Xeon and up to 22 % slower on AMD Zen 4 (results/cpu_x86_2026-12-20).
 
 **Threads and memory**: all cores and the available memory (without swapping) by default; one setting for every program
 (`THETA_THREADS`, `THETA_MEMORY_MB`, per-call `threads` / `memory_mb`): "Where threads and memory are set" below.
@@ -114,8 +124,8 @@ fix list are below, "Per-OS audit"):
 
 - FreeBSD and other BSDs: the build needs libclang (`pkg install llvm`) for QuickJS's bindings.
 - x86_64: the portable build vectorises at SSE2 width and runs theta-pio's fused multiply-adds (Pio's arithmetic)
-  through the C library's `fmaf`. The x86-64-v3 build (`scripts/build-x86-v3.sh`, same bits) waits for a measurement
-  on real x86 hardware before it is switched on ("x86_64: AVX2 and FMA").
+  through the C library's `fmaf`; the x86-64-v3 build (`scripts/build-x86-v3.sh`, same bits) is 5-15 % faster on real
+  x86 hardware and is started by default when it is there ("x86_64: AVX2 and FMA").
 - Windows with more than 64 logical processors: theta counts one processor group (at most 64); ranked fix 2.
 - Programs moved away from the source tree need `THETA_DATA_DIR`.
 - Fixed 2026-12-18: aarch64 Linux compiles (Issues, 1); no test writes to `/tmp` (Issues, 2); Windows could not check
@@ -268,10 +278,11 @@ Monte Carlo throughput (5 threads 9.5-11 s, 11 threads 6.8-7.3 s for 5M deals of
 
 ### x86_64: AVX2 and FMA (2026-12-18)
 
-Settled in phase 1 of the cross-platform plan (docs/ROADMAP.md); timings wait for phase 2 on real x86 hardware.
+Settled in phase 1 of the cross-platform plan (docs/ROADMAP.md); measured in phase 2 on five x86 machines on 2026-12-20
+("Phase 2 measured" below).
 
-**Decision: an x86-64-v3 build next to the portable one, started by the portable one (`THETA_X86_LEVEL=auto`), off by
-default.** Compared with run-time dispatch:
+**Decision: an x86-64-v3 build next to the portable one, started by the portable one (`THETA_X86_LEVEL` unset or
+`auto`; on by default since 2026-12-20, `baseline` turns it off).** Compared with run-time dispatch:
 
 | | x86-64-v3 build beside the baseline | run-time dispatch (`is_x86_feature_detected!` + `#[target_feature]` copies) |
 |---|---|---|
@@ -292,13 +303,13 @@ dispatch.
   `theta-website` and `theta-data` twice (`--target` always given, so build scripts stay baseline; the v3 one with
   `CARGO_TARGET_<T>_RUSTFLAGS=-C target-cpu=x86-64-v3` in `target-x86-64-v3/`), copies the v3 programs into an
   `x86-64-v3/` folder next to the baseline ones and runs `scripts/same-bits.sh` on the two.
-- `theta_runtime::x86_level::select_build()`, the first call in each of those programs' `main`: with
-  `THETA_X86_LEVEL=auto`, a baseline build whose processor has every x86-64-v3 feature (AVX, AVX2, BMI1, BMI2, F16C,
-  FMA, LZCNT, MOVBE, XSAVE and v2's, as `is_x86_feature_detected!` reports them, which includes the OS saving AVX
+- `theta_runtime::x86_level::select_build()`, the first call in each of those programs' `main`: unless
+  `THETA_X86_LEVEL=baseline` (or `v1`, `off`), a baseline build whose processor has every x86-64-v3 feature (AVX,
+  AVX2, BMI1, BMI2, F16C, FMA, LZCNT, MOVBE, XSAVE and v2's, as `is_x86_feature_detected!` reports them, which includes the OS saving AVX
   state) starts `x86-64-v3/<its own name>`: `exec` on Unix (same process, arguments, environment and exit code),
   on Windows a child with the same console and arguments whose exit code it returns (Ctrl+C reaches both; the
-  parent ignores it through `theta_runtime::os::on_stop`). Unset, `baseline`, `v1` or `off`: the program runs itself
-  (the default). Anything else: a warning, then the same. A missing sibling or a processor without the features: the
+  parent ignores it through `theta_runtime::os::on_stop`). `baseline`, `v1` or `off`: the program runs itself (the
+  default until 2026-12-20). Anything else: a warning, then the program runs itself. A missing sibling or a processor without the features: the
   program runs itself, silently.
 - A v3 build started on a processor without its features stops at once with a message (exit code 1);
   `THETA_X86_UNCHECKED=1` lets it run under an emulator that hides them. Best effort: the check is compiled for v3 too,
@@ -329,13 +340,13 @@ dispatch.
 - Logs and probes: `results/xplat_phase1_2026-12-18/`.
 - In CI (the public repository's `x86-v3` job, ubuntu-24.04 and windows-2025, whose AMD / Intel processors have
   AVX2): the same build and comparison natively, the solver crates' tests on the v3 build, and on Linux an `strace`
-  check that `THETA_X86_LEVEL=auto` starts `x86-64-v3/theta` and that nothing does without it.
+  check that the baseline starts `x86-64-v3/theta` (unset or `auto`) and does not with `THETA_X86_LEVEL=baseline`.
 
 **Phase 2 (real x86 hardware): `scripts/x86-ab.sh OUT_DIR [--reps 5] [--skip-long]`** checks the processor, builds
 both with the benchmark examples (fat LTO, as shipped), stops unless `same-bits.sh` agrees, runs `scripts/bench.sh ab`
 (the two builds alternating case by case under one lock; bench.sh runs on Linux with GNU `time` and, untried so far, in Git Bash with
 bash's `time` since 2026-12-18), then `bench.sh compare` in exact mode, and writes `OUT_DIR/README.md` with the machine
-and the medians. `THETA_X86_LEVEL=auto` becomes the default only for what it measures faster.
+and the medians. It decided the default below (2026-12-20).
 
 **In CI, nightly** (Kevin 2026-12-18: Windows speed is measured in CI; Linux will also get a rented session): the
 `x86-nightly` job (windows-2025 and ubuntu-24.04, cron 07:40 UTC, never on a push) runs `scripts/ci-x86-nightly.sh`:
@@ -343,6 +354,35 @@ and the medians. `THETA_X86_LEVEL=auto` becomes the default only for what it mea
 (Linux: transparent huge pages `always` against the runner's default, rounds alternated; Windows: mimalloc's large OS
 pages, which need the "Lock pages in memory" right; mimalloc reports when it is missing). Results: the run's summary
 and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ratios over several nights.
+
+**Phase 2 measured (2026-12-20, results/cpu_x86_2026-12-20)** on rented x86 machines: AMD EPYC 9654 (Zen 4) and EPYC
+9575F (Zen 5) CPU pods, the hosts of GPU pods with an AMD Threadripper PRO 5995WX (Zen 3), an Intel Xeon Platinum 8352V
+(Ice Lake) and an AMD EPYC 7B12 (Zen 2). Postflop spots without ante; preflop cases with a 1bb BB ante.
+
+- **x86-64-v3 against the portable build: 5-15 % faster, the same bits** (`same-bits.sh` on every machine). K72r
+  (every thread): Zen 3 -5.2 %, Zen 4 -13.7 %, Ice Lake -8.7 %; turn -11 to -14 %; play_turn -8 to -15 %; nash6 -5 to
+  -10 %. The only slower medians were one-thread cases of 0.1-5 s on the noisiest hosts, whose repeats overlap. So
+  `THETA_X86_LEVEL` now defaults to `auto` (crates/theta-runtime/src/x86_level.rs); `scripts/same-bits.sh` and
+  `scripts/bench.sh` set `THETA_X86_LEVEL=baseline` so that each runs the build it is given.
+- **The tuned build and gathers.** With AVX-512, `-C target-cpu=native` lets LLVM turn the card-indexed reads at the
+  end of the showdown and fold sweeps (`card[a]`, `reach[same[h]]`, the write `out[h]`) into gather / scatter
+  instructions (29 in the Ice Lake build, none in x86-64-v3). The native build was **twice as slow as x86-64-v3 on the
+  Intel Xeon** (turn 0.82 vs 0.41 s, K72r 139 vs 66 s) and 4-22 % slower on Zen 4; x86-64-v4 (AVX-512, generic tuning)
+  was slow on Zen 5 too. With `-C target-feature=+prefer-no-gather,+prefer-no-scatter` (LLVM tuning features: same
+  instruction set, same answers) native is as fast as x86-64-v3 or a little faster (Ice Lake turn 0.39 s), so
+  `scripts/build-native.sh` / `.ps1`, which `scripts/setup.sh` runs by default, add them on x86_64. On Zen 3 (AVX2
+  only) native, native without gathers and x86-64-v3 are equal.
+- **Profile** (callgrind, one thread, turn: `perf` is not allowed in the pods): the showdown sweep is 55-68 % of the
+  instructions with v3, `fold_into` 9-12 %, `walk` 3-5 %, `regret_match_into` 2.5-4 %; with compact storage the 8-bit
+  encode 22-26 %. The sweep's serial f64 prefix sums fix the answer's bits, so it stays as it is (a branch-free
+  zero-reach add, the same bits, measured no faster).
+- **Compact storage, 8-bit guard** (`fp8::guard_words`): rows with an odd number of hands were ORed one byte at a
+  time; now word by word (a row that starts mid-word: `(w[j] >> 8) | (w[j + 1] << 8)`). Encode 2.5-4.6x faster on
+  odd rows, equal on even ones; the compact turn solve 9.5-14 % faster and the compact river 15 % (Zen 3, Zen 5, Ice
+  Lake), the same codes (`fp8` tests against the byte encoder) and the same fingerprints.
+- Not changed: dispatch inside one binary (`#[target_feature]` copies) is not needed while the v3 build exists and
+  the native build has no gathers; the portable build stays SSE2 (its compact storage is 25 % slower than v3's on
+  Zen 5: SSE2 has no 32-bit multiply for the codec's hash), which the default `auto` now skips where v3 is present.
 
 ### Allocator
 
@@ -495,8 +535,11 @@ section 9):
 - **Design**: the tree is flattened breadth-first into shared-memory buffers (unified memory: no copies, the CPU
   reads the results in place). Per iteration and traverser: regret matching (only the decisions of the player
   updated last), reaches down one dispatch per depth (only that player's; terminals read theirs from the parent),
-  terminal values (one threadgroup of 64 threads per terminal: slice sums of the opponent's strength-sorted hands,
-  per-card prefix sums, then each hand's place by binary search), then values and the regret / strategy-sum update
+  terminal values (since 2026-12-20 `term_ps`, GTOpen 1.55.3's idea: one threadgroup of 128 threads per terminal,
+  prefix sums of the opponent's reach by strength and per card segment, then each hand reads its sums from positions
+  precomputed per board, the subtree kernel's sweep layouts; O(m_o + m_p) per terminal; 1.4-2.3x the kernel before
+  it on rivers, 1.9x on turn_srp and a small flop, results/gtopen_port_2026-12-20; the kernel before it, one threadgroup
+  of 64 threads with a binary search per hand, is `set_prefix_terminals(false)`), then values and the regret / strategy-sum update
   up one dispatch per depth. f32 throughout (Metal has no f64), so results agree with the CPU to float noise
   (exploitability 0.387 vs 0.403 % pot after 100 turn iterations), not bit for bit; `write_back` puts the state into
   the `Game`, whose readers then check it. Other terminal kernels, kept as options: the CPU's sequential sweep in 8
@@ -544,7 +587,12 @@ section 9):
   (`run.device_note`), as before. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
-  `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target).
+  `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target), `GPU_PS=0`
+  the breadth-first kernel's terminals before `term_ps`, `GPU_BUILDS=N` times N set-ups in a row. Since `term_ps` the
+  breadth-first kernel measured faster than the subtree one on river_srp (0.097 vs 0.156 ms) and turn_srp (1.98 vs
+  2.97 ms) at ~16x the GPU memory; the routing is not changed yet (results/gtopen_port_2026-12-20). Keeping the GPU
+  set-up between flops (GTOpen 1.55.1) gains nothing measurable on Metal: Metal caches compiled shaders itself, and a
+  flop's set-up is the CPU's table building (same README).
 - **CPU and GPU on one solve** (`device: "both"`, engine `theta_postflop::gpu_split`, 2026-12-19): each pass the
   subtree kernel's units are split between the GPU and the CPU (each walks its units over the same shared rows), then
   the CPU walks the top tree. The GPU's share of the work is given (theta tune) or calibrated (iterations 2-8 bisect it to where both sides finish together). Fixed shares give the same bits every run. `gpu_bench` with `GPU_SPLIT=0.4` (or
@@ -640,6 +688,69 @@ compute part of the NVIDIA driver (phase 0: wgpu found no adapter, results/gpu_c
 module) and checks `vulkaninfo` before anything is built; `theta tune` and the device notes now say whether a build
 lacks the GPU feature or the machine lacks an adapter.
 
+## Speed regressions in CI (2026-12-20)
+
+Kevin 2026-12-20: "Windows speed still important because we care about Windows users too". GitHub's minutes are free
+for the public repository, so every push to main times a few solves on four runner types and flags a clear slowdown
+the day it lands. Files: `.github/workflows/perf.yml` (called by ci.yml), `scripts/perf-ci.sh` (the measurement),
+`scripts/perf_calib.rs` (the calibration workload), `scripts/perf_ci.py` (comparison and rebaseline),
+`results/perf_ci/baseline.json` (the baseline) and `results/perf_ci/README.md` (the noise measured when it was set up).
+
+**What runs where.** One job each on `ubuntu-24.04` (linux-x86_64), `ubuntu-24.04-arm` (linux-aarch64),
+`windows-2025` (windows-msvc, timed through Git Bash) and `macos-15` (macos-arm64); Intel macOS is left out (few
+runners, long queues). When: pushes to main and `workflow_dispatch` of ci.yml or perf.yml; a push to `perf/**`
+runs perf.yml alone (`scripts/ci-branch.sh REF --prefix perf`). Not on merge trains (`ci/**`) or pull requests.
+Each job builds the benchmark programs (release, thin LTO as in ci.yml's release jobs; rust-cache per runner type),
+then `scripts/perf-ci.sh` runs one untimed warm-up round and seven timed rounds (nine when rebaselining) of ten
+`scripts/bench.sh` cases: `turn`, `river2k`, `save`, `treebuild`, `play_turn`, `fgs_ft9_1`, `fgs_ft6_2`, `mtt1000`,
+`nash6`, `mc6_det` (postflop DCFR on every core and on one thread, a `.theta` save + load, a tree build, Play's turn
+re-solve, FGS at two depths, the MTT DE-ICM tree, enumerated 6-max Nash, one-thread Monte Carlo; settings and ante
+structure as in `scripts/bench.sh list`: postflop no ante, preflop BB ante 1bb first, from the stack). Never `k72r`
+(6-8 minutes on a runner) or `report`.
+
+**Normalising.** `scripts/perf_calib.rs` (standard library only, compiled with plain `rustc -O` in a second) is a
+fixed mix of a dependent integer and floating-point chain, a regret-matching-like vector pass over 4 MB and a stream
+over 64 MB, timed best-of-3 on one thread (SINGLE) and as one copy per logical CPU at once (MULTI), before the first
+round and after every round. A case's normalised time is the median over rounds of its wall time divided by the
+calibration around that round (SINGLE for the one-thread cases `river2k`, `treebuild`, `mc6_det`; MULTI for the
+rest). A busier or slower runner slows both; a slower Theta slows only the case.
+
+**Deciding.** `perf_ci.py report` compares each case's normalised time with the baseline entry of the same runner
+type **and processor model** (one label lands on different processors: AMD EPYC and Intel Xeon on x86_64), using the
+case's tolerance (15 %, wider where the baseline's own runs or rounds spread more or the case is a few timer ticks long,
+at most 40 %; results/perf_ci/README.md has the noise behind it):
+
+| status | meaning | shows as |
+|---|---|---|
+| `ok` | within the tolerance | table only |
+| `faster` | below the baseline by more than the tolerance: a speed-up landed (rebaseline) | table only |
+| `slower?` | above it in this run | notice annotation |
+| `slower? (noisy)` | above it, but the run's middle rounds (all but the fastest and slowest) spread more than 30 % | table only |
+| `REGRESSION` | above it in this run and in main's previous run on the same runner type, each against the baseline of its own processor | **warning annotation** |
+| `FAILED` | the case failed or its processes disagreed | warning annotation |
+
+main's previous result comes from that run's `perf-NAME` artifact (read-only, `gh api .../actions/artifacts`).
+A processor the baseline does not know is compared for information only (a notice says so). The job never fails on
+timings: the table is in the job summary and the numbers in the artifact `perf-NAME` (90 days). It fails only when
+the programs do not build or a script breaks.
+
+**Rebaseline** after an intended speed change, a runner image or compiler change that moves every case, or to add a
+processor: `gh workflow run perf.yml -R kkhuong/theta --ref main -f rebaseline=true` (dispatching needs the repository
+owner's rights: Kevin's `gh`, or Actions > perf > Run workflow on github.com; the agents' token gets HTTP 403). Its `rebaseline` job merges the
+four new results into the committed baseline (other processors kept) and uploads `baseline.json` as the artifact
+`perf-baseline`; commit it to `results/perf_ci/baseline.json` by hand (nothing is committed or opened
+automatically). Several runs can be merged locally: `snake scripts/perf_ci.py rebaseline --baseline
+results/perf_ci/baseline.json --out results/perf_ci/baseline.json DIR...` with the downloaded `perf-*` artifacts.
+
+**What it can detect:** a slowdown of about 15 % or more in one of the ten solves on any of the four OSes, Windows
+included, within two pushes to main; a case that crashes; a Windows-only or arm64-only slowdown (each OS has its own
+baseline). **What it cannot:** slowdowns under the tolerance (use `scripts/bench.sh ab` on a quiet machine: 2-3 %
+there is real); anything in cases it does not run (large flops, `k72r`, `report`, memory, the GPU paths, Intel
+macOS); fat-LTO effects (CI builds thin LTO); which commit caused it when several land between two runs (bisect
+with `bench.sh ab`); a slowdown that also slows the calibration (a compiler regression in plain loops); and changes
+on a processor the baseline lacks. Shared runners also move in steps when GitHub changes images or hardware: if every
+case on one OS moves together, suspect the runner and rebaseline.
+
 ## Per-OS audit (2026-12-18) and ranked fixes
 
 Cross-platform phase 1 (docs/ROADMAP.md): what theta does today on each OS, whether it is efficient, the fix, and
@@ -680,8 +791,8 @@ M3 Pro:
 
 **Ranked fix list** (value for players first; "here" = verifiable on this Mac, "hardware" = phase 2):
 
-1. **x86_64 AVX2 / FMA**: built and checked here behind `THETA_X86_LEVEL` (off): the A/B is `scripts/x86-ab.sh` on an
-   x86_64 Linux or Windows machine (hardware). If it wins: ship the v3 programs in release archives, give theta-desktop
+1. **x86_64 AVX2 / FMA**: measured 2026-12-20 on five x86 machines ("Phase 2 measured"): v3 5-15 % faster, now the
+   default behind `THETA_X86_LEVEL`. Still to do: ship the v3 programs in release archives, give theta-desktop
    the same launcher and a v3 app build, then decide on dispatch for the hottest loops (section above).
 2. **Windows above 64 logical processors** (Threadripper, EPYC, Xeon workstations): count with
    `GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)`; Windows 11 / Server 2022 spread a process's threads over all groups
@@ -769,7 +880,7 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
    1024 deals at a time from an atomic counter; one thread deals exactly what it dealt before. Gain about 3%, not
    30%: macOS already rotates threads over both core kinds. Measurements in `results/perf2_2026-12-14.md`).
 3. **x86_64 release builds with FMA.** Decided 2026-12-18: an x86-64-v3 build beside the portable one, started by it
-   with `THETA_X86_LEVEL=auto` (off until phase 2 measures it): "x86_64: AVX2 and FMA".
+   with `THETA_X86_LEVEL=auto`, the default since phase 2 measured it (2026-12-20): "x86_64: AVX2 and FMA".
 4. ~~mimalloc in theta-upi~~ (done: `crates/theta-pio/src/main.rs`).
 5. ~~One `THETA_THREADS` / `THETA_MEMORY_MB` setting~~ (done 2026-12-14: `theta_preflop::resources`, table above).
 6. **Metal** for the postflop DCFR loops: prototype done (GPU section, 2026-12-14); next: flop trees (reaches per
