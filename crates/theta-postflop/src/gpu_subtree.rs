@@ -27,6 +27,10 @@
 //! `S = S * gamma + reach * s`; DCFR+ last iterate `R = max(R * pos + (c - v), 0)`. f32 (the CPU's terminal sums are
 //! f64): compiled with fast math off. Kept beside `crate::gpu` (the reference); used only where measured faster.
 //!
+//! Host side: `crate::subtree_plan` (which games, the pre-order tree, the cut, the sweep layouts, the coefficients),
+//! shared with the wgpu kernel (`crate::gpu_wgpu`), so a support is added there once; this module adds Metal's
+//! threadgroup-memory budget (the unit cap), the buffers and the dispatches.
+//!
 //! Unsafe gate (safety/unsafe_sites.toml): the Metal calls objc2-metal marks `unsafe` and the views of shared buffers,
 //! one per block with a `SAFETY` note, as in `crate::gpu`, whose helpers (`buffer`, `zeros`, `wrap`, `slice`) this
 //! module uses. The safe variant is the CPU kernel (fast.rs), which the differential tests compare with.
@@ -44,7 +48,9 @@ use objc2_metal::{
 };
 
 use crate::arena::BlockRef;
-use crate::gpu::{buffer, shareable, slice, terminal_coefs, wrap, zeros, Buffer, Pipeline};
+use crate::gpu::{buffer, shareable, slice, wrap, zeros, Buffer, Pipeline};
+use crate::subtree_plan::{self, Plan, PlanOptions, GNode, FOLD};
+pub use crate::subtree_plan::Cut;
 use crate::tree::Node;
 use crate::Game;
 
@@ -476,44 +482,6 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
 }
 "#;
 
-/// One node of a pre-order table (`GNode` in the shader).
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct GNode {
-    kp: u32,
-    parent: u32,
-    roff: u32,
-    de: u32,
-    size: u32,
-    lc: u32,
-    vslot: u32,
-    aux: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Oh {
-    ps: u16,
-    c0: u16,
-    c1: u16,
-    pad: u16,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct Th {
-    lo: u16,
-    hi: u16,
-    lta: u16,
-    lea: u16,
-    ena: u16,
-    ltb: u16,
-    leb: u16,
-    enb: u16,
-    same: i16,
-    pad: u16,
-}
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Params {
@@ -527,11 +495,6 @@ struct Params {
     pad: u32,
 }
 
-const NONE: u16 = 0xFFFF;
-const ACTION: u32 = 0;
-const CHANCE: u32 = 1;
-const FOLD: u32 = 2;
-const SHOW: u32 = 3;
 /// Threadgroup memory of one threadgroup (Apple GPUs: 32 KB).
 const TG_MEMORY: usize = 32 << 10;
 
@@ -578,71 +541,6 @@ pub struct SubtreeSolver {
     _dev: Retained<ProtocolObject<dyn MTLDevice>>,
 }
 
-/// How the tree was cut into units (for reports and tests).
-#[derive(Clone, Debug, Default)]
-pub struct Cut {
-    /// Nodes of the tree, units, top nodes.
-    pub nodes: usize,
-    pub units: usize,
-    pub top: usize,
-    /// Terminals of the largest unit, and of the tree.
-    pub largest: usize,
-    pub terminals: usize,
-    /// Node records a threadgroup caches in its threadgroup memory.
-    pub cache: usize,
-}
-
-/// Unit roots (largest first) and, per node, whether it is a top node.
-type Units = (Vec<u32>, Vec<bool>);
-
-/// The cut: units (subtree roots, largest first) and the top nodes. Splits the unit with the most terminals at its root
-/// until there are `target` units (or the largest has under half a share of the terminals), then any unit with more
-/// nodes than `cap` (its records must fit in threadgroup memory).
-fn cut(kids: &[Vec<u32>], terms: &[usize], size: &[u32], target: usize, cap: usize) -> Units {
-    let nn = kids.len();
-    let mut units: Vec<u32> = vec![0];
-    let mut top = vec![false; nn];
-    let split = |units: &mut Vec<u32>, top: &mut Vec<bool>, i: usize| {
-        let u = units.swap_remove(i);
-        top[u as usize] = true;
-        units.extend(&kids[u as usize]);
-    };
-    while units.len() < target {
-        let Some((i, &u)) = units.iter().enumerate().filter(|&(_, &u)| !kids[u as usize].is_empty()).max_by_key(|&(_, &u)| terms[u as usize]) else { break };
-        if terms[u as usize] * 2 * target < terms[0] {
-            break;
-        }
-        split(&mut units, &mut top, i);
-    }
-    while let Some(i) = units.iter().position(|&u| size[u as usize] as usize > cap && !kids[u as usize].is_empty()) {
-        split(&mut units, &mut top, i);
-    }
-    units.sort_by_key(|&u| std::cmp::Reverse(terms[u as usize]));
-    (units, top)
-}
-
-/// The cut with the least estimated time per pass: the units run side by side, so the largest unit's terminals, then
-/// the top walk, one threadgroup visiting every top node and unit root (half a terminal each; measured on the river
-/// spots, results/gpu_subtree_2026-12-18). Targets 1 to 256 units.
-fn best_cut(kids: &[Vec<u32>], terms: &[usize], size: &[u32], cap: usize) -> Units {
-    let mut best: Option<(f64, Units)> = None;
-    let mut last = 0;
-    for target in 1..=256usize {
-        let c = cut(kids, terms, size, target, cap);
-        if c.0.len() == last {
-            continue;
-        }
-        last = c.0.len();
-        let largest = c.0.iter().map(|&u| terms[u as usize]).max().unwrap_or(0) as f64;
-        let top = c.1.iter().filter(|&&x| x).count() as f64;
-        let cost = largest + 0.5 * (top + c.0.len() as f64);
-        if best.as_ref().is_none_or(|b| cost < b.0) {
-            best = Some((cost, c));
-        }
-    }
-    best.map(|b| b.1).unwrap_or_else(|| cut(kids, terms, size, 1, cap))
-}
-
 impl SubtreeSolver {
     pub fn available() -> bool {
         MTLCreateSystemDefaultDevice().is_some()
@@ -661,75 +559,12 @@ impl SubtreeSolver {
     }
 
     fn build(game: &mut Game, share: bool, unit_target: Option<usize>) -> Result<SubtreeSolver, String> {
-        // f32 rows only. This also keeps out the compact storage's shared river subtrees (`crate::rivers`, lever 2 of
-        // `THETA_COMPACT_LEVERS`), which exist only in compact builds: the unit cut needs every river node of its own.
-        if game.is_compressed() || game.is_compact() {
-            return Err("the subtree kernel has f32 storage only".into());
-        }
-        if game.bunching().is_some() {
-            return Err("the subtree kernel has no bunching yet".into());
-        }
-        if !game.strategy_locks().is_empty() || game.trust().is_some() {
-            return Err("the subtree kernel: no locks".into());
-        }
-        let li = crate::gpu::last_iterate_mode(game)?;
-        game.expand_isomorphic();
-        game.unpark_last_iterate();
+        // Which games, the pre-order tree, the cut and every table: the host side shared with the wgpu kernel
+        // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
+        let li = subtree_plan::prepare(game)?;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
-        let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
-        let maxh = n[0].max(n[1]) as usize;
-        if maxh > 1326 || maxh == 0 {
-            return Err(format!("{maxh} hands: 1 to 1326"));
-        }
-        // Pre-order flattening: node, parent, edge, card dealt, depth.
-        type Flat<'a> = (&'a Node, u32, u32, u32, u32);
-        let mut order: Vec<Flat> = vec![];
-        let mut stack: Vec<Flat> = vec![(&game.root, u32::MAX, 0, 255, 0)];
-        while let Some(x) = stack.pop() {
-            let v = order.len() as u32;
-            order.push(x);
-            let (node, .., d) = x;
-            match node {
-                Node::Action(a) => {
-                    for (i, c) in a.children.iter().enumerate().rev() {
-                        stack.push((c, v, i as u32, 255, d + 1));
-                    }
-                }
-                Node::Chance(ch) => {
-                    for (i, (c, &card)) in ch.children().iter().zip(ch.cards.iter()).enumerate().rev() {
-                        stack.push((c, v, i as u32, card as u32, d + 1));
-                    }
-                }
-                _ => {}
-            }
-        }
-        let nn = order.len();
-        let mut kids_of: Vec<Vec<u32>> = vec![vec![]; nn];
-        for (v, x) in order.iter().enumerate().skip(1) {
-            kids_of[x.1 as usize].push(v as u32);
-        }
-        let mut terms = vec![0usize; nn];
-        let mut size = vec![1u32; nn];
-        for v in (0..nn).rev() {
-            if kids_of[v].is_empty() {
-                terms[v] = 1;
-            } else {
-                terms[v] = kids_of[v].iter().map(|&c| terms[c as usize]).sum();
-                size[v] = 1 + kids_of[v].iter().map(|&c| size[c as usize]).sum::<u32>();
-            }
-        }
-        let depth = order.iter().map(|x| x.4).max().unwrap_or(0) as usize;
-        let amax = order
-            .iter()
-            .map(|x| match x.0 {
-                Node::Action(a) => a.children.len(),
-                _ => 1,
-            })
-            .max()
-            .unwrap_or(1);
-        if amax > 4095 || nn > (1 << 30) {
-            return Err("the tree is too big for the subtree kernel".into());
-        }
+        let order = subtree_plan::preorder(game);
+        let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         // Threadgroup memory: the sweep rows, the reductions, then node records.
         // One set of sweep rows: Rj (maxh), S (maxh + 1), C (2 maxh + 52), ST (32); two sets when 128+ node records
         // still fit beside them.
@@ -738,264 +573,31 @@ impl SubtreeSolver {
         let nb = if TG_MEMORY >= 2 * sweep * 4 + fixed + 128 * (std::mem::size_of::<GNode>() + 16) { 2 } else { 1 };
         // Each cached node: its record and a terminal's coefficients.
         let ncap = (TG_MEMORY - nb * sweep * 4 - fixed) / (std::mem::size_of::<GNode>() + 16);
-        let (units, top) = match unit_target {
-            Some(t) => cut(&kids_of, &terms, &size, t, ncap),
-            None => best_cut(&kids_of, &terms, &size, ncap),
-        };
-        let single = units == [0];
-        // Levels the kernel's walk can go below its start: the deepest node under a unit root, or in the top tree.
-        let mut below = vec![0u32; nn];
-        for v in (1..nn).rev() {
-            let p = order[v].1 as usize;
-            below[p] = below[p].max(below[v] + 1);
-        }
-        let top_depth = (0..nn).filter(|&v| top[v]).map(|v| order[v].4 + 1).max().unwrap_or(0);
-        let drel = units.iter().map(|&u| below[u as usize]).max().unwrap_or(0).max(top_depth) as usize + 1;
-        let mut is_unit = vec![false; nn];
-        for &u in &units {
-            is_unit[u as usize] = true;
-        }
-        let mut vslot = vec![0u32; nn];
-        let mut slots = 0u32;
-        for v in 0..nn {
-            if is_unit[v] || top[v] {
-                vslot[v] = slots;
-                slots += 1;
-            }
-        }
-        let cut_info = Cut {
-            nodes: nn,
-            units: units.len(),
-            top: top.iter().filter(|&&x| x).count(),
-            largest: units.iter().map(|&u| terms[u as usize]).max().unwrap_or(0),
-            terminals: terms[0],
-            cache: ncap,
-        };
         // Rows: shared arenas or copies (pre-order).
         let order4: Vec<(&Node, u32, u32, u32)> = order.iter().map(|x| (x.0, x.1, x.2, x.3)).collect();
         let shared = if share && !li { shareable(&order4) } else { None };
         let shared_li = if share && li { crate::gpu::shareable_li(&order4).0 } else { None };
-        let mut entries = 0usize;
-        let mut act_roff = vec![];
-        let mut gn = vec![GNode::default(); nn];
-        let mut coefs: Vec<[f32; 4]> = vec![];
-        // Sweep layouts: 0 = folds (every hand), then one per showdown table.
-        let mut tables: Vec<&crate::tree::Showdown> = vec![];
-        let mut keys: Vec<u64> = vec![];
-        for (v, &(node, par, e, c, d)) in order.iter().enumerate() {
-            let g = &mut gn[v];
-            g.parent = par;
-            g.de = d | e << 16;
-            g.size = size[v];
-            g.lc = c << 24;
-            g.vslot = vslot[v];
-            let nk = kids_of[v].len() as u32;
-            match node {
-                Node::Action(a) => {
-                    if a.strategy_lock().is_some() || a.locked || a.frozen().is_some() {
-                        return Err("the subtree kernel: no locks".into());
-                    }
-                    if a.packed.is_some() {
-                        return Err("the subtree kernel has f32 rows only".into());
-                    }
-                    if a.player > 1 {
-                        return Err("the subtree kernel: two players".into());
-                    }
-                    g.kp = ACTION | (a.player as u32) << 8 | nk << 16;
-                    let row = if li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
-                    let off = match (&shared, &shared_li) {
-                        (Some(_), _) | (None, Some(_)) => row.placement().map_or(0, |(_, o)| o),
-                        _ => entries,
-                    };
-                    entries += row.len();
-                    g.roff = u32::try_from(off).map_err(|_| "the tree is too big for the GPU (2^32 entries)".to_string())?;
-                    act_roff.push(g.roff);
-                }
-                Node::Chance(ch) => {
-                    g.kp = CHANCE | nk << 16;
-                    g.aux = (ch.weight as f32).to_bits();
-                }
-                Node::Fold { .. } | Node::Showdown { .. } => {
-                    g.aux = (coefs.len() / 2) as u32;
-                    coefs.extend(terminal_coefs(game, node));
-                    if let Node::Showdown { table, .. } = node {
-                        g.kp = SHOW;
-                        let key = std::sync::Arc::as_ptr(table) as u64;
-                        let l = 1 + match keys.iter().position(|&k| k == key) {
-                            Some(b) => b,
-                            None => {
-                                keys.push(key);
-                                tables.push(table);
-                                keys.len() - 1
-                            }
-                        } as u32;
-                        if l >= 1 << 24 {
-                            return Err("too many showdown boards for the subtree kernel".into());
-                        }
-                        g.lc |= l;
-                    } else {
-                        g.kp = FOLD;
-                    }
-                }
-            }
-            if is_unit[v] {
-                g.kp |= 0x1000;
-            }
-        }
-        match (&shared, &shared_li) {
-            (Some([r, _]), _) => entries = r.len(),
-            (None, Some(r)) => entries = r.len(),
-            _ => {}
-        }
-        // The top tree: the top nodes and the unit roots, pre-order, with its own parents and sizes.
-        let mut topt: Vec<GNode> = vec![];
-        if !single {
-            let mut local = vec![u32::MAX; nn];
-            let mut leaves = 0u32;
-            let mut st = vec![0u32];
-            while let Some(v) = st.pop() {
-                let v = v as usize;
-                local[v] = topt.len() as u32;
-                let mut g = gn[v];
-                g.parent = if v == 0 { u32::MAX } else { local[order[v].1 as usize] };
-                if is_unit[v] {
-                    // A leaf of the top walk (never expanded there): `aux` is its ordinal, its value row's place in the
-                    // top walk's prefetch.
-                    g.aux = leaves;
-                    leaves += 1;
-                }
-                topt.push(g);
-                if top[v] {
-                    st.extend(kids_of[v].iter().rev().copied());
-                }
-            }
-            for i in (0..topt.len()).rev() {
-                topt[i].size = 1;
-            }
-            for i in (1..topt.len()).rev() {
-                let p = topt[i].parent as usize;
-                topt[p].size += topt[i].size;
-            }
-        }
-        // Sweep tables.
-        let hands_of = |q: usize| &game.t.hands[q];
-        let nl = 1 + tables.len();
-        if nl * 2 * 54 > u32::MAX as usize {
-            return Err("too many showdown boards for the subtree kernel".into());
-        }
-        let mut oh: Vec<Oh> = vec![];
-        let mut th: Vec<Th> = vec![];
-        let mut loff = vec![0u32; nl * 2 * 2];
-        let mut seg = vec![0u16; nl * 2 * 54];
-        // A layout's valid hands of player q (strength, index), weakest first (folds: every hand, strength 0).
-        let valid_of = |l: usize, q: usize| -> Vec<(u32, usize)> {
-            if l == 0 {
-                (0..n[q] as usize).map(|j| (0, j)).collect()
-            } else {
-                let it = &tables[l - 1].items[q];
-                it[1..it.len() - 1].iter().map(|x| (x.strength, x.index as usize)).collect()
-            }
+        let plan = Plan::build(game, &order, PlanOptions { units: unit_target, cap: ncap, arena_offsets: shared.is_some() || shared_li.is_some(), li })?;
+        let entries = match (&shared, &shared_li) {
+            (Some([r, _]), _) => r.len(),
+            (None, Some(r)) => r.len(),
+            _ => plan.entries,
         };
-        for l in 0..nl {
-            for q in 0..2 {
-                // q as the opponent: its place in the sorted row and the card segments.
-                let valid = valid_of(l, q);
-                let mut e = vec![Oh { ps: NONE, c0: NONE, c1: NONE, pad: 0 }; n[q] as usize];
-                for (i, &(_, j)) in valid.iter().enumerate() {
-                    e[j].ps = i as u16;
-                }
-                let mut s = vec![0u16; 54];
-                let mut at = 0usize;
-                let mut held: Vec<Vec<usize>> = vec![vec![]; 52];
-                for &(_, j) in &valid {
-                    let (a, b) = hands_of(q)[j];
-                    held[a as usize].push(j);
-                    held[b as usize].push(j);
-                }
-                for c in 0..52 {
-                    s[c] = at as u16;
-                    for (k, &j) in held[c].iter().enumerate() {
-                        if hands_of(q)[j].0 as usize == c {
-                            e[j].c0 = (at + k) as u16;
-                        } else {
-                            e[j].c1 = (at + k) as u16;
-                        }
-                    }
-                    at += held[c].len() + 1;
-                }
-                s[52] = at as u16;
-                s[53] = valid.len() as u16;
-                seg[(l * 2 + q) * 54..(l * 2 + q + 1) * 54].copy_from_slice(&s);
-                loff[(l * 2 + q) * 2] = oh.len() as u32;
-                oh.extend(e);
-                // q as the traverser against o = 1 - q: its positions in o's sorted row and card segments.
-                let o = 1 - q;
-                let ovalid = valid_of(l, o);
-                let mut ocard: Vec<Vec<u32>> = vec![vec![]; 52];
-                for &(st, j) in &ovalid {
-                    let (a, b) = hands_of(o)[j];
-                    ocard[a as usize].push(st);
-                    ocard[b as usize].push(st);
-                }
-                let mut oseg = vec![0usize; 53];
-                let mut at = 0usize;
-                for c in 0..52 {
-                    oseg[c] = at;
-                    at += ocard[c].len() + 1;
-                }
-                oseg[52] = at;
-                let ostr: Vec<u32> = ovalid.iter().map(|x| x.0).collect();
-                let mut mystr: Vec<Option<u32>> = vec![if l == 0 { Some(0) } else { None }; n[q] as usize];
-                if l > 0 {
-                    for &(st, h) in &valid {
-                        mystr[h] = Some(st);
-                    }
-                }
-                let mut t = vec![Th { lo: NONE, ..Default::default() }; n[q] as usize];
-                for (h, x) in t.iter_mut().enumerate() {
-                    let (a, b) = (hands_of(q)[h].0 as usize, hands_of(q)[h].1 as usize);
-                    x.same = game.t.same[q][h] as i16;
-                    x.ena = (oseg[a + 1] - 1) as u16;
-                    x.enb = (oseg[b + 1] - 1) as u16;
-                    if l == 0 {
-                        x.lo = 0;
-                        continue;
-                    }
-                    let Some(sh) = mystr[h] else { continue };
-                    let lt = |v: &[u32]| v.partition_point(|&y| y < sh);
-                    let le = |v: &[u32]| v.partition_point(|&y| y <= sh);
-                    x.lo = lt(&ostr) as u16;
-                    x.hi = le(&ostr) as u16;
-                    x.lta = (oseg[a] + lt(&ocard[a])) as u16;
-                    x.lea = (oseg[a] + le(&ocard[a])) as u16;
-                    x.ltb = (oseg[b] + lt(&ocard[b])) as u16;
-                    x.leb = (oseg[b] + le(&ocard[b])) as u16;
-                }
-                loff[(l * 2 + q) * 2 + 1] = th.len() as u32;
-                th.extend(t);
+        let (units, nn) = (&plan.units, plan.nodes.len());
+        let (depth, drel, amax, slots) = (plan.depth, plan.drel, plan.amax, plan.slots);
+        // For the CPU+GPU split: each unit's terminals, and the top nodes (every ancestor of a unit root).
+        let unit_terms: Vec<usize> = units
+            .iter()
+            .map(|&u| plan.nodes[u as usize..u as usize + plan.nodes[u as usize].size as usize].iter().filter(|g| g.kp & 15 >= FOLD).count())
+            .collect();
+        let mut node_top = vec![false; nn];
+        for &u in units {
+            let mut p = plan.nodes[u as usize].parent;
+            while p != u32::MAX && !node_top[p as usize] {
+                node_top[p as usize] = true;
+                p = plan.nodes[p as usize].parent;
             }
         }
-        // Each unit's showdown layout when all its showdowns share one (a river subtree: one board), else 0.
-        let ulay: Vec<u32> = units
-            .iter()
-            .map(|&u| {
-                let (u, e) = (u as usize, u as usize + size[u as usize] as usize);
-                let mut l = None;
-                for g in &gn[u..e] {
-                    if g.kp & 15 == SHOW {
-                        let x = g.lc & 0xFF_FFFF;
-                        match l {
-                            None => l = Some(x),
-                            Some(y) if y != x => return 0,
-                            _ => {}
-                        }
-                    }
-                }
-                l.unwrap_or(0)
-            })
-            .collect();
-        let hands: Vec<u32> = (0..2).flat_map(|p| game.t.hands[p].iter().map(|&(a, b)| a as u32 | (b as u32) << 8)).collect();
-        let weights: Vec<f32> = (0..2).flat_map(|p| game.t.weights[p].iter().copied()).collect();
         // Threads: one hand per thread up to the pipeline's limit, else more.
         let compile = |tg: usize, hpt: usize| -> Result<Pipeline, String> {
             let src = format!(
@@ -1046,38 +648,38 @@ impl SubtreeSolver {
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
             walk,
             tg,
-            n,
+            n: plan.n,
             li,
-            cut: cut_info,
-            single,
+            cut: plan.cut.clone(),
+            single: plan.single,
             iteration: game.iteration,
-            nodes: buffer(&dev, &gn)?,
-            topt: buffer(&dev, &topt)?,
+            nodes: buffer(&dev, &plan.nodes)?,
+            topt: buffer(&dev, &plan.topt)?,
             regrets,
             ssum: match &shared {
                 Some([_, s]) => wrap(&dev, s).ok_or("Metal: no-copy buffer failed")?,
                 None => zeros(&dev, if li { 0 } else { entries * 4 })?,
             },
             vrow: zeros(&dev, slots as usize * maxh * 4)?,
-            hands: buffer(&dev, &hands)?,
-            weights: buffer(&dev, &weights)?,
-            oh: buffer(&dev, &oh)?,
-            th: buffer(&dev, &th)?,
-            loff: buffer(&dev, &loff)?,
-            seg: buffer(&dev, &seg)?,
-            unit_list: buffer(&dev, &units)?,
-            coefs: buffer(&dev, &coefs)?,
-            ulay: buffer(&dev, &ulay)?,
+            hands: buffer(&dev, &plan.hands)?,
+            weights: buffer(&dev, &plan.weights)?,
+            oh: buffer(&dev, &plan.oh)?,
+            th: buffer(&dev, &plan.th)?,
+            loff: buffer(&dev, &plan.loff)?,
+            seg: buffer(&dev, &plan.seg)?,
+            unit_list: buffer(&dev, units)?,
+            coefs: buffer(&dev, &plan.coefs)?,
+            ulay: buffer(&dev, &plan.ulay)?,
             shared,
             shared_li,
             entries,
-            act_roff,
-            unit_terms: units.iter().map(|&u| terms[u as usize]).collect(),
+            act_roff: plan.act_roff.clone(),
+            unit_terms,
             unit_roots: units.clone(),
-            unit_lay: ulay.clone(),
-            node_size: size.clone(),
-            node_top: top.clone(),
-            node_vslot: vslot.clone(),
+            unit_lay: plan.ulay.clone(),
+            node_size: plan.nodes.iter().map(|g| g.size).collect(),
+            node_top,
+            node_vslot: plan.nodes.iter().map(|g| g.vslot).collect(),
             maxh,
             _dev: dev,
         };
