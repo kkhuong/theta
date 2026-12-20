@@ -137,8 +137,10 @@ Nothing here is a speed claim: lavapipe and WARP run on the CPU, and wgpu's Meta
 (the native Metal kernel is). `device: "auto"` never picks this kernel without a measurement: theta tune's device
 classes decide per machine.
 
-**The plan for the real-GPU measurement** (ROADMAP, cross-platform item 3; within Kevin's $15 AWS budget, cost shown
-before the run, auto-terminating; not done):
+**The plan for the real-GPU measurement** (ROADMAP, cross-platform item 3; within Kevin's $15 budget, cost shown
+before the run, auto-terminating; not done). 2026-12-19: it runs on a rented Runpod GPU instead of AWS,
+automated by `scripts/gpu-cloud/` (bench_gpu.sh in the pod, runpod.sh on the Mac; scripts/gpu-cloud/README.md), with
+the timings from the new `wgpu_bench` example; the steps below stay the plan:
 1. One AWS `g6.xlarge` (NVIDIA L4, 4 vCPU, 16 GB; about $0.80/h on demand, Ubuntu 24.04 Deep Learning Base AMI with the
    NVIDIA driver and Vulkan ICD), an hour at most; a second short run on an AMD instance (`g4ad.xlarge`, Radeon Pro
    V520, about $0.38/h) if budget allows. The instance shuts itself down after 90 minutes (`shutdown -h +90`).

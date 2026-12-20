@@ -839,6 +839,16 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
 
     let mut fp = tuning::fingerprint_full();
     fp["gpu_path"] = json!(crate::postflop::gpu_ready());
+    // Off macOS the system has no GPU name for theta; the wgpu adapter (when built with it) is the GPU path's.
+    #[cfg(feature = "gpu-wgpu")]
+    if fp["gpu"].is_null() {
+        if let Some(i) = theta_postflop::gpu_wgpu::adapter_info() {
+            fp["gpu"] = json!(format!("{} ({:?}, wgpu)", i.name, i.backend));
+        }
+    }
+    if let Some(why) = crate::postflop::gpu_unready_reason() {
+        fp["gpu_note"] = json!(why);
+    }
     Ok(json!({
         "format": tuning::FORMAT,
         "fingerprint": fp,
@@ -874,7 +884,11 @@ fn table_text(doc: &Value) -> String {
         doc["fingerprint"]["cpu"].as_str().unwrap_or("?"),
         doc["fingerprint"]["cores"],
         doc["fingerprint"]["performance_cores"].as_u64().map_or(String::new(), |p| format!(", {p} performance")),
-        doc["fingerprint"]["gpu"].as_str().unwrap_or("no GPU path"),
+        match (doc["fingerprint"]["gpu"].as_str(), doc["fingerprint"]["gpu_note"].as_str()) {
+            (Some(g), None) => g.to_string(),
+            (Some(g), Some(why)) => format!("{g}; no GPU path: {why}"),
+            (None, why) => format!("no GPU path ({})", why.unwrap_or("none")),
+        },
     );
     for (name, k) in doc["knobs"].as_object().into_iter().flatten() {
         if let Some(classes) = k["classes"].as_object() {
