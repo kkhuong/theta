@@ -1,0 +1,72 @@
+## 20bb, BTN vs BB, folded ["U8", "U7", "LJ", "HJ", "CO", "SB"], flop Kh7d2c, 400 random 6-card dead sets
+| folded | model | mean abs(rho - MC) | max | mean abs(rho - 1) (effect) | build s | tables MB |
+|---|---|---|---|---|---|---|
+| 2 | no bunching (rho = 1); MC 1.8e7 kept deals, SE ~0.0005, 8.4s | 0.0334 | 0.1181 | 0.0334 | 0.00 | 0 |
+| 2 | exact count (6-card table) | 0.0002 | 0.0006 | 0.0334 | 1.08 | 66 |
+| 2 | separable model, exact count | 0.0002 | 0.0009 | 0.0334 | 0.00 | 2 |
+| 2 | marginal model (K = 0), exact count | 0.0018 | 0.0067 | 0.0334 | 0.00 | 2 |
+| 2 | separable model, sampled 2.0e6 deals | 0.0005 | 0.0018 | 0.0334 | 0.08 | 2 |
+| 2 | separable model, sampled 8.0e6 deals | 0.0003 | 0.0015 | 0.0334 | 0.26 | 2 |
+| 2 | exact count (6-card table) | 0.0002 | 0.0006 | 0.0334 | 1.06 | 66 |
+| 2 | groups [1, 1] (6-card table) | 0.0006 | 0.0021 | 0.0334 | 1.19 | 64 |
+| 3 | no bunching (rho = 1); MC 1.5e7 kept deals, SE ~0.0005, 7.1s | 0.0540 | 0.1953 | 0.0540 | 0.00 | 0 |
+| 3 | exact count (6-card table) | 0.0002 | 0.0008 | 0.0540 | 1.68 | 66 |
+| 3 | separable model, exact count | 0.0003 | 0.0016 | 0.0540 | 0.53 | 2 |
+| 3 | marginal model (K = 0), exact count | 0.0030 | 0.0117 | 0.0540 | 0.53 | 2 |
+| 3 | separable model, sampled 2.0e6 deals | 0.0006 | 0.0023 | 0.0540 | 0.15 | 2 |
+| 3 | separable model, sampled 8.0e6 deals | 0.0004 | 0.0017 | 0.0540 | 0.58 | 2 |
+| 3 | groups [2, 1] (6-card table) | 0.0015 | 0.0043 | 0.0540 | 1.53 | 66 |
+| 3 | groups [1, 1, 1] (6-card table) | 0.0021 | 0.0060 | 0.0540 | 1.64 | 64 |
+| 4 | no bunching (rho = 1); MC 1.2e7 kept deals, SE ~0.0006, 4.5s | 0.0780 | 0.2897 | 0.0780 | 0.00 | 0 |
+| 4 | groups [2, 2] (6-card table) | 0.0032 | 0.0094 | 0.0780 | 2.23 | 68 |
+| 4 | separable model, groups [2, 2] | 0.0033 | 0.0102 | 0.0780 | 0.01 | 4 |
+| 4 | marginal model (K = 0), groups [2, 2] | 0.0061 | 0.0225 | 0.0780 | 0.01 | 4 |
+| 4 | separable model, sampled 2.0e6 deals | 0.0009 | 0.0041 | 0.0780 | 0.31 | 2 |
+| 4 | separable model, sampled 8.0e6 deals | 0.0007 | 0.0030 | 0.0780 | 1.30 | 2 |
+| 4 | groups [2, 2] (6-card table) | 0.0032 | 0.0094 | 0.0780 | 2.27 | 68 |
+| 4 | groups [1, 1, 1, 1] (6-card table) | 0.0047 | 0.0138 | 0.0780 | 2.04 | 64 |
+| 6 | no bunching (rho = 1); MC 4.8e6 kept deals, SE ~0.0009, 1.6s | 0.1371 | 0.5782 | 0.1371 | 0.00 | 0 |
+| 6 | groups [3, 3] (6-card table) | 0.0096 | 0.0305 | 0.1371 | 3.48 | 68 |
+| 6 | separable model, groups [3, 3] | 0.0097 | 0.0311 | 0.1371 | 1.12 | 4 |
+| 6 | marginal model (K = 0), groups [3, 3] | 0.0136 | 0.0464 | 0.1371 | 1.12 | 4 |
+| 6 | separable model, sampled 2.0e6 deals | 0.0015 | 0.0050 | 0.1371 | 1.21 | 2 |
+| 6 | separable model, sampled 8.0e6 deals | 0.0012 | 0.0048 | 0.1371 | 4.58 | 2 |
+| 6 | groups [2, 2, 2] (6-card table) | 0.0125 | 0.0400 | 0.1371 | 2.93 | 70 |
+| 6 | groups [1, 1, 1, 1, 1, 1] (6-card table) | 0.0152 | 0.0493 | 0.1371 | 2.83 | 64 |
+
+## 100bb, BTN vs BB, folded ["U8", "U7", "LJ", "HJ", "CO", "SB"], flop Kh7d2c, 400 random 6-card dead sets
+| folded | model | mean abs(rho - MC) | max | mean abs(rho - 1) (effect) | build s | tables MB |
+|---|---|---|---|---|---|---|
+| 2 | no bunching (rho = 1); MC 1.8e7 kept deals, SE ~0.0005, 9.0s | 0.0271 | 0.0971 | 0.0271 | 0.00 | 0 |
+| 2 | exact count (6-card table) | 0.0001 | 0.0006 | 0.0271 | 1.04 | 66 |
+| 2 | separable model, exact count | 0.0002 | 0.0009 | 0.0271 | 0.00 | 2 |
+| 2 | marginal model (K = 0), exact count | 0.0018 | 0.0068 | 0.0271 | 0.00 | 2 |
+| 2 | separable model, sampled 2.0e6 deals | 0.0006 | 0.0021 | 0.0271 | 0.08 | 2 |
+| 2 | separable model, sampled 8.0e6 deals | 0.0003 | 0.0014 | 0.0271 | 0.29 | 2 |
+| 2 | exact count (6-card table) | 0.0001 | 0.0006 | 0.0271 | 1.14 | 66 |
+| 2 | groups [1, 1] (6-card table) | 0.0005 | 0.0015 | 0.0271 | 1.11 | 64 |
+| 3 | no bunching (rho = 1); MC 1.5e7 kept deals, SE ~0.0005, 7.8s | 0.0447 | 0.1607 | 0.0447 | 0.00 | 0 |
+| 3 | exact count (6-card table) | 0.0002 | 0.0008 | 0.0447 | 1.79 | 66 |
+| 3 | separable model, exact count | 0.0003 | 0.0012 | 0.0447 | 0.63 | 2 |
+| 3 | marginal model (K = 0), exact count | 0.0028 | 0.0109 | 0.0447 | 0.63 | 2 |
+| 3 | separable model, sampled 2.0e6 deals | 0.0007 | 0.0026 | 0.0447 | 0.17 | 2 |
+| 3 | separable model, sampled 8.0e6 deals | 0.0004 | 0.0018 | 0.0447 | 0.76 | 2 |
+| 3 | groups [2, 1] (6-card table) | 0.0011 | 0.0036 | 0.0447 | 1.67 | 66 |
+| 3 | groups [1, 1, 1] (6-card table) | 0.0015 | 0.0047 | 0.0447 | 1.69 | 64 |
+| 4 | no bunching (rho = 1); MC 1.2e7 kept deals, SE ~0.0006, 4.7s | 0.0665 | 0.2423 | 0.0665 | 0.00 | 0 |
+| 4 | groups [2, 2] (6-card table) | 0.0024 | 0.0072 | 0.0665 | 2.28 | 68 |
+| 4 | separable model, groups [2, 2] | 0.0025 | 0.0080 | 0.0665 | 0.02 | 4 |
+| 4 | marginal model (K = 0), groups [2, 2] | 0.0053 | 0.0185 | 0.0665 | 0.02 | 4 |
+| 4 | separable model, sampled 2.0e6 deals | 0.0009 | 0.0036 | 0.0665 | 0.32 | 2 |
+| 4 | separable model, sampled 8.0e6 deals | 0.0006 | 0.0020 | 0.0665 | 1.36 | 2 |
+| 4 | groups [2, 2] (6-card table) | 0.0024 | 0.0072 | 0.0665 | 2.15 | 68 |
+| 4 | groups [1, 1, 1, 1] (6-card table) | 0.0036 | 0.0108 | 0.0665 | 2.42 | 64 |
+| 6 | no bunching (rho = 1); MC 4.9e6 kept deals, SE ~0.0009, 1.9s | 0.1209 | 0.4599 | 0.1209 | 0.00 | 0 |
+| 6 | groups [3, 3] (6-card table) | 0.0074 | 0.0207 | 0.1209 | 3.76 | 68 |
+| 6 | separable model, groups [3, 3] | 0.0076 | 0.0215 | 0.1209 | 1.16 | 4 |
+| 6 | marginal model (K = 0), groups [3, 3] | 0.0116 | 0.0379 | 0.1209 | 1.16 | 4 |
+| 6 | separable model, sampled 2.0e6 deals | 0.0015 | 0.0061 | 0.1209 | 1.33 | 2 |
+| 6 | separable model, sampled 8.0e6 deals | 0.0012 | 0.0047 | 0.1209 | 5.54 | 2 |
+| 6 | groups [2, 2, 2] (6-card table) | 0.0099 | 0.0277 | 0.1209 | 3.77 | 70 |
+| 6 | groups [1, 1, 1, 1, 1, 1] (6-card table) | 0.0122 | 0.0346 | 0.1209 | 3.90 | 64 |
+

@@ -1,0 +1,30 @@
+{
+ "about": "nash: FGS depth 1, 4 players, BB ante 1bb first from the stack",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     20,
+     15,
+     10,
+     8
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_ante_first",
+    "equity": {
+     "model": "fgs",
+     "payouts": [
+      50,
+      30,
+      20
+     ],
+     "depth": 1
+    },
+    "iterations": 60
+   }
+  }
+ ]
+}

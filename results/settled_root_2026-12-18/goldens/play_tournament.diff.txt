@@ -1,0 +1,11 @@
+added    /steps/0/json/stats/unsettled_decisions: 0
+added    /steps/1/json/stats/unsettled_decisions: 0
+added    /steps/3/json/stats/unsettled_decisions: 0
+added    /steps/4/json/stats/unsettled_decisions: 3
+added    /steps/5/json/stats/unsettled_decisions: 3
+added    /steps/6/json/stats/unsettled_decisions: 3
+added    /steps/7/json/stats/unsettled_decisions: 3
+added    /steps/8/json/stats/unsettled_decisions: 3
+added    /steps/9/json/stats/unsettled_decisions: 3
+added    /steps/9/text/$json_text/unsettled_decisions: 3
+# 10 added, 0 removed, 0 changed

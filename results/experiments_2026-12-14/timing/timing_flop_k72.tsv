@@ -1,0 +1,7 @@
+spot	config	rep	iter_0.3	secs_0.3	maxrss_mb	load
+flop_k72	dcfr	1	230	117.7104	5174	12.37
+flop_k72	dcfr+/li	1	380	195.8426	2743	15.28
+flop_k72	dcfr+/li	2	380	196.0859	2743	13.28
+flop_k72	dcfr	2	230	116.5416	5174	13.32
+flop_k72	dcfr	3	230	116.5401	5173	13.53
+flop_k72	dcfr+/li	3	380	195.5336	2744	14.32

@@ -1,0 +1,6 @@
+$ theta eval AsKsQsJsTs2c3d
+exit: 0
+--- stdout
+7462
+--- stderr
+

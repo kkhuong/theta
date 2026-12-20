@@ -1,0 +1,47 @@
+# Measurement spots of the arena storage item (2026-12-18): GTO Wizard MTTGeneral 40.125 library, 8-max, BTN opens 2.3bb,
+# BB calls; ante 0.125bb from every player, taken from the stack (already in the pot); chips: 1bb = 100.
+#   snake spots.sn            -> spots.json (river, turn, flop_small, flop_light, flop_full, k72r)
+# - turn: GTO Wizard's Ks7d2c4h turn root (results/warm_start_2026-12-18/turn_requests.json: compare_gtow.js --turn's
+#   request, the turn-root ranges and GTOW's turn / river menus, cap 4, min-raise, allin_commit 0.65 on the turn).
+# - river: the same ranges and river menus on Ks7d2c4h9s (the turn checked through: pot 850, 3650 behind).
+# - flop_light: GTO Wizard's Ks7d2c flop request (results/compact_accuracy_2026-12-18/gtow_request_postflop_solve.json)
+#   with compare_gtow.js --light's menus: the first bet and raise size of each list plus all-in on every street.
+# - flop_small: that flop with one bet size per street for each player (BB 32.79 % on the flop, 50 % later, as the BTN),
+#   raises all-in only, no leads (485 k nodes): small enough for every storage on this Mac.
+# - flop_full: that request unchanged (14.5 M nodes: estimate only, never solved here).
+import json, os
+here = os.path.dirname(os.path.abspath(__file__))
+turns = json.load(open(os.path.join(here, '../warm_start_2026-12-18/turn_requests.json')))['requests']
+turn = dict(turns[0] if isinstance(turns, list) else turns[list(turns)[0]])
+assert turn['board'] == 'Ks7d2c4h', turn['board']
+for k in ('accuracy', 'max_iterations', 'cache', 'save', 'estimate_only'):
+    turn.pop(k, None)
+river = json.loads(json.dumps(turn))
+river['board'] = 'Ks7d2c4h9s'
+river['bets'] = {p: {'river': v['river']} for p, v in turn['bets'].items()}
+river.pop('allin_commit', None)
+flop = json.load(open(os.path.join(here, '../compact_accuracy_2026-12-18/gtow_request_postflop_solve.json')))
+for k in ('accuracy', 'max_iterations', 'cache', 'save', 'estimate_only', 'storage'):
+    flop.pop(k, None)
+def one(l):
+    v = [t for t in l.split(',') if t and t != 'a']
+    return ','.join(v[:1] + (['a'] if 'a' in l.split(',') else []))
+def light(m):
+    out = {}
+    for k, v in m.items():
+        out[k] = ' | '.join(one(x.strip()) for x in v.split('|')) if k == 'raise' else one(v)
+    return out
+flop_light = json.loads(json.dumps(flop))
+flop_light['bets'] = {p: {s: light(m) for s, m in streets.items()} for p, streets in flop['bets'].items()}
+flop_small = json.loads(json.dumps(flop))
+flop_small['bets'] = {p: {'flop': {'bet': '32.79', 'raise': 'a'}, 'turn': {'bet': '50', 'raise': 'a'}, 'river': {'bet': '50', 'raise': 'a'}} for p in ('oop', 'ip')}
+# k72r: theta-check's K72r benchmark tree (scripts/bench.sh k72r: Kh7d2c, pot 1000, 3500 behind, 33 % / 75 % and
+# all-in on every street, no raises but all-in, cap 2, the bench's BB defend / BTN open ranges; no ante).
+BB_DEF = "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o"
+BTN_OPEN = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo"
+k72 = {'board': 'Kh7d2c', 'pot': 1000, 'stack': 3500, 'oop_range': BB_DEF, 'ip_range': BTN_OPEN, 'cap': 2,
+       'bets': {p: {st: {'bet': '33,75,a', 'raise': 'a'} for st in ('flop', 'turn', 'river')} for p in ('oop', 'ip')}}
+spots = {'river': river, 'turn': turn, 'flop_small': flop_small, 'flop_light': flop_light, 'flop_full': flop, 'k72r': k72}
+json.dump(spots, open(os.path.join(here, 'spots.json'), 'w'), indent=0)
+for k, v in spots.items():
+    print(k, v['board'], v['pot'], v['stack'], json.dumps(v['bets']))

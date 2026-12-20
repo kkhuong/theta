@@ -1,0 +1,10 @@
+spot	config	it_0.5	s_0.5	it_0.3	s_0.3	pruned_share	reps
+turn_srp	dcfr	90	0.3932	120	0.5375	0.000	5
+turn_srp	dcfr-pf	95	0.4771	110	0.5537	0.000	5
+turn_srp	linear	145	0.8488	200	1.1703	0.000	5
+turn_srp	dcfr+	80	0.6252	140	1.0985	0.000	5
+turn_srp	pcfr+	190	1.0136	280	1.4654	0.000	5
+turn_srp	pdcfr+	180	0.9415	265	1.4046	0.000	5
+turn_srp	dcfr/prune	90	0.4455	120	0.5891	0.028	5
+turn_srp	dcfr/prune:r20	95	0.4192	125	0.5312	0.033	5
+turn_srp	dcfr-pf/prune	95	0.5004	110	0.5702	0.027	5

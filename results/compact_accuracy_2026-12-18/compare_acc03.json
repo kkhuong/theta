@@ -1,0 +1,1537 @@
+{
+ "deep_spr_Ah9d4c7s_100bb": {
+  "f32": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 233,
+   "exploitability_pct": 0.27511771656799144,
+   "wall_s": 7.790858030319214,
+   "ev_bb": [
+    1.719983241644607,
+    4.380016687598262
+   ],
+   "dev_bb": [
+    0.0,
+    0.0
+   ],
+   "dev_pct_pot": 0.0
+  },
+  "low_memory": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 433,
+   "exploitability_pct": 0.13552374725525282,
+   "wall_s": 14.26899003982544,
+   "ev_bb": [
+    1.7202307840819953,
+    4.379769176389532
+   ],
+   "dev_bb": [
+    0.00024754243738811966,
+    -0.0002475112087307707
+   ],
+   "dev_pct_pot": 0.004058072744067535
+  },
+  "compact": {
+   "dev_vs_low_memory_pct_pot": 0.0003194670691466287,
+   "iterations": 433,
+   "exploitability_pct": 0.2963755662929237,
+   "wall_s": 24.475236892700195,
+   "ev_bb": [
+    1.720250271573213,
+    4.379749714077536
+   ],
+   "dev_bb": [
+    0.000267029928606064,
+    -0.00026697352072687866
+   ],
+   "dev_pct_pot": 0.004377539813214164
+  },
+  "nodes": {
+   "root": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.039145557290977184,
+     "max_combo_tv": 0.35381648857946857,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 1.3593644752531997
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.03001860488821584,
+     "max_combo_tv": 0.23044313546942696,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 0.46685760506063323
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.036071181641343514,
+     "max_combo_tv": 0.25510982424020767,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 0.8925068701925665
+    }
+   },
+   "c": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.08180938252910873,
+     "max_combo_tv": 0.5079394984936698,
+     "low_reach": false,
+     "min_reach": 0.5628029100355829,
+     "max_action_diff_pts": 3.055466463934242
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.05801651998064496,
+     "max_combo_tv": 0.9408211691170436,
+     "low_reach": false,
+     "min_reach": 0.5628029100355829,
+     "max_action_diff_pts": 3.343092386308222
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.06710237572372085,
+     "max_combo_tv": 0.8915105084888637,
+     "low_reach": false,
+     "min_reach": 0.5628029100355829,
+     "max_action_diff_pts": 0.6697029795804416
+    }
+   },
+   "c, b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.0014380929328460358,
+     "max_combo_tv": 0.5968743427091567,
+     "low_reach": false,
+     "min_reach": 0.4472207606450224,
+     "max_action_diff_pts": 0.963944376873288
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.0016584224027867578,
+     "max_combo_tv": 0.11993662622990087,
+     "low_reach": false,
+     "min_reach": 0.4472207606450224,
+     "max_action_diff_pts": 0.12853039541028677
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0008897485565094585,
+     "max_combo_tv": 0.09459913149476051,
+     "low_reach": false,
+     "min_reach": 0.4472207606450224,
+     "max_action_diff_pts": 0.8354140072431737
+    }
+   },
+   "b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.03016836207511946,
+     "max_combo_tv": 0.6063057780265808,
+     "low_reach": false,
+     "min_reach": 0.42358948006366715,
+     "max_action_diff_pts": 1.2718292084772043
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.018488695374075343,
+     "max_combo_tv": 0.33348903339356184,
+     "low_reach": false,
+     "min_reach": 0.42358948006366715,
+     "max_action_diff_pts": 0.7340507061590285
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0226113351785164,
+     "max_combo_tv": 0.5775773525238037,
+     "low_reach": false,
+     "min_reach": 0.42358948006366715,
+     "max_action_diff_pts": 0.5541739229185993
+    }
+   },
+   "b201, b9770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.003158767878424377,
+     "max_combo_tv": 0.961480937898159,
+     "low_reach": false,
+     "min_reach": 0.020552367538943468,
+     "max_action_diff_pts": 0.026731525515666377
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.0021271670677887504,
+     "max_combo_tv": 0.585614550858736,
+     "low_reach": false,
+     "min_reach": 0.020552367538943468,
+     "max_action_diff_pts": 0.0019660920109743074
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0010253215963704594,
+     "max_combo_tv": 0.4660295397043228,
+     "low_reach": false,
+     "min_reach": 0.020552367538943468,
+     "max_action_diff_pts": 0.028697613444406134
+    }
+   },
+   "b458": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.03295891091545818,
+     "max_combo_tv": 0.3223673582615447,
+     "low_reach": true,
+     "min_reach": 1.3964713584694654e-05,
+     "max_action_diff_pts": 0.32416473294468173
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.060414206489589894,
+     "max_combo_tv": 0.4630529158603167,
+     "low_reach": true,
+     "min_reach": 1.3964713584694654e-05,
+     "max_action_diff_pts": 1.135985298087483
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.043347202917146915,
+     "max_combo_tv": 0.352089257678017,
+     "low_reach": true,
+     "min_reach": 1.3964713584694654e-05,
+     "max_action_diff_pts": 0.9642044698363716
+    }
+   },
+   "b458, b9770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.0023373936352956517,
+     "max_combo_tv": 0.06230182386934757,
+     "low_reach": true,
+     "min_reach": 6.429158606676512e-07,
+     "max_action_diff_pts": 4.840443964499591
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.018225211069862548,
+     "max_combo_tv": 0.9332820982817793,
+     "low_reach": true,
+     "min_reach": 6.429158606676512e-07,
+     "max_action_diff_pts": 0.3316308879110372
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.016985001027607458,
+     "max_combo_tv": 0.9334977082908154,
+     "low_reach": true,
+     "min_reach": 6.429158606676512e-07,
+     "max_action_diff_pts": 4.508813076588554
+    }
+   },
+   "b9770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.011776076273295275,
+     "max_combo_tv": 0.14217859611144945,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.31219191813353364
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.03216540973014269,
+     "max_combo_tv": 0.25498366355895996,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.6042520981742294
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.020618007662405954,
+     "max_combo_tv": 0.20850113034248352,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.9164439280808234
+    }
+   }
+  },
+  "small_actions": [
+   {
+    "node": "root",
+    "action": "Bet 458 (75%)",
+    "f32": 0.004422556217050813,
+    "compact": 0.0010896310226542268,
+    "low_memory": 1.3964713584694654e-05
+   },
+   {
+    "node": "root",
+    "action": "All-in 9770",
+    "f32": 3.7573153789099833e-06,
+    "compact": 0.0,
+    "low_memory": 0.0
+   },
+   {
+    "node": "c",
+    "action": "Check",
+    "f32": 0.01524322259354604,
+    "compact": 0.0038882751733693476,
+    "low_memory": 6.750259000850022e-05
+   },
+   {
+    "node": "c",
+    "action": "All-in 9770",
+    "f32": 2.3429802453990272e-05,
+    "compact": 0.0,
+    "low_memory": 0.0
+   },
+   {
+    "node": "c, b201",
+    "action": "All-in 9770",
+    "f32": 6.0413803708284243e-05,
+    "compact": 0.0,
+    "low_memory": 0.0
+   },
+   {
+    "node": "b458",
+    "action": "All-in 9770",
+    "f32": 0.04345718502281588,
+    "compact": 0.04451476441615427,
+    "low_memory": 0.046038599844416994
+   }
+  ]
+ },
+ "monotone_Qs8s3s": {
+  "f32": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 233,
+   "exploitability_pct": 0.29773200513480585,
+   "wall_s": 72.64655494689941,
+   "ev_bb": [
+    2.123124926483919,
+    3.9768751544324488
+   ],
+   "dev_bb": [
+    0.0,
+    0.0
+   ],
+   "dev_pct_pot": 0.0
+  },
+  "low_memory": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 283,
+   "exploitability_pct": 0.24859016709169213,
+   "wall_s": 94.16102075576782,
+   "ev_bb": [
+    2.126509599702037,
+    3.9734904194095098
+   ],
+   "dev_bb": [
+    0.0033846732181177686,
+    -0.0033847350229387983
+   ],
+   "dev_pct_pot": 0.05548745939243932
+  },
+  "compact": {
+   "dev_vs_low_memory_pct_pot": 0.0062323640281833756,
+   "iterations": 433,
+   "exploitability_pct": 0.2295480174780189,
+   "wall_s": 169.43207383155823,
+   "ev_bb": [
+    2.126129425496318,
+    3.97386936106642
+   ],
+   "dev_bb": [
+    0.0030044990123985825,
+    -0.003005793366028797
+   ],
+   "dev_pct_pot": 0.0492753010824393
+  },
+  "nodes": {
+   "root": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.0800021970938652,
+     "max_combo_tv": 0.27344764374203123,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 7.967239219701716
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.08743553090613072,
+     "max_combo_tv": 0.3825949266049804,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 8.725211024951108
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.015254108367298768,
+     "max_combo_tv": 0.17056038230657578,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 0.7579718052493911
+    }
+   },
+   "c": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.028344932897032587,
+     "max_combo_tv": 0.19559509169960165,
+     "low_reach": false,
+     "min_reach": 0.761291036992752,
+     "max_action_diff_pts": 1.5232000180410377
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.030861211151851503,
+     "max_combo_tv": 0.19559509169960165,
+     "low_reach": false,
+     "min_reach": 0.761291036992752,
+     "max_action_diff_pts": 2.9165144160838596
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0185104580614786,
+     "max_combo_tv": 0.20581936626695096,
+     "low_reach": false,
+     "min_reach": 0.761291036992752,
+     "max_action_diff_pts": 1.393314398042822
+    }
+   },
+   "c, b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.0026540141816564487,
+     "max_combo_tv": 0.08502499059994584,
+     "low_reach": false,
+     "min_reach": 0.7008367692664119,
+     "max_action_diff_pts": 3.7479684807634195
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.0026547680712348948,
+     "max_combo_tv": 0.08502499059994584,
+     "low_reach": false,
+     "min_reach": 0.7008367692664119,
+     "max_action_diff_pts": 4.106319293868732
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0,
+     "max_combo_tv": 0.0,
+     "low_reach": false,
+     "min_reach": 0.7008367692664119,
+     "max_action_diff_pts": 0.3583508131053126
+    }
+   },
+   "b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.017738578747604723,
+     "max_combo_tv": 0.26717074697211274,
+     "low_reach": false,
+     "min_reach": 0.15145685497238043,
+     "max_action_diff_pts": 1.2248125524943587
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.022342929041092596,
+     "max_combo_tv": 0.3305980868025813,
+     "low_reach": false,
+     "min_reach": 0.15145685497238043,
+     "max_action_diff_pts": 1.275154878674245
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.010005725822151066,
+     "max_combo_tv": 0.20746788382530212,
+     "low_reach": false,
+     "min_reach": 0.15145685497238043,
+     "max_action_diff_pts": 0.05034246225083111
+    }
+   },
+   "b201, b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.0422649651414073,
+     "max_combo_tv": 0.386472386377136,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 1.4032495932144395
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.04521912412303944,
+     "max_combo_tv": 0.5027329745462339,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.36811817444446504
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.024768922017596014,
+     "max_combo_tv": 0.1845453423447907,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 1.0351314187699745
+    }
+   },
+   "b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.043175727801479886,
+     "max_combo_tv": 0.37849264667602256,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 1.2158038236094737
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.05764756284825986,
+     "max_combo_tv": 0.613960047972796,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 1.3472613951140244
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.033986352708726394,
+     "max_combo_tv": 0.44322534650564194,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.13145757150455073
+    }
+   }
+  },
+  "small_actions": [
+   {
+    "node": "root",
+    "action": "All-in 3770",
+    "f32": 1.5997333188942157e-06,
+    "low_memory": 0.0,
+    "compact": 0.0
+   },
+   {
+    "node": "c",
+    "action": "Check",
+    "f32": 0.013293425224394643,
+    "low_memory": 0.0004535022581629429,
+    "compact": 0.00012873472589856926
+   },
+   {
+    "node": "c",
+    "action": "All-in 3770",
+    "f32": 1.1445430930194528e-05,
+    "low_memory": 0.0,
+    "compact": 0.0
+   },
+   {
+    "node": "c, b201",
+    "action": "All-in 3770",
+    "f32": 0.0018240378673709673,
+    "low_memory": 0.0,
+    "compact": 0.0
+   },
+   {
+    "node": "b201",
+    "action": "All-in 3770",
+    "f32": 8.405377034925123e-05,
+    "low_memory": 0.0,
+    "compact": 0.0
+   }
+  ]
+ },
+ "paired_QsQd5c8h": {
+  "f32": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 150,
+   "exploitability_pct": 0.25675217139200307,
+   "wall_s": 10.169903993606567,
+   "ev_bb": [
+    2.096605773705535,
+    4.003394163895271
+   ],
+   "dev_bb": [
+    0.0,
+    0.0
+   ],
+   "dev_pct_pot": 0.0
+  },
+  "low_memory": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 187,
+   "exploitability_pct": 0.2599300586174478,
+   "wall_s": 9.426634073257446,
+   "ev_bb": [
+    2.0977986789878846,
+    4.002201351388822
+   ],
+   "dev_bb": [
+    0.0011929052823495567,
+    -0.0011928125064486039
+   ],
+   "dev_pct_pot": 0.019555824300812406
+  },
+  "compact": {
+   "dev_vs_low_memory_pct_pot": 0.009054198661491772,
+   "iterations": 233,
+   "exploitability_pct": 0.20224621593316724,
+   "wall_s": 16.534036874771118,
+   "ev_bb": [
+    2.0972505113366333,
+    4.002753657507173
+   ],
+   "dev_bb": [
+    0.0006447376310981667,
+    -0.0006405063880976058
+   ],
+   "dev_pct_pot": 0.010569469362265028
+  },
+  "nodes": {
+   "root": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.02989109452509144,
+     "max_combo_tv": 0.19664376173795972,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 1.073659002536248
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.0438489047694022,
+     "max_combo_tv": 0.2605516142821216,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 2.25828800645162
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.030518757086425628,
+     "max_combo_tv": 0.20902995811775327,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 1.8056021083903862
+    }
+   },
+   "c": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.03170761660132442,
+     "max_combo_tv": 0.1531465962780203,
+     "low_reach": false,
+     "min_reach": 0.48508568197310037,
+     "max_action_diff_pts": 0.41807124032290366
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.03894709565471047,
+     "max_combo_tv": 0.25152907672054425,
+     "low_reach": false,
+     "min_reach": 0.48508568197310037,
+     "max_action_diff_pts": 0.8288168310262676
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.022735558595335305,
+     "max_combo_tv": 0.1824185587465763,
+     "low_reach": false,
+     "min_reach": 0.48508568197310037,
+     "max_action_diff_pts": 1.06946284749522
+    }
+   },
+   "c, b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.004616641454358462,
+     "max_combo_tv": 0.22963655005797534,
+     "low_reach": false,
+     "min_reach": 0.43688785098761995,
+     "max_action_diff_pts": 1.4283144857607288
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.004449262730016075,
+     "max_combo_tv": 0.22963655005797534,
+     "low_reach": false,
+     "min_reach": 0.43688785098761995,
+     "max_action_diff_pts": 2.2080960703802277
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.00026407058751915777,
+     "max_combo_tv": 0.024097898975014687,
+     "low_reach": false,
+     "min_reach": 0.43688785098761995,
+     "max_action_diff_pts": 0.77978161320017
+    }
+   },
+   "b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.01532729662760316,
+     "max_combo_tv": 0.16406288323410934,
+     "low_reach": false,
+     "min_reach": 0.38479896047561135,
+     "max_action_diff_pts": 0.3814745143430314
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.03298146677377551,
+     "max_combo_tv": 0.6437282972037792,
+     "low_reach": false,
+     "min_reach": 0.38479896047561135,
+     "max_action_diff_pts": 0.32319142787544664
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.02541937652131086,
+     "max_combo_tv": 0.519715029746294,
+     "low_reach": false,
+     "min_reach": 0.38479896047561135,
+     "max_action_diff_pts": 0.3100792992475912
+    }
+   },
+   "b201, b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.01902820365892482,
+     "max_combo_tv": 0.12240031361579895,
+     "low_reach": true,
+     "min_reach": 0.011328752277468023,
+     "max_action_diff_pts": 0.139640673267577
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.029717914985455413,
+     "max_combo_tv": 0.19683917611837387,
+     "low_reach": true,
+     "min_reach": 0.011328752277468023,
+     "max_action_diff_pts": 0.05269435672047851
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.027073728951104943,
+     "max_combo_tv": 0.2557578682899475,
+     "low_reach": true,
+     "min_reach": 0.011328752277468023,
+     "max_action_diff_pts": 0.0869463165470985
+    }
+   },
+   "b458": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.019182625402345,
+     "max_combo_tv": 0.1275026609764609,
+     "low_reach": false,
+     "min_reach": 0.10752925922963441,
+     "max_action_diff_pts": 0.11550311258636814
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.040817588579341105,
+     "max_combo_tv": 0.4165916262772953,
+     "low_reach": false,
+     "min_reach": 0.10752925922963441,
+     "max_action_diff_pts": 0.15975367749807012
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.02979887907825199,
+     "max_combo_tv": 0.3513637185096741,
+     "low_reach": false,
+     "min_reach": 0.10752925922963441,
+     "max_action_diff_pts": 0.23966432960297324
+    }
+   },
+   "b458, b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.08985457468431295,
+     "max_combo_tv": 0.32160818949341774,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 7.360689981044133
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.018204311060992753,
+     "max_combo_tv": 0.21746595203876495,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.24642568365584872
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0788626110545562,
+     "max_combo_tv": 0.29238673485815525,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 7.1142645172392545
+    }
+   },
+   "b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.015503204506411811,
+     "max_combo_tv": 0.48201906398753636,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 1.4808917480881034
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.016733381814535188,
+     "max_combo_tv": 0.48713488594512455,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 1.6338610450348012
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0016338594023896059,
+     "max_combo_tv": 0.1183311939239502,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.1529693034636903
+    }
+   }
+  },
+  "small_actions": [
+   {
+    "node": "root",
+    "action": "All-in 3770",
+    "f32": 3.2172109874734097e-06,
+    "low_memory": 0.0,
+    "compact": 0.0
+   },
+   {
+    "node": "c",
+    "action": "Check",
+    "f32": 0.0019014000857351845,
+    "low_memory": 0.00013421749238736198,
+    "compact": 1.9417798514758995e-05
+   },
+   {
+    "node": "c",
+    "action": "All-in 3770",
+    "f32": 7.0605239399860515e-06,
+    "low_memory": 0.0,
+    "compact": 0.0
+   },
+   {
+    "node": "c, b201",
+    "action": "All-in 3770",
+    "f32": 0.0017818274169051412,
+    "low_memory": 0.0,
+    "compact": 0.0
+   },
+   {
+    "node": "b201",
+    "action": "Fold",
+    "f32": 0.048437207964221,
+    "low_memory": 0.048338938956713255,
+    "compact": 0.05095517538485375
+   },
+   {
+    "node": "b201",
+    "action": "All-in 3770",
+    "f32": 0.029440703954775996,
+    "low_memory": 0.03325544909820631,
+    "compact": 0.0301546561057304
+   },
+   {
+    "node": "b458",
+    "action": "All-in 3770",
+    "f32": 0.0003559242336579428,
+    "low_memory": 0.0,
+    "compact": 0.0
+   }
+  ]
+ },
+ "river_polar_Ks9d5c2h3s": {
+  "f32": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 62,
+   "exploitability_pct": 0.24632588146333775,
+   "wall_s": 0.040755271911621094,
+   "ev_bb": [
+    9.238202869291616,
+    10.761797278394129
+   ],
+   "dev_bb": [
+    0.0,
+    0.0
+   ],
+   "dev_pct_pot": 0.0
+  },
+  "low_memory": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 62,
+   "exploitability_pct": 0.20264894480717432,
+   "wall_s": 0.017401695251464844,
+   "ev_bb": [
+    9.249289629929084,
+    10.75071061385893
+   ],
+   "dev_bb": [
+    0.011086760637468843,
+    -0.011086664535198451
+   ],
+   "dev_pct_pot": 0.055433803187344206
+  },
+  "compact": {
+   "dev_vs_low_memory_pct_pot": 0.006608265712674211,
+   "iterations": 50,
+   "exploitability_pct": 0.27398855157029517,
+   "wall_s": 0.02758002281188965,
+   "ev_bb": [
+    9.24796797678655,
+    10.752032234951148
+   ],
+   "dev_bb": [
+    0.009765107494934,
+    -0.009765043442980641
+   ],
+   "dev_pct_pot": 0.04882553747467
+  },
+  "nodes": {
+   "root": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.004651199204263754,
+     "max_combo_tv": 0.007819315873348387,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 0.46511952366147247
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.004651199204263754,
+     "max_combo_tv": 0.007819315873348387,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 0.46511952366147247
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0,
+     "max_combo_tv": 0.0,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 0.0
+    }
+   },
+   "c": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.07746469568905655,
+     "max_combo_tv": 0.3805611445568502,
+     "low_reach": false,
+     "min_reach": 0.9953488047633853,
+     "max_action_diff_pts": 2.5819295437951735
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.06809782259165599,
+     "max_combo_tv": 0.31079371413215995,
+     "low_reach": false,
+     "min_reach": 0.9953488047633853,
+     "max_action_diff_pts": 2.352933309534011
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.02090549996252829,
+     "max_combo_tv": 0.13605210033711046,
+     "low_reach": false,
+     "min_reach": 0.9953488047633853,
+     "max_action_diff_pts": 0.24883088251740176
+    }
+   },
+   "c, b2000": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.09122055414542544,
+     "max_combo_tv": 0.3872217833995819,
+     "low_reach": false,
+     "min_reach": 0.5935873078904579,
+     "max_action_diff_pts": 0.4706736286686719
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.07908574197201024,
+     "max_combo_tv": 0.33554207533597946,
+     "low_reach": false,
+     "min_reach": 0.5935873078904579,
+     "max_action_diff_pts": 0.32122978162402727
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.031425540327161015,
+     "max_combo_tv": 0.13646946847438812,
+     "low_reach": false,
+     "min_reach": 0.5935873078904579,
+     "max_action_diff_pts": 0.7919033484843852
+    }
+   },
+   "b660": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.014660540729185895,
+     "max_combo_tv": 0.023139645008996013,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 1.2022066992871838
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.026156317061224184,
+     "max_combo_tv": 0.07446586154401302,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.9266534710631602
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.01449566754129003,
+     "max_combo_tv": 0.06911399774253368,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.3353976962320926
+    }
+   },
+   "b660, b2000": {
+    "low_memory vs f32": {
+     "mean_combo_tv": null,
+     "max_combo_tv": 0.0,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 63.722564563721974
+    },
+    "compact vs f32": {
+     "mean_combo_tv": null,
+     "max_combo_tv": 0.0,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 63.722564563721974
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": null,
+     "max_combo_tv": 0.0,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.0
+    }
+   },
+   "b2000": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 6.1418352288455935e-06,
+     "max_combo_tv": 6.1418352288455935e-06,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 7.973825524865141e-05
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 6.1418352288455935e-06,
+     "max_combo_tv": 6.1418352288455935e-06,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 7.973825524865141e-05
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0,
+     "max_combo_tv": 0.0,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.0
+    }
+   }
+  },
+  "small_actions": [
+   {
+    "node": "root",
+    "action": "Bet 660 (33%)",
+    "f32": 0.004574050059697281,
+    "compact": 0.0,
+    "low_memory": 0.0
+   },
+   {
+    "node": "root",
+    "action": "All-in 2000",
+    "f32": 7.715311221545562e-05,
+    "compact": 0.0,
+    "low_memory": 0.0
+   },
+   {
+    "node": "c",
+    "action": "Bet 1500 (75%)",
+    "f32": 0.03414355101173415,
+    "compact": 0.01081256439895643,
+    "low_memory": 0.008324255573782413
+   },
+   {
+    "node": "b660",
+    "action": "Call 660",
+    "f32": 0.025235928800034075,
+    "compact": 0.02861472661880886,
+    "low_memory": 0.028016284371123596
+   }
+  ]
+ },
+ "twotone_low_6h5h4cKd": {
+  "f32": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 150,
+   "exploitability_pct": 0.27111949642627137,
+   "wall_s": 5.117102861404419,
+   "ev_bb": [
+    2.948152331767639,
+    3.1518476350232323
+   ],
+   "dev_bb": [
+    0.0,
+    0.0
+   ],
+   "dev_pct_pot": 0.0
+  },
+  "low_memory": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 150,
+   "exploitability_pct": 0.2964674325910511,
+   "wall_s": 6.311489105224609,
+   "ev_bb": [
+    2.9484376792650098,
+    3.151562319876705
+   ],
+   "dev_bb": [
+    0.0002853474973704806,
+    -0.0002853151465274095
+   ],
+   "dev_pct_pot": 0.004677827825745583
+  },
+  "compact": {
+   "dev_vs_low_memory_pct_pot": 0.0014144280020982627,
+   "iterations": 333,
+   "exploitability_pct": 0.2416726096129848,
+   "wall_s": 19.785434007644653,
+   "ev_bb": [
+    2.9485239593731376,
+    3.151476058349214
+   ],
+   "dev_bb": [
+    0.0003716276054984746,
+    -0.00037157667401800155
+   ],
+   "dev_pct_pot": 0.006092255827843846
+  },
+  "nodes": {
+   "root": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.04358368640211729,
+     "max_combo_tv": 0.3393425366337084,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 1.0425042737150336
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.06954996987785476,
+     "max_combo_tv": 0.4396559092672234,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 2.654037305672002
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.06102634986239591,
+     "max_combo_tv": 0.4529125839471817,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 1.9458083880179888
+    }
+   },
+   "c": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.056261544015990796,
+     "max_combo_tv": 0.34372112340042804,
+     "low_reach": false,
+     "min_reach": 0.413361377846297,
+     "max_action_diff_pts": 2.523624701489535
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.09760751866531228,
+     "max_combo_tv": 0.4354786343192245,
+     "low_reach": false,
+     "min_reach": 0.413361377846297,
+     "max_action_diff_pts": 2.5510262933080785
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.08756707278964646,
+     "max_combo_tv": 0.5008556102402508,
+     "low_reach": false,
+     "min_reach": 0.413361377846297,
+     "max_action_diff_pts": 5.074650994797613
+    }
+   },
+   "c, b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.011034742269718173,
+     "max_combo_tv": 0.3983228512806818,
+     "low_reach": false,
+     "min_reach": 0.22469447670449366,
+     "max_action_diff_pts": 0.6547605484227448
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.011672184655252351,
+     "max_combo_tv": 0.3983228512806818,
+     "low_reach": false,
+     "min_reach": 0.22469447670449366,
+     "max_action_diff_pts": 0.7360372190409414
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.007597587129203632,
+     "max_combo_tv": 0.4297338370233774,
+     "low_reach": false,
+     "min_reach": 0.22469447670449366,
+     "max_action_diff_pts": 0.48951580687648866
+    }
+   },
+   "b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.00783565776444556,
+     "max_combo_tv": 0.2810887043233379,
+     "low_reach": false,
+     "min_reach": 0.4235882288731035,
+     "max_action_diff_pts": 0.29055335866423615
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.013528542916683171,
+     "max_combo_tv": 0.7655248002051849,
+     "low_reach": false,
+     "min_reach": 0.4235882288731035,
+     "max_action_diff_pts": 0.1716041942799229
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.016453298786015546,
+     "max_combo_tv": 0.772370140068233,
+     "low_reach": false,
+     "min_reach": 0.4235882288731035,
+     "max_action_diff_pts": 0.44646567201386267
+    }
+   },
+   "b201, b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.004525368146101906,
+     "max_combo_tv": 0.3918609768152237,
+     "low_reach": true,
+     "min_reach": 0.01506713680204135,
+     "max_action_diff_pts": 0.08433892271959009
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.030952925826601158,
+     "max_combo_tv": 0.7287815362215042,
+     "low_reach": true,
+     "min_reach": 0.01506713680204135,
+     "max_action_diff_pts": 0.0035929701377224177
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.03464048649739509,
+     "max_combo_tv": 0.8562714233994484,
+     "low_reach": true,
+     "min_reach": 0.01506713680204135,
+     "max_action_diff_pts": 0.08074595258186767
+    }
+   },
+   "b458": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.007514144271747724,
+     "max_combo_tv": 0.1338737841542752,
+     "low_reach": false,
+     "min_reach": 0.13316726587013464,
+     "max_action_diff_pts": 0.22710620566539497
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.011121904726896545,
+     "max_combo_tv": 0.23540465008409228,
+     "low_reach": false,
+     "min_reach": 0.13316726587013464,
+     "max_action_diff_pts": 0.09955497905716482
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0047662972518234285,
+     "max_combo_tv": 0.21518028527498245,
+     "low_reach": false,
+     "min_reach": 0.13316726587013464,
+     "max_action_diff_pts": 0.26178189058215784
+    }
+   },
+   "b458, b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.013468153554134565,
+     "max_combo_tv": 0.2387547418475151,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.5705428392773881
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.07581296825332985,
+     "max_combo_tv": 0.5607984215021133,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.40136751310497765
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.07437648599300363,
+     "max_combo_tv": 0.7759113628417253,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.16917534438324333
+    }
+   },
+   "b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.00415363207423212,
+     "max_combo_tv": 0.055521611124277115,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.08441751655006158
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.04416882907760106,
+     "max_combo_tv": 0.421306852026305,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.4553892166163087
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.04184967915367055,
+     "max_combo_tv": 0.421307310461998,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.37097170006624713
+    }
+   }
+  },
+  "small_actions": [
+   {
+    "node": "root",
+    "action": "All-in 3770",
+    "f32": 1.2609826064656246e-05,
+    "low_memory": 0.0,
+    "compact": 0.0
+   },
+   {
+    "node": "c",
+    "action": "All-in 3770",
+    "f32": 0.00013540664616235577,
+    "low_memory": 0.0,
+    "compact": 0.0
+   },
+   {
+    "node": "b201",
+    "action": "All-in 3770",
+    "f32": 0.03572716201763127,
+    "low_memory": 0.035161653096577226,
+    "compact": 0.035570244343487385
+   },
+   {
+    "node": "b458",
+    "action": "All-in 3770",
+    "f32": 0.000648790888344257,
+    "low_memory": 0.0,
+    "compact": 0.0
+   }
+  ]
+ },
+ "wet_broadway_QhJhTc2s": {
+  "f32": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 150,
+   "exploitability_pct": 0.28240560278604454,
+   "wall_s": 6.066885948181152,
+   "ev_bb": [
+    1.824790110120883,
+    4.275209825601243
+   ],
+   "dev_bb": [
+    0.0,
+    0.0
+   ],
+   "dev_pct_pot": 0.0
+  },
+  "low_memory": {
+   "dev_vs_low_memory_pct_pot": null,
+   "iterations": 187,
+   "exploitability_pct": 0.2809292401832968,
+   "wall_s": 8.116031408309937,
+   "ev_bb": [
+    1.827510244290889,
+    4.272489783151588
+   ],
+   "dev_bb": [
+    0.0027201341700060764,
+    -0.002720042449654443
+   ],
+   "dev_pct_pot": 0.04459236344272257
+  },
+  "compact": {
+   "dev_vs_low_memory_pct_pot": 0.0043733709179046175,
+   "iterations": 187,
+   "exploitability_pct": 0.24629705277159136,
+   "wall_s": 9.049980163574219,
+   "ev_bb": [
+    1.8277770199168812,
+    4.272223017718233
+   ],
+   "dev_bb": [
+    0.002986909795998258,
+    -0.0029868078830094192
+   ],
+   "dev_pct_pot": 0.04896573436062718
+  },
+  "nodes": {
+   "root": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.06529227566603647,
+     "max_combo_tv": 0.3940979335573047,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 6.428507312642795
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.07379766438818719,
+     "max_combo_tv": 0.3983954209950298,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 7.331967373201942
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.02016995039272308,
+     "max_combo_tv": 0.1918635293841362,
+     "low_reach": false,
+     "min_reach": 1.0,
+     "max_action_diff_pts": 0.903460060559147
+    }
+   },
+   "c": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.04581226337319909,
+     "max_combo_tv": 0.28659294109274924,
+     "low_reach": false,
+     "min_reach": 0.6750075244949749,
+     "max_action_diff_pts": 0.8895987228804358
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.041862240023047996,
+     "max_combo_tv": 0.26066709408769384,
+     "low_reach": false,
+     "min_reach": 0.6750075244949749,
+     "max_action_diff_pts": 0.5374866683868995
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.029538409801379246,
+     "max_combo_tv": 0.27726100385189056,
+     "low_reach": false,
+     "min_reach": 0.6750075244949749,
+     "max_action_diff_pts": 0.35211205449353633
+    }
+   },
+   "c, b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.00991372061367623,
+     "max_combo_tv": 0.3548928677904968,
+     "low_reach": false,
+     "min_reach": 0.5819323018464233,
+     "max_action_diff_pts": 4.197110531700011
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.00916810045471572,
+     "max_combo_tv": 0.3443703844307322,
+     "low_reach": false,
+     "min_reach": 0.5819323018464233,
+     "max_action_diff_pts": 4.82784320982233
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.00841355864616366,
+     "max_combo_tv": 0.2616821825504303,
+     "low_reach": false,
+     "min_reach": 0.5819323018464233,
+     "max_action_diff_pts": 0.6307326781223199
+    }
+   },
+   "b201": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.025243641226964875,
+     "max_combo_tv": 0.4892330593378347,
+     "low_reach": false,
+     "min_reach": 0.251651729615251,
+     "max_action_diff_pts": 0.9829578613188783
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.019657670230494896,
+     "max_combo_tv": 0.3311040527136129,
+     "low_reach": false,
+     "min_reach": 0.251651729615251,
+     "max_action_diff_pts": 0.821952316659813
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.013838046549030404,
+     "max_combo_tv": 0.2137041538953781,
+     "low_reach": false,
+     "min_reach": 0.251651729615251,
+     "max_action_diff_pts": 0.16100554465906525
+    }
+   },
+   "b201, b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.005561767331769098,
+     "max_combo_tv": 0.3568498343229294,
+     "low_reach": true,
+     "min_reach": 0.017767299673037692,
+     "max_action_diff_pts": 0.2887999660135976
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.0031532234971101566,
+     "max_combo_tv": 0.36174339056015015,
+     "low_reach": true,
+     "min_reach": 0.017767299673037692,
+     "max_action_diff_pts": 0.26271308514969616
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0038680112853995033,
+     "max_combo_tv": 0.21034175902605057,
+     "low_reach": true,
+     "min_reach": 0.017767299673037692,
+     "max_action_diff_pts": 0.02608688086390143
+    }
+   },
+   "b458": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.05262331152401741,
+     "max_combo_tv": 0.43150069154228277,
+     "low_reach": true,
+     "min_reach": 2.1073720259210407e-05,
+     "max_action_diff_pts": 3.481129127226623
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.04498012107193669,
+     "max_combo_tv": 0.43150069154228277,
+     "low_reach": true,
+     "min_reach": 2.1073720259210407e-05,
+     "max_action_diff_pts": 2.385889450987466
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.020173721990914373,
+     "max_combo_tv": 0.18273326069902396,
+     "low_reach": true,
+     "min_reach": 2.1073720259210407e-05,
+     "max_action_diff_pts": 1.095239676239157
+    }
+   },
+   "b458, b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.009169899627505905,
+     "max_combo_tv": 0.5248926430940628,
+     "low_reach": true,
+     "min_reach": 9.507957196307937e-07,
+     "max_action_diff_pts": 4.05496922469506
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.0006560798454724663,
+     "max_combo_tv": 0.08029848337173462,
+     "low_reach": true,
+     "min_reach": 9.507957196307937e-07,
+     "max_action_diff_pts": 9.309265151281155
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.0,
+     "max_combo_tv": 0.0,
+     "low_reach": true,
+     "min_reach": 9.507957196307937e-07,
+     "max_action_diff_pts": 5.254295926586094
+    }
+   },
+   "b3770": {
+    "low_memory vs f32": {
+     "mean_combo_tv": 0.03487879657570177,
+     "max_combo_tv": 0.6989020426408388,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.2447255585886099
+    },
+    "compact vs f32": {
+     "mean_combo_tv": 0.027840665307104634,
+     "max_combo_tv": 0.6322719771997072,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.5346034412702871
+    },
+    "compact vs low_memory": {
+     "mean_combo_tv": 0.009609531508469608,
+     "max_combo_tv": 0.14948104415088892,
+     "low_reach": true,
+     "min_reach": 0.0,
+     "max_action_diff_pts": 0.28987788268167725
+    }
+   }
+  },
+  "small_actions": [
+   {
+    "node": "root",
+    "action": "Bet 458 (75%)",
+    "f32": 0.0015034446228149782,
+    "compact": 2.1073720259210407e-05,
+    "low_memory": 2.286210147776256e-05
+   },
+   {
+    "node": "root",
+    "action": "All-in 3770",
+    "f32": 8.577833855006608e-06,
+    "compact": 0.0,
+    "low_memory": 0.0
+   },
+   {
+    "node": "c",
+    "action": "Check",
+    "f32": 0.02408387528644263,
+    "compact": 0.02719257806488654,
+    "low_memory": 0.028193864828384027
+   },
+   {
+    "node": "c",
+    "action": "All-in 3770",
+    "f32": 0.00014822620126272635,
+    "compact": 0.0,
+    "low_memory": 0.0
+   },
+   {
+    "node": "b201",
+    "action": "Fold",
+    "f32": 0.04304560392024054,
+    "compact": 0.04037377411188307,
+    "low_memory": 0.04014768949183714
+   }
+  ]
+ }
+}

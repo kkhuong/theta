@@ -1,0 +1,743 @@
+diff --git a/theta/crates/theta-api/src/cache.rs b/theta/crates/theta-api/src/cache.rs
+index ea2ea9f..44c880b 100644
+--- a/theta/crates/theta-api/src/cache.rs
++++ b/theta/crates/theta-api/src/cache.rs
+@@ -624,11 +624,12 @@ fn age_text(stored_at: u64) -> String {
+ /// Arguments that say how far, how fast or how a spot is solved, or what the answer shows, not which spot it is: left
+ /// out of [`spot_fingerprint`] (with [`IGNORED`] and [`WRITES`]). An argument not listed here counts as part of the
+ /// spot (a new one makes results look stale rather than current).
+-const NOT_THE_SPOT: [&str; 30] = [
++const NOT_THE_SPOT: [&str; 31] = [
+     "accuracy",
+     "storage",
+     "spike_guard",
+     "spike_grace",
++    "warm_start",
+     "max_iterations",
+     "iterations",
+     "time_limit",
+diff --git a/theta/crates/theta-api/tests/warm_start.rs b/theta/crates/theta-api/tests/warm_start.rs
+new file mode 100644
+index 0000000..89c4828
+--- /dev/null
++++ b/theta/crates/theta-api/tests/warm_start.rs
+@@ -0,0 +1,76 @@
++//! `postflop_solve`'s `warm_start` (theta-study `spots::warm`, theta-postflop `warm`): a coarse tree solved first,
++//! its regrets mapped onto the full tree, the full tree solved to its own target (results/warm_start_2026-12-18).
++
++use serde_json::{json, Value};
++
++/// A small turn with several sizes. No ante (the pot is dead money at the root).
++fn spot(extra: Value) -> Value {
++    let mut a = json!({"board": "Kh7d2c5s", "pot": 100, "stack": 150,
++        "oop_range": "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s", "ip_range": "QQ-88,AQ,KQ,KJs,QJs,JTs",
++        "bets": {"turn": {"bet": "25,50,100", "raise": "60,a"}, "river": {"bet": "33,75,a", "raise": "a"}},
++        "threads": 2, "accuracy": 0.3, "max_iterations": 2000, "cache": false});
++    for (k, v) in extra.as_object().unwrap() {
++        a[k] = v.clone();
++    }
++    a
++}
++
++fn solve(args: Value) -> Value {
++    let r = theta_api::call("postflop_solve", &args).unwrap_or_else(|e| panic!("postflop_solve: {e}")).json;
++    theta_api::call("postflop_close", &json!({"handle": r["handle"]})).unwrap();
++    r
++}
++
++fn f(v: &Value) -> f64 {
++    v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
++}
++
++#[test]
++fn warm_start_reaches_the_target_on_the_full_tree() {
++    let cold = solve(spot(json!({})));
++    assert!(cold["run"].get("warm_start").is_none());
++    for storage in ["f32", "16bit", "compact"] {
++        let warm = solve(spot(json!({"warm_start": true, "storage": storage})));
++        let w = &warm["run"]["warm_start"];
++        assert_eq!(w["applied"], true, "{storage}: {w}");
++        // The default coarse tree: one size per menu, the all-ins kept.
++        assert_eq!(w["coarse"]["bets"]["oop"]["turn"]["bet"], "50", "{w}");
++        assert_eq!(w["coarse"]["bets"]["ip"]["river"]["bet"], "33,a", "{w}");
++        assert_eq!(w["coarse"]["bets"]["ip"]["turn"]["raise"], "60,a", "{w}");
++        assert!(f(&w["coarse"]["iterations"]) > 0.0 && f(&w["map"]["mapped"]) > 0.0);
++        assert!(f(&w["coarse"]["exploitability_pct"]) <= 2.0);
++        // Exact on the full tree: the target, measured there.
++        assert_eq!(warm["run"]["converged"], true, "{storage}");
++        assert!(f(&warm["exploitability_pct"]) <= 0.3, "{storage}: {}", warm["exploitability_pct"]);
++        assert_eq!(f(&warm["run"]["total_iterations"]), f(&warm["run"]["iterations"]) + f(&w["clock"]));
++        // The same game: values within the two exploitabilities (in chips; the pot is 100).
++        let bound = (f(&cold["exploitability"]) + f(&warm["exploitability"])) * 1.0;
++        for p in ["oop", "ip"] {
++            let (c, v) = (f(&cold["game_value"][p]), f(&warm["game_value"][p]));
++            assert!((c - v).abs() <= bound, "{storage}: {p} {c} vs {v} (bound {bound})");
++        }
++    }
++}
++
++#[test]
++fn warm_start_options_and_refusals() {
++    // The caller's own coarse tree and target.
++    let r = solve(spot(json!({"warm_start": {"bets": {"turn": {"bet": "100", "raise": "a"}, "river": {"bet": "75", "raise": "a"}}, "accuracy": 3}})));
++    let w = &r["run"]["warm_start"];
++    assert_eq!(w["applied"], true, "{w}");
++    assert_eq!(w["coarse"]["accuracy"], 3.0);
++    assert!(f(&w["coarse"]["exploitability_pct"]) <= 3.0);
++    assert!(f(&r["exploitability_pct"]) <= 0.3);
++    // Nothing to coarsen: solved cold, with the reason.
++    let one = solve(spot(json!({"warm_start": true, "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}}})));
++    assert_eq!(one["run"]["warm_start"]["applied"], false);
++    assert!(one["run"]["warm_start"]["reason"].as_str().unwrap().contains("one size per menu"));
++    assert_eq!(f(&one["run"]["total_iterations"]), f(&one["run"]["iterations"]));
++    // false is off.
++    assert!(solve(spot(json!({"warm_start": false})))["run"].get("warm_start").is_none());
++    // Refused: Pio's algorithms, unknown keys, a bad target.
++    for bad in [json!({"warm_start": true, "algorithm": "v4_small"}), json!({"warm_start": {"size": 1}}),
++                json!({"warm_start": {"accuracy": 0}}), json!({"warm_start": 3})] {
++        assert!(theta_api::call("postflop_solve", &spot(bad.clone())).is_err(), "accepted {bad}");
++    }
++}
+diff --git a/theta/crates/theta-cli/src/main.rs b/theta/crates/theta-cli/src/main.rs
+index 976fff3..a58bb6f 100644
+--- a/theta/crates/theta-cli/src/main.rs
++++ b/theta/crates/theta-cli/src/main.rs
+@@ -696,6 +696,10 @@ enum PostflopAction {
+         /// Only report the memory and time the solve needs (estimate first).
+         #[arg(long)]
+         estimate_only: bool,
++        /// Solve a coarse tree first (one size per bet menu, all-ins kept) and start the full tree from its regrets
++        /// (postflop_solve's warm_start; the answer is as exact, only iterations are saved). docs/USAGE.md, "Warm start".
++        #[arg(long)]
++        warm_start: bool,
+         /// Report progress on stderr.
+         #[arg(long)]
+         progress: bool,
+@@ -1802,7 +1806,8 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
+     match action {
+         PostflopAction::Solve {
+             board, pot, stack, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
+-            equity, table, accuracy, max_iterations, mode, time_limit, threads, memory_mb, save, hands, estimate_only, progress,
++            equity, table, accuracy, max_iterations, mode, time_limit, threads, memory_mb, save, hands, estimate_only, warm_start,
++            progress,
+         } => {
+             let mut b = match bets {
+                 Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
+@@ -1858,6 +1863,9 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
+                     args[k] = v;
+                 }
+             }
++            if *warm_start {
++                args["warm_start"] = json!(true);
++            }
+             call_watched(*progress, "postflop_solve", &args)
+         }
+         PostflopAction::Node { file, line, hands, resolve } => {
+diff --git a/theta/crates/theta-cli/tests/golden/help_postflop_solve.txt b/theta/crates/theta-cli/tests/golden/help_postflop_solve.txt
+index 6f46f95..3cbc57a 100644
+--- a/theta/crates/theta-cli/tests/golden/help_postflop_solve.txt
++++ b/theta/crates/theta-cli/tests/golden/help_postflop_solve.txt
+@@ -62,6 +62,8 @@ Options:
+           Include every hand at the root
+       --estimate-only
+           Only report the memory and time the solve needs (estimate first)
++      --warm-start
++          Solve a coarse tree first (one size per bet menu, all-ins kept) and start the full tree from its regrets (postflop_solve's warm_start; the answer is as exact, only iterations are saved). docs/USAGE.md, "Warm start"
+       --progress
+           Report progress on stderr
+   -h, --help
+diff --git a/theta/crates/theta-study/README.md b/theta/crates/theta-study/README.md
+index 9230147..0bf3bc5 100644
+--- a/theta/crates/theta-study/README.md
++++ b/theta/crates/theta-study/README.md
+@@ -26,6 +26,7 @@ schemas and wrap their `Output`.
+ | `host` | What a study service asks of the program it runs in (below) |
+ | `spots::storage` | `postflop_solve`'s `storage`: auto (the default: f32 when it fits the memory limit, else 16bit, else compact), f32, 16bit, compact; which and why in `run.estimate` |
+ | `spike_guard` | The spike guard's arguments (`spike_guard`, `spike_grace`), JSON (`run.checks`, `run.spike_guard`, `accuracy_warning`) and text for `postflop_solve`, every operation on its solve loop and `postflop_solve_multiway`; the detector is theta-postflop's `convergence` |
++| `spots::warm` | `postflop_solve`'s `warm_start`: the coarse tree (Fast mode's `simplify_bets` at one size per menu, or the call's `bets`), its solve before the full tree is built (its progress as `warm_start: "coarse"`), the mapping (theta-postflop `warm::transfer`) and `run.warm_start` |
+ 
+ **The postflop sessions and the host.** The heads-up postflop sessions are `spots` (refactor phase 6, from theta-api's
+ `postflop.rs` and `postflop/`): open spots under the resource manager's memory budget (`postflop.spots`), solve, nodes,
+diff --git a/theta/crates/theta-study/src/spots.rs b/theta/crates/theta-study/src/spots.rs
+index 898a1e9..b02a648 100644
+--- a/theta/crates/theta-study/src/spots.rs
++++ b/theta/crates/theta-study/src/spots.rs
+@@ -22,6 +22,12 @@ mod engine;
+ pub mod exploit;
+ pub mod icm;
+ pub mod storage;
++/// `warm_start`: a coarse solve mapped onto the full tree first.
++mod warm;
++/// Bet sizes: size lists, raise levels, `set_bet_sizes` lines.
++mod bets;
++pub use bets::raise_levels;
++use bets::{bet_commands, STREETS};
+ 
+ use crate::Output;
+ use engine::{Engine, NodeKind, Results, NUM_COMBOS};
+@@ -502,124 +508,7 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
+     Err(format!("the {who} range \"{t}\" is neither Pio nor HRC notation: {}", pio.unwrap_err()))
+ }
+ 
+-// ---------------------------------------------------------------- bet sizes
+-
+-const STREETS: [&str; 3] = ["flop", "turn", "river"];
+-
+-/// "33,75,a" or [33, 75, "a"] as Pio's size tokens.
+-fn size_tokens(v: &Value, what: &str) -> Result<Vec<String>, String> {
+-    let items: Vec<String> = match v {
+-        Value::String(s) => s.split([',', ' ']).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect(),
+-        Value::Array(a) => a
+-            .iter()
+-            .map(|x| match x {
+-                Value::Number(n) => Ok(n.to_string()),
+-                Value::String(s) => Ok(s.trim().to_string()),
+-                _ => Err(format!("{what}: sizes are numbers or \"a\"")),
+-            })
+-            .collect::<Result<_, _>>()?,
+-        Value::Number(n) => vec![n.to_string()],
+-        Value::Null => vec![],
+-        _ => return Err(format!("{what}: sizes are a string like \"33,75,a\" or an array")),
+-    };
+-    items
+-        .into_iter()
+-        .map(|s| {
+-            let l = s.to_ascii_lowercase();
+-            if matches!(l.as_str(), "a" | "allin" | "all-in" | "all in" | "jam") {
+-                return Ok("a".to_string());
+-            }
+-            let n = l.trim_end_matches('%');
+-            match n.parse::<f64>() {
+-                Ok(x) if x > 0.0 && x.is_finite() => Ok(n.to_string()),
+-                _ => Err(format!("{what}: \"{s}\" is not a size (a % of the pot, or \"a\" for all-in)")),
+-            }
+-        })
+-        .collect()
+-}
+-
+-/// A raise list given by raise level: "33,55 | a" (levels split by `|`) or `[[33, 55], ["a"]]` (an array of
+-/// lists; a level may also be a string like "33,55"). Level 1 is the first raise, level 2 the re-raise, ...; the
+-/// last level repeats. None for a plain list (one list for every level).
+-pub fn raise_levels(v: &Value) -> Option<Vec<Value>> {
+-    match v {
+-        Value::String(s) if s.contains('|') => Some(s.split('|').map(|l| json!(l.trim())).collect()),
+-        Value::Array(a) if a.iter().any(Value::is_array) => Some(
+-            a.iter()
+-                .map(|l| match l {
+-                    Value::Array(_) => l.clone(),
+-                    other => json!([other.clone()]),
+-                })
+-                .collect(),
+-        ),
+-        _ => None,
+-    }
+-}
+-
+-/// `set_bet_sizes` lines for the streets still to come. Player-specific settings
+-/// (`bets.oop.flop.bet`) win over street ones (`bets.flop.bet`), which win over the defaults.
+-fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>, String> {
+-    let empty = json!({});
+-    let bets = bets.as_ref().unwrap_or(&empty);
+-    let Some(top) = bets.as_object() else { return Err("bets: an object".into()) };
+-    for k in top.keys() {
+-        if !matches!(k.as_str(), "oop" | "ip" | "flop" | "turn" | "river") {
+-            return Err(format!("bets: unknown key \"{k}\" (oop, ip, flop, turn, river)"));
+-        }
+-    }
+-    let first = board_cards - 3;
+-    let mut out = Vec::new();
+-    for player in ["oop", "ip"] {
+-        for street in &STREETS[first..] {
+-            for kind in ["bet", "raise", "donk"] {
+-                if kind == "donk" && player == "ip" {
+-                    continue;
+-                }
+-                let pick = |v: Option<&Value>| -> Result<Option<Value>, String> {
+-                    match v {
+-                        None => Ok(None),
+-                        Some(Value::Object(m)) => {
+-                            for k in m.keys() {
+-                                if !matches!(k.as_str(), "bet" | "raise" | "donk") {
+-                                    return Err(format!("bets: unknown kind \"{k}\" (bet, raise, donk)"));
+-                                }
+-                            }
+-                            Ok(m.get(kind).cloned())
+-                        }
+-                        // A street given as sizes alone: its bets.
+-                        Some(other) if kind == "bet" => Ok(Some(other.clone())),
+-                        Some(_) => Ok(None),
+-                    }
+-                };
+-                let chosen = match pick(bets.get(player).and_then(|p| p.get(*street)))? {
+-                    Some(v) => Some(v),
+-                    None => pick(bets.get(*street))?,
+-                };
+-                let chosen = match (chosen, kind) {
+-                    (Some(v), _) => v,
+-                    (None, "bet") => json!("33,75"),
+-                    (None, "raise") => json!("60"),
+-                    (None, _) => continue,
+-                };
+-                // Raises by level: `raise` is level 1, then raise2, raise3, ... (the last repeats).
+-                if let Some(levels) = raise_levels(&chosen).filter(|_| kind == "raise") {
+-                    if levels.len() > 16 {
+-                        return Err(format!("bets {player} {street} raise: at most 16 raise levels"));
+-                    }
+-                    for (i, level) in levels.iter().enumerate() {
+-                        let toks = size_tokens(level, &format!("bets {player} {street} raise level {}", i + 1))?;
+-                        let k = if i == 0 { "raise".to_string() } else { format!("raise{}", i + 1) };
+-                        out.push(format!("set_bet_sizes {player},{street},{k},{}", toks.join(",")));
+-                    }
+-                    continue;
+-                }
+-                let toks = size_tokens(&chosen, &format!("bets {player} {street} {kind}"))?;
+-                out.push(format!("set_bet_sizes {player},{street},{kind},{}", toks.join(",")));
+-            }
+-        }
+-    }
+-    Ok(out)
+-}
++// ---------------------------------------------------------------- bet sizes (spots/bets.rs)
+ 
+ // ---------------------------------------------------------------- solve
+ 
+@@ -709,6 +598,9 @@ struct SolveArgs {
+     spike_guard: Option<bool>,
+     #[serde(default)]
+     spike_grace: Option<f64>,
++    /// Warm start from a coarse solve (`warm_start`): true, or {"bets", "accuracy"} (theta-postflop `warm`).
++    #[serde(default)]
++    warm_start: Option<Value>,
+ }
+ 
+ use theta_postflop::tree::build_without_sums as tp_build_without_sums;
+@@ -856,6 +748,7 @@ pub fn solve_schema() -> Value {
+                                "description": "With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps fast packs this way)."},
+             "spike_guard": crate::spike_guard::schema(),
+             "spike_grace": crate::spike_guard::grace_schema(),
++            "warm_start": warm::schema(),
+         }
+     })
+ }
+@@ -1045,6 +938,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
+         estimate["isomorphic"] = json!(false);
+     }
+     estimate["device"] = json!(if device.gpu { "gpu" } else { "cpu" });
++    // Warm start (theta-postflop `warm`): the coarse tree is solved first, before the full tree is built, so the two
++    // trees are in memory together only while its numbers are mapped.
++    let mut warm = warm::plan(a, fast, low_memory, max_iterations, accuracy)?.map(|w| warm::coarse(w, limit_mb - need_mb));
+     let _building = theta_runtime::control::building();
+     // Low memory: no strategy sums are ever allocated.
+     let built = if compact {
+@@ -1130,11 +1026,17 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
+     if a.build_only {
+         return Ok((spot, json!({"estimate": estimate})));
+     }
++    let warm_report = warm.take().map(|w| warm::transfer(&mut spot, w));
+     let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace };
+-    let run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
++    let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
+     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
+-    // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
+-    if quick && run.get("spike_guard").is_none() {
++    let warmed = warm_report.as_ref().is_some_and(|w| w["applied"] == true);
++    if let Some(w) = warm_report {
++        run["warm_start"] = w;
++    }
++    // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew. So does a
++    // warm-started one (its coarse solve depends on the target).
++    if quick && run.get("spike_guard").is_none() && !warmed {
+         spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
+     }
+     Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
+@@ -1209,6 +1111,7 @@ fn spec_of(a: &SolveArgs) -> Value {
+     opt(m, "time_limit", json!(a.time_limit));
+     opt(m, "spike_guard", json!(a.spike_guard));
+     opt(m, "spike_grace", json!(a.spike_grace));
++    opt(m, "warm_start", json!(a.warm_start));
+     v
+ }
+ 
+@@ -1617,6 +1520,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) ->
+     if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
+         text.push_str(&format!("\n{line}"));
+     }
++    if let Some(line) = warm::run_text(&info["run"]) {
++        text.push_str(&format!("\n{line}"));
++    }
+     for w in info["warnings"].as_array().into_iter().flatten() {
+         text.push_str(&format!("\nwarning: {}", w.as_str().unwrap_or("")));
+     }
+diff --git a/theta/crates/theta-study/src/spots/bets.rs b/theta/crates/theta-study/src/spots/bets.rs
+new file mode 100644
+index 0000000..eeab195
+--- /dev/null
++++ b/theta/crates/theta-study/src/spots/bets.rs
+@@ -0,0 +1,121 @@
++//! `postflop_solve`'s bet sizes (moved out of spots.rs, 2026-12-18): size lists ("33,75,a"), raise levels
++//! ("33,55 | a") and the `set_bet_sizes` lines of a `bets` object.
++
++use serde_json::{json, Value};
++
++pub(super) const STREETS: [&str; 3] = ["flop", "turn", "river"];
++
++/// "33,75,a" or [33, 75, "a"] as Pio's size tokens.
++pub(super) fn size_tokens(v: &Value, what: &str) -> Result<Vec<String>, String> {
++    let items: Vec<String> = match v {
++        Value::String(s) => s.split([',', ' ']).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect(),
++        Value::Array(a) => a
++            .iter()
++            .map(|x| match x {
++                Value::Number(n) => Ok(n.to_string()),
++                Value::String(s) => Ok(s.trim().to_string()),
++                _ => Err(format!("{what}: sizes are numbers or \"a\"")),
++            })
++            .collect::<Result<_, _>>()?,
++        Value::Number(n) => vec![n.to_string()],
++        Value::Null => vec![],
++        _ => return Err(format!("{what}: sizes are a string like \"33,75,a\" or an array")),
++    };
++    items
++        .into_iter()
++        .map(|s| {
++            let l = s.to_ascii_lowercase();
++            if matches!(l.as_str(), "a" | "allin" | "all-in" | "all in" | "jam") {
++                return Ok("a".to_string());
++            }
++            let n = l.trim_end_matches('%');
++            match n.parse::<f64>() {
++                Ok(x) if x > 0.0 && x.is_finite() => Ok(n.to_string()),
++                _ => Err(format!("{what}: \"{s}\" is not a size (a % of the pot, or \"a\" for all-in)")),
++            }
++        })
++        .collect()
++}
++
++/// A raise list given by raise level: "33,55 | a" (levels split by `|`) or `[[33, 55], ["a"]]` (an array of
++/// lists; a level may also be a string like "33,55"). Level 1 is the first raise, level 2 the re-raise, ...; the
++/// last level repeats. None for a plain list (one list for every level).
++pub fn raise_levels(v: &Value) -> Option<Vec<Value>> {
++    match v {
++        Value::String(s) if s.contains('|') => Some(s.split('|').map(|l| json!(l.trim())).collect()),
++        Value::Array(a) if a.iter().any(Value::is_array) => Some(
++            a.iter()
++                .map(|l| match l {
++                    Value::Array(_) => l.clone(),
++                    other => json!([other.clone()]),
++                })
++                .collect(),
++        ),
++        _ => None,
++    }
++}
++
++/// `set_bet_sizes` lines for the streets still to come. Player-specific settings
++/// (`bets.oop.flop.bet`) win over street ones (`bets.flop.bet`), which win over the defaults.
++pub(super) fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>, String> {
++    let empty = json!({});
++    let bets = bets.as_ref().unwrap_or(&empty);
++    let Some(top) = bets.as_object() else { return Err("bets: an object".into()) };
++    for k in top.keys() {
++        if !matches!(k.as_str(), "oop" | "ip" | "flop" | "turn" | "river") {
++            return Err(format!("bets: unknown key \"{k}\" (oop, ip, flop, turn, river)"));
++        }
++    }
++    let first = board_cards - 3;
++    let mut out = Vec::new();
++    for player in ["oop", "ip"] {
++        for street in &STREETS[first..] {
++            for kind in ["bet", "raise", "donk"] {
++                if kind == "donk" && player == "ip" {
++                    continue;
++                }
++                let pick = |v: Option<&Value>| -> Result<Option<Value>, String> {
++                    match v {
++                        None => Ok(None),
++                        Some(Value::Object(m)) => {
++                            for k in m.keys() {
++                                if !matches!(k.as_str(), "bet" | "raise" | "donk") {
++                                    return Err(format!("bets: unknown kind \"{k}\" (bet, raise, donk)"));
++                                }
++                            }
++                            Ok(m.get(kind).cloned())
++                        }
++                        // A street given as sizes alone: its bets.
++                        Some(other) if kind == "bet" => Ok(Some(other.clone())),
++                        Some(_) => Ok(None),
++                    }
++                };
++                let chosen = match pick(bets.get(player).and_then(|p| p.get(*street)))? {
++                    Some(v) => Some(v),
++                    None => pick(bets.get(*street))?,
++                };
++                let chosen = match (chosen, kind) {
++                    (Some(v), _) => v,
++                    (None, "bet") => json!("33,75"),
++                    (None, "raise") => json!("60"),
++                    (None, _) => continue,
++                };
++                // Raises by level: `raise` is level 1, then raise2, raise3, ... (the last repeats).
++                if let Some(levels) = raise_levels(&chosen).filter(|_| kind == "raise") {
++                    if levels.len() > 16 {
++                        return Err(format!("bets {player} {street} raise: at most 16 raise levels"));
++                    }
++                    for (i, level) in levels.iter().enumerate() {
++                        let toks = size_tokens(level, &format!("bets {player} {street} raise level {}", i + 1))?;
++                        let k = if i == 0 { "raise".to_string() } else { format!("raise{}", i + 1) };
++                        out.push(format!("set_bet_sizes {player},{street},{k},{}", toks.join(",")));
++                    }
++                    continue;
++                }
++                let toks = size_tokens(&chosen, &format!("bets {player} {street} {kind}"))?;
++                out.push(format!("set_bet_sizes {player},{street},{kind},{}", toks.join(",")));
++            }
++        }
++    }
++    Ok(out)
++}
+diff --git a/theta/crates/theta-study/src/spots/warm.rs b/theta/crates/theta-study/src/spots/warm.rs
+new file mode 100644
+index 0000000..da848cc
+--- /dev/null
++++ b/theta/crates/theta-study/src/spots/warm.rs
+@@ -0,0 +1,197 @@
++//! `postflop_solve`'s `warm_start` (theta-postflop `warm`; results/warm_start_2026-12-18): a coarse tree of the same
++//! spot (one size of each bet, raise and donk menu by theta-postflop's `warm::coarse_sizes`, the all-ins kept, the cap
++//! unchanged; or the call's own `bets`) is solved to a loose target first, its regrets are mapped onto the full tree,
++//! and the full tree is solved on from there to its own target. Exploitability is measured on the full tree as in
++//! any solve, so the answer is as exact as a cold one's; only iterations are saved.
++
++use super::{bet_commands, build_and_solve, SolveArgs, Spot};
++use serde_json::{json, Value};
++use std::sync::Arc;
++use std::time::Instant;
++use theta_runtime::control::{self, Control, ProgressFn};
++
++/// The coarse solve's target when the call gives none (% of the pot): 2, or twice the full tree's target when that
++/// is looser (results/warm_start_2026-12-18: a loose coarse solve does as well as a tight one, for less).
++pub(super) const COARSE_ACCURACY_PCT: f64 = 2.0;
++
++pub(super) fn schema() -> Value {
++    // No "default" here: the solve cache and spot fingerprints fill schema defaults into the arguments they hash, and
++    // a new default would change every postflop_solve key (theta-api `cache::canonical`).
++    json!({"type": ["boolean", "object"], "additionalProperties": false,
++           "properties": {
++               "bets": {"type": "object", "description": "The coarse tree's bet sizes, as bets (default: each bet, raise and donk menu cut to its middle size, the all-ins kept)."},
++               "accuracy": {"type": "number", "description": "The coarse solve's target, % of the pot (default 2, or twice accuracy when that is looser)."}},
++           "description": "With algorithm theta: solve a coarse tree of the same spot first (one bet size per menu, the all-ins kept), map its regrets onto the full tree and solve that on to accuracy; exploitability is measured on the full tree as always, so the answer is as exact as without it. true, or {\"bets\", \"accuracy\"} for the coarse tree. Off by default: the time it saves is modest and depends on the spot (docs/USAGE.md \"Warm start\", results/warm_start_2026-12-18); peak memory grows by the coarse tree. run.warm_start reports the coarse solve and the mapping."})
++}
++
++/// A warm start asked for: planned, its coarse solve done, or skipped (and why).
++pub(super) enum Warm {
++    Planned(Box<SolveArgs>, Value, f64),
++    Solved(Box<Solved>),
++    Skipped(String),
++}
++
++pub(super) struct Solved {
++    spot: Spot,
++    info: Value,
++    bets: Value,
++    accuracy: f64,
++    elapsed_ms: u64,
++}
++
++/// The coarse solve of `a`, or None when `warm_start` is not asked for. `low_memory`: the full tree's answer is the
++/// last iterate (low_memory, compact), so the coarse one's is too (the same kernel).
++pub(super) fn plan(a: &SolveArgs, fast: bool, low_memory: bool, max_iterations: u64, accuracy: f64) -> Result<Option<Warm>, String> {
++    let (bets, coarse_accuracy) = match &a.warm_start {
++        None | Some(Value::Null) | Some(Value::Bool(false)) => return Ok(None),
++        Some(Value::Bool(true)) => (None, None),
++        Some(Value::Object(m)) => {
++            if let Some(k) = m.keys().find(|k| !matches!(k.as_str(), "bets" | "accuracy")) {
++                return Err(format!("warm_start: unknown key \"{k}\" (bets, accuracy)"));
++            }
++            let acc = match m.get("accuracy") {
++                None => None,
++                Some(v) => Some(v.as_f64().filter(|x| *x > 0.0 && x.is_finite()).ok_or("warm_start.accuracy: a positive number")?),
++            };
++            (m.get("bets").cloned(), acc)
++        }
++        Some(_) => return Err("warm_start: true, false or {\"bets\", \"accuracy\"}".into()),
++    };
++    if !fast {
++        return Err("warm_start needs algorithm \"theta\" (the default)".into());
++    }
++    if a.estimate_only || a.build_only || max_iterations == 0 {
++        return Ok(None);
++    }
++    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
++    let bets = match bets {
++        Some(b) => b,
++        None => coarse_bets(&a.bets, cards.clamp(3, 5))?,
++    };
++    if bet_commands(&Some(bets.clone()), cards.clamp(3, 5))? == bet_commands(&a.bets, cards.clamp(3, 5))? {
++        return Ok(Some(Warm::Skipped("the tree has one size per menu already: there is no coarser tree".into())));
++    }
++    let coarse_accuracy = coarse_accuracy.unwrap_or(COARSE_ACCURACY_PCT.max(2.0 * accuracy));
++    let mut c = a.clone();
++    c.bets = Some(bets.clone());
++    c.accuracy = Some(coarse_accuracy);
++    c.max_iterations = Some(max_iterations);
++    c.check_every = None;
++    c.warm_start = None;
++    c.save = None;
++    c.save_precision = None;
++    c.handle = None;
++    c.hands = false;
++    c.mode = None;
++    c.time_limit = None;
++    c.storage = None;
++    c.low_memory = low_memory.then_some(true);
++    Ok(Some(Warm::Planned(Box::new(c), bets, coarse_accuracy)))
++}
++
++/// The default coarse tree's `bets`: every `set_bet_sizes` line of the call (its defaults written out) cut to one
++/// size by theta-postflop's `warm::coarse_sizes` (the all-in kept), per player, street and kind; raise levels joined
++/// by " | ". Sizes keep the call's own text.
++fn coarse_bets(bets: &Option<Value>, cards: usize) -> Result<Value, String> {
++    let mut out = json!({});
++    for line in bet_commands(bets, cards)? {
++        let parts: Vec<&str> = line.trim_start_matches("set_bet_sizes ").split(',').collect();
++        let (player, street, kind) = (parts[0], parts[1], parts[2]);
++        let toks: Vec<&str> = parts[3..].iter().copied().filter(|t| !t.is_empty()).collect();
++        let nums: Vec<f64> = toks.iter().filter_map(|t| t.parse::<f64>().ok()).collect();
++        let kept = theta_postflop::warm::coarse_sizes(&nums, 1);
++        let mut text: Vec<&str> = toks.iter().copied().filter(|t| t.parse::<f64>().is_ok_and(|x| kept.contains(&x))).take(kept.len()).collect();
++        if toks.contains(&"a") {
++            text.push("a");
++        }
++        let text = text.join(",");
++        let slot = &mut out[player][street];
++        // Raise levels: `raise` is level 1, `raise2`, `raise3`, ... the next ones, in order.
++        match kind.strip_prefix("raise").filter(|l| !l.is_empty()) {
++            Some(_) => {
++                let before = slot["raise"].as_str().unwrap_or("").to_string();
++                slot["raise"] = json!(format!("{before} | {text}"));
++            }
++            None => slot[kind] = json!(text),
++        }
++    }
++    Ok(out)
++}
++
++/// Solve the planned coarse tree within `budget_mb` (the memory limit less the full tree's need), its progress
++/// reported as the warm start's (`warm_start: "coarse"`, never `done`).
++pub(super) fn coarse(w: Warm, budget_mb: f64) -> Warm {
++    let Warm::Planned(mut args, bets, accuracy) = w else { return w };
++    if !(budget_mb > 0.0) {
++        return Warm::Skipped("no memory left beside the full tree for the coarse tree".into());
++    }
++    args.memory_mb = Some(budget_mb);
++    let started = Instant::now();
++    let outer = control::current();
++    let progress = outer.as_ref().and_then(|c| c.progress.clone()).map(|p| -> ProgressFn {
++        Arc::new(move |v: &Value| {
++            let mut m = v.clone();
++            if let Some(o) = m.as_object_mut() {
++                o.insert("done".into(), json!(false));
++                o.insert("warm_start".into(), json!("coarse"));
++                if let Some(st) = v["status"].as_str() {
++                    o.insert("status".into(), json!(format!("Warm start, coarse tree: {st}")));
++                }
++            }
++            p(&m)
++        })
++    });
++    let ctl = Control { cancel: outer.map(|c| c.cancel).unwrap_or_default(), progress };
++    match control::under(ctl, || build_and_solve(&args, None)) {
++        Ok((spot, info)) => Warm::Solved(Box::new(Solved { spot, info, bets, accuracy, elapsed_ms: started.elapsed().as_millis() as u64 })),
++        Err(e) => Warm::Skipped(format!("the coarse solve failed: {e}")),
++    }
++}
++
++/// Map the coarse solve onto the built full tree (`spot`, not iterated yet) and free it: `run.warm_start`.
++pub(super) fn transfer(spot: &mut Spot, w: Warm) -> Value {
++    let s = match w {
++        Warm::Solved(s) => s,
++        Warm::Skipped(reason) => return json!({"applied": false, "reason": reason}),
++        Warm::Planned(..) => return json!({"applied": false, "reason": "the coarse tree was not solved"}),
++    };
++    let started = Instant::now();
++    let opts = theta_postflop::warm::WarmOptions::default();
++    let mapped = spot
++        .engine
++        .with_game(|fine| s.spot.engine.with_game(|coarse| theta_postflop::warm::transfer(coarse, fine, &opts)))
++        .and_then(|r| r)
++        .and_then(|r| r);
++    let run = &s.info["run"];
++    let coarse = json!({
++        "bets": s.bets, "accuracy": s.accuracy, "iterations": run["iterations"],
++        "exploitability_pct": s.spot.results.exploitability / s.spot.scale * 100.0,
++        "elapsed_ms": s.elapsed_ms, "nodes": s.info["tree"]["nodes"], "memory_mb": s.info["tree"]["memory_mb"],
++        "storage": run["estimate"]["storage"], "device": run["device"], "cancelled": run["cancelled"],
++    });
++    drop(s);
++    match mapped {
++        Ok(r) => json!({
++            "applied": true, "coarse": coarse, "method": "regrets", "weight": opts.weight,
++            "map_ms": started.elapsed().as_millis() as u64,
++            "map": {"decisions": r.decisions, "mapped": r.mapped, "actions_same": r.actions_same,
++                    "actions_near": r.actions_near, "actions_cold": r.actions_cold, "entries": r.entries},
++            "clock": r.iteration,
++        }),
++        Err(e) => json!({"applied": false, "reason": e, "coarse": coarse}),
++    }
++}
++
++/// One line for the text output.
++pub(super) fn run_text(run: &Value) -> Option<String> {
++    let w = run.get("warm_start")?;
++    if w["applied"] != true {
++        return Some(format!("warm start not used: {}", w["reason"].as_str().unwrap_or("")));
++    }
++    let c = &w["coarse"];
++    Some(format!(
++        "warm start: coarse tree ({} nodes) solved to {:.3}% of the pot in {} iterations ({:.1} s), mapped in {:.2} s; then {} iterations on the full tree",
++        c["nodes"], c["exploitability_pct"].as_f64().unwrap_or(0.0), c["iterations"],
++        c["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0, w["map_ms"].as_f64().unwrap_or(0.0) / 1000.0, run["iterations"]
++    ))
++}
+diff --git a/theta/docs/USAGE.md b/theta/docs/USAGE.md
+index 2d80791..97cf12e 100644
+--- a/theta/docs/USAGE.md
++++ b/theta/docs/USAGE.md
+@@ -351,7 +351,8 @@ back, with the same numbers, the next time their handle is used.
+   Wizard's library turn trees decision for decision.
+ - **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
+   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
+-  through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check).
++  through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
++  `warm_start` (solve a coarse tree first and start from it: "Warm start" below).
+   `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
+   a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Default mode"). `threads` (0 = every
+   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
+@@ -772,6 +773,28 @@ meets no spike at a limit (and every solve that reaches its target) runs exactly
+ relative tests apply), with `spike_guard` and `accuracy_warning` in its result. theta-postflop: `convergence`
+ (`Monitor`, `Guard`), `Game::solve_guarded`.
+ 
++**Warm start** (`"warm_start": true`; CLI `theta postflop solve --warm-start`; 2026-12-18,
++`results/warm_start_2026-12-18/README.md`). Off by default. theta first solves a coarse tree of the same spot: every bet,
++raise (each raise level) and donk menu cut to its middle size, the all-ins, the cap and everything else unchanged
++(`{"bets": {...}}` gives your own coarse tree, as `bets`). It is solved to 2 % of the pot (twice `accuracy` when that is
++looser; `{"accuracy": x}`), before the full tree is built. Its regrets are then mapped onto the full tree: each action
++takes the regrets of the same coarse action, or of the nearest coarse size (a share of the pot on a log scale; a sized
++bet prefers a sized coarse bet, an all-in the all-in), and the subtree below it the coarse subtree's. An action with no
++counterpart starts cold. The numbers count as 0.3 x the coarse solve's iterations (the full tree's DCFR clock starts
++there; the average strategy starts at zero). The full tree is then solved to `accuracy` as usual, its exploitability
++measured exactly on it, so the answer is as exact as a cold solve's; only iterations are saved. Measured: 0.72-1.26x the cold wall time on six GTO Wizard spots (median 1.03x).
++It works with every storage (the coarse tree gets its own by the same auto rule, within the memory left beside the
++full tree; a `low_memory` or `compact` full tree gets a last-iterate coarse one), on the CPU and the GPU (the GPU starts
++from the mapped regrets), and with the spike guard (its checks are the full tree's). Peak memory: the full tree plus
++the coarse tree while the regrets are mapped. Not with Pio's algorithms (refused); skipped with the reason when the
++tree has one size per menu already or the coarse tree does not fit (`run.warm_start.applied: false`). `time_limit` counts the
++full tree's solve only (the coarse one is not limited). A Fast-mode solve with a warm start is not continued by Exact
++(it solves anew). `run.warm_start`: `applied`, `coarse` (`bets`, `accuracy`,
++`iterations`, `exploitability_pct`, `elapsed_ms`, `nodes`, `memory_mb`, `storage`, `device`), `map` (`decisions`,
++`mapped`, `actions_same`, `actions_near`, `actions_cold`, `entries`), `map_ms`, `clock`; `run.iterations` counts the
++full tree's iterations and `run.total_iterations` adds the clock. The coarse solve's progress (as a job) carries
++`warm_start: "coarse"`. theta-postflop: `warm::{coarse_config, transfer}`.
++
+ **GPU** (`device`, macOS, a theta built with the GPU: `cargo build --release -p theta-cli -p theta-server --features
+ gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
+ this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; `theta tune`, §15

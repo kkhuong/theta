@@ -1,0 +1,15 @@
+lock taken 15:53:40
+std tanhf                  3.55 ns/call
+libm tanhf                24.58 ns/call
+  ratio 6.92
+std ln (f64)               7.16 ns/call
+libm log                   6.71 ns/call
+  ratio 0.94
+std exp (f64)              8.34 ns/call
+libm exp                  11.23 ns/call
+  ratio 1.35
+std exp_m1 (f64)           6.28 ns/call
+libm expm1                14.41 ns/call
+  ratio 2.29
+tanhf last-bit differences: 530939 of 4000000
+log last-bit differences: 197651 of 4000000

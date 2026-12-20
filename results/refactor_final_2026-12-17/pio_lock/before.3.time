@@ -1,0 +1,20 @@
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+       71.65 real       691.00 user         9.64 sys
+          6392659968  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1217029  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   5  voluntary context switches
+              392051  involuntary context switches
+       7091321324363  instructions retired
+       1841728095479  cycles elapsed
+          6405870488  peak memory footprint

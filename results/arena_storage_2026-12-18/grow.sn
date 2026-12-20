@@ -1,0 +1,45 @@
+# How much memory this Mac gives one process before it swaps (results/arena_storage_2026-12-18, macOS available
+# memory): grow an allocation in steps of STEP MB (every page written), reading vm_stat and the swap after each step;
+# stop at the first swap-out by the machine (Swapouts counter up by more than 1000 pages, or swap used up by 64 MB),
+# or when free + inactive + speculative falls under 8 % of RAM, or at MAX MB. Prints the counters at the start (for
+# the formula) and one line per step. Compressing other programs' idle pages is allowed; swapping is not.
+#   snake grow.sn [STEP_MB 256] [MAX_MB 14000]
+import re, subprocess, sys, time
+step = int(sys.argv[1]) if len(sys.argv) > 1 else 256
+cap = int(sys.argv[2]) if len(sys.argv) > 2 else 14000
+def vm():
+    out = subprocess.run(['vm_stat'], capture_output=True, text=True).stdout
+    d = {}
+    for line in out.splitlines()[1:]:
+        k, _, v = line.partition(':')
+        v = v.strip().rstrip('.')
+        if v.isdigit():
+            d[k.strip().strip('"')] = int(v)
+    sw = subprocess.run(['sysctl', '-n', 'vm.swapusage'], capture_output=True, text=True).stdout
+    d['swap_used_mb'] = float(re.search(r'used = ([\d.]+)M', sw).group(1))
+    d['filecache_min'] = int(subprocess.run(['sysctl', '-n', 'vm.vm_page_filecache_min'], capture_output=True, text=True).stdout)
+    return d
+ram = int(subprocess.run(['sysctl', '-n', 'hw.memsize'], capture_output=True, text=True).stdout)
+P = 16384
+s0 = vm()
+print('start', {k: s0[k] for k in ['Pages free', 'Pages speculative', 'Pages inactive', 'Pages active', 'Pages purgeable', 'File-backed pages', 'Anonymous pages', 'Pages wired down', 'Pages stored in compressor', 'Pages occupied by compressor', 'Swapouts', 'swap_used_mb', 'filecache_min']}, flush=True)
+blocks = []
+got = 0
+# Incompressible pages (random bytes: the compressor could fold a constant fill into nothing, as a solver's regrets
+# cannot be): a 1 MB random pattern repeated, every 16 KiB page of it random.
+import os
+pattern = os.urandom(1 << 20)
+while got + step <= cap:
+    blocks.append(bytearray(pattern) * step)
+    got += step
+    time.sleep(0.3)
+    s = vm()
+    fi = (s['Pages free'] + s['Pages inactive'] + s['Pages speculative']) * P / ram
+    so = s['Swapouts'] - s0['Swapouts']
+    sw = s['swap_used_mb'] - s0['swap_used_mb']
+    print(f"{got} MB: free {s['Pages free']} inactive {s['Pages inactive']} file {s['File-backed pages']} compressor stored {s['Pages stored in compressor']} occupied {s['Pages occupied by compressor']} swapouts +{so} swap {sw:+.0f} MB free+inactive {100 * fi:.0f} %", flush=True)
+    if so > 1000 or sw > 64 or fi < 0.08:
+        print(f'STOP at {got} MB (swapouts +{so}, swap {sw:+.0f} MB, free+inactive {100 * fi:.0f} %): obtained before swapping about {got - step} MB', flush=True)
+        break
+else:
+    print(f'reached {got} MB without swapping')

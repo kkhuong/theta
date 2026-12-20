@@ -1,0 +1,30 @@
+# Medians of ab3.sh's runs (raw/ab/runs.tsv) per spot and build, and whether each build's answer is the same in every
+# repeat, and lever 1 vs lever 2 (same.sn's rule: every answer field but timings and the estimate).
+#   snake summary.sn raw/ab
+import collections, json, os, statistics, subprocess, sys
+d = sys.argv[1]
+rows = collections.defaultdict(list)
+for line in open(os.path.join(d, 'runs.tsv')):
+    f = line.rstrip('\n').split('\t')
+    if len(f) < 12 or f[5] == 'ERROR':
+        continue
+    rep, label, spot, st, it, est, nodes, rss, fp, wall, solve, expl = f[:12]
+    rows[(spot, label)].append((int(est), int(rss), float(solve), float(expl)))
+print('| spot | build | estimate MB | peak RSS MB (median) | solve s (median, min-max) | exploitability % |')
+print('|---|---|---|---|---|---|')
+for (spot, label), v in sorted(rows.items(), key=lambda kv: (['river', 'turn', 'flop_small', 'flop_light'].index(kv[0][0]), kv[0][1])):
+    rss = statistics.median(x[1] for x in v) / 1e6
+    s = [x[2] for x in v]
+    ex = sorted(set(round(x[3], 4) for x in v))
+    print(f'| {spot} | {label} | {v[0][0] / 1e6:.1f} | {rss:.1f} | {statistics.median(s):.3f} ({min(s):.3f}-{max(s):.3f}) | {", ".join(map(str, ex))} |')
+ans = os.path.join(d, 'answers')
+here = os.path.dirname(os.path.abspath(__file__))
+for f in sorted(os.listdir(ans)):
+    if f.startswith('lever1_'):
+        g = 'lever2_' + f[len('lever1_'):]
+        r = subprocess.run(['snake', os.path.join(here, 'same.sn'), os.path.join(ans, f), os.path.join(ans, g)], capture_output=True, text=True).stdout.strip()
+        print(f'lever1 vs lever2 {f[len("lever1_"):]}: {r.splitlines()[0] if r else "?"}{" ..." if len(r.splitlines()) > 1 else ""}')
+    if f.startswith('base_'):
+        g = 'lever1_' + f[len('base_'):]
+        r = subprocess.run(['snake', os.path.join(here, 'same.sn'), os.path.join(ans, f), os.path.join(ans, g)], capture_output=True, text=True).stdout.strip()
+        print(f'base vs lever1 {f[len("base_"):]}: {len(r.splitlines()) if r != "same" else 0} fields differ')

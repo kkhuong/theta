@@ -1,0 +1,39 @@
+{
+ "about": "bubble_factors / bubble_export from a saved hand, json_export (inline and zip)",
+ "steps": [
+  {
+   "op": "bubble_factors",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcz"
+   }
+  },
+  {
+   "op": "bubble_export",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcz"
+   }
+  },
+  {
+   "op": "json_export",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcz",
+    "threshold": 0
+   }
+  },
+  {
+   "op": "json_export",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcz",
+    "threshold": 0,
+    "output": "{TMP}/export.zip"
+   }
+  },
+  {
+   "op": "json_export",
+   "args": {
+    "path": "{FIX}/mc_hu_postflop_viewer.hrcv",
+    "scope": "all"
+   }
+  }
+ ]
+}

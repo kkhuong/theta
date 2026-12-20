@@ -1,0 +1,542 @@
+[
+ {
+  "case": "HU 12bb",
+  "path": "[C0.5, R2, R11]",
+  "spot": "vs_3bet",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 11.0,
+   "effective_bb": 12.0,
+   "faced_pct": 91.7,
+   "size": "60%+",
+   "stack": "12-20bb"
+  },
+  "cell": {
+   "raiser": "SB",
+   "size": "60%+",
+   "stack": "12-20bb"
+  },
+  "evidence": "measured",
+  "n": 87,
+  "plain": {
+   "call": 0.4702,
+   "fold": 0.5298
+  },
+  "corrected": {
+   "call": 0.3678,
+   "fold": 0.6322
+  }
+ },
+ {
+  "case": "HU 12bb",
+  "path": "[R2]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 2.0,
+   "effective_bb": 12.0,
+   "faced_pct": 16.7,
+   "size": "10-20%",
+   "stack": "12-20bb"
+  },
+  "cell": {
+   "raiser": "SB",
+   "size": "10-20%",
+   "stack": "12-20bb"
+  },
+  "evidence": "measured",
+  "n": 47,
+  "plain": {
+   "allin": 0.069,
+   "call": 0.34,
+   "fold": 0.591
+  },
+  "corrected": {
+   "allin": 0.2128,
+   "call": 0.3191,
+   "fold": 0.4681
+  }
+ },
+ {
+  "case": "HU 20bb",
+  "path": "[C0.5, R2, R3]",
+  "spot": "vs_3bet",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 3.0,
+   "effective_bb": 20.0,
+   "faced_pct": 15.0,
+   "size": "10-20%",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "*",
+   "size": "10-20%",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 43,
+  "plain": {
+   "allin": 0.0764,
+   "fold": 0.9236
+  },
+  "corrected": {
+   "allin": 0.186,
+   "fold": 0.814
+  }
+ },
+ {
+  "case": "HU 20bb",
+  "path": "[R2]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 2.0,
+   "effective_bb": 20.0,
+   "faced_pct": 10.0,
+   "size": "10-20%",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "SB",
+   "size": "10-20%",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 49,
+  "plain": {
+   "raise": 0.069,
+   "call": 0.34,
+   "fold": 0.591
+  },
+  "corrected": {
+   "raise": 0.1428,
+   "call": 0.3061,
+   "fold": 0.5511
+  }
+ },
+ {
+  "case": "HU 20bb",
+  "path": "[R2, R3, R19]",
+  "spot": "vs_4bet",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 19.0,
+   "effective_bb": 20.0,
+   "faced_pct": 95.0,
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "*",
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 51,
+  "plain": {
+   "call": 0.6379,
+   "fold": 0.3621
+  },
+  "corrected": {
+   "call": 0.5625,
+   "fold": 0.4375
+  }
+ },
+ {
+  "case": "HU 40bb",
+  "path": "[C0.5, R2, R3]",
+  "spot": "vs_3bet",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 3.0,
+   "effective_bb": 40.0,
+   "faced_pct": 7.5,
+   "size": "<10%",
+   "stack": "35-60bb"
+  },
+  "cell": {
+   "raiser": "*",
+   "size": "<10%",
+   "stack": "*"
+  },
+  "evidence": "measured",
+  "n": 40,
+  "plain": {
+   "allin": 0.0764,
+   "fold": 0.9236
+  },
+  "corrected": {
+   "allin": 0.1,
+   "fold": 0.9
+  }
+ },
+ {
+  "case": "HU 40bb",
+  "path": "[R2]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 2.0,
+   "effective_bb": 40.0,
+   "faced_pct": 5.0,
+   "size": "<10%",
+   "stack": "35-60bb"
+  },
+  "cell": {
+   "raiser": "SB",
+   "size": "<10%",
+   "stack": "35-60bb"
+  },
+  "evidence": "measured",
+  "n": 37,
+  "plain": {
+   "raise": 0.069,
+   "call": 0.34,
+   "fold": 0.591
+  },
+  "corrected": {
+   "raise": 0.1081,
+   "call": 0.5135,
+   "fold": 0.3784
+  }
+ },
+ {
+  "case": "HU 40bb",
+  "path": "[R2, R3, R39]",
+  "spot": "vs_4bet",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 39.0,
+   "effective_bb": 40.0,
+   "faced_pct": 97.5,
+   "size": "60%+",
+   "stack": "35-60bb"
+  },
+  "cell": {
+   "raiser": "*",
+   "size": "60%+",
+   "stack": "*"
+  },
+  "evidence": "measured",
+  "n": 107,
+  "plain": {
+   "call": 0.6379,
+   "fold": 0.3621
+  },
+  "corrected": {
+   "call": 0.6602,
+   "fold": 0.3398
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[F, F, R2.2]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 2.2,
+   "effective_bb": 25.0,
+   "faced_pct": 8.8,
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "*",
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 692,
+  "plain": {
+   "allin": 0.069,
+   "call": 0.34,
+   "fold": 0.591
+  },
+  "corrected": {
+   "allin": 0.0781,
+   "call": 0.4913,
+   "fold": 0.4306
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[F, R2.2, F]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "BTN",
+   "faced_bb": 2.2,
+   "effective_bb": 25.0,
+   "faced_pct": 8.8,
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "BTN",
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 139,
+  "plain": {
+   "allin": 0.069,
+   "call": 0.34,
+   "fold": 0.591
+  },
+  "corrected": {
+   "allin": 0.108,
+   "call": 0.5035,
+   "fold": 0.3885
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[F, R2.2, C1.7]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "BTN",
+   "faced_bb": 2.2,
+   "effective_bb": 25.0,
+   "faced_pct": 8.8,
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "BTN",
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 139,
+  "plain": {
+   "allin": 0.069,
+   "fold": 0.931
+  },
+  "corrected": {
+   "allin": 0.108,
+   "fold": 0.892
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[F, R2.2, R24.87]",
+  "spot": "cold_vs_3bet",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 24.87,
+   "effective_bb": 25.0,
+   "faced_pct": 99.5,
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "SB",
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 51,
+  "plain": {
+   "call": 0.0698,
+   "fold": 0.9302
+  },
+  "corrected": {
+   "call": 0.08,
+   "fold": 0.92
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[R2.2, F, F]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "CO",
+   "faced_bb": 2.2,
+   "effective_bb": 25.0,
+   "faced_pct": 8.8,
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "CO",
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 135,
+  "plain": {
+   "allin": 0.069,
+   "call": 0.34,
+   "fold": 0.591
+  },
+  "corrected": {
+   "allin": 0.0889,
+   "call": 0.4519,
+   "fold": 0.4593
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[R2.2, F, C1.7]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "CO",
+   "faced_bb": 2.2,
+   "effective_bb": 25.0,
+   "faced_pct": 8.8,
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "CO",
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 135,
+  "plain": {
+   "allin": 0.069,
+   "fold": 0.931
+  },
+  "corrected": {
+   "allin": 0.0889,
+   "fold": 0.9111
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[R2.2, F, R24.87]",
+  "spot": "cold_vs_3bet",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 24.87,
+   "effective_bb": 25.0,
+   "faced_pct": 99.5,
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "SB",
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 51,
+  "plain": {
+   "call": 0.0698,
+   "fold": 0.9302
+  },
+  "corrected": {
+   "call": 0.08,
+   "fold": 0.92
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[R2.2, C2.2, F]",
+  "spot": "vs_open",
+  "situation": {
+   "raiser": "CO",
+   "faced_bb": 2.2,
+   "effective_bb": 25.0,
+   "faced_pct": 8.8,
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "CO",
+   "size": "<10%",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 135,
+  "plain": {
+   "allin": 0.069,
+   "fold": 0.931
+  },
+  "corrected": {
+   "allin": 0.0889,
+   "fold": 0.9111
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[R2.2, C2.2, R24.87]",
+  "spot": "cold_vs_3bet",
+  "situation": {
+   "raiser": "SB",
+   "faced_bb": 24.87,
+   "effective_bb": 25.0,
+   "faced_pct": 99.5,
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "SB",
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 51,
+  "plain": {
+   "fold": 1.0
+  },
+  "corrected": {
+   "fold": 1.0
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[R2.2, R24.87, F]",
+  "spot": "cold_vs_3bet",
+  "situation": {
+   "raiser": "BTN",
+   "faced_bb": 24.87,
+   "effective_bb": 25.0,
+   "faced_pct": 99.5,
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "BTN",
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 20,
+  "plain": {
+   "call": 0.0698,
+   "fold": 0.9302
+  },
+  "corrected": {
+   "call": 0.0,
+   "fold": 1.0
+  }
+ },
+ {
+  "case": "4-max 25bb",
+  "path": "[R2.2, R24.87, C24.37]",
+  "spot": "cold_vs_3bet",
+  "situation": {
+   "raiser": "BTN",
+   "faced_bb": 24.87,
+   "effective_bb": 25.0,
+   "faced_pct": 99.5,
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "cell": {
+   "raiser": "BTN",
+   "size": "60%+",
+   "stack": "20-35bb"
+  },
+  "evidence": "measured",
+  "n": 20,
+  "plain": {
+   "fold": 1.0
+  },
+  "corrected": {
+   "fold": 1.0
+  }
+ }
+]

@@ -1,0 +1,30 @@
+$ theta structure --help
+exit: 0
+--- stdout
+Check one tournament structure and show its payouts
+
+Usage: theta structure [OPTIONS] <STRUCTURE>
+
+Arguments:
+  <STRUCTURE>  Prizes ("50,30,20"), a built-in structure ("STT Full/50/30/20"), or JSON (HRC's form or SharkScope's)
+
+Options:
+      --json
+          Print a JSON object instead of text
+      --name <NAME>
+          
+      --bounty-type <BOUNTY_TYPE>
+          [possible values: none, ko, pko]
+      --no-tune
+          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --bounty <BOUNTY>
+          With --bounty-type ko: the bounty on every player
+      --progressive-factor <PROGRESSIVE_FACTOR>
+          With --bounty-type pko: share of a bounty that is paid out
+      --chips <CHIPS>
+          Chips in play in the whole tournament
+      --save-to <SAVE_TO>
+          Add the structure to this library file
+  -h, --help
+          Print help
+--- stderr

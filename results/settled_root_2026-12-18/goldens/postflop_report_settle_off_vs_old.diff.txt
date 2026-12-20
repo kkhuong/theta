@@ -1,0 +1,2 @@
+added    /json/spot/settle: false
+# 3 added, 0 removed, 0 changed

@@ -1,0 +1,11 @@
+date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
+2026-12-20T03:56:36Z	6oqbfzxt5y7yd8	NVIDIA L4	secure	0.660	10	0.11	manual		phase 0 (console): no Vulkan in the container
+2026-12-20T06:59:40Z	gjvot0iznvd521	NVIDIA GeForce RTX 4090	community	0.34	2	0.011	estimate (rate x minutes)	5c859ef76fbf2f1bd3de4bba110016e8eb5905fa	run
+2026-12-20T09:27:18Z	f4p12e3xgnb0l7	NVIDIA GeForce RTX 4090	community	0.34	11	0.062	estimate (rate x minutes)	af6a3af	run
+2026-12-20T10:30:33Z	bnibvdqpavc72n	NVIDIA GeForce RTX 4090	community	0.34	10	0.057	estimate (rate x minutes)	542ad1d00672a76366d178e4d076509dee4255ab	run
+2026-12-20T10:56:49Z	pv7ngc8wpbhp7b	NVIDIA GeForce RTX 4090	community	0.34	14	0.079	estimate (rate x minutes)	f95139189e088356de281e29db8d0c5d3c45dbfb	run
+2026-12-20T11:15:00Z	jnak10xqv4vy96	CPU cpu3c x8 (AMD EPYC 9654)	secure	0.24	46	0.184	estimate (rate x minutes)	-	x86 profile: ssh box
+2026-12-20T11:24:36Z	morcz1evm5slzr	CPU cpu5c x8 (AMD EPYC 9575F)	secure	0.28	43	0.201	estimate (rate x minutes)	-	x86 CPU work (ssh box)
+2026-12-20T11:51:20Z	p3gi3v96ndl4iv	NVIDIA GeForce RTX 3070	community	0.13	41	0.089	estimate (rate x minutes)	-	x86 CPU work, host AMD Threadripper PRO 5995WX (ssh box)
+2026-12-20T11:57:27Z	wx0k6dmc90n7wz	NVIDIA GeForce RTX 4090	community	0.34	33	0.187	estimate (rate x minutes)	-	x86 CPU work, host Intel Xeon Platinum 8352V (exec API)
+2026-12-20T12:26:55Z	xbcigts59epfhr	NVIDIA GeForce RTX 3070	community	0.13	29	0.063	estimate (rate x minutes)	-	done
