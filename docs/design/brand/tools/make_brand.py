@@ -1,10 +1,16 @@
-# Theta Poker brand files from one drawing of the B4 bird (round 5 of the logo canvas).
-# Writes SVGs to OUT; PNG, ICO and ICNS come from render.sh / pack.py.
+# Theta brand files from one drawing of the B4 bird (round 5 of the logo canvas): the bird-only files (one set, no
+# words, shared by every brand) and the wordmarks of each brand in BRANDS (Theta Solver, Theta Poker).
+# Writes SVGs to OUT; PNG, ICO and ICNS come from render.sh / pack_ico.py.
 import json, os, sys
 
 OUT = sys.argv[1]
 M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'measure.json')))
 os.makedirs(OUT, exist_ok=True)
+
+# Each brand: file prefix, the word after "Theta" (one-line, regular), its capitals (two-line, spread under "Theta").
+# Which brand the app shows is chosen in crates/theta-server/web/app/js/brand.js (BRAND).
+BRANDS = [('theta-solver', 'Solver'), ('theta-poker', 'Poker')]
+MARK_TITLE = 'Theta'                     # the bird-only files carry no product word
 
 NAVY, BLUE = '#00175A', '#006FCF'
 FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif"
@@ -70,16 +76,16 @@ CAP = m('capT700')['asc'] / 100        # cap height / font size (0.714)
 # 1. The mark alone, tight box (for documents, the README, anywhere with its own spacing).
 pad = 0.6
 open(f'{OUT}/theta-poker-mark.svg', 'w').write(svg(
-    (BW + 2 * pad) * 10, (BH + 2 * pad) * 10, placed(pad * 10, pad * 10, BH * 10), 'Theta Poker'))
+    (BW + 2 * pad) * 10, (BH + 2 * pad) * 10, placed(pad * 10, pad * 10, BH * 10), MARK_TITLE))
 
 # 2. Square icon, transparent (favicon, Windows icon): the bird centred in a square.
 side = 36.0
 cx, cy = BX + BW / 2, BY + BH / 2
 icon_body = f'<g transform="translate({(side / 2 - cx) * 10:.2f} {(side / 2 - cy) * 10:.2f}) scale(10)">{bird()}</g>'
-open(f'{OUT}/theta-poker-icon.svg', 'w').write(svg(side * 10, side * 10, icon_body, 'Theta Poker'))
+open(f'{OUT}/theta-poker-icon.svg', 'w').write(svg(side * 10, side * 10, icon_body, MARK_TITLE))
 # The same for 16 to 32 px: a thicker bar and a bigger eye so they survive the pixel grid.
 icon_small = f'<g transform="translate({(side / 2 - cx) * 10:.2f} {(side / 2 - cy) * 10:.2f}) scale(10)">{bird(bar=3.6, eye=1.9)}</g>'
-open(f'{OUT}/theta-poker-icon-small.svg', 'w').write(svg(side * 10, side * 10, icon_small, 'Theta Poker'))
+open(f'{OUT}/theta-poker-icon-small.svg', 'w').write(svg(side * 10, side * 10, icon_small, MARK_TITLE))
 
 # 3. App icon (macOS layout: 1024 canvas, 824 tile, shadow), the bird on a light tile.
 app = (
@@ -89,16 +95,17 @@ app = (
     '<rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="#00175A" stroke-opacity="0.07" stroke-width="4"/>'
     + placed(512 - 570 / 2, 512 - (570 * BH / BW) / 2, 570 * BH / BW)
 )
-open(f'{OUT}/theta-poker-app-icon.svg', 'w').write(svg(1024, 1024, app, 'Theta Poker'))
+open(f'{OUT}/theta-poker-app-icon.svg', 'w').write(svg(1024, 1024, app, MARK_TITLE))
 
-# 4. Two-line wordmark (B4): bird, then "Theta" over spread "POKER". Units: "Theta" is 100 px.
+# 4. Two-line wordmark (B4): bird, then "Theta" over the brand's word in capitals spread to the width of "Theta".
+# Units: "Theta" is 100 px.
 s = 100
 bird_h = 139.7
 bird_w = bird_h * BW / BH
 x_text = 3 + bird_w + 45
 caps_s = 0.42 * s
 theta_ink_h = CAP * s
-gap_lines = 0.356 * s                   # Theta baseline to POKER cap top
+gap_lines = 0.356 * s                   # Theta baseline to the capitals' top
 caps_h = CAP * caps_s
 block_h = theta_ink_h + gap_lines + caps_h
 H = max(bird_h, block_h) + 4
@@ -106,12 +113,13 @@ cyy = H / 2
 base_theta = cyy - block_h / 2 + theta_ink_h
 t_svg, t_right = theta_glyphs(x_text, base_theta, s)
 base_caps = base_theta + gap_lines + caps_h
-caps = spread_caps('POKER', x_text, t_right, base_caps, caps_s)
+caps = {word: spread_caps(word.upper(), x_text, t_right, base_caps, caps_s) for _, word in BRANDS}
 W = t_right + 3
-two = placed(3, cyy - bird_h / 2, bird_h) + t_svg + caps
-open(f'{OUT}/theta-poker-two-line.svg', 'w').write(svg(W, H, two, 'Theta Poker'))
+for prefix, word in BRANDS:
+    two = placed(3, cyy - bird_h / 2, bird_h) + t_svg + caps[word]
+    open(f'{OUT}/{prefix}-two-line.svg', 'w').write(svg(W, H, two, f'Theta {word}'))
 
-# 5. One-line wordmark: bird, "Theta" bold, "Poker" regular, on one line.
+# 5. One-line wordmark: bird, "Theta" bold, the brand's word regular, on one line.
 bird_h1 = 1.4 * CAP * s
 bird_w1 = bird_h1 * BW / BH
 H1 = bird_h1 + 4
@@ -120,9 +128,12 @@ base1 = cy1 + CAP * s / 2
 x1 = 3 + bird_w1 + 0.34 * s
 t1, r1 = theta_glyphs(x1, base1, s)
 theta_box_end = r1 + (m('ch700_a')['w'] - m('ch700_a')['r']) * s / 100 - 0.02 * s
-x_poker = theta_box_end + m('space400')['w'] * s / 100
-poker = f'<text x="{x_poker:.2f}" y="{base1:.2f}" font-family="{FONT}" font-size="{s}" font-weight="400" fill="{NAVY}">Poker</text>'
-W1 = x_poker + m('Poker400')['r'] * s / 100 + 3
-open(f'{OUT}/theta-poker-one-line.svg', 'w').write(svg(W1, H1, placed(3, cy1 - bird_h1 / 2, bird_h1) + t1 + poker, 'Theta Poker'))
+x_word = theta_box_end + m('space400')['w'] * s / 100
+sizes = {'two_line': [round(W, 1), round(H, 1)]}
+for prefix, word in BRANDS:
+    w_svg = f'<text x="{x_word:.2f}" y="{base1:.2f}" font-family="{FONT}" font-size="{s}" font-weight="400" fill="{NAVY}">{word}</text>'
+    W1 = x_word + m(f'{word}400')['r'] * s / 100 + 3
+    open(f'{OUT}/{prefix}-one-line.svg', 'w').write(svg(W1, H1, placed(3, cy1 - bird_h1 / 2, bird_h1) + t1 + w_svg, f'Theta {word}'))
+    sizes[f'{prefix}-one-line'] = [round(W1, 1), round(H1, 1)]
 
-print(json.dumps({'two_line': [round(W, 1), round(H, 1)], 'one_line': [round(W1, 1), round(H1, 1)]}))
+print(json.dumps(sizes))

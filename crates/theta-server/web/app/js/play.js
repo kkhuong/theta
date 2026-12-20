@@ -11,6 +11,7 @@ import { h, clear, button, toast, store, segmented, copyText, dialog } from './u
 import { decorate } from './actions.js';
 import { run } from './api.js';
 import * as M from './playmodel.js';
+import { bird } from './brand.js';
 
 const SUIT = { s: ['♠', '#1F1F1F'], h: ['♥', '#C8102E'], d: ['♦', '#0057B8'], c: ['♣', '#00843D'] };
 const RANKS = 'AKQJT98765432';
@@ -29,25 +30,6 @@ const CUSTOM_DEFAULT = {
 function card(c, size = 'm') {
   const [glyph, col] = SUIT[c[1]] || ['?', '#555'];
   return h('span', { class: `pl-card pl-card-${size}`, 'aria-label': c, style: { background: col } }, h('span', null, c[0] === 'T' ? '10' : c[0]), h('span', { class: 'pl-suit' }, glyph));
-}
-/** The Theta Poker bird (docs/design/brand), beside the new-match title. */
-function bird() {
-  const s = document.createElementNS(SVG, 'svg');
-  s.setAttribute('viewBox', '1.8 9.3 35.4 27.9');
-  s.setAttribute('class', 'pl-bird');
-  s.setAttribute('aria-hidden', 'true');
-  for (const [tag, attrs] of [
-    ['path', { d: 'M26.4 13.4 L36.6 14.4 L28.5 16.6 Z', fill: '#00175A' }],
-    ['path', { d: 'M9.5 26.4 L2.4 30.4 L7.2 31.6 L5.4 36.6 L13 30.9 Z', fill: '#00175A' }],
-    ['ellipse', { cx: 19, cy: 21.5, rx: 10.5, ry: 11.5, fill: '#006FCF' }],
-    ['rect', { x: 8.5, y: 20.2, width: 21, height: 2.6, fill: '#FFFFFF' }],
-    ['circle', { cx: 24.2, cy: 15.4, r: 1.4, fill: '#FFFFFF' }],
-  ]) {
-    const e = document.createElementNS(SVG, tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-    s.append(e);
-  }
-  return s;
 }
 const cardBack = (size = 's') => h('span', { class: `pl-card pl-back pl-card-${size}`, 'aria-label': 'hidden card' });
 
@@ -303,7 +285,7 @@ export function playPage() {
     };
 
     clear(body, 
-      h('div', { class: 'pl-title' }, bird(), h('div', null, h('h1', null, 'Play vs theta'), h('div', { class: 'pl-sub' }, 'Heads-up against theta. Every decision is reviewed after the hand.'))),
+      h('div', { class: 'pl-title' }, bird('pl-bird'), h('div', null, h('h1', null, 'Play vs theta'), h('div', { class: 'pl-sub' }, 'Heads-up against theta. Every decision is reviewed after the hand.'))),
       seg('Mode', [['session', 'Session'], ['match', 'Match']], form.mode, (v) => { form.mode = v; redraw(); }),
       form.mode === 'match' ? matchEl() : sessionEl(),
       seg('theta thinks', TIMES, form.timeMs, (v) => { form.timeMs = Number(v); saveForm(); }, 'pl-times'),
