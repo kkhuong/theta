@@ -244,6 +244,7 @@ fn solve(board: &str, pot: f64, stack: f64, oop: &Range, ip: &Range, bun: Option
         caps: Default::default(),
         chip_unit: 0.01,
         allin_commit: [0.0; 3],
+        runout: Default::default(),
     };
     let mut g = Game::with_options(cfg, [oop, ip], BuildOptions { compressed: flop, isomorphic: true })?;
     let t0 = Instant::now();

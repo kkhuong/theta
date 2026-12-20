@@ -1,0 +1,36 @@
+# The Ks7d2c4h turn-root request on GTO Wizard's per-runout tree (run.sn, lock.sn): see run.sn for the spot.
+import json, os
+here = os.path.dirname(os.path.abspath(__file__))
+FX = os.path.join(here, '..', '..', 'fixtures', 'gtow')
+def variant(rules, name):
+    """Sensitivity of the unread raise nodes (menus_turn.json source 'rule'): 'bb75' = the BB's first raise 75 %
+    instead of 33 %; 'btn33' = the BTN's first raise 33 % instead of the fallback."""
+    menus = json.load(open(os.path.join(FX, 'k72_exact', 'menus_turn.json')))['lines']
+    by_line = {v['theta_line']: v for v in menus.values()}
+    out = []
+    for r in rules:
+        m = by_line[r['line']]['cards'][r['cards']]
+        r = json.loads(json.dumps(r))
+        for who, key, size in (('BB', 'oop', '75'), ('BTN', 'ip', '33')):
+            if name == {'BB': 'bb75', 'BTN': 'btn33'}[who] and m[who]['source']['raise1'] == 'rule':
+                levels = r[key]['raise'].split(' | ')
+                levels[0] = size + ',a'
+                r[key]['raise'] = ' | '.join(levels)
+        out.append(r)
+    return out
+
+def request(runout=True, gtow_rounding=True):
+    req = json.load(open(os.path.join(here, '..', 'compact_river_2026-12-19', 'spots.json')))['turn']
+    rules = json.load(open(os.path.join(FX, 'k72_exact', 'runout_bets_turn.json')))['rules']
+    if gtow_rounding:
+        req['chip_unit'] = 5
+        for p in ('oop', 'ip'):
+            req['bets'][p]['turn']['raise'] = '33,55,a | 33,55,a | a'
+    if runout == 'uniform':
+        river = {p: req['bets'][p]['river'] for p in ('oop', 'ip')}
+        req['runout_bets'] = [dict(r, oop=river['oop'], ip=river['ip']) for r in rules]
+    elif runout in ('bb75', 'btn33'):
+        req['runout_bets'] = variant(rules, runout)
+    elif runout:
+        req['runout_bets'] = rules
+    return req

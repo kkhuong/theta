@@ -349,6 +349,26 @@ back, with the same numbers, the next time their handle is used.
   bigger raises). Not Pio's `allin_threshold` (which looks at the pot left behind). With raises by level and
   `caps: {"min_bet": 1}` (no-limit's min-raise, which GTO Wizard enforces and Pio's trees do not), theta builds GTO
   Wizard's library turn trees decision for decision.
+- **Bet menus by runout and line** (`runout_bets`, 2026-12-19): GTO Wizard's library trees pick one bet size per
+  player per runout and per line (on Ks7d2c4h the BB's river lead is b20, b33, b50, b75 or b100 and the BTN's bet b51,
+  b75 or b100 depending on the river card and the turn line), and raise sizes per runout too, so no fixed menu can
+  rebuild them. `runout_bets` is a list of rules (or `{"file": "rules.json"}`, a file holding the list or
+  `{"rules": [...]}`): `{"street": "river", "cards": "9s", "line": "c:c", "oop": {"bet": "20,a", "donk": "20,a",
+  "raise": "33,a | 75,a | a"}, "ip": {"bet": "50.59,a", "raise": "75,a | 75,a | a"}}`. `cards` are the cards dealt
+  after the spot's board, turn first (`"4h 9s"`, `"* 9s"` = any turn, `"9s"` on a turn root; absent = any runout);
+  `line` is the node path's action tokens since the root with the cards left out (`c` check or call, `b<chips>` a bet
+  or raise named by the bettor's chips since the root, as in `r:0:c:b170:c`; `""` = no action before the street;
+  absent = any line); `oop` / `ip` replace that player's kinds on the street (kinds left out keep `bets`). The
+  first matching rule wins; decisions no rule matches keep `bets`. Suit isomorphism mirrors a card only when every menu
+  below it matches under the suit swap, and the compact storage gives each river card its own subtree (no shared river
+  subtrees), so a per-runout tree can take more memory than the same tree with one menu (`estimate` counts it
+  exactly). Rules that repeat `bets` solve bit for bit like no rules. `scripts/gtow_runout_spot.sn` writes the rules
+  from GTO Wizard reads (`fixtures/gtow/k72_exact/`); `results/gtow_exact_trees_2026-12-19/` solves GTOW's Ks7d2c4h
+  turn root on its own tree.
+- **Chip rounding** (`chip_unit`, chips): bet and raise totals are rounded to the nearest multiple (default 1, whole
+  chips; 0.01 when a size would otherwise move). GTO Wizard computes raises as exact % (33 % / 55 % of the pot after
+  calling) and rounds to 0.05bb: `chip_unit: 5` at 100 chips per bb, with those %, rebuilds its turn raises to the chip
+  (the 33.19 % fitted to one node missed eight by up to 0.07bb).
 - **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
   through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),

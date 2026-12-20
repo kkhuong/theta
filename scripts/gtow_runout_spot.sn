@@ -1,0 +1,167 @@
+#!/usr/bin/env snake
+# GTO Wizard per-runout river menus -> theta `runout_bets` rules (crates/theta-study/src/spots/runout.rs).
+#
+# GTO Wizard's library trees pick one bet size per player per runout and line (and raise sizes per runout too), so a
+# turn root's rivers can't be one fixed menu. This reads a crawl of GTOW nodes (fixtures/gtow/k72_exact/
+# raw_crawl_*.json: GTOW library reads keyed "board|flop_actions|turn_actions|river_actions") and writes:
+#   - RULES: {"meta", "rules": [...]} for a theta solve's "runout_bets": {"file": RULES}: one rule per turn line and
+#     river card that GTOW plays (both players' bets, every raise level, the OOP lead as "donk" too), then one
+#     rule per line for the river cards not read, then nothing (decisions no rule names keep the spot's `bets`);
+#   - MENUS: the compact per-runout menu table: per turn line and river card, each player's bet and raise levels in
+#     % of the pot (theta's convention: a raise as % of the pot after calling) and where each came from
+#     ("read": GTOW's node; "line": the most common size the line's read cards use; "rule": the fallback below).
+#
+# Fallbacks where GTOW's node was not read (raise nodes cost one read each; see the results README):
+#   BTN's first raise: 33 % facing a pot-sized (or bigger) BB lead, else 75 % (GTOW on the X-X rivers read: 28 cards);
+#   BB's first raise: 33 %; second raise level: 75 % on the X-X line, all-in only on lines after a turn bet (what
+#   GTOW's read nodes show); third level and deeper: all-in only.
+#
+# Usage: snake scripts/gtow_runout_spot.sn CRAWL BOARD FLOP_LINE CHIPS_PER_BB RULES MENUS
+#   e.g. snake scripts/gtow_runout_spot.sn fixtures/gtow/k72_exact/raw_crawl_2026-12-19.json Ks7d2c4h X-R1.2-C 100 \
+#        fixtures/gtow/k72_exact/runout_bets_turn.json fixtures/gtow/k72_exact/menus_turn.json
+import json, sys, collections
+
+crawl, board, flop, chips, out_rules, out_menus = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), sys.argv[5], sys.argv[6]
+d = json.load(open(crawl))
+N = d['nodes']
+lines = d['meta']['turnLines']  # GTOW turn lines that reach the river (BFS over actions with frequency > 0)
+RANKS = '23456789TJQKA'
+used = {board[i:i + 2] for i in range(0, len(board), 2)}
+cards = [r + s for r in RANKS for s in 'cdhs' if r + s not in used]
+
+
+def node(c, turn, river):
+    return N.get('|'.join([board + c, flop, turn, river]))
+
+
+def sized(n):
+    """Non-all-in bets / raises of a node (GTOW codes), all-in offered?"""
+    if not n:
+        return None, None
+    s = [a for a in n['actions'] if a['type'] in ('BET', 'RAISE') and not a['allin']]
+    return s, any(a['allin'] for a in n['actions'])
+
+
+def r4(x):
+    return round(x, 4)
+
+
+def theta_line(gtow_turn):
+    """GTOW turn line (bb raise-to amounts on the turn, turn root = this tree's root) -> theta path tokens."""
+    out = []
+    for t in gtow_turn.split('-'):
+        out.append('c' if t in ('X', 'C') else 'b%d' % round(float(t[1:]) * chips))
+    return ':'.join(out)
+
+
+def levels(c, L):
+    """Per player (BB, BTN): bet % and raise levels % read from GTOW for line L, river card c (None = not read)."""
+    root, x = node(c, L, ''), node(c, L, 'X')
+    if not root:
+        return None
+    pot0 = root['pot']
+    res = {'BB': {'bet': None, 'raise': [None, None, None]}, 'BTN': {'bet': None, 'raise': [None, None, None]}}
+    bb, _ = sized(root)
+    res['BB']['bet'] = [r4(100 * a['bb'] / pot0) for a in bb]
+    bb_code = bb[0]['code'] if bb else None
+    if x:
+        btn, _ = sized(x)
+        res['BTN']['bet'] = [r4(100 * a['bb'] / pot0) for a in btn]
+        btn_code = btn[0]['code'] if btn else None
+    else:
+        btn_code = None
+
+    def raise_pct(n, facing):
+        s, _ = sized(n)
+        return None if s is None else [r4(100 * (a['bb'] - facing) / (pot0 + 2 * facing)) for a in s]
+
+    # Level 1: BTN facing BB's bet; BB facing BTN's bet. Level 2: the re-raise. Level 3: the one after.
+    for first, p1, p2, pre in ((bb_code, 'BTN', 'BB', ''), (btn_code, 'BB', 'BTN', 'X')):
+        if not first:
+            continue
+        b = float(first[1:])
+        l1 = '-'.join(x for x in (pre, first) if x)
+        n1 = node(c, L, l1)
+        res[p1]['raise'][0] = raise_pct(n1, b)
+        s1, _ = sized(n1)
+        if s1:
+            r = s1[0]
+            n2 = node(c, L, l1 + '-' + r['code'])
+            res[p2]['raise'][1] = raise_pct(n2, r['bb'])
+            s2, _ = sized(n2)
+            if s2:
+                n3 = node(c, L, l1 + '-' + r['code'] + '-' + s2[0]['code'])
+                res[p1]['raise'][2] = raise_pct(n3, s2[0]['bb'])
+    return res
+
+
+def modal(xs):
+    """The most common size list (sizes rounded to whole %; lists with no sized option, where only the all-in fits,
+    left out: they say nothing about the size)."""
+    xs = [tuple(round(y) for y in x) for x in xs if x]
+    return list(collections.Counter(xs).most_common(1)[0][0]) if xs else None
+
+
+def fmt(xs):
+    return ','.join(('%g' % x) for x in xs) + (',a' if xs else 'a')
+
+
+rules, menus, fallback_rules = [], {}, []
+for L in lines:
+    tl = theta_line(L)
+    read = {c: levels(c, L) for c in cards}
+    have = {c: v for c, v in read.items() if v}
+    # The line's most common sizes over the cards read (for cards not read, and raise nodes not read).
+    line_mode = {p: {'bet': modal([v[p]['bet'] for v in have.values()]),
+                     'raise': [modal([v[p]['raise'][i] for v in have.values()]) for i in range(3)]} for p in ('BB', 'BTN')}
+    menus[L] = {'theta_line': tl, 'cards': {}}
+    for c in cards:
+        v = read[c]
+        entry = {}
+        for p in ('BB', 'BTN'):
+            src = {}
+            bet = v[p]['bet'] if v else None
+            src['bet'] = 'read' if bet is not None else 'line'
+            if bet is None:
+                bet = line_mode[p]['bet'] or []
+            rs = []
+            for i in range(3):
+                x = v[p]['raise'][i] if v else None
+                if x is not None:
+                    src['raise%d' % (i + 1)] = 'read'
+                elif line_mode[p]['raise'][i] is not None and i > 0:
+                    x, src['raise%d' % (i + 1)] = line_mode[p]['raise'][i], 'line'
+                else:
+                    src['raise%d' % (i + 1)] = 'rule'
+                    if i == 0:
+                        if p == 'BTN':
+                            lead = v['BB']['bet'] if v else line_mode['BB']['bet']
+                            x = [33] if lead and lead[0] >= 99 else [75]
+                        else:
+                            x = [33]
+                    elif i == 1:
+                        x = [75] if L == 'X-X' else []
+                    else:
+                        x = []
+                rs.append(x)
+            entry[p] = {'bet': bet, 'raise': rs, 'source': src}
+        menus[L]['cards'][c] = entry
+        rule = {'street': 'river', 'cards': c, 'line': tl,
+                'oop': {'bet': fmt(entry['BB']['bet']), 'donk': fmt(entry['BB']['bet']),
+                        'raise': ' | '.join(fmt(x) for x in entry['BB']['raise'])},
+                'ip': {'bet': fmt(entry['BTN']['bet']), 'raise': ' | '.join(fmt(x) for x in entry['BTN']['raise'])}}
+        if not v:
+            rule['note'] = 'not read: the line\'s most common sizes'
+        rules.append(rule)
+
+meta = {'source': 'GTO Wizard library (MTTGeneral 8-max 40.125bb, ChipEV, no rake; ante 0.125bb from every player, taken '
+                  'from the stack; BTN opens 2.3bb, SB folds, BB calls; flop ' + board[:6] + ' ' + flop + ')',
+        'crawl': crawl, 'board': board, 'flop_line': flop, 'chips_per_bb': chips,
+        'units': 'bet: % of the pot; raise: % of the pot after calling (theta\'s convention; GTOW reports the same ratio); '
+                 'amounts GTOW rounds to 0.05bb, so the % reproduce GTOW\'s chips exactly at 100 chips per bb',
+        'lines': len(lines), 'cards': len(cards),
+        'read': {'bets': sum(1 for L in menus for c in menus[L]['cards'] for p in ('BB', 'BTN') if menus[L]['cards'][c][p]['source']['bet'] == 'read'),
+                 'raises': sum(1 for L in menus for c in menus[L]['cards'] for p in ('BB', 'BTN') for k, s in menus[L]['cards'][c][p]['source'].items() if k.startswith('raise') and s == 'read')}}
+json.dump({'meta': meta, 'rules': rules}, open(out_rules, 'w'), indent=0)
+json.dump({'meta': meta, 'lines': menus}, open(out_menus, 'w'), indent=1)
+print(f"{len(rules)} rules, {meta['read']} read; -> {out_rules}, {out_menus}")

@@ -30,6 +30,9 @@ pub(super) fn allin_commit(v: &Option<Value>) -> Result<Option<[f64; 3]>, String
 
 /// The settings of the call's caps (`caps`) into the engine.
 pub(super) fn apply_caps(e: &mut Engine, a: &SolveArgs) {
+    if let Some(u) = a.chip_unit {
+        e.set_chip_unit(u);
+    }
     if let Ok(Some(share)) = allin_commit(&a.allin_commit) {
         e.set_allin_commit(share);
     }
