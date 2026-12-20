@@ -1,0 +1,218 @@
+debconf: delaying package configuration, since apt-utils is not installed
+[bench 13:31:33] theta CubeCL benchmark: hard limit 60 min for the work, then 10 min idle
+[bench 13:31:33] packages
+debconf: delaying package configuration, since apt-utils is not installed
+[bench 13:31:57] GPU: NVIDIA GeForce RTX 4090 -> /opt/theta/results/gpu_cubecl_cloud_2026-12-20_nvidia_geforce_rtx_4090
+[bench 13:31:57] NVIDIA Vulkan (nvidia_vulkan.sh)
+debconf: delaying package configuration, since apt-utils is not installed
+[vulkan diag] NVIDIA_DRIVER_CAPABILITIES=all
+[vulkan diag] NVIDIA_VISIBLE_DEVICES=void
+[vulkan diag] --- /proc/driver/nvidia/version
+[vulkan diag] NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  580.196.11  Release Build  (dvs-builder@U22-I3-AL27-31-1)  Sat Nov 14 01:46:53 UTC 2026
+[vulkan diag] GCC version:  gcc version 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 
+[vulkan diag] --- /dev
+[vulkan diag] ls: cannot access '/dev/dri': No such file or directory
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 254 Dec 12 04:56 /dev/nvidia-modeset
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 506,   0 Dec 12 04:56 /dev/nvidia-uvm
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 506,   1 Dec 12 04:56 /dev/nvidia-uvm-tools
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195,   8 Dec 12 04:56 /dev/nvidia8
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 255 Dec 12 04:55 /dev/nvidiactl
+[vulkan diag] 
+[vulkan diag] /dev/nvidia-caps:
+[vulkan diag] total 0
+[vulkan diag] --- /usr/lib/x86_64-linux-gnu/*nvidia*
+[vulkan diag] lrwxrwxrwx 1 root   root           27 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0 -> libEGL_nvidia.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   1296640 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           33 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1 -> libGLESv1_CM_nvidia.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     80336 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           30 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2 -> libGLESv2_nvidia.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    129496 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           27 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0 -> libGLX_nvidia.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   1211968 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           33 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 -> libnvidia-allocator.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    169064 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           27 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.1 -> libnvidia-cfg.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    395384 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1 -> libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     27040 Sep  8 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] lrwxrwxrwx 1 root   root           31 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1 -> libnvidia-egl-wayland.so.1.1.24
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     81656 Oct  8 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1.1.24
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1 -> libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     76840 Sep  4 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] lrwxrwxrwx 1 root   root           27 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1 -> libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     80968 Sep  4 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  35076592 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           21 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so -> libnvidia-encode.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           30 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1 -> libnvidia-encode.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    285464 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           27 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so.1 -> libnvidia-fbc.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    245728 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  37062312 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    603384 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   9553072 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  72265336 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 -> libnvidia-ml.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   2291896 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           27 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1 -> libnvidia-ngx.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   5423360 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           28 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.4 -> libnvidia-nvvm.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  78099432 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  24829456 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm70.so.4
+[vulkan diag] lrwxrwxrwx 1 root   root           30 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.1 -> libnvidia-opencl.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  89899376 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so -> libnvidia-opticalflow.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           35 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1 -> libnvidia-opticalflow.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     71872 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     14336 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  66486112 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-present.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           38 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1 -> libnvidia-ptxjitcompiler.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  39422584 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 105546848 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           36 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1 -> libnvidia-sandboxutils.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     79528 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     18632 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.580.196.11
+[vulkan diag] lrwxrwxrwx 1 root   root           33 Dec 20 13:29 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1 -> libnvidia-vksc-core.so.580.196.11
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  11772632 Nov 14 06:24 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.580.196.11
+[vulkan diag] --- ldconfig -p | grep -i nvidia
+[vulkan diag] 	libvdpau_nvidia.so.1 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.1
+[vulkan diag] 	libvdpau_nvidia.so (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so
+[vulkan diag] 	libnvidia-vksc-core.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1
+[vulkan diag] 	libnvidia-tls.so.580.196.11 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tls.so.580.196.11
+[vulkan diag] 	libnvidia-sandboxutils.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1
+[vulkan diag] 	libnvidia-rtcore.so.580.196.11 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-rtcore.so.580.196.11
+[vulkan diag] 	libnvidia-ptxjitcompiler.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1
+[vulkan diag] 	libnvidia-present.so.580.196.11 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-present.so.580.196.11
+[vulkan diag] 	libnvidia-pkcs11-openssl3.so.580.196.11 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.580.196.11
+[vulkan diag] 	libnvidia-opticalflow.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1
+[vulkan diag] 	libnvidia-opticalflow.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-opticalflow.so
+[vulkan] host driver 580.196.11
+[vulkan] libGLX_nvidia.so.580.196.11 and libnvidia-glvkspirv.so.580.196.11 are mounted already
+[vulkan] ICD: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.312" }}
+[vulkan] 	apiVersion         = 1.4.312
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+[vulkan] 	deviceName         = NVIDIA GeForce RTX 4090
+[vulkan] 	driverName         = NVIDIA
+[vulkan] 	driverInfo         = 580.196.11
+[vulkan] 	apiVersion         = 1.4.318
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+  vulkan: 	deviceName         = NVIDIA GeForce RTX 4090
+  vulkan: 	driverInfo         = 580.196.11
+  vulkan: 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+  vulkan: 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[bench 13:32:07] Rust
+rustc 1.100.1 (20ddd0171 2026-11-25)
+[bench 13:32:22] build: cubecl_bench and the tests (--features gpu-wgpu,gpu-cubecl,gpu-cubecl-cuda)
+264 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib) generated 4 warnings
+    Finished `release` profile [optimized] target(s) in 6m 25s
+warning: `theta-postflop` (lib test) generated 4 warnings
+    Finished `release` profile [optimized] target(s) in 3m 42s
+  Executable unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/62be8829502d2368/out/theta_postflop-62be8829502d2368)
+[bench 13:42:29] correctness: the CubeCL kernel against the CPU kernel and the hand-written WGSL kernel
+test gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel ... 
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 132 filtered out; finished in 0.01s
+[bench 13:42:30] speed: medians of 3, the paths rotated every repeat
+  river f32 wgpu: 0.073139 ms/it, gain 0.001587, bits 217864817c496c08 
+  river f32 cc_min: 0.106009 ms/it, gain 0.001587, bits 56c6c4cac74ac00f 
+  river f32 cpu: 0.118083 ms/it, gain 0.001600, bits 9b8b45400c35f584 
+  river f32 cc_min: 0.105810 ms/it, gain 0.001587, bits 56c6c4cac74ac00f 
+  river f32 wgpu: 0.068025 ms/it, gain 0.001587, bits 217864817c496c08 
+  river f32 wgpu: 0.068085 ms/it, gain 0.001587, bits 217864817c496c08 
+  river f32 cc_min: 0.098957 ms/it, gain 0.001587, bits 56c6c4cac74ac00f 
+  river li wgpu: 0.063835 ms/it, gain 0.007066, bits 16c16c2667ec3e66 
+  river li cc_min: 0.106485 ms/it, gain 0.006061, bits 3a94cfdfae8a721e 
+  river li cpu: 0.123513 ms/it, gain 0.006486, bits caf796bb2147c4e7 
+  river li cc_min: 0.100402 ms/it, gain 0.006061, bits 3a94cfdfae8a721e 
+  river li wgpu: 0.063985 ms/it, gain 0.007066, bits 16c16c2667ec3e66 
+  river li wgpu: 0.063759 ms/it, gain 0.007066, bits 16c16c2667ec3e66 
+  river li cc_min: 0.107476 ms/it, gain 0.006061, bits 3a94cfdfae8a721e 
+  river_big f32 wgpu: 0.204704 ms/it, gain 0.041657, bits 60400c79fc964208 
+  river_big f32 cc_min: 0.358731 ms/it, gain 0.041642, bits 2e9a9f605505279e 
+  river_big f32 cpu: 0.513742 ms/it, gain 0.041658, bits 4eacabac04c28951 
+  river_big f32 cc_min: 0.361807 ms/it, gain 0.041642, bits 2e9a9f605505279e 
+  river_big f32 wgpu: 0.206973 ms/it, gain 0.041657, bits 60400c79fc964208 
+  river_big f32 wgpu: 0.206126 ms/it, gain 0.041657, bits 60400c79fc964208 
+  river_big f32 cc_min: 0.337976 ms/it, gain 0.041642, bits 2e9a9f605505279e 
+  river_big li wgpu: 0.201008 ms/it, gain 0.049040, bits 6754b135cb772bea 
+  river_big li cc_min: 0.355185 ms/it, gain 0.049721, bits fdd1f8f65b81a2dd 
+  river_big li cpu: 0.370484 ms/it, gain 0.070770, bits 88cac5968d38c4d9 
+  river_big li cc_min: 0.339588 ms/it, gain 0.049721, bits fdd1f8f65b81a2dd 
+  river_big li wgpu: 0.201917 ms/it, gain 0.049040, bits 6754b135cb772bea 
+  river_big li wgpu: 0.201633 ms/it, gain 0.049040, bits 6754b135cb772bea 
+  river_big li cc_min: 0.336608 ms/it, gain 0.049721, bits fdd1f8f65b81a2dd 
+  river_wide f32 wgpu: 0.128305 ms/it, gain 0.031459, bits 8c55adf283171daf 
+  river_wide f32 cc_min: 0.433551 ms/it, gain 0.031459, bits 21e22de5fe768c0b 
+  river_wide f32 cpu: 0.402647 ms/it, gain 0.031459, bits 0335c88fe6c65839 
+  river_wide f32 cc_min: 0.427889 ms/it, gain 0.031459, bits 21e22de5fe768c0b 
+  river_wide f32 wgpu: 0.129106 ms/it, gain 0.031459, bits 8c55adf283171daf 
+  river_wide f32 wgpu: 0.128229 ms/it, gain 0.031459, bits 8c55adf283171daf 
+  river_wide f32 cc_min: 0.404638 ms/it, gain 0.031459, bits 21e22de5fe768c0b 
+  river_wide li wgpu: 0.127253 ms/it, gain 0.047216, bits 030237b5e5d62a6d 
+  river_wide li cc_min: 0.427155 ms/it, gain 0.046802, bits 4b7549343c48f90f 
+  river_wide li cpu: 0.409141 ms/it, gain 0.047538, bits 9d96e224e09dc469 
+  river_wide li cc_min: 0.425719 ms/it, gain 0.046802, bits 4b7549343c48f90f 
+  river_wide li wgpu: 0.120200 ms/it, gain 0.047216, bits 030237b5e5d62a6d 
+  river_wide li wgpu: 0.119091 ms/it, gain 0.047216, bits 030237b5e5d62a6d 
+  river_wide li cc_min: 0.577516 ms/it, gain 0.046802, bits 4b7549343c48f90f 
+  river_polar f32 wgpu: 0.032550 ms/it, gain 0.004635, bits a8d1c203fc67d098 
+  river_polar f32 cc_min: 0.046378 ms/it, gain 0.004630, bits 6a5a6ff1a3f131d8 
+  river_polar f32 cpu: 0.002061 ms/it, gain 0.004600, bits 219107979c13131e 
+  river_polar f32 cc_min: 0.056269 ms/it, gain 0.004630, bits 6a5a6ff1a3f131d8 
+  river_polar f32 wgpu: 0.030449 ms/it, gain 0.004635, bits a8d1c203fc67d098 
+  river_polar f32 wgpu: 0.030437 ms/it, gain 0.004635, bits a8d1c203fc67d098 
+  river_polar f32 cc_min: 0.064811 ms/it, gain 0.004630, bits 6a5a6ff1a3f131d8 
+  river_polar li wgpu: 0.030124 ms/it, gain 0.742236, bits ccfa56e01fc6c038 
+  river_polar li cc_min: 0.043940 ms/it, gain 0.728988, bits 3cbd45726ee6d944 
+  river_polar li cpu: 0.003554 ms/it, gain 0.743677, bits d55d8e007168ff8c 
+  river_polar li cc_min: 0.051988 ms/it, gain 0.728988, bits 3cbd45726ee6d944 
+  river_polar li wgpu: 0.030182 ms/it, gain 0.742236, bits ccfa56e01fc6c038 
+  river_polar li wgpu: 0.030174 ms/it, gain 0.742236, bits ccfa56e01fc6c038 
+  river_polar li cc_min: 0.064068 ms/it, gain 0.728988, bits 3cbd45726ee6d944 
+  turn f32 wgpu: 1.451498 ms/it, gain 0.425589, bits dda814a37e5bdc8d 
+  turn f32 cc_min: 11.128942 ms/it, gain 0.420896, bits c213b24410d6081f 
+  turn f32 cpu: 1.964615 ms/it, gain 0.385027, bits 92b99ddf3a2cd74e 
+  turn f32 cc_min: 9.065821 ms/it, gain 0.420896, bits c213b24410d6081f 
+  turn f32 wgpu: 1.353814 ms/it, gain 0.425589, bits dda814a37e5bdc8d 
+  turn f32 wgpu: 1.354227 ms/it, gain 0.425589, bits dda814a37e5bdc8d 
+  turn f32 cc_min: 9.009510 ms/it, gain 0.420896, bits c213b24410d6081f 
+  turn li wgpu: 1.426516 ms/it, gain 2.135156, bits 64222374b41978e1 
+  turn li cc_min: 10.368425 ms/it, gain 4.322340, bits 7fac94da242b11f6 
+  turn li cpu: 2.056904 ms/it, gain 1.687485, bits 2ce9b5bf8cf575d4 
+  turn li cc_min: 9.049811 ms/it, gain 4.322340, bits 7fac94da242b11f6 
+  turn li wgpu: 1.331227 ms/it, gain 2.135156, bits 64222374b41978e1 
+  turn li wgpu: 1.331155 ms/it, gain 2.135156, bits 64222374b41978e1 
+  turn li cc_min: 9.216403 ms/it, gain 4.322340, bits 7fac94da242b11f6 
+/opt/theta/scripts/gpu-cloud/bench_cubecl.sh: line 179: column: command not found
+[bench 13:43:51] benchmark ended with status 127 (124: time limit); packing what finished
+
+
+=====THETA-RESULTS-BEGIN gpu_cubecl_cloud_2026-12-20_nvidia_geforce_rtx_4090.tgz sha256=ea8edeb89d0dc54b1bcaa386b15ad76e3b56e37ff05184a34af55a24e22df52a=====
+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
+=====THETA-RESULTS-END=====
+
+[bench 13:43:51] done; waiting 10 min for the logs to be read, then exiting

@@ -204,3 +204,17 @@ diff_test = ["smoke_kernels_match_the_cpu"]
 miri = ["backend_preference_parses_names", "library_names_per_platform", "arguments_keep_their_bytes"]
 kani = "none: Kani cannot model dynamically loaded vendor libraries or a GPU"
 asan = ["open_without_a_driver_says_what_it_tried", "smoke_kernels_match_the_cpu"]
+
+# theta-postflop: the CubeCL prototype of the subtree kernel (feature gpu-cubecl, off by default; an evaluation,
+# results/gpu_cubecl_2026-12-20).
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_cubecl.rs"
+item = "CubeclSolver::iterate"
+sites = 1
+safety = "`BufferArg::from_raw_parts` only states the element count of a CubeCL handle; every handle passed is the solver's own, created in `with_options` from a vector of exactly that length (the table, the regret rows padded to `entries.max(1)`, the sums or a 4-float stub in the last-iterate mode, the value rows), and never resized. The kernel is launched through CubeCL's checked `launch` (bounds-checked indexing in the generated kernel)."
+safe_variant = "none: a GPU buffer's contents have no safe view; the CPU kernel (fast.rs) and the hand-written WGSL kernel (gpu_wgpu.rs) are the references the agreement tests compare with"
+diff_test = ["gpu_cubecl_wgsl_matches_the_cpu_kernel", "gpu_cubecl_auto_matches_the_cpu_kernel"]
+miri = "none: CubeCL calls into the GPU driver, which Miri cannot run; the tests are marked ignore with that reason"
+kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
+asan = "none: the site only states lengths to CubeCL; the device memory it describes is outside the sanitizer"
