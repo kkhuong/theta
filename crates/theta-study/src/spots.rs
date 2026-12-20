@@ -1179,7 +1179,8 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "cap", json!(a.cap));
     opt(m, "allin_threshold", json!(a.allin_threshold));
     opt(m, "allin_commit", json!(a.allin_commit));
-    opt(m, "runout_bets", json!(a.runout_bets));
+    // The rules themselves, not a file's path: a save must load back after the file moved (review 2026-12-20 #18).
+    opt(m, "runout_bets", runout::as_saved(&a.runout_bets));
     opt(m, "chip_unit", json!(a.chip_unit));
     opt(m, "rake", json!(a.rake));
     opt(m, "caps", json!(a.caps));
@@ -1326,6 +1327,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     use theta_postflop::settle::Settle;
     let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
     let control = theta_runtime::control::current();
+    // Whether another solve of this process overlaps this one (device::observe_solve learns only from lone solves).
+    let ticket = device::SolveTicket::start();
     let started = Instant::now();
     let mut done = start_at;
     let mut timed_out = false;
@@ -1475,7 +1478,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     });
     engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
     if spot.fast && !cancelled && spot.locked.is_empty() {
-        device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at);
+        let (used, tuned) = device::solve_threads(spot.threads);
+        let representative = device::representative(used, tuned, ticket.alone());
+        device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
     }
     // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
     if let Some(w) = spot.device.warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
