@@ -26,6 +26,25 @@ Migration, phase 1 (Mac only, no cloud):
 
 NVIDIA confirmation runs (Runpod, a separate brief with a dollar cap) come after phase 1.
 
+### Phase 1 status (2026-12-20)
+
+- **Router merged** (theta-cubecl-router). CI's `gpu cubecl` job passed on lavapipe (Vulkan) and WARP (DX12):
+  `postflop_solve` with `device: "gpu"` reports `run.gpu_kernel: "cubecl"` ("CubeCL wgpu: llvmpipe ...") and agrees with
+  the CPU (exploitability 0.0848 vs 0.0849 % of the pot, OOP EV 43.3643 vs 43.3643). setup.yml: `scripts/setup.sh`
+  builds `gpu-cubecl` and its verification solve ran on the CubeCL kernel. On the Mac, `THETA_GPU_KERNEL=cubecl` runs
+  the same route on CubeCL's Metal runtime (exploitability 0.08485 vs native Metal 0.08486 vs CPU 0.08491 %).
+- **Caching** (theta-cubecl-cache, opt-in `THETA_CUBECL_CACHE=1`): node records and terminal coefficients in workgroup
+  memory (units cut under NCAP, as the native kernel), the fold and unit showdown layouts in registers, the top walk's
+  unit rows prefetched into the sweep rows, `levels` = the native kernel's DREL. **Bits**: with the plane sweep,
+  identical to the native Metal kernel on river (8,576 entries), wide river (43,240), turn (491,188) and low_memory
+  river (4,288) (`gpu_cubecl_metal_cache_keeps_the_bits`); with and without the cache identical on every runtime.
+- **Mac timing: deferred.** The A/B (`run_cache.sh`, under `scripts/bench.sh lock --quiet`) started at 11:05 on a
+  machine at load 41-63 (other agents, and Kevin playing online poker on the Mac), so it was stopped after 21 runs
+  (`raw/mac_cache_noisy_partial.jsonl`: river only; every CubeCL path 2-3x its quiet time; useless for speed, it only
+  confirms the bits). It runs again with load < 3 (the night window); until then the cache stays opt-in, per Kevin's
+  rule that GPU changes are on by default only when measured better. Quiet baseline to beat (plane, no cache,
+  unchecked, 06:08 run above): river 1.02-1.03x, river_big 1.24-1.28x, river_wide 1.28-1.45x, turn 1.21-1.31x native.
+
 ## Verdict of the evaluation: DON'T (not yet). Keep the hand-written Metal + WGSL kernels.
 
 The answers are no problem: CubeCL gives the same answers, often bit for bit. NVIDIA is no problem either: CubeCL
