@@ -1235,9 +1235,9 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
   for preflop / PioSOLVER .cfr for postflop) and Precision for .theta (Exact: the same numbers, can keep solving;
   Small: strategies only), then the system's panel names the file and the folder (it starts in the Sims folder).
 - **Double-click** a `.theta`, `.hrcz` or `.cfr` in Finder or Explorer to open it in theta (the app bundle registers
-  the three; macOS draws their icons from the Theta Poker app icon), or **drop** one on the window. A file named on
+  the three; macOS draws their icons from the app's icon, the bird), or **drop** one on the window. A file named on
   the command line (`theta-desktop FILE`) opens too.
-- **The Sims folder** (`~/Documents/Theta Poker/Sims`, or the documents folder of Windows and Linux; Settings, Library
+- **The Sims folder** (`~/Documents/Theta Poker/Sims`: the folder keeps its name whatever the brand, so saved sims stay put; or the documents folder of Windows and Linux; Settings, Library
   files: Change…, or `THETA_SIMS_DIR`): every finished solve is saved there on its own, exact (a Monte Carlo preflop
   hand after each solve or Continue, a postflop tree after Solve or Exact, a finished flop report), never over
   another file; saved and opened files are listed under Continue on the Sims home and in Open Recent.
