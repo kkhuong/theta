@@ -8,7 +8,7 @@ BIN=${BIN:-$HOME/Code/.theta-target-leaffgs/release/examples}
 O=$1; T=$2; mkdir -p $O
 D=results/leafnet_fgs_2026-12-20; R=results
 DATA=$R/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,$R/leafnet_2026-12-14/data.jsonl,$R/leafnet_2026-12-14/data_bench.jsonl
-for f in $D/pod_s2/data_fgs_w*.jsonl $D/pod_d1/data_*.jsonl $D/pod_t1/data_*.jsonl; do [ -s "$f" ] && DATA=$DATA,$f; done
+for f in $D/pod_s2/data_fgs_w*.jsonl $D/pod_d1/data_*.jsonl $D/pod_t1/data_*.jsonl $D/pod_big*/data_*.jsonl; do [ -s "$f" ] && DATA=$DATA,$f; done
 E=$D/pod1/eval.jsonl,$D/pod3/eval.jsonl,$D/pod_s2/eval.jsonl
 cp $R/gtopen2_2026-12-16/leafnet_icm/truth_icm.jsonl $O/truth_icm.jsonl
 for frac in ${FRACTIONS:-0.25 0.5 1.0}; do
