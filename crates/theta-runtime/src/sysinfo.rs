@@ -181,6 +181,102 @@ pub fn gpu() -> Option<String> {
     }
 }
 
+/// A GPU found in the machine's hardware, usable or not (2026-12-19: a cloud machine had an NVIDIA L4 with driver
+/// 595.112.13 but no Vulkan driver, so wgpu found no adapter and every GPU solve silently ran on the CPU).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GpuHardware {
+    /// "NVIDIA", "AMD", "Intel", "Apple" or "other".
+    pub vendor: &'static str,
+    pub name: String,
+    pub driver: Option<String>,
+}
+
+/// The vendor of a PCI vendor id (`/sys/class/drm/card*/device/vendor`).
+pub fn gpu_vendor(pci_id: u32) -> Option<&'static str> {
+    match pci_id {
+        0x10de => Some("NVIDIA"),
+        0x1002 | 0x1022 => Some("AMD"),
+        0x8086 => Some("Intel"),
+        _ => None,
+    }
+}
+
+/// The NVIDIA kernel driver's version from `/proc/driver/nvidia/version` ("NVRM version: NVIDIA UNIX x86_64 Kernel
+/// Module  595.112.13  ...").
+pub fn parse_nvidia_version(text: &str) -> Option<String> {
+    let line = text.lines().find(|l| l.contains("NVRM version"))?;
+    line.split_whitespace().find(|w| w.chars().next().is_some_and(|c| c.is_ascii_digit()) && w.contains('.')).map(str::to_string)
+}
+
+/// The GPUs in the machine, found without a GPU API (so also when no driver theta can use is installed): Linux from
+/// `nvidia-smi`, `/proc/driver/nvidia/version` and `/sys/class/drm` (vendor ids), names from `lspci` where present;
+/// macOS the Apple GPU (I/O registry); Windows the video controllers (`wmic`, where present). Spawns programs: call it
+/// when tuning or explaining, not per solve.
+pub fn gpu_hardware() -> Vec<GpuHardware> {
+    #[allow(unused_mut)]
+    let mut out: Vec<GpuHardware> = Vec::new();
+    #[cfg(target_os = "macos")]
+    if let Some(g) = gpu() {
+        out.push(GpuHardware { vendor: "Apple", name: g, driver: None });
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let run = |cmd: &str, args: &[&str]| {
+            std::process::Command::new(cmd).args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        };
+        let nv_driver = std::fs::read_to_string("/proc/driver/nvidia/version").ok().and_then(|t| parse_nvidia_version(&t));
+        if let Some(t) = run("nvidia-smi", &["--query-gpu=name,driver_version", "--format=csv,noheader"]) {
+            for l in t.lines().filter(|l| !l.trim().is_empty()) {
+                let mut it = l.split(',').map(str::trim);
+                let name = it.next().unwrap_or("NVIDIA GPU").to_string();
+                out.push(GpuHardware { vendor: "NVIDIA", name, driver: it.next().map(str::to_string).or_else(|| nv_driver.clone()) });
+            }
+        }
+        // Display devices by vendor id; NVIDIA ones already named by nvidia-smi are not repeated.
+        let lspci = run("lspci", &["-mm"]).unwrap_or_default();
+        let mut seen = std::collections::BTreeSet::new();
+        if let Ok(rd) = std::fs::read_dir("/sys/class/drm") {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if !n.starts_with("card") || n.contains('-') {
+                    continue;
+                }
+                let dev = e.path().join("device");
+                let Some(id) = std::fs::read_to_string(dev.join("vendor")).ok().and_then(|v| u32::from_str_radix(v.trim().trim_start_matches("0x"), 16).ok()) else { continue };
+                let Some(vendor) = gpu_vendor(id) else { continue };
+                let slot = std::fs::canonicalize(&dev).ok().and_then(|p| p.file_name().map(|f| f.to_string_lossy().to_string())).unwrap_or(n.clone());
+                if !seen.insert(slot.clone()) || (vendor == "NVIDIA" && out.iter().any(|g| g.vendor == "NVIDIA")) {
+                    continue;
+                }
+                let short = slot.trim_start_matches("0000:").to_string();
+                let name = lspci.lines().find(|l| l.starts_with(&short)).map(|l| l.split('"').filter(|x| !x.trim().is_empty()).skip(2).take(2).collect::<Vec<_>>().join(" "))
+                    .filter(|x| !x.is_empty()).unwrap_or_else(|| format!("{vendor} GPU"));
+                out.push(GpuHardware { vendor, name, driver: if vendor == "NVIDIA" { nv_driver.clone() } else { None } });
+            }
+        }
+        if out.is_empty() {
+            if let Some(d) = nv_driver {
+                out.push(GpuHardware { vendor: "NVIDIA", name: "NVIDIA GPU".into(), driver: Some(d) });
+            }
+        }
+    }
+    #[cfg(windows)]
+    if let Ok(o) = std::process::Command::new("wmic").args(["path", "win32_VideoController", "get", "name,driverversion", "/format:csv"]).output() {
+        for l in String::from_utf8_lossy(&o.stdout).lines().skip(1) {
+            let f: Vec<&str> = l.trim().split(',').collect();
+            if f.len() >= 3 && !f[2].is_empty() {
+                let n = f[2].to_string();
+                let low = n.to_ascii_lowercase();
+                let vendor = if low.contains("nvidia") { "NVIDIA" } else if low.contains("amd") || low.contains("radeon") { "AMD" } else if low.contains("intel") { "Intel" } else { "other" };
+                if !low.contains("basic render") && !low.contains("basic display") {
+                    out.push(GpuHardware { vendor, name: n, driver: Some(f[1].to_string()).filter(|d| !d.is_empty()) });
+                }
+            }
+        }
+    }
+    out
+}
+
 /// `MemTotal` and `MemAvailable` of a `/proc/meminfo` text, in bytes.
 pub fn parse_meminfo(text: &str) -> (Option<u64>, Option<u64>) {
     let field = |name: &str| {
@@ -318,6 +414,17 @@ use crate::os::platform as os;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gpu_vendor_ids_and_nvidia_driver_versions() {
+        assert_eq!(super::gpu_vendor(0x10de), Some("NVIDIA"));
+        assert_eq!(super::gpu_vendor(0x1002), Some("AMD"));
+        assert_eq!(super::gpu_vendor(0x8086), Some("Intel"));
+        assert_eq!(super::gpu_vendor(0x1234), None);
+        let t = "NVRM version: NVIDIA UNIX x86_64 Kernel Module  595.112.13  Wed Nov 12 00:00:00 UTC 2026\nGCC version:  gcc 13";
+        assert_eq!(super::parse_nvidia_version(t).as_deref(), Some("595.112.13"));
+        assert_eq!(super::parse_nvidia_version("nothing"), None);
+    }
+
     use super::*;
 
     #[test]

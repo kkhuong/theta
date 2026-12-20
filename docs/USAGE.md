@@ -896,6 +896,38 @@ by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR 
 (any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
 on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
 
+**Never silent about the GPU** (Kevin 2026-12-19: users never have to know or decide about the GPU, never wait for it,
+and are never left on the CPU silently when a GPU is there):
+- **Hardware is found without a GPU API** (`theta_runtime::sysinfo::gpu_hardware`: Linux `nvidia-smi`,
+  `/proc/driver/nvidia/version`, `/sys/class/drm` vendor ids with `lspci` names; macOS the Apple GPU; Windows the video
+  controllers), so a GPU theta cannot use is named with what it lacks: "NVIDIA L4 (driver 595.112.13) found, but no
+  Vulkan driver (install the NVIDIA Vulkan ICD: libnvidia-gl-595, or the driver's full package); solving on the CPU",
+  "Apple M3 Pro found, but this theta was built without the GPU (cargo build --release --features gpu)", AMD / Intel
+  "install Mesa's Vulkan driver (mesa-vulkan-drivers)". `theta tune --show` prints the GPU line (`gpu`: hardware,
+  whether usable, the adapter, `why_unused`).
+- **Loud fallbacks**: when a GPU is there and a solve runs on the CPU for any reason but auto's measurement (an explicit
+  `gpu` or `both` that cannot run, an unusable GPU, a tree the GPU does not take, locks), the reason is in
+  `run.device_warning`, in the answer's `warnings`, once per process on stderr, and on the app's device badge.
+  `THETA_DEVICE_WARNINGS=off` silences it (the test suite sets it: the goldens do not depend on the machine).
+- **`"device": "gpu_only"`** (or `THETA_DEVICE=gpu_only`): the GPU or an error (`device refused: ...`), never a CPU
+  solve; for benchmarks and scripts, so a missing driver fails fast. `"gpu"` keeps solving on the CPU with the warning.
+- **auto says why**: "CPU: measured 1.8x faster than the gpu for turn/small/chipev on this machine (theta tune)";
+  "CPU while the GPU is being measured" (first run, a stale tuning file, or a class the file lacks: the measurement
+  starts in the background, below).
+- **No waiting**: the first solve on a machine (or after the hardware, driver, build or theta version changed) starts
+  the quick calibration in the background (a detached `theta tune` at low priority, or a thread of a server), which
+  waits up to 10 minutes for a quiet machine (`THETA_TUNE_BACKGROUND_WAIT` seconds) and saves the file; the solve
+  itself runs at once on the built-in thread counts with postflop on the CPU. A class the valid file lacks starts the
+  next longer profile in the background (quick, default, thorough), once per process.
+- **Learning from real solves**: every theta-kernel solve of 10+ iterations records its cost (seconds per iteration per
+  GB of the full tree) under its class and device in `observed.json` beside the tuning file (the last 20 per class and
+  device, this machine and build only). When at least 5 real solves of auto's choice cost more than another path
+  (its own 5+ real solves, else its calibrated cost) by `max(5 %, twice their noise)`, auto switches and says so in
+  `run.device_note` ("learned").
+- **A warm race (a few iterations on each device, then continuing on the winner) was not built**: the GPU accumulates in
+  f32 and the CPU in f64, so handing the state from one to the other is not exact (the answer would depend on the
+  race), and racing from one start needs a copy of the whole tree's state.
+
 **Both** (`"device": "both"`, 2026-12-19): the CPU and the GPU on one solve, the river subtrees of a turn or flop tree
 divided between them each iteration (`gpu_share`: the GPU's share, 0-1; absent, the engine measures it in the solve;
 `run.gpu_share` is the share used). It needs the CPU+GPU split engine (docs/ROADMAP.md; not in this theta yet) and a

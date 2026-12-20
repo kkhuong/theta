@@ -155,6 +155,8 @@ struct Path {
     answers: Vec<Answer>,
     converged: bool,
     iterations: Vec<u64>,
+    /// Seconds per iteration of each run's solve loop (run.elapsed_ms / iterations): the unit real solves record.
+    per_iteration: Vec<f64>,
     ran: Value,
     note: Option<String>,
     memory_est: f64,
@@ -172,12 +174,13 @@ impl Path {
     }
 }
 
-/// A run of a path: seconds, the answer, converged, iterations, what ran (device, kernel, share).
+/// A run of a path: seconds, the answer, converged, iterations, what ran (device, kernel, share, loop seconds).
 fn run_once(s: &Session, args: &Value) -> Result<(f64, Answer, bool, u64, Value), String> {
     let (t, j) = s.with_chosen(|| timed("postflop_solve", args))?;
     let f = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
     let run = &j["run"];
-    let ran = json!({"device": run["device"], "kernel": run.get("gpu_kernel").cloned().unwrap_or(Value::Null), "gpu_share": run.get("gpu_share").cloned().unwrap_or(Value::Null), "note": run["device_note"]});
+    let ran = json!({"device": run["device"], "kernel": run.get("gpu_kernel").cloned().unwrap_or(Value::Null), "gpu_share": run.get("gpu_share").cloned().unwrap_or(Value::Null), "note": run["device_note"],
+                     "loop_s": run["elapsed_ms"].as_f64().map(|m| m / 1e3)});
     Ok((t, Answer::Postflop([f(&j["game_value"]["oop"]), f(&j["game_value"]["ip"]), f(&j["exploitability"])], f(&j["pot_value"])),
         run["converged"] == true, run["iterations"].as_u64().unwrap_or(0), ran))
 }
@@ -227,7 +230,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Decis
             }
             None => a["device"] = json!(n),
         }
-        paths.push(Path { name: n.clone(), args: a, times: vec![], answers: vec![], converged: true, iterations: vec![], ran: Value::Null, note: None, memory_est: need, peak_after: None });
+        paths.push(Path { name: n.clone(), args: a, times: vec![], answers: vec![], converged: true, iterations: vec![], per_iteration: vec![], ran: Value::Null, note: None, memory_est: need, peak_after: None });
     }
     // Warm-up: Metal pipelines, tables; a path that does not run as asked (refused) is dropped with the reason.
     let mut kept = Vec::new();
@@ -256,8 +259,11 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Decis
             let i = (k + r) % paths.len();
             s.check()?;
             match run_once(s, &paths[i].args) {
-                Ok((t, ans, conv, it, _)) => {
+                Ok((t, ans, conv, it, ran)) => {
                     let p = &mut paths[i];
+                    if let Some(l) = ran["loop_s"].as_f64().filter(|_| it > 0) {
+                        p.per_iteration.push(l / it as f64);
+                    }
                     p.times.push(t);
                     p.answers.push(ans);
                     p.converged &= conv;
@@ -301,6 +307,10 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Decis
         "target_pct": spot.args["accuracy"], "board": spot.args["board"], "tree_bytes": full as u64,
         "busy": busy, "throttled": throttled, "low_confidence": low,
         "measured": paths.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
+        // Each path's cost in the unit real solves record (seconds per iteration per GB of the full tree), so auto can
+        // compare them with solves later (theta_runtime::tuning::learned_device).
+        "costs": paths.iter().filter(|p| !p.per_iteration.is_empty() && full > 0.0)
+            .map(|p| (p.name.clone(), json!((median(&mut p.per_iteration.clone()) / (full / 1e9) * 1e6).round() / 1e6))).collect::<Map<String, Value>>(),
         // The old keys (text tables, results scripts).
         "cpu_ms": entries.get("cpu").map(|e| e["median_ms"].clone()), "gpu_ms": entries.get("gpu").map(|e| e["median_ms"].clone()),
         "gpu_speedup": entries.get("gpu").map(|e| json!(((c / (e["median_ms"].as_f64().unwrap_or(f64::NAN) / 1e3)) * 1000.0).round() / 1000.0)),
@@ -309,17 +319,29 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Decis
     Ok(Decision { class, choice, detail, paths })
 }
 
+/// Why there is no GPU to measure: the GPU found and what it lacks, or that the build has no GPU path (naming this
+/// platform's build feature), or that there is no GPU.
+pub(super) fn no_gpu_note() -> String {
+    if let Some(why) = theta_study::spots::gpu_unused_reason() {
+        return why;
+    }
+    if !cfg!(any(feature = "gpu", feature = "gpu-wgpu")) {
+        return format!("no GPU path in this build ({}): the CPU", theta_study::spots::gpu_build_hint());
+    }
+    "no GPU found: the CPU".into()
+}
+
 /// CPU vs GPU vs both per tree class (street x size x feature x storage): see the module documentation.
 pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
     let identity = theta_study::spots::gpu_identity();
     let software = identity.as_ref().is_some_and(|g| g.software);
     if !crate::postflop::gpu_ready() {
-        s.knobs.insert(KNOB.into(), json!({"value": null, "measured": null,
-            "note": "no GPU path in this build or machine (cargo build --release --features gpu on macOS, --features gpu-wgpu elsewhere): the CPU"}));
+        s.knobs.insert(KNOB.into(), json!({"value": null, "measured": null, "note": no_gpu_note()}));
         return Ok(());
     }
     let mut table = Map::new();
     let mut detail = Map::new();
+    let mut costs = Map::new();
     let mut low = false;
     for spot in class_spots(s.profile) {
         s.check()?;
@@ -330,6 +352,7 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
         let d = decide(s, &spot, software)?;
         low |= d.detail["low_confidence"] == true;
         table.insert(d.class.clone(), d.choice.to_json());
+        costs.insert(d.class.clone(), d.detail["costs"].clone());
         detail.insert(d.class, d.detail);
     }
     // 16-bit storage runs on the CPU kernel only: not a class to measure.
@@ -337,7 +360,7 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
         "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small with --thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact; 16-bit runs on the CPU only",
         "candidates": "cpu, gpu (the engine's kernel), both at the GPU's share 0.3 and 0.5; never a software GPU",
         "rule": format!("medians of at least 3 runs after a warm-up; a path other than the CPU needs to agree, reach the target, and beat the CPU by max({:.0} %, twice the noise)", DEVICE_MARGIN * 100.0),
-        "gpu": identity.as_ref().map(|g| json!({"name": g.text, "software": g.software})), "low_confidence": low, "classes": detail});
+        "gpu": identity.as_ref().map(|g| json!({"name": g.text, "software": g.software})), "low_confidence": low, "costs": costs, "classes": detail});
     if software {
         entry["note"] = json!("a software GPU: only the CPU is measured");
     }
@@ -390,7 +413,7 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
 pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
     const KNOB: &str = "batch.device";
     if !crate::postflop::gpu_ready() {
-        s.skip(KNOB, "no GPU path in this build or machine: the CPU worker alone");
+        s.skip(KNOB, &format!("{}: the CPU worker alone", no_gpu_note()));
         return Ok(());
     }
     if theta_study::spots::gpu_identity().is_some_and(|g| g.software) {

@@ -167,7 +167,8 @@
             "setting": "allocator",
             "why": "mimalloc is compiled into the programs; it has no run-time setting"
           }
-        ]
+        ],
+        "gpu": "<masked>"
       },
       "text": [
         "tuning file: {ENV}/tuning.json (off (THETA_TUNE=off or no place))",
@@ -187,6 +188,7 @@
         "<masked line>",
         "postflop.device    the GPU only with exact bunching (default)",
         "batch.device       CPU workers only (default)",
+        "<masked line>",
         "<masked line>",
         "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"
       ]
