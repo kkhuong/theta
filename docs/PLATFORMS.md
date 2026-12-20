@@ -794,12 +794,18 @@ that machine.
   `THETA_GPU_FALLBACK=1` (a software adapter), wgpu's `WGPU_BACKEND` (`vulkan`, `dx12`, `metal`) and
   `WGPU_DX12_COMPILER` (`dxc`, `fxc`). Without them: a discrete GPU, then integrated, then software; Vulkan, then
   Metal, then DX12.
+- Bounds checks: the shader runs without wgpu's runtime bounds checks (`create_shader_module_trusted`, 16-40 % faster
+  on the M3 Pro), for a plan whose every index Theta has checked in range (`gpu_wgpu::shader_bounds`; a plan that
+  fails it runs bounds-checked). `THETA_WGPU_CHECKED=1` or the `checked-kernels` feature always runs wgpu's checked
+  shader (the same bits). `THETA_WGPU_MATH=fast` (macOS) gives Metal's fast math back, for A/B runs only.
 - Supported as the Metal subtree kernel: chip EV with rake, ICM and bounties, DCFR (f32 with sums) and low_memory
   (DCFR+ last iterate), chance nodes. Refused with the reason (the solve runs on the CPU, `run.device_note`): the
   compact and 16-bit storages, bunching, locks, other CFR variants.
 - Workgroup memory: about 26.7 KB at 1326 hands; every adapter tested has 32 KB or more (WebGPU's 16 KB default is
   raised to what the kernel needs, refused with the reason when the adapter has less). Regrets and strategy sums are
-  copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas. A process keeps one
+  copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas: in chunks of at most
+  32 MB straight between the rows and wgpu's staging memory, and a sync between chunks of iterations reads only the
+  sums (low_memory: the regrets). A process keeps one
   device and its compiled kernels (by game shape, 16 at most), so a second solve of the same shape compiles nothing.
 - **Not measured on a real NVIDIA / AMD / Intel GPU yet**; the plan is in the results README and ROADMAP's
   cross-platform item 3, run on a rented Runpod GPU (below).
