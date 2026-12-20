@@ -199,6 +199,29 @@ truth carries about 1-2 % of sampling noise itself.
 tournament model (ICM, MTT ICM, FGS, bounties, ...). The API refuses it only under chip EV. Opt-in as before; no
 default changed. The golden case `nash_leafnet_icm` gains an FGS step and was re-recorded.
 
+## Independent check: new FGS ends after shipping
+
+The shipped net was chosen among four variants by the test sets above, so they flatter it a little. To check it on
+spots no choice ever saw, a pod after shipping (`pod_testA/`, $0.70) solved **16 new ends** (32 end-players) of four
+of the eight cases, at a different seed (same settings: FGS depth 2, BB ante 1bb posted first from the stack, blinds
+0.5/1, 6 flops, realization defaults). `eval_new.jsonl` keeps only the ends not already in `pod*/eval.jsonl`.
+
+Errors in % of the pot's prize-money swing, whole range RMS / single class mean abs
+(`tour_eval_shipped_new.txt`):
+
+| method | new ends | old ends (step 2) |
+|---|---|---|
+| check-down | 14.8 / 14.1 | 15.0 / 14.3 |
+| chip exact, mapped (realization today) | 12.4 / 12.3 | 12.7 / 12.5 |
+| ICM net | 8.0 / 9.2 | 9.2 / 10.0 |
+| **tournament net, FGS curve** | **3.5 / 5.9** | 2.5 / 5.5 |
+| tournament net, ICM curve | 3.4 / 5.9 | 2.4 / 5.4 |
+
+By case (whole range RMS, tournament net with the FGS curve): bubble_eq30 2.6, bubble_mixed 3.8, ft_eq30 2.7,
+ft_mixed 4.4. The new error is about 1 point higher than on the selection set: that is the selection bias plus the
+noise of a 6-flop truth. The net still cuts the ICM net's error by more than half and the chip mapping's by
+three quarters.
+
 ## How much data, how long, what it costs
 
 **How much.** From 100 to 955 tournament spots the FGS-end error fell from 5.5 % to 2.5-2.8 %, roughly as N^-0.3.
