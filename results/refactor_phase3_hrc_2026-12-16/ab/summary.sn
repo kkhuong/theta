@@ -1,0 +1,22 @@
+# Medians per case and build from run.sh's runs.tsv; prints a Markdown table.
+#   snake summary.sn runs.tsv
+import csv, statistics, sys
+rows = list(csv.DictReader(open(sys.argv[1]), delimiter="\t"))
+cases = list(dict.fromkeys(r["case"] for r in rows))
+def med(case, build, key):
+    return statistics.median(float(r[key]) for r in rows if r["case"] == case and r["build"] == build)
+def fps(case, build):
+    return {r["fingerprint"] for r in rows if r["case"] == case and r["build"] == build}
+print("| case | main wall s | theta-hrc wall s | wall | main CPU s | theta-hrc CPU s | CPU | main footprint MB | theta-hrc footprint MB | footprint | answers |")
+print("|---|---|---|---|---|---|---|---|---|---|---|")
+for c in cases:
+    out = [c]
+    for key in ("wall_s", "cpu_s", "footprint_mb"):
+        b, n = med(c, "base", key), med(c, "new", key)
+        out += [f"{b:.3f}" if key != "footprint_mb" else f"{b:.1f}", f"{n:.3f}" if key != "footprint_mb" else f"{n:.1f}",
+                f"{(n - b) / b * 100:+.1f} %" if b else "0"]
+    fb, fn = fps(c, "base"), fps(c, "new")
+    out.append("same" if fb == fn and len(fb) == 1 else f"DIFFER base {sorted(fb)} new {sorted(fn)}")
+    print("| " + " | ".join(out) + " |")
+n = len({r["round"] for r in rows})
+print(f"\nMedians of {n} processes per case and build, alternating (base first in odd rounds).")

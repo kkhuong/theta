@@ -1,0 +1,1441 @@
+{
+  "case": "models_preflop",
+  "about": "nash with models on seats (preset, profile, raise corrections), preflop_trust sweep; BB ante 1bb first from the stack, 20bb HU",
+  "steps": [
+    {
+      "op": "nash",
+      "json": {
+        "seats": [
+          "SB",
+          "BB"
+        ],
+        "start_equity": [
+          20.0,
+          20.0
+        ],
+        "ev": [
+          19.7181162,
+          20.2818838
+        ],
+        "exploitability": [
+          0.0,
+          0.0
+        ],
+        "iterations": 150,
+        "nodes": [
+          {
+            "path": "[]",
+            "type": "decision",
+            "player": 0,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.84,
+                "range": "66-22, ATs, A8s-A2s, AJo:0.747, ATo-A9o, A4o-A2o, K9s+, K7s-K2s, KJo+, K7o-K2o, Q2s+, Q9o:0.240, Q8o-Q2o, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C0.5",
+                "frequency": 0.04,
+                "range": "JJ-77, AQs-AJs, AQo, AJo:0.253"
+              },
+              {
+                "action": "R2.5",
+                "frequency": 0.12,
+                "range": "QQ+, AKs, A9s, AKo, A8o-A5o, K8s, KTo-K8o, QTo+, Q9o:0.760"
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%"
+          },
+          {
+            "path": "[F]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "X",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              }
+            ],
+            "reached": 0.84,
+            "reached_text": "84.0%"
+          },
+          {
+            "path": "[C0.5]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.0,
+                "range": ""
+              },
+              {
+                "action": "X",
+                "frequency": 0.0,
+                "range": ""
+              },
+              {
+                "action": "R2.5",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              }
+            ],
+            "reached": 0.04,
+            "reached_text": "4.0%"
+          },
+          {
+            "path": "[C0.5, R2.5]",
+            "type": "decision",
+            "player": 0,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.957558974,
+                "range": "88-22, AJs-A2s, AQo:0.977, AJo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C1.5",
+                "frequency": 0.024866365,
+                "range": "JJ:0.116, TT-99, AQs+, AKo, AQo:0.023"
+              },
+              {
+                "action": "R19",
+                "frequency": 0.0175746606,
+                "range": "QQ+, JJ:0.884"
+              }
+            ],
+            "reached": 0.04,
+            "reached_text": "4.0%"
+          },
+          {
+            "path": "[C0.5, R2.5, R19]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.945701357,
+                "range": "TT-22, AJs-A2s, AJo-A2o, KJs-K2s, KJo-K2o, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C16.5",
+                "frequency": 0.0542986425,
+                "range": "JJ+, AQs+, AQo+, KQs, KQo"
+              }
+            ],
+            "reached": 0.004,
+            "reached_text": "0.4%"
+          },
+          {
+            "path": "[R2.5]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.0,
+                "range": ""
+              },
+              {
+                "action": "C1.5",
+                "frequency": 0.57918552,
+                "range": "A7s, A8o-A2o, K8s, K2o+, Q8s, Q2o+, J9o-J2o, T8o-T2o, 98o, 96o-92o, 83s-82s, 86o-82o, 72s, 74o-72o, 63o-62o, 52o, 42o, 32o"
+              },
+              {
+                "action": "R19",
+                "frequency": 0.42081448,
+                "range": "22+, A8s+, A6s-A2s, A9o+, K9s+, K7s-K2s, Q9s+, Q7s-Q2s, J2s+, JTo, T2s+, T9o, 92s+, 97o, 84s+, 87o, 73s+, 75o+, 62s+, 64o+, 52s+, 53o+, 42s+, 43o, 32s"
+              }
+            ],
+            "reached": 0.12,
+            "reached_text": "12.0%"
+          },
+          {
+            "path": "[R2.5, R19]",
+            "type": "decision",
+            "player": 0,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.761568627,
+                "range": "A7o-A2o, K5s-K2s, KTo-K2o, Q7s-Q2s, QJo:0.820, QTo-Q2o, J7s-J2s, J2o+, T7s-T2s, T2o+, 96s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C16.5",
+                "frequency": 0.238431373,
+                "range": "22+, A2s+, A8o+, K6s+, KJo+, Q8s+, QJo:0.180, J8s+, T8s+, 97s+, 86s+, 76s, 65s, 54s"
+              }
+            ],
+            "reached": 0.0504977376,
+            "reached_text": "5.0%"
+          }
+        ],
+        "models": {
+          "seats": {
+            "SB": {
+              "model": "nit",
+              "kind": "preset",
+              "evidence": {
+                "measured": 0,
+                "estimated": 50,
+                "measured_samples": 0
+              }
+            }
+          },
+          "hero": null,
+          "trust": null,
+          "decisions": 3,
+          "modelled": 3,
+          "nodes": [
+            {
+              "path": "[]",
+              "seat": "SB",
+              "spot": "rfi",
+              "actions": [
+                "F",
+                "C0.5",
+                "R2.5"
+              ],
+              "evidence": "estimated",
+              "model_position": "SB",
+              "model_spot": "rfi",
+              "targets": {
+                "raise": {
+                  "value": 0.12,
+                  "evidence": "estimated",
+                  "n": null
+                },
+                "call": {
+                  "value": 0.04,
+                  "evidence": "estimated",
+                  "n": null
+                },
+                "fold": {
+                  "value": 0.84,
+                  "evidence": "estimated",
+                  "n": null
+                }
+              },
+              "frequencies": {
+                "raise": 0.12,
+                "call": 0.04,
+                "fold": 0.84
+              },
+              "equilibrium": {
+                "raise": 0.0885,
+                "call": 0.9115,
+                "fold": 0.0
+              }
+            },
+            {
+              "path": "[C0.5, R2.5]",
+              "seat": "SB",
+              "spot": "limp_vs_raise",
+              "actions": [
+                "F",
+                "C1.5",
+                "R19"
+              ],
+              "evidence": "estimated",
+              "model_position": "any",
+              "model_spot": "limp_vs_raise",
+              "targets": {
+                "raise": {
+                  "value": 0.1,
+                  "evidence": "estimated",
+                  "n": null
+                },
+                "call": {
+                  "value": 0.32,
+                  "evidence": "estimated",
+                  "n": null
+                },
+                "fold": {
+                  "value": 0.58,
+                  "evidence": "estimated",
+                  "n": null
+                }
+              },
+              "frequencies": {
+                "allin": 0.1,
+                "call": 0.32,
+                "fold": 0.58
+              },
+              "equilibrium": {
+                "allin": 1.0,
+                "call": 0.0,
+                "fold": 0.0
+              }
+            },
+            {
+              "path": "[R2.5, R19]",
+              "seat": "SB",
+              "spot": "vs_3bet",
+              "actions": [
+                "F",
+                "C16.5"
+              ],
+              "evidence": "estimated",
+              "model_position": "any",
+              "model_spot": "vs_3bet",
+              "targets": {
+                "raise": {
+                  "value": 0.15,
+                  "evidence": "estimated",
+                  "n": null
+                },
+                "call": {
+                  "value": 0.3,
+                  "evidence": "estimated",
+                  "n": null
+                },
+                "fold": {
+                  "value": 0.55,
+                  "evidence": "estimated",
+                  "n": null
+                }
+              },
+              "frequencies": {
+                "call": 0.3529,
+                "fold": 0.6471
+              },
+              "equilibrium": {
+                "call": 0.257,
+                "fold": 0.743
+              }
+            }
+          ],
+          "equilibrium_iterations": 150
+        }
+      },
+      "text": [
+        "SB    start    20.0000  ev    19.7181  (-0.2819)  exploitable by 0.000000",
+        "BB    start    20.0000  ev    20.2819  (+0.2819)  exploitable by 0.000000",
+        "",
+        "[] SB to act",
+        "  F         84.0%  66-22, ATs, A8s-A2s, AJo:0.747, ATo-A9o, A4o-A2o, K9s+, K7s-K2s, KJo+, K7o-K2o, Q2s+, Q9o:0.240, Q8o-Q2o, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C0.5       4.0%  JJ-77, AQs-AJs, AQo, AJo:0.253",
+        "  R2.5      12.0%  QQ+, AKs, A9s, AKo, A8o-A5o, K8s, KTo-K8o, QTo+, Q9o:0.760",
+        "",
+        "[F] BB to act",
+        "  X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "",
+        "[C0.5] BB to act",
+        "  F          0.0%  ",
+        "  X          0.0%  ",
+        "  R2.5     100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "",
+        "[C0.5, R2.5] SB to act",
+        "  F         95.8%  88-22, AJs-A2s, AQo:0.977, AJo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C1.5       2.5%  JJ:0.116, TT-99, AQs+, AKo, AQo:0.023",
+        "  R19        1.8%  QQ+, JJ:0.884",
+        "",
+        "[C0.5, R2.5, R19] BB to act",
+        "  F         94.6%  TT-22, AJs-A2s, AJo-A2o, KJs-K2s, KJo-K2o, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C16.5      5.4%  JJ+, AQs+, AQo+, KQs, KQo",
+        "",
+        "[R2.5] BB to act",
+        "  F          0.0%  ",
+        "  C1.5      57.9%  A7s, A8o-A2o, K8s, K2o+, Q8s, Q2o+, J9o-J2o, T8o-T2o, 98o, 96o-92o, 83s-82s, 86o-82o, 72s, 74o-72o, 63o-62o, 52o, 42o, 32o",
+        "  R19       42.1%  22+, A8s+, A6s-A2s, A9o+, K9s+, K7s-K2s, Q9s+, Q7s-Q2s, J2s+, JTo, T2s+, T9o, 92s+, 97o, 84s+, 87o, 73s+, 75o+, 62s+, 64o+, 52s+, 53o+, 42s+, 43o, 32s",
+        "",
+        "[R2.5, R19] SB to act",
+        "  F         76.2%  A7o-A2o, K5s-K2s, KTo-K2o, Q7s-Q2s, QJo:0.820, QTo-Q2o, J7s-J2s, J2o+, T7s-T2s, T2o+, 96s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C16.5     23.8%  22+, A2s+, A8o+, K6s+, KJo+, Q8s+, QJo:0.180, J8s+, T8s+, 97s+, 86s+, 76s, 65s, 54s"
+      ]
+    },
+    {
+      "op": "nash",
+      "json": {
+        "seats": [
+          "SB",
+          "BB"
+        ],
+        "start_equity": [
+          20.0,
+          20.0
+        ],
+        "ev": [
+          21.0396861,
+          18.9603139
+        ],
+        "exploitability": [
+          0.0,
+          0.0
+        ],
+        "iterations": 150,
+        "nodes": [
+          {
+            "path": "[]",
+            "type": "decision",
+            "player": 0,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.0,
+                "range": ""
+              },
+              {
+                "action": "C0.5",
+                "frequency": 0.0226244344,
+                "range": "TT+"
+              },
+              {
+                "action": "R2.5",
+                "frequency": 0.977375566,
+                "range": "99-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%"
+          },
+          {
+            "path": "[F]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "X",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              }
+            ],
+            "reached": 0.0,
+            "reached_text": "<0.1%",
+            "not_a_strategy": true,
+            "study": {
+              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes F (<0.1% of the hands that get there). The ranges here are not a strategy; two solves can disagree completely. To study this line, give SB a player model that takes F at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
+              "steps": [
+                "Open player models for SB (the seat that left the solution).",
+                "Make the model take F at the first decision (as often as you think the player does).",
+                "Solve again (RE-SOLVE): the other seats then answer that player."
+              ],
+              "hook": {
+                "flow": "player_model",
+                "seat": 0,
+                "seat_name": "SB",
+                "action": "F",
+                "path": "[]"
+              }
+            },
+            "led_off": {
+              "seat": "SB",
+              "player": 0,
+              "action": "F",
+              "at": "[]",
+              "frequency": 0.0
+            }
+          },
+          {
+            "path": "[C0.5]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.0,
+                "range": ""
+              },
+              {
+                "action": "X",
+                "frequency": 0.706381377,
+                "range": "33:0.960, 22:0.988, A4s:0.928, A3s:0.963, A2s:0.788, A2o:0.049, K9s:0.924, K7s-K5s, K4s:0.983, K3s:0.129, K2s:0.542, KTo:0.954, K5o:0.320, K4o:0.542, K3o:0.835, K2o:0.928, Q9s:0.976, Q8s-Q4s, Q3s:0.960, Q2s, QJo:0.987, QTo, Q9o:0.158, Q8o:0.566, Q7o:0.851, Q6o:0.983, Q5o:0.986, Q4o:0.992, Q3o-Q2o, J9s:0.983, J8s-J2s, JTo, J9o:0.872, J8o-J2o, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "R2.5",
+                "frequency": 0.293618623,
+                "range": "44+, 33:0.040, 22:0.012, A5s+, A4s:0.072, A3s:0.037, A2s:0.212, A3o+, A2o:0.951, KTs+, K9s:0.076, K8s, K4s:0.017, K3s:0.871, K2s:0.458, KJo+, KTo:0.046, K9o-K6o, K5o:0.680, K4o:0.458, K3o:0.165, K2o:0.072, QTs+, Q9s:0.024, Q3s:0.040, QJo:0.013, Q9o:0.842, Q8o:0.434, Q7o:0.149, Q6o:0.017, Q5o:0.014, Q4o:0.008, JTs, J9s:0.017, J9o:0.128"
+              }
+            ],
+            "reached": 0.0226244344,
+            "reached_text": "2.3%"
+          },
+          {
+            "path": "[C0.5, R2.5]",
+            "type": "decision",
+            "player": 0,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.0,
+                "range": ""
+              },
+              {
+                "action": "C1.5",
+                "frequency": 0.897435897,
+                "range": "44-22, A9s-A2s, A9o-A2o, KTs-K2s, K2o+, QTs-Q2s, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "R19",
+                "frequency": 0.102564103,
+                "range": "55+, ATs+, ATo+, KJs+, QJs"
+              }
+            ],
+            "reached": 0.00664295527,
+            "reached_text": "0.7%"
+          },
+          {
+            "path": "[C0.5, R2.5, R19]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.770727804,
+                "range": "A6s:0.313, A2s:0.547, A9o:0.631, A8o:0.542, A7o:0.982, A6o:0.990, A5o:0.982, A4o:0.991, A3o-A2o, K8s:0.619, K6s:0.764, K5s:0.970, K4s:0.991, K3s-K2s, KQo:0.842, KJo:0.201, KTo:0.201, K9o-K2o, Q8s:0.358, Q7s:0.960, Q6s:0.947, Q5s:0.980, Q4s:0.992, Q3s-Q2s, QTo:0.743, Q9o-Q2o, J7s:0.903, J6s:0.990, J5s:0.993, J4s-J2s, J9o-J2o, T7s:0.799, T6s:0.972, T5s-T2s, T9o:0.968, T8o-T2o, 96s:0.940, 95s-92s, 92o+, 86s:0.826, 85s-82s, 82o+, 76s:0.417, 75s-72s, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C16.5",
+                "frequency": 0.229272196,
+                "range": "22+, A7s+, A6s:0.687, A5s-A3s, A2s:0.453, ATo+, A9o:0.369, A8o:0.458, A7o:0.018, A6o:0.010, A5o:0.018, A4o:0.009, K9s+, K8s:0.381, K7s, K6s:0.236, K5s:0.030, K4s:0.009, KQo:0.158, KJo:0.799, KTo:0.799, Q9s+, Q8s:0.642, Q7s:0.040, Q6s:0.053, Q5s:0.020, Q4s:0.008, QJo, QTo:0.257, J8s+, J7s:0.097, J6s:0.010, J5s:0.007, JTo, T8s+, T7s:0.201, T6s:0.028, T9o:0.032, 97s+, 96s:0.060, 87s, 86s:0.174, 76s:0.583"
+              }
+            ],
+            "reached": 0.00664295527,
+            "reached_text": "0.7%"
+          },
+          {
+            "path": "[R2.5]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.6,
+                "range": "K6o:0.967, K3o-K2o, Q7s, Q4s-Q2s, Q9o-Q2o, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 96s-92s, 92o+, 86s-82s, 82o+, 74s-72s, 72o+, 63s-62s, 62o+, 52s, 52o+, 42s, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C1.5",
+                "frequency": 0.3,
+                "range": "TT-22, ATs-A7s, AQo-A2o, K8s+, K7o+, K6o:0.033, K5o-K4o, Q9s:0.850, QTo+, J8s, JTo, T8s+, 97s+, 87s, 75s, 64s, 53s, 43s"
+              },
+              {
+                "action": "R19",
+                "frequency": 0.1,
+                "range": "JJ+, AJs+, A6s-A2s, AKo, K7s-K2s, QTs+, Q9s:0.150, Q8s, Q6s-Q5s, J9s+, 76s, 65s, 54s"
+              }
+            ],
+            "reached": 0.977375566,
+            "reached_text": "97.7%"
+          },
+          {
+            "path": "[R2.5, R19]",
+            "type": "decision",
+            "player": 0,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.69984917,
+                "range": "K4s-K2s, K6o-K2o, Q8s-Q2s, QTo-Q2o, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C16.5",
+                "frequency": 0.30015083,
+                "range": "22+, A2s+, A2o+, K5s+, K7o+, Q9s+, QJo"
+              }
+            ],
+            "reached": 0.0977375566,
+            "reached_text": "9.8%"
+          }
+        ],
+        "models": {
+          "seats": {
+            "BB": {
+              "model": "inline",
+              "kind": "custom",
+              "evidence": {
+                "measured": 0,
+                "estimated": 3,
+                "measured_samples": 0
+              }
+            }
+          },
+          "hero": null,
+          "trust": null,
+          "decisions": 4,
+          "modelled": 1,
+          "nodes": [
+            {
+              "path": "[F]",
+              "seat": "BB",
+              "spot": "rfi",
+              "actions": [
+                "X"
+              ],
+              "evidence": "equilibrium"
+            },
+            {
+              "path": "[C0.5]",
+              "seat": "BB",
+              "spot": "vs_limp",
+              "actions": [
+                "F",
+                "X",
+                "R2.5"
+              ],
+              "evidence": "equilibrium"
+            },
+            {
+              "path": "[C0.5, R2.5, R19]",
+              "seat": "BB",
+              "spot": "vs_3bet",
+              "actions": [
+                "F",
+                "C16.5"
+              ],
+              "evidence": "equilibrium"
+            },
+            {
+              "path": "[R2.5]",
+              "seat": "BB",
+              "spot": "vs_open",
+              "actions": [
+                "F",
+                "C1.5",
+                "R19"
+              ],
+              "evidence": "estimated",
+              "model_position": "BB",
+              "model_spot": "vs_open",
+              "targets": {
+                "raise": {
+                  "value": 0.1,
+                  "evidence": "estimated",
+                  "n": null,
+                  "uncorrected": 0.1
+                },
+                "call": {
+                  "value": 0.3,
+                  "evidence": "estimated",
+                  "n": null,
+                  "uncorrected": 0.6
+                },
+                "fold": {
+                  "value": 0.6,
+                  "evidence": "estimated",
+                  "n": null,
+                  "uncorrected": 0.3
+                }
+              },
+              "frequencies": {
+                "allin": 0.1,
+                "call": 0.3,
+                "fold": 0.6
+              },
+              "correction": {
+                "situation": {
+                  "raiser": "SB",
+                  "faced_bb": 2.5,
+                  "effective_bb": 20.0,
+                  "faced_pct": 12.5,
+                  "size": "10-20%",
+                  "stack": "20-35bb"
+                },
+                "applied": true,
+                "note": "Corrected for this raise",
+                "cell": {
+                  "raiser": "SB",
+                  "size": "*",
+                  "stack": "*"
+                },
+                "evidence": "estimated",
+                "n": null,
+                "before": {
+                  "fold": 0.3,
+                  "call": 0.6,
+                  "raise": 0.1
+                },
+                "after": {
+                  "fold": 0.6,
+                  "call": 0.3,
+                  "raise": 0.1
+                }
+              },
+              "equilibrium": {
+                "allin": 0.1072,
+                "call": 0.8737,
+                "fold": 0.0191
+              }
+            }
+          ],
+          "equilibrium_iterations": 150
+        }
+      },
+      "text": [
+        "SB    start    20.0000  ev    21.0397  (+1.0397)  exploitable by 0.000000",
+        "BB    start    20.0000  ev    18.9603  (-1.0397)  exploitable by 0.000000",
+        "",
+        "[] SB to act",
+        "  F          0.0%  ",
+        "  C0.5       2.3%  TT+",
+        "  R2.5      97.7%  99-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "",
+        "[F] BB to act",
+        "  X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "",
+        "[C0.5] BB to act",
+        "  F          0.0%  ",
+        "  X         70.6%  33:0.960, 22:0.988, A4s:0.928, A3s:0.963, A2s:0.788, A2o:0.049, K9s:0.924, K7s-K5s, K4s:0.983, K3s:0.129, K2s:0.542, KTo:0.954, K5o:0.320, K4o:0.542, K3o:0.835, K2o:0.928, Q9s:0.976, Q8s-Q4s, Q3s:0.960, Q2s, QJo:0.987, QTo, Q9o:0.158, Q8o:0.566, Q7o:0.851, Q6o:0.983, Q5o:0.986, Q4o:0.992, Q3o-Q2o, J9s:0.983, J8s-J2s, JTo, J9o:0.872, J8o-J2o, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R2.5      29.4%  44+, 33:0.040, 22:0.012, A5s+, A4s:0.072, A3s:0.037, A2s:0.212, A3o+, A2o:0.951, KTs+, K9s:0.076, K8s, K4s:0.017, K3s:0.871, K2s:0.458, KJo+, KTo:0.046, K9o-K6o, K5o:0.680, K4o:0.458, K3o:0.165, K2o:0.072, QTs+, Q9s:0.024, Q3s:0.040, QJo:0.013, Q9o:0.842, Q8o:0.434, Q7o:0.149, Q6o:0.017, Q5o:0.014, Q4o:0.008, JTs, J9s:0.017, J9o:0.128",
+        "",
+        "[C0.5, R2.5] SB to act",
+        "  F          0.0%  ",
+        "  C1.5      89.7%  44-22, A9s-A2s, A9o-A2o, KTs-K2s, K2o+, QTs-Q2s, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R19       10.3%  55+, ATs+, ATo+, KJs+, QJs",
+        "",
+        "[C0.5, R2.5, R19] BB to act",
+        "  F         77.1%  A6s:0.313, A2s:0.547, A9o:0.631, A8o:0.542, A7o:0.982, A6o:0.990, A5o:0.982, A4o:0.991, A3o-A2o, K8s:0.619, K6s:0.764, K5s:0.970, K4s:0.991, K3s-K2s, KQo:0.842, KJo:0.201, KTo:0.201, K9o-K2o, Q8s:0.358, Q7s:0.960, Q6s:0.947, Q5s:0.980, Q4s:0.992, Q3s-Q2s, QTo:0.743, Q9o-Q2o, J7s:0.903, J6s:0.990, J5s:0.993, J4s-J2s, J9o-J2o, T7s:0.799, T6s:0.972, T5s-T2s, T9o:0.968, T8o-T2o, 96s:0.940, 95s-92s, 92o+, 86s:0.826, 85s-82s, 82o+, 76s:0.417, 75s-72s, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C16.5     22.9%  22+, A7s+, A6s:0.687, A5s-A3s, A2s:0.453, ATo+, A9o:0.369, A8o:0.458, A7o:0.018, A6o:0.010, A5o:0.018, A4o:0.009, K9s+, K8s:0.381, K7s, K6s:0.236, K5s:0.030, K4s:0.009, KQo:0.158, KJo:0.799, KTo:0.799, Q9s+, Q8s:0.642, Q7s:0.040, Q6s:0.053, Q5s:0.020, Q4s:0.008, QJo, QTo:0.257, J8s+, J7s:0.097, J6s:0.010, J5s:0.007, JTo, T8s+, T7s:0.201, T6s:0.028, T9o:0.032, 97s+, 96s:0.060, 87s, 86s:0.174, 76s:0.583",
+        "",
+        "[R2.5] BB to act",
+        "  F         60.0%  K6o:0.967, K3o-K2o, Q7s, Q4s-Q2s, Q9o-Q2o, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 96s-92s, 92o+, 86s-82s, 82o+, 74s-72s, 72o+, 63s-62s, 62o+, 52s, 52o+, 42s, 42o+, 32s, 32o",
+        "  C1.5      30.0%  TT-22, ATs-A7s, AQo-A2o, K8s+, K7o+, K6o:0.033, K5o-K4o, Q9s:0.850, QTo+, J8s, JTo, T8s+, 97s+, 87s, 75s, 64s, 53s, 43s",
+        "  R19       10.0%  JJ+, AJs+, A6s-A2s, AKo, K7s-K2s, QTs+, Q9s:0.150, Q8s, Q6s-Q5s, J9s+, 76s, 65s, 54s",
+        "",
+        "[R2.5, R19] SB to act",
+        "  F         70.0%  K4s-K2s, K6o-K2o, Q8s-Q2s, QTo-Q2o, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C16.5     30.0%  22+, A2s+, A2o+, K5s+, K7o+, Q9s+, QJo"
+      ]
+    },
+    {
+      "op": "preflop_trust",
+      "json": {
+        "hero": "BB",
+        "points": [
+          {
+            "trust": 1.0,
+            "hero": "BB",
+            "ev_vs_read": 20.4262771,
+            "ev_vs_mix": 20.4262771,
+            "ev_vs_adapting": 17.0650214,
+            "worst_case": 17.0650214,
+            "hero_exploitability": 0.0,
+            "note": "the hero's EV (start equity included, as ev) against the modelled seats playing their models, the trust-weighted mixture, and their free (adapting) types; worst_case: heads-up chip EV only",
+            "iterations": 150,
+            "seconds": "<masked>"
+          },
+          {
+            "trust": 0.5,
+            "hero": "BB",
+            "ev_vs_read": 20.266975,
+            "ev_vs_mix": 19.9081279,
+            "ev_vs_adapting": 19.5492808,
+            "worst_case": 19.5384593,
+            "hero_exploitability": 0.00218654868,
+            "note": "the hero's EV (start equity included, as ev) against the modelled seats playing their models, the trust-weighted mixture, and their free (adapting) types; worst_case: heads-up chip EV only",
+            "iterations": 150,
+            "seconds": "<masked>"
+          },
+          {
+            "trust": 0.0,
+            "hero": "BB",
+            "ev_vs_read": 20.2645655,
+            "ev_vs_mix": 19.5449071,
+            "ev_vs_adapting": 19.5449071,
+            "worst_case": 19.540135,
+            "hero_exploitability": 0.000924446745,
+            "note": "the hero's EV (start equity included, as ev) against the modelled seats playing their models, the trust-weighted mixture, and their free (adapting) types; worst_case: heads-up chip EV only",
+            "iterations": 150,
+            "seconds": "<masked>"
+          }
+        ],
+        "trust": 0.0,
+        "cancelled": false,
+        "seconds": "<masked>",
+        "result": {
+          "seats": [
+            "SB",
+            "BB"
+          ],
+          "start_equity": [
+            20.0,
+            20.0
+          ],
+          "ev": [
+            20.4550929,
+            19.5449071
+          ],
+          "exploitability": [
+            0.00477212546,
+            0.000924446745
+          ],
+          "iterations": 450,
+          "nodes": [
+            {
+              "path": "[]",
+              "type": "decision",
+              "player": 0,
+              "seat": "SB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.0,
+                  "range": ""
+                },
+                {
+                  "action": "C0.5",
+                  "frequency": 0.841816382,
+                  "range": "88:0.257, 77:0.958, 66-22, AKs:0.170, AQs:0.502, AJs:0.440, ATs:0.014, A9s:0.214, A8s:0.139, A7s:0.873, A6s:0.785, A5s:0.770, A4s:0.680, A3s-A2s, AKo:0.844, AQo:0.961, AJo, ATo:0.753, A9o:0.584, A8o:0.045, A7o:0.199, A6o-A2o, KQs:0.205, KJs:0.091, KTs:0.142, K9s:0.075, K8s:0.061, K7s:0.146, K6s:0.592, K5s:0.759, K4s-K2s, KQo:0.971, KJo:0.023, KTo:0.021, K9o:0.066, K8o:0.736, K7o-K2o, QJs:0.832, QTs:0.335, Q9s:0.069, Q8s:0.543, Q7s-Q2s, QJo:0.046, QTo:0.051, Q9o:0.668, Q8o-Q2o, JTs, J9s:0.750, J8s:0.798, J7s:0.958, J6s-J2s, JTo:0.053, J9o:0.734, J8o:0.896, J7o-J2o, T9s:0.917, T8s:0.955, T7s-T2s, T9o:0.991, T8o-T2o, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "R2.5",
+                  "frequency": 0.158183618,
+                  "range": "99+, 88:0.743, 77:0.042, AKs:0.830, AQs:0.498, AJs:0.560, ATs:0.986, A9s:0.786, A8s:0.861, A7s:0.127, A6s:0.215, A5s:0.230, A4s:0.320, AKo:0.156, AQo:0.039, ATo:0.247, A9o:0.416, A8o:0.955, A7o:0.801, KQs:0.795, KJs:0.909, KTs:0.858, K9s:0.925, K8s:0.939, K7s:0.854, K6s:0.408, K5s:0.241, KQo:0.029, KJo:0.977, KTo:0.979, K9o:0.934, K8o:0.264, QJs:0.168, QTs:0.665, Q9s:0.931, Q8s:0.457, QJo:0.954, QTo:0.949, Q9o:0.332, J9s:0.250, J8s:0.202, J7s:0.042, JTo:0.947, J9o:0.266, J8o:0.104, T9s:0.083, T8s:0.045, T9o:0.009"
+                }
+              ],
+              "reached": 1.0,
+              "reached_text": "100.0%"
+            },
+            {
+              "path": "[F]",
+              "type": "decision",
+              "player": 1,
+              "seat": "BB",
+              "actions": [
+                {
+                  "action": "X",
+                  "frequency": 1.0,
+                  "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                }
+              ],
+              "reached": 0.0,
+              "reached_text": "<0.1%",
+              "not_a_strategy": true,
+              "study": {
+                "note": "Reached <0.1% of the time: the solution leaves this line when SB takes F (<0.1% of the hands that get there). The ranges here are not a strategy; two solves can disagree completely. To study this line, give SB a player model that takes F at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
+                "steps": [
+                  "Open player models for SB (the seat that left the solution).",
+                  "Make the model take F at the first decision (as often as you think the player does).",
+                  "Solve again (RE-SOLVE): the other seats then answer that player."
+                ],
+                "hook": {
+                  "flow": "player_model",
+                  "seat": 0,
+                  "seat_name": "SB",
+                  "action": "F",
+                  "path": "[]"
+                }
+              },
+              "led_off": {
+                "seat": "SB",
+                "player": 0,
+                "action": "F",
+                "at": "[]",
+                "frequency": 0.0
+              }
+            },
+            {
+              "path": "[C0.5]",
+              "type": "decision",
+              "player": 1,
+              "seat": "BB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.0,
+                  "range": ""
+                },
+                {
+                  "action": "X",
+                  "frequency": 0.671866068,
+                  "range": "33:0.932, 22, A2o:0.814, K4s:0.410, K3s-K2s, K7o:0.040, K6o:0.386, K5o-K2o, Q7s:0.384, Q6s-Q2s, Q8o:0.985, Q7o-Q2o, J9s:0.087, J8s:0.954, J7s-J2s, JTo:0.104, J9o-J2o, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "R2.5",
+                  "frequency": 0.328133932,
+                  "range": "44+, 33:0.068, A2s+, A3o+, A2o:0.186, K5s+, K4s:0.590, K8o+, K7o:0.960, K6o:0.614, Q8s+, Q7s:0.616, Q9o+, Q8o:0.015, JTs, J9s:0.913, J8s:0.046, JTo:0.896"
+                }
+              ],
+              "reached": 0.841816382,
+              "reached_text": "84.2%"
+            },
+            {
+              "path": "[C0.5, R2.5]",
+              "type": "decision",
+              "player": 0,
+              "seat": "SB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.0,
+                  "range": ""
+                },
+                {
+                  "action": "C1.5",
+                  "frequency": 0.858226175,
+                  "range": "44:0.017, 33:0.328, 22, A8s:0.457, A7s:0.973, A6s, A5s:0.235, A4s-A2s, A9o-A2o, KJs:0.006, KTs:0.120, K9s-K2s, KQo:0.027, KJo-K2o, QJs:0.009, Q9s:0.828, Q8s-Q2s, Q2o+, J9s:0.129, J8s:0.992, J7s-J2s, J2o+, T9s:0.063, T8s:0.854, T7s-T2s, T2o+, 98s:0.748, 97s-92s, 92o+, 87s:0.989, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "R19",
+                  "frequency": 0.141773825,
+                  "range": "55+, 44:0.983, 33:0.672, A9s+, A8s:0.543, A7s:0.027, A5s:0.765, ATo+, KQs, KJs:0.994, KTs:0.880, KQo:0.973, QJs:0.991, QTs, Q9s:0.172, JTs, J9s:0.871, J8s:0.008, T9s:0.937, T8s:0.146, 98s:0.252, 87s:0.011"
+                }
+              ],
+              "reached": 0.276228519,
+              "reached_text": "27.6%"
+            },
+            {
+              "path": "[C0.5, R2.5, R19]",
+              "type": "decision",
+              "player": 1,
+              "seat": "BB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.84052869,
+                  "range": "A6s:0.135, A5s:0.199, A4s:0.981, A3s-A2s, A9o:0.288, A8o-A2o, K9s:0.043, K8s:0.820, K7s:0.984, K6s-K2s, KJo:0.979, KTo-K2o, QTs:0.022, Q9s:0.627, Q8s-Q2s, Q2o+, JTs:0.025, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "C16.5",
+                  "frequency": 0.15947131,
+                  "range": "22+, A7s+, A6s:0.865, A5s:0.801, A4s:0.019, ATo+, A9o:0.712, KTs+, K9s:0.957, K8s:0.180, K7s:0.016, KQo, KJo:0.021, QJs, QTs:0.978, Q9s:0.373, JTs:0.975"
+                }
+              ],
+              "reached": 0.027076041,
+              "reached_text": "2.7%"
+            },
+            {
+              "path": "[R2.5]",
+              "type": "decision",
+              "player": 1,
+              "seat": "BB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.0,
+                  "range": ""
+                },
+                {
+                  "action": "C1.5",
+                  "frequency": 0.882010191,
+                  "range": "88:0.089, 77:0.853, 66:0.389, 55:0.550, 44:0.978, 33-22, A9s:0.557, A8s:0.903, A7s:0.590, A6s:0.598, A5s:0.106, A4s:0.129, A3s:0.286, A2s:0.523, AJo:0.055, ATo:0.392, A9o:0.990, A8o-A2o, KJs:0.701, KTs-K2s, KQo:0.625, KJo-K2o, QJs:0.213, QTs:0.187, Q9s:0.747, Q8s:0.989, Q7s, Q6s:0.901, Q5s:0.924, Q4s:0.961, Q3s-Q2s, Q2o+, JTs:0.280, J9s:0.465, J8s:0.825, J7s:0.869, J6s:0.990, J5s:0.922, J4s-J2s, J2o+, T9s:0.655, T8s:0.820, T7s:0.858, T6s:0.889, T5s-T2s, T9o:0.899, T8o-T2o, 98s:0.836, 97s:0.866, 96s-92s, 92o+, 82s+, 82o+, 76s:0.932, 75s-72s, 72o+, 65s:0.846, 64s-62s, 62o+, 54s:0.846, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "R19",
+                  "frequency": 0.117989809,
+                  "range": "99+, 88:0.911, 77:0.147, 66:0.611, 55:0.450, 44:0.022, ATs+, A9s:0.443, A8s:0.097, A7s:0.410, A6s:0.402, A5s:0.894, A4s:0.871, A3s:0.714, A2s:0.477, AQo+, AJo:0.945, ATo:0.608, A9o:0.010, KQs, KJs:0.299, KQo:0.375, QJs:0.787, QTs:0.813, Q9s:0.253, Q8s:0.011, Q6s:0.099, Q5s:0.076, Q4s:0.039, JTs:0.720, J9s:0.535, J8s:0.175, J7s:0.131, J6s:0.010, J5s:0.078, T9s:0.345, T8s:0.180, T7s:0.142, T6s:0.111, T9o:0.101, 98s:0.164, 97s:0.134, 76s:0.068, 65s:0.154, 54s:0.154"
+                }
+              ],
+              "reached": 0.158183618,
+              "reached_text": "15.8%"
+            },
+            {
+              "path": "[R2.5, R19]",
+              "type": "decision",
+              "player": 0,
+              "seat": "SB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.874862871,
+                  "range": "55:0.047, 44:0.527, 33:0.852, 22, A8s:0.165, A7s:0.606, A6s:0.973, A5s:0.884, A4s-A2s, A9o:0.970, A8o-A2o, K9s:0.837, K8s-K2s, KQo:0.213, KJo-K2o, QTs:0.637, Q9s-Q2s, Q2o+, JTs:0.725, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "C16.5",
+                  "frequency": 0.125137129,
+                  "range": "66+, 55:0.953, 44:0.473, 33:0.148, A9s+, A8s:0.835, A7s:0.394, A6s:0.027, A5s:0.116, ATo+, A9o:0.030, KTs+, K9s:0.163, KQo:0.787, QJs, QTs:0.363, JTs:0.275"
+                }
+              ],
+              "reached": 0.0186640548,
+              "reached_text": "1.9%"
+            }
+          ],
+          "models": {
+            "seats": {
+              "SB": {
+                "model": "inline",
+                "kind": "custom",
+                "evidence": {
+                  "measured": 0,
+                  "estimated": 3,
+                  "measured_samples": 0
+                }
+              }
+            },
+            "hero": "BB",
+            "trust": 1.0,
+            "decisions": 3,
+            "modelled": 2,
+            "nodes": [
+              {
+                "path": "[]",
+                "seat": "SB",
+                "spot": "rfi",
+                "actions": [
+                  "F",
+                  "C0.5",
+                  "R2.5"
+                ],
+                "evidence": "estimated",
+                "model_position": "any",
+                "model_spot": "rfi",
+                "targets": {
+                  "raise": {
+                    "value": 0.15,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "call": {
+                    "value": 0.0,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "fold": {
+                    "value": 0.85,
+                    "evidence": "estimated",
+                    "note": "the remainder, in the equilibrium's proportions"
+                  }
+                },
+                "frequencies": {
+                  "raise": 0.15,
+                  "call": 0.0,
+                  "fold": 0.85
+                },
+                "equilibrium": {
+                  "raise": 0.0885,
+                  "call": 0.9115,
+                  "fold": 0.0
+                }
+              },
+              {
+                "path": "[C0.5, R2.5]",
+                "seat": "SB",
+                "spot": "limp_vs_raise",
+                "actions": [
+                  "F",
+                  "C1.5",
+                  "R19"
+                ],
+                "evidence": "equilibrium"
+              },
+              {
+                "path": "[R2.5, R19]",
+                "seat": "SB",
+                "spot": "vs_3bet",
+                "actions": [
+                  "F",
+                  "C16.5"
+                ],
+                "evidence": "estimated",
+                "model_position": "any",
+                "model_spot": "vs_3bet",
+                "targets": {
+                  "fold": {
+                    "value": 0.8,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "call": {
+                    "value": 0.2,
+                    "evidence": "estimated",
+                    "note": "the remainder, in the equilibrium's proportions"
+                  }
+                },
+                "frequencies": {
+                  "call": 0.2,
+                  "fold": 0.8
+                },
+                "equilibrium": {
+                  "call": 0.2568,
+                  "fold": 0.7432
+                }
+              }
+            ],
+            "equilibrium_iterations": 150,
+            "trust_readout": {
+              "trust": 0.0,
+              "hero": "BB",
+              "ev_vs_read": 20.2645655,
+              "ev_vs_mix": 19.5449071,
+              "ev_vs_adapting": 19.5449071,
+              "worst_case": 19.540135,
+              "hero_exploitability": 0.000924446745,
+              "note": "the hero's EV (start equity included, as ev) against the modelled seats playing their models, the trust-weighted mixture, and their free (adapting) types; worst_case: heads-up chip EV only"
+            }
+          }
+        },
+        "unit": null,
+        "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result"
+      },
+      "text": [
+        "preflop trust the read: BB exploits the models",
+        "  trust  vs read  vs mix  vs adapting  worst case",
+        "   100%  20.4263  20.4263      17.0650     17.0650",
+        "    50%  20.2670  19.9081      19.5493     19.5385",
+        "     0%  20.2646  19.5449      19.5449     19.5401"
+      ]
+    },
+    {
+      "op": "preflop_trust",
+      "json": {
+        "hero": "BB",
+        "points": [
+          {
+            "trust": 0.7,
+            "hero": "BB",
+            "ev_vs_read": 19.8679161,
+            "ev_vs_mix": 19.7630846,
+            "ev_vs_adapting": 19.5184779,
+            "worst_case": 19.5184399,
+            "hero_exploitability": 9.50550587e-6,
+            "note": "the hero's EV (start equity included, as ev) against the modelled seats playing their models, the trust-weighted mixture, and their free (adapting) types; worst_case: heads-up chip EV only",
+            "iterations": 150,
+            "seconds": "<masked>"
+          }
+        ],
+        "trust": 0.7,
+        "cancelled": false,
+        "seconds": "<masked>",
+        "result": {
+          "seats": [
+            "SB",
+            "BB"
+          ],
+          "start_equity": [
+            20.0,
+            20.0
+          ],
+          "ev": [
+            20.2369154,
+            19.7630846
+          ],
+          "exploitability": [
+            0.244644764,
+            9.50550587e-6
+          ],
+          "iterations": 150,
+          "nodes": [
+            {
+              "path": "[]",
+              "type": "decision",
+              "player": 0,
+              "seat": "SB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.315,
+                  "range": "Q3o:0.700, Q2o:0.700, J2s:0.700, J6o:0.700, J5o:0.700, J4o:0.700, J3o:0.700, J2o:0.700, T5s:0.700, T4s:0.700, T3s:0.700, T2s:0.700, T7o:0.700, T6o:0.700, T5o:0.700, T4o:0.700, T3o:0.700, T2o:0.700, 96s:0.123, 95s:0.700, 94s:0.700, 93s:0.700, 92s:0.700, 97o:0.700, 96o:0.700, 95o:0.700, 94o:0.700, 93o:0.700, 92o:0.700, 86s:0.700, 85s:0.700, 84s:0.700, 83s:0.700, 82s:0.700, 87o:0.700, 86o:0.700, 85o:0.700, 84o:0.700, 83o:0.700, 82o:0.700, 76s:0.700, 75s:0.700, 74s:0.700, 73s:0.700, 72s:0.700, 76o:0.700, 75o:0.700, 74o:0.700, 73o:0.700, 72o:0.700, 65s:0.700, 64s:0.700, 63s:0.700, 62s:0.700, 65o:0.700, 64o:0.700, 63o:0.700, 62o:0.700, 54s:0.700, 53s:0.700, 52s:0.700, 54o:0.700, 53o:0.700, 52o:0.700, 43s:0.700, 42s:0.700, 43o:0.700, 42o:0.700, 32s:0.700, 32o:0.700"
+                },
+                {
+                  "action": "C0.5",
+                  "frequency": 0.387114099,
+                  "range": {
+                    "$string_len": 1516,
+                    "$sha": "9c4c481ebb275c37",
+                    "$head": "AA:0.241, 88:0.156, 77:0.277, 66:0.298, 55:0.300, 44:0.300, 33-22, AKs:0.300, AQs:0.300, AJs:0.300, ATs:0.300, A9s:0.300, A8s:0.300, A7s:0.300, A6s:0.300, A5s-A3s, A2s:0.300, AKo:0.300, AQo:0.300, AJo:0.300, ATo:0.300, A9o:0.300, A8o:0.300, A7o:0.300, A6o:0.300, A5o:0.300, A4o:0.300, A3o:0.300, A2o:"
+                  }
+                },
+                {
+                  "action": "R2.5",
+                  "frequency": 0.297885901,
+                  "range": "AA:0.759, KK-99, 88:0.844, 77:0.723, 66:0.702, 55:0.700, 44:0.700, AKs:0.700, AQs:0.700, AJs:0.700, ATs:0.700, A9s:0.700, A8s:0.700, A7s:0.700, A6s:0.700, A2s:0.700, AKo:0.700, AQo:0.700, AJo:0.700, ATo:0.700, A9o:0.700, A8o:0.700, A7o:0.700, A6o:0.700, A5o:0.700, A4o:0.700, A3o:0.700, A2o:0.700, KQs:0.300, KJs-KTs, K9s:0.300, K8s:0.700, K7s:0.700, K6s:0.700, K5s:0.700, K4s:0.700, K3s:0.700, K2s:0.700, KJo:0.841, KTo, K9o:0.971, K8o:0.700, K7o:0.700, K6o:0.700, K5o:0.700, K4o:0.700, K3o:0.700, Q8s:0.700, Q7s:0.700, Q6s:0.700, Q5s:0.700, Q4s:0.070, QJo:0.700, QTo:0.700, Q9o:0.700, Q8o:0.700, Q7o:0.700, Q6o:0.700, Q5o:0.700, J8s:0.700, JTo:0.700, J9o:0.700, J8o:0.700"
+                }
+              ],
+              "reached": 1.0,
+              "reached_text": "100.0%"
+            },
+            {
+              "path": "[F]",
+              "type": "decision",
+              "player": 1,
+              "seat": "BB",
+              "actions": [
+                {
+                  "action": "X",
+                  "frequency": 1.0,
+                  "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                }
+              ],
+              "reached": 0.315,
+              "reached_text": "31.5%"
+            },
+            {
+              "path": "[C0.5]",
+              "type": "decision",
+              "player": 1,
+              "seat": "BB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.0,
+                  "range": ""
+                },
+                {
+                  "action": "X",
+                  "frequency": 0.719742501,
+                  "range": "22, A3o:0.928, A2o, K7s:0.007, K6s:0.947, K5s-K2s, K8o-K2o, Q8s-Q2s, Q8o-Q2o, J9s-J2s, JTo:0.452, J9o-J2o, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "R2.5",
+                  "frequency": 0.280257499,
+                  "range": "33+, A2s+, A4o+, A3o:0.072, K8s+, K7s:0.993, K6s:0.053, K9o+, Q9s+, Q9o+, JTs, JTo:0.548"
+                }
+              ],
+              "reached": 0.387114099,
+              "reached_text": "38.7%"
+            },
+            {
+              "path": "[C0.5, R2.5]",
+              "type": "decision",
+              "player": 0,
+              "seat": "SB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.0421430448,
+                  "range": "K2o:0.700, Q4s:0.677, Q3s:0.700, Q2s:0.700, Q4o:0.700, J6s:0.700, J5s:0.700, J4s:0.700, J3s:0.700, J7o:0.700, T8o:0.700, 98o:0.231"
+                },
+                {
+                  "action": "C1.5",
+                  "frequency": 0.826931239,
+                  "range": "44, 33:0.300, 22:0.300, A7s-A2s, A9o-A2o, KJs:0.300, KTs:0.300, K9s-K2s, KQo:0.300, KJo-K3o, K2o:0.300, QJs:0.300, QTs:0.300, Q9s:0.698, Q8s-Q5s, Q4s:0.323, Q3s:0.300, Q2s:0.300, Q5o+, Q4o:0.300, Q3o-Q2o, JTs:0.300, J9s:0.300, J8s-J7s, J6s:0.300, J5s:0.300, J4s:0.300, J3s:0.300, J2s, J8o+, J7o:0.300, J6o-J2o, T9s:0.300, T8s-T2s, T9o, T8o:0.300, T7o-T2o, 92s+, 98o:0.769, 97o-92o, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "R19",
+                  "frequency": 0.130925716,
+                  "range": "55+, 33:0.700, 22:0.700, A8s+, ATo+, KQs, KJs:0.700, KTs:0.700, KQo:0.700, QJs:0.700, QTs:0.700, Q9s:0.302, JTs:0.700, J9s:0.700, T9s:0.700"
+                }
+              ],
+              "reached": 0.108491629,
+              "reached_text": "10.8%"
+            },
+            {
+              "path": "[C0.5, R2.5, R19]",
+              "type": "decision",
+              "player": 1,
+              "seat": "BB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.751748708,
+                  "range": "A3o:0.988, A2o, K6s:0.993, K5s-K2s, KTo:0.083, K9o-K2o, Q9s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "C16.5",
+                  "frequency": 0.248251292,
+                  "range": "22+, A2s+, A4o+, A3o:0.012, K7s+, K6s:0.007, KJo+, KTo:0.917, QTs+, QJo, JTs"
+                }
+              ],
+              "reached": 0.0135349866,
+              "reached_text": "1.4%"
+            },
+            {
+              "path": "[R2.5]",
+              "type": "decision",
+              "player": 1,
+              "seat": "BB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.0,
+                  "range": ""
+                },
+                {
+                  "action": "C1.5",
+                  "frequency": 0.839111112,
+                  "range": "33-22, A3s:0.042, A2s, A8o:0.708, A7o-A2o, K9s-K2s, KTo-K2o, QTs-Q2s, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "R19",
+                  "frequency": 0.160888888,
+                  "range": "44+, A4s+, A3s:0.958, A9o+, A8o:0.292, KTs+, KJo+, QJs"
+                }
+              ],
+              "reached": 0.297885901,
+              "reached_text": "29.8%"
+            },
+            {
+              "path": "[R2.5, R19]",
+              "type": "decision",
+              "player": 0,
+              "seat": "SB",
+              "actions": [
+                {
+                  "action": "F",
+                  "frequency": 0.728468706,
+                  "range": "33:0.300, 22:0.300, A5s:0.300, A4s:0.300, A3s:0.300, A7o:0.367, A6o-A2o, KJs:0.300, KTs:0.300, K9s, K2s, KQo:0.295, KJo:0.168, KTo:0.300, K9o-K2o, QJs:0.300, QTs:0.300, Q9s:0.300, Q7s, Q5s-Q2s, Q9o-Q2o, JTs:0.300, J9s:0.300, J7s:0.300, J6s-J2s, J9o-J2o, T9s:0.300, T8s:0.300, T7s:0.300, T6s-T2s, T2o+, 98s:0.300, 97s:0.300, 96s:0.300, 95s-92s, 92o+, 87s:0.300, 86s:0.300, 85s-82s, 82o+, 76s:0.300, 75s:0.300, 74s-72s, 72o+, 65s:0.300, 64s:0.300, 63s-62s, 62o+, 54s:0.300, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o"
+                },
+                {
+                  "action": "C16.5",
+                  "frequency": 0.271531294,
+                  "range": "44+, 33:0.700, 22:0.700, A6s+, A5s:0.700, A4s:0.700, A3s:0.700, A2s, A8o+, A7o:0.633, KQs, KJs:0.700, KTs:0.700, K8s-K3s, KQo:0.705, KJo:0.832, KTo:0.700, QJs:0.700, QTs:0.700, Q9s:0.700, Q8s, Q6s, QTo+, JTs:0.700, J9s:0.700, J8s, J7s:0.700, JTo, T9s:0.700, T8s:0.700, T7s:0.700, 98s:0.700, 97s:0.700, 96s:0.700, 87s:0.700, 86s:0.700, 76s:0.700, 75s:0.700, 65s:0.700, 64s:0.700, 54s:0.700"
+                }
+              ],
+              "reached": 0.0479265315,
+              "reached_text": "4.8%"
+            }
+          ],
+          "models": {
+            "seats": {
+              "SB": {
+                "model": "maniac",
+                "kind": "preset",
+                "evidence": {
+                  "measured": 0,
+                  "estimated": 32,
+                  "measured_samples": 0
+                }
+              }
+            },
+            "hero": "BB",
+            "trust": 0.7,
+            "decisions": 3,
+            "modelled": 3,
+            "nodes": [
+              {
+                "path": "[]",
+                "seat": "SB",
+                "spot": "rfi",
+                "actions": [
+                  "F",
+                  "C0.5",
+                  "R2.5"
+                ],
+                "evidence": "estimated",
+                "model_position": "any",
+                "model_spot": "rfi",
+                "targets": {
+                  "raise": {
+                    "value": 0.4,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "call": {
+                    "value": 0.15,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "fold": {
+                    "value": 0.45,
+                    "evidence": "estimated",
+                    "n": null
+                  }
+                },
+                "frequencies": {
+                  "raise": 0.4,
+                  "call": 0.15,
+                  "fold": 0.45
+                },
+                "equilibrium": {
+                  "raise": 0.0885,
+                  "call": 0.9115,
+                  "fold": 0.0
+                }
+              },
+              {
+                "path": "[C0.5, R2.5]",
+                "seat": "SB",
+                "spot": "limp_vs_raise",
+                "actions": [
+                  "F",
+                  "C1.5",
+                  "R19"
+                ],
+                "evidence": "estimated",
+                "model_position": "any",
+                "model_spot": "limp_vs_raise",
+                "targets": {
+                  "raise": {
+                    "value": 0.25,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "call": {
+                    "value": 0.35,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "fold": {
+                    "value": 0.4,
+                    "evidence": "estimated",
+                    "n": null
+                  }
+                },
+                "frequencies": {
+                  "allin": 0.25,
+                  "call": 0.35,
+                  "fold": 0.4
+                },
+                "equilibrium": {
+                  "allin": 0.1424,
+                  "call": 0.8576,
+                  "fold": 0.0
+                }
+              },
+              {
+                "path": "[R2.5, R19]",
+                "seat": "SB",
+                "spot": "vs_3bet",
+                "actions": [
+                  "F",
+                  "C16.5"
+                ],
+                "evidence": "estimated",
+                "model_position": "any",
+                "model_spot": "vs_3bet",
+                "targets": {
+                  "raise": {
+                    "value": 0.35,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "call": {
+                    "value": 0.35,
+                    "evidence": "estimated",
+                    "n": null
+                  },
+                  "fold": {
+                    "value": 0.3,
+                    "evidence": "estimated",
+                    "n": null
+                  }
+                },
+                "frequencies": {
+                  "call": 0.5385,
+                  "fold": 0.4615
+                },
+                "equilibrium": {
+                  "call": 0.3168,
+                  "fold": 0.6832
+                }
+              }
+            ],
+            "equilibrium_iterations": 150,
+            "trust_readout": {
+              "trust": 0.7,
+              "hero": "BB",
+              "ev_vs_read": 19.8679161,
+              "ev_vs_mix": 19.7630846,
+              "ev_vs_adapting": 19.5184779,
+              "worst_case": 19.5184399,
+              "hero_exploitability": 9.50550587e-6,
+              "note": "the hero's EV (start equity included, as ev) against the modelled seats playing their models, the trust-weighted mixture, and their free (adapting) types; worst_case: heads-up chip EV only"
+            }
+          }
+        },
+        "unit": null,
+        "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result"
+      },
+      "text": [
+        "preflop trust the read: BB exploits the models",
+        "  trust  vs read  vs mix  vs adapting  worst case",
+        "    70%  19.8679  19.7631      19.5185     19.5184"
+      ]
+    }
+  ]
+}

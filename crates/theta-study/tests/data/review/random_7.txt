@@ -1,0 +1,1315 @@
+PokerStars Hand #500000007000: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:00:12 ET
+Table '4000000001 1' 9-max Seat #7 is the button
+Seat 1: Hero (2565 in chips)
+Seat 2: bravo (758 in chips)
+Seat 3: charlie (423 in chips)
+Seat 4: delta (1287 in chips)
+Seat 5: echo (825 in chips)
+Seat 7: foxtrot (1632 in chips)
+Seat 9: golf (353 in chips)
+Hero: posts the ante 50
+bravo: posts the ante 50
+charlie: posts the ante 50
+delta: posts the ante 50
+echo: posts the ante 50
+foxtrot: posts the ante 50
+golf: posts the ante 50
+golf: posts small blind 100
+Hero: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [Qc Jd]
+bravo: folds
+charlie: raises 173 to 373 and is all-in
+delta: folds
+echo: folds
+foxtrot: raises 1209 to 1582 and is all-in
+golf: calls 203 and is all-in
+Hero: raises 933 to 2515 and is all-in
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 4773 | Rake 0
+Seat 1: Hero folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 5: echo folded before Flop
+Seat 7: foxtrot folded before Flop
+Seat 9: golf folded before Flop
+
+
+
+PokerStars Hand #500000007001: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:01:12 ET
+Table '4000000001 1' 9-max Seat #9 is the button
+Seat 2: Hero (833 in chips)
+Seat 5: bravo (904 in chips)
+Seat 6: charlie (745 in chips)
+Seat 9: delta (791 in chips)
+Hero: posts small blind 50
+bravo: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [7s 6s]
+charlie: raises 645 to 745 and is all-in
+delta: raises 46 to 791 and is all-in
+Hero: raises 42 to 833 and is all-in
+bravo: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 2469 | Rake 0
+Seat 2: Hero folded before Flop
+Seat 5: bravo folded before Flop
+Seat 6: charlie folded before Flop
+Seat 9: delta folded before Flop
+
+
+
+PokerStars Hand #500000007002: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:02:12 ET
+Table '4000000001 1' 9-max Seat #1 is the button
+Seat 1: alpha (2534 in chips)
+Seat 2: bravo (3714 in chips)
+Seat 3: charlie (1523 in chips)
+Seat 4: delta (3011 in chips)
+Seat 5: echo (2618 in chips)
+Seat 6: foxtrot (2561 in chips)
+Seat 7: golf (2079 in chips)
+Seat 8: hotel (3575 in chips)
+Seat 9: Hero (3984 in chips)
+bravo: posts small blind 150
+charlie: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [Kh Kc]
+delta: folds
+echo: folds
+foxtrot: folds
+golf: raises 1779 to 2079 and is all-in
+hotel: folds
+Hero: raises 1905 to 3984 and is all-in
+alpha: folds
+bravo: folds
+charlie: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 6513 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 5: echo folded before Flop
+Seat 6: foxtrot folded before Flop
+Seat 7: golf folded before Flop
+Seat 8: hotel folded before Flop
+Seat 9: Hero folded before Flop
+
+
+
+PokerStars Hand #500000007003: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:03:12 ET
+Table '4000000001 1' 9-max Seat #7 is the button
+Seat 1: alpha (1244 in chips)
+Seat 2: bravo (922 in chips)
+Seat 4: charlie (556 in chips)
+Seat 7: Hero (1319 in chips)
+Seat 8: echo (1630 in chips)
+Seat 9: foxtrot (2036 in chips)
+echo: posts small blind 100
+foxtrot: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [5h 4d]
+alpha: raises 1044 to 1244 and is all-in
+bravo: folds
+charlie: calls 556 and is all-in
+Hero: raises 75 to 1319 and is all-in
+echo: raises 311 to 1630 and is all-in
+foxtrot: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 4949 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 4: charlie folded before Flop
+Seat 7: Hero folded before Flop
+Seat 8: echo folded before Flop
+Seat 9: foxtrot folded before Flop
+
+
+
+PokerStars Hand #500000007004: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:04:12 ET
+Table '4000000001 1' 9-max Seat #4 is the button
+Seat 1: alpha (1241 in chips)
+Seat 2: bravo (695 in chips)
+Seat 4: charlie (2760 in chips)
+Seat 6: delta (1345 in chips)
+Seat 7: echo (485 in chips)
+Seat 8: Hero (1761 in chips)
+Seat 9: golf (466 in chips)
+delta: posts small blind 100
+echo: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [Js 2d]
+Hero: folds
+golf: folds
+alpha: folds
+bravo: folds
+charlie: raises 200 to 400
+delta: folds
+echo: folds
+*** SUMMARY ***
+Total pot 700 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 4: charlie folded before Flop
+Seat 6: delta folded before Flop
+Seat 7: echo folded before Flop
+Seat 8: Hero folded before Flop
+Seat 9: golf folded before Flop
+
+
+
+PokerStars Hand #500000007005: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:05:12 ET
+Table '4000000001 1' 9-max Seat #7 is the button
+Seat 5: alpha (771 in chips)
+Seat 6: Hero (366 in chips)
+Seat 7: charlie (1337 in chips)
+Seat 8: delta (570 in chips)
+alpha: posts the ante 12
+Hero: posts the ante 12
+charlie: posts the ante 12
+delta: posts the ante 12
+delta: posts small blind 50
+alpha: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [Qd 3d]
+Hero: raises 254 to 354 and is all-in
+charlie: folds
+delta: folds
+alpha: folds
+*** SUMMARY ***
+Total pot 504 | Rake 0
+Seat 5: alpha folded before Flop
+Seat 6: Hero folded before Flop
+Seat 7: charlie folded before Flop
+Seat 8: delta folded before Flop
+
+
+
+PokerStars Hand #500000007006: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:06:12 ET
+Table '4000000001 1' 9-max Seat #5 is the button
+Seat 2: alpha (275 in chips)
+Seat 4: bravo (272 in chips)
+Seat 5: charlie (926 in chips)
+Seat 6: delta (873 in chips)
+Seat 7: echo (2000 in chips)
+Seat 8: Hero (2686 in chips)
+Seat 9: golf (1362 in chips)
+delta: posts small blind 100
+echo: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [3d 5h]
+Hero: raises 2486 to 2686 and is all-in
+golf: folds
+alpha: folds
+bravo: calls 272 and is all-in
+charlie: folds
+delta: folds
+echo: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 3258 | Rake 0
+Seat 2: alpha folded before Flop
+Seat 4: bravo folded before Flop
+Seat 5: charlie folded before Flop
+Seat 6: delta folded before Flop
+Seat 7: echo folded before Flop
+Seat 8: Hero folded before Flop
+Seat 9: golf folded before Flop
+
+
+
+PokerStars Hand #500000007007: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (300/600) - 2021/03/14 19:07:12 ET
+Table '4000000001 1' 9-max Seat #3 is the button
+Seat 3: alpha (3193 in chips)
+Seat 4: bravo (6846 in chips)
+Seat 8: Hero (8178 in chips)
+bravo: posts small blind 300
+Hero: posts big blind 600
+*** HOLE CARDS ***
+Dealt to Hero [Kh 4h]
+alpha: folds
+bravo: folds
+Hero: raises 7578 to 8178 and is all-in
+*** SUMMARY ***
+Total pot 8478 | Rake 0
+Seat 3: alpha folded before Flop
+Seat 4: bravo folded before Flop
+Seat 8: Hero folded before Flop
+
+
+
+PokerStars Hand #500000007008: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:08:12 ET
+Table '4000000001 1' 9-max Seat #9 is the button
+Seat 1: Hero (1282 in chips)
+Seat 2: bravo (1442 in chips)
+Seat 3: charlie (1238 in chips)
+Seat 4: delta (2587 in chips)
+Seat 5: echo (1311 in chips)
+Seat 6: foxtrot (1934 in chips)
+Seat 7: golf (811 in chips)
+Seat 8: hotel (3849 in chips)
+Seat 9: india (1679 in chips)
+Hero: posts small blind 150
+bravo: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [8h Tc]
+charlie: folds
+delta: folds
+echo: folds
+foxtrot: folds
+golf: raises 511 to 811 and is all-in
+hotel: raises 3038 to 3849 and is all-in
+india: folds
+Hero: calls 1132 and is all-in
+bravo: calls 1142 and is all-in
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 7384 | Rake 0
+Seat 1: Hero folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 5: echo folded before Flop
+Seat 6: foxtrot folded before Flop
+Seat 7: golf folded before Flop
+Seat 8: hotel folded before Flop
+Seat 9: india folded before Flop
+
+
+
+PokerStars Hand #500000007009: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:09:12 ET
+Table '4000000001 1' 9-max Seat #5 is the button
+Seat 1: alpha (523 in chips)
+Seat 2: bravo (1365 in chips)
+Seat 3: charlie (887 in chips)
+Seat 4: delta (359 in chips)
+Seat 5: echo (460 in chips)
+Seat 6: foxtrot (760 in chips)
+Seat 7: golf (1149 in chips)
+Seat 8: Hero (760 in chips)
+Seat 9: india (421 in chips)
+foxtrot: posts small blind 50
+golf: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [Ts 5c]
+Hero: raises 660 to 760 and is all-in
+india: calls 421 and is all-in
+alpha: folds
+bravo: raises 605 to 1365 and is all-in
+charlie: folds
+delta: folds
+echo: folds
+foxtrot: calls 710 and is all-in
+golf: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 3406 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 5: echo folded before Flop
+Seat 6: foxtrot folded before Flop
+Seat 7: golf folded before Flop
+Seat 8: Hero folded before Flop
+Seat 9: india folded before Flop
+
+
+
+PokerStars Hand #500000007010: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:10:12 ET
+Table '4000000001 1' 9-max Seat #1 is the button
+Seat 1: alpha (2773 in chips)
+Seat 2: Hero (2364 in chips)
+Seat 3: charlie (619 in chips)
+Seat 4: delta (1321 in chips)
+Seat 6: echo (1540 in chips)
+Seat 7: foxtrot (1081 in chips)
+Seat 8: golf (708 in chips)
+alpha: posts the ante 25
+Hero: posts the ante 25
+charlie: posts the ante 25
+delta: posts the ante 25
+echo: posts the ante 25
+foxtrot: posts the ante 25
+golf: posts the ante 25
+Hero: posts small blind 100
+charlie: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [7d Ts]
+delta: folds
+echo: folds
+foxtrot: folds
+golf: raises 483 to 683 and is all-in
+alpha: folds
+Hero: raises 1656 to 2339 and is all-in
+charlie: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 3222 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: Hero folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 6: echo folded before Flop
+Seat 7: foxtrot folded before Flop
+Seat 8: golf folded before Flop
+
+
+
+PokerStars Hand #500000007011: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:11:12 ET
+Table '4000000001 1' 9-max Seat #8 is the button
+Seat 1: Hero (3497 in chips)
+Seat 3: bravo (3613 in chips)
+Seat 8: charlie (2936 in chips)
+Hero: posts the ante 37
+bravo: posts the ante 37
+charlie: posts the ante 37
+Hero: posts small blind 150
+bravo: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [Tc Jc]
+charlie: folds
+Hero: raises 3160 to 3460 and is all-in
+bravo: folds
+*** SUMMARY ***
+Total pot 3760 | Rake 0
+Seat 1: Hero folded before Flop
+Seat 3: bravo folded before Flop
+Seat 8: charlie folded before Flop
+
+
+
+PokerStars Hand #500000007012: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:12:12 ET
+Table '4000000001 1' 9-max Seat #1 is the button
+Seat 1: Hero (689 in chips)
+Seat 2: bravo (540 in chips)
+Seat 3: charlie (818 in chips)
+Seat 5: delta (1304 in chips)
+Seat 8: echo (448 in chips)
+Seat 9: foxtrot (267 in chips)
+bravo: posts small blind 50
+charlie: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [4h 6c]
+delta: folds
+echo: folds
+foxtrot: folds
+Hero: folds
+bravo: calls 50
+charlie: checks
+*** FLOP *** [2c 7d 9h]
+bravo: checks
+charlie: checks
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Seat 1: Hero folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 5: delta folded before Flop
+Seat 8: echo folded before Flop
+Seat 9: foxtrot folded before Flop
+
+
+
+PokerStars Hand #500000007013: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (300/600) - 2021/03/14 19:13:12 ET
+Table '4000000001 1' 9-max Seat #4 is the button
+Seat 2: alpha (4858 in chips)
+Seat 4: bravo (7532 in chips)
+Seat 6: charlie (8168 in chips)
+Seat 7: Hero (3000 in chips)
+Seat 8: echo (2278 in chips)
+charlie: posts small blind 300
+Hero: posts big blind 600
+*** HOLE CARDS ***
+Dealt to Hero [8d 7h]
+echo: folds
+alpha: folds
+bravo: folds
+charlie: raises 7568 to 8168 and is all-in
+Hero: folds
+*** SUMMARY ***
+Total pot 8768 | Rake 0
+Seat 2: alpha folded before Flop
+Seat 4: bravo folded before Flop
+Seat 6: charlie folded before Flop
+Seat 7: Hero folded before Flop
+Seat 8: echo folded before Flop
+
+
+
+PokerStars Hand #500000007014: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:14:12 ET
+Table '4000000001 1' 9-max Seat #8 is the button
+Seat 1: alpha (3375 in chips)
+Seat 2: bravo (6316 in chips)
+Seat 3: charlie (3135 in chips)
+Seat 4: delta (7254 in chips)
+Seat 5: Hero (1908 in chips)
+Seat 6: foxtrot (7572 in chips)
+Seat 8: golf (2322 in chips)
+Seat 9: hotel (5777 in chips)
+hotel: posts small blind 150
+alpha: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [2d 6s]
+bravo: folds
+charlie: folds
+delta: folds
+Hero: folds
+foxtrot: folds
+golf: folds
+hotel: folds
+alpha: checks
+*** SUMMARY ***
+Total pot 450 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 5: Hero folded before Flop
+Seat 6: foxtrot folded before Flop
+Seat 8: golf folded before Flop
+Seat 9: hotel folded before Flop
+
+
+
+PokerStars Hand #500000007015: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:15:12 ET
+Table '4000000001 1' 9-max Seat #8 is the button
+Seat 1: alpha (1526 in chips)
+Seat 6: Hero (6169 in chips)
+Seat 7: charlie (8684 in chips)
+Seat 8: delta (4137 in chips)
+alpha: posts small blind 150
+Hero: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [Ts 2s]
+charlie: folds
+delta: raises 3837 to 4137 and is all-in
+alpha: folds
+Hero: folds
+*** SUMMARY ***
+Total pot 4587 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 6: Hero folded before Flop
+Seat 7: charlie folded before Flop
+Seat 8: delta folded before Flop
+
+
+
+PokerStars Hand #500000007016: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:16:12 ET
+Table '4000000001 1' 9-max Seat #5 is the button
+Seat 2: alpha (405 in chips)
+Seat 5: Hero (1083 in chips)
+Seat 7: charlie (399 in chips)
+alpha: posts the ante 25
+Hero: posts the ante 25
+charlie: posts the ante 25
+charlie: posts small blind 50
+alpha: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [3c 9h]
+Hero: folds
+charlie: raises 274 to 374 and is all-in
+alpha: folds
+*** SUMMARY ***
+Total pot 474 | Rake 0
+Seat 2: alpha folded before Flop
+Seat 5: Hero folded before Flop
+Seat 7: charlie folded before Flop
+
+
+
+PokerStars Hand #500000007017: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:17:12 ET
+Table '4000000001 1' 9-max Seat #1 is the button
+Seat 1: Hero (2999 in chips)
+Seat 3: bravo (2935 in chips)
+Seat 4: charlie (1434 in chips)
+Seat 5: delta (2314 in chips)
+Seat 7: echo (2112 in chips)
+Seat 8: foxtrot (2118 in chips)
+Seat 9: golf (762 in chips)
+Hero: posts the ante 37
+bravo: posts the ante 37
+charlie: posts the ante 37
+delta: posts the ante 37
+echo: posts the ante 37
+foxtrot: posts the ante 37
+golf: posts the ante 37
+bravo: posts small blind 150
+charlie: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [9h 2d]
+delta: folds
+echo: folds
+foxtrot: folds
+golf: folds
+Hero: folds
+bravo: raises 2598 to 2898 and is all-in
+charlie: calls 1097 and is all-in
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 4295 | Rake 0
+Seat 1: Hero folded before Flop
+Seat 3: bravo folded before Flop
+Seat 4: charlie folded before Flop
+Seat 5: delta folded before Flop
+Seat 7: echo folded before Flop
+Seat 8: foxtrot folded before Flop
+Seat 9: golf folded before Flop
+
+
+
+PokerStars Hand #500000007018: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:18:12 ET
+Table '4000000001 1' 9-max Seat #3 is the button
+Seat 1: alpha (3801 in chips)
+Seat 2: bravo (2195 in chips)
+Seat 3: charlie (396 in chips)
+Seat 5: Hero (314 in chips)
+Seat 6: echo (2217 in chips)
+Seat 9: foxtrot (2057 in chips)
+Hero: posts small blind 150
+echo: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [8c 7c]
+foxtrot: folds
+alpha: folds
+bravo: folds
+charlie: raises 96 to 396 and is all-in
+Hero: calls 164 and is all-in
+echo: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 1010 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 5: Hero folded before Flop
+Seat 6: echo folded before Flop
+Seat 9: foxtrot folded before Flop
+
+
+
+PokerStars Hand #500000007019: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:19:12 ET
+Table '4000000001 1' 9-max Seat #3 is the button
+Seat 1: alpha (3247 in chips)
+Seat 3: bravo (3631 in chips)
+Seat 5: charlie (1394 in chips)
+Seat 7: Hero (352 in chips)
+Seat 8: echo (2881 in chips)
+Seat 9: foxtrot (2776 in chips)
+charlie: posts small blind 150
+Hero: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [Ad 7s]
+echo: folds
+foxtrot: folds
+alpha: folds
+bravo: folds
+charlie: folds
+Hero: raises 52 to 352 and is all-in
+*** SUMMARY ***
+Total pot 502 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 3: bravo folded before Flop
+Seat 5: charlie folded before Flop
+Seat 7: Hero folded before Flop
+Seat 8: echo folded before Flop
+Seat 9: foxtrot folded before Flop
+
+
+
+PokerStars Hand #500000007020: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (300/600) - 2021/03/14 19:20:12 ET
+Table '4000000001 1' 9-max Seat #9 is the button
+Seat 1: alpha (2797 in chips)
+Seat 2: bravo (506 in chips)
+Seat 3: charlie (6362 in chips)
+Seat 4: delta (5691 in chips)
+Seat 5: echo (3768 in chips)
+Seat 6: Hero (2461 in chips)
+Seat 8: golf (4368 in chips)
+Seat 9: hotel (5817 in chips)
+alpha: posts small blind 300
+bravo: posts big blind 506 and is all-in
+*** HOLE CARDS ***
+Dealt to Hero [Ts 5h]
+charlie: folds
+delta: folds
+echo: raises 3262 to 3768 and is all-in
+Hero: calls 2461 and is all-in
+golf: folds
+hotel: folds
+alpha: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 7035 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 5: echo folded before Flop
+Seat 6: Hero folded before Flop
+Seat 8: golf folded before Flop
+Seat 9: hotel folded before Flop
+
+
+
+PokerStars Hand #500000007021: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:21:12 ET
+Table '4000000001 1' 9-max Seat #5 is the button
+Seat 2: alpha (451 in chips)
+Seat 5: bravo (1077 in chips)
+Seat 6: charlie (747 in chips)
+Seat 7: Hero (846 in chips)
+Seat 9: echo (568 in chips)
+alpha: posts the ante 25
+bravo: posts the ante 25
+charlie: posts the ante 25
+Hero: posts the ante 25
+echo: posts the ante 25
+charlie: posts small blind 50
+Hero: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [3d 6d]
+echo: folds
+alpha: raises 326 to 426 and is all-in
+bravo: folds
+charlie: folds
+Hero: raises 395 to 821 and is all-in
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 1297 | Rake 0
+Seat 2: alpha folded before Flop
+Seat 5: bravo folded before Flop
+Seat 6: charlie folded before Flop
+Seat 7: Hero folded before Flop
+Seat 9: echo folded before Flop
+
+
+
+PokerStars Hand #500000007022: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (300/600) - 2021/03/14 19:22:12 ET
+Table '4000000001 1' 9-max Seat #2 is the button
+Seat 1: alpha (14603 in chips)
+Seat 2: bravo (6028 in chips)
+Seat 3: charlie (16750 in chips)
+Seat 4: Hero (12469 in chips)
+Seat 5: echo (7139 in chips)
+Seat 6: foxtrot (4396 in chips)
+Seat 7: golf (6327 in chips)
+Seat 9: hotel (12326 in chips)
+alpha: posts the ante 150
+bravo: posts the ante 150
+charlie: posts the ante 150
+Hero: posts the ante 150
+echo: posts the ante 150
+foxtrot: posts the ante 150
+golf: posts the ante 150
+hotel: posts the ante 150
+charlie: posts small blind 300
+Hero: posts big blind 600
+*** HOLE CARDS ***
+Dealt to Hero [3h 3c]
+echo: folds
+foxtrot: folds
+golf: raises 5577 to 6177 and is all-in
+hotel: folds
+alpha: folds
+bravo: folds
+charlie: folds
+Hero: folds
+*** SUMMARY ***
+Total pot 7077 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: Hero folded before Flop
+Seat 5: echo folded before Flop
+Seat 6: foxtrot folded before Flop
+Seat 7: golf folded before Flop
+Seat 9: hotel folded before Flop
+
+
+
+PokerStars Hand #500000007023: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (300/600) - 2021/03/14 19:23:12 ET
+Table '4000000001 1' 9-max Seat #3 is the button
+Seat 1: Hero (769 in chips)
+Seat 3: bravo (4486 in chips)
+Seat 4: charlie (5860 in chips)
+Seat 8: delta (3876 in chips)
+Seat 9: echo (2606 in chips)
+charlie: posts small blind 300
+delta: posts big blind 600
+*** HOLE CARDS ***
+Dealt to Hero [9s 2h]
+echo: folds
+Hero: raises 169 to 769 and is all-in
+bravo: folds
+charlie: folds
+delta: raises 3107 to 3876 and is all-in
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 4945 | Rake 0
+Seat 1: Hero folded before Flop
+Seat 3: bravo folded before Flop
+Seat 4: charlie folded before Flop
+Seat 8: delta folded before Flop
+Seat 9: echo folded before Flop
+
+
+
+PokerStars Hand #500000007024: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:24:12 ET
+Table '4000000001 1' 9-max Seat #8 is the button
+Seat 1: alpha (1461 in chips)
+Seat 2: bravo (2567 in chips)
+Seat 3: charlie (346 in chips)
+Seat 4: Hero (1746 in chips)
+Seat 5: echo (2597 in chips)
+Seat 6: foxtrot (341 in chips)
+Seat 7: golf (261 in chips)
+Seat 8: hotel (1749 in chips)
+Seat 9: india (1280 in chips)
+alpha: posts the ante 25
+bravo: posts the ante 25
+charlie: posts the ante 25
+Hero: posts the ante 25
+echo: posts the ante 25
+foxtrot: posts the ante 25
+golf: posts the ante 25
+hotel: posts the ante 25
+india: posts the ante 25
+india: posts small blind 100
+alpha: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [Kd 7c]
+bravo: raises 2342 to 2542 and is all-in
+charlie: calls 321 and is all-in
+Hero: folds
+echo: folds
+foxtrot: calls 316 and is all-in
+golf: folds
+hotel: folds
+india: folds
+alpha: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 3479 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: Hero folded before Flop
+Seat 5: echo folded before Flop
+Seat 6: foxtrot folded before Flop
+Seat 7: golf folded before Flop
+Seat 8: hotel folded before Flop
+Seat 9: india folded before Flop
+
+
+
+PokerStars Hand #500000007025: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:25:12 ET
+Table '4000000001 1' 9-max Seat #5 is the button
+Seat 1: alpha (1342 in chips)
+Seat 2: bravo (260 in chips)
+Seat 3: charlie (1353 in chips)
+Seat 5: Hero (369 in chips)
+alpha: posts small blind 50
+bravo: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [3d 2s]
+charlie: folds
+Hero: raises 269 to 369 and is all-in
+alpha: folds
+bravo: folds
+*** SUMMARY ***
+Total pot 519 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 5: Hero folded before Flop
+
+
+
+PokerStars Hand #500000007026: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:26:12 ET
+Table '4000000001 1' 9-max Seat #8 is the button
+Seat 1: alpha (4729 in chips)
+Seat 2: Hero (5565 in chips)
+Seat 4: charlie (4096 in chips)
+Seat 5: delta (5704 in chips)
+Seat 6: echo (926 in chips)
+Seat 7: foxtrot (2016 in chips)
+Seat 8: golf (3270 in chips)
+Seat 9: hotel (5775 in chips)
+alpha: posts the ante 50
+Hero: posts the ante 50
+charlie: posts the ante 50
+delta: posts the ante 50
+echo: posts the ante 50
+foxtrot: posts the ante 50
+golf: posts the ante 50
+hotel: posts the ante 50
+hotel: posts small blind 100
+alpha: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [Ah 6c]
+Hero: raises 5315 to 5515 and is all-in
+charlie: calls 4046 and is all-in
+delta: folds
+echo: folds
+foxtrot: folds
+golf: calls 3220 and is all-in
+hotel: folds
+alpha: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 13081 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: Hero folded before Flop
+Seat 4: charlie folded before Flop
+Seat 5: delta folded before Flop
+Seat 6: echo folded before Flop
+Seat 7: foxtrot folded before Flop
+Seat 8: golf folded before Flop
+Seat 9: hotel folded before Flop
+
+
+
+PokerStars Hand #500000007027: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:27:12 ET
+Table '4000000001 1' 9-max Seat #3 is the button
+Seat 1: alpha (2424 in chips)
+Seat 2: bravo (926 in chips)
+Seat 3: charlie (1963 in chips)
+Seat 4: delta (710 in chips)
+Seat 5: echo (581 in chips)
+Seat 6: foxtrot (2735 in chips)
+Seat 7: golf (1112 in chips)
+Seat 8: hotel (1942 in chips)
+Seat 9: Hero (4154 in chips)
+delta: posts small blind 150
+echo: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [8h 9d]
+foxtrot: folds
+golf: folds
+hotel: raises 1642 to 1942 and is all-in
+Hero: folds
+alpha: folds
+bravo: folds
+charlie: folds
+delta: folds
+echo: calls 281 and is all-in
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 2673 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 5: echo folded before Flop
+Seat 6: foxtrot folded before Flop
+Seat 7: golf folded before Flop
+Seat 8: hotel folded before Flop
+Seat 9: Hero folded before Flop
+
+
+
+PokerStars Hand #500000007028: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:28:12 ET
+Table '4000000001 1' 9-max Seat #5 is the button
+Seat 2: alpha (133 in chips)
+Seat 3: bravo (854 in chips)
+Seat 4: Hero (839 in chips)
+Seat 5: delta (1568 in chips)
+Seat 8: echo (1889 in chips)
+echo: posts small blind 100
+alpha: posts big blind 133 and is all-in
+*** HOLE CARDS ***
+Dealt to Hero [5h 9c]
+bravo: raises 721 to 854 and is all-in
+Hero: calls 839 and is all-in
+delta: folds
+echo: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 1926 | Rake 0
+Seat 2: alpha folded before Flop
+Seat 3: bravo folded before Flop
+Seat 4: Hero folded before Flop
+Seat 5: delta folded before Flop
+Seat 8: echo folded before Flop
+
+
+
+PokerStars Hand #500000007029: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:29:12 ET
+Table '4000000001 1' 9-max Seat #7 is the button
+Seat 5: alpha (3988 in chips)
+Seat 7: bravo (712 in chips)
+Seat 8: Hero (2624 in chips)
+Hero: posts small blind 150
+alpha: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [7d 4d]
+bravo: folds
+Hero: folds
+alpha: checks
+*** SUMMARY ***
+Total pot 450 | Rake 0
+Seat 5: alpha folded before Flop
+Seat 7: bravo folded before Flop
+Seat 8: Hero folded before Flop
+
+
+
+PokerStars Hand #500000007030: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (300/600) - 2021/03/14 19:30:12 ET
+Table '4000000001 1' 9-max Seat #3 is the button
+Seat 1: alpha (1093 in chips)
+Seat 2: bravo (1390 in chips)
+Seat 3: charlie (3683 in chips)
+Seat 4: Hero (4891 in chips)
+Seat 5: echo (5585 in chips)
+Seat 7: foxtrot (1310 in chips)
+Seat 9: golf (1876 in chips)
+alpha: posts the ante 75
+bravo: posts the ante 75
+charlie: posts the ante 75
+Hero: posts the ante 75
+echo: posts the ante 75
+foxtrot: posts the ante 75
+golf: posts the ante 75
+Hero: posts small blind 300
+echo: posts big blind 600
+*** HOLE CARDS ***
+Dealt to Hero [Qh 6s]
+foxtrot: folds
+golf: folds
+alpha: raises 418 to 1018 and is all-in
+bravo: folds
+charlie: folds
+Hero: folds
+echo: folds
+*** SUMMARY ***
+Total pot 1918 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: Hero folded before Flop
+Seat 5: echo folded before Flop
+Seat 7: foxtrot folded before Flop
+Seat 9: golf folded before Flop
+
+
+
+PokerStars Hand #500000007031: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:31:12 ET
+Table '4000000001 1' 9-max Seat #7 is the button
+Seat 1: alpha (2209 in chips)
+Seat 2: bravo (537 in chips)
+Seat 3: charlie (334 in chips)
+Seat 4: delta (570 in chips)
+Seat 6: echo (2296 in chips)
+Seat 7: foxtrot (1231 in chips)
+Seat 8: golf (1689 in chips)
+Seat 9: Hero (2610 in chips)
+golf: posts small blind 100
+Hero: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [6h 4h]
+alpha: folds
+bravo: folds
+charlie: folds
+delta: folds
+echo: raises 2096 to 2296 and is all-in
+foxtrot: folds
+golf: folds
+Hero: raises 314 to 2610 and is all-in
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 5006 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 4: delta folded before Flop
+Seat 6: echo folded before Flop
+Seat 7: foxtrot folded before Flop
+Seat 8: golf folded before Flop
+Seat 9: Hero folded before Flop
+
+
+
+PokerStars Hand #500000007032: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (300/600) - 2021/03/14 19:32:12 ET
+Table '4000000001 1' 9-max Seat #3 is the button
+Seat 3: alpha (5394 in chips)
+Seat 4: Hero (2129 in chips)
+alpha: posts small blind 300
+Hero: posts big blind 600
+*** HOLE CARDS ***
+Dealt to Hero [8d Td]
+alpha: folds
+Hero: checks
+*** SUMMARY ***
+Total pot 900 | Rake 0
+Seat 3: alpha folded before Flop
+Seat 4: Hero folded before Flop
+
+
+
+PokerStars Hand #500000007033: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:33:12 ET
+Table '4000000001 1' 9-max Seat #7 is the button
+Seat 2: alpha (1203 in chips)
+Seat 4: bravo (1111 in chips)
+Seat 5: charlie (943 in chips)
+Seat 6: delta (500 in chips)
+Seat 7: Hero (424 in chips)
+alpha: posts small blind 50
+bravo: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [9c 4s]
+charlie: raises 843 to 943 and is all-in
+delta: folds
+Hero: calls 424 and is all-in
+alpha: raises 260 to 1203 and is all-in
+bravo: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 2670 | Rake 0
+Seat 2: alpha folded before Flop
+Seat 4: bravo folded before Flop
+Seat 5: charlie folded before Flop
+Seat 6: delta folded before Flop
+Seat 7: Hero folded before Flop
+
+
+
+PokerStars Hand #500000007034: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:34:12 ET
+Table '4000000001 1' 9-max Seat #7 is the button
+Seat 3: Hero (1142 in chips)
+Seat 6: bravo (755 in chips)
+Seat 7: charlie (34 in chips)
+Hero: posts small blind 50
+bravo: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [Tc 3d]
+charlie: folds
+Hero: raises 1042 to 1142 and is all-in
+bravo: folds
+*** SUMMARY ***
+Total pot 1242 | Rake 0
+Seat 3: Hero folded before Flop
+Seat 6: bravo folded before Flop
+Seat 7: charlie folded before Flop
+
+
+
+PokerStars Hand #500000007035: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:35:12 ET
+Table '4000000001 1' 9-max Seat #7 is the button
+Seat 5: Hero (1983 in chips)
+Seat 7: bravo (2074 in chips)
+Seat 8: charlie (774 in chips)
+charlie: posts small blind 100
+Hero: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [4h 7c]
+bravo: raises 1874 to 2074 and is all-in
+charlie: folds
+Hero: folds
+*** SUMMARY ***
+Total pot 2374 | Rake 0
+Seat 5: Hero folded before Flop
+Seat 7: bravo folded before Flop
+Seat 8: charlie folded before Flop
+
+
+
+PokerStars Hand #500000007036: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:36:12 ET
+Table '4000000001 1' 9-max Seat #9 is the button
+Seat 1: alpha (928 in chips)
+Seat 2: bravo (3951 in chips)
+Seat 6: charlie (2950 in chips)
+Seat 8: Hero (3792 in chips)
+Seat 9: echo (958 in chips)
+alpha: posts small blind 150
+bravo: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [2s Qc]
+charlie: folds
+Hero: folds
+echo: folds
+alpha: folds
+bravo: checks
+*** SUMMARY ***
+Total pot 450 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 6: charlie folded before Flop
+Seat 8: Hero folded before Flop
+Seat 9: echo folded before Flop
+
+
+
+PokerStars Hand #500000007037: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (150/300) - 2021/03/14 19:37:12 ET
+Table '4000000001 1' 9-max Seat #1 is the button
+Seat 1: alpha (989 in chips)
+Seat 2: bravo (3200 in chips)
+Seat 3: charlie (488 in chips)
+Seat 5: Hero (3497 in chips)
+Seat 6: echo (1289 in chips)
+Seat 7: foxtrot (2793 in chips)
+Seat 8: golf (4137 in chips)
+Seat 9: hotel (2584 in chips)
+alpha: posts the ante 37
+bravo: posts the ante 37
+charlie: posts the ante 37
+Hero: posts the ante 37
+echo: posts the ante 37
+foxtrot: posts the ante 37
+golf: posts the ante 37
+hotel: posts the ante 37
+bravo: posts small blind 150
+charlie: posts big blind 300
+*** HOLE CARDS ***
+Dealt to Hero [Ks 2h]
+Hero: raises 3160 to 3460 and is all-in
+echo: folds
+foxtrot: calls 2756 and is all-in
+golf: folds
+hotel: folds
+alpha: calls 952 and is all-in
+bravo: calls 3013 and is all-in
+charlie: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 10631 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: bravo folded before Flop
+Seat 3: charlie folded before Flop
+Seat 5: Hero folded before Flop
+Seat 6: echo folded before Flop
+Seat 7: foxtrot folded before Flop
+Seat 8: golf folded before Flop
+Seat 9: hotel folded before Flop
+
+
+
+PokerStars Hand #500000007038: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (50/100) - 2021/03/14 19:38:12 ET
+Table '4000000001 1' 9-max Seat #8 is the button
+Seat 2: alpha (776 in chips)
+Seat 3: Hero (2130 in chips)
+Seat 4: charlie (1101 in chips)
+Seat 5: delta (2510 in chips)
+Seat 8: echo (2914 in chips)
+Seat 9: foxtrot (545 in chips)
+alpha: posts the ante 12
+Hero: posts the ante 12
+charlie: posts the ante 12
+delta: posts the ante 12
+echo: posts the ante 12
+foxtrot: posts the ante 12
+foxtrot: posts small blind 50
+alpha: posts big blind 100
+*** HOLE CARDS ***
+Dealt to Hero [7h Jh]
+Hero: folds
+charlie: folds
+delta: folds
+echo: raises 2802 to 2902 and is all-in
+foxtrot: folds
+alpha: folds
+*** SUMMARY ***
+Total pot 3052 | Rake 0
+Seat 2: alpha folded before Flop
+Seat 3: Hero folded before Flop
+Seat 4: charlie folded before Flop
+Seat 5: delta folded before Flop
+Seat 8: echo folded before Flop
+Seat 9: foxtrot folded before Flop
+
+
+
+PokerStars Hand #500000007039: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:39:12 ET
+Table '4000000001 1' 9-max Seat #1 is the button
+Seat 1: alpha (1274 in chips)
+Seat 2: Hero (1547 in chips)
+Seat 5: charlie (1871 in chips)
+Seat 7: delta (1883 in chips)
+Seat 9: echo (1279 in chips)
+Hero: posts small blind 100
+charlie: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [6s Qc]
+delta: folds
+echo: raises 1079 to 1279 and is all-in
+alpha: folds
+Hero: raises 268 to 1547 and is all-in
+charlie: folds
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 3026 | Rake 0
+Seat 1: alpha folded before Flop
+Seat 2: Hero folded before Flop
+Seat 5: charlie folded before Flop
+Seat 7: delta folded before Flop
+Seat 9: echo folded before Flop

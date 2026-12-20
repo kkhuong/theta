@@ -1,0 +1,72 @@
+== river Kh7d2c5s9h: BB (OOP) vs BTN, pot 1000, stack 2000, bets 33/75 % + all-in
+  theta no bunching          10 iters  prep   0.00s  solve    0.00s  expl 0.000%  OOP value 43.428%  root: Check 100.0%
+  pf no bunching             10 iters  prep   0.00s  solve    0.00s  expl 0.000%  OOP value 43.428%  root: Check 100.0%
+ -- 1 folded player(s)
+  postflop-solver            10 iters  prep   0.23s  solve    0.00s  expl 0.000%  OOP value 43.401%  root: Check 100.0%
+    theta Exact: tables 61 MB, game weights 0 MB
+  theta Exact                10 iters  prep   0.26s  solve    0.01s  expl 0.000%  OOP value 43.401%  root: Check 100.0%
+    vs postflop-solver: value diff 0.000% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.000% IP 0.000%; bunching effect on the value: theta -0.028% pf -0.028%
+    theta Separable: tables 0 MB, game weights 0 MB
+  theta Separable            10 iters  prep   0.00s  solve    0.00s  expl 0.000%  OOP value 43.401%  root: Check 100.0%
+    vs postflop-solver: value diff 0.000% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.000% IP 0.000%; bunching effect on the value: theta -0.028% pf -0.028%
+    theta Marginal: tables 0 MB, game weights 0 MB
+  theta Marginal             10 iters  prep   0.00s  solve    0.00s  expl 0.000%  OOP value 43.399%  root: Check 100.0%
+    vs postflop-solver: value diff 0.002% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.004% IP 0.005%; bunching effect on the value: theta -0.029% pf -0.028%
+ -- 2 folded player(s)
+  postflop-solver            10 iters  prep   0.71s  solve    0.00s  expl 0.000%  OOP value 43.351%  root: Check 100.0%
+    theta Exact: tables 63 MB, game weights 0 MB
+  theta Exact                10 iters  prep   0.50s  solve    0.01s  expl 0.000%  OOP value 43.351%  root: Check 100.0%
+    vs postflop-solver: value diff 0.000% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.000% IP 0.000%; bunching effect on the value: theta -0.077% pf -0.077%
+    theta Separable: tables 1 MB, game weights 0 MB
+  theta Separable            10 iters  prep   0.00s  solve    0.00s  expl -0.000%  OOP value 43.350%  root: Check 100.0%
+    vs postflop-solver: value diff 0.001% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.001% IP 0.001%; bunching effect on the value: theta -0.078% pf -0.077%
+    theta Marginal: tables 1 MB, game weights 0 MB
+  theta Marginal             10 iters  prep   0.00s  solve    0.00s  expl -0.000%  OOP value 43.348%  root: Check 100.0%
+    vs postflop-solver: value diff 0.003% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.008% IP 0.010%; bunching effect on the value: theta -0.080% pf -0.077%
+ -- 3 folded player(s)
+  postflop-solver            10 iters  prep   5.73s  solve    0.00s  expl 0.000%  OOP value 43.284%  root: Check 100.0%
+    theta Exact: tables 63 MB, game weights 0 MB
+  theta Exact                10 iters  prep   0.98s  solve    0.01s  expl 0.000%  OOP value 43.284%  root: Check 100.0%
+    vs postflop-solver: value diff 0.000% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.000% IP 0.000%; bunching effect on the value: theta -0.144% pf -0.144%
+    theta Separable: tables 1 MB, game weights 0 MB
+  theta Separable            10 iters  prep   0.32s  solve    0.00s  expl 0.000%  OOP value 43.283%  root: Check 100.0%
+    vs postflop-solver: value diff 0.001% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.001% IP 0.001%; bunching effect on the value: theta -0.145% pf -0.144%
+    theta Marginal: tables 1 MB, game weights 0 MB
+  theta Marginal             10 iters  prep   0.31s  solve    0.00s  expl 0.000%  OOP value 43.280%  root: Check 100.0%
+    vs postflop-solver: value diff 0.004% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.011% IP 0.015%; bunching effect on the value: theta -0.148% pf -0.144%
+== turn Kh7d2c5s: BB (OOP) vs BTN, pot 1000, stack 2000, bets 33/75 % + all-in
+  theta no bunching          10 iters  prep   0.00s  solve    0.00s  expl 0.000%  OOP value 40.158%  root: Check 100.0%
+  pf no bunching             10 iters  prep   0.00s  solve    0.00s  expl 0.000%  OOP value 40.158%  root: Check 100.0%
+ -- 1 folded player(s)
+  postflop-solver            10 iters  prep   0.39s  solve    0.03s  expl 0.000%  OOP value 40.119%  root: Check 100.0%
+    theta Exact: tables 61 MB, game weights 25 MB
+  theta Exact                10 iters  prep   0.30s  solve    0.07s  expl -0.000%  OOP value 40.119%  root: Check 100.0%
+    vs postflop-solver: value diff 0.000% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.000% IP 0.000%; bunching effect on the value: theta -0.039% pf -0.039%
+    theta Separable: tables 0 MB, game weights 1 MB
+  theta Separable            10 iters  prep   0.00s  solve    0.01s  expl -0.000%  OOP value 40.119%  root: Check 100.0%
+    vs postflop-solver: value diff 0.000% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.001% IP 0.000%; bunching effect on the value: theta -0.039% pf -0.039%
+    theta Marginal: tables 0 MB, game weights 0 MB
+  theta Marginal             10 iters  prep   0.00s  solve    0.00s  expl -0.001%  OOP value 40.118%  root: Check 100.0%
+    vs postflop-solver: value diff 0.001% (allowed 0.099) PASS; per-hand EV |diff| OOP 0.003% IP 0.004%; bunching effect on the value: theta -0.040% pf -0.039%
+ -- 2 folded player(s)
+  postflop-solver            10 iters  prep   0.92s  solve    0.02s  expl 0.000%  OOP value 40.044%  root: Check 100.0%
+    theta Exact: tables 63 MB, game weights 25 MB
+  theta Exact                10 iters  prep   0.56s  solve    0.07s  expl -0.000%  OOP value 40.044%  root: Check 100.0%
+    vs postflop-solver: value diff 0.000% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.000% IP 0.000%; bunching effect on the value: theta -0.114% pf -0.114%
+    theta Separable: tables 1 MB, game weights 1 MB
+  theta Separable            10 iters  prep   0.00s  solve    0.01s  expl -0.000%  OOP value 40.043%  root: Check 100.0%
+    vs postflop-solver: value diff 0.001% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.001% IP 0.001%; bunching effect on the value: theta -0.115% pf -0.114%
+    theta Marginal: tables 1 MB, game weights 0 MB
+  theta Marginal             10 iters  prep   0.00s  solve    0.00s  expl -0.002%  OOP value 40.043%  root: Check 100.0%
+    vs postflop-solver: value diff 0.001% (allowed 0.098) PASS; per-hand EV |diff| OOP 0.007% IP 0.008%; bunching effect on the value: theta -0.116% pf -0.114%
+ -- 3 folded player(s)
+  postflop-solver            10 iters  prep   6.03s  solve    0.03s  expl 0.000%  OOP value 39.950%  root: Check 100.0%
+    theta Exact: tables 63 MB, game weights 25 MB
+  theta Exact                10 iters  prep   0.95s  solve    0.07s  expl -0.000%  OOP value 39.950%  root: Check 100.0%
+    vs postflop-solver: value diff 0.000% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.000% IP 0.000%; bunching effect on the value: theta -0.208% pf -0.208%
+    theta Separable: tables 1 MB, game weights 1 MB
+  theta Separable            10 iters  prep   0.31s  solve    0.01s  expl -0.000%  OOP value 39.949%  root: Check 100.0%
+    vs postflop-solver: value diff 0.001% (allowed 0.100) PASS; per-hand EV |diff| OOP 0.001% IP 0.001%; bunching effect on the value: theta -0.209% pf -0.208%
+    theta Marginal: tables 1 MB, game weights 0 MB
+  theta Marginal             10 iters  prep   0.31s  solve    0.00s  expl -0.003%  OOP value 39.946%  root: Check 100.0%
+    vs postflop-solver: value diff 0.004% (allowed 0.097) PASS; per-hand EV |diff| OOP 0.011% IP 0.014%; bunching effect on the value: theta -0.212% pf -0.208%

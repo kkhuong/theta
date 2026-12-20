@@ -1,0 +1,7 @@
+$ theta fast-pack list
+exit: 0
+--- stdout
+mtt-40bb: MTT 40bb: BTN vs BB, SRP and 3-bet pot; 8-max push/fold (0 of 26 spots ready)
+
+--- stderr
+

@@ -1,0 +1,71 @@
+$ theta postflop solve --help
+exit: 0
+--- stdout
+Solve a spot. Ranges in Pio ("AA,KK:0.5,AhKh") or HRC notation; sizes in % of the pot
+
+Usage: theta postflop solve [OPTIONS] --board <BOARD> --pot <POT> --stack <STACK> --oop <OOP> --ip <IP>
+
+Options:
+      --board <BOARD>
+          3 to 5 cards, e.g. Kh7d2c
+      --json
+          Print a JSON object instead of text
+      --no-tune
+          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --pot <POT>
+          
+      --stack <STACK>
+          Effective stack behind
+      --oop <OOP>
+          OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'
+      --ip <IP>
+          
+      --bet <BET>
+          Bet sizes on every street for both players, e.g. "33,75" (default 33,75)
+      --raise <RAISE>
+          Raise sizes (% of the pot after calling), e.g. "60,a" (default 60)
+      --bets <BETS>
+          Full bet-size settings as JSON (postflop_solve's bets), e.g. '{"flop":{"bet":"33"},"ip":{"flop":{"bet":"33,75"}}}'
+      --cap <CAP>
+          
+      --allin-threshold <ALLIN_THRESHOLD>
+          
+      --rake <RAKE>
+          Rake as a share of the pot, e.g. 0.05
+      --rake-cap <RAKE_CAP>
+          Rake cap per hand, in chips
+      --cash <CASH>
+          A live cash game preset (wa-1-3, wa-3-5-10): rake and betting limits
+      --max-bet <MAX_BET>
+          Largest bet, and largest raise increment, in chips (live caps: larger sizes become the cap)
+      --max-raises <MAX_RAISES>
+          Raises after the opening bet on each street
+      --equity <EQUITY>
+          How final stacks are valued, nash's equity JSON: '{"model":"icm","payouts":[50,30,20]}', mtt_icm, fgs, satellite, with bounty (knockout, progressive). Values are then in payout units
+      --table <TABLE>
+          The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'
+      --accuracy <ACCURACY>
+          Target exploitability, % of the pot (default 0.5; --mode fast: 1.5)
+      --max-iterations <MAX_ITERATIONS>
+          [default: 1000]
+      --mode <MODE>
+          Study mode: default (exact, the default) or fast (1.5 % of the pot or 60 s, a simpler tree when the full one would not make it; the result says the accuracy reached). docs/USAGE.md, "Fast mode and Default mode" [possible values: default, fast]
+      --time-limit <TIME_LIMIT>
+          Stop after this many seconds even if --accuracy is not reached (--mode fast: 60)
+      --threads <THREADS>
+          0: THETA_THREADS, else every core [default: 0]
+      --device <DEVICE>
+          Where theta's kernel iterates: auto (measured by theta tune), cpu, gpu, or both (the CPU and the GPU on one solve). One that cannot run falls back with the reason (run.device_note) [possible values: auto, cpu, gpu, both]
+      --memory-mb <MEMORY_MB>
+          Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available)
+      --save <SAVE>
+          Save the tree (.cfr) and its settings (.cfr.theta.json)
+      --hands
+          Include every hand at the root
+      --estimate-only
+          Only report the memory and time the solve needs (estimate first)
+      --progress
+          Report progress on stderr
+  -h, --help
+          Print help
+--- stderr

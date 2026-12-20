@@ -1,0 +1,10 @@
+octopi ranges, 44 flops: R CO 1.172 (cd 0.621 pf 0.728), R BB 0.717 (cd 0.379 pf 0.272), expl 1.57% pot
+BB calls that lose (true equity + table): J2o 66% -0.08bb (R 0.52), Q2o 100% -0.02bb (R 0.52), 43o 100% -0.11bb (R 0.51), 63o 96% -0.21bb (R 0.47), J3o 100% -0.03bb (R 0.54), 64o 100% -0.31bb (R 0.39), 74o 100% -0.19bb (R 0.47), J4o 92% -0.04bb (R 0.54), 65o 100% -0.05bb (R 0.51), 96o 98% -0.03bb (R 0.53)
+player 0 (CO): fit of the truth itself, rms 0.0309
+player 1 (BB): fit of the truth itself, rms 0.0443
+8 flops, player CO: rms error vs 44 flops s=0: 0.0690  s=0.25: 0.0584  s=0.5: 0.0508  s=0.75: 0.0477  s=0.9: 0.0484  s=1: 0.0499
+8 flops, player BB: rms error vs 44 flops s=0: 0.0864  s=0.25: 0.0726  s=0.5: 0.0632  s=0.75: 0.0603  s=0.9: 0.0620  s=1: 0.0646
+16 flops, player CO: rms error vs 44 flops s=0: 0.0481  s=0.25: 0.0417  s=0.5: 0.0384  s=0.75: 0.0390  s=0.9: 0.0411  s=1: 0.0432
+16 flops, player BB: rms error vs 44 flops s=0: 0.0595  s=0.25: 0.0513  s=0.5: 0.0477  s=0.75: 0.0497  s=0.9: 0.0534  s=1: 0.0567
+25 flops, player CO: rms error vs 44 flops s=0: 0.0350  s=0.25: 0.0308  s=0.5: 0.0298  s=0.75: 0.0322  s=0.9: 0.0351  s=1: 0.0374
+25 flops, player BB: rms error vs 44 flops s=0: 0.0436  s=0.25: 0.0385  s=0.5: 0.0383  s=0.75: 0.0429  s=0.9: 0.0475  s=1: 0.0511

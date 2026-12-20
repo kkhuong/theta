@@ -1,0 +1,25 @@
+[package]
+name = "theta-tracker"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "Import hands from Hold'em Manager 2 and PokerTracker 4 databases"
+
+# Not a member of the repository's workspace, so that the PostgreSQL client and
+# what it pulls in stay out of the main build and its lock file. Without the
+# `postgres` feature this crate only prints the queries.
+
+[[bin]]
+name = "theta-tracker"
+path = "src/main.rs"
+
+[workspace]
+
+[features]
+default = []
+postgres = ["dep:postgres"]
+
+[dependencies]
+theta-api = { path = "../theta-api" }
+serde_json = { version = "1", features = ["preserve_order"] }
+postgres = { version = "0.19", optional = true }

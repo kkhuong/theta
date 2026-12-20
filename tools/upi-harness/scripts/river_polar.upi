@@ -1,0 +1,15 @@
+# Polar river: OOP nuts+air vs IP bluff-catcher, one pot-size bet.
+set_end_string END
+set_range OOP KK,65s
+set_range IP QQ
+set_board KcQd7h4s2c
+set_pot 0 0 100
+set_eff_stack 100
+set_bet_sizes oop,river,bet,100
+build_tree
+set_accuracy 0.01
+go 2000 steps
+wait_for_solver
+calc_results
+show_children r:0
+show_strategy r:0:b100

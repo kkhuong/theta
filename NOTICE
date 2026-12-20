@@ -1,0 +1,31 @@
+theta
+theta is licensed under the GNU Affero General Public License v3.0 or later (LICENSE).
+
+This file lists third-party work that theta's source contains or is built on. The outside projects are kept as
+read-only clones under vendor/ (git-ignored, never shipped). theta's policy (CLAUDE.md): ideas are re-implemented in
+theta's own design and credited; code is copied only where it fits theta's layout cleanly, and every copied file
+names its source path, commit and licence in its header and is listed here.
+
+-------------------------------------------------------------------------------
+postflop-solver
+  https://github.com/b-inary/postflop-solver, rev 9d1509f, by Wataru Inariba
+  Licence: GNU Affero General Public License v3.0 or later
+  Code: techniques and code adapted into the postflop kernel (compressed storage, isomorphic chance nodes,
+  bunching, sorted-strength showdown, the restructured DCFR walk). Files with credit headers:
+    crates/theta-postflop/src/fast.rs, kernel.rs, solver.rs, tree.rs,
+    crates/theta-postflop/src/multiway/solver.rs, multiway/tree.rs,
+    crates/theta-cards/src/bunching.rs, crates/theta-api/src/postflop.rs,
+    crates/theta-check (comparison harness).
+
+-------------------------------------------------------------------------------
+robopoker
+  https://github.com/krukah/robopoker
+  Licence: MIT
+  Ideas only (MCCFR, card abstraction); no code copied.
+
+-------------------------------------------------------------------------------
+GTOpen
+  https://github.com/MatthewPDingle/GTOpen, at 24a4c3758 (v1.49.0), by MatthewPDingle
+  Licence: Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+  Ideas re-implemented in theta's design (credited in the file headers and in results/gtopen_2026-12-14,
+  results/gtopen2_2026-12-16 and results/gtopen3_2026-12-17). Copied code: none.

@@ -1,0 +1,42 @@
+{
+ "about": "hand_histories: PokerStars hand histories played from a saved hand, fixed seed and dates",
+ "steps": [
+  {
+   "op": "hand_histories",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "hands": 5,
+    "batch_size": 5,
+    "rng_state": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "format": "tournament",
+    "first_hand": 7000000001,
+    "tournament": 1700000000000,
+    "date": "2026/01/02 03:04:05 UTC"
+   }
+  },
+  {
+   "op": "hand_histories",
+   "args": {
+    "path": "{FIX}/selfplay_3way_pko.hrcz",
+    "hands": 3,
+    "batch_size": 3,
+    "rng_state": [
+     5,
+     2,
+     3,
+     4
+    ],
+    "format": "tournament",
+    "from": "4",
+    "first_hand": 7000000001,
+    "tournament": 1700000000000,
+    "date": "2026/01/02 03:04:05 UTC"
+   }
+  }
+ ]
+}

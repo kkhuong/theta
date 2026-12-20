@@ -1,0 +1,72 @@
+{
+ "compact": {
+  "result": {
+   "estimate_only": true,
+   "estimate": {
+    "memory_bytes": 13884853088,
+    "memory_bytes_compressed": 42586512032,
+    "isomorphic": true,
+    "memory_bytes_full_tree": 80143870448,
+    "low_memory": true,
+    "available_memory": 13721665536,
+    "ram_bytes": 19327352832,
+    "memory_limit": 16500000000,
+    "fits_in_memory": true,
+    "threads": 11,
+    "nodes": 14530320,
+    "hands": [
+     815,
+     639
+    ],
+    "seconds_per_iteration": 12.689800700307776,
+    "est_iterations": 240,
+    "est_seconds": 3045.552168073866,
+    "est_seconds_range": [
+     1522.776084036933,
+     4568.328252110799
+    ],
+    "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = 8 bytes per regret entry + the node metadata (counted exactly) + 150 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine Time scaled by 1.10: this machine's measured speed (theta tune).",
+    "storage": "compact",
+    "storage_reason": "asked; 13885 MB of the 16500 MB memory limit",
+    "memory_bytes_compact": 13884853088,
+    "speed_scale": 1.1040816326530611
+   }
+  },
+  "text": "14530320 nodes, 13885 MB (42587 MB compressed; limit 16500 MB), about 3045.6 s (1522.8 to 4568.3 s) for 240 iterations on 11 threads; storage compact (asked; 13885 MB of the 16500 MB memory limit)"
+ },
+ "auto": {
+  "result": {
+   "estimate_only": true,
+   "estimate": {
+    "memory_bytes": 13884853088,
+    "memory_bytes_compressed": 42586512032,
+    "isomorphic": true,
+    "memory_bytes_full_tree": 80143870448,
+    "low_memory": true,
+    "available_memory": 13721665536,
+    "ram_bytes": 19327352832,
+    "memory_limit": 16500000000,
+    "fits_in_memory": true,
+    "threads": 11,
+    "nodes": 14530320,
+    "hands": [
+     815,
+     639
+    ],
+    "seconds_per_iteration": 12.689800700307776,
+    "est_iterations": 240,
+    "est_seconds": 3045.552168073866,
+    "est_seconds_range": [
+     1522.776084036933,
+     4568.328252110799
+    ],
+    "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = 8 bytes per regret entry + the node metadata (counted exactly) + 150 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine Time scaled by 1.10: this machine's measured speed (theta tune).",
+    "storage": "compact",
+    "storage_reason": "auto: f32 needs 80144 MB, 16bit needs 42587 MB over the 16500 MB memory limit; compact 13885 MB fits",
+    "memory_bytes_compact": 13884853088,
+    "speed_scale": 1.1040816326530611
+   }
+  },
+  "text": "14530320 nodes, 13885 MB (42587 MB compressed; limit 16500 MB), about 3045.6 s (1522.8 to 4568.3 s) for 240 iterations on 11 threads; storage compact (auto: f32 needs 80144 MB, 16bit needs 42587 MB over the 16500 MB memory limit; compact 13885 MB fits)"
+ }
+}

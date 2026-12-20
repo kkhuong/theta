@@ -1,0 +1,23 @@
+$ theta review --help
+exit: 0
+--- stdout
+Review the hero's push-or-fold decisions in a hand-history file against Nash ranges (HRC's Quick Analyze)
+
+Usage: theta review [OPTIONS] --icm <ICM> <FILE>
+
+Arguments:
+  <FILE>  Hand-history file of any supported site ("-" reads standard input)
+
+Options:
+      --icm <ICM>          ICM prizes from first place down
+      --json               Print a JSON object instead of text
+      --bounty <BOUNTY>    Knockout bounty on every player, in the unit of the prizes [default: 0]
+      --no-tune            Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --max-bb <MAX_BB>    Skip hands with an effective stack deeper than this many big blinds [default: 10]
+      --loose              Also review hands in which somebody acted twice preflop or there was action after the flop
+      --absolute           Give EQDiff in the unit of the prizes instead of as a share of the prizes in play
+      --warning <WARNING>  EQDiff below this many percent is a warning [default: 0.1]
+      --mistake <MISTAKE>  EQDiff below this many percent is a mistake [default: -0.2]
+      --full               With --json: include the range and the equity differences per hand class
+  -h, --help               Print help
+--- stderr

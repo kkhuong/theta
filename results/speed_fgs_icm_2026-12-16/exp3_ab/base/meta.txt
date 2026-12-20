@@ -1,0 +1,10 @@
+date: 2026-12-16 19:59:16 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: ddecb19
+bin: /Users/kkhuong/Code/.theta-target-b/base-bin
+reps: 7
+cases: mtt150 mtt1000
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /Users/kkhuong/code-wt-theta-b/theta/results/speed_fgs_icm_2026-12-16/exp3_ab/base/raw/warm (tables_cold: an empty directory)
+load at start: { 2.94 10.02 16.53 }
+load at end: { 2.95 9.90 16.45 }

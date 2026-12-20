@@ -1,0 +1,12 @@
+6051 library spots: 6051 compared, 0 with other actions, 0 not in pie
+
+First in (% of the time; library vs pie; hand-level mean |diff|):
+  UTG    R2 17.3 vs 12.7 (-4.6)   F 82.7 vs 87.3 (+4.6)   hands ±5.5
+  UTG+1  R2 19.5 vs 14.1 (-5.3)   F 80.5 vs 85.9 (+5.3)   hands ±6.5
+  LJ     R2 22.3 vs 16.3 (-5.9)   F 77.8 vs 83.7 (+5.9)   hands ±7.8
+  HJ     R2 25.9 vs 18.8 (-7.1)   F 74.1 vs 81.2 (+7.1)   hands ±8.1
+  CO     R2 31.9 vs 23.8 (-8.0)   F 68.1 vs 76.2 (+8.0)   hands ±8.6
+  BTN    J 4.7 vs 24.3 (+19.6)   R2 36.9 vs 8.8 (-28.1)   F 58.5 vs 67.0 (+8.5)   hands ±18.7
+  SB     J 11.0 vs 20.8 (+9.7)   R2.8 20.3 vs 0.2 (-20.1)   C 53.0 vs 79.0 (+26.1)   F 15.7 vs 0.0 (-15.7)   hands ±22.1
+
+Spots reached in at least 1% of deals: 66; mean |frequency diff| 8.5 points, max 42.0

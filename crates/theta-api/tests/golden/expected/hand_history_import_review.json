@@ -1,0 +1,1039 @@
+{
+  "case": "hand_history_import_review",
+  "about": "import_hands, review_hands (ICM 50/30/20) on a PokerStars file",
+  "steps": [
+    {
+      "op": "import_hands",
+      "json": {
+        "hands": [
+          {
+            "site": "pokerstars",
+            "id": "300000000001",
+            "name": "H-300000000001",
+            "date": "2026-12-10 19:05:12",
+            "tournament": {
+              "id": "4000000001",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2026-12-10 19:05:12",
+              "last_hand": "2026-12-11 20:07:12"
+            },
+            "big_blind": 200.0,
+            "small_blind": 100.0,
+            "ante": 25.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              },
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 8000.0
+              },
+              {
+                "name": "bravo",
+                "seat": 2,
+                "stack": 8000.0
+              },
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 8000.0,
+                "cards": "KhQd"
+              }
+            ],
+            "hero": 5,
+            "hero_hand": "KQo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "raise",
+                "amount": 500.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 4,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 5,
+                "action": "call",
+                "amount": 300.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 5,
+                "action": "check"
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "raise",
+                "amount": 400.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 5,
+                "action": "call",
+                "amount": 400.0,
+                "all_in": false
+              },
+              {
+                "street": 2,
+                "player": 5,
+                "action": "check"
+              },
+              {
+                "street": 2,
+                "player": 3,
+                "action": "check"
+              },
+              {
+                "street": 3,
+                "player": 5,
+                "action": "raise",
+                "amount": 1500.0,
+                "all_in": false
+              },
+              {
+                "street": 3,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "Ks7d2c",
+              "5h",
+              "9s"
+            ],
+            "effective_stack": 8000.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0
+              ],
+              "big_blind": 200.0,
+              "small_blind": 100.0,
+              "ante": 25.0,
+              "moving_button": true
+            }
+          },
+          {
+            "site": "pokerstars",
+            "id": "300000000002",
+            "name": "H-300000000002",
+            "date": "2026-12-11 19:07:12",
+            "tournament": {
+              "id": "4000000001",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2026-12-10 19:05:12",
+              "last_hand": "2026-12-11 20:07:12"
+            },
+            "big_blind": 200.0,
+            "small_blind": 100.0,
+            "ante": 25.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 8000.0
+              },
+              {
+                "name": "bravo",
+                "seat": 2,
+                "stack": 8000.0
+              },
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 8000.0,
+                "cards": "7c2h"
+              },
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              }
+            ],
+            "hero": 4,
+            "hero_hand": "72o",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "raise",
+                "amount": 500.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 4,
+                "action": "raise",
+                "amount": 2200.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 5,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 1700.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 4,
+                "action": "raise",
+                "amount": 4000.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "AhTd4s"
+            ],
+            "effective_stack": 8000.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0
+              ],
+              "big_blind": 200.0,
+              "small_blind": 100.0,
+              "ante": 25.0,
+              "moving_button": true
+            }
+          },
+          {
+            "site": "pokerstars",
+            "id": "300000000003",
+            "name": "H-300000000003",
+            "date": "2026-12-11 20:07:12",
+            "tournament": {
+              "id": "4000000001",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2026-12-10 19:05:12",
+              "last_hand": "2026-12-11 20:07:12"
+            },
+            "big_blind": 600.0,
+            "small_blind": 300.0,
+            "ante": 75.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 4200.0,
+                "cards": "KsJd"
+              },
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              },
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 9000.0
+              }
+            ],
+            "hero": 2,
+            "hero_hand": "KJo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [],
+            "effective_stack": 4200.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                8000.0,
+                8000.0,
+                4200.0,
+                8000.0,
+                9000.0
+              ],
+              "big_blind": 600.0,
+              "small_blind": 300.0,
+              "ante": 75.0,
+              "moving_button": true
+            }
+          }
+        ],
+        "rejected": [],
+        "unrecognized": 0
+      },
+      "text": [
+        "pokerstars         300000000001     2026-12-10 19:05:12  100/200/25  8000,8000,8000,8000,8000,[8000]  hero KhQd",
+        "pokerstars         300000000002     2026-12-11 19:07:12  100/200/25  8000,8000,8000,8000,[8000],8000  hero 7c2h",
+        "pokerstars         300000000003     2026-12-11 20:07:12  300/600/75  8000,8000,[4200],8000,9000  hero KsJd",
+        "3 hands imported, 0 rejected"
+      ]
+    },
+    {
+      "op": "import_hands",
+      "json": {
+        "hands": [
+          {
+            "site": "pokerstars",
+            "id": "300000000001",
+            "name": "H-300000000001",
+            "date": "2026-12-10 19:05:12",
+            "tournament": {
+              "id": "4000000001",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2026-12-10 19:05:12",
+              "last_hand": "2026-12-11 20:07:12"
+            },
+            "big_blind": 200.0,
+            "small_blind": 100.0,
+            "ante": 25.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              },
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 8000.0
+              },
+              {
+                "name": "bravo",
+                "seat": 2,
+                "stack": 8000.0
+              },
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 8000.0,
+                "cards": "KhQd"
+              }
+            ],
+            "hero": 5,
+            "hero_hand": "KQo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "raise",
+                "amount": 500.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 4,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 5,
+                "action": "call",
+                "amount": 300.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 5,
+                "action": "check"
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "raise",
+                "amount": 400.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 5,
+                "action": "call",
+                "amount": 400.0,
+                "all_in": false
+              },
+              {
+                "street": 2,
+                "player": 5,
+                "action": "check"
+              },
+              {
+                "street": 2,
+                "player": 3,
+                "action": "check"
+              },
+              {
+                "street": 3,
+                "player": 5,
+                "action": "raise",
+                "amount": 1500.0,
+                "all_in": false
+              },
+              {
+                "street": 3,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "Ks7d2c",
+              "5h",
+              "9s"
+            ],
+            "effective_stack": 8000.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0
+              ],
+              "big_blind": 200.0,
+              "small_blind": 100.0,
+              "ante": 25.0,
+              "moving_button": true
+            },
+            "text": "PokerStars Hand #300000000001: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2026/12/10 19:05:12 ET\nTable '4000000001 1' 6-max Seat #3 is the button\nSeat 1: alpha (8000 in chips)\nSeat 2: bravo (8000 in chips)\nSeat 3: charlie (8000 in chips)\nSeat 4: delta (8000 in chips)\nSeat 5: Hero (8000 in chips)\nSeat 6: echo (8000 in chips)\nalpha: posts the ante 25\nbravo: posts the ante 25\ncharlie: posts the ante 25\ndelta: posts the ante 25\nHero: posts the ante 25\necho: posts the ante 25\ndelta: posts small blind 100\nHero: posts big blind 200\n*** HOLE CARDS ***\nDealt to Hero [Kh Qd]\necho: folds\nalpha: folds\nbravo: folds\ncharlie: raises 300 to 500\ndelta: folds\nHero: calls 300\n*** FLOP *** [Ks 7d 2c]\nHero: checks\ncharlie: bets 400\nHero: calls 400\n*** TURN *** [Ks 7d 2c] [5h]\nHero: checks\ncharlie: checks\n*** RIVER *** [Ks 7d 2c 5h] [9s]\nHero: bets 1500\ncharlie: folds\nUncalled bet (1500) returned to Hero\nHero collected 2050 from pot\n*** SUMMARY ***\nTotal pot 2050 | Rake 0\nBoard [Ks 7d 2c 5h 9s]"
+          },
+          {
+            "site": "pokerstars",
+            "id": "300000000002",
+            "name": "H-300000000002",
+            "date": "2026-12-11 19:07:12",
+            "tournament": {
+              "id": "4000000001",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2026-12-10 19:05:12",
+              "last_hand": "2026-12-11 20:07:12"
+            },
+            "big_blind": 200.0,
+            "small_blind": 100.0,
+            "ante": 25.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 8000.0
+              },
+              {
+                "name": "bravo",
+                "seat": 2,
+                "stack": 8000.0
+              },
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 8000.0,
+                "cards": "7c2h"
+              },
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              }
+            ],
+            "hero": 4,
+            "hero_hand": "72o",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "raise",
+                "amount": 500.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 4,
+                "action": "raise",
+                "amount": 2200.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 5,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 1700.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 4,
+                "action": "raise",
+                "amount": 4000.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "AhTd4s"
+            ],
+            "effective_stack": 8000.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0,
+                8000.0
+              ],
+              "big_blind": 200.0,
+              "small_blind": 100.0,
+              "ante": 25.0,
+              "moving_button": true
+            },
+            "text": "PokerStars Hand #300000000002: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2026/12/11 19:07:12 ET\nTable '4000000001 1' 6-max Seat #4 is the button\nSeat 1: alpha (8000 in chips)\nSeat 2: bravo (8000 in chips)\nSeat 3: charlie (8000 in chips)\nSeat 4: delta (8000 in chips)\nSeat 5: Hero (8000 in chips)\nSeat 6: echo (8000 in chips)\nalpha: posts the ante 25\nbravo: posts the ante 25\ncharlie: posts the ante 25\ndelta: posts the ante 25\nHero: posts the ante 25\necho: posts the ante 25\nHero: posts small blind 100\necho: posts big blind 200\n*** HOLE CARDS ***\nDealt to Hero [7c 2h]\nalpha: folds\nbravo: folds\ncharlie: folds\ndelta: raises 300 to 500\nHero: raises 1700 to 2200\necho: folds\ndelta: calls 1700\n*** FLOP *** [Ah Td 4s]\nHero: bets 4000\ndelta: folds\nUncalled bet (4000) returned to Hero\nHero collected 4750 from pot\n*** SUMMARY ***\nTotal pot 4750 | Rake 0\nBoard [Ah Td 4s]"
+          },
+          {
+            "site": "pokerstars",
+            "id": "300000000003",
+            "name": "H-300000000003",
+            "date": "2026-12-11 20:07:12",
+            "tournament": {
+              "id": "4000000001",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2026-12-10 19:05:12",
+              "last_hand": "2026-12-11 20:07:12"
+            },
+            "big_blind": 600.0,
+            "small_blind": 300.0,
+            "ante": 75.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 4200.0,
+                "cards": "KsJd"
+              },
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              },
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 9000.0
+              }
+            ],
+            "hero": 2,
+            "hero_hand": "KJo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [],
+            "effective_stack": 4200.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                8000.0,
+                8000.0,
+                4200.0,
+                8000.0,
+                9000.0
+              ],
+              "big_blind": 600.0,
+              "small_blind": 300.0,
+              "ante": 75.0,
+              "moving_button": true
+            },
+            "text": "PokerStars Hand #300000000003: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level VIII (300/600) - 2026/12/11 20:07:12 ET\nTable '4000000001 1' 6-max Seat #5 is the button\nSeat 1: alpha (9000 in chips)\nSeat 3: charlie (8000 in chips)\nSeat 4: delta (8000 in chips)\nSeat 5: Hero (4200 in chips)\nSeat 6: echo (8000 in chips)\nalpha: posts the ante 75\ncharlie: posts the ante 75\ndelta: posts the ante 75\nHero: posts the ante 75\necho: posts the ante 75\necho: posts small blind 300\nalpha: posts big blind 600\n*** HOLE CARDS ***\nDealt to Hero [Ks Jd]\ncharlie: folds\ndelta: folds\nHero: folds\necho: folds\nalpha collected 975 from pot\n*** SUMMARY ***\nTotal pot 975 | Rake 0"
+          }
+        ],
+        "rejected": [],
+        "unrecognized": 0
+      },
+      "text": [
+        "pokerstars         300000000001     2026-12-10 19:05:12  100/200/25  8000,8000,8000,8000,8000,[8000]  hero KhQd",
+        "pokerstars         300000000002     2026-12-11 19:07:12  100/200/25  8000,8000,8000,8000,[8000],8000  hero 7c2h",
+        "pokerstars         300000000003     2026-12-11 20:07:12  300/600/75  8000,8000,[4200],8000,9000  hero KsJd",
+        "3 hands imported, 0 rejected"
+      ]
+    },
+    {
+      "op": "review_hands",
+      "json": {
+        "hands": [
+          {
+            "site": "pokerstars",
+            "id": "300000000001",
+            "hero": 5,
+            "hero_cards": "KhQd",
+            "skipped": "Effective stacks are deeper than 10.00BB"
+          },
+          {
+            "site": "pokerstars",
+            "id": "300000000002",
+            "hero": 4,
+            "hero_cards": "7c2h",
+            "skipped": "Effective stacks are deeper than 10.00BB"
+          },
+          {
+            "site": "pokerstars",
+            "id": "300000000003",
+            "hero": 2,
+            "hero_cards": "KsJd",
+            "hero_hand": "KJo",
+            "decision": "push",
+            "seats": [
+              2
+            ],
+            "played": false,
+            "stage": 3,
+            "verdict": "mistake",
+            "eq_diff": -0.00571390808,
+            "eq_diff_percent": -0.571390808,
+            "in_range": true,
+            "range": "22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s"
+          }
+        ],
+        "reviewed": 1,
+        "skipped": 2,
+        "failed": 0,
+        "mistakes": 1,
+        "warnings": 0
+      },
+      "text": [
+        "300000000001       skipped: Effective stacks are deeper than 10.00BB",
+        "300000000002       skipped: Effective stacks are deeper than 10.00BB",
+        "300000000003       KJo  hero fold     push range has it: 22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s  EQDiff -0.57%  mistake",
+        "1 hands reviewed (1 mistakes, 0 warnings), 2 skipped"
+      ]
+    },
+    {
+      "op": "review_hands",
+      "json": {
+        "hands": [
+          {
+            "site": "pokerstars",
+            "id": "300000000001",
+            "hero": 5,
+            "hero_cards": "KhQd",
+            "hero_hand": "KQo",
+            "decision": "call",
+            "seats": [
+              3,
+              5
+            ],
+            "played": true,
+            "stage": 3,
+            "verdict": "mistake",
+            "eq_diff": -0.0276918697,
+            "eq_diff_percent": -2.76918697,
+            "in_range": false,
+            "range": "99+, AQs+, AQo+",
+            "range_by_class": {
+              "$array_len": 169,
+              "$sha": "30f112d83851b432",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": 0.0
+                },
+                {
+                  "i": 1,
+                  "v": 0.0
+                },
+                {
+                  "i": 84,
+                  "v": 0.0
+                },
+                {
+                  "i": 168,
+                  "v": 1.0
+                }
+              ]
+            },
+            "ev_by_class": {
+              "$array_len": 169,
+              "$sha": "e15346d8d0c402ce",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": -0.0385698192
+                },
+                {
+                  "i": 1,
+                  "v": -0.0809568986
+                },
+                {
+                  "i": 84,
+                  "v": -0.0150609044
+                },
+                {
+                  "i": 168,
+                  "v": 0.0821136162
+                }
+              ]
+            }
+          },
+          {
+            "site": "pokerstars",
+            "id": "300000000002",
+            "hero": 4,
+            "hero_cards": "7c2h",
+            "hero_hand": "72o",
+            "decision": "call",
+            "seats": [
+              3,
+              4
+            ],
+            "played": true,
+            "stage": 3,
+            "verdict": "mistake",
+            "eq_diff": -0.0856351376,
+            "eq_diff_percent": -8.56351376,
+            "in_range": false,
+            "range": "TT+, AQs+, AQo+",
+            "range_by_class": {
+              "$array_len": 169,
+              "$sha": "bd4ae2415db3f544",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": 0.0
+                },
+                {
+                  "i": 1,
+                  "v": 0.0
+                },
+                {
+                  "i": 84,
+                  "v": 0.0
+                },
+                {
+                  "i": 168,
+                  "v": 1.0
+                }
+              ]
+            },
+            "ev_by_class": {
+              "$array_len": 169,
+              "$sha": "fb1ae7d13e2ed3e7",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": -0.0408649519
+                },
+                {
+                  "i": 1,
+                  "v": -0.0831855536
+                },
+                {
+                  "i": 84,
+                  "v": -0.017425213
+                },
+                {
+                  "i": 168,
+                  "v": 0.0808752328
+                }
+              ]
+            }
+          },
+          {
+            "site": "pokerstars",
+            "id": "300000000003",
+            "hero": 2,
+            "hero_cards": "KsJd",
+            "hero_hand": "KJo",
+            "decision": "push",
+            "seats": [
+              2
+            ],
+            "played": false,
+            "stage": 3,
+            "verdict": "mistake",
+            "eq_diff": -0.00571390808,
+            "eq_diff_percent": -0.571390808,
+            "in_range": true,
+            "range": "22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s",
+            "range_by_class": {
+              "$array_len": 169,
+              "$sha": "d4c668fd8e718c8c",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": 1.0
+                },
+                {
+                  "i": 1,
+                  "v": 0.0
+                },
+                {
+                  "i": 84,
+                  "v": 1.0
+                },
+                {
+                  "i": 168,
+                  "v": 1.0
+                }
+              ]
+            },
+            "ev_by_class": {
+              "$array_len": 169,
+              "$sha": "a4eb1ad062a5f78f",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": 0.00536266854
+                },
+                {
+                  "i": 1,
+                  "v": -0.00890128873
+                },
+                {
+                  "i": 84,
+                  "v": 0.0175587106
+                },
+                {
+                  "i": 168,
+                  "v": 0.0419680551
+                }
+              ]
+            }
+          }
+        ],
+        "reviewed": 3,
+        "skipped": 0,
+        "failed": 0,
+        "mistakes": 3,
+        "warnings": 0
+      },
+      "text": [
+        "300000000001       KQo  hero call     call range lacks it: 99+, AQs+, AQo+  EQDiff -2.77%  mistake",
+        "300000000002       72o  hero call     call range lacks it: TT+, AQs+, AQo+  EQDiff -8.56%  mistake",
+        "300000000003       KJo  hero fold     push range has it: 22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s  EQDiff -0.57%  mistake",
+        "3 hands reviewed (3 mistakes, 0 warnings), 0 skipped"
+      ]
+    },
+    {
+      "op": "review_hands",
+      "error": "missing field `text`: give the hand history as text, or a file of it as path"
+    }
+  ]
+}

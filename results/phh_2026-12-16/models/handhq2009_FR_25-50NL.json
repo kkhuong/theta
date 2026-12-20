@@ -1,0 +1,1340 @@
+{
+ "name": "handhq2009_FR_25-50NL",
+ "description": "Pool of HandHQ July 2009 online cash NLHE, FR tables without antes, 25-50NL, all sites in that band; 3,091,300 hands. 2009 cash, rake, mixed stack depths, no antes: a study reference, not a 2026 MTT read.",
+ "kind": "custom",
+ "preflop": {
+  "EP": {
+   "rfi": {
+    "fold": {
+     "value": 0.8169,
+     "evidence": "measured",
+     "n": 5356150
+    },
+    "call": {
+     "value": 0.1091,
+     "evidence": "measured",
+     "n": 5356150
+    },
+    "raise": {
+     "value": 0.0724,
+     "evidence": "measured",
+     "n": 5356150
+    },
+    "allin": {
+     "value": 0.0016,
+     "evidence": "measured",
+     "n": 5356150
+    },
+    "raise_to_bb": 3.0
+   },
+   "vs_limp": {
+    "fold": {
+     "value": 0.8061,
+     "evidence": "measured",
+     "n": 447582
+    },
+    "call": {
+     "value": 0.1284,
+     "evidence": "measured",
+     "n": 447582
+    },
+    "raise": {
+     "value": 0.0635,
+     "evidence": "measured",
+     "n": 447582
+    },
+    "allin": {
+     "value": 0.002,
+     "evidence": "measured",
+     "n": 447582
+    }
+   },
+   "limp_vs_raise": {
+    "fold": {
+     "value": 0.3916,
+     "evidence": "measured",
+     "n": 274696
+    },
+    "call": {
+     "value": 0.5731,
+     "evidence": "measured",
+     "n": 274696
+    },
+    "raise": {
+     "value": 0.0231,
+     "evidence": "measured",
+     "n": 274696
+    },
+    "allin": {
+     "value": 0.0122,
+     "evidence": "measured",
+     "n": 274696
+    }
+   },
+   "vs_open": {
+    "fold": {
+     "value": 0.8881,
+     "evidence": "measured",
+     "n": 292221
+    },
+    "call": {
+     "value": 0.0898,
+     "evidence": "measured",
+     "n": 292221
+    },
+    "raise": {
+     "value": 0.0173,
+     "evidence": "measured",
+     "n": 292221
+    },
+    "allin": {
+     "value": 0.0048,
+     "evidence": "measured",
+     "n": 292221
+    }
+   },
+   "vs_3bet": {
+    "fold": {
+     "value": 0.3047,
+     "evidence": "measured",
+     "n": 66326
+    },
+    "call": {
+     "value": 0.5467,
+     "evidence": "measured",
+     "n": 66326
+    },
+    "raise": {
+     "value": 0.0662,
+     "evidence": "measured",
+     "n": 66326
+    },
+    "allin": {
+     "value": 0.0824,
+     "evidence": "measured",
+     "n": 66326
+    }
+   },
+   "call_vs_raise": {
+    "fold": {
+     "value": 0.4778,
+     "evidence": "measured",
+     "n": 5657
+    },
+    "call": {
+     "value": 0.49,
+     "evidence": "measured",
+     "n": 5657
+    },
+    "raise": {
+     "value": 0.0064,
+     "evidence": "measured",
+     "n": 5657
+    },
+    "allin": {
+     "value": 0.0258,
+     "evidence": "measured",
+     "n": 5657
+    }
+   },
+   "cold_vs_3bet": {
+    "fold": {
+     "value": 0.9499,
+     "evidence": "measured",
+     "n": 1517
+    },
+    "call": {
+     "value": 0.0369,
+     "evidence": "measured",
+     "n": 1517
+    },
+    "raise": {
+     "value": 0.0059,
+     "evidence": "measured",
+     "n": 1517
+    },
+    "allin": {
+     "value": 0.0073,
+     "evidence": "measured",
+     "n": 1517
+    }
+   },
+   "vs_4bet": {
+    "fold": {
+     "value": 0.0576,
+     "evidence": "measured",
+     "n": 4183
+    },
+    "call": {
+     "value": 0.797,
+     "evidence": "measured",
+     "n": 4183
+    },
+    "raise": {
+     "value": 0.0564,
+     "evidence": "measured",
+     "n": 4183
+    },
+    "allin": {
+     "value": 0.0889,
+     "evidence": "measured",
+     "n": 4183
+    }
+   }
+  },
+  "LJ": {
+   "vs_limp": {
+    "fold": {
+     "value": 0.7916,
+     "evidence": "measured",
+     "n": 555092
+    },
+    "call": {
+     "value": 0.1349,
+     "evidence": "measured",
+     "n": 555092
+    },
+    "raise": {
+     "value": 0.0708,
+     "evidence": "measured",
+     "n": 555092
+    },
+    "allin": {
+     "value": 0.0026,
+     "evidence": "measured",
+     "n": 555092
+    }
+   },
+   "vs_open": {
+    "fold": {
+     "value": 0.8835,
+     "evidence": "measured",
+     "n": 419290
+    },
+    "call": {
+     "value": 0.0928,
+     "evidence": "measured",
+     "n": 419290
+    },
+    "raise": {
+     "value": 0.0185,
+     "evidence": "measured",
+     "n": 419290
+    },
+    "allin": {
+     "value": 0.0051,
+     "evidence": "measured",
+     "n": 419290
+    }
+   },
+   "rfi": {
+    "fold": {
+     "value": 0.7936,
+     "evidence": "measured",
+     "n": 1986160
+    },
+    "call": {
+     "value": 0.1113,
+     "evidence": "measured",
+     "n": 1986160
+    },
+    "raise": {
+     "value": 0.0931,
+     "evidence": "measured",
+     "n": 1986160
+    },
+    "allin": {
+     "value": 0.002,
+     "evidence": "measured",
+     "n": 1986160
+    },
+    "raise_to_bb": 3.0
+   },
+   "vs_3bet": {
+    "fold": {
+     "value": 0.3437,
+     "evidence": "measured",
+     "n": 30066
+    },
+    "call": {
+     "value": 0.525,
+     "evidence": "measured",
+     "n": 30066
+    },
+    "raise": {
+     "value": 0.0589,
+     "evidence": "measured",
+     "n": 30066
+    },
+    "allin": {
+     "value": 0.0724,
+     "evidence": "measured",
+     "n": 30066
+    }
+   },
+   "limp_vs_raise": {
+    "fold": {
+     "value": 0.4274,
+     "evidence": "measured",
+     "n": 105558
+    },
+    "call": {
+     "value": 0.5467,
+     "evidence": "measured",
+     "n": 105558
+    },
+    "raise": {
+     "value": 0.0159,
+     "evidence": "measured",
+     "n": 105558
+    },
+    "allin": {
+     "value": 0.0099,
+     "evidence": "measured",
+     "n": 105558
+    }
+   },
+   "vs_4bet": {
+    "fold": {
+     "value": 0.0765,
+     "evidence": "measured",
+     "n": 2849
+    },
+    "call": {
+     "value": 0.7666,
+     "evidence": "measured",
+     "n": 2849
+    },
+    "raise": {
+     "value": 0.0541,
+     "evidence": "measured",
+     "n": 2849
+    },
+    "allin": {
+     "value": 0.1028,
+     "evidence": "measured",
+     "n": 2849
+    }
+   },
+   "call_vs_raise": {
+    "fold": {
+     "value": 0.5031,
+     "evidence": "measured",
+     "n": 5323
+    },
+    "call": {
+     "value": 0.464,
+     "evidence": "measured",
+     "n": 5323
+    },
+    "raise": {
+     "value": 0.0075,
+     "evidence": "measured",
+     "n": 5323
+    },
+    "allin": {
+     "value": 0.0254,
+     "evidence": "measured",
+     "n": 5323
+    }
+   },
+   "cold_vs_3bet": {
+    "fold": {
+     "value": 0.9543,
+     "evidence": "measured",
+     "n": 6449
+    },
+    "call": {
+     "value": 0.0347,
+     "evidence": "measured",
+     "n": 6449
+    },
+    "raise": {
+     "value": 0.0045,
+     "evidence": "measured",
+     "n": 6449
+    },
+    "allin": {
+     "value": 0.0065,
+     "evidence": "measured",
+     "n": 6449
+    }
+   }
+  },
+  "HJ": {
+   "vs_limp": {
+    "fold": {
+     "value": 0.776,
+     "evidence": "measured",
+     "n": 735427
+    },
+    "call": {
+     "value": 0.1428,
+     "evidence": "measured",
+     "n": 735427
+    },
+    "raise": {
+     "value": 0.0784,
+     "evidence": "measured",
+     "n": 735427
+    },
+    "allin": {
+     "value": 0.0028,
+     "evidence": "measured",
+     "n": 735427
+    }
+   },
+   "vs_open": {
+    "fold": {
+     "value": 0.8793,
+     "evidence": "measured",
+     "n": 639010
+    },
+    "call": {
+     "value": 0.096,
+     "evidence": "measured",
+     "n": 639010
+    },
+    "raise": {
+     "value": 0.0193,
+     "evidence": "measured",
+     "n": 639010
+    },
+    "allin": {
+     "value": 0.0055,
+     "evidence": "measured",
+     "n": 639010
+    }
+   },
+   "rfi": {
+    "fold": {
+     "value": 0.7718,
+     "evidence": "measured",
+     "n": 1637304
+    },
+    "call": {
+     "value": 0.1104,
+     "evidence": "measured",
+     "n": 1637304
+    },
+    "raise": {
+     "value": 0.1156,
+     "evidence": "measured",
+     "n": 1637304
+    },
+    "allin": {
+     "value": 0.0022,
+     "evidence": "measured",
+     "n": 1637304
+    },
+    "raise_to_bb": 3.0
+   },
+   "vs_3bet": {
+    "fold": {
+     "value": 0.3775,
+     "evidence": "measured",
+     "n": 29295
+    },
+    "call": {
+     "value": 0.4989,
+     "evidence": "measured",
+     "n": 29295
+    },
+    "raise": {
+     "value": 0.0542,
+     "evidence": "measured",
+     "n": 29295
+    },
+    "allin": {
+     "value": 0.0693,
+     "evidence": "measured",
+     "n": 29295
+    }
+   },
+   "call_vs_raise": {
+    "fold": {
+     "value": 0.5254,
+     "evidence": "measured",
+     "n": 6981
+    },
+    "call": {
+     "value": 0.4458,
+     "evidence": "measured",
+     "n": 6981
+    },
+    "raise": {
+     "value": 0.0076,
+     "evidence": "measured",
+     "n": 6981
+    },
+    "allin": {
+     "value": 0.0212,
+     "evidence": "measured",
+     "n": 6981
+    }
+   },
+   "limp_vs_raise": {
+    "fold": {
+     "value": 0.4471,
+     "evidence": "measured",
+     "n": 86787
+    },
+    "call": {
+     "value": 0.5298,
+     "evidence": "measured",
+     "n": 86787
+    },
+    "raise": {
+     "value": 0.0142,
+     "evidence": "measured",
+     "n": 86787
+    },
+    "allin": {
+     "value": 0.0089,
+     "evidence": "measured",
+     "n": 86787
+    }
+   },
+   "cold_vs_3bet": {
+    "fold": {
+     "value": 0.9523,
+     "evidence": "measured",
+     "n": 16358
+    },
+    "call": {
+     "value": 0.0362,
+     "evidence": "measured",
+     "n": 16358
+    },
+    "raise": {
+     "value": 0.005,
+     "evidence": "measured",
+     "n": 16358
+    },
+    "allin": {
+     "value": 0.0066,
+     "evidence": "measured",
+     "n": 16358
+    }
+   },
+   "vs_4bet": {
+    "fold": {
+     "value": 0.0856,
+     "evidence": "measured",
+     "n": 3727
+    },
+    "call": {
+     "value": 0.758,
+     "evidence": "measured",
+     "n": 3727
+    },
+    "raise": {
+     "value": 0.0545,
+     "evidence": "measured",
+     "n": 3727
+    },
+    "allin": {
+     "value": 0.102,
+     "evidence": "measured",
+     "n": 3727
+    }
+   }
+  },
+  "CO": {
+   "vs_limp": {
+    "fold": {
+     "value": 0.7508,
+     "evidence": "measured",
+     "n": 856518
+    },
+    "call": {
+     "value": 0.1551,
+     "evidence": "measured",
+     "n": 856518
+    },
+    "raise": {
+     "value": 0.0897,
+     "evidence": "measured",
+     "n": 856518
+    },
+    "allin": {
+     "value": 0.0044,
+     "evidence": "measured",
+     "n": 856518
+    }
+   },
+   "vs_open": {
+    "fold": {
+     "value": 0.8742,
+     "evidence": "measured",
+     "n": 875721
+    },
+    "call": {
+     "value": 0.0992,
+     "evidence": "measured",
+     "n": 875721
+    },
+    "raise": {
+     "value": 0.0208,
+     "evidence": "measured",
+     "n": 875721
+    },
+    "allin": {
+     "value": 0.0058,
+     "evidence": "measured",
+     "n": 875721
+    }
+   },
+   "rfi": {
+    "fold": {
+     "value": 0.7276,
+     "evidence": "measured",
+     "n": 1297698
+    },
+    "call": {
+     "value": 0.1107,
+     "evidence": "measured",
+     "n": 1297698
+    },
+    "raise": {
+     "value": 0.1579,
+     "evidence": "measured",
+     "n": 1297698
+    },
+    "allin": {
+     "value": 0.0038,
+     "evidence": "measured",
+     "n": 1297698
+    },
+    "raise_to_bb": 3.0
+   },
+   "vs_3bet": {
+    "fold": {
+     "value": 0.4365,
+     "evidence": "measured",
+     "n": 31544
+    },
+    "call": {
+     "value": 0.46,
+     "evidence": "measured",
+     "n": 31544
+    },
+    "raise": {
+     "value": 0.0443,
+     "evidence": "measured",
+     "n": 31544
+    },
+    "allin": {
+     "value": 0.0592,
+     "evidence": "measured",
+     "n": 31544
+    }
+   },
+   "cold_vs_3bet": {
+    "fold": {
+     "value": 0.9546,
+     "evidence": "measured",
+     "n": 32183
+    },
+    "call": {
+     "value": 0.0341,
+     "evidence": "measured",
+     "n": 32183
+    },
+    "raise": {
+     "value": 0.0051,
+     "evidence": "measured",
+     "n": 32183
+    },
+    "allin": {
+     "value": 0.0062,
+     "evidence": "measured",
+     "n": 32183
+    }
+   },
+   "limp_vs_raise": {
+    "fold": {
+     "value": 0.479,
+     "evidence": "measured",
+     "n": 65911
+    },
+    "call": {
+     "value": 0.5003,
+     "evidence": "measured",
+     "n": 65911
+    },
+    "raise": {
+     "value": 0.0129,
+     "evidence": "measured",
+     "n": 65911
+    },
+    "allin": {
+     "value": 0.0077,
+     "evidence": "measured",
+     "n": 65911
+    }
+   },
+   "call_vs_raise": {
+    "fold": {
+     "value": 0.5235,
+     "evidence": "measured",
+     "n": 7713
+    },
+    "call": {
+     "value": 0.4443,
+     "evidence": "measured",
+     "n": 7713
+    },
+    "raise": {
+     "value": 0.0093,
+     "evidence": "measured",
+     "n": 7713
+    },
+    "allin": {
+     "value": 0.0228,
+     "evidence": "measured",
+     "n": 7713
+    }
+   },
+   "vs_4bet": {
+    "fold": {
+     "value": 0.1008,
+     "evidence": "measured",
+     "n": 4496
+    },
+    "call": {
+     "value": 0.7467,
+     "evidence": "measured",
+     "n": 4496
+    },
+    "raise": {
+     "value": 0.054,
+     "evidence": "measured",
+     "n": 4496
+    },
+    "allin": {
+     "value": 0.0985,
+     "evidence": "measured",
+     "n": 4496
+    }
+   }
+  },
+  "BTN": {
+   "vs_limp": {
+    "fold": {
+     "value": 0.7195,
+     "evidence": "measured",
+     "n": 919569
+    },
+    "call": {
+     "value": 0.1713,
+     "evidence": "measured",
+     "n": 919569
+    },
+    "raise": {
+     "value": 0.1034,
+     "evidence": "measured",
+     "n": 919569
+    },
+    "allin": {
+     "value": 0.0058,
+     "evidence": "measured",
+     "n": 919569
+    }
+   },
+   "vs_open": {
+    "fold": {
+     "value": 0.8637,
+     "evidence": "measured",
+     "n": 1142922
+    },
+    "call": {
+     "value": 0.1071,
+     "evidence": "measured",
+     "n": 1142922
+    },
+    "raise": {
+     "value": 0.0224,
+     "evidence": "measured",
+     "n": 1142922
+    },
+    "allin": {
+     "value": 0.0069,
+     "evidence": "measured",
+     "n": 1142922
+    }
+   },
+   "rfi": {
+    "fold": {
+     "value": 0.6584,
+     "evidence": "measured",
+     "n": 973324
+    },
+    "call": {
+     "value": 0.1131,
+     "evidence": "measured",
+     "n": 973324
+    },
+    "raise": {
+     "value": 0.2231,
+     "evidence": "measured",
+     "n": 973324
+    },
+    "allin": {
+     "value": 0.0055,
+     "evidence": "measured",
+     "n": 973324
+    },
+    "raise_to_bb": 3.0
+   },
+   "cold_vs_3bet": {
+    "fold": {
+     "value": 0.951,
+     "evidence": "measured",
+     "n": 55485
+    },
+    "call": {
+     "value": 0.0372,
+     "evidence": "measured",
+     "n": 55485
+    },
+    "raise": {
+     "value": 0.0051,
+     "evidence": "measured",
+     "n": 55485
+    },
+    "allin": {
+     "value": 0.0068,
+     "evidence": "measured",
+     "n": 55485
+    }
+   },
+   "vs_4bet": {
+    "fold": {
+     "value": 0.1159,
+     "evidence": "measured",
+     "n": 5541
+    },
+    "call": {
+     "value": 0.7372,
+     "evidence": "measured",
+     "n": 5541
+    },
+    "raise": {
+     "value": 0.048,
+     "evidence": "measured",
+     "n": 5541
+    },
+    "allin": {
+     "value": 0.0989,
+     "evidence": "measured",
+     "n": 5541
+    }
+   },
+   "call_vs_raise": {
+    "fold": {
+     "value": 0.5232,
+     "evidence": "measured",
+     "n": 7946
+    },
+    "call": {
+     "value": 0.4442,
+     "evidence": "measured",
+     "n": 7946
+    },
+    "raise": {
+     "value": 0.0093,
+     "evidence": "measured",
+     "n": 7946
+    },
+    "allin": {
+     "value": 0.0233,
+     "evidence": "measured",
+     "n": 7946
+    }
+   },
+   "vs_3bet": {
+    "fold": {
+     "value": 0.4735,
+     "evidence": "measured",
+     "n": 31706
+    },
+    "call": {
+     "value": 0.4282,
+     "evidence": "measured",
+     "n": 31706
+    },
+    "raise": {
+     "value": 0.043,
+     "evidence": "measured",
+     "n": 31706
+    },
+    "allin": {
+     "value": 0.0553,
+     "evidence": "measured",
+     "n": 31706
+    }
+   },
+   "limp_vs_raise": {
+    "fold": {
+     "value": 0.4708,
+     "evidence": "measured",
+     "n": 41326
+    },
+    "call": {
+     "value": 0.5064,
+     "evidence": "measured",
+     "n": 41326
+    },
+    "raise": {
+     "value": 0.0138,
+     "evidence": "measured",
+     "n": 41326
+    },
+    "allin": {
+     "value": 0.009,
+     "evidence": "measured",
+     "n": 41326
+    }
+   }
+  },
+  "SB": {
+   "vs_limp": {
+    "fold": {
+     "value": 0.5224,
+     "evidence": "measured",
+     "n": 929155
+    },
+    "call": {
+     "value": 0.3974,
+     "evidence": "measured",
+     "n": 929155
+    },
+    "raise": {
+     "value": 0.0737,
+     "evidence": "measured",
+     "n": 929155
+    },
+    "allin": {
+     "value": 0.0064,
+     "evidence": "measured",
+     "n": 929155
+    }
+   },
+   "vs_open": {
+    "fold": {
+     "value": 0.8479,
+     "evidence": "measured",
+     "n": 1432415
+    },
+    "call": {
+     "value": 0.1199,
+     "evidence": "measured",
+     "n": 1432415
+    },
+    "raise": {
+     "value": 0.0236,
+     "evidence": "measured",
+     "n": 1432415
+    },
+    "allin": {
+     "value": 0.0085,
+     "evidence": "measured",
+     "n": 1432415
+    }
+   },
+   "rfi": {
+    "fold": {
+     "value": 0.5013,
+     "evidence": "measured",
+     "n": 640779
+    },
+    "call": {
+     "value": 0.2698,
+     "evidence": "measured",
+     "n": 640779
+    },
+    "raise": {
+     "value": 0.2209,
+     "evidence": "measured",
+     "n": 640779
+    },
+    "allin": {
+     "value": 0.008,
+     "evidence": "measured",
+     "n": 640779
+    },
+    "raise_to_bb": 3.0
+   },
+   "cold_vs_3bet": {
+    "fold": {
+     "value": 0.9498,
+     "evidence": "measured",
+     "n": 88870
+    },
+    "call": {
+     "value": 0.0372,
+     "evidence": "measured",
+     "n": 88870
+    },
+    "raise": {
+     "value": 0.0055,
+     "evidence": "measured",
+     "n": 88870
+    },
+    "allin": {
+     "value": 0.0074,
+     "evidence": "measured",
+     "n": 88870
+    }
+   },
+   "vs_4bet": {
+    "fold": {
+     "value": 0.1118,
+     "evidence": "measured",
+     "n": 6584
+    },
+    "call": {
+     "value": 0.7295,
+     "evidence": "measured",
+     "n": 6584
+    },
+    "raise": {
+     "value": 0.0526,
+     "evidence": "measured",
+     "n": 6584
+    },
+    "allin": {
+     "value": 0.1062,
+     "evidence": "measured",
+     "n": 6584
+    }
+   },
+   "vs_3bet": {
+    "fold": {
+     "value": 0.4036,
+     "evidence": "measured",
+     "n": 14947
+    },
+    "call": {
+     "value": 0.4593,
+     "evidence": "measured",
+     "n": 14947
+    },
+    "raise": {
+     "value": 0.0619,
+     "evidence": "measured",
+     "n": 14947
+    },
+    "allin": {
+     "value": 0.0752,
+     "evidence": "measured",
+     "n": 14947
+    }
+   },
+   "limp_vs_raise": {
+    "fold": {
+     "value": 0.5993,
+     "evidence": "measured",
+     "n": 54659
+    },
+    "call": {
+     "value": 0.383,
+     "evidence": "measured",
+     "n": 54659
+    },
+    "raise": {
+     "value": 0.0113,
+     "evidence": "measured",
+     "n": 54659
+    },
+    "allin": {
+     "value": 0.0064,
+     "evidence": "measured",
+     "n": 54659
+    }
+   },
+   "call_vs_raise": {
+    "fold": {
+     "value": 0.5212,
+     "evidence": "measured",
+     "n": 7034
+    },
+    "call": {
+     "value": 0.4531,
+     "evidence": "measured",
+     "n": 7034
+    },
+    "raise": {
+     "value": 0.0063,
+     "evidence": "measured",
+     "n": 7034
+    },
+    "allin": {
+     "value": 0.0195,
+     "evidence": "measured",
+     "n": 7034
+    }
+   }
+  },
+  "BB": {
+   "vs_limp": {
+    "fold": {
+     "value": 0.0017,
+     "evidence": "measured",
+     "n": 1027525
+    },
+    "call": {
+     "value": 0.9071,
+     "evidence": "measured",
+     "n": 1027525
+    },
+    "raise": {
+     "value": 0.0844,
+     "evidence": "measured",
+     "n": 1027525
+    },
+    "allin": {
+     "value": 0.0068,
+     "evidence": "measured",
+     "n": 1027525
+    }
+   },
+   "vs_open": {
+    "fold": {
+     "value": 0.7893,
+     "evidence": "measured",
+     "n": 1607476
+    },
+    "call": {
+     "value": 0.1748,
+     "evidence": "measured",
+     "n": 1607476
+    },
+    "raise": {
+     "value": 0.0259,
+     "evidence": "measured",
+     "n": 1607476
+    },
+    "allin": {
+     "value": 0.01,
+     "evidence": "measured",
+     "n": 1607476
+    }
+   },
+   "cold_vs_3bet": {
+    "fold": {
+     "value": 0.9439,
+     "evidence": "measured",
+     "n": 134945
+    },
+    "call": {
+     "value": 0.0422,
+     "evidence": "measured",
+     "n": 134945
+    },
+    "raise": {
+     "value": 0.0057,
+     "evidence": "measured",
+     "n": 134945
+    },
+    "allin": {
+     "value": 0.0082,
+     "evidence": "measured",
+     "n": 134945
+    }
+   },
+   "vs_4bet": {
+    "fold": {
+     "value": 0.1115,
+     "evidence": "measured",
+     "n": 7236
+    },
+    "call": {
+     "value": 0.736,
+     "evidence": "measured",
+     "n": 7236
+    },
+    "raise": {
+     "value": 0.0482,
+     "evidence": "measured",
+     "n": 7236
+    },
+    "allin": {
+     "value": 0.1042,
+     "evidence": "measured",
+     "n": 7236
+    }
+   },
+   "call_vs_raise": {
+    "fold": {
+     "value": 0.4664,
+     "evidence": "measured",
+     "n": 2607
+    },
+    "call": {
+     "value": 0.5029,
+     "evidence": "measured",
+     "n": 2607
+    },
+    "raise": {
+     "value": 0.0058,
+     "evidence": "measured",
+     "n": 2607
+    },
+    "allin": {
+     "value": 0.0249,
+     "evidence": "measured",
+     "n": 2607
+    }
+   },
+   "vs_3bet": {
+    "fold": {
+     "value": 0.1772,
+     "evidence": "measured",
+     "n": 3590
+    },
+    "call": {
+     "value": 0.6421,
+     "evidence": "measured",
+     "n": 3590
+    },
+    "raise": {
+     "value": 0.0744,
+     "evidence": "measured",
+     "n": 3590
+    },
+    "allin": {
+     "value": 0.1064,
+     "evidence": "measured",
+     "n": 3590
+    }
+   }
+  }
+ },
+ "postflop": {
+  "flop": {
+   "cbet": {
+    "value": 0.7019,
+    "evidence": "measured",
+    "n": 737643
+   },
+   "lead": {
+    "value": 0.1948,
+    "evidence": "measured",
+    "n": 648736
+   },
+   "stab": {
+    "value": 0.274,
+    "evidence": "measured",
+    "n": 2298325
+   },
+   "fold_to_bet": {
+    "value": 0.6126,
+    "evidence": "measured",
+    "n": 1944938
+   },
+   "raise_vs_bet": {
+    "value": 0.0951,
+    "evidence": "measured",
+    "n": 1944938
+   },
+   "fold_to_raise": {
+    "value": 0.4471,
+    "evidence": "measured",
+    "n": 311492
+   },
+   "reraise": {
+    "value": 0.1119,
+    "evidence": "measured",
+    "n": 311492
+   },
+   "bet_size_pct": 57.5
+  },
+  "turn": {
+   "cbet": {
+    "value": 0.633,
+    "evidence": "measured",
+    "n": 501046
+   },
+   "lead": {
+    "value": 0.1472,
+    "evidence": "measured",
+    "n": 292297
+   },
+   "stab": {
+    "value": 0.2917,
+    "evidence": "measured",
+    "n": 1191380
+   },
+   "fold_to_bet": {
+    "value": 0.4899,
+    "evidence": "measured",
+    "n": 926683
+   },
+   "raise_vs_bet": {
+    "value": 0.0962,
+    "evidence": "measured",
+    "n": 926683
+   },
+   "fold_to_raise": {
+    "value": 0.331,
+    "evidence": "measured",
+    "n": 124481
+   },
+   "reraise": {
+    "value": 0.1118,
+    "evidence": "measured",
+    "n": 124481
+   },
+   "bet_size_pct": 47.5
+  },
+  "river": {
+   "cbet": {
+    "value": 0.6305,
+    "evidence": "measured",
+    "n": 323625
+   },
+   "lead": {
+    "value": 0.2155,
+    "evidence": "measured",
+    "n": 170472
+   },
+   "stab": {
+    "value": 0.2903,
+    "evidence": "measured",
+    "n": 769340
+   },
+   "fold_to_bet": {
+    "value": 0.5541,
+    "evidence": "measured",
+    "n": 544589
+   },
+   "raise_vs_bet": {
+    "value": 0.1026,
+    "evidence": "measured",
+    "n": 544589
+   },
+   "fold_to_raise": {
+    "value": 0.3863,
+    "evidence": "measured",
+    "n": 71092
+   },
+   "reraise": {
+    "value": 0.0909,
+    "evidence": "measured",
+    "n": 71092
+   },
+   "bet_size_pct": 47.5
+  }
+ },
+ "source": {
+  "phh": {
+   "dataset": "PHH dataset v2, data/handhq",
+   "hands": 3091300,
+   "table_type": "FR",
+   "stakes": "25-50NL",
+   "min_n": 20
+  }
+ }
+}

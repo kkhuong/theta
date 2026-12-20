@@ -1,0 +1,1 @@
+GREEN 2026-12-14 referee2: postflop-solver referee under GTOW-like tree c (12 flops x Octopi/GTOW ranges, <=0.3% pot) complete, rich tree b on 3 rainbow flops, theta engine matches postflop-solver on AcTc6c (0.008bb/class); bottom offsuit BB calls still lose (results/referee2_2026-12-14/README.md). Tree b incomplete (paused on swap > 3.5 GB).

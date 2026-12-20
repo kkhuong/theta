@@ -1,0 +1,11 @@
+soak: 300 rounds in 61 s (THETA_THREADS=4)
+rss after round 1: 15.7 MB
+rss after round 50 (reference: every kind of work has run, one-time loads in): 485.5 MB
+rss after round 300: 733.6 MB (+248.1 MB over the reference, 0.99 MB per round; +718.0 MB over round 1)
+peak rss: 733.6 MB
+open postflop solves at the end: 300 (budget THETA_OPEN_SOLVES_MB=32; 10 read back from disk or memory)
+rss after postflop_close all: 569.5 MB (+83.9 MB against the reference)
+held (physical footprint after the allocator gave its free pages back): reference 458.3 MB, round 300 706.5 MB, after closing 513.9 MB (+55.6 MB against the reference)
+verdict: GROWS: memory stays above the reference (unbounded registries; phase 4 must bring it back)
+resource manager at the end, before closing:
+  (no resource manager before phase 4)

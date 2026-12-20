@@ -1,0 +1,4 @@
+base Kh7d2c full compressed=false: storage 914 MB, estimate 1036 MB (isomorphic 1036 MB), build 0.08 s, 0.112 s/iteration, exploitability 9.7432 % pot after 20, OOP EV 269.3544 rss=1082146816
+base Kh7d2c full compressed=true: storage 457 MB, estimate 596 MB (isomorphic 596 MB), build 0.08 s, 0.118 s/iteration, exploitability 9.7233 % pot after 20, OOP EV 269.3893 rss=618774528
+w33 Kh7d2c full compressed=false: storage 914 MB, estimate 1036 MB (isomorphic 1036 MB), build 0.07 s, 0.107 s/iteration, exploitability 9.7432 % pot after 20, OOP EV 269.3544 rss=1063747584
+w33 Kh7d2c full compressed=true: storage 457 MB, estimate 596 MB (isomorphic 596 MB), build 0.06 s, 0.110 s/iteration, exploitability 9.7233 % pot after 20, OOP EV 269.3893 rss=600064000

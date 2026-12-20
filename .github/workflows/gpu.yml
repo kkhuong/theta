@@ -1,0 +1,118 @@
+# The portable GPU kernel (theta-postflop feature `gpu-wgpu`: the subtree-major DCFR walk through wgpu) built and
+# tested on GitHub's GPU-less runners through software adapters: Mesa lavapipe (Vulkan) on Linux, WARP (DX12) on
+# Windows. The same tests run on a real GPU with `THETA_GPU_TEST=1 cargo test -p theta-postflop --features gpu-wgpu
+# --lib gpu_wgpu` (docs/PLATFORMS.md, "Portable GPU kernel"). Called by ci.yml on every push it runs (main, ci/**:
+# a merge train's gate) and runs on its own for a push to gpu/** (`scripts/ci-branch.sh REF --prefix gpu`), which
+# runs nothing else. results/gpu_xplat_2026-12-19/README.md.
+name: gpu
+
+on:
+  push:
+    branches: ["gpu/**"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  THETA_COMPAT: hrc
+  # A missing adapter fails the tests instead of skipping them.
+  THETA_GPU_TEST: "1"
+
+jobs:
+  wgpu:
+    name: gpu ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-lavapipe
+            os: ubuntu-24.04
+            backend: vulkan
+          - name: windows-warp
+            os: windows-2025
+            backend: dx12
+            # WARP compiles a deep tree's kernel for many minutes: the smallest river's tests only.
+            spots: small
+    env:
+      WGPU_BACKEND: ${{ matrix.backend }}
+      THETA_GPU_TEST_SPOTS: ${{ matrix.spots }}
+    steps:
+      - name: Keep LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-${{ matrix.name }}
+      - name: Mesa lavapipe (a Vulkan driver on the CPU)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: DXC (Windows; wgpu's DX12 backend falls back to FXC without it, which rejects the kernel's barriers)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.8.2502 -R microsoft/DirectXShaderCompiler -p 'dxc_*.zip' -O dxc.zip
+          7z x -odxc dxc.zip > /dev/null
+          echo "$(cygpath -w "$PWD/dxc/bin/x64")" >> "$GITHUB_PATH"
+      - name: Build the kernel's tests
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-wgpu --lib --no-run
+      - name: The adapter and the kernel's tests (CPU agreement, bit identity, ICM, low_memory)
+        timeout-minutes: 25
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-wgpu --lib -- gpu_wgpu subtree_plan --nocapture --test-threads 1
+      - name: theta postflop_solve with device gpu runs the wgpu kernel and agrees with the CPU (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo build --profile fast-test --locked -p theta-cli --features gpu-wgpu
+          args='{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"33,75","raise":"100"}},"max_iterations":200,"accuracy":0.1,"cache":false}'
+          for d in cpu gpu; do
+            target/fast-test/theta --json call postflop_solve "$(echo "$args" | jq -c --arg d $d '. + {device: $d}')" > solve_$d.json
+            jq -c '{device: .run.device, kernel: .run.gpu_kernel, note: (.run.gpu_kernel_note // .run.device_note), exploitability_pct, game_value, iterations}' solve_$d.json
+          done
+          jq -e '.run.device == "gpu" and .run.gpu_kernel == "wgpu"' solve_gpu.json > /dev/null
+          jq -e -n --slurpfile c solve_cpu.json --slurpfile g solve_gpu.json \
+            '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
+          rm solve_cpu.json solve_gpu.json
+      # theta tune end to end on a software GPU (results/tune_any_machine_2026-12-19): the adapter is flagged as
+      # software, never measured, and every device choice is the CPU (a software GPU must never win).
+      - name: theta tune picks the CPU on a software GPU
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          cargo build --profile fast-test --locked -p theta-cli --features gpu-wgpu
+          bin=target/fast-test/theta; [ -x "$bin" ] || bin=target/fast-test/theta.exe
+          THETA_TUNING_FILE="$RUNNER_TEMP/tuning.json" THETA_CACHE=off "$bin" --json tune --quick > tune.json
+          jq -c '{gpu: .knobs["postflop.device"].gpu, note: .knobs["postflop.device"].note, value: .knobs["postflop.device"].value, batch: .knobs["batch.device"].value}' tune.json
+          jq -e '(.knobs["postflop.device"].value // {} | [.[]] | all(. == "cpu")) and ((.knobs["batch.device"].value // {"flop": "cpu"}).flop == "cpu")' tune.json > /dev/null
+          rm tune.json
+
+  # theta tune end to end on an Intel Mac (a virtual machine: Apple's paravirtual Metal device or none): every device
+  # choice is the CPU.
+  tune-intel-mac:
+    name: gpu tune macos-x86_64
+    # Intel macOS runners are few and queue for long: main's pushes only (as ci.yml's macos-x86_64), not merge trains.
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-macos-intel
+      - name: theta tune picks the CPU
+        run: |
+          cargo build --profile fast-test --locked -p theta-cli --features gpu
+          THETA_TUNING_FILE="$RUNNER_TEMP/tuning.json" THETA_CACHE=off target/fast-test/theta --json tune --quick > tune.json
+          jq -c '{gpu: .knobs["postflop.device"].gpu, note: .knobs["postflop.device"].note, value: .knobs["postflop.device"].value, classes: (.knobs["postflop.device"].classes // {} | map_values(.margin))}' tune.json
+          jq -e '(.knobs["postflop.device"].value // {} | [.[]] | all(. == "cpu"))' tune.json > /dev/null

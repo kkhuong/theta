@@ -1,0 +1,20 @@
+# For `cargo test` and `cargo run` only (not for the built programs, which read the
+# environment they are started in): most tests compare with recorded HRC results, so they
+# reproduce HRC's bugs (crates/theta-preflop/src/compat.rs). Tests of the fixed behaviour set
+# Compat::Fixed themselves.
+[env]
+THETA_COMPAT = "hrc"
+# Tests solve the same spots again and again and must not answer from (or fill) the user's solve
+# cache (crates/theta-api/src/cache.rs); the cache's own tests use a directory of their own.
+THETA_CACHE = "off"
+# Tests must not measure the machine before their first solve nor read the user's tuning file
+# (crates/theta-preflop/src/tuning.rs); the tuning tests set THETA_TUNING_FILE themselves.
+THETA_TUNE = "off"
+# Tests must not size their solves by this machine's free memory (the default limit is half of what is available
+# now: on a loaded 18 GB Mac 60-380 MB on 2026-12-18, so Monte Carlo trees of 400 MB were refused and six tests failed
+# in the merge gate; CI runners have other amounts). Tests of the limit itself pass `memory_mb` or set the variable.
+THETA_MEMORY_MB = "4096"
+# Estimates in tests and goldens are the model's on every OS, without the platform's calibrated overhead (Linux:
+# crates/theta-postflop/src/estimate.rs `os_overhead`, results/mem_xplat_2026-12-19), so recorded figures match on
+# macOS, Linux and Windows CI alike.
+THETA_MEMORY_OVERHEAD = "none"

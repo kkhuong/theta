@@ -1,0 +1,2 @@
+start Sat Dec 19 18:18:09 PST 2026 load { 2.06 3.88 7.07 } swap total = 5120.00M  used = 3762.38M  free = 1357.62M  (encrypted)
+end Sat Dec 19 18:18:35 PST 2026 load { 3.07 3.98 7.01 } swap total = 5120.00M  used = 3762.38M  free = 1357.62M  (encrypted)

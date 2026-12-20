@@ -1,0 +1,15 @@
+[package]
+name = "theta-runtime"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "theta's runtime foundation: tuning, threads, memory budget, system info, interrupts, HRC mode, platform-exact maths, the cache directory"
+
+[dependencies]
+# Pinned: jmath relies on these exact algorithms (see src/jmath.rs).
+libm = "=0.2.16"
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+# Signals (os::on_stop): sigaction, pipe, _exit.
+libc = "0.2"

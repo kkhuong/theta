@@ -1,0 +1,95 @@
+# Compares the sweep's storages per spot against f32 (DCFR, average strategy): range EVs, node strategies, per-combo
+# strategies and the small actions (under 5 % in the f32 answer), and writes summary.md / summary.json.
+#   snake compare.sn RAW_DIR OUT.md
+import json, sys, glob, os, collections
+raw, outmd = sys.argv[1], sys.argv[2]
+recs = collections.defaultdict(dict)
+for f in glob.glob(os.path.join(raw, '*__*.json')):
+    r = json.load(open(f)); recs[r['spot']][r['config']] = r
+BB = 100.0
+lines, summ = [], {}
+say = lines.append
+def freqs(n):
+    return {a['label']: a['frequency'] for a in n.get('actions', []) if a.get('frequency') is not None}
+def reach(rec, line):
+    # The share of the hands that get to `line` in this answer: the product of the frequencies of its actions.
+    r, path = 1.0, []
+    for tok in [t.strip() for t in line.split(',') if t.strip()]:
+        n = rec['nodes'].get(', '.join(path))
+        if not n: return None
+        f = next((a['frequency'] for a in n.get('actions', []) if a['token'] == tok), None)
+        if f is None: return None
+        r *= f; path.append(tok)
+    return r
+
+MIN_REACH = 0.02  # nodes reached less often in any answer are left out of the maxima (their strategy hardly matters)
+
+def combos(n):
+    # combo -> (weight, strategy vector)
+    return {h['hand']: (h.get('weight', 0.0), h['strategy']) for h in n.get('hands', [])}
+for spot in sorted(recs):
+    R = recs[spot]
+    if 'f32' not in R:
+        continue
+    ref = R['f32']; pot = ref['args']['pot']
+    say(f"\n### {spot}\n")
+    say("| storage | iterations | exploitability % pot | wall s | estimate MB | OOP EV bb | IP EV bb | ΔEV OOP bb | ΔEV IP bb | ΔEV % pot (max) | flag |")
+    say("|---|---|---|---|---|---|---|---|---|---|---|")
+    s = summ[spot] = {}
+    for c in ['f32', 'low_memory', 'compact']:
+        if c not in R: continue
+        r = R[c]
+        d = [r['game_value'][p] - ref['game_value'][p] for p in ('oop', 'ip')]
+        if c == 'compact' and 'low_memory' in R:
+            dl = max(abs(r['game_value'][p] - R['low_memory']['game_value'][p]) for p in ('oop', 'ip'))
+        else:
+            dl = None
+        s[c] = {'dev_vs_low_memory_pct_pot': None if dl is None else dl / pot * 100, 'iterations': r['iterations'], 'exploitability_pct': r['exploitability_pct'], 'wall_s': r['wall_s'],
+                'ev_bb': [r['game_value']['oop'] / BB, r['game_value']['ip'] / BB], 'dev_bb': [x / BB for x in d],
+                'dev_pct_pot': max(abs(x) for x in d) / pot * 100}
+        mem = round((r.get('estimate') or {}).get('memory_bytes', 0) / 1e6)
+        say(f"| {c} | {r['iterations']} | {r['exploitability_pct']:.3f} | {r['wall_s']:.1f} | {mem if mem is not None else '-'} | {r['game_value']['oop']/BB:.3f} | {r['game_value']['ip']/BB:.3f} | {d[0]/BB:+.3f} | {d[1]/BB:+.3f} | {s[c]['dev_pct_pot']:.3f} | {'warning' if r.get('accuracy_warning') else ''} |")
+    say("")
+    say("| node | action | f32 % | low_memory % | compact % |")
+    say("|---|---|---|---|---|")
+    node_stats = s.setdefault('nodes', {})
+    small = []
+    for line, n in ref['nodes'].items():
+        if n.get('type') != 'decision' or not freqs(n):
+            continue  # not a decision, or one the actor never reaches
+        rr = [reach(R[c], line) for c in R if line in R[c]['nodes']]
+        low = any(x is None or x < MIN_REACH for x in rr)
+        fr = {c: freqs(R[c]['nodes'][line]) for c in R if line in R[c]['nodes']}
+        for a, f in fr['f32'].items():
+            row = f"| {line or 'root'} ({n.get('player', '')}) | {a} | {100*f:.2f} | " + ' | '.join(f"{100*fr[c].get(a, float('nan')):.2f}" if c in fr else '-' for c in ('low_memory', 'compact')) + ' |'
+            say(row)
+            if f < 0.05:
+                small.append((line, a, f, {c: fr[c].get(a) for c in fr}))
+        # per-combo strategy distance: weighted mean of half the L1 distance (0 = same, 1 = disjoint), and max; vs f32,
+        # and compact vs low_memory (the 8-bit river alone: both are DCFR+ last iterates)
+        for c, base in (('low_memory', 'f32'), ('compact', 'f32'), ('compact', 'low_memory')):
+            if c not in R or base not in R or line not in R[c]['nodes'] or line not in R[base]['nodes']: continue
+            cr = combos(R[base]['nodes'][line])
+            fb = freqs(R[base]['nodes'][line])
+            cc = combos(R[c]['nodes'][line])
+            tw = td = mx = 0.0
+            for h, (w, st) in cr.items():
+                if h not in cc or w <= 0: continue
+                d = sum(abs((x or 0) - (y or 0)) for x, y in zip(st, cc[h][1])) / 2
+                tw += w; td += w * d; mx = max(mx, d)
+            node_stats.setdefault(line or 'root', {})[f'{c} vs {base}'] = {'mean_combo_tv': td / tw if tw else None, 'max_combo_tv': mx, 'low_reach': low,
+                'min_reach': min((x for x in rr if x is not None), default=None),
+                'max_action_diff_pts': max((abs(100 * (fr[c].get(a, 0) - f)) for a, f in fb.items()), default=0.0)}
+    say("")
+    say("| node | storages | max Δ action freq (points) | mean per-combo distance | max per-combo distance |")
+    say("|---|---|---|---|---|")
+    for line, st in node_stats.items():
+        for c, x in st.items():
+            m = '-' if x['mean_combo_tv'] is None else f"{x['mean_combo_tv']:.4f}"
+            say(f"| {line}{' (reach under 2 %)' if x['low_reach'] else ''} | {c} | {x['max_action_diff_pts']:.2f} | {m} | {x['max_combo_tv']:.3f} |")
+    s['small_actions'] = [{'node': l or 'root', 'action': a, 'f32': f, **{c: v for c, v in o.items()}} for l, a, f, o in small]
+    if small:
+        say("\nSmall actions (under 5 % in f32): " + '; '.join(f"{l or 'root'} {a}: " + ', '.join(f"{c} {100*v:.2f}%" for c, v in o.items() if v is not None) for l, a, f, o in small))
+open(outmd, 'w').write('\n'.join(lines) + '\n')
+json.dump(summ, open(outmd.replace('.md', '.json'), 'w'), indent=1)
+print('\n'.join(lines))
