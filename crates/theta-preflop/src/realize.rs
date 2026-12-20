@@ -176,6 +176,12 @@ pub struct Settings {
     /// the chip net. Left out of the settings' JSON when off, so earlier caches stay valid.
     #[serde(default, skip_serializing_if = "is_false")]
     pub leafnet_icm: bool,
+    /// Exact solves (not `leafnet`) under a tournament model (ICM, MTT ICM, FGS, bounties, ...):
+    /// pay every flop terminal what the solve's own equity model says the stacks after the hand
+    /// are worth ([`end_curve`]), instead of chips mapped linearly onto the pot's prize-money swing.
+    /// No effect under chip EV. Left out of the settings' JSON when off (earlier caches stay valid).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub tournament: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -224,9 +230,117 @@ fn to_end_units(solver: &McSolver, spot: &Spot, solved: &mut Solved) {
     }
 }
 
+/// What the stacks after a heads-up end are worth under the solve's equity model, as a function
+/// of the out-of-position player's stack (the in-position player holds the rest of the two
+/// players' chips; everyone else's stack as at the end): the payoffs of a flop solved with
+/// tournament values (theta-postflop's `realize::FlopCurve`, the same fields). Big blinds and
+/// prize units; postflop order (out of position first).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EndCurve {
+    pub behind: [f64; 2],
+    /// Out of position's stack after the hand, ascending, from losing the effective stack to
+    /// winning the pot and the effective stack; losing and winning the pot are points.
+    pub stacks: Vec<f64>,
+    pub values: [Vec<f64>; 2],
+}
+
+impl EndCurve {
+    /// Player `p`'s value (prize units) when out of position ends with `s` big blinds (linear
+    /// between the points, clamped at the ends).
+    pub fn value_at(&self, p: usize, s: f64) -> f64 {
+        let (x, y) = (&self.stacks, &self.values[p]);
+        let n = x.len();
+        if s <= x[0] {
+            return y[0];
+        }
+        if s >= x[n - 1] {
+            return y[n - 1];
+        }
+        let k = x.partition_point(|&v| v <= s).clamp(1, n - 1);
+        y[k - 1] + (s - x[k - 1]) / (x[k] - x[k - 1]) * (y[k] - y[k - 1])
+    }
+
+    /// What winning the pot (`pot` big blinds) is worth over losing it, per player.
+    pub fn swing(&self, pot: f64) -> [f64; 2] {
+        let (lose0, win0) = (self.behind[0], self.behind[0] + pot);
+        [self.value_at(0, win0) - self.value_at(0, lose0), self.value_at(1, lose0) - self.value_at(1, win0)]
+    }
+}
+
+/// Points of an [`end_curve`] (besides losing and winning the pot exactly).
+pub const CURVE_POINTS: usize = 33;
+
+/// The value curve of the heads-up end `spot` under `solver`'s equity model: `points` stacks of
+/// the out-of-position player after the hand, evenly spaced from `behind - E` to
+/// `behind + pot + E` (E the effective stack) plus `behind` and `behind + pot`, each valued as an
+/// end of the hand by [`crate::nash::Valuation::end`] (prizes, bounties and the next hands as the
+/// model has them; a stack of 0 busts its owner, knocked out by the other). `None` under chip EV,
+/// for pots of three or more, and when a player outside the pot has no chips left.
+pub fn end_curve(solver: &McSolver, spot: &Spot, points: usize) -> Result<Option<EndCurve>, String> {
+    end_curve_with(&solver.setup, &solver.valuation, &solver.nodes[spot.node].path, spot, points)
+}
+
+/// [`end_curve`] under any `valuation` of `setup`'s hand (for comparisons: the same end valued by
+/// another model), the end reached by `path`.
+pub fn end_curve_with(
+    setup: &crate::betting::HandSetup,
+    valuation: &crate::nash::Valuation,
+    path: &[crate::betting::Action],
+    spot: &Spot,
+    points: usize,
+) -> Result<Option<EndCurve>, String> {
+    if matches!(valuation.model, crate::nash::EquityModel::ChipEv { .. }) || spot.players.len() != 2 {
+        return Ok(None);
+    }
+    let mut pos = Position::new(setup);
+    for &action in path {
+        pos = pos.replay(action)?;
+    }
+    let state = &pos.state;
+    let n = setup.players();
+    let (oop, ip) = (spot.players[spot.order[0]], spot.players[spot.order[1]]);
+    if (0..n).any(|p| p != oop && p != ip && state.stacks[p] <= 0) {
+        return Ok(None);
+    }
+    let (b0, b1, pot) = (state.stacks[oop], state.stacks[ip], state.pot());
+    let total = b0 + b1 + pot;
+    if setup.stacks.iter().sum::<i64>() != state.stacks.iter().sum::<i64>() + pot {
+        return Err(format!("end {}: the chips at the end do not add up to the stacks at the start", spot.path));
+    }
+    let eff = b0.min(b1);
+    let (lo, hi) = (b0 - eff, b0 + pot + eff);
+    let mut grid: Vec<i64> = (0..points.max(2)).map(|k| lo + ((hi - lo) as f64 * k as f64 / (points.max(2) - 1) as f64).round() as i64).collect();
+    grid.extend([b0, b0 + pot]);
+    grid.sort_unstable();
+    grid.dedup();
+    let mut set = crate::nash::EndSet::default();
+    let mut ids = Vec::with_capacity(grid.len());
+    for &s in &grid {
+        let mut stacks = state.stacks.clone();
+        stacks[oop] = s;
+        stacks[ip] = total - s;
+        let busted_by = (0..n)
+            .map(|p| match stacks[p] {
+                0 if p == oop => Some(vec![ip]),
+                0 if p == ip => Some(vec![oop]),
+                _ => None,
+            })
+            .collect();
+        ids.push(set.id(&crate::betting::EndState { stacks, split: false, busted_by, contestants: 2 })?);
+    }
+    let values = set.values(setup, valuation)?;
+    let bb = setup.big_blind as f64;
+    let column = |p: usize| ids.iter().map(|&i| values[i as usize][p]).collect::<Vec<f64>>();
+    Ok(Some(EndCurve {
+        behind: [b0 as f64 / bb, b1 as f64 / bb],
+        stacks: grid.iter().map(|&s| s as f64 / bb).collect(),
+        values: [column(oop), column(ip)],
+    }))
+}
+
 impl Default for Settings {
     fn default() -> Self {
-        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false }
+        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false }
     }
 }
 
@@ -369,6 +483,10 @@ pub struct FlopRequest {
     /// Stop the solve at this exploitability (% of the pot) or after this many iterations.
     pub target_pct: f64,
     pub max_iterations: u32,
+    /// Tournament payoffs of the flop's terminals (`Settings::tournament`): the solver returns
+    /// every EV in chips of a pot-sized swing per player (theta-postflop's `solve_flop_evs_curve`).
+    /// `None`: chips.
+    pub payoff: Option<std::sync::Arc<EndCurve>>,
 }
 
 /// A solved flop: per player, every hand's postflop EV and its check-down EV (the same game
@@ -422,6 +540,17 @@ fn solve_ranges(spot: &Spot, settings: &Settings) -> ([Vec<f32>; 2], [usize; 2])
 /// Solves a heads-up spot on each of `flops` with `solver` (FLOPS_AT_ONCE at a time, each on every
 /// core).
 pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Vec<FlopSolve>, String> {
+    solve_flops_with(spot, flops, settings, solver, None)
+}
+
+/// [`solve_flops`] with tournament payoffs ([`FlopRequest::payoff`]).
+pub fn solve_flops_with(
+    spot: &Spot,
+    flops: &[(String, f64)],
+    settings: &Settings,
+    solver: FlopSolver,
+    payoff: Option<std::sync::Arc<EndCurve>>,
+) -> Result<Vec<FlopSolve>, String> {
     if spot.players.len() != 2 {
         return Err("solve_heads_up needs two players".into());
     }
@@ -437,6 +566,7 @@ pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings, so
             ranges: ranges.clone(),
             target_pct: settings.target_pct,
             max_iterations: settings.max_iterations,
+            payoff: payoff.clone(),
         };
         let evs = solver(&request)?;
         let mut out = FlopSolve {
@@ -542,8 +672,19 @@ pub fn aggregate(spot: &Spot, solves: &[FlopSolve], weights: &[f64], seconds: f6
 
 /// Solves a heads-up spot on `flops` with `solver` and returns its per-class realization.
 pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Solved, String> {
+    solve_heads_up_with(spot, flops, settings, solver, None)
+}
+
+/// [`solve_heads_up`] with tournament payoffs: the deltas are shares of each player's own swing.
+pub fn solve_heads_up_with(
+    spot: &Spot,
+    flops: &[(String, f64)],
+    settings: &Settings,
+    solver: FlopSolver,
+    payoff: Option<std::sync::Arc<EndCurve>>,
+) -> Result<Solved, String> {
     let start = Instant::now();
-    let solves = solve_flops(spot, flops, settings, solver)?;
+    let solves = solve_flops_with(spot, flops, settings, solver, payoff)?;
     let weights: Vec<f64> = flops.iter().map(|f| f.1).collect();
     Ok(aggregate(spot, &solves, &weights, start.elapsed().as_secs_f64()))
 }
@@ -832,7 +973,13 @@ pub fn compute(
             }
         }
         crate::interrupt::check()?;
-        let s = solve_heads_up(spot, &flop_set, settings, flop_solver)?;
+        let curve = if settings.tournament { end_curve(solver, spot, CURVE_POINTS)?.map(std::sync::Arc::new) } else { None };
+        let tournament = curve.is_some();
+        let mut s = solve_heads_up_with(spot, &flop_set, settings, flop_solver, curve)?;
+        if tournament {
+            // Shares of each player's own swing, into the units the solver applies them in.
+            to_end_units(solver, spot, &mut s);
+        }
         postflop_solves += flop_set.len();
         progress(&format!(
             "realization round {round}: spot {}/{total} {} pot {:.2}bb spr {:.2} freq {:.4}: R {:.3}/{:.3} ({:.1}s, {:.2}% pot)",
@@ -1050,6 +1197,38 @@ mod tests {
         let mut three = s.clone();
         three.players.push(3);
         assert!(solve_heads_up(&three, &[("Kc9d5h".into(), 1.0)], &settings, &stub).is_err());
+    }
+
+    /// A heads-up end's tournament value curve agrees with the end's own values where the pot is
+    /// won or lost outright (the same valuation), and its swings are the end's; chip EV has none.
+    #[test]
+    fn end_curve_matches_the_end_values() {
+        use crate::betting::HandSetup;
+        use crate::mc::{McSolver, Rng, Sampling};
+        use crate::nash::EquityModel;
+        use crate::tree::TreeRules;
+        let setup = HandSetup::new(vec![200_000, 300_000, 150_000, 250_000], 10_000, 5_000, 0);
+        let rules = TreeRules::General(Default::default());
+        let model = EquityModel::Icm { payouts: vec![0.5, 0.3, 0.2], bounty: None };
+        let solver = McSolver::new(setup.clone(), model, 2, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
+        let ends: Vec<Spot> = spots(&solver).unwrap().into_iter().filter(|s| s.players.len() == 2).collect();
+        assert!(ends.len() > 3);
+        for spot in &ends {
+            let curve = end_curve(&solver, spot, CURVE_POINTS).unwrap().expect("a curve under ICM");
+            assert!(curve.stacks.windows(2).all(|w| w[1] > w[0]));
+            let NodeKind::End(end) = &solver.nodes[spot.node].kind else { panic!("not an end") };
+            for (k, &seat) in [spot.players[spot.order[0]], spot.players[spot.order[1]]].iter().enumerate() {
+                let values: Vec<f64> = (0..end.outcome_count()).map(|o| end.equity(o)[seat]).collect();
+                let (lo, hi) = values.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+                let sw = curve.swing(spot.pot)[k];
+                assert!((sw - (hi - lo)).abs() < 1e-9, "{}: swing {sw} vs the end's {}", spot.path, hi - lo);
+                let win = curve.value_at(k, if k == 0 { curve.behind[0] + spot.pot } else { curve.behind[0] });
+                assert!((win - hi).abs() < 1e-9, "{}: win {win} vs {hi}", spot.path);
+            }
+        }
+        let chips = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
+        let s = spots(&chips).unwrap().into_iter().find(|s| s.players.len() == 2).unwrap();
+        assert!(end_curve(&chips, &s, CURVE_POINTS).unwrap().is_none());
     }
 
     /// A table that the features explain exactly is kept by the smoothing at any strength;

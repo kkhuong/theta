@@ -90,6 +90,115 @@ impl FlopIcm {
     }
 }
 
+/// Any tournament valuation of the hand's end for [`solve_flop_evs_curve`]: each player's value
+/// (prize units) as a function of the out-of-position player's stack after the hand, the other
+/// stacks fixed and the in-position player holding the rest of the two players' chips. Given at
+/// `stacks` (ascending, big blinds) and linear in between; theta-preflop computes it with the
+/// solve's own equity model (ICM, MTT ICM, FGS, bounties: `theta_preflop::realize::end_curve`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlopCurve {
+    /// The two players' stacks behind at the flop (out of position first).
+    pub behind: [f64; 2],
+    /// Out of position's stack after the hand, ascending: from `behind[0] - E` to
+    /// `behind[0] + pot + E` (E the effective stack), with `behind[0]` and `behind[0] + pot` among them.
+    pub stacks: Vec<f64>,
+    /// Per player (out of position first), its value at each of `stacks`.
+    pub values: [Vec<f64>; 2],
+}
+
+impl FlopCurve {
+    /// Checks the shape: at least two points, ascending, finite, one value per point.
+    pub fn validate(&self) -> Result<(), String> {
+        let n = self.stacks.len();
+        if n < 2 || self.values.iter().any(|v| v.len() != n) {
+            return Err(format!("a value curve needs at least two points and one value per point per player ({n} points)"));
+        }
+        if self.stacks.windows(2).any(|w| !(w[1] > w[0])) || self.stacks.iter().chain(self.values.iter().flatten()).any(|x| !x.is_finite()) {
+            return Err("a value curve's stacks must ascend and every number be finite".into());
+        }
+        Ok(())
+    }
+
+    /// Player `p`'s value when out of position ends the hand with `s` (clamped to the curve).
+    pub fn value_at(&self, p: usize, s: f64) -> f64 {
+        let (x, y) = (&self.stacks, &self.values[p]);
+        let n = x.len();
+        if s <= x[0] {
+            return y[0];
+        }
+        if s >= x[n - 1] {
+            return y[n - 1];
+        }
+        let k = x.partition_point(|&v| v <= s).clamp(1, n - 1);
+        let t = (s - x[k - 1]) / (x[k] - x[k - 1]);
+        y[k - 1] + t * (y[k] - y[k - 1])
+    }
+
+    /// Player `p`'s value when `winner` takes the pot (and nothing more changes hands).
+    fn value(&self, pot: f64, p: usize, winner: usize) -> f64 {
+        let s = if winner == 0 { self.behind[0] + pot } else { self.behind[0] };
+        self.value_at(p, s)
+    }
+
+    /// What winning the pot is worth over losing it, per player (prize units).
+    pub fn swing(&self, pot: f64) -> [f64; 2] {
+        [0, 1].map(|p| self.value(pot, p, p) - self.value(pot, p, 1 - p))
+    }
+}
+
+/// [`solve_flop_evs`] with the payoffs of a [`FlopCurve`] (`Game::set_utility`), in the same units
+/// as [`solve_flop_evs_icm`]: chips of a pot-sized swing per player. What generalises the ICM net's
+/// target to FGS, MTT ICM and bounties.
+#[allow(clippy::too_many_arguments)]
+pub fn solve_flop_evs_curve(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    curve: &FlopCurve,
+) -> Result<FlopEvs, String> {
+    curve.validate()?;
+    let s = curve.swing(pot);
+    if s.iter().any(|&x| !(x > 0.0)) {
+        return Err(format!("the value curve gives a pot no worth to a player (swings {s:?})"));
+    }
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(curve)))
+}
+
+#[derive(Clone, Copy)]
+enum Payoff<'a> {
+    Icm(&'a FlopIcm),
+    Curve(&'a FlopCurve),
+}
+
+impl Payoff<'_> {
+    fn set(&self, game: &mut Game) -> Result<(), String> {
+        match *self {
+            Payoff::Icm(i) => game.set_icm(i.behind, &i.others, &i.payouts),
+            Payoff::Curve(c) => {
+                let c = c.clone();
+                let start = c.behind;
+                game.set_utility(start, move |p, fin| c.value_at(p, fin[0]))
+            }
+        }
+    }
+    fn swing(&self, pot: f64) -> [f64; 2] {
+        match *self {
+            Payoff::Icm(i) => i.swing(pot),
+            Payoff::Curve(c) => c.swing(pot),
+        }
+    }
+    fn lose(&self, pot: f64, p: usize) -> f64 {
+        match *self {
+            Payoff::Icm(i) => i.value(pot, p, 1 - p, 0.0),
+            Payoff::Curve(c) => c.value(pot, p, 1 - p),
+        }
+    }
+}
+
 /// [`solve_flop_evs`] with ICM payoffs (`Game::set_icm` on both games). Every EV is given in
 /// chips of a pot-sized swing: `pot * ($EV - $ if the player loses the pot) / swing`, so that
 /// (postflop - check-down) / pot is the player's gain as a share of what the pot is worth to him
@@ -106,7 +215,7 @@ pub fn solve_flop_evs_icm(
     max_iterations: u32,
     icm: &FlopIcm,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(icm))
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -118,7 +227,7 @@ fn solve_flop_evs_with(
     ranges: [&[f32]; 2],
     target_pct: f64,
     max_iterations: u32,
-    icm: Option<&FlopIcm>,
+    icm: Option<Payoff>,
 ) -> Result<FlopEvs, String> {
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let board = crate::cards::parse_board(board)?;
@@ -128,7 +237,7 @@ fn solve_flop_evs_with(
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = match icm {
         Some(i) => {
-            game.set_icm(i.behind, &i.others, &i.payouts)?;
+            i.set(&mut game)?;
             let s = i.swing(pot);
             (s[0] + s[1]) / 2.0 / pot
         }
@@ -150,9 +259,9 @@ fn solve_flop_evs_with(
     // Chips of a pot-sized swing (identity without ICM).
     let mut to_chips = [(0.0, 1.0); 2];
     if let Some(i) = icm {
-        check.set_icm(i.behind, &i.others, &i.payouts)?;
+        i.set(&mut check)?;
         let s = i.swing(pot);
-        to_chips = [0, 1].map(|p| (i.value(pot, p, 1 - p, 0.0), pot / s[p]));
+        to_chips = [0, 1].map(|p| (i.lose(pot, p), pot / s[p]));
     }
     let mut hands: [Vec<(usize, f64, f64)>; 2] = [Vec::new(), Vec::new()];
     for (p, out) in hands.iter_mut().enumerate() {
@@ -163,4 +272,57 @@ fn solve_flop_evs_with(
         *out = game.t.hands[p].iter().zip(post.iter().zip(&down)).map(|(&(a, b), (&x, &y))| (crate::cards::combo_index(a, b), chips(x), chips(y))).collect();
     }
     Ok(FlopEvs { hands, exploitability: expl / scale, iterations: game.iteration })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bets() -> FlopBets {
+        FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 }
+    }
+
+    /// A curve read off the ICM formula at many points pays what `set_icm` pays: the two solves
+    /// agree hand by hand (the curve's only error is its linear interpolation).
+    #[test]
+    fn icm_curve_matches_icm_payoffs() {
+        let ranges: Vec<f32> = (0..1326).map(|i| if i % 7 == 0 { 1.0 } else { 0.0 }).collect();
+        let icm = FlopIcm { behind: [20.0, 30.0], others: vec![25.0, 12.0], payouts: vec![0.5, 0.3, 0.2] };
+        let (pot, eff) = (6.0, 20.0);
+        let (lo, hi) = (icm.behind[0] - eff, icm.behind[0] + pot + eff);
+        let n = 4001;
+        let stacks: Vec<f64> = (0..n).map(|k| lo + (hi - lo) * k as f64 / (n - 1) as f64).collect();
+        let values = [0, 1].map(|p| {
+            stacks
+                .iter()
+                .map(|&s| {
+                    let mut st = vec![s, icm.behind[0] + icm.behind[1] + pot - s];
+                    st.extend_from_slice(&icm.others);
+                    crate::payoff::icm_equity(&st, &icm.payouts)[p]
+                })
+                .collect()
+        });
+        let curve = FlopCurve { behind: icm.behind, stacks, values };
+        assert!((curve.swing(pot)[0] - icm.swing(pot)[0]).abs() < 1e-9);
+        let a = solve_flop_evs_icm("Kh7d2c", pot, eff, &bets(), [&ranges, &ranges], 0.0, 40, &icm).unwrap();
+        let b = solve_flop_evs_curve("Kh7d2c", pot, eff, &bets(), [&ranges, &ranges], 0.0, 40, &curve).unwrap();
+        for p in 0..2 {
+            assert_eq!(a.hands[p].len(), b.hands[p].len());
+            for (x, y) in a.hands[p].iter().zip(&b.hands[p]) {
+                assert_eq!(x.0, y.0);
+                assert!((x.1 - y.1).abs() < 2e-3 * pot && (x.2 - y.2).abs() < 2e-3 * pot, "{x:?} vs {y:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn curve_interpolates_and_rejects_bad_shapes() {
+        let c = FlopCurve { behind: [10.0, 10.0], stacks: vec![0.0, 10.0, 20.0], values: [vec![0.0, 1.0, 3.0], vec![3.0, 1.0, 0.0]] };
+        assert!(c.validate().is_ok());
+        assert!((c.value_at(0, 15.0) - 2.0).abs() < 1e-12);
+        assert_eq!(c.value_at(1, -5.0), 3.0);
+        assert_eq!(c.value_at(1, 25.0), 0.0);
+        let bad = FlopCurve { stacks: vec![0.0, 0.0, 1.0], ..c.clone() };
+        assert!(bad.validate().is_err());
+    }
 }

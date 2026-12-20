@@ -265,6 +265,12 @@ fn realization_schema() -> Value {
                                         (fictitious play over the tables; overrides damping). Each round solves another \
                                         draw of flops, so the average covers more of the 44. The output reports each \
                                         round's change (convergence)."},
+            "tournament": {"type": "boolean", "default": false,
+                           "description": "Under a tournament model (icm, mtt_icm, fgs, bounties): each flop solve pays its \
+                                           terminals what the model says the stacks after the hand are worth (for FGS: \
+                                           the value of the next hands from there), so the risk of busting or losing \
+                                           stacks postflop costs prize money. Off: chip solves, their pot shares applied \
+                                           as shares of the pot's prize-money swing. No effect under chip EV."},
             "cache_dir": {"type": "string",
                           "description": "Where the tables of each round are kept, keyed by the hand, tree, model and \
                                           these settings; a run with the same ones reads them instead of solving \

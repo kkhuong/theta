@@ -303,6 +303,14 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
   share of the pot and `R`.
 - Pots of three or more players take the mean tables of the solved heads-up ends (out of position or last to act,
   by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
+- **Tournament payoffs** (`tournament: true`, 2026-12-20; ICM, MTT ICM, FGS, bounties): each flop solve pays its
+  terminals what the solve's own equity model says the stacks after the hand are worth (under FGS: the simulated
+  next hands from those stacks, then ICM; a stack of 0 busts its owner), read off 33 points of each end's value
+  curve (`realize::end_curve`). So a player who risks a stack postflop pays for it in prize money, as when
+  going all-in preflop. Without it the flops are solved for chips and each class's pot share is applied as a share of the
+  pot's prize-money swing (as if the tournament changed nothing after the flop). Same cost per flop as a chip solve,
+  plus the curve (FGS: one valuation of the next hands per point, seconds). How far the two are apart:
+  results/leafnet_fgs_2026-12-20/README.md.
 - Cost: one exact solve per flop per solved end, about 8-13 s per flop at 20bb on the M3 Pro (two flops at a time, about 0.7 GB each,
   each on every core): 8 ends x 8 flops is about 18 minutes per round; the check-down sampling itself is fast
   (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-preflop/README.md`, "Equity realization".
