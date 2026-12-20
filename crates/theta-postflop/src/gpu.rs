@@ -31,13 +31,10 @@ use std::ptr::NonNull;
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-#[cfg(test)]
 use objc2_foundation::NSString;
-#[cfg(test)]
-use objc2_metal::{MTLCompileOptions, MTLLibrary};
 use objc2_metal::{
-    MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLComputeCommandEncoder,
-    MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice, MTLResourceOptions, MTLSize,
+    MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompileOptions, MTLComputeCommandEncoder,
+    MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary, MTLResourceOptions, MTLSize,
 };
 
 use crate::arena::BlockRef;
@@ -1183,8 +1180,13 @@ impl GpuSolver {
         let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
         let maxh = n[0].max(n[1]);
         // The prefix-sum terminal kernel's threadgroup rows are sized by the larger range (`term_ps`).
-        let lib = crate::gpu_cache::library(&dev, &format!("#define PS_MAXH {}\n{SHADER}", maxh.max(1)), true)?;
-        let pipe = |name: &str| -> Result<Pipeline, String> { lib.pipeline(&dev, name) };
+        let lib = dev
+            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define PS_MAXH {}\n{SHADER}", maxh.max(1))), None)
+            .map_err(|e| format!("Metal shader: {}", e.localizedDescription()))?;
+        let pipe = |name: &str| -> Result<Pipeline, String> {
+            let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
+            dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
+        };
         if li && maxh as usize > 1326 {
             return Err(format!("{maxh} hands: at most 1326"));
         }
@@ -1525,8 +1527,16 @@ impl GpuSolver {
                     *s = (lo, list8.len() as u32);
                 }
             }
-            let lib = crate::gpu_cache::library(&dev, &shader_li(), false).map_err(|e| format!("{e} (last iterate)"))?;
-            let pipe = |name: &str| -> Result<Pipeline, String> { lib.pipeline(&dev, name) };
+            let opts = MTLCompileOptions::new();
+            #[allow(deprecated)]
+            opts.setFastMathEnabled(false);
+            let lib = dev
+                .newLibraryWithSource_options_error(&NSString::from_str(&shader_li()), Some(&opts))
+                .map_err(|e| format!("Metal shader (last iterate): {}", e.localizedDescription()))?;
+            let pipe = |name: &str| -> Result<Pipeline, String> {
+                let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
+                dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
+            };
             let up8 = pipe("up8")?;
             if up8.maxTotalThreadsPerThreadgroup() < TG8 {
                 return Err(format!("Metal: the 8-bit update needs {TG8} threads per threadgroup, the GPU allows {}", up8.maxTotalThreadsPerThreadgroup()));
@@ -1648,6 +1658,11 @@ impl GpuSolver {
         if !on && self.b.scratch.length() < self.nodes as usize * self.maxh as usize * 4 {
             self.b.scratch = zeros(&self.dev, self.nodes as usize * self.maxh as usize * 4).expect("Metal: scratch buffer");
         }
+    }
+
+    /// Bytes of the prefix-sum terminal kernel's sweep layouts (`term_ps`), part of `bytes`.
+    pub fn layout_bytes(&self) -> usize {
+        self.b.ps_oh.length() + self.b.ps_th.length() + self.b.ps_loff.length() + self.b.ps_seg.length()
     }
 
     /// Bytes held on the GPU (shared memory) beyond the game's own: the current strategy, and

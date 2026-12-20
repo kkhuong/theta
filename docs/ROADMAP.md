@@ -192,7 +192,10 @@ Not scheduled yet:
           `auto` unchanged on this Mac. Next (Kevin 2026-12-19, "build the right supports", one branch each, so the
           fallback can go): ~~compact 8-bit rows and trimmed rows~~ (done 2026-12-19, results/gpu_subtree_compact_2026-12-19:
           compact rivers / turns 1.4-2.5x the CPU; flop trees measured slower on the subtree kernel, so they route to
-          breadth-first until its top walk is parallel), shared rivers natively, locks, 16-bit storage, exact
+          breadth-first until its top walk is parallel; since 2026-12-20 the breadth-first kernel's terminals are
+          O(m_o + m_p), `term_ps`, 1.4-2.3x on rivers and 1.9x on turns and flops, and it measured faster than the
+          subtree kernel on river_srp and turn_srp at 16x the memory: re-measure the routing, results/
+          gtopen_port_2026-12-20), shared rivers natively, locks, 16-bit storage, exact
           bunching (kept on whichever kernel is faster), small ranges; then a measurement on a discrete GPU
           (slot b's CUDA / HIP port, branch theta-gpu-xplat). **CPU and GPU together** (device `both`, Kevin
           2026-12-19): engine `theta_postflop::gpu_split` (the subtree kernel's units split between the GPU and the CPU

@@ -21,14 +21,13 @@ for spot in river river_big turn; do
   echo "== subtree $spot"
   ONLY=gpu GPU_SUBTREE=1 "$BIN/gpu_bench" $spot 200
 done
-# Item 3: set-up time of 6 solves in a row, the compile cache off (as before) and on.
+# Item 3: set-up time of 6 solves in a row in one process (what keeping the GPU set-up between flops could save).
+# The run in raw/timings.txt also toggled THETA_GPU_PIPELINES, a compile cache that was measured and dropped.
 for spot in turn flop; do
-  for cache in 0 16; do
-    echo "== item3 $spot levels THETA_GPU_PIPELINES=$cache"
-    ONLY=gpu THETA_GPU_PIPELINES=$cache GPU_BUILDS=6 "$BIN/gpu_bench" $spot 2 | grep set-up
-    echo "== item3 $spot subtree THETA_GPU_PIPELINES=$cache"
-    ONLY=gpu GPU_SUBTREE=1 THETA_GPU_PIPELINES=$cache GPU_BUILDS=6 "$BIN/gpu_bench" $spot 2 | grep set-up
-  done
+  echo "== item3 $spot levels"
+  ONLY=gpu GPU_BUILDS=6 "$BIN/gpu_bench" $spot 2 | grep set-up
+  echo "== item3 $spot subtree"
+  ONLY=gpu GPU_SUBTREE=1 GPU_BUILDS=6 "$BIN/gpu_bench" $spot 2 | grep set-up
 done
 # Item 1: paired and trips flops, the reduced (suit-isomorphic) tree against the full one, CPU, 40 iterations.
 echo "== item1"
