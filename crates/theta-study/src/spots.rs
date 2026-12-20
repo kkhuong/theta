@@ -1376,49 +1376,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         }
     };
     // The GPU, when the spot was built for it and has no locks (a lock moves it to the CPU).
-    let mut gpu: Option<engine::Gpu> = None;
-    // Both: the CPU and the GPU on one solve (theta-postflop gpu_split), when the spot was built for it.
-    let mut both: Option<engine::Both> = None;
-    if spot.fast && max > 0 {
-        if let Some(share) = spot.device.both {
-            let refused = if !spot.locked.is_empty() {
-                Some("node locks are not on the GPU".to_string())
-            } else {
-                match spot.engine.both_start(share, spot.threads) {
-                    Ok(b) => {
-                        both = Some(b);
-                        None
-                    }
-                    Err(e) => Some(e),
-                }
-            };
-            if let Some(e) = refused {
-                if REQUIRED.with(|r| r.get()) {
-                    return Err(format!("{DEVICE_REFUSED}both: {e}"));
-                }
-                let (class, bytes) = (spot.device.class.take(), spot.device.tree_bytes);
-                spot.device = Device { class, tree_bytes: bytes, warning: device::loud(&format!("device both refused: {e}")), ..Device::cpu(Some(format!("device both refused: {e}; solved on the CPU"))) };
-            }
-        }
-    }
-    if spot.fast && spot.device.gpu && spot.device.both.is_none() && max > 0 {
-        if !spot.locked.is_empty() {
-            if spot.device.strict {
-                return Err(format!("{DEVICE_REFUSED}gpu_only: node locks are not on the GPU"));
-            }
-            spot.device.note = Some("solved on the CPU: node locks are not on the GPU".into());
-            spot.device.warning = device::loud("node locks are not on the GPU");
-        } else {
-            match spot.engine.gpu_start() {
-                Ok(g) => gpu = Some(g),
-                Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
-                Err(e) => {
-                    spot.device.note = Some(format!("solved on the CPU: {e}"));
-                    spot.device.warning = device::loud(&e);
-                }
-            }
-        }
-    }
+    // The GPU or both, when the spot was built for it (a lock or a refusal moves it to the CPU, with the reason).
+    let (mut gpu, mut both) = if spot.fast && max > 0 { device::start(spot)? } else { (None, None) };
     let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
     while done < cap && !(done > 0 && results.exploitability <= target && settle.settled()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {

@@ -216,3 +216,19 @@ fn a_gpu_left_unused_is_loud() {
     let cpu = theta_study::spots::with_device_warnings(|| theta_api::call("postflop_solve", &river("cpu"))).unwrap().json;
     assert!(cpu["run"].get("device_warning").is_none());
 }
+
+/// The GPU probe runs once per process: asked hundreds of times (as a theta tune does) it gives the same answer at
+/// once (an NVIDIA container's wgpu probe failed after many fresh instances; results/gpu_cloud_2026-12-20_*). And the
+/// CPU side's thread count is the cgroup quota's (available_parallelism), as rayon's own default.
+#[test]
+fn the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota() {
+    let first = theta_study::spots::gpu_ready();
+    let id = theta_study::spots::gpu_identity().map(|g| g.text);
+    let t = std::time::Instant::now();
+    for _ in 0..500 {
+        assert_eq!(theta_study::spots::gpu_ready(), first);
+        assert_eq!(theta_study::spots::gpu_identity().map(|g| g.text), id);
+    }
+    assert!(t.elapsed().as_secs_f64() < 0.5, "500 probes took {:?}", t.elapsed());
+    assert_eq!(theta_runtime::sysinfo::cores(), std::thread::available_parallelism().map_or(1, |n| n.get()));
+}
