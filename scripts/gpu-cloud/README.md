@@ -15,6 +15,9 @@ real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVI
   version's user-space graphics libraries from NVIDIA's installer (`.run`, extracted only: no kernel module, nothing
   mounted replaced), writes the ICD file, and requires `vulkaninfo` to show the NVIDIA GPU. If not, bench_gpu.sh
   stops before the build (a few minutes) and prints the diagnosis. `THETA_BENCH_VULKAN_ONLY=1`: only this probe.
+  It is one self-contained call in bench_gpu.sh so that `scripts/setup.sh --yes` (slot a's one-command setup: Rust,
+  Vulkan loader, Mesa, the matching NVIDIA user-space libraries, the ICD, adapter check; in progress 2026-12-19) can
+  replace it once merged.
 - `runpod.sh` runs **on the Mac**: prices, balance, budget guard, launch, logs, fetch, terminate, cleanup, the ledger.
 
 The unchecked-shader A/B of the plan is not in it yet (`create_shader_module_trusted` is an `unsafe` call that needs
