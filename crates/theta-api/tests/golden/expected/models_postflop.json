@@ -103,7 +103,9 @@
               "iteration": 77,
               "exploitability_pct": 0.186382226
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",
@@ -945,8 +947,8 @@
           "free": 2,
           "aggressor": null,
           "by_kind": {
-            "facing a bet": 2,
-            "stab": 1
+            "stab": 1,
+            "facing a bet": 2
           },
           "evidence": {
             "river.stab": {
@@ -1001,7 +1003,9 @@
               "iteration": 62,
               "exploitability_pct": 0.178394767
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "results": {
           "game_value": {
@@ -1845,7 +1849,9 @@
           "estimate": null,
           "device": "cpu",
           "device_note": null,
-          "checks": []
+          "checks": [],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "results": {
           "game_value": {
@@ -1886,9 +1892,9 @@
           "free": 0,
           "aggressor": "IP",
           "by_kind": {
-            "facing a bet": 2,
             "facing a raise": 2,
-            "lead": 1
+            "lead": 1,
+            "facing a bet": 2
           },
           "evidence": {
             "river.lead": {
@@ -1937,7 +1943,9 @@
               "iteration": 20,
               "exploitability_pct": 0.295233445
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "results": {
           "game_value": {

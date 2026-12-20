@@ -184,7 +184,7 @@ pub fn terminal_coefs(game: &Game, node: &Node) -> [[f32; 4]; 2] {
 pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
     use crate::kernel::{CfrVariant, KernelOptions};
     let o = game.kernel_options();
-    let li = game.is_last_iterate() || o.last_iterate || game.is_compact();
+    let li = game.is_last_iterate() || o.last_iterate || (game.is_compact() && !game.has_compact_sums());
     if li {
         if o.variant != CfrVariant::DcfrPlus || o.prune.is_some() {
             return Err(format!(

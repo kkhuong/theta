@@ -828,6 +828,29 @@ impl Packed {
         }
     }
 
+    /// Whether this 8-bit body also holds strategy sums (`Game::enable_compact_sums`, storage `compact_avg`): `strat`
+    /// is then `entries()` u16 sums followed by the sums' f32 scale in two words (low half first), so the 8-bit
+    /// marker in `strat_scale` stays and every copy of `strat` carries the scale with it. Not with left-out hands.
+    #[inline]
+    pub fn has_sums8(&self) -> bool {
+        self.is_fp8() && !self.strat.is_empty()
+    }
+
+    /// Give an 8-bit body zeroed strategy sums (`has_sums8`). Bodies with left-out hands (the trim lever) are refused.
+    pub fn alloc_sums8(&mut self, row: Row<u16>) {
+        assert!(self.is_fp8() && self.live.is_none(), "8-bit sums need an 8-bit body with every hand");
+        assert_eq!(row.len(), self.entries() + 2);
+        debug_assert!(row.iter().all(|&x| x == 0));
+        self.strat = row;
+    }
+
+    /// The scale of an 8-bit body's sums (`has_sums8`).
+    #[inline]
+    fn sums8_scale(&self) -> f32 {
+        let n = self.entries();
+        f32::from_bits(self.strat[n] as u32 | (self.strat[n + 1] as u32) << 16)
+    }
+
     /// Bytes of numbers held.
     pub fn bytes(&self) -> usize {
         2 * (self.regrets.len() + self.strat.len())
@@ -920,20 +943,33 @@ impl Packed {
         if self.strat.is_empty() {
             return;
         }
+        let fp8 = self.is_fp8();
+        let n = if fp8 { self.entries() } else { self.strat.len() };
+        debug_assert_eq!(src.len(), n);
         let scale = src.iter().fold(0.0f32, |m, &x| m.max(x));
         let enc = if scale > 0.0 { u16::MAX as f32 / scale } else { 0.0 };
+        if fp8 {
+            // An 8-bit body's sums (`has_sums8`): the same u16 code, the scale in the two words after the sums (the
+            // body's `strat_scale` is its 8-bit marker). Rounding as the 16-bit body's.
+            let bits = scale.to_bits();
+            self.strat[n] = bits as u16;
+            self.strat[n + 1] = (bits >> 16) as u16;
+        }
+        let strat = &mut self.strat[..n];
         if stochastic_strategy() {
             let seed = dither_seed(scale, src);
-            for (i, (d, &x)) in self.strat.iter_mut().zip(src).enumerate() {
+            for (i, (d, &x)) in strat.iter_mut().zip(src).enumerate() {
                 let y = x * enc;
                 *d = (y + dither(seed, i)).floor().clamp(0.0, u16::MAX as f32) as u16;
             }
         } else {
-            for (d, &x) in self.strat.iter_mut().zip(src) {
+            for (d, &x) in strat.iter_mut().zip(src) {
                 *d = (x * enc).round() as u16;
             }
         }
-        self.strat_scale = scale;
+        if !fp8 {
+            self.strat_scale = scale;
+        }
     }
 
     pub fn load_regrets(&self, dst: &mut [f32]) {
@@ -961,6 +997,13 @@ impl Packed {
         if self.strat.is_empty() {
             self.load_regrets(dst);
             dst.iter_mut().for_each(|x| *x = x.max(0.0));
+            return;
+        }
+        if self.is_fp8() {
+            let dec = self.sums8_scale() / u16::MAX as f32;
+            for (d, &x) in dst.iter_mut().zip(&self.strat[..self.entries()]) {
+                *d = x as f32 * dec;
+            }
             return;
         }
         let dec = self.strat_scale / u16::MAX as f32;

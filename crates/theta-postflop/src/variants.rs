@@ -28,7 +28,7 @@ impl Game {
     /// predictions in it).
     pub fn iterate_with(&mut self, kernel: &mut Kernel) {
         let opts = kernel.opts;
-        let li = opts.last_iterate || opts.variant.last_iterate_only() || (!self.last_iterate && self.is_compact());
+        let li = opts.last_iterate || opts.variant.last_iterate_only() || (!self.last_iterate && !self.compact_sums && self.is_compact());
         if li != self.last_iterate {
             self.set_last_iterate(li);
         }
@@ -93,8 +93,26 @@ impl Game {
     /// `last_iterate` (forced by `ireg-prm+`) frees the strategy sums: the answer is then the
     /// current strategy (E3). Turning it off again starts the sums from zero.
     pub fn set_kernel_options(&mut self, mut o: KernelOptions) {
-        // The compact storage holds no sums anywhere (`tree::build_compact`): always the last iterate.
-        o.last_iterate |= o.variant.last_iterate_only() || self.is_compact();
+        // The compact storage holds no sums anywhere (`tree::build_compact`): always the last iterate, unless it was
+        // given sums (`enable_compact_sums`, storage compact_avg).
+        o.last_iterate |= o.variant.last_iterate_only() || (self.is_compact() && !self.compact_sums);
+        if self.compact_sums && o.last_iterate {
+            // Back to the plain compact storage: the sums are dropped below (f32 rows) and here (8-bit rows).
+            self.compact_sums = false;
+            fn drop8(n: &mut Node) {
+                match n {
+                    Node::Action(a) => {
+                        if let Some(pk) = a.packed.as_deref_mut().filter(|p| p.has_sums8()) {
+                            pk.strat = crate::arena::Row::new();
+                        }
+                        a.children.iter_mut().for_each(drop8);
+                    }
+                    Node::Chance(c) => c.built_children_mut().iter_mut().for_each(drop8),
+                    _ => {}
+                }
+            }
+            drop8(&mut self.root);
+        }
         self.kernel.opts = o;
         self.set_last_iterate(o.last_iterate);
     }
@@ -953,7 +971,7 @@ impl Game {
     /// for the last-iterate modes (`opts.last_iterate`, a last-iterate-only variant, the compact
     /// storage) and off otherwise: [`Game::solve_guarded`] chooses.
     pub fn solve_with(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32) -> SolveReport {
-        let last_iterate = opts.last_iterate || opts.variant.last_iterate_only() || self.is_compact();
+        let last_iterate = opts.last_iterate || opts.variant.last_iterate_only() || (self.is_compact() && !self.compact_sums);
         self.solve_guarded(opts, target_pct, every, max_iters, crate::convergence::GuardConfig::for_last_iterate(last_iterate))
     }
 

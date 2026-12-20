@@ -103,7 +103,9 @@
               "iteration": 77,
               "exploitability_pct": 0.169157423
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",
@@ -4849,7 +4851,9 @@
               "iteration": 80,
               "exploitability_pct": 0.0543708003
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",
