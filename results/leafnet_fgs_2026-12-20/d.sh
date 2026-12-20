@@ -16,6 +16,8 @@ for n in /opt/in/tour_*.tdat; do
 done
 bash $D/data.sh $1 $2 $3
 [ "${4:-}" = train ] || exit 0
+# Other pods' data (pod.sh put ... /opt/in/data_*.jsonl, then `data_ready`), for up to 30 minutes.
+for _ in $(seq 1 180); do [ -f /opt/in/data_ready ] && break; sleep 10; done
 DATA=$R/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,$R/leafnet_2026-12-14/data.jsonl,$R/leafnet_2026-12-14/data_bench.jsonl
 for f in $OUT/data_*.jsonl /opt/in/data_*.jsonl; do [ -s "$f" ] && DATA=$DATA,$f; done
 for frac in 0.25 0.5 1.0; do
