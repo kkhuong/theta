@@ -1,0 +1,11 @@
+date_utc: 2026-12-20T13:40:57Z
+theta_commit: 4cea861c801025b527dc0efac8598e51513d5ae2
+gpu: NVIDIA GeForce RTX 4090
+runpod_pod_id: pf073kj4ye8hus
+cpus: 64
+cpu_model: AMD EPYC 7532 32-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds_bench: 285
+build_seconds_tests: 229
+bench_binary_bytes: 91897184
+tests_exit: 0

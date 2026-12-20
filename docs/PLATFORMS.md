@@ -589,6 +589,15 @@ buffers, launches kernels and waits for them.
   kernel behind its own off-by-default feature, because it is the one backend testable on GPU-less CI.)
 - **Vulkan / DX12 (Linux, Windows)**: the subtree kernel through wgpu, next section.
 
+### CubeCL prototype (evaluation only; 2026-12-20)
+
+theta-postflop's `gpu_cubecl` (feature `gpu-cubecl`, off by default; sub-features `gpu-cubecl-msl`, `-spirv`,
+`-metal`, `-cuda`): the subtree walk written once in Rust with CubeCL, run on CubeCL's wgpu, native Metal or CUDA
+runtime; `examples/cubecl_bench.rs` times it against the hand-written kernels. Not a solver path (`gpu_kernel` never
+picks it). Verdict: keep the hand-written Metal and WGSL kernels. CubeCL's Metal kernel gives the native kernel's
+exact bits but is 1.02-1.45x slower; CubeCL-CUDA is the fastest NVIDIA path measured (0.5-1.0x the WGSL kernel's
+time), the option for a future CUDA kernel. Details: results/gpu_cubecl_2026-12-20/README.md.
+
 ### Portable GPU kernel (wgpu: Linux, Windows; 2026-12-19)
 
 theta-postflop's `gpu_wgpu` (feature `gpu-wgpu`, off by default; theta-api, theta-study, theta-cli and theta-website pass
