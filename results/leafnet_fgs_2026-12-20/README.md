@@ -92,8 +92,21 @@ The correction handed that back to both, which cancelled most of the tournament 
 
 ### Preflop effect
 
-PENDING (`pod_preflop2/`, `compare_preflop.py`): `nash` under FGS with realization, chip vs `tournament: true`, and
-the bucket model, bubble_mixed and ft_eq30.
+`nash` under FGS (depth 2), bubble_mixed (8 players, 7 paid, stacks 50 35 22 28 40 18 25 32; general tree, at most 3
+in a pot, 40M deals plus 3 rounds of 20M), realization with 6 flops and the 8 most frequent heads-up ends per round:
+chip solves (today) against `tournament: true` (FGS payoffs, after the zero-sum fix), and the bucket model for
+reference (`compare_preflop.py`, `preflop_bubble_mixed.txt`, raw outputs in `pod_preflop2/`):
+
+- Decisions reached in at least 2 % of deals: 46. Their action frequencies move **5.9 percentage points** on
+  average (reach-weighted) and **up to 38 pp**, almost all at the big blind's defence. Against covering openers the
+  BB defends less: vs UTG (50bb, covering the BB's 32bb) it calls 14 % instead of 50 %, vs UTG+1 (35bb) 14 % instead
+  of 39 %. Against short openers it covers, it defends more: vs LJ (22bb) 61 % instead of 22 %, vs BTN (18bb) 55 %
+  instead of 18 %. The SB completes 38 % instead of 67 % and raises 24 % instead of 13 %.
+- Seat EVs move by at most 0.0002 of the prize pool (the BB -0.0002, the SB -0.00013).
+- Caveat: three realization rounds are not a converged solve. In both runs the flop-end frequencies still moved
+  16-18 % of deals in round 3, so single numbers are noisy; the direction (defend less against covering stacks,
+  more against covered ones) is what the payoffs predict. ft_eq30's tournament run did not finish in the pod's time
+  (its chip run is in `pod_preflop2/`).
 
 ## Step 2: one tournament net for ICM and FGS
 
