@@ -566,6 +566,15 @@ pub struct SubtreeSolver {
     entries: usize,
     /// Each decision's row offset, in pre-order (the write-back's order).
     act_roff: Vec<u32>,
+    /// The cut, for the GPU split (`crate::gpu_split`): the unit roots (pre-order node indices, the dispatch's order),
+    /// their sweep layouts and terminal counts, each node's subtree size and whether it is a top node or a unit root.
+    unit_roots: Vec<u32>,
+    unit_lay: Vec<u32>,
+    unit_terms: Vec<usize>,
+    node_size: Vec<u32>,
+    node_top: Vec<bool>,
+    node_vslot: Vec<u32>,
+    maxh: usize,
     _dev: Retained<ProtocolObject<dyn MTLDevice>>,
 }
 
@@ -1063,6 +1072,13 @@ impl SubtreeSolver {
             shared_li,
             entries,
             act_roff,
+            unit_terms: units.iter().map(|&u| terms[u as usize]).collect(),
+            unit_roots: units.clone(),
+            unit_lay: ulay.clone(),
+            node_size: size.clone(),
+            node_top: top.clone(),
+            node_vslot: vslot.clone(),
+            maxh,
             _dev: dev,
         };
         // Copies: the rows in pre-order.
@@ -1119,9 +1135,18 @@ impl SubtreeSolver {
                 .sum::<usize>()
     }
 
-    /// `count` iterations in one command buffer.
-    pub fn iterate(&mut self, count: u32) {
-        let cb = self.queue.commandBuffer().expect("Metal command buffer");
+    /// The DCFR parameters of iteration `t` for traverser `trav` (`top`: the top walk).
+    fn params(&self, t: u32, trav: u32, top: bool) -> Params {
+        let t = t as f64;
+        let prev = t - 1.0;
+        let pos = if prev > 0.0 { let q = prev * prev.sqrt(); (q / (q + 1.0)) as f32 } else { 0.0 };
+        let neg = if prev > 0.0 && !self.li { 0.5 } else { 0.0 };
+        let gamma = { let r = prev / t; (r * r) as f32 };
+        Params { trav, n0: self.n[0], n1: self.n[1], pos, neg, gamma, top: top as u32, pad: 0 }
+    }
+
+    /// An encoder on `cb` with the walk's pipeline and every buffer bound.
+    fn encoder(&self, cb: &ProtocolObject<dyn MTLCommandBuffer>) -> Retained<ProtocolObject<dyn MTLComputeCommandEncoder>> {
         let enc = cb.computeCommandEncoder().expect("Metal encoder");
         enc.setComputePipelineState(&self.walk);
         let bufs = [
@@ -1133,32 +1158,110 @@ impl SubtreeSolver {
             // flattening gave each buffer (node indices < nodes, row offsets + rows < entries, value slots < slots).
             unsafe { enc.setBuffer_offset_atIndex(Some(b), 0, i + 1) };
         }
+        enc
+    }
+
+    /// Encodes one pass: the first `units` units of the dispatch order, then (`top`) the top walk.
+    fn encode_pass(&self, enc: &ProtocolObject<dyn MTLComputeCommandEncoder>, t: u32, trav: u32, units: usize, top: bool) {
+        let tgs = MTLSize { width: self.tg, height: 1, depth: 1 };
         let params = |p: &Params| {
             // SAFETY: copies `size_of::<Params>()` bytes from the live `p` into the command at once; `Params` is
             // `repr(C)` plain numbers, as the shader declares it.
             unsafe { enc.setBytes_length_atIndex(NonNull::from(p).cast::<c_void>(), std::mem::size_of::<Params>(), 0) }
         };
-        let tgs = MTLSize { width: self.tg, height: 1, depth: 1 };
+        if units > 0 {
+            params(&self.params(t, trav, false));
+            enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: units, height: 1, depth: 1 }, tgs);
+        }
+        if top && !self.single {
+            params(&self.params(t, trav, true));
+            enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: 1, height: 1, depth: 1 }, tgs);
+        }
+    }
+
+    /// `count` iterations in one command buffer.
+    pub fn iterate(&mut self, count: u32) {
+        let cb = self.queue.commandBuffer().expect("Metal command buffer");
+        let enc = self.encoder(&cb);
         for _ in 0..count {
             self.iteration += 1;
-            let t = self.iteration as f64;
-            let prev = t - 1.0;
-            let pos = if prev > 0.0 { let q = prev * prev.sqrt(); (q / (q + 1.0)) as f32 } else { 0.0 };
-            let neg = if prev > 0.0 && !self.li { 0.5 } else { 0.0 };
-            let gamma = { let r = prev / t; (r * r) as f32 };
             for trav in 0..2u32 {
-                let base = Params { trav, n0: self.n[0], n1: self.n[1], pos, neg, gamma, top: 0, pad: 0 };
-                params(&base);
-                enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: self.cut.units, height: 1, depth: 1 }, tgs);
-                if !self.single {
-                    params(&Params { top: 1, ..base });
-                    enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: 1, height: 1, depth: 1 }, tgs);
-                }
+                self.encode_pass(&enc, self.iteration, trav, self.cut.units, true);
             }
         }
         enc.endEncoding();
         cb.commit();
         cb.waitUntilCompleted();
+    }
+
+    // ------------------------------------------------------------------ the GPU split's hooks (crate::gpu_split)
+
+    /// The units (pre-order node index of each root, its terminal count), in the dispatch order.
+    pub(crate) fn split_units(&self) -> (&[u32], &[usize]) {
+        (&self.unit_roots, &self.unit_terms)
+    }
+
+    /// Each node's subtree size, whether it is a top node, and the value slot of every unit root (pre-order).
+    pub(crate) fn split_tree(&self) -> (&[u32], &[bool], &[u32]) {
+        (&self.node_size, &self.node_top, &self.node_vslot)
+    }
+
+    /// Puts the units in the dispatch order `order` (a permutation of 0..units), so a pass over the first k units
+    /// walks `order[..k]`.
+    pub(crate) fn set_unit_order(&mut self, order: &[usize]) -> Result<(), String> {
+        assert!(order.len() == self.unit_roots.len(), "a permutation of the units");
+        let roots: Vec<u32> = order.iter().map(|&i| self.unit_roots[i]).collect();
+        let lay: Vec<u32> = order.iter().map(|&i| self.unit_lay[i]).collect();
+        let terms: Vec<usize> = order.iter().map(|&i| self.unit_terms[i]).collect();
+        self.unit_list = buffer(&self._dev, &roots)?;
+        self.ulay = buffer(&self._dev, &lay)?;
+        (self.unit_roots, self.unit_lay, self.unit_terms) = (roots, lay, terms);
+        Ok(())
+    }
+
+    /// Starts traverser `trav`'s pass of iteration `t` over the first `units` units of the dispatch order (committed,
+    /// not waited for, no top walk); the caller walks the others and the top tree on the CPU (`crate::gpu_split`).
+    pub(crate) fn split_units_start(&self, t: u32, trav: u32, units: usize) -> Retained<ProtocolObject<dyn MTLCommandBuffer>> {
+        let cb = self.queue.commandBuffer().expect("Metal command buffer");
+        let enc = self.encoder(&cb);
+        self.encode_pass(&enc, t, trav, units, false);
+        enc.endEncoding();
+        cb.commit();
+        cb
+    }
+
+    /// Waits for a pass `split_units_start` committed.
+    pub(crate) fn split_wait(&self, units_cb: &ProtocolObject<dyn MTLCommandBuffer>) {
+        units_cb.waitUntilCompleted();
+    }
+
+    /// Hands of player `p`, and the most hands of either (a value row's stride).
+    pub(crate) fn hands(&self, p: usize) -> (usize, usize) {
+        (self.n[p] as usize, self.maxh)
+    }
+
+    /// The value slots (slot k's row at `k * maxh`), for the CPU's top walk of a split pass: read only after the pass
+    /// that wrote the GPU's slots was waited for and before the next pass starts (the borrow of `self` keeps any other
+    /// call of ours out meanwhile).
+    pub(crate) fn value_slots(&self) -> &[f32] {
+        let len = self.vrow.length() / 4;
+        let base = self.vrow.contents().as_ptr() as *const f32;
+        // SAFETY: `len` floats are the buffer's whole length; `vrow` is our own shared buffer (never an arena), aligned
+        // for f32; no command of ours runs while the slice lives (`split_wait` returned before the caller asks, and
+        // starting the next pass needs `&self` methods called only after this borrow ends in `gpu_split`), so nothing
+        // writes these floats while they are read.
+        unsafe { std::slice::from_raw_parts(base, len) }
+    }
+
+    /// Sets the iteration count `write_back` gives the game (the split counts its own iterations).
+    pub(crate) fn set_iteration(&mut self, t: u32) {
+        self.iteration = t;
+    }
+
+    /// Whether the GPU's rows are the game's own arenas, all of them (what the split needs: the CPU walks the game's
+    /// rows in place).
+    pub(crate) fn wraps_the_game(&self) -> bool {
+        self.shared.is_some() || (self.li && self.shared_li.is_some())
     }
 
     /// The regrets, sums and iteration count back into `game` (the game this solver was built from).

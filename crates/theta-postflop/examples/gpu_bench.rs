@@ -12,11 +12,14 @@
 //! with 8-bit river regrets). `ONLY=cpu` or `ONLY=gpu` runs one side (for /usr/bin/time -l's peak memory).
 //! `GPU_COPY=1`: the GPU gets copies of the regrets and sums instead of the game's own arenas. `GPU_SUBTREE=1`: the
 //! subtree-major kernel (`gpu_subtree`) instead of the breadth-first one (`GPU_SUBTREE_UNITS` its unit target, else the best cut).
+//! `GPU_SPLIT=SHARE` (0-1) or `GPU_SPLIT=auto`: the CPU and the GPU together (`gpu_split`, device "both"): the GPU's
+//! share of the units' work, or calibrated in iterations 2-3; the CPU side uses rayon's threads.
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
 use theta_postflop::cards::parse_board;
 use theta_postflop::gpu::GpuSolver;
+use theta_postflop::gpu_split::SplitRun;
 use theta_postflop::gpu_subtree::SubtreeSolver;
 use theta_postflop::range::Range;
 use theta_postflop::{Game, StreetSizes, TreeConfig};
@@ -105,7 +108,29 @@ fn main() {
             let mut g = game(name, board, payoff, storage);
             let copy = std::env::var("GPU_COPY").is_ok_and(|v| v == "1");
             let t0 = Instant::now();
-            if subtree {
+            if let Ok(sp) = std::env::var("GPU_SPLIT") {
+                let share = sp.parse::<f32>().ok();
+                let mut both = SplitRun::new(&mut g, share, 0).unwrap();
+                tb = t0.elapsed().as_secs_f64();
+                both.iterate(&mut g, 1); // warm-up (pipeline, first touches); calibrates with iterations 2-3 when auto
+                let t0 = Instant::now();
+                both.iterate(&mut g, iters - 1);
+                tg = t0.elapsed().as_secs_f64();
+                bytes = both.bytes();
+                units = both.units().1;
+                let ph = both.phase_ms();
+                eprintln!(
+                    "split: share {:.3}, GPU units {} of {}; per pass CPU units {:.3} ms, GPU wait {:.3}, top walk {:.3}{}",
+                    both.share(),
+                    both.units().0,
+                    units,
+                    ph[0],
+                    ph[1],
+                    ph[2],
+                    both.note().map(|n| format!("; {n}")).unwrap_or_default()
+                );
+                both.finish(&mut g);
+            } else if subtree {
                 let mut gpu = SubtreeSolver::with_options(&mut g, !copy, std::env::var("GPU_SUBTREE_UNITS").ok().and_then(|u| u.parse().ok())).unwrap();
                 tb = t0.elapsed().as_secs_f64();
                 gpu.iterate(1); // warm-up (pipeline, first touches)
@@ -132,7 +157,7 @@ fn main() {
         println!(
             "{name} {payoff} {storage} {}: {iters} iterations; CPU {:.4} ms/iteration ({} threads); GPU {:.4} ms/iteration (build {:.0} ms, {} KB, \
              {units} units); mean gain CPU {ec:.4} % pot, GPU {eg:.4} %; OOP EV CPU {:.4}, GPU {:.4}",
-            if subtree { "subtree" } else { "levels" },
+            if std::env::var("GPU_SPLIT").is_ok() { "both" } else if subtree { "subtree" } else { "levels" },
             1e3 * tc / iters as f64,
             rayon::current_num_threads(),
             1e3 * tg / (iters - 1) as f64,

@@ -664,6 +664,65 @@ impl Engine {
     }
 }
 
+// ------------------------------------------------------------ CPU and GPU together (device "both")
+//
+// theta-postflop's `gpu_split::SplitRun`: the subtree kernel's units split between the GPU and the CPU each pass (the
+// CPU walks its units with its own kernel over the same rows, unified memory), then the top walk on the GPU. A fixed
+// `gpu_share` gives the same bits every run; `None` calibrates it from the measured throughput in iterations 2-3.
+
+/// The CPU+GPU run of a solve (a stand-in without the feature: never constructed).
+// The solve loop's `device: "both"` (slot c's theta-device-both) calls these; until it lands they are unused.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[allow(dead_code)]
+pub(crate) type Both = tp::gpu_split::SplitRun;
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+pub(crate) enum Both {}
+
+#[allow(dead_code)]
+impl Engine {
+    /// Splits the built game's units between the GPU and `cpu_threads` CPU threads (0: the pool as it is); `gpu_share`
+    /// the GPU's fraction of the work in (0, 1), `None` calibrated. An error says why it cannot (no Metal device, a
+    /// tree the subtree kernel refuses, one unit, copied rows).
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    pub fn both_start(&self, gpu_share: Option<f32>, cpu_threads: usize) -> Result<Both, String> {
+        self.game(|g| {
+            g.settle();
+            tp::gpu_split::SplitRun::new(g, gpu_share, cpu_threads)
+        })?
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    pub fn both_start(&self, _gpu_share: Option<f32>, _cpu_threads: usize) -> Result<Both, String> {
+        Err("this theta was built without the GPU (cargo build --features gpu, macOS)".into())
+    }
+
+    /// `n` iterations on both, then the state into the game for the readers (as `gpu_iterate`).
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    pub fn both_iterate(&self, b: &mut Both, n: u64) -> Result<(), String> {
+        self.game(|g| {
+            b.iterate(g, n as u32);
+            b.sync_strategy_sums(g);
+            g.park_last_iterate();
+        })
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    pub fn both_iterate(&self, b: &mut Both, _n: u64) -> Result<(), String> {
+        match *b {}
+    }
+
+    /// The end of a run on both.
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    pub fn both_finish(&self, b: Both) -> Result<(), String> {
+        self.game(|g| {
+            b.finish(g);
+            g.park_last_iterate();
+        })
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    pub fn both_finish(&self, b: Both) -> Result<(), String> {
+        match b {}
+    }
+}
+
 /// Sets the fast kernel's thread split (knob `postflop.split`, theta_preflop::tuning; default 5:
 /// flop and turn action nodes split, the same bits either way).
 pub(crate) fn apply_split() {

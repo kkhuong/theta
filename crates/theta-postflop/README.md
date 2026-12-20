@@ -424,6 +424,31 @@ answer's `run.gpu_kernel`). The rules: exact bunching, compact storage and range
 breadth-first kernel is faster there) go to `GpuSolver`; when neither kernel takes the game the error gives both
 reasons. Test: `gpu_kernel::tests::routes_to_the_subtree_kernel_and_falls_back_with_the_reason`.
 
+**CPU and GPU together** (module `gpu_split`, device `both`, 2026-12-19). `SplitRun::new(&mut game, gpu_share,
+cpu_threads)` builds the subtree kernel and splits its units each pass. The GPU walks its share in one dispatch
+(`SubtreeSolver::split_units_start` over the first units of a permuted dispatch order, `set_unit_order`). The CPU walks
+the others at the same time with its own kernel (`solver::UnitWalker`: `fast::walk`, or `variants::walk_last_iterate` for
+low_memory), in place over the same rows (the GPU's buffers wrap the game's arenas: unified memory, no copies). Then the
+CPU walks the few top nodes (`top_walk`), with every unit root as a leaf (the GPU's rows read from its value slots,
+`SubtreeSolver::value_row`). So there is one GPU round trip per pass; the GPU's own top walk is one serial threadgroup.
+`gpu_share` is the GPU's fraction of the units' terminal work; units are dealt largest first to the side with the
+lower load per share. `None` calibrates: half and half, then the share from the measured throughput of iterations 2-3
+(the sides run one after the other there, so each is timed alone; the same work, so the same bits), fixed from
+iteration 4. `iterate(&mut game, n)`, `sync_strategy_sums`, `write_back`, `finish`, `share()`, `note()`, `units()`.
+`split_refusal(&game)` checks without building. Refused: no Metal device, what the subtree kernel refuses (compact
+storage, for now), one unit, rows the GPU had to copy (a tree under one 16 KB page).
+
+Tests (`--lib gpu_split`):
+- `split_matches_the_cpu_kernel_row_by_row`: every row after 1 and 2 iterations, shares 0.25 / 0.5 / 0.75, f32 and
+  low_memory, as close to the CPU as the subtree kernel alone.
+- `split_is_bit_identical_across_runs`: fixed shares, 1 / 4 / 4 CPU threads.
+- `split_converges_like_the_cpu_kernel`: the CPU's own rounding noise as the yardstick.
+- `split_refusals`.
+
+A split solve takes its own rounding path (CPU units sum terminals in f64, the GPU's in f32), so its last iterate
+differs from the CPU's and the GPU's as much as theirs differ from each other. theta-study:
+`Engine::both_start(gpu_share, cpu_threads)`, `both_iterate`, `both_finish`.
+
 ## Node locks
 
 `lock_strategy(path, strategy, mask)` fixes the strategy of some or all hands at one decision (`path` as in

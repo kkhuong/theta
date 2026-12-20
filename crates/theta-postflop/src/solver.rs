@@ -345,22 +345,7 @@ impl Game {
     /// Advance `iteration` and return its DCFR discounts.
     fn next_discount(&mut self) -> Discount {
         self.iteration += 1;
-        let t = self.iteration as f64;
-        let prev = t - 1.0;
-        Discount {
-            // t^1.5 as t * sqrt(t) and x^2 as x * x: IEEE-exact on every platform (no libm pow).
-            pos: if prev > 0.0 {
-                let p = prev * prev.sqrt();
-                (p / (p + 1.0)) as f32
-            } else {
-                0.0
-            },
-            neg: if prev > 0.0 { 0.5 } else { 0.0 },
-            strat: {
-                let r = prev / t;
-                (r * r) as f32
-            },
-        }
+        Discount::at(self.iteration)
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -1514,12 +1499,82 @@ fn chance_rows_sum(g: &Tables, trav: usize, ch: &crate::tree::ChanceNode, rows: 
     sum
 }
 
+/// One traverser's walk of a subtree with the CPU kernel at a given iteration: the CPU half of the GPU split
+/// (`crate::gpu_split`), whose units are walked here while the GPU walks the others over the same rows. DCFR with sums
+/// (`fast::walk`, the discounts of that iteration) or the last-iterate mode (`variants::walk_last_iterate`: the game's
+/// kernel options, no pruning), exactly as `iterate` walks that subtree; terminals pay as the game's (chips with
+/// rake or its payoff table).
+pub(crate) struct UnitWalker {
+    payoff: Option<std::sync::Arc<crate::payoff::TerminalTable>>,
+    rake: Rake,
+    rake_folds: bool,
+    /// `Some`: the last-iterate mode's kernel (its options).
+    li: Option<crate::kernel::Kernel>,
+}
+
+impl UnitWalker {
+    /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+    pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+        UnitWalker {
+            payoff: game.payoff.clone(),
+            rake: Rake { fraction: game.rake_fraction, cap: game.rake_cap },
+            rake_folds: game.rake_folds,
+            li: li.then(|| crate::kernel::Kernel::new(game.kernel_options())),
+        }
+    }
+
+    /// Walk `node` (on the board `board`, dealt cards included) for `trav` with the reaches `rt` / `ro` at iteration
+    /// `t`, updating `trav`'s decisions below it; its values into `out`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: &mut [f32]) {
+        let kind = match self.payoff.as_deref() {
+            Some(tab) => fast::PayKind::Table(tab),
+            None => fast::PayKind::Chips(self.rake, self.rake_folds),
+        };
+        let pay = fast::Pay::new(kind, board);
+        match &self.li {
+            None => fast::walk(tables, node, trav, rt, ro, Discount::at(t), pay, out),
+            Some(k) => fast::variants::walk_last_iterate(tables, node, k, t, trav, rt, ro, pay, out),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Discount {
     pos: f32,
     neg: f32,
     strat: f32,
 }
+
+/// DCFR's discounts of iteration `t` (1-based): positive regrets, negative regrets, strategy sums (the GPU split's top
+/// walk, `crate::gpu_split`, applies them as `fast::walk` does).
+pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+    let d = Discount::at(t);
+    (d.pos, d.neg, d.strat)
+}
+
+impl Discount {
+    /// The DCFR discounts of iteration `t` (1-based).
+    fn at(t: u32) -> Discount {
+        let t = t as f64;
+        let prev = t - 1.0;
+        Discount {
+            // t^1.5 as t * sqrt(t) and x^2 as x * x: IEEE-exact on every platform (no libm pow).
+            pos: if prev > 0.0 {
+                let p = prev * prev.sqrt();
+                (p / (p + 1.0)) as f32
+            } else {
+                0.0
+            },
+            neg: if prev > 0.0 { 0.5 } else { 0.0 },
+            strat: {
+                let r = prev / t;
+                (r * r) as f32
+            },
+        }
+    }
+}
+
 
 /// Terminal rake from `set_rake`: `min((2 * min(oop, ip) + pot) * fraction, cap)`.
 /// A zero fraction or a zero cap still runs this min; both zero removes nothing.
