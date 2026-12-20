@@ -14,7 +14,13 @@
 #   runpod.sh fetch-from-text FILE                       decode a saved / pasted log (console) into results/
 #   runpod.sh ledger-add --gpu G --cloud C --minutes N --cost USD [--pod ID] [--note TEXT]   a console session's cost
 #   runpod.sh start-command [--commit SHA] [--script S]  the pod start command (for the web console)
+#   runpod.sh ssh       POD                              the `ssh` command of a pod launched with --ssh (direct, 22/tcp)
 #
+# --cpu FLAVOR [--vcpu N]: a CPU pod instead of a GPU one (flavors and $/vCPU/h: `price --cpu all`; cpu3c, cpu5c, ...;
+# N a power of two, default 8; secure cloud only). --ssh: no script; the pod installs sshd, trusts this Mac's
+# public key (~/.ssh/id_ed25519.pub, or THETA_SSH_PUBKEY=FILE: a public key, never a secret) and waits --minutes,
+# then exits (terminated); `touch /root/stop` in the pod ends it earlier. Copy work in with rsync over that ssh
+# (scripts/gpu-cloud/README.md, "CPU pods over ssh"). The three stops are the same.
 # --script: the in-pod script under scripts/gpu-cloud/ (default bench_gpu.sh; setup_check.sh checks the one-command
 # setup on the bare image). Every stop, the results block and the ledger are the same for any script.
 # --gpu: "NVIDIA L4" (default), "NVIDIA GeForce RTX 4090", "AMD Instinct MI300X OAM" (Vulkan through Mesa RADV,
@@ -44,7 +50,7 @@ note() { echo "runpod.sh: $*" >&2; }
 
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
-COST=""; POD_ARG=""; NOTE=""; FILE=""
+COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0
 
 KEY=""
 load_key() {
@@ -105,10 +111,18 @@ ledger_add() { # pod gpu cloud rate minutes cost source commit note
 
 # ---------------------------------------------------------------------------------------------------------------
 cloud_upper() { echo "$CLOUD" | tr 'a-z' 'A-Z'; }
+machine() { if [ -n "$CPU" ]; then echo "CPU $CPU x $VCPU vCPU (secure cloud)"; else echo "$GPU ($CLOUD cloud)"; fi; }
 
 # The $/h for GPU on CLOUD: the v2 catalog (which also says whether that cloud has the GPU at all), else GraphQL.
 rate() {
   local cat r
+  if [ -n "$CPU" ]; then
+    cat=$(api GET "$V2/catalog/cpus?include=AVAILABILITY&product=POD") || return 1
+    r=$(echo "$cat" | jq -r --arg c "$CPU" --argjson n "$VCPU" '.cpus[] | select(.id == $c) |
+      select($n >= .vcpu.min and $n <= .vcpu.max) | .price.securePerVcpu * $n')
+    [ -n "$r" ] && [ "$r" != 0 ] && { echo "$r"; return 0; }
+    return 1
+  fi
   cat=$(api GET "$V2/catalog/gpus?include=AVAILABILITY&product=POD") || return 1
   r=$(echo "$cat" | jq -r --arg g "$GPU" --arg c "$CLOUD" '.gpus[] | select(.id == $g) | if .[$c] then .price[$c] else empty end')
   [ -n "$r" ] && [ "$r" != 0 ] && { echo "$r"; return 0; }
@@ -117,6 +131,13 @@ rate() {
 
 cmd_price() {
   local q cat
+  if [ -n "$CPU" ]; then
+    api GET "$V2/catalog/cpus?include=AVAILABILITY&product=POD" | jq -r '
+      ["cpu", "name", "stock", "secure $/vCPU/h", "vCPUs", "GB RAM/vCPU"], (.cpus[] |
+      [.id, .name, .availability, .price.securePerVcpu, "\(.vcpu.min)-\(.vcpu.max)", .ramGbPerVcpu]) | @tsv' \
+      | column -t -s "$(printf '\t')"
+    return
+  fi
   if [ "$ALL" = 1 ]; then
     api GET "$V2/catalog/gpus?include=AVAILABILITY&product=POD" | jq -r '
       ["gpu", "stock", "community $/h", "secure $/h"], (.gpus[] | select(.id != "unknown") |
@@ -140,6 +161,11 @@ cmd_balance() {
 
 # The container's command: clone the public mirror at THETA_COMMIT and run SCRIPT (bench_gpu.sh by default).
 inner_command() {
+  if [ "$SSH" = 1 ]; then
+    # sshd with the public key from the environment, then wait for /root/stop or THETA_BENCH_MINUTES.
+    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl >/dev/null && mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
+    return
+  fi
   printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/'"$SCRIPT"
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
@@ -147,20 +173,27 @@ start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 mirror_head() { git ls-remote "$MIRROR" refs/heads/main 2>/dev/null | cut -f1; }
 
 pod_body() { # name stop_at
-  local inner
+  local inner pub=""
   inner=$(inner_command)
+  if [ "$SSH" = 1 ]; then
+    local pf=${THETA_SSH_PUBKEY:-$HOME/.ssh/id_ed25519.pub}
+    [ -r "$pf" ] || die "--ssh: no public key at $pf (THETA_SSH_PUBKEY=FILE)"
+    case $pf in *.pub) ;; *) die "--ssh: THETA_SSH_PUBKEY must name a .pub file (a public key)" ;; esac
+    pub=$(head -1 "$pf" | awk '{ print $1 " " $2 }')  # type and key only: no comment (often an e-mail address)
+    case $pub in ssh-*|ecdsa-*) ;; *) die "--ssh: $pf does not look like a public key" ;; esac
+  fi
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
-    --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" '{
+    --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
+    --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
-      gpu: {id: $gpu, count: 1},
       entrypoint: ["/bin/bash", "-c"],
       cmd: [("timeout --kill-after=60 " + ((($minutes | tonumber) + 30) * 60 | tostring) + " bash -c " + ($inner | @sh))],
-      ports: [],
-      env: {NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
-            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick},
+      ports: (if $pub != "" then ["22/tcp"] else [] end),
+      env: ({NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
+            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)),
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
-    }'
+    } + (if $cpu != "" then {cpu: {id: $cpu, vcpuCount: $vcpu}} else {gpu: {id: $gpu, count: 1}} end)'
 }
 
 utc_in() { # minutes from now, RFC 3339
@@ -170,15 +203,15 @@ utc_in() { # minutes from now, RFC 3339
 LAUNCHED=""
 cmd_launch() {
   local r est spent total name stop body resp bal
-  [ -n "$COMMIT" ] || COMMIT=$(mirror_head)
-  [ -n "$COMMIT" ] || die "no --commit and the mirror's head could not be read"
+  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || COMMIT=$(mirror_head)
+  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
   # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
-  r=$(DRY=0 rate) || die "$GPU is not offered on the $CLOUD cloud (runpod.sh price --all)"
+  r=$(DRY=0 rate) || die "$(machine) is not offered (runpod.sh price --all / price --cpu)"
   est=$(awk -v r="$r" -v m="$MINUTES" 'BEGIN { printf "%.2f", r * (m + 30) / 60 }')
   spent=$(ledger_total)
   total=$(awk -v a="$spent" -v b="$est" 'BEGIN { printf "%.2f", a + b }')
   bal=$(DRY=0 gql 'query { myself { clientBalance currentSpendPerHr } }' | jq -r '.data.myself | "$\(.clientBalance) (spending $\(.currentSpendPerHr)/h now)"' || echo unknown)
-  echo "GPU:            $GPU ($CLOUD cloud)"
+  echo "machine:        $(machine)"
   echo "price:          \$$r/h"
   echo "planned:        $MINUTES min of work; hard stop at $((MINUTES + 30)) min"
   echo "estimated cost: \$$est (worst case, the full $((MINUTES + 30)) min)"
@@ -187,7 +220,7 @@ cmd_launch() {
   echo "after this:     \$$total of the \$$BUDGET budget"
   echo "commit:         $COMMIT ($MIRROR)"
   echo "image:          $IMAGE, container disk $DISK GB"
-  echo "script:         $SCRIPT"
+  if [ "$SSH" = 1 ]; then echo "mode:           ssh box (no script; rsync work in)"; else echo "script:         $SCRIPT"; fi
   awk -v t="$total" -v b="$BUDGET" 'BEGIN { exit !(t > b) }' && die "refused: \$$total would pass the \$$BUDGET budget"
   if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then die "not launched: add --yes to launch (Kevin approves the cost first)"; fi
   name="$PREFIX-$(date -u +%Y%m%d-%H%M%S)"
@@ -198,7 +231,7 @@ cmd_launch() {
   LAUNCHED=$(echo "$resp" | jq -r '.id')
   [ -n "$LAUNCHED" ] && [ "$LAUNCHED" != null ] || die "create answered without an id: $resp"
   mkdir -p "$THETA/results/gpu_cloud"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LAUNCHED" "$GPU" "$CLOUD" "$r" "$MINUTES" "$COMMIT" "$(date -u +%s)" > "$THETA/results/gpu_cloud/.pod-$LAUNCHED"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LAUNCHED" "$(if [ -n "$CPU" ]; then echo "CPU $CPU x$VCPU"; else echo "$GPU"; fi)" "$CLOUD" "$r" "$MINUTES" "${COMMIT:--}" "$(date -u +%s)" > "$THETA/results/gpu_cloud/.pod-$LAUNCHED"
   echo "launched pod $LAUNCHED ($name); Runpod stops it at $stop"
   start_watchdog "$LAUNCHED" $(((MINUTES + 30) * 60))
 }
@@ -211,6 +244,10 @@ start_watchdog() { # pod seconds
   nohup bash -c 'sleep "$1"; "$2" terminate "$3" --reason watchdog' _ "$2" "$HERE/runpod.sh" "$1" > "$log" 2>&1 &
   disown || true
   note "watchdog pid $! terminates $1 in $(( $2 / 60 )) min (log $log)"
+}
+
+cmd_ssh() {
+  api GET "$V2/pods/$POD_ARG" | jq -r 'if .ssh.direct then "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p \(.ssh.direct.port) root@\(.ssh.direct.host)" else "no direct ssh yet (status \(.status)); try again in a minute" end'
 }
 
 cmd_status() {
@@ -378,6 +415,9 @@ while [ $# -gt 0 ]; do
     --minutes) MINUTES=$2; shift ;;
     --commit) COMMIT=$2; shift ;;
     --script) SCRIPT=$2; shift ;;
+    --cpu) CPU=$2; CLOUD=secure; shift ;;
+    --vcpu) VCPU=$2; shift ;;
+    --ssh) SSH=1 ;;
     --cost) COST=$2; shift ;;
     --pod) POD_ARG=$2; shift ;;
     --note) NOTE=$2; shift ;;
@@ -397,6 +437,7 @@ case $CLOUD in secure|community) ;; *) die "--cloud secure or community" ;; esac
 case $SCRIPT in scripts/gpu-cloud/*.sh) ;; *) die "--script scripts/gpu-cloud/NAME.sh" ;; esac
 case $SCRIPT in *[!A-Za-z0-9_./-]*|*..*) die "--script: a plain path under scripts/gpu-cloud/" ;; esac
 [ -f "$THETA/$SCRIPT" ] || die "--script $SCRIPT: no such file in this checkout"
+case $VCPU in ''|*[!0-9]*) die "--vcpu N (a power of two)" ;; esac
 case $MINUTES in ''|*[!0-9]*) die "--minutes N (whole minutes)" ;; esac
 [ "$MINUTES" -ge 10 ] && [ "$MINUTES" -le 180 ] || die "--minutes between 10 and 180"
 case $GPU in "AMD "*) note "AMD: Vulkan through Mesa RADV in the container, untested on Runpod; secure cloud only" ;; esac
@@ -414,5 +455,6 @@ case $CMD in
   fetch-from-text) [ -n "$FILE" ] || die "fetch-from-text FILE"; fetch_from_text "$FILE" ;;
   ledger-add) cmd_ledger_add ;;
   start-command) start_command; echo ;;
+  ssh) [ -n "$POD_ARG" ] || die "ssh POD"; cmd_ssh ;;
   *) die "unknown command $CMD (price, balance, launch, status, logs, fetch, terminate, cleanup, run, fetch-from-text, ledger-add, start-command)" ;;
 esac
