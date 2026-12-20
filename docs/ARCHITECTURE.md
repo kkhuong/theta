@@ -156,7 +156,7 @@ the valuation, the FGS tables, the Monte Carlo dealers and line statistics) or a
 tables, the bunching panel, MTT ICM). Only the edges (programs, server, theta-api, services, compatibility crates,
 tests) read the process-wide mode (`compat::mode()`, `THETA_COMPAT`) and pass it in; check-arch rule 6 keeps the
 engines and foundations from reading it (refactor phase 6; the 34 checks and where each takes the mode from:
-`results/refactor_phase6_hrc_option_2026-12-17`). theta-script (HRC's tree scripts, layer 2 beside theta-hrc) and theta-library (HRC's structure and
+`results/refactor_phase6_hrc_option_2026-12-17`). theta-script (HRC's tree scripts, layer 2 beside theta-hrc) and theta-library (the Sims Library: theta's library index, the user's reference packs, search; HRC's structure and
 range libraries, exports; layer 3, theta-study's library part) are still their own crates.
 
 Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and

@@ -16,6 +16,7 @@ const PAGES = {
   '': { title: 'Sims', section: 'sims', load: () => import('./home.js').then((m) => m.homePage()) },
   preflop: { title: 'Preflop', section: 'sims', key: 'p', load: () => import('./preflop.js').then((m) => m.preflopPage()) },
   postflop: { title: 'Postflop', section: 'sims', key: 'f', load: () => import('./postflop.js').then((m) => m.postflopPage()) },
+  library: { title: 'Library', section: 'sims', key: 'l', load: () => import('./simslibrary.js').then((m) => m.libraryPage()) },
   play: { title: 'Play', section: 'play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },
   hands: { title: 'My hands', section: 'review', key: 'm', load: () => import('./myhands.js').then((m) => m.myHandsPage()) },
   import: { title: 'Import', section: 'review', key: 'i', load: () => import('./importer.js').then((m) => m.importPage()) },

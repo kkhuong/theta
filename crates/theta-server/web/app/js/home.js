@@ -1,19 +1,21 @@
-// theta app: the Sims home (the redesign's Home board): start a spot (Tournament spot, Postflop spot, Cash game,
-// Open a file), Continue (the last spots and the recent files: the desktop app's Open Recent list, with the
-// autosaves of the Sims folder, or this browser's), and the tournaments set up in the Quick MTT form.
+// theta app: the Sims home (the redesign's Home board; the Library's layout A, Kevin 2026-12-20): two entries,
+// Library (the formats with their counts, the search) and New sim (Tournament spot, Postflop spot, Cash game, Open a
+// file); Continue (the last spots and the recent files: the desktop app's Open Recent list, with the autosaves of the
+// Sims folder, or this browser's); Favourites (Library spots) and the tournaments set up in the Quick MTT form.
 
 import { h, clear, store } from './ui.js';
 import { recent } from './files.js';
 import { fs } from './api.js';
 import * as desktop from './desktop.js';
 import { tournaments, tournamentLine, forgetTournament, startPreflop, when } from './simsstore.js';
+import { librarySummary, libraryFolders, srcBadge, stateEl, lens } from './simslibrary.js';
 
 const KIND_LABEL = { preflop: 'Preflop', postflop: 'Postflop', report: 'Report', setup: 'Setup' };
 const MOD = () => (/Mac/.test(navigator.platform) ? '⌘O' : 'Ctrl+O');
 
 export function homePage() {
   const start = (title, text, run, extra = {}) => {
-    const a = h('a', { class: 'sh-start', href: extra.href || '#/', ...extra.attrs }, h('span', { class: 'sh-start-t' }, title), h('span', { class: 'sh-start-d' }, text));
+    const a = h('a', { class: 'lb-chipbtn', href: extra.href || '#/', ...extra.attrs, title: [text, extra.attrs?.title].filter(Boolean).join(' · ') }, h('b', null, title));
     a.addEventListener('click', (e) => { if (run) { e.preventDefault(); run(); } });
     return a;
   };
@@ -21,7 +23,7 @@ export function homePage() {
     if (desktop.isDesktop()) window.dispatchEvent(new CustomEvent('theta-desktop', { detail: { type: 'menu', id: 'open' } }));
     else location.hash = '#/files';
   };
-  const starts = h('section', { class: 'sh-starts', 'aria-label': 'Start a spot' },
+  const starts = h('div', { class: 'lb-entry-row', 'aria-label': 'Start a spot' },
     start('Tournament spot', 'ICM over the field: payouts, players left, stacks', () => startPreflop('quick', store.get('preflop.qForm', null)), { attrs: { title: 'The Quick MTT form (P)' } }),
     start('Postflop spot', 'Positions, stacks, board and sizes', null, { href: '#/postflop', attrs: { title: 'Postflop (F)' } }),
     start('Cash game', 'Rake, straddles, live presets', () => startPreflop('cash')),
@@ -90,18 +92,59 @@ export function homePage() {
   const tourEl = h('section', { class: 'sh-panel sh-tours', 'aria-label': 'Tournaments' },
     h('div', { class: 'sh-panel-h' }, h('h2', null, 'Tournaments'), addBtn), tourList);
 
+  // ---------- the Library entry and the favourites ----------
+  const libCount = h('span', { class: 'lb-entry-d' });
+  const fmtRow = h('div', { class: 'lb-entry-row', 'aria-label': 'Formats' });
+  const libSearch = h('input', { type: 'search', placeholder: 'BTN vs BB 25bb ICM bubble', 'aria-label': 'Search the Library', autocomplete: 'off', spellcheck: 'false' });
+  libSearch.addEventListener('keydown', (e) => { if (e.key === 'Enter') { store.set('library.query', libSearch.value); location.hash = '#/library'; } });
+  const library = h('section', { class: 'lb-entry', 'aria-label': 'Library' },
+    h('div', { class: 'lb-entry-h' }, h('a', { class: 'lb-entry-t', href: '#/library', title: 'The Library (L)' }, 'Library'), libCount),
+    fmtRow,
+    h('label', { class: 'lb-search', title: 'Search the Library (L, then /)' }, lens(), libSearch, h('kbd', null, '/')));
+  const newSim = h('section', { class: 'lb-entry', 'aria-label': 'New sim' },
+    h('div', { class: 'lb-entry-h' }, h('span', { class: 'lb-entry-t' }, 'New sim'), h('span', { class: 'lb-entry-d' }, 'Your own stacks, sizes and payouts')),
+    starts);
+  const favList = h('div', { class: 'sh-rows' });
+  const favAll = h('a', { class: 'sh-link', href: '#/library' }, '');
+  favAll.addEventListener('click', () => store.set('library.show', 'favourites'));
+  const favEl = h('section', { class: 'sh-panel sh-favs', 'aria-label': 'Favourites' }, h('div', { class: 'sh-panel-h' }, h('h2', null, 'Favourites'), favAll), favList);
+  (async () => {
+    try {
+      const s = await librarySummary();
+      const n = (x) => Number(x || 0).toLocaleString('en-US');
+      libCount.textContent = `${n(s.total)} spots · ${n(s.counts.included)} included · ${n(s.counts.downloaded)} downloaded`;
+      clear(fmtRow, s.tree.map((f) => {
+        const a = h('a', { class: 'lb-chipbtn', href: '#/library', title: `${f.label}: ${n(f.count)} spots` }, h('b', null, f.label), h('span', null, n(f.count)));
+        a.addEventListener('click', () => store.set('library.state', { ...store.get('library.state', {}), path: [f.id] }));
+        return a;
+      }));
+      favAll.textContent = s.favourites.length ? `All ${s.favourites.length}` : '';
+      clear(favList, s.favourites.length ? s.favourites.slice(0, 5).map((e) => {
+        const a = h('a', { class: 'sh-row', href: '#/library', title: e.pack },
+          h('span', { class: 'sh-row-main' }, h('span', { class: 'sh-row-t' }, `${e.title} · ${e.depth}bb`), h('span', { class: 'sh-row-s' }, [e.format_label, e.stage_label, e.players_label].filter(Boolean).join(' · '))),
+          h('span', { class: 'sh-row-r lb-favr' }, srcBadge(e), stateEl(e)));
+        a.addEventListener('click', () => store.set('library.state', { ...store.get('library.state', {}), selected: e.id }));
+        return a;
+      }) : h('p', { class: 'sh-empty' }, 'Starred Library spots appear here.'));
+    } catch (e) {
+      libCount.textContent = '';
+      clear(favList, h('p', { class: 'sh-empty' }, e.message));
+    }
+  })();
+
   const about = h('p', { class: 'sh-home-about' });
   (async () => {
     try {
       const [s, info] = await Promise.all([fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json()), fs.info()]);
-      about.append(`theta ${s.release != null ? `release ${s.release}` : s.version || ''} · theta folder `, h('span', { class: 'mono' }, info.workspace), ' · ', h('a', { href: '#/help' }, 'Help'));
+      const lib = await libraryFolders();
+      about.append(`theta ${s.release != null ? `release ${s.release}` : s.version || ''} · theta folder `, h('span', { class: 'mono' }, info.workspace), ' · library folder ', h('span', { class: 'mono' }, lib.library), ' · ', h('a', { href: '#/help' }, 'Help'));
     } catch { /* an older server */ }
   })();
 
   const el = h('div', { class: 'page sh-page' }, h('div', { class: 'sh-wrap' },
     h('h1', null, 'Sims'),
-    starts,
-    h('div', { class: 'sh-cols' }, continueEl, tourEl),
+    h('div', { class: 'lb-entries' }, library, newSim),
+    h('div', { class: 'sh-cols' }, continueEl, h('div', { class: 'sh-side' }, favEl, tourEl)),
     about));
   // File > Clear Menu in the desktop app empties the list here too.
   window.addEventListener('theta-recent', drawContinue);
