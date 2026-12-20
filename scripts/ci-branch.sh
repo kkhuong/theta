@@ -12,7 +12,8 @@
 # 4. waits read-only (`gh run list` / `gh run view -R kkhuong/theta`) for the run of exactly that commit, prints each
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
 # --prefix gpu pushes `gpu/NAME` instead, which runs only gpu.yml (the portable GPU kernel on software adapters, a few
-# minutes): for iterating on that kernel without the whole CI.
+# minutes): for iterating on that kernel without the whole CI. --prefix setup pushes `setup/NAME`, which runs only
+# setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-wgpu feature's build cost).
 #
 # Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished
 # run ("known failure on main", printed). 1: a new failure (the failing jobs are listed; logs:
@@ -46,7 +47,7 @@ git -C "$CODE" fetch -q "$MIRROR" main 2>/dev/null || true
 range=$split
 git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null && range="refs/remotes/$MIRROR/main..$split"
 "$CODE/theta/scripts/secret-scan.sh" "$range" || unavailable "scripts/secret-scan.sh refused $range"
-case $prefix in ci|gpu) ;; *) echo "ci-branch: --prefix ci or gpu" >&2; exit 2 ;; esac
+case $prefix in ci|gpu|setup) ;; *) echo "ci-branch: --prefix ci, gpu or setup" >&2; exit 2 ;; esac
 git -C "$CODE" push -q -f "$MIRROR" "$split:refs/heads/$prefix/$name" || unavailable "push to $MIRROR $prefix/$name failed"
 echo "ci-branch: pushed $(git -C "$CODE" rev-parse --short "$split") as $prefix/$name; waiting for its run"
 cleanup() { [ $keep = 1 ] || git -C "$CODE" push -q "$MIRROR" ":refs/heads/$prefix/$name" 2>/dev/null || true; }

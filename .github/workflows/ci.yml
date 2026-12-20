@@ -114,6 +114,12 @@ jobs:
   gpu:
     uses: ./.github/workflows/gpu.yml
 
+  # The one-command setup (scripts/setup.sh, setup.ps1): package logic per Linux family in containers, a real setup
+  # with a GPU solve on the Ubuntu (lavapipe) and Windows (WARP) runners (setup.yml; also runs alone for setup/**).
+  setup:
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
+    uses: ./.github/workflows/setup.yml
+
   # theta against postflop-solver on fixed heads-up spots (release build: minutes, and a git dependency).
   theta-check:
     name: theta-check ${{ matrix.os }}

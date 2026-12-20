@@ -5,6 +5,7 @@
 #   scripts/build-native.sh            build both, check, print the directory of the binaries to use
 #   scripts/build-native.sh --fast     thin LTO (quicker to build; the shipped build is fat LTO)
 #   scripts/build-native.sh --check PORTABLE_DIR NATIVE_DIR    no builds: compare two existing builds
+#   THETA_FEATURES=theta-cli/gpu,theta-server/gpu scripts/build-native.sh   with cargo features (scripts/setup.sh --native)
 #
 # The ordinary build (target/release/{theta,theta-upi,theta-website}) runs on any machine of its kind
 # and is what gets shipped. The tuned one (target-native/release/...) may use instructions only this
@@ -24,6 +25,8 @@ cd "$ROOT"
 export THETA_DATA_DIR="${THETA_DATA_DIR:-$ROOT/crates/theta-preflop/data}"
 if [ "${1:-}" = "--fast" ]; then export CARGO_PROFILE_RELEASE_LTO=thin; fi
 PACKAGES=(-p theta-cli -p theta-pio -p theta-server)
+# THETA_FEATURES: cargo features for both builds (scripts/setup.sh passes the GPU one, e.g. theta-cli/gpu-wgpu,theta-server/gpu-wgpu).
+[ -n "${THETA_FEATURES:-}" ] && PACKAGES+=(--features "$THETA_FEATURES")
 PORTABLE_DIR="${CARGO_TARGET_DIR:-$ROOT/target}/release"
 NATIVE_DIR="$ROOT/target-native/release"
 
