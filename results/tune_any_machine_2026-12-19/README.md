@@ -44,6 +44,59 @@ confidence. River chip EV and ICM: the CPU (9-11 ms to 0.5 % of the pot; the GPU
 fixed costs dominate a river this small). Exact bunching: the GPU, river +55 % (268 vs 121 ms), turn +58 % (10.3 vs
 4.3 s).
 
-## Quiet-machine table and holdout regret
+## The table on this Mac (M3 Pro, 11 cores, 14-core GPU, Metal; night window)
 
-Pending: the night window, `results/device_both_2026-12-19/night.sh` (`raw/tune`, `raw/tune_thorough`), copied here.
+`theta tune` (default profile) under `scripts/bench.sh lock --quiet` (quiet at 23:37, load 2.11), binary of
+theta-device-both-wire 13863da (`--features gpu`), its own tuning file. Full text `default_quiet_night.txt`, the
+document `../device_both_2026-12-19/raw/tune2/tuning.json`. Times are whole solves to the target (0.3 % of the pot;
+0.5 % with exact bunching), medians of 3 after a warm-up, ± the noise. Later classes say low confidence: other agents'
+work raised the load during the run (the rule widens the margin to twice the noise, so a noisy path cannot win).
+
+| class | choice | margin | cpu | gpu | both 0.3 | both 0.5 |
+|---|---|---|---|---|---|---|
+| river/small/chipev | cpu | 0 | 9.7 ms | 17.3 | 37.8 | 38.7 |
+| river/small/payoffs | cpu | 0 | 13.5 | 31.3 | 55.9 | 55.6 |
+| river/small/exact | gpu | +58.8 % | 317.6 | 130.8 | refused | refused |
+| turn/small/chipev | cpu | 0 | 294.0 | 541.6 | 338.0 ±61 % | 373.0 ±50 % |
+| turn/small/payoffs | cpu | 0 | 397.2 | 542.3 | 382.7 ±24 % | 493.6 ±36 % |
+| turn/small/exact | gpu | +62.4 % | 11482 | 4314 | refused | refused |
+| river/small/chipev-lowmem | cpu | 0 | 12.8 | 29.0 | 44.2 | 53.3 |
+| river/small/exact-lowmem | gpu | +58.5 % | 262.2 | 108.9 | | |
+| turn/small/chipev-lowmem | cpu | 0 | 451.7 | 582.0 | 417.0 ±53 % | 413.0 ±90 % |
+| turn/small/exact-lowmem | gpu | +59.4 % | 13867 | 5629 | | |
+| river/small/chipev-compact | cpu | 0 | 13.9 | 22.2 | 44.8 | 39.0 |
+| river/small/exact-compact | gpu | +65.8 % | 319.5 | 109.3 | | |
+| turn/small/chipev-compact | cpu | 0 | 613.6 | 815.9 | 530.4 ±39 % | 782.1 ±47 % |
+| turn/small/exact-compact | gpu | +59.2 % | 13823 | 5635 | | |
+
+batch.device: flop **cpu** (the 4-flop report 20.24 s alone, 19.90 s with a GPU worker: 1.7 %, under the 5 % margin).
+
+**Holdout regret** (other spots, every path on each): max **4.8 %**, mean **2.0 %**.
+
+| holdout spot | class | table's choice | fastest | regret |
+|---|---|---|---|---|
+| Qh9c4d2s7h (wider OOP range) | river/small/chipev | cpu | cpu | 0.0 % |
+| As8d5c3h | turn/small/chipev | cpu | both 0.3 | 3.2 % |
+| Jc8s5d3h2c | river/small/exact | gpu | gpu | 0.0 % |
+| Td6h3c2s (ICM) | turn/small/payoffs | cpu | both 0.3 | 4.8 % |
+
+Reading: exact bunching belongs on the GPU (2.3-3x, every storage); chip EV and ICM on the CPU for rivers (the GPU
+1.8-2.5x slower, both 4x: fixed costs); on turns both's median is sometimes a few percent ahead but its runs swing
+±24-90 %, so it never clears the noise margin, and the holdout's regret from keeping the CPU stays under the 5 %
+margin. Earlier, busier runs (`../device_both_2026-12-19/raw/tune`, `tune_thorough`) gave the same choices.
+
+## Real NVIDIA data (RTX 4090, results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090)
+
+Per iteration the wgpu kernel was 1.4-2.6x the container's 17 CPU threads on river_srp, river_big, river_wide and the
+turn, 0.07-0.09x on the tiny river_polar: the picture a per-class race is for. That run's `theta tune` lost the GPU
+("no GPU adapter") after many probes in one process; fixed here (the probe runs once per process). A re-run with this
+branch measures the classes there.
+
+## Overhead
+
+- The hardware probe (`gpu_hardware`, `gpu_unused_reason`) runs only when the GPU is unusable, once per process
+  (macOS `ioreg` about 32 ms; Linux `nvidia-smi` / `lspci` / `/sys` reads); `theta tune --show` takes 0.28 s warm.
+- A solve's cost record (`observe`): one small JSON file rewritten per theta-kernel solve of 10+ iterations, only with
+  a valid tuning file (well under a millisecond against solves of tens of milliseconds and up).
+- The background calibration never blocks a solve: it starts a detached low-priority process that waits for a quiet
+  machine; until it has saved, auto keeps postflop on the CPU.
