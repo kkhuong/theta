@@ -16,6 +16,9 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
+/// CubeCL 0.11 keeps its `Runtime` trait out of the prelude (launches take a type-erased `Client`); the runtimes'
+/// `client` constructor is that trait's.
+pub use cubecl::__private::Runtime;
 
 use crate::subtree_plan::{self, Cut, Plan, PlanOptions};
 use crate::Game;
@@ -97,7 +100,7 @@ fn copy_row(src: &Array<f32>, dst: &mut Array<f32>, #[comptime] s: Shape) {
 
 /// Field f of node v of this workgroup's table.
 #[cube]
-fn nd(tab: &[u32], c: &Ctx, v: u32, #[comptime] f: usize) -> u32 {
+fn nd(tab: &[u32], c: &mut Ctx, v: u32, #[comptime] f: usize) -> u32 {
     tab[c.tbase + v as usize * 8 + f]
 }
 
@@ -130,7 +133,7 @@ fn holds(hc: u32, card: u32) -> bool {
 }
 
 #[cube]
-fn prefix_s(wg: &Wg, sb: usize, i: usize, k1: usize) -> f32 {
+fn prefix_s(wg: &mut Wg, sb: usize, i: usize, k1: usize) -> f32 {
     let ch = i / k1;
     let gi = ch / 32;
     let mut acc = 0.0f32;
@@ -181,10 +184,10 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
         }
     }
     sync_cube();
-    let k1 = Max::max((ns + s.tg - 1) / s.tg, 1usize);
+    let k1 = max((ns + s.tg - 1) / s.tg, 1usize);
     {
-        let a0 = Min::min(c.lid * k1, ns);
-        let a1 = Min::min(a0 + k1, ns);
+        let a0 = min(c.lid * k1, ns);
+        let a1 = min(a0 + k1, ns);
         let mut carry = 0.0f32;
         for i in a0..a1 {
             let x = wg.w[sb + i];
@@ -200,8 +203,8 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
         let c0 = tab[sgb + sg] as usize;
         let c1 = tab[sgb + sg + 1] as usize - 1;
         let pl = (c1 - c0 + s.parts - 1) / s.parts;
-        let a0 = Min::min(c0 + part * pl, c1);
-        let a1 = Min::min(a0 + pl, c1);
+        let a0 = min(c0 + part * pl, c1);
+        let a1 = min(a0 + pl, c1);
         let mut carry = 0.0f32;
         for i in a0..a1 {
             let x = wg.w[cb + i];
@@ -214,7 +217,7 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
     sync_cube();
     if c.lid < s.ng {
         let a0 = c.lid * 32;
-        let a1 = Min::min(a0 + 32, s.tg);
+        let a1 = min(a0 + 32, s.tg);
         let mut carry = 0.0f32;
         for i in a0..a1 {
             let x = wg.t1[i];
@@ -230,8 +233,8 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
         let c0 = tab[sgb + sg] as usize;
         let c1 = tab[sgb + sg + 1] as usize - 1;
         let pl = (c1 - c0 + s.parts - 1) / s.parts;
-        let a0 = Min::min(c0 + part * pl, c1);
-        let a1 = Min::min(a0 + pl, c1);
+        let a0 = min(c0 + part * pl, c1);
+        let a1 = min(a0 + pl, c1);
         let mut off = 0.0f32;
         for k in sg * s.parts..j {
             off += wg.ctot[k];
@@ -302,14 +305,14 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
 
 /// Regret-matching denominators of the decision at `roff` (`na` actions, `np` hands) for this thread's hands.
 #[cube]
-fn denominators(regrets: &[f32], c: &Ctx, roff: usize, na: usize, np: usize, den: &mut Array<f32>, #[comptime] s: Shape) {
+fn denominators(regrets: &mut [f32], c: &mut Ctx, roff: usize, na: usize, np: usize, den: &mut Array<f32>, #[comptime] s: Shape) {
     #[unroll]
     for q in 0..s.hpt {
         let h = c.lid + q * s.tg;
         let mut x = 0.0f32;
         if h < np {
             for i in 0..na {
-                x += Max::max(regrets[roff + i * np + h], 0.0f32);
+                x += max(regrets[roff + i * np + h], 0.0f32);
             }
         }
         den[q] = x;
@@ -319,13 +322,13 @@ fn denominators(regrets: &[f32], c: &Ctx, roff: usize, na: usize, np: usize, den
 /// The strategy of action `a` for this thread's hands, from its regrets and the denominators.
 #[cube]
 #[allow(clippy::too_many_arguments)]
-fn strategy(regrets: &[f32], c: &Ctx, roff: usize, na: usize, np: usize, a: usize, den: &Array<f32>, out: &mut Array<f32>, #[comptime] s: Shape) {
+fn strategy(regrets: &mut [f32], c: &mut Ctx, roff: usize, na: usize, np: usize, a: usize, den: &Array<f32>, out: &mut Array<f32>, #[comptime] s: Shape) {
     #[unroll]
     for q in 0..s.hpt {
         let h = c.lid + q * s.tg;
         let mut x = 0.0f32;
         if h < np {
-            let y = Max::max(regrets[roff + a * np + h], 0.0f32);
+            let y = max(regrets[roff + a * np + h], 0.0f32);
             if den[q] > 0.0 {
                 x = y / den[q];
             } else {
@@ -337,10 +340,10 @@ fn strategy(regrets: &[f32], c: &Ctx, roff: usize, na: usize, np: usize, a: usiz
 }
 
 #[cube]
-fn hand_of(tab: &[u32], c: &Ctx, off: usize, n: usize, h: usize) -> u32 {
-    let mut r = NONE;
+fn hand_of(tab: &[u32], off_hands: usize, off: usize, n: usize, h: usize) -> u32 {
+    let mut r = 0xFFFFu32;
     if h < n {
-        r = tab[c.off_hands + off + h];
+        r = tab[off_hands + off + h];
     }
     r
 }
@@ -353,7 +356,7 @@ fn visit(
     tab: &[u32],
     regrets: &mut [f32],
     ssum: &mut [f32],
-    vrow: &[f32],
+    vrow: &mut [f32],
     c: &mut Ctx,
     wg: &mut Wg,
     v: u32,
@@ -366,7 +369,7 @@ fn visit(
     if comptime!(d >= s.levels) {
         zero_row(out, s);
     } else {
-        let kp = nd(tab, c, v, 0);
+        let kp = nd(tab, c, v, 0usize);
         let kind = kp & 15;
         let travdec = kind == ACTION && ((kp >> 8) & 15) == c.ct;
         let mut live = true;
@@ -377,7 +380,7 @@ fn visit(
             zero_row(out, s);
         } else if c.top && v != c.s0 && (kp & 0x1000) != 0 {
             // A unit root in the top walk: its value row from the units' pass.
-            let slot = nd(tab, c, v, 6) as usize;
+            let slot = nd(tab, c, v, 6usize) as usize;
             #[unroll]
             for q in 0..s.hpt {
                 let h = c.lid + q * s.tg;
@@ -388,12 +391,12 @@ fn visit(
                 out[q] = x;
             }
         } else if kind >= FOLD {
-            let lc = nd(tab, c, v, 5);
-            let aux = nd(tab, c, v, 7);
+            let lc = nd(tab, c, v, 5usize);
+            let aux = nd(tab, c, v, 7usize);
             sweep(tab, c, wg, lc, aux, kind, ro, out, s);
         } else {
             let na = (kp >> 16) as usize;
-            let roff = nd(tab, c, v, 2) as usize;
+            let roff = nd(tab, c, v, 2usize) as usize;
             let chance = kind == CHANCE;
             let mut np = c.no;
             if travdec {
@@ -413,17 +416,17 @@ fn visit(
             let mut cv = Array::<f32>::new(s.hpt);
             let mut ch = v + 1;
             for a in 0..na {
-                let card = nd(tab, c, ch, 5) >> 24;
+                let card = nd(tab, c, ch, 5usize) >> 24;
                 copy_row(ro, &mut ro2, s);
                 copy_row(rt, &mut rt2, s);
                 if chance {
                     #[unroll]
                     for q in 0..s.hpt {
                         let h = c.lid + q * s.tg;
-                        if holds(hand_of(tab, c, c.toff, c.nt, h), card) {
+                        if holds(hand_of(tab, c.off_hands, c.toff, c.nt, h), card) {
                             rt2[q] = 0.0;
                         }
-                        if holds(hand_of(tab, c, c.ooff, c.no, h), card) {
+                        if holds(hand_of(tab, c.off_hands, c.ooff, c.no, h), card) {
                             ro2[q] = 0.0;
                         }
                     }
@@ -449,7 +452,7 @@ fn visit(
                     for q in 0..s.hpt {
                         let mut x = cv[q];
                         // A chance node: the CPU zeroes the rows of our hands that hold the card dealt, then sums.
-                        if chance && holds(hand_of(tab, c, c.toff, c.nt, c.lid + q * s.tg), card) {
+                        if chance && holds(hand_of(tab, c.off_hands, c.toff, c.nt, c.lid + q * s.tg), card) {
                             x = 0.0;
                         }
                         if a == 0 {
@@ -459,10 +462,10 @@ fn visit(
                         }
                     }
                 }
-                ch += nd(tab, c, ch, 4);
+                ch += nd(tab, c, ch, 4usize);
             }
             if chance {
-                let wgt = f32::reinterpret(nd(tab, c, v, 7));
+                let wgt = f32::reinterpret(nd(tab, c, v, 7usize));
                 #[unroll]
                 for q in 0..s.hpt {
                     out[q] = acc[q] * wgt;
@@ -481,7 +484,7 @@ fn visit(
                             let x = regrets[roff + k * np + h];
                             let mut sk = inv;
                             if den[q] > 0.0 {
-                                sk = Max::max(x, 0.0f32) / den[q];
+                                sk = max(x, 0.0f32) / den[q];
                             }
                             if k == 0 {
                                 vv = buf[k * s.hpt + q] * sk;
@@ -497,11 +500,11 @@ fn visit(
                                 f = c.pos;
                             }
                             if comptime!(s.li) {
-                                regrets[e] = Max::max(x * f + (buf[k * s.hpt + q] - vv), 0.0f32);
+                                regrets[e] = max(x * f + (buf[k * s.hpt + q] - vv), 0.0f32);
                             } else {
                                 let mut sk = inv;
                                 if den[q] > 0.0 {
-                                    sk = Max::max(x, 0.0f32) / den[q];
+                                    sk = max(x, 0.0f32) / den[q];
                                 }
                                 regrets[e] = x * f + (buf[k * s.hpt + q] - vv);
                                 ssum[e] = ssum[e] * c.gamma + sk * rt[q];
@@ -590,8 +593,8 @@ fn walk(
         wg.flags[2].store(0u32);
     }
     sync_cube();
-    let du = (nd(tab, &c, s0, 3) & 0xFFFF) as usize;
-    let slot = nd(tab, &c, s0, 6) as usize;
+    let du = (nd(tab, &mut c, s0, 3usize) & 0xFFFF) as usize;
+    let slot = nd(tab, &mut c, s0, 6usize) as usize;
     let mut ro = Array::<f32>::new(s.hpt);
     let mut rt = Array::<f32>::new(s.hpt);
     #[unroll]
@@ -643,8 +646,8 @@ fn walk(
                 if atrav {
                     np = nt;
                 }
-                denominators(regrets, &c, roff, na, np, &mut den, s);
-                strategy(regrets, &c, roff, na, np, e, &den, &mut st, s);
+                denominators(regrets, &mut c, roff, na, np, &mut den, s);
+                strategy(regrets, &mut c, roff, na, np, e, &den, &mut st, s);
                 #[unroll]
                 for q in 0..s.hpt {
                     if atrav {
@@ -658,10 +661,10 @@ fn walk(
                 #[unroll]
                 for q in 0..s.hpt {
                     let h = lid + q * s.tg;
-                    if holds(hand_of(tab, &c, toff, nt, h), card) {
+                    if holds(hand_of(tab, c.off_hands, toff, nt, h), card) {
                         rt[q] = 0.0;
                     }
-                    if holds(hand_of(tab, &c, ooff, no, h), card) {
+                    if holds(hand_of(tab, c.off_hands, ooff, no, h), card) {
                         ro[q] = 0.0;
                     }
                 }
@@ -738,8 +741,8 @@ fn f32_of(b: &[u8]) -> Vec<f32> {
 }
 
 /// The subtree-major solver on a CubeCL runtime `R` (same interface as the wgpu and Metal subtree solvers).
-pub struct CubeclSolver<R: Runtime> {
-    client: ComputeClient<R>,
+pub struct CubeclSolver {
+    client: Client,
     tab: Handle,
     tab_len: usize,
     regrets: Handle,
@@ -752,17 +755,69 @@ pub struct CubeclSolver<R: Runtime> {
     iteration: u32,
 }
 
-impl<R: Runtime> CubeclSolver<R> {
-    /// Flatten `game` onto the device (what the wgpu kernel supports: chip EV or a utility table, no bunching, no
-    /// locks, f32 storage with or without strategy sums).
-    pub fn new(device: &R::Device, game: &mut Game) -> Result<Self, String> {
-        Self::with_options(device, game, None)
+/// The client of runtime `R`'s default device.
+pub fn client<R: Runtime>() -> Client
+where
+    R::Device: Default,
+{
+    R::client(&Default::default())
+}
+
+/// A client of CubeCL's wgpu runtime on a device Theta requests itself, with no optional features and the adapter's
+/// limits (the adapter named like `THETA_GPU_ADAPTER`, else the first discrete, then integrated GPU). CubeCL's own
+/// device request asks for every feature the adapter lists, which Runpod's partly mounted NVIDIA driver refuses
+/// ("Initialization of an object has failed") while Theta's minimal request works.
+pub fn wgpu_client_minimal() -> Result<Client, String> {
+    use cubecl::wgpu::wgpu;
+    let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+    let all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let want = std::env::var("THETA_GPU_ADAPTER").ok().filter(|s| !s.is_empty()).map(|s| s.to_ascii_lowercase());
+    let rank = |a: &wgpu::Adapter| match a.get_info().device_type {
+        wgpu::DeviceType::DiscreteGpu => 0,
+        wgpu::DeviceType::IntegratedGpu => 1,
+        _ => 2,
+    };
+    let adapter = match &want {
+        Some(w) => all.into_iter().find(|a| a.get_info().name.to_ascii_lowercase().contains(w.as_str())),
+        None => all.into_iter().min_by_key(rank),
+    }
+    .ok_or("CubeCL wgpu: no adapter")?;
+    let backend = adapter.get_info().backend;
+    let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("theta cubecl"),
+        required_features: wgpu::Features::empty(),
+        required_limits: adapter.limits(),
+        ..Default::default()
+    }))
+    .map_err(|e| format!("CubeCL wgpu: no device ({e})"))?;
+    let setup = cubecl::wgpu::WgpuSetup { instance, adapter, device, queue, backend };
+    let dev = cubecl::wgpu::init_device(setup, Default::default());
+    Ok(<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev))
+}
+
+/// Polls a future that the runtimes resolve without an executor.
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    let mut f = std::pin::pin!(f);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    loop {
+        if let std::task::Poll::Ready(x) = f.as_mut().poll(&mut cx) {
+            return x;
+        }
+        std::thread::yield_now();
+    }
+}
+
+impl CubeclSolver {
+    /// Flatten `game` onto the client's device (what the wgpu kernel supports: chip EV or a utility table, no
+    /// bunching, no locks, f32 storage with or without strategy sums).
+    pub fn new(client: Client, game: &mut Game) -> Result<Self, String> {
+        Self::with_options(client, game, None)
     }
 
     /// `new` with an explicit unit target.
-    pub fn with_options(device: &R::Device, game: &mut Game, units: Option<usize>) -> Result<Self, String> {
+    pub fn with_options(client: Client, game: &mut Game, units: Option<usize>) -> Result<Self, String> {
         let li = subtree_plan::prepare(game)?;
-        let client = R::client(device);
         let order = subtree_plan::preorder(game);
         let plan = Plan::build(game, &order, PlanOptions { units, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false })?;
         let maxh = plan.maxh;
@@ -864,7 +919,7 @@ impl<R: Runtime> CubeclSolver<R> {
                     // sums' and value rows' lengths), never resized. The launch is CubeCL's checked one (bounds
                     // checks in the kernel), so a table bug reads clamped values instead of out of range.
                     unsafe {
-                        walk::launch::<R>(
+                        walk::launch(
                             &self.client,
                             CubeCount::Static(count, 1, 1),
                             CubeDim::new_1d(s.tg as u32),
@@ -885,18 +940,17 @@ impl<R: Runtime> CubeclSolver<R> {
                 }
             }
         }
-        self.client.sync();
-        Ok(())
+        block_on(self.client.sync()).map_err(|e| format!("CubeCL: {e:?}"))
     }
 
     /// The regrets, sums and iteration count back into `game`.
     pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
-        let mut r = f32_of(&self.client.read_one(self.regrets.clone()));
+        let mut r = f32_of(&self.client.read_one(self.regrets.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
         r.truncate(self.plan.entries);
         let s = if self.plan.li {
             vec![]
         } else {
-            let mut s = f32_of(&self.client.read_one(self.ssum.clone()));
+            let mut s = f32_of(&self.client.read_one(self.ssum.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
             s.truncate(self.plan.entries);
             s
         };
@@ -969,9 +1023,9 @@ mod tests {
     }
 
     /// `iters` iterations of the CubeCL kernel on runtime `R` (in two calls), the game after.
-    fn run<R: Runtime>(make: &dyn Fn() -> Game, units: Option<usize>, iters: u32) -> Result<Game, String> {
+    fn run<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<usize>, iters: u32) -> Result<Game, String> {
         let mut g = make();
-        let mut s = CubeclSolver::<R>::with_options(&Default::default(), &mut g, units)?;
+        let mut s = CubeclSolver::with_options(client::<R>(), &mut g, units)?;
         s.iterate(iters / 2)?;
         s.iterate(iters - iters / 2)?;
         s.finish(&mut g)?;
@@ -983,7 +1037,7 @@ mod tests {
     /// of the pot, every average strategy entry within 0.01 on rivers (`strict`), else the reach-weighted mean gap under
     /// 6e-3; and, with gpu-wgpu on, the hand-written WGSL kernel's bits on the same adapter where both compile the
     /// same way.
-    fn compare<R: Runtime>(make: &dyn Fn() -> Game, units: Option<usize>, strict: bool, what: &str) {
+    fn compare<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<usize>, strict: bool, what: &str) {
         let mut cpu = make();
         for _ in 0..60 {
             cpu.iterate();
@@ -1025,18 +1079,18 @@ mod tests {
         }
     }
 
-    fn gpu_or_skip<R: Runtime>() -> bool {
+    fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
         // CubeCL panics when no device is there; a test machine without a GPU skips unless THETA_GPU_TEST=1.
         let ok = std::panic::catch_unwind(|| {
-            let c = R::client(&Default::default());
-            eprintln!("CubeCL runtime {}: {:?}", R::name(&c), c.properties().hardware.max_units_per_cube);
+            let c = client::<R>();
+            eprintln!("CubeCL runtime {}: {:?}", c.name(), c.properties().hardware.max_units_per_cube);
         })
         .is_ok();
         assert!(ok || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
         ok
     }
 
-    fn suite<R: Runtime>() {
+    fn suite<R: Runtime<Device: Default>>() {
         if !gpu_or_skip::<R>() {
             return;
         }
