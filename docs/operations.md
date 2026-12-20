@@ -59,6 +59,9 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`payout_ladder`](#payout_ladder) | The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or range of places per line, any currency and separators) read into the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). |
 | [`sizing_notation`](#sizing_notation) | Check bet sizing texts as HRC's betting setup pages do and return the notation the pages keep for them ("2.5 + 1, ai" becomes "2.5bb + 1.0bb, all-in"); null and valid false for a text that is not a sizing. |
 | [`tree_preview`](#tree_preview) | The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash arguments build, without solving anything. |
+| [`library_spots`](#library_spots) | The Sims Library: list and search ready-made solutions from theta's library folder and the user's reference folders (Range Library packs, saved GTO Wizard and Octopi preflop trees; read in place, read-only). |
+| [`library_spot`](#library_spot) | One spot of the Sims Library: its chart (each action's share of the 169 hands, most aggressive first), every setting, the same spot from the other sources, and how to re-solve it: a Theta spot by its file, a reference spot by the nash arguments of its game with the line's earlier decisions locked to the pack's ranges. |
+| [`library_mark`](#library_mark) | Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library folder's favourites.json), or removes a downloaded Theta spot's file. |
 | [`hand_categories`](#hand_categories) | Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share). |
 | [`postflop_study`](#postflop_study) | Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): both players' equity distribution (every combo sorted by equity, with its EV and category), equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each one's share, equity and EV and how often the player to act takes each action there, range and nut advantage, and a short summary in words. |
 | [`postflop_quiz`](#postflop_quiz) | Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake). |
@@ -1896,6 +1899,67 @@ The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash
 | `nash` | object | yes |  | Arguments of the nash operation. The hand (stacks, blinds, antes, straddle), equity (for the bounty rule of check_nodes), engine, max_active, check_nodes, tree and postflop decide the tree; everything else is checked and ignored. |
 | `limit` | integer |  | `200000` | Give up above this many decisions. |
 | `lines` | boolean |  | `false` | Also return every decision as one line, "<actions so far>\|<seat to act>\|<action>;<action>;..". |
+
+
+## library_spots
+
+The Sims Library: list and search ready-made solutions from theta's library folder and the user's reference folders (Range Library packs, saved GTO Wizard and Octopi preflop trees; read in place, read-only). A query ("BTN vs BB 25bb ICM bubble") is read into filters; with no exact match the near spots (other depths, stages, formats) come back. Returns the spots (source, exploitability, ante structure, tree, version, download state, file), the tree's counts by format, stage, players and depth, the sources and the favourites.
+
+`theta --json call library_spots '{..}'` · `POST /api/library_spots` · MCP tool `library_spots`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `library` | string |  |  | theta's library folder (index.json and the solved files; favourites.json is kept there). Leave out for reference sources only. |
+| `reference` | array of object |  |  | Reference folders or pack files, read-only: Range Library packs and saved GTO Wizard / Octopi preflop trees (kk/1). Folders are read three levels deep; names starting with . or _ are skipped. |
+| `query` | string |  |  | A search read into filters: seats (U9..BB), depth (25bb), format (ICM, chipEV, cash, bounty), stage (near bubble, bubble, ITM, final table), players (8-max, 6-max, HU), source (theta, GTOW, Octopi, range library), decision (open, limp, 3-bet, 4-bet); other words must be in the spot's name. The tokens read come back in tokens. |
+| `format` | "cash" \| "chipev" \| "icm" \| "bounty" |  |  |  |
+| `stage` | "near_bubble" \| "bubble" \| "itm" \| "final_table" \| "other" |  |  |  |
+| `players` | integer |  |  |  |
+| `depth` | number |  |  | Stack depth in big blinds. |
+| `kind` | "open" \| "vs_limp" \| "vs_open" \| "vs_3bet" \| "vs_4bet" \| "vs_5bet" |  |  |  |
+| `sources` | array of ("theta" \| "range_library" \| "gtow" \| "octopi") |  |  | Sources shown (default all). The tree's counts follow them. |
+| `favourites_only` | boolean |  | `false` |  |
+| `on_disk_only` | boolean |  | `false` | Only spots whose solution is on this computer (included, downloaded, reference). |
+| `limit` | integer |  | `500` | Most spots returned (count is the number found). |
+
+#### `reference` (each item): fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  |  |
+
+
+## library_spot
+
+One spot of the Sims Library: its chart (each action's share of the 169 hands, most aggressive first), every setting, the same spot from the other sources, and how to re-solve it: a Theta spot by its file, a reference spot by the nash arguments of its game with the line's earlier decisions locked to the pack's ranges.
+
+`theta --json call library_spot '{..}'` · `POST /api/library_spot` · MCP tool `library_spot`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `library` | string |  |  | theta's library folder (index.json and the solved files; favourites.json is kept there). Leave out for reference sources only. |
+| `reference` | array of object |  |  | Reference folders or pack files, read-only: Range Library packs and saved GTO Wizard / Octopi preflop trees (kk/1). Folders are read three levels deep; names starting with . or _ are skipped. |
+| `id` | string | yes |  | The spot's id, as library_spots lists it. |
+
+#### `reference` (each item): fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  |  |
+
+
+## library_mark
+
+Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library folder's favourites.json), or removes a downloaded Theta spot's file.
+
+`theta --json call library_mark '{..}'` · `POST /api/library_mark` · MCP tool `library_mark`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `library` | string | yes |  | theta's library folder: favourites.json is kept there, downloads are removed from it. |
+| `id` | string | yes |  | The spot's id, as library_spots lists it. |
+| `favourite` | boolean |  |  | Mark (true) or unmark (false) the spot as a favourite. Any source. |
+| `remove` | boolean |  |  | true: delete a downloaded Theta spot's file (it stays listed and downloads again). Included and reference spots cannot be removed. |
 
 
 ## hand_categories

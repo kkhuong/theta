@@ -1,6 +1,7 @@
 //! The parts of HRC around its solvers: tournament structures and the
 //! structure library, the saved ranges library, the units results are shown
-//! in, and the HTML and CSV exports of a range.
+//! in, and the HTML and CSV exports of a range; and the Sims Library of ready-made solutions
+//! (`sims`: theta's own library folder, the user's reference packs read in place, search).
 
 pub mod archive;
 pub mod export;
@@ -8,6 +9,7 @@ pub mod gtow;
 pub mod jfmt;
 pub mod organize;
 pub mod ranges;
+pub mod sims;
 pub mod spot;
 pub mod structure;
 pub mod units;
