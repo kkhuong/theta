@@ -12,8 +12,8 @@
 //! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to
 //!   deeper calls on the same thread. The crate's only `unsafe` code is in these two (docs/ARCHITECTURE.md).
 //! - [`tempdir`]: temporary folders removed on drop, also on a panic (`theta-test-*`; what every test uses).
-//! - [`x86_level`]: which x86-64 level a build targets, and `THETA_X86_LEVEL=auto`, which starts the x86-64-v3 build
-//!   next to a baseline one (off by default; docs/PLATFORMS.md).
+//! - [`x86_level`]: which x86-64 level a build targets, and `select_build`, which starts the x86-64-v3 build next to a
+//!   baseline one (on by default; `THETA_X86_LEVEL=baseline` turns it off; docs/PLATFORMS.md).
 
 pub mod cache;
 pub mod compat;

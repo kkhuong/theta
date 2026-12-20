@@ -1,0 +1,1 @@
+{"exit":"0","wall_ms":"2241","device":"gpu","kernel":"wgpu","note":"wgpu kernel on NVIDIA GeForce RTX 4090 (Vulkan)","exploitability_pct":0.08487837171976054,"game_value":{"oop":43.36434159197259,"ip":56.63565909482605},"iterations":120}

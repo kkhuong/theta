@@ -428,10 +428,61 @@ pub(super) fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize
     match *b {}
 }
 
+/// Solves running in this process now, and how many started while another one ran: a solve learns from its own
+/// cost only if it ran alone (review 2026-12-20 #11: concurrent website solves look several times slower than the
+/// calibration's machine and could flip auto's device).
+static RUNNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static OVERLAPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Held for the length of one solve loop ([`SolveTicket::start`]); [`SolveTicket::alone`] at its end says whether
+/// any other solve of this process overlapped it.
+pub(super) struct SolveTicket {
+    overlaps: u64,
+    alone_at_start: bool,
+}
+
+impl SolveTicket {
+    pub(super) fn start() -> Self {
+        use std::sync::atomic::Ordering::SeqCst;
+        // The count first, then the entry: a solve that starts in between saw none running and does not count, but
+        // this one then sees it running.
+        let overlaps = OVERLAPS.load(SeqCst);
+        let before = RUNNING.fetch_add(1, SeqCst);
+        if before > 0 {
+            OVERLAPS.fetch_add(1, SeqCst);
+        }
+        SolveTicket { overlaps, alone_at_start: before == 0 }
+    }
+
+    /// No other solve ran at any time during this one.
+    pub(super) fn alone(&self) -> bool {
+        self.alone_at_start && OVERLAPS.load(std::sync::atomic::Ordering::SeqCst) == self.overlaps
+    }
+}
+
+impl Drop for SolveTicket {
+    fn drop(&mut self) {
+        RUNNING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Whether a solve's cost stands for its class as the calibration measured it: it used the tuned thread count (or
+/// more) and ran alone. A `threads: 2` solve or one beside another is several times slower and is not recorded.
+pub(super) fn representative(threads_used: usize, threads_tuned: usize, alone: bool) -> bool {
+    alone && threads_used >= threads_tuned.max(1)
+}
+
+/// The threads a fast-kernel solve with `requested` threads runs on, and the tuned count it is compared with.
+pub(super) fn solve_threads(requested: usize) -> (usize, usize) {
+    use theta_preflop::tuning::Workload;
+    (theta_preflop::resources::resolve_threads_for(Workload::Postflop, requested), theta_preflop::tuning::threads(Workload::Postflop))
+}
+
 /// A real solve's cost (seconds per iteration per GB of the full tree) under its class and device, for auto to learn
-/// from (theta_runtime::tuning::observe; nothing with THETA_TUNE=off or no valid tuning file, nor under 10 iterations).
-pub(super) fn observe_solve(d: &Device, on_gpu: bool, both_share: Option<f32>, seconds: f64, iterations: u64) {
-    let Some(class) = d.class.as_deref().filter(|_| d.tree_bytes > 0 && iterations >= 10) else { return };
+/// from (theta_runtime::tuning::observe; nothing with THETA_TUNE=off or no valid tuning file, nor under 10 iterations,
+/// nor when the solve was not [`representative`]).
+pub(super) fn observe_solve(d: &Device, on_gpu: bool, both_share: Option<f32>, seconds: f64, iterations: u64, representative: bool) {
+    let Some(class) = d.class.as_deref().filter(|_| d.tree_bytes > 0 && iterations >= 10 && representative) else { return };
     let device = match both_share {
         Some(share) => format!("both:{share:.1}"),
         None if on_gpu => "gpu".into(),
@@ -488,4 +539,32 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
         }
     }
     Ok((gpu, both))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only a solve at the tuned thread count (or more) that ran alone is recorded (review 2026-12-20 #11).
+    #[test]
+    fn only_representative_solves_are_learned_from() {
+        assert!(representative(11, 11, true));
+        assert!(representative(12, 11, true));
+        assert!(!representative(2, 11, true), "threads: 2");
+        assert!(!representative(11, 11, false), "beside another solve");
+        assert!(representative(1, 0, true));
+    }
+
+    /// The overlap tracker: alone when nothing else ran; both of two overlapping solves are not alone, also the
+    /// one that started first and the one still running after the other ended.
+    #[test]
+    fn overlapping_solves_are_not_alone() {
+        // Other tests of this crate may run solves at the same time: only claims that hold regardless.
+        let a = SolveTicket::start();
+        let b = SolveTicket::start();
+        assert!(!b.alone() && !a.alone());
+        drop(a);
+        assert!(!b.alone(), "a solve that overlapped another stays not alone after it ended");
+        drop(b);
+    }
 }
