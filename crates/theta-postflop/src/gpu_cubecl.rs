@@ -44,6 +44,13 @@ pub struct Shape {
     pub li: bool,
     /// Levels of `visit` (the tree depth + 1); the level after them is worth 0.
     pub levels: usize,
+    /// The sweep's prefix sums with plane (simdgroup / warp) operations, the native Metal kernel's design
+    /// (`gpu_subtree.rs`): one chunk of the sorted row per plane of 32, the card segments one per plane at a time.
+    /// Needs a plane size of exactly 32 (Apple, NVIDIA); `THETA_CUBECL_PLANE=1`.
+    pub plane: bool,
+    /// Planes per cube (tg / 32) and card segments per plane (52 / planes, rounded up).
+    pub nsg: usize,
+    pub ncb: usize,
 }
 
 /// The per-thread state the WGSL kernel keeps in private variables.
@@ -184,75 +191,164 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
         }
     }
     sync_cube();
-    let k1 = max((ns + s.tg - 1) / s.tg, 1usize);
-    {
-        let a0 = min(c.lid * k1, ns);
-        let a1 = min(a0 + k1, ns);
-        let mut carry = 0.0f32;
-        for i in a0..a1 {
-            let x = wg.w[sb + i];
-            wg.w[sb + i] = carry;
-            carry += x;
-        }
-        wg.t1[c.lid] = carry;
-    }
-    let mut j = c.lid;
-    while j < s.nct {
-        let sg = j / s.parts;
-        let part = j % s.parts;
-        let c0 = tab[sgb + sg] as usize;
-        let c1 = tab[sgb + sg + 1] as usize - 1;
-        let pl = (c1 - c0 + s.parts - 1) / s.parts;
-        let a0 = min(c0 + part * pl, c1);
-        let a1 = min(a0 + pl, c1);
-        let mut carry = 0.0f32;
-        for i in a0..a1 {
-            let x = wg.w[cb + i];
-            wg.w[cb + i] = carry;
-            carry += x;
-        }
-        wg.ctot[j] = carry;
-        j += s.tg;
-    }
-    sync_cube();
-    if c.lid < s.ng {
-        let a0 = c.lid * 32;
-        let a1 = min(a0 + 32, s.tg);
-        let mut carry = 0.0f32;
-        for i in a0..a1 {
-            let x = wg.t1[i];
-            wg.t1[i] = carry;
-            carry += x;
-        }
-        wg.g[c.lid] = carry;
-    }
-    let mut j = c.lid;
-    while j < s.nct {
-        let sg = j / s.parts;
-        let part = j % s.parts;
-        let c0 = tab[sgb + sg] as usize;
-        let c1 = tab[sgb + sg + 1] as usize - 1;
-        let pl = (c1 - c0 + s.parts - 1) / s.parts;
-        let a0 = min(c0 + part * pl, c1);
-        let a1 = min(a0 + pl, c1);
-        let mut off = 0.0f32;
-        for k in sg * s.parts..j {
-            off += wg.ctot[k];
-        }
-        if part > 0 {
-            for i in a0..a1 {
-                wg.w[cb + i] += off;
+    let mut total = 0.0f32;
+    let mut k1 = 1usize;
+    let mut pre = 0.0f32;
+    if comptime!(s.plane) {
+        // The native Metal kernel's sweep: one chunk of the sorted row per plane, exclusive prefix by plane scans,
+        // the chunk's total in t1; card segments one per plane at a time, each segment's total in the slot after it.
+        let sg = c.lid / 32;
+        let ln = c.lid % 32;
+        k1 = (ns + s.nsg - 1) / s.nsg;
+        {
+            let a0 = sg * k1;
+            let a1 = min(ns, a0 + k1);
+            let mut carry = 0.0f32;
+            let mut b = a0;
+            while b < a1 {
+                let i = b + ln;
+                let mut x = 0.0f32;
+                if i < a1 {
+                    x = wg.w[sb + i];
+                }
+                let ex = plane_exclusive_sum(x);
+                if i < a1 {
+                    wg.w[sb + i] = carry + ex;
+                }
+                carry += plane_sum(x);
+                b += 32;
+            }
+            if ln == 0 {
+                wg.t1[sg] = carry;
             }
         }
-        if part == s.parts - 1 {
-            wg.w[cb + c1] = off + wg.ctot[j];
+        #[unroll]
+        for k in 0..s.ncb {
+            let seg = sg + k * s.nsg;
+            if seg < 52 {
+                let c0 = tab[sgb + seg] as usize;
+                let c1 = tab[sgb + seg + 1] as usize - 1;
+                let mut carry = 0.0f32;
+                let mut b = c0;
+                while b < c1 {
+                    let i = b + ln;
+                    let mut y = 0.0f32;
+                    if i < c1 {
+                        y = wg.w[cb + i];
+                    }
+                    let ex = plane_exclusive_sum(y);
+                    if i < c1 {
+                        wg.w[cb + i] = carry + ex;
+                    }
+                    carry += plane_sum(y);
+                    b += 32;
+                }
+                if ln == 0 {
+                    wg.w[cb + c1] = carry;
+                }
+            }
         }
-        j += s.tg;
+        sync_cube();
+        let mut stv = 0.0f32;
+        if ln < s.nsg {
+            stv = wg.t1[ln];
+        }
+        pre = plane_exclusive_sum(stv);
+        total = plane_sum(stv);
+    } else {
+        k1 = max((ns + s.tg - 1) / s.tg, 1usize);
+        {
+            let a0 = min(c.lid * k1, ns);
+            let a1 = min(a0 + k1, ns);
+            let mut carry = 0.0f32;
+            for i in a0..a1 {
+                let x = wg.w[sb + i];
+                wg.w[sb + i] = carry;
+                carry += x;
+            }
+            wg.t1[c.lid] = carry;
+        }
+        let mut j = c.lid;
+        while j < s.nct {
+            let sg = j / s.parts;
+            let part = j % s.parts;
+            let c0 = tab[sgb + sg] as usize;
+            let c1 = tab[sgb + sg + 1] as usize - 1;
+            let pl = (c1 - c0 + s.parts - 1) / s.parts;
+            let a0 = min(c0 + part * pl, c1);
+            let a1 = min(a0 + pl, c1);
+            let mut carry = 0.0f32;
+            for i in a0..a1 {
+                let x = wg.w[cb + i];
+                wg.w[cb + i] = carry;
+                carry += x;
+            }
+            wg.ctot[j] = carry;
+            j += s.tg;
+        }
+        sync_cube();
+        if c.lid < s.ng {
+            let a0 = c.lid * 32;
+            let a1 = min(a0 + 32, s.tg);
+            let mut carry = 0.0f32;
+            for i in a0..a1 {
+                let x = wg.t1[i];
+                wg.t1[i] = carry;
+                carry += x;
+            }
+            wg.g[c.lid] = carry;
+        }
+        let mut j = c.lid;
+        while j < s.nct {
+            let sg = j / s.parts;
+            let part = j % s.parts;
+            let c0 = tab[sgb + sg] as usize;
+            let c1 = tab[sgb + sg + 1] as usize - 1;
+            let pl = (c1 - c0 + s.parts - 1) / s.parts;
+            let a0 = min(c0 + part * pl, c1);
+            let a1 = min(a0 + pl, c1);
+            let mut off = 0.0f32;
+            for k in sg * s.parts..j {
+                off += wg.ctot[k];
+            }
+            if part > 0 {
+                for i in a0..a1 {
+                    wg.w[cb + i] += off;
+                }
+            }
+            if part == s.parts - 1 {
+                wg.w[cb + c1] = off + wg.ctot[j];
+            }
+            j += s.tg;
+        }
+        sync_cube();
+        for g in 0..s.ng {
+            total += wg.g[g];
+        }
+
     }
-    sync_cube();
-    let mut total = 0.0f32;
-    for g in 0..s.ng {
-        total += wg.g[g];
+    let mut plo = Array::<f32>::new(s.hpt);
+    let mut phi = Array::<f32>::new(s.hpt);
+    if comptime!(s.plane) {
+        #[unroll]
+        for q in 0..s.hpt {
+            let h = c.lid + q * s.tg;
+            let mut klo = 0u32;
+            let mut khi = 0u32;
+            if h < c.nt && kind != FOLD {
+                let t0 = tab[thb + h * 5];
+                let lo = (t0 & 0xFFFF) as usize;
+                let hi = (t0 >> 16) as usize;
+                if lo < ns {
+                    klo = (lo / k1) as u32;
+                }
+                if hi < ns {
+                    khi = (hi / k1) as u32;
+                }
+            }
+            plo[q] = plane_shuffle(pre, klo);
+            phi[q] = plane_shuffle(pre, khi);
+        }
     }
     #[unroll]
     for q in 0..s.hpt {
@@ -283,12 +379,22 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
                     let ltb = (t2 >> 16) as usize;
                     let leb = (t3 & 0xFFFF) as usize;
                     let mut wlo = total;
-                    if (lo as usize) < ns {
-                        wlo = prefix_s(wg, sb, lo as usize, k1);
-                    }
                     let mut whi = total;
-                    if (hi as usize) < ns {
-                        whi = prefix_s(wg, sb, hi as usize, k1);
+                    if comptime!(s.plane) {
+                        // (the shuffles run below, outside the hand's branch, in uniform control flow)
+                        if (lo as usize) < ns {
+                            wlo = wg.w[sb + lo as usize] + plo[q];
+                        }
+                        if (hi as usize) < ns {
+                            whi = wg.w[sb + hi as usize] + phi[q];
+                        }
+                    } else {
+                        if (lo as usize) < ns {
+                            wlo = prefix_s(wg, sb, lo as usize, k1);
+                        }
+                        if (hi as usize) < ns {
+                            whi = prefix_s(wg, sb, hi as usize, k1);
+                        }
                     }
                     let wv = wlo - wg.w[cb + lta] - wg.w[cb + ltb];
                     let upto = whi - wg.w[cb + lea] - wg.w[cb + leb] + back;
@@ -834,6 +940,8 @@ impl CubeclSolver {
         }
         let tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let parts = (tg / 52).max(1);
+        let hw = &props.hardware;
+        let plane = std::env::var("THETA_CUBECL_PLANE").is_ok_and(|v| v == "1") && hw.plane_size_min == 32 && hw.plane_size_max == 32;
         let wg_limit = props.hardware.max_shared_memory_size;
         let nb = if workgroup_bytes(maxh, tg, 2, parts) <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
         let need = workgroup_bytes(maxh, tg, nb, parts);
@@ -853,6 +961,9 @@ impl CubeclSolver {
             ng: tg.div_ceil(32),
             li,
             levels: plan.depth + 1,
+            plane,
+            nsg: tg / 32,
+            ncb: 52usize.div_ceil((tg / 32).max(1)),
         };
         let tab = table(&plan);
         let (r, sums) = plan.gather_rows(&order);

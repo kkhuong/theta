@@ -153,7 +153,9 @@ SPOTS="river river_big river_wide river_polar turn"
 PATHS="wgpu cc_min cc_cuda"
 : > "$OUT/raw/runs.jsonl"
 say "speed: medians of 3, the paths rotated every repeat"
+[ "${THETA_BENCH_SKIP_MAIN:-0}" = 1 ] && say "THETA_BENCH_SKIP_MAIN=1: only the A/B below"
 for s in $SPOTS; do
+  [ "${THETA_BENCH_SKIP_MAIN:-0}" = 1 ] && break
   for st in f32 li; do
     for rep in 1 2 3; do
       set -- $PATHS
@@ -170,13 +172,25 @@ for s in $SPOTS; do
   done
 done
 
+say "A/B: CubeCL variants (THETA_CUBECL_UNCHECKED=1: unchecked launch; THETA_CUBECL_PLANE=1: plane-op sweep)"
+for s in $SPOTS; do
+  for rep in 1 2 3; do
+    for v in "cc_cuda 1 0" "cc_cuda 0 1" "cc_cuda 1 1" "cc_min 0 1" "wgpu 0 0"; do
+      set -- $v
+      label="${s}_ab_${1}_p$2_u$3_$rep"
+      THETA_CUBECL_PLANE=$2 THETA_CUBECL_UNCHECKED=$3 "$BENCH" "$s" "$(iters "$s")" plain f32 "$1" > "$OUT/raw/$label.txt" 2>&1 || true
+      grep '^RESULT ' "$OUT/raw/$label.txt" | sed 's/^RESULT //' | jq -c --arg r "$rep" --arg p "$2" --arg u "$3" '. + {rep: ($r | tonumber), plane: ($p | tonumber), unchecked: ($u | tonumber)}' >> "$OUT/raw/ab.jsonl" || true
+    done
+  done
+done
+
 {
   echo "theta CubeCL benchmark: $GPU_NAME, $(nproc) vCPU, commit $(git -C "$THETA" rev-parse --short=12 HEAD)"
   echo "postflop, no ante; dead money in the pot (1000 chips; river_polar 100). ms per iteration, median of 3."
   jq -s -r 'group_by([.spot, .storage, .path]) | .[] | {k: "\(.[0].spot) \(.[0].storage) \(.[0].path)",
       ms: ([.[].ms_per_iter | select(. != null)] | sort | .[(length / 2 | floor)]), gain: .[0].gain_pct, bits: .[0].bits,
-      cold: .[0].build_cold_ms, err: (.[0].error | .[0:80])} | "\(.k)\t\(.ms)\t\(.gain)\t\(.bits)\t\(.cold)\t\(.err)"' \
-    "$OUT/raw/runs.jsonl" | column -t -s "$(printf '\t')"
+      cold: .[0].build_cold_ms, err: ((.[0].error // "") | .[0:80])} | "\(.k)\t\(.ms)\t\(.gain)\t\(.bits)\t\(.cold)\t\(.err)"' \
+    "$OUT/raw/runs.jsonl"
   echo "tests: exit $TESTS_RC"
 } > "$OUT/summary.txt"
 cp "$OUT/summary.txt" "$STATE/summary.txt"
