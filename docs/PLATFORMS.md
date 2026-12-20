@@ -682,9 +682,9 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   `gpu cubecl` job on Mesa lavapipe (Vulkan) and WARP (DX12, smallest river), plus a `postflop_solve` with
   `device: "gpu"` that must report `run.gpu_kernel: "cubecl"` and agree with the CPU. Real NVIDIA / AMD / Intel runs
   come in a separate Runpod session (CUDA and Vulkan; what they must answer is in the results README).
-- **Setup** (`scripts/setup.sh`, `setup.ps1`) still builds `gpu-wgpu` until CI's `gpu cubecl` job has passed on its
-  software adapters; then it builds `gpu-cubecl` (and `gpu-cubecl-cuda` with an NVIDIA driver), with `gpu-wgpu` beside
-  it until parity item 10.
+- **Setup** (`scripts/setup.sh`, `setup.ps1`) builds `gpu-cubecl` with `gpu-wgpu` beside it (`THETA_GPU_KERNEL=wgsl`)
+  until parity item 10, since CI's `gpu cubecl` job passed on lavapipe and WARP (2026-12-20). `gpu-cubecl-cuda` with an
+  NVIDIA driver comes after the NVIDIA session (its bundled-LLVM build is untested on user machines).
 
 **Bounds checks, per backend** (the decision; implemented on branch theta-cubecl-unchecked after the WGSL kernel's
 plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, same table layout):
