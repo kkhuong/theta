@@ -72,6 +72,9 @@ else
   # Every 64-bit user-space library of that version the container lacks (cp -n: what the runtime mounted stays).
   for f in "$EXT"/lib*.so."$V"; do
     b=$(basename "$f")
+    # Only NVIDIA's own driver libraries: the installer also carries glvnd's libEGL / libGL / libGLX / libGLdispatch,
+    # which would shadow the system's (libglvnd0, installed above).
+    case $b in *nvidia*) ;; *) continue ;; esac
     case $b in libnvidia-gtk*|libnvidia-wayland-client*) continue ;; esac
     [ -e "$LIBDIR/$b" ] && continue
     cp -n "$f" "$LIBDIR/$b" && n=$((n + 1)) && echo "  added $b" >> "$LOG"
