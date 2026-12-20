@@ -13,6 +13,8 @@
 #                                              ~/Code under the integrate lock
 #   scripts/integrate.sh --drop-pending        take an unverified merge (~/Code/.integrate_pending) off local main,
 #                                              keeping the commits made after it
+#   scripts/integrate.sh --classify BASE HEAD  the tier a diff would get, file by file (a dry run; no lock)
+#   scripts/integrate.sh --self-test           the tier classifier's cases (TIER_CASES)
 #
 # Unverified merges (2026-12-17: 178a971 failed its app smoke, stayed on local main, and a later `--run -- git push`
 # pushed it): whenever a run ends with commits on local main that no gate passed (a failed --gates-only, main itself
@@ -43,41 +45,63 @@
 # Fix a failed branch in its slot and queue it again. If two rounds blame their first branch for the same gate, the
 # run gates main alone; when main itself fails it stops (fix main, then `--gates-only --push`).
 #
-# Tiers (Kevin 2026-12-17): the diff to be pushed (origin/main..result) picks the gates; the run prints the tier and
-# the file that decided it. --tier full|full-local|web|docs overrides it.
-#   docs  only *.md / *.tex / *.pdf / *.bib, docs/ (but docs/operations.md, which a test reads), results/ (but a
-#         results folder the code reads, and the app's smoke pages), .github/, LICENSE / NOTICE, and the scripts no
-#         gate runs (NO_GATE_SCRIPTS): check-arch --strict, check-docs, the stale-path check. No suite.
-#   web   only crates/theta-server/web/** and results/gui_merge_2026-12-16/smoke/**, plus docs-tier files:
-#         the docs gates, theta-website's own tests, the app smoke with every smoke page.
-#   full  anything else (Rust, Cargo files, .config/, gate scripts, fixtures and goldens, safety/, version.txt).
-#         Paths outside theta/ (other projects' commits on local main) do not count.
-#         Since 2026-12-18 (Kevin: the public CI is the heavy gate, the Mac runs the fast ones): the exact commit goes
-#         to the public CI first (scripts/ci-branch.sh: pushed to the mirror as ci/train-<sha>, every OS, sharded
-#         suite, lint, theta-check, x86-v3), and meanwhile, here: check-arch, one fast-test build, check-docs, the
-#         train's affected tests (scripts/test-affected.sh origin/main), the stale-path check, theta-check, the app
-#         smoke and the unsafe gate's heavy checks; then the CI run must be green. CI unavailable (exit 3) or
-#         INTEGRATE_CI=off: the whole suite here instead.
-#   full-local  (--tier full-local; the nightly; the "is main itself bad" check) the full tier as before, on this Mac:
-#         check-arch, one fast-test build, check-docs, the nextest suite with the doctests beside it, the stale-path
-#         check, theta-check (river_polar river_srp turn_srp), the app smoke, and the unsafe gate's heavy checks
-#         (Miri, ASan, Kani's light harnesses) when a module with unsafe sites changed.
-# --nightly: the full tier with every smoke page; writes $TMPDIR/theta-nightly-<time>.log and ~/Code/.integrate_nightly
-# (last_run, last_pass commit, log).
+# Risk tiers (Kevin 2026-12-17, by risk since 2026-12-20: "be smart on what to test"): the diff to be pushed
+# (origin/main..result) picks the gates by what its files can break; the run prints the tier and the file that
+# decided it (the highest tier of any file wins; paths outside theta/ do not count). tier_of() below is the table,
+# its cases are TIER_CASES (`--self-test`, also in CI's lint job and at the start of every train: if it fails,
+# everything gates at full). `--classify BASE HEAD` prints a diff's tier file by file. --tier T overrides.
+#   tier     files                                             gates
+#   docs     *.md / *.tex / *.pdf / *.bib, docs/, pdf/, results/  check-arch only (15 s, builds nothing). No build, no
+#            (but the results folders a crate reads), LICENSE,    bench wait, no public CI; the push carries
+#            NOTICE, .gitignore                                   [skip ci], so main's CI skips it too.
+#   scripts  scripts no gate, test or merge-path CI job runs      check-arch + their syntax (bash -n, shellcheck -S
+#            (NO_GATE_SCRIPTS)                                    error where installed, node --check, snake parse).
+#                                                                 No build, no bench wait, no CI, [skip ci].
+#   web      crates/theta-server/web/**, the app's smoke pages    check-arch, one fast-test build, stale paths, the
+#                                                                 app smoke with every smoke page. No Rust suite, no
+#                                                                 CI before the merge (main's push runs it all).
+#   code     Rust, gate scripts, safety/, version.txt, programs   local: check-arch, script syntax, the build,
+#            .toml, docs/operations.md and docs/USAGE.md (a test  check-docs, the train's affected tests
+#            and check-docs read them), the results folders the   (scripts/test-affected.sh origin/main), stale
+#            code reads; anything not listed                      paths, the app smoke, the unsafe heavy checks
+#                                                                 when a module with unsafe sites changed; and the
+#                                                                 public CI's core jobs (ci/train-<sha>: the suite
+#                                                                 on Linux x86_64 and macOS arm64, lint,
+#                                                                 theta-check), started first, waited for last.
+#   full     .github/, Cargo.toml / Cargo.lock (any crate's),     as code, but all of the public CI on the train
+#            .cargo/, .config/, toolchain, .gitattributes,        (ci/full-<sha>: every OS, gpu, setup; Intel macOS
+#            fixtures/, goldens (*/tests/golden/), the desktop    on main only).
+#            schemas, setup / build-native scripts
+#   full-local  (--tier full-local; the nightly; the "is main itself bad" check) every gate on this Mac: check-arch,
+#            the build, check-docs, the nextest suite with the doctests beside it, stale paths, theta-check
+#            (river_polar river_srp turn_srp), the app smoke, the unsafe heavy checks (Miri, ASan, Kani's light ones).
+# No test twice (Kevin 2026-12-20): theta-check runs in the public CI, not here (here only when CI is unavailable,
+# exit 3, or INTEGRATE_CI=off: then the whole suite and theta-check run here instead).
+# After the merge, main's push runs what the train did not wait for (Windows, Linux arm64, gpu incl. WARP, setup,
+# perf, satellites, windows-gnu, x86-64-v3), and the nightly schedule everything (Intel macOS, Miri / ASan on every
+# unsafe module); ci.yml's main-report job sums each run up. Every run of this script warns at its start and in its summary when main's latest finished CI run failed,
+# naming the jobs and the run: fix it or report it (docs/agents.md section 9).
+# Quarantined gates (QUARANTINE, known flaky: the app smoke) are retried once; a pass on the retry is FLAKY, not a
+# failure.
+# --nightly: the full-local tier with every smoke page; writes $TMPDIR/theta-nightly-<time>.log and
+# ~/Code/.integrate_nightly (last_run, last_pass commit, log).
 #
 # Every cargo step waits while a timing run holds the benchmark lock (scripts/bench.sh wait: in the night window
-# 22:00-08:00 any holder; by day only a BENCH_ANYTIME timing run). --skip-check skips theta-check (it needs network
-# the first time to fetch postflop-solver). The log goes to $TMPDIR/theta-integrate-<time>.log.
+# 22:00-08:00 any holder; by day only a BENCH_ANYTIME timing run); docs and scripts trains run no cargo step, so they
+# never wait for it. --skip-check skips theta-check (it needs network the first time to fetch postflop-solver). The
+# log goes to $TMPDIR/theta-integrate-<time>.log.
 # This script copies itself to a temporary file and runs from there, so a merge that changes it cannot change the
 # running copy (bash reads a script while it runs).
 set -euo pipefail
 
 if [ -z "${THETA_INTEGRATE_COPY:-}" ]; then
+  export THETA_INTEGRATE_SRC; THETA_INTEGRATE_SRC=$(cd "$(dirname "$0")/.." && pwd)
   _copy=$(mktemp "${TMPDIR:-/tmp}/theta-integrate-self.XXXXXX")
   cp "$0" "$_copy"
   THETA_INTEGRATE_COPY=$_copy exec bash "$_copy" "$@"
 fi
 SELF_COPY=$THETA_INTEGRATE_COPY; unset THETA_INTEGRATE_COPY
+SRC_THETA=${THETA_INTEGRATE_SRC:-}
 
 CODE=${INTEGRATE_CODE:-/Users/kkhuong/Code}
 THETA=$CODE/theta
@@ -87,10 +111,11 @@ DONE=$CODE/.integrate_done
 NIGHTLY_FILE=$CODE/.integrate_nightly
 PENDING=$CODE/.integrate_pending
 SMOKE_DIR=results/gui_merge_2026-12-16/smoke
-# Scripts that no gate, test or build runs: a change to them alone is docs-tier. Any other script is full-tier.
-NO_GATE_SCRIPTS="bench.sh bench_util.py ship.sh soak.sh linux-test.sh build-native.sh build-native.ps1 cross-check.sh
-eval-exhaustive.sh referee_par.sh referee_ranges.js referee_report.js compare_gtow.js gtow_fixtures.js secret-scan.sh
-perf-ci.sh perf_ci.py perf_calib.rs"
+# Scripts that no gate, CI job on the merge path, test or build runs: a change to them alone is tier scripts (their
+# syntax is checked). Any other script is code (full for the setup scripts, which only CI's setup jobs run).
+NO_GATE_SCRIPTS="bench_util.py ship.sh soak.sh linux-test.sh cross-check.sh eval-exhaustive.sh referee_par.sh
+referee_ranges.js referee_report.js compare_gtow.js gtow_fixtures.js build-pdfs.sh gpu-cloud/bench_gpu.sh gpu-cloud/runpod.sh
+gpu-cloud/nvidia_vulkan.sh perf-ci.sh perf_ci.py perf_calib.rs"
 
 push=0; check=1; mode=train; branches=(); run_cmd=(); force_tier=
 usage() { sed -n '2,/^set /p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 2; }
@@ -98,7 +123,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --push) push=1 ;; --skip-check) check=0 ;; --gates-only) mode=gates ;; --nightly) mode=nightly ;;
     --train) ;; --queue) mode=queue; push=1 ;; --drop-pending) mode=drop ;;
-    --tier) shift; force_tier=${1:-}; case "$force_tier" in full|full-local|web|docs) ;; *) echo "--tier full|full-local|web|docs" >&2; exit 2 ;; esac ;;
+    --tier) shift; force_tier=${1:-}; case "$force_tier" in full|full-local|code|web|scripts|docs) ;; *) echo "--tier full|full-local|code|web|scripts|docs" >&2; exit 2 ;; esac ;;
+    --self-test) mode=selftest ;; --classify) mode=classify ;;
     --run) shift; [ "${1:-}" = -- ] && shift; run_cmd=("$@"); mode=run; break ;;
     -h|--help) usage ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
@@ -109,7 +135,143 @@ done
 case $mode in
   train|queue) [ ${#branches[@]} -gt 0 ] || usage ;;
   run) [ ${#run_cmd[@]} -gt 0 ] || usage ;;
+  classify) [ ${#branches[@]} = 2 ] || usage ;;
 esac
+
+# ------------------------------------------------------------------ tiers
+# Risk tiers (Kevin 2026-12-20: "be smart on what to test"; the header's table): what a path can break decides the
+# gates. tier_of PATH (theta-relative) prints docs, scripts, web, code or full. Order matters: the first match wins.
+# A path is docs-tier only if no build, test or gate reads it; when unsure, code.
+TIER_RANK_docs=0 TIER_RANK_scripts=1 TIER_RANK_web=2 TIER_RANK_code=3 TIER_RANK_full=4 TIER_RANK_full_local=5
+# results/ folders the code reads (a path literal "../results/X" or "results/X" in a crate's .rs, tests and examples
+# included: cargo test builds the examples; tracked files only); every other results/ path is docs-tier. Computed once
+# per run.
+RESULTS_READ=
+results_read() {
+  [ -n "$RESULTS_READ" ] || RESULTS_READ=" $(git -C "$THETA" grep -hoE '(\.\./|")results/[A-Za-z0-9_.-]+' -- 'crates/**.rs' 2>/dev/null \
+    | sed 's|.*results/||' | sort -u | tr '\n' ' ') -"
+  echo "$RESULTS_READ"
+}
+tier_of() {
+  local p=$1 top
+  case "$p" in
+    # Everything every platform builds or compares: all of CI on the train, every OS (ci/full-<sha>).
+    fixtures/*|*/tests/golden/*|.github/*|Cargo.toml|Cargo.lock|crates/*/Cargo.toml|rust-toolchain*|.cargo/*|.config/*|.gitattributes \
+      |crates/theta-desktop/gen/schemas/*|scripts/setup.sh|scripts/setup.ps1|scripts/build-native.sh|scripts/build-native.ps1)
+      echo full; return ;;
+    docs/operations.md|docs/USAGE.md) echo code; return ;;   # theta-api's reference test / check-docs read them
+    "$SMOKE_DIR"/*|crates/theta-server/web/*) echo web; return ;;
+    results/*)
+      top=${p#results/}; top=${top%%/*}
+      case "$(results_read)" in *" $top "*) echo code ;; *) echo docs ;; esac; return ;;
+    *.md|*.tex|*.pdf|*.bib|pdf/*|docs/*|LICENSE|NOTICE|.gitignore) echo docs; return ;;
+    scripts/*)
+      case " $(echo $NO_GATE_SCRIPTS) " in *" ${p#scripts/} "*) echo scripts ;; *) echo code ;; esac; return ;;
+  esac
+  echo code
+}
+# classify BASE HEAD: sets TIER (the highest tier of the diff's theta/ paths), TIER_WHY (the file that decided it)
+# and TIER_FILES (the changed theta/ paths, theta-relative). Paths outside theta/ (other projects' commits on local
+# main) do not count.
+classify() {
+  local f p t n=0 best=-1 r
+  TIER=docs; TIER_WHY="only docs and results"; TIER_FILES=
+  while IFS= read -r f; do
+    case "$f" in theta/*) p=${f#theta/} ;; *) continue ;; esac
+    n=$((n + 1)); TIER_FILES="$TIER_FILES$p"$'\n'
+    t=$(tier_of "$p"); eval "r=\$TIER_RANK_$t"
+    if [ "$r" -gt "$best" ]; then best=$r; TIER=$t; TIER_WHY=$f; fi
+  done < <(git -C "$CODE" diff --name-only "$1" "$2")
+  [ $n -gt 0 ] || TIER_WHY="no file changed"
+  if [ "$SELF_TEST_OK" != 1 ] && [ "$TIER" != full ]; then TIER=full; TIER_WHY="the tier self-test failed (scripts/integrate.sh --self-test)"; fi
+  if [ -n "$force_tier" ]; then TIER=$force_tier; TIER_WHY="--tier $force_tier"; fi
+  case $TIER in
+    docs) TIER_WHY="$TIER_WHY -> check-arch only; no build, no bench wait, no CI (main's CI skipped too)" ;;
+    scripts) TIER_WHY="$TIER_WHY -> check-arch + the changed scripts' syntax; no build, no bench wait, no CI" ;;
+    web) TIER_WHY="$TIER_WHY -> check-arch + build + app smoke with every smoke page; no Rust suite, no CI" ;;
+    code) TIER_WHY="$TIER_WHY -> local fast gates + the public CI's core jobs (ci/train-<sha>: Linux x86_64 + macOS arm64 suites, lint, theta-check)" ;;
+    full) TIER_WHY="$TIER_WHY -> local fast gates + all of the public CI on every OS (ci/full-<sha>)" ;;
+    full-local) TIER_WHY="$TIER_WHY -> every gate, the whole suite on this Mac" ;;
+  esac
+}
+# The classifier's own test (run at the start of every train; a failure gates everything at tier full): PATH TIER.
+TIER_CASES="
+results/gpu_cloud/ledger.tsv docs
+results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090/README.md docs
+results/models_2026-12-15/e5_vault_population.json code
+results/leafnet_2026-12-14/net.tdat code
+results/perf_ci/baseline.json docs
+results/integration_2026-12-16.md docs
+results/gui_merge_2026-12-16/smoke/home.js web
+README.md docs
+CLAUDE.md docs
+crates/theta-postflop/README.md docs
+docs/ROADMAP.md docs
+docs/paper/theta.tex docs
+docs/paper/data/fig1.dat docs
+docs/architecture/theta_architecture.tex docs
+docs/design/brand/make.sh docs
+docs/operations.md code
+docs/USAGE.md code
+pdf/theta_paper.pdf docs
+LICENSE docs
+.gitignore docs
+crates/theta-server/web/app/js/main.js web
+crates/theta-postflop/src/lib.rs code
+crates/theta-api/tests/reference.rs code
+safety/unsafe_sites.toml code
+version.txt code
+programs.toml code
+scripts/ship.sh scripts
+scripts/compare_gtow.js scripts
+scripts/gpu-cloud/runpod.sh scripts
+scripts/check-arch.sh code
+scripts/integrate.sh code
+scripts/bench.sh code
+scripts/secret-scan.sh code
+scripts/some_new_script.sh code
+scripts/setup.sh full
+scripts/build-native.ps1 full
+fixtures/selfplay_3way_pko.hrcz full
+fixtures/gtow/README.md full
+crates/theta-api/tests/golden/expected/x.json full
+crates/theta-cli/Cargo.toml full
+Cargo.lock full
+.github/workflows/ci.yml full
+.config/nextest.toml full
+.cargo/config.toml full
+.gitattributes full
+"
+SELF_TEST_OK=1
+tier_self_test() { # quiet unless a case fails or VERBOSE=1; 0 = every case right
+  # The rules, not the repository's state: the read results folders are fixed here (models_*, leafnet_* as read).
+  local p want got bad=0 saved=$RESULTS_READ
+  RESULTS_READ=" models_2026-12-15 leafnet_2026-12-14 -"
+  while read -r p want; do
+    [ -n "$p" ] || continue
+    got=$(tier_of "$p")
+    if [ "$got" != "$want" ]; then echo "tier self-test: $p -> $got, expected $want" >&2; bad=1
+    elif [ "${VERBOSE:-0}" = 1 ]; then printf '  %-8s %s\n' "$got" "$p"; fi
+  done <<< "$TIER_CASES"
+  RESULTS_READ=$saved
+  return $bad
+}
+
+# --self-test: the tier classifier's cases (no lock, no git; CI's lint job runs it too). --classify BASE HEAD: the
+# tier of a diff, every changed theta/ file with its own tier (a dry run; no lock).
+if [ $mode = selftest ]; then
+  [ -d "$THETA/crates" ] || THETA=$SRC_THETA
+  rm -f "$SELF_COPY"
+  if tier_self_test; then echo "tier self-test: $(grep -c . <<< "$TIER_CASES") cases pass"; exit 0; fi
+  exit 1
+fi
+if [ $mode = classify ]; then
+  rm -f "$SELF_COPY"
+  tier_self_test || SELF_TEST_OK=0
+  classify "${branches[0]}" "${branches[1]}"
+  while IFS= read -r f; do [ -n "$f" ] && printf '  %-8s %s\n' "$(tier_of "$f")" "$f"; done <<< "$TIER_FILES"
+  echo "tier $TIER: $TIER_WHY"; exit 0
+fi
 
 cleanup() { rm -f "$SELF_COPY"; [ "$(cat "$ILOCK/pid" 2>/dev/null)" != $$ ] || rm -rf "$ILOCK"; }
 trap cleanup EXIT
@@ -242,42 +404,6 @@ mirror_push() {
   fi
 }
 
-# ------------------------------------------------------------------ tiers
-# classify BASE HEAD: sets TIER (docs < web < full) and TIER_WHY (the file that decided it).
-classify() {
-  local f p top t n=0
-  TIER=docs; TIER_WHY="only docs, results and scripts no gate runs"
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    n=$((n + 1))
-    case "$f" in theta/*) p=${f#theta/} ;; *) p= ;; esac
-    case "$p" in
-      "") n=$((n - 1)); continue ;;                         # another project's commit on main: not theta's gates
-      docs/operations.md) t=full ;;                           # theta-api's reference test compares it
-      "$SMOKE_DIR"/*|crates/theta-server/web/*) t=web ;;
-      *.md|*.tex|*.pdf|*.bib) t=docs ;;
-      results/*)
-        top=${p#results/}; top=${top%%/*}
-        if [ "$top" != "${p#results/}" ] && grep -rqF "results/$top" "$THETA/crates" --include='*.rs'; then t=full; else t=docs; fi ;;
-      docs/*|.github/*|LICENSE|NOTICE) t=docs ;;
-      scripts/*) case " $(echo $NO_GATE_SCRIPTS) " in *" ${p#scripts/} "*) t=docs ;; *) t=full ;; esac ;;
-      *) t=full ;;
-    esac
-    case "$TIER:$t" in
-      docs:web) TIER=web; TIER_WHY="$f" ;;
-      docs:full|web:full) TIER=full; TIER_WHY="$f"; break ;;
-    esac
-  done < <(git -C "$CODE" diff --name-only "$1" "$2")
-  [ $n -gt 0 ] || TIER_WHY="no file changed"
-  if [ -n "$force_tier" ]; then TIER=$force_tier; TIER_WHY="--tier $force_tier"; fi
-  case $TIER in
-    docs) TIER_WHY="$TIER_WHY -> check-arch, check-docs, stale paths; no suite" ;;
-    web) TIER_WHY="$TIER_WHY -> docs gates + theta-website tests + app smoke with every smoke page" ;;
-    full) TIER_WHY="$TIER_WHY -> local fast gates + the public CI on the exact commit (ci/train-<sha>)" ;;
-    full-local) TIER_WHY="$TIER_WHY -> every gate, the whole suite on this Mac" ;;
-  esac
-}
-
 # ------------------------------------------------------------------ gates
 # gates TIER [nightly]: the gates of TIER on the checkout as it is; 0 = pass. On a failure GATE_FAIL names the gate.
 GATE_FAIL=
@@ -319,10 +445,41 @@ stale_paths() {
   scripts/slot.sh verify main >>"$LOG" 2>&1 || { gate_fail "stale paths: scripts/slot.sh clean main, then --gates-only"; return 1; }
   gate_pass "no other checkout's path in the build"
 }
+# Quarantined (known flaky) gates (Kevin 2026-12-20: one flake must not fail a 45-minute train): retried once; a pass
+# on the retry is reported as FLAKY and does not block. Add a gate here only with the flake's evidence in a results
+# note, and fix the flake later. app smoke: "server did not start" (2026-12-20, a README-only train failed on it).
+QUARANTINE="app smoke"
 app_smoke() { # [all]
   step "app smoke${1:+ (every page)}"
-  APP_SMOKE_PAGES=${1:-} scripts/app-smoke.sh "$FT/theta-website" >>"$LOG" 2>&1 || { gate_fail "app smoke (see the log: scripts/app-smoke.sh)"; return 1; }
+  if ! APP_SMOKE_PAGES=${1:-} scripts/app-smoke.sh "$FT/theta-website" >>"$LOG" 2>&1; then
+    case " $QUARANTINE " in *" app smoke "*) ;; *) gate_fail "app smoke (see the log: scripts/app-smoke.sh)"; return 1 ;; esac
+    echo "== app smoke: failed once; quarantined gate, retrying" >>"$LOG"
+    APP_SMOKE_PAGES=${1:-} scripts/app-smoke.sh "$FT/theta-website" >>"$LOG" 2>&1 \
+      || { gate_fail "app smoke, twice (see the log: scripts/app-smoke.sh)"; return 1; }
+    note "FLAKY app smoke: failed once, passed on the retry (quarantine list in integrate.sh)"
+  fi
   gate_pass "app smoke${1:+ (every page)}"
+}
+# The changed scripts' syntax (every tier; seconds): bash -n (and shellcheck -S error where installed) for .sh,
+# node --check for .js, a parse for .py / .sn (snake), perl -c for .pl. Files under scripts/ only.
+syntax_check() {
+  local f bad= n=0
+  while IFS= read -r f; do
+    case "$f" in scripts/*) ;; *) continue ;; esac
+    [ -f "$THETA/$f" ] || continue
+    case "$f" in
+      *.sh) n=$((n + 1))
+            if ! bash -n "$THETA/$f" 2>>"$LOG"; then bad="$bad $f"
+            elif command -v shellcheck >/dev/null; then shellcheck -S error "$THETA/$f" >>"$LOG" 2>&1 || bad="$bad $f"; fi ;;
+      *.js) n=$((n + 1)); node --check "$THETA/$f" 2>>"$LOG" || bad="$bad $f" ;;
+      *.py|*.sn) n=$((n + 1)); snake -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$THETA/$f" 2>>"$LOG" || bad="$bad $f" ;;
+      *.pl) n=$((n + 1)); perl -c "$THETA/$f" >>"$LOG" 2>&1 || bad="$bad $f" ;;
+    esac
+  done <<< "$TIER_FILES"
+  [ $n -gt 0 ] || return 0
+  step "script syntax"
+  [ -z "$bad" ] || { gate_fail "script syntax:$bad"; return 1; }
+  gate_pass "script syntax ($n changed scripts)"
 }
 suite() { # the nextest suite with the doctests beside it
   local nx=(cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast)
@@ -358,24 +515,28 @@ affected() {
 # after them (ci_wait). INTEGRATE_CI=off, or CI unavailable (exit 3: no gh / remote, push refused, no run, timeout):
 # the whole suite runs here instead.
 CI_PID= CI_LOG=
-ci_start() {
+# Tier code pushes ci/train-<sha> (ci.yml runs only the core jobs there: the Linux x86_64 and macOS arm64 suites,
+# lint, theta-check); tier full pushes ci/full-<sha> (every OS, the gpu and setup jobs: what main's push runs, but
+# Intel macOS). The exact commit (a hash, not HEAD) is split.
+ci_start() { # TIER
   CI_PID=; CI_LOG="$LOG.ci"
   [ "${INTEGRATE_CI:-on}" != off ] || return 0
-  "$THETA/scripts/ci-branch.sh" HEAD --name "train-$(git -C "$CODE" rev-parse --short HEAD)" >"$CI_LOG" 2>&1 &
+  local sha kind=train; sha=$(git -C "$CODE" rev-parse HEAD); [ "$1" = full ] && kind=full
+  ${INTEGRATE_CI_CMD:-"$THETA/scripts/ci-branch.sh"} "$sha" --name "$kind-${sha:0:7}" >"$CI_LOG" 2>&1 &
   CI_PID=$!
-  echo "   public CI started for $(git -C "$CODE" rev-parse --short HEAD) (log $CI_LOG)"
+  echo "   public CI ($kind) started for ${sha:0:7} (log $CI_LOG)"
 }
 ci_wait() {
   local rc=0
   step "public CI (scripts/ci-branch.sh)"
-  if [ -z "$CI_PID" ]; then note "SKIP  public CI (INTEGRATE_CI=off): the whole suite here"; suite; return; fi
+  if [ -z "$CI_PID" ]; then note "SKIP  public CI (INTEGRATE_CI=off): the whole suite and theta-check here"; suite && theta_check; return; fi
   wait "$CI_PID" || rc=$?
   CI_PID=; cat "$CI_LOG" >>"$LOG"
   case $rc in
     0) gate_pass "public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')"
        while IFS= read -r k; do note "KNOWN $k (fails on main too; not blocking)"; done < <(grep '^ci-branch: known failure on main' "$CI_LOG" | sed 's/^ci-branch: //') ;;
-    3) note "SKIP  public CI unavailable ($(grep 'unavailable' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')): the whole suite here"
-       suite ;;
+    3) note "SKIP  public CI unavailable ($(grep 'unavailable' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')): the whole suite and theta-check here"
+       suite && theta_check ;;
     *) grep -E '^  (FAILURE|CANCELLED|TIMED_OUT)' "$CI_LOG" | head -8 >&2
        gate_fail "public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //') (failing jobs above; gh run view ID -R kkhuong/theta --log-failed)" ;;
   esac
@@ -401,6 +562,16 @@ unsafe_heavy() {
   scripts/unsafe-checks.sh --changed origin/main >>"$LOG" 2>&1 || { gate_fail "unsafe heavy checks: Miri / ASan / Kani on $(echo $umods) (see log)"; return 1; }
   gate_pass "unsafe heavy checks (Miri, ASan, Kani where installed): $(echo $umods)"
 }
+# INTEGRATE_FAKE_GATES=1 (scripted tests of the train machinery in a scratch repository only: refused for the real
+# ~/Code): every local gate passes after INTEGRATE_FAKE_SLEEP seconds (default 1); INTEGRATE_CI_CMD stands in for
+# ci-branch.sh.
+if [ "${INTEGRATE_FAKE_GATES:-0}" = 1 ]; then
+  [ "$CODE" != /Users/kkhuong/Code ] || { echo "INTEGRATE_FAKE_GATES is for scratch repositories only" >&2; exit 2; }
+  fake_gate() { step "$1 (fake)"; sleep "${INTEGRATE_FAKE_SLEEP:-1}"; gate_pass "$1 (fake)"; }
+  for g in check_arch build_bins check_docs affected stale_paths app_smoke unsafe_heavy theta_check suite server_tests; do
+    eval "$g() { fake_gate $g; }"
+  done
+fi
 gates() { # TIER [nightly]
   GATE_FAIL=
   cd "$THETA"
@@ -410,12 +581,14 @@ gates() { # TIER [nightly]
   check_arch || rc=1
   if [ $rc = 0 ]; then
     case $1 in
-      docs) build_bins && check_docs && stale_paths || rc=1 ;;
-      web) build_bins && check_docs && server_tests && stale_paths && app_smoke all || rc=1 ;;
+      docs) ;;
+      scripts) syntax_check || rc=1 ;;
+      web) syntax_check && build_bins && stale_paths && app_smoke all || rc=1 ;;
       full-local) build_bins && check_docs && suite && stale_paths && theta_check \
               && app_smoke "$([ "${2:-}" = nightly ] && echo all)" && unsafe_heavy || rc=1 ;;
-      full) ci_start
-            build_bins && check_docs && affected && stale_paths && theta_check && app_smoke && unsafe_heavy && ci_wait || rc=1
+      # theta-check is not run here: the public CI runs it (Kevin 2026-12-20: no test twice).
+      code|full) ci_start "$1"
+            syntax_check && build_bins && check_docs && affected && stale_paths && app_smoke && unsafe_heavy && ci_wait || rc=1
             ci_abort ;;
     esac
   fi
@@ -431,6 +604,45 @@ record() { # BRANCH OUTCOME [COMMIT]
   outcome_lines+=("$(printf '%-34s %s' "$1" "$2${3:+ ($3)}")")
 }
 
+# ------------------------------------------------------------------ main's own CI
+# Merge trains wait only for CI's core jobs; main's push runs the rest (Windows, Linux arm64, the gpu, setup and
+# perf jobs, satellites, x86-64-v3), the nightly schedule everything (Intel macOS, Miri / ASan on every unsafe module). Every run warns at its start, and again
+# in its summary, when main's latest finished CI run failed, naming the jobs and the run: agents fix it or report it
+# (docs/agents.md section 9). Never blocks.
+# Both main's latest finished push run and its latest nightly (schedule) run are checked.
+MAIN_CI_WARN=
+main_ci_check() {
+  [ "${INTEGRATE_MAIN_CI:-on}" != off ] && [ "${INTEGRATE_FAKE_GATES:-0}" != 1 ] && command -v gh >/dev/null || return 0
+  local run failed ev w
+  for ev in push schedule; do
+    run=$(gh run list -R kkhuong/theta --workflow ci.yml --branch main --event $ev --limit 10 --json databaseId,status,conclusion,headSha \
+      -q '[.[] | select(.status == "completed" and (.conclusion == "success" or .conclusion == "failure"))][0] | "\(.databaseId) \(.conclusion) \(.headSha[0:7])"' 2>/dev/null) || continue
+    set -- $run
+    [ "${2:-}" = failure ] || continue
+    failed=$(gh run view "$1" -R kkhuong/theta --json jobs -q '[.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name] | join(", ")' 2>/dev/null)
+    w="main's latest $([ $ev = push ] && echo push || echo nightly) CI run failed (mirror commit $3, https://github.com/kkhuong/theta/actions/runs/$1): ${failed:-see the run}. Fix it or report it (docs/agents.md section 9)"
+    echo "WARNING: $w" >&2
+    MAIN_CI_WARN="${MAIN_CI_WARN:+$MAIN_CI_WARN; }$w"
+  done
+}
+case $mode in train|queue|gates|nightly) main_ci_check ;; esac
+main_ci_note() { [ -z "$MAIN_CI_WARN" ] || summary+=("WARN  $MAIN_CI_WARN"); }
+
+# A docs or scripts train's push skips main's CI as well (Kevin 2026-12-20: "doc-only merges skip CI entirely"):
+# `[skip ci]` goes into the last merge's message, the head commit of the push (GitHub skips push-triggered runs
+# for it). Only when this run made that commit (HEAD is the round's last merge) and the mirror's main already has
+# everything else of theta/ (otherwise the push would also carry other, gated commits whose CI must run). Amended
+# with --only, so nothing another agent staged in ~/Code is swept in.
+mark_skip_ci() { # LAST_MERGE
+  [ "$(git rev-parse HEAD)" = "$1" ] || return 0
+  if git remote get-url "$MIRROR" >/dev/null 2>&1; then
+    git fetch -q "$MIRROR" main >>"$LOG" 2>&1 || return 0
+    [ "$(git rev-parse -q --verify "refs/remotes/$MIRROR/main^{tree}" 2>/dev/null)" = "$(git rev-parse origin/main:theta 2>/dev/null)" ] || return 0
+  fi
+  git commit -q --amend --only --no-verify -m "$(git log -1 --format=%B HEAD)" -m "[skip ci]" >>"$LOG" 2>&1 || return 0
+  note "PASS  main's CI skipped for this push ([skip ci] in $(git rev-parse --short HEAD))"
+}
+
 # ------------------------------------------------------------------ nightly
 if [ $mode = nightly ]; then
   head=$(git rev-parse --short HEAD)
@@ -440,7 +652,7 @@ if [ $mode = nightly ]; then
   last_pass=$(sed -n 's/^last_pass=//p' "$NIGHTLY_FILE" 2>/dev/null || true)
   if [ $rc = 0 ]; then res=PASS; last_pass="$head $stamp"; else res="FAIL $GATE_FAIL"; fi
   printf 'last_run=%s %s %s\nlast_pass=%s\nlog=%s\n' "$head" "$stamp" "$res" "${last_pass:-none}" "$LOG" >"$NIGHTLY_FILE"
-  printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "nightly $res on $head; $NIGHTLY_FILE; log: $LOG"
+  main_ci_note; printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "nightly $res on $head; $NIGHTLY_FILE; log: $LOG"
   exit $rc
 fi
 
@@ -451,18 +663,19 @@ if [ $mode = gates ]; then
   if ! gates $TIER; then
     [ -f "$PENDING" ] || [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
       || pending_write "$(git rev-parse origin/main)" "$(git rev-parse HEAD)" "main (--gates-only)" "$GATE_FAIL"
-    printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "log: $LOG" >&2; exit 1
+    main_ci_note; printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "log: $LOG" >&2; exit 1
   fi
   [ ! -f "$PENDING" ] || { rm -f "$PENDING"; note "PASS  the pending unverified merge is verified now ($PENDING removed)"; }
   if [ $push = 1 ]; then
     step "push"; git push origin main >>"$LOG" 2>&1 || { note "FAIL  push"; exit 1; }; note "PASS  pushed $(git rev-parse --short HEAD)"
     mirror_push
   fi
-  printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "log: $LOG"; exit 0
+  main_ci_note; printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "log: $LOG"; exit 0
 fi
 
 # ------------------------------------------------------------------ the train
 pending_refuse "a merge train (queued branches stay queued)"
+tier_self_test || { SELF_TEST_OK=0; note "FAIL  tier self-test (integrate.sh --self-test): every gate at tier full"; }
 mine=("${branches[@]}")
 train=()
 add_branch() { local b; for b in ${train[@]+"${train[@]}"}; do [ "$b" = "$1" ] && return 0; done; train+=("$1"); }
@@ -517,7 +730,10 @@ while [ ${#pending[@]} -gt 0 ]; do
   k=${#round[@]}
   classify origin/main HEAD
   echo "tier $TIER: $TIER_WHY" | tee -a "$LOG"
-  if gates $TIER; then merged_ok+=("${round[@]}"); verified=$(git rev-parse HEAD); break; fi
+  if gates $TIER; then
+    case $TIER in docs|scripts) [ $push = 0 ] || mark_skip_ci "${shas[${#shas[@]}-1]}" ;; esac
+    merged_ok+=("${round[@]}"); verified=$(git rev-parse HEAD); break
+  fi
   # Bisect for the first failing prefix: prefix lo passes (lo = 0: the round's base), prefix hi fails.
   lo=0; hi=$k; fails=(); fails[$k]=$GATE_FAIL
   while [ $((hi - lo)) -gt 1 ]; do
@@ -561,7 +777,7 @@ for b in ${merged_ok[@]+"${merged_ok[@]}"}; do
   else record "$b" "merged (not pushed: no --push)" "$result"; fi
 done
 
-printf '%s\n' ${summary[@]+"${summary[@]}"}
+main_ci_note; printf '%s\n' ${summary[@]+"${summary[@]}"}
 echo "branches:"; printf '  %s\n' ${outcome_lines[@]+"${outcome_lines[@]}"}
 echo "main: $result; log: $LOG"
 # Exit 0 when every branch the caller named went in (or had nothing to merge).

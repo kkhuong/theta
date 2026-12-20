@@ -1,0 +1,694 @@
+[
+ {
+  "name": "home_available_phone_390x844",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 129
+  },
+  "main": {
+   "top": 173,
+   "h": 671
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_restart_phone_390x844",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 61
+  },
+  "up": {
+   "top": 105,
+   "h": 79
+  },
+  "main": {
+   "top": 184,
+   "h": 660
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": [
+   "\"theta was rebuilt or upd\" 3.87:1 < 4.5 (rgb(154, 106, 0) on rgb(237,232,220), span)"
+  ]
+ },
+ {
+  "name": "home_updating_phone_390x844",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 129
+  },
+  "main": {
+   "top": 173,
+   "h": 671
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "home_failed_phone_390x844",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 131
+  },
+  "main": {
+   "top": 175,
+   "h": 669
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "The update did not work: Version 8 was downloaded, but it didn't build: cargo exited with status 101 The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in ~/theta and restart, or press Try again. Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_available_phone_390x844",
+  "bar": null,
+  "note": null,
+  "up": {
+   "top": 0,
+   "h": 9
+  },
+  "main": {
+   "top": 0,
+   "h": 844
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_restart_phone_390x844",
+  "bar": null,
+  "note": {
+   "top": 0,
+   "h": 9
+  },
+  "up": {
+   "top": 0,
+   "h": 79
+  },
+  "main": {
+   "top": 79,
+   "h": 765
+  },
+  "overlap": 9,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": [
+   "\"theta was rebuilt or upd\" × \"Update available\" (44x6 at 16,-4)",
+   "\"Save your work and resta\" × \"Update available\" (56x6 at 60,-4)",
+   "\"Save your work and resta\" × \"Update available\" (100x6 at 16,14)",
+   "\"theta was rebuilt or upd\" 3.87:1 < 4.5 (rgb(154, 106, 0) on rgb(237,232,220), span)",
+   "the notes overlap by 9px"
+  ]
+ },
+ {
+  "name": "solve_updating_phone_390x844",
+  "bar": null,
+  "note": null,
+  "up": {
+   "top": 0,
+   "h": 9
+  },
+  "main": {
+   "top": 0,
+   "h": 844
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "solve_failed_phone_390x844",
+  "bar": null,
+  "note": null,
+  "up": {
+   "top": 0,
+   "h": 9
+  },
+  "main": {
+   "top": 0,
+   "h": 844
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "The update did not work: Version 8 was downloaded, but it didn't build: cargo exited with status 101 The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in ~/theta and restart, or press Try again. Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "home_available_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 532
+  },
+  "main": {
+   "top": 576,
+   "h": 618
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_restart_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 488
+  },
+  "up": {
+   "top": 532,
+   "h": 44
+  },
+  "main": {
+   "top": 576,
+   "h": 618
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": [
+   "\"theta was rebuilt or upd\" 3.87:1 < 4.5 (rgb(154, 106, 0) on rgb(237,232,220), span)"
+  ]
+ },
+ {
+  "name": "home_updating_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 532
+  },
+  "main": {
+   "top": 576,
+   "h": 618
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "home_failed_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 532
+  },
+  "main": {
+   "top": 576,
+   "h": 618
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "The update did not work: Version 8 was downloaded, but it didn't build: cargo exited with status 101 The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in ~/theta and restart, or press Try again. Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_available_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 44
+  },
+  "main": {
+   "top": 88,
+   "h": 1106
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_restart_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 33
+  },
+  "up": {
+   "top": 77,
+   "h": 44
+  },
+  "main": {
+   "top": 121,
+   "h": 1073
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": [
+   "\"theta was rebuilt or upd\" 3.87:1 < 4.5 (rgb(154, 106, 0) on rgb(237,232,220), span)"
+  ]
+ },
+ {
+  "name": "solve_updating_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 1124
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "solve_failed_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 61
+  },
+  "main": {
+   "top": 105,
+   "h": 1089
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "The update did not work: Version 8 was downloaded, but it didn't build: cargo exited with status 101 The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in ~/theta and restart, or press Try again. Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "home_available_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 309
+  },
+  "main": {
+   "top": 353,
+   "h": 367
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_restart_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 276
+  },
+  "up": {
+   "top": 320,
+   "h": 33
+  },
+  "main": {
+   "top": 353,
+   "h": 367
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": [
+   "\"theta was rebuilt or upd\" 3.87:1 < 4.5 (rgb(154, 106, 0) on rgb(237,232,220), span)"
+  ]
+ },
+ {
+  "name": "home_updating_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 309
+  },
+  "main": {
+   "top": 353,
+   "h": 367
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "home_failed_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 309
+  },
+  "main": {
+   "top": 353,
+   "h": 367
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "The update did not work: Version 8 was downloaded, but it didn't build: cargo exited with status 101 The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in ~/theta and restart, or press Try again. Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_available_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 643
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_restart_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 33
+  },
+  "up": {
+   "top": 77,
+   "h": 33
+  },
+  "main": {
+   "top": 110,
+   "h": 610
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": [
+   "\"theta was rebuilt or upd\" 3.87:1 < 4.5 (rgb(154, 106, 0) on rgb(237,232,220), span)"
+  ]
+ },
+ {
+  "name": "solve_updating_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 650
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "solve_failed_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 44
+  },
+  "main": {
+   "top": 88,
+   "h": 632
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "The update did not work: Version 8 was downloaded, but it didn't build: cargo exited with status 101 The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in ~/theta and restart, or press Try again. Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "home_available_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 688
+  },
+  "main": {
+   "top": 732,
+   "h": 348
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_restart_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 655
+  },
+  "up": {
+   "top": 699,
+   "h": 33
+  },
+  "main": {
+   "top": 732,
+   "h": 348
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": [
+   "\"theta was rebuilt or upd\" 3.87:1 < 4.5 (rgb(154, 106, 0) on rgb(237,232,220), span)"
+  ]
+ },
+ {
+  "name": "home_updating_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 688
+  },
+  "main": {
+   "top": 732,
+   "h": 348
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "home_failed_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 688
+  },
+  "main": {
+   "top": 732,
+   "h": 348
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "The update did not work: Version 8 was downloaded, but it didn't build: cargo exited with status 101 The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in ~/theta and restart, or press Try again. Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_available_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 198
+  },
+  "main": {
+   "top": 242,
+   "h": 838
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_restart_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 165
+  },
+  "up": {
+   "top": 209,
+   "h": 33
+  },
+  "main": {
+   "top": 242,
+   "h": 838
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": [
+   "\"theta was rebuilt or upd\" 3.87:1 < 4.5 (rgb(154, 106, 0) on rgb(237,232,220), span)"
+  ]
+ },
+ {
+  "name": "solve_updating_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 198
+  },
+  "main": {
+   "top": 242,
+   "h": 838
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "solve_failed_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 198
+  },
+  "main": {
+   "top": 242,
+   "h": 838
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "The update did not work: Version 8 was downloaded, but it didn't build: cargo exited with status 101 The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in ~/theta and restart, or press Try again. Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "home_available_1568x773",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 381
+  },
+  "main": {
+   "top": 425,
+   "h": 348
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update available · version 8 (you have 7) · Faster turn solves Updating restarts the program: solves in progress stop. Update now Hide",
+  "fails": []
+ }
+]

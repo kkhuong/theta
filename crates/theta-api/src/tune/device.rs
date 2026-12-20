@@ -214,7 +214,14 @@ struct Decision {
     paths: Vec<Path>,
 }
 
-fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Decision, String> {
+/// Why a path needing `need` bytes is not run in the calibration's memory `room` (None: it fits).
+fn over_room(need: f64, room: Option<f64>) -> Option<String> {
+    room.filter(|r| need > *r).map(|r| format!("needs about {:.0} MB, more than the {:.0} MB the calibration may use", need / 1e6, r / 1e6))
+}
+
+/// Ok(Err(why)): the class cannot be measured (the CPU path, the reference, does not fit in the memory the calibration
+/// may use); the calibration goes on with the next class.
+fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Result<Decision, String>, String> {
     s.check()?;
     let mut est_args = spot.args.clone();
     est_args["estimate_only"] = json!(true);
@@ -239,8 +246,8 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Decis
     let mut paths: Vec<Path> = Vec::new();
     for n in &names {
         let need = if n == "cpu" { cpu_need } else { gpu_need };
-        if room.is_some_and(|r| need > r) {
-            skipped.insert(n.clone(), json!(format!("needs about {:.0} MB, more than the {:.0} MB the calibration may use", need / 1e6, room.unwrap_or(0.0) / 1e6)));
+        if let Some(why) = over_room(need, room) {
+            skipped.insert(n.clone(), json!(why));
             continue;
         }
         let mut a = spot.args.clone();
@@ -252,6 +259,11 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Decis
             None => a["device"] = json!(n),
         }
         paths.push(Path { name: n.clone(), args: a, times: vec![], answers: vec![], converged: true, iterations: vec![], per_iteration: vec![], ran: Value::Null, note: None, memory_est: need, peak_after: None });
+    }
+    // Without the CPU (the reference every path is compared with) the class is not measured (review 2026-12-20: it
+    // panicked when a busy machine's memory room was under the CPU tree's size).
+    if let Some(why) = over_room(cpu_need, room) {
+        return Ok(Err(format!("{class} not measured: the CPU {why}")));
     }
     // Warm-up: Metal pipelines, tables; a path that does not run as asked (refused) is dropped with the reason.
     let mut kept = Vec::new();
@@ -337,7 +349,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Decis
         "gpu_speedup": entries.get("gpu").map(|e| json!(((c / (e["median_ms"].as_f64().unwrap_or(f64::NAN) / 1e3)) * 1000.0).round() / 1000.0)),
         "agrees": entries.get("gpu").map_or(json!(true), |e| e["agrees"].clone()),
     });
-    Ok(Decision { class, choice, detail, paths })
+    Ok(Ok(Decision { class, choice, detail, paths }))
 }
 
 /// Why there is no GPU to measure: the GPU found and what it lacks, or that the build has no GPU path (naming this
@@ -371,7 +383,13 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
             detail.insert(format!("{} {}", spot.args["board"].as_str().unwrap_or("?"), spot.feature), json!({"note": "not measured: the calibration's time was used up"}));
             break;
         }
-        let d = decide(s, &spot, software)?;
+        let d = match decide(s, &spot, software)? {
+            Ok(d) => d,
+            Err(why) => {
+                detail.insert(format!("{} {}", spot.args["board"].as_str().unwrap_or("?"), spot.feature), json!({"note": why}));
+                continue;
+            }
+        };
         low |= d.detail["low_confidence"] == true;
         table.insert(d.class.clone(), d.choice.to_json());
         costs.insert(d.class.clone(), d.detail["costs"].clone());
@@ -402,7 +420,7 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
             if device_over_budget(s.profile) {
                 break;
             }
-            let d = decide(s, &spot, software)?;
+            let Ok(d) = decide(s, &spot, software)? else { continue };
             let cards = spot.args["board"].as_str().unwrap_or("").len() / 2;
             let bytes = d.detail["tree_bytes"].as_u64().unwrap_or(0);
             let chosen = s.with_chosen(|| tuning::tuned_device(cards, bytes, &spot.feature)).map_or(tuning::TunedDevice::Cpu, |x| x.0);
@@ -520,4 +538,16 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
     );
     s.chosen.push((KNOB.into(), value));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_path_over_the_memory_room_is_named_not_run() {
+        // decide() returns the class as not measured when the CPU (its reference) is over the room, instead of
+        // panicking on the missing CPU path (review 2026-12-20).
+        assert!(super::over_room(300e6, Some(150e6)).unwrap().contains("300 MB"));
+        assert!(super::over_room(100e6, Some(150e6)).is_none());
+        assert!(super::over_room(1e12, None).is_none());
+    }
 }
