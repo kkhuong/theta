@@ -25,8 +25,8 @@
         "ext": [
           "theta"
         ],
-        "name": "Theta Poker sim",
-        "description": "Theta Poker sim",
+        "name": "Theta Solver sim",
+        "description": "Theta Solver sim",
         "role": "Editor",
         "rank": "Owner",
         "mimeType": "application/x-theta",
@@ -42,7 +42,7 @@
           "hrcz"
         ],
         "name": "HRC hand",
-        "description": "HRC hand (Theta Poker opens it)",
+        "description": "HRC hand (Theta Solver opens it)",
         "role": "Editor",
         "rank": "Alternate",
         "mimeType": "application/x-hrcz"
@@ -52,7 +52,7 @@
           "cfr"
         ],
         "name": "PioSOLVER tree",
-        "description": "PioSOLVER tree (Theta Poker opens it)",
+        "description": "PioSOLVER tree (Theta Solver opens it)",
         "role": "Editor",
         "rank": "Alternate",
         "mimeType": "application/x-piosolver-cfr"
