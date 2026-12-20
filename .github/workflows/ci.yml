@@ -8,8 +8,12 @@ name: ci
 on:
   push:
     # ci/**: scripts/ci-branch.sh pushes a merge train's exact commit there, the heavy gate of scripts/integrate.sh
-    # (the per-push jobs run; the scheduled ones do not). ci/mem*: only the memory measurement (job mem-xplat;
-    # `scripts/ci-branch.sh REF --name mem-NAME`), none of the per-push jobs.
+    # (the per-push jobs run; the scheduled ones do not). ci/train-*: a code-tier train (Kevin 2026-12-20: core CI
+    # before the merge, the rest after): only the core jobs, the suite on Linux x86_64 and macOS arm64, lint and
+    # theta-check; Windows, Linux arm64, Intel macOS, gpu, setup, perf, satellites, windows-gnu and x86-64-v3 run on
+    # main's push after the merge (and its failures are printed by every integrate.sh run). ci/full-*: a full-tier
+    # train (.github, Cargo files, goldens, fixtures, toolchain): every per-push job but Intel macOS. ci/mem*: only
+    # the memory measurement (job mem-xplat; `scripts/ci-branch.sh REF --name mem-NAME`), none of the per-push jobs.
     branches: [main, "ci/**"]
   pull_request:
   workflow_dispatch:
@@ -22,7 +26,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # main's runs are never cancelled by the next push: each push's extras (Windows above all) must finish and be
+  # checked (integrate.sh reads main's latest finished run).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -49,11 +55,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A merge train's ci/** run leaves out Intel macOS (and runs theta-check and the satellites without macOS,
-        # the unsafe checks not at all: main's push runs them): GitHub's macos-15-intel runners are few and queue for an
-        # hour or more (2026-12-18), and the Mac's own gates cover macOS (arm64; Rosetta checked x86_64 once). main,
-        # pull requests and the schedule run all five.
-        platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"},{"name":"windows-msvc","os":"windows-2025"}]') }}
+        # A code-tier train (ci/train-*) runs Linux x86_64 and macOS arm64 only (the other platforms on main's push
+        # after the merge). Any other ci/** run leaves out Intel macOS (and runs theta-check and the satellites without
+        # macOS, the unsafe checks not at all: main's push runs them): GitHub's macos-15-intel runners are few and queue
+        # for an hour or more (2026-12-18). main, pull requests and the schedule run all five.
+        platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/train-') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"macos-arm64","os":"macos-15"}]' || startsWith(github.ref, 'refs/heads/ci/') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"},{"name":"windows-msvc","os":"windows-2025"}]') }}
         shard: [1, 2, 3]
     steps:
       - name: Keep LF line endings (Windows)
@@ -112,12 +118,13 @@ jobs:
   # The portable GPU kernel (theta-postflop `gpu-wgpu`) on software adapters: Mesa lavapipe on Linux, WARP on Windows
   # (gpu.yml; also runs alone for a push to gpu/**).
   gpu:
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/train-') }}
     uses: ./.github/workflows/gpu.yml
 
   # The one-command setup (scripts/setup.sh, setup.ps1): package logic per Linux family in containers, a real setup
   # with a GPU solve on the Ubuntu (lavapipe) and Windows (WARP) runners (setup.yml; also runs alone for setup/**).
   setup:
-    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') }}
     uses: ./.github/workflows/setup.yml
 
   # theta against postflop-solver on fixed heads-up spots (release build: minutes, and a git dependency).
@@ -144,7 +151,7 @@ jobs:
   # AVX2. Correctness only: timings on shared runners decide nothing (scripts/x86-ab.sh on a quiet machine does).
   x86-v3:
     name: x86-64-v3 ${{ matrix.os }}
-    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -295,7 +302,7 @@ jobs:
   # Crates kept out of the workspace: the desktop window (Tauri) and the tracker import (PostgreSQL).
   satellites:
     name: satellites ${{ matrix.os }}
-    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -323,7 +330,7 @@ jobs:
 
   # Windows with the GNU toolchain (MinGW), cross-checked from Linux: compiles, not run.
   windows-gnu:
-    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -363,6 +370,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: The merge train's tier classifier (scripts/integrate.sh --self-test)
+        run: bash scripts/integrate.sh --self-test
       - run: cargo fmt --all --check
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness
@@ -469,3 +478,30 @@ jobs:
       - name: Prove ${{ matrix.harness }}
         timeout-minutes: 60
         run: cargo kani -p theta-postflop --harness ${{ matrix.harness }}
+
+  # After a merge, main's push runs everything the train did not wait for (Kevin 2026-12-20). This job makes a failure
+  # there loud: a table of every job group's result in the run's summary and an error annotation naming the failed
+  # ones. scripts/integrate.sh prints the same at the start of every run (main's latest finished run), and agents fix
+  # it or report it (docs/agents.md section 9). A new per-push job belongs in `needs` here.
+  main-report:
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [test, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Summary of main's CI
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          {
+            echo "### main's CI after the merge ($GITHUB_SHA)"
+            echo
+            echo "| job group | result |"
+            echo "|---|---|"
+            echo "$NEEDS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"'
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
+          if [ -n "$failed" ]; then
+            echo "::error title=main's CI failed after a merge::$failed failed on main ($GITHUB_SHA). Fix it or report it (docs/agents.md section 9); \`gh run view $GITHUB_RUN_ID -R $GITHUB_REPOSITORY --log-failed\`."
+            echo "**Failed: $failed.** Fix it or report it (docs/agents.md section 9)." >> "$GITHUB_STEP_SUMMARY"
+          fi

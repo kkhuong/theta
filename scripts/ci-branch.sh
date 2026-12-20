@@ -8,7 +8,10 @@
 # 1. `git subtree split --prefix=theta REF` in ~/Code (theta/ of REF as the mirror's history);
 # 2. scripts/secret-scan.sh on the commits the mirror's main does not have (nothing is published if it finds one);
 # 3. pushes the split to the mirror (remote mirror-theta) as branch `ci/NAME` (default: the split's short hash);
-#    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS, lint, theta-check, x86-v3);
+#    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS but Intel macOS, lint,
+#    theta-check, x86-v3, gpu, setup). A NAME starting `train-` (integrate.sh's code tier) runs only the core jobs:
+#    the suite on Linux x86_64 and macOS arm64, lint, theta-check (Kevin 2026-12-20: core CI before the merge, the
+#    other platforms on main's push after it); integrate.sh's full tier uses `full-<sha>` (all of them);
 # 4. waits read-only (`gh run list` / `gh run view -R kkhuong/theta`) for the run of exactly that commit, prints each
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
 # --prefix gpu pushes `gpu/NAME` instead, which runs only gpu.yml (the portable GPU kernel on software adapters, a few
