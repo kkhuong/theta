@@ -274,6 +274,25 @@ $1.28/h. The account allows 64 vCPUs at once, so two pods in parallel. 3,000 mor
 test spots (8 flops each) add about $0.50. Spent tonight on this work: **$6.72** in 11 pods (ledger; $5.15 before the two check pods). The ledger's
 total with the other agents' sessions at 08:30 PST: $8.56 of the $15.
 
+## Plan: the big data run (waiting for Kevin's go-ahead on the budget)
+
+Runpod is frozen at 08:55 PST (balance $6.17; about $8.80 of the $15 spent). Nothing below has been run.
+
+1. **Collect** (`big_run.sh PODS`, on the Mac, from theta/, after the branch is merged). It launches cpu3c-32 pods
+   two at a time. Each runs `data.sh` for 100 minutes (2 FGS + 2 ICM workers, 8 threads each) at its own spot
+   numbers (FGS from 4,000,000 + 100,000 k, ICM from 5,000,000 + 100,000 k), and collect.sh fetches `pod_bigK/`
+   and terminates the pod. pod.sh refuses a launch that would take the ledger past $15.
+   - 3 pods: about 3,000 spots, about $6, 4.5 hours of wall time. **It needs about $6 of headroom: today's balance
+     just covers it.**
+   - 5 pods: about 5,000 spots, about $10, 6.75 hours. **It needs the budget raised.**
+   - With no cloud at all, the Mac does about 80 spots an hour: 3,000 spots take about 37 hours of the whole machine.
+2. **Train** (`train.sh train_v3 v3`): it picks up `pod_big*/` by itself. About 3-5 minutes on the Mac.
+3. **Check** on data no choice saw: `leafnet_tour_eval pod_testA/eval_new.jsonl,pod_testB/eval_new.jsonl` (22 FGS
+   ends) and `leafnet_icm_eval` on the 24 new ICM spots (`LEAFNET_OFFSET=9000009`). Ship v3 only if it beats v2e60
+   there (3.7 % FGS, 3.6 % ICM) with no kind worse, satellites above all.
+4. More test truth for later (about $0.50 when the budget allows): 2 more FGS cases (sat5_eq30, ft_covered) and MTT
+   ICM / bounty test spots.
+
 ## Files
 
 - `pod*/eval.jsonl`: every solved end: inputs (ranges, pot, stacks, the FGS and ICM curves, the ICM features), the
