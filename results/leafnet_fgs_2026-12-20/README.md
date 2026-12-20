@@ -34,6 +34,10 @@ features read off the active valuation's value curve of each end. The shipped v2
 `postflop: {"type": "leafnet", "icm": true}` now works under any tournament model. `realization` gains
 `tournament: true`, exact flop solves with the model's payoffs.
 
+**Checked on fresh data after shipping** (two pods, $1.57): on 22 new FGS ends the net is off by **3.7 %** (ICM net
+8.4 %, chip mapped 12.4 %). On 24 new plain-ICM spots it is off by **3.6 %** against the old ICM net's **7.7 %**
+(satellites 6.4 against 14.7). The plain-ICM accuracy did not regress; it improved.
+
 **A bug fixed on the way.** Realization forced every end's two range means to add up to zero. That is right for
 chips and wrong in prize money: both players lose by gambling postflop, and the rest of the table gains. It cancelled
 most of the ICM net's effect since 2026-12-16.
@@ -222,6 +226,28 @@ ft_mixed 4.4. The new error is about 1 point higher than on the selection set: t
 noise of a 6-flop truth. The net still cuts the ICM net's error by more than half and the chip mapping's by
 three quarters.
 
+A second pod (`pod_testB/`, $0.86) added **6 more new ends** of two cases that the training never saw as test cases
+(bubble_eq20 and ft_eq40; the run's time limit stopped it before sat5_eq30 and ft_covered) and **24 new plain-ICM
+test spots** (n 9000009-9000032, 8 flops each, the same generator and settings as the 9 step-2 test spots).
+
+New FGS ends of both pods together (22 ends, 44 end-players; `pod_testB/tour_eval_shipped_new_AB.txt`):
+check-down 14.7 / 14.2, chip mapped 12.4 / 12.3, ICM net 8.4 / 9.3, **tournament net 3.7 / 6.0** (ICM curve 3.6 / 5.9).
+bubble_eq20 4.2 and ft_eq40 4.4 whole range RMS.
+
+New plain-ICM spots (48 spot-players, % of the pot; `pod_testB/icm_eval_24new_tour.txt`):
+
+| model | whole range RMS / single class | bubble | final table | satellite | winner-take-all |
+|---|---|---|---|---|---|
+| check-down | 17.8 / 16.5 | 16.9 | 13.2 | 28.3 | 3.0 |
+| chip net | 18.0 / 15.1 | 14.8 | 13.2 | 31.0 | 3.5 |
+| ICM net (the plain-ICM net shipped before) | 7.7 / 7.0 | 4.9 | 4.1 | 14.7 | 3.0 |
+| **tournament net** | **3.6 / 4.6** | 2.5 | 1.9 | 6.4 | 3.1 |
+
+All 33 ICM test spots together (`pod_testB/icm_eval_33_tour.txt`): tournament net 4.3 / 4.8 against the ICM net's
+7.2 / 6.7. So on fresh data the tournament net does not merely match the plain-ICM net, it halves its error.
+Satellites, the weak spot on 3 step-2 spots, are better than the ICM net on 10 new ones (6.4 against 14.7). They
+are still the hardest kind. Winner-take-all is a tie (there ICM is close to chips anyway).
+
 ## How much data, how long, what it costs
 
 **How much.** From 100 to 955 tournament spots the FGS-end error fell from 5.5 % to 2.5-2.8 %, roughly as N^-0.3.
@@ -245,8 +271,8 @@ held-out test spots per model at 8 flops (ICM, FGS; MTT ICM and KO if wanted).
 **What it costs.** Runpod CPU, secure cloud, 32 vCPU / 64 GB, 2026-12-20: cpu3c $0.96/h, cpu5c $1.12/h, cpu3g
 $1.28/h. The account allows 64 vCPUs at once, so two pods in parallel. 3,000 more spots take 5.5 pod-hours, about
 **$5.30** and 2.75 hours of wall time on two pods. 5,000 take 9 pod-hours, about **$8.70** and 4.5 hours. The 48
-test spots (8 flops each) add about $0.50. Spent tonight on this work: **$5.15** in 9 pods (ledger). The ledger's
-total with the other agents' GPU sessions: $6.20 of the $15.
+test spots (8 flops each) add about $0.50. Spent tonight on this work: **$6.72** in 11 pods (ledger; $5.15 before the two check pods). The ledger's
+total with the other agents' sessions at 08:30 PST: $8.56 of the $15.
 
 ## Files
 
