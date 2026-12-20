@@ -72,11 +72,16 @@ uses all cores; it refuses a solve that would not fit in memory before starting 
   arguments. Add `--json` to any `theta` command for machine-readable output. Guides: [docs/agents.md](docs/agents.md),
   [docs/operations.md](docs/operations.md).
 
+## How it works
+
+- [The Architecture of Theta Solver](docs/architecture/theta_architecture.pdf) (PDF). Part I: the layers and crates. Part II: how the solver works, from game trees and regret matching to one CFR iteration step by step, what Theta Solver adds to it and how it differs from other solvers, with exercises.
+- [Theta Solver: research paper](docs/paper/theta.pdf) (PDF): the techniques, the experiments and a comparison with other solvers.
+
 ## For developers
 
     cargo test --release --workspace --exclude theta-check
 
-- How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (and the PDF in `docs/architecture/`).
+- How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (and [the PDF](docs/architecture/theta_architecture.pdf)).
 - Every task and setting: [docs/USAGE.md](docs/USAGE.md). Platforms and the GPU: [docs/PLATFORMS.md](docs/PLATFORMS.md).
 - What's planned: [docs/ROADMAP.md](docs/ROADMAP.md). Saved benchmarks and solver comparisons: `results/`.
 
