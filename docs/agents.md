@@ -441,10 +441,13 @@ not depend on the machine.
     `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to run CI on any branch before queueing it
     (any name but `train-*` runs every platform).
   - **Core CI before the merge, the rest after** (Kevin 2026-12-20): a code train waits only for the core jobs.
-    Windows (MSVC tests, WARP, x86-64-v3, satellites), Linux arm64, Intel macOS, windows-gnu, the gpu and setup
-    workflows (bench_gpu.sh's container on `gpu/**` pushes), perf and the unsafe checks run on **every push to
-    main**, after the merge; main's runs are never cancelled by the next push, so each one finishes. A failure there
-    is loud: ci.yml's `main-report` job puts every job group's result in the run's summary with an error annotation,
+    **Every push to main** then runs what the train did not: Windows (the MSVC suite, WARP, x86-64-v3, satellites),
+    Linux arm64, windows-gnu, macOS theta-check and satellites, the gpu and setup workflows and perf (the Linux
+    x86_64 and macOS arm64 suites ran on the train's exact tree and are not repeated). A running main run is never
+    cancelled by the next push (a newer pending one replaces an older pending one), so each run finishes. The
+    expensive, rarely failing checks run **nightly** (the 07:40 UTC schedule) and on demand: every platform's suite
+    including Intel macOS (whose runners queue for hours), the Intel Mac tune check, and Miri / AddressSanitizer on
+    every unsafe module (a train that changes such a module runs its own on the Mac). A failure there is loud: ci.yml's `main-report` job puts every job group's result in the run's summary with an error annotation,
     and every integrate.sh run prints `WARNING: main's latest CI run failed (...): JOBS` at its start and `WARN` in
     its summary, with the run's URL. **Agents who see it fix it** (a branch through the queue as usual) **or report
     it** to Kevin in their reply; never ignore it. It does not block merges.
