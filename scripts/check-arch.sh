@@ -252,13 +252,14 @@ say "== 4 unsafe: outside the allowed modules (docs/ARCHITECTURE.md, Guardrails)
 # tests (under Miri where Miri can run them; docs/agents.md section 9):
 #   theta-postflop  arena.rs, simd.rs, avx_*.rs, gpu.rs, gpu_rt.rs   the solver's memory, SIMD kernels, GPU
 #   theta-postflop  gpu_subtree.rs                                    the subtree-major Metal kernel (merged 2026-12-19)
+#   theta-postflop  gpu_cubecl.rs                                     the CubeCL prototype (feature gpu-cubecl; 2026-12-20)
 #   theta-postflop  sweep.rs                                          the showdown sweep's unchecked reads (measured faster)
 #   theta-preflop   native/mapped.rs                                  the preflop tables' file mapping
 #   theta-runtime   os.rs                                             OS calls: memory, CPU time, stop signals
 #   theta-runtime   scoped.rs                                         a borrowed callback lent to deeper calls
 #   theta-pio       os.rs                                             the UPI session's OS calls (memory, cycles, strerror)
 #   theta-script    snapshot.rs                                       a position that owns its hand setup (self-reference)
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_rt|gpu_subtree|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_rt|gpu_subtree|gpu_cubecl|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')
