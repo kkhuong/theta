@@ -11,7 +11,8 @@ get a C compiler (QuickJS and mimalloc are compiled from C during the build), an
 ### Setup (scripts/setup.sh, scripts/setup.ps1; 2026-12-19)
 
 One command does all of it: finds the system, CPU and GPUs, installs what is missing, picks the cargo features, builds,
-runs a tiny river solve with `"device": "gpu"` and checks where it ran, and prints a one-screen summary (what it
+builds a copy tuned for this processor (kept only if it gives the same bits), runs a tiny river solve with
+`"device": "gpu"` and checks where it ran, and prints a one-screen summary (what it
 installed, which GPU path is active, or exactly why not and the fix).
 
     scripts/setup.sh                                              # macOS, Linux, FreeBSD
@@ -23,7 +24,7 @@ installed, which GPU path is active, or exactly why not and the fix).
 | `--yes` (`-Yes`) | accept every install without asking (CI, containers, rented GPU pods); otherwise it asks before each one, and without a terminal to ask on it installs nothing and prints the command |
 | `--deps-only` (`-DepsOnly`) | the GPU dependencies and their check only, no Rust, no build: what `scripts/gpu-cloud` pods run before building (`scripts/setup.sh --deps-only --yes`; exit 0 when Vulkan sees the GPU) |
 | `--gpu` / `--cpu` (`-Gpu` / `-Cpu`) | build the GPU path even without a GPU found (a software adapter: Mesa lavapipe, WARP; what CI does) / build without it and install no driver |
-| `--native` (`-Native`) | the CPU-tuned build (`build-native.sh` / `.ps1`, with the same features through `THETA_FEATURES`) |
+| `--portable` (`-Portable`) | skip the copy tuned for this processor. By default (release profile), after the portable build setup runs `build-native.sh` / `.ps1` (same features, through `THETA_FEATURES`): a `-C target-cpu=native` build into `target-native/release/`, used only if its answers on the same-bits solves are byte-identical, else the portable build (GTOpen 1.51's idea; results/setup_2026-12-19 for its extra build time) |
 | `--profile P` (`-CargoProfile P`) | cargo profile, default `release` (CI: `fast-test`) |
 | `--no-verify` (`-NoVerify`) | skip the GPU solve at the end |
 

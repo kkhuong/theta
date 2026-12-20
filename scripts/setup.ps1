@@ -6,7 +6,9 @@
 #   ... -DryRun        print what it would do, change nothing (no downloads, no installs, no build)
 #   ... -Yes           no questions: every install is accepted (CI)
 #   ... -Gpu           build the GPU path even without a GPU found (WARP, DX12 on the CPU: CI); -Cpu builds without it
-#   ... -Native        the build tuned for this processor (scripts\build-native.ps1) instead
+#   ... -Portable      skip the copy tuned for this processor. By default, after the portable build, scripts\build-native.ps1
+#                      builds one with -C target-cpu=native and setup uses it only if its answers are byte-identical
+#                      (the idea of GTOpen 1.51); release profile only
 #   ... -CargoProfile P   cargo profile (default release; CI uses fast-test)
 #   ... -NoVerify      skip the GPU solve at the end
 #   ... -DepsOnly      the GPU dependencies only (DXC into -DxcDir, default the release folder): no Rust, no build
@@ -22,7 +24,7 @@
 # Exit status: 0 done (the GPU path works, or there is no GPU and the CPU build is the right one); 1 a step failed;
 # 3 a GPU was found (or -Gpu asked for) but solves cannot use it yet; the summary says why and the fix.
 param(
-    [switch]$Yes, [switch]$DryRun, [switch]$Gpu, [switch]$Cpu, [switch]$Native, [switch]$NoVerify, [switch]$DepsOnly,
+    [switch]$Yes, [switch]$DryRun, [switch]$Gpu, [switch]$Cpu, [switch]$Portable, [switch]$Native, [switch]$NoVerify, [switch]$DepsOnly,
     [string]$CargoProfile = 'release', [string]$DxcDir = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -140,17 +142,22 @@ function Setup-Rust {
 
 # ---------------------------------------------------------------------------------------------------------------
 # DXC next to the binaries.
-function Setup-Dxc {
+function Setup-Dxc([string]$dir) {
     $sub = if ($arch -eq 'arm64') { 'arm64' } else { 'x64' }
     $need = @('dxcompiler.dll', 'dxil.dll')
     $have = $true
     foreach ($n in $need) {
-        $p = Join-Path $binDir $n
+        $p = Join-Path $dir $n
         if (-not ((Test-Path $p) -and ((Get-Sha256 $p) -eq $DxcDllSha["$sub/$n"]))) { $have = $false }
     }
-    if ($have) { Say "DXC $DxcVersion already next to the binaries ($binDir)"; return }
-    if ($DryRun) { Say "would download DXC $DxcVersion ($DxcUrl), check SHA-256 $DxcZipSha, and copy bin\$sub\dxcompiler.dll, dxil.dll to $binDir"; return }
-    if (-not (Ask "Download Microsoft's DirectX shader compiler $DxcVersion (dxcompiler.dll, dxil.dll; needed for the DX12 path) into $binDir?")) {
+    if ($have) { Say "DXC $DxcVersion already next to the binaries ($dir)"; return }
+    $src0 = $portableDir
+    if ($dir -ne $src0 -and (Test-Path (Join-Path $src0 'dxcompiler.dll')) -and ((Get-Sha256 (Join-Path $src0 'dxcompiler.dll')) -eq $DxcDllSha["$sub/dxcompiler.dll"]) -and -not $DryRun) {
+        foreach ($f in @('dxcompiler.dll', 'dxil.dll', 'dxc-LICENSE-MS.txt', 'dxc-LICENSE-MIT.txt', 'dxc-LICENSE-LLVM.txt')) { Copy-Item -Force (Join-Path $src0 $f) (Join-Path $dir $f) }
+        Say "DXC $DxcVersion copied next to the tuned binaries ($dir)"; return
+    }
+    if ($DryRun) { Say "would download DXC $DxcVersion ($DxcUrl), check SHA-256 $DxcZipSha, and copy bin\$sub\dxcompiler.dll, dxil.dll to $dir"; return }
+    if (-not (Ask "Download Microsoft's DirectX shader compiler $DxcVersion (dxcompiler.dll, dxil.dll; needed for the DX12 path) into $dir?")) {
         $Skipped.Add('DXC'); Set-Problem 'DXC is not installed: the DX12 path cannot compile the kernel (Vulkan still works)' 'scripts\setup.ps1 -Yes'; return
     }
     $cache = Join-Path $env:LOCALAPPDATA "theta\dxc\$DxcVersion"
@@ -166,15 +173,15 @@ function Setup-Dxc {
     $ex = Join-Path $cache 'x'
     if (Test-Path $ex) { Remove-Item -Recurse -Force $ex }
     Expand-Archive -LiteralPath $zip -DestinationPath $ex
-    New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
     foreach ($n in $need) {
         $src = Join-Path $ex "bin\$sub\$n"
         if ((Get-Sha256 $src) -ne $DxcDllSha["$sub/$n"]) { Set-Problem "DXC's $n does not match its SHA-256" 'rerun scripts\setup.ps1'; return }
-        Copy-Item -Force $src (Join-Path $binDir $n)
+        Copy-Item -Force $src (Join-Path $dir $n)
     }
-    foreach ($l in @('LICENSE-MS.txt', 'LICENSE-MIT.txt', 'LICENSE-LLVM.txt')) { Copy-Item -Force (Join-Path $ex $l) (Join-Path $binDir "dxc-$l") }
+    foreach ($l in @('LICENSE-MS.txt', 'LICENSE-MIT.txt', 'LICENSE-LLVM.txt')) { Copy-Item -Force (Join-Path $ex $l) (Join-Path $dir "dxc-$l") }
     Remove-Item -Recurse -Force $ex
-    $Installed.Add("DXC $DxcVersion (dxcompiler.dll, dxil.dll in $binDir)")
+    $Installed.Add("DXC $DxcVersion (dxcompiler.dll, dxil.dll in $dir)")
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -182,43 +189,63 @@ function Setup-Dxc {
 if (-not $DepsOnly) { Setup-Rust }
 
 $buildText = $null
+$nativeText = $null
+$useNative = -not $Portable
+if ($useNative -and $CargoProfile -ne 'release') { $useNative = $false; $nativeText = "skipped (-CargoProfile $CargoProfile; the tuned build is release only)" }
+if (-not $useNative -and -not $nativeText) { $nativeText = 'skipped (-Portable)' }
+$portableDir = $binDir
 if (-not $DepsOnly -and -not $script:Fail) {
     $cargoArgs = @('build', '--profile', $CargoProfile, '--locked', '-p', 'theta-cli', '-p', 'theta-server', '-p', 'theta-pio')
     if ($features) { $cargoArgs += @('--features', $features) }
-    $cmd = if ($Native) { "`$env:THETA_FEATURES='$features'; scripts\build-native.ps1" } else { 'cargo ' + ($cargoArgs -join ' ') }
-    if ($DryRun) { Say "would build: $cmd"; $buildText = "$cmd (dry run)" }
+    $cmd = 'cargo ' + ($cargoArgs -join ' ')
+    $ncmd = "`$env:THETA_FEATURES='$features'; scripts\build-native.ps1"
+    if ($DryRun) {
+        Say "would build: $cmd"; $buildText = "$cmd (dry run)"
+        if ($useNative) { Say "would build the copy tuned for this processor: $ncmd (used only if its answers are byte-identical)"; $nativeText = "$ncmd (dry run)" }
+    }
     else {
         Say "building: $cmd"
         $t0 = Get-Date
-        $ok = $false
         Push-Location $Root
         try {
-            if ($Native) {
-                $env:THETA_FEATURES = $features
-                try { $out = & (Join-Path $PSScriptRoot 'build-native.ps1'); $binDir = @($out)[-1]; $ok = $true }
-                catch { Write-Host $_; $ok = $false }
-            }
-            else {
-                $ErrorActionPreference = 'Continue'
-                & cargo @cargoArgs 2>&1 | ForEach-Object { Write-Host $_ }
-                $ok = ($LASTEXITCODE -eq 0)
-                $ErrorActionPreference = 'Stop'
-            }
+            $ErrorActionPreference = 'Continue'
+            & cargo @cargoArgs 2>&1 | ForEach-Object { Write-Host $_ }
+            $ok = ($LASTEXITCODE -eq 0)
+            $ErrorActionPreference = 'Stop'
         }
         finally { Pop-Location }
         $secs = [int]((Get-Date) - $t0).TotalSeconds
         if ($ok -and (Test-Path (Join-Path $binDir 'theta.exe'))) { $buildText = "$cmd (ok, $([int][math]::Floor($secs / 60))m$($secs % 60)s)" }
         else { $buildText = "$cmd (FAILED after ${secs}s)"; $script:Fail = $true; Set-Problem 'the build failed' "read cargo's error above; rerun scripts\setup.ps1" }
+        if (-not $script:Fail -and $useNative) {
+            Say "building the copy tuned for this processor: $ncmd"
+            $t0 = Get-Date
+            $env:THETA_FEATURES = $features
+            $nd = $null
+            Push-Location $Root
+            try { $out = & (Join-Path $PSScriptRoot 'build-native.ps1'); $nd = "$(@($out)[-1])".Trim() }
+            catch { Write-Host $_ }
+            finally { Pop-Location; Remove-Item Env:THETA_FEATURES -ErrorAction SilentlyContinue }
+            $secs = [int]((Get-Date) - $t0).TotalSeconds
+            $tt = "+$([int][math]::Floor($secs / 60))m$($secs % 60)s"
+            if ($nd -and ($nd -ne $binDir) -and (Test-Path (Join-Path $nd 'theta.exe'))) {
+                $binDir = $nd; $nativeText = "used: the same answers as the portable build, byte for byte ($tt)"
+            }
+            else { $nativeText = "not used: it failed to build or its answers differed (build-native.ps1 above); the portable build is used ($tt)" }
+        }
     }
 }
 
-if ($wantGpu -and -not $script:Fail) { Setup-Dxc }
+if ($wantGpu -and -not $script:Fail) {
+    Setup-Dxc $portableDir
+    if ($binDir -ne $portableDir) { Setup-Dxc $binDir }
+}
 
 # The check that matters: a tiny river solve asking for the GPU, and where it really ran.
 $gpuLine = $null
 if (-not $DepsOnly -and -not $script:Fail -and -not $DryRun -and -not $NoVerify -and $feature) {
     $argsFile = Join-Path ([IO.Path]::GetTempPath()) "theta-setup-$PID.json"
-    Set-Content -LiteralPath $argsFile -Encoding ascii -Value '{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"33,75","raise":"100"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
+    Set-Content -LiteralPath $argsFile -Encoding ascii -Value '{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"75"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
     $env:THETA_TUNE = 'off'
     $ErrorActionPreference = 'Continue'
     $raw = & (Join-Path $binDir 'theta.exe') --json call postflop_solve "@$argsFile" 2>$null
@@ -252,6 +279,7 @@ if (-not $DepsOnly) { Write-Host "  rust       $(if ($script:rustText) { $script
 Write-Host "  installed  $(if ($Installed.Count) { $Installed -join '; ' } else { 'nothing new' })"
 if ($Skipped.Count) { Write-Host "  skipped    $($Skipped -join '; ')" }
 if ($buildText) { Write-Host "  build      $buildText" }
+if ($buildText -and $nativeText) { Write-Host "  tuned      $nativeText" }
 Write-Host "  gpu path   $gpuLine"
 if ($script:Problem) {
     Write-Host "  why        $script:Problem"
