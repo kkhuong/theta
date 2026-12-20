@@ -956,7 +956,10 @@ impl Packed {
             self.strat[n + 1] = (bits >> 16) as u16;
         }
         let strat = &mut self.strat[..n];
-        if stochastic_strategy() {
+        // An 8-bit body's sums are always rounded stochastically: with round-to-nearest a hand whose sums are small
+        // against the row's largest stops learning (its increments round away), and the average stalls above 0.1 %
+        // of the pot (results/storage_compare_2026-12-20; the 16-bit body's default does the same).
+        if fp8 || stochastic_strategy() {
             let seed = dither_seed(scale, src);
             for (i, (d, &x)) in strat.iter_mut().zip(src).enumerate() {
                 let y = x * enc;
