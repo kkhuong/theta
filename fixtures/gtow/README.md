@@ -153,3 +153,20 @@ Postflop library, 40bb BTN vs BB SRP (pot 6.1, 37.7 behind):
 2. `node scripts/gtow_fixtures.js <dump> fixtures/gtow` writes these files;
    `node poker-coach/tools/gtow_ref_pack.js <dump>` writes the kk/1 packs (`poker-coach/reports/charts/gtow/gtow_lib_*_2026-12-17.json`).
    The raw dump is kept at `poker-coach/reports/gtow_reference_2026-12-17/gtow_ref_dump_2026-12-17.json`.
+
+## The match suite's reads (2026-12-20, `suite/`)
+
+Planned (Kevin chose brainstorm ideas 1 and 2): the six textures at 20bb, a 40bb 3-bet pot, and GTO Wizard's
+per-runout turn and river menus on the five other 40bb flops, about 500 reads at one read per 2.5 s. GTO Wizard
+answered **HTTP 429 at the 5th read** (the account was still rate-limited from the K72 crawl of the night before), so
+the crawl stopped there, as the library-mode rule says. Kept in `suite/reads_2026-12-20.json` (`poker-coach/tools/gtow_ref.js`
+1.2: every node with per-combo strategy and EV for all 1,326 combos, both players' ranges, EV / EQ / EQR per combo):
+
+| Node | Spot | Actions (% of the time) |
+|---|---|---|
+| `srp20_Ks7d2c` flop root | library `MTTGeneral` 20.125bb, BTN opens 2bb, SB folds, BB calls (`F-F-F-F-F-R2-F-C`), pot 5.5bb, 18bb behind | BB check 99.2, b33 (1.8bb) 0.8, all-in 0 |
+| `3bp40_Ks7d2c` flop root | library `MTTGeneral` 40.125bb, BTN opens 2.3bb, SB folds, BB 3-bets 9.2bb, BTN calls (`F-F-F-F-F-R2.3-F-R9.2-C`), pot 19.9bb, 30.8bb behind | BB check 1.5, b10 (2bb) 7.0, b25 (5bb) 51.4, b50 (9.95bb) 40.1, b75 0, b100 0, all-in 0 |
+
+Ante 0.125bb from every player, from the stack (both). They show the library's menus (20bb SRP: BB donk b33 / all-in,
+as at 40bb; 40bb 3-bet pot: the BB c-bets b10 / b25 / b50 / b75 / b100 / all-in) but are not solved by the suite (a
+flop root needs the menus below it). The rest of the plan waits for GTO Wizard to allow reads again.

@@ -43,11 +43,14 @@ pub mod gpu_split;
 #[cfg(feature = "gpu-rt")]
 pub mod gpu_rt;
 /// The subtree-major kernel's host side (the cut into units, the sweep layouts), shared by the Metal and wgpu kernels.
-#[cfg(any(feature = "gpu", feature = "gpu-wgpu"))]
+#[cfg(any(feature = "gpu", feature = "gpu-wgpu", feature = "gpu-cubecl"))]
 pub mod subtree_plan;
 /// The subtree-major DCFR kernel on any GPU through wgpu (feature `gpu-wgpu`; Vulkan, DX12, Metal).
 #[cfg(feature = "gpu-wgpu")]
 pub mod gpu_wgpu;
+/// The CubeCL prototype of the subtree kernel (feature `gpu-cubecl`; an evaluation, results/gpu_cubecl_2026-12-20).
+#[cfg(feature = "gpu-cubecl")]
+pub mod gpu_cubecl;
 pub mod kernel;
 pub mod save;
 /// The settled-root check: a solve's first decisions have stopped moving (reports, Play reviews).

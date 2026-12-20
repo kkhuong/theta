@@ -255,7 +255,9 @@ pub struct WgpuSolver {
 
 /// The shader for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows.
 /// Depends on the game's shape (depth, actions, hands) and the adapter's limits, never on the cut.
-fn shader_source(plan: &Plan, tg: usize, hpt: usize, nb: usize, parts: usize) -> String {
+/// `poison`: the debug pass that fills each sweep's workgroup rows with NaN before use (the tests: any read of
+/// workgroup memory the sweep did not write shows as NaN).
+fn shader_source(plan: &Plan, tg: usize, hpt: usize, nb: usize, parts: usize, poison: bool) -> String {
     let maxh = plan.maxh;
     let sweep = 4 * maxh + 53;
     let ng = tg.div_ceil(32);
@@ -273,6 +275,7 @@ fn shader_source(plan: &Plan, tg: usize, hpt: usize, nb: usize, parts: usize) ->
         ("NCT", 52 * parts),
         ("NG", ng),
         ("LI", plan.li as usize),
+        ("POISON", poison as usize),
     ] {
         head.push_str(&format!("const {k}: u32 = {v}u;\n"));
     }
@@ -535,12 +538,13 @@ impl WgpuSolver {
 
     /// `new` with an explicit unit target (tests; default: the best cut, or `THETA_GPU_SUBTREE_UNITS`).
     pub fn with_options(game: &mut Game, units: Option<usize>) -> Result<WgpuSolver, String> {
-        Self::build(game, units, force_checked(), CHUNK)
+        Self::build(game, units, force_checked(), false, CHUNK)
     }
 
-    /// `with_options`; `checked`: wgpu's bounds-checked shader whatever the plan (the tests' reference); `chunk`: the
-    /// staging chunk in bytes (a multiple of 4; tests make it small so that rows straddle chunks).
-    fn build(game: &mut Game, units: Option<usize>, checked: bool, chunk: u64) -> Result<WgpuSolver, String> {
+    /// `with_options`; `checked`: wgpu's bounds-checked shader whatever the plan (the tests' reference); `poison`:
+    /// the NaN-filled workgroup rows of [`shader_source`] (the tests); `chunk`: the staging chunk in bytes (a
+    /// multiple of 4; tests make it small so that rows straddle chunks).
+    fn build(game: &mut Game, units: Option<usize>, checked: bool, poison: bool, chunk: u64) -> Result<WgpuSolver, String> {
         let li = subtree_plan::prepare(game)?;
         let gpu = shared()?;
         let info = gpu.info.clone();
@@ -621,7 +625,7 @@ impl WgpuSolver {
             debug_assert!(b.is_ok(), "the wgpu kernel's index bounds: {}", b.as_ref().err().map_or("", |e| e.as_str()));
             b.is_err()
         };
-        let pipeline = gpu.pipeline(shader_source(&plan, tg, hpt, nb, parts), checked)?;
+        let pipeline = gpu.pipeline(shader_source(&plan, tg, hpt, nb, parts, poison), checked)?;
         let (device, queue) = (gpu.device.clone(), gpu.queue.clone());
         let buffer = |label: &str, size: u64, usage: wgpu::BufferUsages| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false });
         let rw = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
@@ -1054,7 +1058,7 @@ mod tests {
             let mut out = vec![];
             for checked in [true, false] {
                 let mut g = make();
-                let mut s = WgpuSolver::build(&mut g, units, checked, CHUNK).unwrap();
+                let mut s = WgpuSolver::build(&mut g, units, checked, false, CHUNK).unwrap();
                 if !checked {
                     shader_bounds(&s.plan, s.tg, s.plan.maxh.div_ceil(s.tg)).unwrap();
                 }
@@ -1101,7 +1105,7 @@ mod tests {
             let mut out = vec![];
             for chunk in [CHUNK, 4 * 37, 4096 + 4] {
                 let mut g = make();
-                let mut s = WgpuSolver::build(&mut g, Some(6), false, chunk).unwrap();
+                let mut s = WgpuSolver::build(&mut g, Some(6), false, false, chunk).unwrap();
                 s.iterate(4).unwrap();
                 s.sync_strategy_sums(&mut g).unwrap();
                 let mid = g.exploitability_fast().0;
@@ -1147,6 +1151,76 @@ mod tests {
             assert!(shader_bounds(&p, tg, 1).is_err(), "{what}: not caught");
         }
         assert!(shader_bounds(&plan, 1, 1).is_err(), "too few threads: not caught");
+    }
+
+    /// A river with tiny ranges (KK,65s vs QQ, as wgpu_bench's river_polar: 32 threads, one hand per thread, two
+    /// actions at most): exploitability and EVs as the CPU's. NVIDIA driver 595.112.07 got this spot wrong (78.6 %
+    /// of the pot against 0.005 %) through the kernel's nested private array, now flat.
+    #[test]
+    #[cfg_attr(miri, ignore = "wgpu (calls into the GPU driver), which Miri cannot run")]
+    fn wgpu_matches_the_cpu_kernel_on_tiny_ranges() {
+        if !gpu_or_skip() {
+            return;
+        }
+        let make = || {
+            let mut cfg = TreeConfig { board: parse_board("Kc Qd 7h 4s 2c").unwrap(), pot: 100.0, eff_stack: 100.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            Game::new(cfg, [&Range::parse("KK,65s").unwrap(), &Range::parse("QQ").unwrap()]).unwrap()
+        };
+        let (mut cpu, mut g) = (make(), make());
+        for _ in 0..300 {
+            cpu.iterate();
+        }
+        let mut s = WgpuSolver::new(&mut g).unwrap();
+        s.iterate(300).unwrap();
+        s.finish(&mut g).unwrap();
+        let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
+        let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
+        eprintln!("tiny ranges: exploitability {ec:.6} vs {eg:.6}, EV {vc:?} vs {vg:?}");
+        assert!((ec - eg).abs() < 2e-3 * cpu.cfg.pot, "tiny ranges: exploitability {ec} vs {eg}");
+        assert!((vc[0] - vg[0]).abs() < 2e-3 * cpu.cfg.pot && (vc[1] - vg[1]).abs() < 2e-3 * cpu.cfg.pot, "tiny ranges: {vc:?} vs {vg:?}");
+    }
+
+    /// The kernel reads no workgroup memory it did not write in the same sweep: with every sweep's workgroup rows
+    /// filled with NaN first (`POISON`), the bits are the ones of the plain kernel, on a river, a 1081-hand river and
+    /// a turn (the pipeline does not zero workgroup memory, so such a read would be undefined).
+    #[test]
+    #[cfg_attr(miri, ignore = "wgpu (calls into the GPU driver), which Miri cannot run")]
+    fn wgpu_reads_no_unwritten_workgroup_memory() {
+        if !gpu_or_skip() {
+            return;
+        }
+        fn bits(n: &Node, out: &mut Vec<u32>) {
+            match n {
+                Node::Action(a) => {
+                    out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                    a.children.iter().for_each(|c| bits(c, out));
+                }
+                Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
+                _ => {}
+            }
+        }
+        let spots: [(&str, Vec<f64>, u32, bool, u32); 3] =
+            [("Qh Jd 4c 4s 9h", vec![33.0, 75.0, 150.0], 3, false, 20), ("Ks 7d 2c 5h 9s", vec![50.0], 2, true, 10), ("Ks 7d 2c 5h", vec![50.0], 2, false, 4)];
+        for (board, bets, cap, wide, iters) in spots.into_iter().take(if small_only() { 1 } else { 3 }) {
+            let mut out = vec![];
+            for poison in [false, true] {
+                let mut g = game(board, &bets, cap, wide);
+                let mut s = WgpuSolver::build(&mut g, None, false, poison, CHUNK).unwrap();
+                s.iterate(iters).unwrap();
+                s.finish(&mut g).unwrap();
+                let mut b = vec![];
+                bits(&g.root, &mut b);
+                assert!(b.iter().all(|&x| f32::from_bits(x).is_finite()), "{board}: poison {poison}: a NaN");
+                out.push(b);
+            }
+            assert!(out[0] == out[1], "{board}: the poisoned run gave other bits");
+        }
     }
 
     /// ICM (a utility table, general-sum): per-player gains, values and every hand's EV at the root agree with the CPU
@@ -1340,7 +1414,7 @@ mod tests {
             let plan = Plan::build(&g, &order, PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false }).unwrap();
             for (tg, hpt) in [(544, 2), (1088 / 2, 2), (64, 17)] {
                 let parts = (tg / 52).max(1);
-                let src = shader_source(&plan, tg, hpt, 1, parts);
+                let src = shader_source(&plan, tg, hpt, 1, parts, true);
                 let module = naga::front::wgsl::parse_str(&src).unwrap_or_else(|e| panic!("{board}: {}", e.emit_to_string(&src)));
                 naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
                     .validate(&module)
