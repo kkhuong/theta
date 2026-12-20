@@ -56,7 +56,7 @@ fn confine(dir: Option<&str>, announce: bool) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    // x86_64: the x86-64-v3 build next to this one when THETA_X86_LEVEL=auto (off by default; docs/PLATFORMS.md).
+    // x86_64: the x86-64-v3 build beside this one, if any (on by default; THETA_X86_LEVEL=baseline: off).
     theta_runtime::x86_level::select_build();
     theta_server::system::mark_started();
     let args: Vec<String> = std::env::args().skip(1).collect();
