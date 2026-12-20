@@ -1,0 +1,51 @@
+# Summarises datagen_probe lines (README "Profile" and "Stopping rule"): the CPU time per phase, and for each
+# stopping rule (target % pot, max iterations, checked every 20) the CPU it costs and how far its labels sit from the
+# long solve's (weighted RMS / max over classes), by SPR bin.
+#   snake analyze_probe.sn probe_*.jsonl
+import json, sys, math
+rows = [json.loads(l) for f in sys.argv[1:] for l in open(f)]
+print(f"{len(rows)} spots")
+ph = ["curve", "build", "iterate", "check", "checkdown", "evs"]
+tot = {k: sum(r["cpu"][k] for r in rows) for k in ph}
+# The data's own cost: iterations up to its stopping rule (2 %, 60), not the probe's long run.
+def stop(r, target, maxit):
+    for c in r["checks"]:
+        if c["expl_pct"] <= target or c["it"] >= maxit:
+            return c
+    return r["checks"][-1]
+def cost(r, target, maxit):
+    c = stop(r, target, maxit)
+    n = len(r["checks"])
+    k = [x["it"] for x in r["checks"]].index(c["it"]) + 1
+    per_check = (r["cpu"]["iterate"] + r["cpu"]["check"]) / n
+    return r["cpu"]["curve"] + r["cpu"]["build"] + r["cpu"]["checkdown"] + k * per_check + r["cpu"]["evs"] / n
+base = [(2.0, 60)]
+print("\nCPU per spot at the data's rule (2 %, 60 it), seconds, by phase (shares):")
+it_share = sum((r["cpu"]["iterate"]) * len([c for c in r["checks"] if c["it"] <= stop(r, 2, 60)["it"]]) / len(r["checks"]) for r in rows)
+ck_share = sum((r["cpu"]["check"]) * len([c for c in r["checks"] if c["it"] <= stop(r, 2, 60)["it"]]) / len(r["checks"]) for r in rows)
+other = {k: tot[k] for k in ["curve", "build", "checkdown"]}
+evs = sum(r["cpu"]["evs"] / len(r["checks"]) for r in rows)
+allc = it_share + ck_share + sum(other.values()) + evs
+for k, v in [("iterate", it_share), ("check", ck_share), *other.items(), ("evs (one read)", evs)]:
+    print(f"  {k:15s} {v/len(rows):7.2f} s  {100*v/allc:5.1f} %")
+print(f"  total           {allc/len(rows):7.2f} s;  peak RSS of a probe process (one solve at a time) max {max(r.get('peak_rss_mb', 0) for r in rows):.0f} MB")
+bins = [(0.6, 1.5), (1.5, 3), (3, 6), (6, 10), (10, 15.1), (0, 99)]
+rules = [(2.0, 60), (3.0, 60), (4.0, 60), (2.0, 40), (3.0, 40), (4.0, 40), (0, 20), (0, 40), (0, 60), (0, 80), (2.0, 100), (1.0, 200)]
+print("\nrule (target %, max it): CPU s/spot | label RMS / max vs the long solve (share of swing) | reference expl %, per SPR bin")
+for lo, hi in bins:
+    rs = [r for r in rows if lo <= r["spr"] < hi]
+    if not rs:
+        continue
+    print(f"SPR {lo}-{hi} ({len(rs)} spots; long solve expl {sum(r['checks'][-1]['expl_pct'] for r in rs)/len(rs):.2f} %)")
+    for t, m in rules:
+        cs = [stop(r, t, m) for r in rs]
+        rms = math.sqrt(sum(c["rms"] ** 2 for c in cs) / len(cs))
+        mx = max(c["max"] for c in cs)
+        cpu = sum(cost(r, t, m) for r in rs) / len(rs)
+        it = sum(c["it"] for c in cs) / len(cs)
+        bias = [sum(c.get("mean", [0, 0])[p] for c in cs) / len(cs) for p in range(2)]
+        mabs = math.sqrt(sum(c.get("mean", [0, 0])[p] ** 2 for c in cs for p in range(2)) / (2 * len(cs)))
+        print(f"   {t:5.1f} % {m:4d} it: {cpu:7.1f} s ({it:5.0f} it)  RMS {rms:.4f}  max {mx:.3f}  range-mean RMS {mabs:.4f} bias OOP {bias[0]:+.4f} IP {bias[1]:+.4f}  expl {sum(c['expl_pct'] for c in cs)/len(cs):.2f} %")
+fn = [r["flop_noise"]["rms"] for r in rows if "flop_noise" in r]
+if fn:
+    print(f"\none-flop label noise (spread across flops, weighted RMS): {math.sqrt(sum(x*x for x in fn)/len(fn)):.4f} over {len(fn)} spots")
