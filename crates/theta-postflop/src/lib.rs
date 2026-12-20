@@ -32,6 +32,9 @@ pub mod gpu;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
+/// The Metal compile cache: shader libraries and pipelines kept between solves (registry `gpu_pipelines`).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub mod gpu_cache;
 /// Which kernel runs a `device: "gpu"` solve: on macOS the Metal subtree kernel, else the breadth-first fallback, and
 /// why; elsewhere (feature `gpu-wgpu`) the wgpu subtree kernel.
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]

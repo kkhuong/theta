@@ -1,5 +1,6 @@
 //! Why a hand bets: what one action gains over another (a bet over a check, a raise over a
-//! call) at a decision, split by what the opponent holds and how he answers.
+//! call, a call over a fold, one bet size over another) at a decision, split by what the
+//! opponent holds and how he answers.
 //!
 //! The idea is GTOpen's WHY view (github.com/MatthewPDingle/GTOpen, Apache-2.0,
 //! `crates/solver/src/reasons.rs`), reimplemented on theta's walks. With both strategies fixed,
@@ -27,6 +28,15 @@
 //! | fold  | ahead: denial, behind: bluff | lost (it pays more after a check) |
 //! | call  | ahead: value, behind: draw   | behind: pays, ahead: bloat      |
 //! | raise | ahead: value, behind: draw (river: bluff) | raised             |
+//!
+//! **Any two actions** (GTOpen 1.52.0, e41e18efe, `reasons_plan`; re-implemented here): the action
+//! explained (`target`) is the louder of the two, in the order fold, check or call, then bets and
+//! raises by size ([`loudness`]); the other (`base`) can be any quieter one, so a call is explained
+//! against the fold, a raise against the call, a big bet against a small one. A call ends the
+//! betting, so the other player has no reply to it: it gets one stand-in reply that every hand of
+//! his takes, counted as a call (`WhySplit::closes`), and its gain falls in the four call parts:
+//! value (ahead now), draw (behind now, still gains: catches up), pays (behind, loses) and bloat
+//! (ahead now, loses: outdrawn later). A fold is always solved (nothing follows it).
 
 use rayon::prelude::*;
 
@@ -82,14 +92,28 @@ pub struct WhySplit {
     pub who: Vec<Vec<Vec<(u16, f64)>>>,
     pub base_share: f64,
     pub target_share: f64,
+    /// The target is a call: no reply follows, one stand-in reply (a call) stands for it.
+    pub closes: bool,
+    /// The base action is a fold (always solved: nothing follows it).
+    pub base_fold: bool,
 }
 
 impl WhySplit {
     pub fn base_solved(&self) -> bool {
-        self.base_share >= PLAYED
+        self.base_fold || self.base_share >= PLAYED
     }
     pub fn target_solved(&self) -> bool {
         self.target_share >= PLAYED
+    }
+}
+
+/// How loud an action is: fold 0, check or call 1, a bet or raise 2 + its amount. `Game::why`
+/// explains the louder of two actions against the quieter.
+pub fn loudness(a: &Action) -> f64 {
+    match a {
+        Action::Fold => 0.0,
+        Action::Check | Action::Call => 1.0,
+        Action::Bet(x) => 2.0 + x,
     }
 }
 
@@ -131,8 +155,9 @@ fn strengths(hands: &[(Card, Card)], board: &[Card]) -> Vec<Vec<u32>> {
 }
 
 impl Game {
-    /// The split of the gain of action `target` over action `base` at the decision `path`
-    /// (defaults: the first check or call; the bet or raise the range uses most). `groups`
+    /// The split of the gain of action `target` over action `base` at the decision `path`, the
+    /// target louder than the base ([`loudness`]; defaults: the first check or call; the bet or
+    /// raise the range uses most; a call given alone is compared with the fold). `groups`
     /// labels every opponent hand (this game's order) for `who`.
     pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, String> {
         self.why_with(path, base, target, groups, true)
@@ -170,38 +195,61 @@ impl Game {
         let reach_o = to_frame(&v.reach[o], o);
         let mut sigma = vec![0f32; na * np];
         fast::average_of(a, np, &mut sigma);
-        let base = match base {
-            Some(b) if b < na && passive(&a.actions[b]) => b,
-            Some(_) => return Err("the action to compare with must be a check or a call".into()),
-            None => a.actions.iter().position(passive).ok_or("no check or call here to compare a bet with")?,
-        };
+        let loud = |k: usize| loudness(&a.actions[k]);
+        if let Some(k) = base.into_iter().chain(target).find(|&k| k >= na) {
+            return Err(format!("action {k}: the decision has {na}"));
+        }
         let mass = |k: usize| (0..np).map(|h| reach_p[h] as f64 * sigma[k * np + h] as f64).sum::<f64>();
+        // The defaults: the base, the first check or call quieter than the target (else the fold);
+        // the target, the bet or raise the range uses most among those louder than the base.
+        let base = match (base, target) {
+            (Some(b), _) => b,
+            (None, Some(t)) => (0..na)
+                .find(|&k| passive(&a.actions[k]) && loud(k) < loud(t))
+                .or_else(|| (0..na).find(|&k| matches!(a.actions[k], Action::Fold)))
+                .ok_or("nothing quieter here to compare this action with")?,
+            (None, None) => a.actions.iter().position(passive).ok_or("no check or call here to compare a bet with")?,
+        };
         let target = match target {
-            Some(t) if t < na && aggressive(&a.actions[t]) => t,
-            Some(_) => return Err("the action to explain must be a bet or a raise".into()),
+            Some(t) => t,
             None => (0..na)
-                .filter(|&k| aggressive(&a.actions[k]))
+                .filter(|&k| aggressive(&a.actions[k]) && loud(k) > loud(base))
                 .max_by(|&x, &y| mass(x).total_cmp(&mass(y)).then(y.cmp(&x)))
                 .ok_or("no bet or raise at this decision")?,
         };
-        let Node::Action(t) = &a.children[target] else {
-            return Err("the other player has no reply to this action".into());
-        };
-        if t.player != o {
-            return Err("the other player has no reply to this action".into());
+        if loud(target) <= loud(base) {
+            return Err("the action to explain must be louder than the one it is compared with (fold, then check or call, then bets and raises by size)".into());
         }
-        let replies: Vec<Reply> = t
-            .actions
-            .iter()
-            .map(|x| match x {
-                Action::Fold => Reply::Fold,
-                Action::Check | Action::Call => Reply::Call,
-                _ => Reply::Raise,
-            })
-            .collect();
+        // The other player's replies to the target, or (a call: the betting ends) one stand-in
+        // reply, a call that every hand of his takes.
+        let reply_node = match &a.children[target] {
+            Node::Action(t) if t.player == o => Some(&**t),
+            _ if matches!(a.actions[target], Action::Call) => None,
+            _ => return Err("the other player has no reply to this action".into()),
+        };
+        let closes = reply_node.is_none();
+        let replies: Vec<Reply> = match reply_node {
+            Some(t) => t
+                .actions
+                .iter()
+                .map(|x| match x {
+                    Action::Fold => Reply::Fold,
+                    Action::Check | Action::Call => Reply::Call,
+                    _ => Reply::Raise,
+                })
+                .collect(),
+            None => vec![Reply::Call],
+        };
         let nr = replies.len();
-        let mut sigma_o = vec![0f32; nr * no];
-        fast::average_of(t, no, &mut sigma_o);
+        let mut sigma_o = vec![1f32; nr * no];
+        if let Some(t) = reply_node {
+            fast::average_of(t, no, &mut sigma_o);
+        }
+        // The subtree after each reply (the target's own subtree for the stand-in reply).
+        let after = |q: usize| match reply_node {
+            Some(t) => &t.children[q],
+            None => &a.children[target],
+        };
         let total: f64 = (0..na).map(mass).sum();
         let share = |k: usize| if total > 0.0 { mass(k) / total } else { 0.0 };
         let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
@@ -303,7 +351,7 @@ impl Game {
                         .map(|q| {
                             let rk: Vec<f32> = members.iter().map(|&j| reach_o[j as usize] * sigma_o[q * no + j as usize]).collect();
                             let mut out = vec![0f32; k * np];
-                            fast::why_walk::walk(&self.t, &t.children[q], p, &cols, &rk, pay, &mut out);
+                            fast::why_walk::walk(&self.t, after(q), p, &cols, &rk, pay, &mut out);
                             out
                         })
                         .collect();
@@ -329,7 +377,7 @@ impl Game {
                                 rk[j] = r[j] * sigma_o[k * no + j];
                             }
                             let mut out = vec![0f32; np];
-                            fast::br_walk(&self.t, &t.children[k], p, &rk, pay, true, &mut out);
+                            fast::br_walk(&self.t, after(k), p, &rk, pay, true, &mut out);
                             out
                         })
                         .collect();
@@ -394,6 +442,8 @@ impl Game {
             pieces: orbits.len(),
             base_share: share(base),
             target_share: share(target),
+            closes,
+            base_fold: matches!(a.actions[base], Action::Fold),
             ..Default::default()
         };
         for h in 0..np {
@@ -499,6 +549,82 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// `adds_up` for any two actions at `line`: the parts of `target` over `base` add up to the
+    /// difference of the two children's EVs for the player to act, hand by hand. Returns the split.
+    fn adds_up_at(g: &Game, line: &str, base: usize, target: usize) -> crate::solver::why::WhySplit {
+        let p = match g.walk_path(line).unwrap().node {
+            crate::tree::Node::Action(a) => a.player,
+            _ => unreachable!(),
+        };
+        let groups: Vec<u16> = (0..g.t.hands[1 - p].len()).map(|j| (j % 3) as u16).collect();
+        let w = g.why(line, Some(base), Some(target), &groups).unwrap();
+        let toks = g.children_at(line).unwrap();
+        let (ev_b, _) = g.node_hand_evs(&format!("{line}:{}", toks[base]), p).unwrap();
+        let (ev_t, _) = g.node_hand_evs(&format!("{line}:{}", toks[target]), p).unwrap();
+        let mut checked = 0;
+        for h in 0..w.gain.len() {
+            if !w.gain[h].is_finite() || !ev_b[h].is_finite() || !ev_t[h].is_finite() {
+                continue;
+            }
+            let sum: f64 = w.parts[h].iter().sum();
+            assert!((sum - w.gain[h]).abs() < 1e-3, "{line} hand {h}: parts {sum} vs gain {}", w.gain[h]);
+            assert!((w.gain[h] - (ev_t[h] - ev_b[h])).abs() < 2e-3, "{line} hand {h}: gain {} vs EVs {}", w.gain[h], ev_t[h] - ev_b[h]);
+            let by_who: f64 = w.who[h].iter().flatten().map(|x| x.1).sum();
+            assert!((by_who - sum).abs() < 1e-3);
+            checked += 1;
+        }
+        assert!(checked > 50, "{line}: {checked}");
+        w
+    }
+
+    /// Every pair of actions (GTOpen 1.52's comparisons): a call against the fold (one stand-in
+    /// reply, only the four call parts), a raise against the fold and the call, a bet against a
+    /// smaller bet, on a river and on a turn (later streets inside the call's value).
+    #[test]
+    fn any_two_actions_add_up() {
+        let oop = Range::parse("AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s").unwrap();
+        let ip = Range::parse("AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s").unwrap();
+        for (board, iters) in [("Ks9d5c2h2d", 100), ("Ks9s5d2h", 40)] {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 20.0, eff_stack: 40.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![33.0, 75.0];
+                    cfg.sizes[p][st].raise = vec![100.0];
+                }
+            }
+            let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+            for _ in 0..iters {
+                g.iterate();
+            }
+            // OOP at the root: check, bet 33, bet 75 (and all-in when it is not one of them).
+            let root = g.children_at("r:0").unwrap();
+            assert_eq!(root[0], "c");
+            let w = adds_up_at(&g, "r:0", 1, 2);
+            assert!(!w.closes && !w.base_fold);
+            // IP facing the small bet: fold, call, raise.
+            let line = format!("r:0:{}", root[1]);
+            let kids = g.children_at(&line).unwrap();
+            let (f, c, r) = (kids.iter().position(|t| t == "f").unwrap(), kids.iter().position(|t| t == "c").unwrap(), 2);
+            let w = adds_up_at(&g, &line, f, c);
+            assert!(w.closes && w.base_fold && w.base_solved());
+            for h in 0..w.parts.len() {
+                // A call's split has no fold or raise parts.
+                for k in [super::DENIAL, super::BLUFF, super::LOST, super::RAISED] {
+                    assert_eq!(w.parts[h][k], 0.0, "{board} call vs fold, hand {h}, part {k}");
+                }
+            }
+            let w = adds_up_at(&g, &line, f, r);
+            assert!(!w.closes && w.base_fold);
+            adds_up_at(&g, &line, c, r);
+            // The quieter action cannot be explained against the louder.
+            let groups: Vec<u16> = vec![0; g.t.hands[0].len()];
+            assert!(g.why(&line, Some(c), Some(f), &groups).is_err());
+            // A call alone is compared with the fold.
+            let w = g.why(&line, None, Some(c), &groups).unwrap();
+            assert_eq!((w.base, w.target), (f, c));
         }
     }
 

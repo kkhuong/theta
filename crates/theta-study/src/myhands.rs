@@ -22,6 +22,14 @@
 //! - WHY at each graded postflop decision but a fold (`why`, on by default; GTOpen 1.49.0's idea): the hand's
 //!   solve explains the hero's bet or raise, or after a check or call the bet the solve makes most there
 //!   (`postflop_why` for the hero's combo, in bb).
+//! - WHY against every other choice (`whys`; GTOpen 1.52.0's idea, e41e18efe): at each graded postflop decision,
+//!   folds included, the hero's action against every other action the solve has there (a fold, or one the range
+//!   takes at least 5 % of the time), each the exact split of the louder action's gain over the quieter one's
+//!   (`postflop_why` with both actions; a call against a fold has the call parts), best first.
+//! - ODDS (`odds`; GTOpen 1.53.0's idea, 532d02028): pot odds, the hero's equity, the call's EQR, MDF beside the
+//!   solve's continue share, and for bets and raises that are bluffs with the hero's cards the folds a bluff needs
+//!   beside how often the solve folds to it. Amounts are the hand's own, values the solve's; the call's sums close:
+//!   (got - pot odds) x (pot + call) = EV(call) - EV(fold) exactly (docs/reference/my_hands_odds.md).
 //! - A hand read twice (same site and number) is kept once (GTOpen 1.46.0's idea); `duplicates` counts the copies.
 //! - Each replay ends with how the hand ended (`end`, GTOpen 1.48.0's idea; the text is read by
 //!   `theta_history::ending`), and each postflop decision carries the hand's own sizes for Open in Postflop
@@ -529,6 +537,10 @@ fn postflop_review(
     let mut facing_cbet = false;
     // Chips each player has put in on the current street (history raises are street totals).
     let mut street_inv: BTreeMap<usize, f64> = BTreeMap::new();
+    // Chips each player has put in since the flop, and the street's last bet or raise (who, chips it put in, a
+    // raise, the street total it made), for ODDS.
+    let mut post_inv: BTreeMap<usize, f64> = BTreeMap::new();
+    let mut last_bet: Option<(usize, f64, bool, f64)> = None;
     let result = (|| -> Result<(), String> {
         for act in h["actions"].as_array().into_iter().flatten().filter(|x| x["street"].as_u64().unwrap_or(0) >= 1) {
             let st = act["street"].as_u64().unwrap_or(1) as usize;
@@ -538,6 +550,7 @@ fn postflop_review(
                 line_words.push(card);
                 street += 1;
                 street_inv.clear();
+                last_bet = None;
             }
             let p = act["player"].as_u64().unwrap_or(0) as usize;
             let node = crate::host::call("postflop_node", &json!({"handle": handle, "line": path, "hands": p == hero}))?.json;
@@ -556,7 +569,12 @@ fn postflop_review(
             let aggressive_before = street_inv.values().any(|&x| x > 0.0);
             let played = played_text(kind, aggressive_before, added_now, act["all_in"].as_bool().unwrap_or(false), bb);
             let pick = pick_action(kind, added_now, act["all_in"].as_bool().unwrap_or(false), &actions);
+            let (inv_before, post_before, bet_before) = (street_inv.clone(), post_inv.clone(), last_bet);
             *street_inv.entry(p).or_default() += added_now;
+            *post_inv.entry(p).or_default() += added_now;
+            if matches!(kind, "bet" | "raise") {
+                last_bet = Some((p, added_now, kind == "raise", street_inv[&p]));
+            }
             let Some(i) = pick else {
                 let sizes: Vec<String> = actions.iter().map(|x| label_bb(x, bb)).collect();
                 return Err(format!(
@@ -626,9 +644,26 @@ fn postflop_review(
                         if let Some(t) = tree_note {
                             d["tree_note"] = json!(t);
                         }
+                        // WHY against every other choice, then ODDS (which reads the kinds of bet off them).
+                        let whys = if a.why != Some(false) {
+                            let range_freq = |j: usize| node["actions"][j]["frequency"].as_f64().unwrap_or(0.0);
+                            whys_for(&handle, &path, &actions, &evs, &freqs, i, g.best, &range_freq, &hero_cards, rate * bb, &label)
+                        } else {
+                            Vec::new()
+                        };
+                        let villain = other_of(hero, oop, ip);
+                        let money = Money::at(Seat { pot, behind: behind(hero), street: &inv_before, post: &post_before }, hero, villain, behind(villain), bet_before);
+                        let equity = x["equity"].as_f64().filter(|e| e.is_finite());
+                        let odds = odds_for(&handle, &path, &actions, &evs, i, g.best, &freqs, &money, equity, &whys, &hero_cards, added_now, rate, bb, &label);
+                        if !whys.is_empty() {
+                            d["whys"] = json!(whys.iter().map(|w| w.2.clone()).collect::<Vec<_>>());
+                        }
+                        if let Some(o) = odds {
+                            d["odds"] = o;
+                        }
                         if a.why != Some(false) && kind != "fold" {
                             let target = actions[i]["to"].is_number().then(|| actions[i]["token"].clone());
-                            if let Some(mut w) = why_for(&handle, &path, target, &hero_cards, rate * bb) {
+                            if let Some(mut w) = why_for(&handle, &path, None, target, &hero_cards, rate * bb) {
                                 // Its two actions in bb too (the solve's labels are chips).
                                 for k in ["target", "base"] {
                                     if let Some(j) = actions.iter().position(|x| x["label"] == w[k]) {
@@ -975,8 +1010,11 @@ fn hand_sizes(h: &Value, flop_pot: f64) -> Value {
 /// the bet or raise `target` (default: the one the range uses most) against the check or call, its gain split
 /// into parts, in bb (`per_bb`: the EV units of one big blind). None where the spot has no bet to explain or the
 /// hero's combo is not in the split.
-fn why_for(handle: &str, path: &str, target: Option<Value>, hero_cards: &str, per_bb: f64) -> Option<Value> {
+fn why_for(handle: &str, path: &str, base: Option<Value>, target: Option<Value>, hero_cards: &str, per_bb: f64) -> Option<Value> {
     let mut args = json!({"handle": handle, "line": path, "hands": true, "aside": false});
+    if let Some(b) = base.filter(|t| t.as_str().is_some_and(|s| !s.is_empty())) {
+        args["base"] = b;
+    }
     if let Some(t) = target.filter(|t| t.as_str().is_some_and(|s| !s.is_empty())) {
         args["target"] = t;
     }
@@ -992,12 +1030,253 @@ fn why_for(handle: &str, path: &str, target: Option<Value>, hero_cards: &str, pe
                 .collect()
         })
         .unwrap_or_default();
-    Some(json!({
+    let mut out = json!({
         "target": w["target"]["label"], "base": w["base"]["label"],
         "solved": w["target"]["solved"].as_bool().unwrap_or(true) && w["base"]["solved"].as_bool().unwrap_or(true),
         "gain_bb": bb(&row["gain"]), "kind": row["kind"], "bet": row["bet"], "frequency": row["frequency"],
         "parts": parts, "who": who, "notes": w["notes"], "units": "bb",
-    }))
+    });
+    // A call against the fold: the call's four parts (value = ahead, draw = catches up, pays = loses, bloat = loses
+    // later) and a kind of call in `bet`.
+    if w["closes"] == true {
+        out["closes"] = json!(true);
+    }
+    Some(out)
+}
+
+/// How loud a tree action is (`theta_postflop::solver::why::loudness`): fold 0, check or call 1, a bet or raise 2 +
+/// its street total. WHY explains the louder of two actions against the quieter.
+fn loudness(a: &Value) -> f64 {
+    match a["action"].as_str() {
+        Some("fold") => 0.0,
+        Some("check" | "call") => 1.0,
+        _ => 2.0 + a["to"].as_f64().unwrap_or(0.0),
+    }
+}
+
+/// The other player of a heads-up pot.
+fn other_of(hero: usize, oop: usize, ip: usize) -> usize {
+    if hero == oop { ip } else { oop }
+}
+
+/// WHY against every other choice (GTOpen 1.52.0's idea, re-implemented): the hero's action `i` against every other
+/// action `j` the solve has at the decision that is solved (a fold, or one the range takes at least `PLAYED` of
+/// the time), each the split of the louder action's gain over the quieter one's for the hero's combo (`why_for`
+/// with both), with the indices of the louder and the quieter action. `yours`: which of the two the hero played; `edge_bb`: EV(yours) - EV(other) for the combo, in bb.
+/// Order: where the hero's action is not the best, the best first (`best`); then by how often the solve plays each
+/// with the combo, most first.
+#[allow(clippy::too_many_arguments)]
+fn whys_for(
+    handle: &str,
+    path: &str,
+    actions: &[Value],
+    evs: &[f64],
+    freqs: &[f64],
+    i: usize,
+    best: usize,
+    range_freq: &dyn Fn(usize) -> f64,
+    hero_cards: &str,
+    per_bb: f64,
+    label: &dyn Fn(usize) -> String,
+) -> Vec<(usize, usize, Value)> {
+    let played = theta_postflop::solver::why::PLAYED;
+    let mut others: Vec<usize> = (0..actions.len()).filter(|&j| j != i && (actions[j]["action"] == "fold" || range_freq(j) >= played)).collect();
+    others.sort_by(|&x, &y| {
+        let b = |j: usize| (j == best && best != i) as u8;
+        b(y).cmp(&b(x)).then(freqs.get(y).copied().unwrap_or(0.0).total_cmp(&freqs.get(x).copied().unwrap_or(0.0))).then(x.cmp(&y))
+    });
+    let mut out = Vec::new();
+    for j in others {
+        let (quiet, loud) = if loudness(&actions[i]) < loudness(&actions[j]) { (i, j) } else { (j, i) };
+        let Some(mut w) = why_for(handle, path, Some(actions[quiet]["token"].clone()), Some(actions[loud]["token"].clone()), hero_cards, per_bb) else {
+            continue;
+        };
+        w["target"] = json!(label(loud));
+        w["base"] = json!(label(quiet));
+        let m = w.as_object_mut().expect("an object");
+        m.insert("other".into(), json!(label(j)));
+        m.insert("yours".into(), json!(if loud == i { "target" } else { "base" }));
+        m.insert("edge_bb".into(), r3((evs[i] - evs[j]) / per_bb));
+        m.insert("best".into(), json!(j == best && best != i));
+        out.push((loud, quiet, w));
+    }
+    out
+}
+
+/// The chips at the table as one player is about to act (all in the hand's chips): the pot when the flop came,
+/// the player's chips behind then, and what everyone has put in on this street and since the flop.
+struct Seat<'a> {
+    pot: f64,
+    behind: f64,
+    street: &'a BTreeMap<usize, f64>,
+    post: &'a BTreeMap<usize, f64>,
+}
+
+/// The money at one of the hero's decisions as the hand was played (GTOpen 1.53.0's `moneyAt`, re-implemented),
+/// in chips: a bet bigger than the hero can call counts as far as he can call it (the rest goes back whatever he
+/// does).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Money {
+    /// Everything in the middle and in front of the players.
+    pot: f64,
+    /// What there is to call (0: nothing faced).
+    call: f64,
+    /// The chips the other player put in with the bet or raise faced, and the pot before it.
+    bet: f64,
+    before: f64,
+    raise: bool,
+    /// The street total the raise made.
+    to: f64,
+    /// The hero's chips on this street, and the most he can put in on top and still be called.
+    mine: f64,
+    room: f64,
+}
+
+impl Money {
+    fn at(s: Seat, hero: usize, villain: usize, villain_behind: f64, last_bet: Option<(usize, f64, bool, f64)>) -> Money {
+        let get = |m: &BTreeMap<usize, f64>, p: usize| m.get(&p).copied().unwrap_or(0.0);
+        let mine = get(s.street, hero);
+        let top = s.street.values().copied().fold(0.0, f64::max);
+        let left = s.behind - get(s.post, hero);
+        let call = (top - mine).min(left).max(0.0);
+        let over = (top - mine - call).max(0.0);
+        let pot = s.pot + s.post.values().sum::<f64>() - over;
+        let (bet, raise, to) = match last_bet {
+            Some((who, added, raise, to)) if who != hero && call > 0.0 => (added - over, raise, to - over),
+            _ => (0.0, false, 0.0),
+        };
+        let villain_total = get(s.street, villain) + villain_behind - get(s.post, villain);
+        let room = left.min(villain_total - mine).max(0.0);
+        Money { pot, call, bet, before: pot - bet, raise, to, mine, room }
+    }
+}
+
+/// Under this equity a hand with no made hand that bets is a bluff when no WHY split says what kind of bet it is.
+const WEAK: f64 = 0.5;
+
+/// A share of the solve's mix for the combo from which a bet it makes counts as one it plays (GTOpen's `MIXED`).
+const MIXED: f64 = 0.05;
+
+/// ODDS of one of the hero's postflop decisions (GTOpen 1.53.0 / 1.54.0's idea, re-implemented; formulas in
+/// docs/reference/my_hands_odds.md), amounts in bb, or None when there is nothing to show. `m`: the money in chips;
+/// `evs` in the solve's units, `rate` of them per chip (1 under chip EV), `bb` chips per big blind.
+/// - facing a bet (`call`): `pot_odds` = call / (pot + call); `equity`, the combo's equity against the range the other
+///   player brings (no more betting); `gain` = EV(call) - EV(fold) for the combo; `got` = (gain + call) / (pot +
+///   call), the share of the pot with the call in it that calling brings back; `eqr` = got / equity, the share of
+///   the equity the call realises; `net` = got - pot_odds, so that net x (pot + call) = gain exactly.
+///   `mdf` = before / (before + bet) beside `defends` (`calls` + `raises`), the share of the hero's range the solve
+///   continues with.
+/// - `bluffs`: the hero's own bet or raise and the ones the solve makes with the combo (its best, or 5 % of its mix
+///   and more), when their WHY split against a quieter action makes them a bluff or a semi-bluff (no split: equity
+///   under `WEAK` and no made hand): `needs` = risk / (risk + pot), beside `folds`, how often the solve's other
+///   player folds to it as the solve answers the hero's two cards (`spots::exploit::odds_reads`). Two at most, the
+///   hero's own first.
+#[allow(clippy::too_many_arguments)]
+fn odds_for(
+    handle: &str,
+    path: &str,
+    actions: &[Value],
+    evs: &[f64],
+    i: usize,
+    best: usize,
+    freqs: &[f64],
+    m: &Money,
+    equity: Option<f64>,
+    whys: &[(usize, usize, Value)],
+    hero_cards: &str,
+    did: f64,
+    rate: f64,
+    bb: f64,
+    label: &dyn Fn(usize) -> String,
+) -> Option<Value> {
+    if actions.len() < 2 {
+        return None;
+    }
+    let played = theta_postflop::solver::why::PLAYED;
+    let range_freq = |j: usize| actions[j]["frequency"].as_f64().unwrap_or(0.0);
+    let solved = |j: usize| j == i || actions[j]["action"] == "fold" || range_freq(j) >= played;
+    let b = |chips: f64| chips / bb;
+    let mut o = Map::new();
+    let call_at = actions.iter().position(|x| x["action"] == "call");
+    let fold_at = actions.iter().position(|x| x["action"] == "fold");
+    if let (true, Some(c)) = (m.call > 0.0, call_at) {
+        let total = m.pot + m.call;
+        let odds = m.call / total;
+        let mut call = json!({"pot": r3(b(m.pot)), "call": r3(b(m.call)), "bet": r3(b(m.bet)), "before": r3(b(m.before)), "raise": m.raise,
+                              "pot_odds": r6(odds), "equity": equity.map_or(Value::Null, r6)});
+        if m.raise {
+            call["to"] = r3(b(m.to));
+        }
+        if let (Some(f), true) = (fold_at, solved(c)) {
+            // In chips: the units of the EVs over their rate.
+            let gain = (evs[c] - evs[f]) / rate;
+            if gain.is_finite() {
+                let got = (gain + m.call) / total;
+                call["gain"] = r6(b(gain));
+                call["got"] = r6(got);
+                call["net"] = r6(got - odds);
+                if let Some(e) = equity.filter(|e| *e > 0.005) {
+                    call["eqr"] = r6(got / e);
+                }
+            }
+        }
+        o.insert("call".into(), call);
+        if m.bet > 0.0 && m.before > 0.0 {
+            let share = |kinds: &[&str]| (0..actions.len()).filter(|&j| kinds.contains(&actions[j]["action"].as_str().unwrap_or(""))).map(range_freq).sum::<f64>();
+            let (calls, raises) = (share(&["call"]), share(&["raise", "bet"]));
+            o.insert("mdf".into(), json!({"mdf": r6(m.before / (m.before + m.bet)), "defends": r6(calls + raises), "calls": r6(calls), "raises": r6(raises),
+                                          "bet": r3(b(m.bet)), "before": r3(b(m.before))}));
+        }
+    }
+    // Bluffs: which bets the WHY splits call a bluff or a semi-bluff (against a quieter action that is no bet).
+    let loud = |j: usize| matches!(actions[j]["action"].as_str(), Some("bet" | "raise"));
+    let kind_of = |j: usize| -> Option<(bool, bool)> {
+        let mine: Vec<&(usize, usize, Value)> = whys.iter().filter(|w| w.0 == j && !loud(w.1)).collect();
+        // The check or call it is compared with says most; a fold will do.
+        let w = mine.iter().find(|w| actions[w.1]["action"] != "fold").or(mine.first())?;
+        let bet = w.2["bet"].as_str().unwrap_or("");
+        Some((bet == "bluff" || bet == "semi-bluff", bet == "semi-bluff"))
+    };
+    let has_split = whys.iter().any(|w| loud(w.0) && !loud(w.1));
+    let reads_wanted: Vec<usize> = (0..actions.len()).filter(|&j| loud(j) && solved(j) && (j == i || j == best || freqs.get(j).copied().unwrap_or(0.0) >= MIXED)).collect();
+    if reads_wanted.is_empty() || !(m.pot > 0.0) {
+        return if o.is_empty() { None } else { Some(Value::Object(o)) };
+    }
+    let (hand_kind, has_draw, folds) = match crate::spots::exploit::odds_reads(handle, path, hero_cards, &reads_wanted) {
+        Ok(x) => x,
+        Err(_) => return if o.is_empty() { None } else { Some(Value::Object(o)) },
+    };
+    let own_kind = if loud(i) { kind_of(i) } else { None };
+    // No split to read the kind from: a bet with no made hand that is behind the range is a bluff (a draw's a
+    // semi-bluff before the river).
+    let plain = || -> Option<(bool, bool)> {
+        let weak = equity.is_some_and(|e| e < WEAK) && hand_kind > 14;
+        weak.then_some((true, has_draw || theta_postflop::exploit::is_draw_kind(hand_kind)))
+    };
+    let mut bluffs: Vec<(usize, Value)> = Vec::new();
+    for (k, &j) in reads_wanted.iter().enumerate() {
+        let kind = kind_of(j).or(own_kind).or_else(|| if has_split { None } else { plain() });
+        let Some((true, semi)) = kind else { continue };
+        let mine = j == i;
+        let amount = actions[j]["amount"].as_f64().unwrap_or(0.0);
+        let risk = (if mine && did > 0.0 { did } else { amount }).min(m.room);
+        if !(risk > 0.0) {
+            continue;
+        }
+        bluffs.push((j, json!({
+            "action": label(j), "mine": mine, "best": j == best, "risk": r3(b(risk)), "pot": r3(b(m.pot)),
+            "needs": r6(risk / (risk + m.pot)), "folds": folds.get(k).copied().flatten().map_or(Value::Null, r6), "semi": semi,
+        })));
+    }
+    bluffs.sort_by(|x, y| {
+        let key = |j: usize| ((j == i) as u8, (j == best) as u8);
+        key(y.0).cmp(&key(x.0)).then(freqs.get(y.0).copied().unwrap_or(0.0).total_cmp(&freqs.get(x.0).copied().unwrap_or(0.0)))
+    });
+    bluffs.truncate(2);
+    if !bluffs.is_empty() {
+        o.insert("bluffs".into(), json!(bluffs.into_iter().map(|x| x.1).collect::<Vec<_>>()));
+    }
+    if o.is_empty() { None } else { Some(Value::Object(o)) }
 }
 
 /// "AhKd" and "KdAh" are one combo.
@@ -1050,6 +1329,33 @@ mod tests {
         assert_eq!(e["won"][5], json!(2050.0));
         assert_eq!(e["from_text"], false);
         assert_eq!(e["rake"], Value::Null);
+    }
+
+    /// ODDS' money as the hand was played (GTOpen's `moneyAt`): a bet faced, a raise faced, a bet bigger than the
+    /// hero can call, and nothing faced.
+    #[test]
+    fn the_money_at_a_decision() {
+        let m = |v: &[(usize, f64)]| v.iter().copied().collect::<BTreeMap<usize, f64>>();
+        // Flop pot 1250, both 7500 behind; on the flop the other player bets 400.
+        let (street, post) = (m(&[(1, 400.0)]), m(&[(1, 400.0)]));
+        let x = Money::at(Seat { pot: 1250.0, behind: 7500.0, street: &street, post: &post }, 0, 1, 7500.0, Some((1, 400.0, false, 400.0)));
+        assert_eq!((x.pot, x.call, x.bet, x.before, x.raise), (1650.0, 400.0, 400.0, 1250.0, false));
+        assert_eq!(x.room, 7500.0);
+        // The hero bet 400 earlier on the turn (post 400 on the flop each, then 400 more for the hero), the other
+        // player raises to 1200: 800 to call, the raise put in 1200, the pot before it 1250 + 800 + 400.
+        let (street, post) = (m(&[(0, 400.0), (1, 1200.0)]), m(&[(0, 800.0), (1, 1600.0)]));
+        let x = Money::at(Seat { pot: 1250.0, behind: 7500.0, street: &street, post: &post }, 0, 1, 7500.0, Some((1, 1200.0, true, 1200.0)));
+        assert_eq!((x.pot, x.call, x.bet, x.before, x.raise, x.to), (3650.0, 800.0, 1200.0, 2450.0, true, 1200.0));
+        // A shove of 3000 into a hero with 1000 left: 1000 to call, the 2000 over comes back.
+        let (street, post) = (m(&[(1, 3000.0)]), m(&[(1, 3000.0)]));
+        let x = Money::at(Seat { pot: 1250.0, behind: 1000.0, street: &street, post: &post }, 0, 1, 7500.0, Some((1, 3000.0, false, 3000.0)));
+        assert_eq!((x.pot, x.call, x.bet, x.before), (2250.0, 1000.0, 1000.0, 1250.0));
+        assert_eq!(x.room, 1000.0);
+        // Nothing faced: no call, no bet.
+        let (street, post) = (m(&[]), m(&[(0, 400.0), (1, 400.0)]));
+        let x = Money::at(Seat { pot: 1250.0, behind: 7500.0, street: &street, post: &post }, 0, 1, 7500.0, None);
+        assert_eq!((x.pot, x.call, x.bet), (2050.0, 0.0, 0.0));
+        assert_eq!(x.room, 7100.0);
     }
 
     #[test]
