@@ -686,6 +686,10 @@ enum PostflopAction {
         /// 0: THETA_THREADS, else every core.
         #[arg(long, default_value_t = 0)]
         threads: u32,
+        /// Where theta's kernel iterates: auto (measured by theta tune), cpu, gpu, or both (the CPU and the GPU on
+        /// one solve). One that cannot run falls back with the reason (run.device_note).
+        #[arg(long, value_parser = ["auto", "cpu", "gpu", "both"])]
+        device: Option<String>,
         /// Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available).
         #[arg(long)]
         memory_mb: Option<f64>,
@@ -1804,7 +1808,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
             board, pot, stack, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
-            equity, table, accuracy, max_iterations, mode, time_limit, threads, memory_mb, save, hands, estimate_only, progress,
+            equity, table, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
                 Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
@@ -1855,7 +1859,8 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                 }
             }
             for (k, v) in [("cap", json!(cap)), ("allin_threshold", json!(allin_threshold)), ("cash", json!(cash)),
-                           ("memory_mb", json!(memory_mb)), ("save", json!(save)), ("mode", json!(mode)), ("time_limit", json!(time_limit))] {
+                           ("memory_mb", json!(memory_mb)), ("save", json!(save)), ("mode", json!(mode)), ("time_limit", json!(time_limit)),
+                           ("device", json!(device))] {
                 if !v.is_null() {
                     args[k] = v;
                 }

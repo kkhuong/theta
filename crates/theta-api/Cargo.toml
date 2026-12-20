@@ -42,3 +42,5 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # postflop_solve on the Apple GPU (Metal; theta-postflop's `gpu` module) for river and turn trees:
 # `device: "auto" | "cpu" | "gpu"`. Off by default; macOS only (other systems ignore it).
 gpu = ["theta-postflop/gpu", "theta-study/gpu"]
+# postflop_solve on any GPU through wgpu (Linux and Windows: NVIDIA, AMD, Intel; opt-in `device: "gpu"` only, docs/PLATFORMS.md).
+gpu-wgpu = ["theta-postflop/gpu-wgpu", "theta-study/gpu-wgpu"]

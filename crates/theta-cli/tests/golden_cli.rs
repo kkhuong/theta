@@ -134,6 +134,7 @@ fn run(case: &Value, base: &Path) -> String {
         .env("THETA_CACHE", "off")
         .env("THETA_TUNE", "off")
         .env("THETA_MEMORY_MB", "4096")
+        .env("THETA_MEMORY_OVERHEAD", "none")
         .env("THETA_MODELS_DIR", base.join("models"))
         .env("THETA_PLAY_DIR", base.join("play"))
         .env("THETA_TUNING_FILE", base.join("tuning.json"))

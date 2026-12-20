@@ -430,10 +430,10 @@ cpu_threads)` builds the subtree kernel and splits its units each pass. The GPU 
 the others at the same time with its own kernel (`solver::UnitWalker`: `fast::walk`, or `variants::walk_last_iterate` for
 low_memory), in place over the same rows (the GPU's buffers wrap the game's arenas: unified memory, no copies). Then the
 CPU walks the few top nodes (`top_walk`), with every unit root as a leaf (the GPU's rows read from its value slots,
-`SubtreeSolver::value_row`). So there is one GPU round trip per pass; the GPU's own top walk is one serial threadgroup.
+`SubtreeSolver::value_slots`). So there is one GPU round trip per pass; the GPU's own top walk is one serial threadgroup.
 `gpu_share` is the GPU's fraction of the units' terminal work; units are dealt largest first to the side with the
-lower load per share. `None` calibrates: iterations 2-8 bisect the share by which side finishes first in each pass (the GPU's
-pass already done when the CPU has walked its units: the share goes up), and it is fixed from iteration 9. `iterate(&mut game, n)`, `sync_strategy_sums`, `write_back`, `finish`, `share()`, `note()`, `units()`.
+lower load per share. `None` calibrates: iterations 2-8 bisect the share by whether the CPU, having walked its units, still waits
+for the GPU (more than 0.1 ms or 5 % of its time: the share goes down, else up); fixed from iteration 9. `iterate(&mut game, n)`, `sync_strategy_sums`, `write_back`, `finish`, `share()`, `note()`, `units()`.
 `split_refusal(&game)` checks without building. Refused: no Metal device, what the subtree kernel refuses (compact
 storage, for now), one unit, rows the GPU had to copy (a tree under one 16 KB page).
 
@@ -449,6 +449,21 @@ differs from the CPU's and the GPU's as much as theirs differ from each other. t
 `Engine::both_start(gpu_share, cpu_threads)`, `both_iterate`, `both_finish`.
 Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU (turn, small flop), f32 a tie
 (0.93-1.06x).
+
+### The portable GPU kernel (`gpu_wgpu`, feature `gpu-wgpu`)
+
+The subtree-major kernel (one workgroup walks one unit of the tree depth-first; results/gpu_subtree_2026-12-18) in
+WGSL through wgpu: Vulkan on Linux and Windows, DX12 on Windows (with DXC), Metal on macOS (where the native Metal
+kernel is the real path). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare` (which games
+it takes), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build` (node and top tables, sweep layouts,
+terminal coefficients via `terminal_coefs`), `gather_rows` / `scatter_rows`. `WgpuSolver::new(&mut game)`, `iterate(n)`,
+`sync_strategy_sums`, `finish` (each returns the device's error, if any); `gpu_wgpu::adapter_info()` names the adapter.
+No subgroup operations (the sweep's prefix sums are serial over fixed chunks), so the bits depend only on the
+workgroup size and the same program runs on every vendor. Tests (`cargo test --release -p theta-postflop --features
+gpu-wgpu --lib gpu_wgpu`; `THETA_GPU_TEST=1` fails without an adapter): `wgpu_matches_the_cpu_kernel`,
+`wgpu_is_bit_identical_across_cuts_and_runs`, `wgpu_matches_the_cpu_kernel_under_icm`,
+`wgpu_low_memory_matches_the_cpu_kernel`, `wgpu_refuses_unsupported_games`, `wgpu_shader_validates` (naga, no adapter
+needed). CI runs them on Mesa lavapipe and WARP (`.github/workflows/gpu.yml`). results/gpu_xplat_2026-12-19.
 
 ## Node locks
 

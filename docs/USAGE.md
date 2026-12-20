@@ -601,6 +601,17 @@ at the node, before and after):
   list (`["Kh7d2c", ...]` or `[["Kh7d2c", 3], ...]`); `limit` the first N. Each flop is solved in turn (one tree in
   memory) and gives OOP's first action and IP's reply to a check (the c-bet when IP raised preflop), both equities;
   `overall` and `groups` average them by weight, by high card, pairing, suits and connected / disconnected.
+  `device` (`auto`, `cpu`, `gpu`, `both`): `both` runs a GPU worker beside the CPU worker, each solving whole flops
+  (the CPU worker from the front of the list, the GPU worker from the back, and only while the CPU worker alone would
+  take longer on what is left than the GPU on one flop); the CPU worker gets the cores less the GPU worker's
+  (`THETA_BATCH_GPU_THREADS`, default 2: its host thread and its exploitability checks), and each worker's memory limit
+  leaves room for the other's tree. Only where it can: a GPU, no `villain_model`, two flops or more, four threads or
+  more, f32 trees, both trees inside 90 % of the memory limit; else the CPU worker alone with the reason. A flop the
+  GPU refuses goes back to the CPU worker. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
+  faster (`batch.device`), else the CPU worker alone with each flop's device auto. `run_device` says what ran
+  (`requested`, `source`, `used`, `why`, `workers` with threads and memory, `flops_by_device`); every row has `device`.
+  The rows are in flop order whatever finished first; a flop's answer is that of a postflop_solve on its device (the
+  CPU's the same bits at any thread count). The app's report and Sims screens (report_queue) use auto.
   `estimate_only` times the first flop and multiplies; as a job the progress has `status` ("flop 3/13 Kc9d5h"),
   `fraction`, `remaining_s` and `partial` (the rows so far); a cancelled job returns the flops done. Reports are cached
   in the server's memory by spot and flops (`cached: true`; `refresh` solves again).
@@ -797,7 +808,11 @@ the compact storage (DCFR+ last iterate, with the spike guard). `run.estimate.st
 `run.estimate.storage_reason` why ("auto: f32 needs 23100 MB over the 9000 MB memory limit; 16bit 11600 MB fits"),
 and a text answer adds a line when it is not f32. When nothing fits the solve is refused as before, naming f32's
 size, with the others' in the reason. With `low_memory` auto chooses f32 regrets only, else compact (16-bit keeps
-sums: `"storage": "16bit"` with `low_memory` is refused). `16bit` solves on the CPU kernel, `compact` on the CPU or the
+sums: `"storage": "16bit"` with `low_memory` is refused). **Estimates per OS** (2026-12-19, results/mem_xplat_2026-12-19): the memory
+estimate is the peak memory of the solve, calibrated on macOS (macOS arm64 and x86_64 and Windows come in 1-14 MB under
+it); on Linux it adds 21 MB plus 5 MB per solving thread on a tree that deals cards (the larger process and glibc's
+malloc), so the fit check is honest there too. `THETA_MEMORY_OVERHEAD=none` leaves that out (the tests and goldens set
+it, so recorded estimates are the same on every OS). `16bit` solves on the CPU kernel, `compact` on the CPU or the
 GPU (`device`); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
 
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
@@ -870,6 +885,23 @@ and needs about 16x less GPU memory beyond the tree. The breadth-first kernel st
 and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. On an M3 Pro the subtree kernel ties
 the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
 the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.
+
+**GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `cargo build --release -p theta-cli
+-p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan; DX12 on Windows with
+DXC's `dxcompiler.dll` on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
+`THETA_DEVICE=gpu`) uses it; `"auto"` picks it only for a tree class `theta tune` measured faster on that machine, never
+by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`; the compact and
+16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note`. `THETA_GPU_ADAPTER=nvidia`
+(any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
+on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
+
+**Both** (`"device": "both"`, 2026-12-19): the CPU and the GPU on one solve, the river subtrees of a turn or flop tree
+divided between them each iteration (`gpu_share`: the GPU's share, 0-1; absent, the engine measures it in the solve;
+`run.gpu_share` is the share used). It needs the CPU+GPU split engine (docs/ROADMAP.md; not in this theta yet) and a
+tree the GPU takes without exact bunching. Where it cannot run, the solve goes where auto would put it (CPU or GPU) and
+`run.device_note` starts `device both refused:` with the reason. auto picks both only for a class `theta tune` measured
+it fastest on (never by a built-in rule), so theta is never slower for it. `run.device` is `cpu`, `gpu` or `both`:
+where the solve ran.
 
 The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
 `storage: "compact"` with `cfr_variant` `dcfr+` (their default) and no `prune`. The GPU shares the game's regret arenas
@@ -1541,7 +1573,8 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `icm.lanes` | `THETA_ICM_LANES` | 8 | ICM states side by side (4, 8, 16) |
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
-| `postflop.device` | `THETA_DEVICE` (`cpu`/`gpu`) | GPU only with exact bunching | `device: auto`: CPU or GPU per tree class `street/size/feature` (size: small < 64 MB, medium < 1 GB, large; feature: `chipev`, `payoffs` (ICM, bounties), `exact` bunching, with `-lowmem` or `-compact` for `low_memory` and `storage: "compact"`, e.g. `turn/small/exact-compact`); an unmeasured class takes the same street and feature at the nearest measured size, else the built-in rule |
+| `batch.device` | `THETA_BATCH_DEVICE` (`cpu`/`both`) | CPU workers only | `postflop_report` `device: auto`: `{"flop": "both"}` runs a GPU worker beside the CPU worker (measured on a 4-flop report, `theta tune` and `--thorough`; not by `--quick`) |
+| `postflop.device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | GPU only with exact bunching | `device: auto`: CPU, GPU or both (`{"both": share}`, only where measured) per tree class `street/size/feature` (size: small < 64 MB, medium < 1 GB, large; feature: `chipev`, `payoffs` (ICM, bounties), `exact` bunching, with `-lowmem` or `-compact` for `low_memory` and `storage: "compact"`, e.g. `turn/small/exact-compact`); an unmeasured class takes the same street and feature at the nearest measured size, else the built-in rule |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,
@@ -1552,6 +1585,10 @@ bunching method, 16-bit storage and save precision, the card abstraction, `THETA
 (a memory setting), `memory_mb`, the solve cache, the `THETA_FGS/ICM/ENDS=classic` comparison switches (batched
 measured faster everywhere), the allocator (mimalloc, compiled in, no run-time setting). `theta tune --show` lists
 them with the reason.
+
+**File format 2** (2026-12-19): the device table may hold both with its share and lists the devices each class
+measured (`measured`), and `batch.device` is new. A format-1 file (CPU and GPU only) is not read: the first solve
+measures again, so auto never picks a mode the file did not measure.
 
 **How it measures.** Small representative workloads through the real operations: Monte Carlo push/fold (6 players,
 10 bb, SB 0.5 / BB 1, ante 0.125 bb from every stack, "regular", chip EV), enumerated ICM and FGS (a 6- or 9-player

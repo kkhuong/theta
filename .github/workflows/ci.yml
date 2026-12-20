@@ -8,7 +8,8 @@ name: ci
 on:
   push:
     # ci/**: scripts/ci-branch.sh pushes a merge train's exact commit there, the heavy gate of scripts/integrate.sh
-    # (the per-push jobs run; the scheduled ones do not).
+    # (the per-push jobs run; the scheduled ones do not). ci/mem*: only the memory measurement (job mem-xplat;
+    # `scripts/ci-branch.sh REF --name mem-NAME`), none of the per-push jobs.
     branches: [main, "ci/**"]
   pull_request:
   workflow_dispatch:
@@ -42,6 +43,7 @@ jobs:
   # the docs and architecture checks and the smoke test.
   test:
     name: test ${{ matrix.platform.name }} ${{ matrix.shard }}/3
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 75
     strategy:
@@ -107,9 +109,15 @@ jobs:
           left=$(git status --porcelain --untracked-files=all)
           if [ -n "$left" ]; then echo "$left"; exit 1; fi
 
+  # The portable GPU kernel (theta-postflop `gpu-wgpu`) on software adapters: Mesa lavapipe on Linux, WARP on Windows
+  # (gpu.yml; also runs alone for a push to gpu/**).
+  gpu:
+    uses: ./.github/workflows/gpu.yml
+
   # theta against postflop-solver on fixed heads-up spots (release build: minutes, and a git dependency).
   theta-check:
     name: theta-check ${{ matrix.os }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     strategy:
@@ -130,6 +138,7 @@ jobs:
   # AVX2. Correctness only: timings on shared runners decide nothing (scripts/x86-ab.sh on a quiet machine does).
   x86-v3:
     name: x86-64-v3 ${{ matrix.os }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -222,9 +231,65 @@ jobs:
             x86-nightly/**/*.log
           retention-days: 90
 
+  # Memory on every OS (results/mem_xplat_2026-12-19): theta's estimate against the real peak memory of fixed solves
+  # (river, turn, flop_small, flop_light; compact and f32 where they fit the runner), and theta's available-memory
+  # reading against the OS's own figure. One small job per OS, only on demand (workflow_dispatch) and on ci/mem*
+  # branches, never on a merge train or main's push. measure.sn writes runs.tsv; check.sn fails the job when a peak
+  # is above its estimate by more than 5 % + 16 MB.
+  mem-xplat:
+    name: mem-xplat ${{ matrix.platform.name }}
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/ci/mem')
+    runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x86_64, os: macos-15-intel }
+          - { name: windows-msvc, os: windows-2025 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mem-xplat-${{ matrix.platform.name }}
+      - name: Build the release CLI and the memory probe
+        run: cargo build --release --locked -p theta-cli --bin theta -p theta-runtime --example mem_probe
+      - name: Measure (results/mem_xplat_2026-12-19/measure.sn)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; EXE=.exe; else PY=python3; EXE=; fi
+          $PY results/mem_xplat_2026-12-19/measure.sn "target/release/theta$EXE" "target/release/examples/mem_probe$EXE" \
+            mem-out --label ${{ matrix.platform.name }}
+          # The small spots again on one solving thread: what of the difference from the estimate grows with threads.
+          $PY results/mem_xplat_2026-12-19/measure.sn "target/release/theta$EXE" "target/release/examples/mem_probe$EXE" \
+            mem-out-t1 --label ${{ matrix.platform.name }}-t1 --only river,turn,flop_small --threads 1
+      - name: Peak within the estimate (check.sn)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          rc=0
+          $PY results/mem_xplat_2026-12-19/check.sn mem-out/runs.tsv --table >> "$GITHUB_STEP_SUMMARY" || rc=1
+          $PY results/mem_xplat_2026-12-19/check.sn mem-out-t1/runs.tsv --table >> "$GITHUB_STEP_SUMMARY" || rc=1
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mem-xplat-${{ matrix.platform.name }}
+          path: |
+            mem-out/runs.tsv
+            mem-out/machine.txt
+            mem-out/answers/*.json
+            mem-out-t1/runs.tsv
+          retention-days: 90
+
   # Crates kept out of the workspace: the desktop window (Tauri) and the tracker import (PostgreSQL).
   satellites:
     name: satellites ${{ matrix.os }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -252,6 +317,7 @@ jobs:
 
   # Windows with the GNU toolchain (MinGW), cross-checked from Linux: compiles, not run.
   windows-gnu:
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -283,6 +349,7 @@ jobs:
             cargo test --release --locked --workspace --exclude theta-check --no-fail-fast
 
   lint:
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

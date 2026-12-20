@@ -47,12 +47,21 @@ the AVX2 width (Apple silicon has no such gap).
    Linux and Windows; the ranked list's hardware items are phase 2.
 2. **On x86_64 Linux / Windows hardware** (a machine or rented one, and CI): measure and keep only what is faster: AVX2,
    huge pages / large pages, NUMA and Windows processor groups, `theta tune` per machine.
-3. **GPU off macOS:** the subtree-major kernel (item 4; merged 2026-12-19 as the Mac's `device: "gpu"` kernel, though
-   it does not beat this Mac's CPU on theta-check's rivers, see results/gpu_subtree_2026-12-18; a discrete GPU may
-   differ): port it to NVIDIA / AMD through the
-   `gpu-rt` layer (CUDA / HIP) or wgpu, measured on such a GPU and kept only where faster. Discrete GPUs have their own
-   fast memory, so chip EV may win there even if it does not on the Mac; the batch design also keeps a big tree within
-   the card's memory.
+3. **GPU off macOS:** ~~port the subtree-major kernel (item 4, merged 2026-12-19 as the Mac's `device: "gpu"` kernel)
+   to NVIDIA / AMD~~ **ported 2026-12-19**
+   ([results/gpu_xplat_2026-12-19](results/gpu_xplat_2026-12-19/README.md)): theta-postflop `gpu_wgpu` (feature
+   `gpu-wgpu`), the Mac's subtree kernel in WGSL through wgpu (Vulkan, DX12; NVIDIA, AMD, Intel) over the shared host
+   plan `subtree_plan`; opt-in `device: "gpu"`, tested against the CPU on every CI run (Mesa lavapipe, WARP). wgpu over
+   CUDA / HIP (`gpu-rt`) because only it is testable on GPU-less CI and covers every vendor with one kernel.
+   **Next: the speed measurement on a real GPU** (not done; Kevin's AWS budget, $15 in all, cost shown before the
+   run, auto-terminating): one `g6.xlarge` (NVIDIA L4, about $0.80/h) for at most an hour, optionally a `g4ad.xlarge`
+   (AMD V520, about $0.38/h): the kernel's tests with `THETA_GPU_TEST=1`, then CPU vs wgpu on river_polar, river_srp,
+   river_big, river_wide and turn (chip EV, ICM, low_memory), medians of 3, the unchecked-shader and two-sweep-set
+   A/Bs, `theta tune` there; the results README's plan has the steps. Then: mirror each support the Metal kernel gains
+   (compact 8-bit rows first, then shared / trimmed rivers, locks, 16-bit storage, exact bunching, small ranges)
+   through `subtree_plan`, with the same CPU-agreement and bit-identity tests on CI; and a CUDA kernel over `gpu-rt`
+   only if wgpu measures far behind CUDA on NVIDIA. Discrete GPUs have their own fast memory, so chip EV may win there
+   even if it does not on the Mac; the unit design keeps a big tree within the card's memory.
 
 Not scheduled yet:
 
@@ -61,9 +70,8 @@ Not scheduled yet:
   - Run `scripts/linux-test.sh` on both architectures.
 - **x86_64 speed.** One binary that picks AVX2 + FMA at run time. The portable build sends fused multiply-adds to the C
   library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
-- **GPU off macOS.** The GPU solve path is Metal only, so Linux and Windows solve on the CPU. A CUDA / HIP runtime
-  layer exists (feature `gpu-rt`, docs/PLATFORMS.md; untested on real hardware); porting the DCFR kernels onto it is
-  worth it only on a GPU machine, and only where it measures faster.
+- **GPU off macOS.** The subtree kernel runs on Linux and Windows GPUs through wgpu since 2026-12-19 (opt-in, feature
+  `gpu-wgpu`; cross-platform item 3 above); its speed on real hardware is the open measurement.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
 - **Study speed: Fast mode and Default mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
@@ -189,6 +197,15 @@ Not scheduled yet:
           each pass, the top tree on the CPU; results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU on this
           Mac, f32 a tie; the `device` value, tune's three-way choice and batch-level both are slot c's
           (theta-device-both). Compact joins after the subtree kernel's 8-bit rows.
+       5. **Device both: the CPU and the GPU together** (Kevin 2026-12-19: "use both the GPU and CPU; auto picks CPU
+          only, GPU only or both by what is most efficient"; theta must never be slower). Slot c (theta-device-both):
+          `device` cpu | gpu | both | auto on postflop_solve, postflop_report (and so report_queue, the Sims screen and
+          the report cache), the CLI's `postflop solve --device`; refusals fall back with the reason; tuning file
+          format 2 (cpu / gpu / `{"both": share}` per class, the devices measured listed; format 1 is measured again);
+          `batch.device`: a GPU worker taking whole flops beside the CPU worker, measured by theta tune on a 4-flop
+          report ([results/device_both_2026-12-19](results/device_both_2026-12-19/README.md)). It uses slot a's
+          split engine (`Engine::both_start`, theta-postflop `gpu_split`): one solve's river subtrees divided between
+          the CPU and the GPU each iteration; then postflop_solve's both runs and theta tune measures it per class.
        2. ~~**Warm start from a coarse solve.**~~ Done 2026-12-18: **goal not met, total time not lower; not a solve
           option** ([results/warm_start_2026-12-18](results/warm_start_2026-12-18/README.md)). A coarse tree (one size
           per menu, all-ins kept) solved to 2 % of the pot, its regrets mapped onto the full tree (nearest size on a log

@@ -42,14 +42,14 @@ asan = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpe
 
 [[site]]
 file = "crates/theta-runtime/src/os.rs"
-item = ["rusage::extern", "rusage::get", "load_average", "platform::extern", "platform::sysctl_u64", "platform::sysctl_string", "platform::available", "platform::available::extern", "platform::status", "platform::process_working_set"]
+item = ["rusage::extern", "rusage::get", "load_average", "platform::extern", "platform::sysctl_u64", "platform::sysctl_string", "platform::available", "platform::available::extern", "platform::status", "platform::current_process", "platform::process_counters"]
 sites = 16
-safety = "Each call passes the buffer the C function writes into (a live local of the C struct's size and layout, its length where the call takes one) and NUL-terminated names; plain-integer structs are zero-initialised; the extern declarations match the C headers (sys/resource.h, sys/sysctl.h, mach/mach_host.h, kernel32)."
-safe_variant = "none: an OS call has no safe form; callers get safe wrappers (os::process_cpu_seconds, load_average, peak_rss_bytes, platform::total / available, memory_status)"
-diff_test = "none: there is no second implementation of an OS figure to compare with; machine_figures checks each against its known range (memory size, page size, Darwin, a missing sysctl)"
+safety = "Each call passes the buffer the C function writes into (a live local of the C struct's size and layout, its length where the call takes one) and NUL-terminated names; plain-integer structs are zero-initialised; the extern declarations match the C headers (sys/resource.h, sys/sysctl.h, mach/mach_host.h, kernel32); getrusage's `who` is RUSAGE_SELF or RUSAGE_CHILDREN only; K32GetProcessMemoryInfo gets this process's pseudo-handle or a waited child's handle that std::process::Child still holds open (a closed handle makes the call fail, it never writes)."
+safe_variant = "none: an OS call has no safe form; callers get safe wrappers (os::process_cpu_seconds, load_average, peak_rss_bytes, child_peak_memory, platform::total / available, memory_status, process_working_set)"
+diff_test = "none: there is no second implementation of an OS figure to compare with; machine_figures checks each against its known range (memory size, page size, Darwin, a missing sysctl), a_child_s_peak_memory a child's peak against the 96 MB it touched"
 miri = "none: foreign calls (getrusage, sysctl, Mach, kernel32), which Miri cannot run; the tests are marked ignore under Miri with that reason"
 kani = "none: Kani cannot model the operating system's side of a foreign call; the Rust side is a buffer and its length"
-asan = ["machine_figures"]
+asan = ["machine_figures", "a_child_s_peak_memory"]
 
 [[site]]
 file = "crates/theta-runtime/src/os.rs"
