@@ -1,0 +1,65 @@
+# Accuracy of the 3-way answers of two run.sh folders against ARCHITECTURE.md principle 8 (2026-12-16 kernel stream).
+#   snake accuracy.sn BEFORE_DIR AFTER_DIR [rep]
+# Per spot: the largest best-response gain (exploitability measure) before and after, the largest absolute
+# difference of the players' EVs, the gains, the per-hand EVs (`hand_evs`, root), the node EVs and per-hand EVs of
+# the reported nodes, and the strategies (per-combo `strategy` and `frequencies` / `range_frequencies`); EVs and gains
+# also as % of the pot for chip-EV spots ($ for the tournament models). Timing and memory fields are left out.
+import json, os, sys
+
+SKIP = {"seconds", "cpu_seconds", "build_seconds", "memory_mb", "ms"}
+
+
+def walk(a, b, path, out):
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) & set(b)):
+            if k not in SKIP:
+                walk(a[k], b[k], path + "/" + k, out)
+    elif isinstance(a, list) and isinstance(b, list):
+        for i, (x, y) in enumerate(zip(a, b)):
+            walk(x, y, f"{path}[{i}]", out)
+    elif isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+        out.append((path, abs(a - b)))
+
+
+def kind(p):
+    if "convergence" in p:
+        return "convergence"
+    if "best_response_gain" in p:
+        return "gain"
+    if "hand_ev" in p:
+        return "hand_ev"
+    if "strategy" in p or "frequencies" in p:
+        return "strategy"
+    if p.endswith("/ev") or "/ev[" in p or "/ev/" in p:
+        return "ev"
+    return "other"
+
+
+before, after = sys.argv[1], sys.argv[2]
+rep = sys.argv[3] if len(sys.argv) > 3 else "1"
+here = os.path.dirname(os.path.abspath(__file__))
+inputs = os.path.join(here, "..", "refactor_phase2_2026-12-16", "3way", "inputs")
+spots = sorted(f[: -len(f".{rep}.json")] for f in os.listdir(before) if f.endswith(f".{rep}.json"))
+print("| spot | pot | max gain before | max gain after | EV | gain | hand EVs | strategies | other |")
+print("|---|---|---|---|---|---|---|---|---|")
+for s in spots:
+    pa, pb = f"{before}/{s}.{rep}.json", f"{after}/{s}.{rep}.json"
+    if not os.path.exists(pb):
+        continue
+    a, b = json.load(open(pa)), json.load(open(pb))
+    pot = json.load(open(os.path.join(inputs, s + ".json")))["pot"]
+    chip = "equity" not in json.load(open(os.path.join(inputs, s + ".json")))
+    out = []
+    walk(a, b, "", out)
+    worst = {}
+    for p, d in out:
+        k = kind(p)
+        worst[k] = max(worst.get(k, 0.0), d)
+    g = lambda x: max(p["best_response_gain"] for p in x["players"])
+    def cell(k, money):
+        v = worst.get(k, 0.0)
+        if money and chip:
+            return f"{v:.2g} ({100 * v / pot:.2g} % pot)"
+        return f"{v:.2g}"
+    fmt = (lambda v: f"{v:.4f} ({100 * v / pot:.3f} %)") if chip else (lambda v: f"{v:.5f}")
+    print(f"| {s} | {pot} | {fmt(g(a))} | {fmt(g(b))} | {cell('ev', True)} | {cell('gain', True)} | {cell('hand_ev', True)} | {cell('strategy', False)} | {cell('other', False)} |")

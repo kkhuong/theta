@@ -1,0 +1,108 @@
+#Game No : 5584423421
+***** Hand History for Game 5584423421 *****
+NL Texas Hold'em $20 USD Buy-in Trny:28523841 Level:5 Blinds-Antes(150/300 -25) - Sunday, July 01, 14:41:45 EDT 2007
+Table Speed #1250233 (Real Money)
+Seat 3 is the button
+Total number of players : 4
+Seat 1: alpha ( 2,850 )
+Seat 3: Hero ( 1,250 )
+Seat 5: bravo_x ( 4,100 )
+Seat 8: Mr. Charlie ( 1,800 )
+alpha posts ante [25]
+Hero posts ante [25]
+bravo_x posts ante [25]
+Mr. Charlie posts ante [25]
+bravo_x posts small blind [150].
+Mr. Charlie posts big blind [300].
+** Dealing down cards **
+Dealt to Hero [  Ah Kd ]
+alpha folds
+Hero is all-In  [1,225]
+bravo_x folds
+Mr. Charlie calls [925]
+** Dealing Flop ** [ 2c, 7d, 9h ]
+** Dealing Turn ** [ Ks ]
+** Dealing River ** [ 3s ]
+Hero shows [ Ah, Kd ] a pair of Kings.
+Mr. Charlie shows [ Qc, Qd ] a pair of Queens.
+Hero wins 2,700 chips from the main pot with a pair of Kings.
+
+#Game No : 5584423500
+***** Hand History for Game 5584423500 *****
+NL Texas Hold'em $20 USD Buy-in Trny:28523841 Level:5 Blinds(150/300) - Sunday, July 01, 14:43:02 EDT 2007
+Table Speed #1250233 (Real Money)
+Seat 5 is the button
+Total number of players : 4
+Seat 1: alpha ( 2,825 )
+Seat 3: Hero ( 2,700 )
+Seat 5: bravo_x ( 3,925 )
+Seat 8: Mr. Charlie ( 550 )
+Mr. Charlie posts small blind [150].
+alpha posts big blind [300].
+** Dealing down cards **
+Dealt to Hero [  9s 9c ]
+Hero raises [900]
+bravo_x calls [900]
+Mr. Charlie folds
+alpha folds
+** Dealing Flop ** [ 2c, 7d, 4h ]
+Hero bets [1,200]
+bravo_x raises [3,025]
+Hero calls [600]
+** Dealing Turn ** [ Ks ]
+** Dealing River ** [ 3s ]
+bravo_x shows [ 7s, 7h ] three of a kind, Sevens.
+Hero shows [ 9s, 9c ] a pair of Nines.
+bravo_x wins 5,850 chips from the main pot with three of a kind, Sevens.
+
+#Game No : 5584423611
+***** Hand History for Game 5584423611 *****
+NL Texas Hold'em $20 USD Buy-in Trny:28523841 Level:6 Blinds-Antes(200/400 -50) - Sunday, July 01, 14:44:30 EDT 2007
+Table Speed #1250233 (Real Money)
+Seat 8 is the button
+Total number of players : 3
+Seat 1: alpha ( 2,525 )
+Seat 5: bravo_x ( 6,925 )
+Seat 8: Mr. Charlie ( 550 )
+alpha posts ante [50]
+bravo_x posts ante [50]
+Mr. Charlie posts ante [50]
+alpha posts small blind [200].
+bravo_x posts big blind [400].
+** Dealing down cards **
+Mr. Charlie is all-In  [500]
+alpha folds
+bravo_x calls [100]
+** Dealing Flop ** [ 2c, 7d, 4h ]
+** Dealing Turn ** [ Ks ]
+** Dealing River ** [ 3s ]
+
+#Game No : 5584423700
+***** Hand History for Game 5584423700 *****
+NL Texas Hold'em 5.50 EUR Buy-in Trny: 28600001 Level: 1 Blinds(10/20) - Monday, July 02, 09:00:00 CEST 2007
+Table Table  12 (Real Money)
+Seat 2 is the button
+Total number of players : 2
+Seat 2: Hero ( 1,500 )
+Seat 9: zed ( 1,500 )
+Hero posts small blind [10].
+zed posts big blind [20].
+** Dealing down cards **
+Dealt to Hero [  2h 3d ]
+Hero folds
+zed does not show cards.
+zed wins 30 chips
+
+#Game No : 5584423800
+***** Hand History for Game 5584423800 *****
+NL Texas Hold'em 5.50 EUR Buy-in Trny: 28600001 Level: 1 Blinds(10/20) - Monday, July 02, 09:01:00 CEST 2007
+Table Table  12 (Real Money)
+Seat 5 is the button
+Total number of players : 2
+Seat 2: Hero ( 1,490 )
+Seat 9: zed ( 1,510 )
+zed posts small blind [10].
+Hero posts big blind [20].
+** Dealing down cards **
+Dealt to Hero [  2h 3d ]
+zed folds

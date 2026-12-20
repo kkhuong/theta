@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>theta</title><link rel="stylesheet" href="../../../crates/theta-server/web/app/app.css"><script src="mock.js"></script></head><body><script>
+// A: the ladder lives in the side panel under "Lock this decision"; setup in a small dialog (setup.html).
+const pick = 2;
+const rows = STEPS.map((s, k) => el('tr', { class: k === pick ? 'pick' : '', title: 'Click: open this step\'s solved tree' },
+  el('td', {}, el('b', {}, s.label)),
+  el('td', { class: 'num', title: 'BB folds to b33 this % of the time' }, s.fold.toFixed(0) + '%'),
+  el('td', { title: `BTN after BB x: b75 ${s.resp.b75}% · b33 ${s.resp.b33}% · x ${s.resp.x}%` }, bar(s.resp, 74)),
+  el('td', { class: 'num ' + (k ? 'up' : '') }, k ? sgn(s.ev.BTN - STEPS[0].ev.BTN) : s.ev.BTN.toFixed(2)),
+  el('td', { class: 'num ' + (k ? 'down' : '') }, k ? sgn(s.ev.BB - STEPS[0].ev.BB) : s.ev.BB.toFixed(2)),
+  ));
+const ladder = el('div', { class: 'sec' },
+  el('div', { class: 'sec-t' }, 'Ladder · BB over-folds', el('span', {}, el('button', { class: 'btn ghost sm' }, 'CSV'))),
+  el('table', { class: 'tbl lad' }, el('thead', {}, el('tr', {}, el('th', {}, 'Step'), el('th', { class: 'num' }, 'BB F'), el('th', {}, 'BTN after x'), el('th', { class: 'num' }, 'BTN EV'), el('th', { class: 'num' }, 'BB EV'))), el('tbody', {}, rows)),
+  el('div', { class: 'small', style: { display: 'flex', gap: '10px' } }, sw('b75'), 'b75', sw('b33'), 'b33', sw('x'), 'x'),
+  el('div', { class: 'sec-t' }, 'Lines that change most · +10'),
+  el('table', { class: 'tbl' }, el('tbody', {}, LINES[pick].map((l) => el('tr', {}, el('td', {}, l.line), el('td', {}, sw(l.act), l.act), el('td', { class: 'num' }, sgn(l.d, 0) + ' pts'))))));
+const lockSec = el('div', { class: 'sec' }, el('div', { class: 'sec-t' }, 'Lock this decision'),
+  el('div', { class: 'rin-btns' }, el('button', { class: 'btn sm' }, 'Lock as is'), el('button', { class: 'btn sm' }, 'Set frequencies…'), el('button', { class: 'btn sm' }, 'Paint an action…'), el('button', { class: 'btn sm primary' }, 'Exploit…')));
+shell([el('div', { class: 'lad-h' }, el('h2', {}, 'BB facing b33'), el('span', { class: 'small muted' }, 'r55 8% · c 53% · f 39%')), nodeGrid(520)], [lockSec, ladder]);
+</script></body></html>

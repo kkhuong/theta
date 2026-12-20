@@ -1,0 +1,27 @@
+# Item 4: the GTOW-exact Ks7d2c flop request of scripts/compare_gtow.js (--flop; captured as gtow_request_postflop_solve.json)
+# solved in compact storage on a running server; records the solve and BB's root / BTN's c-bet frequencies.
+#   snake fullrun.sn URL OUT_DIR
+import json, sys, time, urllib.request, os
+url, out = sys.argv[1], sys.argv[2]
+req = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gtow_request_postflop_solve.json')))
+for k in ('save', 'estimate_only', 'cache'):
+    req.pop(k, None)
+req.update(storage='compact', handle='gtow-full', accuracy=0.3, max_iterations=2000, memory_mb=16500)
+def call(op, args):
+    r = urllib.request.Request(f'{url}/api/{op}', data=json.dumps(args).encode(), headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(r, timeout=24 * 3600) as f:
+        return json.load(f)['result']
+t0 = time.time()
+r = call('postflop_solve', req)
+wall = time.time() - t0
+rec = {'wall_s': wall, 'iterations': r['iterations'], 'exploitability_pct': r['exploitability_pct'], 'game_value': r['game_value'],
+       'tree': r.get('tree'), 'run': {k: v for k, v in r['run'].items()}, 'accuracy_warning': r.get('accuracy_warning'), 'nodes': {}}
+for line in ['', 'x']:
+    n = call('postflop_node', {'handle': 'gtow-full', 'line': line})
+    rec['nodes'][line or 'root'] = {'player': n.get('player'), 'actions': [{'label': a['label'], 'token': a['token'], 'frequency': a['frequency']} for a in n.get('actions', [])],
+                                     'players': {p: n['players'][p].get('values') for p in ('oop', 'ip')} if 'players' in n else None}
+call('postflop_close', {'handle': 'gtow-full'})
+json.dump(rec, open(os.path.join(out, 'result.json'), 'w'), indent=1)
+print(f"{r['iterations']} iterations, {r['exploitability_pct']:.3f}% of the pot, {wall:.0f} s")
+for k, n in rec['nodes'].items():
+    print(k, n['player'], ', '.join(f"{a['label']} {100 * a['frequency']:.1f}%" for a in n['actions']))

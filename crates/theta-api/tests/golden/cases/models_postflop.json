@@ -1,0 +1,90 @@
+{
+ "about": "postflop_play_as_model (profile and preset, off) on a river, no ante",
+ "steps": [
+  {
+   "op": "postflop_solve",
+   "args": {
+    "handle": "g-model",
+    "board": "Ks9d5c2h2d",
+    "pot": 20,
+    "stack": 40,
+    "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9,98",
+    "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9,87s",
+    "bets": {
+     "river": {
+      "bet": "50,100",
+      "raise": "100"
+     }
+    },
+    "cap": 2,
+    "accuracy": 0.2,
+    "max_iterations": 400
+   }
+  },
+  {
+   "op": "postflop_play_as_model",
+   "args": {
+    "handle": "g-model",
+    "model": {
+     "postflop": {
+      "any": {
+       "stab": 0.9,
+       "cbet": 0.9,
+       "lead": 0.9,
+       "fold_to_bet": 0.2,
+       "raise_vs_bet": 0.0,
+       "bet_size_pct": 100
+      }
+     }
+    },
+    "player": "ip",
+    "max_iterations": 400,
+    "accuracy": 0.2
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-model",
+    "line": "check"
+   }
+  },
+  {
+   "op": "postflop_play_as_model",
+   "args": {
+    "handle": "g-model",
+    "off": true,
+    "max_iterations": 0
+   }
+  },
+  {
+   "op": "postflop_play_as_model",
+   "args": {
+    "handle": "g-model",
+    "model": "station",
+    "player": "oop",
+    "aggressor": "ip",
+    "streets": [
+     "river"
+    ],
+    "max_iterations": 200,
+    "accuracy": 0.5
+   }
+  },
+  {
+   "op": "postflop_play_as_model",
+   "args": {
+    "handle": "g-model",
+    "model": "nobody-such",
+    "player": "ip"
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "all"
+   }
+  }
+ ]
+}

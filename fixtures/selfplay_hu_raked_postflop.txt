@@ -1,0 +1,735 @@
+PokerStars Game #7000000001:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [2d 2c]
+Dealt to BB#1 [4s 2h]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000002:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Tc 5d]
+Dealt to BB#1 [6d 5h]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000003:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Qc 7d]
+Dealt to BB#1 [5c 2s]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000004:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9h 6s]
+Dealt to BB#1 [Qs 7d]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000005:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [8s 6s]
+Dealt to BB#1 [Qh 7c]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000006:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [7d 4s]
+Dealt to BB#1 [Ac Th]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000007:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [7s 7h]
+Dealt to BB#1 [Js 5c]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000008:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Kd Td]
+Dealt to BB#1 [9h 2h]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000009:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9s 4d]
+Dealt to BB#1 [Kh Qd]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000010:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Ad Qh]
+Dealt to BB#1 [7d 3c]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000011:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [8d 2d]
+Dealt to BB#1 [Qs 6c]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000012:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Kd Jd]
+Dealt to BB#1 [Qs 6h]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: calls $1400
+*** FLOP *** [Qc Ts Tc]
+*** TURN *** [Qc Ts Tc] [4h]
+*** RIVER *** [Qc Ts Tc 4h] [3c]
+*** SHOW DOWN ***
+SB#1: shows [Kd Jd]
+BB#1: shows [Qs 6h]
+BB#1 collected $2970 from pot
+*** SUMMARY ***
+Total pot $3000 | Rake $30
+Board [Qc Ts Tc 4h 3c]
+Seat 1: SB#1 (button) (small blind) showed [Kd Jd] and lost
+Seat 2: BB#1 (big blind) showed [Qs 6h] and won ($2970)
+
+PokerStars Game #7000000013:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Kh Ts]
+Dealt to BB#1 [Qh 9s]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000014:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Jh 5d]
+Dealt to BB#1 [Kd 8s]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000015:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [As Kc]
+Dealt to BB#1 [8h 7h]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: calls $1400
+*** FLOP *** [Ac 6s 3c]
+*** TURN *** [Ac 6s 3c] [Ks]
+*** RIVER *** [Ac 6s 3c Ks] [4h]
+*** SHOW DOWN ***
+SB#1: shows [As Kc]
+BB#1: shows [8h 7h]
+SB#1 collected $2970 from pot
+*** SUMMARY ***
+Total pot $3000 | Rake $30
+Board [Ac 6s 3c Ks 4h]
+Seat 1: SB#1 (button) (small blind) showed [As Kc] and won ($2970)
+Seat 2: BB#1 (big blind) showed [8h 7h] and lost
+
+PokerStars Game #7000000016:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [8c 2d]
+Dealt to BB#1 [As 6s]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000017:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9h 3c]
+Dealt to BB#1 [Jh 4d]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000018:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Ts 6s]
+Dealt to BB#1 [Qh 3s]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000019:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [6s 6h]
+Dealt to BB#1 [Qd Tc]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000020:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9c 2c]
+Dealt to BB#1 [8s 7d]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000021:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Kh 7d]
+Dealt to BB#1 [Th 2c]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000022:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Jd 6d]
+Dealt to BB#1 [Qs Jc]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000023:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Jc 4s]
+Dealt to BB#1 [Qs 5h]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000024:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Qs 6h]
+Dealt to BB#1 [Ks Jh]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000025:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [8d 4h]
+Dealt to BB#1 [As 6h]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: calls $1400
+*** FLOP *** [8c 3c 2c]
+*** TURN *** [8c 3c 2c] [2s]
+*** RIVER *** [8c 3c 2c 2s] [Qh]
+*** SHOW DOWN ***
+SB#1: shows [8d 4h]
+BB#1: shows [As 6h]
+SB#1 collected $2970 from pot
+*** SUMMARY ***
+Total pot $3000 | Rake $30
+Board [8c 3c 2c 2s Qh]
+Seat 1: SB#1 (button) (small blind) showed [8d 4h] and won ($2970)
+Seat 2: BB#1 (big blind) showed [As 6h] and lost
+
+PokerStars Game #7000000026:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [As 7c]
+Dealt to BB#1 [Th 3d]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000027:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [4s 2s]
+Dealt to BB#1 [9c 5c]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: calls $1400
+*** FLOP *** [Js 7c 2c]
+*** TURN *** [Js 7c 2c] [Ac]
+*** RIVER *** [Js 7c 2c Ac] [Ts]
+*** SHOW DOWN ***
+SB#1: shows [4s 2s]
+BB#1: shows [9c 5c]
+BB#1 collected $2970 from pot
+*** SUMMARY ***
+Total pot $3000 | Rake $30
+Board [Js 7c 2c Ac Ts]
+Seat 1: SB#1 (button) (small blind) showed [4s 2s] and lost
+Seat 2: BB#1 (big blind) showed [9c 5c] and won ($2970)
+
+PokerStars Game #7000000028:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9c 3h]
+Dealt to BB#1 [Jd 8h]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000029:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Kh Tc]
+Dealt to BB#1 [6d 5h]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000030:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9d 6c]
+Dealt to BB#1 [Qc 5d]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000031:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [8s 2h]
+Dealt to BB#1 [Qs 7d]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000032:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9h 6c]
+Dealt to BB#1 [Qs 4s]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000033:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [5c 4d]
+Dealt to BB#1 [Qd 5h]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000034:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9c 6c]
+Dealt to BB#1 [Ac 7d]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: calls $1400
+*** FLOP *** [7h 6h 4c]
+*** TURN *** [7h 6h 4c] [5d]
+*** RIVER *** [7h 6h 4c 5d] [Qs]
+*** SHOW DOWN ***
+SB#1: shows [9c 6c]
+BB#1: shows [Ac 7d]
+BB#1 collected $2970 from pot
+*** SUMMARY ***
+Total pot $3000 | Rake $30
+Board [7h 6h 4c 5d Qs]
+Seat 1: SB#1 (button) (small blind) showed [9c 6c] and lost
+Seat 2: BB#1 (big blind) showed [Ac 7d] and won ($2970)
+
+PokerStars Game #7000000035:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9c 2h]
+Dealt to BB#1 [Qc 4h]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000036:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [5s 4s]
+Dealt to BB#1 [Kc 3s]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000037:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Ks Jc]
+Dealt to BB#1 [Qd 3d]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+
+PokerStars Game #7000000038:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [9c 6h]
+Dealt to BB#1 [7c 2s]
+SB#1: folds
+Uncalled bet ($50) returned to BB#1
+BB#1 collected $95 from pot
+*** SUMMARY ***
+Total pot $100 | Rake $5
+Seat 1: SB#1 (button) (small blind) folded before the Flop
+Seat 2: BB#1 (big blind) collected ($95)
+
+PokerStars Game #7000000039:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Ac Td]
+Dealt to BB#1 [9d 7d]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: calls $1400
+*** FLOP *** [Th 8h 5d]
+*** TURN *** [Th 8h 5d] [3s]
+*** RIVER *** [Th 8h 5d 3s] [Qs]
+*** SHOW DOWN ***
+SB#1: shows [Ac Td]
+BB#1: shows [9d 7d]
+SB#1 collected $2970 from pot
+*** SUMMARY ***
+Total pot $3000 | Rake $30
+Board [Th 8h 5d 3s Qs]
+Seat 1: SB#1 (button) (small blind) showed [Ac Td] and won ($2970)
+Seat 2: BB#1 (big blind) showed [9d 7d] and lost
+
+PokerStars Game #7000000040:  Hold'em No Limit ($50/$100) - 2026/01/02 03:04:05 UTC
+Table 'HRC CASHGAME SELFPLAY' 2-max Seat #1 is the button
+Seat 1: SB#1 ($1500 in chips)
+Seat 2: BB#1 ($2600 in chips)
+SB#1: posts small blind $50
+BB#1: posts big blind $100
+*** HOLE CARDS ***
+Dealt to SB#1 [Qh 3d]
+Dealt to BB#1 [Kc 2d]
+SB#1: raises $1400 to $1500 and is all-in
+BB#1: folds
+Uncalled bet ($1400) returned to SB#1
+SB#1 collected $190 from pot
+*** SUMMARY ***
+Total pot $200 | Rake $10
+Seat 1: SB#1 (button) (small blind) collected ($190)
+Seat 2: BB#1 (big blind) folded before the Flop
+

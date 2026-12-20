@@ -1,0 +1,193 @@
+//! Player models' operations (`model_*`, `model_from_vault`, `preflop_trust`, `postflop_play_as_model`): the
+//! schemas, and preflop trust the read, which drives the nash operation's solver. The models themselves
+//! (profiles, presets, corrections, the VAULT builder, models on preflop seats, play as model) are
+//! theta-study's (`theta_study::models`, refactor phase 4).
+
+pub use theta_study::models::*;
+
+use crate::{Operation, Output};
+use serde_json::{json, Value};
+
+pub(crate) fn operations() -> Vec<Operation> {
+    let dir_prop = json!({"type": "string", "description": "The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir)."});
+    vec![
+        Operation {
+            name: "model_list",
+            description: "Player models: list the presets (station, nit, maniac, reg) and the saved profiles, each with its kind \
+                          (preset, custom, vault), description and how many of its numbers are measured (with their sample sizes) \
+                          or estimated.",
+            input_schema: json!({"type": "object", "additionalProperties": false, "properties": {"dir": dir_prop}}),
+        },
+        Operation {
+            name: "model_get",
+            description: "Player models: one profile (a preset or a saved one) with every number and its evidence (measured with \
+                          its sample size n, estimated, or missing: the seat plays theta's equilibrium there), and the lists of \
+                          positions, spots, actions and postflop tendencies a profile can hold.",
+            input_schema: json!({"type": "object", "additionalProperties": false, "required": ["name"],
+                "properties": {"name": {"type": "string"}, "dir": dir_prop}}),
+        },
+        Operation {
+            name: "model_save",
+            description: "Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: \
+                          {position: {spot: {fold, call, raise, allin, raise_to_bb, raise_x}}}, postflop: {street: {cbet, lead, \
+                          stab, fold_to_bet, raise_vs_bet, fold_to_raise, reraise, bet_size_pct, raise_size_pct}}}; a number is \
+                          a frequency 0..1 (sizes in bb, x or % of the pot) or {value, evidence: measured|estimated, n}. A bare \
+                          number is estimated. A preset's name cannot be used; copy it (model_copy) to edit.",
+            input_schema: json!({"type": "object", "additionalProperties": false, "required": ["name", "profile"],
+                "properties": {"name": {"type": "string"}, "profile": {"type": "object"},
+                               "overwrite": {"type": "boolean", "default": false, "description": "Replace a saved profile of that name (edit)."},
+                               "dir": dir_prop}}),
+        },
+        Operation {
+            name: "model_copy",
+            description: "Player models: copy a profile (a preset too) under a new name, to edit it.",
+            input_schema: json!({"type": "object", "additionalProperties": false, "required": ["from", "to"],
+                "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "overwrite": {"type": "boolean", "default": false}, "dir": dir_prop}}),
+        },
+        Operation {
+            name: "model_delete",
+            description: "Player models: delete a saved profile (presets cannot be deleted).",
+            input_schema: json!({"type": "object", "additionalProperties": false, "required": ["name"],
+                "properties": {"name": {"type": "string"}, "dir": dir_prop}}),
+        },
+        Operation {
+            name: "model_from_vault",
+            description: "Player models: build a profile from VAULT (Kevin's hand database, hand-vault; opened read-only, never \
+                          written) for one player or a population (every opponent), optionally by site, format, tournament \
+                          type, table size, stack depth and date: preflop frequencies by position and spot and postflop \
+                          tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are \
+                          left out: equilibrium). Study only: no HUD, no live use. save stores it as a model.",
+            input_schema: theta_study::models::vault::schema(),
+        },
+        Operation {
+            name: "preflop_trust",
+            description: "Trust the read before the flop (restricted Nash response, after GTOpen's preflop hero mode): solve a \
+                          hand of the enumerated engine (nash arguments under hand, with models on seats) where each modelled \
+                          seat other than the hero plays its model with probability trust and otherwise adapts freely. sweep \
+                          solves the levels 1, .9, .8, .7, .5, .25, 0 (or a list), each warm-started from the last, and gives \
+                          the hero's EV against the reads, the mixture and adapting seats (and the worst case heads-up in chip \
+                          EV) at each. Returns the points and the last level's solve as nash returns it. Run it as a job.",
+            input_schema: trust_schema(),
+        },
+        Operation {
+            name: "postflop_play_as_model",
+            description: "Play as model on a solved heads-up postflop spot (theta's kernel): lock a player model's postflop \
+                          tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) \
+                          onto every decision of one player, each node fitted from the solved strategy (the bet share scaled to \
+                          the model's number, on the size nearest its usual size), then solve again. The model is one entry in \
+                          postflop_locks (model) and is the read of postflop_trust. off removes it.",
+            input_schema: crate::postflop::as_model::schema(),
+        },
+    ]
+}
+
+pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
+    Some(match name {
+        "model_list" => list_op(args).map(Output::from),
+        "model_get" => get_op(args).map(Output::from),
+        "model_save" => save_op(args).map(Output::from),
+        "model_copy" => copy_op(args).map(Output::from),
+        "model_delete" => delete_op(args).map(Output::from),
+        "model_from_vault" => vault::run(args).map(Output::from),
+        "preflop_trust" => trust_op(args),
+        "postflop_play_as_model" => crate::postflop::as_model::run(args).map(Output::from),
+        _ => return None,
+    })
+}
+
+// ---------------------------------------------------------------- preflop_trust
+
+fn trust_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["hand"],
+        "properties": {
+            "hand": {"type": "object", "description": "nash's arguments (enumerated engine) with models: {seats: {seat: model}, hero: seat}."},
+            "trust": {"type": "number", "minimum": 0, "maximum": 1, "description": "One level (default: hand.models.trust, else 1)."},
+            "sweep": {"description": "true: the levels 1, .9, .8, .7, .5, .25, 0; or a list of levels. Each is warm-started from the last.", "type": ["boolean", "array"], "items": {"type": "number"}},
+        }
+    })
+}
+
+const SWEEP: [f64; 7] = [1.0, 0.9, 0.8, 0.7, 0.5, 0.25, 0.0];
+
+fn trust_op(args: &Value) -> Result<Output, String> {
+    only(args, &["hand", "trust", "sweep"])?;
+    let mut hand = args.get("hand").cloned().ok_or("missing field `hand` (nash's arguments)")?;
+    let levels: Vec<f64> = match args.get("sweep") {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => {
+            vec![args.get("trust").and_then(Value::as_f64).or_else(|| hand["models"]["trust"].as_f64()).unwrap_or(1.0)]
+        }
+        Some(Value::Bool(true)) => SWEEP.to_vec(),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| "sweep: true or a list of levels".to_string())?,
+    };
+    if levels.is_empty() || levels.iter().any(|p| !(0.0..=1.0).contains(p)) {
+        return Err("trust levels are between 0 and 1".into());
+    }
+    if !hand["models"].is_object() || hand["models"]["hero"].as_str().is_none() {
+        return Err("hand.models needs seats and a hero (the seat that exploits the models)".into());
+    }
+    hand["models"]["trust"] = json!(levels[0]);
+    let a: crate::nash::NashArgs = crate::parse(&hand)?;
+    let crate::nash::Prepared::Enumerated(mut prepared) = crate::nash::prepare(a)? else {
+        return Err("preflop_trust needs the enumerated engine".into());
+    };
+    let iterations = prepared.first + prepared.traced;
+    let control = crate::control::current();
+    let started = std::time::Instant::now();
+    let mut points = Vec::new();
+    let mut last = Value::Null;
+    let mut cancelled = false;
+    for (i, &p) in levels.iter().enumerate() {
+        if i > 0 {
+            prepared.solver.set_trust_level(p)?;
+            prepared.solver.restart();
+        }
+        let t0 = std::time::Instant::now();
+        let chunk = 10usize;
+        let mut done = 0;
+        while done < iterations {
+            if control.as_ref().is_some_and(|c| c.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
+                cancelled = true;
+                break;
+            }
+            let n = chunk.min(iterations - done);
+            prepared.solver.iterate(n)?;
+            done += n;
+            if let Some(f) = control.as_ref().and_then(|c| c.progress.clone()) {
+                f(&json!({"status": format!("Trust {:.0}% ({} of {}): iteration {done}/{iterations}", p * 100.0, i + 1, levels.len()),
+                          "fraction": (i as f64 + done as f64 / iterations as f64) / levels.len() as f64, "trust": p, "level": i, "levels": levels.len(),
+                          "elapsed_ms": started.elapsed().as_millis() as u64, "points": points.clone()}));
+            }
+        }
+        let out = crate::nash::report(&mut prepared.solver, &prepared.view, &prepared.trace, &prepared.json_settings, cancelled)?;
+        let mut pt = out.json["models"]["trust_readout"].clone();
+        if pt.is_object() {
+            pt["iterations"] = json!(done);
+            pt["seconds"] = json!((t0.elapsed().as_secs_f64() * 10.0).round() / 10.0);
+            points.push(pt);
+        }
+        last = out.json;
+        if cancelled {
+            break;
+        }
+    }
+    let hero = hand["models"]["hero"].clone();
+    let mut text = format!("preflop trust the read: {} exploits the models\n  trust  vs read  vs mix  vs adapting  worst case\n", hero.as_str().unwrap_or(""));
+    for p in &points {
+        text.push_str(&format!(
+            "  {:>4.0}%  {:>7.4}  {:>7.4}  {:>11.4}  {:>10}\n",
+            p["trust"].as_f64().unwrap_or(0.0) * 100.0,
+            p["ev_vs_read"].as_f64().unwrap_or(0.0),
+            p["ev_vs_mix"].as_f64().unwrap_or(0.0),
+            p["ev_vs_adapting"].as_f64().unwrap_or(0.0),
+            p["worst_case"].as_f64().map(|x| format!("{x:.4}")).unwrap_or("-".into())
+        ));
+    }
+    Ok(Output {
+        json: json!({"hero": hero, "points": points, "trust": levels.get(points.len().saturating_sub(1)), "cancelled": cancelled,
+                     "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0, "result": last,
+                     "unit": last["unit"].clone(),
+                     "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result"}),
+        text: text.trim_end().into(),
+    })
+}

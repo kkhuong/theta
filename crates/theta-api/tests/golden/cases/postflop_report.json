@@ -1,0 +1,239 @@
+{
+ "about": "postflop_report (by class, in_short, why, standard sizes, villain model) and postflop_best_size",
+ "steps": [
+  {
+   "op": "postflop_report",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 10,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 5,
+     "max_iterations": 25,
+     "bets": {
+      "flop": {
+       "bet": "50",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     "Kh7d2c",
+     "As8s3d"
+    ]
+   }
+  },
+  {
+   "op": "postflop_report",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 10,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 5,
+     "max_iterations": 25,
+     "bets": {
+      "flop": {
+       "bet": "50",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     "As8s3d"
+    ],
+    "why": true
+   }
+  },
+  {
+   "op": "postflop_report",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 10,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 5,
+     "max_iterations": 25,
+     "bets": {
+      "flop": {
+       "bet": "50",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     [
+      "Kh7d2c",
+      2
+     ],
+     [
+      "As8s3d",
+      1
+     ]
+    ],
+    "standard_sizes": true
+   }
+  },
+  {
+   "op": "postflop_report",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 10,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 5,
+     "max_iterations": 25,
+     "bets": {
+      "flop": {
+       "bet": "50",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     "Kh7d2c"
+    ],
+    "villain_model": {
+     "model": "station",
+     "player": "ip"
+    }
+   }
+  },
+  {
+   "op": "postflop_report",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 10,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 5,
+     "max_iterations": 25,
+     "bets": {
+      "flop": {
+       "bet": "50",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": "subset47",
+    "estimate_only": true
+   }
+  },
+  {
+   "op": "postflop_best_size",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 10,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 5,
+     "max_iterations": 25,
+     "bets": {
+      "flop": {
+       "bet": "50",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     "As8s3d"
+    ],
+    "sizes": [
+     33,
+     100
+    ]
+   }
+  },
+  {
+   "op": "postflop_best_size",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 10,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 5,
+     "max_iterations": 25,
+     "bets": {
+      "flop": {
+       "bet": "50",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     "Kh7d2c"
+    ],
+    "sizes": [
+     50,
+     100
+    ],
+    "player": "ip",
+    "refine": true
+   }
+  }
+ ],
+ "mask": []
+}

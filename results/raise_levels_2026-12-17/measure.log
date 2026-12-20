@@ -1,0 +1,16 @@
+14:02  up 26 days, 20:55, 2 users, load averages: 42.22 41.05 39.33
+lock taken 14:02:25
+Ks7d2c exact: theta solved: 187 iterations, exploitability 0.278% of the pot, 5.6 s size: 39525 nodes, estimate 186 MB (isomorphic false), theta's tree 176.5 MB  rss 348651520
+Ks7d2c old: theta solved: 187 iterations, exploitability 0.248% of the pot, 6.7 s size: 50859 nodes, estimate 235 MB (isomorphic false), theta's tree 224 MB  rss 420200448
+Qs8s3s exact: theta solved: 333 iterations, exploitability 0.273% of the pot, 8.2 s size: 27141 nodes, estimate 125 MB (isomorphic false), theta's tree 115.3 MB  rss 282640384
+Qs8s3s old: theta solved: 283 iterations, exploitability 0.218% of the pot, 14.7 s size: 37323 nodes, estimate 167 MB (isomorphic false), theta's tree 156.9 MB  rss 324173824
+Th9h6c exact: theta solved: 283 iterations, exploitability 0.181% of the pot, 20.4 s size: 21111 nodes, estimate 87 MB (isomorphic false), theta's tree 77.1 MB  rss 222969856
+Th9h6c old: theta solved: 120 iterations, exploitability 0.249% of the pot, 2.3 s size: 27231 nodes, estimate 108 MB (isomorphic false), theta's tree 97.3 MB  rss 232849408
+QsQd5c exact: theta solved: 283 iterations, exploitability 0.299% of the pot, 9.4 s size: 35781 nodes, estimate 162 MB (isomorphic false), theta's tree 151.8 MB  rss 317407232
+QsQd5c old: theta solved: 233 iterations, exploitability 0.211% of the pot, 11.1 s size: 47835 nodes, estimate 212 MB (isomorphic false), theta's tree 200.6 MB  rss 391168000
+6d5c4h exact: theta solved: 120 iterations, exploitability 0.260% of the pot, 7.1 s size: 21111 nodes, estimate 93 MB (isomorphic false), theta's tree 83.7 MB  rss 192397312
+6d5c4h old: theta solved: 120 iterations, exploitability 0.288% of the pot, 6.8 s size: 27231 nodes, estimate 116 MB (isomorphic false), theta's tree 105.6 MB  rss 256638976
+Ah9d4c exact: theta solved: 150 iterations, exploitability 0.268% of the pot, 9.7 s size: 32472 nodes, estimate 130 MB (isomorphic false), theta's tree 119.8 MB  rss 231587840
+Ah9d4c old: theta solved: 233 iterations, exploitability 0.207% of the pot, 15.5 s size: 42219 nodes, estimate 165 MB (isomorphic false), theta's tree 153.5 MB  rss 316489728
+14:04  up 26 days, 20:57, 2 users, load averages: 34.88 39.34 38.91
+exit 0

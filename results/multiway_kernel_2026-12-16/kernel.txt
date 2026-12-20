@@ -1,0 +1,60 @@
+== river_srp3
+hands per player [363, 188, 145]; terminal evaluations per walk 1029, timed 1029
+| terminal kind | evaluations | reference us | new us | speed-up | max abs diff | max diff / max abs value |
+|---|---|---|---|---|---|---|
+| fold (one left) | 302 | 21.85 | 6.55 | 3.33x | 2.331e-15 | 2.849e-17 |
+| showdown, all in | 206 | 23.90 | 14.01 | 1.71x | 0.000e0 | 0.000e0 |
+| showdown, opponent folded | 342 | 30.75 | 12.19 | 2.52x | 6.661e-16 | 7.195e-19 |
+| showdown, traverser folded | 179 | 13.66 | 4.51 | 3.03x | 2.082e-17 | 1.348e-17 |
+values exactly 0 in one kernel but not the other: 23
+| all | 1029 | 0.024 s | 0.010 s | 2.49x | | |
+== river_srp3_icm
+hands per player [363, 188, 145]; terminal evaluations per walk 373, timed 373
+| terminal kind | evaluations | reference us | new us | speed-up | max abs diff | max diff / max abs value |
+|---|---|---|---|---|---|---|
+| fold (one left) | 93 | 28.67 | 8.13 | 3.53x | 0.000e0 | 0.000e0 |
+| showdown, all in | 96 | 204.98 | 32.84 | 6.24x | 0.000e0 | 0.000e0 |
+| showdown, opponent folded | 124 | 38.89 | 14.68 | 2.65x | 1.388e-17 | 2.602e-18 |
+| showdown, traverser folded | 60 | 63.89 | 11.08 | 5.77x | 1.332e-15 | 1.460e-16 |
+values exactly 0 in one kernel but not the other: 5
+| all | 373 | 0.031 s | 0.006 s | 4.85x | | |
+== river_srp3_pko
+hands per player [363, 188, 145]; terminal evaluations per walk 395, timed 395
+| terminal kind | evaluations | reference us | new us | speed-up | max abs diff | max diff / max abs value |
+|---|---|---|---|---|---|---|
+| fold (one left) | 93 | 29.51 | 8.02 | 3.68x | 1.259e-15 | 2.048e-17 |
+| showdown, all in | 108 | 190.20 | 29.09 | 6.54x | 1.683e-16 | 3.844e-18 |
+| showdown, opponent folded | 127 | 37.32 | 14.05 | 2.66x | 2.753e-15 | 3.026e-17 |
+| showdown, traverser folded | 67 | 57.42 | 9.26 | 6.20x | 2.132e-14 | 6.567e-16 |
+values exactly 0 in one kernel but not the other: 19
+| all | 395 | 0.032 s | 0.006 s | 5.07x | | |
+== turn_srp3
+hands per player [370, 192, 148]; terminal evaluations per walk 45544, timed 10000
+| terminal kind | evaluations | reference us | new us | speed-up | max abs diff | max diff / max abs value |
+|---|---|---|---|---|---|---|
+| fold (one left) | 2960 | 24.00 | 7.47 | 3.21x | 3.123e-17 | 9.065e-18 |
+| showdown, all in | 1856 | 27.71 | 16.09 | 1.72x | 1.132e-14 | 5.372e-17 |
+| showdown, opponent folded | 3472 | 34.48 | 13.84 | 2.49x | 3.081e-15 | 2.859e-17 |
+| showdown, traverser folded | 1712 | 17.61 | 5.78 | 3.05x | 2.980e-8 | 3.735e-9 |
+values exactly 0 in one kernel but not the other: 87
+| all | 10000 | 0.272 s | 0.110 s | 2.48x | | |
+== turn_srp3_icm
+hands per player [370, 192, 148]; terminal evaluations per walk 48327, timed 10000
+| terminal kind | evaluations | reference us | new us | speed-up | max abs diff | max diff / max abs value |
+|---|---|---|---|---|---|---|
+| fold (one left) | 2670 | 26.94 | 8.49 | 3.17x | 3.419e-14 | 4.544e-17 |
+| showdown, all in | 2172 | 200.97 | 32.43 | 6.20x | 5.555e-16 | 1.737e-17 |
+| showdown, opponent folded | 3443 | 38.29 | 14.71 | 2.60x | 2.384e-7 | 1.624e-8 |
+| showdown, traverser folded | 1715 | 65.96 | 12.03 | 5.49x | 2.842e-14 | 6.279e-16 |
+values exactly 0 in one kernel but not the other: 80
+| all | 10000 | 0.753 s | 0.164 s | 4.58x | | |
+== river_limp4
+hands per player [313, 472, 91, 170]; terminal evaluations per walk 260, timed 260
+| terminal kind | evaluations | reference us | new us | speed-up | max abs diff | max diff / max abs value |
+|---|---|---|---|---|---|---|
+| fold (one left) | 32 | 1460.18 | 1408.22 | 1.04x | 0.000e0 | 0.000e0 |
+| showdown, all in | 36 | 2354.56 | 2280.40 | 1.03x | 0.000e0 | 0.000e0 |
+| showdown, opponent folded | 120 | 1765.54 | 1696.98 | 1.04x | 0.000e0 | 0.000e0 |
+| showdown, traverser folded | 72 | 971.89 | 940.06 | 1.03x | 0.000e0 | 0.000e0 |
+values exactly 0 in one kernel but not the other: 0
+| all | 260 | 0.413 s | 0.398 s | 1.04x | | |

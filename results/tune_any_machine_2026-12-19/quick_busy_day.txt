@@ -1,0 +1,28 @@
+measuring the speed settings (quick profile)...
+theta tune (quick profile, 76.5 s) on Apple M3 Pro (11 cores, 5 performance), Apple M3 Pro, 14 cores
+threads.mc         11     x1.0 [11: 110.3 ms, 5: 148.2 ms]
+mc.deal_batch      default (not measured by the quick profile (theta tune measures it))
+threads.nash       11     x1.0 [11: 297.6 ms, 5: 371.6 ms]
+icm.lanes          default (not measured by the quick profile)
+threads.fgs        11     x1.0 [11: 125.8 ms, 5: 141.2 ms]
+fgs.chunk          default (not measured by the quick profile)
+threads.icm        11     x1.0 [11: 124.6 ms, 5: 121.4 ms]
+deicm.lanes        default (not measured by the quick profile)
+threads.postflop   11     x1.0 [11: 72.8 ms, 5: 97.6 ms]
+postflop.split     default (not measured by the quick profile)
+threads.pio        default (not measured by the quick profile)
+threads.multiway   default (not measured by the quick profile)
+threads.realize    default (not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right)
+postflop.device:
+  river/small/chipev         cpu      margin  +0.0% (low confidence)  [cpu 9.2 ms ±1%, gpu 22.2 ms ±18%, both:0.3 40.0 ms ±8%, both:0.5 40.9 ms ±17%]
+  river/small/payoffs        cpu      margin  +0.0% (low confidence)  [cpu 11.1 ms ±6%, gpu 26.5 ms ±3%, both:0.3 42.5 ms ±1%, both:0.5 43.8 ms ±6%]
+  river/small/exact          gpu      margin +54.9% (low confidence)  [cpu 267.7 ms ±2%, gpu 120.9 ms ±3%]
+  turn/small/exact           gpu      margin +58.4% (low confidence)  [cpu 10301.4 ms ±2%, gpu 4286.0 ms ±2%]
+batch.device       default (not measured by the quick profile (theta tune measures it): the CPU worker alone)
+confidence: low (measured on a busy or throttled machine; theta tune on a quiet one measures again)
+speed mc_seconds_200k_deals_1_thread: 0.311
+speed mc_estimate_scale: 1.003
+speed postflop_turn_seconds_per_iteration_1_thread: 0.018
+speed postflop_estimate_scale: 0.755
+
+saved to /private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/tq.json

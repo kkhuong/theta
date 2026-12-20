@@ -1,0 +1,29 @@
+Game Hand #123456789 - Tournament #7654321 - Holdem(No Limit) - Level 3 (30.00/60.00)- 2018/01/01 12:00:00 UTC
+Table '4' 9-max Seat #2 is the button
+Seat 1: alpha (1500.00)
+Seat 2: Hero (2940.00)
+Seat 5: bravo (435.50)
+Seat 8: Charlie B (5555.00)
+alpha posts ante 6.00
+Hero posts ante 6.00
+bravo posts ante 6.00
+Charlie B posts ante 6.00
+bravo posts the small blind 30.00
+Charlie B posts the big blind 60.00
+*** HOLE CARDS ***
+Dealt to Hero [Ah Kd]
+alpha folds
+Hero raises 120.00 to 180.00
+bravo calls 399.50 and is all-in
+Charlie B calls 369.50
+Hero calls 249.50
+*** FLOP *** [2c 7d 9h]
+Charlie B checks
+Hero bets 800.00
+Charlie B folds
+Uncalled bet (800.00) returned to Hero
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+Hero shows [Ah Kd] (a pair of Kings)
+bravo shows [Q

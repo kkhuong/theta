@@ -1,0 +1,23 @@
+    Finished `release` profile [optimized] target(s) in 26.32s
+     Running `target-hport/release/theta-check river_polar river_srp turn_srp`
+== river_polar · KcQd7h4s2c · pot 100 · stack 100 · bets [100.0]
+  theta tree: 0 MB of regrets and strategy sums
+  theta             110 iters     0.0s  exploitability 0.218% pot  OOP value 64.285% pot  root: Check 35.8%, Bet(100.0) 64.2%
+  postflop-solver   160 iters     0.0s  exploitability 0.258% pot  OOP value 64.285% pot  root: Check 35.7%, AllIn(100) 64.3%
+  OOP: per-hand EV mean |diff| 0.167% pot over 7 combos
+  IP: per-hand EV mean |diff| 0.001% pot over 3 combos
+  value diff 0.001% pot (allowed 0.576: both exploitabilities + 0.1) -> PASS
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 0 MB of regrets and strategy sums
+  theta              60 iters     0.0s  exploitability 0.282% pot  OOP value 37.914% pot  root: Check 97.7%, Bet(330.0) 2.1%, Bet(750.0) 0.2%, Bet(2000.0) 0.0%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.291% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.355% pot over 313 combos
+  value diff 0.070% pot (allowed 0.659: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta             120 iters     0.5s  exploitability 0.293% pot  OOP value 32.117% pot  root: Check 95.1%, Bet(330.0) 4.8%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     0.6s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.549% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.170% pot over 325 combos
+  value diff 0.018% pot (allowed 0.653: both exploitabilities + 0.1) -> PASS

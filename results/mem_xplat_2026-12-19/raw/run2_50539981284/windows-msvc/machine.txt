@@ -1,0 +1,5 @@
+label windows-msvc
+platform Windows-2025Server-10.0.26100-SP0
+machine AMD64
+cpus 4
+theta_total 17174360064

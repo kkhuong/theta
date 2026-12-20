@@ -1,0 +1,16 @@
+# Writes one postflop_solve request: spot from spots.json, storage, iterations, extra JSON fields.
+#   snake req.sn SPOT STORAGE ITERATIONS OUT.json ['{"estimate_only": true}']
+# STORAGE: f32 | 16bit | low_memory (f32 regrets, no sums) | compact. accuracy 0.01 % (so every iteration runs),
+# max_iterations ITERATIONS, threads 0 (every core), cache off, memory_mb 12000 (the limit never decides here).
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+spot, storage, iters, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+extra = json.loads(sys.argv[5]) if len(sys.argv) > 5 else {}
+req = dict(json.load(open(os.path.join(here, 'spots.json')))[spot])
+req.update(accuracy=0.01, max_iterations=iters, cache=False, memory_mb=12000)
+if storage == 'low_memory':
+    req.update(storage='f32', low_memory=True)
+else:
+    req['storage'] = storage
+req.update(extra)
+json.dump(req, open(out, 'w'))

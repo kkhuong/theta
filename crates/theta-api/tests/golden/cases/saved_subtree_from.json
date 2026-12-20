@@ -1,0 +1,33 @@
+{
+ "about": "subtree_from: HRC's Create Postflop Calculation from a saved hand's river decision",
+ "steps": [
+  {
+   "op": "subtree_from",
+   "args": {
+    "path": "{FIX}/subtree_hu_river.hrcz",
+    "node": 4,
+    "board": "Qh7d2c9s2s",
+    "round": 3,
+    "postflop": {
+     "type": "basic"
+    },
+    "iterations": 300,
+    "threads": 1,
+    "full": true
+   }
+  },
+  {
+   "op": "subtree_from",
+   "args": {
+    "path": "{FIX}/subtree_hu_river.hrcz",
+    "node": 4,
+    "board": "Qh7d2c9s3s",
+    "postflop": {
+     "type": "basic"
+    },
+    "iterations": 0
+   },
+   "error": true
+  }
+ ]
+}

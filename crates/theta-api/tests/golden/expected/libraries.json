@@ -1,0 +1,472 @@
+{
+  "case": "libraries",
+  "about": "saved_ranges and library_edit (ranges and structures) on files in a temporary folder",
+  "steps": [
+    {
+      "op": "saved_ranges",
+      "json": {
+        "name": "Custom",
+        "count": 1,
+        "ranges": [
+          {
+            "path": "6max/UTG open",
+            "name": "UTG open",
+            "range": "22+, ATs+",
+            "combos": 94.0
+          }
+        ]
+      },
+      "text": [
+        "6max/UTG open                    22+, ATs+"
+      ]
+    },
+    {
+      "op": "saved_ranges",
+      "json": {
+        "name": "Custom",
+        "count": 2,
+        "ranges": [
+          {
+            "path": "6max/UTG open",
+            "name": "UTG open",
+            "range": "22+, ATs+",
+            "combos": 94.0
+          },
+          {
+            "path": "6max/CO open",
+            "name": "CO open",
+            "range": "22+, A2s+, KTo+",
+            "combos": 162.0
+          }
+        ]
+      },
+      "text": [
+        "6max/UTG open                    22+, ATs+",
+        "6max/CO open                     22+, A2s+, KTo+"
+      ]
+    },
+    {
+      "op": "saved_ranges",
+      "json": {
+        "name": "Custom",
+        "count": 2,
+        "ranges": [
+          {
+            "path": "6max/UTG open",
+            "name": "UTG open",
+            "range": "22+, ATs+",
+            "combos": 94.0
+          },
+          {
+            "path": "6max/CO open",
+            "name": "CO open",
+            "range": "22+, A2s+, KTo+",
+            "combos": 162.0
+          }
+        ]
+      },
+      "text": [
+        "6max/UTG open                    22+, ATs+",
+        "6max/CO open                     22+, A2s+, KTo+"
+      ]
+    },
+    {
+      "op": "saved_ranges",
+      "error": "add_name and add_range go together"
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [
+            {
+              "id": "0",
+              "name": "6max",
+              "folders": [],
+              "ranges": [
+                {
+                  "id": "0#0",
+                  "name": "UTG open",
+                  "range": "22+, ATs+"
+                },
+                {
+                  "id": "0#1",
+                  "name": "CO open",
+                  "range": "22+, A2s+, KTo+"
+                }
+              ]
+            }
+          ],
+          "ranges": []
+        },
+        "saved": false
+      },
+      "text": [
+        "[] Custom/",
+        "  [0] 6max/",
+        "    [0#0] UTG open: 22+, ATs+",
+        "    [0#1] CO open: 22+, A2s+, KTo+"
+      ]
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [
+            {
+              "id": "0",
+              "name": "6max",
+              "folders": [],
+              "ranges": [
+                {
+                  "id": "0#0",
+                  "name": "UTG open",
+                  "range": "22+, ATs+"
+                },
+                {
+                  "id": "0#1",
+                  "name": "CO open",
+                  "range": "22+, A2s+, KTo+"
+                }
+              ]
+            },
+            {
+              "id": "1",
+              "name": "MTT",
+              "folders": [],
+              "ranges": []
+            }
+          ],
+          "ranges": []
+        },
+        "saved": true,
+        "created": "<masked>"
+      },
+      "text": [
+        "[] Custom/",
+        "  [0] 6max/",
+        "    [0#0] UTG open: 22+, ATs+",
+        "    [0#1] CO open: 22+, A2s+, KTo+",
+        "  [1] MTT/"
+      ]
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [
+            {
+              "id": "0",
+              "name": "6max",
+              "folders": [],
+              "ranges": [
+                {
+                  "id": "0#0",
+                  "name": "UTG open",
+                  "range": "22+, ATs+"
+                },
+                {
+                  "id": "0#1",
+                  "name": "CO open",
+                  "range": "22+, A2s+, KTo+"
+                },
+                {
+                  "id": "0#2",
+                  "name": "BB defend",
+                  "range": "22+, A2s+, A2o+, K2s+"
+                }
+              ]
+            },
+            {
+              "id": "1",
+              "name": "MTT",
+              "folders": [],
+              "ranges": []
+            }
+          ],
+          "ranges": []
+        },
+        "saved": true,
+        "created": "<masked>"
+      },
+      "text": [
+        "[] Custom/",
+        "  [0] 6max/",
+        "    [0#0] UTG open: 22+, ATs+",
+        "    [0#1] CO open: 22+, A2s+, KTo+",
+        "    [0#2] BB defend: 22+, A2s+, A2o+, K2s+",
+        "  [1] MTT/"
+      ]
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [
+            {
+              "id": "0",
+              "name": "6max",
+              "folders": [],
+              "ranges": [
+                {
+                  "id": "0#0",
+                  "name": "UTG open",
+                  "range": "22+, ATs+"
+                },
+                {
+                  "id": "0#1",
+                  "name": "CO open",
+                  "range": "22+, A2s+, KTo+"
+                },
+                {
+                  "id": "0#2",
+                  "name": "BB defend",
+                  "range": "22+, A2s+, A2o+, K2s+"
+                }
+              ]
+            },
+            {
+              "id": "1",
+              "name": "MTT",
+              "folders": [],
+              "ranges": []
+            }
+          ],
+          "ranges": []
+        },
+        "saved": false,
+        "clipboard": "{\n  \"name\": \"Copied Selection\",\n  \"folders\": [],\n  \"ranges\": [\n    {\n      \"name\": \"UTG open\",\n      \"range\": \"22+, ATs+\"\n    }\n  ]\n}"
+      },
+      "text": [
+        "[] Custom/",
+        "  [0] 6max/",
+        "    [0#0] UTG open: 22+, ATs+",
+        "    [0#1] CO open: 22+, A2s+, KTo+",
+        "    [0#2] BB defend: 22+, A2s+, A2o+, K2s+",
+        "  [1] MTT/"
+      ]
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [
+            {
+              "id": "0",
+              "name": "6max",
+              "folders": [],
+              "ranges": [
+                {
+                  "id": "0#0",
+                  "name": "UTG open",
+                  "range": "22+, ATs+"
+                },
+                {
+                  "id": "0#1",
+                  "name": "CO open",
+                  "range": "22+, A2s+, KTo+"
+                },
+                {
+                  "id": "0#2",
+                  "name": "BB defend",
+                  "range": "22+, A2s+, A2o+, K2s+"
+                }
+              ]
+            },
+            {
+              "id": "1",
+              "name": "MTT",
+              "folders": [],
+              "ranges": []
+            }
+          ],
+          "ranges": []
+        },
+        "saved": false,
+        "exported": 3,
+        "to": "{TMP}/export.json",
+        "message": "3 ranges were successfully exported to:\n{TMP}/export.json"
+      },
+      "text": [
+        "3 ranges were successfully exported to:",
+        "{TMP}/export.json",
+        "[] Custom/",
+        "  [0] 6max/",
+        "    [0#0] UTG open: 22+, ATs+",
+        "    [0#1] CO open: 22+, A2s+, KTo+",
+        "    [0#2] BB defend: 22+, A2s+, A2o+, K2s+",
+        "  [1] MTT/"
+      ]
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [
+            {
+              "id": "0",
+              "name": "6max",
+              "folders": [],
+              "ranges": [
+                {
+                  "id": "0#0",
+                  "name": "CO open",
+                  "range": "22+, A2s+, KTo+"
+                },
+                {
+                  "id": "0#1",
+                  "name": "BB defend",
+                  "range": "22+, A2s+, A2o+, K2s+"
+                }
+              ]
+            },
+            {
+              "id": "1",
+              "name": "MTT",
+              "folders": [],
+              "ranges": []
+            }
+          ],
+          "ranges": []
+        },
+        "saved": true,
+        "deleted": 1
+      },
+      "text": [
+        "[] Custom/",
+        "  [0] 6max/",
+        "    [0#0] CO open: 22+, A2s+, KTo+",
+        "    [0#1] BB defend: 22+, A2s+, A2o+, K2s+",
+        "  [1] MTT/"
+      ]
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [
+            {
+              "id": "0",
+              "name": "6max",
+              "folders": [],
+              "ranges": [
+                {
+                  "id": "0#0",
+                  "name": "CO open",
+                  "range": "22+, A2s+, KTo+"
+                },
+                {
+                  "id": "0#1",
+                  "name": "BB defend",
+                  "range": "22+, A2s+, A2o+, K2s+"
+                }
+              ]
+            },
+            {
+              "id": "1",
+              "name": "MTT",
+              "folders": [],
+              "ranges": []
+            }
+          ],
+          "ranges": []
+        },
+        "saved": false
+      },
+      "text": [
+        "[] Custom/",
+        "  [0] 6max/",
+        "    [0#0] CO open: 22+, A2s+, KTo+",
+        "    [0#1] BB defend: 22+, A2s+, A2o+, K2s+",
+        "  [1] MTT/"
+      ]
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [],
+          "structures": [
+            {
+              "id": "#0",
+              "name": "Three",
+              "paid": 3,
+              "bounty_type": "none",
+              "payouts": [
+                50.0,
+                30.0,
+                20.0
+              ],
+              "structure": {
+                "name": "Three",
+                "prizes": {
+                  "1": 50.0,
+                  "2": 30.0,
+                  "3": 20.0
+                }
+              }
+            }
+          ]
+        },
+        "saved": true,
+        "created": "<masked>"
+      },
+      "text": [
+        "[] Custom/",
+        "  [#0] Three (3 paid)"
+      ]
+    },
+    {
+      "op": "library_edit",
+      "json": {
+        "tree": {
+          "id": "",
+          "name": "Custom",
+          "folders": [],
+          "structures": [
+            {
+              "id": "#0",
+              "name": "Three",
+              "paid": 3,
+              "bounty_type": "none",
+              "payouts": [
+                50.0,
+                30.0,
+                20.0
+              ],
+              "structure": {
+                "name": "Three",
+                "prizes": {
+                  "1": 50.0,
+                  "2": 30.0,
+                  "3": 20.0
+                }
+              }
+            }
+          ]
+        },
+        "saved": false
+      },
+      "text": [
+        "[] Custom/",
+        "  [#0] Three (3 paid)"
+      ]
+    }
+  ]
+}

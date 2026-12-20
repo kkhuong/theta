@@ -1,0 +1,8 @@
+Ks7s2s full compressed=false: storage 917 MB, estimate 1184 MB (isomorphic 347 MB), build 0.25 s, 0.212 s/iteration, exploitability 22.3773 % pot after 10, OOP EV 310.0012           1238417408  maximum resident set size 
+Ks7s2s iso compressed=false: storage 264 MB, estimate 1184 MB (isomorphic 347 MB), build 0.06 s, 0.070 s/iteration, exploitability 22.3773 % pot after 10, OOP EV 310.0012            372637696  maximum resident set size 
+Ks7s2s skip compressed=false: storage 917 MB, estimate 1184 MB (isomorphic 347 MB), build 0.19 s, 0.044 s/iteration, exploitability 22.3773 % pot after 10, OOP EV 310.0012           1237762048  maximum resident set size 
+Ks7s2h full compressed=false: storage 915 MB, estimate 1183 MB (isomorphic 723 MB), build 0.19 s, 0.224 s/iteration, exploitability 26.3897 % pot after 10, OOP EV 224.2858           1239597056  maximum resident set size 
+Ks7s2h iso compressed=false: storage 557 MB, estimate 1183 MB (isomorphic 723 MB), build 0.12 s, 0.148 s/iteration, exploitability 26.3897 % pot after 10, OOP EV 224.2858            767033344  maximum resident set size 
+Ks7s2h skip compressed=false: storage 915 MB, estimate 1183 MB (isomorphic 723 MB), build 0.23 s, 0.143 s/iteration, exploitability 26.3897 % pot after 10, OOP EV 224.2858           1238564864  maximum resident set size 
+Ks7s2h iso compressed=true: storage 278 MB, estimate 647 MB (isomorphic 397 MB), build 0.08 s, 0.154 s/iteration, exploitability 8.6233 % pot after 20, OOP EV 273.5365            430817280  maximum resident set size 
+Kh7d2c iso compressed=false: storage 914 MB, estimate 1182 MB (isomorphic 1182 MB), build 0.19 s, 0.211 s/iteration, exploitability 27.5636 % pot after 10, OOP EV 224.7782           1236779008  maximum resident set size 

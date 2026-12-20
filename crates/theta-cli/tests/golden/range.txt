@@ -1,0 +1,7 @@
+$ theta range 22+, A2s+, KTo+, 76s:0.5
+exit: 0
+--- stdout
+12.4% (164 combos)
+22+, A2s+, KTo+, 76s:0.500
+--- stderr
+

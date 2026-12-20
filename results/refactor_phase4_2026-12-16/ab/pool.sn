@@ -1,0 +1,31 @@
+# Pool the A/B rounds: per case, the median over every repeat of both rounds of each build (concurrent cases:
+# the round's wall time = the largest process wall, memory = the sum of the processes), old vs new.
+#   snake pool.sn AB_DIR      (AB_DIR holds old_1, new_1, old_2, new_2 from scripts/bench.sh run)
+import csv, sys, statistics as st, os
+
+def rounds(d, who):
+    out = {}
+    for r in (1, 2):
+        rows = list(csv.DictReader(open(f"{d}/{who}_{r}/runs.tsv"), delimiter="\t"))
+        per = {}
+        for x in rows:
+            per.setdefault((x["case"], x["rep"]), []).append(x)
+        for (case, rep), xs in per.items():
+            wall = max(float(x["wall_s"]) for x in xs)
+            fp = sum(float(x["footprint_bytes"]) for x in xs) / 2**20
+            rss = sum(float(x["rss_bytes"]) for x in xs) / 2**20
+            out.setdefault(case, []).append((wall, fp, rss, {x["fingerprint"] for x in xs}))
+    return out
+
+d = sys.argv[1]
+old, new = rounds(d, "old"), rounds(d, "new")
+print("| case | n | main (9cc14e7) wall s | phase 4 wall s | time | main footprint MB | phase 4 footprint MB | footprint | RSS | answers |")
+print("|---|---|---|---|---|---|---|---|---|---|")
+for case in old:
+    o, n = old[case], new[case]
+    mo, mn = (st.median(x[0] for x in o), st.median(x[0] for x in n))
+    fo, fn = (st.median(x[1] for x in o), st.median(x[1] for x in n))
+    ro, rn = (st.median(x[2] for x in o), st.median(x[2] for x in n))
+    same = set().union(*(x[3] for x in o)) == set().union(*(x[3] for x in n))
+    t = f"{100 * (mn / mo - 1):+.1f} %" if mo > 0 else "-"
+    print(f"| {case} | {len(o)}+{len(n)} | {mo:.3f} | {mn:.3f} | {t} | {fo:.1f} | {fn:.1f} | {100 * (fn / fo - 1):+.1f} % | {100 * (rn / ro - 1):+.1f} % | {'same' if same else 'DIFFERENT'} |")

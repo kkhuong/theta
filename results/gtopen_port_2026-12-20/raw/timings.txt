@@ -1,0 +1,86 @@
+lock taken 23:24:47
+quiet 23:29:03, load 2.85 17.51 19.39
+# Sat Dec 19 23:29:03 PST 2026 Apple M3 Pro; load { 2.85 17.51 19.39 }
+== item2 rep 1 river GPU_PS=0
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2323 ms/iteration (build 298 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0361 %; OOP EV CPU NaN, GPU 378.5605
+== item2 rep 1 river GPU_PS=1
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0998 ms/iteration (build 46 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614
+== item2 rep 1 river_big GPU_PS=0
+river_big plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1957 ms/iteration (build 48 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0037
+== item2 rep 1 river_big GPU_PS=1
+river_big plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1346 ms/iteration (build 45 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0036
+== item2 rep 1 turn GPU_PS=0
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 3.8412 ms/iteration (build 186 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 321.5928
+== item2 rep 1 turn GPU_PS=1
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 1.9705 ms/iteration (build 54 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1114 %; OOP EV CPU NaN, GPU 321.5927
+== item2 rep 1 flop GPU_PS=0
+flop plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 97.1858 ms/iteration (build 383 ms, 868529 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1667 %; OOP EV CPU NaN, GPU 275.0322
+== item2 rep 1 flop GPU_PS=1
+flop plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 49.6533 ms/iteration (build 242 ms, 868529 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1842 %; OOP EV CPU NaN, GPU 274.9901
+== item2 rep 2 river GPU_PS=0
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2218 ms/iteration (build 45 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0361 %; OOP EV CPU NaN, GPU 378.5605
+== item2 rep 2 river GPU_PS=1
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0961 ms/iteration (build 46 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614
+== item2 rep 2 river_big GPU_PS=0
+river_big plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1866 ms/iteration (build 45 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0037
+== item2 rep 2 river_big GPU_PS=1
+river_big plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1355 ms/iteration (build 46 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0036
+== item2 rep 2 turn GPU_PS=0
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 3.8000 ms/iteration (build 55 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 321.5928
+== item2 rep 2 turn GPU_PS=1
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 1.9773 ms/iteration (build 55 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1114 %; OOP EV CPU NaN, GPU 321.5927
+== item2 rep 2 flop GPU_PS=0
+flop plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 96.6653 ms/iteration (build 240 ms, 868529 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1667 %; OOP EV CPU NaN, GPU 275.0322
+== item2 rep 2 flop GPU_PS=1
+flop plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 49.8375 ms/iteration (build 233 ms, 868529 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1842 %; OOP EV CPU NaN, GPU 274.9901
+== item2 rep 3 river GPU_PS=0
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2204 ms/iteration (build 46 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0361 %; OOP EV CPU NaN, GPU 378.5605
+== item2 rep 3 river GPU_PS=1
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0967 ms/iteration (build 45 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614
+== item2 rep 3 river_big GPU_PS=0
+river_big plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1988 ms/iteration (build 45 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0037
+== item2 rep 3 river_big GPU_PS=1
+river_big plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1399 ms/iteration (build 45 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0036
+== item2 rep 3 turn GPU_PS=0
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 3.7720 ms/iteration (build 51 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 321.5928
+== item2 rep 3 turn GPU_PS=1
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 1.9853 ms/iteration (build 55 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1114 %; OOP EV CPU NaN, GPU 321.5927
+== item2 rep 3 flop GPU_PS=0
+flop plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 96.6514 ms/iteration (build 250 ms, 868529 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1667 %; OOP EV CPU NaN, GPU 275.0322
+== item2 rep 3 flop GPU_PS=1
+flop plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 49.7510 ms/iteration (build 234 ms, 868529 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1842 %; OOP EV CPU NaN, GPU 274.9901
+== subtree river
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1555 ms/iteration (build 185 ms, 60 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5615
+== subtree river_big
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river_big plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2233 ms/iteration (build 177 ms, 78 KB, 15 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0035
+== subtree turn
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9727 ms/iteration (build 189 ms, 1815 KB, 250 units); mean gain CPU NaN % pot, GPU 0.1139 %; OOP EV CPU NaN, GPU 321.5835
+== item3 turn levels THETA_GPU_PIPELINES=0
+turn set-up ms (levels): 56.0 7.1 7.4 7.0 7.3 7.2
+== item3 turn subtree THETA_GPU_PIPELINES=0
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn set-up ms (subtree): 52.9 5.8 5.1 5.5 5.6 5.5
+== item3 turn levels THETA_GPU_PIPELINES=16
+turn set-up ms (levels): 52.1 7.3 9.7 7.0 7.0 6.9
+== item3 turn subtree THETA_GPU_PIPELINES=16
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn set-up ms (subtree): 50.3 5.6 5.4 5.4 5.4 5.4
+== item3 flop levels THETA_GPU_PIPELINES=0
+flop set-up ms (levels): 247.6 204.8 214.1 209.1 211.8 211.5
+== item3 flop subtree THETA_GPU_PIPELINES=0
+cut Cut { nodes: 191844, units: 21464, top: 1036, largest: 5, terminals: 106136, cache: 364 }, 448 threads
+flop set-up ms (subtree): 1690.9 699.6 698.7 697.2 696.0 696.5
+== item3 flop levels THETA_GPU_PIPELINES=16
+flop set-up ms (levels): 242.0 205.8 212.2 210.1 213.9 209.8
+== item3 flop subtree THETA_GPU_PIPELINES=16
+cut Cut { nodes: 191844, units: 21464, top: 1036, largest: 5, terminals: 106136, cache: 364 }, 448 threads
+flop set-up ms (subtree): 746.7 683.4 685.5 687.2 686.0 687.5
+== item1
+7c7dAh: full 920 MB, build 0.06 s, 85.9 ms/iteration, exploitability 3.2964 % pot; reduced 578 MB, build 0.03 s, 54.6 ms/iteration, exploitability 3.2964 % pot; difference 0.00e0 % pot (40 iterations, 11 threads)
+7c7d7h: full 963 MB, build 0.04 s, 86.1 ms/iteration, exploitability 2.0552 % pot; reduced 306 MB, build 0.02 s, 27.8 ms/iteration, exploitability 2.0552 % pot; difference 0.00e0 % pot (40 iterations, 11 threads)
+KsKd5h: full 952 MB, build 0.04 s, 88.8 ms/iteration, exploitability 1.8876 % pot; reduced 598 MB, build 0.03 s, 56.4 ms/iteration, exploitability 1.8876 % pot; difference 0.00e0 % pot (40 iterations, 11 threads)
+Ks7d2c: full 973 MB, build 0.04 s, 93.7 ms/iteration, exploitability 2.2405 % pot; reduced 973 MB, build 0.04 s, 91.5 ms/iteration, exploitability 2.2405 % pot; difference 0.00e0 % pot (40 iterations, 11 threads)
+          1052770304  maximum resident set size

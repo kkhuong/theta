@@ -1,0 +1,61 @@
+stakes,texture,ip,n,cbet_pct
+25-50NL,A-high,IP,60755,74.3
+25-50NL,A-high,OOP,44561,70.4
+25-50NL,A-high connected,IP,13445,73.2
+25-50NL,A-high connected,OOP,9885,69.5
+25-50NL,K/Q-high,IP,101622,73.2
+25-50NL,K/Q-high,OOP,75842,70.0
+25-50NL,K/Q-high connected,IP,13202,68.0
+25-50NL,K/Q-high connected,OOP,10122,65.7
+25-50NL,J/T-high,IP,58622,71.9
+25-50NL,J/T-high,OOP,45232,69.6
+25-50NL,J/T-high connected,IP,12949,67.6
+25-50NL,J/T-high connected,OOP,10293,66.6
+25-50NL,9-high or lower,IP,31987,68.2
+25-50NL,9-high or lower,OOP,24926,67.1
+25-50NL,9-high or lower connected,IP,31759,64.4
+25-50NL,9-high or lower connected,OOP,25012,64.2
+25-50NL,paired,IP,73573,67.4
+25-50NL,paired,OOP,54380,65.1
+25-50NL,monotone,IP,21130,67.7
+25-50NL,monotone,OOP,16347,64.8
+100-200NL,A-high,IP,52681,73.5
+100-200NL,A-high,OOP,37219,70.8
+100-200NL,A-high connected,IP,11644,71.8
+100-200NL,A-high connected,OOP,8148,70.0
+100-200NL,K/Q-high,IP,87354,72.3
+100-200NL,K/Q-high,OOP,62668,69.9
+100-200NL,K/Q-high connected,IP,11634,63.6
+100-200NL,K/Q-high connected,OOP,8293,62.8
+100-200NL,J/T-high,IP,50681,70.0
+100-200NL,J/T-high,OOP,37377,68.3
+100-200NL,J/T-high connected,IP,11288,62.0
+100-200NL,J/T-high connected,OOP,8325,63.2
+100-200NL,9-high or lower,IP,27676,67.1
+100-200NL,9-high or lower,OOP,20754,65.6
+100-200NL,9-high or lower connected,IP,27510,61.1
+100-200NL,9-high or lower connected,OOP,20538,61.3
+100-200NL,paired,IP,63215,68.2
+100-200NL,paired,OOP,45188,66.2
+100-200NL,monotone,IP,18399,65.5
+100-200NL,monotone,OOP,13652,64.4
+400-1000NL,A-high,IP,73667,73.1
+400-1000NL,A-high,OOP,50066,71.4
+400-1000NL,A-high connected,IP,16600,71.1
+400-1000NL,A-high connected,OOP,11189,69.4
+400-1000NL,K/Q-high,IP,121502,72.7
+400-1000NL,K/Q-high,OOP,84028,70.0
+400-1000NL,K/Q-high connected,IP,15946,62.0
+400-1000NL,K/Q-high connected,OOP,11230,61.2
+400-1000NL,J/T-high,IP,69898,70.7
+400-1000NL,J/T-high,OOP,49728,68.9
+400-1000NL,J/T-high connected,IP,15687,60.0
+400-1000NL,J/T-high connected,OOP,11233,59.8
+400-1000NL,9-high or lower,IP,38323,68.7
+400-1000NL,9-high or lower,OOP,27928,66.9
+400-1000NL,9-high or lower connected,IP,38341,61.6
+400-1000NL,9-high or lower connected,OOP,27564,60.3
+400-1000NL,paired,IP,87218,70.0
+400-1000NL,paired,OOP,60653,68.1
+400-1000NL,monotone,IP,25611,65.3
+400-1000NL,monotone,OOP,18381,63.2

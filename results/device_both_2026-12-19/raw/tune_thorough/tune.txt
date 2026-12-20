@@ -1,0 +1,91 @@
+lock taken 22:48:39
+quiet 22:50:25, load 2.95 7.15 9.92
+measuring the speed settings (thorough profile)...
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+theta: GPU not used, solved on the CPU: Pio's algorithms run on the CPU
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+theta tune (thorough profile, 491.3 s) on Apple M3 Pro (11 cores, 5 performance), Apple M3 Pro, 14 cores
+threads.mc         11     x1.0 [11: 889.6 ms, 5: 1068.2 ms, 8: 1010.1 ms, 2: 2375.5 ms, 10: 904.2 ms]
+mc.deal_batch      256    x1.078 [1024: 892.6 ms, 256: 827.8 ms, 4096: 1348.6 ms, 16384: 2903.0 ms]
+threads.nash       11     x1.0 [11: 790.4 ms, 5: 828.5 ms, 8: 799.4 ms, 2: 1101.5 ms, 10: 791.5 ms]
+icm.lanes          8      x1.0 [8: 788.0 ms, 4: 788.0 ms, 16: 786.9 ms]
+threads.fgs        11     x1.0 [11: 461.3 ms, 5: 676.6 ms, 8: 537.9 ms, 2: 1533.4 ms, 10: 485.1 ms]
+fgs.chunk          64     x1.0 [64: 460.4 ms, 16: 459.0 ms, 256: 462.8 ms]
+threads.icm        11     x1.0 [11: 94.6 ms, 5: 96.9 ms, 8: 94.8 ms, 2: 99.9 ms, 10: 96.3 ms]
+deicm.lanes        4      x1.0 [4: 95.6 ms, 2: 95.6 ms, 8: 96.4 ms]
+threads.postflop   11     x1.0 [11: 260.5 ms, 5: 390.4 ms, 8: 305.4 ms, 2: 924.2 ms, 10: 271.7 ms]
+postflop.split     5      x1.0 [5: 263.5 ms, 4: 375.5 ms, 6: 259.8 ms]
+threads.pio        11     x1.0 [11: 454.1 ms, 5: 556.8 ms, 8: 498.0 ms, 2: 1092.0 ms, 10: 473.0 ms]
+threads.multiway   11     x1.0 [11: 451.0 ms, 5: 707.9 ms, 8: 572.6 ms, 2: 1715.5 ms, 10: 469.8 ms]
+threads.realize    default (not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right)
+postflop.device:
+  river/small/chipev         cpu      margin  +0.0% (low confidence)  [cpu 10.0 ms ±2%, gpu 27.9 ms ±19%, both:0.3 48.3 ms ±11%, both:0.5 50.1 ms ±6%]
+  river/small/payoffs        cpu      margin  +0.0% (low confidence)  [cpu 13.8 ms ±3%, gpu 33.4 ms ±18%, both:0.3 64.6 ms ±20%, both:0.5 63.0 ms ±5%]
+  river/small/exact          gpu      margin +56.4% (low confidence)  [cpu 319.8 ms ±0%, gpu 139.6 ms ±3%]
+  turn/small/chipev          cpu      margin  +0.0%  [cpu 301.9 ms ±2%, gpu 548.6 ms ±2%, both:0.3 343.4 ms ±53%, both:0.5 379.3 ms ±79%]
+  turn/small/payoffs         cpu      margin  +0.0% (low confidence)  [cpu 398.5 ms ±4%, gpu 547.9 ms ±4%, both:0.3 381.1 ms ±20%, both:0.5 479.9 ms ±21%]
+  turn/small/exact           gpu      margin +62.8% (low confidence)  [cpu 11653.0 ms ±1%, gpu 4332.7 ms ±2%]
+  river/small/chipev-lowmem  cpu      margin  +0.0% (low confidence)  [cpu 13.3 ms ±4%, gpu 31.8 ms ±8%, both:0.3 53.7 ms ±3%, both:0.5 66.7 ms ±5%]
+  river/small/exact-lowmem   gpu      margin +56.1% (low confidence)  [cpu 263.6 ms ±1%, gpu 115.7 ms ±4%]
+  turn/small/chipev-lowmem   cpu      margin  +0.0% (low confidence)  [cpu 457.3 ms ±9%, gpu 586.4 ms ±3%, both:0.3 421.8 ms ±49%, both:0.5 413.4 ms ±85%]
+  turn/small/exact-lowmem    gpu      margin +60.1% (low confidence)  [cpu 14061.9 ms ±2%, gpu 5616.6 ms ±2%]
+  Kh7d2c5s9h chipev-compact not measured: the calibration's time was used up
+batch.device       default (not measured: the calibration's time was used up)
+device holdout: max regret 0.0%, mean NaN%
+confidence: low (measured on a busy or throttled machine; theta tune on a quiet one measures again)
+speed mc_seconds_200k_deals_1_thread: 0.306
+speed mc_estimate_scale: 0.988
+speed postflop_turn_seconds_per_iteration_1_thread: 0.018
+speed postflop_estimate_scale: 0.751
+
+saved to /Users/kkhuong/code-wt-theta-c/theta/results/device_both_2026-12-19/raw/tune_thorough/tuning.json

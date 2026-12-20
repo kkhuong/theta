@@ -1,0 +1,13 @@
+split: 204 spots read, 24 exact repeats dropped, 172 positions, 16 held out (16 spots; 0 moved there because their position was held out), 0 left out by LEAFNET_FRACTION
+180 spots, 60840 rows (5408 held out)
+held-out weighted RMS error (share of the pot): check-down 0.3410, linear fit 0.3122
+net 0 epoch 40: held-out 0.3155
+net 1 epoch 40: held-out 0.3164
+net 2 epoch 40: held-out 0.3163
+net 3 epoch 40: held-out 0.3139
+net 4 epoch 40: held-out 0.3170
+ensemble of 5: held-out 0.3143, training 0.2627 (check-down 0.3410, linear 0.3122)
+wrote /private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/leafnet/retrain_dedup.tdat
+real 18.52
+user 66.47
+sys 5.97
