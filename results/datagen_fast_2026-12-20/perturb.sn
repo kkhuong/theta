@@ -1,0 +1,20 @@
+# Copies leaf-net training data with every label (delta, per player and class with weight on the board) moved by
+# Gaussian noise of standard deviation SIGMA (share of the pot's swing), seeded, so a training run can show what
+# label noise of that size does to the net's held-out and test errors (README "Label check").
+#   snake perturb.sn SIGMA SEED OUT_DIR FILE.jsonl [FILE.jsonl ...]
+import json, os, random, sys
+sigma, seed, out = float(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+os.makedirs(out, exist_ok=True)
+rng = random.Random(seed)
+paths = []
+for k, path in enumerate(sys.argv[4:]):
+    dst = os.path.join(out, f"{k:02d}_" + os.path.basename(path))
+    with open(path) as src, open(dst, "w") as w:
+        for line in src:
+            d = json.loads(line)
+            for p in range(2):
+                wt = d["weight"][p]
+                d["delta"][p] = [x + rng.gauss(0.0, sigma) if wt[c] > 0 else x for c, x in enumerate(d["delta"][p])]
+            w.write(json.dumps(d, separators=(",", ":")) + "\n")
+    paths.append(dst)
+print(",".join(paths))
