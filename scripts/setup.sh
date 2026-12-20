@@ -140,7 +140,8 @@ elif [ "$OS" = Linux ]; then
     [ -r "$f" ] && vendor_seen "$(cat "$f")"
   done
   if have lspci; then
-    names=$(lspci -nn 2>/dev/null | grep -E 'VGA|3D controller|Display controller' | sed 's/^[^ ]* //; s/^[^:]*: //')
+    # Display controllers by PCI class (0300 VGA, 0302 3D, 0380 other): "Non-VGA unclassified device" is not one.
+    names=$(lspci -nn 2>/dev/null | grep -E '\[03(00|02|80)\]:' | sed 's/^[^ ]* //; s/^[^:]*: //')
     for v in 10de 1002 8086; do echo "$names" | grep -q "\[$v:" && vendor_seen "$v"; done
     GPU_NAMES=$(echo "$names" | sed 's/ \[[0-9a-f]\{4\}:[0-9a-f]\{4\}\]//; s/ (rev [0-9a-f]*)//' | paste -sd, - | sed 's/,/, /g')
   fi
@@ -477,6 +478,7 @@ if [ "$OS" != Darwin ] && [ "$WANT_GPU" = 1 ] && [ "$DRY" = 0 ]; then
     hw=$(vk_hardware); all=$(vk_devices)
     VK_LINE=$(echo "${hw:-$all}" | head -3 | awk -F'|' 'NF { printf "%s%s (%s, %s)", s, $2, $1, $3; s = "; " }')
     say "vulkan: ${VK_LINE:-no device}"
+    [ -n "$all" ] || VK_LOADER_DEBUG=error vulkaninfo --summary 2>&1 | head -15 | sed 's/^/[setup] vulkaninfo: /'
     if [ "$HAS_NVIDIA" = 1 ] && ! echo "$all" | grep -qi nvidia; then
       problem "Vulkan does not see the NVIDIA GPU${NV_VERSION:+ (driver $NV_VERSION)}" "${FIX:-run scripts/setup.sh again and accept the NVIDIA install; details: VK_LOADER_DEBUG=error vulkaninfo --summary}"
     elif [ "$HAS_GPU" = 1 ] && [ -z "$hw" ]; then
@@ -518,6 +520,8 @@ fi
 # The check that matters: a tiny river solve asking for the GPU, and where it really ran.
 if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ] && [ "$DRY" = 0 ] && [ "$VERIFY" = 1 ] && [ -n "$FEATURE" ]; then
   args='{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"33,75","raise":"100"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
+  # An empty WGPU_BACKEND makes wgpu enable no backend at all (CI matrices that set it for one OS only).
+  [ -n "${WGPU_BACKEND+set}" ] && [ -z "$WGPU_BACKEND" ] && unset WGPU_BACKEND
   out=$(THETA_TUNE=off "$BIN_DIR/theta" --json call postflop_solve "$args" 2>&1)
   dev=$(echo "$out" | grep -oE '"device":"[a-z]+"' | grep -c '"gpu"')
   kern=$(echo "$out" | grep -oE '"gpu_kernel":"[a-z0-9_-]+"' | head -1 | cut -d'"' -f4)
