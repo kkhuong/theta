@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-keep-reference-folders"
+description = "Enables the desktop_keep_reference_folders command without any pre-configured scope."
+commands.allow = ["desktop_keep_reference_folders"]
+
+[[permission]]
+identifier = "deny-desktop-keep-reference-folders"
+description = "Denies the desktop_keep_reference_folders command without any pre-configured scope."
+commands.deny = ["desktop_keep_reference_folders"]
