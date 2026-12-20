@@ -3,3 +3,5 @@
 # (crates/theta-history/tests/data/history/samples/*crlf*). Without this, Git for Windows (core.autocrlf true, its
 # installer's default) would check the LF files out as CRLF. Diffs are still shown as text.
 * -text
+# results/gpu_cloud/ledger.tsv is append-only (one line per cloud run): keep both sides on merge, so parallel trains never conflict on it
+results/gpu_cloud/ledger.tsv merge=union
