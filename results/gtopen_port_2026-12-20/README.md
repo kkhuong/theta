@@ -120,3 +120,36 @@ above (each comparison's parts add to its gain, the edge is the mix's EV differe
 
 **Golden cases** `my_hands` and `my_hands_icm` were re-recorded: they gain `whys` and `odds` (842 added lines, no line
 removed or changed: every existing value is as before).
+
+## GPU suit symmetry (Kevin 2026-12-20: "yes let gpu have these savings too")
+
+Until now every GPU kernel expanded a suit-isomorphic tree to the full tree first (and `postflop_solve` built the full
+tree for a GPU run), so the savings of item 1 were the CPU's only. Now the three kernels solve the reduced tree as it
+is, reading a left-out card's subtree through its twin with the hands' suits swapped, as the CPU's `chance_sum` does:
+
+- breadth-first Metal (`gpu.rs`): each chance node's mirrors (`moff`, `mir`) and the hand permutations (`perm`) in the
+  `up` / `up_li` kernels;
+- subtree Metal (`gpu_subtree.rs`) and wgpu (`gpu_wgpu.wgsl`) through the shared plan (`subtree_plan::Plan::mir`, a
+  chance node's `lc` names its list): after the representative child's walk, its value row goes through one
+  threadgroup row and every hand adds its twin's entry;
+- `postflop_solve` keeps the reduced build for a GPU run (its memory estimate the reduced tree's), except with exact
+  bunching (the terminal kernel reads per-board weights) and on device both (the CPU+GPU split's top walk on the CPU
+  sums chance nodes itself), which build the full tree as before.
+
+**Symmetry, the one subtle part.** A reduced tree is exact only while the strategies stay symmetric under the swap:
+the CPU's f64 sums give twin hands the same f32 values, the GPU's f32 sums in other orders did not, and on the last
+iterate the drift fed itself (KsKd5h, low_memory: the root's twin regrets 50 % apart by iteration 600, exploitability
+0.068 vs the CPU's 0.013 % pot; `gpu::tests::li_reduced_symmetry`, ignored). Every kernel now gives each hand its orbit
+representative's value at a traverser's decision (`subtree_plan::orbit_table`; the breadth-first kernel's `symm`
+pass, the subtree and wgpu kernels through the same threadgroup row). After that the twins' regrets are equal to the
+bit (asymmetry 0) and the last iterate ends with the CPU (0.0110 vs 0.0130 % pot at 600).
+
+**Tests** (every kernel, f32 with sums and low_memory; 7c7dAh, 7c7d7h, KsKd5h and two-tone turns Kh9h5d2d, Ah9h5d2d;
+the subtree kernel at 1 unit, 5 and the best cut): `gpu::tests::reduced_trees_match_the_cpu_and_the_full_tree`,
+`gpu_subtree::tests::reduced_trees_match_the_cpu_and_the_full_tree`, `gpu_wgpu::tests::wgpu_reduced_trees_match_the_cpu`
+(wgpu on its Metal backend here; CI's lavapipe on the mirror). With sums: exploitability and both EVs within 0.2 % of
+the pot of the CPU's reduced and full solves and of the GPU's full solve (measured within 0.01 % pot). The last
+iterate: the best of the checkpoints 400-800 within 1.5x the CPU's (`crate::li_best`: a last iterate forks at f32
+ties and oscillates; the CPU itself jumped from 0.0056 to 0.0204 % pot between 1200 and 1600 on KsKd5h). The wgpu
+shader with the reduced path is validated by naga (`wgpu_shader_validates`). The rest of the GPU suite (42 tests) and
+theta-api's GPU and device tests pass unchanged.
