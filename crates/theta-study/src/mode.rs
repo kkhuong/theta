@@ -199,6 +199,10 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
     if let Some(s) = run.get("simplified").filter(|s| !s.is_null()) {
         text.push_str(&format!(" (simpler tree: {})", s.get("text").and_then(Value::as_str).unwrap_or("fewer sizes")));
     }
+    if stopped == "settled" {
+        // The early stop (crate::settle "early"): the first decisions settled under the floor before the target.
+        text.push_str(&format!(" (settled before the target {} %)", target.map_or("?".into(), |t| format!("{t}"))));
+    }
     if stopped == "time" {
         text.push_str(&format!(" (time limit reached before the target {} %)", target.map_or("?".into(), |t| format!("{t}"))));
     }

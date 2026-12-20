@@ -1,0 +1,61 @@
+#!/usr/bin/env snake
+# Replays early-stop rules over the traces (trace.sn) with the code's window (theta-postflop settle::window_band,
+# span 0.5, at least `checks` checks, smooth 1): for each spot, target and rule, where the solve would stop (the target
+# or the early stop), the iterations saved, and the largest frequency difference over the tracked decisions between
+# the early stop and the full-target stop (and the long answer of the trace).
+#   snake calibrate.sn TRACE_DIR TARGETS BANDS FLOORS [MIN_IT]
+import json, math, sys, pathlib
+d = pathlib.Path(sys.argv[1])
+targets = [float(x) for x in sys.argv[2].split(",")]
+bands = [float(x) for x in sys.argv[3].split(",")]
+floors = [float(x) for x in sys.argv[4].split(",")]
+min_it = int(sys.argv[5]) if len(sys.argv) > 5 else 100
+
+def flat(h):
+    return [x for dec in h["frequencies"] for x in dec]
+
+def band(hist, i, window=3, span=0.5):
+    shape = [len(x) for x in hist[i]["frequencies"]]
+    ser = [(h["iteration"], flat(h)) for h in hist[: i + 1] if [len(x) for x in h["frequencies"]] == shape]
+    if len(ser) < window:
+        return None
+    last = ser[-1][0]
+    frm = len(ser) - window
+    cut = math.floor(last * (1 - span))
+    back = [k for k, x in enumerate(ser) if x[0] <= cut]
+    if not back:
+        return None
+    frm = min(frm, back[-1])
+    tail = ser[frm:]
+    return max((max(x[1][a] for x in tail) - min(x[1][a] for x in tail)) for a in range(len(tail[0][1]))) * 100 if tail[0][1] else None
+
+def diff(a, b):
+    fa, fb = flat(a), flat(b)
+    return max((abs(x - y) for x, y in zip(fa, fb)), default=0) * 100
+
+rows = []
+for f in sorted(d.glob("*.json")):
+    if f.name.endswith(".req.json") or f.name == "calibration.json":
+        continue
+    t = json.loads(f.read_text())
+    hist, checks = t["settle"]["history"], t["checks"]
+    ex = {c["iteration"]: c["exploitability_pct"] for c in checks}
+    for T in targets:
+        at = next((i for i, h in enumerate(hist) if ex.get(h["iteration"], 1e9) <= T), None)
+        if at is None:
+            print(f"{t['id']} {T}%: target not reached in the trace ({hist[-1]['iteration']} it)"); continue
+        for B in bands:
+            for F in floors:
+                e = next((i for i in range(at) if hist[i]["iteration"] >= min_it and ex[hist[i]["iteration"]] <= F
+                          and (b := band(hist, i)) is not None and b <= B), None)
+                stop = e if e is not None else at
+                saved = 1 - hist[stop]["iteration"] / hist[at]["iteration"]
+                rows.append({"id": t["id"], "target": T, "band": B, "floor": F, "target_it": hist[at]["iteration"],
+                             "stop_it": hist[stop]["iteration"], "early": e is not None, "saved": round(saved, 3),
+                             "pp_vs_target": round(diff(hist[stop], hist[at]), 2), "pp_vs_long": round(diff(hist[stop], hist[-1]), 2),
+                             "target_pp_vs_long": round(diff(hist[at], hist[-1]), 2), "exploit_at_stop": ex[hist[stop]["iteration"]]})
+for r in rows:
+    print(f"{r['id']:13} T{r['target']:<5} B{r['band']:<4} F{r['floor']:<4} target {r['target_it']:5} it  stop {r['stop_it']:5} "
+          f"{'EARLY' if r['early'] else '     '} saved {r['saved']*100:5.1f}%  vs target {r['pp_vs_target']:5.2f} pp  "
+          f"vs long {r['pp_vs_long']:5.2f} (target's {r['target_pp_vs_long']:5.2f})  {r['exploit_at_stop']:.3f}%")
+json.dump(rows, open(d.parent / "calibration.json", "w"), indent=1)
