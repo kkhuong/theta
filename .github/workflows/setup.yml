@@ -67,7 +67,7 @@ jobs:
           rc=0; THETA_SETUP_GPU=amd sh scripts/setup.sh --deps-only --yes > out.txt 2>&1 || rc=$?
           cat out.txt; rm out.txt
           [ $rc = 3 ]
-      - name: NVIDIA in a container, driver 595.112.13 (Runpod's L4): the libraries from NVIDIA's installer
+      - name: NVIDIA in a container, driver 595.112.13 (Runpod's L4), the libraries from NVIDIA's installer
         if: matrix.image == 'ubuntu:24.04'
         shell: sh
         run: |
