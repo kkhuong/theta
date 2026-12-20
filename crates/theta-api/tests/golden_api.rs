@@ -513,6 +513,7 @@ fn setup_env() -> TempDir {
     // The default memory limit is the memory available now: fixed here, so the answers that
     // report it (estimates, multiway's memory_limit_mb) are the same on every run and machine.
     std::env::set_var("THETA_MEMORY_MB", "4096");
+    std::env::set_var("THETA_MEMORY_OVERHEAD", "none");
     std::env::set_var("THETA_REPORT_QUEUE", "off");
     std::env::set_var("THETA_PLAY_DIR", base.join("play"));
     std::env::set_var("THETA_MODELS_DIR", base.join("models"));

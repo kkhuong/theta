@@ -26,3 +26,6 @@ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 [features]
 # The postflop sessions on the Apple GPU (Metal; theta-postflop's `gpu`, macOS only): theta-api's `gpu` turns it on.
 gpu = ["theta-postflop/gpu"]
+# The portable subtree kernel (theta-postflop `gpu-wgpu`: Vulkan, DX12, Metal) for `device: "gpu"` where Metal is not
+# built (Linux, Windows); theta-api's `gpu-wgpu` turns it on.
+gpu-wgpu = ["theta-postflop/gpu-wgpu"]

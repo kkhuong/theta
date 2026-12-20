@@ -336,7 +336,7 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 
 | OS | total | available now |
 |---|---|---|
-| Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup memory limit (v2 `memory.max - memory.current`, v1 `limit_in_bytes - usage_in_bytes`), so Docker / systemd limits count |
+| Linux | `/proc/meminfo` `MemTotal`, capped by the tightest cgroup limit on the path to the root | `MemAvailable`, capped by the least cgroup room on that path (`sysinfo::cgroup_memory`, 2026-12-19: v2 each level's `min(memory.max, memory.high)` - (`memory.current` - `inactive_file`), a parent's limit (systemd slice, a container's outer group) included; v1 `limit_in_bytes` lowered to `hierarchical_memory_limit`, - (`usage_in_bytes` - `total_inactive_file`)), so Docker / systemd / Kubernetes limits count and the group's page cache does not count as used |
 | macOS | `sysctl hw.memsize` | what the kernel gives without swapping (since 2026-12-18, `sysinfo::mac_available`, below): free (with speculative) + purgeable + the file cache above `vm.vm_page_filecache_min` + the other inactive pages x (1 - 1/compression ratio) while the compressor has room (`host_statistics64`) |
 | FreeBSD | `sysctl hw.physmem` | free + inactive + cache pages |
 | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` |
@@ -374,10 +374,17 @@ room by compressing idle pages. Tests run with `THETA_MEMORY_MB=4096` (`.cargo/c
 machine. Monte Carlo `nash` and multiway use the same default; `theta tune`'s calibration still caps a
 calibration spot at half the available memory (its own margin).
 
-Estimates of whether a solve fits should compare with `available_memory()`, not the total. Checked: tests pass on
-macOS; the Linux, Windows and FreeBSD code compiles for those targets (`cargo check`), and the `/proc/meminfo` and
-cgroup parsers are unit-tested on every OS; the OS calls themselves have not run on Linux/Windows/FreeBSD yet
-(CI will). theta-website (`system.rs`) and theta-postflop's estimate read `sysinfo` since 2026-12-18 (they had their
+Estimates of whether a solve fits should compare with `available_memory()`, not the total. **Checked on every OS**
+(2026-12-19, results/mem_xplat_2026-12-19; CI job `mem-xplat`, on demand and on `ci/mem*` branches): on GitHub's
+ubuntu-24.04 (x86_64, arm64), macos-15 (arm64), macos-15-intel and windows-2025 runners `available_memory()` reads
+within 0.1 % of `free -b`'s available (Linux) and 0.4 % of `FreePhysicalMemory` (Windows); on macOS it is
+16-27 % under vm_stat's free + speculative + purgeable + inactive on the arm64 runner and from 2 % under to 5 % over
+it on the Intel one (`mac_available` counts compressible pages at most at ratio 2). Peak memory against the estimate: macOS
+and Windows 1-14 MB under it on every spot; Linux 17-40 MB over (the process 16 MB larger, mostly the program's own
+file-backed pages, and glibc's malloc about 5 MB more per solving thread), so the Linux estimate adds 21 MB + 5 MB
+per thread on trees that deal cards (theta-postflop `estimate::os_overhead`; `THETA_MEMORY_OVERHEAD=none` leaves it
+out, as the tests do). The cgroup logic is unit-tested with fixture files (v2 leaf and parent limits, `memory.high`,
+a namespaced container, v1 hierarchical limits, a hybrid system); the runners themselves have no cgroup memory limit. theta-website (`system.rs`) and theta-postflop's estimate read `sysinfo` since 2026-12-18 (they had their
 own copies: `ps` / `vm_stat` / `sysctl` subprocesses on macOS, None on Windows).
 
 - theta-preflop predicts the bytes of a preflop tree before building it (`mc/memory.rs`, `McSolver::tree_sizes`,
@@ -399,7 +406,8 @@ measured on each machine (`theta tune`; the quick profile runs by itself before 
 cores, performance cores, memory, OS, architecture, GPU) and theta's version; another machine or version measures
 again. Thread candidates: on Apple silicon every core, the performance cores and between; on other systems every
 core, a half and three quarters (`available_parallelism`, so a container's CPU quota counts). Without a GPU path
-(Linux, Windows, a macOS build without `--features gpu`) the device knob is not measured and solves stay on the CPU.
+(Linux, Windows, a macOS build without `--features gpu`) the device knobs (`postflop.device`, `batch.device`) are not
+measured and solves stay on the CPU.
 Measured on the M3 Pro: `results/tune_2026-12-14.md`. `THETA_TUNE=off` uses the built-in defaults.
 
 ### GPU
@@ -480,6 +488,13 @@ section 9):
   `auto`) runs it. Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU (turn,
   small flop), f32 a tie (0.93-1.06x); `auto` takes it only where theta tune measures it faster.
 
+- **Both: the CPU and the GPU together** (2026-12-19, `results/device_both_2026-12-19/README.md`). `device: "both"` on
+  `postflop_solve` (one solve split between them: the split engine, pending) and on `postflop_report` (a GPU worker
+  solving whole flops beside the CPU worker; USAGE.md §9). `theta tune` measures cpu, gpu and both per class and
+  writes both only where it measured fastest (tuning file format 2; a format-1 file is measured again); the batch
+  device (`batch.device`) is measured on a 4-flop report. Without a GPU path, or off macOS until the cross-platform
+  kernel exists and was measured, both and gpu fall back to the CPU with the reason, and auto stays on the CPU.
+
 ### GPU runtime for Linux and Windows (CUDA, HIP)
 
 theta-postflop's `gpu_rt` module (feature `gpu-rt`, off by default; 2026-12-16, after GTOpen PR #220's idea,
@@ -499,18 +514,51 @@ buffers, launches kernels and waits for them.
 - **Untested on real hardware**: the Mac it was written on has neither CUDA nor ROCm. It compiles for Linux and
   Windows; its unit tests run without a GPU; `smoke_kernels_match_the_cpu` checks two kernels (an axpy and a
   per-block f64 sum) against the CPU on whatever GPU it finds.
-- Not yet a solver path: the DCFR kernels are Metal only. Porting them onto this layer (the flattened tree and the
-  kernels of `gpu.rs` in the CUDA dialect) is the next step, on a machine with such a GPU, and ships only where it
-  measures faster (CLAUDE.md).
+- Not a solver path: the portable kernel went to wgpu instead ("Portable GPU kernel" above, 2026-12-19). A CUDA
+  dialect kernel over this layer, reading the same `subtree_plan` tables, is the option if the real-GPU measurement
+  shows wgpu far behind CUDA on NVIDIA.
 - **Covered since** (2026-12-15, stream W31): the GPU's regret and strategy-sum buffers are the `Game`'s own arenas
   (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
   speed, the same bits as the copied path (`results/layout_2026-12-15`).
 - **Not yet**: big flops (the GPU still keeps the current strategy, 4 bytes per entry, plus reaches and a value row
-  per node), locks, 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). wgpu was not used:
-  it would add a large dependency tree for portability the CUDA/Vulkan machines do not need yet (their CPUs have more
-  cores).
-- **CUDA / Vulkan (Linux, Windows)**: the same kernels through `wgpu` (Metal, Vulkan, DX12) or CUDA would cover
-  them; not started.
+  per node), locks, 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
+  first left out as a large dependency for machines whose CPUs have more cores; 2026-12-19 it carries the subtree
+  kernel behind its own off-by-default feature, because it is the one backend testable on GPU-less CI.)
+- **Vulkan / DX12 (Linux, Windows)**: the subtree kernel through wgpu, next section.
+
+### Portable GPU kernel (wgpu: Linux, Windows; 2026-12-19)
+
+theta-postflop's `gpu_wgpu` (feature `gpu-wgpu`, off by default; theta-api, theta-study, theta-cli and theta-website pass
+it through): the subtree-major DCFR kernel of the Mac (`gpu_subtree`, results/gpu_subtree_2026-12-18) in WGSL through
+wgpu, over the same host-side plan (`subtree_plan`: the cut into units, the sweep layouts). One kernel for NVIDIA, AMD
+and Intel GPUs; why wgpu and not `gpu_rt` below: results/gpu_xplat_2026-12-19/README.md (testable now on GPU-less CI,
+every vendor). **Opt-in only**: `device: "gpu"` uses it; `device: "auto"` only after `theta tune` measured it faster on
+that machine.
+
+    cargo build --release -p theta-cli -p theta-server --features gpu-wgpu       # theta and theta-website with it
+    cargo test  --release -p theta-postflop --features gpu-wgpu --lib gpu_wgpu   # the kernel against the CPU (skips without an adapter)
+    THETA_GPU_TEST=1 cargo test --release -p theta-postflop --features gpu-wgpu --lib gpu_wgpu   # fail, not skip, without one
+    THETA_GPU_TEST_SPOTS=small ...                                               # the smallest river only (slow software adapters)
+
+| OS | Backend (preferred first) | Hardware | Tested | Measured (speed) |
+|---|---|---|---|---|
+| Linux | Vulkan | NVIDIA (proprietary driver), AMD and Intel (Mesa RADV / ANV) | CI: Mesa lavapipe (Vulkan on the CPU), every merge | no |
+| Windows | Vulkan, then DX12 (needs DXC's `dxcompiler.dll` on the PATH; FXC cannot compile the kernel) | NVIDIA, AMD, Intel drivers (all ship Vulkan) | CI: WARP (DX12 on the CPU) with DXC, every merge | no |
+| macOS | Metal (the native kernel, feature `gpu`, is the Mac's path; wgpu's Metal backend compiles with fast math, so a turn's last iterate drifts) | Apple GPUs | this Mac (M3 Pro): the same tests | no (not the Mac's path) |
+
+- Environment: `THETA_GPU_ADAPTER` (part of an adapter's name: `nvidia`, `radeon`, `intel`, `llvmpipe`),
+  `THETA_GPU_FALLBACK=1` (a software adapter), wgpu's `WGPU_BACKEND` (`vulkan`, `dx12`, `metal`) and
+  `WGPU_DX12_COMPILER` (`dxc`, `fxc`). Without them: a discrete GPU, then integrated, then software; Vulkan, then
+  Metal, then DX12.
+- Supported as the Metal subtree kernel: chip EV with rake, ICM and bounties, DCFR (f32 with sums) and low_memory
+  (DCFR+ last iterate), chance nodes. Refused with the reason (the solve runs on the CPU, `run.device_note`): the
+  compact and 16-bit storages, bunching, locks, other CFR variants.
+- Workgroup memory: about 26.7 KB at 1326 hands; every adapter tested has 32 KB or more (WebGPU's 16 KB default is
+  raised to what the kernel needs, refused with the reason when the adapter has less). Regrets and strategy sums are
+  copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas. A process keeps one
+  device and its compiled kernels (by game shape, 16 at most), so a second solve of the same shape compiles nothing.
+- **Not measured on a real NVIDIA / AMD / Intel GPU yet**; the plan (an AWS session within Kevin's budget) is in the
+  results README and ROADMAP's cross-platform item 3.
 
 ## Per-OS audit (2026-12-18) and ranked fixes
 
@@ -524,7 +572,7 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Threads: kinds of core | P cores from `hw.perflevel0` (tuner candidates: all, P only, between) | none: `performance_cores()` is None; Intel hybrid (Alder Lake and later) P/E split unknown | same | partly: work is handed out dynamically (atomic counters, rayon stealing), so E cores do not hold the others back, but `theta tune` cannot try "P cores only" (ranked 4) |
 | Threads: placement | macOS places threads by QoS | no NUMA awareness: a multi-socket server's arena pages land where the tree is first written | no NUMA awareness, no group pinning | unknown until measured (ranked 5) |
 | Memory: solver arenas | `mmap` anonymous blocks of 1 MiB and up (16 KiB pages) | `mmap`, no `madvise(MADV_HUGEPAGE)`: transparent huge pages only where THP is `always` (RHEL), not under Ubuntu's `madvise` default | the system heap (`VirtualAlloc` behind `HeapAlloc` for blocks this size), no large pages | maybe not on Linux for trees of several GB (TLB misses; ranked 3); Windows large pages need an admin-granted privilege (ranked 9) |
-| Memory: total and available | `sysctl hw.memsize`; available from `host_statistics64` (being made honest by item 3) | `MemTotal` / `MemAvailable`, both capped by the cgroup limit: right in containers | `GlobalMemoryStatusEx`; a job object's memory limit (Windows containers, sandboxes) is not read | yes, but Windows jobs (ranked 6) |
+| Memory: total and available | `sysctl hw.memsize`; available from `host_statistics64` (being made honest by item 3) | `MemTotal` / `MemAvailable`, both capped by the cgroup limits on the path to the root (a parent's too), the group's inactive page cache not counted as used (2026-12-19): right in containers | `GlobalMemoryStatusEx`; a job object's memory limit (Windows containers, sandboxes) is not read | yes, but Windows jobs (ranked 6) |
 | Memory: copies of that code | fixed 2026-12-18: theta-postflop's `estimate::physical_memory` (Linux without the cgroup cap, macOS through a `sysctl` subprocess, None on Windows and FreeBSD) and theta-server's `machine_memory` (`sysctl` / `vm_stat` subprocesses) now read `theta_runtime::sysinfo` | | | yes |
 | Files: paths | `~/Library/Caches/theta`, `~/Library/Application Support/theta` | `$XDG_CACHE_HOME` / `~/.cache/theta`, `$XDG_CONFIG_HOME` / `~/.config/theta` | `%LOCALAPPDATA%\theta\cache`, `%APPDATA%\theta`; home from `USERPROFILE` | yes |
 | Files: temporary | `TempDir` under `$TMPDIR`; theta-website points `TMPDIR`, `TMP` and `TEMP` at its workspace | same | `%TEMP%` (std) | yes; since 2026-12-18 no test writes into the working folder or the source tree (CI checks the checkout stays clean) |
@@ -532,7 +580,7 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Files: names and line endings | | | fixed 2026-12-18: `r:0` / `r:0:c` (colons) made the repository impossible to check out on Windows; `theta/.gitattributes` (`* -text`) keeps LF fixtures LF and the CRLF fixtures CRLF whatever `core.autocrlf` is | yes |
 | Process spawning | `ioreg` (GPU name), `df` (cache disk space), `ps` (theta-website's resident memory) | `df`, `/proc` | no `df`: the solve cache's free-disk check is skipped (only `THETA_CACHE_MB` limits it); updates rename running `.exe` files aside (theta-update) | small costs, once per call; Windows disk check missing (ranked 8) |
 | Desktop app (Tauri) | WKWebView | webkit2gtk-4.1 (CI `satellites`) | WebView2 (built into Windows 11; Windows 10 needs Microsoft's runtime) | the server runs in the app's process, so the x86-64-v3 switch needs its own app build (ranked 1) |
-| GPU | Metal (heads-up DCFR, `--features gpu`) | `gpu-rt` (CUDA / HIP loaded at run time) compiles; no solver kernels on it, untested on hardware | same | CPU only off macOS: phase 3 |
+| GPU | Metal (heads-up DCFR, `--features gpu`) | the subtree kernel through wgpu (`--features gpu-wgpu`, Vulkan; opt-in `device: "gpu"`), tested on lavapipe in CI, not measured on hardware; `gpu-rt` (CUDA / HIP) compiles, no kernels | the same through Vulkan or DX12 (DXC), tested on WARP in CI | correct everywhere; speed off macOS unmeasured: phase 3 |
 
 **Numbers of this Mac in the code** (2026-12-18; per-machine values belong in the tuning file, Kevin). `theta tune`'s
 quick profile runs by itself before the first solve on a machine (about 15 s; not under `THETA_TUNE=off`, as in tests

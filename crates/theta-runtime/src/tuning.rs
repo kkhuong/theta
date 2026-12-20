@@ -30,7 +30,10 @@ pub const FILE_ENV: &str = "THETA_TUNING_FILE";
 /// `THETA_TUNE=off`: built-in defaults, no tuning file read, never a calibration on first use.
 pub const TUNE_ENV: &str = "THETA_TUNE";
 /// Layout of the file; another number is ignored (and replaced at the next calibration).
-pub const FORMAT: u64 = 1;
+/// 2 (2026-12-19): the device table's values may be `{"both": share}` and each class lists the devices measured
+/// (`postflop.device`), and the batch device (`batch.device`) is new. A format-1 file measured only the CPU and the
+/// GPU: it is not read, so auto never picks a mode that file did not measure.
+pub const FORMAT: u64 = 2;
 
 /// One speed-only setting.
 #[derive(Clone, Copy, Debug)]
@@ -85,8 +88,11 @@ pub const KNOBS: &[Knob] = &[
            what: "the postflop kernel splits an action node across threads while the board has fewer cards than this (4: flop nodes only, 5: flop and turn, 6: every street)",
            neutral: "children go to disjoint rows, summed in order: the same bits split or not" },
     Knob { name: "postflop.device", env: &["THETA_DEVICE"], default: "the GPU only with exact bunching",
-           what: "postflop_solve device auto: CPU or GPU per tree class (street x size x chip EV / payoffs / exact bunching)",
+           what: "postflop_solve device auto: CPU, GPU or both (the CPU and the GPU on one solve, with the GPU's share) per tree class (street x size x chip EV / payoffs / exact bunching)",
            neutral: "the GPU runs the same DCFR in f32; agreement tests vs the CPU kernel (exploitability, values, per-hand EVs)" },
+    Knob { name: "batch.device", env: &["THETA_BATCH_DEVICE"], default: "CPU workers only",
+           what: "postflop_report device auto: the flops on the CPU only, or a GPU worker taking whole flops beside the CPU worker (both)",
+           neutral: "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order" },
 ];
 
 /// Settings that look like speed options but change results: never tuned.
@@ -279,10 +285,51 @@ pub fn device_class(board_cards: usize, full_tree_bytes: u64, feature: &str) -> 
     format!("{}/{}/{}", street(board_cards), size_bucket(full_tree_bytes), feature)
 }
 
-/// The tuned device of a tree class: Some((gpu, class measured)) from a calibration override or
+/// A device as the tuning file names it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TunedDevice {
+    Cpu,
+    Gpu,
+    /// The CPU and the GPU on one solve; the GPU's share of the work per iteration.
+    Both(f32),
+}
+
+impl TunedDevice {
+    /// "cpu", "gpu", or `{"both": share}` (share in (0, 1)); anything else is not a device.
+    pub fn parse(v: &Value) -> Option<TunedDevice> {
+        match v {
+            Value::String(s) if s == "cpu" => Some(TunedDevice::Cpu),
+            Value::String(s) if s == "gpu" => Some(TunedDevice::Gpu),
+            Value::Object(m) => {
+                let share = m.get("both")?.as_f64()? as f32;
+                (share > 0.0 && share < 1.0).then_some(TunedDevice::Both(share))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn to_json(self) -> Value {
+        match self {
+            TunedDevice::Cpu => json!("cpu"),
+            TunedDevice::Gpu => json!("gpu"),
+            TunedDevice::Both(share) => json!({"both": (share as f64 * 1000.0).round() / 1000.0}),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            TunedDevice::Cpu => "cpu",
+            TunedDevice::Gpu => "gpu",
+            TunedDevice::Both(_) => "both",
+        }
+    }
+}
+
+/// The tuned device of a tree class: Some((device, class measured)) from a calibration override or
 /// the tuning file: the class itself, else the same street and feature at the nearest size
-/// measured. None: not measured (the built-in rule applies).
-pub fn tuned_device(board_cards: usize, full_tree_bytes: u64, feature: &str) -> Option<(bool, String)> {
+/// measured. None: not measured (the built-in rule applies). A value that is not a device (another format's) is
+/// skipped as not measured.
+pub fn tuned_device(board_cards: usize, full_tree_bytes: u64, feature: &str) -> Option<(TunedDevice, String)> {
     let table = match overrides().read().unwrap().get("postflop.device") {
         Some(v) => v.clone(),
         None => loaded().knobs.get("postflop.device")?.clone(),
@@ -296,11 +343,24 @@ pub fn tuned_device(board_cards: usize, full_tree_bytes: u64, feature: &str) -> 
     order.sort_by_key(|&i| (i as i64 - at as i64).abs());
     for i in order {
         let class = format!("{st}/{}/{feature}", sizes[i]);
-        if let Some(d) = table.get(&class).and_then(Value::as_str) {
-            return Some((d == "gpu", if class == want { class } else { format!("{class} (nearest measured to {want})") }));
+        if let Some(d) = table.get(&class).and_then(TunedDevice::parse) {
+            return Some((d, if class == want { class } else { format!("{class} (nearest measured to {want})") }));
         }
     }
     None
+}
+
+/// The batch device of `street` ("flop": postflop_report's flops): Some(("cpu" or "both", where it came from)) from
+/// `THETA_BATCH_DEVICE` (one value for every street), a calibration override or the tuning file (`{"flop": "both"}`);
+/// None: not measured (CPU workers only).
+pub fn batch_device(street: &str) -> Option<(String, Source)> {
+    let (v, src) = value("batch.device")?;
+    let d = match &v {
+        Value::String(s) => s.clone(),
+        Value::Object(m) => m.get(street)?.as_str()?.to_string(),
+        _ => return None,
+    };
+    ["cpu", "both"].contains(&d.as_str()).then_some((d, src))
 }
 
 // ------------------------------------------------------------------ speeds
@@ -650,18 +710,37 @@ mod tests {
         assert_eq!(device_class(3, 2 << 30, "exact"), "flop/large/exact");
         let table = json!({"turn/small/exact": "gpu", "turn/large/chipev": "cpu", "turn/small/chipev": "gpu"});
         with_override("postflop.device", table, || {
-            assert_eq!(tuned_device(4, 1 << 20, "exact").unwrap().0, true);
+            assert_eq!(tuned_device(4, 1 << 20, "exact").unwrap().0, TunedDevice::Gpu);
             // medium: small and large are as near; small comes first.
-            assert_eq!(tuned_device(4, 100 << 20, "chipev").unwrap().0, true);
-            assert_eq!(tuned_device(4, 3 << 30, "chipev").unwrap().0, false);
+            assert_eq!(tuned_device(4, 100 << 20, "chipev").unwrap().0, TunedDevice::Gpu);
+            assert_eq!(tuned_device(4, 3 << 30, "chipev").unwrap().0, TunedDevice::Cpu);
             assert!(tuned_device(5, 1 << 20, "exact").is_none());
             // A last-iterate mode is a class of its own: f32's measurement does not stand in for it.
             assert!(tuned_device(4, 1 << 20, "exact-compact").is_none());
         });
         with_override("postflop.device", json!({"turn/small/exact-compact": "cpu", "turn/small/exact": "gpu"}), || {
-            assert_eq!(tuned_device(4, 1 << 20, "exact-compact").unwrap().0, false);
+            assert_eq!(tuned_device(4, 1 << 20, "exact-compact").unwrap().0, TunedDevice::Cpu);
             assert_eq!(tuned_device(4, 100 << 20, "exact-lowmem"), None);
         });
+        // Both, with its share; a value that is not a device is not a measurement.
+        with_override("postflop.device", json!({"flop/medium/chipev": {"both": 0.4}, "turn/small/chipev": "fast", "turn/large/chipev": {"both": 1.5}}), || {
+            assert_eq!(tuned_device(3, 100 << 20, "chipev").unwrap().0, TunedDevice::Both(0.4));
+            assert!(tuned_device(4, 1 << 20, "chipev").is_none());
+        });
+    }
+
+    #[test]
+    fn devices_round_trip_and_batch_reads_its_street() {
+        for d in [TunedDevice::Cpu, TunedDevice::Gpu, TunedDevice::Both(0.25)] {
+            assert_eq!(TunedDevice::parse(&d.to_json()), Some(d));
+        }
+        assert_eq!(TunedDevice::parse(&json!("both")), None);
+        assert_eq!(TunedDevice::parse(&json!({"both": 0})), None);
+        with_override("batch.device", json!({"flop": "both"}), || {
+            assert_eq!(batch_device("flop"), Some(("both".into(), Source::Calibration)));
+            assert_eq!(batch_device("turn"), None);
+        });
+        with_override("batch.device", json!({"flop": "gpu"}), || assert_eq!(batch_device("flop"), None));
     }
 
     #[test]
@@ -677,6 +756,9 @@ mod tests {
         let mut fmt = good.clone();
         fmt["format"] = json!(FORMAT + 1);
         assert!(check(&fmt).is_err());
+        // A format-1 file measured only the CPU and the GPU: never read, so auto never picks "both" from it.
+        fmt["format"] = json!(1);
+        assert!(check(&fmt).unwrap_err().contains("format 1"));
         assert!(check(&json!({"format": FORMAT, "fingerprint": fingerprint()})).is_err());
     }
 }

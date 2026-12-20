@@ -32,8 +32,9 @@ pub mod gpu;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
-/// Which Metal kernel runs a `device: "gpu"` solve: the subtree kernel, else the breadth-first fallback, and why.
-#[cfg(all(feature = "gpu", target_os = "macos"))]
+/// Which kernel runs a `device: "gpu"` solve: on macOS the Metal subtree kernel, else the breadth-first fallback, and
+/// why; elsewhere (feature `gpu-wgpu`) the wgpu subtree kernel.
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]
 pub mod gpu_kernel;
 /// `device: "both"`: the subtree kernel's units split between the GPU and the CPU each pass.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -41,6 +42,12 @@ pub mod gpu_split;
 /// CUDA / HIP runtime layer for Linux and Windows GPUs (feature `gpu-rt`; untested on hardware).
 #[cfg(feature = "gpu-rt")]
 pub mod gpu_rt;
+/// The subtree-major kernel's host side (the cut into units, the sweep layouts), shared by the Metal and wgpu kernels.
+#[cfg(any(feature = "gpu", feature = "gpu-wgpu"))]
+pub mod subtree_plan;
+/// The subtree-major DCFR kernel on any GPU through wgpu (feature `gpu-wgpu`; Vulkan, DX12, Metal).
+#[cfg(feature = "gpu-wgpu")]
+pub mod gpu_wgpu;
 pub mod kernel;
 pub mod save;
 /// The settled-root check: a solve's first decisions have stopped moving (reports, Play reviews).

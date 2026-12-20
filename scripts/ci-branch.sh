@@ -3,7 +3,7 @@
 # wait for it: the heavy gate of scripts/integrate.sh (Kevin 2026-12-18: CI runs the full suites on Linux x86_64 and
 # aarch64, macOS and Windows, so the Mac does not).
 #
-#   scripts/ci-branch.sh REF [--name NAME] [--timeout MINUTES] [--keep]
+#   scripts/ci-branch.sh REF [--name NAME] [--prefix PREFIX] [--timeout MINUTES] [--keep]
 #
 # 1. `git subtree split --prefix=theta REF` in ~/Code (theta/ of REF as the mirror's history);
 # 2. scripts/secret-scan.sh on the commits the mirror's main does not have (nothing is published if it finds one);
@@ -11,6 +11,8 @@
 #    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS, lint, theta-check, x86-v3);
 # 4. waits read-only (`gh run list` / `gh run view -R kkhuong/theta`) for the run of exactly that commit, prints each
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
+# --prefix gpu pushes `gpu/NAME` instead, which runs only gpu.yml (the portable GPU kernel on software adapters, a few
+# minutes): for iterating on that kernel without the whole CI.
 #
 # Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished
 # run ("known failure on main", printed). 1: a new failure (the failing jobs are listed; logs:
@@ -21,10 +23,11 @@ set -uo pipefail
 CODE=${INTEGRATE_CODE:-/Users/kkhuong/Code}
 REPO=kkhuong/theta
 MIRROR=mirror-theta
-ref=; name=; timeout=150; keep=0
+ref=; name=; prefix=ci; timeout=150; keep=0
 while [ $# -gt 0 ]; do
   case $1 in
     --name) name=$2; shift ;;
+    --prefix) prefix=$2; shift ;;
     --timeout) timeout=$2; shift ;;
     --keep) keep=1 ;;
     -*) sed -n '2,/^set /p' "$0" | grep '^#'; exit 2 ;;
@@ -43,14 +46,15 @@ git -C "$CODE" fetch -q "$MIRROR" main 2>/dev/null || true
 range=$split
 git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null && range="refs/remotes/$MIRROR/main..$split"
 "$CODE/theta/scripts/secret-scan.sh" "$range" || unavailable "scripts/secret-scan.sh refused $range"
-git -C "$CODE" push -q -f "$MIRROR" "$split:refs/heads/ci/$name" || unavailable "push to $MIRROR ci/$name failed"
-echo "ci-branch: pushed $(git -C "$CODE" rev-parse --short "$split") as ci/$name; waiting for its run"
-cleanup() { [ $keep = 1 ] || git -C "$CODE" push -q "$MIRROR" ":refs/heads/ci/$name" 2>/dev/null || true; }
+case $prefix in ci|gpu) ;; *) echo "ci-branch: --prefix ci or gpu" >&2; exit 2 ;; esac
+git -C "$CODE" push -q -f "$MIRROR" "$split:refs/heads/$prefix/$name" || unavailable "push to $MIRROR $prefix/$name failed"
+echo "ci-branch: pushed $(git -C "$CODE" rev-parse --short "$split") as $prefix/$name; waiting for its run"
+cleanup() { [ $keep = 1 ] || git -C "$CODE" push -q "$MIRROR" ":refs/heads/$prefix/$name" 2>/dev/null || true; }
 trap cleanup EXIT
 
 start=$SECONDS id=
 while [ -z "$id" ]; do
-  id=$(gh run list -R "$REPO" --branch "ci/$name" --limit 5 --json databaseId,headSha \
+  id=$(gh run list -R "$REPO" --branch "$prefix/$name" --limit 5 --json databaseId,headSha \
        -q ".[] | select(.headSha == \"$split\") | .databaseId" 2>/dev/null | head -1)
   [ -n "$id" ] && break
   [ $((SECONDS - start)) -lt 600 ] || unavailable "no run of $split within 10 minutes"

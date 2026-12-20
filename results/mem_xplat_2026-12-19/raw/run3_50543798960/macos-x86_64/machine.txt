@@ -1,0 +1,5 @@
+label macos-x86_64
+platform macOS-15.8.3-x86_64-i386-64bit-Mach-O
+machine x86_64
+cpus 4
+theta_total 15032385536
