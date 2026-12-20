@@ -1,4 +1,0 @@
-theta: first run on this machine: measuring speed settings in the background (quick profile, saved to /root/.config/theta/tuning.json); until then the built-in defaults (postflop on the CPU while the GPU is being measured)
-realization round 1: 0 heads-up ends solved exactly (0.0% of the flops seen), 0 postflop solves, sampling 5.1 s, tables 0.0 s
-realization round 2: 0 heads-up ends solved exactly (0.0% of the flops seen), 0 postflop solves, sampling 5.4 s, tables 0.0 s
-realization round 3: 0 heads-up ends solved exactly (0.0% of the flops seen), 0 postflop solves, sampling 5.3 s, tables 0.0 s
