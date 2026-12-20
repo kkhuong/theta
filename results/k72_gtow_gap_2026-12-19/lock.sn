@@ -1,0 +1,40 @@
+# What GTO Wizard's turn-root strategy costs the BB in theta's tree: solve the spot (run.sn's request), lock the BB's
+# turn root to GTOW's per-combo strategy (fixture `turn root` combo_strategy, 1326 combos, actions X / b20 / b50 /
+# all-in) and solve the rest again; then the same with theta's own root strategy locked (control: the lock and the
+# re-solve alone must not move the EV). BB EV free vs locked = the price of GTOW's root in this tree.
+#   snake lock.sn THETA_BIN [ACCURACY]   -> raw/lock.json
+import json, os, sys, subprocess, tempfile
+here = os.path.dirname(os.path.abspath(__file__))
+theta = sys.argv[1]; acc = float(sys.argv[2]) if len(sys.argv) > 2 else 0.02
+fx = json.load(open(os.path.join(here, '..', '..', 'fixtures', 'gtow', 'postflop_lib_8max_40bb_btn_bb_Ks7d2c.json')))
+req = json.load(open(os.path.join(here, '..', 'compact_river_2026-12-19', 'spots.json')))['turn']
+tmp = tempfile.mkdtemp(prefix='k72lock-')
+base = os.path.join(tmp, 'base.theta')
+req.update(accuracy=acc, max_iterations=20000, cache=False, storage='f32', save=base)
+env = dict(os.environ, THETA_TUNE='off', THETA_CACHE='off')
+def run(args):
+    out = subprocess.run([theta] + args, capture_output=True, env=env)
+    if out.returncode: raise SystemExit(out.stderr.decode()[-3000:])
+    return json.loads(out.stdout)
+p = os.path.join(tmp, 'req.json'); json.dump(req, open(p, 'w'))
+free = run(['--json', 'call', 'postflop_solve', '@' + p])
+R = '23456789TJQKA'; S = 'cdhs'
+cards = [r + s for r in R for s in S]
+combos = [cards[i] + cards[j] for i in range(1, 52) for j in range(i)]
+g = fx['nodes']['turn root']['combo_strategy']
+rng = fx['nodes']['turn root']['range']
+bb = [x for x in rng if x['pos'] == 'BB'][0]['range']
+gt = {c: [g[a][k] for a in range(4)] for k, c in enumerate(combos) if bb[k] > 0}
+for c, s in gt.items():
+    t = sum(s); gt[c] = [x / t for x in s] if t > 0 else [1, 0, 0, 0]
+root = run(['--json', 'call', 'postflop_node', json.dumps({'file': base, 'line': '', 'hands': True})])
+own = {h['hand']: h['strategy'] for h in root['hands'] if h['weight'] > 0}
+res = {'accuracy_pct': acc, 'free': {'ev_bb': {k: v / 100 for k, v in free['game_value'].items()}, 'exploitability_pct': free['exploitability_pct'], 'iterations': free['iterations']}}
+for name, strat in (('gtow_root', gt), ('theta_root', own)):
+    out = os.path.join(tmp, name + '.theta')
+    r = run(['postflop', 'lock', base, '--json', '--no-tune', '--line', '', '--strategy', json.dumps(strat), '--accuracy', str(acc), '--max-iterations', '20000', '--save', out])
+    res[name] = {k: r[k] for k in ('before', 'after', 'compare', 'run', 'locked') if k in r}
+    os.remove(out)
+os.remove(base)
+json.dump(res, open(os.path.join(here, 'raw', 'lock.json'), 'w'), indent=1)
+print(json.dumps(res, indent=1))
