@@ -44,7 +44,7 @@ fn to_target(board: &str, accuracy: f64, cap: u64, stack: u64) -> Value {
     a
 }
 
-fn icm(mut a: Value) -> Value {
+fn with_icm(mut a: Value) -> Value {
     a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
     a["table"] = json!({"stacks": [2500, 2500], "other_stacks": [3000]});
     a
@@ -79,7 +79,7 @@ fn class_spots(profile: Profile) -> Vec<ClassSpot> {
     let acc = if profile == Profile::Quick { 0.5 } else { 0.3 };
     let mut v = vec![
         ClassSpot { feature: "chipev".into(), args: to_target(river, acc, 3000, 2000) },
-        ClassSpot { feature: "payoffs".into(), args: icm(to_target(river, acc, 3000, 2000)) },
+        ClassSpot { feature: "payoffs".into(), args: with_icm(to_target(river, acc, 3000, 2000)) },
         ClassSpot { feature: "exact".into(), args: exact(to_target(river, acc, 3000, 2000)) },
     ];
     if profile == Profile::Quick {
@@ -91,7 +91,7 @@ fn class_spots(profile: Profile) -> Vec<ClassSpot> {
         return v;
     }
     v.push(ClassSpot { feature: "chipev".into(), args: to_target(turn, acc, 2000, 2000) });
-    v.push(ClassSpot { feature: "payoffs".into(), args: icm(to_target(turn, acc, 2000, 2000)) });
+    v.push(ClassSpot { feature: "payoffs".into(), args: with_icm(to_target(turn, acc, 2000, 2000)) });
     v.push(ClassSpot { feature: "exact".into(), args: exact(to_target(turn, 0.5, 2000, 2000)) });
     for suffix in ["lowmem", "compact"] {
         for (board, cap) in [(river, 3000), (turn, 2000)] {
@@ -117,7 +117,7 @@ fn holdout_spots(profile: Profile) -> Vec<ClassSpot> {
         ClassSpot { feature: "chipev".into(), args: wide },
         ClassSpot { feature: "chipev".into(), args: to_target("As8d5c3h", 0.3, 2000, 2000) },
         ClassSpot { feature: "exact".into(), args: exact(to_target("Jc8s5d3h2c", 0.3, 3000, 2000)) },
-        ClassSpot { feature: "payoffs".into(), args: icm(to_target("Td6h3c2s", 0.3, 2000, 2000)) },
+        ClassSpot { feature: "payoffs".into(), args: with_icm(to_target("Td6h3c2s", 0.3, 2000, 2000)) },
     ];
     if profile == Profile::Thorough {
         let mut f = flop_small(0.5, 600);
@@ -368,16 +368,16 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
             };
             let med = |n: &str| d.paths.iter().find(|p| p.name == n && !p.times.is_empty() && p.converged).map(Path::median);
             let fastest = d.paths.iter().filter(|p| !p.times.is_empty() && p.converged).map(|p| (p.median(), p.name.clone())).min_by(|a, b| a.0.total_cmp(&b.0));
-            let regret = match (med(&name).or_else(|| med("cpu")), &fastest) {
+            let excess = match (med(&name).or_else(|| med("cpu")), &fastest) {
                 (Some(m), Some((f, _))) => m / f - 1.0,
                 _ => f64::NAN,
             };
             rows.push(json!({"board": spot.args["board"], "class": d.class, "table_choice": name, "fastest": fastest.as_ref().map(|x| x.1.clone()),
-                             "regret": (regret * 1e4).round() / 1e4, "paths": d.detail["paths"]}));
+                             "regret": (excess * 1e4).round() / 1e4, "paths": d.detail["paths"]}));
         }
-        let regrets: Vec<f64> = rows.iter().filter_map(|r| r["regret"].as_f64()).collect();
-        let max = regrets.iter().cloned().fold(0.0f64, f64::max);
-        let mean = if regrets.is_empty() { f64::NAN } else { regrets.iter().sum::<f64>() / regrets.len() as f64 };
+        let excesses: Vec<f64> = rows.iter().filter_map(|r| r["regret"].as_f64()).collect();
+        let max = excesses.iter().cloned().fold(0.0f64, f64::max);
+        let mean = if excesses.is_empty() { f64::NAN } else { excesses.iter().sum::<f64>() / excesses.len() as f64 };
         s.holdout = Some(json!({"spots": rows, "max_regret": (max * 1e4).round() / 1e4, "mean_regret": (mean * 1e4).round() / 1e4}));
     }
     Ok(())
