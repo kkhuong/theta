@@ -1,0 +1,8 @@
+
+thread 'DSD-0-0' (11732) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cuda-0.11.4/src/runtime.rs:70:40:
+called `Result::unwrap()` on an `Err` value: DriverError(CUDA_ERROR_UNKNOWN, "unknown error")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'main' (11714) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-common-0.11.4/src/device/handle/channel.rs:409:35:
+called `Result::unwrap()` on an `Err` value: RecvError
+status 101
