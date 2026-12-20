@@ -376,6 +376,15 @@ not depend on the machine.
   phase must leave every golden identical.
 - **New operation or command:** add a case in the same change. `golden_api` fails when an operation of
   `theta ops` has no case, `golden_cli` when a subcommand has no `help_<command>` case.
+- **Before a release: the GTO Wizard match suite** (2026-12-20). The goldens pin Theta's own answers; the suite
+  checks them against an outside solver. `scripts/gtow_suite.sh --theta target/release/theta` (tier `standard`,
+  about 20 minutes; `--tier quick` about a minute, `--tier full` adds the controls) solves GTO Wizard library spots
+  (`fixtures/gtow/`: heads-up push/fold, six 40bb BTN vs BB flops' river and turn roots, the Ks7d2c4h turn on GTO
+  Wizard's exact per-runout tree) on GTO Wizard's trees and grades EV, root frequencies and per-class strategies
+  against limits set by GTO Wizard's 0.3 %-of-the-pot accuracy; a tree difference or EQR-check failure fails, exit
+  code 1 on any failure. Run it after any change to the postflop engine, the tree builder or the push/fold solver,
+  and before `scripts/ship.sh`; keep the table with the release notes. Details: USAGE.md section 11;
+  results and the limits' reasoning: `results/gtow_suite_2026-12-20/`.
 - **Slots, quick tests and merging** (2026-12-16):
   - `scripts/slot.sh start SLOT BRANCH [BASE]` creates or resets a permanent worktree `~/code-wt-theta-SLOT` on a new
     branch from main, with its own build folder `~/Code/.theta-target-SLOT` (`scripts/slot.sh env SLOT` prints the
