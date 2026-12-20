@@ -669,7 +669,8 @@ rest). A busier or slower runner slows both; a slower Theta slows only the case.
 
 **Deciding.** `perf_ci.py report` compares each case's normalised time with the baseline entry of the same runner
 type **and processor model** (one label lands on different processors: AMD EPYC and Intel Xeon on x86_64), using the
-case's tolerance (15 %, wider where the baseline's own runs spread more, at most 40 %):
+case's tolerance (15 %, wider where the baseline's own runs or rounds spread more or the case is a few timer ticks long,
+at most 40 %; results/perf_ci/README.md has the noise behind it):
 
 | status | meaning | shows as |
 |---|---|---|
@@ -677,7 +678,7 @@ case's tolerance (15 %, wider where the baseline's own runs spread more, at most
 | `faster` | below the baseline by more than the tolerance: a speed-up landed (rebaseline) | table only |
 | `slower?` | above it in this run | notice annotation |
 | `slower? (noisy)` | above it, but the run's middle rounds (all but the fastest and slowest) spread more than 30 % | table only |
-| `REGRESSION` | above it in this run and in main's previous run on the same runner type, both on the baseline's processor | **warning annotation** |
+| `REGRESSION` | above it in this run and in main's previous run on the same runner type, each against the baseline of its own processor | **warning annotation** |
 | `FAILED` | the case failed or its processes disagreed | warning annotation |
 
 main's previous result comes from that run's `perf-NAME` artifact (read-only, `gh api .../actions/artifacts`).
