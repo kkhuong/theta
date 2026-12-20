@@ -41,10 +41,9 @@ use std::ptr::NonNull;
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompileOptions, MTLComputeCommandEncoder,
-    MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary, MTLSize,
+    MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLComputeCommandEncoder,
+    MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice, MTLSize,
 };
 
 use crate::arena::BlockRef;
@@ -770,14 +769,8 @@ impl SubtreeSolver {
                 format!("#define NUNITS {}\n#define R8ROWS {}\n", units.len(), r8rows as u32)
                     + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n{}", crate::gpu::FP8_METAL), 1)
             );
-            let opts = MTLCompileOptions::new();
-            #[allow(deprecated)]
-            opts.setFastMathEnabled(false);
-            let lib = dev
-                .newLibraryWithSource_options_error(&NSString::from_str(&src), Some(&opts))
-                .map_err(|e| format!("Metal shader (subtree): {}", e.localizedDescription()))?;
-            let f = lib.newFunctionWithName(&NSString::from_str("walk")).ok_or("no kernel walk")?;
-            dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline walk: {}", e.localizedDescription()))
+            // Compiled once per source (the tree's sizes are `#define`s) and kept between solves (`crate::gpu_cache`).
+            crate::gpu_cache::library(&dev, &src, false).map_err(|e| format!("{e} (subtree)"))?.pipeline(&dev, "walk")
         };
         // One hand per thread, or the fewest per thread a 1024-thread group allows (1081 hands: 544 threads x 2).
         let hpt = maxh.div_ceil(1024);

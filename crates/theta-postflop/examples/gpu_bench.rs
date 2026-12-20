@@ -15,6 +15,10 @@
 //! `GPU_SPLIT=SHARE` (0-1) or `GPU_SPLIT=auto`: the CPU and the GPU together (`gpu_split`, device "both"): the GPU's
 //! share of the units' work, or calibrated in iterations 2-8 (then excluded from the timing); the CPU side uses rayon's
 //! threads.
+//! `GPU_PS=0`: the breadth-first kernel's terminals with the kernel before the prefix-sum one (`term_tg`; A/B of
+//! GTOpen 1.55.3's idea). `GPU_BUILDS=N`: before the run, put a fresh game on the GPU N times and print each set-up's
+//! time (the compile cache, `gpu_cache`: the first compiles, the others reuse; `THETA_GPU_PIPELINES=0` compiles every
+//! time, as before the cache).
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -104,6 +108,21 @@ fn main() {
             // The CPU game's results, then free it before the GPU run (memory).
             (ec, vc) = (gain(&cpu), cpu.ev_fast());
         }
+        let builds: usize = std::env::var("GPU_BUILDS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let mut set_up = Vec::new();
+        for _ in 0..builds {
+            let mut g = game(name, board, payoff, storage);
+            let t0 = Instant::now();
+            if subtree {
+                drop(SubtreeSolver::new(&mut g).unwrap());
+            } else {
+                drop(GpuSolver::new(&mut g).unwrap());
+            }
+            set_up.push(format!("{:.1}", 1e3 * t0.elapsed().as_secs_f64()));
+        }
+        if builds > 0 {
+            println!("{name} set-up ms ({}): {}", if subtree { "subtree" } else { "levels" }, set_up.join(" "));
+        }
         let (mut tg, mut tb, mut eg, mut vg, mut bytes, mut units) = (f64::NAN, f64::NAN, f64::NAN, [f64::NAN; 2], 0, 0);
         if only != "cpu" {
             let mut g = game(name, board, payoff, storage);
@@ -147,6 +166,7 @@ fn main() {
                 let mut gpu = if copy { GpuSolver::new_with_copies(&mut g).unwrap() } else { GpuSolver::new(&mut g).unwrap() };
                 gpu.set_direct_terminals(std::env::var("GPU_DIRECT").is_ok_and(|v| v == "1"));
                 gpu.set_threadgroup_terminals(std::env::var("GPU_SWEEP8").map_or(true, |v| v != "1"));
+                gpu.set_prefix_terminals(std::env::var("GPU_PS").map_or(true, |v| v != "0"));
                 tb = t0.elapsed().as_secs_f64();
                 gpu.iterate(1); // warm-up (shader pipelines, first touches)
                 let t0 = Instant::now();
