@@ -81,7 +81,7 @@ pub fn ladder_schema() -> Value {
                       "description": "Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied)."},
             "earlier_at_theory": {"type": "boolean", "default": true, "description": "Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Each step solves until exploitability is at most this % of the pot."},
-            "max_iterations": {"type": "integer", "default": 1000, "description": "Iterations per step at most."},
+            "max_iterations": {"type": "integer", "description": "Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river."},
             "save_to": {"type": "string", "description": "Folder for the steps' trees (step-5.theta, ...). Default: theta's cache folder, ladders/<handle>-<time>."},
             "keep_trees": {"type": "boolean", "default": true, "description": "Save each step's solved tree (postflop_load opens it)."},
             "precision": {"type": "string", "enum": ["f32", "strategy16"], "default": "strategy16", "description": "The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further)."},
@@ -363,13 +363,13 @@ fn ladder(args: &Value) -> Result<Output, String> {
         Some(o) => return Err(format!("precision {o:?}: f32 or strategy16")),
     };
     let accuracy = a.accuracy.unwrap_or(0.5);
-    let max = a.max_iterations.unwrap_or(1000);
     let top = a.lines.unwrap_or(5);
     let shared = get(&a.handle)?;
     let mut spot = shared.lock().unwrap();
     if !spot.fast {
         return Err("a ladder needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
     }
+    let max = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
     let (path, _) = resolve(&mut spot, &a.line)?;
     let NodeKind::Decision { player, .. } = spot.node(&path)? else {
         return Err(format!("{path} is not a decision"));

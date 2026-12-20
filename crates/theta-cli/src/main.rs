@@ -728,8 +728,9 @@ enum PostflopAction {
         strategy: Option<String>,
         #[arg(long, default_value_t = 0.5)]
         accuracy: f64,
-        #[arg(long, default_value_t = 1000)]
-        max_iterations: u64,
+        /// Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river).
+        #[arg(long)]
+        max_iterations: Option<u64>,
         /// Solve the saved spot again from its settings before locking (exact).
         #[arg(long)]
         resolve: bool,
@@ -749,8 +750,9 @@ enum PostflopAction {
         steps: Vec<f64>,
         #[arg(long, default_value_t = 0.5)]
         accuracy: f64,
-        #[arg(long, default_value_t = 1000)]
-        max_iterations: u64,
+        /// Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river).
+        #[arg(long)]
+        max_iterations: Option<u64>,
         /// Leave the player's earlier decisions free (default: locked at their solved strategy).
         #[arg(long)]
         earlier_free: bool,
