@@ -589,11 +589,6 @@ mod tests {
         std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small")
     }
 
-    /// Whether this test runs on wgpu's Metal backend, which compiles with fast math on.
-    fn metal_fast_math() -> bool {
-        adapter().is_ok_and(|a| a.get_info().backend == wgpu::Backend::Metal)
-    }
-
     fn game(board: &str, bets: &[f64], cap: u32, wide: bool) -> Game {
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap, ..Default::default() };
         for p in 0..2 {
@@ -787,6 +782,8 @@ mod tests {
 
     /// low_memory (DCFR+ last iterate, no sums): regrets stay >= 0 and finite, exploitability and EVs agree with the
     /// CPU kernel within the Metal kernels' bars (a last iterate swings between equally correct runs), river and turn.
+    /// On wgpu's Metal backend too: Theta's wgpu-hal copy compiles with IEEE math (third_party/README.md; under
+    /// Metal's fast math this turn drifted to 0.49 against the CPU's 0.145).
     #[test]
     #[cfg_attr(miri, ignore = "wgpu (calls into the GPU driver), which Miri cannot run")]
     fn wgpu_low_memory_matches_the_cpu_kernel() {
@@ -832,13 +829,6 @@ mod tests {
             };
             let ((ec, vc), (eg, vg)) = (answer(&cpu), answer(&g));
             eprintln!("{board} low_memory: exploitability {ec:.5} vs {eg:.5}, EV {vc:?} vs {vg:?}");
-            if metal_fast_math() && board.len() == 11 {
-                // wgpu compiles Metal shaders with fast math (approximate division): a turn's last iterate drifts
-                // (0.145 vs 0.49 after 200 iterations on the M3 Pro), the river does not; macOS solves on the native
-                // Metal kernel (fast math off), so only Vulkan and DX12 are held to the bars here.
-                eprintln!("  wgpu on Metal (fast math): the turn's bars are not checked");
-                continue;
-            }
             assert!((ec - eg).abs() <= 0.25 * ec + 0.02, "{board}: exploitability {ec} vs {eg}");
             for p in 0..2 {
                 assert!((vc[p] - vg[p]).abs() <= ec + eg, "{board}: EV {vc:?} vs {vg:?}");
