@@ -1002,7 +1002,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         // The full tree in its storage (the GPU expands an isomorphic one) and the GPU's working rows.
         // (The GPU builds the river subtrees for good: the trim lever only.)
         let storage_bytes = if compact { est.bytes_compact_levers[CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0)] } else { est.bytes_low_memory };
-        (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands))
+        (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards))
     });
     let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
     let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
