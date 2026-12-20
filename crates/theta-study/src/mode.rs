@@ -29,8 +29,28 @@ use serde_json::{json, Map, Value};
 
 /// Fast: stop when exploitability is at most this % of the pot (Kevin: "about 1-2 %").
 pub const FAST_ACCURACY_PCT: f64 = 1.5;
-/// Default: postflop_solve's default accuracy (% of the pot), unchanged.
+/// Default: postflop_solve's default accuracy (% of the pot) on a turn or a river.
 pub const HOME_ACCURACY_PCT: f64 = 0.5;
+/// Default: postflop_solve's default accuracy (% of the pot) on a flop (Kevin 2026-12-20, "lets go for more accuracy
+/// then, like 0.22% target"): at 0.5 % a flop's first decisions are still far from the converged answer (the 40bb SRP
+/// K72r root checks 44 % at 0.5 %, 94 % at 0.03 %: results/sims_settled_2026-12-20); measured in
+/// results/flop_target_2026-12-20. Turns and rivers keep [`HOME_ACCURACY_PCT`].
+pub const FLOP_ACCURACY_PCT: f64 = 0.22;
+
+/// Default mode's accuracy target (% of the pot) for a board of `cards` cards: [`FLOP_ACCURACY_PCT`] on a flop,
+/// [`HOME_ACCURACY_PCT`] on a turn or a river.
+pub fn default_accuracy_pct(cards: usize) -> f64 {
+    if cards <= 3 {
+        FLOP_ACCURACY_PCT
+    } else {
+        HOME_ACCURACY_PCT
+    }
+}
+
+/// The number of cards of a board as a call writes it ("Kh7d2c", "Kh 7d 2c").
+pub fn board_cards(board: &str) -> usize {
+    board.split_whitespace().collect::<String>().len() / 2
+}
 /// Fast: a postflop solve stops after this many seconds even when the target is not reached yet, and says
 /// the accuracy it reached.
 pub const FAST_TIME_LIMIT_S: f64 = 60.0;

@@ -45,7 +45,7 @@ Options:
       --table <TABLE>
           The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'
       --accuracy <ACCURACY>
-          Target exploitability, % of the pot (default 0.5; --mode fast: 1.5)
+          Target exploitability, % of the pot (default 0.22 on a flop, 0.5 on a turn or river; --mode fast: 1.5)
       --max-iterations <MAX_ITERATIONS>
           [default: 1000]
       --mode <MODE>
