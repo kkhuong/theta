@@ -519,7 +519,7 @@ fn visit(
 }
 
 /// One pass: one workgroup per unit (or the top tree when `top`), the traverser `trav`.
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn walk(
     tab: &[u32],
@@ -753,6 +753,8 @@ pub struct CubeclSolver {
     plan: Plan,
     shape: Shape,
     iteration: u32,
+    /// `THETA_CUBECL_UNCHECKED=1`: CubeCL's unchecked launch (no bounds checks in the kernel; an A/B only).
+    unchecked: bool,
 }
 
 /// The client of runtime `R`'s default device.
@@ -866,7 +868,7 @@ impl CubeclSolver {
         let regrets = client.create_from_slice(&bytes_f32(&r));
         let ssum = client.create_from_slice(&bytes_f32(&sums));
         let vrow = client.create_from_slice(&bytes_f32(&vec![0f32; vrow_len]));
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, plan, shape, iteration: game.iteration })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, plan, shape, iteration: game.iteration, unchecked: std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1") })
     }
 
     pub fn cut(&self) -> &Cut {
@@ -916,10 +918,12 @@ impl CubeclSolver {
                     let count = if top == 1 { 1 } else { units };
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's
                     // own, made in `with_options` from vectors of exactly those lengths (tab_len words, entries, the
-                    // sums' and value rows' lengths), never resized. The launch is CubeCL's checked one (bounds
-                    // checks in the kernel), so a table bug reads clamped values instead of out of range.
+                    // sums' and value rows' lengths), never resized. The default launch is CubeCL's checked one
+                    // (bounds checks in the kernel); `launch_unchecked` (THETA_CUBECL_UNCHECKED=1, an A/B only) relies
+                    // on the tables' indices being in range, which the differential tests exercise.
                     unsafe {
-                        walk::launch(
+                        if self.unchecked {
+                            walk::launch_unchecked(
                             &self.client,
                             CubeCount::Static(count, 1, 1),
                             CubeDim::new_1d(s.tg as u32),
@@ -935,7 +939,26 @@ impl CubeclSolver {
                             gamma,
                             top,
                             s,
-                        );
+                            );
+                        } else {
+                            walk::launch(
+                            &self.client,
+                            CubeCount::Static(count, 1, 1),
+                            CubeDim::new_1d(s.tg as u32),
+                            BufferArg::from_raw_parts(self.tab.clone(), self.tab_len),
+                            BufferArg::from_raw_parts(self.regrets.clone(), self.plan.entries.max(1)),
+                            BufferArg::from_raw_parts(self.ssum.clone(), self.ssum_len),
+                            BufferArg::from_raw_parts(self.vrow.clone(), self.vrow_len),
+                            trav,
+                            self.plan.n[0],
+                            self.plan.n[1],
+                            pos,
+                            neg,
+                            gamma,
+                            top,
+                            s,
+                            );
+                        }
                     }
                 }
             }
