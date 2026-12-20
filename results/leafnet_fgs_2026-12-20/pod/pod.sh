@@ -77,6 +77,19 @@ fetch) # ID DIR: the results tarball read through exec in pieces, its checksum v
   mkdir -p "$2" && tar xzf "$tmp" -C "$2" || { echo "unpack failed"; exit 1; }
   echo "fetched $tgz ($size bytes) into $2"
   ;;
+get) # ID REMOTE LOCAL: one file out of the pod through exec (gzip + base64 in pieces)
+  ex() { api POST "https://api.runpod.io/v2/pods/$2/exec" "$(jq -cn --arg c "$1" '{command: ["bash", "-c", $c]}')"; }
+  ex "gzip -9c $3 > /tmp/get.gz" "$2" >/dev/null
+  size=$(ex "stat -c %s /tmp/get.gz" "$2" | jq -r '.stdout' | tr -d '\n')
+  [ -n "$size" ] || { echo "no file $3"; exit 1; }
+  : > "$4.gz"
+  off=0
+  while [ "$off" -lt "$size" ]; do
+    ex "tail -c +$((off + 1)) /tmp/get.gz | head -c 48000 | base64 -w0" "$2" | jq -r '.stdout' | base64 -d >> "$4.gz"
+    off=$((off + 48000))
+  done
+  gunzip -f "$4.gz" && echo "got $4"
+  ;;
 put) # ID LOCAL REMOTE: a file into the pod through exec (gzip + base64 in pieces)
   ex() { api POST "https://api.runpod.io/v2/pods/$2/exec" "$(jq -cn --arg c "$1" '{command: ["bash", "-c", $c]}')"; }
   b64=$(gzip -9 < "$3" | base64 | tr -d '\n')
