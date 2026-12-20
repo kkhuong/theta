@@ -998,13 +998,24 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let board_cards = board.split_whitespace().collect::<String>().len() / 2;
     // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
     let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
+    // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
+    // with bunching and on device both (the CPU+GPU split), which expand it.
+    let gpu_reduced = isomorphic && bunching.is_none() && a.device.as_deref() != Some("both");
     let last_iterate = low_memory.then(|| {
-        // The full tree in its storage (the GPU expands an isomorphic one) and the GPU's working rows.
-        // (The GPU builds the river subtrees for good: the trim lever only.)
-        let storage_bytes = if compact { est.bytes_compact_levers[CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0)] } else { est.bytes_low_memory };
-        (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards))
+        // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
+        // lever only.)
+        let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0);
+        let storage_bytes = match (compact, gpu_reduced) {
+            (true, true) => est.bytes_isomorphic_compact_levers[at],
+            (true, false) => est.bytes_compact_levers[at],
+            (false, true) => est.bytes_isomorphic_low_memory,
+            (false, false) => est.bytes_low_memory,
+        };
+        let count = if gpu_reduced { &est.count_isomorphic } else { &est.count };
+        (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
     });
-    let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
+    let gpu_tree_bytes = if gpu_reduced { est.bytes_isomorphic } else { est.bytes_uncompressed };
+    let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, gpu_tree_bytes as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
     let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
     let strict = REQUIRED.with(|r| r.get()) || a.device.as_deref() == Some("gpu_only");
     if sixteen {
@@ -1024,8 +1035,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
     }
-    if device.gpu {
-        // The GPU solves the full tree: build it so, rather than build the reduced one and expand it.
+    if device.gpu && (!gpu_reduced || device.both.is_some()) {
+        // A GPU run that needs the full tree (bunching, device both): build it so, rather than build the reduced one
+        // and expand it.
         e.set_isomorphic_build(false);
         estimate["isomorphic"] = json!(false);
     }

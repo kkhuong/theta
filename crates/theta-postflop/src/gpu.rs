@@ -565,7 +565,9 @@ kernel void up(constant Params &p [[buffer(0)]], device const uint *kind [[buffe
                device const float *reach [[buffer(10)]], device float *cfv [[buffer(11)]],
                device const uint *hands [[buffer(12)]], device const float *weight [[buffer(13)]],
                device const uint *rslot [[buffer(14)]], device const uint *parent [[buffer(15)]],
-               device const uint *alive [[buffer(16)]], uint2 gid [[thread_position_in_grid]]) {
+               device const uint *alive [[buffer(16)]], device const uint *moff [[buffer(17)]],
+               device const uint4 *mir [[buffer(18)]], device const uint *perm [[buffer(19)]],
+               uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = p.lo + gid.y;
     uint trav = p.trav;
@@ -580,6 +582,11 @@ kernel void up(constant Params &p [[buffer(0)]], device const uint *kind [[buffe
         for (uint i = 0; i < na; i++) {
             uint c = card[f + i];
             if ((hc & 255) != c && (hc >> 8) != c) s += cfv[(f + i) * p.maxh + h];
+        }
+        // Cards a reduced tree left out: the representative's row with the hands' suits swapped.
+        for (uint m = moff[v]; m < moff[v + 1]; m++) {
+            uint4 e = mir[m];
+            if ((hc & 255) != e.z && (hc >> 8) != e.z) s += cfv[e.x * p.maxh + perm[(trav * 6 + e.y) * p.maxh + h]];
         }
         cfv[v * p.maxh + h] = s * weight[v];
         return;
@@ -791,7 +798,8 @@ kernel void up_li(constant Params &p [[buffer(0)]], device const uint *kind [[bu
                   device const float *scale [[buffer(10)]], device float *cfv [[buffer(11)]],
                   device const uint *hands [[buffer(12)]], device const float *weight [[buffer(13)]],
                   device const uint *parent [[buffer(14)]], device const uint *alive [[buffer(15)]],
-                  uint2 gid [[thread_position_in_grid]]) {
+                  device const uint *moff [[buffer(16)]], device const uint4 *mir [[buffer(17)]],
+                  device const uint *perm [[buffer(18)]], uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = p.lo + gid.y;
     uint trav = p.trav;
@@ -806,6 +814,11 @@ kernel void up_li(constant Params &p [[buffer(0)]], device const uint *kind [[bu
         for (uint i = 0; i < na; i++) {
             uint c = card[f + i];
             if ((hc & 255) != c && (hc >> 8) != c) s += cfv[(f + i) * p.maxh + h];
+        }
+        // Cards a reduced tree left out: the representative's row with the hands' suits swapped.
+        for (uint m = moff[v]; m < moff[v + 1]; m++) {
+            uint4 e = mir[m];
+            if ((hc & 255) != e.z && (hc >> 8) != e.z) s += cfv[e.x * p.maxh + perm[(trav * 6 + e.y) * p.maxh + h]];
         }
         cfv[v * p.maxh + h] = s * weight[v];
         return;
@@ -1030,6 +1043,12 @@ struct Bufs {
     ps_th: Buffer,
     ps_loff: Buffer,
     ps_seg: Buffer,
+    /// A reduced (suit-isomorphic) tree's left-out cards: each chance node's range in `mir` (`moff`, one entry per
+    /// node and one more), each entry (representative's node, suit pair, card, 0), and `perm`, each player's hand
+    /// permutation per suit pair (maxh entries each).
+    moff: Buffer,
+    mir: Buffer,
+    perm: Buffer,
 }
 
 pub(crate) fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, String> {
@@ -1149,18 +1168,25 @@ impl GpuSolver {
     }
 
     /// Flatten `game` (chip EV, no locks) onto the GPU, starting from its current regrets and
-    /// strategy sums and iteration count. An isomorphic build is expanded first.
+    /// strategy sums and iteration count. A suit-isomorphic build stays reduced (its left-out cards are read through
+    /// their twins, as the CPU does, `ChanceNode::mirrors`); with bunching it is expanded first.
     pub fn new(game: &mut Game) -> Result<GpuSolver, String> {
-        Self::build(game, true)
+        Self::build(game, true, true)
     }
 
     /// `new` with copies of the regrets and sums even where the arenas could be shared (the old
     /// path, for tests, which check the two give the same bits, and for measuring the difference).
     pub fn new_with_copies(game: &mut Game) -> Result<GpuSolver, String> {
-        Self::build(game, false)
+        Self::build(game, false, true)
     }
 
-    fn build(game: &mut Game, share: bool) -> Result<GpuSolver, String> {
+    /// `new`, with a suit-isomorphic build expanded to the full tree first when `keep_reduced` is false (the path
+    /// before 2026-12-20, for the differential tests and the A/B).
+    pub fn with_isomorphism(game: &mut Game, keep_reduced: bool) -> Result<GpuSolver, String> {
+        Self::build(game, true, keep_reduced)
+    }
+
+    fn build(game: &mut Game, share: bool, keep_reduced: bool) -> Result<GpuSolver, String> {
         if game.is_compressed() {
             return Err("the GPU has f32 and compact storage only (16-bit runs on the CPU)".into());
         }
@@ -1176,7 +1202,11 @@ impl GpuSolver {
             return Err("the trust-the-read game runs on the CPU".into());
         }
         let li = last_iterate_mode(game)?;
-        game.expand_isomorphic();
+        // A reduced tree stays reduced (the chance nodes' mirrors below), except with bunching, whose weights the
+        // terminal kernel reads per dealt board.
+        if !keep_reduced || game.bunching().is_some() {
+            game.expand_isomorphic();
+        }
         // The GPU flattens the tree node by node: the compact storage's shared river subtrees are built for good (the
         // river's node metadata again; the GPU's working buffers are several times the rows anyway).
         game.unshare_rivers();
@@ -1253,6 +1283,8 @@ impl GpuSolver {
         let mut fp8_at: Vec<u32> = vec![];
         let (mut f32_len, mut fp8_len) = (0usize, 0usize);
         let mut boards: Vec<u64> = vec![];
+        // (chance node, representative's child index, suit pair, the left-out card) of every left-out card.
+        let mut mirrors: Vec<(u32, u32, u32, u32)> = vec![];
         let mut items: Vec<[u32; 4]> = vec![];
         let mut item_off: Vec<u32> = vec![];
         let mut tables: Vec<&crate::tree::Showdown> = vec![];
@@ -1334,6 +1366,11 @@ impl GpuSolver {
                     kind[v] = CHANCE;
                     nch[v] = ch.children().len() as u32;
                     weight[v] = ch.weight as f32;
+                    // The cards left out (suit isomorphism): each reads its representative's value row with the
+                    // traverser's hands permuted (`fast::chance_sum`'s mirrors).
+                    for m in ch.mirrors.iter() {
+                        mirrors.push((v as u32, m.rep as u32, m.pair as u32, m.card as u32));
+                    }
                 }
                 Node::Fold { .. } => {
                     kind[v] = FOLD;
@@ -1413,6 +1450,33 @@ impl GpuSolver {
             }
         }
         item_off.push(items.len() as u32);
+        // Mirrors by chance node: node v's are mir[moff[v]..moff[v + 1]], each (representative's node, suit pair, card,
+        // 0); `perm` the hand permutation of each player and suit pair (the identity where a range is not symmetric).
+        let mut moff = vec![0u32; nn + 1];
+        let mut mir: Vec<[u32; 4]> = Vec::with_capacity(mirrors.len());
+        {
+            let mut k = 0;
+            for v in 0..nn {
+                moff[v] = mir.len() as u32;
+                while k < mirrors.len() && mirrors[k].0 as usize == v {
+                    let (_, rep, pair, card) = mirrors[k];
+                    mir.push([first[v] + rep, pair, card, 0]);
+                    k += 1;
+                }
+            }
+            moff[nn] = mir.len() as u32;
+            debug_assert_eq!(k, mirrors.len());
+        }
+        let mut perm = vec![0u32; 2 * 6 * maxh as usize];
+        for q in 0..2 {
+            for pair in 0..6 {
+                let row = &mut perm[(q * 6 + pair) * maxh as usize..(q * 6 + pair + 1) * maxh as usize];
+                match game.t.suit_perm[q].get(pair).and_then(|x| x.as_ref()) {
+                    Some(pm) => row[..pm.len()].copy_from_slice(pm),
+                    None => row.iter_mut().enumerate().for_each(|(h, x)| *x = h as u32),
+                }
+            }
+        }
         // The prefix-sum terminal kernel's sweep layouts (the subtree kernel's): 0 = folds, 1 + b = showdown board b.
         let (ps_oh, ps_th, ps_loff, ps_seg) = crate::subtree_plan::layouts(game, n, &tables)?;
         let mut strength: Vec<u32> = vec![];
@@ -1492,6 +1556,9 @@ impl GpuSolver {
             ps_th: buffer(&dev, &ps_th)?,
             ps_loff: buffer(&dev, &ps_loff)?,
             ps_seg: buffer(&dev, &ps_seg)?,
+            moff: buffer(&dev, &moff)?,
+            mir: buffer(&dev, &mir)?,
+            perm: buffer(&dev, &perm)?,
         };
         // The last-iterate mode: copies of the rows the arenas could not lend (f32 rows, 8-bit words), the 8-bit
         // decisions by level and player, the kernels (fast math off).
@@ -1837,7 +1904,8 @@ impl GpuSolver {
                     // each), which read the values of the level below only.
                     let up_li = [
                         &self.b.kind, &self.b.player, &self.b.first, &self.b.nch, &self.b.card, &self.b.soff, &self.b.strat, &self.b.regrets, &l.roff,
-                        &l.scale, &self.b.cfv, &self.b.hands, &self.b.weight, &self.b.parent, &self.b.alive,
+                        &l.scale, &self.b.cfv, &self.b.hands, &self.b.weight, &self.b.parent, &self.b.alive, &self.b.moff, &self.b.mir,
+                        &self.b.perm,
                     ];
                     let up8 = [
                         &l.list8, &self.b.first, &self.b.nch, &self.b.soff, &self.b.strat, &self.b.cfv, &l.roff, &l.fp8, &l.scale, &self.b.parent,
@@ -1868,7 +1936,8 @@ impl GpuSolver {
                 enc.setComputePipelineState(&self.up);
                 for (i, b) in [
                     &self.b.kind, &self.b.player, &self.b.first, &self.b.nch, &self.b.card, &self.b.soff, &self.b.strat, &self.b.regrets, &self.b.ssum,
-                    &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.weight, &self.b.rslot, &self.b.parent, &self.b.alive,
+                    &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.weight, &self.b.rslot, &self.b.parent, &self.b.alive, &self.b.moff,
+                    &self.b.mir, &self.b.perm,
                 ]
                 .into_iter()
                 .enumerate()
@@ -2126,6 +2195,78 @@ pub(crate) mod tests {
             let tol = 2e-3 * cpu.cfg.pot;
             assert!((ec - eg).abs() < tol, "ps {ps} direct {direct} tg {tg}: exploitability {ec} vs {eg}");
             assert!((vc[0] - vg[0]).abs() < tol && (vc[1] - vg[1]).abs() < tol, "ps {ps} direct {direct} tg {tg}: {vc:?} vs {vg:?}");
+        }
+    }
+
+    /// The suit-isomorphic (reduced) tree on the GPU (Kevin 2026-12-20: "let gpu have these savings too"): solved as
+    /// it is, the left-out cards read through their twins as the CPU does, it agrees with the CPU's reduced solve, the
+    /// CPU's full solve and the GPU's expanded solve (exploitability and both players' EVs within the GPU tolerance,
+    /// 2e-3 of the pot), and holds less GPU memory than the expanded tree. Paired rainbow and trips flops (all-in
+    /// runouts and a river bet), a paired rainbow flop of other ranks and a two-tone turn; f32 with sums and the
+    /// last-iterate mode (low_memory).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn reduced_trees_match_the_cpu_and_the_full_tree() {
+        if !GpuSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        use crate::solver::BuildOptions;
+        let cfg = |board: &str| {
+            let flop = board.len() == 6;
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+                    cfg.sizes[p][st].raise = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            cfg
+        };
+        let range = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+        let make = |board: &str, isomorphic: bool, li: bool| {
+            let build = || Game::with_options(cfg(board), [&range, &range], BuildOptions { compressed: false, isomorphic }).unwrap();
+            let mut g = if li { crate::tree::build_without_sums(build) } else { build() };
+            if li {
+                use crate::kernel::{CfrVariant, KernelOptions};
+                g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            }
+            g
+        };
+        for board in ["7c7dAh", "7c7d7h", "KsKd5h", "Kh9h5d2d"] {
+            for li in [false, true] {
+                let iters = 40;
+                let mut cpu_red = make(board, true, li);
+                let mut cpu_full = make(board, false, li);
+                assert!(cpu_red.is_isomorphic(), "{board}");
+                for _ in 0..iters {
+                    cpu_red.iterate();
+                    cpu_full.iterate();
+                }
+                let mut gpu_red = make(board, true, li);
+                let mut s = GpuSolver::new(&mut gpu_red).unwrap();
+                assert!(gpu_red.is_isomorphic(), "{board}: the GPU expanded the reduced tree");
+                let red_bytes = s.bytes();
+                s.iterate(iters as u32);
+                s.finish(&mut gpu_red);
+                let mut gpu_full = make(board, true, li);
+                let mut t = GpuSolver::with_isomorphism(&mut gpu_full, false).unwrap();
+                assert!(!gpu_full.is_isomorphic());
+                let full_bytes = t.bytes();
+                t.iterate(iters as u32);
+                t.finish(&mut gpu_full);
+                let tol = 2e-3 * cpu_red.cfg.pot;
+                let e = |g: &Game| g.exploitability_fast().0;
+                let (a, b, c, d) = (e(&gpu_red), e(&cpu_red), e(&cpu_full), e(&gpu_full));
+                let (va, vb, vc, vd) = (gpu_red.ev_fast(), cpu_red.ev_fast(), cpu_full.ev_fast(), gpu_full.ev_fast());
+                eprintln!("{board} li {li}: exploitability GPU reduced {a:.5}, CPU reduced {b:.5}, CPU full {c:.5}, GPU full {d:.5}; GPU bytes {red_bytes} vs {full_bytes}");
+                for (name, x, vx) in [("CPU reduced", b, vb), ("CPU full", c, vc), ("GPU full", d, vd)] {
+                    assert!((a - x).abs() < tol, "{board} li {li}: GPU reduced {a} vs {name} {x}");
+                    assert!((va[0] - vx[0]).abs() < tol && (va[1] - vx[1]).abs() < tol, "{board} li {li}: EV {va:?} vs {name} {vx:?}");
+                }
+                assert!(red_bytes < full_bytes, "{board} li {li}: reduced {red_bytes} >= full {full_bytes}");
+            }
         }
     }
 
