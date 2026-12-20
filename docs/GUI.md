@@ -359,6 +359,18 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   solve" line with Re-solve when locks changed without a solve. Trust the read sits under the lock box in the hand
   panel: a 5 % slider, Solve, Sweep, and a small chart (EV against the read solid in the accent colour, worst case
   dashed in text-2; points clickable, a title on each).
+- **Exploit ladder** (2026-12-20, `app/js/ladder.js`, model `app/js/laddermodel.js`; design B of
+  `results/nodelock_ladder_2026-12-20/mockups/`): a fourth grid view, Ladder (`X`, or Exploit… in the lock box), in
+  place of the grid. A setup row: the player to act in our position names, the leak (over-folds, over-calls,
+  under-bluffs, bets / raises less: only those the decision allows; what each moves in its tooltip), the steps (`+5 +10
+  +20`), "earlier nodes at theory", Run ladder (a job, `postflop_ladder`, the page's progress and Stop). Then one column per
+  step, Theory first: the leak's frequency (`*` when the range could not fill the step), the other player's reply (a
+  segmented switch when there are several: before this decision, after each action) as an action bar, its mix and a
+  13x13 canvas by hand class (fixed size, never scrolls), both players' EV (Theory) or change (steps, green / red).
+  Clicking a step opens its saved tree on the page without closing the spot (the locks bar shows the ladder's locks);
+  Theory goes back. Below: the lines that change most (one row per line and action, the change in points per step).
+  CSV / JSON export (`postflop_ladders`); a spot with several ladders has a picker. Ladders come back with a `.theta`
+  file.
 - **Player models** (2026-12-15, `app/js/models.js`; ideas from GTOpen's Manage models, evidence badges and Play as
   model): a Models page (`O`, `#/models`): the presets and saved profiles on the left (kind, measured / estimated
   counts), the editor on the right (preflop table: position × spot × fold / call / raise / all-in % and sizes;

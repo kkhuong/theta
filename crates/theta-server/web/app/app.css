@@ -2037,6 +2037,27 @@ dd.im-v-mistake { color: var(--danger); }
 @media (max-width: 900px) {
   .bar-crumb:not(.bc-tabs) > a, .bar-crumb:not(.bc-tabs) > .bc-sep { display: none; }
 }
+
+/* ---------- the Ladder view (js/ladder.js; design B of results/nodelock_ladder_2026-12-20/mockups) ---------- */
+.ld { display: flex; flex-direction: column; gap: var(--s3); }
+.ld-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.ld-head select { height: 24px; font-size: var(--fs-s); max-width: 360px; }
+.ld-setup { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+.ld-setup select, .ld-setup input[type="text"] { height: 24px; font-size: var(--fs-s); }
+.ld-cols { display: grid; gap: var(--s3); }
+.ld-col { display: flex; flex-direction: column; gap: 6px; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+.ld-col:hover { border-color: var(--line-strong); }
+.ld-col:disabled { cursor: default; }
+.ld-col.pick { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ld-ct { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.ld-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ld-bar { display: flex; height: 10px; max-width: 100%; border-radius: 2px; overflow: hidden; background: var(--surface-3); }
+.ld-bar > span { display: block; height: 100%; }
+.ld-mix { display: flex; flex-wrap: wrap; gap: 2px 8px; font-variant-numeric: tabular-nums; }
+.ld-grid { display: block; max-width: 100%; height: auto; border-radius: var(--r); }
+.ld-col .kv dd.up { color: var(--ok); }
+.ld-col .kv dd.down { color: var(--danger); }
+
 /* My Hands: ODDS rows (name, number, bar with the mark it is read against, the sum) and the Best tag of WHY. */
 .mh-odds { display: grid; grid-template-columns: auto auto 56px minmax(0, 1fr); gap: 2px 6px; align-items: center; margin: 3px 0 0 4px; }
 .mh-odds-row { display: contents; }
