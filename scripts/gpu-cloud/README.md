@@ -42,9 +42,9 @@ RSS (results/gpu_wgpu_fixes_2026-12-20).
 
 ## Budget and stops (Kevin's rule)
 
-- $25 in all for these sessions (Kevin raised it from $15 on 2026-12-20; `THETA_GPU_BUDGET` overrides).
+- $30 in all for these sessions (Kevin raised it from $15 to $25, then $30, on 2026-12-20; `THETA_GPU_BUDGET` overrides).
 - The guard measures spending **on the account**: spent = `THETA_GPU_DEPOSITED` (everything ever deposited on the
-  Runpod account, default 25) minus the current balance (GraphQL `clientBalance`, the same read as `balance`), never
+  Runpod account, default 30) minus the current balance (GraphQL `clientBalance`, the same read as `balance`), never
   less than the ledger's total. Raise `THETA_GPU_DEPOSITED` with every top-up, or the guard undercounts by the
   difference (while it is set higher than the real deposits, it overcounts: the safe side). `launch` prints GPU,
   $/h, planned minutes, the worst-case cost (minutes + 30), the balance, the spent figure (plus the rest of the worst
