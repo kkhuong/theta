@@ -129,9 +129,27 @@ Solves, `pf_perf` one thread, median seconds (fingerprints identical before / af
 The f32 rows do not run the changed code; those runs always started the old binary first in each pair. The final check
 on Zen 2 (section 4) times them with the order alternated.
 
-## 4. Final check of the branch on x86 (Zen 2): see `epyc7b12_zen2/`
+## 4. Final check of the branch on x86 (Zen 2, AMD EPYC 7B12): `epyc7b12_zen2/`
 
-(filled in below when the run finishes)
+The public mirror's commit 3d9cc93 (the same postflop and script files as main) against it plus this branch's changed
+files (`fp8.rs`, `fp8_bench.rs`, `x86_level.rs`, `bench.sh`, `same-bits.sh`), both built `-C target-cpu=x86-64-v3`.
+
+- Tests (`cargo test --profile fast-test -p theta-postflop -p theta-runtime`), baseline and x86-64-v3 builds:
+  theta-postflop 122 passed (the new fp8 tests included), theta-runtime 39 / 40 passed; the one failure on both,
+  `os::tests::a_signal_reaches_the_handler`, is the pod's: the job ran under `nohup`, which leaves SIGHUP ignored, and
+  `on_stop` keeps an ignored signal ignored by design (os.rs). It passes on this Mac.
+- `bench.sh ab` main -> branch, 5 repeats, the f32 code paths (not changed): turn -6.5 %, river2k 0, play_turn +0.9 %,
+  save -2.1 %, nash6 +3.2 %, mc6_det +0.2 %; k72r (3 repeats) 94.1 -> 92.9 s (-1.3 %). Answers identical.
+- `pf_perf` one thread, 8 rounds, **order alternated** (`pfab_alt.txt`), median seconds, fingerprints identical:
+
+| solve | main | branch | |
+|---|---|---|---|
+| turn_srp 300 it., compact | 0.725 | 0.636 | **-12 %** |
+| river_srp 2000 it., compact | 0.212 | 0.182 | **-14 %** |
+| turn_srp, f32 | 0.620 | 0.624 | +0.7 % (noise) |
+| river_srp, f32 | 0.135 | 0.134 | -0.7 % |
+
+So the f32 differences of section 3 (old binary always first) were the run order, not the code.
 
 ## 5. This Mac (M3 Pro), the branch against main
 
@@ -140,6 +158,6 @@ on Zen 2 (section 4) times them with the order alternated.
 ## Cost
 
 Runpod, results/gpu_cloud/ledger.tsv: EPYC 9654 pod 46 min $0.184, EPYC 9575F pod 43 min $0.201, RTX 3070 pod (Zen 3
-host) 41 min $0.089, RTX 4090 pod (Ice Lake host) 33 min $0.187, RTX 3070 pod (Zen 2 host) (below). Pods were driven
+host) 41 min $0.089, RTX 4090 pod (Ice Lake host) 33 min $0.187, RTX 3070 pod (Zen 2 host) 29 min $0.063: **$0.72 in all** for this session (the ledger's total $0.90 of $15). Pods were driven
 over ssh (`runpod.sh launch --cpu ... --ssh`, new: CPU pods, sshd with this Mac's public key, no script) or, where the
 host had no public TCP port, through the v2 exec API.
