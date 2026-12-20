@@ -1,0 +1,23 @@
+#!/usr/bin/env snake
+# The flop spots of results/flop_target_2026-12-20 (README "Settings").
+#
+# Ante structure: GTO Wizard library structure, 0.125bb ante from every player out of a 40.125bb stack (1bb dead in
+# the pot, from the stack); BTN opens 2.3bb, BB calls (SRP) or 3-bets 9.2bb (3BP); ranges per hand class from the
+# built-in pack mtt-40bb (fixtures/gtow/preflop_lib_8max_40bb_regular_ante.json), its bet sizes.
+#
+#   snake spots.sn OUT.json [ids,...]
+import json, pathlib, sys
+root = pathlib.Path(__file__).resolve().parents[2]
+pack = json.load(open(root / "crates/theta-study/data/packs/mtt-40bb.json"))
+srp, tbp = pack["items"][0]["args"], pack["items"][1]["args"]
+
+SPOTS = [
+    {"id": "srp_k72r", "what": "SRP flop Ks7d2c, BB vs BTN 40bb (results/sims_settled_2026-12-20's K72)", "args": dict(srp, board="Ks7d2c")},
+    {"id": "srp_t96tt", "what": "SRP flop Th9h6c (two-tone, connected), BB vs BTN 40bb", "args": dict(srp, board="Th9h6c")},
+    {"id": "srp_883r", "what": "SRP flop 8d8c3h (paired), BB vs BTN 40bb", "args": dict(srp, board="8d8c3h")},
+    {"id": "3bp_a94r", "what": "3-bet pot flop Ah9d4c, BB 3-bettor vs BTN 40bb", "args": dict(tbp, board="Ah9d4c")},
+]
+
+if __name__ == "__main__":
+    only = sys.argv[2].split(",") if len(sys.argv) > 2 else None
+    json.dump([s for s in SPOTS if not only or s["id"] in only], open(sys.argv[1], "w"), indent=1)
