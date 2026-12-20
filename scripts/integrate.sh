@@ -115,7 +115,7 @@ SMOKE_DIR=results/gui_merge_2026-12-16/smoke
 # syntax is checked). Any other script is code (full for the setup scripts, which only CI's setup jobs run).
 NO_GATE_SCRIPTS="bench_util.py ship.sh soak.sh linux-test.sh cross-check.sh eval-exhaustive.sh referee_par.sh
 referee_ranges.js referee_report.js compare_gtow.js gtow_fixtures.js build-pdfs.sh gpu-cloud/bench_gpu.sh gpu-cloud/runpod.sh
-gpu-cloud/nvidia_vulkan.sh"
+gpu-cloud/nvidia_vulkan.sh perf-ci.sh perf_ci.py perf_calib.rs"
 
 push=0; check=1; mode=train; branches=(); run_cmd=(); force_tier=
 usage() { sed -n '2,/^set /p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 2; }

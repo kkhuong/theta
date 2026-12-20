@@ -1,0 +1,29 @@
+theta setup check: NVIDIA GeForce RTX 4090, 580.196.07, 144 vCPU, commit 542ad1d00672
+setup.sh --yes: exit 3 in 7m54s (on a bare ubuntu:24.04 + git, curl)
+apt packages added: 56
+step times (start, duration, step):
+      0s     0s  [setup] system: Linux x86_64 (Ubuntu 24.04.5 LTS), packages: apt-get, in a container
+      0s    13s  [setup] build: gpu-wgpu (the portable kernel (Vulkan))
+     13s     3s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+     16s    12s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends build-essential pkg-config
+     28s     4s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libvulkan1 vulkan-tools
+     32s     0s  [setup] NVIDIA: the 580.196.07 Vulkan libraries and the ICD are present
+     32s     0s  [setup] vulkan: no device
+     32s   207s  [setup] building: cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu
+    239s   235s  [setup] building the copy tuned for this processor: THETA_FEATURES=theta-cli/gpu-wgpu,theta-server/gpu-wgpu scripts/build-native.sh
+setup's own summary:
+  theta setup
+    system     Linux x86_64, Ubuntu 24.04.5 LTS, container
+    cpu        Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz (144 threads)
+    gpu        NVIDIA GeForce RTX 4090 (NVIDIA driver 580.196.07)
+    rust       cargo 1.100.1 (installed by rustup)
+    installed  Rust (rustup); build-essential pkg-config; libvulkan1 vulkan-tools
+    build      cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu (ok, 3m27s)
+    tuned      not used: it failed to build or its answers differed (scripts/build-native.sh above); the portable build is used (+3m55s)
+    gpu path   NOT ACTIVE: device gpu ran on the CPU (solved on the CPU: NVIDIA GeForce RTX 4090 (driver 580.196.07) found, but no Vulkan driver (install the NVIDIA Vulkan ICD: libnvidia-gl-580, or the driver's full package); solving on the CPU)
+    why        Vulkan does not see the NVIDIA GPU (driver 580.196.07)
+    fix        run scripts/setup.sh again and accept the NVIDIA install; details: VK_LOADER_DEBUG=error vulkaninfo --summary
+    programs   /opt/theta/target/release/theta, theta-website, theta-upi
+    next       /opt/theta/target/release/theta --help; /opt/theta/target/release/theta-website (the app at http://127.0.0.1:8787/)
+result: SETUP FAILED (exit 3; raw/setup.txt)
+exit: 3
