@@ -150,7 +150,12 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 - 204 training spots: `results/leafnet_2026-12-14/README.md` (204 spot lines, 172 distinct positions: the 8 cost-benchmark spots were solved 5 times each; no held-out position was trained on, `results/leafnet_heldout_2026-12-15/README.md`).
 - 4-11 % flop loss: `docs/reference/play.md` (Measured).
 - `.cfr` load bug: `results/iso_api_2026-12-14.md` ("Found, not fixed").
-- NVIDIA L4 session without Vulkan: `results/gpu_cloud_2026-12-19_nvidia_l4_phase0/README.md`. RTX 4090 session (Vulkan works on driver 580.173.02; bench cut short, exit 124): `results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090/` (`exit_status.txt`, `raw/vulkan_diag.txt`), `results/gpu_cloud/ledger.tsv`; no README or timings there yet, so no speed number is cited. GTO Wizard flop not solved, about 8 GB available: `results/compact_river_2026-12-19/README.md` ("Full run"), `results/compact_accuracy_2026-12-18/README.md` (Item 4). Library trees read one spot at a time, flop not read, raise fallbacks: `results/gtow_exact_trees_2026-12-19/README.md` (Remaining gap, Open).
+- NVIDIA L4 session without Vulkan: `results/gpu_cloud_2026-12-19_nvidia_l4_phase0/README.md`. RTX 4090 session (Vulkan works on driver 580.173.02; bench cut short, exit 124): `results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090/` (`exit_status.txt`, `raw/vulkan_diag.txt`), `results/gpu_cloud/ledger.tsv`. RTX 4090 timings (added 2026-12-20; also §4.7 "speed on discrete GPUs" and §6's GPU sentence):
+  1.4-2.6x a 17-thread container CPU slice on river_srp, river_big, river_wide and the turn (0.07-0.09x on river_polar):
+  `results/tune_any_machine_2026-12-19/README.md` ("Real NVIDIA data"); 0.6-1.2x a 20-thread Intel i5-13600K host
+  (cpu/gpu 0.61-0.65 river, 0.91-1.02 river_big, 1.05-1.12 river_wide, 1.13-1.19 turn; river_polar 0.027-0.038), kernel
+  tests 3 ok: `results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090_b/README.md` (table), `machine.txt`, `raw/tests.txt`;
+  tune's choices (every measured class, river small and turn medium, on the CPU): `raw/tune.json`, commit 356dbde. GTO Wizard flop not solved, about 8 GB available: `results/compact_river_2026-12-19/README.md` ("Full run"), `results/compact_accuracy_2026-12-18/README.md` (Item 4). Library trees read one spot at a time, flop not read, raise fallbacks: `results/gtow_exact_trees_2026-12-19/README.md` (Remaining gap, Open).
 
 ## §8 Reproducibility
 - Commands: `results/kernel_2026-12-14.md`, `results/stochastic_rounding_2026-12-14/README.md`, `docs/PLATFORMS.md` (GPU), `results/multiway_2026-12-14.md`, `results/batch_2026-12-14.md`, exp, `results/octopi20_2026-12-14/README.md`, `results/tune_2026-12-14.md`, `docs/USAGE.md` §15.
@@ -160,10 +165,19 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 ## Unverified bibliographic details
 - Checked against the arXiv abstract pages (2026-12-15): titles and authors of 2601.17131, 2510.04407, 2609.11923, 2503.12770,
   2611.36410 and 2608.09586.
-- Sychrovský et al. (2504.18868): only the first author is given; the full list (Sychrovský, MacQueen, Wright, Solinas, Wang,
-  Sturtevant, Bowling) is known but first names are not recorded.
+- Sychrovský et al. (2504.18868): verified 2026-12-20 against the arXiv abstract page; all seven authors now given in arXiv's
+  order (Sychrovský, Solinas, MacQueen, Wang, Wright, Sturtevant, Bowling). No venue on arXiv.
+- Inariba 2026 (2610.06028): title and sole author verified 2026-12-20 against the arXiv abstract page (submitted 5 Oct 2026).
 - Venues and page numbers of the classic papers (CFR, CFR+, DCFR, PCFR+, RNR, decomposition, safe subgame solving, max-margin, DeepStack,
   Libratus, Pluribus, ReBeL, LBR, MacQueen & Wright, Harville, Ganzfried & Sandholm, Hart & Mas-Colell, Abou Risk & Szafron, MCCFR,
   VR-MCCFR, regret-based pruning, Johanson et al. 2013, Tammelin et al. 2015) are from the author's knowledge, not from the project files;
   check them before submission.
-- Added 2026-12-19, from the author's knowledge: Gupta et al. 2015 (ICML, pages 1737-1746), Micikevicius et al. 2022 (arXiv 2209.05433, author list), the wgpu repository entry; check before submission.
+- Verified 2026-12-20 (were from the author's knowledge, added 2026-12-19):
+  - Gupta et al. 2015: proceedings.mlr.press/v37/gupta15.html: title, the four authors, ICML 2015 (PMLR volume 37), pages
+    1737-1746 all as written; PMLR series, volume and URL added.
+  - Micikevicius et al. 2022: arxiv.org/abs/2209.05433: title and all 15 authors in order as written; submitted 12 Sep 2022, no
+    venue on arXiv; URL added.
+  - wgpu: github.com/gfx-rs/wgpu: tagline "A cross-platform, safe, pure-Rust graphics API" as written; MIT or Apache-2.0;
+    native backends Vulkan, Metal, D3D12 and OpenGL (OpenGL added to the note); version 31.0.1 from Cargo.lock.
+- Other entries checked 2026-12-20 for year / venue / volume against well-known publication data: no errors found (Zinkevich et al.
+  is NIPS 20, held 2007, proceedings dated 2008, kept as written).

@@ -562,7 +562,12 @@ at the node, before and after):
   100%, 10.00 at 50%, 9.59 at 0%; worst case 3.59, 8.40, 8.67 (pot 20): half trust keeps most of the exploit and
   almost all the safety.
 - `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
-  (`base`), each hand's EV gain split by the opponent's holding and reply: `value` (called by worse), `bluff` (folds
+  (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
+  against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain
+  split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
+  gain over the fold falls in `value` (ahead now), `draw` (behind now, catches up), `pays` (behind, loses) and `bloat`
+  (ahead now, loses later), and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
+  call to improve). The parts of a bet: `value` (called by worse), `bluff` (folds
   out better; a river raise-back too), `denial` (folds out worse that had equity), `draw` (called by better and still
   ahead of the check: a draw's bigger pot or a made hand's cheaper showdown, a block bet), and the costs `pays`
   (called by better), `bloat`, `raised`, `lost` (folds out hands that would have paid). Exact: the opponent's range is
@@ -1193,6 +1198,21 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
   equity denial, draw / block and the costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes
   from (`decisions[].why`: target, base, gain_bb, kind, bet, frequency, parts, who, notes). `why: false` skips it (one
   best-response walk per decision; seconds on a wide flop).
+- WHY against every other choice (`decisions[].whys`, with `why`; after GTOpen 1.52.0): at each graded postflop
+  decision, folds included, the hero's action against every other action the solve has there that is solved (the
+  fold, or one the range takes at least 5 % of the time), each the exact split of the louder action over the quieter
+  (`postflop_why` with both): `other`, `target`, `base`, `yours` (which of the two the hero played), `edge_bb`
+  (EV(yours) - EV(other) for the combo), `best` (the other is the solve's best and yours is not; it comes first, then
+  the others by how often the solve plays them with the combo), `closes` (a call against the fold, in the call's
+  parts), and the fields of `why`. docs/reference/my_hands_odds.md.
+- ODDS (`decisions[].odds`, after GTOpen 1.53.0 / 1.54.0; formulas in docs/reference/my_hands_odds.md): facing a bet,
+  `call` with the hand's own amounts in bb (`pot`, `call`, `bet`, `before`, `raise`, `to`) and `pot_odds` = call /
+  (pot + call), `equity` (the combo against the betting range, no more betting), `gain` = EV(call) - EV(fold) in bb,
+  `got` = (gain + call) / (pot + call), `eqr` = got / equity (the call's EQR, not the range viewer's) and `net` = got -
+  pot_odds, with net x (pot + call) = gain exactly; `mdf` (`mdf` = before / (before + bet) beside `defends` = `calls`
+  + `raises`, the share of the hero's range the solve continues with); `bluffs`, the hero's own bet or raise and the
+  ones the solve makes with the combo that are bluffs or semi-bluffs with it: `needs` = risk / (risk + pot) beside
+  `folds`, how often the solve's other player folds to it against the hero's two cards (two at most).
 - A hand read twice (the same site and hand number: one file dropped twice, or a newer export of the same tables) is
   kept once; `duplicates` counts the copies dropped, and a note says so.
 - Result: `decisions` (street, spot (c-bet or check, facing a c-bet, bet or check, facing a bet, push or fold, call a
@@ -1235,9 +1255,9 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
   for preflop / PioSOLVER .cfr for postflop) and Precision for .theta (Exact: the same numbers, can keep solving;
   Small: strategies only), then the system's panel names the file and the folder (it starts in the Sims folder).
 - **Double-click** a `.theta`, `.hrcz` or `.cfr` in Finder or Explorer to open it in theta (the app bundle registers
-  the three; macOS draws their icons from the Theta Poker app icon), or **drop** one on the window. A file named on
+  the three; macOS draws their icons from the app's icon, the bird), or **drop** one on the window. A file named on
   the command line (`theta-desktop FILE`) opens too.
-- **The Sims folder** (`~/Documents/Theta Poker/Sims`, or the documents folder of Windows and Linux; Settings, Library
+- **The Sims folder** (`~/Documents/Theta Poker/Sims`: the folder keeps its name whatever the brand, so saved sims stay put; or the documents folder of Windows and Linux; Settings, Library
   files: Change…, or `THETA_SIMS_DIR`): every finished solve is saved there on its own, exact (a Monte Carlo preflop
   hand after each solve or Continue, a postflop tree after Solve or Exact, a finished flop report), never over
   another file; saved and opened files are listed under Continue on the Sims home and in Open Recent.
