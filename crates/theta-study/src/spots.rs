@@ -787,7 +787,7 @@ pub fn solve_schema() -> Value {
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
-            "max_iterations": {"type": "integer", "default": 1000, "description": "Stop after this many iterations."},
+            "max_iterations": {"type": "integer", "description": "Stop after this many iterations. Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer", "description": "Measure exploitability every this many iterations (default: adaptive, 10 to 50)."},
             "threads": {"type": "integer", "description": "Solver threads; 0 or absent: THETA_THREADS, else every core."},
             "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else the memory available (without swapping) when the tree is built)."},
@@ -952,7 +952,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let speed_scale = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
     let seconds_per_iteration = seconds_per_iteration * speed_scale.unwrap_or(1.0);
     let need_mb = need_bytes as f64 / 1e6;
-    let max_iterations = a.max_iterations.unwrap_or(1000);
+    let max_iterations = a.max_iterations.unwrap_or(crate::mode::default_max_iterations(crate::mode::board_cards(&a.board)));
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
     let mut estimate = json!({
         "memory_bytes": need_bytes, "memory_bytes_compressed": if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed },
@@ -1758,7 +1758,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
     let accuracy = a.accuracy.unwrap_or(crate::mode::default_accuracy_pct(crate::mode::board_cards(&a.board)));
     let limits = RunLimits {
         accuracy,
-        max: a.max_iterations.unwrap_or(1000),
+        max: a.max_iterations.unwrap_or(crate::mode::default_max_iterations(crate::mode::board_cards(&a.board))),
         check_every: a.check_every,
         time_limit: a.time_limit.filter(|t| *t > 0.0),
         start_at: b.done,

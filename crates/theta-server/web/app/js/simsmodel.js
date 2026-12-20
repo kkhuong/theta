@@ -14,6 +14,7 @@
 //   unblocked(cls, board)                  combos of a class the board leaves
 //   cardText(id)                           "K♠" with its four-colour suit
 //   defaultAccuracyPct(board)              the accuracy target a blank form asks for: 0.05 on a flop, 0.5 later
+//   defaultMaxIterations(board)            the iteration cap a blank form asks for: 2000 on a flop, 1200 later
 
 export const RANKS = 'AKQJT98765432';
 export const SUITS = { s: ['♠', '#1F1F1F'], h: ['♥', '#C8102E'], d: ['♦', '#0057B8'], c: ['♣', '#00843D'] };
@@ -146,6 +147,14 @@ const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Mat
  * river. */
 export const FLOP_ACCURACY_PCT = 0.05;
 export const HOME_ACCURACY_PCT = 0.5;
+/** Default mode's iteration cap when the form leaves it blank, as the server's (theta-study
+ * mode::default_max_iterations): 2000 on a flop, 1200 on a turn or river (Kevin 2026-12-20). */
+export const FLOP_MAX_ITERATIONS = 2000;
+export const HOME_MAX_ITERATIONS = 1200;
+export function defaultMaxIterations(board) {
+  const cards = String(board || '').replace(/\s+/g, '').length / 2;
+  return cards <= 3 ? FLOP_MAX_ITERATIONS : HOME_MAX_ITERATIONS;
+}
 export function defaultAccuracyPct(board) {
   const cards = String(board || '').replace(/\s+/g, '').length / 2;
   return cards <= 3 ? FLOP_ACCURACY_PCT : HOME_ACCURACY_PCT;

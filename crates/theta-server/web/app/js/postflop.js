@@ -38,7 +38,7 @@ import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { postflopSims } from './simspost.js';
-import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT } from './simsmodel.js';
+import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
@@ -59,7 +59,7 @@ const DEFAULT_FORM = {
   oop: 'AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo',
   ip: 'QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo',
   bets: SIZE_PRESETS.srp.bets, cap: 2, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '',
-  accuracy: '', maxIterations: 1000, threads: 0, maxBet: '', maxRaises: '',
+  accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '',
   oopPos: 'BB', ipPos: 'BTN',
 };
 /** Our position names, counted back from the BB (the Sims screen names the players by them). */
@@ -70,7 +70,10 @@ export function postflopPage() {
   // Accuracy blank: the street's default (defaultAccuracyPct: 0.05 % on a flop, 0.5 % on a turn or river). A form
   // saved before 2026-12-20 holds 0.5, the one default then: it becomes blank once (accuracyV 2).
   if (savedForm.accuracyV == null && Number(savedForm.accuracy) === 0.5) savedForm.accuracy = '';
-  let f = { ...DEFAULT_FORM, ...savedForm, accuracyV: 2 };
+  // Max iterations blank: the street's default (defaultMaxIterations: 2000 on a flop, 1200 on a turn or river). A form
+  // saved with the old 1000 becomes blank once (accuracyV 3).
+  if ((savedForm.accuracyV ?? 0) < 3 && Number(savedForm.maxIterations) === 1000) savedForm.maxIterations = '';
+  let f = { ...DEFAULT_FORM, ...savedForm, accuracyV: 3 };
   f.bets = { ...DEFAULT_FORM.bets, ...(f.bets || {}) };
   // From Preflop's "Flop after …": pot, stack and both ranges of that line.
   const fromPreflop = handoff.postflop;
@@ -85,8 +88,10 @@ export function postflopPage() {
   }
   // The accuracy a solve asks for: the form's, else the street's default.
   const accuracyOf = () => Number(f.accuracy) || defaultAccuracyPct(f.board);
-  let accIn = null;
-  const save = () => { store.set('postflop.form', f); memoryCheck(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); };
+  // The iteration cap a solve asks for: the form's, else the street's default.
+  const maxItersOf = () => Math.round(f.maxIterations) || defaultMaxIterations(f.board);
+  let accIn = null, itersIn = null;
+  const save = () => { store.set('postflop.form', f); memoryCheck(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
 
   // ---------- spot builder ----------
   const formBody = h('div', { class: 'pane-body' });
@@ -246,7 +251,7 @@ export function postflopPage() {
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
           : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${FLOP_ACCURACY_PCT} % on a flop, ${HOME_ACCURACY_PCT} % on a turn or river`, onInput: (v) => { f.accuracy = v ?? ''; save(); } })),
-        field('Max iterations', num(f.maxIterations, { min: 1, step: 50, onInput: (v) => { f.maxIterations = v; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
+        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { f.maxIterations = v ?? ''; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
   }
 
   function argsOf({ noBoard = false } = {}) {
@@ -256,7 +261,7 @@ export function postflopPage() {
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: accuracyOf(), max_iterations: Math.round(f.maxIterations) || 1000, mode: studyMode(), settle: 'early' };
+    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: accuracyOf(), max_iterations: maxItersOf(), mode: studyMode(), settle: 'early' };
     // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
     // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).
@@ -1005,7 +1010,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Solving again with the locks…');
-    job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: Math.round(f.maxIterations) || 1000 }, (p) => progress(p, started));
+    job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
     try {
       await job.promise;
       solveTick++;
@@ -1021,7 +1026,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
-    job = runJob(op, { ...args, accuracy: accuracyOf(), max_iterations: Math.round(f.maxIterations) || 1000 }, (p) => progress(p, started));
+    job = runJob(op, { ...args, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
     try { return await job.promise; } finally { job = null; setBusy(false); }
   }
 
@@ -1030,7 +1035,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, level === 'sweep' ? 'Sweeping trust levels…' : level == null ? 'Turning trust off…' : `Solving at trust ${Math.round(level * 100)}%…`);
-    const args = { handle, accuracy: accuracyOf(), max_iterations: Math.round(f.maxIterations) || 1000 };
+    const args = { handle, accuracy: accuracyOf(), max_iterations: maxItersOf() };
     if (level === 'sweep') args.sweep = true;
     else args.trust = level;
     job = runJob('postflop_trust', args, (p) => progress(p, started));
@@ -1199,7 +1204,7 @@ export function postflopPage() {
     const started = Date.now();
     const lockedPath = path;
     const before = await responses(lockedPath).catch(() => []);
-    job = runJob('postflop_lock', { handle, line: path, accuracy: accuracyOf(), max_iterations: Math.round(f.maxIterations) || 1000, ...extra }, (p) => progress(p, started));
+    job = runJob('postflop_lock', { handle, line: path, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...extra }, (p) => progress(p, started));
     stopBtn.hidden = false;
     try {
       const r = await job.promise;

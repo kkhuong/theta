@@ -408,7 +408,7 @@ back, with the same numbers, the next time their handle is used.
   calling) and rounds to 0.05bb: `chip_unit: 5` at 100 chips per bb, with those %, rebuilds its turn raises to the chip
   (the 33.19 % fitted to one node missed eight by up to 0.07bb).
 - **Stopping:** `accuracy` (exploitability in % of the pot; default 0.05 on a flop, 0.5 on a turn or a river: Kevin
-  2026-12-20, results/flop_target_2026-12-20; Fast mode 1.5), `max_iterations` (1000), `time_limit`
+  2026-12-20, results/flop_target_2026-12-20; Fast mode 1.5), `max_iterations` (2000 on a flop, 1200 on a turn or a river: Kevin 2026-12-20), `time_limit`
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
   through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
   `settle` (stop at the target only once the first decisions' frequencies have settled, else flag the answer:

@@ -290,7 +290,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
   raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Default** study-mode switch; "% of pot" blank by default: the street's
   default, 0.05 on a flop and 0.5 on a turn or river, shown as the placeholder, the rule in its tooltip; a form saved
-  with the old 0.5 becomes blank once).
+  with the old 0.5 becomes blank once; "Max iterations" likewise blank: 2000 on a flop, 1200 on a turn or river, a form
+  saved with the old 1000 becomes blank once).
   Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Default), the simpler tree when Fast used
   one, and **Exact** after a Fast answer (the same spot in Default mode on the same handle: the server continues the
   Fast solve when it kept the tree, so the answer is Default's). An **Unstable** badge (amber) follows the accuracy

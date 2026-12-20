@@ -3,8 +3,9 @@
 **Decision, later the same day** (Kevin: "for flops i think we do 0.05%"): the flop default is **0.05 %** of the pot,
 not the 0.22 % measured below. The table shows why: at 0.22 % the K72 BB root is still 41.5 points off the converged
 answer; it needs about 0.05 % to settle (about 1,300 iterations, roughly 9x the 0.5 % time). Turns and rivers stay
-0.5 %, Fast mode 1.5 %. Note: `max_iterations` still defaults to 1000, so a flop like K72 stops there (short of
-0.05 %) unless a call raises it. The measurements below are of the 0.22 % version and were not rerun at 0.05 %.
+0.5 %, Fast mode 1.5 %. With it the default `max_iterations` went from 1000 on every street to **2000 on a flop and
+1200 on a turn or river** (Kevin: "2000 iteration cap for flop, turns and rivers at 1200"), so K72's ~1,300 fit under
+the cap. The measurements below are of the 0.22 % version and were not rerun at 0.05 %.
 
 ## As measured: 0.22 %
 

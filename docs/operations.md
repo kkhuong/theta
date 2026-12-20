@@ -1296,7 +1296,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `gpu_share` | number |  |  | device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used. |
 | `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
 | `accuracy` | number |  |  | Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5). |
-| `max_iterations` | integer |  | `1000` | Stop after this many iterations. |
+| `max_iterations` | integer |  |  | Stop after this many iterations. Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  | Measure exploitability every this many iterations (default: adaptive, 10 to 50). |
 | `threads` | integer |  |  | Solver threads; 0 or absent: THETA_THREADS, else every core. |
 | `memory_mb` | number |  |  | Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else the memory available (without swapping) when the tree is built). |

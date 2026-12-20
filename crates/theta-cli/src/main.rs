@@ -674,8 +674,9 @@ enum PostflopAction {
         /// Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5).
         #[arg(long)]
         accuracy: Option<f64>,
-        #[arg(long, default_value_t = 1000)]
-        max_iterations: u64,
+        /// Stop after this many iterations (default 2000 on a flop, 1200 on a turn or river).
+        #[arg(long)]
+        max_iterations: Option<u64>,
         /// Study mode: default (exact, the default) or fast (1.5 % of the pot or 60 s, a simpler tree when the
         /// full one would not make it; the result says the accuracy reached). docs/USAGE.md, "Fast mode and Default mode".
         #[arg(long, value_parser = ["default", "fast"])]

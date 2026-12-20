@@ -48,6 +48,23 @@ pub fn default_accuracy_pct(cards: usize) -> f64 {
     }
 }
 
+/// Default mode's iteration cap on a flop (Kevin 2026-12-20: "2000 iteration cap for flop, turns and rivers at
+/// 1200"; it was 1000 on every street): the 40bb SRP K72r flop needs about 1,300 iterations to reach
+/// [`FLOP_ACCURACY_PCT`] (results/flop_target_2026-12-20).
+pub const FLOP_MAX_ITERATIONS: u64 = 2000;
+/// The iteration cap on a turn or a river (Kevin 2026-12-20).
+pub const HOME_MAX_ITERATIONS: u64 = 1200;
+
+/// postflop_solve's `max_iterations` when the call gives none, for a board of `cards` cards:
+/// [`FLOP_MAX_ITERATIONS`] on a flop, [`HOME_MAX_ITERATIONS`] on a turn or a river.
+pub fn default_max_iterations(cards: usize) -> u64 {
+    if cards <= 3 {
+        FLOP_MAX_ITERATIONS
+    } else {
+        HOME_MAX_ITERATIONS
+    }
+}
+
 /// The number of cards of a board as a call writes it ("Kh7d2c", "Kh 7d 2c").
 pub fn board_cards(board: &str) -> usize {
     board.split_whitespace().collect::<String>().len() / 2
