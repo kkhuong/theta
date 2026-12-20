@@ -10,8 +10,21 @@
 \usepackage{caption}
 \usepackage{float}
 \usepackage{enumitem}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[most]{tcolorbox}
+\usepackage{tocloft}
+\setlength{\cftbeforesecskip}{1pt}
+\setlength{\cftbeforepartskip}{6pt}
+\renewcommand{\cftsecfont}{\normalfont}
+\renewcommand{\cftsecpagefont}{\normalfont}
 \usepackage[hidelinks]{hyperref}
 \setlist{itemsep=1pt,topsep=3pt}
+\newtcolorbox{gloss}[1][]{colback=gray!5, colframe=gray!55, boxrule=0.5pt, arc=2pt, left=5pt, right=5pt, top=3pt, bottom=3pt, fonttitle=\bfseries\small, #1}
+\newtcolorbox{keyidea}[1][]{colback=blue!3, colframe=blue!40!black, boxrule=0.5pt, arc=2pt, left=5pt, right=5pt, top=3pt, bottom=3pt, fonttitle=\bfseries\small, #1}
+\newcommand{\bb}{\,bb}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\pct}{\,\%}
 \renewcommand{\arraystretch}{1.12}
@@ -32,7 +45,17 @@ describes the architecture reached by the December 2026 refactor: five layers of
 down, one implementation of every foundation concept, engines that use Theta Solver's own data layout, compatibility
 translated at the edges, an operation registry as the only API, and the guardrails (golden tests, benchmarks, an
 architecture check, an accuracy contract) that keep the shape from eroding.
+
+Part~\ref{part:solver} says what Theta
+Solver does, then builds up, step by step and on one running example, how its postflop solver computes a strategy: game
+trees, regret matching, counterfactual regret minimisation (CFR) and what Theta Solver adds to it (discounting, storage
+in 32, 16 and 8 bits, multithreading, GPU kernels, stopping rules). It ends with how Theta Solver differs from other
+solvers, a map from each step to the crate that runs it, and exercises with answers.
 \end{abstract}
+
+{\small\tableofcontents}
+
+\part{Architecture}\label{part:arch}
 
 \section{Goals}
 
@@ -172,7 +195,7 @@ long-running server returns to its starting memory after hundreds of solves. \co
 progress; \code{compat} defines the \code{Compat} option that engines take where HRC-exact behaviour is required, and
 the process-wide mode that only the edges read.
 
-\section{Engines (layer 1)}
+\section{Engines (layer 1)}\label{sec:engines}
 
 \paragraph{theta-preflop.} Enumerated preflop solving over the 169 hand classes (fictitious play or CFR$^+$, at most
 three players per pot), Monte Carlo CFR over arbitrary trees, future game simulation (FGS), tournament and satellite
@@ -187,7 +210,8 @@ per-card banks; the traverser's fold and call share one sweep. The three-player 
 evaluators with card removal among all players and per-card sweeps, two to four and a half times faster than its
 first version with identical answers. A Metal path runs the heads-up DCFR loop on the GPU over the same arenas
 (shared, unified memory). Best response and exploitability, node locks, restricted Nash response (``trust''), the WHY
-decomposition (walking sixteen opponent pieces per pass) and exploit views are engine functions.
+decomposition (walking sixteen opponent pieces per pass) and exploit views are engine functions. Part~\ref{part:solver}
+explains the algorithm step by step.
 
 \paragraph{Engines do not use each other.} Equity realization needs flop solves inside a preflop solve; the API passes
 theta-postflop's flop solver to theta-preflop as a function. The three-player mode values hand ends through an
@@ -393,5 +417,877 @@ Postflop cases have no ante; preflop cases post a 1\,bb big-blind ante from the 
   measurement, type checks for the web application, a cache-friendly layout of the preflop range tables, a multiway
   leaf value net and warm-start nets.
 \end{itemize}
+
+%=====================================================================
+\part{How the solver works}\label{part:solver}
+%=====================================================================
+
+Every algorithm is described as Theta Solver's code runs it (file names are given so you
+can read along); where Theta Solver differs from the textbook, the text says so. Every number in the examples was
+computed by the script \code{docs/architecture/teach\_numbers.sn} (run it with \code{snake}), and the running example
+was also solved by Theta Solver itself, which gave the same values (Section~\ref{sec:t-oneit}).
+
+\begin{gloss}[title={Poker terms used in this part}]
+\small
+\textbf{Hold'em.} Each player gets two private cards (\emph{hole cards}); five public cards (the \emph{board}) are
+dealt in three rounds: the \emph{flop} (3 cards), the \emph{turn} (1) and the \emph{river} (1). A player's hand is
+the best five cards out of their two plus the board. Betting before the flop is \emph{preflop}; after it,
+\emph{postflop}.
+\textbf{Pot:} the chips bet so far, which the winner takes. \textbf{Bet b50:} a bet of 50\pct{} of the pot (5 chips into
+a pot of 10). \textbf{Fold:} give up the hand and the pot. \textbf{Call:} match the bet. \textbf{Check:} bet nothing when
+nobody has bet. \textbf{Raise:} bet more after a bet. \textbf{All-in:} bet every chip one has. \textbf{Showdown:} after
+the last bet is called (or both check on the river), the better hand wins the pot; equal hands split it.
+\textbf{OOP / IP:} out of position (acts first on each postflop street) / in position (acts last).
+\textbf{Combo:} one exact pair of hole cards, such as K$\clubsuit$K$\diamondsuit$; there are
+$\binom{52}{2}=1326$ of them. \textbf{Hand class:} combos that are the same up to suits (AA, AKs = suited, AKo =
+offsuit); there are 169. \textbf{Range:} the set of combos a player can hold at a point, each with a weight
+(probability). \textbf{Blocker / card removal:} holding a card means the opponent cannot hold it.
+\textbf{Ante:} a forced bet every player (or only the big blind) posts before the deal; every example here says how
+antes were posted. \textbf{bb:} big blind, the unit of stacks. \textbf{ICM:} the Independent Chip Model, which turns
+tournament chip stacks into prize-money equity.
+\end{gloss}
+
+%---------------------------------------------------------------------
+\section{What Theta Solver does}\label{sec:t-what}
+
+A \emph{poker solver} is a program that, given the rules of a betting situation (a \emph{spot}), computes a strategy
+that cannot be beaten: for each hand a player can hold at each decision, how often to take each action. Players use
+solvers to study. Theta Solver answers these kinds of questions, each through one operation of the API
+(Section~\ref{sec:layers}):
+
+\begin{description}[leftmargin=0pt, itemsep=2pt]
+\item[Preflop push/fold.] ``Three players are left in a tournament paying 50/30/20, with no ante; with 8\bb{} in the small
+  blind, which hands should go all-in?'' Operation \code{nash} (command \code{theta nash -{}-stacks \dots{} -{}-icm 50,30,20}). The
+  enumerated engine solves over the 169 hand classes using exact all-in equities.
+\item[Full preflop trees.] ``8-max at 20\bb{} with a big-blind ante of 1\bb{} posted from the stack: what does each seat open, and how does the
+  big blind defend?'' The same operation with raise sizes, limps and calls; the Monte Carlo engine handles any number of
+  players. Payoffs can be chips (\emph{chip EV}), ICM, tournament ICM against the whole field (DE-ICM), future game
+  simulation (FGS: value the stacks after simulating the next hands), bounties or satellite seats.
+\item[Postflop heads-up solves.] ``Button against big blind on K$\heartsuit$7$\diamondsuit$2$\clubsuit$ with these
+  ranges and these bet sizes (the preflop antes are already in the pot, dead money): how should each
+  hand play every street?'' Operation \code{postflop\_solve}, the exact
+  engine this part teaches. Three-way pots: \code{postflop\_solve\_multiway}.
+\item[Reports over many flops.] ``How often does the preflop raiser bet on each of the 1,755 different flops, by
+  texture?'' Operation \code{postflop\_report} solves a set of flops and aggregates them.
+\item[Node locking and exploits.] ``If this opponent never bluffs the river, how should I adjust?'' Operation
+  \code{postflop\_lock} fixes a strategy at a decision and solves the rest of the tree again; best responses,
+  ``trust the read'' (a restricted Nash response~\cite{johanson2007rnr}) and the WHY split of a bet's gain are further
+  exploit tools.
+\item[Play mode.] \code{theta play}: play heads-up against Theta Solver (a preflop blueprint plus safe re-solving of the
+  later streets~\cite{burch2014decomposition,brown2017safe}), for study and sparring only.
+\item[Hand-history study.] ``Which of my decisions last month cost the most?'' Operation \code{my\_hands} imports hand
+  histories and ranks mistakes by the big blinds lost against a solve.
+\item[Surfaces.] The \code{theta} command, a web and desktop application, an HTTP API, an MCP server for AI agents,
+  and \code{theta-upi}, which speaks PioSOLVER's text command language. All of them call the same operations.
+\end{description}
+
+\paragraph{How they fit together.} The two engines (preflop and postflop) compute strategies and values; the services
+combine engine calls into features (a report is many postflop solves; My Hands grades your decisions against preflop
+and postflop solves; Play uses both engines for its bot); the API names each capability and turns it into JSON; the
+surfaces call the API. Equity realization connects the engines: a preflop solve can value the flop with exact
+postflop solves (Section~\ref{sec:engines}). The rest of this part follows one postflop solve from the inside.
+
+%---------------------------------------------------------------------
+\section{What a solver computes}\label{sec:t-nash}
+
+\paragraph{The game.} A postflop spot is a \emph{two-player zero-sum game with imperfect information}. Two players
+(OOP and IP) take turns choosing actions; cards are dealt by chance; each player sees the board and their own two cards
+but not the opponent's. Theta Solver measures money relative to the start of the spot: the pot $P$ at the start is dead
+money (already in the middle), and at the end each player's payoff is what they take from the pot minus what they put in
+since the start (\code{tree.rs}, ``money model''). The two payoffs of every ending add up to $P$, so one player's gain
+is the other's loss: the game is \emph{constant-sum}, which is zero-sum up to a constant.
+
+\paragraph{Strategy.} A \emph{strategy} for a player gives, for every decision point and every combo the player could
+hold there, a probability for each legal action. Strategies are \emph{mixed}: ``bet 33\pct{} of the time, check 67\pct''
+is normal, and it is how a player stays unpredictable.
+
+\paragraph{Nash equilibrium.} A pair of strategies $(\sigma_{\mathrm{OOP}}, \sigma_{\mathrm{IP}})$ is a Nash equilibrium
+when neither player can gain by changing their own strategy while the other keeps theirs. In a two-player zero-sum game
+every equilibrium gives each player the same expected payoff, the \emph{game value}; an equilibrium strategy guarantees
+at least the game value against \emph{any} opponent. That is what ``unbeatable'' means here: not that it wins the most
+against a weak player, but that no opponent can do better than the game value against it.
+
+\paragraph{Best response and exploitability.} A \emph{best response} to a fixed opponent strategy is a strategy that
+earns the most against it; it is found by one walk of the tree that picks, for each hand at each own decision, the
+action with the highest value. Let $\mathrm{BR}_{\mathrm{OOP}}$ be what OOP earns by best-responding to IP's strategy,
+and $\mathrm{BR}_{\mathrm{IP}}$ the same for IP. Theta Solver's measure of distance from equilibrium is
+(\code{Game::exploitability}, \code{solver.rs})
+\begin{equation}\label{eq:expl}
+  \varepsilon \;=\; \frac{\mathrm{BR}_{\mathrm{OOP}} + \mathrm{BR}_{\mathrm{IP}} - P}{2},
+\end{equation}
+the average of what the two players could gain by deviating, reported as a percentage of the pot. Since each player
+earns at least the game value with a best response, $\mathrm{BR}_{\mathrm{OOP}} + \mathrm{BR}_{\mathrm{IP}} \ge P$, so
+$\varepsilon \ge 0$, with equality exactly at an equilibrium. A solve stops when $\varepsilon$ is below a target
+(0.5\pct{} of the pot by default). With tournament payoffs (ICM) the game is no longer constant-sum; Theta Solver then
+reports each player's own gain from deviating.
+
+%---------------------------------------------------------------------
+\section{The game tree}\label{sec:t-tree}
+
+\paragraph{The public tree.} A solver works on a tree. Its nodes are of four kinds:
+\begin{itemize}
+\item a \emph{decision} of one player, with one child per legal action (fold, check, call, bet or raise of a given size);
+\item a \emph{chance} node, where the turn or river card is dealt, with one child per card;
+\item a \emph{fold} terminal, where one player gave up;
+\item a \emph{showdown} terminal, where the better hand wins.
+\end{itemize}
+Theta Solver's tree is \emph{public}: it contains only what both players see (actions and board cards), not the hole
+cards. The bet sizes come from the user as percentages of the pot per street and player (\code{TreeConfig} in
+\code{tree.rs}: bets, raises, donk bets, a cap on bets per street, an all-in threshold).
+
+\paragraph{Hands as vectors.} Instead of one tree per pair of hole cards, every node carries, for each player, a
+\emph{vector} indexed by that player's possible combos. A player's list of combos is their range with the zero-weight
+combos and those that use a board card removed (\code{Game::build}, \code{solver.rs}); at most 1,326 entries, often a few
+hundred. This \emph{vector form} of CFR goes back to Johanson et al.'s public-tree evaluation~\cite{johanson2011br,johanson2012pcs}.
+Each decision stores one row of numbers per action and per hand, \code{actions}\,$\times$\,\code{hands} in all.
+
+\paragraph{Information sets.} A player cannot tell apart two situations that differ only in the opponent's cards. The
+pair (public node, own combo) is called an \emph{information set}: the player must act the same way in every situation
+of it. So a strategy is exactly one probability per (decision, action, own combo): one entry of the row above.
+
+\paragraph{The running example.} We use one small river spot throughout (Figure~\ref{fig:t-tree}). The board is
+K$\heartsuit$\,9$\spadesuit$\,6$\diamondsuit$\,3$\clubsuit$\,2$\clubsuit$; there is \textbf{no ante}: the pot of
+$P=10$ chips is dead money at the root, and each player has 20 behind. OOP has no bet in this tree (it checks); IP
+checks or bets 5 (b50); facing the bet, OOP folds or calls; there are no raises. Each player holds one of three combos,
+weight 1 each:
+\begin{center}\small
+\begin{tabular}{@{}lll@{\qquad}lll@{}}
+\toprule
+\multicolumn{3}{c}{OOP} & \multicolumn{3}{c}{IP} \\
+combo & hand & role & combo & hand & role \\
+\midrule
+K$\spadesuit$Q$\diamondsuit$ & pair of kings & bluff-catcher & K$\clubsuit$K$\diamondsuit$ & three kings & value (beats every OOP combo) \\
+K$\clubsuit$5$\clubsuit$ & pair of kings & bluff-catcher & Q$\clubsuit$J$\clubsuit$ & queen high & air (loses to every OOP combo) \\
+9$\heartsuit$8$\heartsuit$ & pair of nines & bluff-catcher & 8$\heartsuit$7$\heartsuit$ & king high (8, 7 kickers) & air \\
+\bottomrule
+\end{tabular}
+\end{center}
+Two pairs of combos cannot occur together, because they share a card: K$\clubsuit$5$\clubsuit$ with
+K$\clubsuit$K$\diamondsuit$ (the K$\clubsuit$) and 9$\heartsuit$8$\heartsuit$ with 8$\heartsuit$7$\heartsuit$ (the
+8$\heartsuit$). That leaves 7 compatible pairs out of 9. This \emph{card removal} matters: K$\clubsuit$5$\clubsuit$ can
+never be up against IP's value hand.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  dec/.style={draw, rounded corners=2pt, fill=blue!6, align=center, inner sep=3pt, minimum height=0.8cm},
+  ter/.style={draw, fill=gray!10, align=center, inner sep=3pt, minimum height=0.8cm},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1pt},
+  level distance=1.45cm]
+\node[dec] (r) at (0,0) {OOP\\pot 10};
+\node[dec] (ip) at (0,-1.6) {IP\\pot 10};
+\node[ter] (sd0) at (-3.4,-3.3) {showdown\\winner $+10$, loser $0$, tie $+5$ each};
+\node[dec] (oo) at (2.6,-3.3) {OOP\\pot 15, to call 5};
+\node[ter] (fd) at (0.4,-5.1) {fold\\OOP $0$, IP $+10$};
+\node[ter] (sd5) at (4.8,-5.1) {showdown\\winner $+15$, loser $-5$};
+\draw (r) -- node[lab]{check} (ip);
+\draw (ip) -- node[lab]{check} (sd0);
+\draw (ip) -- node[lab]{bet 5} (oo);
+\draw (oo) -- node[lab]{fold} (fd);
+\draw (oo) -- node[lab]{call} (sd5);
+\end{tikzpicture}
+\caption{The running example's public tree (river K$\heartsuit$9$\spadesuit$6$\diamondsuit$3$\clubsuit$2$\clubsuit$,
+no ante, pot 10 dead money, IP may bet 5). Payoffs are Theta Solver's: what a player takes from the pot minus what they
+put in since the root, so the two payoffs of every leaf sum to the pot. The decisions hold one row per action of
+three numbers, one per combo of the acting player.}
+\label{fig:t-tree}
+\end{figure}
+
+A real flop tree has the same structure with chance nodes for the turn and river: Theta Solver's GTO Wizard-exact
+40\bb{} K$\spadesuit$7$\diamondsuit$2$\clubsuit$ flop tree has 14.5 million nodes and 9.5 billion (decision,
+action, hand) entries, 99.35\pct{} of them on the river (\code{results/speed\_pass\_2026-12-17}).
+
+%---------------------------------------------------------------------
+\section{Regret matching}\label{sec:t-rm}
+
+Before trees, take a single decision repeated many times. \emph{Regret matching}~\cite{hart2000regretmatching} is the
+learning rule at the heart of every CFR solver.
+
+\paragraph{Regret.} Play a mixed strategy $\sigma$ over actions $a$. After a round, the payoff action $a$ would have
+given is $u(a)$, and the strategy's expected payoff is $v=\sum_a \sigma(a)\,u(a)$. The \emph{regret} of $a$ is how much
+better $a$ would have done: $u(a)-v$. The \emph{cumulative regret} adds these up over rounds:
+\[
+  R^{T}(a) \;=\; \sum_{t=1}^{T} \bigl(u^{t}(a) - v^{t}\bigr).
+\]
+
+\paragraph{The rule.} Next round, play each action in proportion to its positive cumulative regret; if no action has
+positive regret, play uniformly:
+\begin{equation}\label{eq:rm}
+  \sigma^{T+1}(a) \;=\; \frac{\max\bigl(R^{T}(a),0\bigr)}{\sum_{b}\max\bigl(R^{T}(b),0\bigr)}
+  \quad\text{(uniform if the denominator is 0).}
+\end{equation}
+This is \code{regret\_match} in \code{solver.rs}, applied to every hand's row at once.
+
+\paragraph{The toy.} A stripped-down river: pot 10, no ante, IP holds a value hand or air (half the time each) and
+always bets 5 with the value hand. Two decisions are left: IP's air hand chooses \emph{bet} (a bluff) or \emph{check}
+(and lose the showdown, payoff 0); OOP's bluff-catcher, facing the bet, chooses \emph{call} or \emph{fold}. A bluff that
+is folded to wins the pot ($+10$), a called bluff loses its bet ($-5$). For OOP, calling loses 5 against the value hand
+and wins 15 (the pot plus the bet) against air; folding gets 0. If the air hand bluffs with probability $b$ and OOP
+calls with probability $c$, the action values are (weighting OOP's by the chance of each IP hand betting):
+\[
+  u_{\text{IP}}(\text{bet}) = -5c + 10(1-c),\qquad u_{\text{IP}}(\text{check}) = 0,\qquad
+  u_{\text{OOP}}(\text{call}) = \tfrac12(-5) + \tfrac12 b\,(15),\qquad u_{\text{OOP}}(\text{fold}) = 0.
+\]
+Both players start uniform and update at the same time with~\eqref{eq:rm} (Table~\ref{tab:t-rm}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}r rr rr rr rr@{}}
+\toprule
+ & \multicolumn{2}{c}{strategy} & \multicolumn{2}{c}{IP air: values} & \multicolumn{2}{c}{OOP: values} & \multicolumn{2}{c}{cumulative regret after $t$} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
+$t$ & $b$ (bet) & $c$ (call) & bet & check & call & fold & IP [bet, check] & OOP [call, fold] \\
+\midrule
+1 & 0.500 & 0.500 & $+2.500$ & 0 & $+1.250$ & 0 & $[+1.250, -1.250]$ & $[+0.625, -0.625]$ \\
+2 & 1.000 & 1.000 & $-5.000$ & 0 & $+5.000$ & 0 & $[+1.250, +3.750]$ & $[+0.625, -5.625]$ \\
+3 & 0.250 & 1.000 & $-5.000$ & 0 & $-0.625$ & 0 & $[-2.500, +5.000]$ & $[+0.625, -5.000]$ \\
+4 & 0.000 & 1.000 & $-5.000$ & 0 & $-2.500$ & 0 & $[-7.500, +5.000]$ & $[+0.625, -2.500]$ \\
+\bottomrule
+\end{tabular}
+\caption{Four rounds of regret matching on the air-versus-bluff-catcher toy (pot 10, bet 5, no ante). Round 1: the air
+hand's bet is worth $0.5(-5)+0.5(10)=2.5$ and its strategy's value is $0.5(2.5)+0.5(0)=1.25$, so the regrets are
+$2.5-1.25=+1.25$ for bet and $-1.25$ for check; round 2 therefore bets with probability $1.25/1.25=1$. Round 3: IP's
+cumulative regrets $[1.25, 3.75]$ give $b=1.25/5=0.25$.}
+\label{tab:t-rm}
+\end{table}
+
+\paragraph{What happens.} The players chase each other: OOP calls more when IP bluffs a lot, IP stops bluffing when OOP
+calls, and so on. The \emph{current} strategies keep cycling; after 10,000 rounds the current strategy is again
+``always bluff, always call''. The \emph{average} strategy, however, settles (Figure~\ref{fig:t-rm}): after 1,000 rounds
+it bluffs 32.0\pct{} and calls 67.3\pct, after 10,000 rounds 33.6\pct{} and 66.3\pct. The equilibrium is $b=1/3$, $c=2/3$:
+OOP calls just often enough that a bluff breaks even ($-5c+10(1-c)=0$, so $c=2/3$, the share $\frac{P}{P+B}$ of a pot
+$P$ against a bet $B$), and IP bluffs just often enough that calling breaks even ($-2.5+7.5b=0$, so $b=1/3$: bluffs are
+$\frac{B}{P+2B}=\frac14$ of the betting range).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.78\linewidth, height=5.0cm, xlabel={round $t$}, ylabel={probability}, xmin=1, xmax=200, ymin=0, ymax=1.02,
+  legend style={font=\scriptsize, at={(0.99,0.03)}, anchor=south east, legend columns=2}, tick label style={font=\scriptsize}, label style={font=\small}]
+\addplot[blue!60, thin] table[x=t, y=bet] {teach_rm.tsv};
+\addplot[red!60, thin, dashed] table[x=t, y=call] {teach_rm.tsv};
+\addplot[blue!80!black, very thick] table[x=t, y=avgbet] {teach_rm.tsv};
+\addplot[red!80!black, very thick, dashed] table[x=t, y=avgcall] {teach_rm.tsv};
+\addplot[gray, densely dotted, domain=1:200] {1/3};
+\addplot[gray, densely dotted, domain=1:200] {2/3};
+\legend{current bluff $b$, current call $c$, average bluff, average call}
+\end{axis}
+\end{tikzpicture}
+\caption{Regret matching on the toy: the current strategies (thin) cycle; the averages (thick) approach the equilibrium
+$b=1/3$, $c=2/3$ (dotted).}
+\label{fig:t-rm}
+\end{figure}
+
+\begin{keyidea}[title={Why the average converges}]
+\small
+Regret matching guarantees that the average regret of every action shrinks: after $T$ rounds,
+$\max_a R^{T}(a)/T \le \Delta\sqrt{|A|}/\sqrt{T}$, where $\Delta$ is the range of the payoffs and $|A|$ the number of
+actions~\cite{hart2000regretmatching}. In a two-player zero-sum game, if both players' average regrets are at most
+$\epsilon$, the pair of \emph{average} strategies is a $2\epsilon$-equilibrium: neither player could have gained more
+than $\epsilon$ per round on average by any fixed strategy, which is what the average strategy's exploitability
+measures. Nothing is promised about the current strategy, which can cycle forever, as in Figure~\ref{fig:t-rm}.
+\end{keyidea}
+
+%---------------------------------------------------------------------
+\section{Counterfactual regret minimisation (CFR)}\label{sec:t-cfr}
+
+CFR~\cite{zinkevich2007cfr} runs regret matching at every information set of a tree at once. The one idea it needs is
+which payoff to use for an action deep in the tree.
+
+\paragraph{Reach.} The \emph{reach} of a node for a player's combo $h$ is the probability that the player's own
+strategy takes $h$ there: the product of that player's action probabilities along the path, times the combo's weight in
+the starting range. In vector form, player $p$'s reach is a vector $\pi_p$ over $p$'s combos, multiplied entry by entry
+by the strategy row of each of $p$'s actions on the path.
+
+\paragraph{Counterfactual value.} The \emph{counterfactual value} of node $n$ for combo $h$ of player $i$ is what $h$
+earns from $n$ on, weighted by how likely the opponent's combos are to have arrived there, \emph{as if} $i$ had played to
+reach $n$ (hence ``counterfactual''): $i$'s own reach is left out. At a terminal,
+\begin{equation}\label{eq:cfv}
+  v_i(n,h) \;=\; \sum_{g\,\in\,H_{-i},\; g\,\cap\, h=\emptyset} \pi_{-i}(n,g)\; u_i(n,h,g),
+\end{equation}
+summed over the opponent's combos $g$ that share no card with $h$, where $u_i$ is the payoff of the leaf. Theta Solver
+keeps exactly this unnormalised sum (\code{fold\_values} and \code{showdown\_values} in \code{solver.rs}); dividing by
+the compatible opponent weight gives the expected value per hand that the app shows.
+
+\paragraph{Regret at a decision.} At a decision of player $i$ with strategy $\sigma(a,h)$, the node's value is
+$v(h)=\sum_a \sigma(a,h)\,v_a(h)$, where $v_a$ is the counterfactual value of the child of action $a$; the instantaneous
+regret of $a$ for $h$ is $v_a(h)-v(h)$, accumulated exactly as in regret matching. Zinkevich et al.\ proved that
+keeping every information set's counterfactual regret small keeps the whole strategy's regret small, so the average
+strategies of CFR converge to an equilibrium, with exploitability falling like $1/\sqrt{T}$.
+
+\subsection{One iteration, step by step}\label{sec:t-steps}
+
+Theta Solver's iteration (\code{Game::iterate}, \code{solver.rs}; the readable reference is the function \code{cfr} in
+\code{solver.rs}, the fast one \code{fast::walk} in \code{fast.rs}) walks the tree once per player: first with OOP as
+the \emph{traverser} (the player whose regrets are updated), then with IP. One walk is a recursion that does a top-down
+pass (reaches flow down) and a bottom-up pass (values flow up) at once (Figure~\ref{fig:t-passes}):
+
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{Current strategy.} On entering a decision, regret-match its regret row~\eqref{eq:rm}: one probability per
+  (action, hand of the acting player).
+\item \textbf{Top-down: reaches.} The walk carries two vectors: the traverser's reach $\pi_t$ and the opponent's reach
+  $\pi_o$. Going into action $a$ of the acting player, that player's vector is multiplied entry by entry by the row
+  $\sigma(a,\cdot)$; the other vector passes unchanged. At a chance node dealing card $c$, the combos holding $c$ get
+  reach 0 in both vectors. A subtree that no opponent combo reaches (all of $\pi_o$ zero, and not the traverser's
+  decision) is worth 0 and is skipped.
+\item \textbf{Terminal values.} At a fold, every compatible pair pays the same, so \eqref{eq:cfv} is $u$ times the
+  compatible opponent reach; at a showdown, compare hand strengths (Section~\ref{sec:t-showdown}). Both handle card
+  removal in $O(n)$ for $n$ hands instead of $O(n^2)$.
+\item \textbf{Bottom-up: values.} At the traverser's decision, the node value is $v=\sum_a\sigma(a,\cdot)\,v_a$, entry
+  by entry. At the opponent's decision, the values of the children are simply added (the opponent's probabilities are
+  already inside $\pi_o$). At a chance node, the children's values are added and multiplied by the chance weight
+  (Section~\ref{sec:t-chance}).
+\item \textbf{Updates.} At the traverser's decision only, on the way back up: discount the old regrets, add
+  $v_a - v$, and add the traverser's reach times the current strategy to the \emph{strategy sum}, whose normalised rows
+  are the \emph{average strategy}, the answer of the solve (Section~\ref{sec:t-dcfr} gives Theta Solver's discounts).
+\item \textbf{Alternation.} OOP's walk runs first and changes OOP's regrets; IP's walk in the same iteration already
+  sees OOP's new current strategy. These are \emph{alternating updates}, as in CFR$^+$~\cite{tammelin2014cfrplus};
+  the original CFR updated both players from the same strategies (\emph{simultaneous} updates). Theta Solver alternates
+  in every CFR variant it offers (\code{kernel.rs}).
+\end{enumerate}
+
+\begin{algorithm}[t]
+\caption{One CFR walk as Theta Solver runs it (\code{cfr} in \code{solver.rs}; vectors over hands, products entry by
+entry). \textsc{Iterate}($t$) calls \textsc{Walk}(root, $p$, $w_p$, $w_{1-p}$, $t$) for $p=$ OOP, then $p=$ IP, where $w$
+are the starting range weights.}
+\label{alg:t-cfr}
+\small
+\begin{algorithmic}[1]
+\Function{Walk}{$n$, $p$, $\pi_t$, $\pi_o$, $t$} \Comment{returns $p$'s counterfactual values at $n$, one per hand}
+  \State \textbf{if} $n$ is not $p$'s decision \textbf{and} $\pi_o = 0$ \textbf{then return} $0$
+  \State \textbf{if} $n$ is a fold \textbf{then return} \Call{FoldValues}{$n$, $\pi_o$}
+  \State \textbf{if} $n$ is a showdown \textbf{then return} \Call{ShowdownValues}{$n$, $\pi_o$}
+  \If{$n$ is a chance node}
+    \State $v \gets 0$
+    \ForAll{cards $c$ dealt at $n$} \Comment{in parallel; summed in card order}
+      \State $v_c \gets$ \Call{Walk}{child$(c)$, $p$, $\pi_t$ with $c$-combos zeroed, $\pi_o$ with $c$-combos zeroed, $t$}
+      \State set $v_c(h)\gets 0$ for $p$'s combos $h$ holding $c$; \quad $v \gets v + v_c$
+    \EndFor
+    \State \Return $w_n \cdot v$ \Comment{$w_n = 1/(52-|\text{board}|-4)$}
+  \EndIf
+  \State $\sigma \gets$ \Call{RegretMatch}{$R_n$} \Comment{one row per action}
+  \If{$n$ belongs to the opponent}
+    \State \Return $\sum_a$ \Call{Walk}{child$(a)$, $p$, $\pi_t$, $\pi_o\cdot\sigma(a)$, $t$}
+  \EndIf
+  \ForAll{actions $a$} \State $v_a \gets$ \Call{Walk}{child$(a)$, $p$, $\pi_t\cdot\sigma(a)$, $\pi_o$, $t$} \EndFor
+  \State $v \gets \sum_a \sigma(a)\cdot v_a$
+  \If{$n$ is not locked}
+    \ForAll{actions $a$, hands $h$}
+      \State $R_n(a,h) \gets R_n(a,h)\cdot(d^{+}_t$ if $R_n(a,h)>0$ else $d^{-}_t) + v_a(h) - v(h)$ \Comment{DCFR discounts}
+      \State $S_n(a,h) \gets S_n(a,h)\cdot d^{S}_t + \pi_t(h)\,\sigma(a,h)$
+    \EndFor
+  \EndIf
+  \State \Return $v$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  dec/.style={draw, rounded corners=2pt, fill=blue!6, align=center, inner sep=3pt, minimum height=0.75cm, minimum width=1.5cm},
+  ter/.style={draw, fill=gray!10, align=center, inner sep=3pt, minimum height=0.75cm},
+  dn/.style={-{Stealth[length=2mm]}, blue!70!black, thick},
+  up/.style={-{Stealth[length=2mm]}, red!70!black, thick},
+  lab/.style={font=\scriptsize, align=left}]
+\node[dec] (r) at (0,0) {OOP (check)};
+\node[dec] (ip) at (0,-1.7) {IP};
+\node[ter] (sd0) at (-3.6,-3.6) {showdown, pot 10};
+\node[dec] (oo) at (3.6,-3.6) {OOP};
+\node[ter] (fd) at (1.2,-5.6) {fold};
+\node[ter] (sd5) at (6.0,-5.6) {showdown, pot 20};
+\draw (r) -- (ip); \draw (ip) -- (sd0); \draw (ip) -- (oo); \draw (oo) -- (fd); \draw (oo) -- (sd5);
+\draw[dn] ($(r.west)+(-0.2,0)$) -- node[left, lab]{$\pi_o=[1,1,1]$} ($(ip.west)+(-0.2,0.1)$);
+\draw[dn] ($(oo.east)+(0.15,-0.1)$) -- node[right, lab]{$\pi_o\cdot\sigma(\text{call})$\\$=[1,1,1]$} ($(sd5.north)+(0.3,0)$);
+\draw[dn] ($(oo.west)+(-0.1,-0.2)$) -- node[left, lab]{$\pi_o\cdot\sigma(\text{fold})$\\$=[0,0,0]$} ($(fd.north)+(-0.3,0)$);
+\draw[up] ($(sd0.north)+(0.4,0)$) -- node[above, lab, sloped]{$v_{\text{check}}=[20,0,0]$} ($(ip.south west)+(0.1,0)$);
+\draw[up] ($(oo.north)+(-0.6,0)$) -- node[above, lab, sloped]{$v_{\text{bet}}=[30,-15,-10]$} ($(ip.south east)+(-0.1,0)$);
+\node[lab, red!70!black, anchor=west] at (1.2,-1.0) {at IP: $v=[25,-7.5,-5]$\\regrets check $[-5,+7.5,+5]$\\regrets bet $[+5,-7.5,-5]$};
+\end{tikzpicture}
+\caption{The two passes of IP's walk in iteration 1 of the running example (IP's combos in the order
+K$\clubsuit$K$\diamondsuit$, Q$\clubsuit$J$\clubsuit$, 8$\heartsuit$7$\heartsuit$; OOP's reach in the order
+K$\spadesuit$Q$\diamondsuit$, K$\clubsuit$5$\clubsuit$, 9$\heartsuit$8$\heartsuit$). Blue: OOP's reach flows down,
+multiplied by OOP's strategy at OOP's decision. Red: IP's values flow up and are mixed by IP's strategy (half check,
+half bet) at IP's decision, where the regrets are updated.}
+\label{fig:t-passes}
+\end{figure}
+
+\subsection{The running example: iteration 1 with numbers}\label{sec:t-oneit}
+
+All regrets start at 0, so every current strategy is uniform. Values are listed in combo order
+[K$\spadesuit$Q$\diamondsuit$, K$\clubsuit$5$\clubsuit$, 9$\heartsuit$8$\heartsuit$] for OOP and
+[K$\clubsuit$K$\diamondsuit$, Q$\clubsuit$J$\clubsuit$, 8$\heartsuit$7$\heartsuit$] for IP.
+
+\paragraph{OOP's walk.} OOP's root has one action (check), so OOP's reach stays $[1,1,1]$. At IP's decision IP plays
+half check, half bet, so IP's reach is $[0.5,0.5,0.5]$ down both branches.
+\begin{itemize}
+\item Check--check showdown (no chips added: winner $+10$, loser $0$): K$\spadesuit$Q$\diamondsuit$ beats Q$\clubsuit$J$\clubsuit$ and
+  8$\heartsuit$7$\heartsuit$ ($2\times0.5\times10$) and loses to K$\clubsuit$K$\diamondsuit$ ($0$): 10.
+  K$\clubsuit$5$\clubsuit$ meets only the two air combos: 10. 9$\heartsuit$8$\heartsuit$ meets K$\clubsuit$K$\diamondsuit$ and
+  Q$\clubsuit$J$\clubsuit$ only: 5. Values $[10, 10, 5]$.
+\item Bet, OOP folds: OOP gets 0: $[0,0,0]$. Bet, OOP calls (winner $+15$, loser $-5$):
+  K$\spadesuit$Q$\diamondsuit$: $0.5(-5)+0.5(15)+0.5(15)=12.5$; K$\clubsuit$5$\clubsuit$: $2\times0.5\times15=15$;
+  9$\heartsuit$8$\heartsuit$: $0.5(-5)+0.5(15)=5$. Values $[12.5, 15, 5]$.
+\item OOP's decision facing the bet (fold 0.5, call 0.5): $v=[6.25, 7.5, 2.5]$; regrets fold $=0-v=[-6.25,-7.5,-2.5]$,
+  call $=[+6.25,+7.5,+2.5]$; strategy sums $[0.5,0.5,0.5]$ per action (own reach 1 times 0.5). The new current
+  strategy is \emph{call with every combo} (only call has positive regret).
+\end{itemize}
+
+\paragraph{IP's walk (alternation at work).} OOP's reach after the bet now uses OOP's \emph{updated} strategy: fold
+$[0,0,0]$, call $[1,1,1]$ (Figure~\ref{fig:t-passes}).
+\begin{itemize}
+\item Check--check: K$\clubsuit$K$\diamondsuit$ beats K$\spadesuit$Q$\diamondsuit$ and 9$\heartsuit$8$\heartsuit$
+  ($2\times10$; K$\clubsuit$5$\clubsuit$ is blocked): 20; the air combos lose: $[20,0,0]$.
+\item Bet--call: K$\clubsuit$K$\diamondsuit$ $2\times15=30$; Q$\clubsuit$J$\clubsuit$ meets three combos and loses
+  $3\times5$: $-15$; 8$\heartsuit$7$\heartsuit$ meets two: $-10$. The fold branch has zero opponent reach and is worth 0.
+\item IP's decision (check 0.5, bet 0.5): $v=[25,-7.5,-5]$; regrets check $[-5,+7.5,+5]$, bet $[+5,-7.5,-5]$. New
+  current strategy: K$\clubsuit$K$\diamondsuit$ always bets, both air combos always check.
+\end{itemize}
+
+\paragraph{After iteration 1.} The average strategies are still uniform (they hold only iteration 1's strategy). Their
+game values are OOP 5.8929, IP 4.1071 chips per hand pair (summing to the pot), best responses 8.2143 and 5.3571, so
+by~\eqref{eq:expl} $\varepsilon=(8.2143+5.3571-10)/2=1.7857$ chips, \textbf{17.86\pct{} of the pot}. Theta Solver,
+given this spot (\code{theta call postflop\_solve} with the ranges above, IP's river bet ``50'', no OOP bet, no
+raises), reports after 1 iteration ``EV OOP 5.893, IP 4.107, exploitable for 1.7857 chips (17.857\pct{} of the pot)'';
+after 2, 10, 100 and 1,000 iterations it reports 5.000\pct, 0.916\pct, 0.108\pct{} and 0.012\pct, the script's numbers
+(Table~\ref{tab:t-conv}).
+
+\paragraph{The solution.} After 1,000 iterations of DCFR (exploitability 0.012\pct{} of the pot), IP bets
+K$\clubsuit$K$\diamondsuit$ always, bluffs Q$\clubsuit$J$\clubsuit$ 33.4\pct{} of the time and never bluffs
+8$\heartsuit$7$\heartsuit$; facing the bet, OOP calls K$\clubsuit$5$\clubsuit$ always and K$\spadesuit$Q$\diamondsuit$
+and 9$\heartsuit$8$\heartsuit$ about half the time each (51.1\pct{} and 49.1\pct). The game value is OOP 6.4286, IP
+3.5714 ($45/7$ and $25/7$). Card removal explains the shape:
+\begin{itemize}
+\item K$\clubsuit$5$\clubsuit$ \emph{blocks} the only value combo, so when it faces a bet the bettor is always bluffing:
+  it calls every time.
+\item 8$\heartsuit$7$\heartsuit$ never bluffs because it blocks 9$\heartsuit$8$\heartsuit$: its bluff would face only the
+  two kings, one of which always calls.
+\item Q$\clubsuit$J$\clubsuit$ bluffs exactly 1/3 so that 9$\heartsuit$8$\heartsuit$, which faces K$\clubsuit$K$\diamondsuit$ and
+  Q$\clubsuit$J$\clubsuit$, breaks even calling ($-5+15\cdot\frac13=0$).
+\end{itemize}
+Only the \emph{total} calling frequency of K$\spadesuit$Q$\diamondsuit$ and 9$\heartsuit$8$\heartsuit$ is pinned down
+(Q$\clubsuit$J$\clubsuit$'s bluff breaks even when they call 1 in total, and K$\spadesuit$Q$\diamondsuit$ must call at
+least 1/3 to stop 8$\heartsuit$7$\heartsuit$ bluffing): equilibria need not be unique, but the game value is.
+
+\subsection{Showdowns with card removal in $O(n)$}\label{sec:t-showdown}
+
+\paragraph{The problem.} At a showdown, \eqref{eq:cfv} sums over every compatible pair: $O(n^2)$ work for $n$ hands, and
+a flop tree has millions of showdowns. Card removal is what makes this hard: without it, each of our hands would face
+the same opponent total and one sorted pass would do; with it, each hand must leave out the opponent combos that share
+one of its two cards.
+
+\paragraph{Theta Solver's method} (\code{showdown\_values}, \code{solver.rs}; the fast twin \code{showdown\_into},
+\code{sweep.rs}). When the tree is built, each river board gets a \code{Showdown} table: every hand's strength from the
+evaluator and both players' hands sorted weakest first. At a showdown, one sweep goes up our sorted list while a second
+pointer goes up the opponent's, keeping three running sums of opponent reach: the total $C$ so far, and per card $x$ the
+reach $c[x]$ of the opponent combos so far that hold $x$ (52 numbers). For our hand $h=\{x,y\}$:
+\[
+  \text{win}(h) = C_{<} - c_{<}[x] - c_{<}[y], \qquad
+  \text{upto}(h) = C_{\le} - c_{\le}[x] - c_{\le}[y] + \pi_o(h),
+\]
+where $<$ means ``opponent combos strictly weaker than $h$'' and $\le$ ``weaker or equal''. A combo sharing one card
+with $h$ is subtracted once, as it should be. A combo sharing both cards \emph{is} $h$ itself (the same combo in the
+opponent's list); it is subtracted twice and added back once, which is the $+\pi_o(h)$ term (it has the same strength
+as $h$, so it appears only in the $\le$ sums). With $\text{compat}(h)$ computed the same way over all opponent combos,
+$\text{lose}=\text{compat}-\text{upto}$ and $\text{tie}=\text{upto}-\text{win}$, and
+\[
+  v(h) = (P_0 + I)\,\text{win}(h) \;-\; I\,\text{lose}(h) \;+\; \tfrac{P_0}{2}\,\text{tie}(h),
+\]
+with $P_0$ the pot at the root (minus rake) and $I$ each player's investment since the root. Sorting happens once per
+board at build time; each showdown costs $O(n+52)$. Theta Solver keeps $C$, $c[\cdot]$ and the payoff arithmetic in
+64-bit floats until the final value, because rounding the win and tie masses to 32 bits loses the result when the
+opponent's reach is tiny and nearly balanced (Section~\ref{sec:engines}; measured in \code{results/pf\_perf\_2026-12-15}).
+Folds use the same per-card trick: $v(h)=u\,(C-c[x]-c[y]+\pi_o(h))$, with four interleaved banks of sums in the fast
+kernel so that consecutive hands sharing a card do not wait on each other.
+
+\paragraph{Example.} In IP's walk of iteration 1, at the bet--call showdown ($I=5$), OOP's reach is $[1,1,1]$. OOP's
+combos sorted weakest first are 9$\heartsuit$8$\heartsuit$, K$\clubsuit$5$\clubsuit$, K$\spadesuit$Q$\diamondsuit$; IP's are
+8$\heartsuit$7$\heartsuit$, Q$\clubsuit$J$\clubsuit$, K$\clubsuit$K$\diamondsuit$. For K$\clubsuit$K$\diamondsuit$ all three OOP
+combos are weaker: $C_<=3$, $c_<[\text{K}\clubsuit]=1$ (from K$\clubsuit$5$\clubsuit$), $c_<[\text{K}\diamondsuit]=0$, so
+$\text{win}=2$, $\text{compat}=2$, nothing lost or tied, $v=15\times2=30$. For 8$\heartsuit$7$\heartsuit$ nothing is weaker,
+$\text{compat}=3-c[8\heartsuit]-c[7\heartsuit]=3-1-0=2$, so $v=-5\times2=-10$. These are the values in Figure~\ref{fig:t-passes}.
+
+\subsection{Chance nodes: the turn and river deal}\label{sec:t-chance}
+
+At a chance node each possible card $c$ is one child. For one pair of disjoint hands on a flop, $52-3-4=45$ turn
+cards remain, each equally likely, so the chance weight is $w=1/(52-|\text{board}|-4)$: $1/45$ for the turn, $1/44$ for
+the river (\code{tree.rs}). A combo holding $c$ cannot be dealt with $c$ on the board: the walk zeroes its reach going
+down and its value coming up. The weight is the same for every pair because exactly 45 (or 44) cards remain for every
+compatible pair, which is why the value of the chance node is just $w$ times the sum of the children's values.
+
+\subsection{Average strategy and the answer}
+
+At the end, the answer at each decision is the average strategy, the strategy-sum row normalised per hand
+(\code{average}, \code{solver.rs}). It is weighted by the player's own reach: an iteration in which a hand rarely
+reached the decision counts little there.
+
+%---------------------------------------------------------------------
+\section{What Theta Solver adds to vanilla CFR}\label{sec:t-adds}
+
+Vanilla CFR is correct but slow and memory-hungry. Each subsection below names one addition, says why it is there and
+where it lives.
+
+\subsection{Discounting: DCFR}\label{sec:t-dcfr}
+
+\emph{Why:} early iterations play bad strategies; their regrets and their share of the average slow convergence down.
+Discounted CFR~\cite{brown2019dcfr} shrinks old regrets and old strategy sums. With Brown and Sandholm's parameters
+$(\alpha,\beta,\gamma)=(1.5,0,2)$, Theta Solver's default (\code{Discount::at}, \code{solver.rs}) applies at the start of
+iteration $t$, before adding the new regret:
+\[
+  R \leftarrow
+  \begin{cases}
+    R\cdot\dfrac{(t-1)^{1.5}}{(t-1)^{1.5}+1} & R>0,\\[6pt]
+    R\cdot\dfrac12 & R\le 0,
+  \end{cases}
+  \qquad\qquad
+  S \leftarrow S\cdot\Bigl(\frac{t-1}{t}\Bigr)^{2} + \pi_{\text{own}}\,\sigma^{t}.
+\]
+Call the three factors $d^{+}_t$, $d^{-}_t$ and $d^{S}_t$ (Algorithm~\ref{alg:t-cfr}). This is the paper's ``after iteration $t-1$'' discount, applied one step later. For $t=1$ all factors are 0 (there is
+nothing to keep). The factors at $t=2$, 3, 10 and 100 are $(0.5, 0.5, 0.25)$, $(0.7388, 0.5, 0.4444)$,
+$(0.9643, 0.5, 0.81)$ and $(0.9990, 0.5, 0.9801)$: positive regrets are kept almost entirely late in the solve,
+negative regrets are always halved (so an action that turns good again recovers quickly), and the average forgets the
+early iterations. Theta Solver computes $t^{1.5}$ as $t\sqrt{t}$ and the square as a product, which are exact in IEEE
+arithmetic, so every platform gets the same bits. Measured on Theta Solver's reference spots, DCFR needs 60 (river),
+120 (turn) and 130 (small flop) iterations to 0.3\pct{} of the pot; linear CFR 100, 200 and 225
+(\code{results/kernel\_2026-12-14.md}). Table~\ref{tab:t-conv} shows the running example; on a toy this small CFR$^+$
+happens to be fastest, a reminder that toys can mislead: the default was chosen by measurement on real spots.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+iteration & 1 & 2 & 3 & 5 & 10 & 20 & 50 & 100 & 500 & 1000 \\
+\midrule
+CFR (no discount, uniform average) & 17.86 & 4.46 & 3.57 & 2.51 & 1.42 & 0.94 & 0.302 & 0.138 & 0.043 & 0.024 \\
+CFR$^+$ (regrets floored at 0, linear average) & 17.86 & 4.17 & 2.40 & 1.50 & 0.36 & 0.28 & 0.120 & 0.080 & 0.017 & 0.007 \\
+DCFR (Theta Solver's default) & 17.86 & 5.00 & 3.79 & 2.67 & 0.92 & 0.62 & 0.204 & 0.108 & 0.018 & 0.012 \\
+\bottomrule
+\end{tabular}
+\caption{Exploitability (\% of the pot) of the running example by iteration, all three with alternating updates
+(\code{teach\_numbers.sn}; the DCFR row matches Theta Solver's own solves at 1, 2, 10, 100 and 1,000 iterations).}
+\label{tab:t-conv}
+\end{table}
+
+\subsection{Last iterate: DCFR$^+$, \code{low\_memory} and the spike guard}\label{sec:t-last}
+
+\emph{Why:} the strategy sums double the memory. If the \emph{current} strategy itself converges, the sums can go.
+Plain regret matching's current strategy cycles (Figure~\ref{fig:t-rm}), but variants that keep regrets at or above 0
+have good last iterates~\cite{tammelin2014cfrplus,xu2024dcfrplus}. With \code{low\_memory} (and the compact storage
+below) Theta Solver solves with DCFR$^+$~\cite{xu2024dcfrplus}: $R\leftarrow\max(R\cdot d^{+}_t + v_a - v,\;0)$ with the
+same $d^{+}_t$ as DCFR, and no strategy sums at all; the answer is the current strategy (\code{kernel.rs},
+\code{variants.rs}). It costs 1.15--1.7$\times$ the time to 0.3\pct{} of the pot (\code{results/speed\_pass\_2026-12-17}).
+The last iterate can \emph{spike}: one turn toy read 10.6\pct{} of the pot at iteration 120 and was back under 0.3\pct{}
+within 30--50 iterations. The \emph{spike guard} (\code{convergence.rs}) watches the exploitability checks with robust
+statistics (a Theil--Sen trend on log exploitability against log iteration, and a median-absolute-deviation band); if a
+limit arrives during a spike, the solve goes on for a grace of 25\pct{} of the limit with checks twice as often, and
+flags the answer if the spike has not passed.
+
+\subsection{Suit isomorphism}\label{sec:t-iso}
+
+\emph{Why:} on a flop such as K$\spadesuit$7$\spadesuit$2$\spadesuit$, hearts, diamonds and clubs play the same role; the
+turn 5$\heartsuit$ and the turn 5$\diamondsuit$ lead to mirror-image subtrees. At a deal, a card whose suit is
+interchangeable with a lower suit (the board has the same ranks in both suits and both ranges are symmetric under the
+swap) is not built; its values are its representative's with the hands' suits swapped (\code{Mirror} in \code{tree.rs},
+\code{iso\_reps} in \code{fast.rs}). On the monotone flop of the paper's table, regrets and sums fall from 917\,MB to
+264\,MB and the time per iteration from 0.212 to 0.070\,s, with identical exploitability. A rainbow flop has nothing
+to remove.
+
+\subsection{Storage: 32, 16 and 8 bits}\label{sec:t-storage}
+
+Each (decision, action, hand) entry needs a regret and, for DCFR, a strategy sum. Theta Solver keeps all of them in two
+\emph{arenas} per tree (one large allocation each, rows handed out depth-first so a subtree is one contiguous stretch;
+\code{arena.rs}). \code{postflop\_solve}'s \code{storage} chooses the format (\code{spots/storage.rs} in theta-study):
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+storage & regrets & strategy sums & bytes per entry \\
+\midrule
+\code{f32} (default when it fits) & 32-bit float & 32-bit float & 8 \\
+\code{f32} with \code{low\_memory} & 32-bit float, DCFR$^+$ & none (last iterate) & 4 \\
+\code{16bit} & 16-bit integer, one scale per decision & 16-bit, one scale per decision & 4 \\
+\code{compact} & flop and turn: 32-bit; river: 8-bit float & none (last iterate, DCFR$^+$) & 4 before the river, 1 on it \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{16-bit} storage follows postflop-solver~\cite{postflopsolver}. Theta Solver found that rounding each update to
+the nearest 16-bit value \emph{stalls and then diverges} (small late updates round to nothing) and added
+\emph{stochastic rounding}: store $\lfloor x\cdot\text{scale}+u\rfloor$ with $u\in[0,1)$ from a hash of the entry, so
+the expected stored value is exact and the bits do not depend on the thread count. It is optional (about 30\pct{} more
+time per iteration) and off by default (\code{results/stochastic\_rounding\_2026-12-14}).
+
+\paragraph{8-bit compact rows} (\code{fp8.rs}). A river row is stored as one 32-bit scale and one byte per entry. Code
+0 is zero; code $c\in\{1,\dots,255\}$ means
+\[
+  \text{scale}\times 2^{\,e-15}\Bigl(1+\frac{m}{16}\Bigr),\qquad e=\Bigl\lfloor\frac{c-1}{16}\Bigr\rfloor,\quad m=(c-1)\bmod 16,
+\]
+a tiny floating-point number with 4 exponent and 4 mantissa bits; the scale maps the row's largest regret to the top
+code. Every entry keeps 4 significant bits down to $2^{-15}$ of the row's largest, and rounding is stochastic. A linear
+8-bit code (one step size per row) was tried first and blew up: hands far below the row's largest regret lost all
+precision. The river holds 99.35\pct{} of a flop tree's entries, so this is where the bytes are. Two more levers,
+used only when the compact tree does not fit otherwise: \emph{trim} drops from a river row the hands that hold the turn
+or river card (they can never reach it), and \emph{share} keeps one river subtree shape per river deal, with only each
+card's rows and showdown table stored separately (\code{rivers.rs}); both give the same bits as the unshared tree.
+
+\paragraph{Auto.} By default Theta Solver picks the first of f32, 16-bit and compact whose estimate fits the memory
+limit. For the GTO Wizard-exact K$\spadesuit$7$\diamondsuit$2$\clubsuit$ flop (40\bb{} BTN vs BB; GTO Wizard's library
+structure: ante 0.125\bb{} from every player, from the stack, already in the 6.1\bb{} flop pot) the estimates
+are 80.1\,GB in f32, 42.6\,GB in 16-bit, 14.1\,GB in compact and 9.17\,GB with both levers
+(\code{results/speed\_pass\_2026-12-17}, \code{results/compact\_river\_2026-12-19}).
+
+\subsection{The memory and time estimate}\label{sec:t-estimate}
+
+Before allocating anything, Theta Solver \emph{counts} the tree it would build, without building it
+(\code{Builder::count} in \code{tree.rs}), and predicts its needs (\code{estimate.rs}):
+\begin{align*}
+  \text{memory} = {}& \text{rows} + \text{node metadata} + \text{showdown tables}\\
+  &+ 2048\,\text{B}\times\text{threads}\times\text{hands} + 13\,\text{MB}\;(+10\,\text{MB if the tree deals cards}) + 2\,\text{B}\times\text{nodes},
+\end{align*}
+where the rows are exact (bytes per entry from the table above) and the metadata is counted exactly; it came within
+2\pct{} of the measured peak on every turn and flop measured. Time per iteration is
+$3.0\,\text{ns}\times(\text{regret entries}+\text{terminals}\times\text{hands of both players})$ on one thread, divided
+by a speed-up for the threads, times the iterations to the target (80 river, 120 turn, 240 flop at 0.3\pct{} of the
+pot, scaled by $0.3/\text{target}$), $\pm50\pct$. A solve whose memory exceeds the limit is refused before it starts,
+with the estimate in the message.
+
+\subsection{Multithreading}\label{sec:t-threads}
+
+What runs in parallel is the children of a node: at every chance node (the turn and river cards) and at every decision
+whose board has fewer than five cards (flop and turn decisions; the \code{postflop.split} knob), the children are walked
+by rayon tasks (\code{fast.rs}, \code{kernel.rs}). The two players' walks of an iteration stay sequential (alternation
+needs OOP's update before IP's walk). Each child writes its values into its own row and the rows are added \emph{in
+child order}, so a result does not depend on the number of threads: floating-point addition is not associative, and a
+sum in the order threads finish would change the last bits from run to run.
+
+\subsection{The GPU kernels}\label{sec:t-gpu}
+
+On Apple silicon the CPU and GPU share memory, so the GPU's buffers \emph{wrap} the tree's arenas without copying them.
+Theta Solver has two Metal kernels with the same interface (\code{gpu\_kernel.rs}); both compute in 32-bit floats, so
+they agree with the CPU to rounding, not bit for bit.
+\begin{itemize}
+\item \textbf{Breadth-first} (\code{gpu.rs}): the tree is flattened level by level; one GPU dispatch per depth moves
+  reaches down, and one per depth moves values up. Simple, but every level's rows stream through memory.
+\item \textbf{Subtree-major} (\code{gpu\_subtree.rs}, the default): the tree is cut into \emph{units}, subtrees of about
+  equal work below a small \emph{top tree}. One threadgroup walks one unit depth-first, exactly as the CPU's
+  \code{fast::walk} does; each thread owns one or two hands, and a showdown's prefix sums run in the threadgroup's fast
+  local memory ($4n+52$ floats, 21.4\,KB at 1,326 hands). It is 1.3--3.2$\times$ faster than breadth-first and needs
+  about 16$\times$ less working memory on a turn (\code{results/gpu\_subtree\_2026-12-18}).
+\item \textbf{Both} (\code{gpu\_split.rs}): each pass splits the units between the GPU and the CPU, which walk
+  disjoint units over the same rows at the same time; the CPU then walks the top tree. The GPU's share starts at half,
+  is adjusted by bisection over iterations 2--8 (is the GPU done when the CPU is?) and then fixed.
+\end{itemize}
+With \code{device} set to \code{auto}, a solve uses the GPU or both only where \code{theta tune} measured them faster on this machine; without a
+measurement only exact bunching goes to the GPU. Locks and 16-bit storage run on the CPU.
+
+\subsection{Stopping rules}\label{sec:t-stop}
+
+The solve loop (\code{run\_solver\_loop} in theta-study's \code{spots.rs}) runs iterations in chunks and measures the
+exploitability~\eqref{eq:expl} after each chunk, on the same fast walk with best responses. A chunk is
+$\max(10,\min(50,\lfloor\text{done}/4\rfloor))$ iterations unless \code{check\_every} is given. The loop stops at the
+first check at or below the target (\code{accuracy}, 0.5\pct{} of the pot by default; Fast mode 1.5\pct{} within 60\,s),
+at \code{max\_iterations} (1,000 by default), at a time limit, or on cancel; the spike guard may extend a limit once
+(Section~\ref{sec:t-last}). The reported exploitability is always measured on the final state.
+
+\subsection{Preflop is different}\label{sec:t-preflop}
+
+Preflop, the suits do not matter yet, so the preflop engine works over the 169 hand classes. Its engines
+(theta-preflop):
+\begin{itemize}
+\item \textbf{Enumerated} (\code{nash.rs}): at most three players per pot; all-in outcomes come from exact tables of
+  how often each pair or triple of classes wins, ties or loses, with card removal built in. Algorithm: fictitious play
+  (HRC's default) or CFR$^+$.
+\item \textbf{Monte Carlo} (\code{mc.rs}): any number of players; each iteration deals hole cards and a board, walks one
+  sampled line and updates the regrets of the dealt hands' classes, in the family of Monte Carlo
+  CFR~\cite{lanctot2009mccfr}; after the flop, hands are grouped into buckets by a card abstraction (1024 flop, 256 turn
+  and river buckets by default); iterations are weighted linearly; a showdown is valued over 8 boards by default.
+\item \textbf{FGS} values the end stacks by simulating the next hands; \textbf{realization} values the flop with exact
+  postflop solves.
+\end{itemize}
+
+%---------------------------------------------------------------------
+\section{How Theta Solver differs from other solvers}\label{sec:t-differs}
+
+This section is factual: claims about other solvers come from their public documentation and papers (as collected in
+the comparison section of Theta Solver's paper, \code{docs/paper/theta.tex}) or from Theta Solver's own measurements in
+\code{results/}. There is no independent head-to-head benchmark of these solvers; the only one Theta Solver has run is
+against postflop-solver.
+
+\paragraph{The field, in one paragraph.} \emph{PioSOLVER} is the reference commercial heads-up postflop solver (exact
+trees, Windows, a text command interface called UPI). \emph{GTO Wizard} is a cloud service with a library of solved
+spots and custom solves. \emph{postflop-solver}~\cite{postflopsolver} is an open-source (AGPL) heads-up postflop
+solver library in Rust, no longer developed since October 2023. \emph{HoldemResources Calculator (HRC)} and
+\emph{ICMIZER} are preflop and tournament (ICM, FGS, bounties) tools. Academic \emph{bots} such as
+DeepStack~\cite{moravcik2017deepstack} and Libratus~\cite{brown2018libratus} play the whole game in real time, with
+abstraction, re-solving and (DeepStack) neural value estimates; they answer ``how should the bot act now'', not a
+player's study question about one spot.
+
+\paragraph{Compatibility, not imitation.} Theta Solver reproduces Pio's UPI interface (\code{theta-upi}) and HRC's
+preflop model (exact agreement with HRC in HRC mode) for compatibility, and reuses techniques and some code of
+postflop-solver with credit. Its own engines use their own layout and algorithms (Part~\ref{part:arch}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Topic & Theta Solver & Others (source) \\
+\midrule
+Algorithm & DCFR by default; ten other variants selectable (DCFR$^+$, PCFR$^+$, linear, \dots); last-iterate solving without strategy sums (\code{low\_memory}, \code{compact}) with a spike guard & postflop-solver: DCFR with its own schedule (its code; Theta Solver offers it as \code{dcfr-pf}) \\
+Storage & 32-bit; 16-bit with optional stochastic rounding; \textbf{8-bit floating-point river regrets during the solve}, trimmed and shared river rows & postflop-solver: 32-bit or 16-bit compression; GTOpen: 16-bit with stochastic rounding (their code and docs); Pio's walks, as theta-pio reproduces them for compatibility: 32-bit, with 16-bit strategies as an option. \emph{We know of no other solver that keeps regrets in 8 bits during a solve.} \\
+Before a solve & the tree is counted, memory and time estimated (within 2\pct{} of peak memory on the turns and flops measured), and an over-budget solve refused before it allocates & not documented in our sources \\
+Accuracy & exploitability always reported; an accuracy contract for speed changes (Section~\ref{sec:contract}); differential tests against postflop-solver (theta-check), an exact linear-program oracle, HRC fixtures, GTO Wizard library spots & postflop-solver also reports exploitability; we have not compared how other solvers report accuracy \\
+Hardware & CPU kernel, Metal GPU kernels (breadth-first, subtree-major), CPU and GPU together on one solve (\code{both}); auto-tuning per machine of the settings that cannot change an answer & GTOpen: CUDA; GTO Wizard: cloud; PioSOLVER: Windows \\
+Determinism & the same bits for any thread count, and for a fixed CPU/GPU split across runs & not documented in our sources \\
+Payoffs & chip EV, rake, live caps, ICM, tournament ICM, FGS, bounties, satellites, preflop and postflop; exact 3-way postflop & HRC, ICMIZER: preflop ICM, FGS, bounties; PioSOLVER: postflop ICM payoffs through commands \\
+Licence and surfaces & open source (AGPL-3.0); CLI, UPI, HTTP API, MCP, web and desktop app; local & PioSOLVER, GTO Wizard, HRC, ICMIZER: proprietary; GTO Wizard: no public API \\
+Libraries & no ready-solved library: every answer is a fresh solve, then cached (plus fast packs solved overnight) & GTO Wizard, Octopi, GTO Lab: large libraries of solved spots \\
+\bottomrule
+\end{tabularx}
+\caption{Theta Solver against the field. Measured head to head: on postflop-solver's own K72r benchmark, Theta Solver
+reached 0.3\pct{} of the pot in 112.6\,s against 163.9\,s (same machine, same process, 11 threads), with game values
+0.006\pct{} of the pot apart (\code{results/pf\_vs\_psolver\_2026-12-15}); postflop-solver used less memory on one small flop
+before Theta Solver's arena layout.}
+\label{tab:t-field}
+\end{table}
+
+\paragraph{What Theta Solver does not have.} A library of pre-solved spots; exact postflop solving for four or more players
+(those use Monte Carlo with grouped hands: close, not exact); a comparison with PioSOLVER itself, which does not run on
+the measurement machine.
+
+%---------------------------------------------------------------------
+\section{From the API call to the engine and back}\label{sec:t-map}
+
+Table~\ref{tab:t-map} maps each step of this part to the code that runs it, and Figure~\ref{fig:t-flow} follows one
+\code{postflop\_solve} call through the layers of Part~\ref{part:arch}.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Step & Crate and module \\
+\midrule
+operation, schema, solve cache & theta-api: \code{lib.rs} (the registry entry \code{postflop\_solve}), \code{cache.rs} \\
+session, estimate, storage and device choice, solve loop, stopping, JSON of the answer & theta-study: \code{spots.rs} (\code{build\_and\_solve}, \code{run\_solver\_loop}), \code{spots/storage.rs}, \code{spots/device.rs}, \code{spike\_guard.rs}, \code{mode.rs} \\
+building the tree from settings & theta-pio's UPI \code{Session} (\code{set\_board}, \code{set\_range}, \code{build\_tree}), which calls theta-postflop's \code{tree.rs} (\code{TreeConfig}, \code{Builder}) \\
+cards, ranges, evaluator, suit symmetry & theta-cards \\
+regrets and sums in memory & theta-postflop: \code{arena.rs}, \code{fp8.rs}, \code{rivers.rs}; 16-bit rows in \code{tree.rs} \\
+one iteration & \code{solver.rs} (\code{Game::iterate}, \code{Discount}), \code{fast.rs} (\code{walk}); variants in \code{kernel.rs}, \code{variants.rs} \\
+terminal values & \code{fast.rs} (folds), \code{sweep.rs} (showdowns), \code{payoff.rs} (ICM and other payoff tables), \code{bunching.rs} \\
+exploitability and EVs & \code{solver.rs} (\code{exploitability\_fast}, \code{ev\_fast}); \code{convergence.rs} (spike guard) \\
+estimate & \code{estimate.rs} \\
+threads & rayon inside \code{fast.rs}; the split depth in \code{kernel.rs}; thread counts and tuning from theta-runtime \\
+GPU & \code{gpu\_kernel.rs}, \code{gpu.rs}, \code{gpu\_subtree.rs}, \code{gpu\_split.rs}, \code{subtree\_plan.rs} \\
+ICM and other payouts & theta-payout, turned into a payoff table by theta-study (\code{spots/icm.rs}) \\
+\bottomrule
+\end{tabularx}
+\caption{Where each step lives.}
+\label{tab:t-map}
+\end{table}
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  st/.style={draw, rounded corners=2pt, align=left, inner sep=3pt, text width=4.3cm, fill=white},
+  lay/.style={font=\scriptsize\bfseries, text=gray!70!black, anchor=east},
+  ar/.style={-{Stealth[length=2mm]}}]
+\node[st] (a) at (0,0) {\textbf{theta-api}: \code{postflop\_solve} JSON; validate against the schema; look up the solve cache};
+\node[st] (b) at (0,-1.45) {\textbf{theta-study} \code{spots::solve}: count the tree, estimate memory and time, choose storage and device; refuse if over the limit};
+\node[st] (c) at (0,-2.9) {\textbf{theta-pio} \code{Session}: \code{set\_board}, \code{set\_range}, \code{build\_tree} (UPI commands)};
+\node[st] (d) at (0,-4.35) {\textbf{theta-postflop} \code{Builder}: the tree in arenas; a \code{Game}};
+\node[st] (e) at (6.4,-4.35) {\textbf{theta-postflop}: a chunk of iterations (\code{Game::iterate}, or the GPU kernel)};
+\node[st] (f) at (6.4,-2.9) {\textbf{theta-postflop}: exploitability on the fast walk; spike guard};
+\node[st] (g) at (6.4,-1.45) {\textbf{theta-study}: target met or limit reached? report the root node, keep the spot under its handle};
+\node[st] (h) at (6.4,0) {\textbf{theta-api}: JSON answer (values, exploitability, root strategy, handle); store in the cache};
+\draw[ar] (a) -- (b); \draw[ar] (b) -- (c); \draw[ar] (c) -- (d); \draw[ar] (d) -- (e);
+\draw[ar] (e) -- (f); \draw[ar] (f) -- (g); \draw[ar] (g) -- (h);
+\draw[ar, dashed] (g.east) -- ++(0.45,0) |- node[pos=0.25, right, font=\scriptsize, align=left]{not yet:\\next chunk} (e.east);
+\end{tikzpicture}
+\caption{One \code{postflop\_solve} call. The service talks to the engine through Pio's command language for building
+the tree (a stable text contract), then drives the engine's \code{Game} directly for the iterations. The open spot
+stays in memory, so \code{postflop\_node} and \code{postflop\_lock} can use it.}
+\label{fig:t-flow}
+\end{figure}
+
+%---------------------------------------------------------------------
+\section{Exercises}\label{sec:t-ex}
+
+\begin{enumerate}[label=\textbf{E\arabic*.}, leftmargin=*]
+\item\label{ex:rm} Starting from zero regrets, compute rounds 1 and 2 of regret matching on the toy of
+  Section~\ref{sec:t-rm} by hand: the strategies, the action values and the cumulative regrets. Check against
+  Table~\ref{tab:t-rm}.
+\item\label{ex:eq} In the same toy, show that $b=1/3$, $c=2/3$ is an equilibrium, and that the bluffs are $\frac14$ of
+  IP's betting range. What changes if the bet is 10 (b100)?
+\item\label{ex:cfv} In the running example, compute OOP's counterfactual values at the bet--call showdown when IP's
+  reach after the bet is the equilibrium one, $[1, \frac13, 0]$. What do they say about each OOP combo's decision?
+\item\label{ex:removal} Why does card removal make showdown evaluation harder? Write the naive $O(n^2)$ loop, then
+  explain why the per-card sums give the right answer, including the $+\pi_o(h)$ term.
+\item\label{ex:dcfr} Compute DCFR's three factors at $t=2$ and $t=3$. Why is the negative-regret factor at most
+  $\frac12$, and what would happen to a hand whose best action changes late in the solve if negative regrets were never
+  discounted?
+\item\label{ex:avg} Explain, with Figure~\ref{fig:t-rm}, why vanilla CFR reports the average strategy and not the
+  current one. Why can Theta Solver's \code{low\_memory} mode report the current strategy instead?
+\item\label{ex:mem} The GTO Wizard-exact K$\spadesuit$7$\diamondsuit$2$\clubsuit$ flop tree has 75,608 flop,
+  61,699,036 turn and 9,472,868,160 river regret entries. Compute the bytes of the rows in f32, 16-bit and compact storage.
+\item\label{ex:det} Two threads compute the values of two children and add them to a running sum as each finishes.
+  Why could two runs give different bits, and how does Theta Solver avoid it?
+\end{enumerate}
+
+%---------------------------------------------------------------------
+\appendix
+\section{Answers to the exercises}\label{sec:t-ans}
+
+\begin{enumerate}[label=\textbf{E\arabic*.}, leftmargin=*]
+\item Round 1: $b=c=0.5$; $u(\text{bet})=0.5(-5)+0.5(10)=2.5$, $u(\text{check})=0$, value $1.25$, regrets IP
+  $[+1.25,-1.25]$; $u(\text{call})=-2.5+0.5\cdot0.5\cdot15=1.25$, $u(\text{fold})=0$, value $0.625$, regrets OOP
+  $[+0.625,-0.625]$. Round 2: only bet and call have positive regret, so $b=c=1$; $u(\text{bet})=-5$, value $-5$,
+  regret increments $[0,+5]$, cumulative $[1.25,3.75]$; $u(\text{call})=-2.5+7.5=5$, value 5, increments $[0,-5]$,
+  cumulative $[0.625,-5.625]$.
+\item With $c=2/3$ the bluff earns $-5\cdot\frac23+10\cdot\frac13=0$, the same as checking, so IP cannot gain; with
+  $b=1/3$ calling earns $-2.5+7.5\cdot\frac13=0$, the same as folding. Bluffs are $\frac12\cdot\frac13=\frac16$ of all
+  hands, value $\frac12$, so bluffs are $\frac{1/6}{2/3}=\frac14=\frac{B}{P+2B}$ of the bets. With $B=10$: $c=\frac{P}{P+B}=\frac12$,
+  bluffs are $\frac{10}{30}=\frac13$ of the bets, so $b=\frac12$.
+\item K$\spadesuit$Q$\diamondsuit$: $1(-5)+\frac13(15)+0=0$; K$\clubsuit$5$\clubsuit$ (blocks K$\clubsuit$K$\diamondsuit$):
+  $\frac13(15)+0=5$; 9$\heartsuit$8$\heartsuit$ (cannot meet 8$\heartsuit$7$\heartsuit$): $-5+\frac13(15)=0$. Folding is worth 0, so
+  K$\spadesuit$Q$\diamondsuit$ and 9$\heartsuit$8$\heartsuit$ are indifferent (they may mix) and K$\clubsuit$5$\clubsuit$ must
+  call.
+\item Without card removal every hand faces the same opponent distribution, so after sorting, the opponent reach below
+  each strength is one prefix sum. With card removal each hand $h$ must exclude the combos sharing a card with it, which
+  differ from hand to hand, so the naive method loops over all pairs: \texttt{for h: for g: if disjoint(h,g): v[h] +=
+  reach[g]*u(h,g)}. The combos to exclude are those holding $x$ or $y$; by inclusion--exclusion their reach is
+  $c[x]+c[y]-(\text{reach of combos holding both})$, and the only combo holding both $x$ and $y$ is $h$ itself, hence
+  the $+\pi_o(h)$ (when $h$ is in the opponent's list and counted in the sum).
+\item $t=2$: $(1/2, 1/2, 1/4)$; $t=3$: $(2^{1.5}/(2^{1.5}+1)\approx0.7388,\ 1/2,\ 4/9\approx0.4444)$. With $\beta=0$
+  the factor $t^0/(t^0+1)=\frac12$ for every $t$. Without discounting, an action that was bad for many iterations
+  carries a large negative regret and needs as many good iterations to become positive again, so the strategy reacts
+  late.
+\item The current strategy of regret matching can cycle forever (the thin lines); only the average has the regret
+  guarantee. DCFR$^+$ floors regrets at 0, so a good action's regret is not buried under past negative regret, and its
+  current strategy converges in practice; the spike guard handles its occasional spikes.
+\item Total $9{,}534{,}642{,}804$ entries. f32: $8\times$ = 76.28\,GB; 16-bit: $4\times$ = 38.14\,GB; compact:
+  $4\times(75{,}608+61{,}699{,}036)=0.247$\,GB plus $1\times9{,}472{,}868{,}160=9.473$\,GB, about 9.72\,GB (Theta
+  Solver's exact count, 9.725\,GB, also rounds each row to whole 16-bit words and stores a scale per row).
+\item Floating-point addition is not associative: $(a+b)+c$ and $a+(b+c)$ can differ in the last bit, so the order in
+  which threads finish would change the result. Theta Solver lets each child write its own row and adds the rows in
+  child order after all have finished.
+\end{enumerate}
+
+%---------------------------------------------------------------------
+\begin{thebibliography}{99}\small
+\bibitem{brown2015pruning} N.~Brown and T.~Sandholm. Regret-based pruning in extensive-form games. NIPS 2015.
+\bibitem{brown2017safe} N.~Brown and T.~Sandholm. Safe and nested subgame solving for imperfect-information games. NIPS 2017.
+\bibitem{brown2018libratus} N.~Brown and T.~Sandholm. Superhuman AI for heads-up no-limit poker: Libratus beats top professionals. \emph{Science} 359(6374):418--424, 2018.
+\bibitem{brown2019dcfr} N.~Brown and T.~Sandholm. Solving imperfect-information games via discounted regret minimization. AAAI 2019.
+\bibitem{burch2014decomposition} N.~Burch, M.~Johanson and M.~Bowling. Solving imperfect information games using decomposition. AAAI 2014.
+\bibitem{hart2000regretmatching} S.~Hart and A.~Mas-Colell. A simple adaptive procedure leading to correlated equilibrium. \emph{Econometrica} 68(5):1127--1150, 2000.
+\bibitem{johanson2011br} M.~Johanson, K.~Waugh, M.~Bowling and M.~Zinkevich. Accelerating best response calculation in large extensive games. IJCAI 2011.
+\bibitem{johanson2012pcs} M.~Johanson, N.~Bard, M.~Lanctot, R.~Gibson and M.~Bowling. Efficient Nash equilibrium approximation through Monte Carlo counterfactual regret minimization. AAMAS 2012.
+\bibitem{johanson2007rnr} M.~Johanson, M.~Zinkevich and M.~Bowling. Computing robust counter-strategies. NIPS 2007.
+\bibitem{lanctot2009mccfr} M.~Lanctot, K.~Waugh, M.~Zinkevich and M.~Bowling. Monte Carlo sampling for regret minimization in extensive games. NIPS 2009.
+\bibitem{moravcik2017deepstack} M.~Morav\v{c}\'ik, M.~Schmid, N.~Burch, V.~Lis\'y, D.~Morrill, N.~Bard, T.~Davis, K.~Waugh, M.~Johanson and M.~Bowling. DeepStack: expert-level artificial intelligence in heads-up no-limit poker. \emph{Science} 356(6337):508--513, 2017.
+\bibitem{postflopsolver} W.~Inariba. postflop-solver: an open-source postflop solver library written in Rust. \url{https://github.com/b-inary/postflop-solver}, 2023 (AGPL-3.0).
+\bibitem{tammelin2014cfrplus} O.~Tammelin. Solving large imperfect information games using CFR$^+$. arXiv:1407.5042, 2014.
+\bibitem{xu2024dcfrplus} H.~Xu, K.~Li, B.~Liu, H.~Fu, Q.~Fu, J.~Xing and J.~Cheng. Minimizing weighted counterfactual regret with optimistic online mirror descent. IJCAI 2024 (DCFR$^+$ and PDCFR$^+$).
+\bibitem{zinkevich2007cfr} M.~Zinkevich, M.~Johanson, M.~Bowling and C.~Piccione. Regret minimization in games with incomplete information. NIPS 2007.
+\end{thebibliography}
 
 \end{document}

@@ -686,9 +686,9 @@ enum PostflopAction {
         /// 0: THETA_THREADS, else every core.
         #[arg(long, default_value_t = 0)]
         threads: u32,
-        /// Where theta's kernel iterates: auto (measured by theta tune), cpu, gpu, or both (the CPU and the GPU on
-        /// one solve). One that cannot run falls back with the reason (run.device_note).
-        #[arg(long, value_parser = ["auto", "cpu", "gpu", "both"])]
+        /// Where theta's kernel iterates: auto (measured by theta tune), cpu, gpu, both (the CPU and the GPU on one
+        /// solve), or gpu_only (the GPU or an error). One that cannot run falls back with the reason (run.device_note).
+        #[arg(long, value_parser = ["auto", "cpu", "gpu", "gpu_only", "both"])]
         device: Option<String>,
         /// Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available).
         #[arg(long)]

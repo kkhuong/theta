@@ -29,3 +29,15 @@ GTOpen
   Licence: Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
   Ideas re-implemented in theta's design (credited in the file headers and in results/gtopen_2026-12-14,
   results/gtopen2_2026-12-16, results/gtopen3_2026-12-17 and results/gtopen_port_2026-12-20). Copied code: none.
+
+-------------------------------------------------------------------------------
+DirectX Shader Compiler (DXC), Microsoft
+  https://github.com/microsoft/DirectXShaderCompiler, release v1.8.2502 (dxc_2025_02_20.zip)
+  Not in theta's repository. scripts/setup.ps1 (Windows) downloads Microsoft's release archive, checks its SHA-256 and
+  the DLLs', and copies dxcompiler.dll and dxil.dll next to the built programs with DXC's licence files
+  (dxc-LICENSE-MS.txt, dxc-LICENSE-MIT.txt, dxc-LICENSE-LLVM.txt): wgpu's DX12 backend needs them to compile the
+  portable GPU kernel (docs/PLATFORMS.md, "Setup").
+  Licences: dxcompiler.dll, LLVM Release License (University of Illinois/NCSA) and MIT; dxil.dll, Microsoft's
+  licence (LICENSE-MS.txt), whose "Distributable Code" section allows distributing it with an application that adds
+  significant functionality, under the conditions listed there. A theta package that bundles the two DLLs must ship
+  those licence files with them.

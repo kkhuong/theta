@@ -34,7 +34,8 @@ Sections marked *(in progress)* describe features being built; their arguments m
 
 ## 1. Start
 
-    cargo build --release                       # target/release/theta, theta-website, theta-upi, theta-data
+    scripts/setup.sh                            # install what is missing, build (GPU support included), check the GPU
+                                                # (Windows: scripts\setup.ps1; CPU-only by hand: cargo build --release)
     theta --help                                # commands for people
     theta ops                                   # every operation (what the API, MCP and GUI call)
     theta --json call eval '{"cards":"AsKsQsJsTs2c3d"}'      # -> {"strength":7462}
@@ -349,6 +350,26 @@ back, with the same numbers, the next time their handle is used.
   bigger raises). Not Pio's `allin_threshold` (which looks at the pot left behind). With raises by level and
   `caps: {"min_bet": 1}` (no-limit's min-raise, which GTO Wizard enforces and Pio's trees do not), theta builds GTO
   Wizard's library turn trees decision for decision.
+- **Bet menus by runout and line** (`runout_bets`, 2026-12-19): GTO Wizard's library trees pick one bet size per
+  player per runout and per line (on Ks7d2c4h the BB's river lead is b20, b33, b50, b75 or b100 and the BTN's bet b51,
+  b75 or b100 depending on the river card and the turn line), and raise sizes per runout too, so no fixed menu can
+  rebuild them. `runout_bets` is a list of rules (or `{"file": "rules.json"}`, a file holding the list or
+  `{"rules": [...]}`): `{"street": "river", "cards": "9s", "line": "c:c", "oop": {"bet": "20,a", "donk": "20,a",
+  "raise": "33,a | 75,a | a"}, "ip": {"bet": "50.59,a", "raise": "75,a | 75,a | a"}}`. `cards` are the cards dealt
+  after the spot's board, turn first (`"4h 9s"`, `"* 9s"` = any turn, `"9s"` on a turn root; absent = any runout);
+  `line` is the node path's action tokens since the root with the cards left out (`c` check or call, `b<chips>` a bet
+  or raise named by the bettor's chips since the root, as in `r:0:c:b170:c`; `""` = no action before the street;
+  absent = any line); `oop` / `ip` replace that player's kinds on the street (kinds left out keep `bets`). The
+  first matching rule wins; decisions no rule matches keep `bets`. Suit isomorphism mirrors a card only when every menu
+  below it matches under the suit swap, and the compact storage gives each river card its own subtree (no shared river
+  subtrees), so a per-runout tree can take more memory than the same tree with one menu (`estimate` counts it
+  exactly). Rules that repeat `bets` solve bit for bit like no rules. `scripts/gtow_runout_spot.sn` writes the rules
+  from GTO Wizard reads (`fixtures/gtow/k72_exact/`); `results/gtow_exact_trees_2026-12-19/` solves GTOW's Ks7d2c4h
+  turn root on its own tree.
+- **Chip rounding** (`chip_unit`, chips): bet and raise totals are rounded to the nearest multiple (default 1, whole
+  chips; 0.01 when a size would otherwise move). GTO Wizard computes raises as exact % (33 % / 55 % of the pot after
+  calling) and rounds to 0.05bb: `chip_unit: 5` at 100 chips per bb, with those %, rebuilds its turn raises to the chip
+  (the 33.19 % fitted to one node missed eight by up to 0.07bb).
 - **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
   through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
@@ -870,8 +891,8 @@ reads the strategy the GPU writes back after each chunk). Off (the default for `
 what it was: same checks, same answer, no new keys. On in `postflop_report` (every flop) and in Play's postflop solves
 (their reviews are graded only against a settled solve, §18). theta-postflop: `settle` (`Settle`, `SettleConfig`).
 
-**GPU** (`device`, macOS, a theta built with the GPU: `cargo build --release -p theta-cli -p theta-server --features
-gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
+**GPU** (`device`, macOS, a theta built with the GPU: `scripts/setup.sh` does it, or `cargo build --release -p theta-cli
+-p theta-server --features gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
 this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; `theta tune`, §15
 "Auto-tuning"; `run.device_note` names the class). Classes not measured follow the built-in rule: the GPU only for
 exact bunching (`"bunching": {..., "method": "exact"}`: 8x faster on a river, 4.7x on a turn on an M3 Pro); chip EV
@@ -892,14 +913,47 @@ and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. 
 the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
 the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.
 
-**GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `cargo build --release -p theta-cli
--p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan; DX12 on Windows with
-DXC's `dxcompiler.dll` on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
+**GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `scripts/setup.sh` / `setup.ps1`
+build it whenever they find a GPU and install its Vulkan driver (Linux) or DXC (Windows), or by hand `cargo build
+--release -p theta-cli -p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan;
+DX12 on Windows with DXC's `dxcompiler.dll` next to the program or on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
 `THETA_DEVICE=gpu`) uses it; `"auto"` picks it only for a tree class `theta tune` measured faster on that machine, never
 by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`; the compact and
 16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note`. `THETA_GPU_ADAPTER=nvidia`
 (any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
 on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
+
+**Never silent about the GPU** (Kevin 2026-12-19: users never have to know or decide about the GPU, never wait for it,
+and are never left on the CPU silently when a GPU is there):
+- **Hardware is found without a GPU API** (`theta_runtime::sysinfo::gpu_hardware`: Linux `nvidia-smi`,
+  `/proc/driver/nvidia/version`, `/sys/class/drm` vendor ids with `lspci` names; macOS the Apple GPU; Windows the video
+  controllers), so a GPU theta cannot use is named with what it lacks: "NVIDIA L4 (driver 595.112.13) found, but no
+  Vulkan driver (install the NVIDIA Vulkan ICD: libnvidia-gl-595, or the driver's full package); solving on the CPU",
+  "Apple M3 Pro found, but this theta was built without the GPU (cargo build --release --features gpu)", AMD / Intel
+  "install Mesa's Vulkan driver (mesa-vulkan-drivers)". `theta tune --show` prints the GPU line (`gpu`: hardware,
+  whether usable, the adapter, `why_unused`).
+- **Loud fallbacks**: when a GPU is there and a solve runs on the CPU for any reason but auto's measurement (an explicit
+  `gpu` or `both` that cannot run, an unusable GPU, a tree the GPU does not take, locks), the reason is in
+  `run.device_warning`, in the answer's `warnings`, once per process on stderr, and on the app's device badge.
+  `THETA_DEVICE_WARNINGS=off` silences it (the test suite sets it: the goldens do not depend on the machine).
+- **`"device": "gpu_only"`** (or `THETA_DEVICE=gpu_only`): the GPU or an error (`device refused: ...`), never a CPU
+  solve; for benchmarks and scripts, so a missing driver fails fast. `"gpu"` keeps solving on the CPU with the warning.
+- **auto says why**: "CPU: measured 1.8x faster than the gpu for turn/small/chipev on this machine (theta tune)";
+  "CPU while the GPU is being measured" (first run, a stale tuning file, or a class the file lacks: the measurement
+  starts in the background, below).
+- **No waiting**: the first solve on a machine (or after the hardware, driver, build or theta version changed) starts
+  the quick calibration in the background (a detached `theta tune` at low priority, or a thread of a server), which
+  waits up to 10 minutes for a quiet machine (`THETA_TUNE_BACKGROUND_WAIT` seconds) and saves the file; the solve
+  itself runs at once on the built-in thread counts with postflop on the CPU. A class the valid file lacks starts the
+  next longer profile in the background (quick, default, thorough), once per process.
+- **Learning from real solves**: every theta-kernel solve of 10+ iterations records its cost (seconds per iteration per
+  GB of the full tree) under its class and device in `observed.json` beside the tuning file (the last 20 per class and
+  device, this machine and build only). When at least 5 real solves of auto's choice cost more than another path
+  (its own 5+ real solves, else its calibrated cost) by `max(5 %, twice their noise)`, auto switches and says so in
+  `run.device_note` ("learned").
+- **A warm race (a few iterations on each device, then continuing on the winner) was not built**: the GPU accumulates in
+  f32 and the CPU in f64, so handing the state from one to the other is not exact (the answer would depend on the
+  race), and racing from one start needs a copy of the whole tree's state.
 
 **Both** (`"device": "both"`, 2026-12-19): the CPU and the GPU on one solve, the river subtrees of a turn or flop tree
 divided between them each iteration (`gpu_share`: the GPU's share, 0-1; absent, the engine measures it in the solve;
@@ -1550,7 +1604,7 @@ in memory, never an answer.
   numbers to the last bit on everything measured, DE-ICM 2.1-2.3x faster, an MTT ICM Nash tree with 1000 players at
   other tables 0.18 -> 0.12 s (`results/speed_fgs_icm_2026-12-16/README.md`, [reference/solver.md](reference/solver.md)).
   `THETA_DEICM_WINDOW=paper` keeps the whole window, for comparisons.
-- CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows). Platform notes: [PLATFORMS.md](PLATFORMS.md).
+- CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows), which `scripts/setup.sh` runs by default after the portable build (`--portable` skips it). Platform notes: [PLATFORMS.md](PLATFORMS.md).
 - **x86_64 (Intel / AMD) with AVX2** (2026-12-18, off by default): `scripts/build-x86-v3.sh` builds an x86-64-v3 copy of
   `theta`, `theta-upi`, `theta-website` and `theta-data` (AVX2, FMA; processors since Intel Haswell 2013 / AMD 2015) into
   an `x86-64-v3/` folder next to the portable programs and checks that both give the same bits (`scripts/same-bits.sh`).
@@ -1565,9 +1619,9 @@ in memory, never an answer.
 theta's speed-only settings ("knobs": they never change an answer beyond what is already accepted) are measured on
 each machine and saved in a tuning file; every later call uses them when the setting is not given or is `auto`.
 
-    theta tune                 # measure every knob (~60-90 s) and save the file
-    theta tune --quick         # the short profile (~15 s; what runs before the first solve)
-    theta tune --thorough      # several minutes: more candidates and repeats, larger workloads, a flop GPU class
+    theta tune                 # measure every knob and the device classes of the river and turn (a few minutes)
+    theta tune --quick         # the short profile (~15 s, about a minute with a GPU; what runs before the first solve)
+    theta tune --thorough      # the full mode: more candidates and repeats, larger workloads, the flop device classes
     theta tune --show          # the file, and each knob's value now and where it comes from
     theta tune --reset         # delete the file
     theta tune --no-save       # measure and report only
@@ -1611,10 +1665,42 @@ them with the reason.
 measured (`measured`), and `batch.device` is new. A format-1 file (CPU and GPU only) is not read: the first solve
 measures again, so auto never picks a mode the file did not measure.
 
+**The device: the fastest path on any machine** (2026-12-19, `results/tune_any_machine_2026-12-19/README.md`;
+Kevin: "never slower" on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
+exact bunching, storage f32 / `-lowmem` / `-compact`; 16-bit storage runs on the CPU only), `theta tune` races every
+path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Metal's subtree kernel, else its
+breadth-first one; elsewhere the wgpu kernel on the adapter wgpu picks, `THETA_GPU_ADAPTER` to pick another); `both`
+at the GPU's share 0.3 and 0.5. A software GPU (Mesa lavapipe / llvmpipe, WARP, a virtual machine's paravirtual
+Metal device) is never measured and never chosen.
+- **Time to the target**, not per iteration: each run is a whole `postflop_solve` to an exploitability target (0.3 %
+  of the pot, 0.5 % with exact bunching or the quick profile, 1 % for the quick profile's turn), so tree building, the
+  copies to and from the GPU and the checks count, and a path that needs more iterations pays for them. A path that
+  does not reach the target within its cap cannot be chosen.
+- **Statistics**: a warm-up, then at least 3 runs per path, interleaved; medians; noise = half the runs' spread over
+  the median. A path other than the CPU must agree with the CPU's answer and beat its median by `max(5 %, twice the
+  larger noise)`; ties go to the CPU.
+- **Memory**: a path whose estimate (the CPU's tree; the GPU's full tree at 1.5x) is over what the calibration may use
+  is not run and cannot be chosen; each path's estimate and the process's peak after it are in the file.
+- **Classes not measured**: the choice of the nearest *smaller* measured class of the same street and feature (a
+  smaller tree is harder for the GPU and both: a win there carries up), else the CPU; never a guess. With no tuning
+  file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching).
+- **Fingerprint**: also the build's GPU features and the GPU with its driver (`gpu_adapter`: the Metal device and macOS
+  version; wgpu's adapter, backend and driver). Any change measures again; a solve that found the file stale says so
+  in `run.device_note`.
+- **Quiet machine**: the load and (macOS) the thermal state are read before each class; measured busy or throttled,
+  the file says `confidence: low` and every choice from it says so in `run.device_note`. For timings that matter, run
+  `theta tune` on a quiet machine (here: under `scripts/bench.sh lock --quiet`).
+- **Holdout** (default and thorough profiles): other spots of the measured classes, every path on each; `device_holdout`
+  reports the regret of the table's choice (its median over the fastest path's, minus 1).
+- **Profiles**: quick (first use, about a minute: the river's chip EV, payoffs and exact bunching, the turn with exact
+  bunching), default (a few minutes: river and turn in every feature and storage, the batch device, the holdout),
+  thorough (the full mode: also the flop). The text table shows each class's choice, its margin over the CPU, and every
+  path's median and noise.
+
 **How it measures.** Small representative workloads through the real operations: Monte Carlo push/fold (6 players,
 10 bb, SB 0.5 / BB 1, ante 0.125 bb from every stack, "regular", chip EV), enumerated ICM and FGS (a 6- or 9-player
 final table, BB 100 / SB 50, no ante), MTT ICM with 300-1000 players at other tables, theta-check's turn_srp and
-river_srp (pot 1000, stack 2000, no ante) on the CPU and the GPU (chip EV, ICM 50/30/20, exact bunching), Pio's
+river_srp (pot 1000, stack 2000, no ante) on every device path (above), Pio's
 pio_cfr, a 3-way turn. Each candidate value is run after a warm-up, interleaved with the others and repeated (3 times,
 5 with `--thorough`); the median wall time counts. A value is accepted only if its answers agree with the default's on
 the same inputs (bit for bit for the deterministic parts; Monte Carlo frequencies within 3x the spread of two default
@@ -1818,6 +1904,7 @@ Reference: [updates](reference/updates.md).
 | `unknown operation` | `theta ops` lists the names |
 | a decision path is in `selection.missing` | use the action labels exactly as a result prints them |
 | results differ slightly between runs | Monte Carlo noise; use `threads: 1` and a `seed` to repeat a run exactly |
+| `run.device` is `cpu` although you asked for `"device": "gpu"` (`run.device_note`: built without the GPU, or no GPU adapter) | run `scripts/setup.sh` (Windows: `scripts\setup.ps1`): it builds with the GPU feature, installs the GPU's Vulkan driver of the running driver's version (Linux) or DXC (Windows), and its summary says what is still missing (docs/PLATFORMS.md, "Setup") |
 | a result comes back instantly with `cached: true` | the solve cache (section 15) answered; `cache: false` or another `seed` to solve again |
 
 Differences from HRC and known gaps: [hrc-differences.md](reference/hrc-differences.md).

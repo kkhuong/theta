@@ -86,6 +86,8 @@ export function reportActs(list, { pot, behind } = {}) {
     const [k, n] = String(a.key).split(' ');
     const size = Number(n);
     if (k === 'allin') return { key: a.key, kind: 'allin', size: 1e9, short: 'All-in', label: behind != null ? `All-in ${bb(behind)}` : 'All-in' };
+    // a bet that leaves under a chip behind is the all-in (a report saved before 2026-12-19 may key it "bet 607")
+    if (k === 'bet' && pot != null && behind > 0 && (pot * size) / 100 >= Math.max(behind - 1, 0.9 * behind)) return { key: a.key, kind: 'allin', size: 1e9, short: 'All-in', label: `All-in ${bb(behind)}` };
     if (k === 'bet' || k === 'raise') {
       const short = `${k === 'bet' ? 'b' : 'r'}${Math.round(size)}`;
       return { key: a.key, kind: k, size, short, label: pot != null ? `${short} (${bb((pot * size) / 100)})` : short };

@@ -178,7 +178,7 @@ another `seed` (or `cache: false`) for an independent sample, and always when ti
 
 **Speed settings.** theta measures its speed-only settings (threads per part, batch sizes, CPU or GPU) once per
 machine and theta version and saves them (`tune`; USAGE.md §15, "Auto-tuning"). The first solve on a new machine
-first runs a ~15 s measurement (a progress event `{"phase": "tuning"}` on a job). Leave `threads` and `device` out (or
+first runs a ~15 s measurement (about a minute with a GPU) (a progress event `{"phase": "tuning"}` on a job). Leave `threads` and `device` out (or
 `auto`) to use the measured values; an explicit value always wins. `device` is `cpu`, `gpu`, `both` (the CPU and the
 GPU together; on `postflop_report` a GPU worker beside the CPU worker) or `auto`; one that cannot run falls back with
 the reason (`run.device_note`, a report's `run_device.why`), and `run.device` / each report row's `device` say where it

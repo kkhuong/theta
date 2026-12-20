@@ -1,0 +1,19 @@
+# Summary of raw/*.json (run.sn) against GTO Wizard's Ks7d2c4h turn root (82.67 / 17.33, EV BB 3.628 / BTN 4.872).
+#   snake table.sn [NAME ...]
+import json, os, sys, statistics as S
+here = os.path.dirname(os.path.abspath(__file__))
+names = sys.argv[1:] or sorted(f[:-5] for f in os.listdir(os.path.join(here, 'raw')) if f.endswith('.json') and f != 'lock.json')
+print('| run | river menus | exploitability % pot | BB check / b20, % of the time | EV BB / BTN bb | EV gap BB, % of the pot | mean class gap (pts) | GTOW nodes compared / menu diffs | river roots after X-X: BB EV gap bb, BB combos gap |')
+print('|---|---|---|---|---|---|---|---|---|')
+print('| GTOW library | per runout | 0.3 (target) | 82.7 / 17.3 | 3.628 / 4.872 | - | - | - | - |')
+for n in names:
+    r = json.load(open(os.path.join(here, 'raw', n + '.json')))
+    c = r['classes']; w = sum(x['w'] for x in c.values() if x['gtow'])
+    mean = sum(x['w'] * sum(abs(a - b) for a, b in zip(x['theta'], x['gtow'])) / 2 for x in c.values() if x['gtow']) / w
+    xx = [x for x in r['nodes'] if 'players' in x]
+    ev = S.mean(x['players']['oop']['theta_ev_bb'] - x['players']['oop']['gtow_ev_bb'] for x in xx) if xx else float('nan')
+    cb = S.mean(x['players']['oop']['theta_combos'] - x['players']['oop']['gtow_combos'] for x in xx) if xx else float('nan')
+    t = r['root']['theta']
+    menus = {True: 'GTOW per runout (rules)', False: 'the 9s river\'s on every river', 'uniform': 'rules repeating the 9s menu', 'bb75': 'rules, unread BB first raise 75 %', 'btn33': 'rules, unread BTN first raise 33 %'}[r['runout']]
+    print(f"| {n} | {menus} | {r['exploitability_pct']:.3f} | {t[0]:.1f} / {t[1]:.1f} | {r['ev_bb']['oop']:.3f} / {r['ev_bb']['ip']:.3f} | "
+          f"{100 * (r['ev_bb']['oop'] - 3.6282) / 8.5:+.2f} | {mean:.1f} | {r['compared']} / {len(r['menu_diffs'])} | {ev:+.3f}, {cb:+.1f} |")

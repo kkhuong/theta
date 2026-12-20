@@ -95,6 +95,9 @@ eq('strip: kinds', cards.map((c) => `${c.kind}:${c.status}`), ['street:past', 's
 eq('strip: flop card', [cards[0].street, cards[0].cards, cards[0].pot], ['FLOP', ['Ks', '7d', '2c'], 6.1]);
 eq('strip: the line taken', cards.filter((c) => c.kind === 'seat').map((c) => c.acts.find((a) => a.chosen)?.label || null), ['Check', 'b20 (1.22bb)', null]);
 eq('strip: BTN card', [cards[2].pos, M.bb(cards[2].stack), cards[2].acts.map((a) => `${a.label} ${M.pct(a.freq)}`)], ['BTN', '37.7bb', ['b20 (1.22bb) 57.6%', 'Check 9%']]);
+// A whole-chip tree's all-in (stack 37.7, the tree's all-in b37): All-in even when the answer says allin false.
+const jamRoot = M.postflopNode({ ...raw, path: 'r:0', pot: 6.1, invested: { oop: 0, ip: 0 }, to_call: 0, actions: [{ token: 'c', action: 'check', frequency: 0.5 }, { token: 'b3', action: 'bet', allin: false, amount: 3, to: 3, pct_pot: 49, frequency: 0.3 }, { token: 'b37', action: 'bet', allin: false, amount: 37, to: 37, pct_pot: 607, frequency: 0.2 }] }, { pos: { oop: 'BB', ip: 'BTN' }, stack: 37.7, pot0: 6.1 });
+eq('node: a bet leaving under a chip is All-in, never b607', jamRoot.actions.map((a) => [a.kind, a.label, a.short]), [['allin', 'All-in 37.7bb', 'All-in'], ['bet', 'b49 (3bb)', 'b49'], ['check', 'Check', 'Check']]);
 const chance = { type: 'chance', path: 'r:0:c:b1.22:c', board: ['Ks', '7d', '2c'], street: 'flop', cards: ['4h'] };
 const turnCards = M.stripCards([{ node: root, token: 'c' }, { node: ipNode, token: 'b1.22' }, { node: n, token: 'c' }, { node: chance, token: null, pot: 8.54 }], { cur: 3 });
 eq('strip: the turn to pick', turnCards.slice(-1).map((c) => [c.kind, c.street, c.empty, c.status, c.pot]), [['street', 'TURN', true, 'cur', 8.54]]);

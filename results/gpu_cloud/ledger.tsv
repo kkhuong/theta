@@ -1,2 +1,4 @@
 date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T03:56:36Z	6oqbfzxt5y7yd8	NVIDIA L4	secure	0.660	10	0.11	manual		phase 0 (console): no Vulkan in the container
+2026-12-20T06:59:40Z	gjvot0iznvd521	NVIDIA GeForce RTX 4090	community	0.34	2	0.011	estimate (rate x minutes)	5c859ef76fbf2f1bd3de4bba110016e8eb5905fa	run
+2026-12-20T09:27:18Z	f4p12e3xgnb0l7	NVIDIA GeForce RTX 4090	community	0.34	11	0.062	estimate (rate x minutes)	af6a3af	run
