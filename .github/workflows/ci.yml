@@ -133,14 +133,15 @@ jobs:
   # theta against postflop-solver on fixed heads-up spots (release build: minutes, and a git dependency).
   theta-check:
     name: theta-check ${{ matrix.os }}
-    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        # A train runs Linux; main's push adds macOS (Linux ran on the train); the schedule and the rest both.
-        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["ubuntu-24.04"]' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && '["macos-15"]' || '["ubuntu-24.04", "macos-15"]') }}
+        # A train runs Linux; the schedule and the rest both (not main's push: Linux ran on the train, and macOS runners,
+        # five at a time for the account, are what trains queue for).
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-15"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -312,7 +313,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "macos-15", "windows-2025"]') }}
+        # macOS on the schedule, pull requests and on demand only (trains queue for macOS runners).
+        os: ${{ fromJSON((startsWith(github.ref, 'refs/heads/ci/') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04", "macos-15", "windows-2025"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
