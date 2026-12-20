@@ -15,7 +15,7 @@
 
 use std::io::{BufRead, Write};
 use theta_preflop::hands::NUM_CLASSES;
-use theta_preflop::realize::leafnet::{icm_features, shipped, LeafNet};
+use theta_preflop::realize::leafnet::{icm_features, shipped, tournament_features_icm, LeafNet};
 use theta_preflop::realize::{aggregate, equity_vs, flops, solve_flops, FlopRequest, Settings, Spot};
 
 #[path = "leafnet_spots/mod.rs"]
@@ -28,6 +28,9 @@ fn main() {
     let count: usize = args.get(1).and_then(|x| x.parse().ok()).unwrap_or(24);
     let n_flops: usize = args.get(2).and_then(|x| x.parse().ok()).unwrap_or(8);
     let icm_net = args.get(3).map(|p| LeafNet::from_bytes(&std::fs::read(p).expect("net")).expect("net"));
+    // LEAFNET_TOUR_NET=file.tdat: a tournament net (`leafnet::INPUTS_TOUR`) too, fed each spot's
+    // `tournament_features_icm`.
+    let tour_net = std::env::var("LEAFNET_TOUR_NET").ok().map(|p| LeafNet::from_bytes(&std::fs::read(p).expect("net")).expect("net"));
     let envf = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let offset = envf("LEAFNET_OFFSET", 9_000_000.0) as usize;
     let mut settings = Settings { flops: n_flops, ..Default::default() };
@@ -51,10 +54,10 @@ fn main() {
     let chip = shipped().expect("chip net");
     let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
     // Per model: sum of squared whole-range errors, sum of class errors, count.
-    let names = ["check-down", "chip net", "ICM net"];
-    let mut whole = [0.0f64; 3];
-    let mut class = [0.0f64; 3];
-    let mut by_kind: std::collections::BTreeMap<String, ([f64; 3], usize)> = Default::default();
+    let names = ["check-down", "chip net", "ICM net", "tournament net"];
+    let mut whole = [0.0f64; 4];
+    let mut class = [0.0f64; 4];
+    let mut by_kind: std::collections::BTreeMap<String, ([f64; 4], usize)> = Default::default();
     let mut cases = 0usize;
     for n in offset..offset + count {
         // The same draws as leafnet_data's spot n.
@@ -117,6 +120,14 @@ fn main() {
                 Some(net) => net.predict_icm(&spot, [features[0], features[1]], theta_preflop::compat::mode()).delta,
                 None => vec![vec![f64::NAN; NUM_CLASSES]; 2],
             },
+            match &tour_net {
+                Some(net) => {
+                    let b = f64s(&line["icm"]["behind"]);
+                    let tf = tournament_features_icm(pot, [b[0], b[1]], &f64s(&line["icm"]["others"]), &f64s(&line["icm"]["payouts"]));
+                    net.predict_tour(&spot, tf, theta_preflop::compat::mode()).delta
+                }
+                None => vec![vec![f64::NAN; NUM_CLASSES]; 2],
+            },
         ];
         for p in 0..2 {
             let t = f64s(&line["delta"][p]);
@@ -126,7 +137,7 @@ fn main() {
                 continue;
             }
             cases += 1;
-            for m in 0..3 {
+            for m in 0..4 {
                 let (mut e, mut a) = (0.0, 0.0);
                 for c in 0..NUM_CLASSES {
                     if w[c] > 0.0 {
@@ -145,8 +156,8 @@ fn main() {
         }
     }
     println!("{cases} spot-players ({count} spots x 2, {n_flops} flops each), errors in % of the pot:");
-    for m in 0..3 {
-        if m == 2 && icm_net.is_none() {
+    for m in 0..4 {
+        if (m == 2 && icm_net.is_none()) || (m == 3 && tour_net.is_none()) {
             continue;
         }
         println!(
@@ -158,6 +169,6 @@ fn main() {
     }
     for (kind, (sq, k)) in &by_kind {
         let r = |m: usize| 100.0 * (sq[m] / (*k).max(1) as f64).sqrt();
-        println!("  {kind:<16} ({k} spot-players) whole range RMS: check-down {:.2}, chip net {:.2}, ICM net {:.2}", r(0), r(1), r(2));
+        println!("  {kind:<16} ({k} spot-players) whole range RMS: check-down {:.2}, chip net {:.2}, ICM net {:.2}, tournament net {:.2}", r(0), r(1), r(2), r(3));
     }
 }

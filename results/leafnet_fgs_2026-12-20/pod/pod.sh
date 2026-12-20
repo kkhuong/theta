@@ -5,7 +5,7 @@
 # ~/.runpod/key never printed, in argv, a URL, the ledger or the pod.
 #
 #   pod.sh launch NAME MINUTES FLAVOR VCPU RUN EXAMPLES   # prints the pod id; a watchdog terminates it at MINUTES + 15
-#   pod.sh logs ID > file      pod.sh fetch ID DIR        pod.sh terminate ID [NOTE]
+#   pod.sh logs ID > file      pod.sh fetch ID DIR        pod.sh put ID LOCAL REMOTE      pod.sh terminate ID [NOTE]
 # PATCH_BASE: the commit the patch is taken against (default 49514ff, main when the branch started; the mirror's main
 # must have the same theta/ tree for the files it touches); PATCH_TO: a commit of the branch (default the working tree).
 set -u
@@ -34,7 +34,7 @@ launch)
   echo "pod $name: $flavor $vcpu vCPU at \$$rate/h, $minutes min (worst case \$$worst); spent \$$(spent) + live \$$(live) -> \$$total of \$15" >&2
   awk -v t="$total" 'BEGIN { exit !(t > 15) }' && { echo "refused: over the \$15 budget"; exit 1; }
   commit=$(git ls-remote https://github.com/kkhuong/theta refs/heads/main | cut -f1)
-  patch=$(git -C "$THETA" diff "${PATCH_BASE:-49514ff}" ${PATCH_TO:-} --relative=theta -- . | gzip -9 | base64 | tr -d '\n')
+  patch=$(git -C "$THETA" diff "${PATCH_BASE:-49514ff}" ${PATCH_TO:-} --relative=theta -- . ':(exclude)results/leafnet_fgs_2026-12-20/pod*/*' ':(exclude)results/gpu_cloud/*' | gzip -9 | base64 | tr -d '\n')
   job=$(base64 < "$HERE/job.sh" | tr -d '\n')
   stop=$(date -u -v+$((minutes + 15))M +%Y-%m-%dT%H:%M:%SZ)
   body=$(jq -cn --arg name "$name" --arg flavor "$flavor" --argjson vcpu "$vcpu" --arg commit "$commit" --arg patch "$patch" \
@@ -60,14 +60,33 @@ logs)
   curl -sS -N -m 60 -K <(auth) -H 'Accept: text/event-stream' "https://api.runpod.io/v2/pods/$2/logs?source=container&tail=5000" \
     | sed -un 's/^data: //p' | jq -r '.line // empty' 2>/dev/null
   ;;
-fetch) # ID DIR: decode the results block of the pod's log into DIR
-  f=$(mktemp)
-  "$0" logs "$2" > "$f"
-  if ! grep -q THETA-RESULTS-END "$f"; then echo "no results yet ($(wc -l < "$f") log lines)"; tail -5 "$f"; exit 1; fi
-  mkdir -p "$3"
-  sed -n '/=====THETA-RESULTS-BEGIN/,/=====THETA-RESULTS-END/p' "$f" | sed '1d;$d' | tr -d '\n' | base64 -d | tar xzf - -C "$3"
-  cp "$f" "$3/pod_log.txt"
-  echo "fetched into $3"
+fetch) # ID DIR: the results tarball read through exec in pieces, its checksum verified, unpacked into DIR
+  ex() { api POST "https://api.runpod.io/v2/pods/$2/exec" "$(jq -cn --arg c "$1" '{command: ["bash", "-c", $c]}')"; }
+  set -- "$2" "$3"
+  info=$(ex 'f=$(ls /tmp/leafnet_fgs_pod_*.tgz 2>/dev/null | head -1); [ -n "$f" ] && echo "$f $(stat -c %s $f) $(sha256sum $f | cut -d" " -f1)"' "$1" | jq -r '.stdout // empty')
+  read -r tgz size sum <<< "$info"
+  [ -n "${sum:-}" ] || { echo "no results tarball yet"; exit 1; }
+  tmp=$(mktemp)
+  off=0
+  while [ "$off" -lt "$size" ]; do
+    ex "tail -c +$((off + 1)) $tgz | head -c 48000 | base64 -w0" "$1" | jq -r '.stdout' | base64 -d >> "$tmp" || { echo "piece at $off failed"; exit 1; }
+    off=$((off + 48000))
+  done
+  got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
+  [ "$got" = "$sum" ] || { echo "checksum mismatch ($got vs $sum)"; exit 1; }
+  mkdir -p "$2" && tar xzf "$tmp" -C "$2" || { echo "unpack failed"; exit 1; }
+  echo "fetched $tgz ($size bytes) into $2"
+  ;;
+put) # ID LOCAL REMOTE: a file into the pod through exec (gzip + base64 in pieces)
+  ex() { api POST "https://api.runpod.io/v2/pods/$2/exec" "$(jq -cn --arg c "$1" '{command: ["bash", "-c", $c]}')"; }
+  b64=$(gzip -9 < "$3" | base64 | tr -d '\n')
+  ex "mkdir -p \$(dirname $4); : > $4.b64" "$2" >/dev/null
+  i=0
+  while [ $i -lt ${#b64} ]; do
+    ex "printf %s '${b64:$i:60000}' >> $4.b64" "$2" >/dev/null || { echo "put failed at $i"; exit 1; }
+    i=$((i + 60000))
+  done
+  ex "base64 -d $4.b64 | gunzip > $4 && wc -c < $4" "$2" | jq -r '.stdout'
   ;;
 terminate) # ID [NOTE]
   [ -f "$THETA/results/gpu_cloud/.pod-$2" ] || { echo "$2 already terminated"; exit 0; }

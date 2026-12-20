@@ -10,7 +10,9 @@
 //! draw other spots), LEAFNET_ICM=1 (every spot under tournament payouts: a final table, its
 //! bubble, a satellite or winner-take-all around the pot; the line gains `icm` with the
 //! tournament and its `icm_features`, and `delta` is a share of what the pot is worth in prize
-//! money: the ICM net's data). While a file PAUSE sits beside OUT, it finishes the example
+//! money: the ICM net's data), LEAFNET_FGS=1 (the same tournaments valued by FGS, LEAFNET_FGS_DEPTH next hands
+//! (2), then ICM: the flop's terminals paid the FGS value of the stacks after the hand; the line gains `tour` with
+//! the `tournament_features` and the curve: the tournament net's data). While a file PAUSE sits beside OUT, it finishes the example
 //! and sleeps (checking every 10 s).
 //!
 //! Each spot: both players' preflop ranges (169 class weights: the top share of hands by all-in
@@ -29,7 +31,7 @@ use theta_preflop::realize::{aggregate, equity_vs, solve_flops, FlopRequest, Set
 
 #[path = "leafnet_spots/mod.rs"]
 mod spots;
-use spots::{range, solve_icm, tournament, Rng};
+use spots::{fgs_curve, range, solve_curve, solve_icm, tournament, Rng};
 
 fn swap_used_mb() -> f64 {
     let out = std::process::Command::new("sysctl").arg("vm.swapusage").output().ok();
@@ -58,7 +60,12 @@ fn main() {
     settings.max_iterations = envf("LEAFNET_MAXIT", settings.max_iterations as f64) as u32;
     let spr_max = envf("LEAFNET_SPR_MAX", 15.0);
     // LEAFNET_ICM=1: every spot under tournament payouts (`tournament`), for the ICM net.
-    let icm_mode = envf("LEAFNET_ICM", 0.0) > 0.0;
+    // LEAFNET_FGS=1: the same tournaments valued by FGS (LEAFNET_FGS_DEPTH next hands, default 2, then ICM): the
+    // flop's terminals paid the FGS value curve (`fgs_curve`); the line gains `tour` (its `tournament_features`,
+    // the depth) instead of `icm`, for the tournament net (leafnet_train with LEAFNET_TOUR=1).
+    let fgs_mode = envf("LEAFNET_FGS", 0.0) > 0.0;
+    let fgs_depth = envf("LEAFNET_FGS_DEPTH", 2.0) as usize;
+    let icm_mode = envf("LEAFNET_ICM", 0.0) > 0.0 || fgs_mode;
     // Independent workers: worker k of n makes the examples whose number is k mod n.
     let worker = envf("LEAFNET_WORKER", 0.0) as usize;
     let workers = envf("LEAFNET_WORKERS", 1.0).max(1.0) as usize;
@@ -135,8 +142,25 @@ fn main() {
         let t = std::time::Instant::now();
         let flops = vec![(flop.to_string(), 1.0)];
         let tour = icm_mode.then(|| tournament(&mut rng, spr * pot));
+        let curve = match (&tour, fgs_mode) {
+            (Some((icm, _)), true) => match fgs_curve(icm, pot, fgs_depth) {
+                Ok(c) => Some(c),
+                Err(e) => {
+                    eprintln!("{n}: FGS curve: {e}");
+                    continue;
+                }
+            },
+            _ => None,
+        };
         let icm_solver = |r: &FlopRequest| solve_icm(r, &tour.as_ref().unwrap().0);
-        let solver: theta_preflop::realize::FlopSolver = if tour.is_some() { &icm_solver } else { &realize_solve_flop };
+        let curve_solver = |r: &FlopRequest| solve_curve(r, curve.as_ref().unwrap());
+        let solver: theta_preflop::realize::FlopSolver = if curve.is_some() {
+            &curve_solver
+        } else if tour.is_some() {
+            &icm_solver
+        } else {
+            &realize_solve_flop
+        };
         let solves = match solve_flops(&spot, &flops, &settings, solver) {
             Ok(s) => s,
             Err(e) => {
@@ -150,7 +174,12 @@ fn main() {
             "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
         });
-        if let Some((icm, kind)) = &tour {
+        if let (Some((icm, kind)), Some(c)) = (&tour, &curve) {
+            let features = theta_preflop::realize::leafnet::tournament_features(pot, c.behind, |p, s| c.value_at(p, s));
+            line["tour"] = serde_json::json!({"features": features, "model": "fgs", "depth": fgs_depth, "kind": kind,
+                "behind": icm.behind, "others": icm.others, "payouts": icm.payouts, "curve": {"stacks": c.stacks, "values": c.values},
+                "ante": "BB ante 1bb posted first, from the stack; blinds 0.5/1; in position on the button, out of position in the big blind"});
+        } else if let Some((icm, kind)) = &tour {
             let features = theta_preflop::realize::leafnet::icm_features(pot, icm.behind, &icm.others, &icm.payouts);
             line["icm"] = serde_json::json!({"features": features, "kind": kind, "behind": icm.behind, "others": icm.others, "payouts": icm.payouts});
         }

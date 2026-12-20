@@ -297,36 +297,54 @@ pub fn end_curve_with(
         pos = pos.replay(action)?;
     }
     let state = &pos.state;
-    let n = setup.players();
     let (oop, ip) = (spot.players[spot.order[0]], spot.players[spot.order[1]]);
-    if (0..n).any(|p| p != oop && p != ip && state.stacks[p] <= 0) {
-        return Ok(None);
-    }
-    let (b0, b1, pot) = (state.stacks[oop], state.stacks[ip], state.pot());
-    let total = b0 + b1 + pot;
-    if setup.stacks.iter().sum::<i64>() != state.stacks.iter().sum::<i64>() + pot {
+    if setup.stacks.iter().sum::<i64>() != state.stacks.iter().sum::<i64>() + state.pot() {
         return Err(format!("end {}: the chips at the end do not add up to the stacks at the start", spot.path));
     }
+    value_curve(setup, valuation, &state.stacks, [oop, ip], state.pot(), points)
+}
+
+/// The value curve of a heads-up pot of `pot` chips between seats `players` (out of position
+/// first) of `setup`'s hand, everyone's stack behind in `stacks` (chips): what [`end_curve`]
+/// computes for an end of a tree, for any table (the leaf net's training spots). `None` when a
+/// player outside the pot has no chips.
+pub fn value_curve(
+    setup: &crate::betting::HandSetup,
+    valuation: &crate::nash::Valuation,
+    stacks: &[i64],
+    players: [usize; 2],
+    pot: i64,
+    points: usize,
+) -> Result<Option<EndCurve>, String> {
+    let n = setup.players();
+    let [oop, ip] = players;
+    if stacks.len() != n || oop == ip || (0..n).any(|p| p != oop && p != ip && stacks[p] <= 0) {
+        return Ok(None);
+    }
+    let (b0, b1) = (stacks[oop], stacks[ip]);
+    let total = b0 + b1 + pot;
     let eff = b0.min(b1);
     let (lo, hi) = (b0 - eff, b0 + pot + eff);
-    let mut grid: Vec<i64> = (0..points.max(2)).map(|k| lo + ((hi - lo) as f64 * k as f64 / (points.max(2) - 1) as f64).round() as i64).collect();
-    grid.extend([b0, b0 + pot]);
+    let points = points.max(2);
+    let mut grid: Vec<i64> = (0..points).map(|k| lo + ((hi - lo) as f64 * k as f64 / (points - 1) as f64).round() as i64).collect();
+    // Losing and winning the pot, and half the stacks behind each way (the leaf net's features).
+    grid.extend([b0, b0 + pot, b0 - eff / 2, b0 + pot + eff / 2]);
     grid.sort_unstable();
     grid.dedup();
     let mut set = crate::nash::EndSet::default();
     let mut ids = Vec::with_capacity(grid.len());
     for &s in &grid {
-        let mut stacks = state.stacks.clone();
-        stacks[oop] = s;
-        stacks[ip] = total - s;
+        let mut after = stacks.to_vec();
+        after[oop] = s;
+        after[ip] = total - s;
         let busted_by = (0..n)
-            .map(|p| match stacks[p] {
+            .map(|p| match after[p] {
                 0 if p == oop => Some(vec![ip]),
                 0 if p == ip => Some(vec![oop]),
                 _ => None,
             })
             .collect();
-        ids.push(set.id(&crate::betting::EndState { stacks, split: false, busted_by, contestants: 2 })?);
+        ids.push(set.id(&crate::betting::EndState { stacks: after, split: false, busted_by, contestants: 2 })?);
     }
     let values = set.values(setup, valuation)?;
     let bb = setup.big_blind as f64;

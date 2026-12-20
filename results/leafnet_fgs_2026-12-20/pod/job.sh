@@ -4,7 +4,7 @@
 # that commit), builds the example THETA_EXAMPLE (release) and runs THETA_RUN (a command line, run from the checkout
 # with BIN set to the examples folder, OUT to the results folder). Prints the machine, the run's log and OUT as a base64
 # tarball between THETA-RESULTS markers (scripts/gpu-cloud/README.md, "How results come back"), idles
-# THETA_IDLE_MINUTES (5) so the log can be read, exits (pod.sh terminates the pod). No key ever reaches the pod.
+# THETA_IDLE_MINUTES (20) so the log can be read, exits (pod.sh terminates the pod). No key ever reaches the pod.
 set -u
 say() { echo "=== $(date -u +%H:%M:%S) $*"; }
 export DEBIAN_FRONTEND=noninteractive
@@ -39,4 +39,4 @@ tar czf /tmp/$name.tgz -C $OUT .
 echo "=====THETA-RESULTS-BEGIN $name.tgz sha256=$(sha256sum /tmp/$name.tgz | cut -d' ' -f1)====="
 base64 -w 1000 /tmp/$name.tgz
 echo "=====THETA-RESULTS-END====="
-sleep $(( ${THETA_IDLE_MINUTES:-5} * 60 ))
+sleep $(( ${THETA_IDLE_MINUTES:-20} * 60 ))
