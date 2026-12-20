@@ -8,7 +8,8 @@ kernel source. If it doesn't, Theta keeps the hand-written kernels (Metal + WGSL
 
 The answers are no problem: CubeCL gives the same answers, often bit for bit. NVIDIA is no problem either: CubeCL
 is ahead there. Apple misses the bar. With the same algorithm, giving the same bits, CubeCL's Metal kernel is
-**1.02-1.45x slower** than Theta's native Metal subtree kernel on 8 of 10 cases; the bar was 1.05.
+**1.21-1.45x slower** than Theta's native Metal subtree kernel on 6 of 10 cases (river_big, river_wide, turn); the bar
+was 1.05. It is within the bar on river (1.02-1.03x) and faster on river_polar.
 
 - **Mac M3 Pro.** The fair comparison is the CubeCL port that copies the native Metal kernel's simdgroup prefix sums
   (`THETA_CUBECL_PLANE=1`). It is **bit-identical to the native Metal kernel in all 10 cases** (5 spots × f32 / li).
