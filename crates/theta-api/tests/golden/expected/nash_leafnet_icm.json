@@ -1198,7 +1198,7 @@
     },
     {
       "op": "nash",
-      "error": "the ICM leaf net (postflop leafnet icm: true) needs ICM payouts without bounties (equity model icm)"
+      "error": "the tournament leaf net (postflop leafnet icm: true) needs a tournament equity model (icm, mtt_icm, fgs, ...)"
     }
   ]
 }

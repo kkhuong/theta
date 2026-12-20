@@ -524,6 +524,32 @@ pub fn shipped_icm() -> Result<&'static LeafNet, String> {
     .map_err(|e| e.clone())
 }
 
+/// The tournament leaf net ([`INPUTS_TOUR`] inputs, fed [`tournament_features`] of any valuation's value
+/// curve: ICM, MTT ICM, FGS, bounties), from `THETA_LEAFNET_TOUR`, else the one theta ships
+/// (`data/leafnet_tour.tdat`); `None` when neither exists.
+pub fn shipped_tour() -> Result<Option<&'static LeafNet>, String> {
+    static NET: std::sync::OnceLock<Result<Option<LeafNet>, String>> = std::sync::OnceLock::new();
+    NET.get_or_init(|| {
+        let net = match std::env::var_os("THETA_LEAFNET_TOUR") {
+            Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET_TOUR: {e}")).and_then(|b| LeafNet::from_bytes(&b))?,
+            None => match SHIPPED_TOUR {
+                Some(bytes) => LeafNet::from_bytes(bytes)?,
+                None => return Ok(None),
+            },
+        };
+        if net.inputs() != INPUTS_TOUR {
+            return Err(format!("the tournament leaf net has {} inputs, not {INPUTS_TOUR}", net.inputs()));
+        }
+        Ok(Some(net))
+    })
+    .as_ref()
+    .map(|n| n.as_ref())
+    .map_err(|e| e.clone())
+}
+
+/// The tournament net compiled in (none yet: `THETA_LEAFNET_TOUR` names a file).
+const SHIPPED_TOUR: Option<&[u8]> = None;
+
 /// The training / held-out split of the leaf net's spots (after GTOpen PR #222, "held-out
 /// positions never reach training"; theta's own rule). A **position** is the pair of ranges
 /// (`oop`, `ip`, the weights to 1e-6): the same ranges at another stack-to-pot ratio, on another

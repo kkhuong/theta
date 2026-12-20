@@ -942,9 +942,22 @@ pub fn compute(
     }
     if settings.leafnet {
         let net = leafnet::shipped()?;
-        let icm_net = if settings.leafnet_icm { Some(leafnet::shipped_icm()?) } else { None };
+        // `icm`: the tournament net (any tournament model, fed each end's value curve) when there is
+        // one, else the ICM net (plain ICM only).
+        let tour_net = if settings.leafnet_icm { leafnet::shipped_tour()? } else { None };
+        let icm_net = if settings.leafnet_icm && tour_net.is_none() { Some(leafnet::shipped_icm()?) } else { None };
         let icm: Vec<Option<[f64; 2]>> = match icm_net {
             Some(_) => wanted.iter().map(|&i| end_icm_features(solver, &spots[i])).collect::<Result<_, _>>()?,
+            None => vec![None; wanted.len()],
+        };
+        let tour: Vec<Option<[[f64; 4]; 2]>> = match tour_net {
+            Some(_) => wanted
+                .iter()
+                .map(|&i| {
+                    let spot = &spots[i];
+                    Ok(end_curve(solver, spot, CURVE_POINTS)?.map(|c| leafnet::tournament_features(spot.pot, c.behind, |p, s| c.value_at(p, s))))
+                })
+                .collect::<Result<_, String>>()?,
             None => vec![None; wanted.len()],
         };
         // The ends are independent: valued on the realization threads (GTOpen PR #228 timed its
@@ -955,10 +968,15 @@ pub fn compute(
         let valued: Vec<Solved> = pool.install(|| {
             wanted
                 .par_iter()
-                .zip(&icm)
-                .map(|(&i, f)| {
+                .zip(icm.par_iter().zip(&tour))
+                .map(|(&i, (f, tf))| {
                     let t = Instant::now();
                     let mut s = match (icm_net, f) {
+                        _ if tour_net.is_some() && tf.is_some() => {
+                            let mut s = tour_net.unwrap().predict_tour(&spots[i], tf.unwrap(), solver.setup.compat);
+                            to_end_units(solver, &spots[i], &mut s);
+                            s
+                        }
                         (Some(n), Some(f)) => {
                             let mut s = n.predict_icm(&spots[i], *f, solver.setup.compat);
                             to_end_units(solver, &spots[i], &mut s);
