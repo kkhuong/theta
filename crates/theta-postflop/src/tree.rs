@@ -99,6 +99,10 @@ pub struct RunoutRule {
     pub cards: Vec<Option<Card>>,
     /// The line: action tokens since the root (`["c", "c"]`, `["b170", "c"]`); `None` = any line.
     pub line: Option<Vec<String>>,
+    /// The stack-to-pot ratio when the street begins (chips behind / pot), `[low, high)`; `None` = any. GTO Wizard's
+    /// library picks its river sizes by it (`theta-study`'s `tree_preset: "gtow_library"`). A rule with an SPR range
+    /// names no cards (`RunoutSizes::check`), so suit isomorphism stays exact.
+    pub spr: Option<(f64, f64)>,
     /// The street's menu per player (OOP, IP); `None` keeps `TreeConfig::sizes`.
     pub sizes: [Option<StreetSizes>; 2],
 }
@@ -117,6 +121,14 @@ impl RunoutSizes {
             }
             if r.cards.len() > r.street + 3 - board_len {
                 return Err(format!("runout rule {i}: {} cards for a street with {} dealt after the board", r.cards.len(), r.street + 3 - board_len));
+            }
+            if let Some((lo, hi)) = r.spr {
+                if r.cards.iter().any(Option::is_some) {
+                    return Err(format!("runout rule {i}: a rule with an SPR range names no cards"));
+                }
+                if !(lo >= 0.0 && lo < hi) {
+                    return Err(format!("runout rule {i}: SPR range [{lo}, {hi}) is empty or negative"));
+                }
             }
         }
         Ok(())
@@ -165,7 +177,7 @@ impl RunoutIndex {
         for (i, x) in r.rules.iter().enumerate() {
             let full = x.street + 3 - root_len.min(x.street + 3);
             match (lines[i], x.cards.iter().copied().collect::<Option<Vec<Card>>>()) {
-                (Some(h), Some(cs)) if cs.len() == full => {
+                (Some(h), Some(cs)) if cs.len() == full && x.spr.is_none() => {
                     exact.entry((x.street, h, cards_key(&cs))).or_insert(i);
                 }
                 _ => wild.push(i),
@@ -178,8 +190,10 @@ impl RunoutIndex {
         RunoutIndex { rules: r.rules.clone(), lines, exact, wild, line_set, root_len }
     }
 
-    /// The first rule for `street` (1 turn, 2 river) at line `line` on `board` (the whole board so far).
-    fn rule(&self, street: usize, line: u64, board: &[Card]) -> Option<&RunoutRule> {
+    /// The first rule for `street` (1 turn, 2 river) at line `line` on `board` (the whole board so far), with the
+    /// street's starting SPR `spr` (`None`: rules with an SPR range match any; the suit-isomorphism check, where
+    /// they name no cards and so give a card and its mirror the same menus).
+    fn rule(&self, street: usize, line: u64, board: &[Card], spr: Option<f64>) -> Option<&RunoutRule> {
         let run = &board[self.root_len.min(board.len())..];
         let hit = self.exact.get(&(street, line, cards_key(run))).copied();
         let wild = self.wild.iter().copied().take_while(|&i| hit.is_none_or(|h| i < h)).find(|&i| {
@@ -188,6 +202,7 @@ impl RunoutIndex {
                 && self.lines[i].is_none_or(|h| h == line)
                 && x.cards.len() <= run.len()
                 && x.cards.iter().zip(run).all(|(w, &c)| w.is_none_or(|w| w == c))
+                && x.spr.is_none_or(|(lo, hi)| spr.is_none_or(|v| v >= lo && v < hi))
         });
         wild.or(hit).map(|i| &self.rules[i])
     }
@@ -1370,20 +1385,29 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// The stack-to-pot ratio when `s`'s street began: chips behind over the pot (both players had put in the same
+    /// when it began; a pot of 0 counts as an infinite SPR).
+    fn street_spr(&self, s: &State) -> f64 {
+        let before = [0, 1].map(|p| s.invested[p] - s.street_bet[p]);
+        let pot = self.cfg.pot + before[0] + before[1];
+        let behind = self.cfg.eff_stack - before[0].max(before[1]);
+        if pot > 0.0 { behind / pot } else { f64::INFINITY }
+    }
+
     /// Player `p`'s menu at `s`: a `TreeConfig::runout` rule's, else `TreeConfig::sizes`.
     fn street_sizes(&self, s: &State, p: usize) -> &StreetSizes {
         let street = Self::street(&s.board);
         self.runout
             .as_ref()
             .filter(|_| street > 0)
-            .and_then(|r| r.rule(street, s.street_line, &s.board))
+            .and_then(|r| r.rule(street, s.street_line, &s.board, Some(self.street_spr(s))))
             .and_then(|r| r.sizes[p].as_ref())
             .unwrap_or(&self.cfg.sizes[p][street])
     }
 
     /// Both players' menus at `street` on `board` after line `line` (for the isomorphism check).
     fn menus_at(&self, street: usize, line: u64, board: &[Card]) -> [&StreetSizes; 2] {
-        let rule = self.runout.as_ref().and_then(|r| r.rule(street, line, board));
+        let rule = self.runout.as_ref().and_then(|r| r.rule(street, line, board, None));
         [0, 1].map(|p| rule.and_then(|r| r.sizes[p].as_ref()).unwrap_or(&self.cfg.sizes[p][street]))
     }
 
@@ -2666,6 +2690,7 @@ mod runout_tests {
                         street: 2,
                         cards: if board.len() == 8 { vec![Some(c)] } else { vec![None, Some(c)] },
                         line: Some(vec!["c".into(), "c".into()]),
+                        spr: None,
                         sizes: [Some(StreetSizes { bet: vec![[20.0, 75.0, 100.0][c as usize % 3]], allin: c % 2 == 0, ..Default::default() }), None],
                     })
                     .collect(),
