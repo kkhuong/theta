@@ -149,14 +149,14 @@ pod_body() { # name stop_at
   local inner
   inner='export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/'"$SCRIPT"
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
-    --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" --arg dev "${THETA_BENCH_DEV:-0}" '{
+    --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       gpu: {id: $gpu, count: 1},
       entrypoint: ["/bin/bash", "-c"],
       cmd: [("timeout --kill-after=60 " + ((($minutes | tonumber) + 30) * 60 | tostring) + " bash -c " + ($inner | @sh))],
       ports: [],
       env: {NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
-            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick, THETA_BENCH_DEV: $dev},
+            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick, THETA_BENCH_DEV: $dev, THETA_BENCH_SKIP_MAIN: $skip},
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
     }'
@@ -275,7 +275,7 @@ fetch_from_text() { # file
   got=$( (shasum -a 256 "$tmp/$name" 2>/dev/null || sha256sum "$tmp/$name") | cut -d' ' -f1)
   [ "$got" = "$sum" ] || die "checksum mismatch for $name (got $got, want $sum): the log is incomplete or was cut; files in $tmp"
   dest="$THETA/results"
-  grep -qv '^gpu_cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
+  grep -qvE '^gpu_(cubecl_)?cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
   tar -C "$dest" -xzf "$tmp/$name"
   rm -rf "$tmp"
   echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"
