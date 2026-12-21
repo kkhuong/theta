@@ -84,6 +84,34 @@ billing) with the REST v1 delete as terminate's fallback; GraphQL (read only) fo
 from `~/.runpod/key` into a variable and given to curl on a file descriptor: never printed, in argv, in a URL, in
 the ledger or in the pod.
 
+## One launcher, thin jobs (2026-12-21)
+
+`runpod.sh` is the one tool for pods. It handles the health check, the code, the network test, the budget guard, the
+watchdog and the ledger. A job is only its in-pod script. Kevin's rule is to share code wherever it costs no speed, so
+do not copy a `pod.sh` per project. Point the per-job scripts here instead.
+
+    scripts/gpu-cloud/runpod.sh launch --gpu "NVIDIA GeForce RTX 4090" --ssh --code --minutes 60 --yes
+    scripts/gpu-cloud/runpod.sh run --script scripts/gpu-cloud/bench_gpu.sh --minutes 60 --yes
+
+**Code by a one-commit download.** The pod runs `git fetch --depth 1` of one commit of the public mirror into
+`/opt/theta`. A full clone ran at ~8 MB/min on one host and never finished. One commit is about 320 MB and took
+14 s at 23 MB/s.
+
+- `--commit SHA`: that public commit (main, or a branch that `scripts/ci-branch.sh` pushed).
+- `--code`: this checkout's HEAD, committed work only. The launcher picks the newest commit of `origin/main` under HEAD
+  (`THETA_CODE_BASE` for another base) whose `theta/` tree is on the mirror's main. It sends the rest as a patch.
+  `scripts/secret-scan.sh BASE..HEAD` must pass first, or nothing is sent.
+  A patch over 256 KB (base64) goes over ssh once an ssh box is ready. A script pod refuses it: push the branch with
+  ci-branch.sh and pass `--commit`. `results/gpu_cloud/` is left out of the patch.
+- Without either: a script pod takes the mirror's main; an ssh box gets no code.
+
+Private data still goes only by an explicit copy over ssh. Runpod's key is never in argv, URLs or the pod.
+
+**Network test.** The one-commit fetch is timed. Under `THETA_MIN_MBPS` (default 5) MB/s the pod prints
+`THETA-NET SLOW` and exits. The launcher then treats it like an unhealthy GPU: it terminates the pod, books the cost,
+records the host in `.bad_hosts.tsv` as "slow network", and retries elsewhere. A pod with code is ready at
+`THETA-POD-READY`, after the GPU check, the fetch and the patch.
+
 ## GPU health check and bad hosts (2026-12-21)
 
 Every GPU pod checks its GPU before anything else: `nvidia-smi -L`, that `/dev/nvidia-uvm` opens, and `gpu_probe.c`
