@@ -9,7 +9,7 @@
 //!
 //! Env: LEAFNET_BENCH_VARIANTS (comma-separated; default `cold20,cold10,ws2_20,ws2_10,ws5_10,wr3_10,subs2`):
 //! `coldC` cold, a check every C iterations; `wsK_C` strategy warm start worth K iterations, checks every C;
-//! `wrW_C` regret warm start of weight W/10; `subsK` cold20 reading K turn cards per flop line. LEAFNET_TRUTH_TARGET
+//! `wrW_C` regret warm start of weight W/10; `waW_C` strategy-as-regrets (`Method::StrategyAsRegrets`), clock W/10 of the seed's; `subsK` cold20 reading K turn cards per flop line. LEAFNET_TRUTH_TARGET
 //! (% pot, 0.2) and LEAFNET_TRUTH_MAXIT (400): the truth. LEAFNET_TARGET / LEAFNET_MAXIT / LEAFNET_SPR_MAX as
 //! leafnet_data (2, 60, 15). Each warm variant keeps its own chain of seeds (its last solve on the flop).
 
@@ -36,10 +36,12 @@ fn variant(name: &str) -> Variant {
         gen.check_every = num(c);
     } else if let Some(k) = name.strip_prefix("subs") {
         gen.subs = num(k) as usize;
-    } else if let Some(rest) = name.strip_prefix("ws").or_else(|| name.strip_prefix("wr")) {
+    } else if let Some(rest) = name.strip_prefix("ws").or_else(|| name.strip_prefix("wr")).or_else(|| name.strip_prefix("wa")) {
         let (a, c) = rest.split_once('_').unwrap_or_else(|| panic!("variant {name}"));
         gen.check_every = num(c);
-        gen.warm = Some(if name.starts_with("ws") {
+        gen.warm = Some(if name.starts_with("wa") {
+            WarmOptions { method: Method::StrategyAsRegrets, weight: num(a) as f64 / 10.0, ..Default::default() }
+        } else if name.starts_with("ws") {
             WarmOptions { method: Method::Strategy, equivalent: num(a), ..Default::default() }
         } else {
             WarmOptions { method: Method::Regrets, weight: num(a) as f64 / 10.0, ..Default::default() }

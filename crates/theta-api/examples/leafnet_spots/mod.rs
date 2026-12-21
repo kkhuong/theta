@@ -215,7 +215,11 @@ impl Gen {
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let envf = |k: &str, d: f64| env(k).and_then(|v| v.parse().ok()).unwrap_or(d);
         let warm = env("LEAFNET_WARM").map(|m| {
-            let method = if m == "regrets" { Method::Regrets } else { Method::Strategy };
+            let method = match m.as_str() {
+                "regrets" => Method::Regrets,
+                "as-regrets" => Method::StrategyAsRegrets,
+                _ => Method::Strategy,
+            };
             WarmOptions {
                 method,
                 weight: envf("LEAFNET_WARM_WEIGHT", theta_postflop::warm::DEFAULT_WEIGHT),

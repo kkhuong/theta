@@ -47,14 +47,17 @@ def corr(x, y):
     return sum((a - mx) * (b - my) for a, b in zip(x, y)) / max(sx * sy, 1e-300)
 
 
-bench = lines(d / "bench.jsonl")
-if bench:
+def warm_report(path):
+    bench = lines(path)
+    if not bench:
+        return
     names = list(bench[0]["variants"].keys())
-    print(f"## Warm starts: {len(bench)} spots (cold20 = today's solve, the reference)\n")
-    print("| variant | spots seeded | iterations (mean) | + seed's | CPU s (mean) | CPU vs cold20 | expl % pot (mean) | over target |"
-          " vs cold20: class / range | vs truth: class / range |")
+    ref = "cold20" if "cold20" in names else names[0]
+    print(f"\n## {path.name}: {len(bench)} spots (reference {ref}; cold20 = today's solve)\n")
+    print("| variant | spots seeded | iterations (mean) | + seed's | CPU s (mean) | CPU vs ref | expl % pot (mean) | over target |"
+          " vs ref: class / range | vs truth: class / range |")
     print("|---|---|---|---|---|---|---|---|---|---|")
-    base_cpu = sum(l["variants"]["cold20"]["cpu"] for l in bench)
+    base_cpu = sum(l["variants"][ref]["cpu"] for l in bench)
     for v in names:
         rows = [l["variants"][v] for l in bench]
         its = st.fmean(r["iterations"] for r in rows)
@@ -64,13 +67,28 @@ if bench:
         ex = st.fmean(r["exploitability_pct"] for r in rows)
         over = sum(r["exploitability_pct"] > 2.0 + 1e-9 for r in rows)
         seeded = sum(bool(r["warmed"]) for r in rows)
-        vc = [diff(r, l["variants"]["cold20"]) for r, l in zip(rows, bench)]
+        vc = [diff(r, l["variants"][ref]) for r, l in zip(rows, bench)]
         vt = [diff(r, l["truth"]) for r, l in zip(rows, bench)]
         print(f"| {v} | {seeded} | {its:.1f} | {wit:.1f} | {cpu:.2f} | {rel:.3f} | {ex:.2f} | {over} | "
               f"{st.fmean(x[0] for x in vc):.3f} / {st.fmean(x[1] for x in vc):.3f} | "
               f"{st.fmean(x[0] for x in vt):.3f} / {st.fmean(x[1] for x in vt):.3f} |")
     print(f"\ntruth: {st.fmean(l['truth']['exploitability_pct'] for l in bench):.2f} % pot mean exploitability, "
           f"{st.fmean(l['truth']['iterations'] for l in bench):.0f} iterations mean")
+    if "cold2" in names:
+        print("\npaired with cold2 (same 2-iteration check): iterations saved per spot, mean (median), spots faster / equal / slower:")
+        for v in names:
+            if v == "cold2" or not v.startswith("w"):
+                continue
+            sv = [l["variants"]["cold2"]["iterations"] - l["variants"][v]["iterations"] - l["variants"][v]["warm_iterations"]
+                  for l in bench if l["variants"][v]["warmed"]]
+            if sv:
+                print(f"  {v}: {st.fmean(sv):+.1f} ({st.median(sv):+.0f}), {sum(x > 0 for x in sv)} / {sum(x == 0 for x in sv)} / "
+                      f"{sum(x < 0 for x in sv)} of {len(sv)} seeded spots (transfer iterations counted)")
+    nd = [diff(b["truth"], a["truth"])[0] for a, b in zip(bench, bench[1:]) if a["flop"] == b["flop"]]
+    if nd:
+        print(f"\nneighbours (consecutive spots on a flop): their tight labels differ by {st.fmean(nd):.2f} % pot per class "
+              f"(median {st.median(nd):.2f}); SPR ratio median "
+              f"{st.median([b['spr'] / a['spr'] for a, b in zip(bench, bench[1:]) if a['flop'] == b['flop']]):.2f}")
     # Iteration histogram per variant.
     print("\niterations to the stop (spots per count):")
     for v in names:
@@ -93,15 +111,15 @@ if bench:
                 continue
             s = signed(prev["variants"][v], l["truth"])
             xs += signed(r, l["truth"])
-            xc += signed(l["variants"]["cold20"], l["truth"])
+            xc += signed(l["variants"][ref], l["truth"])
             ys += s
-        print(f"  {v}: warm {corr(xs, ys):+.3f}   cold20 {corr(xc, ys):+.3f}   ({len(xs)} class values)")
+        print(f"  {v}: warm {corr(xs, ys):+.3f}   ref {corr(xc, ys):+.3f}   ({len(xs)} class values)")
     # Matched exploitability: spots where cold20 and the variant both ended within the target.
-    print("\nwithin the target in both (matched accuracy): vs truth class error, cold20 / variant")
+    print("\nwithin the target in both (matched accuracy): vs truth class error, ref / variant")
     for v in names:
-        m = [l for l in bench if l["variants"][v]["exploitability_pct"] <= 2.0 and l["variants"]["cold20"]["exploitability_pct"] <= 2.0]
+        m = [l for l in bench if l["variants"][v]["exploitability_pct"] <= 2.0 and l["variants"][ref]["exploitability_pct"] <= 2.0]
         if m:
-            c = st.fmean(diff(l["variants"]["cold20"], l["truth"])[0] for l in m)
+            c = st.fmean(diff(l["variants"][ref], l["truth"])[0] for l in m)
             w = st.fmean(diff(l["variants"][v], l["truth"])[0] for l in m)
             print(f"  {v}: {len(m)} spots, {c:.3f} / {w:.3f}")
     if "subs2" in names:
@@ -111,10 +129,15 @@ if bench:
         print(f"\nsubgames (subs2): {len(subs)} read, {len(kept)} within the target "
               f"({len(subs) / len(bench):.1f} and {len(kept) / len(bench):.1f} per spot); own exploitability % of the "
               f"node's pot: median {st.median(ex):.2f}, 90th {ex[int(0.9 * len(ex))]:.2f}")
-        c0 = sum(l["variants"]["cold20"]["cpu"] for l in bench)
+        c0 = sum(l["variants"][ref]["cpu"] for l in bench)
         c1 = sum(l["variants"]["subs2"]["cpu"] for l in bench)
-        print(f"subs2 CPU vs cold20: {c1 / c0:.3f}; samples per CPU-minute: {len(bench) / (c0 / 60):.2f} -> "
+        print(f"subs2 CPU vs ref: {c1 / c0:.3f}; samples per CPU-minute: {len(bench) / (c0 / 60):.2f} -> "
               f"{(len(bench) + len(kept)) / (c1 / 60):.2f}")
+
+
+
+for f in sorted(d.glob("bench*.jsonl")):
+    warm_report(f)
 
 par = lines(d / "subs_data.jsonl")
 sub = lines(d / "subs_data.sub.jsonl")

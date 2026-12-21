@@ -693,6 +693,16 @@ mod tests {
             }
             assert!(num / den < 0.02 * pot, "player {p}: mean |cold - warm| {} at 1 % vs 0.1 %", num / den);
         }
+        // Strategy as regrets: the same stop rule, the clock at the weight times the seed's.
+        let mut g = GenSolve { keep: true, ..Default::default() };
+        solve_flop_evs_gen(board, pot, 14.0, &bets(), [&seed_ranges[0], &seed_ranges[1]], 0.5, 200, None, None, &mut g).unwrap();
+        let seed_its = g.game.as_ref().unwrap().iteration;
+        let sar = crate::warm::WarmOptions { method: crate::warm::Method::StrategyAsRegrets, weight: 0.5, ..Default::default() };
+        let mut a = GenSolve { seed: g.game.take(), warm: Some(sar), keep: true, ..Default::default() };
+        let q = solve_flop_evs_gen(board, pot, 20.0, &bets(), [&r[0], &r[1]], 1.0, 200, None, None, &mut a).unwrap();
+        assert_eq!(a.warm_iterations, 0);
+        assert!(q.exploitability <= 0.01 * pot + 1e-12, "{}", q.exploitability);
+        assert_eq!(a.game.as_ref().unwrap().iteration, ((0.5 * seed_its as f64).round() as u32).max(1) + q.iterations);
         // Another board is no seed.
         let mut g = GenSolve { keep: true, ..Default::default() };
         solve_flop_evs_gen("Qs8h3d", pot, 14.0, &bets(), [&seed_ranges[0], &seed_ranges[1]], 2.0, 20, None, None, &mut g).unwrap();

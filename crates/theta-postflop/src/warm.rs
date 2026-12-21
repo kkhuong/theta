@@ -50,6 +50,11 @@ pub enum Method {
     /// onto the fine tree, its regrets in the fine game from one iteration of the fine game's own kernel, then
     /// weighted as `WarmOptions::equivalent` iterations of it.
     Strategy,
+    /// "Strategy as regrets" (results/leafnet_fast_2026-12-21): each mapped row is the coarse answer (its average
+    /// strategy) times the coarse row's positive regret total, scaled by `WarmOptions::weight`, so the first fine
+    /// iteration plays the coarse answer itself with regrets of a cold solve's size; no strategy sums; the DCFR clock
+    /// starts at `max(1, round(weight x coarse iterations))`.
+    StrategyAsRegrets,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -321,6 +326,7 @@ struct Ctx<'a> {
     counts: &'a Counts,
     split: bool,
     strategy: bool,
+    as_regrets: bool,
 }
 
 /// Decisions in `n`'s subtree (the cold part's count).
@@ -349,8 +355,23 @@ fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: us
                 group[j] += 1;
             }
             // Strategy-based: the coarse answer stands in for the regrets (their regret match is that answer), no sums.
-            let src_r = if ctx.strategy { read_strategy(ca, n) } else { read_regrets(ca) };
-            let src_s = if ctx.sums && !ctx.strategy && keeps_sums(fa) { read_sums(ca) } else { None };
+            // Strategy as regrets: the answer times the row's positive regret total (cold-sized regrets playing it).
+            let src_r = if ctx.as_regrets {
+                let (mut st, reg) = (read_strategy(ca, n), read_regrets(ca));
+                let acts = ck.len();
+                for h in 0..n {
+                    let total: f32 = (0..acts).map(|k| reg[k * n + h].max(0.0)).sum();
+                    for k in 0..acts {
+                        st[k * n + h] *= total;
+                    }
+                }
+                st
+            } else if ctx.strategy {
+                read_strategy(ca, n)
+            } else {
+                read_regrets(ca)
+            };
+            let src_s = if ctx.sums && !ctx.strategy && !ctx.as_regrets && keeps_sums(fa) { read_sums(ca) } else { None };
             assert_eq!(src_r.len(), ck.len() * n, "a coarse decision's rows are not its actions x hands");
             let mut r = vec![0.0f32; fk.len() * n];
             let mut s = src_s.as_ref().map(|_| vec![0.0f32; fk.len() * n]);
@@ -503,6 +524,7 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
     if strategy && opts.equivalent == 0 {
         return Err("warm start: equivalent iterations must be at least 1".into());
     }
+    let as_regrets = opts.method == Method::StrategyAsRegrets;
     if !strategy && !(opts.weight > 0.0 && opts.weight <= 1.0) {
         return Err(format!("warm start weight {} is not in (0, 1]", opts.weight));
     }
@@ -538,6 +560,7 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
         counts: &counts,
         split: opts.split,
         strategy,
+        as_regrets,
     };
     if strategy {
         // The mapped answer as the regrets (scales 1: a strategy is not weighted by reach), then one iteration at the
