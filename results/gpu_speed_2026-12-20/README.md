@@ -79,3 +79,8 @@ with the same answers:
 Not done: f16 rows (the GPU differential tests' tolerances are tighter than f16's 11 bits over 1,000 iterations; not
 tried), batching CPU↔GPU syncs (the loop already encodes all iterations of a call in one command buffer; the only
 syncs are at `iterate`'s end).
+
+River_polar and CubeCL (2026-12-20 22:20, results/gpu_cubecl_2026-12-20/raw/mac_cache.jsonl): CubeCL's WGSL-style path
+(plane 0) ran 0.044-0.049 ms/iteration vs 0.125 for the Metal subtree kernel, with the same bits in f32. The router
+puts that spot (9 / 5 hands) on the breadth-first kernel (0.055, results/gpu_subtree_2026-12-18), so the gap is
+1.1-1.2x, launch-bound on a two-node tree, and the CPU (0.0012) is 40x faster than either: nothing to port.
