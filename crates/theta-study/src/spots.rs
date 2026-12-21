@@ -1403,13 +1403,56 @@ fn available_memory_mb(e: &mut Engine) -> Option<f64> {
 }
 
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
-    let run = run_solver_loop(spot, limits, handle, memory);
+    let started = Instant::now();
+    let run = match run_solver_loop(spot, limits, handle, memory.clone(), None) {
+        Err(Stopped::GpuFailed(why)) => after_gpu_failure(spot, limits, handle, memory, started, why),
+        Err(Stopped::Error(e)) => Err(e),
+        Ok(run) => Ok(run),
+    };
     // The solve's threads (kept from chunk to chunk) go with the call, also on an error.
     spot.engine.release_pool();
     run
 }
 
-fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
+/// Why a solve loop ended without an answer.
+enum Stopped {
+    Error(String),
+    /// A GPU step failed (its error, or no trace of its work: theta-postflop `gpu_fault`): the rows are not to be used.
+    GpuFailed(String),
+}
+
+impl From<String> for Stopped {
+    fn from(e: String) -> Stopped {
+        Stopped::Error(e)
+    }
+}
+
+/// The GPU failed in a solve: the game starts again from scratch (never from rows it left half updated) and is solved
+/// on the CPU, the answer saying so; a device that was required (`gpu_only`, [`with_required_device`]) is an error.
+fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, started: Instant, why: String) -> Result<Value, String> {
+    let device = if spot.device.strict { "gpu_only" } else { spot.device.name() };
+    spot.engine.restart_solve().map_err(|e| format!("the GPU failed during the solve ({why}); {e}"))?;
+    spot.iterations = 0;
+    spot.results = spot_results(spot)?;
+    if spot.device.strict || device::REQUIRED.with(|r| r.get()) {
+        return Err(format!("{}{device}: the GPU failed during the solve: {why}", device::DEVICE_REFUSED));
+    }
+    let lost = started.elapsed();
+    let again = RunLimits { start_at: 0, time_limit: limits.time_limit.map(|t| (t - lost.as_secs_f64()).max(0.0)), settle: limits.settle.clone(), ..*limits };
+    let note = format!("the GPU failed during the solve ({why}); solved again from the start on the CPU");
+    let mut run = match run_solver_loop(spot, &again, handle, memory, Some(note)) {
+        Ok(run) => run,
+        Err(Stopped::Error(e) | Stopped::GpuFailed(e)) => return Err(e),
+    };
+    run["gpu_failure"] = json!({"device": device, "error": why, "lost_ms": lost.as_millis() as u64});
+    if let Some(t) = limits.time_limit {
+        run["time_limit_s"] = json!(t);
+    }
+    Ok(run)
+}
+
+/// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
+fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, gpu_failed: Option<String>) -> Result<Value, Stopped> {
     use theta_postflop::convergence::{Ending, Guard, Limit, State};
     use theta_postflop::settle::Settle;
     let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
@@ -1471,7 +1514,14 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     };
     // The GPU or both, when the spot was built for it (node locks on the GPU; a refusal, or a lock under device both,
     // moves it to the CPU, with the reason).
-    let (mut gpu, mut both) = if spot.fast && max > 0 { device::start(spot)? } else { (None, None) };
+    let (mut gpu, mut both) = if gpu_failed.is_some() {
+        spot.device.solve_note = gpu_failed;
+        (None, None)
+    } else if spot.fast && max > 0 {
+        device::start(spot)?
+    } else {
+        (None, None)
+    };
     let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
     while done < cap && !(done > 0 && results.exploitability <= target && settle.may_stop_at_target()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
@@ -1505,19 +1555,15 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             spot.engine.iterate(chunk)
         };
         iterate_ms += iter_started.elapsed().as_secs_f64() * 1000.0;
-        let step = step.and_then(|_| spot_results(spot));
-        match step {
-            Ok(r) => results = r,
-            Err(e) => {
-                // The regrets go back into the game before the error is reported.
-                if let Some(g) = gpu.take() {
-                    spot.engine.gpu_finish(g)?;
-                }
-                if let Some(b) = both.take() {
-                    spot.engine.both_finish(b)?;
-                }
-                return Err(e);
-            }
+        if gpu.is_some() || both.is_some() {
+            step.map_err(Stopped::GpuFailed)?;
+        } else {
+            step?;
+        }
+        results = spot_results(spot)?;
+        // The CPU's own check of the strategy the GPU left: a number, or the rows hold something that is none.
+        if (gpu.is_some() || both.is_some()) && !(results.exploitability.is_finite() && results.ev.iter().all(|x| x.is_finite())) {
+            return Err(Stopped::GpuFailed(format!("its strategy's exploitability is not a number ({})", results.exploitability)));
         }
         done += chunk;
         let state = guard.record(done, results.exploitability / scale * 100.0);
@@ -1545,12 +1591,12 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         }
     }
     if let Some(g) = gpu.take() {
-        spot.engine.gpu_finish(g)?;
+        spot.engine.gpu_finish(g).map_err(Stopped::GpuFailed)?;
     }
     // Both: the share it ran at and why it calibrated or clamped, before the run is handed back.
     let both_info = both.as_ref().map(device::both_info);
     if let Some(b) = both.take() {
-        spot.engine.both_finish(b)?;
+        spot.engine.both_finish(b).map_err(Stopped::GpuFailed)?;
     }
     let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
     let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);

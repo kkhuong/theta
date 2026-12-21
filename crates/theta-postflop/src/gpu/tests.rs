@@ -39,16 +39,16 @@ fn shared_arenas_match_copies_bit_for_bit() {
     let mut sa = GpuSolver::new(&mut a).unwrap();
     let mut sb = GpuSolver::new_with_copies(&mut b).unwrap();
     assert!(sa.is_shared() && !sb.is_shared());
-    sa.iterate(30);
-    sb.iterate(30);
+    sa.iterate(30).unwrap();
+    sb.iterate(30).unwrap();
     // Shared: the game already holds the GPU's numbers (only the iteration count is copied).
     let mut before = vec![];
     bits(&a.root, &mut before);
-    sa.finish(&mut a);
+    sa.finish(&mut a).unwrap();
     let mut after = vec![];
     bits(&a.root, &mut after);
     assert_eq!(before, after);
-    sb.finish(&mut b);
+    sb.finish(&mut b).unwrap();
     let mut copied = vec![];
     bits(&b.root, &mut copied);
     assert_eq!(after, copied);
@@ -94,13 +94,13 @@ fn fused_regret_matching_gives_the_same_bits() {
             let mut s = GpuSolver::new(&mut g).unwrap();
             match fuse_from {
                 Some(k) => {
-                    s.iterate(k);
+                    s.iterate(k).unwrap();
                     s.set_fused_regret_matching(true);
-                    s.iterate(30 - k);
+                    s.iterate(30 - k).unwrap();
                 }
-                None => s.iterate(30),
+                None => s.iterate(30).unwrap(),
             }
-            s.finish(&mut g);
+            s.finish(&mut g).unwrap();
             let mut out = vec![];
             bits(&g.root, &mut out);
             out
@@ -145,8 +145,8 @@ fn gpu_matches_the_cpu_kernel() {
         gpu.set_prefix_terminals(ps);
         gpu.set_direct_terminals(direct);
         gpu.set_threadgroup_terminals(tg);
-        gpu.iterate(25);
-        gpu.iterate(35);
+        gpu.iterate(25).unwrap();
+        gpu.iterate(35).unwrap();
         gpu.write_back(&mut g);
         assert_eq!(g.iteration, 60);
         let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
@@ -213,17 +213,17 @@ fn reduced_trees_match_the_cpu_and_the_full_tree() {
                 let cpu = |g: &mut Game, n: u32| (0..n).for_each(|_| g.iterate());
                 let (cb, cl) = crate::li_best(&mut cpu_red, cpu);
                 let (gb, gl) = crate::li_best(&mut gpu_red, |g, n| {
-                    s.iterate(n);
+                    s.iterate(n).unwrap();
                     s.sync_strategy_sums(g);
                     g.park_last_iterate();
                 });
                 let (fb, _) = crate::li_best(&mut gpu_full, |g, n| {
-                    t.iterate(n);
+                    t.iterate(n).unwrap();
                     t.sync_strategy_sums(g);
                     g.park_last_iterate();
                 });
-                s.finish(&mut gpu_red);
-                t.finish(&mut gpu_full);
+                s.finish(&mut gpu_red).unwrap();
+                t.finish(&mut gpu_full).unwrap();
                 eprintln!("  best exploitability: GPU reduced {gb:.5}, CPU reduced {cb:.5}, GPU full {fb:.5}");
                 assert!(gb <= 1.5 * cb + 2e-4 * cpu_red.cfg.pot, "{board}: GPU reduced best {gb} vs CPU best {cb}");
                 let (vg, vc) = (gpu_red.ev_fast(), cpu_red.ev_fast());
@@ -234,10 +234,10 @@ fn reduced_trees_match_the_cpu_and_the_full_tree() {
                 cpu_red.iterate();
                 cpu_full.iterate();
             }
-            s.iterate(40);
-            s.finish(&mut gpu_red);
-            t.iterate(40);
-            t.finish(&mut gpu_full);
+            s.iterate(40).unwrap();
+            s.finish(&mut gpu_red).unwrap();
+            t.iterate(40).unwrap();
+            t.finish(&mut gpu_full).unwrap();
             // Against the CPU's reduced and full solves (the same numbers: the CPU's reduction is exact) and the
             // GPU's full solve.
             for (name, x) in [("CPU reduced", &cpu_red), ("CPU full", &cpu_full), ("GPU full", &gpu_full)] {
@@ -277,8 +277,8 @@ fn li_reduced_first_difference() {
             let (mut c, mut g) = (make(), make());
             for _ in 0..iters { c.iterate(); }
             let mut s = GpuSolver::new(&mut g).unwrap();
-            s.iterate(iters);
-            s.finish(&mut g);
+            s.iterate(iters).unwrap();
+            s.finish(&mut g).unwrap();
             c.unpark_last_iterate();
             g.unpark_last_iterate();
             let rows = |g: &Game| {
@@ -330,8 +330,8 @@ fn li_reduced_symmetry() {
         let (mut c, mut g) = (make(), make());
         for _ in 0..iters { c.iterate(); }
         let mut s = GpuSolver::new(&mut g).unwrap();
-        s.iterate(iters);
-        s.finish(&mut g);
+        s.iterate(iters).unwrap();
+        s.finish(&mut g).unwrap();
         c.unpark_last_iterate();
         g.unpark_last_iterate();
         let sym = c.t.sym_pairs();
@@ -383,8 +383,8 @@ fn li_reduced_turn_over_time() {
             cpu.iterate();
             done += 1;
         }
-        sr.iterate(if step == 1 { 1 } else { step - [1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800][[1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800].iter().position(|&x| x == step).unwrap() - 1] });
-        sf.iterate(if step == 1 { 1 } else { step - [1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800][[1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800].iter().position(|&x| x == step).unwrap() - 1] });
+        sr.iterate(if step == 1 { 1 } else { step - [1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800][[1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800].iter().position(|&x| x == step).unwrap() - 1] }).unwrap();
+        sf.iterate(if step == 1 { 1 } else { step - [1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800][[1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800].iter().position(|&x| x == step).unwrap() - 1] }).unwrap();
         sr.sync_strategy_sums(&mut red);
         sf.sync_strategy_sums(&mut full);
         red.park_last_iterate();
@@ -447,10 +447,10 @@ fn prefix_terminals_match_the_threadgroup_kernel() {
             let mut ga = GpuSolver::new(&mut a).unwrap();
             let mut gb = GpuSolver::new(&mut b).unwrap();
             gb.set_prefix_terminals(false);
-            ga.iterate(iters);
-            gb.iterate(iters);
-            ga.finish(&mut a);
-            gb.finish(&mut b);
+            ga.iterate(iters).unwrap();
+            gb.iterate(iters).unwrap();
+            ga.finish(&mut a).unwrap();
+            gb.finish(&mut b).unwrap();
             let (x, y) = (rows(&a), rows(&b));
             // The CPU's rows from the same start, for scale: both GPU kernels are as far from them as from each
             // other (after 40 iterations on the turn and flop all three have drifted apart alike; measured).
@@ -514,12 +514,12 @@ fn gpu_matches_the_cpu_kernel_under_icm() {
         }
         // As theta-api runs it: the strategy sums read between chunks, `finish` at the end.
         let mut gpu = GpuSolver::new(&mut g).unwrap();
-        gpu.iterate(ITERS / 2);
+        gpu.iterate(ITERS / 2).unwrap();
         gpu.sync_strategy_sums(&mut g);
         let mid = g.exploitability_per_player();
         assert!(mid[0].is_finite() && mid[1].is_finite());
-        gpu.iterate(ITERS / 2);
-        gpu.finish(&mut g);
+        gpu.iterate(ITERS / 2).unwrap();
+        gpu.finish(&mut g).unwrap();
         let (gc, gg) = (cpu.exploitability_per_player(), g.exploitability_per_player());
         let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
         // A $ scale: what the pot moves is a few $ of the 100 in payouts.
@@ -570,7 +570,7 @@ fn gpu_matches_the_cpu_kernel_with_exact_bunching() {
             cpu.iterate();
         }
         let mut gpu = GpuSolver::new(&mut g).unwrap();
-        gpu.iterate(80);
+        gpu.iterate(80).unwrap();
         gpu.write_back(&mut g);
         let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
         let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
@@ -611,7 +611,7 @@ fn gpu_encode(rows: &[(Vec<f32>, usize)]) -> Vec<(Vec<i16>, f32)> {
     let mut wb = zeros(&dev, words * 2).unwrap();
     let mut scb = zeros(&dev, rows.len() * 4).unwrap();
     let queue = dev.newCommandQueue().unwrap();
-    let cb = queue.commandBuffer().unwrap();
+    let cb = command_buffer(&queue).unwrap();
     let enc = cb.computeCommandEncoder().unwrap();
     enc.setComputePipelineState(&pipe);
     for (i, b) in [&sb, &db, &wb, &scb].into_iter().enumerate() {
@@ -623,8 +623,7 @@ fn gpu_encode(rows: &[(Vec<f32>, usize)]) -> Vec<(Vec<i16>, f32)> {
         MTLSize { width: TG8, height: 1, depth: 1 },
     );
     enc.endEncoding();
-    cb.commit();
-    cb.waitUntilCompleted();
+    commit(cb).wait().unwrap();
     // SAFETY: our own buffers of `words` words and `rows.len()` floats; the command buffer has finished.
     let w: Vec<i16> = unsafe { slice::<i16>(&mut wb, words) }.to_vec();
     // SAFETY: as above.
@@ -833,11 +832,11 @@ fn gpu_low_memory_matches_the_cpu_kernel() {
         let ref_gap = strategy_gap(&cpu, &compact);
         let mut gpu = GpuSolver::new(&mut g).unwrap();
         assert!(gpu.is_last_iterate() && gpu.is_shared(), "{board}: the f32 regret arena is shared");
-        gpu.iterate(ITERS / 2);
+        gpu.iterate(ITERS / 2).unwrap();
         gpu.sync_strategy_sums(&mut g);
         assert!(g.exploitability_fast().0.is_finite());
-        gpu.iterate(ITERS / 2);
-        gpu.finish(&mut g);
+        gpu.iterate(ITERS / 2).unwrap();
+        gpu.finish(&mut g).unwrap();
         assert_eq!(g.iteration, ITERS);
         let (rg, _) = regrets_of(&g);
         assert!(rg.iter().all(|&x| x >= 0.0 && x.is_finite()), "{board}: a regret below 0 or not finite");
@@ -882,11 +881,11 @@ fn gpu_compact_matches_the_cpu_kernel() {
         let mut gpu = GpuSolver::new(&mut g).unwrap();
         // The river's 8-bit arena is under a page (16 KB): copied; the turn's are shared.
         assert!(gpu.is_last_iterate() && (gpu.is_shared() || board.len() > 11), "{board}: the arenas are shared");
-        gpu.iterate(ITERS / 2);
+        gpu.iterate(ITERS / 2).unwrap();
         gpu.sync_strategy_sums(&mut g);
         assert!(g.exploitability_fast().0.is_finite());
-        gpu.iterate(ITERS / 2);
-        gpu.finish(&mut g);
+        gpu.iterate(ITERS / 2).unwrap();
+        gpu.finish(&mut g).unwrap();
         assert_eq!(g.iteration, ITERS);
         let (rg, rows8) = regrets_of(&g);
         assert!(rows8 > 0 && rg.iter().all(|&x| x >= 0.0 && x.is_finite()), "{board}: 8-bit rows {rows8}");
@@ -919,13 +918,13 @@ fn gpu_last_iterate_shared_matches_copies_bit_for_bit() {
         let mut sa = GpuSolver::new(&mut a).unwrap();
         let mut sb = GpuSolver::new_with_copies(&mut b).unwrap();
         assert!(sa.is_shared() && !sb.is_shared());
-        sa.iterate(20);
+        sa.iterate(20).unwrap();
         sa.sync_strategy_sums(&mut a);
         a.park_last_iterate();
-        sa.iterate(20);
-        sb.iterate(40);
-        sa.finish(&mut a);
-        sb.finish(&mut b);
+        sa.iterate(20).unwrap();
+        sb.iterate(40).unwrap();
+        sa.finish(&mut a).unwrap();
+        sb.finish(&mut b).unwrap();
         let (ra, _) = regrets_of(&a);
         let (rb, _) = regrets_of(&b);
         assert_eq!(ra.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), rb.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), "compact {compact}");

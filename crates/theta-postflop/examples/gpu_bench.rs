@@ -203,9 +203,9 @@ fn main() {
             } else if subtree {
                 let mut gpu = SubtreeSolver::with_options(&mut g, !copy, std::env::var("GPU_SUBTREE_UNITS").ok().and_then(|u| u.parse().ok())).unwrap();
                 tb = t0.elapsed().as_secs_f64();
-                gpu.iterate(1); // warm-up (pipeline, first touches)
+                gpu.iterate(1).unwrap(); // warm-up (pipeline, first touches)
                 let t0 = Instant::now();
-                gpu.iterate(iters - 1);
+                gpu.iterate(iters - 1).unwrap();
                 tg = t0.elapsed().as_secs_f64();
                 bytes = gpu.bytes();
                 units = gpu.units(); eprintln!("cut {:?}, {} threads", gpu.cut(), gpu.threads());
@@ -222,9 +222,9 @@ fn main() {
                 let profile = std::env::var("GPU_PROFILE").is_ok_and(|v| v == "1");
                 gpu.set_profile(profile);
                 tb = t0.elapsed().as_secs_f64();
-                gpu.iterate(1); // warm-up (shader pipelines, first touches)
+                gpu.iterate(1).unwrap(); // warm-up (shader pipelines, first touches)
                 let t0 = Instant::now();
-                gpu.iterate(iters - 1);
+                gpu.iterate(iters - 1).unwrap();
                 tg = t0.elapsed().as_secs_f64();
                 bytes = gpu.bytes();
                 eprintln!("prefix-sum layouts {} KB", gpu.layout_bytes() >> 10);

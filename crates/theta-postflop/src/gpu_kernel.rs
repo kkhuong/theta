@@ -29,7 +29,8 @@
 //! Vulkan / DX12), or the hand-written WGSL kernel (`gpu_wgpu::WgpuSolver`, `Kernel::Wgpu`), with no GPU fallback:
 //! what they refuse solves on the CPU with the reason. CubeCL runs locks, compact and 16-bit storage and exact bunching
 //! (2026-12-21; not 16-bit with bunching or locks); the WGSL kernel has none of these. Their steps return
-//! the device's error (a lost device, a driver's watchdog), which the Metal kernels never give.
+//! the device's error (a lost device, a driver's watchdog), as the Metal kernels' do since 2026-12-21 (`gpu_fault`): the
+//! first error ends the run, the rows are not to be used, and the caller solves again from scratch on the CPU.
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu::GpuSolver;
@@ -171,6 +172,8 @@ macro_rules! each {
 pub struct GpuRun {
     inner: Inner,
     note: Option<String>,
+    /// Why a step failed (`crate::gpu_fault`): the rows are half updated, every later call returns this.
+    failed: Option<String>,
 }
 
 /// Why the subtree kernel cannot run `game` (bunching, the trust-the-read game), checked without building anything (its
@@ -361,13 +364,13 @@ impl GpuRun {
                 let (client, info) = crate::gpu_cubecl::device()?;
                 let s = CubeclSolver::new(client, game)?;
                 let checks = if s.is_unchecked() { "unchecked" } else { "bounds-checked" };
-                Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())) })
+                Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())), failed: None })
             }
             #[cfg(feature = "gpu-wgpu")]
             Family::Wgsl => {
                 let s = WgpuSolver::new(game)?;
                 let note = format!("wgpu kernel on {} ({:?})", s.adapter().name, s.adapter().backend);
-                Ok(GpuRun { inner: Inner::Wgpu(Box::new(s)), note: Some(note) })
+                Ok(GpuRun { inner: Inner::Wgpu(Box::new(s)), note: Some(note), failed: None })
             }
             #[allow(unreachable_patterns)]
             f => Err(format!("this theta was built without the {} kernel", f.name())),
@@ -399,18 +402,18 @@ impl GpuRun {
         };
         let why = match refusal.clone() {
             None => match SubtreeSolver::new(game) {
-                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: note.take() }),
+                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: note.take(), failed: None }),
                 Err(e) => e,
             },
             Some(why) => why,
         };
         match GpuSolver::new(game) {
-            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")) }),
+            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")), failed: None }),
             Err(e) => {
                 // Preferred for speed but refused: the subtree kernel, when it takes the game and was not tried yet.
                 if refusal.is_some() && subtree_unsupported(game).is_none() {
                     if let Ok(s) = SubtreeSolver::new(game) {
-                        return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")) });
+                        return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")), failed: None });
                     }
                 }
                 Err(if e == why { e } else { format!("{e} (subtree kernel: {why})") })
@@ -438,23 +441,37 @@ impl GpuRun {
         self.note.as_deref()
     }
 
-    /// `count` iterations.
+    /// `count` iterations. An error (the device's, or no trace of the work: `crate::gpu_fault`) ends the run: the game's
+    /// rows may be half updated (they can be the GPU's own buffers), so start it again (`Game::restart_solve`).
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
-        each!(&mut self.inner, s => wrap(s.iterate(count)))
+        self.usable()?;
+        let done = each!(&mut self.inner, s => s.iterate(count));
+        self.failed = done.as_ref().err().cloned();
+        done
+    }
+
+    fn usable(&self) -> Result<(), String> {
+        self.failed.clone().map_or(Ok(()), Err)
     }
 
     /// The strategy sums (last-iterate mode: what stands in for them) into the game, for its readers.
     pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
+        self.usable()?;
+        crate::gpu_fault::copy_back()?;
         each!(&self.inner, s => wrap(s.sync_strategy_sums(game)))
     }
 
     /// The regrets and sums into the game (it can then iterate on the CPU, be locked or saved).
     pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
+        self.usable()?;
+        crate::gpu_fault::copy_back()?;
         each!(&self.inner, s => wrap(s.write_back(game)))
     }
 
     /// The end of the run: `write_back` and the iteration count into the game.
     pub fn finish(self, game: &mut Game) -> Result<(), String> {
+        self.usable()?;
+        crate::gpu_fault::copy_back()?;
         each!(self.inner, s => wrap(s.finish(game)))
     }
 
@@ -474,7 +491,7 @@ impl GpuRun {
     }
 }
 
-/// A step's result as `Result`: the Metal kernels' steps return `()`, the wgpu kernel's the device's error.
+/// A copy back into the game as `Result`: the Metal kernels read memory they share (`()`), the others ask the device.
 trait Step {
     fn into_result(self) -> Result<(), String>;
 }
