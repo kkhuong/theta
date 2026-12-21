@@ -254,6 +254,18 @@ asan = "none: the site only states lengths to CubeCL; the device memory it descr
 
 [[site]]
 file = "crates/theta-postflop/src/gpu_multiway_cubecl.rs"
+# The macro `go!` (a macro has no item name in the gate).
+item = "(file)"
+sites = 1
+safety = "`launch_unchecked` (THETA_CUBECL_UNCHECKED=1, an A/B; the default is the checked launch) drops CubeCL's index bounds checks. Every index the kernels form comes from the shared host plan's tables (`gpu_multiway_plan::build`: node ids, list ranges, row and state offsets, hand and combo indices) within the element counts `arg` states, and from cube positions below the launched counts."
+safe_variant = "the checked launch (the default) is the same kernel with bounds checks; the shared agreement tests (gpu_multiway_check) run on it"
+diff_test = ["gpu3_cubecl_terminals_match_the_cpu_river", "gpu3_cubecl_matches_the_cpu_turn"]
+miri = "none: CubeCL calls into the GPU driver, which Miri cannot run"
+kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
+asan = "none: the site only removes GPU-side checks; the device memory it touches is outside the sanitizer"
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_multiway_cubecl.rs"
 item = "arg"
 sites = 1
 safety = "`BufferArg::from_raw_parts` only states the element count of a CubeCL handle; every `Buf` is made by `up_u32` (directly or through `up_u16` / `up_f32` / `zeros`) from a vector of exactly `len` four-byte words and never resized; buffers replaced in `eval_terminal` are new `Buf`s of the same kind. Every launch is CubeCL's checked one (bounds-checked indexing in the generated kernel)."

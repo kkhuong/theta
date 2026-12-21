@@ -65,7 +65,7 @@ fn holds(hcombo: &[u32], cc: &[u32], ho: u32, h: u32, card: u32) -> bool {
 }
 
 /// The decision's strategy from its regrets (regret matching) into `strat`.
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn rm(
     list: &[u32],
@@ -108,7 +108,7 @@ pub fn rm(
 }
 
 /// The average strategy (strategy sums normalised; `sums` 0: the regret match) into `strat`.
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn avg(
     list: &[u32],
@@ -220,7 +220,7 @@ fn row_down(
 /// Reach rows down one depth: one cube per node of `list[lo .. lo + count)`. Below a decision of player q the child's
 /// row of q is the parent's times the action's strategy; below a chance card every player's row is the parent's with
 /// the card's hands zeroed. `only` (< 3): only that player's rows are recomputed.
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn down(
     list: &[u32],
@@ -501,7 +501,7 @@ fn classes(
 /// cube's index; a slot's table holds per kind (j, k, jk) `tabg` exclusive prefix sums over the context's card
 /// segments (W = 2 floats each with `df`, else 1); the 159 card totals are in shared memory. `ctxs` holds 4 words per (context, player): goff, ng,
 /// hgoff, segoff.
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn term(
     tlist: &[u32],
@@ -758,7 +758,7 @@ pub fn term(
 /// Values and updates of the decisions and chance nodes of one depth: x = the traverser's hand, y = node.
 /// mode 0: CFR (the traverser's decisions update their regrets and strategy sums), 1: the strategy's value (`strat`
 /// holds the average strategy), 2: the best response (max over the traverser's actions).
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn up(
     list: &[u32],
@@ -1012,6 +1012,7 @@ pub struct GpuMultiwayCubecl {
     slots: u32,
     /// Units per cube: terminals, reach rows, the per-hand passes.
     tg: [u32; 3],
+    unchecked: bool,
     profile: Option<Profile>,
 }
 
@@ -1082,7 +1083,7 @@ impl GpuMultiwayCubecl {
             ssum: up_f32(c, &sums),
             strat: zeros(c, len),
         };
-        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [128, 128, 64], profile: None })
+        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [128, 128, 64], unchecked: std::env::var("THETA_CUBECL_UNCHECKED").as_deref() == Ok("1"), profile: None })
     }
 
     /// The host plan (tables and lists).
@@ -1124,7 +1125,7 @@ impl GpuMultiwayCubecl {
     }
 
     fn run(&mut self, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
-        let mut e = Enc { b: &self.b, client: &self.client, slots: self.slots, tg: self.tg, df: self.plan.df, profile: self.profile.as_mut() };
+        let mut e = Enc { b: &self.b, client: &self.client, slots: self.slots, tg: self.tg, df: self.plan.df, unchecked: self.unchecked, profile: self.profile.as_mut() };
         f(&self.plan, &mut e, &mut self.state);
         sync(&self.client)
     }
@@ -1202,7 +1203,24 @@ struct Enc<'a> {
     slots: u32,
     tg: [u32; 3],
     df: bool,
+    /// Launch without CubeCL's bounds checks (`THETA_CUBECL_UNCHECKED=1`: an A/B; the default is checked).
+    unchecked: bool,
     profile: Option<&'a mut Profile>,
+}
+
+/// One kernel launch, CubeCL's checked one (bounds checks in the generated kernel) or, with
+/// `THETA_CUBECL_UNCHECKED=1`, the unchecked one (an A/B; see `Enc::unchecked`).
+macro_rules! go {
+    ($s:expr, $k:ident, $cnt:expr, $dim:expr, $($a:expr),+ $(,)?) => {
+        if $s.unchecked {
+            // SAFETY: every index the kernels form comes from the shared plan's tables, built by
+            // `gpu_multiway_plan::build` within the buffer lengths it states, as the checked launch's agreement tests
+            // exercise on every kernel path; the element counts are `arg`'s.
+            unsafe { $k::launch_unchecked($s.client, $cnt, $dim, $($a),+) }
+        } else {
+            $k::launch($s.client, $cnt, $dim, $($a),+)
+        }
+    };
 }
 
 /// `BufferArg` of one of our buffers.
@@ -1254,7 +1272,7 @@ impl Dispatch for Enc<'_> {
         let t0 = self.start();
         let b = self.b;
         let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
-        rm::launch(self.client, cnt, dim, arg(&b.list), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.regrets), arg(&b.strat), p.lo, p.count, p.n0, p.n1, p.n2, hc);
+        go!(self, rm, cnt, dim, arg(&b.list), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.regrets), arg(&b.strat), p.lo, p.count, p.n0, p.n1, p.n2, hc);
         self.cut(0, t0);
     }
 
@@ -1262,8 +1280,9 @@ impl Dispatch for Enc<'_> {
         let t0 = self.start();
         let b = self.b;
         let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
-        avg::launch(
-            self.client,
+        go!(
+            self,
+            avg,
             cnt,
             dim,
             arg(&b.list),
@@ -1287,8 +1306,9 @@ impl Dispatch for Enc<'_> {
     fn down(&mut self, p: &Params) {
         let t0 = self.start();
         let b = self.b;
-        down::launch(
-            self.client,
+        go!(
+            self,
+            down,
             grid(p.count),
             CubeDim::new_1d(self.tg[1]),
             arg(&b.list),
@@ -1316,8 +1336,9 @@ impl Dispatch for Enc<'_> {
     fn term(&mut self, p: &Params) {
         let t0 = self.start();
         let b = self.b;
-        term::launch(
-            self.client,
+        go!(
+            self,
+            term,
             CubeCount::Static(p.count.max(1), 1, 1),
             CubeDim::new_1d(self.tg[0]),
             arg(&b.list),
@@ -1357,8 +1378,9 @@ impl Dispatch for Enc<'_> {
         let b = self.b;
         let n = [p.n0, p.n1, p.n2][p.trav as usize];
         let (cnt, dim, hc) = self.hand_grid(n, p.count);
-        up::launch(
-            self.client,
+        go!(
+            self,
+            up,
             cnt,
             dim,
             arg(&b.list),

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# The 3-player CubeCL session (results/gpu_3way_cubecl_2026-12-21): run INSIDE an ssh pod (`runpod.sh launch --ssh`,
-# image nvidia/cuda:12.8.1-base-ubuntu24.04) on a checkout copied in as /root/theta (the branch's tracked files:
-# `git archive`), so a branch not yet on the public mirror can be tested and measured.
+# The 3-player CubeCL job (results/gpu_3way_cubecl_2026-12-21): run INSIDE an ssh pod started by the shared launcher
+# with the code (`runpod.sh launch --gpu "NVIDIA GeForce RTX 4090" --ssh --code --minutes N --yes`: /opt/theta).
 #
-#   bash /root/theta/scripts/gpu-cloud/gpu3way_session.sh [setup|tests|timings|all]
+#   bash scripts/gpu-cloud/gpu3way_session.sh [setup|tests|timings|all]
 #
 # setup: packages, NVIDIA Vulkan (nvidia_vulkan.sh), Rust, the release build of the tests and gpu3_cubecl_bench
-# (gpu-cubecl, gpu-cubecl-cuda). tests: the 3-way CubeCL checks (every terminal against Terminal::eval, solves against
-# the CPU, determinism) on CUDA and on CubeCL's wgpu runtime (Vulkan), double-float and f32 terminal sums. timings:
-# gpu3_cubecl_bench per class (river, turn, flop, label, label_wide) on CUDA against the CPU on every core and on one
-# thread (the pod's CPU: read machine.txt), double-float and f32, with a per-kernel profile. Results in /root/out
-# (copied back with scp). No key and nothing else from the Mac is needed. Chip EV, no ante (postflop spots; the dead
-# money is in the pot).
+# (gpu-cubecl, gpu-cubecl-cuda). tests: the shared 3-way checks (gpu_multiway_check: every terminal against
+# Terminal::eval, solves against the CPU, determinism) and the double-float canary on CUDA and on CubeCL's wgpu runtime
+# (Vulkan), with double-float (default) and compensated f32 terminal sums. timings: gpu3_cubecl_bench per class (river,
+# turn, flop, label, label_wide) on CUDA against the pod's CPU on every core and on one thread (read machine.txt),
+# with a per-kernel profile. Results in /root/out (scp them back). Chip EV, no ante (postflop spots; the dead money is
+# in the pot).
 set -uo pipefail
-THETA=/root/theta
+HERE=$(cd "$(dirname "$0")" && pwd)
+THETA=$(cd "$HERE/../.." && pwd)
 OUT=/root/out
 STEP=${1:-all}
 mkdir -p "$OUT/raw"
@@ -57,7 +57,7 @@ tests() {
     for df in 1 0; do
       say "tests: $rt, double-float $df"
       THETA_CUBECL_RUNTIME=$rt THETA_GPU3_DF=$df cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- \
-        gpu3_cubecl --nocapture --test-threads 1 > "$OUT/raw/tests_${rt}_df$df.txt" 2>&1
+        gpu3_cubecl gpu_df_cubecl --nocapture --test-threads 1 > "$OUT/raw/tests_${rt}_df$df.txt" 2>&1
       echo "tests_${rt}_df${df}_exit: $?" >> "$OUT/machine.txt"
     done
   done
