@@ -234,10 +234,10 @@ fn main() {
                 let mut s = solver(path, &mut g).unwrap();
                 warm = 1e3 * t0.elapsed().as_secs_f64();
                 let t0 = Instant::now();
-                s.iterate(1);
+                s.iterate(1).unwrap();
                 first = 1e3 * t0.elapsed().as_secs_f64();
                 let t0 = Instant::now();
-                s.iterate(iters - 1);
+                s.iterate(iters - 1).unwrap();
                 per = 1e3 * t0.elapsed().as_secs_f64() / (iters - 1) as f64;
                 let mut v = vec![];
                 for _ in 0..5 {

@@ -87,8 +87,8 @@ impl Solver {
     }
     fn iterate(&mut self, n: u32) {
         match self {
-            Solver::Sub(s) => s.iterate(n),
-            Solver::Bf(s) => s.iterate(n),
+            Solver::Sub(s) => s.iterate(n).unwrap(),
+            Solver::Bf(s) => s.iterate(n).unwrap(),
             Solver::Wgpu(s) => s.iterate(n).unwrap(),
         }
     }
@@ -102,7 +102,7 @@ impl Solver {
     fn finish(self, g: &mut Game) {
         match self {
             Solver::Sub(s) => s.finish(g),
-            Solver::Bf(s) => s.finish(g),
+            Solver::Bf(s) => s.finish(g).unwrap(),
             Solver::Wgpu(s) => s.finish(g).unwrap(),
         }
     }
