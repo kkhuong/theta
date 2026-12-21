@@ -5,7 +5,7 @@
 //
 // `DF` (a host define, default 1): 1 = a value `R` is an unevaluated sum hi + lo of two f32 (about 48 bits): TwoSum
 // additions, FMA products; 0 = `R` is a plain f32 and running sums (`Acc`) are compensated (Neumaier). Either way:
-// rv (f32 -> R), fv (R -> f32), is0, ld / st (W floats in device memory), Acc with acc0, add (an f32), addr (an R),
+// rv (f32 -> R), fv (R -> f32), mulf (R x f32), is0, ld / st (DF_W floats in device memory), Acc with acc0, add (an f32), addr (an R),
 // sum.
 
 #include <metal_stdlib>
@@ -63,9 +63,16 @@ inline R operator*(R a, R b) {
     float hi = p + e;
     return R{hi, e - (hi - p)};
 }
+// A double-float times an f32.
+inline R mulf(R a, float b) {
+    float p = a.hi * b;
+    float e = fma(a.hi, b, -p) + a.lo * b;
+    float hi = p + e;
+    return R{hi, e - (hi - p)};
+}
 inline float fv(R a) { return a.hi + a.lo; }
 inline bool is0(R a) { return a.hi == 0.0f; }
-#define W 2u
+#define DF_W 2u
 inline R ld(device const float *p) { return R{p[0], p[1]}; }
 inline void st(device float *p, R a) { p[0] = a.hi; p[1] = a.lo; }
 struct Acc { R s; };
@@ -76,9 +83,10 @@ inline R sum(Acc a) { return a.s; }
 #else
 typedef float R;
 inline R rv(float x) { return x; }
+inline R mulf(R a, float b) { return a * b; }
 inline float fv(R a) { return a; }
 inline bool is0(R a) { return a == 0.0f; }
-#define W 1u
+#define DF_W 1u
 inline R ld(device const float *p) { return p[0]; }
 inline void st(device float *p, R a) { p[0] = a; }
 struct Acc { float s; float c; };
