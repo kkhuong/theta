@@ -686,6 +686,12 @@ impl Engine {
         match gpu {}
     }
 
+    /// The built game as before its first iteration (`Game::restart_solve`): after a GPU step that failed and may have
+    /// left the rows half updated.
+    pub(super) fn restart_solve(&self) -> Result<(), String> {
+        self.game(|g| g.restart_solve())?
+    }
+
     /// Which GPU kernel a run uses ("breadth_first" or "subtree") and why, for the answer's `run`.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
@@ -740,10 +746,11 @@ impl Engine {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn both_iterate(&self, b: &mut Both, n: u64) -> Result<(), String> {
         self.game(|g| {
-            b.iterate(g, n as u32);
-            b.sync_strategy_sums(g);
+            b.iterate(g, n as u32)?;
+            b.sync_strategy_sums(g)?;
             g.park_last_iterate();
-        })
+            Ok(())
+        })?
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn both_iterate(&self, b: &mut Both, _n: u64) -> Result<(), String> {
@@ -754,9 +761,10 @@ impl Engine {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn both_finish(&self, b: Both) -> Result<(), String> {
         self.game(|g| {
-            b.finish(g);
+            b.finish(g)?;
             g.park_last_iterate();
-        })
+            Ok(())
+        })?
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn both_finish(&self, b: Both) -> Result<(), String> {

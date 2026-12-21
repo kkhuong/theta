@@ -21,14 +21,14 @@ const LI: crate::kernel::KernelOptions =
 
 /// The storage a test game is built in.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Storage {
+pub(crate) enum Storage {
     F32,
     Iso,
     LowMemory,
     Compact,
 }
 
-fn game(board: &str, storage: Storage) -> Game {
+pub(crate) fn game(board: &str, storage: Storage) -> Game {
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
     for p in 0..2 {
         for st in 0..3 {
