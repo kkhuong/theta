@@ -778,7 +778,7 @@ mod tests {
                 let mut g = turn_in(storage);
                 let mut s = SubtreeSolver::new(&mut g).unwrap();
                 s.iterate(iters).unwrap();
-                s.finish(&mut g).unwrap();
+                s.finish(&mut g);
                 let (mut rc, mut rg) = (vec![], vec![]);
                 rows(&cpu.root, &mut rc);
                 rows(&g.root, &mut rg);

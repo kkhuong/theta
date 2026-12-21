@@ -408,6 +408,8 @@ impl Game {
         fn zero(n: &mut Node, hands: [usize; 2]) {
             match n {
                 Node::Action(a) => {
+                    // The node itself, so the lock and the rows borrow as separate fields.
+                    let a = &mut **a;
                     match a.packed.as_deref_mut() {
                         Some(pk) => pk.zero(),
                         None => {
@@ -420,8 +422,8 @@ impl Game {
                             // A strategy lock's rows, where `lock_strategy` puts them on a fresh game: the sums, or a
                             // last-iterate game's regrets (it keeps no sums).
                             if let Some(l) = crate::tree::lock_of(&a.extra) {
-                                let rows: &mut [f32] = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
                                 let n = hands[a.player];
+                                let rows = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
                                 for (i, x) in rows.iter_mut().enumerate().filter(|(i, _)| l.mask[i % n]) {
                                     *x = l.strategy[i];
                                 }

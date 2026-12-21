@@ -44,7 +44,8 @@ impl Submitted {
         match self.fault {
             Some(Fault::Silent) => return Ok(()),
             Some(Fault::Error | Fault::LateError) => return Err(format!("Metal: {INJECTED}")),
-            None => {}
+            // `CopyBack` is not a step's failure (`gpu_fault::next` never gives it).
+            Some(Fault::CopyBack) | None => {}
         }
         verdict(self.cb.status(), self.cb.error().map(|e| format!("{} (code {})", e.localizedDescription(), e.code())))
     }
