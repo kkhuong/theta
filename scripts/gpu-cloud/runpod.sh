@@ -5,7 +5,7 @@
 #
 #   runpod.sh price     [--gpu G] [--cloud C]            $/h and stock (GraphQL + the v2 catalog)
 #   runpod.sh balance                                    account balance, spend rate, spent (account) vs the budget
-#   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--script S] [--yes] [--dry-run]
+#   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--script S] [--retries N] [--yes] [--dry-run]
 #   runpod.sh status    [POD]                            theta-bench-* pods (or one)
 #   runpod.sh logs      POD [--follow]                   the container's log (v2 SSE stream)
 #   runpod.sh fetch     POD                              results from the pod's log into results/gpu_cloud_<date>_<gpu>/
@@ -55,7 +55,7 @@ note() { echo "runpod.sh: $*" >&2; }
 
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
-COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0
+COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2
 
 KEY=""
 load_key() {
@@ -192,13 +192,26 @@ cmd_balance() {
 }
 
 # The container's command: clone the public mirror at THETA_COMMIT and run SCRIPT (bench_gpu.sh by default).
+# The GPU health check every GPU pod runs first (2026-12-21: two community RTX 4090 pods on one host passed
+# nvidia-smi but had a dead /dev/nvidia-uvm, cuInit 999, so every CUDA and Vulkan run failed): nvidia-smi, the uvm
+# device, then gpu_probe.c (cuInit, a context, a 1 MiB allocation), shipped base64 since an ssh box clones nothing.
+# A failure prints THETA-GPU-UNHEALTHY and exits, which terminates the pod (terminateOnExit); launch then marks the
+# host bad and retries (wait_health).
+health_command() {
+  [ -n "$CPU" ] && return 0
+  [ "${THETA_GPU_HEALTH:-1}" = 0 ] && return 0
+  local b64
+  b64=$(base64 < "$HERE/gpu_probe.c" | tr -d '\n')
+  printf '%s' "apt-get install -y -qq gcc libc6-dev >/dev/null 2>&1; echo $b64 | base64 -d > /tmp/gpu_probe.c && gcc -O0 -o /tmp/gpu_probe /tmp/gpu_probe.c -ldl && nvidia-smi -L && : 2>/dev/null > /dev/nvidia-uvm && timeout 60 /tmp/gpu_probe && echo THETA-GPU-OK || { echo THETA-GPU-UNHEALTHY; ls -l /dev/nvidia* 2>&1 | head -8; exit 3; }; "
+}
+
 inner_command() {
   if [ "$SSH" = 1 ]; then
     # sshd with the public key from the environment, then wait for /root/stop or THETA_BENCH_MINUTES.
-    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl >/dev/null && mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
+    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl >/dev/null && '"$(health_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
     return
   fi
-  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/'"$SCRIPT"
+  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)"'git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/'"$SCRIPT"
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
@@ -273,6 +286,53 @@ cmd_launch() {
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LAUNCHED" "$(if [ -n "$CPU" ]; then echo "CPU $CPU x$VCPU"; else echo "$GPU"; fi)" "$CLOUD" "$r" "$MINUTES" "${COMMIT:--}" "$(date -u +%s)" > "$THETA/results/gpu_cloud/.pod-$LAUNCHED"
   echo "launched pod $LAUNCHED ($name); Runpod stops it at $stop"
   start_watchdog "$LAUNCHED" $(((MINUTES + 30) * 60))
+  [ -z "$CPU" ] && [ "${THETA_GPU_HEALTH:-1}" != 0 ] || return 0
+  wait_health "$LAUNCHED" && return 0
+  # Unhealthy: terminated (its cost in the ledger), the host marked bad, and another try (secure cloud after a
+  # community host failed: another pool of machines).
+  local bad=$LAUNCHED
+  POD_ARG=$bad REASON="unhealthy GPU host" cmd_terminate || note "TERMINATE FAILED for $bad: runpod.sh cleanup NOW"
+  [ "$RETRIES" -gt 0 ] || die "the GPU host was unhealthy and no retries are left (--retries N)"
+  RETRIES=$((RETRIES - 1))
+  [ "$CLOUD" = community ] && { note "retrying on secure cloud"; CLOUD=secure; } || note "retrying"
+  cmd_launch
+}
+
+# The pod's GPU health (`health_command`) from its log, and its host against the bad-host list: 0 healthy, 1 not.
+# A host already in the list is refused without waiting. Up to 15 minutes (the image's apt and the probe's build).
+BAD_HOSTS="$THETA/results/gpu_cloud/.bad_hosts.tsv"
+host_of() { # pod: machine id, else the ssh host, else "-"
+  local m
+  m=$(gql "$(printf 'query { pod(input:{podId:"%s"}) { machineId } }' "$1")" 2>/dev/null | jq -r '.data.pod.machineId // empty' 2>/dev/null || true)
+  [ -n "$m" ] || m=$(api GET "$V2/pods/$1" 2>/dev/null | jq -r '.ssh.direct.host // empty' 2>/dev/null || true)
+  echo "${m:--}"
+}
+wait_health() { # pod
+  local pod=$1 host deadline log line
+  deadline=$(( $(date +%s) + 900 ))
+  note "health check of $pod (nvidia-smi, /dev/nvidia-uvm, cuInit + context + 1 MiB)"
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    host=$(host_of "$pod")
+    if [ "$host" != - ] && [ -f "$BAD_HOSTS" ] && cut -f3 "$BAD_HOSTS" | grep -qxF "$host"; then
+      note "$pod landed on $host, a host marked bad earlier"
+      return 1
+    fi
+    log=$(logs_raw "$pod" 0 2>/dev/null | grep -E 'THETA-GPU-(OK|UNHEALTHY)|gpu probe:' || true)
+    if echo "$log" | grep -q THETA-GPU-OK; then note "GPU healthy on $host"; return 0; fi
+    if echo "$log" | grep -q THETA-GPU-UNHEALTHY; then
+      line=$(echo "$log" | grep 'gpu probe:' | tail -1)
+      mkdir -p "$(dirname "$BAD_HOSTS")"
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$pod" "$host" "$GPU" "$CLOUD" "${line:-unhealthy}" >> "$BAD_HOSTS"
+      note "UNHEALTHY GPU on $host: ${line:-nvidia-smi or /dev/nvidia-uvm failed} (recorded in $BAD_HOSTS)"
+      return 1
+    fi
+    case $(api GET "$V2/pods/$pod" 2>/dev/null | jq -r '.status' 2>/dev/null || echo unknown) in
+      EXITED|TERMINATED|ERROR) note "$pod stopped before its health check printed"; return 1 ;;
+    esac
+    sleep 15
+  done
+  note "no health result from $pod in 15 minutes"
+  return 1
 }
 
 # The local watchdog: terminates the pod after SECONDS even if this shell dies (needs this Mac awake and online;
@@ -461,6 +521,7 @@ while [ $# -gt 0 ]; do
     --pod) POD_ARG=$2; shift ;;
     --note) NOTE=$2; shift ;;
     --reason) REASON=$2; shift ;;
+    --retries) RETRIES=$2; shift ;;
     --yes) YES=1 ;;
     --dry-run) DRY=1 ;;
     --quick) QUICK=1 ;;
@@ -478,6 +539,7 @@ case $SCRIPT in *[!A-Za-z0-9_./-]*|*..*) die "--script: a plain path under scrip
 [ -f "$THETA/$SCRIPT" ] || die "--script $SCRIPT: no such file in this checkout"
 case $VCPU in ''|*[!0-9]*) die "--vcpu N (a power of two)" ;; esac
 case $MINUTES in ''|*[!0-9]*) die "--minutes N (whole minutes)" ;; esac
+case $RETRIES in ''|*[!0-9]*) die "--retries N (unhealthy GPU hosts tried again, default 2)" ;; esac
 [ "$MINUTES" -ge 10 ] && [ "$MINUTES" -le 180 ] || die "--minutes between 10 and 180"
 case $GPU in "AMD "*) note "AMD: Vulkan through Mesa RADV in the container, untested on Runpod; secure cloud only" ;; esac
 

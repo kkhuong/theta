@@ -84,6 +84,19 @@ billing) with the REST v1 delete as terminate's fallback; GraphQL (read only) fo
 from `~/.runpod/key` into a variable and given to curl on a file descriptor: never printed, in argv, in a URL, in
 the ledger or in the pod.
 
+## GPU health check and bad hosts (2026-12-21)
+
+Every GPU pod checks its GPU before anything else: `nvidia-smi -L`, that `/dev/nvidia-uvm` opens, and `gpu_probe.c`
+(built in the pod from libcuda alone: `cuInit`, a context, a 1 MiB allocation). It prints `THETA-GPU-OK` or
+`THETA-GPU-UNHEALTHY` and exits on a failure, which terminates the pod. `launch` (and `run`) waits for the result
+(up to 15 minutes). On a failure it terminates the pod, which books the minutes in the ledger with the reason
+"unhealthy GPU host". It then records the host (Runpod's machine id, else the ssh host) in
+`results/gpu_cloud/.bad_hosts.tsv` (local, not committed) and launches again, `--retries N` times (default 2).
+After a community host fails, the retry moves to secure cloud. A pod that lands on a host already in that list is
+refused without waiting. This was found on 2026-12-21: two community RTX 4090 pods landed on one host whose
+`/dev/nvidia-uvm` answered EIO. nvidia-smi passed there, cuInit failed with error 999, and every CUDA and Vulkan run
+failed. `THETA_GPU_HEALTH=0` turns the check off.
+
 ## How results come back
 
 `bench_gpu.sh` prints a summary table and the results folder as a base64 tarball between
