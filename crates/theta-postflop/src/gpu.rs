@@ -1496,11 +1496,10 @@ impl GpuSolver {
         let reduced = game.is_isomorphic();
         let mut nmask = vec![0u32; nn];
         if reduced {
-            let sym = game.t.sym_pairs();
             for (v, &(node, par, ..)) in order.iter().enumerate() {
                 nmask[v] = match node {
-                    Node::Action(a) => crate::subtree_plan::board_sym_mask(&a.board, &sym),
-                    Node::Chance(c) => crate::subtree_plan::board_sym_mask(&c.board, &sym),
+                    Node::Action(a) => crate::subtree_plan::board_sym_mask(&a.board, &game.t),
+                    Node::Chance(c) => crate::subtree_plan::board_sym_mask(&c.board, &game.t),
                     _ => nmask[par as usize],
                 };
             }
