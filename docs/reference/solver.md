@@ -97,6 +97,14 @@ every case tried (field sizes 100-2,500, stack ratios 2-1e8, small stacks in the
 `THETA_DEICM_WINDOW=paper` keeps the whole window (a comparison switch). Measurements:
 `results/speed_fgs_icm_2026-12-16/README.md`.
 
+The step size depends on the number of players left, those at the table included (it halves past 50, 200 and 1000), so
+a bust at the table can change the grid while the players elsewhere stay the same. The stored field is therefore kept
+under its whole grid (step, left end, node count) besides the prizes, the other stacks and the scale. Until 2026-12-21
+the grid was missing from that key: with 201 to 206 players left and a table of six, say, hands with a bust and hands
+without one read whichever grid was worked out first, and their equities were off by up to a few per cent. Solves made
+before that date with 201-209 or 1001-1009 players left (51-59 with `"method": "de"`) should be run again (tests
+`busts_across_a_step_size_keep_each_tables_equities`, `values_do_not_depend_on_the_calls_before`).
+
 A GPU (Metal) path was considered and left out: Metal has no double precision, and running the threshold solver's
 sums, or just storing the ICM values, in single precision moved solved FGS strategies by up to 0.2-0.5 for single
 hand classes (results/batch_2026-12-14.md), where our rule asks for identical strategies to 4 decimals.
