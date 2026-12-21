@@ -491,6 +491,12 @@ pub(crate) fn lock_of(extra: &Option<Box<NodeExtra>>) -> Option<&NodeLock> {
 }
 
 impl ActionNode {
+    /// The node's packed rows (16-bit or 8-bit storage) as (regret words, sum words, regret scale, sum scale), read
+    /// only: benchmarks hash them (`examples/cubecl_bench.rs`).
+    pub fn packed_words(&self) -> Option<(&[i16], &[u16], f32, f32)> {
+        self.packed.as_deref().map(|pk| (&pk.regrets[..], &pk.strat[..], pk.regret_scale, pk.strat_scale))
+    }
+
     /// The strategy sums as f32: `strat_sum` itself, or decoded from 16-bit or 8-bit storage (8-bit holds no sums:
     /// its regrets, the last iterate, stand for them; `Packed::load_strat`).
     pub fn sums(&self) -> std::borrow::Cow<'_, [f32]> {

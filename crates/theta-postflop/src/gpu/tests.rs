@@ -597,7 +597,7 @@ fn gpu_encode(rows: &[(Vec<f32>, usize)]) -> Vec<(Vec<i16>, f32)> {
     let opts = MTLCompileOptions::new();
     #[allow(deprecated)]
     opts.setFastMathEnabled(false);
-    let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&shader_li()), Some(&opts)).expect("shader");
+    let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&shader_li(false)), Some(&opts)).expect("shader");
     let f = lib.newFunctionWithName(&NSString::from_str("enc8_rows")).expect("enc8_rows");
     let pipe = dev.newComputePipelineStateWithFunction_error(&f).expect("pipeline");
     let (mut src, mut desc, mut words) = (vec![], vec![], 0usize);

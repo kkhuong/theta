@@ -11,6 +11,7 @@
 //! gpu-cubecl-msl, SPIR-V on Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime) | cc_cuda.
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
+//! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`).
 //! No ante: the spots start postflop with the dead money in the pot (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -65,10 +66,33 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
         let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
         g.set_bunching(&b).unwrap();
     }
+    apply_locks(&mut g);
     if storage == "16" {
         g.set_compression(true);
     }
     g
+}
+
+/// `LOCKS=1`: node locks as `postflop_lock` sets them (results/gpu_parity_2026-12-21): OOP's first decision checks 30 %
+/// (every hand, the rest spread evenly over the other actions) and IP's decision after the check bets nothing (every
+/// hand checks), the same rows for every hand (a suit-symmetric lock keeps a reduced tree reduced). `LOCKS=combo`:
+/// OOP's root locked for every other hand only (per combo: the tree is expanded where it was reduced).
+fn apply_locks(g: &mut Game) {
+    let Ok(mode) = std::env::var("LOCKS") else { return };
+    if mode.is_empty() || mode == "0" {
+        return;
+    }
+    let row = |g: &Game, path: &str, first: f32| -> (usize, Vec<f32>) {
+        let Ok(theta_postflop::tree::Node::Action(a)) = theta_postflop::tree::find(&g.root, path) else { panic!("{path}: not a decision") };
+        let (na, n) = (a.actions.len(), g.t.hands[a.player].len());
+        let rest = (1.0 - first) / (na - 1).max(1) as f32;
+        (n, (0..na * n).map(|e| if e / n == 0 { first } else { rest }).collect())
+    };
+    let (n, st) = row(g, "r:0", 0.3);
+    let mask: Option<Vec<bool>> = (mode == "combo").then(|| (0..n).map(|h| h % 2 == 0).collect());
+    g.lock_strategy("r:0", &st, mask.as_deref()).unwrap();
+    let (_, st) = row(g, "r:0:c", 1.0);
+    g.lock_strategy("r:0:c", &st, None).unwrap();
 }
 
 /// FNV-1a over every regret and strategy sum's bits, in pre-order.
@@ -81,9 +105,9 @@ fn bits(g: &Game) -> u64 {
                         *h = (*h ^ b as u64).wrapping_mul(0x100000001b3);
                     }
                 }
-                if let Some(pk) = a.packed.as_deref() {
-                    let words = pk.regrets.iter().map(|&w| w as u16).chain(pk.strat.iter().copied());
-                    for b in words.flat_map(u16::to_le_bytes).chain(pk.regret_scale.to_bits().to_le_bytes()).chain(pk.strat_scale.to_bits().to_le_bytes()) {
+                if let Some((r, s, rs, ss)) = a.packed_words() {
+                    let words = r.iter().map(|&w| w as u16).chain(s.iter().copied());
+                    for b in words.flat_map(u16::to_le_bytes).chain(rs.to_bits().to_le_bytes()).chain(ss.to_bits().to_le_bytes()) {
                         *h = (*h ^ b as u64).wrapping_mul(0x100000001b3);
                     }
                 }

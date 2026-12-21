@@ -1078,6 +1078,9 @@ impl Game {
             self.expand_isomorphic();
         }
         self.t.fast_iso = false;
+        // A last-iterate game keeps no sums: the locked rows go into its regrets, parked in `strat_sum` (a game not
+        // parked yet panicked here before 2026-12-21: an empty `strat_sum`; results/gpu_parity_2026-12-21).
+        self.park_last_iterate();
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
             return Err(format!("{path} is not a decision"));

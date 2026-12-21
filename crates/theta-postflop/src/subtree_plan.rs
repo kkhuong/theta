@@ -22,6 +22,66 @@ pub const UNIT_ROOT: u32 = 0x1000;
 /// `GNode::kp` bit: the decision's regrets are an 8-bit row of the compact storage (`roff` its first 16-bit word,
 /// `aux` its index in `Plan::sc8` / `Plan::lo8`; `PlanOptions::rows8`).
 pub const R8: u32 = 0x2000;
+/// `GNode::kp` bit: the decision has a lock (`Game::lock_strategy`, a frozen hand, a locked node): `aux` is its entry
+/// in `Plan::lk` ([`lock_entry`]). Never with `R8` (the compact storage refuses locks on its 8-bit rows).
+pub const LOCK: u32 = 0x4000;
+
+/// Lock flag of a hand in a [`lock_entry`]: it learns (regrets and strategy sums updated).
+pub const LK_LEARNS: f32 = 0.0;
+/// Lock flag: the hand plays its regret match but does not learn (a frozen hand, a locked node: `fast::action_up`
+/// skips its regret and strategy-sum updates).
+pub const LK_FROZEN: f32 = 1.0;
+/// Lock flag: the hand plays the locked row and does not learn (`Game::lock_strategy`'s mask).
+pub const LK_ROW: f32 = 2.0;
+
+/// A decision's lock as the GPU kernels read it (None: no lock, the hands all learn): `n` flags (one per hand of the
+/// acting player: [`LK_LEARNS`], [`LK_FROZEN`], [`LK_ROW`]) then the locked rows, action-major (`actions x n`; 0 where
+/// a hand is not locked). The CPU's rules (`fast::action_down` / `action_up`, `variants::walk_k`): a locked hand plays
+/// its row; the hands of `tree::learn_mask` (the lock's mask, else the frozen hands) keep their regrets and sums; a
+/// locked node (`ActionNode::locked`) updates nothing.
+pub fn lock_entry(a: &crate::tree::ActionNode, n: usize) -> Option<Vec<f32>> {
+    let lock = a.strategy_lock();
+    let mask = crate::tree::learn_mask(&a.extra);
+    if lock.is_none() && mask.is_none() && !a.locked {
+        return None;
+    }
+    let na = a.actions.len();
+    let mut e = vec![0f32; n * (1 + na)];
+    for h in 0..n {
+        let frozen = a.locked || mask.is_some_and(|m| m[h]);
+        e[h] = if frozen { LK_FROZEN } else { LK_LEARNS };
+    }
+    if let Some(l) = lock {
+        for h in (0..n).filter(|&h| l.mask[h]) {
+            e[h] = LK_ROW;
+            for i in 0..na {
+                e[n + i * n + h] = l.strategy[i * n + h];
+            }
+        }
+    }
+    Some(e)
+}
+
+/// Whether some decision of `game` has a lock, frozen hands or is locked ([`lock_entry`] is Some).
+pub fn has_locks(game: &Game) -> bool {
+    fn walk(n: &Node) -> bool {
+        match n {
+            Node::Action(a) => a.locked || a.extra.as_deref().is_some_and(|e| e.lock.is_some() || e.frozen.is_some()) || a.children.iter().any(walk),
+            Node::Chance(c) => c.built_children().iter().any(walk),
+            _ => false,
+        }
+    }
+    walk(&game.root)
+}
+
+/// Why the GPU kernels cannot run a decision's extras: per-action incentives (theta-pio's `set_incentives_node`) are
+/// CPU-only. None: it runs (locks included, [`lock_entry`]).
+pub fn decision_refusal(a: &crate::tree::ActionNode) -> Option<String> {
+    if a.player > 1 {
+        return Some("the GPU kernels: two players".into());
+    }
+    a.incentives().filter(|v| v.iter().any(|&x| x != 0.0)).map(|_| "incentives (set_incentives_node) run on the CPU".to_string())
+}
 
 /// One node of a pre-order table (the whole tree, or the top tree: top nodes and unit roots). `kp`: kind | player << 8
 /// | unit root << 12 | children << 16; `parent`: index in the same table; `de`: depth | edge << 16 (edge: index among
@@ -202,8 +262,8 @@ pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
 }
 
 /// Checks that the subtree kernel supports `game` and readies it (isomorphic tree expanded, a parked last-iterate game
-/// unparked). Returns whether it runs the last-iterate mode (DCFR+ without sums). The reason when it does not:
-/// compact or 16-bit storage, bunching, locks, a CFR variant other than DCFR (DCFR+ for the last iterate), more than
+/// unparked, a pending restart of the averages applied). Returns whether it runs the last-iterate mode (DCFR+ without
+/// sums). The reason when it does not: compact or 16-bit storage, bunching, the trust-the-read game, a CFR variant other than DCFR (DCFR+ for the last iterate), more than
 /// 1326 hands.
 pub fn prepare(game: &mut Game) -> Result<bool, String> {
     prepare_rows8(game, false)
@@ -305,6 +365,11 @@ pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<
 /// terminal loop over [`bunching_tables`]); separable and marginal bunching are refused all the same. `rows16`: the backend
 /// reads the 16-bit storage's rows ([`PlanOptions::rows16`]).
 pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
+    // Node locks need f32 rows: the CPU refuses them on 16-bit storage (`lock_strategy`), and so does every GPU
+    // kernel, whatever storage the kernel itself accepts (gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu).
+    if game.is_compressed() && has_locks(game) {
+        return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
+    }
     if (game.is_compressed() && !rows16) || (game.is_compact() && !rows8) {
         return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
     }
@@ -316,10 +381,14 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
             return Err(format!("the GPU has exact bunching only (method {:?} runs on the CPU)", b.method));
         }
     }
-    if !game.strategy_locks().is_empty() || game.trust().is_some() {
-        return Err("the subtree kernel: no locks".into());
+    if game.trust().is_some() {
+        return Err("the trust-the-read game runs on the CPU".into());
     }
     let li = last_iterate_mode(game)?;
+    // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`:
+    // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
+    game.unpark_last_iterate();
+    game.settle();
     if !keep_reduced {
         game.expand_isomorphic();
     }
@@ -443,6 +512,8 @@ pub struct Plan {
     pub sc16: Vec<f32>,
     pub ss16: Vec<f32>,
     pub fp16_len: usize,
+    /// The locked decisions' entries ([`lock_entry`]), each at its node's `aux` (kp bit [`LOCK`]); empty: no lock.
+    pub lk: Vec<f32>,
 }
 
 /// Appends a `Live`'s table to `lt8` and returns its offset: the kept count, each hand's index among the kept hands
@@ -545,6 +616,7 @@ impl Plan {
         let mut coefs: Vec<[f32; 4]> = vec![];
         let mut tables: Vec<&Showdown> = vec![];
         let mut keys: Vec<u64> = vec![];
+        let mut lk: Vec<f32> = vec![];
         for (v, &(node, par, e, c, d)) in order.iter().enumerate() {
             let g = &mut gn[v];
             g.parent = par;
@@ -555,11 +627,8 @@ impl Plan {
             let nk = kids_of[v].len() as u32;
             match node {
                 Node::Action(a) => {
-                    if a.strategy_lock().is_some() || a.locked || a.frozen().is_some() {
-                        return Err("the subtree kernel: no locks".into());
-                    }
-                    if a.player > 1 {
-                        return Err("the subtree kernel: two players".into());
+                    if let Some(why) = decision_refusal(a) {
+                        return Err(why);
                     }
                     g.kp = ACTION | (a.player as u32) << 8 | nk << 16;
                     // A reduced tree: the suit swaps this decision's board keeps (`lc`'s low bits; a decision has no
@@ -586,6 +655,9 @@ impl Plan {
                         sc16.push(pk.regret_scale);
                         ss16.push(pk.strat_scale);
                     } else if let Some(pk) = a.packed.as_deref() {
+                        if lock_entry(a, 0).is_some() {
+                            return Err("a lock on an 8-bit row (the compact storage locks f32 rows only)".into());
+                        }
                         if !opts.rows8 || !pk.is_fp8() || !li {
                             return Err("the subtree kernel has f32 rows only".into());
                         }
@@ -604,6 +676,11 @@ impl Plan {
                         lo8.push(lo);
                     } else {
                         act_r8.push(u32::MAX);
+                        if let Some(e) = lock_entry(a, game.t.hands[a.player].len()) {
+                            g.kp |= LOCK;
+                            g.aux = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU".to_string())?;
+                            lk.extend(e);
+                        }
                         let row = if li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
                         let off = if opts.arena_offsets { row.placement().map_or(0, |(_, o)| o) } else { entries };
                         entries += row.len();
@@ -740,6 +817,7 @@ impl Plan {
             perm: hand_perms(game, maxh),
             orb: if game.is_isomorphic() { orbit_table(game, maxh) } else { vec![] },
             mir,
+            lk,
         })
     }
 

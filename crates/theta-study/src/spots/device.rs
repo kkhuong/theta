@@ -514,8 +514,8 @@ pub(super) fn observe_solve(d: &Device, on_gpu: bool, both_share: Option<f32>, s
     theta_preflop::tuning::observe(class, &device, seconds / iterations as f64 / (d.tree_bytes as f64 / 1e9));
 }
 
-/// Starts the GPU (device gpu) or the CPU+GPU split (device both) of a fast-kernel solve with iterations to run; a
-/// lock or a refusal leaves the spot on the CPU with the reason (an error for a required device or gpu_only).
+/// Starts the GPU (device gpu, node locks included) or the CPU+GPU split (device both; no locks) of a fast-kernel solve
+/// with iterations to run; a refusal leaves the spot on the CPU with the reason (an error for a required device or gpu_only).
 pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Option<engine::Both>), String> {
     let mut gpu: Option<engine::Gpu> = None;
     // Both: the CPU and the GPU on one solve (theta-postflop gpu_split).
@@ -524,7 +524,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
     {
         if let Some(share) = spot.device.both {
             let refused = if !spot.locked.is_empty() {
-                Some("node locks are not on the GPU".to_string())
+                Some("node locks are not on the CPU+GPU split (device gpu runs them)".to_string())
             } else {
                 match spot.engine.both_start(share, spot.threads) {
                     Ok(b) => {
@@ -543,21 +543,15 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
             }
         }
     }
+    // Node locks run on the GPU too (Metal and CubeCL, 2026-12-21: theta-postflop `subtree_plan::lock_entry`); a kernel
+    // that refuses them (the WGSL kernel) gives its reason and the solve runs on the CPU, loudly.
     if spot.device.gpu && spot.device.both.is_none() {
-        if !spot.locked.is_empty() {
-            if spot.device.strict {
-                return Err(format!("{DEVICE_REFUSED}gpu_only: node locks are not on the GPU"));
-            }
-            spot.device.note = Some("solved on the CPU: node locks are not on the GPU".into());
-            spot.device.warning = loud("node locks are not on the GPU");
-        } else {
-            match spot.engine.gpu_start() {
-                Ok(g) => gpu = Some(g),
-                Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
-                Err(e) => {
-                    spot.device.note = Some(format!("solved on the CPU: {e}"));
-                    spot.device.warning = loud(&e);
-                }
+        match spot.engine.gpu_start() {
+            Ok(g) => gpu = Some(g),
+            Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
+            Err(e) => {
+                spot.device.note = Some(format!("solved on the CPU: {e}"));
+                spot.device.warning = loud(&e);
             }
         }
     }
