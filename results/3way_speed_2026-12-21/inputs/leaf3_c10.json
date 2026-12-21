@@ -16,7 +16,7 @@
  "compress": true,
  "isomorphism": true,
  "threads": 1,
- "iterations": 20,
+ "iterations": 10,
  "check_every": 10,
  "target_exploitability": 0,
  "memory_limit_mb": 4000,
