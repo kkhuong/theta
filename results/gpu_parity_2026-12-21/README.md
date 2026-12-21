@@ -33,8 +33,9 @@ Branch `theta-gpu-parity`, stacked on `theta-gpu-speed`.
 - **Correctness fix (newly loud)**: per-action incentives (theta-pio's `set_incentives_node`) are now refused by every
   GPU kernel. Before this branch no GPU kernel read them: a game with incentives on the GPU silently solved the game
   without them. None of the GPU sources mentioned incentives at theta-gpu-speed's tip `c377ad1`.
-- **Router**: theta-study's `device::start` no longer sends locked spots to the CPU; `postflop_lock`, ladders and
-  `postflop_play_as_model` re-solve where the solve ran. Auto's class decision for a locked re-solve: see Timings.
+- **Router**: with device `gpu`, `postflop_lock`, ladders and `postflop_play_as_model` re-solve on the GPU. `auto`
+  keeps every locked solve on the CPU, with the reason in `run.device_note`: how a locked solve's GPU/CPU ratio compares
+  with its class's unlocked one is unmeasured (Timings).
 
 ## Correctness
 
@@ -178,4 +179,4 @@ NVIDIA (Runpod, in the same session as the GPU speed agent's run): `cubecl_bench
 
 ## Timings (results)
 
-pending
+Unmeasured: no session has had a quiet machine yet. Until it has, `auto` does not send locked solves to the GPU.

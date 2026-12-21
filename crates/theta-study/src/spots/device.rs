@@ -23,6 +23,11 @@ pub(super) struct Device {
     pub(super) warning: Option<String>,
     /// `device: "gpu_only"`: refuse rather than fall back to the CPU (benchmarks, scripts).
     pub(super) strict: bool,
+    /// `auto` chose the device (nothing asked for the GPU by name): a locked solve then stays on the CPU ([`start`]).
+    pub(super) auto: bool,
+    /// Why this solve's locks kept it on the CPU (set by [`start`] per solve, so an unlocked re-solve has `auto`'s
+    /// device and note back).
+    pub(super) lock_note: Option<String>,
 }
 
 impl Device {
@@ -299,6 +304,8 @@ pub(super) fn choose_device(
     chosen.class = Some(class);
     chosen.tree_bytes = full_tree_bytes;
     chosen.strict = strict;
+    // A device both that was refused is auto's choice too.
+    chosen.auto = requested == "auto" || (requested == "both" && chosen.both.is_none());
     Ok(chosen)
 }
 
@@ -520,6 +527,13 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
     let mut gpu: Option<engine::Gpu> = None;
     // Both: the CPU and the GPU on one solve (theta-postflop gpu_split).
     let mut both: Option<engine::Both> = None;
+    // Auto runs a solve on the GPU only where it was measured faster, and locked solves are not measured yet
+    // (results/gpu_parity_2026-12-21, Timings): the CPU. Device gpu runs them on the GPU.
+    spot.device.lock_note = None;
+    if spot.device.auto && spot.device.gpu && !spot.locked.is_empty() {
+        spot.device.lock_note = Some("auto chose the CPU: node locks are not measured on the GPU yet (device gpu runs them there)".into());
+        return Ok((None, None));
+    }
     // Both: the CPU and the GPU on one solve (theta-postflop gpu_split), when the spot was built for it.
     {
         if let Some(share) = spot.device.both {
