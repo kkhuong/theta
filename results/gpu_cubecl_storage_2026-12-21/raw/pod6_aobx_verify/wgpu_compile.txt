@@ -1,0 +1,109 @@
+ Downloading crates ...
+  Downloaded naga-types v31.0.1
+  Downloaded macro_rules_attribute v0.2.3
+  Downloaded bit-set v0.11.1
+  Downloaded macro_rules_attribute-proc_macro v0.2.3
+  Downloaded bit-vec v0.10.2
+  Downloaded wgpu-sync v31.0.1
+  Downloaded wgpu-core-deps-linux-android-bsd v31.0.1
+  Downloaded wgpu-naga-bridge v31.0.1
+  Downloaded wgpu-types v31.0.1
+  Downloaded wgpu-core v31.0.1
+  Downloaded wgpu v31.0.1
+  Downloaded naga v31.0.1
+   Compiling num-traits v0.2.19
+   Compiling hashbrown v0.17.2
+   Compiling thiserror v2.0.21
+   Compiling bitflags v2.13.2
+   Compiling naga v31.0.1
+   Compiling smallvec v1.16.7
+   Compiling once_cell v1.21.4
+   Compiling pastey v0.2.3
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling macro_rules_attribute-proc_macro v0.2.3
+   Compiling bit-vec v0.10.2
+   Compiling arrayvec v0.7.9
+   Compiling parking_lot_core v0.9.12
+   Compiling spirv v0.4.0+sdk-1.4.341.0
+   Compiling serde_core v1.0.230
+   Compiling wgpu-hal v31.0.1 (/opt/theta/third_party/wgpu-hal)
+   Compiling bit-set v0.11.1
+   Compiling serde_json v1.0.157
+   Compiling wgpu-core v31.0.1
+   Compiling wgpu v31.0.1
+   Compiling macro_rules_attribute v0.2.3
+   Compiling parking_lot v0.12.5
+   Compiling wgpu-sync v31.0.1
+   Compiling indexmap v2.15.0
+   Compiling ordered-float v5.5.1
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling bytemuck v1.25.2
+   Compiling zerocopy-derive v0.8.66
+   Compiling gpu-allocator v0.28.0
+   Compiling naga-types v31.0.1
+   Compiling wgpu-types v31.0.1
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling zerocopy v0.8.66
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling half v2.7.1
+   Compiling wgpu-naga-bridge v31.0.1
+   Compiling wgpu-core-deps-linux-android-bsd v31.0.1
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+warning: unused doc comment
+   --> crates/theta-postflop/src/subtree_plan.rs:408:1
+    |
+408 | / /// Tests that measure the GPU on such spots (gpu_lock_tests' f32-sum measurement and readout check) switch the guard
+409 | | /// off on their own thread.
+    | |_---------------------------^
+    |   |
+    |   rustdoc does not generate documentation for macro invocations
+    |
+    = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `i`
+   --> crates/theta-postflop/src/fp8.rs:372:27
+    |
+372 |                     .map(|i| {
+    |                           ^ help: if this is intentional, prefix it with an underscore: `_i`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib test) generated 6 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 1 suggestion)
+    Finished `fast-test` profile [optimized] target(s) in 32.01s
+  Executable unittests src/lib.rs (/root/tgt/fast-test/build/theta-postflop/7a3c40ca51d38e5f/out/theta_postflop-7a3c40ca51d38e5f)

@@ -117,10 +117,34 @@ machines, big rivers on the RTX 4090, and small rivers are close enough to need 
 
 ## Pods
 
-Six RTX 4090 pods, all confirmed gone (404). Runpod billed $0.91 for the first four; the last two were not on its bill
-yet, and the ledger estimates $0.42 for them (rate x minutes, results/gpu_cloud/ledger.tsv): about $1.33 in all. The
-first two landed on a host whose `/dev/nvidia-uvm` was broken (cuInit error 999). `runpod.sh` now checks every pod's GPU
-and network (scripts/gpu-cloud/README.md).
+Six RTX 4090 pods, all confirmed gone (404), about $1.32: $0.93 billed for five, and $0.39 estimated for the last, which
+Runpod had not billed yet (results/gpu_cloud/ledger.tsv).
+
+| pod | theta commit | cost | used for | raw output |
+|---|---|---|---|---|
+| 1 vxtikf4208i91w | 55fe55d, then 73503bc + 0559e70 | $0.200 | tests; the host's CUDA did not work (cuInit error 999) | raw/pod1_vxtikf_no_cuda, raw/recovered/1_* |
+| 2 u186i78mfq7ox5 | none (no code sent) | $0.018 | same broken host, diagnosed and stopped | raw/recovered/2_* |
+| 3 vj68kz4r8xwkm4 | d9ac6de, then 273a346 | $0.522 | tests, the error 700 hunt, tests after the fix | raw/pod_rtx4090 (tests), raw/recovered/3_* |
+| 4 q9qzwdeg4ij52l | f305578 | $0.171 | the timings above | raw/pod_rtx4090/raw/runs.jsonl, raw/recovered/4_* |
+| 5 6mx8b4s8739s8l | 5d03a17 | $0.020 | test of the launcher's one-commit download | raw/recovered/5_* |
+| 6 aobx0ruafsz4p7 | a9d870b, then its fixes up to 6ec5acd | $0.386 (estimate) | compile check, goldens, CUDA tests | raw/pod6_aobx_verify, raw/recovered/6_* |
+
+raw/recovered holds what the session printed from each pod, with addresses and local paths removed. It is a record of
+commands and (often shortened) output, not the original files.
+
+**Never copied off a pod, or lost afterwards:**
+
+- Pod 3: the full compute-sanitizer logs. The error counts and first errors are in raw/recovered/3_*.
+- Pod 3: the logs of the test run before the fix. The panics and per-test exit codes are in raw/recovered/3_*.
+- Pod 3: the per-run lines of the timings made with a binary from before the fix. They were copied, then deleted on the
+  Mac when the good timings replaced them. The averages are in raw/recovered/3_vj68_timings_before_fix.txt.
+- Pods 3 and 4: the machine record (CPU model, thread count, compiler, nvidia-smi). **The CPU model behind the RTX 4090
+  table's CPU column is therefore unknown.**
+- Pod 1: the output of its first, interrupted run (before the locks merge), and the setup and build logs of pods 1, 3
+  and 4.
+
+No figure in the tables above depends on a lost file. `runpod.sh` now copies results during the run and refuses to
+terminate a pod without a verified copy (scripts/gpu-cloud/README.md, "Results are never lost").
 
 Rerun: `scripts/gpu-cloud/storage_session.sh` in a pod. On the Mac: `cargo nextest run --cargo-profile fast-test -p
 theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib`, and the `cubecl_bench` example.
