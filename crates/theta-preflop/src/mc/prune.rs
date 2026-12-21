@@ -89,6 +89,7 @@ impl McSolver {
         let children = self.nodes[node].decision().unwrap().children.clone();
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
         d.store = Store::new(buckets, n - 1, kind);
+        d.warm_up = 0;
         d.locks = vec![None; n - 1];
         link(&mut self.nodes, node, children);
         Ok(())
