@@ -883,7 +883,8 @@ impl Plan {
             let Node::Action(a) = node else { continue };
             let off = self.act_roff[k] as usize;
             k += 1;
-            if let Some(pk) = a.packed.as_deref() {
+            // 8-bit rows only (a 16-bit tree's rows are `gather_fp16`'s).
+            if let Some(pk) = a.packed.as_deref().filter(|pk| pk.is_fp8()) {
                 w[off..off + pk.regrets.len()].copy_from_slice(&pk.regrets);
             }
         }
