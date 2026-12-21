@@ -1039,7 +1039,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
     // with bunching, on device both (the CPU+GPU split) and on the CubeCL kernel, which expand it.
     let requested = device::requested_device(a.device.as_deref());
-    let gpu_reduced = isomorphic && bunching.is_none() && requested != "both" && !sixteen && device::keeps_reduced_trees();
+    let gpu_reduced = isomorphic && device::gpu_solves_reduced(bunching.is_some(), &requested, sixteen, device::keeps_reduced_trees());
     let last_iterate_on = |reduced: bool| {
         // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
         // lever only.)
@@ -1054,7 +1054,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
     };
     let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
-    let gpu_tree_bytes = if gpu_reduced { est.bytes_isomorphic } else { est.bytes_uncompressed };
+    let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
     // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
     // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
     let sixteen_why = sixteen.then(|| device::sixteen_refusal(bunching.is_some(), requested == "both")).flatten();
