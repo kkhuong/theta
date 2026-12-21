@@ -6,7 +6,7 @@
 
 use crate::cards::Card;
 use crate::multiway::payoff::PayoffModel;
-use crate::multiway::showdown::{combo_cards_table, Kind, Terminal};
+use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
@@ -41,6 +41,46 @@ pub struct Ctx {
     pub perm: Vec<Vec<Vec<u32>>>,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
     pub bunching: Option<std::sync::Arc<crate::multiway::bunching::Weights>>,
+    /// `[pay * n + traverser]`: the kernel of every terminal with that payoff table, for `routes_kind`
+    /// (`Terminal::route`, worked out once here instead of at every evaluation).
+    pub routes: Vec<Route>,
+    pub routes_kind: Kind,
+}
+
+impl Ctx {
+    /// Every (payoff table, traverser)'s kernel under `kind` (`Ctx::routes`).
+    pub fn plan_routes(&mut self, kind: Kind) {
+        let n = self.n;
+        let refs: Vec<&[f32]> = self.init.iter().map(|v| v.as_slice()).collect();
+        let mut routes = Vec::with_capacity(self.payoffs.len() * n);
+        for (table, folded) in self.payoffs.iter().zip(&self.folded) {
+            for trav in 0..n {
+                let t = Terminal {
+                    trav,
+                    hands: &self.hands,
+                    strength: &self.zero_strength,
+                    n_strength: 1,
+                    reach: &refs,
+                    table,
+                    folded,
+                    board: self.board_mask,
+                    order: None,
+                };
+                routes.push(t.route(kind));
+            }
+        }
+        self.routes = routes;
+        self.routes_kind = kind;
+    }
+
+    /// The kernel of a terminal with payoff table `pay` for `trav` (planned, else worked out now).
+    fn route(&self, pay: usize, trav: usize, term: &Terminal) -> Route {
+        if self.routes_kind == self.kind && self.routes.len() == self.payoffs.len() * self.n {
+            self.routes[pay * self.n + trav]
+        } else {
+            term.route(self.kind)
+        }
+    }
 }
 
 /// Size and cost of a solve, known before allocating it.
@@ -466,7 +506,7 @@ impl Game {
                     .collect()
             })
             .collect();
-        Ok(Game {
+        let mut game = Game {
             ctx: Ctx {
                 n,
                 cfg,
@@ -482,6 +522,8 @@ impl Game {
                 natural,
                 perm,
                 bunching: None,
+                routes: vec![],
+                routes_kind: kind,
             },
             root,
             iterations: 0,
@@ -491,7 +533,9 @@ impl Game {
             memory_bytes: mem,
             packed,
             last_iterate: false,
-        })
+        };
+        game.ctx.plan_routes(kind);
+        Ok(game)
     }
 
     /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
@@ -901,7 +945,8 @@ fn terminal(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, rea
         board,
         order,
     };
-    crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
+    let route = ctx.route(t.pay as usize, trav, &term);
+    crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
 }
 
 fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
@@ -922,7 +967,8 @@ fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize
         board,
         order,
     };
-    crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
+    let route = ctx.route(t.pay as usize, trav, &term);
+    crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
 }
 
 fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {
