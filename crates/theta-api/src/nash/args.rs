@@ -794,6 +794,9 @@ pub(super) enum PostflopArgs {
         /// stacks after the hand (theta-preflop `realize::end_curve`) instead of chips.
         #[serde(default)]
         tournament: bool,
+        /// Value the three-way ends with the three-player leaf net (theta-preflop `realize::leafnet3`).
+        #[serde(default)]
+        three_way: bool,
     },
     /// As `Realization`, with the heads-up flops valued by the learned flop values
     /// (theta-preflop `realize::leafnet`) instead of solves: instant; every heads-up end is valued.
@@ -809,6 +812,9 @@ pub(super) enum PostflopArgs {
         /// Under ICM payouts: the ICM leaf net (theta-preflop `realize::leafnet::shipped_icm`).
         #[serde(default)]
         icm: bool,
+        /// Value the three-way ends with the three-player leaf net (theta-preflop `realize::leafnet3`).
+        #[serde(default)]
+        three_way: bool,
     },
     Basic {
         #[serde(default, deserialize_with = "not_null")]
@@ -902,7 +908,7 @@ impl PostflopArgs {
     /// The settings of `postflop: realization`.
     pub(super) fn realization(&self) -> Option<realize::RealizeOptions> {
         match self {
-            PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir, smooth, average, tournament } => {
+            PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir, smooth, average, tournament, three_way } => {
                 Some(realize::RealizeOptions {
                     settings: theta_preflop::realize::Settings {
                         flops: *flops,
@@ -918,14 +924,15 @@ impl PostflopArgs {
                         leafnet: false,
                         leafnet_icm: false,
                         tournament: *tournament,
+                        leafnet3: *three_way,
                     },
                     rounds: *rounds,
                     round_iterations: *round_iterations,
                     cache_dir: cache_dir.clone(),
                 })
             }
-            PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average, icm } => Some(realize::RealizeOptions {
-                settings: theta_preflop::realize::Settings { leafnet: true, leafnet_icm: *icm, average: *average, ..Default::default() },
+            PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average, icm, three_way } => Some(realize::RealizeOptions {
+                settings: theta_preflop::realize::Settings { leafnet: true, leafnet_icm: *icm, average: *average, leafnet3: *three_way, ..Default::default() },
                 rounds: *rounds,
                 round_iterations: *round_iterations,
                 cache_dir: cache_dir.clone(),

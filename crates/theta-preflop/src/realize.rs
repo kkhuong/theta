@@ -24,8 +24,10 @@
 //! kind: out of position (not last to act after the flop) or last to act, and stack-to-pot class
 //! (documented fallback: theta-multiway's 3-way flop trees are too large to solve per preflop spot
 //! in this budget). Without any solved end of that kind, the end keeps the check-down value.
+//! With `leafnet3` (opt-in, chip EV) three-way ends are valued by the three-player leaf net ([`leafnet3`]) instead.
 
 pub mod leafnet;
+pub mod leafnet3;
 
 use crate::betting::{Compat, Position};
 use crate::hands::{class_name, combos, NUM_CLASSES};
@@ -182,6 +184,12 @@ pub struct Settings {
     /// No effect under chip EV. Left out of the settings' JSON when off (earlier caches stay valid).
     #[serde(default, skip_serializing_if = "is_false")]
     pub tournament: bool,
+    /// Value the ends where three players see the flop with chips behind with the three-player leaf net
+    /// ([`leafnet3`]) instead of the mean tables of the heads-up ends of their kind. Chip EV only (under a tournament
+    /// model those ends keep the kind means). Experimental, opt-in; left out of the settings' JSON when off (earlier
+    /// caches stay valid).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub leafnet3: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -358,7 +366,7 @@ pub fn value_curve(
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false }
+        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false, leafnet3: false }
     }
 }
 
@@ -1005,6 +1013,35 @@ pub fn compute(
         ));
         wanted.clear();
     }
+    // Three-way ends valued by the three-player net (`leafnet3`, chip EV only); they never feed the kind means.
+    let mut net3 = vec![false; spots.len()];
+    if settings.leafnet3 {
+        let three: Vec<usize> = (0..spots.len()).filter(|&i| spots[i].players.len() == 3).collect();
+        if !chip_model {
+            progress("realization: the three-player leaf net is chip EV only; three-way ends keep the kind means");
+        } else if !three.is_empty() {
+            let net = leafnet3::shipped3()?;
+            let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+            let t_net = Instant::now();
+            let valued: Vec<Solved> = pool.install(|| {
+                three
+                    .par_iter()
+                    .map(|&i| {
+                        let t = Instant::now();
+                        let mut s = leafnet3::predict3(net, &spots[i], solver.setup.compat);
+                        s.seconds = t.elapsed().as_secs_f64();
+                        s
+                    })
+                    .collect()
+            });
+            for (&i, s) in three.iter().zip(valued) {
+                solved[i] = Some((s, false));
+                net3[i] = true;
+            }
+            progress(&format!("realization round {round}: {} three-way ends valued by the three-player leaf net ({:.2} s)", three.len(), t_net.elapsed().as_secs_f64()));
+        }
+    }
     let total = wanted.len();
     for (done, &i) in wanted.iter().enumerate() {
         let spot = &spots[i];
@@ -1051,6 +1088,9 @@ pub fn compute(
     // Mean tables per kind (role, stack-to-pot class) for the ends not solved.
     let mut kinds: std::collections::BTreeMap<(bool, usize), (Vec<f64>, f64)> = Default::default();
     for (i, s) in solved.iter().enumerate() {
+        if spots[i].players.len() != 2 {
+            continue;
+        }
         if let Some((s, _)) = s {
             for p in 0..2 {
                 let e = kinds.entry(kind(&spots[i], p)).or_insert((vec![0.0; NUM_CLASSES], 0.0));
@@ -1072,7 +1112,7 @@ pub fn compute(
         let (delta, source, cdpf, expl, secs) = match &solved[i] {
             Some((s, from_cache)) => {
                 solved_mass += spot.frequency;
-                let source = if *from_cache { "cached" } else { "solved" };
+                let source = if net3[i] { "leafnet3" } else if *from_cache { "cached" } else { "solved" };
                 (s.delta.clone(), source, Some((s.checkdown.clone(), s.postflop.clone())), Some(s.exploitability_pct), Some(s.seconds))
             }
             None => {
@@ -1279,6 +1319,43 @@ mod tests {
         let chips = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
         let s = spots(&chips).unwrap().into_iter().find(|s| s.players.len() == 2).unwrap();
         assert!(end_curve(&chips, &s, CURVE_POINTS).unwrap().is_none());
+    }
+
+    /// `leafnet3` values every three-way end with the three-player net (here a net of zero weights, from
+    /// THETA_LEAFNET3): each gets the source "leafnet3" and a zero table, the check-down, so a zero net is the plain
+    /// solve; the heads-up ends and their kind means are untouched (none solved here: they stay check-down).
+    #[test]
+    fn three_player_net_values_the_three_way_ends() {
+        use crate::betting::HandSetup;
+        use crate::mc::{McSolver, Rng, Sampling};
+        use crate::nash::EquityModel;
+        use crate::tree::TreeRules;
+        let dir = theta_runtime::tempdir::TempDir::new("leafnet3");
+        let path = dir.path().join("zero.tdat");
+        let mut m = leafnet::Mlp::new(&[leafnet3::INPUTS3, 4, 4, 1], 1);
+        m.params.iter_mut().flatten().for_each(|x| *x = 0.0);
+        let net = leafnet::LeafNet { mean: vec![0.0; leafnet3::INPUTS3], std: vec![1.0; leafnet3::INPUTS3], nets: vec![m], meta: serde_json::json!({}) };
+        std::fs::write(&path, net.to_bytes()).unwrap();
+        std::env::set_var("THETA_LEAFNET3", &path);
+        let setup = HandSetup::new(vec![400_000; 4], 10_000, 5_000, 0);
+        let rules = TreeRules::Simple(crate::tree::SimpleRules { flats: vec![1, 1, 0, 0, 0], sb_complete: true, ..Default::default() });
+        let solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
+        let three = spots(&solver).unwrap().iter().filter(|s| s.players.len() == 3).count();
+        assert!(three > 0, "the tree has three-way ends");
+        let stub = |_: &FlopRequest| -> Result<FlopEvs, String> { Err("no flop solves in this test".into()) };
+        let settings = Settings { leafnet3: true, max_spots: 0, ..Default::default() };
+        let (_, report, tables) = compute(&solver, &settings, 1, None, &Tables::new(), &stub, &mut |_| {}).unwrap();
+        let net_ends: Vec<&EndReport> = report.ends.iter().filter(|e| e.source == "leafnet3").collect();
+        assert_eq!(net_ends.len(), three);
+        assert!(report.ends.iter().all(|e| (e.source == "leafnet3") == (e.players.len() == 3)));
+        for e in net_ends {
+            assert!(tables[&e.path].iter().flatten().all(|&x| x == 0.0));
+            assert!(e.postflop.iter().all(|&x| x == 0.0));
+        }
+        // Off: the three-way ends are check-down (no heads-up end solved, so no kind mean either).
+        let off = Settings { max_spots: 0, ..Default::default() };
+        let (_, report, _) = compute(&solver, &off, 1, None, &Tables::new(), &stub, &mut |_| {}).unwrap();
+        assert!(report.ends.iter().all(|e| e.source == "check-down"));
     }
 
     /// A table that the features explain exactly is kept by the smoothing at any strength;
