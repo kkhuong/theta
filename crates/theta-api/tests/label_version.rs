@@ -18,10 +18,17 @@ fn label_version_names_the_rounding_of_the_store_that_solved_it() {
     for v in [&hu, &three] {
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["engine_commit", "max_iterations", "rounding", "target_pct"]);
+        assert_eq!(keys, ["engine_commit", "max_iterations", "rounding", "target_pct", "tree"]);
         assert_eq!(v["target_pct"].as_f64(), Some(0.3));
         assert_eq!(v["max_iterations"].as_u64(), Some(200));
+        assert_eq!(v["tree"], theta_preflop::realize::FIRST_LABEL_TREE);
     }
+    // The names are stored and compared as text: these spellings are fixed.
+    use theta_preflop::realize::Bets;
+    assert_eq!(Bets::default().name(), "f33_t75_r-_jam_cap2");
+    assert_eq!(Bets { turn: vec![], ..Bets::default() }.name(), "f33_t-_r-_jam_cap2");
+    let rich = Bets { flop: vec![75.0, 33.0, 75.0], turn: vec![33.0, 75.0, 125.0], river: vec![66.5], raise: vec![50.0], donk: vec![25.0], allin: false, cap: 3 };
+    assert_eq!(rich.name(), "f33+75_t33+75+125_r66.5_raise50_donk25_nojam_cap3");
     theta_postflop::tree::set_stochastic_rounding(false);
     assert_eq!(spots::label_version(theta_postflop::tree::rounding_name(), &settings)["rounding"], "nearest");
 }

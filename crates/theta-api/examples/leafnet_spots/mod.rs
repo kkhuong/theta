@@ -126,12 +126,14 @@ pub fn numbers_in(path: &str) -> std::collections::HashSet<usize> {
 ///   `theta_postflop::tree::rounding_name()`, 3-way solves `theta_postflop::multiway::tree::rounding_name()` (their
 ///   store ignores the heads-up setting), so it is the caller's to say;
 /// - `target_pct`, `max_iterations`: the stop rule;
+/// - `tree`: the bet menu (`theta_preflop::realize::Bets::name` of `settings.bets`, which must be the menu solved: a
+///   3-way caller fills it in). Heads-up lines without it used `realize::FIRST_LABEL_TREE`;
 /// - `engine_commit`: what THETA_ENGINE_COMMIT named when the program was built (a stale binary then cannot claim the
 ///   checkout's commit); null when the build did not say.
 #[allow(dead_code)]
 pub fn label_version(rounding: &str, settings: &theta_preflop::realize::Settings) -> serde_json::Value {
     serde_json::json!({"rounding": rounding, "target_pct": settings.target_pct, "max_iterations": settings.max_iterations,
-        "engine_commit": option_env!("THETA_ENGINE_COMMIT").filter(|c| !c.is_empty())})
+        "tree": settings.bets.name(), "engine_commit": option_env!("THETA_ENGINE_COMMIT").filter(|c| !c.is_empty())})
 }
 
 /// A random preflop range: 169 weights.
