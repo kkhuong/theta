@@ -41,7 +41,7 @@ What changed (`fp8.rs`, `tree.rs`; safe code):
 
 Measurements tonight. The machine was loaded (leaf-net night run, load 20-40), so these are counts from
 `/usr/bin/time -l` ("instructions retired" is close to exact; "cycles elapsed" is noisy). The timings of record
-come in the morning section below.
+are in the Timings section below.
 
 | what (663 hands x 3 actions, 121 left out) | before | after |
 |---|---|---|
@@ -90,12 +90,34 @@ Tried:
   range of regrets. On the M3 it is slower: 1.99 G against 1.37 G instructions, 0.43-0.47 G against 0.35 G cycles
   for 200,000 rows. The vector division pipelines well here, so this is not taken.
 - **Regret update and strategy-sum update in one pass** (`fast.rs` `action_up`, the common case: f32 rows with sums
-  and every hand learning). The two rows stream in together instead of one after the other, so more memory
-  requests are in flight. Same operations per element and the same bits (pf_perf k72r fingerprint identical). The
-  counts tonight are inconclusive on the loaded machine (cycles 135-219 G per run for both binaries). The morning
-  `bench.sh ab` decides whether it stays.
+  and every hand learning). The two rows stream in together instead of one after the other, so more memory requests
+  are in flight. It gives the same bits (every fingerprint identical), but `bench.sh ab` found no gain (below), so it
+  was reverted. The branch leaves `fast.rs` as main has it.
 
-## Morning timings
+## Timings (2026-12-20, 23:00-23:45, under the bench lock, data workers paused)
 
-(pending: `scripts/bench.sh lock --quiet` / `bench.sh ab`, main against the branch, after train_v3/run.txt shows the
-training finished)
+Main (origin/main efb0ec5) against the branch with both changes, built in the same target dir, alternating, 3 reps,
+median. The machine was quiet for the compact runs (load 2.8 at the start); for the k72r runs the load rose between
+reps (rep 3 of both binaries ran about 11 % slower), so CPU seconds are the steadier figure there.
+
+Compact, `pf_perf` turn_srp, 300 iterations, 11 threads (`compact_ab.txt`; fingerprints identical at both settings):
+
+| Levers | main solve s | branch solve s | change |
+|---|---|---|---|
+| off | 0.859 | 0.829 | -3.5 % |
+| on (trim + share) | 0.966 | 0.935 | -3.2 % |
+
+`bench.sh ab` on the f32 cases (`ab_postflop/`; every fingerprint identical):
+
+| Case | main wall | branch wall | main CPU s | branch CPU s |
+|---|---|---|---|---|
+| k72r | 110.39 | 119.73 | 1138.0 | 1134.5 |
+| turn | 0.35 | 0.37 | 2.87 | 2.83 |
+| river2k | 0.12 | 0.12 | 0.12 | 0.12 |
+| play_turn | 1.28 | 1.22 | 11.01 | 10.96 |
+| save | 0.33 | 0.33 | 2.37 | 2.41 |
+
+The script flags k72r (+8.5 % wall) and turn (+5.7 %). Those are load, not the code. In the first k72r pair, both run
+while the machine was quiet, the branch took 109.58 s against 110.07 s. CPU seconds moved by 0.3 % or less on every
+case. The f32 cases differ only by the one-pass update, so that change gains nothing measurable and was reverted.
+The compact codec (item 4) is the kept result: about 3 % faster compact solves, same bits.

@@ -401,11 +401,6 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
         // strategy, and the opponent's reach still flows through it.
         if !a.locked {
             let (pos, neg) = (d.pos, d.neg);
-            // The fused update below: f32 rows with sums, every hand learns.
-            let fused = unpacked.is_none()
-                && crate::tree::learn_mask(&a.extra).is_none()
-                && a.strat_sum.len() == a.regrets.len()
-                && !a.strat_sum.is_empty();
             let regrets: &mut [f32] = match unpacked.as_deref_mut() {
                 Some(b) => b,
                 None => &mut a.regrets,
@@ -413,22 +408,6 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
             // Hands that do not learn: a `lock_strategy` mask, else the frozen hands
             // (theta-pio's `combo_lock_node`: a frozen hand keeps playing its regret match).
             let mask = crate::tree::learn_mask(&a.extra);
-            // The common case (f32 rows with sums, every hand learns): the regret and the strategy-sum updates in one
-            // pass, row by row, so the two rows (usually out of cache after the children's walks) stream in together.
-            // The same operations per element as the two passes below: the same bits (results/cpu_speed_2026-12-20).
-            if fused {
-                let gamma = d.strat;
-                for (((rrow, crow), srow), qrow) in
-                    regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)).zip(a.strat_sum.chunks_exact_mut(n)).zip(reach.chunks_exact(n))
-                {
-                    for ((((r, &c), &v), s), &q) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(srow.iter_mut()).zip(qrow) {
-                        let coef = if *r > 0.0 { pos } else { neg };
-                        *r = *r * coef + (c - v);
-                        *s = *s * gamma + q;
-                    }
-                }
-                return;
-            }
             for (rrow, crow) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)) {
                 match mask {
                     None => {
