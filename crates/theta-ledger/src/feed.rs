@@ -5,6 +5,8 @@
 //!   LEDGER=path          claim blocks from this ledger (a block of LEDGER_BLOCK, default 8, on a lease of LEDGER_TTL
 //!                        seconds, default 1800, renewed by a heartbeat thread and by every finished spot)
 //!   LEDGER_DATASET=name  the number space (default: what the program passes); created on first use
+//!   LEDGER_VERSION=str   the label version of a NEW dataset (opaque: rounding mode, target, iterations, engine commit); asking
+//!                        for another version of an existing dataset is an error
 //!   LEDGER_WORKER=id     (default host-pid)   LEDGER_MACHINE=name (default the host name)
 //!   LEDGER_RANGE=a..b[,c..d]   a pod: no ledger file, only these numbers, skipping those already in the OUT file
 //!
@@ -100,7 +102,7 @@ impl Feed {
         let worker = env("LEDGER_WORKER").unwrap_or_else(|| format!("{machine}-{}", std::process::id()));
         let mut ledger = Ledger::open(&path).map_err(|e| format!("LEDGER {path}: {e}"))?;
         let limit = env("LEDGER_LIMIT").and_then(|v| v.parse().ok());
-        ledger.define_dataset(&ds, base, limit).map_err(|e| format!("LEDGER {path}: {e}"))?;
+        ledger.define_dataset_v(&ds, base, limit, env("LEDGER_VERSION").as_deref()).map_err(|e| format!("LEDGER {path}: {e}"))?;
         let c = Claimed {
             ledger,
             ds,

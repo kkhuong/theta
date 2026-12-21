@@ -10,7 +10,7 @@
 //!   renew ID [--ttl SECS]   release ID   done DS A B   fail DS N WHY...   skip DS A B WHY...   retry DS [A B]
 //!   status [--json]                           datasets and leases
 //!   gaps DS [--upto N]                        unfinished numbers below the frontier (or N)
-//!   reconcile DS FILE... [--merge OUT] [--key n]   mark the files' spots done, report duplicates and gaps, write OUT
+//!   reconcile DS FILE... [--merge OUT] [--key n] [--ver-key label_version]   mark the files' spots done, report duplicates and gaps, write OUT
 //!   compact                                   shrink the log to a snapshot
 
 use std::path::PathBuf;
@@ -66,9 +66,9 @@ fn run() -> Result<()> {
     };
     match cmd.as_str() {
         "init" => {
-            let (base, limit) = (take(&mut args, "--base"), take(&mut args, "--limit"));
+            let (base, limit, ver) = (take(&mut args, "--base"), take(&mut args, "--limit"), take(&mut args, "--ver"));
             let ds = arg(&args, 0, "DS")?;
-            l.define_dataset(&ds, base.map_or(Ok(0), |b| num(&b))?, limit.map(|v| num(&v)).transpose()?)?;
+            l.define_dataset_v(&ds, base.map_or(Ok(0), |b| num(&b))?, limit.map(|v| num(&v)).transpose()?, ver.as_deref())?;
             println!("dataset {ds} ready");
         }
         "exclude" => l.exclude(&arg(&args, 0, "DS")?, num(&arg(&args, 1, "A")?)?, num(&arg(&args, 2, "B")?)?, &rest(&args, 3))?,
@@ -104,17 +104,26 @@ fn run() -> Result<()> {
         }
         "reconcile" => {
             let (merge, key) = (take(&mut args, "--merge"), take(&mut args, "--key").unwrap_or_else(|| "n".into()));
+            let ver_key = take(&mut args, "--ver-key").unwrap_or_else(|| "label_version".into());
             let ds = arg(&args, 0, "DS")?;
             let files: Vec<PathBuf> = args[1..].iter().map(PathBuf::from).collect();
             if files.is_empty() {
                 return err("reconcile DS FILE...");
             }
-            let r = reconcile(&mut l, &ds, &files, &key, merge.as_deref().map(std::path::Path::new))?;
+            let r = reconcile(&mut l, &ds, &files, &key, &ver_key, merge.as_deref().map(std::path::Path::new))?;
             println!("{} files, {} lines ({} without a number, {} torn tails), {} unique spots", r.files, r.lines, r.bad_lines, r.torn_tails, r.unique);
             println!("newly done {}, already done in the ledger {}", r.newly_done, r.already_done);
             let extra: u64 = r.duplicates.iter().map(|d| d.1 as u64 - 1).sum();
             let list: Vec<String> = r.duplicates.iter().take(20).map(|d| format!("{}x{}", d.0, d.1)).collect();
             println!("duplicates: {} numbers ({extra} extra lines) {}", r.duplicates.len(), list.join(" "));
+            println!("label versions (lines per version): {}", r.by_version.iter().map(|(v, c)| format!("{v}={c}")).collect::<Vec<_>>().join(" "));
+            if !r.version_conflicts.is_empty() {
+                let list: Vec<String> = r.version_conflicts.iter().take(10).map(|(n, v)| format!("{n}[{}]", v.join("|"))).collect();
+                println!("SAME NUMBER, DIFFERENT LABEL VERSIONS (not duplicates): {} numbers {}", r.version_conflicts.len(), list.join(" "));
+            }
+            if !r.stale.is_empty() {
+                println!("STALE (only another label version than the dataset's; not marked done): {} e.g. {:?}", r.stale.len(), &r.stale[..r.stale.len().min(10)]);
+            }
             if !r.outside.is_empty() {
                 println!("OUTSIDE the dataset's numbers (not marked): {} e.g. {:?}", r.outside.len(), &r.outside[..r.outside.len().min(10)]);
             }

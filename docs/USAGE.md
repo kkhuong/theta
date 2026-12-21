@@ -2295,17 +2295,26 @@ marks what arrived done; `ledger release ID` returns the rest of the block (or w
 default assign lease is 48 hours, and a pod still running when it expires may duplicate a reclaimed spot, which reconcile
 detects).
 
+**Label versions.** The same spot number gives different labels under different settings (the 16-bit rounding default
+changed on 2026-12-20, 9611a39; also target, iteration cap, engine commit). A dataset can be created with an opaque
+**label version** string (`init DS --ver STR`, or `LEDGER_VERSION=STR` on the first worker); every lease records it, and
+asking for another version of an existing dataset is an error: a new label version is a new dataset (new `LEDGER_DATASET`).
+Output lines carry their version in a field (default `label_version`; `reconcile --ver-key NAME` picks another); lines
+without it stay readable and count as `unknown`. `reconcile` treats the same number with the same version as a duplicate,
+and the same number under different versions as a **version conflict**, reported separately (`--merge` keeps one line
+per number and version). On a dataset with a version, lines of another version are **stale**: listed, not marked done.
+
 **Reconcile** (`ledger reconcile DS FILE... [--merge OUT.jsonl] [--key n]`): reads output files, marks their spots done,
-reports duplicates (the same number twice, in one file or across files; with `--merge` it writes one line per number, the
+reports duplicates (the same number twice, in one file or across files; with `--merge` it writes one line per number and version, the
 one with the lowest `exploitability_pct`), lines without a number, torn last lines, numbers outside the dataset, and the
 gaps below the frontier. A `"skipped":` line (`leafnet3_data`) marks the spot skipped, not done. Run it on the old slice
 files too (after `init DS --base N`) to bring earlier data into the ledger.
 
 **Commands** (`cargo run --release -p theta-ledger --example ledger -- [--ledger PATH] COMMAND`; `--help` lists them):
-`init DS [--base N] [--limit N]`, `exclude DS A B WHY`, `claim DS COUNT [--worker W --machine M --ttl SECS]`,
+`init DS [--base N] [--limit N] [--ver STR]`, `exclude DS A B WHY`, `claim DS COUNT [--worker W --machine M --ttl SECS]`,
 `assign DS COUNT --worker POD [--machine M --ttl-hours H]`, `renew ID`, `release ID`, `done DS A B`, `fail DS N WHY`,
 `skip DS A B WHY`, `retry DS [A B]`, `status [--json]`, `gaps DS [--upto N]` (every unfinished number below the frontier,
-leased or not), `reconcile`, `compact`. Built once with `cargo build --release -p theta-ledger --example ledger` and run from
+leased or not), `reconcile` (`--merge OUT`, `--key`, `--ver-key`), `compact`. Built once with `cargo build --release -p theta-ledger --example ledger` and run from
 `target/release/examples/ledger`.
 
 Limits: a spot that kills its worker every time (out of memory) is reclaimed and tried again each lease; watch `status`

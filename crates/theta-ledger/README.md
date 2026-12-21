@@ -17,6 +17,9 @@ data work without duplicates or gaps (Kevin 2026-12-21). Usage: docs/USAGE.md se
   done, failed, skipped, excluded, or under an unexpired lease. Everything is kept as ranges.
 - **Leases expire by the clock** (`until`, unix seconds, from the claimant's clock; machines that share a ledger file
   share a clock; pods do not touch the file). Workers renew with a heartbeat thread, so a dead process stops renewing.
+- **Label versions:** a dataset may carry an opaque version string (leases record it); reconcile reads each line's version
+  from a field (`--ver-key`, default `label_version`), keeps same-number-different-version lines apart from plain
+  duplicates and does not mark stale-version lines done (USAGE section 20).
 - **Pods: no service, no ports.** `assign` records a long lease for a block before launch; the pod gets
   `LEDGER_RANGE=a..b` and writes JSONL as always; `reconcile` on retrieval marks what came back done, finds duplicates
   and gaps; unfinished numbers return when the lease expires or on `release`.

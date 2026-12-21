@@ -135,10 +135,18 @@ impl Ledger {
 
     /// Creates the dataset (its own number space) or checks that it exists with this `base`.
     pub fn define_dataset(&mut self, ds: &str, base: u64, limit: Option<u64>) -> Result<()> {
+        self.define_dataset_v(ds, base, limit, None)
+    }
+
+    /// Like `define_dataset`, with the dataset's label version (an opaque string: rounding mode, target, iteration cap, engine
+    /// commit ...). The version is fixed when the dataset is created; asking again with another one is an error (a new
+    /// label version is a new dataset). `ver: None` accepts whatever the dataset has.
+    pub fn define_dataset_v(&mut self, ds: &str, base: u64, limit: Option<u64>, ver: Option<&str>) -> Result<()> {
         self.transact(true, |s| match s.datasets.get(ds) {
             Some(d) if d.base != base => err(format!("dataset {ds} exists with base {} (asked {base})", d.base)),
+            Some(d) if ver.is_some() && d.ver.as_deref() != ver => err(format!("dataset {ds} has label version {:?} (asked {ver:?}); a new label version is a new dataset", d.ver)),
             Some(_) => Ok(((), vec![])),
-            None => Ok(((), vec![Event::Dataset { ds: ds.into(), base, limit }])),
+            None => Ok(((), vec![Event::Dataset { ds: ds.into(), base, limit, ver: ver.map(String::from) }])),
         })
     }
 
@@ -169,9 +177,10 @@ impl Ledger {
                 return Ok((None, vec![]));
             }
             let id = s.next_id.max(1);
+            let ver = s.datasets[ds].ver.clone();
             let lease = Lease { id, ds: ds.into(), ranges: ranges.clone(), worker: who.worker.clone(), machine: who.machine.clone(),
-                remote, at: now, until: now + ttl, released: false };
-            let e = Event::Claim { id, ds: ds.into(), ranges, w: who.worker.clone(), m: who.machine.clone(), remote, at: now, until: now + ttl };
+                remote, ver: ver.clone(), at: now, until: now + ttl, released: false };
+            let e = Event::Claim { id, ds: ds.into(), ranges, w: who.worker.clone(), m: who.machine.clone(), remote, at: now, until: now + ttl, ver: ver.clone() };
             Ok((Some(lease), vec![e]))
         })
     }

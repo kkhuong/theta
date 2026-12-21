@@ -2,6 +2,12 @@
 //! done in the ledger, find duplicates (the same number twice, in one file or across files) and keep one line each, and
 //! list what is still missing.
 //!
+//! Label versions: the same spot number gives different labels under different settings (rounding mode, target, iteration
+//! cap, engine commit). Each line's version is read from `ver_key` (default `label_version`; an opaque string; no field =
+//! "unknown"). Lines with the same number AND version are duplicates; the same number under different versions is a
+//! version conflict, reported separately (not a duplicate, and `--merge` keeps one line per version). A dataset created with
+//! a version marks done only lines of that version or without one; lines of another version are reported stale.
+//!
 //! Which duplicate is kept: the line with the lowest `exploitability_pct` (the better solve); on a tie or when the field
 //! is missing, the first one in the order the files were given; a real line beats a `"skipped":` line (leafnet3_data writes
 //! those for spots over its memory cap: they are marked skipped in the ledger, not done). A half-written last line is ignored.
@@ -9,7 +15,7 @@
 use crate::intervals::IntervalSet;
 use crate::ledger::{err, Ledger, Result};
 use crate::state::{Event, Span};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
@@ -20,9 +26,17 @@ pub struct Report {
     /// Complete lines without a readable spot number.
     pub bad_lines: u64,
     pub torn_tails: u64,
+    /// Distinct spot numbers.
     pub unique: u64,
-    /// (number, copies) for numbers seen more than once.
+    /// (number, copies) for numbers seen more than once WITH THE SAME label version (plain duplicates).
     pub duplicates: Vec<(u64, u32)>,
+    /// Numbers seen under different label versions: (number, the versions; "unknown" = the line has none). Not plain
+    /// duplicates: the labels differ on purpose.
+    pub version_conflicts: Vec<(u64, Vec<String>)>,
+    /// Distinct (number, version) lines per label version ("unknown" for lines without one).
+    pub by_version: BTreeMap<String, u64>,
+    /// Numbers whose lines all carry a version other than the dataset's: not marked done (stale data).
+    pub stale: Vec<u64>,
     /// Numbers newly marked done / that the ledger already had done.
     pub newly_done: u64,
     /// Numbers whose only line is a "skipped" line: marked skipped in the ledger, not done.
@@ -41,6 +55,8 @@ impl Report {
         self.gaps.iter().map(|g| g.1 - g.0).sum()
     }
 }
+
+type Key = (u64, Option<String>);
 
 struct Pick {
     file: usize,
@@ -90,11 +106,12 @@ fn lines_of(path: &Path) -> Result<impl Iterator<Item = (u64, String, bool)>> {
 }
 
 /// Reads `files`, marks their spots done in `ledger` for dataset `ds`, optionally writes the merged, de-duplicated lines
-/// to `merge_out` (file order, one line per number), and reports. `key`: the JSON field holding the number.
-pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, merge_out: Option<&Path>) -> Result<Report> {
+/// to `merge_out` (file order, one line per (number, label version)), and reports. `key`: the JSON field holding the number; `ver_key`: the field holding
+/// the label version (an opaque string; lines without it are "unknown").
+pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, ver_key: &str, merge_out: Option<&Path>) -> Result<Report> {
     let mut rep = Report { files: files.len(), ..Default::default() };
-    let mut best: HashMap<u64, Pick> = HashMap::new();
-    let mut copies: HashMap<u64, u32> = HashMap::new();
+    let mut best: HashMap<Key, Pick> = HashMap::new();
+    let mut copies: HashMap<Key, u32> = HashMap::new();
     for (fi, path) in files.iter().enumerate() {
         for (li, line, complete) in lines_of(path)? {
             if !complete {
@@ -109,43 +126,64 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, me
                 rep.bad_lines += 1;
                 continue;
             };
-            *copies.entry(n).or_insert(0) += 1;
+            let k: Key = (n, line_version(&line, ver_key));
+            *copies.entry(k.clone()).or_insert(0) += 1;
             // A line that says `"skipped":` (leafnet3_data) is no solve: any real line for the number beats it.
             let skipped = line.contains("\"skipped\":");
             let score = if skipped { f64::INFINITY } else { exploitability(&line) };
-            match best.get(&n) {
+            match best.get(&k) {
                 Some(p) if (p.skipped, p.score) <= (skipped, score) => {}
                 _ => {
-                    best.insert(n, Pick { file: fi, line: li, score, skipped });
+                    best.insert(k, Pick { file: fi, line: li, score, skipped });
                 }
             }
         }
     }
-    rep.unique = best.len() as u64;
-    let mut dups: Vec<(u64, u32)> = copies.iter().filter(|(_, &c)| c > 1).map(|(&n, &c)| (n, c)).collect();
+    // Per number: the lines it has, by label version.
+    let mut per: BTreeMap<u64, Vec<(Option<String>, bool)>> = BTreeMap::new();
+    for ((n, v), p) in &best {
+        per.entry(*n).or_default().push((v.clone(), p.skipped));
+        *rep.by_version.entry(v.clone().unwrap_or_else(|| "unknown".into())).or_insert(0) += 1;
+    }
+    rep.unique = per.len() as u64;
+    let mut dups: Vec<(u64, u32)> = copies.iter().filter(|(_, &c)| c > 1).map(|((n, _), &c)| (*n, c)).collect();
     dups.sort_unstable();
     rep.duplicates = dups;
+    for (n, vs) in &per {
+        if vs.len() > 1 {
+            let mut names: Vec<String> = vs.iter().map(|(v, _)| v.clone().unwrap_or_else(|| "unknown".into())).collect();
+            names.sort();
+            rep.version_conflicts.push((*n, names));
+        }
+    }
 
-    let mut nums: Vec<u64> = best.keys().copied().collect();
-    nums.sort_unstable();
     let label = files.iter().map(|p| p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()).collect::<Vec<_>>().join(",");
     ledger.transact(true, |s| {
         let Some(d) = s.datasets.get(ds) else { return err(format!("unknown dataset {ds} (define it first: init)")) };
         let end = d.limit.unwrap_or(u64::MAX);
         let (mut events, mut new_set, mut skip_set) = (Vec::new(), IntervalSet::default(), IntervalSet::default());
-        for &n in &nums {
+        for (&n, vs) in &per {
+            // A line counts for the dataset when its version is the dataset's, or unknown (readable, counted as unknown),
+            // or when the dataset declares no version. Lines of another version are stale: not marked.
+            let ok = |v: &Option<String>| d.ver.is_none() || v.is_none() || *v == d.ver;
+            let real = vs.iter().any(|(v, sk)| !sk && ok(v));
+            let skipped = vs.iter().any(|(v, sk)| *sk && ok(v));
             if n < d.base || n >= end {
                 rep.outside.push(n);
-            } else if best[&n].skipped {
+            } else if real {
+                if d.done.contains(n) {
+                    rep.already_done += 1;
+                } else {
+                    rep.newly_done += 1;
+                    new_set.insert(n, n + 1);
+                }
+            } else if skipped {
                 if !d.skipped.contains(n) && !d.done.contains(n) {
                     rep.skipped += 1;
                     skip_set.insert(n, n + 1);
                 }
-            } else if d.done.contains(n) {
-                rep.already_done += 1;
             } else {
-                rep.newly_done += 1;
-                new_set.insert(n, n + 1);
+                rep.stale.push(n);
             }
         }
         for (a, b) in new_set.iter() {
@@ -168,7 +206,7 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, me
                     continue;
                 }
                 let Some(n) = spot_number(&line, key) else { continue };
-                if best.get(&n).is_some_and(|p| p.file == fi && p.line == li) {
+                if best.get(&(n, line_version(&line, ver_key))).is_some_and(|p| p.file == fi && p.line == li) {
                     writeln!(w, "{line}")?;
                     written += 1;
                 }
@@ -180,4 +218,23 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, me
         rep.merged = Some(written);
     }
     Ok(rep)
+}
+
+/// The label version of a line: the string (or the JSON text of another value) under `ver_key`; None when absent.
+pub fn line_version(line: &str, ver_key: &str) -> Option<String> {
+    let k = format!("\"{ver_key}\":");
+    let i = line.find(&k)?;
+    let rest = line[i + k.len()..].trim_start();
+    if let Some(s) = rest.strip_prefix('"') {
+        let end = s.find('"')?;
+        if !s[..end].contains('\\') {
+            return Some(s[..end].to_string());
+        }
+    }
+    let v = serde_json::from_str::<serde_json::Value>(line).ok()?;
+    match v.get(ver_key)? {
+        serde_json::Value::String(s) => Some(s.clone()),
+        serde_json::Value::Null => None,
+        other => Some(other.to_string()),
+    }
 }

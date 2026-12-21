@@ -185,7 +185,7 @@ fn reconcile_marks_done_finds_duplicates_and_gaps() {
     // The ledger already knows 100 (a Mac worker with the ledger finished it).
     l.done("hu", 100, 101, None).unwrap();
     let merged = t.file("merged.jsonl");
-    let r = reconcile(&mut l, "hu", &[t.file("mac.jsonl"), t.file("pod.jsonl")], "n", Some(&merged)).unwrap();
+    let r = reconcile(&mut l, "hu", &[t.file("mac.jsonl"), t.file("pod.jsonl")], "n", "label_version", Some(&merged)).unwrap();
     assert_eq!((r.files, r.lines, r.bad_lines, r.torn_tails), (2, 11, 1, 1));
     assert_eq!(r.unique, 9, "100-105, 108, and 90 and 125 outside");
     assert_eq!(r.duplicates, vec![(102, 2)]);
@@ -198,7 +198,7 @@ fn reconcile_marks_done_finds_duplicates_and_gaps() {
     assert!(m.contains("\"n\":102,\"flop\":\"AsKd2c\",\"exploitability_pct\":0.5"));
     assert_eq!(r.merged, Some(m.lines().count() as u64));
     // Reconciling again changes nothing.
-    let r2 = reconcile(&mut l, "hu", &[t.file("mac.jsonl"), t.file("pod.jsonl")], "n", None).unwrap();
+    let r2 = reconcile(&mut l, "hu", &[t.file("mac.jsonl"), t.file("pod.jsonl")], "n", "label_version", None).unwrap();
     assert_eq!(r2.newly_done, 0);
 }
 
@@ -209,7 +209,7 @@ fn reconcile_marks_skipped_lines_skipped_not_done() {
     l.define_dataset("three", 0, None).unwrap();
     std::fs::write(t.file("a.jsonl"), "{\"n\":0,\"exploitability_pct\":1.0}\n{\"n\":1,\"skipped\":\"900 MB over cap\"}\n{\"n\":2,\"skipped\":\"over\"}\n").unwrap();
     std::fs::write(t.file("b.jsonl"), "{\"n\":2,\"exploitability_pct\":4.0}\n").unwrap();
-    let r = reconcile(&mut l, "three", &[t.file("a.jsonl"), t.file("b.jsonl")], "n", None).unwrap();
+    let r = reconcile(&mut l, "three", &[t.file("a.jsonl"), t.file("b.jsonl")], "n", "label_version", None).unwrap();
     assert_eq!((r.newly_done, r.skipped), (2, 1)); // 0 and 2 (a real line beats the skipped one) done; 1 skipped
     assert!(r.gaps.is_empty(), "{:?}", r.gaps);
     let s = l.refresh().unwrap();
@@ -377,4 +377,39 @@ fn killed_worker_lease_expires_and_numbers_are_reclaimed() {
     assert_eq!(nums(&back.ranges), vec![3, 4, 5, 6, 7, 8, 9]);
     let s = l.refresh().unwrap();
     assert_eq!(s.datasets["hu"].done.len(), 3, "its three finished numbers stayed done");
+}
+
+#[test]
+fn reconcile_keeps_label_versions_apart() {
+    let t = Tmp::new("versions");
+    let mut l = Ledger::open(t.file("l.log")).unwrap();
+    l.define_dataset_v("hu", 0, None, Some("r16-t2-i60-abc123")).unwrap();
+    assert!(l.define_dataset_v("hu", 0, None, Some("other")).is_err(), "a new label version is a new dataset");
+    l.define_dataset_v("hu", 0, None, None).unwrap(); // no version asked: accepted
+    let a = l.claim("hu", 2, &w("a"), 60.0, 0.0).unwrap().unwrap();
+    assert_eq!(a.ver.as_deref(), Some("r16-t2-i60-abc123"), "a block records the dataset's version");
+    let line = |n: u64, v: Option<&str>, e: f64| match v {
+        Some(v) => format!("{{\"n\":{n},\"label_version\":\"{v}\",\"exploitability_pct\":{e}}}\n"),
+        None => format!("{{\"n\":{n},\"exploitability_pct\":{e}}}\n"),
+    };
+    let cur = "r16-t2-i60-abc123";
+    // 0: current twice (a plain duplicate); 1: current and an older version (a conflict); 2: old version only (stale);
+    // 3: no version (unknown, readable, counted); 4: unknown and current (a conflict with "unknown").
+    let text = [line(0, Some(cur), 1.0), line(0, Some(cur), 0.5), line(1, Some(cur), 1.0), line(1, Some("r8-old"), 1.0), line(2, Some("r8-old"), 1.0),
+        line(3, None, 1.0), line(4, None, 1.0), line(4, Some(cur), 1.0)].concat();
+    std::fs::write(t.file("o.jsonl"), text).unwrap();
+    let merged = t.file("m.jsonl");
+    let r = reconcile(&mut l, "hu", &[t.file("o.jsonl")], "n", "label_version", Some(&merged)).unwrap();
+    assert_eq!(r.duplicates, vec![(0, 2)], "only same-version repeats are duplicates");
+    assert_eq!(r.version_conflicts, vec![(1, vec!["r16-t2-i60-abc123".to_string(), "r8-old".to_string()]), (4, vec!["r16-t2-i60-abc123".to_string(), "unknown".to_string()])]);
+    assert_eq!(r.stale, vec![2]);
+    assert_eq!(r.newly_done, 4, "0, 1, 3, 4; the stale 2 is not done");
+    assert_eq!((r.by_version["unknown"], r.by_version["r8-old"], r.by_version[cur]), (2, 2, 3));
+    assert!(l.refresh().unwrap().datasets["hu"].done.contains(3) && !l.state().datasets["hu"].done.contains(2));
+    // The merge keeps one line per (number, version): 0 once, 1 twice, 2, 3, 4 twice = 7.
+    assert_eq!(r.merged, Some(7));
+    // Lines without a version stay readable on a dataset without one.
+    l.define_dataset("plain", 0, None).unwrap();
+    let r2 = reconcile(&mut l, "plain", &[t.file("o.jsonl")], "n", "label_version", None).unwrap();
+    assert_eq!((r2.newly_done, r2.stale.len()), (5, 0));
 }
