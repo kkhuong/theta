@@ -117,7 +117,11 @@ records the host in `.bad_hosts.tsv` as "slow network", and retries elsewhere. A
 Cloud results cost money, so they are kept and committed: raw logs, timings, failed runs and machine info included.
 
 - **Write everything under `/root/out`** in an ssh box, or name another folder with `--results DIR` at launch. Anything
-  outside that folder is not copied. Start each job by writing the machine info there (nvidia-smi, CPU, compiler).
+  outside that folder is not copied.
+- **The machine is recorded first**, in `pod_machine.txt` in that folder: CPU model, threads and the container's CPU
+  quota, memory, GPU and driver, commit, the hash of a small `--code` patch, the Mac commit it was launched from. The
+  compiler is added at the first copy after its install. A script pod prints it in its log. A folder that holds only this
+  file counts as empty.
 - **During the run** the launcher copies that folder to `results/gpu_cloud/pods/POD/` every 2 minutes
   (`THETA_SYNC_SECS`). For a script pod it saves the pod's log.
 - **Before terminating**, `terminate`, `run` and `cleanup` copy it once more and compare every file with the pod's
