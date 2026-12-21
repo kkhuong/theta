@@ -69,7 +69,7 @@ the subtree kernel on its small river, breadth-first on its turn.
 
 | test | result |
 |---|---|
-| `gpu_kernel::tests::routes_to_the_faster_kernel_and_falls_back_with_the_reason` (river breadth-first and, with no memory budget, subtree: both within 1e-3 of the CPU's exploitability after 60 iterations; the exact budget boundary; turn; small range; exact bunching; separable refusal; flop; compact both ways) | pass |
+| `gpu_kernel::tests::routes_to_the_faster_kernel_and_falls_back_with_the_reason` (a 64+-node river breadth-first and, with no memory budget, subtree: both within 0.2 % of the pot of the CPU's exploitability after 60 iterations, the GPU suite's tolerance; the exact budget boundary; a small river on the subtree kernel; turn; small range; exact bunching; separable refusal; flop; compact both ways) | pass |
 | `gpu_kernel::tests::breadth_first_bytes_bound_the_kernel` (estimate >= `GpuSolver::bytes` and <= 3x it: f32, isomorphic, low_memory, compact; river, rainbow turn, two-tone turn) | pass |
 | theta-postflop `--features gpu --lib`, every test with gpu in its name (25) | pass |
 | theta-api `--features gpu` `tests/gpu.rs` + `tests/device.rs` (16; gpu.rs now expects `breadth_first` on rivers, turns, low_memory and compact, within the same bars as before) | pass |

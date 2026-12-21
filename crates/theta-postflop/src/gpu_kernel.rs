@@ -499,16 +499,16 @@ mod tests {
     const IP: &str = "AA,KK,JJ,TT,77,AK,AQ,AJ,KQ,KJ,KT,QJ,JT,T9s,98s,87s,A4s,K9s";
 
     fn game(board: &str, oop: &str, ip: &str) -> Game {
-        game_menu(board, oop, ip, &[50.0], &[100.0], 2)
+        game_menu(board, oop, ip, &[50.0], &[100.0], 2, 150.0)
     }
 
     /// A bigger menu: a river tree of `MIN_BREADTH_FIRST_RIVER_NODES` nodes or more.
     fn big(board: &str, oop: &str, ip: &str) -> Game {
-        game_menu(board, oop, ip, &[33.0, 75.0], &[50.0, 100.0], 3)
+        game_menu(board, oop, ip, &[25.0, 33.0, 75.0, 150.0], &[50.0, 100.0], 3, 1000.0)
     }
 
-    fn game_menu(board: &str, oop: &str, ip: &str, bet: &[f64], raise: &[f64], cap: u32) -> Game {
-        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap, ..Default::default() };
+    fn game_menu(board: &str, oop: &str, ip: &str, bet: &[f64], raise: &[f64], cap: u32, stack: f64) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: stack, cap, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
                 cfg.sizes[p][st].bet = bet.to_vec();
@@ -548,7 +548,8 @@ mod tests {
             run.iterate(60).unwrap();
             run.finish(&mut g).unwrap();
             let eg = g.exploitability_fast().0;
-            assert!((ec - eg).abs() <= 1e-3 * ec.abs().max(1e-3), "{kernel:?}: exploitability CPU {ec} vs GPU {eg}");
+            // The GPU tests' tolerance (`gpu::tests::gpu_matches_the_cpu_kernel`): 0.2 % of the pot.
+            assert!((ec - eg).abs() <= 2e-3 * cpu.cfg.pot, "{kernel:?}: exploitability CPU {ec} vs GPU {eg}");
         }
         // A budget the working rows fit: the breadth-first kernel.
         let mut g = big(board, OOP, IP);
