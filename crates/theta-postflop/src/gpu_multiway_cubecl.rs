@@ -249,13 +249,6 @@ pub fn down(
     if !live {
     } else if kind[u as usize] == ACTION {
         let q = player[u as usize];
-        if UNIT_POS_X == 0 {
-            for r in 0..3u32 {
-                if r != q {
-                    nz[(v * 3 + r) as usize] = nz[(u * 3 + r) as usize];
-                }
-            }
-        }
         // Uniform over the cube: every unit skips or every unit runs (and reaches the barriers).
         if only >= 3 || q == only {
             let n = np(q, n0, n1, n2);
@@ -274,34 +267,173 @@ pub fn down(
     }
 }
 
-/// Whether node `v` is live for the traverser: every opponent's row at it has a nonzero entry.
+/// Tests: `dst[at + i] = src[i]` for `i < n` (one reach row or flag into a larger buffer).
+#[cube(launch)]
+pub fn put_f32(src: &[f32], dst: &mut [f32], at: u32, n: u32) {
+    let i = ABSOLUTE_POS_X;
+    if i < n {
+        dst[(at + i) as usize] = src[i as usize];
+    }
+}
+
+#[cube(launch)]
+pub fn put_u32(src: &[u32], dst: &mut [u32], at: u32, n: u32) {
+    let i = ABSOLUTE_POS_X;
+    if i < n {
+        dst[(at + i) as usize] = src[i as usize];
+    }
+}
+
+/// Whether node `v` is live for the traverser: every opponent's row at it has a nonzero entry (flags at the row's
+/// owner, found through `nzi`).
 #[cube]
-fn alive(nz: &[u32], v: u32, trav: u32) -> bool {
+fn alive(nz: &[u32], nzi: &[u32], v: u32, trav: u32) -> bool {
     let mut ok = true;
     for q in 0..3u32 {
-        if q != trav && nz[(v * 3 + q) as usize] == 0 {
+        if q != trav && nz[nzi[(v * 3 + q) as usize] as usize] == 0 {
             ok = false;
         }
     }
     ok
 }
 
-/// Neumaier's compensated sum: `s + c` is the sum so far.
-#[derive(CubeType)]
-struct Kahan {
-    s: f32,
-    c: f32,
+/// A terminal-kernel value: with `df` (comptime) a double-float, the unevaluated sum `hi + lo` of two f32 (about 48
+/// bits: TwoSum additions, FMA products; the Metal kernel's `DF 1`); without it a plain f32 in `hi` (`lo` 0).
+#[derive(CubeType, Clone, Copy)]
+#[expand(derive(Clone))]
+struct R {
+    hi: f32,
+    lo: f32,
 }
 
 #[cube]
-fn kadd(k: &mut Kahan, x: f32) {
-    let t = k.s + x;
-    if f32::abs(k.s) >= f32::abs(x) {
-        k.c += (k.s - t) + x;
+fn rv(x: f32) -> R {
+    R { hi: x, lo: 0.0f32 }
+}
+
+#[cube]
+fn fv(a: R, #[comptime] df: bool) -> f32 {
+    if comptime!(df) {
+        a.hi + a.lo
     } else {
-        k.c += (x - t) + k.s;
+        a.hi
     }
-    k.s = t;
+}
+
+#[cube]
+fn radd(a: R, b: R, #[comptime] df: bool) -> R {
+    if comptime!(df) {
+        // TwoSum of the high parts, then the low parts and a fast renormalisation.
+        let s = a.hi + b.hi;
+        let bb = s - a.hi;
+        let e = (a.hi - (s - bb)) + (b.hi - bb);
+        let lo = e + (a.lo + b.lo);
+        let hi = s + lo;
+        R { hi, lo: lo - (hi - s) }
+    } else {
+        R { hi: a.hi + b.hi, lo: 0.0f32 }
+    }
+}
+
+#[cube]
+fn rsub(a: R, b: R, #[comptime] df: bool) -> R {
+    radd(a, R { hi: -b.hi, lo: -b.lo }, df)
+}
+
+#[cube]
+fn rmul(a: R, b: R, #[comptime] df: bool) -> R {
+    if comptime!(df) {
+        let p = a.hi * b.hi;
+        let e = fma(a.hi, b.hi, -p) + (a.hi * b.lo + a.lo * b.hi);
+        let hi = p + e;
+        R { hi, lo: e - (hi - p) }
+    } else {
+        R { hi: a.hi * b.hi, lo: 0.0f32 }
+    }
+}
+
+/// Value `at` (W floats each) of a device table.
+#[cube]
+fn ld(t: &mut [f32], at: u32, #[comptime] df: bool) -> R {
+    if comptime!(df) {
+        R { hi: t[(at * 2) as usize], lo: t[(at * 2 + 1) as usize] }
+    } else {
+        R { hi: t[at as usize], lo: 0.0f32 }
+    }
+}
+
+#[cube]
+fn st(t: &mut [f32], at: u32, a: R, #[comptime] df: bool) {
+    if comptime!(df) {
+        t[(at * 2) as usize] = a.hi;
+        t[(at * 2 + 1) as usize] = a.lo;
+    } else {
+        t[at as usize] = a.hi;
+    }
+}
+
+#[cube]
+fn lds(t: &Shared<[f32]>, at: u32, #[comptime] df: bool) -> R {
+    if comptime!(df) {
+        R { hi: t[(at * 2) as usize], lo: t[(at * 2 + 1) as usize] }
+    } else {
+        R { hi: t[at as usize], lo: 0.0f32 }
+    }
+}
+
+#[cube]
+fn sts(t: &mut Shared<[f32]>, at: u32, a: R, #[comptime] df: bool) {
+    if comptime!(df) {
+        t[(at * 2) as usize] = a.hi;
+        t[(at * 2 + 1) as usize] = a.lo;
+    } else {
+        t[at as usize] = a.hi;
+    }
+}
+
+/// Element `i` of a pair of local arrays (high and low parts).
+#[cube]
+fn get(h: &Array<f32>, l: &Array<f32>, i: usize) -> R {
+    R { hi: h[i], lo: l[i] }
+}
+
+#[cube]
+fn set(h: &mut Array<f32>, l: &mut Array<f32>, i: usize, a: R) {
+    h[i] = a.hi;
+    l[i] = a.lo;
+}
+
+/// `k = x` field by field (CubeCL assigns structs only through their fields).
+#[cube]
+fn put(k: &mut R, x: R) {
+    k.hi = x.hi;
+    k.lo = x.lo;
+}
+
+/// A running sum: double-float with `df`, else Neumaier's compensated f32 sum (`hi` the sum, `lo` the compensation).
+#[cube]
+fn acc_add(k: &mut R, x: R, #[comptime] df: bool) {
+    if comptime!(df) {
+        let s = radd(R { hi: k.hi, lo: k.lo }, x, df);
+        put(k, s);
+    } else {
+        let t = k.hi + x.hi;
+        if f32::abs(k.hi) >= f32::abs(x.hi) {
+            k.lo += (k.hi - t) + x.hi;
+        } else {
+            k.lo += (x.hi - t) + k.hi;
+        }
+        k.hi = t;
+    }
+}
+
+#[cube]
+fn acc_sum(k: R, #[comptime] df: bool) -> R {
+    if comptime!(df) {
+        k
+    } else {
+        rv(k.hi + k.lo)
+    }
 }
 
 /// The weight of entry `b` (hand index of the walking player) in phase A: its reach, or for kind 2 (jk) the product
@@ -321,8 +453,22 @@ fn wt(reach: &[f32], hcombo: &[u32], cidx: &[u32], rw: u32, rk: u32, ho: u32, ci
     w
 }
 
+/// Class masses (0 below, 1 at, 2 above = total - below - at) of one kind at one card from a table row, into
+/// `(oh, ol)[base ..]`.
+#[cube]
+#[allow(clippy::too_many_arguments)]
+fn classes(tab: &mut [f32], ab: &Shared<[f32]>, r: u32, a: u32, oh: &mut Array<f32>, ol: &mut Array<f32>, base: usize, #[comptime] df: bool) {
+    let b0 = ld(tab, r, df);
+    let b1 = ld(tab, r + 1, df);
+    set(oh, ol, base, b0.clone());
+    set(oh, ol, base + 1, b1.clone());
+    set(oh, ol, base + 2, rsub(rsub(lds(ab, a, df), b0, df), b1, df));
+}
+
 /// Terminal values: one cube per terminal of `tlist[lo .. lo + count)` (one depth), traverser `trav`. Table slot = the
-/// cube's index. `ctxs` holds 4 words per (context, player): goff, ng, hgoff, segoff.
+/// cube's index; a slot's table holds per strength group g and card y, per kind (j, k, jk), the mass below and at the
+/// group's strength (W = 2 floats each with `df`, else 1). `ctxs` holds 4 words per (context, player): goff, ng,
+/// hgoff, segoff.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn term(
@@ -331,6 +477,7 @@ pub fn term(
     tctx: &[u32],
     rr: &[u32],
     nz: &[u32],
+    nzi: &[u32],
     reach: &[f32],
     val: &mut [f32],
     vs: &[u32],
@@ -352,8 +499,9 @@ pub fn term(
     n2: u32,
     tabg: u32,
     snap: f32,
+    #[comptime] df: bool,
 ) {
-    let mut ab = Shared::<[f32]>::new_slice(160usize);
+    let mut ab = Shared::<[f32]>::new_slice(comptime!(if df { 320usize } else { 160usize }));
     let t = UNIT_POS_X;
     let tn = CUBE_DIM_X;
     let tg = cube_lin();
@@ -362,7 +510,7 @@ pub fn term(
     let ni = np(trav, n0, n1, n2);
     let out = vs[v as usize];
     // Uniform over the cube.
-    if !alive(nz, v, trav) {
+    if !alive(nz, nzi, v, trav) {
         let mut h = t;
         while h < ni {
             val[(out + h) as usize] = 0.0f32;
@@ -392,6 +540,7 @@ pub fn term(
         let cidk = k * 1326;
         let cidj = j * 1326;
         let str0 = cx * 1326;
+        // Value index (not float index) of this slot's table.
         let tb = tg * (tabg * 53 * 6);
         // Phase A: unit (card y, kind: 0 j, 1 k, 2 jk) walks its card's hands in strength order against the
         // traverser's strength groups.
@@ -410,43 +559,43 @@ pub fn term(
             let s0 = sego[(segoff + y) as usize];
             let s1 = sego[(segoff + y + 1) as usize];
             let mut ptr = s0;
-            let mut acc = Kahan { s: 0.0f32, c: 0.0f32 };
+            let mut below = rv(0.0f32);
             for g in 0..ci_ng {
                 let s = gstr[(ci_goff + g) as usize];
                 while ptr < s1 && (seg[ptr as usize] >> 16) < s {
                     let b = seg[ptr as usize] & 0xFFFF;
-                    kadd(&mut acc, wt(reach, hcombo, cidx, rw, rk, ho, cidk, b, kd));
+                    acc_add(&mut below, rv(wt(reach, hcombo, cidx, rw, rk, ho, cidk, b, kd)), df);
                     ptr += 1;
                 }
-                let mut e = Kahan { s: 0.0f32, c: 0.0f32 };
+                let mut at = rv(0.0f32);
                 let mut q2 = ptr;
                 while q2 < s1 && (seg[q2 as usize] >> 16) == s {
                     let b = seg[q2 as usize] & 0xFFFF;
-                    kadd(&mut e, wt(reach, hcombo, cidx, rw, rk, ho, cidk, b, kd));
+                    acc_add(&mut at, rv(wt(reach, hcombo, cidx, rw, rk, ho, cidk, b, kd)), df);
                     q2 += 1;
                 }
                 let o = tb + (g * 53 + y) * 6 + kd * 2;
-                tab[o as usize] = acc.s + acc.c;
-                tab[(o + 1) as usize] = e.s + e.c;
+                st(tab, o, acc_sum(R { hi: below.hi, lo: below.lo }, df), df);
+                st(tab, o + 1, acc_sum(R { hi: at.hi, lo: at.lo }, df), df);
             }
             while ptr < s1 {
                 let b = seg[ptr as usize] & 0xFFFF;
-                kadd(&mut acc, wt(reach, hcombo, cidx, rw, rk, ho, cidk, b, kd));
+                acc_add(&mut below, rv(wt(reach, hcombo, cidx, rw, rk, ho, cidk, b, kd)), df);
                 ptr += 1;
             }
-            ab[(y * 3 + kd) as usize] = acc.s + acc.c;
+            sts(&mut ab, y * 3 + kd, acc_sum(R { hi: below.hi, lo: below.lo }, df), df);
             lane += tn;
         }
         sync_storage();
         let u0 = (tpay[ti as usize] * 3 + trav) * 10;
         let umax = utab[(u0 + 9) as usize];
-        let aj = ab[156usize];
-        let ak = ab[157usize];
+        let aj = fv(lds(&ab, 156u32, df), df);
+        let ak = fv(lds(&ab, 157u32, df), df);
         let tol = snap * umax * aj * ak;
-        let mut uu = Array::<f32>::new(9usize);
+        let mut uh = Array::<f32>::new(9usize);
         #[unroll]
-        for i in 0..9 {
-            uu[i] = utab[u0 as usize + i];
+        for i in 0..9usize {
+            uh[i] = utab[u0 as usize + i];
         }
         // Phase C: each of the traverser's hands.
         let mut h = t;
@@ -468,78 +617,86 @@ pub fn term(
             if kh != NO16 {
                 rkh = reach[(rk + kh) as usize];
             }
-            // Class masses (0 below, 1 at, 2 above) at cards 52 (all), h1, h2: 3 x 3 each of j, k, jk.
-            let mut cj3 = Array::<f32>::new(9usize);
-            let mut ck3 = Array::<f32>::new(9usize);
-            let mut ce3 = Array::<f32>::new(9usize);
+            // Class masses at cards 52 (all), h1, h2 (i * 3 + class) of j, k and jk.
+            let mut cjh = Array::<f32>::new(9usize);
+            let mut cjl = Array::<f32>::new(9usize);
+            let mut ckh = Array::<f32>::new(9usize);
+            let mut ckl = Array::<f32>::new(9usize);
+            let mut ceh = Array::<f32>::new(9usize);
+            let mut cel = Array::<f32>::new(9usize);
             #[unroll]
-            for i in 0..3u32 {
+            for i in 0..3usize {
                 let mut y = 52u32;
-                if i == 1 {
+                if comptime!(i == 1) {
                     y = h1;
-                } else if i == 2 {
+                } else if comptime!(i == 2) {
                     y = h2;
                 }
-                let r = (row + y * 6) as usize;
-                let a = (y * 3) as usize;
-                let b = (i * 3) as usize;
-                cj3[b] = tab[r];
-                cj3[b + 1] = tab[r + 1];
-                cj3[b + 2] = ab[a] - tab[r] - tab[r + 1];
-                ck3[b] = tab[r + 2];
-                ck3[b + 1] = tab[r + 3];
-                ck3[b + 2] = ab[a + 1] - tab[r + 2] - tab[r + 3];
-                ce3[b] = tab[r + 4];
-                ce3[b + 1] = tab[r + 5];
-                ce3[b + 2] = ab[a + 2] - tab[r + 4] - tab[r + 5];
+                let r = row + y * 6;
+                classes(tab, &ab, r, y * 3, &mut cjh, &mut cjl, i * 3, df);
+                classes(tab, &ab, r + 2, y * 3 + 1, &mut ckh, &mut ckl, i * 3, df);
+                classes(tab, &ab, r + 4, y * 3 + 2, &mut ceh, &mut cel, i * 3, df);
             }
-            let mut mj = Array::<f32>::new(3usize);
-            let mut mk = Array::<f32>::new(3usize);
-            let mut me = Array::<f32>::new(3usize);
+            let mut mjh = Array::<f32>::new(3usize);
+            let mut mjl = Array::<f32>::new(3usize);
+            let mut mkh = Array::<f32>::new(3usize);
+            let mut mkl = Array::<f32>::new(3usize);
+            let mut meh = Array::<f32>::new(3usize);
+            let mut mel = Array::<f32>::new(3usize);
             #[unroll]
             for x in 0..3usize {
-                let mut add = 0.0f32;
-                if comptime!(x == 1) {
-                    add = 1.0f32;
-                }
-                mj[x] = cj3[x] - cj3[3 + x] - cj3[6 + x] + add * rjh;
-                mk[x] = ck3[x] - ck3[3 + x] - ck3[6 + x] + add * rkh;
-                me[x] = ce3[x] - ce3[3 + x] - ce3[6 + x] + add * (rjh * rkh);
+                set(&mut mjh, &mut mjl, x, rsub(rsub(get(&cjh, &cjl, x), get(&cjh, &cjl, 3 + x), df), get(&cjh, &cjl, 6 + x), df));
+                set(&mut mkh, &mut mkl, x, rsub(rsub(get(&ckh, &ckl, x), get(&ckh, &ckl, 3 + x), df), get(&ckh, &ckl, 6 + x), df));
+                set(&mut meh, &mut mel, x, rsub(rsub(get(&ceh, &cel, x), get(&ceh, &cel, 3 + x), df), get(&ceh, &cel, 6 + x), df));
             }
-            let mut t1 = 0.0f32;
+            let nv = radd(get(&mjh, &mjl, 1usize), rv(rjh), df);
+            set(&mut mjh, &mut mjl, 1usize, nv);
+            let nv = radd(get(&mkh, &mkl, 1usize), rv(rkh), df);
+            set(&mut mkh, &mut mkl, 1usize, nv);
+            let nv = radd(get(&meh, &mel, 1usize), rmul(rv(rjh), rv(rkh), df), df);
+            set(&mut meh, &mut mel, 1usize, nv);
+            let mut t1 = rv(0.0f32);
             #[unroll]
             for x in 0..3usize {
-                let mut z = 0.0f32;
-                #[unroll]
-                for c in 0..3usize {
-                    z += uu[x * 3 + c] * mk[c];
-                }
-                t1 += mj[x] * z;
+                let z = radd(
+                    radd(rmul(rv(uh[x * 3]), get(&mkh, &mkl, 0usize), df), rmul(rv(uh[x * 3 + 1]), get(&mkh, &mkl, 1usize), df), df),
+                    rmul(rv(uh[x * 3 + 2]), get(&mkh, &mkl, 2usize), df),
+                    df,
+                );
+                let nt = radd(R { hi: t1.hi, lo: t1.lo }, rmul(get(&mjh, &mjl, x), z, df), df);
+                put(&mut t1, nt);
             }
-            let mut t3 = 0.0f32;
-            #[unroll]
-            for x in 0..3usize {
-                t3 += uu[x * 3 + x] * me[x];
-            }
-            let mut t2 = Kahan { s: 0.0f32, c: 0.0f32 };
-            let mut dj = Array::<f32>::new(3usize);
-            let mut dk = Array::<f32>::new(3usize);
+            let t3 = radd(
+                radd(rmul(rv(uh[0]), get(&meh, &mel, 0usize), df), rmul(rv(uh[4]), get(&meh, &mel, 1usize), df), df),
+                rmul(rv(uh[8]), get(&meh, &mel, 2usize), df),
+                df,
+            );
+            let mut t2 = rv(0.0f32);
+            let mut djh = Array::<f32>::new(3usize);
+            let mut djl = Array::<f32>::new(3usize);
+            let mut dkh = Array::<f32>::new(3usize);
+            let mut dkl = Array::<f32>::new(3usize);
             for y in 0..52u32 {
-                let a = (y * 3) as usize;
+                let aty = lds(&ab, y * 3, df);
+                let aky = lds(&ab, y * 3 + 1, df);
                 // No hand of one opponent holds y (a board card, or blocked): its D row is 0, so is the term.
-                if y != h1 && y != h2 && ab[a] != 0.0f32 && ab[a + 1] != 0.0f32 {
-                    let r = (row + y * 6) as usize;
-                    dj[0] = tab[r];
-                    dj[1] = tab[r + 1];
-                    dj[2] = ab[a] - tab[r] - tab[r + 1];
-                    dk[0] = tab[r + 2];
-                    dk[1] = tab[r + 3];
-                    dk[2] = ab[a + 1] - tab[r + 2] - tab[r + 3];
+                if y != h1 && y != h2 && aty.hi != 0.0f32 && aky.hi != 0.0f32 {
+                    let r = row + y * 6;
+                    let a0 = ld(tab, r, df);
+                    let a1 = ld(tab, r + 1, df);
+                    set(&mut djh, &mut djl, 0usize, a0.clone());
+                    set(&mut djh, &mut djl, 1usize, a1.clone());
+                    set(&mut djh, &mut djl, 2usize, rsub(rsub(aty, a0, df), a1, df));
+                    let b0 = ld(tab, r + 2, df);
+                    let b1 = ld(tab, r + 3, df);
+                    set(&mut dkh, &mut dkl, 0usize, b0.clone());
+                    set(&mut dkh, &mut dkl, 1usize, b1.clone());
+                    set(&mut dkh, &mut dkl, 2usize, rsub(rsub(aky, b0, df), b1, df));
                     // The combos {y, h1}, {y, h2} are not opponent hands avoiding h: take them out of their class.
                     #[unroll]
                     for e in 0..2u32 {
                         let mut hx = h1;
-                        if e == 1 {
+                        if comptime!(e == 1) {
                             hx = h2;
                         }
                         let mut hi = y;
@@ -559,22 +716,29 @@ pub fn term(
                         let jq = cidx[(cidj + cq) as usize];
                         let kq = cidx[(cidk + cq) as usize];
                         if jq != NO16 {
-                            dj[cl] -= reach[(rj + jq) as usize];
+                            let nv = rsub(get(&djh, &djl, cl), rv(reach[(rj + jq) as usize]), df);
+                            set(&mut djh, &mut djl, cl, nv);
                         }
                         if kq != NO16 {
-                            dk[cl] -= reach[(rk + kq) as usize];
+                            let nv = rsub(get(&dkh, &dkl, cl), rv(reach[(rk + kq) as usize]), df);
+                            set(&mut dkh, &mut dkl, cl, nv);
                         }
                     }
-                    let mut w = 0.0f32;
+                    let mut w = rv(0.0f32);
                     #[unroll]
                     for x in 0..3usize {
-                        let z = uu[x * 3] * dk[0] + uu[x * 3 + 1] * dk[1] + uu[x * 3 + 2] * dk[2];
-                        w += dj[x] * z;
+                        let z = radd(
+                            radd(rmul(rv(uh[x * 3]), get(&dkh, &dkl, 0usize), df), rmul(rv(uh[x * 3 + 1]), get(&dkh, &dkl, 1usize), df), df),
+                            rmul(rv(uh[x * 3 + 2]), get(&dkh, &dkl, 2usize), df),
+                            df,
+                        );
+                        let nw = radd(R { hi: w.hi, lo: w.lo }, rmul(get(&djh, &djl, x), z, df), df);
+                        put(&mut w, nw);
                     }
-                    kadd(&mut t2, w);
+                    acc_add(&mut t2, w, df);
                 }
             }
-            let val0 = (t1 - (t2.s + t2.c)) + t3;
+            let val0 = fv(radd(rsub(t1, acc_sum(R { hi: t2.hi, lo: t2.lo }, df), df), t3, df), df);
             let mut o = val0;
             if f32::abs(val0) <= tol {
                 o = 0.0f32;
@@ -612,6 +776,7 @@ pub fn up(
     perm: &[u32],
     hcombo: &[u32],
     cc: &[u32],
+    nzi: &[u32],
     lo: u32,
     count: u32,
     trav: u32,
@@ -634,7 +799,7 @@ pub fn up(
     if yy < count && h < n {
         let v = list[(lo + yy) as usize];
         let out = (vs[v as usize] + h) as usize;
-        if !alive(nz, v, trav) {
+        if !alive(nz, nzi, v, trav) {
             val[out] = 0.0f32;
         } else {
             let f0 = fc[v as usize];
@@ -745,6 +910,7 @@ struct Bufs {
     soff: Buf,
     rr: Buf,
     nz: Buf,
+    nzi: Buf,
     vs: Buf,
     cf: Buf,
     ioff: Buf,
@@ -846,8 +1012,19 @@ pub struct GpuMultiwayCubecl {
 impl GpuMultiwayCubecl {
     /// Flatten `game` onto `client`'s device from its current regrets, strategy sums and iteration count.
     pub fn new(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
-        let p = plan::build(game)?;
+        let df = std::env::var("THETA_GPU3_DF").map_or(true, |v| v != "0");
+        Self::with_options(client, game, df)
+    }
+
+    /// `new` with the terminal kernel's sums in double-float (`df`, the default; `THETA_GPU3_DF=0` turns it off in
+    /// `new`) or in compensated f32.
+    pub fn with_options(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
+        let mut p = plan::build(game)?;
+        p.df = df;
         let per_slot = p.term_table_floats() * 4;
+        if p.term_table_floats() as u64 * GRID_MAX as u64 >= u32::MAX as u64 / 2 && p.term_table_floats() >= u32::MAX as usize / 2 {
+            return Err("the 3-way terminal table passes 2^31 floats".into());
+        }
         let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
         let len = p.state_len as usize;
@@ -873,6 +1050,7 @@ impl GpuMultiwayCubecl {
             soff: up_u32(c, &p.soff),
             rr: up_u32(c, &p.rr),
             nz: up_u32(c, &nz),
+            nzi: up_u32(c, &p.nzi),
             vs: up_u32(c, &p.vs),
             cf: up_f32(c, &p.cf),
             ioff: up_u32(c, &p.ioff),
@@ -915,6 +1093,16 @@ impl GpuMultiwayCubecl {
         self.state.iteration
     }
 
+    /// Terminal tables in flight (one terminal launch's largest count).
+    pub fn slots(&self) -> u32 {
+        self.slots
+    }
+
+    /// Whether the terminal kernel sums in double-float.
+    pub fn is_df(&self) -> bool {
+        self.plan.df
+    }
+
     /// Units per cube of the terminal, reach and per-hand kernels (tuning; 128, 128, 64).
     pub fn set_threadgroups(&mut self, term: usize, down: usize, hand: usize) {
         self.tg = [term.clamp(32, 1024) as u32, down.clamp(32, 1024) as u32, hand.clamp(1, 1024) as u32];
@@ -930,7 +1118,7 @@ impl GpuMultiwayCubecl {
     }
 
     fn run(&mut self, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
-        let mut e = Enc { b: &self.b, client: &self.client, slots: self.slots, tg: self.tg, profile: self.profile.as_mut() };
+        let mut e = Enc { b: &self.b, client: &self.client, slots: self.slots, tg: self.tg, df: self.plan.df, profile: self.profile.as_mut() };
         f(&self.plan, &mut e, &mut self.state);
         sync(&self.client)
     }
@@ -973,15 +1161,15 @@ impl GpuMultiwayCubecl {
     pub fn eval_terminal(&mut self, at: u32, trav: u32, reach: [&[f32]; 3]) -> Result<Vec<f32>, String> {
         let v = self.plan.list[at as usize] as usize;
         assert!(self.plan.kind[v] == plan::TERM, "list entry {at} is not a terminal");
-        let mut r = read_f32(&self.client, &self.b.reach, self.plan.reach_len as usize)?;
-        let mut z: Vec<u32> = read_f32(&self.client, &self.b.nz, self.plan.nodes as usize * 3)?.iter().map(|x| x.to_bits()).collect();
         for q in 0..3 {
-            let o = self.plan.rr[v * 3 + q] as usize;
-            r[o..o + reach[q].len()].copy_from_slice(reach[q]);
-            z[v * 3 + q] = reach[q].iter().any(|&x| x != 0.0) as u32;
+            let n = reach[q].len() as u32;
+            let src = up_f32(&self.client, reach[q]);
+            let o = self.plan.rr[v * 3 + q];
+            put_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&src), arg(&self.b.reach), o, n);
+            let flag = up_u32(&self.client, &[reach[q].iter().any(|&x| x != 0.0) as u32]);
+            let at = self.plan.nzi[v * 3 + q];
+            put_u32::launch(&self.client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), arg(&flag), arg(&self.b.nz), at, 1);
         }
-        self.b.reach = up_f32(&self.client, &r);
-        self.b.nz = up_u32(&self.client, &z);
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
         self.run(|_, d, _| d.term(&base))?;
         let n = self.plan.n[trav as usize] as usize;
@@ -1007,6 +1195,7 @@ struct Enc<'a> {
     client: &'a Client,
     slots: u32,
     tg: [u32; 3],
+    df: bool,
     profile: Option<&'a mut Profile>,
 }
 
@@ -1130,6 +1319,7 @@ impl Dispatch for Enc<'_> {
             arg(&b.tctx),
             arg(&b.rr),
             arg(&b.nz),
+            arg(&b.nzi),
             arg(&b.reach),
             arg(&b.val),
             arg(&b.vs),
@@ -1151,6 +1341,7 @@ impl Dispatch for Enc<'_> {
             p.n2,
             p.tabg,
             p.snap,
+            self.df,
         );
         self.cut(2, t0);
     }
@@ -1185,6 +1376,7 @@ impl Dispatch for Enc<'_> {
             arg(&b.perm),
             arg(&b.hcombo),
             arg(&b.cc),
+            arg(&b.nzi),
             p.lo,
             p.count,
             p.trav,

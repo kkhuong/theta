@@ -71,6 +71,10 @@ name = "cubecl_bench"
 required-features = ["gpu-cubecl"]
 
 [[example]]
+name = "gpu3_cubecl_bench"
+required-features = ["gpu-cubecl"]
+
+[[example]]
 name = "wgpu_vs_metal"
 required-features = ["gpu", "gpu-wgpu"]
 
