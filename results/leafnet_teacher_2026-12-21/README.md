@@ -51,3 +51,9 @@ pod's own checksums, checked against this copy before the pod was terminated.
 ## Results
 
 Pending.
+
+## Pod cost and integrity
+
+Pod miq19zz8i0eta6 (cpu3c, 32 vCPU, $0.96/h), 2026-12-21: 118 minutes, **$0.94** (Runpod's billing: $0.9367). All 913 files were
+checked against the pod's SHA-256 sums before it was terminated (`pod/SHA256SUMS`; the API then answered 404). 200 teacher
+spots, 200 three-flop spots, 24 test spots, 30 spots re-solved with the new rounding.

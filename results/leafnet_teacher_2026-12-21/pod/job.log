@@ -6,3 +6,7 @@ debconf: delaying package configuration, since apt-utils is not installed
 0 examples in /root/out/check.jsonl; making 1 more (swap at start 0 MB)
 2000112: Kc9d5c spr 0.62 8.2s 1.88% pot
 === 10:19:03 solves
+teacher: 200 spots
+flops23: 200 spots
+truth: 24 spots
+=== 12:11:07 finished
