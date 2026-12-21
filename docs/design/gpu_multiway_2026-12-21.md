@@ -1,6 +1,6 @@
 # 3-player postflop on the GPU: design note (2026-12-21, draft)
 
-Kevin approved on 2026-12-21, after GPU locks: native Metal first, then CubeCL (no wgpu). **Tuning is part of done**:
+Approved on 2026-12-21, after GPU locks: native Metal first, then CubeCL (no wgpu). **Tuning is part of done**:
 the job ends when the tuned GPU version beats the tuned 3-way CPU engine (branch theta-3way-speed) on every class
 `auto` sends to the GPU. No kernel code before the locks branch (theta-gpu-parity) is merged. The CPU 3-way engine
 (`theta_postflop::multiway`) is being tuned bit-identically on theta-3way-speed: this work reads it, never edits it.
