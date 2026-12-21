@@ -2305,3 +2305,11 @@ dd.im-v-mistake { color: var(--danger); }
   .lb-entry-t { display: inline-flex; align-items: center; min-height: 44px; }
 }
 .la-other .lb-row-t { overflow: visible; flex: none; }
+/* Touch screens of any width (tablets too): every Library control at least 44px. */
+@media (pointer: coarse) {
+  .lb-entry-t, .lb-chipbtn, .lb-link, .lb-chip, .lb-btn, .lb-seg button, .la-node { min-height: 44px; display: inline-flex; align-items: center; }
+  .la-node { display: flex; }
+  .lb-star { min-width: 44px; min-height: 44px; }
+  .lb-search input { min-height: 44px; }
+  .lb-search { height: auto; }
+}
