@@ -27,14 +27,14 @@ fn spot(board: &str, device: &str, iterations: u64) -> Value {
 
 /// Two solves of the same spot: game values within the sum of their exploitabilities (plus
 /// float noise), exploitability close.
-fn agree(board: &str, iterations: u64) {
+fn agree(board: &str, iterations: u64, kernel: &str) {
     let cpu = call("postflop_solve", spot(board, "cpu", iterations));
     let gpu = call("postflop_solve", spot(board, "gpu", iterations));
     assert_eq!(cpu["run"]["device"], "cpu");
     assert_eq!(gpu["run"]["device"], "gpu", "{}", gpu["run"]);
-    // Rivers and turns run on the breadth-first kernel, faster since its prefix-sum showdowns (results/gpu_speed_2026-12-20;
-    // the subtree kernel where only it fits memory); CPU runs name none.
-    assert_eq!(gpu["run"]["gpu_kernel"], "breadth_first", "{}", gpu["run"]);
+    // Turns and big rivers run on the breadth-first kernel, small rivers on the subtree kernel, the faster one for each
+    // (results/gpu_speed_2026-12-20); CPU runs name none.
+    assert_eq!(gpu["run"]["gpu_kernel"], kernel, "{}", gpu["run"]);
     assert!(cpu["run"].get("gpu_kernel").is_none(), "{}", cpu["run"]);
     let (ec, eg) = (f(&cpu["exploitability"]), f(&gpu["exploitability"]));
     let bound = ec + eg + 0.002 * 100.0;
@@ -48,13 +48,13 @@ fn agree(board: &str, iterations: u64) {
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 fn gpu_and_cpu_agree_on_a_river() {
-    agree("Ks 7d 2c 5h 9s", 200);
+    agree("Ks 7d 2c 5h 9s", 200, "subtree");
 }
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 fn gpu_and_cpu_agree_on_a_turn() {
-    agree("Ks 7d 2c 5h", 120);
+    agree("Ks 7d 2c 5h", 120, "breadth_first");
 }
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
