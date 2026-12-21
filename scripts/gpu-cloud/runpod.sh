@@ -5,7 +5,7 @@
 #
 #   runpod.sh price     [--gpu G] [--cloud C]            $/h and stock (GraphQL + the v2 catalog)
 #   runpod.sh balance                                    account balance, spend rate, spent (account) vs the budget
-#   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--script S] [--retries N] [--yes] [--dry-run]
+#   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--script S] [--code] [--retries N] [--yes] [--dry-run]
 #   runpod.sh status    [POD]                            theta-bench-* pods (or one)
 #   runpod.sh logs      POD [--follow]                   the container's log (v2 SSE stream)
 #   runpod.sh fetch     POD                              results from the pod's log into results/gpu_cloud_<date>_<gpu>/
@@ -55,7 +55,7 @@ note() { echo "runpod.sh: $*" >&2; }
 
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
-COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2
+COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=""; PATCH_FILE=""
 
 KEY=""
 load_key() {
@@ -205,13 +205,22 @@ health_command() {
   printf '%s' "apt-get install -y -qq gcc libc6-dev >/dev/null 2>&1; echo $b64 | base64 -d > /tmp/gpu_probe.c && gcc -O0 -o /tmp/gpu_probe /tmp/gpu_probe.c -ldl && nvidia-smi -L && : 2>/dev/null > /dev/nvidia-uvm && timeout 60 /tmp/gpu_probe && echo THETA-GPU-OK || { echo THETA-GPU-UNHEALTHY; ls -l /dev/nvidia* 2>&1 | head -8; exit 3; }; "
 }
 
+# The code (2026-12-21, Kevin: one-commit download): the pod fetches only THETA_COMMIT of the public mirror (a full
+# clone ran at ~8 MB/min on one host and never finished), applies THETA_PATCH_B64 (gzip + base64 of the unpublished
+# part, `--code`), and the fetch is the network test: under THETA_MIN_MBPS (default 5) MB/s the pod prints
+# THETA-NET SLOW and exits, and launch treats the host as bad (slow network). THETA-POD-READY when all is in place.
+code_command() {
+  [ -n "$COMMIT" ] || return 0
+  printf '%s' 'mkdir -p /opt/theta && cd /opt/theta && git init -q && git remote add origin https://github.com/kkhuong/theta && t0=$(date +%s%N) && git fetch -q --depth 1 origin $THETA_COMMIT && git checkout -q FETCH_HEAD || { echo THETA-NET SLOW fetch failed; exit 4; }; ms=$(( ($(date +%s%N) - t0) / 1000000 + 1 )); kb=$(du -sk .git | cut -f1); mbps=$(awk -v k=$kb -v ms=$ms '"'"'BEGIN { printf "%.1f", k / 1024 / (ms / 1000) }'"'"'); if awk -v m=$mbps -v t=${THETA_MIN_MBPS:-5} '"'"'BEGIN { exit !(m < t) }'"'"'; then echo THETA-NET SLOW $mbps MB/s for $kb KB; exit 4; fi; echo THETA-NET OK $mbps MB/s for $kb KB; if [ -n "${THETA_PATCH_B64:-}" ]; then echo $THETA_PATCH_B64 | base64 -d | gunzip | git apply --whitespace=nowarn || { echo THETA-PATCH-FAILED; exit 5; }; fi; echo THETA-POD-READY; cd /; '
+}
+
 inner_command() {
   if [ "$SSH" = 1 ]; then
     # sshd with the public key from the environment, then wait for /root/stop or THETA_BENCH_MINUTES.
-    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl >/dev/null && '"$(health_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
+    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl git >/dev/null && '"$(health_command)$(code_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
     return
   fi
-  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)"'git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/'"$SCRIPT"
+  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
@@ -229,14 +238,16 @@ pod_body() { # name stop_at
   fi
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
-    --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" '{
+    --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
+    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
       cmd: [("timeout --kill-after=60 " + ((($minutes | tonumber) + 30) * 60 | tostring) + " bash -c " + ($inner | @sh))],
       ports: (if $pub != "" then ["22/tcp"] else [] end),
       env: ({NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
             THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick, THETA_BENCH_DEV: $dev,
-            THETA_BENCH_SKIP_MAIN: $skip} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)),
+            THETA_BENCH_SKIP_MAIN: $skip, THETA_MIN_MBPS: $mbps} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)
+            + (if $patch != "" then {THETA_PATCH_B64: $patch} else {} end)),
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
     } + (if $cpu != "" then {cpu: {id: $cpu, vcpuCount: $vcpu}} else {gpu: {id: $gpu, count: 1}} end)'
@@ -247,8 +258,35 @@ utc_in() { # minutes from now, RFC 3339
 }
 
 LAUNCHED=""
+# --code: the newest commit of this checkout's main (THETA_CODE_BASE, default origin/main) under HEAD whose theta/
+# tree is a commit of the public mirror (GitHub's API, read only, no key), and the patch from it to HEAD (committed
+# work only), credential-scanned first (scripts/secret-scan.sh BASE..HEAD). A patch over 256 KB is refused: push the
+# branch with scripts/ci-branch.sh and pass --commit instead.
+resolve_code() {
+  local base_ref=${THETA_CODE_BASE:-origin/main} mb c tree map
+  mb=$(git -C "$THETA" merge-base HEAD "$base_ref") || die "--code: no merge base of HEAD and $base_ref"
+  map=$(curl -fsS "https://api.github.com/repos/kkhuong/theta/commits?sha=main&per_page=100" | jq -r '.[] | "\(.commit.tree.sha) \(.sha)"') \
+    || die "--code: could not read the mirror's commits"
+  for c in $(git -C "$THETA" rev-list --first-parent -n 200 "$mb"); do
+    tree=$(git -C "$THETA" rev-parse "$c:theta" 2>/dev/null) || continue
+    COMMIT=$(echo "$map" | awk -v t="$tree" '$1 == t { print $2; exit }')
+    [ -n "$COMMIT" ] && break
+  done
+  [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
+  "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
+  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
+  if [ ${#PATCH_B64} -gt 262144 ]; then
+    # Too big for the pod's environment: an ssh box takes it over ssh once ready (`push_patch`); a script pod cannot.
+    [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 256 KB): push the branch with ci-branch.sh and pass --commit"
+    PATCH_FILE=$(mktemp); echo "$PATCH_B64" | base64 -d > "$PATCH_FILE"; PATCH_B64=""
+    note "code: the patch goes over ssh once the box is ready ($(wc -c < "$PATCH_FILE") bytes gzip)"
+  fi
+  note "code: mirror commit ${COMMIT:0:12} (= $(git -C "$THETA" rev-parse --short "$c"):theta) + a ${#PATCH_B64}-byte patch to HEAD"
+}
+
 cmd_launch() {
   local r est spent live total name stop body resp bal
+  [ "$CODE" = 1 ] && [ -z "$COMMIT" ] && [ -z "$PATCH_B64" ] && resolve_code
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || COMMIT=$(mirror_head)
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
   # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
@@ -286,16 +324,37 @@ cmd_launch() {
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LAUNCHED" "$(if [ -n "$CPU" ]; then echo "CPU $CPU x$VCPU"; else echo "$GPU"; fi)" "$CLOUD" "$r" "$MINUTES" "${COMMIT:--}" "$(date -u +%s)" > "$THETA/results/gpu_cloud/.pod-$LAUNCHED"
   echo "launched pod $LAUNCHED ($name); Runpod stops it at $stop"
   start_watchdog "$LAUNCHED" $(((MINUTES + 30) * 60))
-  [ -z "$CPU" ] && [ "${THETA_GPU_HEALTH:-1}" != 0 ] || return 0
-  wait_health "$LAUNCHED" && return 0
+  { [ -z "$CPU" ] && [ "${THETA_GPU_HEALTH:-1}" != 0 ]; } || [ -n "$COMMIT" ] || return 0
+  local h=0
+  wait_health "$LAUNCHED" || h=$?
+  [ "$h" = 0 ] && [ -n "$PATCH_FILE" ] && { push_patch "$LAUNCHED" || h=2; }
+  [ "$h" = 0 ] && return 0
+  [ "$h" = 2 ] && { POD_ARG=$LAUNCHED REASON="patch failed" cmd_terminate || true; die "the patch did not apply on the mirror commit: nothing to retry"; }
   # Unhealthy: terminated (its cost in the ledger), the host marked bad, and another try (secure cloud after a
   # community host failed: another pool of machines).
   local bad=$LAUNCHED
-  POD_ARG=$bad REASON="unhealthy GPU host" cmd_terminate || note "TERMINATE FAILED for $bad: runpod.sh cleanup NOW"
-  [ "$RETRIES" -gt 0 ] || die "the GPU host was unhealthy and no retries are left (--retries N)"
+  POD_ARG=$bad REASON="unhealthy host (GPU or network)" cmd_terminate || note "TERMINATE FAILED for $bad: runpod.sh cleanup NOW"
+  [ "$RETRIES" -gt 0 ] || die "the host was unhealthy (GPU or network) and no retries are left (--retries N)"
   RETRIES=$((RETRIES - 1))
   [ "$CLOUD" = community ] && { note "retrying on secure cloud"; CLOUD=secure; } || note "retrying"
   cmd_launch
+}
+
+# A patch too big for the environment, into an ssh box's /opt/theta once its sshd answers (2 minutes at most).
+push_patch() { # pod
+  local i sshc
+  for i in $(seq 1 12); do
+    sshc=$(cmd_ssh_for "$1")
+    [ -n "$sshc" ] && $sshc -o ConnectTimeout=15 true 2>/dev/null && break
+    sshc=""; sleep 10
+  done
+  [ -n "$sshc" ] || { note "no ssh to $1 for the patch"; return 1; }
+  $sshc -o ConnectTimeout=15 'cd /opt/theta && gunzip | git apply --whitespace=nowarn && echo THETA-PATCH-OK' < "$PATCH_FILE" 2>/dev/null | grep -q THETA-PATCH-OK \
+    || { note "the patch did not apply on $1"; return 1; }
+  note "patch applied on $1 ($(wc -c < "$PATCH_FILE") bytes gzip, over ssh)"
+}
+cmd_ssh_for() { # pod: its direct ssh command, or nothing
+  api GET "$V2/pods/$1" 2>/dev/null | jq -r 'if .ssh.direct then "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p \(.ssh.direct.port) root@\(.ssh.direct.host)" else empty end' 2>/dev/null || true
 }
 
 # The pod's GPU health (`health_command`) from its log, and its host against the bad-host list: 0 healthy, 1 not.
@@ -310,15 +369,24 @@ host_of() { # pod: machine id, else the ssh host, else "-"
 wait_health() { # pod
   local pod=$1 host deadline log line
   deadline=$(( $(date +%s) + 900 ))
-  note "health check of $pod (nvidia-smi, /dev/nvidia-uvm, cuInit + context + 1 MiB)"
+  note "health check of $pod ($([ -z "$CPU" ] && echo "GPU: nvidia-smi, /dev/nvidia-uvm, cuInit + context + 1 MiB; ")$([ -n "$COMMIT" ] && echo "network: the one-commit fetch at ${THETA_MIN_MBPS:-5}+ MB/s"))"
   while [ "$(date +%s)" -lt "$deadline" ]; do
     host=$(host_of "$pod")
     if [ "$host" != - ] && [ -f "$BAD_HOSTS" ] && cut -f3 "$BAD_HOSTS" | grep -qxF "$host"; then
       note "$pod landed on $host, a host marked bad earlier"
       return 1
     fi
-    log=$(logs_raw "$pod" 0 2>/dev/null | grep -E 'THETA-GPU-(OK|UNHEALTHY)|gpu probe:' || true)
-    if echo "$log" | grep -q THETA-GPU-OK; then note "GPU healthy on $host"; return 0; fi
+    log=$(logs_raw "$pod" 0 2>/dev/null | grep -E 'THETA-GPU-(OK|UNHEALTHY)|gpu probe:|THETA-NET|THETA-PATCH-FAILED|THETA-POD-READY' || true)
+    if echo "$log" | grep -q THETA-PATCH-FAILED; then note "the patch did not apply on $pod"; return 2; fi
+    if [ -n "$COMMIT" ] && echo "$log" | grep -q THETA-POD-READY; then note "ready on $host: $(echo "$log" | grep 'THETA-NET OK' | tail -1)"; return 0; fi
+    if [ -z "$COMMIT" ] && echo "$log" | grep -q THETA-GPU-OK; then note "GPU healthy on $host"; return 0; fi
+    if echo "$log" | grep -q 'THETA-NET SLOW'; then
+      line="slow network: $(echo "$log" | grep 'THETA-NET SLOW' | tail -1 | sed 's/.*THETA-NET SLOW //')"
+      mkdir -p "$(dirname "$BAD_HOSTS")"
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$pod" "$host" "${CPU:-$GPU}" "$CLOUD" "$line" >> "$BAD_HOSTS"
+      note "SLOW NETWORK on $host: $line (recorded in $BAD_HOSTS)"
+      return 1
+    fi
     if echo "$log" | grep -q THETA-GPU-UNHEALTHY; then
       line=$(echo "$log" | grep 'gpu probe:' | tail -1)
       mkdir -p "$(dirname "$BAD_HOSTS")"
@@ -522,6 +590,7 @@ while [ $# -gt 0 ]; do
     --note) NOTE=$2; shift ;;
     --reason) REASON=$2; shift ;;
     --retries) RETRIES=$2; shift ;;
+    --code) CODE=1 ;;
     --yes) YES=1 ;;
     --dry-run) DRY=1 ;;
     --quick) QUICK=1 ;;
