@@ -174,3 +174,15 @@ No class got slower, so no routing to the old path was needed. Mean gain after t
 solve's accuracy (7c7dAh 1.3588 vs 1.3634 % pot, OOP EV 435.157 vs 435.169). GPU bytes are `GpuSolver::bytes` /
 `SubtreeSolver::bytes` (beyond the game's own rows, which shrink in the same proportion: item 1's table). wgpu on
 NVIDIA: the kernel is the same plan and WGSL as the Metal subtree kernel's; a Runpod measurement can follow the merge.
+
+## Follow-up: locks after a reduced last-iterate solve (branch theta-gpu-iso-expand)
+
+A node lock that breaks the suit symmetry (one runout) after a low_memory or compact solve expands the reduced tree
+while the game is parked; `Game::expand_isomorphic` lost the parked regrets (low_memory solved on from zero regrets:
+7c7dAh exploitability 0.537 vs the full tree's 0.676 after lock + 40 iterations, which the exact CPU reduction must
+match) and built sums rows for a low_memory game. Fixed (unpark, build without sums, park again); tests
+`solver::expanding_a_last_iterate_game_keeps_its_answer`, theta-api `lock_after_reduced_solve`.
+
+**Behaviour change:** postflop_lock at a decision kept in the compact storage's 8-bit rows (the river) is now refused
+with a message ("the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or
+f32 storage to lock it"); before it panicked.
