@@ -117,7 +117,8 @@ machines, big rivers on the RTX 4090, and small rivers are close enough to need 
 
 ## Pods
 
-Five RTX 4090 pods, $0.98 by the ledger's estimates (rate x minutes, results/gpu_cloud/ledger.tsv), all terminated. The
+Six RTX 4090 pods, all confirmed gone (404). Runpod billed $0.91 for the first four; the last two were not on its bill
+yet, and the ledger estimates $0.42 for them (rate x minutes, results/gpu_cloud/ledger.tsv): about $1.33 in all. The
 first two landed on a host whose `/dev/nvidia-uvm` was broken (cuInit error 999). `runpod.sh` now checks every pod's GPU
 and network (scripts/gpu-cloud/README.md).
 
