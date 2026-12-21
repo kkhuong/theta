@@ -10,7 +10,7 @@
 #   runpod.sh run --gpu "NVIDIA GeForce RTX 4090" --cloud community --minutes 40 \
 #       --script scripts/gpu-cloud/setup_check.sh --commit SHA --yes
 #
-# Environment: THETA_BENCH_MINUTES (hard limit for all the work, default 45), THETA_IDLE_MINUTES (after printing,
+# Environment: THETA_CHECK_DATE (the results folder's date, default today UTC), THETA_BENCH_MINUTES (hard limit for all the work, default 45), THETA_IDLE_MINUTES (after printing,
 # default 10; 2 after a failure), THETA_SETUP_ARGS (default "--yes", what the user types; CI adds --gpu --portable to
 # check this script on a software adapter quickly). Fail fast: when setup.sh fails, nothing else runs and the results print at once.
 # No ante anywhere: the check solve is a postflop river spot, no ante; the dead money is in the pot.
@@ -26,7 +26,9 @@ mkdir -p "$STATE"
 T_START=$(date +%s)
 say() { echo "[check $(date -u +%H:%M:%S) +$(( $(date +%s) - T_START ))s] $*"; }
 
-OUT="$THETA/results/gpu_cloud_$(date -u +%Y-%m-%d)_setup_check"
+# THETA_CHECK_DATE: the folder's date when the caller fixed it (CI: at job start, so a run across UTC midnight
+# writes the folder its checks read), else today (UTC).
+OUT="$THETA/results/gpu_cloud_${THETA_CHECK_DATE:-$(date -u +%Y-%m-%d)}_setup_check"
 mkdir -p "$OUT/raw"
 FAILED=0
 
