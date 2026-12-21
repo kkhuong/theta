@@ -188,6 +188,7 @@ impl Packed {
         b
     }
 
+    /// Rounds to nearest whatever THETA_STOCHASTIC_ROUNDING says ([`rounding_name`]: change both together).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
         let rmax = regrets.iter().fold(0f32, |m, x| m.max(x.abs()));
         self.rscale = rmax / 32767.0;
@@ -202,6 +203,12 @@ impl Packed {
             *o = (x * inv).round() as u16;
         }
     }
+}
+
+/// How [`Packed::store`] rounds, in the names of `crate::tree::rounding_name`: always to nearest (the heads-up tree's
+/// setting does not reach it). tests/multiway_rounding.rs holds the name to what the store does.
+pub fn rounding_name() -> &'static str {
+    "nearest"
 }
 
 #[derive(Clone, Debug)]

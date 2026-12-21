@@ -121,6 +121,19 @@ pub fn numbers_in(path: &str) -> std::collections::HashSet<usize> {
         .collect()
 }
 
+/// What decides a label's value besides its spot; every data and truth line carries it as `label_version`:
+/// - `rounding`: the 16-bit rounding of the store that solved it. Heads-up solves pass
+///   `theta_postflop::tree::rounding_name()`, 3-way solves `theta_postflop::multiway::tree::rounding_name()` (their
+///   store ignores the heads-up setting), so it is the caller's to say;
+/// - `target_pct`, `max_iterations`: the stop rule;
+/// - `engine_commit`: what THETA_ENGINE_COMMIT named when the program was built (a stale binary then cannot claim the
+///   checkout's commit); null when the build did not say.
+#[allow(dead_code)]
+pub fn label_version(rounding: &str, settings: &theta_preflop::realize::Settings) -> serde_json::Value {
+    serde_json::json!({"rounding": rounding, "target_pct": settings.target_pct, "max_iterations": settings.max_iterations,
+        "engine_commit": option_env!("THETA_ENGINE_COMMIT").filter(|c| !c.is_empty())})
+}
+
 /// A random preflop range: 169 weights.
 pub fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
     let width = 0.06 + rng.next() * 0.59;
@@ -249,4 +262,235 @@ pub fn fgs_curve(icm: &theta_postflop::realize::FlopIcm, pot: f64, depth: usize)
 #[allow(dead_code)]
 pub fn solve_curve(r: &FlopRequest, curve: &theta_postflop::realize::FlopCurve) -> Result<FlopEvs, String> {
     solve_on(r, theta_postflop::realize::FlopDevice::Cpu, theta_postflop::realize::FlopPayoff::Curve(curve))
+}
+
+/// The opt-in speed-ups of `leafnet_data` (results/leafnet_fast_2026-12-21), read from the environment:
+/// LEAFNET_WARM (`strategy` or `regrets`: seed each solve from the last solve on the same flop,
+/// `theta_postflop::warm::transfer_from_neighbour`; LEAFNET_WARM_EQ the iterations the seed's strategy stands for,
+/// default 2; LEAFNET_WARM_WEIGHT the regret method's weight, default 0.3), LEAFNET_CHECK_EVERY (iterations between
+/// exploitability checks, default 20), LEAFNET_SUBS (turn cards read per flop line as extra samples, chip spots only;
+/// LEAFNET_SUB_MIN_REACH, default 0.05, the share of both flop ranges a line needs). None of them changes the stop
+/// rule (the target or LEAFNET_MAXIT iterations after the seed).
+#[allow(dead_code)]
+pub struct Gen {
+    pub warm: Option<theta_postflop::warm::WarmOptions>,
+    pub check_every: u32,
+    pub subs: usize,
+    pub sub_min_reach: f64,
+    /// The last solved game and its board (the next seed when the board is the same).
+    pub seed: std::sync::Mutex<Option<(String, theta_postflop::Game)>>,
+    pub last: std::sync::Mutex<GenOut>,
+}
+
+/// What the last [`Gen::solve`] did besides its answer.
+#[allow(dead_code)]
+#[derive(Default)]
+pub struct GenOut {
+    pub warm_iterations: u32,
+    pub warm_seconds: f64,
+    pub warmed: bool,
+    pub samples: Vec<theta_postflop::realize::SubSample>,
+    /// Every exploitability check: (iterations since the seed, exploitability in chips).
+    pub curve: Vec<(u32, f64)>,
+}
+
+#[allow(dead_code)]
+impl Gen {
+    pub fn from_env() -> Gen {
+        use theta_postflop::warm::{Method, WarmOptions};
+        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let envf = |k: &str, d: f64| env(k).and_then(|v| v.parse().ok()).unwrap_or(d);
+        let warm = env("LEAFNET_WARM").map(|m| {
+            let method = match m.as_str() {
+                "regrets" => Method::Regrets,
+                "as-regrets" => Method::StrategyAsRegrets,
+                _ => Method::Strategy,
+            };
+            WarmOptions {
+                method,
+                weight: envf("LEAFNET_WARM_WEIGHT", theta_postflop::warm::DEFAULT_WEIGHT),
+                equivalent: envf("LEAFNET_WARM_EQ", theta_postflop::warm::DEFAULT_EQUIVALENT as f64) as u32,
+                ..Default::default()
+            }
+        });
+        Gen {
+            warm,
+            check_every: envf("LEAFNET_CHECK_EVERY", 0.0) as u32,
+            subs: envf("LEAFNET_SUBS", 0.0) as usize,
+            sub_min_reach: envf("LEAFNET_SUB_MIN_REACH", 0.05),
+            seed: std::sync::Mutex::new(None),
+            last: std::sync::Mutex::new(GenOut::default()),
+        }
+    }
+
+    /// Whether any speed-up is on (else `leafnet_data` runs exactly as before).
+    pub fn active(&self) -> bool {
+        self.warm.is_some() || self.check_every != 0 || self.subs > 0
+    }
+
+    /// `leafnet_data`'s spot numbers with a speed-up on: worker `worker` of `workers`, `count` each from `offset`,
+    /// those already in `out_path` left out (resuming goes by number); with a warm start, in blocks of `block` spots,
+    /// each block by flop and then stack-to-pot ratio (`draw(n)`), so every solve is seeded by the last on its flop.
+    #[allow(clippy::too_many_arguments)]
+    pub fn order(
+        &self,
+        out_path: &str,
+        offset: usize,
+        worker: usize,
+        workers: usize,
+        count: usize,
+        block: usize,
+        draw: impl Fn(usize) -> (&'static str, f64),
+    ) -> Vec<usize> {
+        let have = numbers_in(out_path);
+        let todo: Vec<usize> = (offset + worker..offset + count * workers.max(1)).step_by(workers.max(1)).filter(|n| !have.contains(n)).collect();
+        if self.warm.is_none() {
+            return todo;
+        }
+        let mut v = Vec::with_capacity(todo.len());
+        for chunk in todo.chunks(block.max(1)) {
+            let mut c: Vec<(usize, &str, f64)> = chunk.iter().map(|&n| { let (flop, spr) = draw(n); (n, flop, spr) }).collect();
+            c.sort_by(|a, b| a.1.cmp(b.1).then(a.2.total_cmp(&b.2)));
+            v.extend(c.into_iter().map(|x| x.0));
+        }
+        v
+    }
+
+    /// Adds what the last solve did to `leafnet_data`'s line (`iterations`, `cpu_seconds` since `cpu0`,
+    /// `check_every`, `warm`, `subs`) and writes its subgame lines within the target to `sub_file`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn annotate(
+        &self,
+        line: &mut serde_json::Value,
+        n: u64,
+        flop: &str,
+        settings: &theta_preflop::realize::Settings,
+        iterations: u32,
+        cpu0: f64,
+        sub_file: Option<&mut std::fs::File>,
+        sub_path: &str,
+    ) {
+        use std::io::Write;
+        let last = std::mem::take(&mut *self.last.lock().unwrap());
+        line["iterations"] = serde_json::json!(iterations);
+        line["cpu_seconds"] = serde_json::json!(theta_runtime::os::process_cpu_seconds() - cpu0);
+        line["check_every"] = serde_json::json!(if self.check_every == 0 { theta_postflop::realize::CHECK_EVERY } else { self.check_every });
+        if self.warm.is_some() {
+            line["warm"] = serde_json::json!({"seeded": last.warmed, "iterations": last.warm_iterations, "seconds": last.warm_seconds});
+        }
+        if let Some(f) = sub_file {
+            let (mut kept, mut dropped) = (0, 0);
+            for s in &last.samples {
+                match sub_line(s, n, flop, settings) {
+                    Some(l) if l["within_bar"].as_bool() == Some(true) => {
+                        writeln!(f, "{l}").expect("write a subgame line");
+                        kept += 1;
+                    }
+                    _ => dropped += 1,
+                }
+            }
+            f.flush().ok();
+            line["subs"] = serde_json::json!({"kept": kept, "dropped": dropped, "file": sub_path});
+        }
+    }
+
+    /// Forget the seed (a new block of spots, or a cold reference solve).
+    pub fn reset(&self) {
+        *self.seed.lock().unwrap() = None;
+    }
+
+    /// Solves `r` (chips, ICM or a value curve) with the speed-ups; `n` seeds the subgame card draw.
+    pub fn solve(
+        &self,
+        r: &FlopRequest,
+        n: u64,
+        icm: Option<&theta_postflop::realize::FlopIcm>,
+        curve: Option<&theta_postflop::realize::FlopCurve>,
+    ) -> Result<FlopEvs, String> {
+        let b = &r.bets;
+        let bets = theta_postflop::realize::FlopBets {
+            flop: b.flop.clone(),
+            turn: b.turn.clone(),
+            river: b.river.clone(),
+            raise: b.raise.clone(),
+            donk: b.donk.clone(),
+            allin: b.allin,
+            cap: b.cap,
+        };
+        let mut g = theta_postflop::realize::GenSolve { check_every: self.check_every, keep: self.warm.is_some(), ..Default::default() };
+        if let Some(w) = self.warm {
+            let prev = self.seed.lock().unwrap().take();
+            if let Some((_, game)) = prev.filter(|(board, _)| *board == r.board) {
+                g.seed = Some(game);
+                g.warm = Some(w);
+            }
+        }
+        let warmed = g.seed.is_some();
+        if self.subs > 0 && icm.is_none() && curve.is_none() {
+            g.subs = Some(theta_postflop::realize::SubOptions { cards: self.subs, min_reach: self.sub_min_reach, seed: n });
+        }
+        let e = theta_postflop::realize::solve_flop_evs_gen(&r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target_pct, r.max_iterations, icm, curve, &mut g)?;
+        if let Some(game) = g.game.take() {
+            *self.seed.lock().unwrap() = Some((r.board.clone(), game));
+        }
+        *self.last.lock().unwrap() = GenOut { warm_iterations: g.warm_iterations, warm_seconds: g.warm_seconds, warmed, samples: std::mem::take(&mut g.samples), curve: std::mem::take(&mut g.curve) };
+        Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
+    }
+}
+
+/// The 169-class line of a turn subgame (`source: sub`) for the leaf-net trainer, in the parent line's form
+/// (its `label_version` is the parent solve's):
+/// class weights at the node (each class's mean reach over its combos left on the board: the flop range weight
+/// times the flop line's probabilities), the node's stack-to-pot ratio, per player the class's postflop minus
+/// check-down value as a share of the node's pot and its weight. None when a player has no reach.
+#[allow(dead_code)]
+pub fn sub_line(
+    s: &theta_postflop::realize::SubSample,
+    parent: u64,
+    flop: &str,
+    settings: &theta_preflop::realize::Settings,
+) -> Option<serde_json::Value> {
+    let t = theta_preflop::hands::combos();
+    let mut class_of = vec![0usize; 1326];
+    for c in 0..1326 {
+        class_of[theta_preflop::cards::combo_index(t.high[c], t.low[c])] = t.class[c] as usize;
+    }
+    let mut ranges = [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]];
+    let mut weight = [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]];
+    let mut delta = [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]];
+    let mut down = [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]];
+    for p in 0..2 {
+        let mut count = vec![0.0; NUM_CLASSES];
+        for &(c, reach, post, dn) in &s.hands[p] {
+            if !post.is_finite() || !dn.is_finite() {
+                continue;
+            }
+            let k = class_of[c];
+            count[k] += 1.0;
+            ranges[p][k] += reach;
+            weight[p][k] += reach;
+            delta[p][k] += reach * (post - dn) / s.pot;
+            down[p][k] += reach * dn / s.pot;
+        }
+        if weight[p].iter().sum::<f64>() <= 0.0 {
+            return None;
+        }
+        for k in 0..NUM_CLASSES {
+            if weight[p][k] > 0.0 {
+                delta[p][k] /= weight[p][k];
+                down[p][k] /= weight[p][k];
+            }
+            if count[k] > 0.0 {
+                ranges[p][k] /= count[k];
+            }
+        }
+    }
+    let expl_pct = s.exploitability / s.pot * 100.0;
+    Some(serde_json::json!({
+        "n": parent, "source": "sub", "parent": parent, "path": s.path, "board": s.board, "flop": flop,
+        "spr": s.behind / s.pot, "pot": s.pot, "oop": ranges[0], "ip": ranges[1],
+        "delta": delta, "weight": weight, "checkdown": down, "exploitability_pct": expl_pct,
+        "within_bar": expl_pct <= settings.target_pct,
+        "label_version": label_version(theta_postflop::tree::rounding_name(), settings),
+    }))
 }

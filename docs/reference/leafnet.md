@@ -57,6 +57,32 @@ speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` sp
     cargo run --release -p theta-preflop --example leafnet_train -- results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl crates/theta-preflop/data/leafnet.tdat 40 5 48   # the shipped file's settings
     cargo run --release -p theta-preflop --example leafnet_eval -- results/referee_bb_vs_co_20bb/ranges.json octopi results/realize2_2026-12-14/perflop_octopi_default.json
 
+### Opt-in: warm starts, check cadence and turn-subgame samples
+
+`leafnet_data` has three opt-in switches (`spots::Gen` in `examples/leafnet_spots/mod.rs`; measured in
+`results/leafnet_fast_2026-12-21/README.md`). **None of them paid, so they stay off**: warm starts needed more
+iterations than cold solves (their label bias was not settled), a finer check cadence saved iterations but no CPU, and
+subgame samples did not lower the net's held-out error. None of them changes the stop rule: a solve still runs until its own
+exploitability, measured exactly on its own game, is within `LEAFNET_TARGET` or `LEAFNET_MAXIT` iterations have run.
+
+- `LEAFNET_WARM=strategy` (or `regrets`, `as-regrets`): each solve starts from the last solve on the same flop, mapped onto its own
+  tree by `theta_postflop::warm::transfer_from_neighbour` (the same board and hands, other weights and stacks). The
+  spots are taken in blocks of `LEAFNET_BLOCK` (220), each block by flop and then SPR. `LEAFNET_WARM_EQ` (2) is the
+  number of iterations the seed counts as; `LEAFNET_WARM_WEIGHT` (0.3) is the weight of the two regret methods.
+- `LEAFNET_CHECK_EVERY`: iterations between exploitability checks (default 20).
+- `LEAFNET_SUBS=k`: after the solve, `k` turn cards on every flop line that reaches the turn (check-check, bet-call,
+  raise-call; `LEAFNET_SUB_MIN_REACH`, default 0.05, is the share of both flop ranges a line needs). Each card is read
+  as an extra sample: the turn-rooted subgame's class values under the flop solve's strategies, as a share of the
+  node's pot. Each sample has its own exploitability, and it is kept only when that is within the target. Samples go
+  to OUT's `.sub.jsonl` with `source: sub` and the parent's `n` and `parent`. Chip spots only.
+
+With any switch on, the lines gain `iterations`, `cpu_seconds`, `check_every`, `warm` and `subs`, and resuming goes by
+the spot numbers already written. Subgame samples are correlated with their parent: `leafnet::split` puts them in their
+parent's position, so a parent and its children are always on the same side. The trainer measures the held-out error
+on flop-rooted spots only, weights the samples by `LEAFNET_SUB_WEIGHT` (1; 0 leaves them out) and takes
+`LEAFNET_EVAL_ONLY` files whose spots only measure. `examples/leafnet_fast_bench.rs` compares the switches against the
+cold solve on the same spots.
+
 ## Held-out positions
 
 The trainer measures its error on positions it never trains on (`leafnet::split`, after GTOpen PR #222). A

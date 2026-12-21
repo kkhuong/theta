@@ -1,0 +1,23 @@
+0 examples in results/leafnet_fast_2026-12-21/mac/subs_data.jsonl; making 600 more (swap at start 3524 MB)
+7000000: Tc7c2d spr 3.58 74.2s 1.98% pot
+memory 4 % free (< 10 %): waiting
+memory 3 % free (< 10 %): waiting
+memory 9 % free (< 10 %): waiting
+memory 6 % free (< 10 %): waiting
+swap grew to 3870 MB: waiting
+swap grew to 4341 MB: waiting
+memory 1 % free (< 10 %): waiting
+7000001: AcTc6d spr 1.13 25.9s 0.43% pot
+memory 6 % free (< 10 %): waiting
+7000002: AcTd6h spr 2.27 52.7s 0.99% pot
+7000003: Tc7d2h spr 0.90 12.2s 0.78% pot
+7000004: AcKdKh spr 0.85 18.6s 0.63% pot
+7000005: 9c5d5h spr 0.62 6.0s 0.33% pot
+7000006: Jc7c6d spr 2.28 28.8s 1.21% pot
+7000007: 8c5d4h spr 3.78 60.9s 1.11% pot
+7000008: Kc9d5h spr 0.72 7.9s 0.73% pot
+7000009: Qc8d6c spr 2.92 34.6s 1.36% pot
+7000010: 8c5c4d spr 0.81 9.6s 0.29% pot
+7000011: 9c5d5h spr 3.07 34.9s 1.78% pot
+7000012: AcTd6h spr 3.79 91.0s 0.99% pot
+memory 6 % free (< 10 %): waiting

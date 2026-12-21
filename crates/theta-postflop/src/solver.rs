@@ -1265,6 +1265,14 @@ impl Game {
     /// turn or river card. On an isomorphic build any card works (a left-out card is answered
     /// from its twin).
     pub fn node_hand_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+        self.node_hand_values(path, player, false)
+    }
+
+    /// [`Self::node_hand_evs`], or with `best_response` each hand's best-response value against the opponent's
+    /// average strategy below the node (same units and weights): a subgame's own exploitability is the
+    /// weight-weighted gain of the best responses (the leaf-net generator's subgame samples, `realize`).
+    pub fn node_hand_values(&self, path: &str, player: usize, best_response: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let avg = !best_response;
         let v = self.walk_path(path)?;
         let opp = &v.reach[1 - player];
         let mut out = vec![0.0f32; self.t.hands[player].len()];
@@ -1272,11 +1280,11 @@ impl Game {
         let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
         let pay = self.pay_at(&tree_board);
         match &v.perm {
-            None => fast::br_walk(&self.t, v.node, player, opp, pay, true, &mut out),
+            None => fast::br_walk(&self.t, v.node, player, opp, pay, avg, &mut out),
             Some(q) => {
                 let o = permute_in(opp, &q[1 - player]);
                 let mut w = vec![0.0f32; out.len()];
-                fast::br_walk(&self.t, v.node, player, &o, pay, true, &mut w);
+                fast::br_walk(&self.t, v.node, player, &o, pay, avg, &mut w);
                 for (h, x) in out.iter_mut().enumerate() {
                     *x = w[q[player][h] as usize];
                 }

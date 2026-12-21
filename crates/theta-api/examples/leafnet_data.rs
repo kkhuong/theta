@@ -31,7 +31,18 @@
 //! by 256 MB or more in a minute (Kevin's rule: never grow swap), while less than LEAFNET_MIN_FREE_PCT (10) % of
 //! memory is free and while the output's disk has less than LEAFNET_MIN_DISK_GB (25) GB free. A stop at any moment
 //! loses at most the spot being solved: lines are written whole, and a half-written last line is dropped on resume.
+//!
+//! Every line carries `label_version` (`spots::label_version`: rounding, target_pct, max_iterations, engine_commit);
+//! build with THETA_ENGINE_COMMIT=$(git rev-parse HEAD) so that it names the engine.
 
+//!
+//! Opt-in speed-ups (`spots::Gen`, results/leafnet_fast_2026-12-21): LEAFNET_WARM=strategy (each solve seeded by the
+//! last solve on the same flop; the spots taken in blocks of LEAFNET_BLOCK, 220, by flop and stack-to-pot ratio;
+//! LEAFNET_WARM_EQ, 2), LEAFNET_CHECK_EVERY (exploitability checks, default every 20 iterations), LEAFNET_SUBS=k (k
+//! turn cards per flop line read as extra samples into OUT's `.sub.jsonl`, `source: sub` with the parent's `n`, kept
+//! only when the subgame's own exploitability is within the target; chip spots). With any of them the lines gain
+//! `iterations`, `cpu_seconds` and `warm` / `subs`, and resuming goes by the spot numbers written. The stop rule is
+//! the same.
 use std::io::{BufRead, Write};
 use theta_api::realize_solve_flop;
 use theta_preflop::hands::NUM_CLASSES;
@@ -130,10 +141,19 @@ fn main() {
     // Resume: this worker's next number after the lines it already wrote.
     let offset = envf("LEAFNET_OFFSET", 0.0) as usize;
     // By number, not by line count: a skipped spot leaves no line, and counting would solve later spots twice.
-    let have = spots::numbers_in(&out_path);
     let mut tally = spots::Tally::from_env(&out_path);
     let mut gpu_refused = 0;
-    for n in (offset + worker..offset + count * workers).step_by(workers).filter(|n| !have.contains(n)) {
+    // Opt-in speed-ups (spots::Gen; results/leafnet_fast_2026-12-21). Off: the spots in number order, as always.
+    let gen = spots::Gen::from_env();
+    // They solve on the CPU only: the line would say "gpu".
+    assert!(!(gen.active() && device == FlopDevice::Gpu), "LEAFNET_WARM, LEAFNET_CHECK_EVERY and LEAFNET_SUBS need LEAFNET_DEVICE=cpu");
+    let spots_todo = gen.order(&out_path, offset, worker, workers, count, envf("LEAFNET_BLOCK", 220.0) as usize, |n| {
+        let d = spots::draw(n, &order, spr_max, icm_mode);
+        (d.flop, d.spr)
+    });
+    let sub_path = out_path.strip_suffix(".jsonl").unwrap_or(&out_path).to_string() + ".sub.jsonl";
+    let mut sub_file = (gen.subs > 0).then(|| std::fs::OpenOptions::new().create(true).append(true).open(&sub_path).expect("open the subgame file"));
+    for n in spots_todo {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         if now >= stop_at {
             eprintln!("stop time reached: stopping");
@@ -214,7 +234,12 @@ fn main() {
         let icm_solver = |r: &FlopRequest| solve_on(r, FlopPayoff::Icm(&tour.as_ref().unwrap().0));
         let curve_solver = |r: &FlopRequest| solve_on(r, FlopPayoff::Curve(curve.as_ref().unwrap()));
         let chips_gpu = |r: &FlopRequest| solve_on(r, FlopPayoff::Chips);
-        let solver: theta_preflop::realize::FlopSolver = if curve.is_some() {
+        let n64 = n as u64;
+        let gen_solver = |r: &FlopRequest| gen.solve(r, n64, tour.as_ref().filter(|_| curve.is_none()).map(|t| &t.0), curve.as_ref());
+        let cpu0 = theta_runtime::os::process_cpu_seconds();
+        let solver: theta_preflop::realize::FlopSolver = if gen.active() {
+            &gen_solver
+        } else if curve.is_some() {
             &curve_solver
         } else if tour.is_some() {
             &icm_solver
@@ -237,10 +262,15 @@ fn main() {
             "n": n, "flop": flop, "spr": spr, "pot": pot, "oop": oop, "ip": ip,
             "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
+            "label_version": spots::label_version(theta_postflop::tree::rounding_name(), &settings),
         });
         if device == FlopDevice::Gpu {
             let why = refused.into_inner().unwrap();
             line["device"] = serde_json::json!(if why.is_some() { "cpu" } else { "gpu" });
+            if why.is_none() {
+                // The GPU stores f32, so the CPU store's 16-bit rounding is not this label's.
+                line["label_version"] = spots::label_version("f32", &settings);
+            }
             if let Some(why) = why {
                 eprintln!("{n}: the GPU refused it, solved on the CPU: {why}");
                 line["gpu_refused"] = serde_json::json!(why);
@@ -255,6 +285,9 @@ fn main() {
         } else if let Some((icm, kind)) = &tour {
             let features = theta_preflop::realize::leafnet::icm_features(pot, icm.behind, &icm.others, &icm.payouts);
             line["icm"] = serde_json::json!({"features": features, "kind": kind, "behind": icm.behind, "others": icm.others, "payouts": icm.payouts});
+        }
+        if gen.active() {
+            gen.annotate(&mut line, n64, flop, &settings, solves[0].iterations, cpu0, sub_file.as_mut(), &sub_path);
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();
