@@ -237,6 +237,11 @@ jobs:
       THETA_SETUP_ARGS: "--yes --gpu --portable"
     steps:
       - uses: actions/checkout@v4
+      # The results folder's date, fixed once: a run across UTC midnight writes and reads the same folder (the
+      # checkout also holds earlier days' folders, so no glob).
+      - name: The results folder
+        shell: bash
+        run: echo "THETA_CHECK_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
       - name: The pod's start command with --script setup_check.sh
         shell: bash
         run: |
@@ -246,7 +251,7 @@ jobs:
         shell: bash
         run: |
           bash scripts/gpu-cloud/runpod.sh fetch-from-text "$RUNNER_TEMP/pod.log"
-          d=$(ls -d results/gpu_cloud_*_setup_check)
+          d="results/gpu_cloud_${THETA_CHECK_DATE}_setup_check"
           grep -q 'exit 0 in' "$d/summary.txt"
           grep -q 'theta setup' "$d/setup_summary.txt"
           test -s "$d/step_times.txt"
