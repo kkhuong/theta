@@ -435,6 +435,17 @@ pub(super) fn requested_device(argument: Option<&str>) -> String {
     argument.filter(|r| *r != "auto").map(str::to_string).or_else(env).unwrap_or_else(|| "auto".into())
 }
 
+/// Whether a GPU run solves a suit-isomorphic tree reduced, as built: not with bunching, on device both, in the 16-bit
+/// storage or on a kernel that expands it (`kernel_keeps`: [`keeps_reduced_trees`]).
+pub(super) fn gpu_solves_reduced(bunching: bool, requested: &str, sixteen: bool, kernel_keeps: bool) -> bool {
+    kernel_keeps && !bunching && requested != "both" && !sixteen
+}
+
+/// The f32 tree a GPU run holds, in bytes: what the memory check and the device class go by.
+pub(super) fn gpu_tree_bytes(est: &theta_postflop::estimate::Estimate, reduced: bool) -> usize {
+    (if reduced { est.bytes_isomorphic } else { est.bytes_uncompressed }) as usize
+}
+
 /// Why storage 16bit cannot run on the GPU here (None: it can, on the subtree kernels: native Metal and CubeCL since
 /// 2026-12-21, results/gpu_cubecl_storage_2026-12-21): with bunching (neither subtree kernel takes it with 16-bit rows
 /// yet), on device both (the split engine walks the top tree on the CPU in f32), or on the WGSL kernel.
@@ -605,6 +616,29 @@ mod tests {
         assert!(!representative(2, 11, true), "threads: 2");
         assert!(!representative(11, 11, false), "beside another solve");
         assert!(representative(1, 0, true));
+    }
+
+    /// The size a GPU run is checked with, on a monotone flop (reduced: well under the full tree): the reduced tree's
+    /// where the kernel solves it so (Metal), the full tree's on CubeCL, on device both, with bunching and in 16-bit.
+    #[test]
+    fn a_gpu_run_is_sized_on_the_tree_it_builds() {
+        let mut cfg = theta_postflop::tree::TreeConfig { board: theta_postflop::cards::parse_board("Kh 7h 2h").unwrap(), pot: 100.0, eff_stack: 200.0, cap: 1, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![75.0];
+            }
+        }
+        let r = theta_postflop::range::Range::parse("22+,A2s+,KTs+,QJs,AJo+").unwrap();
+        let est = theta_postflop::estimate::estimate(&cfg, [&r, &r], 1, 1.0).unwrap();
+        let (reduced, full) = (est.bytes_isomorphic as usize, est.bytes_uncompressed as usize);
+        assert!(reduced < full * 3 / 4, "{reduced} of {full}");
+        let size = |bunching, requested: &str, sixteen, keeps| gpu_tree_bytes(&est, gpu_solves_reduced(bunching, requested, sixteen, keeps));
+        assert_eq!(size(false, "gpu", false, true), reduced, "native GPU");
+        assert_eq!(size(false, "auto", false, true), reduced, "auto");
+        assert_eq!(size(false, "gpu", false, false), full, "CubeCL");
+        assert_eq!(size(false, "both", false, true), full, "device both");
+        assert_eq!(size(true, "gpu", false, true), full, "bunching");
+        assert_eq!(size(false, "gpu", true, true), full, "16-bit");
     }
 
     /// The overlap tracker: alone when nothing else ran; both of two overlapping solves are not alone, also the
