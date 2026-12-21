@@ -132,6 +132,19 @@ pub fn mean_weight(solves: &[theta_preflop::realize::FlopSolve], flops: &[(Strin
 }
 
 
+/// What decides a label's value besides its spot; every data and truth line carries it as `label_version`:
+/// - `rounding`: the 16-bit rounding of the store that solved it. Heads-up solves pass
+///   `theta_postflop::tree::rounding_name()`, 3-way solves `theta_postflop::multiway::tree::rounding_name()` (their
+///   store ignores the heads-up setting), so it is the caller's to say;
+/// - `target_pct`, `max_iterations`: the stop rule;
+/// - `engine_commit`: what THETA_ENGINE_COMMIT named when the program was built (a stale binary then cannot claim the
+///   checkout's commit); null when the build did not say.
+#[allow(dead_code)]
+pub fn label_version(rounding: &str, settings: &theta_preflop::realize::Settings) -> serde_json::Value {
+    serde_json::json!({"rounding": rounding, "target_pct": settings.target_pct, "max_iterations": settings.max_iterations,
+        "engine_commit": option_env!("THETA_ENGINE_COMMIT").filter(|c| !c.is_empty())})
+}
+
 /// A random preflop range: 169 weights.
 pub fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
     let width = 0.06 + rng.next() * 0.59;
