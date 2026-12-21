@@ -1,0 +1,13 @@
+commit dbcbd6782acaa5d8f03117238e05f6c42922357b + patch 88207592e47e1b04
+32
+CPU(s):                                  128
+Model name:                              AMD EPYC 7702P 64-Core Processor
+Thread(s) per core:                      2
+Core(s) per socket:                      64
+Socket(s):                               1
+CPU(s) scaling MHz:                      89%
+               total        used        free      shared  buff/cache   available
+Mem:             503          42         344           0         120         461
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build seconds 116
+run exit 124 seconds 3000

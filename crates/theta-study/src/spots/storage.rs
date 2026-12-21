@@ -110,6 +110,15 @@ pub fn choose_levers(forced: Option<CompactLevers>, bytes: [u64; 4], limit_mb: f
     (on, at(on), format!("on: over {limit} even with them ({:.0} MB without, {:.0} MB with both)", mb(off), mb(on)))
 }
 
+/// Storage `compact_avg`'s estimate (a prototype, results/storage_compare_2026-12-20): compact without the levers
+/// (`compact`) plus the sums, 4 bytes per f32 entry before the river (N) and 2 per river entry (R). From the other
+/// estimates: f32 - low_memory = 4 (N + R) and low_memory - compact = 3 R (rows only, near enough).
+pub fn compact_avg_bytes(f32_bytes: u64, low_memory: u64, compact: u64) -> u64 {
+    let sums = f32_bytes.saturating_sub(low_memory) as f64;
+    let river = low_memory.saturating_sub(compact) as f64 / 3.0;
+    compact + (sums - 2.0 * river).max(0.0) as u64
+}
+
 /// THETA_COMPACT_LEVERS (off, trim, share, on; auto or unset: None, `choose_levers` decides).
 pub fn forced_levers() -> Result<Option<CompactLevers>, String> {
     match std::env::var("THETA_COMPACT_LEVERS").ok().filter(|x| !x.is_empty() && x != "auto") {

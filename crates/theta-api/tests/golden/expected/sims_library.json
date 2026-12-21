@@ -1,0 +1,1284 @@
+{
+  "case": "sims_library",
+  "about": "Sims Library on synthetic data: a Theta library index and a heads-up Range Library-format pack (made-up numbers): list, search, one spot (resolve with locks), a decision along the line, favourite",
+  "steps": [
+    {
+      "op": "library_spots",
+      "json": {
+        "count": 3,
+        "total": 3,
+        "counts": {
+          "included": 0,
+          "downloaded": 0,
+          "remote": 1,
+          "local": 2,
+          "favourites": 0
+        },
+        "sources": [
+          {
+            "id": "theta",
+            "label": "Theta",
+            "reference": false,
+            "count": 1
+          },
+          {
+            "id": "range_library",
+            "label": "Range Library",
+            "reference": true,
+            "count": 2
+          },
+          {
+            "id": "gtow",
+            "label": "GTOW pack",
+            "reference": true,
+            "count": 0
+          },
+          {
+            "id": "octopi",
+            "label": "Octopi pack",
+            "reference": true,
+            "count": 0
+          }
+        ],
+        "tree": [
+          {
+            "id": "cash",
+            "label": "Cash",
+            "count": 0,
+            "children": []
+          },
+          {
+            "id": "chipev",
+            "label": "MTT ChipEV",
+            "count": 3,
+            "children": [
+              {
+                "id": "2",
+                "label": "Heads-up",
+                "players": 2,
+                "count": 3,
+                "children": [
+                  {
+                    "id": "20",
+                    "label": "20bb",
+                    "depth": 20.0,
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "icm",
+            "label": "MTT ICM",
+            "count": 0,
+            "children": []
+          },
+          {
+            "id": "bounty",
+            "label": "Bounty",
+            "count": 0,
+            "children": []
+          }
+        ],
+        "tokens": [],
+        "spots": [
+          {
+            "id": "theta:hu-20bb-first",
+            "title": "SB open",
+            "sub": "SB first in",
+            "hero": "SB",
+            "villain": null,
+            "kind": "open",
+            "kind_label": "Open",
+            "line": "",
+            "format": "chipev",
+            "format_label": "MTT ChipEV",
+            "stage": null,
+            "stage_label": null,
+            "players": 2,
+            "players_label": "Heads-up",
+            "depth": 20.0,
+            "source": "theta",
+            "source_label": "Theta",
+            "pack": "Theta library",
+            "read_only": false,
+            "exploitability_pct": 0.05,
+            "expl_text": "0.05% pot",
+            "ante": {
+              "type": "bb",
+              "bb": 1.0,
+              "on_top": false
+            },
+            "ante_text": "BB ante 1bb · from stack",
+            "ante_short": "BB 1bb",
+            "tree": "Open 2bb · all-in",
+            "version": "theta golden",
+            "state": "remote",
+            "state_text": "↓",
+            "bytes": null,
+            "path": "{TMP}/hu_20bb.json",
+            "favourite": false,
+            "totals": [
+              {
+                "code": "R2",
+                "label": "Raise to 2bb",
+                "freq": 60.0
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 40.0
+              }
+            ]
+          },
+          {
+            "id": "ref:synthetic_hu_20bb.json#",
+            "title": "SB open",
+            "sub": "SB first in",
+            "hero": "SB",
+            "villain": null,
+            "kind": "open",
+            "kind_label": "Open",
+            "line": "",
+            "format": "chipev",
+            "format_label": "MTT ChipEV",
+            "stage": null,
+            "stage_label": null,
+            "players": 2,
+            "players_label": "Heads-up",
+            "depth": 20.0,
+            "source": "range_library",
+            "source_label": "Range Library",
+            "pack": "Range Library · synthetic",
+            "read_only": true,
+            "exploitability_pct": null,
+            "expl_text": "—",
+            "ante": {
+              "type": "none",
+              "bb": 0.0,
+              "on_top": false
+            },
+            "ante_text": "No ante",
+            "ante_short": "No ante",
+            "tree": "Open 2bb · all-in",
+            "version": "—",
+            "state": "local",
+            "state_text": "Local",
+            "bytes": 1195,
+            "path": "{TMP}/synthetic_hu_20bb.json",
+            "favourite": false,
+            "totals": [
+              {
+                "code": "R20",
+                "label": "All-in 20bb",
+                "freq": 10.0
+              },
+              {
+                "code": "R2",
+                "label": "Raise to 2bb",
+                "freq": 40.0
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 50.0
+              }
+            ]
+          },
+          {
+            "id": "ref:synthetic_hu_20bb.json#R2",
+            "title": "SB vs BB",
+            "sub": "SB open to 2bb",
+            "hero": "BB",
+            "villain": "SB",
+            "kind": "vs_open",
+            "kind_label": "vs open",
+            "line": "R2",
+            "format": "chipev",
+            "format_label": "MTT ChipEV",
+            "stage": null,
+            "stage_label": null,
+            "players": 2,
+            "players_label": "Heads-up",
+            "depth": 20.0,
+            "source": "range_library",
+            "source_label": "Range Library",
+            "pack": "Range Library · synthetic",
+            "read_only": true,
+            "exploitability_pct": null,
+            "expl_text": "—",
+            "ante": {
+              "type": "none",
+              "bb": 0.0,
+              "on_top": false
+            },
+            "ante_text": "No ante",
+            "ante_short": "No ante",
+            "tree": "Open 2bb · all-in",
+            "version": "—",
+            "state": "local",
+            "state_text": "Local",
+            "bytes": 1195,
+            "path": "{TMP}/synthetic_hu_20bb.json",
+            "favourite": false,
+            "totals": [
+              {
+                "code": "R20",
+                "label": "All-in 20bb",
+                "freq": 8.0
+              },
+              {
+                "code": "C",
+                "label": "Call",
+                "freq": 52.0
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 40.0
+              }
+            ]
+          }
+        ],
+        "near": [],
+        "favourites": [],
+        "problems": []
+      },
+      "text": [
+        "3 spots of 3",
+        "SB open                SB first in                        Theta            20bb 0.05% pot    BB ante 1bb · from stack",
+        "SB open                SB first in                        Range Library    20bb —            No ante",
+        "SB vs BB               SB open to 2bb                     Range Library    20bb —            No ante"
+      ]
+    },
+    {
+      "op": "library_spots",
+      "json": {
+        "count": 1,
+        "total": 3,
+        "counts": {
+          "included": 0,
+          "downloaded": 0,
+          "remote": 1,
+          "local": 2,
+          "favourites": 0
+        },
+        "sources": [
+          {
+            "id": "theta",
+            "label": "Theta",
+            "reference": false,
+            "count": 1
+          },
+          {
+            "id": "range_library",
+            "label": "Range Library",
+            "reference": true,
+            "count": 2
+          },
+          {
+            "id": "gtow",
+            "label": "GTOW pack",
+            "reference": true,
+            "count": 0
+          },
+          {
+            "id": "octopi",
+            "label": "Octopi pack",
+            "reference": true,
+            "count": 0
+          }
+        ],
+        "tree": [
+          {
+            "id": "cash",
+            "label": "Cash",
+            "count": 0,
+            "children": []
+          },
+          {
+            "id": "chipev",
+            "label": "MTT ChipEV",
+            "count": 3,
+            "children": [
+              {
+                "id": "2",
+                "label": "Heads-up",
+                "players": 2,
+                "count": 3,
+                "children": [
+                  {
+                    "id": "20",
+                    "label": "20bb",
+                    "depth": 20.0,
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "icm",
+            "label": "MTT ICM",
+            "count": 0,
+            "children": []
+          },
+          {
+            "id": "bounty",
+            "label": "Bounty",
+            "count": 0,
+            "children": []
+          }
+        ],
+        "tokens": [
+          {
+            "field": "position",
+            "text": "SB"
+          },
+          {
+            "field": "position",
+            "text": "BB"
+          },
+          {
+            "field": "depth",
+            "text": "20bb"
+          }
+        ],
+        "spots": [
+          {
+            "id": "ref:synthetic_hu_20bb.json#R2",
+            "title": "SB vs BB",
+            "sub": "SB open to 2bb",
+            "hero": "BB",
+            "villain": "SB",
+            "kind": "vs_open",
+            "kind_label": "vs open",
+            "line": "R2",
+            "format": "chipev",
+            "format_label": "MTT ChipEV",
+            "stage": null,
+            "stage_label": null,
+            "players": 2,
+            "players_label": "Heads-up",
+            "depth": 20.0,
+            "source": "range_library",
+            "source_label": "Range Library",
+            "pack": "Range Library · synthetic",
+            "read_only": true,
+            "exploitability_pct": null,
+            "expl_text": "—",
+            "ante": {
+              "type": "none",
+              "bb": 0.0,
+              "on_top": false
+            },
+            "ante_text": "No ante",
+            "ante_short": "No ante",
+            "tree": "Open 2bb · all-in",
+            "version": "—",
+            "state": "local",
+            "state_text": "Local",
+            "bytes": 1195,
+            "path": "{TMP}/synthetic_hu_20bb.json",
+            "favourite": false,
+            "totals": [
+              {
+                "code": "R20",
+                "label": "All-in 20bb",
+                "freq": 8.0
+              },
+              {
+                "code": "C",
+                "label": "Call",
+                "freq": 52.0
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 40.0
+              }
+            ],
+            "chart": {
+              "actions": [
+                {
+                  "code": "R20",
+                  "allin": true,
+                  "freq": 8.0
+                },
+                {
+                  "code": "C",
+                  "allin": false,
+                  "freq": 52.0
+                },
+                {
+                  "code": "F",
+                  "allin": false,
+                  "freq": 40.0
+                }
+              ],
+              "enc": [
+                "DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ",
+                "07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6",
+                "bNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDPbNZLXJVHTFRDP"
+              ]
+            }
+          }
+        ],
+        "near": [],
+        "favourites": [],
+        "problems": []
+      },
+      "text": [
+        "1 spots of 3",
+        "SB vs BB               SB open to 2bb                     Range Library    20bb —            No ante"
+      ]
+    },
+    {
+      "op": "library_spot",
+      "json": {
+        "spot": {
+          "id": "ref:synthetic_hu_20bb.json#R2",
+          "title": "SB vs BB",
+          "sub": "SB open to 2bb",
+          "hero": "BB",
+          "villain": "SB",
+          "kind": "vs_open",
+          "kind_label": "vs open",
+          "line": "R2",
+          "format": "chipev",
+          "format_label": "MTT ChipEV",
+          "stage": null,
+          "stage_label": null,
+          "players": 2,
+          "players_label": "Heads-up",
+          "depth": 20.0,
+          "source": "range_library",
+          "source_label": "Range Library",
+          "pack": "Range Library · synthetic",
+          "read_only": true,
+          "exploitability_pct": null,
+          "expl_text": "—",
+          "ante": {
+            "type": "none",
+            "bb": 0.0,
+            "on_top": false
+          },
+          "ante_text": "No ante",
+          "ante_short": "No ante",
+          "tree": "Open 2bb · all-in",
+          "version": "—",
+          "state": "local",
+          "state_text": "Local",
+          "bytes": 1195,
+          "path": "{TMP}/synthetic_hu_20bb.json",
+          "favourite": false,
+          "totals": [
+            {
+              "code": "R20",
+              "label": "All-in 20bb",
+              "freq": 8.0
+            },
+            {
+              "code": "C",
+              "label": "Call",
+              "freq": 52.0
+            },
+            {
+              "code": "F",
+              "label": "Fold",
+              "freq": 40.0
+            }
+          ],
+          "grid": {
+            "classes": {
+              "$array_len": 169,
+              "$sha": "9ac1d305342fd5b1",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": "AA"
+                },
+                {
+                  "i": 1,
+                  "v": "AKs"
+                },
+                {
+                  "i": 84,
+                  "v": "88"
+                },
+                {
+                  "i": 168,
+                  "v": "22"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "code": "R20",
+                "label": "All-in 20bb",
+                "freq": 8.0,
+                "allin": true,
+                "size": 20.0,
+                "shares": {
+                  "$array_len": 169,
+                  "$sha": "65d5af09b00e4545",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.26
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.4
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.06
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.38
+                    }
+                  ]
+                }
+              },
+              {
+                "code": "C",
+                "label": "Call",
+                "freq": 52.0,
+                "allin": false,
+                "size": 2.0,
+                "shares": {
+                  "$array_len": 169,
+                  "$sha": "96195a7669ba173d",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.14
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.32
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.12
+                    }
+                  ]
+                }
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 40.0,
+                "allin": false,
+                "size": 0.0,
+                "shares": {
+                  "$array_len": 169,
+                  "$sha": "6bf4c315575fe492",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.74
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.46
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.62
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.5
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "others": [],
+        "resolve": {
+          "kind": "reference",
+          "name": "SB vs BB · 20bb · from Range Library",
+          "nash": {
+            "stacks": [
+              20.0,
+              20.0
+            ],
+            "big_blind": 1,
+            "small_blind": 0.5,
+            "ante": 0.0,
+            "ante_type": "regular",
+            "equity": {
+              "model": "chip_ev"
+            },
+            "tree": {
+              "type": "simple",
+              "preflop_sizes": [
+                "2bb",
+                "all-in",
+                "all-in",
+                "all-in"
+              ],
+              "allowed_flats_per_raise": [
+                0,
+                1,
+                1,
+                1,
+                0
+              ],
+              "allow_sb_complete": true
+            },
+            "locks": [
+              {
+                "node": "[]",
+                "action": "R2",
+                "range": {
+                  "$string_len": 1768,
+                  "$sha": "2732365424d2d815",
+                  "$head": "KK:0.400, QQ:0.280, JJ:0.160, TT:0.040, 99:0.440, 88:0.320, 77:0.200, 66:0.080, 55:0.480, 44:0.360, 33:0.240, 22:0.120, AKs:0.140, AQs:0.280, AJs:0.420, ATs:0.040, A9s:0.180, A8s:0.320, A7s:0.460, A6s:0.080, A5s:0.220, A4s:0.360, A3s:0.500, A2s:0.120, AKo:0.260, AJo:0.260, A9o:0.260, A7o:0.260, A5o:"
+                }
+              }
+            ]
+          },
+          "ranges": [
+            {
+              "seat": "BB",
+              "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+            },
+            {
+              "seat": "SB",
+              "range": {
+                "$string_len": 1768,
+                "$sha": "2732365424d2d815",
+                "$head": "KK:0.400, QQ:0.280, JJ:0.160, TT:0.040, 99:0.440, 88:0.320, 77:0.200, 66:0.080, 55:0.480, 44:0.360, 33:0.240, 22:0.120, AKs:0.140, AQs:0.280, AJs:0.420, ATs:0.040, A9s:0.180, A8s:0.320, A7s:0.460, A6s:0.080, A5s:0.220, A4s:0.360, A3s:0.500, A2s:0.120, AKo:0.260, AJo:0.260, A9o:0.260, A7o:0.260, A5o:"
+              }
+            }
+          ],
+          "notes": []
+        }
+      },
+      "text": [
+        "SB vs BB · SB open to 2bb",
+        "MTT ChipEV · Heads-up · 20bb · Range Library",
+        "No ante · Expl — · Open 2bb · all-in · —",
+        "All-in 20bb      8.0%",
+        "Call            52.0%",
+        "Fold            40.0%"
+      ]
+    },
+    {
+      "op": "library_spot",
+      "json": {
+        "spot": {
+          "id": "ref:synthetic_hu_20bb.json#R2",
+          "title": "SB vs BB",
+          "sub": "SB open to 2bb",
+          "hero": "BB",
+          "villain": "SB",
+          "kind": "vs_open",
+          "kind_label": "vs open",
+          "line": "R2",
+          "format": "chipev",
+          "format_label": "MTT ChipEV",
+          "stage": null,
+          "stage_label": null,
+          "players": 2,
+          "players_label": "Heads-up",
+          "depth": 20.0,
+          "source": "range_library",
+          "source_label": "Range Library",
+          "pack": "Range Library · synthetic",
+          "read_only": true,
+          "exploitability_pct": null,
+          "expl_text": "—",
+          "ante": {
+            "type": "none",
+            "bb": 0.0,
+            "on_top": false
+          },
+          "ante_text": "No ante",
+          "ante_short": "No ante",
+          "tree": "Open 2bb · all-in",
+          "version": "—",
+          "state": "local",
+          "state_text": "Local",
+          "bytes": 1195,
+          "path": "{TMP}/synthetic_hu_20bb.json",
+          "favourite": false,
+          "totals": [
+            {
+              "code": "R20",
+              "label": "All-in 20bb",
+              "freq": 8.0
+            },
+            {
+              "code": "C",
+              "label": "Call",
+              "freq": 52.0
+            },
+            {
+              "code": "F",
+              "label": "Fold",
+              "freq": 40.0
+            }
+          ]
+        },
+        "node": {
+          "line": "",
+          "seat": 0,
+          "actor": "SB",
+          "grid": {
+            "classes": {
+              "$array_len": 169,
+              "$sha": "9ac1d305342fd5b1",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": "AA"
+                },
+                {
+                  "i": 1,
+                  "v": "AKs"
+                },
+                {
+                  "i": 84,
+                  "v": "88"
+                },
+                {
+                  "i": 168,
+                  "v": "22"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "code": "R20",
+                "label": "All-in 20bb",
+                "freq": 10.0,
+                "allin": true,
+                "size": 20.0,
+                "shares": {
+                  "$array_len": 169,
+                  "$sha": "65d5af09b00e4545",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.26
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.4
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.06
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.38
+                    }
+                  ]
+                }
+              },
+              {
+                "code": "R2",
+                "label": "Raise to 2bb",
+                "freq": 40.0,
+                "allin": false,
+                "size": 2.0,
+                "shares": {
+                  "$array_len": 169,
+                  "$sha": "96195a7669ba173d",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.14
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.32
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.12
+                    }
+                  ]
+                }
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 50.0,
+                "allin": false,
+                "size": 0.0,
+                "shares": {
+                  "$array_len": 169,
+                  "$sha": "6bf4c315575fe492",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.74
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.46
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.62
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.5
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "reach": null
+        },
+        "seats": [
+          "SB",
+          "BB"
+        ]
+      },
+      "text": [
+        "All-in 20bb 10.0%, Raise to 2bb 40.0%, Fold 50.0%"
+      ]
+    },
+    {
+      "op": "library_spot",
+      "json": {
+        "spot": {
+          "id": "theta:hu-20bb-first",
+          "title": "SB open",
+          "sub": "SB first in",
+          "hero": "SB",
+          "villain": null,
+          "kind": "open",
+          "kind_label": "Open",
+          "line": "",
+          "format": "chipev",
+          "format_label": "MTT ChipEV",
+          "stage": null,
+          "stage_label": null,
+          "players": 2,
+          "players_label": "Heads-up",
+          "depth": 20.0,
+          "source": "theta",
+          "source_label": "Theta",
+          "pack": "Theta library",
+          "read_only": false,
+          "exploitability_pct": 0.05,
+          "expl_text": "0.05% pot",
+          "ante": {
+            "type": "bb",
+            "bb": 1.0,
+            "on_top": false
+          },
+          "ante_text": "BB ante 1bb · from stack",
+          "ante_short": "BB 1bb",
+          "tree": "Open 2bb · all-in",
+          "version": "theta golden",
+          "state": "remote",
+          "state_text": "↓",
+          "bytes": null,
+          "path": "{TMP}/hu_20bb.json",
+          "favourite": false,
+          "totals": [
+            {
+              "code": "R2",
+              "label": "Raise to 2bb",
+              "freq": 60.0
+            },
+            {
+              "code": "F",
+              "label": "Fold",
+              "freq": 40.0
+            }
+          ],
+          "grid": {
+            "classes": {
+              "$array_len": 169,
+              "$sha": "9ac1d305342fd5b1",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": "AA"
+                },
+                {
+                  "i": 1,
+                  "v": "AKs"
+                },
+                {
+                  "i": 84,
+                  "v": "88"
+                },
+                {
+                  "i": 168,
+                  "v": "22"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "code": "R2",
+                "label": "Raise to 2bb",
+                "freq": 60.0,
+                "allin": false,
+                "size": 2.0,
+                "shares": {
+                  "$array_len": 169,
+                  "$sha": "92915a03b04954d1",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.6
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.6
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.6
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.6
+                    }
+                  ]
+                }
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 40.0,
+                "allin": false,
+                "size": 0.0,
+                "shares": {
+                  "$array_len": 169,
+                  "$sha": "da4decc8269366c8",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.4
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.4
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.4
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.4
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "others": [
+          {
+            "id": "ref:synthetic_hu_20bb.json#",
+            "title": "SB open",
+            "sub": "SB first in",
+            "hero": "SB",
+            "villain": null,
+            "kind": "open",
+            "kind_label": "Open",
+            "line": "",
+            "format": "chipev",
+            "format_label": "MTT ChipEV",
+            "stage": null,
+            "stage_label": null,
+            "players": 2,
+            "players_label": "Heads-up",
+            "depth": 20.0,
+            "source": "range_library",
+            "source_label": "Range Library",
+            "pack": "Range Library · synthetic",
+            "read_only": true,
+            "exploitability_pct": null,
+            "expl_text": "—",
+            "ante": {
+              "type": "none",
+              "bb": 0.0,
+              "on_top": false
+            },
+            "ante_text": "No ante",
+            "ante_short": "No ante",
+            "tree": "Open 2bb · all-in",
+            "version": "—",
+            "state": "local",
+            "state_text": "Local",
+            "bytes": 1195,
+            "path": "{TMP}/synthetic_hu_20bb.json",
+            "favourite": false,
+            "totals": [
+              {
+                "code": "R20",
+                "label": "All-in 20bb",
+                "freq": 10.0
+              },
+              {
+                "code": "R2",
+                "label": "Raise to 2bb",
+                "freq": 40.0
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 50.0
+              }
+            ]
+          }
+        ],
+        "resolve": {
+          "kind": "theta",
+          "path": "{TMP}/hu_20bb.json",
+          "on_disk": false
+        }
+      },
+      "text": [
+        "SB open · SB first in",
+        "MTT ChipEV · Heads-up · 20bb · Theta",
+        "BB ante 1bb · from stack · Expl 0.05% pot · Open 2bb · all-in · theta golden",
+        "Raise to 2bb    60.0%",
+        "Fold            40.0%"
+      ]
+    },
+    {
+      "op": "library_mark",
+      "json": {
+        "id": "ref:synthetic_hu_20bb.json#R2",
+        "favourite": true,
+        "removed": false,
+        "favourites": [
+          "ref:synthetic_hu_20bb.json#R2"
+        ]
+      },
+      "text": [
+        "ref:synthetic_hu_20bb.json#R2 ★"
+      ]
+    },
+    {
+      "op": "library_spots",
+      "json": {
+        "count": 1,
+        "total": 3,
+        "counts": {
+          "included": 0,
+          "downloaded": 0,
+          "remote": 1,
+          "local": 2,
+          "favourites": 1
+        },
+        "sources": [
+          {
+            "id": "theta",
+            "label": "Theta",
+            "reference": false,
+            "count": 1
+          },
+          {
+            "id": "range_library",
+            "label": "Range Library",
+            "reference": true,
+            "count": 2
+          },
+          {
+            "id": "gtow",
+            "label": "GTOW pack",
+            "reference": true,
+            "count": 0
+          },
+          {
+            "id": "octopi",
+            "label": "Octopi pack",
+            "reference": true,
+            "count": 0
+          }
+        ],
+        "tree": [
+          {
+            "id": "cash",
+            "label": "Cash",
+            "count": 0,
+            "children": []
+          },
+          {
+            "id": "chipev",
+            "label": "MTT ChipEV",
+            "count": 3,
+            "children": [
+              {
+                "id": "2",
+                "label": "Heads-up",
+                "players": 2,
+                "count": 3,
+                "children": [
+                  {
+                    "id": "20",
+                    "label": "20bb",
+                    "depth": 20.0,
+                    "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "icm",
+            "label": "MTT ICM",
+            "count": 0,
+            "children": []
+          },
+          {
+            "id": "bounty",
+            "label": "Bounty",
+            "count": 0,
+            "children": []
+          }
+        ],
+        "tokens": [],
+        "spots": [
+          {
+            "id": "ref:synthetic_hu_20bb.json#R2",
+            "title": "SB vs BB",
+            "sub": "SB open to 2bb",
+            "hero": "BB",
+            "villain": "SB",
+            "kind": "vs_open",
+            "kind_label": "vs open",
+            "line": "R2",
+            "format": "chipev",
+            "format_label": "MTT ChipEV",
+            "stage": null,
+            "stage_label": null,
+            "players": 2,
+            "players_label": "Heads-up",
+            "depth": 20.0,
+            "source": "range_library",
+            "source_label": "Range Library",
+            "pack": "Range Library · synthetic",
+            "read_only": true,
+            "exploitability_pct": null,
+            "expl_text": "—",
+            "ante": {
+              "type": "none",
+              "bb": 0.0,
+              "on_top": false
+            },
+            "ante_text": "No ante",
+            "ante_short": "No ante",
+            "tree": "Open 2bb · all-in",
+            "version": "—",
+            "state": "local",
+            "state_text": "Local",
+            "bytes": 1195,
+            "path": "{TMP}/synthetic_hu_20bb.json",
+            "favourite": true,
+            "totals": [
+              {
+                "code": "R20",
+                "label": "All-in 20bb",
+                "freq": 8.0
+              },
+              {
+                "code": "C",
+                "label": "Call",
+                "freq": 52.0
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 40.0
+              }
+            ]
+          }
+        ],
+        "near": [],
+        "favourites": [
+          {
+            "id": "ref:synthetic_hu_20bb.json#R2",
+            "title": "SB vs BB",
+            "sub": "SB open to 2bb",
+            "hero": "BB",
+            "villain": "SB",
+            "kind": "vs_open",
+            "kind_label": "vs open",
+            "line": "R2",
+            "format": "chipev",
+            "format_label": "MTT ChipEV",
+            "stage": null,
+            "stage_label": null,
+            "players": 2,
+            "players_label": "Heads-up",
+            "depth": 20.0,
+            "source": "range_library",
+            "source_label": "Range Library",
+            "pack": "Range Library · synthetic",
+            "read_only": true,
+            "exploitability_pct": null,
+            "expl_text": "—",
+            "ante": {
+              "type": "none",
+              "bb": 0.0,
+              "on_top": false
+            },
+            "ante_text": "No ante",
+            "ante_short": "No ante",
+            "tree": "Open 2bb · all-in",
+            "version": "—",
+            "state": "local",
+            "state_text": "Local",
+            "bytes": 1195,
+            "path": "{TMP}/synthetic_hu_20bb.json",
+            "favourite": true,
+            "totals": [
+              {
+                "code": "R20",
+                "label": "All-in 20bb",
+                "freq": 8.0
+              },
+              {
+                "code": "C",
+                "label": "Call",
+                "freq": 52.0
+              },
+              {
+                "code": "F",
+                "label": "Fold",
+                "freq": 40.0
+              }
+            ]
+          }
+        ],
+        "problems": []
+      },
+      "text": [
+        "1 spots of 3",
+        "SB vs BB               SB open to 2bb                     Range Library    20bb —            No ante"
+      ]
+    }
+  ]
+}
