@@ -1957,6 +1957,22 @@ impl McSolver {
         }
     }
 
+    /// Whether the average strategies left out deals the regrets kept: a "reset strategies", or the rounds of a
+    /// realization or leaf-net solve. An update adds the same weight to a hand class's strategy sums and to the
+    /// weight beside its regrets, so without either the two totals are equal.
+    pub fn strategies_restarted(&self) -> bool {
+        let (mut sums, mut weights) = (0.0, 0.0);
+        for d in self.nodes.iter().filter_map(Node::decision).filter(|d| d.store.kind == StoreKind::BucketSums) {
+            let (n, data) = (d.store.actions, &d.store.data);
+            for bucket in 0..d.buckets() {
+                let at = d.store.sums(bucket).expect("strategy sums per bucket");
+                sums += (at..at + n).map(|i| data[i].get()).sum::<f64>();
+                weights += data[d.store.regrets(bucket) + n].get();
+            }
+        }
+        sums < 0.999 * weights
+    }
+
     /// What the tree's builder says of each decision's actions, as a tree read from a file has
     /// it (a pruned tree may keep what the decision had before).
     pub fn relink(&mut self) {
