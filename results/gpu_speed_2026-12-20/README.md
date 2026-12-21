@@ -56,3 +56,26 @@ worktrees shared one `CARGO_TARGET_DIR`, cargo names a workspace crate's artifac
 root, and its freshness check looks only at the mtimes of the files the last build read, so the other checkout's
 library counted as fresh. That run's 3 failures (`gpu_kernel` "subtree") are void; after `cargo clean -p` of the
 changed crates the suite passes (above). The leaf-net branch builds in its own target folder since.
+
+## Item 6: the breadth-first kernel itself
+
+Instruments first, changes only where the morning A/B (`item6.sh`, `item6_summary.py` → raw/item6.txt) shows a gain
+with the same answers:
+
+- **Per-phase profile** (`GpuSolver::set_profile`, gpu_bench `GPU_PROFILE=1`): each phase of an iteration (reaches,
+  terminals, values with the DCFR update) in a command buffer of its own, timed by the GPU's own clock
+  (`GPUStartTime` / `GPUEndTime`). Indicative only (loaded machine, fast-test build), turn Kh7d2c5s small menu:
+  reaches 0.64, terminals 0.59, values 0.95 ms per iteration: the level passes, not the showdowns, take ~70 %.
+- **Threadgroup width** along the hands (`set_threadgroup_width`, `GPU_TGW`; 64 by default): 32 / 64 / 128 / 256.
+  Same gain and EVs at every width (it only regroups independent threads).
+- **Regret matching fused into the values pass** (`up_rm`, `set_fused_regret_matching`, `GPU_FUSE=1`): the traverser's
+  new strategy is written where its regrets are updated, so the next pass skips its `rm` dispatches (one per decision
+  level). Same arithmetic on the same entries by the same thread: the same bits
+  (`gpu::tests::fused_regret_matching_gives_the_same_bits`: river, turn and a reduced two-tone turn, fused from the
+  start and half-way). DCFR with sums only; low_memory / compact keep `rm_li`. Off until the A/B.
+- **Router fallback**: where the breadth-first kernel is preferred but its `new` refuses the game, the subtree kernel
+  takes it when it can (with the reason in the note).
+
+Not done: f16 rows (the GPU differential tests' tolerances are tighter than f16's 11 bits over 1,000 iterations; not
+tried), batching CPU↔GPU syncs (the loop already encodes all iterations of a call in one command buffer; the only
+syncs are at `iterate`'s end).
