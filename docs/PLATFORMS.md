@@ -721,6 +721,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   `fma(a, b, 0)`, never `a * b`.
 - **`auto`** takes CUDA from 10,000 decisions (`auto_min_decisions`): a river ran slower than on the CPU, a turn of
   10,410 decisions 3.6x faster (RTX 3090 against 6 threads of a Ryzen 7 5800X).
+- **Untested on CUDA** (2026-12-21): the router's current CubeCL arms, and spots where the second opponent has the
+  larger range.
 - **Tables that differ from Metal's on purpose**: a rank table per river context (where each strength starts and ends
   in each card's hands) replaces a binary search per hand and card, and the walk over every hand is cut in 32 chunks.
 - **Env**: `THETA_GPU3_DF=0` sums in compensated f32 (a comparison, not a mode to use). On a Mac the tests run on

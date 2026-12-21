@@ -94,10 +94,14 @@ tests (`raw/rtx3090/base_kernel/tests_wgpu_df1.txt`). The solver now probes the 
 the router then solves on the CPU. The later wgpu logs end in "12 passed" because every solver test was **skipped** on
 the refused device. AMD and Intel: untested; decided by the probe at run time.
 
-### Routing
+### Not tested on CUDA yet
 
-`gpu` and `auto` ran on CUDA; an unsupported algorithm and a refused device ran on the CPU, each with its reason
-(`gpu_multiway_route`, on the pod).
+- **The current router arms** (`gpu_multiway_route`: `start`, `device_refusal`, the 10,000-decision minimum). An
+  earlier version ran on the pod: `gpu` and `auto` solved on CUDA, and an unsupported algorithm and a refused device
+  went to the CPU, each with its reason.
+- **Ranges that grow from the first player to the last** (`gpu3_cubecl_matches_the_cpu_second_opponent_wider`). In every
+  spot tested so far they shrink.
+- **The upload buffer's move** into `gpu_cubecl::CubeBuf` (the same bytes, no kernel change).
 
 ## Cost of a label flop
 

@@ -930,9 +930,8 @@ pub fn up(
 // Host side: the shared plan (`gpu_multiway_plan`) uploaded through CubeCL, its passes dispatched as `#[cube]` launches.
 // ---------------------------------------------------------------------------------------------------------------------
 
-use cubecl::server::Handle;
-use rayon::prelude::*;
 
+use crate::gpu_cubecl::CubeBuf as Buf;
 use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
 
@@ -940,13 +939,6 @@ use crate::multiway::solver::Game;
 const SCRATCH_BYTES: usize = 256 << 20;
 /// The largest grid dimension every runtime takes (CUDA's y and z, WebGPU's every dimension).
 const GRID_MAX: u32 = 65_535;
-
-/// A device buffer and its length in elements (launches state it).
-#[derive(Clone)]
-pub(crate) struct Buf {
-    h: Handle,
-    len: usize,
-}
 
 struct Bufs {
     kind: Buf,
@@ -1029,39 +1021,27 @@ fn rank_table(p: &Plan3) -> Result<(Vec<u32>, Vec<u32>, Vec<u32>), String> {
     Ok((rank, base, gstr))
 }
 
-/// Upload the words `f(0) .. f(n - 1)` (one zero word for an empty table), converted straight into the upload's bytes.
-fn up_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> Buf {
-    let len = n.max(1);
-    let mut bytes = vec![0u8; len * 4];
-    bytes[..n * 4].par_chunks_mut(1 << 20).enumerate().for_each(|(c, out)| {
-        for (i, w) in out.chunks_exact_mut(4).enumerate() {
-            w.copy_from_slice(&f((c << 18) + i).to_le_bytes());
-        }
-    });
-    Buf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)), len }
+/// A 16-bit table widened to u32 (WGSL has no 16-bit integers; NO16 stays 0xFFFF).
+fn up_u16(client: &Client, x: &[u16]) -> Buf {
+    Buf::from_words(client, x.len(), |i| x[i] as u32)
 }
 
 fn up_u32(client: &Client, x: &[u32]) -> Buf {
-    up_words(client, x.len(), |i| x[i])
-}
-
-/// A 16-bit table widened to u32 (WGSL has no 16-bit integers; NO16 stays 0xFFFF).
-fn up_u16(client: &Client, x: &[u16]) -> Buf {
-    up_words(client, x.len(), |i| x[i] as u32)
+    Buf::from_words(client, x.len(), |i| x[i])
 }
 
 pub(crate) fn up_f32(client: &Client, x: &[f32]) -> Buf {
-    up_words(client, x.len(), |i| x[i].to_bits())
+    Buf::from_words(client, x.len(), |i| x[i].to_bits())
 }
 
 fn zeros(client: &Client, n: usize) -> Buf {
-    let len = n.max(1);
-    Buf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(vec![0u8; len * 4])), len }
+    Buf::from_words(client, n, |_| 0)
 }
 
 pub(crate) fn read_f32(client: &Client, b: &Buf, n: usize) -> Result<Vec<f32>, String> {
-    let bytes = client.read_one(b.h.clone()).map_err(|e| format!("CubeCL: {e:?}"))?;
-    Ok(bytes.chunks_exact(4).take(n).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+    let mut v = b.read_f32(client)?;
+    v.truncate(n);
+    Ok(v)
 }
 
 /// Grid of `total` cubes with no dimension past `GRID_MAX` (kernels read their index with `cube_lin`; cubes past
@@ -1191,7 +1171,7 @@ impl GpuMultiwayCubecl {
     /// Bytes of device buffers.
     pub fn bytes(&self) -> u64 {
         // The rank table and one more table entry per card segment are this backend's own.
-        let own = self.b.rank.len + self.slots as usize * 53 * 3 * self.plan.words();
+        let own = self.b.rank.len() + self.slots as usize * 53 * 3 * self.plan.words();
         self.plan.bytes(self.slots as usize) + own as u64 * 4
     }
 
@@ -1305,11 +1285,8 @@ struct Enc<'a> {
     profile: Option<&'a mut Profile>,
 }
 
-/// `BufferArg` of one of our buffers.
 pub(crate) fn arg(b: &Buf) -> BufferArg {
-    // SAFETY: a buffer of ours made by `up_u32` / `zeros` with exactly `len` four-byte elements, never resized; the
-    // launches are CubeCL's checked ones (bounds-checked in the kernel).
-    unsafe { BufferArg::from_raw_parts(b.h.clone(), b.len) }
+    b.arg()
 }
 
 impl Enc<'_> {
