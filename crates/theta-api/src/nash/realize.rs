@@ -55,27 +55,55 @@ fn realize_tables_dir(given: &Option<String>) -> Option<PathBuf> {
     }
 }
 
-/// What identifies a calculation's tables: the hand, the tree, the equity model and the settings.
+/// What identifies a calculation's flop solves. Derived from the whole settings: the hand and the equity model go in
+/// as they are, and the options are taken apart field by field without a `..`, so a new option does not compile until
+/// it is put in the key or named here as one that cannot change a round. The build is in it too: solves made by an
+/// older theta (another flop solver, a bug since fixed) are not read.
 fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
-    let s = &solver.setup;
+    let RealizeOptions {
+        settings,
+        rounds: _, // each round has its own file: a run with more rounds goes on from the earlier ones
+        round_iterations,
+        cache_dir: _,
+    } = r;
+    let McOptions {
+        iterations,
+        threads,
+        sampling,
+        runouts,
+        rng_state,
+        seed,
+        max_active,
+        check,
+        // The nodelocks go on after the rounds (`sample_monte_carlo`): the rounds are the unlocked game's.
+        locks: _,
+        frequency_locks: _,
+        lock_after: _,
+        reset: _,
+        // Sampling after the rounds.
+        more: _,
+        // Nothing is bucketed without betting after the flop, and a subtree has no realization.
+        abstraction: _,
+        subtree: _,
+        // Limits, files and what is shown.
+        memory_mb: _,
+        full: _,
+        save: _,
+        export: _,
+        estimate_only: _,
+        view: _,
+        realize: _,
+    } = a;
     let mut text = format!(
-        "v1|{:?}|{}|{}|{}|{:?}|{:?}|{}|{}|{:?}|{}|",
-        s.stacks,
-        s.big_blind,
-        s.small_blind,
-        s.ante,
-        s.ante_type,
+        "v2|{}|{}|{:?}|{:?}|{settings:?}|{}|{}|{sampling:?}|{}|{rng_state:?}|{seed}|{max_active:?}|{check:?}|",
+        env!("CARGO_PKG_VERSION"),
+        crate::cache::build_stamp(),
+        solver.setup,
         solver.valuation.model,
-        serde_json::to_string(&r.settings).unwrap_or_default(),
-        r.round_iterations.unwrap_or(a.iterations),
-        a.threads == 1,
-        a.seed,
+        round_iterations.unwrap_or(*iterations),
+        *threads == 1,
+        runouts.unwrap_or(super::DEFAULT_RUNOUTS),
     );
-    // Heads-up and with a dead small blind the tables of 2026-12-20 and before had the two players the wrong way round
-    // after the flop; naming the first to act there leaves them behind (every other table's key stays as it was).
-    if s.first_after_flop() + 2 != s.players() {
-        text.push_str(&format!("first after the flop {}|", s.first_after_flop()));
-    }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
             if end.players.len() > 1 {
@@ -91,7 +119,8 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
 /// Returns the report of every round.
 pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Value, String> {
     let deals = r.round_iterations.unwrap_or(a.iterations);
-    let dir = realize_tables_dir(&r.cache_dir);
+    // The leaf net solves no flop: there is nothing to keep.
+    let dir = realize_tables_dir(&r.cache_dir).filter(|_| !r.settings.leafnet);
     let key = cache_key(solver, r, a);
     let threads = match a.threads {
         0 => std::thread::available_parallelism().map_or(1, |t| t.get()),
@@ -105,11 +134,10 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
     for round in 1..=r.rounds {
         let started = std::time::Instant::now();
         let cache = dir.as_ref().map(|d| theta_preflop::realize::cache_path(d, &key, round));
-        // A round whose solves are cached needs no sampling, unless the tables also use the ranges
-        // (smoothing weights them, averaged rounds go on from them): then the sampling is redone.
-        let cached = cache.as_ref().is_some_and(|c| c.exists());
-        let uses_ranges = r.settings.smooth > 0.0 || r.settings.average;
-        if (!cached || uses_ranges) && deals > 0 {
+        // Always sampled, also when the round's file exists: the tables depend on the ranges (which ends are
+        // solved, the means, everything of the leaf net), and so do the next rounds. Until 2026-12-21 a round with
+        // a file was not sampled, and its ranges were every hand playing every action equally often.
+        if deals > 0 {
             if threads == 1 {
                 solver.run(deals);
             } else {
@@ -118,9 +146,12 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         }
         let sampled = started.elapsed().as_secs_f64();
         let mut progress = |line: &str| eprintln!("{line}");
+        let file = cache.as_deref().map(|path| theta_preflop::realize::RoundFile { path, repeatable: threads == 1 });
         let (table, report, tables) =
-            theta_preflop::realize::compute(solver, &r.settings, round, cache.as_deref(), &previous, &solve_flop, &mut progress)?;
+            theta_preflop::realize::compute(solver, &r.settings, round, file, &previous, &solve_flop, &mut progress)?;
         previous = tables;
+        // Every solve of the round came from its file.
+        let cached = report.postflop_solves == 0 && report.ends.iter().any(|e| e.source == "cached");
         let moved: Option<f64> = (!last_freq.is_empty()).then(|| {
             report.ends.iter().map(|e| (e.frequency - last_freq.get(&e.path).copied().unwrap_or(0.0)).abs()).sum::<f64>()
         });
