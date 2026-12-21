@@ -1,0 +1,691 @@
+######## 2026-12-21T09:07:42Z Probe UVM on new pod
+$ S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP"; for i in 1 2 3 4 5 6; do $S true 2>/dev/null && break; sleep 20; done; $S 'cat /dev/null > /dev/nvidia-uvm 2>&1 && echo uvm-ok; head -c0 /dev/nvidia-uvm && echo uvm-read-ok; nvidia-smi -L' 2>&1 | grep -v Warning
+--->
+uvm-ok
+uvm-read-ok
+GPU 0: NVIDIA GeForce RTX 4090 (UUID: GPU-f27c26ce-d952-9893-3ad4-0f62c609e48e)
+
+######## 2026-12-21T09:08:13Z Ship tree to pod, start session
+$ cd ~/code-wt-theta-gpustore && SP=SCRATCH && git archive HEAD theta/Cargo.toml theta/Cargo.lock theta/.cargo theta/third_party theta/scripts/gpu-cloud theta/crates ':(exclude)theta/crates/theta-preflop/data' ':(exclude)theta/crates/*/tests/data' ':(exclude)theta/crates/*/tests/golden' | gzip > $SP/pod3.tgz && S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP" && $S 'tar -xz -C /root' < $SP/pod3.tgz 2>/dev/null && $S 'tar -x -C /root' < $SP/extra.tar 2>/dev/null; git archive HEAD theta/crates/theta-postflop/examples/cubecl_bench.rs | $S 'tar -x -C /root' 2>/dev/null; $S 'echo 0.0.0-pod > /root/theta/version.txt; ls /root/theta/crates/theta-preflop/data/; cp /root/theta/scripts/gpu-cloud/storage_session.sh /root/; mkdir -p /root/out/raw; nohup setsid bash /root/storage_session.sh all > /root/session.log 2>&1 < /dev/null & sleep 2; head -3 /root/session.log' 2>/dev/null
+--->
+sklansky.range
+[09:08:25] packages
+
+######## 2026-12-21T09:08:34Z Wait then check both sessions
+$ sleep 600; cat ~/code-wt-theta-gpustore/theta/results/gpu_cubecl_storage_2026-12-21/raw/mac/session.log 2>/dev/null; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -3 /root/session.log' 2>/dev/null
+--->
+Command was moved to the background (ID: bbz3w91cs) after running for 180s. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bbz3w91cs.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+[the finished command]
+[09:13:12] tests: CUDA
+[09:16:28] tests: CubeCL wgpu (Vulkan)
+[09:18:04] tests: the shared GPU-vs-CPU check and the locks on CubeCL (default device)
+
+[exited with code 0]
+
+
+######## 2026-12-21T09:14:40Z Check status
+$ cat ~/code-wt-theta-gpustore/theta/results/gpu_cubecl_storage_2026-12-21/raw/mac/session.log 2>/dev/null; ls ~/Code/.bench_lock 2>&1|tr '\n' ' '; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -3 /root/session.log' 2>/dev/null
+--->
+. .. owner quiet_wait     Finished `release` profile [optimized] target(s) in 1m 58s
+  Executable unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef)
+[09:13:12] tests: CUDA
+
+######## 2026-12-21T09:14:45Z Pod CUDA tests progress
+$ sleep 170; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -2 /root/session.log; grep exit /root/out/machine.txt; grep -E "^test |test result" /root/out/raw/tests_cuda.txt | tail -12' 2>/dev/null
+--->
+Command was moved to the background (ID: bhqa8rm1s) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bhqa8rm1s.output. You will be notified when it completes. Until then it has not finished, whatever its output shows, so do not start a step that needs its result. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+[the finished command]
+[09:13:12] tests: CUDA
+[09:16:28] tests: CubeCL wgpu (Vulkan)
+tests_cuda_exit: 101
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime cuda: 1024
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+test gpu_cubecl::tests::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+test gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... CubeCL runtime cuda: 1024
+test gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 156 filtered out; finished in 194.95s
+
+[exited with code 0]
+
+
+######## 2026-12-21T09:17:14Z Pod CUDA test results
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -2 /root/session.log; grep exit /root/out/machine.txt; grep -hE "^test |test result|panicked" /root/out/raw/tests_cuda.txt | tail -14' 2>/dev/null; ls ~/Code/.bench_lock 2>&1 | tr '\n' ' '; date
+--->
+[09:13:12] tests: CUDA
+[09:16:28] tests: CubeCL wgpu (Vulkan)
+tests_cuda_exit: 101
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime cuda: 1024
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve' (11321) panicked at crates/theta-postflop/src/gpu_cubecl.rs:3280:34:
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu' (11341) panicked at crates/theta-postflop/src/gpu_cubecl.rs:3200:53:
+test gpu_cubecl::tests::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel' (11342) panicked at crates/theta-postflop/src/gpu_cubecl.rs:3034:31:
+test gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel' (11349) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2949:38:
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... CubeCL runtime cuda: 1024
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu' (11378) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2749:47:
+test gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel' (11379) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2429:43:
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 156 filtered out; finished in 194.95s
+. .. owner quiet_wait Mon Dec 21 01:17:16 PST 2026
+
+######## 2026-12-21T09:17:18Z CUDA panic messages
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'grep -A4 "panicked" /root/out/raw/tests_cuda.txt | head -40' 2>/dev/null
+--->
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve' (11321) panicked at crates/theta-postflop/src/gpu_cubecl.rs:3280:34:
+called `Result::unwrap()` on an `Err` value: "CubeCL: The device is poisoned\nCaused by:\n  cuEventSynchronize failed with status 700\nBacktrace:\nNo backtrace available"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+--
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu' (11341) panicked at crates/theta-postflop/src/gpu_cubecl.rs:3200:53:
+called `Result::unwrap()` on an `Err` value: Several failures at once
+Caused by:
+  The bytes were never written (failure #1217, still claiming 1 buffer(s))
+Caused by:
+--
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel' (11342) panicked at crates/theta-postflop/src/gpu_cubecl.rs:3034:31:
+called `Result::unwrap()` on an `Err` value: "CubeCL: The device is poisoned\nCaused by:\n  cuStreamCreate failed with status 700\nBacktrace:\nNo backtrace available"
+FAILED
+test gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel' (11349) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2949:38:
+called `Result::unwrap()` on an `Err` value: "CubeCL: The device is poisoned\nCaused by:\n  cuStreamCreate failed with status 700\nBacktrace:\nNo backtrace available"
+FAILED
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... CubeCL runtime cuda: 1024
+
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu' (11378) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2749:47:
+called `Result::unwrap()` on an `Err` value: Several failures at once
+Caused by:
+  The bytes were never written (failure #1956, still claiming 1 buffer(s))
+Caused by:
+--
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel' (11379) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2429:43:
+called `Result::unwrap()` on an `Err` value: "CubeCL: The device is poisoned\nCaused by:\n  cuStreamCreate failed with status 700\nBacktrace:\nNo backtrace available"
+FAILED
+
+failures:
+
+######## 2026-12-21T09:17:36Z Run each CUDA test separately
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta && . $HOME/.cargo/env && export CARGO_TARGET_DIR=/root/theta-target; for t in gpu_cubecl_cuda_matches_the_cpu_kernel gpu_cubecl_cuda_compact_matches_the_cpu_kernel gpu_cubecl_cuda_bunching_matches_the_cpu_kernel gpu_cubecl_cuda_encoder_matches_the_cpu gpu_cubecl_cuda_16bit_rounding_matches_the_cpu; do THETA_GPU_TEST=1 timeout 600 cargo test -q --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --lib -- $t --exact gpu_cubecl::tests::$t --nocapture --test-threads 1 > /root/out/raw/one_$t.txt 2>&1; echo "$t $?"; done; ls /usr/local/cuda/bin 2>&1 | head -3' 2>/dev/null
+--->
+Command running in background with ID: by0pr9ur2. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/by0pr9ur2.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+[the finished command]
+gpu_cubecl_cuda_matches_the_cpu_kernel 0
+gpu_cubecl_cuda_compact_matches_the_cpu_kernel 101
+gpu_cubecl_cuda_bunching_matches_the_cpu_kernel 0
+gpu_cubecl_cuda_encoder_matches_the_cpu 0
+gpu_cubecl_cuda_16bit_rounding_matches_the_cpu 0
+ls: cannot access '/usr/local/cuda/bin': No such file or directory
+
+[exited with code 0]
+
+
+######## 2026-12-21T09:18:30Z Compact failure detail
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/out/raw; grep -hE "differ|identical|exploitab|panicked" -A2 one_gpu_cubecl_cuda_compact_matches_the_cpu_kernel.txt | head -20; echo ===; grep -hE "differ|exploitab|bits" one_gpu_cubecl_cuda_16bit_rounding_matches_the_cpu.txt one_gpu_cubecl_cuda_encoder_matches_the_cpu.txt one_gpu_cubecl_cuda_bunching_matches_the_cpu_kernel.txt | head; tail -3 /root/session.log' 2>/dev/null
+--->
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel' (11543) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2949:38:
+called `Result::unwrap()` on an `Err` value: "CubeCL: The device is poisoned\nCaused by:\n  cuEventSynchronize failed with status 700\nBacktrace:\nNo backtrace available"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+===
+2531 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+CubeCL 16-bit rounding: 0 of 161900 codes and scales differ from the CPU
+2531 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+CubeCL 8-bit encoder: 0 of 163 rows differ from the CPU (182320 codes)
+2531 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07642 vs 47.07642
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+bunching Ks 7d 2c 5h li false: exploitability 0.12749 vs 0.12455, OOP EV 47.35179 vs 47.35397
+bunching Ks 7d 2c 5h li true: exploitability 0.41460 vs 0.24452, OOP EV 47.36050 vs 47.36095
+[09:13:12] tests: CUDA
+[09:16:28] tests: CubeCL wgpu (Vulkan)
+[09:18:04] tests: the shared GPU-vs-CPU check and the locks on CubeCL (default device)
+
+######## 2026-12-21T09:19:08Z Find sanitizer package on pod
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'apt-cache search cuda-sanitizer 2>/dev/null | tail -3; tail -2 /root/session.log' 2>/dev/null
+--->
+[09:16:28] tests: CubeCL wgpu (Vulkan)
+[09:18:04] tests: the shared GPU-vs-CPU check and the locks on CubeCL (default device)
+
+######## 2026-12-21T09:19:14Z Add NVIDIA repo, find sanitizer
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'ls /etc/apt/sources.list.d/; (wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb -O /tmp/k.deb || curl -sSL -o /tmp/k.deb https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb) && dpkg -i /tmp/k.deb >/dev/null && apt-get update -qq >/dev/null 2>&1; apt-cache search cuda-sanitizer | tail -3' 2>/dev/null
+--->
+ubuntu.sources
+cuda-sanitizer-13-3 - CUDA Sanitizer
+cuda-sanitizer-13-4 - CUDA Sanitizer
+cuda-sanitizer-13-5 - CUDA Sanitizer
+
+######## 2026-12-21T09:19:25Z Install compute-sanitizer
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'apt-get install -y -qq --no-install-recommends cuda-sanitizer-13-2 >/dev/null 2>&1; ls /usr/local/cuda-13.2/bin/ 2>&1 | head; find / -name compute-sanitizer -type f 2>/dev/null | head -2' 2>/dev/null
+--->
+compute-sanitizer
+/usr/local/cuda-13.2/bin/compute-sanitizer
+/usr/local/cuda-13.2/compute-sanitizer/compute-sanitizer
+
+######## 2026-12-21T09:19:36Z Run compact test under compute-sanitizer
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop; B=$(ls -t /root/theta-target/release/deps/theta_postflop-* | grep -v "\.d$" | head -1); echo $B; THETA_GPU_TEST=1 timeout 1200 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 5 $B --exact gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel --nocapture --test-threads 1 > /root/out/raw/san_compact.txt 2>&1; echo exit $?; grep -m1 -B2 -A25 "Invalid\|=========  [A-Z]" /root/out/raw/san_compact.txt | head -50' 2>/dev/null
+--->
+exit 255
+
+######## 2026-12-21T09:19:40Z Inspect sanitizer output
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'ls -t /root/theta-target/release/deps/ | head -5; tail -20 /root/out/raw/san_compact.txt' 2>/dev/null
+--->
+Initcheck-specific options:
+  --check-api-memory-access arg (=yes)  Check cudaMemcpy/cudaMemset for accesses to device memory
+  --check-optix                         Track OptiX kernel launches.
+  --track-unused-memory                 Check for unused memory allocations.
+  --unused-memory-threshold arg (=0)    Threshold for unused memory reporting. This is the minimum percentage value under which partially unused allocations are not reported.
+  --unused-shared-memory-report-limit arg (=32)
+                                        Set the maximum number of block per launch with unused shared memory to report.
+  --initcheck-address-space arg (=global)
+                                        Select the address space checked by initcheck.
+                                        global : Global memory initialization checking.
+                                        shared : Shared memory initialization checking.
+                                        all    : Global and shared memory initialization checking.
+
+Synccheck-specific options:
+  --missing-barrier-init-is-fatal arg (=yes)
+                                        Controls whether a missing cuda::barrier initialization will exit the warp.
+
+Please see the compute-sanitizer manual for more information.
+
+######## 2026-12-21T09:19:47Z Rerun sanitizer with right binary
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop; B=$(ls -t /root/theta-target/release/build/theta-postflop/*/out/theta_postflop-* | head -1); echo $B; THETA_GPU_TEST=1 timeout 1500 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 5 $B --exact gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel --nocapture --test-threads 1 > /root/out/raw/san_compact.txt 2>&1; echo exit $?; grep -m1 -A25 "Invalid" /root/out/raw/san_compact.txt | head -40' 2>/dev/null
+--->
+Command running in background with ID: bw0f11009. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bw0f11009.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+[the finished command]
+/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef
+exit 101
+========= Invalid __shared__ read of size 4 bytes
+=========     at walk_cdcbf3b9+0x1e130
+=========     by thread (64,0,0) in block (0,0,0)
+=========     Access to 0x31da6dfc is out of bounds
+=========     Saved host backtrace up to driver entry point at kernel launch time
+=========         Host Frame: cuLaunchKernel [0x367caa] in libcuda.so.1
+=========         Host Frame: _RNvXs_NtNtCs63zzuwyqMNa_11cubecl_cuda7compute6driverNtB4_4CudaNtNtNtCs7xhARpRTMKm_13cubecl_server7command7backend6Driver6launch [0x14d91e4] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvXs_NtNtCs63zzuwyqMNa_11cubecl_cuda7compute6serverNtB4_10CudaServerNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6Server6launch [0x14c5b1a] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RINvNvNtCs6dJFaLZZr4u_3std9panicking12catch_unwind7do_callINtNtNtCsiNekjdl96nZ_4core5panic11unwind_safe16AssertUnwindSafeNCINvMs_NtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channelNtB23_19ChannelDeviceHandle12submit_innerNCINvMs0_B25_INtB25_12DeviceHandleDNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6ServerEL_E6submitNCNvMs3_NtB4i_6clientNtB5o_6Client12launch_inners0_0E0Kb0_E0EuEB4i_ [0x18d9d51] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvYNCINvMNtNtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channel4taskNtB8_4Task4initNCINvMs_Ba_NtBa_19ChannelDeviceHandle12submit_innerNCINvMs0_Bc_INtBc_12DeviceHandleDNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6ServerEL_E6submitNCNvMs3_NtB2R_6clientNtB3X_6Client12launch_inners0_0E0Kb0_E0Es_0INtNtNtCsiNekjdl96nZ_4core3ops8function6FnOnceTQB1a_EE9call_onceB2R_ [0x18d98fa] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RINvNtNtCs6dJFaLZZr4u_3std3sys9backtrace28___rust_begin_short_backtraceNCINvMs_NtNtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channel14custom_channelNtB1f_12DeviceClient3newNCNvMs2_B1h_NtB1h_12DeviceRunner5start0E0uEB1n_ [0x1299cd7] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNSNvYNCINvNtNtCs6dJFaLZZr4u_3std6thread9lifecycle15spawn_uncheckedNCINvMs_NtNtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channel14custom_channelNtB1b_12DeviceClient3newNCNvMs2_B1d_NtB1d_12DeviceRunner5start0E0uEs_0INtNtNtCsiNekjdl96nZ_4core3ops8function6FnOnceuE9call_once6vtableB1j_ [0x129bea8] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvNvMs0_NtNtNtCs6dJFaLZZr4u_3std3sys6thread4unixNtB7_6Thread3new12thread_start [0x1f3ad23] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame:  [0x9c873] in libc.so.6
+=========         Host Frame: __clone [0x129903] in libc.so.6
+========= 
+========= Invalid __shared__ read of size 4 bytes
+=========     at walk_cdcbf3b9+0x1e130
+=========     by thread (65,0,0) in block (0,0,0)
+=========     Access to 0x32a1d74c is out of bounds
+=========     Saved host backtrace up to driver entry point at kernel launch time
+=========         Host Frame: cuLaunchKernel [0x367caa] in libcuda.so.1
+=========         Host Frame: _RNvXs_NtNtCs63zzuwyqMNa_11cubecl_cuda7compute6driverNtB4_4CudaNtNtNtCs7xhARpRTMKm_13cubecl_server7command7backend6Driver6launch [0x14d91e4] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvXs_NtNtCs63zzuwyqMNa_11cubecl_cuda7compute6serverNtB4_10CudaServerNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6Server6launch [0x14c5b1a] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RINvNvNtCs6dJFaLZZr4u_3std9panicking12catch_unwind7do_callINtNtNtCsiNekjdl96nZ_4core5panic11unwind_safe16AssertUnwindSafeNCINvMs_NtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channelNtB23_19ChannelDeviceHandle12submit_innerNCINvMs0_B25_INtB25_12DeviceHandleDNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6ServerEL_E6submitNCNvMs3_NtB4i_6clientNtB5o_6Client12launch_inners0_0E0Kb0_E0EuEB4i_ [0x18d9d51] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvYNCINvMNtNtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channel4taskNtB8_4Task4initNCINvMs_Ba_NtBa_19ChannelDeviceHandle12submit_innerNCINvMs0_Bc_INtBc_12DeviceHandleDNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6ServerEL_E6submitNCNvMs3_NtB2R_6clientNtB3X_6Client12launch_inners0_0E0Kb0_E0Es_0INtNtNtCsiNekjdl96nZ_4core3ops8function6FnOnceTQB1a_EE9call_onceB2R_ [0x18d98fa] in theta_postflop-56d2b21c95cccfef
+
+[exited with code 0]
+
+
+######## 2026-12-21T09:19:55Z Sanitizer result
+$ cat /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bw0f11009.output; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -15 /root/out/raw/san_compact.txt' 2>/dev/null
+--->
+/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef
+exit 101
+========= Invalid __shared__ read of size 4 bytes
+=========     at walk_cdcbf3b9+0x1e130
+=========     by thread (64,0,0) in block (0,0,0)
+=========     Access to 0x31da6dfc is out of bounds
+=========     Saved host backtrace up to driver entry point at kernel launch time
+=========         Host Frame: cuLaunchKernel [0x367caa] in libcuda.so.1
+=========         Host Frame: _RNvXs_NtNtCs63zzuwyqMNa_11cubecl_cuda7compute6driverNtB4_4CudaNtNtNtCs7xhARpRTMKm_13cubecl_server7command7backend6Driver6launch [0x14d91e4] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvXs_NtNtCs63zzuwyqMNa_11cubecl_cuda7compute6serverNtB4_10CudaServerNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6Server6launch [0x14c5b1a] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RINvNvNtCs6dJFaLZZr4u_3std9panicking12catch_unwind7do_callINtNtNtCsiNekjdl96nZ_4core5panic11unwind_safe16AssertUnwindSafeNCINvMs_NtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channelNtB23_19ChannelDeviceHandle12submit_innerNCINvMs0_B25_INtB25_12DeviceHandleDNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6ServerEL_E6submitNCNvMs3_NtB4i_6clientNtB5o_6Client12launch_inners0_0E0Kb0_E0EuEB4i_ [0x18d9d51] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvYNCINvMNtNtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channel4taskNtB8_4Task4initNCINvMs_Ba_NtBa_19ChannelDeviceHandle12submit_innerNCINvMs0_Bc_INtBc_12DeviceHandleDNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6ServerEL_E6submitNCNvMs3_NtB2R_6clientNtB3X_6Client12launch_inners0_0E0Kb0_E0Es_0INtNtNtCsiNekjdl96nZ_4core3ops8function6FnOnceTQB1a_EE9call_onceB2R_ [0x18d98fa] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RINvNtNtCs6dJFaLZZr4u_3std3sys9backtrace28___rust_begin_short_backtraceNCINvMs_NtNtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channel14custom_channelNtB1f_12DeviceClient3newNCNvMs2_B1h_NtB1h_12DeviceRunner5start0E0uEB1n_ [0x1299cd7] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNSNvYNCINvNtNtCs6dJFaLZZr4u_3std6thread9lifecycle15spawn_uncheckedNCINvMs_NtNtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channel14custom_channelNtB1b_12DeviceClient3newNCNvMs2_B1d_NtB1d_12DeviceRunner5start0E0uEs_0INtNtNtCsiNekjdl96nZ_4core3ops8function6FnOnceuE9call_once6vtableB1j_ [0x129bea8] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvNvMs0_NtNtNtCs6dJFaLZZr4u_3std3sys6thread4unixNtB7_6Thread3new12thread_start [0x1f3ad23] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame:  [0x9c873] in libc.so.6
+=========         Host Frame: __clone [0x129903] in libc.so.6
+========= 
+========= Invalid __shared__ read of size 4 bytes
+=========     at walk_cdcbf3b9+0x1e130
+=========     by thread (65,0,0) in block (0,0,0)
+=========     Access to 0x32a1d74c is out of bounds
+=========     Saved host backtrace up to driver entry point at kernel launch time
+=========         Host Frame: cuLaunchKernel [0x367caa] in libcuda.so.1
+=========         Host Frame: _RNvXs_NtNtCs63zzuwyqMNa_11cubecl_cuda7compute6driverNtB4_4CudaNtNtNtCs7xhARpRTMKm_13cubecl_server7command7backend6Driver6launch [0x14d91e4] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvXs_NtNtCs63zzuwyqMNa_11cubecl_cuda7compute6serverNtB4_10CudaServerNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6Server6launch [0x14c5b1a] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RINvNvNtCs6dJFaLZZr4u_3std9panicking12catch_unwind7do_callINtNtNtCsiNekjdl96nZ_4core5panic11unwind_safe16AssertUnwindSafeNCINvMs_NtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channelNtB23_19ChannelDeviceHandle12submit_innerNCINvMs0_B25_INtB25_12DeviceHandleDNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6ServerEL_E6submitNCNvMs3_NtB4i_6clientNtB5o_6Client12launch_inners0_0E0Kb0_E0EuEB4i_ [0x18d9d51] in theta_postflop-56d2b21c95cccfef
+=========         Host Frame: _RNvYNCINvMNtNtNtNtCs3E0yJUMg58C_13cubecl_common6device6handle7channel4taskNtB8_4Task4initNCINvMs_Ba_NtBa_19ChannelDeviceHandle12submit_innerNCINvMs0_Bc_INtBc_12DeviceHandleDNtNtNtCsj1wsDIxY1cF_14cubecl_runtime6server4base6ServerEL_E6submitNCNvMs3_NtB2R_6clientNtB3X_6Client12launch_inners0_0E0Kb0_E0Es_0INtNtNtCsiNekjdl96nZ_4core3ops8function6FnOnceTQB1a_EE9call_onceB2R_ [0x18d98fa] in theta_postflop-56d2b21c95cccfef
+
+[exited with code 0]
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel' (12040) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2949:38:
+called `Result::unwrap()` on an `Err` value: "CubeCL: The device is poisoned\nCaused by:\n  cuStreamSynchronize failed with status 719\nBacktrace:\nNo backtrace available"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 161 filtered out; finished in 2.65s
+
+========= Target application returned an error
+========= ERROR SUMMARY: 357 errors
+========= ERROR SUMMARY: 352 errors were not printed. Use --print-limit option to adjust the number of printed errors
+
+######## 2026-12-21T09:20:11Z Sanitize f32 and bunching tests
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop; B=$(ls -t /root/theta-target/release/build/theta-postflop/*/out/theta_postflop-* | head -1); for t in gpu_cubecl_cuda_matches_the_cpu_kernel gpu_cubecl_cuda_bunching_matches_the_cpu_kernel; do THETA_GPU_TEST=1 timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 2 $B --exact gpu_cubecl::tests::$t --nocapture --test-threads 1 > /root/out/raw/san_$t.txt 2>&1; echo "$t exit $?"; grep -m2 -A3 "Invalid" /root/out/raw/san_$t.txt; grep "ERROR SUMMARY\|test result" /root/out/raw/san_$t.txt; done' 2>/dev/null
+--->
+gpu_cubecl_cuda_matches_the_cpu_kernel exit 0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 161 filtered out; finished in 19.89s
+========= ERROR SUMMARY: 0 errors
+gpu_cubecl_cuda_bunching_matches_the_cpu_kernel exit 0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 161 filtered out; finished in 44.11s
+========= ERROR SUMMARY: 0 errors
+
+######## 2026-12-21T09:21:44Z Is cubecl_bench built on pod
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -2 /root/session.log; ls /root/theta-target/release/examples/cubecl_bench 2>&1' 2>/dev/null
+--->
+[09:16:28] tests: CubeCL wgpu (Vulkan)
+[09:18:04] tests: the shared GPU-vs-CPU check and the locks on CubeCL (default device)
+/root/theta-target/release/examples/cubecl_bench
+
+######## 2026-12-21T09:21:50Z Sanitize bench per storage
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'ps aux | grep -c "[t]heta_postflop"; tail -c 600 /root/out/raw/tests_check.txt; cd /root/theta; for st in f32 li compact; do timeout 600 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 /root/theta-target/release/examples/cubecl_bench river 4 plain $st cc_cuda > /root/out/raw/san_bench_$st.txt 2>&1; echo "$st: $(grep "ERROR SUMMARY" /root/out/raw/san_bench_$st.txt)"; done' 2>/dev/null
+--->
+1
+ozen hands and a locked node on cubecl: CubeCL: The device is poisoned
+Caused by:
+  cuStreamCreate failed with status 700
+Backtrace:
+No backtrace available
+FAILED
+test gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation ... 
+thread 'gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation' (12000) panicked at crates/theta-postflop/src/gpu_lock_tests.rs:443:30:
+called `Result::unwrap()` on an `Err` value: "CubeCL: The device is poisoned\nCaused by:\n  cuStreamCreate failed with status 700\nBacktrace:\nNo backtrace available"
+FAILED
+test gpu_lock_tests::isomorphic_trees_lock_as_the_cpu ... f32: ========= ERROR SUMMARY: 0 errors
+li: ========= ERROR SUMMARY: 0 errors
+compact: ========= ERROR SUMMARY: 0 errors
+
+######## 2026-12-21T09:22:11Z Sanitize bench with wide ranges
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'pkill -f storage_session; pkill -f theta_postflop; cd /root/theta; for st in li compact; do RANGES=wide timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 /root/theta-target/release/examples/cubecl_bench river 4 plain $st cc_cuda > /root/out/raw/san_benchw_$st.txt 2>&1; echo "$st: $(grep "ERROR SUMMARY" /root/out/raw/san_benchw_$st.txt) $(grep -o "\"tg\":[0-9]*" /root/out/raw/san_benchw_$st.txt)"; grep -m1 -A3 Invalid /root/out/raw/san_benchw_$st.txt; done' 2>/dev/null
+--->
+Exit code 255
+
+######## 2026-12-21T09:22:18Z Sanitize bench wide ranges
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta; for st in li compact; do RANGES=wide timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 /root/theta-target/release/examples/cubecl_bench river 4 plain $st cc_cuda > /root/out/raw/san_benchw_$st.txt 2>&1; echo "$st: $(grep "ERROR SUMMARY" /root/out/raw/san_benchw_$st.txt)"; grep -m1 -A3 Invalid /root/out/raw/san_benchw_$st.txt; done; ps aux | grep -c "[s]torage_session"' 2>/dev/null
+--->
+Exit code 1
+li: ========= ERROR SUMMARY: 0 errors
+compact: ========= ERROR SUMMARY: 0 errors
+0
+
+######## 2026-12-21T09:22:27Z Sanitize small compact test; read gpu_or_skip
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop; B=$(ls -t /root/theta-target/release/build/theta-postflop/*/out/theta_postflop-* | head -1); THETA_GPU_TEST_SPOTS=small THETA_GPU_TEST=1 timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 $B --exact gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel --nocapture --test-threads 1 > /root/out/raw/san_small.txt 2>&1; grep "ERROR SUMMARY\|test result\|CubeCL runtime\|exploitab" /root/out/raw/san_small.txt' 2>/dev/null; cd ~/code-wt-theta-gpustore/theta/crates/theta-postflop && grep -n "fn gpu_or_skip" -A15 src/gpu_cubecl.rs | head -20
+--->
+test gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 161 filtered out; finished in 2.54s
+========= ERROR SUMMARY: 0 errors
+2469:    fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
+2470-        // CubeCL panics when no device is there; a test machine without a GPU skips unless THETA_GPU_TEST=1.
+2471-        let ok = std::panic::catch_unwind(|| {
+2472-            let c = client::<R>();
+2473-            eprintln!("CubeCL runtime {}: {:?}", c.name(), c.properties().hardware.max_units_per_cube);
+2474-        })
+2475-        .is_ok();
+2476-        assert!(ok || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
+2477-        ok
+2478-    }
+2479-
+2480-    fn suite<R: Runtime<Device: Default>>() {
+2481-        if !gpu_or_skip::<R>() {
+2482-            return;
+2483-        }
+2484-        // THETA_GPU_TEST_SPOTS=small (CI's WARP: a deep tree's kernel compiles for many minutes): the smallest river only.
+
+######## 2026-12-21T09:22:38Z Locate failing lever in sanitizer log
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'grep -n "CompactLevers\|Invalid\|runtime cuda" /root/out/raw/san_compact.txt | head; grep -n "Invalid" /root/out/raw/san_compact.txt | wc -l' 2>/dev/null
+--->
+4:test gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+5:Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+6:Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+7:Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+8:Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+9:========= Invalid __shared__ read of size 4 bytes
+25:========= Invalid __shared__ read of size 4 bytes
+41:========= Invalid __shared__ read of size 4 bytes
+57:========= Invalid __shared__ read of size 4 bytes
+73:========= Invalid __shared__ read of size 4 bytes
+5
+
+######## 2026-12-21T09:22:50Z Sanitize turn li vs compact
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta; for st in li compact; do timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 /root/theta-target/release/examples/cubecl_bench turn 2 plain $st cc_cuda > /root/out/raw/san_turn_$st.txt 2>&1; echo "$st: $(grep "ERROR SUMMARY" /root/out/raw/san_turn_$st.txt)"; grep -m1 -A3 Invalid /root/out/raw/san_turn_$st.txt; done' 2>/dev/null
+--->
+Exit code 1
+li: ========= ERROR SUMMARY: 0 errors
+compact: ========= ERROR SUMMARY: 0 errors
+
+######## 2026-12-21T09:23:03Z Sanitize wide turn li vs compact
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta; for st in li compact; do RANGES=wide timeout 1200 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 /root/theta-target/release/examples/cubecl_bench turn 1 plain $st cc_cuda > /root/out/raw/san_turnw_$st.txt 2>&1; echo "$st: $(grep "ERROR SUMMARY" /root/out/raw/san_turnw_$st.txt)"; grep -m1 -A3 Invalid /root/out/raw/san_turnw_$st.txt; done' 2>/dev/null
+--->
+Exit code 1
+li: ========= ERROR SUMMARY: 0 errors
+compact: ========= ERROR SUMMARY: 0 errors
+
+######## 2026-12-21T09:23:16Z Add temporary probe tests on pod
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop && cp src/gpu_cubecl.rs /root/gpu_cubecl.rs.bak && cat >> src/gpu_cubecl.rs <<EOF
+
+#[cfg(all(test, feature = "gpu-cubecl-cuda"))]
+mod tmp_probe {
+    use super::*;
+    fn probe(board: &str, sync: bool, levers: crate::tree::CompactLevers) {
+        let mut g = crate::gpu::tests_support_li_game_with(board, levers);
+        let mut s = CubeclSolver::new(client::<cubecl::cuda::CudaRuntime>(), &mut g).unwrap();
+        s.iterate(2).unwrap();
+        if sync { s.sync_strategy_sums(&mut g).unwrap(); }
+        s.iterate(2).unwrap();
+        s.finish(&mut g).unwrap();
+        eprintln!("probe {board} sync {sync} ok");
+    }
+    #[test] fn p_turn_nosync() { probe("Ks 7d 2c 5h", false, crate::tree::CompactLevers::ON); }
+    #[test] fn p_turn_sync() { probe("Ks 7d 2c 5h", true, crate::tree::CompactLevers::ON); }
+}
+EOF
+grep -n "fn li_game_with" src/gpu_cubecl.rs src/gpu/*.rs src/*.rs | head' 2>/dev/null
+--->
+src/gpu_cubecl.rs:2827:    fn li_game_with(board: &str, compact: bool, levers: crate::tree::CompactLevers, scale: f32) -> Game {
+src/gpu/tests.rs:714:pub(crate) fn li_game_with(board: &str, compact: bool, levers: crate::tree::CompactLevers) -> Game {
+src/gpu_cubecl.rs:2827:    fn li_game_with(board: &str, compact: bool, levers: crate::tree::CompactLevers, scale: f32) -> Game {
+
+######## 2026-12-21T09:23:22Z Build probe tests on pod
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop && sed -i "s|crate::gpu::tests_support_li_game_with(board, levers)|super::tests::li_game_with(board, true, levers, 1.0)|" src/gpu_cubecl.rs && sed -i "2827s/    fn li_game_with/    pub(super) fn li_game_with/" src/gpu_cubecl.rs && sed -n 2827p src/gpu_cubecl.rs && . $HOME/.cargo/env && cd /root/theta && CARGO_TARGET_DIR=/root/theta-target cargo test --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --lib --no-run 2>&1 | tail -2' 2>/dev/null
+--->
+    pub(super) fn li_game_with(board: &str, compact: bool, levers: crate::tree::CompactLevers, scale: f32) -> Game {
+    Finished `release` profile [optimized] target(s) in 1m 53s
+  Executable unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef)
+
+######## 2026-12-21T09:25:21Z Sanitize probes
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop; B=/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef; for t in p_turn_nosync p_turn_sync; do timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 $B --exact gpu_cubecl::tmp_probe::$t --nocapture --test-threads 1 > /root/out/raw/san_$t.txt 2>&1; echo "$t: $(grep "ERROR SUMMARY" /root/out/raw/san_$t.txt)"; done' 2>/dev/null
+--->
+p_turn_nosync: ========= ERROR SUMMARY: 354 errors
+========= ERROR SUMMARY: 353 errors were not printed. Use --print-limit option to adjust the number of printed errors
+p_turn_sync: ========= ERROR SUMMARY: 354 errors
+========= ERROR SUMMARY: 353 errors were not printed. Use --print-limit option to adjust the number of printed errors
+
+######## 2026-12-21T09:25:39Z Probe li vs compact on test turn
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop && cat >> src/gpu_cubecl.rs <<EOF
+#[cfg(all(test, feature = "gpu-cubecl-cuda"))]
+mod tmp_probe2 {
+    use super::*;
+    fn go(mut g: Game, what: &str) {
+        let mut s = CubeclSolver::new(client::<cubecl::cuda::CudaRuntime>(), &mut g).unwrap();
+        eprintln!("{what}: shape {:?}", s.shape());
+        s.iterate(2).unwrap();
+        s.finish(&mut g).unwrap();
+    }
+    #[test] fn q_turn_li() { go(super::tests::li_game_with("Ks 7d 2c 5h", false, crate::tree::CompactLevers::ON, 1.0), "li"); }
+    #[test] fn q_turn_f32() { let mut g = super::tests::li_game_with("Ks 7d 2c 5h", false, crate::tree::CompactLevers::ON, 1.0); g.set_kernel_options(crate::kernel::KernelOptions::default()); go(g, "f32-nosums?"); }
+    #[test] fn q_turn_compact() { go(super::tests::li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::ON, 1.0), "compact"); }
+}
+EOF
+. $HOME/.cargo/env && cd /root/theta && CARGO_TARGET_DIR=/root/theta-target cargo test --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --lib --no-run 2>&1 | grep -E "^error" -A5 | head; cd crates/theta-postflop; B=/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef; for t in q_turn_li q_turn_compact; do timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 $B --exact gpu_cubecl::tmp_probe2::$t --nocapture --test-threads 1 > /root/out/raw/san_$t.txt 2>&1; echo "$t: $(grep "ERROR SUMMARY" /root/out/raw/san_$t.txt | head -1)"; grep "shape" /root/out/raw/san_$t.txt | cut -c1-600; done' 2>/dev/null
+--->
+q_turn_li: ========= ERROR SUMMARY: 0 errors
+test gpu_cubecl::tmp_probe2::q_turn_li ... li: shape Shape { tg: 352, hpt: 1, maxh: 322, amax: 3, dmax: 9, nb: 2, sweep: 1341, parts: 6, nct: 312, ng: 11, li: true, levels: 5, plane: false, nsg: 11, ncb: 5, ncap: 0, wrows: 8, locks: false, poison: false, r8: false, bx: false, r16: false, stoch: 2 }
+q_turn_compact: ========= ERROR SUMMARY: 354 errors
+test gpu_cubecl::tmp_probe2::q_turn_compact ... compact: shape Shape { tg: 352, hpt: 1, maxh: 322, amax: 3, dmax: 9, nb: 2, sweep: 1341, parts: 6, nct: 312, ng: 11, li: true, levels: 5, plane: false, nsg: 11, ncb: 5, ncap: 0, wrows: 8, locks: false, poison: false, r8: true, bx: false, r16: false, stoch: 2 }
+
+######## 2026-12-21T09:28:03Z Find CubeCL debug env
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'grep -rn "CUBECL_DEBUG" /root/.cargo/registry/src/*/cubecl-runtime-0.11.4/src/ 2>/dev/null | head -5; grep -rln "CUBECL_DEBUG\|compilation.*logger" /root/.cargo/registry/src/*/cubecl-*0.11.4/src 2>/dev/null | head' 2>/dev/null
+--->
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-runtime-0.11.4/src/config/base.rs:80:        if let Ok(val) = std::env::var("CUBECL_DEBUG_LOG") {
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-runtime-0.11.4/src/config/base.rs:115:        if let Ok(val) = std::env::var("CUBECL_DEBUG_OPTION") {
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-core-0.11.4/src/compute/builder.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cpp-0.11.4/src/shared/base.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-llvm-0.11.4/src/amdgpu/codegen.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-llvm-0.11.4/src/cpu/jit/engine.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-llvm-0.11.4/src/shared/base.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-runtime-0.11.4/src/config/base.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-runtime-0.11.4/src/config/logger.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-runtime-0.11.4/src/logging/server.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-server-0.11.4/src/kernel.rs
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-spirv-0.11.4/src/compiler.rs
+
+######## 2026-12-21T09:28:07Z Read CubeCL debug options
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'sed -n 75,140p /root/.cargo/registry/src/*/cubecl-runtime-0.11.4/src/config/base.rs' 2>/dev/null
+--->
+        use crate::config::{
+            autotune::{AutotuneLevel, AutotuneLogLevel},
+            profiling::ProfilingLogLevel,
+        };
+
+        if let Ok(val) = std::env::var("CUBECL_DEBUG_LOG") {
+            self.compilation.logger.level = CompilationLogLevel::Full;
+            self.profiling.logger.level = ProfilingLogLevel::Medium;
+            self.autotune.logger.level = AutotuneLogLevel::Full;
+
+            match val.as_str() {
+                "stdout" => {
+                    self.compilation.logger.stdout = true;
+                    self.profiling.logger.stdout = true;
+                    self.autotune.logger.stdout = true;
+                }
+                "stderr" => {
+                    self.compilation.logger.stderr = true;
+                    self.profiling.logger.stderr = true;
+                    self.autotune.logger.stderr = true;
+                }
+                "1" | "true" => {
+                    let file_path = "/tmp/cubecl.log";
+                    self.compilation.logger.file = Some(file_path.into());
+                    self.profiling.logger.file = Some(file_path.into());
+                    self.autotune.logger.file = Some(file_path.into());
+                }
+                "0" | "false" => {
+                    self.compilation.logger.level = CompilationLogLevel::Disabled;
+                    self.profiling.logger.level = ProfilingLogLevel::Disabled;
+                    self.autotune.logger.level = AutotuneLogLevel::Disabled;
+                }
+                file_path => {
+                    self.compilation.logger.file = Some(file_path.into());
+                    self.profiling.logger.file = Some(file_path.into());
+                    self.autotune.logger.file = Some(file_path.into());
+                }
+            }
+        };
+
+        if let Ok(val) = std::env::var("CUBECL_DEBUG_OPTION") {
+            match val.as_str() {
+                "debug" => {
+                    self.compilation.logger.level = CompilationLogLevel::Full;
+                    self.profiling.logger.level = ProfilingLogLevel::Medium;
+                    self.autotune.logger.level = AutotuneLogLevel::Full;
+                }
+                "debug-full" => {
+                    self.compilation.logger.level = CompilationLogLevel::Full;
+                    self.profiling.logger.level = ProfilingLogLevel::Full;
+                    self.autotune.logger.level = AutotuneLogLevel::Full;
+                }
+                "profile" => {
+                    self.profiling.logger.level = ProfilingLogLevel::Basic;
+                }
+                "profile-medium" => {
+                    self.profiling.logger.level = ProfilingLogLevel::Medium;
+                }
+                "profile-full" => {
+                    self.profiling.logger.level = ProfilingLogLevel::Full;
+                }
+                _ => {}
+            }
+        };
+
+        if let Ok(val) = std::env::var("CUBECL_AUTOTUNE_LEVEL") {
+
+######## 2026-12-21T09:28:14Z Dump CubeCL CUDA source
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'grep -rn "lineinfo\|line-info\|debug_symbols\|generate-line" /root/.cargo/registry/src/*/cubecl-cuda-0.11.4/src | head; cd /root/theta/crates/theta-postflop; B=/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef; CUBECL_DEBUG_LOG=/root/out/raw/cubecl_src.log timeout 600 $B --exact gpu_cubecl::tmp_probe2::q_turn_li --test-threads 1 >/dev/null 2>&1; ls -la /root/out/raw/cubecl_src.log; grep -c "__shared__" /root/out/raw/cubecl_src.log' 2>/dev/null
+--->
+Exit code 1
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cuda-0.11.4/src/compute/context.rs:420:        let mut options = vec![arch.as_str(), include_option.as_str(), "-lineinfo"];
+-rw-r--r-- 1 root root 451974 Dec 21 09:28 /root/out/raw/cubecl_src.log
+0
+
+######## 2026-12-21T09:28:23Z Sanitizer with device backtrace + source dump
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop; B=/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef; rm -f /root/out/raw/cc_compact.log; CUBECL_DEBUG_LOG=/root/out/raw/cc_compact.log timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 --show-backtrace device $B --exact gpu_cubecl::tmp_probe2::q_turn_compact --test-threads 1 > /root/out/raw/san_q2.txt 2>&1; grep -A6 "Invalid" /root/out/raw/san_q2.txt | head -12; grep -c "shared" /root/out/raw/cc_compact.log' 2>/dev/null
+--->
+test gpu_cubecl::tmp_probe2::q_turn_compact ... ========= Invalid __shared__ read of size 4 bytes
+=========     at walk_cdcbf3b9+0x1e130
+=========     by thread (64,0,0) in block (0,0,0)
+=========     Access to 0xb512ea08 is out of bounds
+========= 
+FAILED
+
+278
+
+######## 2026-12-21T09:28:34Z Fetch kernel source dump
+$ SP=SCRATCH; scp -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -P 17032 root@POD_IP:/root/out/raw/cc_compact.log $SP/cc_compact.log 2>/dev/null; wc -l $SP/cc_compact.log; grep -n "__shared__\|extern" $SP/cc_compact.log | head -30
+--->
+   12857 SCRATCH/cc_compact.log
+74:@cube_shared = external addrspace(3) global [0 x i8], align 4
+
+######## 2026-12-21T09:29:06Z Bisect: disable encode8
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root/theta/crates/theta-postflop && cp src/gpu_cubecl.rs /root/gcc_probe.rs && python3 --version 2>/dev/null; perl -0pi -e "s/(                    if kk.r8 \{\n)(                        encode8\(fp8, sc8, c, wg, &kk, roff, aux8, na, &buf, s\);)/\$1                        \/\/PROBE \$2/" src/gpu_cubecl.rs && grep -n "//PROBE" src/gpu_cubecl.rs && . $HOME/.cargo/env && cd /root/theta && CARGO_TARGET_DIR=/root/theta-target cargo test --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --lib --no-run 2>&1 | grep -E "^error" -A5 | head; cd crates/theta-postflop; B=/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef; timeout 900 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 $B --exact gpu_cubecl::tmp_probe2::q_turn_compact --test-threads 1 2>&1 | grep -m3 "ERROR SUMMARY\|Invalid"' 2>/dev/null
+--->
+Python 3.12.3
+1528:                        //PROBE                         encode8(fp8, sc8, c, wg, &kk, roff, aux8, na, &buf, s);
+test gpu_cubecl::tmp_probe2::q_turn_compact ... ========= Invalid __shared__ read of size 4 bytes
+========= ERROR SUMMARY: 6 errors
+========= ERROR SUMMARY: 5 errors were not printed. Use --print-limit option to adjust the number of printed errors
+
+######## 2026-12-21T09:31:32Z Rebuild with fix; sanitize compact and 16-bit
+$ cd ~/code-wt-theta-gpustore/theta && S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP"; $S 'cat > /root/theta/crates/theta-postflop/src/gpu_cubecl.rs' < crates/theta-postflop/src/gpu_cubecl.rs 2>/dev/null; $S 'cd /root/theta && . $HOME/.cargo/env && CARGO_TARGET_DIR=/root/theta-target cargo test --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --lib --no-run 2>&1 | grep -E "^error" -A5 | head; cd crates/theta-postflop; B=/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef; for t in gpu_cubecl_cuda_compact_matches_the_cpu_kernel gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve; do THETA_GPU_TEST=1 timeout 1500 /usr/local/cuda-13.2/bin/compute-sanitizer --print-limit 1 $B --exact gpu_cubecl::tests::$t --nocapture --test-threads 1 > /root/out/raw/san2_$t.txt 2>&1; echo "$t: $(grep "ERROR SUMMARY" /root/out/raw/san2_$t.txt | head -1) $(grep "test result" /root/out/raw/san2_$t.txt)"; grep -E "exploitab" /root/out/raw/san2_$t.txt | cut -c1-260; done' 2>/dev/null
+--->
+gpu_cubecl_cuda_compact_matches_the_cpu_kernel: ========= ERROR SUMMARY: 0 errors test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 161 filtered out; finished in 28.26s
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h CompactLevers { trim: false, share: false }: compact exploitability CPU 0.15045, other rounding 0.15453, CubeCL 0.15649; EV OOP 43.93936 / 43.93956; action frequencies CPU-vs-other 0.050 points, CubeCL-vs-CPU 0.061
+Ks 7d 2c 5h CompactLevers { trim: false, share: true }: compact exploitability CPU 0.15045, other rounding 0.15453, CubeCL 0.15649; EV OOP 43.93936 / 43.93956; action frequencies CPU-vs-other 0.050 points, CubeCL-vs-CPU 0.061
+Ks 7d 2c 5h CompactLevers { trim: true, share: false }: compact exploitability CPU 0.15833, other rounding 0.15453, CubeCL 0.15176; EV OOP 43.93949 / 43.93930; action frequencies CPU-vs-other 0.021 points, CubeCL-vs-CPU 0.046
+Ks 7d 2c 5h CompactLevers { trim: true, share: true }: compact exploitability CPU 0.15833, other rounding 0.15453, CubeCL 0.15176; EV OOP 43.93949 / 43.93930; action frequencies CPU-vs-other 0.021 points, CubeCL-vs-CPU 0.046
+gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve: ========= ERROR SUMMARY: 0 errors test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 161 filtered out; finished in 15.47s
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07101, other rounding 0.07113, CubeCL 0.07105; EV OOP 46.78995 / 46.78989; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.08989, other rounding 0.08996, CubeCL 0.08979; EV OOP 43.93498 / 43.93502; action frequencies CPU-vs-other 0.003 points, CubeCL-vs-CPU 0.004
+
+######## 2026-12-21T09:34:20Z Rerun pod tests on fixed code
+$ cd ~/code-wt-theta-gpustore/theta && grep -n "tests_check_exit" scripts/gpu-cloud/storage_session.sh; S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP"; $S 'mkdir -p /root/out_old && mv /root/out/raw/* /root/out_old/ 2>/dev/null; rm -f /root/out/machine.txt /root/out/tests_summary.txt; cd /root && nohup setsid bash /root/storage_session.sh tests > /root/session2.log 2>&1 < /dev/null & echo started' 2>/dev/null
+--->
+65:  echo "tests_check_exit: $?" >> "$OUT/machine.txt"
+started
+Command did not complete within its 60s timeout and was moved to the background (ID: bvhrk5d9g). Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bvhrk5d9g.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+Session cwd remains ~/Code; directory changes made by the backgrounded command do not apply to subsequent commands.
+[the finished command]
+65:  echo "tests_check_exit: $?" >> "$OUT/machine.txt"
+started
+
+[exited with code 0]
+
+
+######## 2026-12-21T09:37:05Z Run health command on healthy pod
+$ cd ~/code-wt-theta-gpustore/theta && H=$(bash -c 'source <(sed -n "/^health_command()/,/^}/p" scripts/gpu-cloud/runpod.sh); HERE=scripts/gpu-cloud; CPU=""; health_command'); ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP "bash -c '$H echo after'" 2>&1 | grep -v Warning | tail -4
+--->
+bash: health_command: command not found
+after
+
+######## 2026-12-21T09:37:11Z Run health command on pod
+$ cd ~/code-wt-theta-gpustore/theta && sed -n "/^health_command()/,/^}/p" scripts/gpu-cloud/runpod.sh > SCRATCH/hc.sh; H=$(HERE=scripts/gpu-cloud CPU= bash -c '. SCRATCH/hc.sh; health_command'); echo "${H:0:80}"; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP "bash -c '$H echo after'" 2>&1 | grep -v Warning | tail -4
+--->
+apt-get install -y -qq gcc libc6-dev >/dev/null 2>&1; echo Ly8gVGhlIHBvZCdzIEdQV
+GPU 0: NVIDIA GeForce RTX 4090 (UUID: GPU-f27c26ce-d952-9893-3ad4-0f62c609e48e)
+gpu probe: ok (context and 1 MiB on device 0)
+THETA-GPU-OK
+after
+
+######## 2026-12-21T09:37:31Z Record bad host; check pod tests
+$ cd ~/code-wt-theta-gpustore/theta && printf '2026-12-21T09:05:00Z\tu186i78mfq7ox5\tPOD_IP\tNVIDIA GeForce RTX 4090\tcommunity\tgpu probe: cuInit failed with CUDA error 999 (/dev/nvidia-uvm EIO; also pod vxtikf4208i91w)\n' >> results/gpu_cloud/.bad_hosts.tsv; git status --short results/gpu_cloud | head -3; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -3 /root/session2.log; cat /root/out/machine.txt; cat /root/out/tests_summary.txt | grep -E "test result|FAILED|panicked"' 2>/dev/null
+--->
+ M results/gpu_cloud/ledger.tsv
+?? results/gpu_cloud/.bad_hosts.tsv
+[09:34:43] tests: CubeCL wgpu (Vulkan)
+[09:35:24] tests: the shared GPU-vs-CPU check and the locks on CubeCL (default device)
+[09:35:30] done: tests
+tests_cuda_exit: 0
+tests_vulkan_exit: 0
+tests_check_exit: 0
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 156 filtered out; finished in 20.74s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 155 filtered out; finished in 40.75s
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 152 filtered out; finished in 5.46s
+
+######## 2026-12-21T09:37:37Z Ignore bad-host list; start pod timings
+$ cd ~/code-wt-theta-gpustore/theta && cat results/gpu_cloud/.gitignore; echo ".bad_hosts.tsv" >> results/gpu_cloud/.gitignore; git diff results/gpu_cloud/ledger.tsv | tail -5; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'cd /root && nohup setsid bash /root/storage_session.sh timings > /root/session3.log 2>&1 < /dev/null & echo started' 2>/dev/null
+--->
+# runpod.sh working files: launch records, followed logs, watchdog logs
+.pod-*
+.log-*
+.watchdog-*
+ 2026-12-20T16:08:21Z	jfev968x93jcga	cpu cpu3c-32	secure	0.96	44	0.704	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testA
+ 2026-12-20T16:18:46Z	3oxk59ep8lo3zc	cpu cpu3c-32	secure	0.96	54	0.864	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testB
+ 2026-12-20T16:37:11Z	e612ecppdfmsqx	NVIDIA GeForce RTX 4090	secure	0.89	25	0.371	estimate (rate x minutes)	-	driver-595 river_polar bug: bisected and fixed (theta-wgpu-buffix)
++2026-12-21T09:03:46Z	vxtikf4208i91w	NVIDIA GeForce RTX 4090	community	0.34	35	0.198	estimate (rate x minutes)	-	
++2026-12-21T09:07:34Z	u186i78mfq7ox5	NVIDIA GeForce RTX 4090	community	0.34	4	0.023	estimate (rate x minutes)	-	
+started
+Command did not complete within its 60s timeout and was moved to the background (ID: bogf81htv). Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bogf81htv.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+Session cwd remains ~/Code; directory changes made by the backgrounded command do not apply to subsequent commands.
+[the finished command]
+# runpod.sh working files: launch records, followed logs, watchdog logs
+.pod-*
+.log-*
+.watchdog-*
+ 2026-12-20T16:08:21Z	jfev968x93jcga	cpu cpu3c-32	secure	0.96	44	0.704	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testA
+ 2026-12-20T16:18:46Z	3oxk59ep8lo3zc	cpu cpu3c-32	secure	0.96	54	0.864	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testB
+ 2026-12-20T16:37:11Z	e612ecppdfmsqx	NVIDIA GeForce RTX 4090	secure	0.89	25	0.371	estimate (rate x minutes)	-	driver-595 river_polar bug: bisected and fixed (theta-wgpu-buffix)
++2026-12-21T09:03:46Z	vxtikf4208i91w	NVIDIA GeForce RTX 4090	community	0.34	35	0.198	estimate (rate x minutes)	-	
++2026-12-21T09:07:34Z	u186i78mfq7ox5	NVIDIA GeForce RTX 4090	community	0.34	4	0.023	estimate (rate x minutes)	-	
+started
+
+[exited with code 0]
+
+
+######## 2026-12-21T09:42:14Z CI and pod timing progress
+$ grep -vE "^remote:" SCRATCH/ci_full.log | tail -5; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -3 /root/session3.log; wc -l /root/out/raw/runs.jsonl' 2>/dev/null
+--->
+ci-branch: pushed eb3ae39 as ci/gpustore-3; waiting for its run
+ci-branch: run 50764965033 (https://github.com/kkhuong/theta/actions/runs/50764965033)
+[09:39:35]   river_big exact f32 done
+[09:39:48]   river_big exact compact done
+[09:39:48] done: timings
+129 /root/out/raw/runs.jsonl
+
+######## 2026-12-21T09:42:20Z Fetch pod results and terminate
+$ D=~/code-wt-theta-gpustore/theta/results/gpu_cubecl_storage_2026-12-21/raw/pod_rtx4090; mkdir -p $D; scp -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -P 17032 -r 'root@POD_IP:/root/out/*' $D/ 2>/dev/null; ls $D $D/raw; cd ~/code-wt-theta-gpustore/theta && scripts/gpu-cloud/runpod.sh terminate vj68kz4r8xwkm4 2>&1 | tail -2; kill 89316 2>/dev/null; scripts/gpu-cloud/runpod.sh status 2>&1 | tail -2
+--->
+~/code-wt-theta-gpustore/theta/results/gpu_cubecl_storage_2026-12-21/raw/pod_rtx4090:
+.
+..
+machine.txt
+raw
+tests_summary.txt
+
+~/code-wt-theta-gpustore/theta/results/gpu_cubecl_storage_2026-12-21/raw/pod_rtx4090/raw:
+.
+..
+bench_stderr.txt
+gaps.jsonl
+runs.jsonl
+tests_check.txt
+tests_cuda.txt
+tests_vulkan.txt
+runpod.sh: ledger: vj68kz4r8xwkm4 NVIDIA GeForce RTX 4090 35 min $0.519 (estimate (rate x minutes)); this checkout's ledger now $9.67 (the budget is checked on the account: runpod.sh balance)
+cost of vj68kz4r8xwkm4: $0.519 (estimate (rate x minutes), 35 min at $0.89/h)
+d9q6u8yxqz08n5	theta-bench-20261221-093629	RUNNING	$0.34/h	2026-12-21T12:06:29Z
+

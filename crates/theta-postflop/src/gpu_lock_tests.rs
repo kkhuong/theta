@@ -275,12 +275,11 @@ fn low_memory_locks_match_the_cpu() {
     });
 }
 
-/// The compact storage: a lock on a turn decision (f32 rows) solves on the Metal kernels (CubeCL has no 8-bit rows
-/// yet: refused with the reason); the river's 8-bit rows refuse locks on the CPU already (`lock_strategy`).
+/// The compact storage: a lock on a turn decision (f32 rows) solves on every kernel; the river's 8-bit rows refuse locks on the CPU already (`lock_strategy`).
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn compact_turn_locks_match_the_cpu() {
-    check("turn compact, lock at the turn root", "Ks 7d 2c 5h", Storage::Compact, 200, Some(("cubecl", "compact")), &|g| {
+    check("turn compact, lock at the turn root", "Ks 7d 2c 5h", Storage::Compact, 200, None, &|g| {
         let (_, st) = rows(g, "r:0", 7);
         g.lock_strategy("r:0", &st, None).unwrap();
     });

@@ -1018,7 +1018,8 @@ for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunchin
 (paired and trips flops, two-tone and monotone boards: a third to two thirds less GPU memory; results/
 gtopen_port_2026-12-20); with exact bunching and on device both it builds the full tree, as before; separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
 CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran. **Node locks run
-on the GPU** (2026-12-21, Metal and CubeCL; results/gpu_parity_2026-12-21): a lock after a GPU solve (`postflop_lock`,
+on the GPU under device `gpu`** (2026-12-21, Metal and CubeCL; results/gpu_parity_2026-12-21). `auto` keeps locked solves
+on the CPU, with the reason, until they are measured on the GPU. With device `gpu`, a lock after a GPU solve (`postflop_lock`,
 ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets, as the CPU does (averages restarted,
 locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the

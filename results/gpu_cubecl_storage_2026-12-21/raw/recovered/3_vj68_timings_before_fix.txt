@@ -1,0 +1,53 @@
+Mean ms/iteration and last gain of pod vj68kz4r8xwkm4's timing run, which used a cubecl_bench built BEFORE the keep_of fix
+(turn plain compact on cc_cuda is wrong; turn plain 16 and turn exact compact on cc_cuda crashed and are missing).
+The per-run lines were deleted; only this printed summary is left.
+
+tests_cuda_exit: 0
+tests_vulkan_exit: 0
+tests_check_exit: 0
+river exact compact cc_cuda           0.3798 ms/it gain 0.021180 
+river exact compact cc_min            0.6084 ms/it gain 0.025696 
+river exact compact cpu               2.2898 ms/it gain 0.022633 
+river exact f32 cc_cuda               0.3608 ms/it gain 0.007326 
+river exact f32 cc_min                0.5896 ms/it gain 0.007326 
+river exact f32 cpu                   2.2374 ms/it gain 0.007326 
+river plain 16 cc_cuda                0.0589 ms/it gain 0.005145 
+river plain 16 cc_min                 0.1167 ms/it gain 0.005567 
+river plain 16 cpu                    0.0888 ms/it gain 0.005399 
+river plain compact cc_cuda           0.0708 ms/it gain 0.016729 
+river plain compact cc_min            0.1108 ms/it gain 0.014689 
+river plain compact cpu               0.0602 ms/it gain 0.016179 
+river plain f32 cc_cuda               0.0532 ms/it gain 0.004675 
+river plain f32 cc_min                0.0755 ms/it gain 0.004698 
+river plain f32 cpu                   0.0391 ms/it gain 0.004711 
+river_big exact compact cc_cuda       1.2592 ms/it gain 0.129278 
+river_big exact compact cc_min        1.8191 ms/it gain 0.165740 
+river_big exact compact cpu           9.9787 ms/it gain 0.106852 
+river_big exact f32 cc_cuda           1.0657 ms/it gain 0.090792 
+river_big exact f32 cc_min            1.7368 ms/it gain 0.091005 
+river_big exact f32 cpu               9.9355 ms/it gain 0.090390 
+river_big plain 16 cc_cuda            0.1358 ms/it gain 0.077276 
+river_big plain 16 cc_min             0.3962 ms/it gain 0.077333 
+river_big plain 16 cpu                0.3946 ms/it gain 0.077175 
+river_big plain compact cc_cuda       0.1736 ms/it gain 0.102994 
+river_big plain compact cc_min        0.3968 ms/it gain 0.116782 
+river_big plain compact cpu           0.2713 ms/it gain 0.136255 
+river_big plain f32 cc_cuda           0.1162 ms/it gain 0.077123 
+river_big plain f32 cc_min            0.2099 ms/it gain 0.077113 
+river_big plain f32 cpu               0.1789 ms/it gain 0.077135 
+turn exact compact cc_min             8.4982 ms/it gain 15.546384 
+turn exact compact cpu               47.2322 ms/it gain 17.907325 
+turn exact f32 cc_cuda                5.0975 ms/it gain 0.821213 
+turn exact f32 cc_min                 8.1870 ms/it gain 0.826304 
+turn exact f32 cpu                   46.1187 ms/it gain 0.822342 
+turn plain 16 cc_min                  2.0738 ms/it gain 0.766521 
+turn plain 16 cpu                     2.2365 ms/it gain 0.767677 
+turn plain compact cc_cuda            0.6694 ms/it gain 62.503567 
+turn plain compact cc_min             2.0191 ms/it gain 1.554232 
+turn plain compact cpu                1.4946 ms/it gain 1.640729 
+turn plain f32 cc_cuda                0.6031 ms/it gain 0.763686 
+turn plain f32 cc_min                 1.0849 ms/it gain 0.757164 
+turn plain f32 cpu                    1.0540 ms/it gain 0.758818 
+{"spot":"river","payoff":"plain","storage":"f32","path":"cpu","iterations":600,"build_cold_ms":null,"build_warm_ms":null,"first_iter_ms":0.091823,"ms_per_iter":0.038914,"sync_ms":null,"units":0,"gain_pct":0.004711,"ev_oop":378.652855,"ev_ip":621.347137,"bits":"8a815634a65a420b","error":""}
+{"spot":"{"class":"river-f32","kernel":"cubecl","exploit_cpu":0.035546,"exploit_gpu":0.035546,"ev_gap":0.000000,"freq_gap":0.0000,"ref_freq_gap":null,"ok":true}
+{"class":"river-16bit","kernel":"cubecl","exploit_cpu":0.035506,"exploit_gpu":0.035527,"ev_gap":0.000053,"freq_gap":0.0004,"ref_freq_gap":0.0005,"ok":true}

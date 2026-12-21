@@ -244,6 +244,10 @@ pub fn terminal_coefs(game: &Game, node: &Node) -> [[f32; 4]; 2] {
 pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
     use crate::kernel::{CfrVariant, KernelOptions};
     let o = game.kernel_options();
+    // Storage compact_avg: no GPU kernel reads or writes the sums beside the 8-bit rows (the API runs it on the CPU).
+    if game.has_compact_sums() {
+        return Err("compact storage with strategy sums (compact_avg) runs on the CPU only".into());
+    }
     let li = game.is_last_iterate() || o.last_iterate || (game.is_compact() && !game.has_compact_sums());
     if li {
         if o.variant != CfrVariant::DcfrPlus || o.prune.is_some() {
@@ -380,6 +384,10 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     if let Some(b) = game.bunching() {
         if !bunching {
             return Err("the subtree kernel has no bunching yet".into());
+        }
+        // Untested together on any GPU kernel (theta-study refuses it too, `sixteen_refusal`).
+        if game.is_compressed() {
+            return Err("16-bit storage with bunching runs on the CPU".into());
         }
         if b.method != crate::bunching::BunchingMethod::Exact {
             return Err(format!("the GPU has exact bunching only (method {:?} runs on the CPU)", b.method));
