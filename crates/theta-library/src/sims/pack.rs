@@ -276,7 +276,8 @@ impl Pack {
         parts.join(" · ")
     }
 
-    /// The Library's entries of the pack: its heads-up decisions.
+    /// The Library's entries of the pack: its heads-up decisions. Their ids name the pack by its file
+    /// name; [`super::store::Catalog`] renames them by the path inside the reference folder.
     pub fn entries(&self) -> Vec<Entry> {
         let tree = self.tree_text();
         let pack = self.label();
@@ -289,7 +290,7 @@ impl Pack {
                 continue;
             }
             out.push(Entry {
-                id: format!("ref:{}#{}", self.path.display(), n.line),
+                id: ref_id(&file_name(&self.path), &n.line),
                 title: name.title,
                 sub: name.sub,
                 hero: name.hero,
@@ -339,6 +340,39 @@ impl Pack {
 
 /// The JSON files of a folder and its subfolders (three deep) that may be packs; names starting
 /// with `.` or `_` are skipped. A folder that cannot be read is listed in the problems.
+/// The id of a reference spot: `ref:<pack>#<line>`, `pack` the pack's path inside its reference
+/// folder with `/` between folders (never an absolute path or the OS separator), so the same pack
+/// has the same id on every OS and wherever the folder lives (favourites keep working).
+pub fn ref_id(pack: &str, line: &str) -> String {
+    format!("ref:{}#{}", pack.replace('\\', "/"), line)
+}
+
+/// A reference-spot id with `\` read as `/` (ids made on, or typed on, Windows).
+pub fn normalise_id(id: &str) -> String {
+    match id.strip_prefix("ref:") {
+        Some(rest) => match rest.rfind('#') {
+            Some(i) => ref_id(&rest[..i], &rest[i + 1..]),
+            None => format!("ref:{}", rest.replace('\\', "/")),
+        },
+        None => id.to_string(),
+    }
+}
+
+/// `file`'s path inside the reference folder `root`, folders joined by `/`; a file outside
+/// `root` (or `root` the file itself): its file name.
+pub fn rel_name(root: &Path, file: &Path) -> String {
+    match file.strip_prefix(root) {
+        Ok(rel) if !rel.as_os_str().is_empty() => rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"),
+        _ => file_name(file),
+    }
+}
+
+fn file_name(file: &Path) -> String {
+    // A Windows path read on another OS is one component: split on `\` too.
+    let s = file.to_string_lossy();
+    s.rsplit(['/', '\\']).next().unwrap_or_default().to_string()
+}
+
 pub fn list_files(dir: &Path) -> (Vec<PathBuf>, Vec<(PathBuf, String)>) {
     let mut problems = Vec::new();
     let mut files = Vec::new();
@@ -388,6 +422,22 @@ pub fn read_folder(dir: &Path) -> (Vec<Pack>, Vec<(PathBuf, String)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reference_ids_do_not_depend_on_the_path_separator() {
+        // Runs on every OS: a Windows path is just text on macOS/Linux, and `\` is read as `/`.
+        assert_eq!(ref_id(r"mtt\8max\pack_20.json", "R2"), "ref:mtt/8max/pack_20.json#R2");
+        assert_eq!(normalise_id(r"ref:mtt\8max\pack_20.json#R2"), "ref:mtt/8max/pack_20.json#R2");
+        assert_eq!(normalise_id(r"ref:C:\Temp\x/pack_20.json#F-R2"), "ref:C:/Temp/x/pack_20.json#F-R2");
+        assert_eq!(normalise_id("ref:pack_20.json#"), "ref:pack_20.json#", "the root line is empty");
+        assert_eq!(normalise_id(r"theta:a\b"), r"theta:a\b", "only reference ids");
+        assert_eq!(file_name(Path::new(r"C:\Users\x\Temp\pack_20.json")), "pack_20.json");
+        assert_eq!(file_name(Path::new("/tmp/x/pack_20.json")), "pack_20.json");
+        let root = std::env::temp_dir().join("refs");
+        assert_eq!(rel_name(&root, &root.join("mtt").join("8max").join("pack_20.json")), "mtt/8max/pack_20.json");
+        assert_eq!(rel_name(&root.join("pack_20.json"), &root.join("pack_20.json")), "pack_20.json", "a file given itself");
+        assert_eq!(rel_name(Path::new("/elsewhere"), &root.join("pack_20.json")), "pack_20.json");
+    }
 
     #[test]
     fn decodes_two_percent_steps() {

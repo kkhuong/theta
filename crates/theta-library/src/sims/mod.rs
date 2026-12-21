@@ -364,7 +364,7 @@ pub(crate) fn round(x: f64, digits: i32) -> f64 {
 /// One spot of the Library.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    /// `theta:<id>` or `ref:<file>#<line>`: what the operations take.
+    /// `theta:<id>` or `ref:<pack>#<line>` (`pack`: its path inside the reference folder, `/` between folders): what the operations take.
     pub id: String,
     pub title: String,
     pub sub: String,

@@ -479,7 +479,7 @@ function referenceScreen(e, folders) {
     spot: () => ({ title: `${e.title} · ${e.depth}bb`, sub: [e.format_label, e.stage_label, e.players_label].filter(Boolean).join(' · '), sub2: e.ante_text, tag: e.source_label, tagTip: `Reference · read-only · ${e.pack}` }),
     back: () => ({ href: '#/library', label: 'Library', title: 'Back to the Library' }),
     edit: () => resolveSpot(e),
-    cardTools: (nd) => (nd?.type === 'decision' ? [{ label: 'Re-solve from here', title: 'Solve this spot with Theta, the line locked to the pack\'s ranges', run: () => resolveSpot({ ...e, id: `ref:${e.path}#${nd.path}` }) }] : []),
+    cardTools: (nd) => (nd?.type === 'decision' ? [{ label: 'Re-solve from here', title: 'Solve this spot with Theta, the line locked to the pack\'s ranges', run: () => resolveSpot({ ...e, id: `${e.id.replace(/#[^#]*$/, "")}#${nd.path}` }) }] : []),
     panels: [
       { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { evLabel: 'EV' }) },
       { id: 'table', title: 'Table', column: 'mid', draw: (c) => tablePanel(c) },
