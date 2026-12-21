@@ -513,8 +513,8 @@ pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Resul
 /// results/leafnet_fast_2026-12-21): the same board and the same hands (every combo not blocked by the board, as
 /// realization's floored ranges give), but other range weights, pot and stacks (so other bet trees; actions map by
 /// size as between a coarse and a fine tree). Only the seed changes: the fine solve still runs to its own target,
-/// measured exactly on the fine game. `Method::Strategy` is the one to use across spots (regrets carry the seed's
-/// reach weights; module docs).
+/// measured exactly on the fine game. Measured, it does not pay with any [`Method`]: seeded solves took more
+/// iterations than cold ones, so nothing uses it by default.
 pub fn transfer_from_neighbour(seed: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, String> {
     transfer_with(seed, fine, opts, true)
 }

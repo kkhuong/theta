@@ -6,6 +6,7 @@ generator's subgame run (subs_data.jsonl, subs_data.sub.jsonl).
 Label differences are in % of the pot: per spot, the class-weighted mean |a - b| of the postflop minus check-down
 values over both players' 169 classes ("class"), and the |difference| of the two range means ("range").
 """
+import gzip
 import json
 import math
 import statistics as st
@@ -16,6 +17,9 @@ d = Path(sys.argv[1])
 
 
 def lines(p):
+    gz = p.with_name(p.name + ".gz")
+    if gz.exists():
+        return [json.loads(x) for x in gzip.open(gz, "rt") if x.strip()]
     return [json.loads(x) for x in open(p) if x.strip()] if p.exists() else []
 
 

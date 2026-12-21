@@ -240,7 +240,7 @@ fn main() {
             line["icm"] = serde_json::json!({"features": features, "kind": kind, "behind": icm.behind, "others": icm.others, "payouts": icm.payouts});
         }
         if gen.active() {
-            gen.annotate(&mut line, n64, flop, settings.target_pct, solves[0].iterations, cpu0, sub_file.as_mut(), &sub_path);
+            gen.annotate(&mut line, n64, flop, &settings, solves[0].iterations, cpu0, sub_file.as_mut(), &sub_path);
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();

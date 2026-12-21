@@ -60,13 +60,15 @@ speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` sp
 ### Opt-in: warm starts, check cadence and turn-subgame samples
 
 `leafnet_data` has three opt-in switches (`spots::Gen` in `examples/leafnet_spots/mod.rs`; measured in
-`results/leafnet_fast_2026-12-21/README.md`). None of them changes the stop rule: a solve still runs until its own
+`results/leafnet_fast_2026-12-21/README.md`). **None of them paid, so they stay off**: warm starts needed more
+iterations than cold solves (their label bias was not settled), a finer check cadence saved iterations but no CPU, and
+subgame samples did not lower the net's held-out error. None of them changes the stop rule: a solve still runs until its own
 exploitability, measured exactly on its own game, is within `LEAFNET_TARGET` or `LEAFNET_MAXIT` iterations have run.
 
-- `LEAFNET_WARM=strategy` (or `regrets`): each solve starts from the last solve on the same flop, mapped onto its own
+- `LEAFNET_WARM=strategy` (or `regrets`, `as-regrets`): each solve starts from the last solve on the same flop, mapped onto its own
   tree by `theta_postflop::warm::transfer_from_neighbour` (the same board and hands, other weights and stacks). The
   spots are taken in blocks of `LEAFNET_BLOCK` (220), each block by flop and then SPR. `LEAFNET_WARM_EQ` (2) is the
-  number of iterations the seed counts as; `LEAFNET_WARM_WEIGHT` (0.3) is the weight of the regret method.
+  number of iterations the seed counts as; `LEAFNET_WARM_WEIGHT` (0.3) is the weight of the two regret methods.
 - `LEAFNET_CHECK_EVERY`: iterations between exploitability checks (default 20).
 - `LEAFNET_SUBS=k`: after the solve, `k` turn cards on every flop line that reaches the turn (check-check, bet-call,
   raise-call; `LEAFNET_SUB_MIN_REACH`, default 0.05, is the share of both flop ranges a line needs). Each card is read

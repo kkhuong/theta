@@ -130,6 +130,7 @@ fn main() {
             let mut v = serde_json::json!({
                 "iterations": solves[0].iterations, "warm_iterations": last.warm_iterations, "warmed": last.warmed,
                 "warm_seconds": last.warm_seconds, "cpu": cpu, "wall": wall, "exploitability_pct": solved.exploitability_pct,
+                "label_version": spots::label_version(theta_postflop::tree::rounding_name(), s),
                 "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
             });
             v["curve"] = serde_json::json!(last.curve.iter().map(|&(i, e)| (i, e / pot * 100.0)).collect::<Vec<_>>());
@@ -138,7 +139,7 @@ fn main() {
                     .samples
                     .iter()
                     .map(|x| {
-                        let l = spots::sub_line(x, n as u64, flop, s.target_pct);
+                        let l = spots::sub_line(x, n as u64, flop, s);
                         serde_json::json!({"path": x.path, "pot": x.pot, "exploitability_pct": x.exploitability / x.pot * 100.0,
                             "kept": l.as_ref().is_some_and(|l| l["within_bar"].as_bool() == Some(true))})
                     })

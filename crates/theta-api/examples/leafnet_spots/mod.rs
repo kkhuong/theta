@@ -301,7 +301,7 @@ impl Gen {
         line: &mut serde_json::Value,
         n: u64,
         flop: &str,
-        target_pct: f64,
+        settings: &theta_preflop::realize::Settings,
         iterations: u32,
         cpu0: f64,
         sub_file: Option<&mut std::fs::File>,
@@ -318,7 +318,7 @@ impl Gen {
         if let Some(f) = sub_file {
             let (mut kept, mut dropped) = (0, 0);
             for s in &last.samples {
-                match sub_line(s, n, flop, target_pct) {
+                match sub_line(s, n, flop, settings) {
                     Some(l) if l["within_bar"].as_bool() == Some(true) => {
                         writeln!(f, "{l}").expect("write a subgame line");
                         kept += 1;
@@ -375,12 +375,18 @@ impl Gen {
     }
 }
 
-/// The 169-class line of a turn subgame (`source: sub`) for the leaf-net trainer, in the parent line's form:
+/// The 169-class line of a turn subgame (`source: sub`) for the leaf-net trainer, in the parent line's form
+/// (its `label_version` is the parent solve's):
 /// class weights at the node (each class's mean reach over its combos left on the board: the flop range weight
 /// times the flop line's probabilities), the node's stack-to-pot ratio, per player the class's postflop minus
 /// check-down value as a share of the node's pot and its weight. None when a player has no reach.
 #[allow(dead_code)]
-pub fn sub_line(s: &theta_postflop::realize::SubSample, parent: u64, flop: &str, target_pct: f64) -> Option<serde_json::Value> {
+pub fn sub_line(
+    s: &theta_postflop::realize::SubSample,
+    parent: u64,
+    flop: &str,
+    settings: &theta_preflop::realize::Settings,
+) -> Option<serde_json::Value> {
     let t = theta_preflop::hands::combos();
     let mut class_of = vec![0usize; 1326];
     for c in 0..1326 {
@@ -421,6 +427,7 @@ pub fn sub_line(s: &theta_postflop::realize::SubSample, parent: u64, flop: &str,
         "n": parent, "source": "sub", "parent": parent, "path": s.path, "board": s.board, "flop": flop,
         "spr": s.behind / s.pot, "pot": s.pot, "oop": ranges[0], "ip": ranges[1],
         "delta": delta, "weight": weight, "checkdown": down, "exploitability_pct": expl_pct,
-        "within_bar": expl_pct <= target_pct,
+        "within_bar": expl_pct <= settings.target_pct,
+        "label_version": label_version(theta_postflop::tree::rounding_name(), settings),
     }))
 }
