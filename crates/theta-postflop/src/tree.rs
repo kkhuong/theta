@@ -1047,7 +1047,7 @@ pub fn stochastic_mode_from_env(v: Option<&str>) -> u8 {
     }
 }
 
-fn stochastic_mode() -> u8 {
+pub(crate) fn stochastic_mode() -> u8 {
     let m = STOCHASTIC.load(std::sync::atomic::Ordering::Relaxed);
     if m != 255 {
         return m;
@@ -1086,7 +1086,7 @@ fn stochastic_strategy() -> bool {
 /// A row's dither seed: from its scale and first and last values, which change every iteration,
 /// so the same state always draws the same numbers (reproducible on any thread count).
 #[inline]
-fn dither_seed(scale: f32, src: &[f32]) -> u64 {
+pub(crate) fn dither_seed(scale: f32, src: &[f32]) -> u64 {
     let a = src.first().map_or(0, |x| x.to_bits()) as u64;
     let b = src.last().map_or(0, |x| x.to_bits()) as u64;
     let mut z = (scale.to_bits() as u64) << 32 ^ a ^ b.rotate_left(17) ^ 0x9E37_79B9_7F4A_7C15;
@@ -1096,7 +1096,7 @@ fn dither_seed(scale: f32, src: &[f32]) -> u64 {
 
 /// A uniform number in [0, 1) for entry `i` of a row (one multiply: Weyl sequence + mix).
 #[inline]
-fn dither(seed: u64, i: usize) -> f32 {
+pub(crate) fn dither(seed: u64, i: usize) -> f32 {
     let z = seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD1B5_4A32_D192_ED03);
     (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
 }

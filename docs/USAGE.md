@@ -921,8 +921,8 @@ sums: `"storage": "16bit"` with `low_memory` is refused). **Estimates per OS** (
 estimate is the peak memory of the solve, calibrated on macOS (macOS arm64 and x86_64 and Windows come in 1-14 MB under
 it); on Linux it adds 21 MB plus 5 MB per solving thread on a tree that deals cards (the larger process and glibc's
 malloc), so the fit check is honest there too. `THETA_MEMORY_OVERHEAD=none` leaves that out (the tests and goldens set
-it, so recorded estimates are the same on every OS). `16bit` solves on the CPU kernel, `compact` on the CPU or the
-GPU (`device`); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
+it, so recorded estimates are the same on every OS). `16bit` and `compact` solve on the CPU or the GPU (`device`; 16-bit on the GPU since 2026-12-21: the subtree kernels,
+native Metal and CubeCL, with the CPU's rounding; not with bunching nor on device both); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
 
 **16-bit rounding** (2026-12-20, results/sr16_default_2026-12-20/README.md). The 16-bit storage rounds its strategy
 sums **stochastically** by default (up or down at random, without bias; the regrets to the nearest step): with sums
@@ -1025,14 +1025,16 @@ the faster one that takes the tree. The breadth-first kernel (one pass per tree 
 2026-12-20) runs rivers, turns and flops in every storage (f32, `low_memory`, `storage: "compact"`), exact bunching and
 ranges under 64 hands. The subtree-major kernel (each threadgroup walks a slice of the tree depth-first) needs about 16x
 less GPU memory beyond the tree: it runs where the breadth-first kernel's working rows would not fit half the available
-memory. `run.gpu_kernel` says which ran (`breadth_first` or `subtree`) and `run.gpu_kernel_note` why; a CPU run has
+memory, and it alone runs `storage: "16bit"` (2026-12-21; the CPU's 16-bit rounding, results/gpu_cubecl_storage_2026-12-21).
+`run.gpu_kernel` says which ran (`breadth_first` or `subtree`) and `run.gpu_kernel_note` why; a CPU run has
 neither key. `auto` picks the GPU only where `theta tune` measured it faster on this machine (on an M3 Pro: exact
 bunching); a machine where the GPU is faster gets it from `auto`.
 
 **GPU kernel off the Mac: CubeCL** (Kevin 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
 "cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (bounds-checked)"),
-with the same support and refusals as the wgpu kernel below. `THETA_GPU_KERNEL` = `metal` | `cubecl` | `wgsl` picks the
+with the wgpu kernel's support below plus, since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21), `storage:
+"compact"`, `storage: "16bit"` and exact bunching (16-bit with bunching solves on the CPU). `THETA_GPU_KERNEL` = `metal` | `cubecl` | `wgsl` picks the
 kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`);
 `THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` | `metal` picks CubeCL's runtime. A value this build lacks is the reason of a
 loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".
@@ -1851,7 +1853,7 @@ measures again, so auto never picks a mode the file did not measure.
 
 **The device: the fastest path on any machine** (2026-12-19, `results/tune_any_machine_2026-12-19/README.md`;
 Kevin: "never slower" on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
-exact bunching, storage f32 / `-lowmem` / `-compact`; 16-bit storage runs on the CPU only), `theta tune` races every
+exact bunching, storage f32 / `-lowmem` / `-compact` / `-16bit` (chip EV and payoffs; 16-bit with bunching runs on the CPU)), `theta tune` races every
 path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Metal's subtree kernel, else its
 breadth-first one; elsewhere the CubeCL kernel on its runtime's device, or the wgpu kernel on the adapter wgpu picks,
 `THETA_GPU_ADAPTER` to pick another; the kernel and device are part of the tuning file's fingerprint, so switching

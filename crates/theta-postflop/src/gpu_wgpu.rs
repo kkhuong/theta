@@ -598,7 +598,7 @@ impl WgpuSolver {
         let info = gpu.info.clone();
         let limits = gpu.limits.clone();
         let order = subtree_plan::preorder(game);
-        let plan = Plan::build(game, &order, PlanOptions { units, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false })?;
+        let plan = Plan::build(game, &order, PlanOptions { units, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false, rows16: false })?;
         let maxh = plan.maxh;
         // Threads: one hand per thread up to the adapter's limit, else the fewest hands per thread it allows.
         let max_tg = (limits.max_compute_invocations_per_workgroup.min(limits.max_compute_workgroup_size_x) as usize).min(1024) / 32 * 32;
@@ -1187,7 +1187,7 @@ mod tests {
     fn wgpu_shader_bounds_catch_bad_plans() {
         let g = game("Ks 7d 2c 5h", &[50.0], 2, false);
         let order = subtree_plan::preorder(&g);
-        let plan = Plan::build(&g, &order, PlanOptions { units: Some(6), cap: usize::MAX, arena_offsets: false, li: false, rows8: false, fp8_arena_offsets: false }).unwrap();
+        let plan = Plan::build(&g, &order, PlanOptions { units: Some(6), cap: usize::MAX, arena_offsets: false, li: false, rows8: false, fp8_arena_offsets: false, rows16: false }).unwrap();
         let tg = plan.maxh.div_ceil(32) * 32;
         shader_bounds(&plan, tg, 1).unwrap();
         let act = plan.nodes.iter().position(|g| g.kp & 15 == subtree_plan::ACTION).unwrap();
@@ -1594,7 +1594,7 @@ mod tests {
             }
             let li = subtree_plan::prepare_with(&mut g, false, true).unwrap();
             let order = subtree_plan::preorder(&g);
-            let plan = Plan::build(&g, &order, PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false }).unwrap();
+            let plan = Plan::build(&g, &order, PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false, rows16: false }).unwrap();
             for (tg, hpt) in [(544, 2), (1088 / 2, 2), (64, 17)] {
                 let parts = (tg / 52).max(1);
                 let src = shader_source(&plan, tg, hpt, 1, parts, true);
