@@ -17,14 +17,16 @@
 //!   GPU working memory (results/gpu_subtree_2026-12-18). It runs where the breadth-first kernel's working rows
 //!   (`breadth_first_bytes`) would not fit half the available memory, saying so in `GpuRun::note`.
 //!
-//! Neither runs 16-bit storage, separable or marginal bunching or the trust-the-read game; those solve on the
-//! CPU (node locks run on both since 2026-12-21, `subtree_plan::lock_entry`) (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
+//! 16-bit storage runs on the subtree kernel only (2026-12-21; without bunching or locks); node locks run on both
+//! (2026-12-21, `subtree_plan::lock_entry`). Neither runs separable or marginal bunching, compact storage with sums or
+//! the trust-the-read game; those solve on the CPU (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
 //! ran and why. The routing is host-side only.
 //!
 //! Elsewhere (Linux, Windows) the run is the same subtree walk written once in CubeCL (`gpu_cubecl::CubeclSolver`,
 //! `Kernel::Cubecl`: CUDA when built with `gpu-cubecl-cuda` and the driver starts, else CubeCL's wgpu runtime on
 //! Vulkan / DX12), or the hand-written WGSL kernel (`gpu_wgpu::WgpuSolver`, `Kernel::Wgpu`), with no GPU fallback:
-//! what they refuse (bunching, compact and 16-bit storage; locks on the WGSL kernel) solves on the CPU with the reason. Their steps return
+//! what they refuse solves on the CPU with the reason. CubeCL runs locks, compact and 16-bit storage and exact bunching
+//! (2026-12-21; not 16-bit with bunching or locks); the WGSL kernel has none of these. Their steps return
 //! the device's error (a lost device, a driver's watchdog), which the Metal kernels never give.
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -694,5 +696,11 @@ mod cubecl_tests {
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
         assert!(e.contains("bunching"), "{e}");
+        // 16-bit storage with exact bunching: each runs alone, the two together are untested, so refused.
+        let mut g = crate::tree::build_16bit(|| game(board));
+        assert!(g.is_compressed());
+        g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
+        let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
+        assert!(e.contains("16-bit storage with bunching"), "{e}");
     }
 }

@@ -2074,8 +2074,9 @@ fn is_warp(client: &Client) -> bool {
 }
 
 impl CubeclSolver {
-    /// Flatten `game` onto the client's device (what the wgpu kernel supports: chip EV or a utility table, no
-    /// bunching, no locks, f32 storage with or without strategy sums).
+    /// Flatten `game` onto the client's device: chip EV or a utility table, node locks, exact bunching, in f32 storage
+    /// with or without strategy sums, compact storage (last iterate) or 16-bit storage (without bunching or locks).
+    /// Everything else is refused with the reason (`subtree_plan::prepare_full`).
     pub fn new(client: Client, game: &mut Game) -> Result<Self, String> {
         Self::with_options(client, game, None)
     }
