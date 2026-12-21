@@ -1,0 +1,64 @@
+######## 2026-12-21T09:04:27Z Get ssh command for the new pod
+$ cd ~/code-wt-theta-gpustore/theta && for i in $(seq 1 20); do c=$(scripts/gpu-cloud/runpod.sh ssh u186i78mfq7ox5 2>/dev/null | grep -o "ssh .*" | head -1); [ -n "$c" ] && { echo "$c"; break; }; sleep 20; done
+--->
+ssh yet (status RUNNING); try again in a minute
+
+######## 2026-12-21T09:04:30Z Poll for ssh address
+$ cd ~/code-wt-theta-gpustore/theta && for i in $(seq 1 20); do out=$(scripts/gpu-cloud/runpod.sh ssh u186i78mfq7ox5 2>&1); echo "$out" | grep -q "root@" && { echo "$out" | grep "root@"; break; }; sleep 20; done
+--->
+ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 10562 root@POD_IP
+
+######## 2026-12-21T09:07:30Z Terminate bad-host pod; launch secure 4090
+$ cd ~/code-wt-theta-gpustore/theta && scripts/gpu-cloud/runpod.sh terminate u186i78mfq7ox5 2>&1 | tail -2; kill 67483 2>/dev/null; scripts/gpu-cloud/runpod.sh launch --gpu "NVIDIA GeForce RTX 4090" --cloud secure --ssh --minutes 90 --yes 2>&1 | tail -3
+--->
+runpod.sh: ledger: u186i78mfq7ox5 NVIDIA GeForce RTX 4090 4 min $0.023 (estimate (rate x minutes)); this checkout's ledger now $9.15 (the budget is checked on the account: runpod.sh balance)
+cost of u186i78mfq7ox5: $0.023 (estimate (rate x minutes), 4 min at $0.34/h)
+mode:           ssh box (no script; rsync work in)
+launched pod vj68kz4r8xwkm4 (theta-bench-20261221-090735); Runpod stops it at 2026-12-21T11:07:35Z
+runpod.sh: watchdog pid 89316 terminates vj68kz4r8xwkm4 in 120 min (log ~/code-wt-theta-gpustore/theta/results/gpu_cloud/.watchdog-vj68kz4r8xwkm4.log)
+
+######## 2026-12-21T09:04:55Z Probe the new pod's GPU
+$ S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10562 root@POD_IP"; for i in 1 2 3 4 5 6; do $S 'nvidia-smi -L' 2>/dev/null && break; sleep 20; done; $S 'ls /dev/nvidia*; ls -la /lib/x86_64-linux-gnu/libcuda.so.1; command -v gcc' 2>/dev/null
+--->
+Exit code 1
+GPU 0: NVIDIA GeForce RTX 4090 (UUID: GPU-b912f3b4-94e6-f257-5f9e-6556cddab953)
+/dev/nvidia-modeset
+/dev/nvidia-uvm
+/dev/nvidia-uvm-tools
+/dev/nvidia4
+/dev/nvidiactl
+
+/dev/nvidia-caps:
+lrwxrwxrwx 1 root root 21 Dec 21 09:04 /lib/x86_64-linux-gnu/libcuda.so.1 -> libcuda.so.595.112.13
+
+######## 2026-12-21T09:06:45Z Test cuInit on new pod
+$ S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10562 root@POD_IP"; $S 'apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq gcc libc6-dev >/dev/null 2>&1; cat > /tmp/ci.c <<EOF
+#include <dlfcn.h>
+#include <stdio.h>
+int main(){void*h=dlopen("libcuda.so.1",RTLD_NOW);if(!h){printf("dl %s\n",dlerror());return 1;}
+int(*init)(unsigned)=dlsym(h,"cuInit");int(*cnt)(int*)=dlsym(h,"cuDeviceGetCount");int r=init(0);int n=-1;int r2=cnt(&n);printf("cuInit %d count %d (%d)\n",r,n,r2);return 0;}
+EOF
+gcc /tmp/ci.c -o /tmp/ci -ldl && /tmp/ci' 2>/dev/null
+--->
+cuInit 999 count -1 (3)
+
+######## 2026-12-21T09:07:18Z strace cuInit failure
+$ S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10562 root@POD_IP"; $S 'apt-get install -y -qq strace >/dev/null 2>&1; strace -f -e trace=openat,ioctl /tmp/ci 2>&1 | grep -v "ENOENT" | grep -i "nvidia\|= -1" | tail -15' 2>/dev/null
+--->
+[pid  4180] openat(AT_FDCWD, "/etc/nvidia/nvidia-application-profiles-rc.d/", O_RDONLY) = 8
+[pid  4180] openat(AT_FDCWD, "/etc/nvidia/nvidia-application-profiles-rc.d/", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 8
+[pid  4180] openat(AT_FDCWD, "/etc/nvidia/nvidia-application-profiles-rc.d//10-container.conf", O_RDONLY) = 8
+[pid  4180] openat(AT_FDCWD, "/proc/driver/nvidia/params", O_RDONLY) = 8
+[pid  4180] openat(AT_FDCWD, "/proc/driver/nvidia/params", O_RDONLY) = 8
+[pid  4180] openat(AT_FDCWD, "/dev/nvidiactl", O_RDWR) = 8
+[pid  4180] openat(AT_FDCWD, "/proc/driver/nvidia/params", O_RDONLY) = 8
+[pid  4180] openat(AT_FDCWD, "/proc/driver/nvidia/params", O_RDONLY) = 8
+[pid  4180] openat(AT_FDCWD, "/dev/nvidiactl", O_RDWR) = 8
+[pid  4180] openat(AT_FDCWD, "/dev/nvidia-uvm", O_RDWR|O_CLOEXEC) = -1 EIO (Input/output error)
+[pid  4180] ioctl(-5, _IOC(_IOC_NONE, 0, 0x2, 0x3000), 0) = -1 EBADF (Bad file descriptor)
+
+######## 2026-12-21T09:07:39Z Poll ssh address
+$ cd ~/code-wt-theta-gpustore/theta && for i in $(seq 1 25); do out=$(scripts/gpu-cloud/runpod.sh ssh vj68kz4r8xwkm4 2>&1); echo "$out" | grep -q "root@" && { echo "$out" | grep "root@"; break; }; sleep 20; done
+--->
+ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 17032 root@POD_IP
+
