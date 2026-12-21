@@ -1554,7 +1554,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "cancelled": cancelled,
         "estimate": est,
         "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
-        "device_note": spot.device.note,
+        "device_note": spot.device.lock_note.as_ref().or(spot.device.note.as_ref()),
         "checks": crate::spike_guard::checks_json(&gr.checks),
         "check_times": timeline,
         "iterate_ms": iterate_ms.round(),
@@ -1566,7 +1566,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
     }
     // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
-    if let Some(w) = spot.device.warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
+    let warning = spot.device.lock_note.as_deref().and_then(device::loud).or_else(|| spot.device.warning.clone());
+    if let Some(w) = warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
         run["device_warning"] = json!(w);
         device::warn_once(w);
     }
