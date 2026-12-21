@@ -18,7 +18,7 @@
 // Import page or a review) fills the form when it is created.
 
 import { run } from './api.js';
-import { PRESETS, defaultForm, applyPreset, spotOf, seatLabels, formLabels, bubbleOf, capSettings, typicalPayouts, payoutsOf, parseList, CHIPS } from './spot.js';
+import { PRESETS, defaultForm, applyPreset, spotOf, seatLabels, formLabels, bubbleOf, capSettings, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, ADVANCED_FIELDS } from './cash.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff } from './ui.js';
 import { popupMenu } from './menu.js';
@@ -63,8 +63,8 @@ export async function formFromArgs(kind, a, name = '') {
     return f;
   }
   const f = { ...defaultForm(), preset: null, name, players: n, stacks: a.stacks.map((s) => Math.round((s / bb) * 100) / 100), bounties: [], bet };
-  f.sb = Math.round(((a.small_blind || 0) / bb) * 1000) / 1000;
-  f.ante = Math.round(((a.ante || 0) / bb) * 1000) / 1000;
+  f.sb = toBb(a.small_blind, bb);
+  f.ante = toBb(a.ante, bb);
   f.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';
   f.bbAnteOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
   f.straddle = a.straddle || 'off';
@@ -237,12 +237,13 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     if (!hands.length) { toast('No hand was recognised.', 'error'); return; }
     let hand = hands[0];
     if (hands.length > 1) {
-      const sel = select(hands.map((x, i) => { const a = x.nash || {}; return [i, `${x.id ?? `Hand ${i + 1}`}: ${(a.stacks || []).length} players, blinds ${a.small_blind}/${a.big_blind}${a.ante ? `, ante ${a.ante}` : ''}${x.hero_hand ? `, hero ${x.hero_hand}` : ''}`]; }), 0, null, { label: 'Hand' });
+      const sel = select(hands.map((x, i) => { const a = x.nash || x; return [i, `${x.id ?? `Hand ${i + 1}`}: ${(x.players || []).length} players, blinds ${a.small_blind}/${a.big_blind}${a.ante ? `, ante ${a.ante}` : ''}${x.hero_hand ? `, hero ${x.hero_hand}` : ''}`]; }), 0, null, { label: 'Hand' });
       const pick = await dialog({ title: `${hands.length} hands were read`, body: field('Use the hand', sel), buttons: [['Cancel', null], ['Use', true, 'primary']] });
       if (!pick) return;
       hand = hands[Number(sel.value)];
     }
     const a = hand.nash;
+    if (!a) { toast(`This hand cannot be solved: ${hand.not_solvable || 'it has no stacks and blinds'}.`, 'error'); return; }
     const bb = a.big_blind || 1;
     form.players = a.stacks.length;
     if (form === cForm) {
@@ -250,8 +251,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       form.straddle = a.straddle && a.straddle !== 'off' ? (a.straddle === 'button' ? 'button' : true) : false;
     } else {
       form.stacks = a.stacks.map((s) => Math.round((s / bb) * 100) / 100);
-      form.sb = Math.round(((a.small_blind || 0) / bb) * 1000) / 1000;
-      form.ante = Math.round(((a.ante || 0) / bb) * 1000) / 1000;
+      form.sb = toBb(a.small_blind, bb);
+      form.ante = toBb(a.ante, bb);
       form.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';
       if (a.ante_type === 'bb_blind_first' || a.ante_type === 'bb_ante_first') form.bbAnteOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
       form.straddle = a.straddle || 'off';
@@ -430,7 +431,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
           field('Ante (bb)', num(f.ante, { min: 0, step: 0.05, label: 'Ante', onInput: (v) => { f.ante = v; saveForms(); } }))),
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
         f.anteMode === 'bb' ? between(h('span', { class: 'fld-l' }, 'The big blind posts'), segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbAnteOrder || 'blind_first', (v) => { f.bbAnteOrder = v; saveForms(); drawForm(); }, { small: true, label: 'Big blind ante order' })) : null,
-        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${fmt.num(f.ante, 2)} bb for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from their stack.` : 'No ante.'),
+        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${Number(Number(f.ante || 0).toFixed(4))} bb for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from their stack.` : 'No ante.'),
         more('More table settings', [f.straddle !== 'off' && f.straddle ? `${f.straddle} straddle` : '', f.skipSb ? 'dead SB' : '', f.movingButton ? 'moving button' : '', Number(f.chipBB) > 0 ? 'chips' : ''].filter(Boolean).join(', '), false,
           h('div', { class: 'grid2' },
             field('Straddle', select([['off', 'None'], ['single', 'Single (2 bb)'], ['double', 'Double (2 and 4 bb)'], ['button', 'Button (2 bb)']], f.straddle || 'off', (v) => { f.straddle = v; saveForms(); }, { label: 'Straddle' })),
@@ -542,7 +543,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const a = spot.args;
     const bb = a.big_blind;
     const stacks = a.stacks.map((s) => fmt.num(s / bb, 1)).join(' / ');
-    const ante = a.ante ? `, ante ${fmt.num(a.ante / bb, 2)} bb (${a.ante_type === 'bb_blind_first' ? 'BB ante' : a.ante_type === 'bb_ante_first' ? 'BB ante, ante first' : 'everyone'})` : '';
+    const ante = a.ante ? `, ante ${toBb(a.ante, bb)} bb (${a.ante_type === 'bb_blind_first' ? 'BB ante' : a.ante_type === 'bb_ante_first' ? 'BB ante, ante first' : 'everyone'})` : '';
     const model = { chip_ev: 'Chip EV', icm: 'ICM', mtt_icm: 'MTT ICM', fgs: 'FGS', satellite: 'Satellite' }[a.equity?.model] || a.equity?.model;
     const tree = !a.tree || a.tree.type === 'push_fold' ? 'push/fold' : a.tree.type === 'script' ? 'scripted tree' : 'full tree';
     const extras = [a.straddle && a.straddle !== 'off' ? `${a.straddle} straddle` : '', a.skip_sb ? 'dead SB' : ''].filter(Boolean).join(', ');

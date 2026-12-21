@@ -478,7 +478,7 @@ export function myHandsPage() {
         }
       }
     } catch { /* no estimate: the review's own sizes */ }
-    const form = { ...base, board: s.board, pot: Math.round((s.pot / bb) * 100) / 100, stack: Math.round((s.stack / bb) * 100) / 100, oop: s.oop_range, ip: s.ip_range, bets, cap: Math.max(2, s.cap || 2), preset: null };
+    const form = { ...base, board: s.board, pot: Math.round((s.pot / bb) * 1e4) / 1e4, stack: Math.round((s.stack / bb) * 1e4) / 1e4, oop: s.oop_range, ip: s.ip_range, bets, cap: Math.max(2, s.cap || 2), preset: null };
     store.set('postflop.form', form);
     handoff.postflop = null;
     toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}). Solve it to study it.`);
@@ -493,7 +493,7 @@ export function myHandsPage() {
         nashById = new Map((got.hands || []).map((x) => [String(x.id), x]));
       }
       const x = nashById.get(String(r.hand));
-      if (!x?.nash) { toast('This hand has no stacks and blinds to set up.', 'error'); return; }
+      if (!x?.nash) { toast(x?.not_solvable ? `This hand cannot be solved: ${x.not_solvable}.` : 'This hand has no stacks and blinds to set up.', 'error'); return; }
       const payouts = String(pref.payouts).split(/[,\s]+/).filter(Boolean).map(Number).filter((v) => v >= 0);
       handoff.spot = spotHandoff(x, payouts.length > 1 ? { payouts } : {});
       toast(`Hand ${r.hand}: its stacks and blinds are in the Preflop spot form`);

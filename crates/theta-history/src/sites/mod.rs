@@ -65,7 +65,7 @@ pub(crate) trait Parser: Sync + Send {
         let mut items = Vec::new();
         while start != text.len() && items.len() < limit {
             let end = if m.find() { m.start() } else { text.len() };
-            items.push(self.parse(&text[start..end], state));
+            items.push(crate::antes::settled(self.parse(&text[start..end], state)));
             start = end;
         }
         Ok(items)

@@ -79,7 +79,7 @@ export function postflopPage() {
   const fromPreflop = handoff.postflop;
   handoff.postflop = null;
   if (fromPreflop) {
-    f = { ...f, pot: Math.round(fromPreflop.pot * 100) / 100, stack: Math.round(fromPreflop.stack * 100) / 100, oop: fromPreflop.oop || f.oop, ip: fromPreflop.ip || f.ip };
+    f = { ...f, pot: Math.round(fromPreflop.pot * 1e4) / 1e4, stack: Math.round(fromPreflop.stack * 1e4) / 1e4, oop: fromPreflop.oop || f.oop, ip: fromPreflop.ip || f.ip };
     if (POSITIONS.includes(fromPreflop.oopSeat)) f.oopPos = fromPreflop.oopSeat;
     if (POSITIONS.includes(fromPreflop.ipSeat)) f.ipPos = fromPreflop.ipSeat;
     if (fromPreflop.rake) { f.rake = Math.round(fromPreflop.rake.fraction * 1000) / 10; f.rakeCap = ''; }

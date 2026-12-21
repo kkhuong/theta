@@ -788,7 +788,7 @@ export function preflopPage() {
     const bbs = a.stacks.map((s) => s / a.big_blind);
     const avg = bbs.reduce((x, y) => x + y, 0) / bbs.length;
     const model = { chip_ev: 'Chip EV', icm: 'ICM', mtt_icm: 'MTT ICM', fgs: 'FGS' }[a.equity?.model] || a.equity?.model || 'Chip EV';
-    const ante = a.ante ? `${fmt.num(a.ante / a.big_blind, 2)} bb, ${{ bb_ante_first: 'BB ante (ante first)', bb_blind_first: 'BB ante (blind first)', regular: 'everyone' }[a.ante_type] || a.ante_type || 'everyone'}` : 'none';
+    const ante = a.ante ? `${Number((a.ante / a.big_blind).toFixed(4))} bb, ${{ bb_ante_first: 'BB ante (ante first)', bb_blind_first: 'BB ante (blind first)', regular: 'everyone' }[a.ante_type] || a.ante_type || 'everyone'}` : 'none';
     const res = last?.result;
     const mem = res?.memory?.bytes ?? res?.memory?.own?.bytes;
     return h('details', { class: 'sec pf-settings' },
