@@ -71,6 +71,11 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         a.threads == 1,
         a.seed,
     );
+    // Heads-up and with a dead small blind the tables of 2026-12-20 and before had the two players the wrong way round
+    // after the flop; naming the first to act there leaves them behind (every other table's key stays as it was).
+    if s.first_after_flop() + 2 != s.players() {
+        text.push_str(&format!("first after the flop {}|", s.first_after_flop()));
+    }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
             if end.players.len() > 1 {

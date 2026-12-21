@@ -433,9 +433,7 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, String> {
                 let frequency: f64 =
                     reach.iter().map(|r| r.iter().zip(&share).map(|(x, s)| x * s).sum::<f64>()).product();
                 let mut order: Vec<usize> = (0..end.players.len()).collect();
-                // Postflop the small blind acts first, then the big blind, then seat 0 onwards.
-                let key = |seat: usize| (seat + 2) % n;
-                order.sort_by_key(|&i| key(end.players[i]));
+                order.sort_by_key(|&i| solver.setup.postflop_place(end.players[i]));
                 out.push(Spot {
                     node: index,
                     path: node.path_string(),
