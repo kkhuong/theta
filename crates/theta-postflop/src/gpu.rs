@@ -984,6 +984,11 @@ pub struct GpuSolver {
     act_soff: Vec<u32>,
     /// The last-iterate mode (low_memory, the compact storage), `None` for DCFR with sums.
     li: Option<Li>,
+    /// Threads per threadgroup along the hands of the per-node passes (`set_threadgroup_width`; 64).
+    tg_width: usize,
+    /// GPU seconds per phase (regret matching and reaches, terminals, values and updates) while profiling
+    /// (`set_profile`), each phase then in a command buffer of its own.
+    profile: Option<[f64; 3]>,
 }
 
 /// The last-iterate mode (`KernelOptions::last_iterate` with DCFR+: `postflop_solve`'s low_memory and storage
@@ -1726,6 +1731,8 @@ impl GpuSolver {
             act_nodes: act.len() as u32,
             act_of: [act_p[0].len() as u32, act_p[1].len() as u32],
             primed: false,
+            tg_width: 64,
+            profile: None,
             terms: terms.len() as u32,
             iteration: game.iteration,
             b,
@@ -1776,6 +1783,23 @@ impl GpuSolver {
         }
     }
 
+    /// Threads per threadgroup along the hands of the per-node passes (regret matching, reaches, values; default
+    /// 64): for measuring (gpu_bench `GPU_TGW`); the answers do not depend on it.
+    pub fn set_threadgroup_width(&mut self, w: usize) {
+        self.tg_width = w.clamp(1, 1024);
+    }
+
+    /// Profiling on (`Some`) or off: each phase of an iteration in a command buffer of its own, its GPU time added to
+    /// `profile()`. Slower (a command buffer per phase), for finding where the time goes; same answers.
+    pub fn set_profile(&mut self, on: bool) {
+        self.profile = on.then_some([0.0; 3]);
+    }
+
+    /// GPU seconds so far per phase: regret matching and reaches, terminals, values and updates (None: not profiling).
+    pub fn profile(&self) -> Option<[f64; 3]> {
+        self.profile
+    }
+
     /// Bytes of the prefix-sum terminal kernel's sweep layouts (`term_ps`), part of `bytes`.
     pub fn layout_bytes(&self) -> usize {
         self.b.ps_oh.length() + self.b.ps_th.length() + self.b.ps_loff.length() + self.b.ps_seg.length()
@@ -1808,20 +1832,48 @@ impl GpuSolver {
 
     /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode.
     pub fn iterate(&mut self, count: u32) {
-        let cb = self.queue.commandBuffer().expect("Metal command buffer");
-        let enc = cb.computeCommandEncoder().expect("Metal encoder");
-        // SAFETY: binds a live buffer of ours at offset 0 to slot `i` of the encoder; every kernel reads its slots
-        // within the lengths the flattening gave the buffers.
-        let set = |i: usize, b: &Buffer| unsafe { enc.setBuffer_offset_atIndex(Some(b), 0, i) };
-        // SAFETY: copies `size_of::<Params>()` bytes from the live `p` into the command (setBytes copies at once);
-        // `Params` is `repr(C)` plain numbers, as the shader declares it.
-        let params = |p: &Params| unsafe { enc.setBytes_length_atIndex(NonNull::from(p).cast::<c_void>(), std::mem::size_of::<Params>(), 0) };
-        let grid2 = |x: u32, y: u32| {
-            enc.dispatchThreads_threadsPerThreadgroup(
-                MTLSize { width: x as usize, height: y as usize, depth: 1 },
-                MTLSize { width: 64.min(x as usize).max(1), height: 1, depth: 1 },
-            )
-        };
+        let mut cb = self.queue.commandBuffer().expect("Metal command buffer");
+        let mut enc = cb.computeCommandEncoder().expect("Metal encoder");
+        // Profiling (`set_profile`): each phase in a command buffer of its own, timed by the GPU.
+        let mut marks: Vec<(Retained<ProtocolObject<dyn MTLCommandBuffer>>, usize)> = vec![];
+        let tgw = self.tg_width;
+        macro_rules! set {
+            ($i:expr, $b:expr) => {
+                // SAFETY: binds a live buffer of ours at offset 0 to slot `i` of the encoder; every kernel reads its
+                // slots within the lengths the flattening gave the buffers.
+                unsafe { enc.setBuffer_offset_atIndex(Some($b), 0, $i) }
+            };
+        }
+        macro_rules! params {
+            ($p:expr) => {{
+                let p: &Params = $p;
+                // SAFETY: copies `size_of::<Params>()` bytes from the live `p` into the command (setBytes copies at
+                // once); `Params` is `repr(C)` plain numbers, as the shader declares it.
+                unsafe { enc.setBytes_length_atIndex(NonNull::from(p).cast::<c_void>(), std::mem::size_of::<Params>(), 0) }
+            }};
+        }
+        macro_rules! grid2 {
+            ($x:expr, $y:expr) => {{
+                let (x, y): (u32, u32) = ($x, $y);
+                enc.dispatchThreads_threadsPerThreadgroup(
+                    MTLSize { width: x as usize, height: y as usize, depth: 1 },
+                    MTLSize { width: tgw.min(x as usize).max(1), height: 1, depth: 1 },
+                )
+            }};
+        }
+        // The end of a phase (0 regret matching and reaches, 1 terminals, 2 values and updates): when profiling, its
+        // command buffer is committed and a new one begun.
+        macro_rules! cut {
+            ($ph:expr) => {
+                if self.profile.is_some() {
+                    enc.endEncoding();
+                    cb.commit();
+                    marks.push((cb, $ph));
+                    cb = self.queue.commandBuffer().expect("Metal command buffer");
+                    enc = cb.computeCommandEncoder().expect("Metal encoder");
+                }
+            };
+        }
         for _ in 0..count {
             self.iteration += 1;
             let t = self.iteration as f64;
@@ -1839,7 +1891,7 @@ impl GpuSolver {
                 let all = !self.primed;
                 self.primed = true;
                 let (list, count) = if all { (&self.b.act, self.act_nodes) } else { (&self.b.act_p[q as usize], self.act_of[q as usize]) };
-                params(&Params { count, ..base });
+                params!(&Params { count, ..base });
                 match &self.li {
                     Some(l) => {
                         enc.setComputePipelineState(&l.rm);
@@ -1847,18 +1899,18 @@ impl GpuSolver {
                             .into_iter()
                             .enumerate()
                         {
-                            set(i + 1, b);
+                            set!(i + 1, b);
                         }
                     }
                     None => {
                         enc.setComputePipelineState(&self.rm);
                         for (i, b) in [list, &self.b.player, &self.b.nch, &self.b.soff, &self.b.regrets, &self.b.strat].into_iter().enumerate() {
-                            set(i + 1, b);
+                            set!(i + 1, b);
                         }
                     }
                 }
                 if count > 0 {
-                    grid2(self.maxh, count);
+                    grid2!(self.maxh, count);
                 }
                 // Reaches, root to leaves.
                 enc.setComputePipelineState(&self.down);
@@ -1867,16 +1919,17 @@ impl GpuSolver {
                         .into_iter()
                     .enumerate()
                 {
-                    set(i + 1, b);
+                    set!(i + 1, b);
                 }
                 for &(lo, hi) in &self.levels[1..] {
-                    params(&Params { lo, count: hi - lo, only: if all { 2 } else { q }, ..base });
-                    grid2(if all { 2 * self.maxh } else { self.maxh }, hi - lo);
+                    params!(&Params { lo, count: hi - lo, only: if all { 2 } else { q }, ..base });
+                    grid2!(if all { 2 * self.maxh } else { self.maxh }, hi - lo);
                 }
+                cut!(0);
                 // Terminals.
                 if self.bunched {
                     enc.setComputePipelineState(&self.term_bx);
-                    params(&Params { count: self.terms, ..base });
+                    params!(&Params { count: self.terms, ..base });
                     for (i, b) in [
                         &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.board, &self.b.strength, &self.b.parent,
                         &self.b.player, &self.b.edge, &self.b.soff, &self.b.strat, &self.b.rslot, &self.b.bmat, &self.b.boff,
@@ -1884,12 +1937,12 @@ impl GpuSolver {
                     .into_iter()
                     .enumerate()
                     {
-                        set(i + 1, b);
+                        set!(i + 1, b);
                     }
-                    grid2(self.maxh, self.terms);
+                    grid2!(self.maxh, self.terms);
                 } else if self.direct {
                     enc.setComputePipelineState(&self.term2);
-                    params(&Params { count: self.terms, ..base });
+                    params!(&Params { count: self.terms, ..base });
                     for (i, b) in [
                         &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.board, &self.b.strength,
                         &self.b.parent, &self.b.player, &self.b.edge, &self.b.soff, &self.b.strat, &self.b.rslot,
@@ -1897,12 +1950,12 @@ impl GpuSolver {
                         .into_iter()
                         .enumerate()
                     {
-                        set(i + 1, b);
+                        set!(i + 1, b);
                     }
-                    grid2(self.maxh, self.terms);
+                    grid2!(self.maxh, self.terms);
                 } else if self.ps {
                     enc.setComputePipelineState(&self.term_ps);
-                    params(&Params { count: self.terms, ..base });
+                    params!(&Params { count: self.terms, ..base });
                     for (i, b) in [
                         &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.board, &self.b.parent, &self.b.player,
                         &self.b.edge, &self.b.soff, &self.b.strat, &self.b.rslot, &self.b.ps_oh, &self.b.ps_th, &self.b.ps_loff, &self.b.ps_seg,
@@ -1910,7 +1963,7 @@ impl GpuSolver {
                     .into_iter()
                     .enumerate()
                     {
-                        set(i + 1, b);
+                        set!(i + 1, b);
                     }
                     enc.dispatchThreadgroups_threadsPerThreadgroup(
                         MTLSize { width: self.terms as usize, height: 1, depth: 1 },
@@ -1918,7 +1971,7 @@ impl GpuSolver {
                     );
                 } else {
                     enc.setComputePipelineState(if self.tg { &self.term_tg } else { &self.term });
-                    params(&Params { count: self.terms, ..base });
+                    params!(&Params { count: self.terms, ..base });
                     for (i, b) in [
                         &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.same, &self.b.board, &self.b.items,
                         &self.b.item_off, &self.b.parent, &self.b.player, &self.b.edge, &self.b.soff, &self.b.strat, &self.b.strength,
@@ -1927,7 +1980,7 @@ impl GpuSolver {
                         .into_iter()
                         .enumerate()
                     {
-                        set(i + 1, b);
+                        set!(i + 1, b);
                     }
                     if self.tg {
                         enc.dispatchThreadgroups_threadsPerThreadgroup(
@@ -1941,6 +1994,7 @@ impl GpuSolver {
                         );
                     }
                 }
+                cut!(1);
                 // Values and updates, leaves to root.
                 if let Some(l) = &self.li {
                     // Each level: values and the f32 rows' updates, then the traverser's 8-bit rows (a threadgroup
@@ -1957,17 +2011,17 @@ impl GpuSolver {
                     for (lvl, &(lo, hi)) in self.levels.iter().enumerate().rev() {
                         enc.setComputePipelineState(&l.up);
                         for (i, b) in up_li.into_iter().enumerate() {
-                            set(i + 1, b);
+                            set!(i + 1, b);
                         }
-                        params(&Params { lo, count: hi - lo, ..base });
-                        grid2(self.maxh, hi - lo);
+                        params!(&Params { lo, count: hi - lo, ..base });
+                        grid2!(self.maxh, hi - lo);
                         let (a, z) = l.lvl8[lvl][trav as usize];
                         if z > a {
                             enc.setComputePipelineState(&l.up8);
                             for (i, b) in up8.into_iter().enumerate() {
-                                set(i + 1, b);
+                                set!(i + 1, b);
                             }
-                            params(&Params { lo: a, count: z - a, ..base });
+                            params!(&Params { lo: a, count: z - a, ..base });
                             enc.dispatchThreadgroups_threadsPerThreadgroup(
                                 MTLSize { width: (z - a) as usize, height: 1, depth: 1 },
                                 MTLSize { width: TG8, height: 1, depth: 1 },
@@ -1976,12 +2030,13 @@ impl GpuSolver {
                         if self.sym {
                             enc.setComputePipelineState(&self.symm);
                             for (i, b) in [&self.b.kind, &self.b.player, &self.b.parent, &self.b.cfv, &self.b.nmask, &self.b.orb].into_iter().enumerate() {
-                                set(i + 1, b);
+                                set!(i + 1, b);
                             }
-                            params(&Params { lo, count: hi - lo, ..base });
-                            grid2(self.maxh, hi - lo);
+                            params!(&Params { lo, count: hi - lo, ..base });
+                            grid2!(self.maxh, hi - lo);
                         }
                     }
+                    cut!(2);
                     continue;
                 }
                 enc.setComputePipelineState(&self.up);
@@ -1993,7 +2048,7 @@ impl GpuSolver {
                 .into_iter()
                 .enumerate()
                 {
-                    set(i + 1, b);
+                    set!(i + 1, b);
                 }
                 let up_bufs = [
                     &self.b.kind, &self.b.player, &self.b.first, &self.b.nch, &self.b.card, &self.b.soff, &self.b.strat, &self.b.regrets, &self.b.ssum,
@@ -2001,25 +2056,35 @@ impl GpuSolver {
                     &self.b.mir, &self.b.perm,
                 ];
                 for &(lo, hi) in self.levels.iter().rev() {
-                    params(&Params { lo, count: hi - lo, ..base });
-                    grid2(self.maxh, hi - lo);
+                    params!(&Params { lo, count: hi - lo, ..base });
+                    grid2!(self.maxh, hi - lo);
                     if self.sym {
                         enc.setComputePipelineState(&self.symm);
                         for (i, b) in [&self.b.kind, &self.b.player, &self.b.parent, &self.b.cfv, &self.b.nmask, &self.b.orb].into_iter().enumerate() {
-                            set(i + 1, b);
+                            set!(i + 1, b);
                         }
-                        grid2(self.maxh, hi - lo);
+                        grid2!(self.maxh, hi - lo);
                         enc.setComputePipelineState(&self.up);
                         for (i, b) in up_bufs.into_iter().enumerate() {
-                            set(i + 1, b);
+                            set!(i + 1, b);
                         }
                     }
                 }
+                cut!(2);
             }
         }
         enc.endEncoding();
         cb.commit();
         cb.waitUntilCompleted();
+        if let Some(prof) = self.profile.as_mut() {
+            for (c, ph) in &marks {
+                c.waitUntilCompleted();
+                // SAFETY: `GPUStartTime` / `GPUEndTime` are `CFTimeInterval` (f64) properties without arguments of a live
+                // command buffer of ours, read after it completed (objc2-metal declares them only behind a feature).
+                let (a, z): (f64, f64) = unsafe { (objc2::msg_send![&**c, GPUStartTime], objc2::msg_send![&**c, GPUEndTime]) };
+                prof[*ph] += z - a;
+            }
+        }
     }
 
     /// Copy the GPU's regrets, strategy sums and iteration count back into `game` (the same
