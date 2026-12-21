@@ -13,6 +13,7 @@ import { handTree, joinPath, describeEntry, postflopPlace } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
+import { flopSpotFields } from './postflopform.js';
 import { h, clear, toast, store } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
@@ -124,10 +125,11 @@ export function preflopSims({ edit, classic, flop }) {
     const live = up.seats.map((p, k) => k).filter((k) => !st.folded[k]);
     const [oop, ip] = live.sort((x, y) => postflopPlace(n, args.skip_sb, x) - postflopPlace(n, args.skip_sb, y));
     flop({
-      pot: st.pot / chip, stack: Math.min(st.stacks[oop], st.stacks[ip]) / chip,
-      oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'),
+      ...flopSpotFields({
+        args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip),
+        oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: up.seats[oop], ipSeat: up.seats[ip],
+      }),
       oopSeat: up.seats[oop], ipSeat: up.seats[ip], where: `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`,
-      rake: spot.kind === 'cash' && args.equity?.rake ? args.equity.rake : null,
     });
   }
 

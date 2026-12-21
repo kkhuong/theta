@@ -20,6 +20,7 @@
 import { run } from './api.js';
 import { PRESETS, defaultForm, applyPreset, spotOf, seatLabels, formLabels, bubbleOf, capSettings, typicalPayouts, payoutsOf, parseList, CHIPS } from './spot.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, ADVANCED_FIELDS } from './cash.js';
+import { capField } from './cashgames.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff } from './ui.js';
 import { popupMenu } from './menu.js';
 import { settings } from './settings.js';
@@ -55,7 +56,7 @@ export async function formFromArgs(kind, a, name = '') {
     const f = { ...defaultCashForm(), preset: null, name: name || 'Cash game', players: n, stacks: a.stacks.map(Number), bb, sb: a.small_blind, stack: a.stacks[0], bet };
     f.thirdBlind = false;
     f.straddle = a.straddle === 'button' ? 'button' : a.straddle && a.straddle !== 'off';
-    if (eq.rake) { f.rake = eq.rake.fraction * 100; f.rakeCap = eq.rake.cap; f.rakeType = eq.rake.type || 'full'; } else f.rake = 0;
+    if (eq.rake) { f.rake = eq.rake.fraction * 100; f.rakeCap = capField(eq.rake.cap); f.rakeType = eq.rake.type || 'full'; } else f.rake = 0;
     f.engine = a.engine === 'monte_carlo' ? 'full' : 'preflop';
     if (a.engine === 'monte_carlo' && a.iterations) f.samples = a.iterations;
     else if (a.iterations) f.iterations = a.iterations;

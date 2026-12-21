@@ -192,6 +192,21 @@ export function stopLabel(r) {
 }
 
 /**
+ * Chips each player had put in since the root when the current street started: a Pio path's bets (b4.125) are totals
+ * since the root, and a street ends with both at the last one.
+ */
+export function streetStart(path) {
+  const steps = String(path || '').split(':');
+  let last = 0;
+  let start = 0;
+  for (const s of steps) {
+    if (isCard(s)) start = last;
+    else if (/^b[\d.]+$/.test(s)) last = Number(s.slice(1));
+  }
+  return start;
+}
+
+/**
  * A postflop_node answer (with hands) as the screen draws it.
  * ctx: { pos: { oop: 'BB', ip: 'BTN' } (or OOP / IP), stack (effective stack at the root), pot0 (the root's pot) }.
  * Returns { type, path, actorKey, actor, other, board, street, pot, potStart, toCall, stacks: [[pos, behind]], spr,
@@ -208,10 +223,12 @@ export function postflopNode(raw, ctx) {
   const actorKey = raw.player === 'OOP' ? 'oop' : 'ip';
   const otherKey = actorKey === 'oop' ? 'ip' : 'oop';
   const inv = raw.invested || { oop: 0, ip: 0 };
-  const potStart = raw.pot - (inv.oop || 0) - (inv.ip || 0);
-  const putIn = (potStart - (ctx.pot0 ?? potStart)) / 2;
-  const behind = { oop: ctx.stack - putIn - (inv.oop || 0), ip: ctx.stack - putIn - (inv.ip || 0) };
-  const eff = ctx.stack - putIn; // the effective stack when the street started
+  // `invested` counts from the solve's root, so what each put in before this street comes off the path.
+  const before = streetStart(raw.path);
+  const potRoot = raw.pot - (inv.oop || 0) - (inv.ip || 0);
+  const potStart = potRoot + 2 * before;
+  const behind = { oop: ctx.stack - (inv.oop || 0), ip: ctx.stack - (inv.ip || 0) };
+  const eff = ctx.stack - before; // the effective stack when the street started
   Object.assign(out, {
     actorKey, otherKey, actor: pos[actorKey], other: pos[otherKey],
     pot: raw.pot, potStart, toCall: raw.to_call || 0, locked: !!raw.locked,

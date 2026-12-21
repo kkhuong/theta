@@ -2176,6 +2176,8 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             out["player"] = json!(name);
             out["board"] = json!(board);
             out["pot"] = json!(pot + invested[0] + invested[1]);
+            // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
+            out["pot_value"] = json!(if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] });
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
             out["to_call"] = json!(invested[0].max(invested[1]) - invested[p]);
             out["locked"] = json!(spot.locked.iter().any(|l| l == path));
