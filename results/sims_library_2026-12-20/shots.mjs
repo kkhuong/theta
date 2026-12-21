@@ -112,13 +112,13 @@ for (let i = 0; i < 100; i++) {
 
 // Two favourites, as a user would star them.
 for (const [depth, line] of [[25, 'F-F-F-F-F-R2-F'], [20, 'F-F-F-F-F']]) {
-  const id = `ref:${path.join(refs, 'range-library', `synthetic_chipev_8max_${depth}bb.json`)}#${line}`;
+  const id = `ref:range-library/synthetic_chipev_8max_${depth}bb.json#${line}`;
   await fetch(`${base}api/library_mark`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ library: path.join(root, 'library'), id, favourite: true }) });
 }
 
 // ---------- the shots ----------
 const SIZES = [{ w: 1440, h: 900 }, { w: 1280, h: 720 }, { w: 390, h: 844, phone: true }];
-const refId = (depth, line) => `ref:${path.join(refs, 'range-library', `synthetic_chipev_8max_${depth}bb.json`)}#${line}`;
+const refId = (depth, line) => `ref:range-library/synthetic_chipev_8max_${depth}bb.json#${line}`;
 const SCREENS = [
   { name: 'home', hash: '#/' },
   { name: 'browser', hash: '#/library', state: { path: ['chipev', '8', '25'], selected: refId(25, 'F-F-F-F-F-R2-F') } },
