@@ -682,7 +682,9 @@ impl Terminal<'_> {
         let (dead, same): (&DeadRows, &SameCombo) = (dead, same);
         let st = |c: usize| self.strength[c];
         let hands = &self.hands[self.trav];
-        let cls = |x: u16, s: u16| if x < s { 0usize } else if x == s { 1 } else { 2 };
+        // Branch-free (0 weaker, 1 tied, 2 stronger): the classes of the rows' combos are data-dependent and a branch
+        // per entry mispredicted (results/3way_speed_2026-12-21).
+        let cls = |x: u16, s: u16| (x >= s) as usize + (x > s) as usize;
         let flat = om[0] == om[2] && om[1] == om[2];
         let value = |ch: usize, s: u16, lm: &[f64; 53], lt: &[f64; 53]| -> f64 {
             let (h1, h2) = cc[ch];

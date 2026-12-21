@@ -690,7 +690,10 @@ impl Game {
     }
 
     fn per_deal(&self, p: usize, v: &[f32]) -> f64 {
-        let norm = self.norm(p);
+        self.per_deal_norm(p, v, &self.norm(p))
+    }
+
+    fn per_deal_norm(&self, p: usize, v: &[f32], norm: &[f64]) -> f64 {
         let total: f64 = norm.iter().zip(&self.ctx.init[p]).map(|(x, &w)| x * w as f64).sum();
         v.iter().zip(&self.ctx.init[p]).map(|(&x, &w)| x as f64 * w as f64).sum::<f64>() / total
     }
@@ -705,8 +708,25 @@ impl Game {
         (0..self.ctx.n).map(|p| self.per_deal(p, &self.root_values(p, Mode::Best))).collect()
     }
 
-    /// (EV, best-response gain) per player.
+    /// (EV, best-response gain) per player: `ev()` and `best_response()` in one walk per player (`values_both`:
+    /// the terminals, which the two share, evaluated once; the same numbers, bit for bit).
     pub fn exploitability(&self) -> (Vec<f64>, Vec<f64>) {
+        let mut ev = vec![];
+        let mut br = vec![];
+        for p in 0..self.ctx.n {
+            let nh = self.ctx.hands[p].len();
+            let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
+            values_both(&self.ctx, &self.root, p, &self.ctx.init, &mut avg, &mut best, self.ctx.board_mask);
+            let norm = self.norm(p);
+            ev.push(self.per_deal_norm(p, &avg, &norm));
+            br.push(self.per_deal_norm(p, &best, &norm));
+        }
+        let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
+        (ev, gain)
+    }
+
+    /// `exploitability` as two walks (`ev()` then `best_response()`): the reference of `values_both`'s test.
+    pub fn exploitability_two_walks(&self) -> (Vec<f64>, Vec<f64>) {
         let ev = self.ev();
         let br = self.best_response();
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
@@ -1207,6 +1227,91 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
                 }
             }
         }
+    }
+}
+
+/// `values` in both modes at once: `avg` = `values(.., Mode::Avg, ..)`, `best` = `values(.., Mode::Best, ..)`, with
+/// the same operations in the same order on each (the opponents' reaches, so every terminal's value, do not depend
+/// on the mode: each terminal is evaluated once and its values serve both).
+fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mut [f32], best: &mut [f32], board: u64) {
+    if opponents_empty(reach, trav) {
+        avg.fill(0.0);
+        best.fill(0.0);
+        return;
+    }
+    match node {
+        Node::Terminal(t) => {
+            terminal(ctx, t, trav, reach, avg, board);
+            best.copy_from_slice(avg);
+        }
+        Node::Chance(c) => {
+            let f = chance_factor(ctx, board);
+            let results: Vec<(Vec<f32>, Vec<f32>)> = maybe_par2(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| {
+                let r = deal(ctx, reach, card);
+                let (mut va, mut vb) = (vec![0f32; avg.len()], vec![0f32; avg.len()]);
+                values_both(ctx, child, trav, &r, &mut va, &mut vb, board | 1 << card);
+                for &h in &ctx.card_hands[trav][card as usize] {
+                    va[h as usize] = 0.0;
+                    vb[h as usize] = 0.0;
+                }
+                (va, vb)
+            });
+            let (ra, rb): (Vec<Vec<f32>>, Vec<Vec<f32>>) = results.into_iter().unzip();
+            chance_sum(ctx, c, trav, &ra, avg);
+            chance_sum(ctx, c, trav, &rb, best);
+            for o in avg.iter_mut().chain(best.iter_mut()) {
+                *o *= f;
+            }
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let nh = ctx.hands[p].len();
+            let na = a.actions.len();
+            let strat = a.average_strategy(nh);
+            let nt = avg.len();
+            let idx: Vec<usize> = (0..na).collect();
+            let results: Vec<(Vec<f32>, Vec<f32>)> = maybe_par2(&a.children, &idx, a.work > PAR_WORK, |child, &i| {
+                let (mut va, mut vb) = (vec![0f32; nt], vec![0f32; nt]);
+                if p == trav {
+                    values_both(ctx, child, trav, reach, &mut va, &mut vb, board);
+                } else {
+                    let mut r = reach.to_vec();
+                    for h in 0..nh {
+                        r[p][h] *= strat[i * nh + h];
+                    }
+                    values_both(ctx, child, trav, &r, &mut va, &mut vb, board);
+                }
+                (va, vb)
+            });
+            if p == trav {
+                for h in 0..nh {
+                    avg[h] = (0..na).map(|i| strat[i * nh + h] * results[i].0[h]).sum();
+                    best[h] = (0..na).map(|i| results[i].1[h]).fold(f32::NEG_INFINITY, f32::max);
+                }
+            } else {
+                avg.fill(0.0);
+                best.fill(0.0);
+                for (va, vb) in results {
+                    for (o, x) in avg.iter_mut().zip(va) {
+                        *o += x;
+                    }
+                    for (o, x) in best.iter_mut().zip(vb) {
+                        *o += x;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn maybe_par2<T: Sync, F>(children: &[Node], keys: &[T], par: bool, f: F) -> Vec<(Vec<f32>, Vec<f32>)>
+where
+    F: Fn(&Node, &T) -> (Vec<f32>, Vec<f32>) + Sync + Send,
+{
+    if par {
+        children.par_iter().zip(keys.par_iter()).map(|(c, k)| f(c, k)).collect()
+    } else {
+        children.iter().zip(keys).map(|(c, k)| f(c, k)).collect()
     }
 }
 
