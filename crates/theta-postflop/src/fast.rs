@@ -1459,6 +1459,83 @@ mod tests {
         }
     }
 
+    /// Storage compact_avg (`Game::enable_compact_sums`, results/storage_compare_2026-12-20): the compact tree with
+    /// strategy sums under DCFR+ with its average follows the same solve in f32 storage with f32 sums (the safe
+    /// reference): the sums are allocated beside every 8-bit row (2 bytes per river entry plus a scale), the readers
+    /// read the average (not the last iterate), the answer is the same on 1 and 11 threads, the f64 reader agrees, and
+    /// asking for the last iterate again drops the sums.
+    #[test]
+    fn compact_sums_follow_f32_average() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let avg = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false };
+        let mut a = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, turn_game);
+        let before = a.storage_bytes();
+        a.enable_compact_sums().unwrap();
+        a.set_kernel_options(avg);
+        assert!(a.is_compact() && a.has_compact_sums() && !a.is_last_iterate());
+        let mut f = turn_game();
+        f.set_kernel_options(avg);
+        assert!(!f.is_last_iterate());
+        fn count(n: &Node, f32_entries: &mut usize, river: &mut usize, sums_ok: &mut bool) {
+            match n {
+                Node::Action(x) => {
+                    match x.packed.as_deref() {
+                        Some(p) => {
+                            *river += p.entries();
+                            *sums_ok &= p.has_sums8() && p.strat.len() == p.entries() + 2;
+                        }
+                        None => {
+                            *f32_entries += x.regrets.len();
+                            *sums_ok &= x.strat_sum.len() == x.regrets.len();
+                        }
+                    }
+                    x.children.iter().for_each(|c| count(c, f32_entries, river, sums_ok));
+                }
+                Node::Chance(c) => c.children().iter().for_each(|c| count(c, f32_entries, river, sums_ok)),
+                _ => {}
+            }
+        }
+        let (mut fe, mut re, mut ok) = (0, 0, true);
+        count(&a.root, &mut fe, &mut re, &mut ok);
+        assert!(ok && re > 0 && fe > 0, "every row has its sums");
+        // The 8-bit body's sums count in `Packed::bytes` (2 per word); f32 sums are `strat_sum`.
+        assert!(a.storage_bytes() >= before + 2 * re, "{} vs {before} + 2 x {re}", a.storage_bytes());
+        for _ in 0..200 {
+            a.iterate();
+            f.iterate();
+        }
+        let (ea, _) = a.exploitability_fast();
+        let (ef, _) = f.exploitability_fast();
+        println!("exploitability f32 dcfr+ average {ef}, compact_avg {ea} (pot {})", f.cfg.pot);
+        assert!(ea < 0.005 * f.cfg.pot && ea < 1.5 * ef + 0.0005 * f.cfg.pot, "{ef} vs {ea}");
+        // The readers show the average: the root strategy is close to f32's average, not the last iterate's.
+        let (Node::Action(ra), Node::Action(rf)) = (&a.root, &f.root) else { panic!("root is a decision") };
+        let n = a.t.hands[ra.player].len();
+        let (mut sa, mut sf) = (vec![0.0f32; ra.actions.len() * n], vec![0.0f32; rf.actions.len() * n]);
+        average_of(ra, n, &mut sa);
+        average_of(rf, n, &mut sf);
+        let d = sa.iter().zip(&sf).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+        assert!(d < 0.1, "root average differs by {d}");
+        // Same bits on one thread.
+        let mut c = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, turn_game);
+        c.enable_compact_sums().unwrap();
+        c.set_kernel_options(avg);
+        rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap().install(|| {
+            for _ in 0..200 {
+                c.iterate();
+            }
+        });
+        assert_eq!(c.exploitability_fast().0, ea);
+        let (e64, _) = a.exploitability();
+        assert!((e64 - ea).abs() < 1e-3 * f.cfg.pot, "{e64} vs {ea}");
+        // Back to the last iterate: the sums are dropped.
+        a.set_kernel_options(KernelOptions { last_iterate: true, ..avg });
+        assert!(!a.has_compact_sums() && a.is_last_iterate() && a.storage_bytes() == before);
+        // Refused with the levers.
+        let mut l = crate::tree::build_compact_with(crate::tree::CompactLevers::ON, turn_game);
+        assert!(l.enable_compact_sums().is_err());
+    }
+
     /// A compact solve saved and installed into a new compact game gives the same answer (the 8-bit rows are saved
     /// as f32 and encode back to the same codes).
     #[test]

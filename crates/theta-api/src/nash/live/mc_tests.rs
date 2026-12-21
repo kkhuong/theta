@@ -370,8 +370,14 @@ fn working_file_and_limits() {
     let written = std::fs::metadata(&work).unwrap().modified().unwrap();
     live_run(&id, &json!({"iterations": 3000, "threads": 1})).unwrap();
     assert_eq!(status(&id).unwrap()["dirty"], true);
-    std::thread::sleep(Duration::from_millis(1600));
-    let state = status(&id).unwrap();
+    // The autosave runs about a second after the change; poll for it (slow Windows runners took over 1.6 s).
+    std::thread::sleep(Duration::from_millis(1100));
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let mut state = status(&id).unwrap();
+    while state["dirty"] != false && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+        state = status(&id).unwrap();
+    }
     assert_eq!(state["dirty"], false, "{state}");
     assert!(std::fs::metadata(&work).unwrap().modified().unwrap() > written);
     let view = json!({"detail": ["evs"]});

@@ -27,7 +27,8 @@ import { setStatus, setCrumbs } from './main.js';
 import { noteTournament } from './simsstore.js';
 import { openTrainer, preflopDeal } from './trainer.js';
 import { sideBySide } from './sidebyside.js';
-import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from './files.js';
+import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile, spotFromArgs } from './files.js';
+import { settingsStrip, resolveSpot } from './simslibrary.js';
 import * as desktop from './desktop.js';
 import { run as call } from './api.js';
 import { seatModelsSection, modelsArg, preflopModelsPanel } from './models.js';
@@ -1135,6 +1136,12 @@ export function preflopPage() {
       });
       simsRun = r;
       simsRev = r.revision;
+      // A spot opened from the Library: its settings strip under the decision strip, ‹ back to the Library.
+      const lib = store.get('library.opened', null);
+      if (lib && (r.spot.open === lib.path || r.spot.file === lib.path)) {
+        sims.below = () => settingsStrip(lib, { resolve: () => resolveSpot(lib) });
+        sims.back = { href: '#/library', label: 'Library', title: 'Back to the Library' };
+      }
       clear(simHost, sims.el);
     }
     el.hidden = true;
@@ -1175,6 +1182,21 @@ export function preflopPage() {
     store.set('preflop.show', null);
     const asked = pendingOpen('preflop');
     if (asked) { await openHand(asked).catch((e) => toast(e.message, 'error')); return; }
+    // Re-solve from the Library: a Theta spot's tree in the form; a reference spot solved at once, its line locked.
+    const lib = store.get('library.resolve', null);
+    if (lib?.nash) {
+      store.set('library.resolve', null);
+      store.set('library.opened', null);
+      const spot = spotFromArgs(lib.nash, lib.name);
+      form.openSpot(spot.kind, { nash: lib.nash, name: lib.name });
+      if (lib.form) { showClassic(); return; }
+      spot.summary = `${lib.nash.stacks.length} players, from the Library`;
+      setCrumbs(['Preflop', '#/preflop'], [lib.name]);
+      toSims = redesign();
+      solver.solve(spot);
+      stale.clear();
+      return;
+    }
     if (redesign() && want === 'setup') { if (form.kind === 'quick') showSetup(); else showClassic(); }
     if (solver.current) {
       show(null);

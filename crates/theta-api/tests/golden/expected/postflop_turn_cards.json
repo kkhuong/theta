@@ -79,7 +79,9 @@
               "iteration": 10,
               "exploitability_pct": 4.82904158
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",

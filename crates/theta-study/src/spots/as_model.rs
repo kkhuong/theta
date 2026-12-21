@@ -50,7 +50,7 @@ pub fn schema() -> Value {
             "streets": {"type": "array", "items": {"type": "string", "enum": ["flop", "turn", "river"]}, "description": "Only these streets (default: all)."},
             "off": {"type": "boolean", "default": false, "description": "Remove the model's locks (the player's own node locks stay)."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Solve again until exploitability is at most this % of the pot."},
-            "max_iterations": {"type": "integer", "default": 1000, "description": "0: lock only, solve later (postflop_resolve)."},
+            "max_iterations": {"type": "integer", "description": "0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer"},
             "dir": {"type": "string", "description": "The models folder."},
         }
@@ -65,7 +65,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if !spot.fast {
         return Err("play as model needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
     }
-    let max_iterations = args.get("max_iterations").and_then(Value::as_u64).unwrap_or(1000);
+    let max_iterations = args.get("max_iterations").and_then(Value::as_u64).unwrap_or_else(|| spot.default_max_iterations());
     let accuracy = args.get("accuracy").and_then(Value::as_f64).unwrap_or(0.5);
     let check_every = args.get("check_every").and_then(Value::as_u64);
     let user_locks = spot.locked.clone();

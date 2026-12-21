@@ -318,6 +318,11 @@ impl Engine {
         self.game(|g| g.rake_folds = on)
     }
 
+    /// Storage compact_avg: strategy sums on the compact tree just built (`Game::enable_compact_sums`).
+    pub fn enable_compact_sums(&self) -> Result<(), String> {
+        self.game(|g| g.enable_compact_sums())?
+    }
+
     /// The fast kernel's CFR variant and pruning (theta-postflop `kernel`) for the built game.
     pub fn set_kernel_options(&self, o: tp::kernel::KernelOptions) -> Result<(), String> {
         self.game(|g| g.set_kernel_options(o))
@@ -571,10 +576,11 @@ impl Engine {
     }
 }
 
-// ------------------------------------------------------------ the GPU (feature `gpu`, macOS; `gpu-wgpu` elsewhere)
+// ------------------------------------------------------------ the GPU (feature `gpu`, macOS; `gpu-cubecl` elsewhere)
 //
-// Off macOS (feature `gpu-wgpu`, results/gpu_xplat_2026-12-19) `GpuRun` is the same subtree kernel through wgpu
-// (Vulkan, DX12), with copies of the rows instead of shared arenas and no breadth-first fallback.
+// Off macOS `GpuRun` is the same subtree walk written in CubeCL (feature `gpu-cubecl`: CUDA, else Vulkan / DX12 through
+// wgpu; Kevin 2026-12-20), or the hand-written WGSL kernel (`gpu-wgpu`, `THETA_GPU_KERNEL=wgsl`,
+// results/gpu_xplat_2026-12-19), with copies of the rows instead of shared arenas and no breadth-first fallback.
 //
 // theta-postflop's Metal loop (`gpu_kernel::GpuRun`: the subtree-major kernel `gpu_subtree::SubtreeSolver` where it
 // accepts the game, else the breadth-first `gpu::GpuSolver`, results/gpu_subtree_2026-12-18/merge): the same DCFR as
@@ -588,44 +594,65 @@ impl Engine {
 // filled straight from the game's nodes. A last-iterate game is parked after each step, as after the CPU's chunks.
 
 /// The GPU solver of a run (a stand-in without the feature: never constructed).
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
 pub(crate) type Gpu = tp::gpu_kernel::GpuRun;
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
 pub(crate) enum Gpu {}
 
-/// Whether this build has a GPU path (Metal on macOS, wgpu with `gpu-wgpu`).
+/// Whether this build has a GPU path (Metal on macOS, CubeCL with `gpu-cubecl`, wgpu with `gpu-wgpu`).
 pub(crate) fn gpu_built() -> bool {
-    cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))
+    cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))
 }
 
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
 pub(crate) fn gpu_available() -> bool {
     tp::gpu_kernel::GpuRun::available()
 }
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
 pub(crate) fn gpu_available() -> bool {
     false
+}
+
+/// Why the GPU kernel has no device (`THETA_GPU_KERNEL` naming a kernel this build lacks, no Metal device, no CUDA /
+/// Vulkan / DX12 device for CubeCL, no wgpu adapter).
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+pub(crate) fn gpu_unavailable_reason() -> String {
+    tp::gpu_kernel::GpuRun::unavailable_reason().unwrap_or_else(|| "no GPU device".into())
+}
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+pub(crate) fn gpu_unavailable_reason() -> String {
+    "no GPU device".into()
+}
+
+/// `THETA_GPU_KERNEL` naming a kernel this build lacks, or no kernel at all (None: the choice is fine).
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+pub(crate) fn gpu_family_error() -> Option<String> {
+    tp::gpu_kernel::family().err()
+}
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+pub(crate) fn gpu_family_error() -> Option<String> {
+    None
 }
 
 impl Engine {
     /// Puts the built game on the GPU (an isomorphic tree is expanded first); an error says why
     /// it cannot run there (locks, separable or marginal bunching, 16-bit storage, a CFR variant other than dcfr or
     /// dcfr+ for the last iterate, pruning, no Metal device).
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {
         self.game(|g| {
             g.settle();
             tp::gpu_kernel::GpuRun::start(g)
         })?
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {
-        Err("this theta was built without the GPU (cargo build --features gpu on macOS, --features gpu-wgpu elsewhere)".into())
+        Err(format!("this theta was built without the GPU ({})", super::device::gpu_build_hint()))
     }
 
     /// `n` iterations on the GPU, then the strategy sums into the game (for the readers; the last-iterate mode: the
     /// regrets the GPU holds copies of and the 8-bit rows' scales).
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     pub fn gpu_iterate(&self, gpu: &mut Gpu, n: u64) -> Result<(), String> {
         // Under the game's lock: the GPU may write the game's own arenas (`GpuSolver::is_shared`),
         // so no reader sees a half-updated state.
@@ -638,14 +665,14 @@ impl Engine {
             Ok(())
         })?
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
     pub fn gpu_iterate(&self, gpu: &mut Gpu, _n: u64) -> Result<(), String> {
         match *gpu {}
     }
 
     /// The end of a GPU run: the regrets back into the game (it can then iterate on the CPU,
     /// be locked or saved).
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {
         self.game(|g| {
             gpu.finish(g)?;
@@ -653,17 +680,17 @@ impl Engine {
             Ok(())
         })?
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
     pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {
         match gpu {}
     }
 
     /// Which GPU kernel a run uses ("subtree" or "breadth_first") and why the fallback, for the answer's `run`.
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
         (gpu.kernel().name(), gpu.note().map(str::to_string))
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
     pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
         match *gpu {}
     }

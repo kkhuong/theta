@@ -120,7 +120,9 @@ exit: 0
         "iteration": 200,
         "exploitability_pct": 6.0093941
       }
-    ]
+    ],
+    "check_times": "<masked>",
+    "iterate_ms": "<masked>"
   },
   "root": {
     "path": "r:0",

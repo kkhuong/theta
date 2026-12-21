@@ -1,0 +1,31 @@
+# One line of runs.tsv from a postflop_solve answer (run_one.sh): the time and iterations to 0.3 % and 0.1 % of the pot
+# from run.checks / run.check_times (the first check at or under each target), ms per iteration (iterating only),
+# peak RSS, the estimate. Keeps a slim copy of the answer (no grids) in OUTDIR.
+#   snake parse.sn OUT.json LABEL SPOT STORAGE RSS_BYTES WALL_S OUTDIR REP
+import json, os, sys
+path, label, spot, st, rss, wall, outdir, rep = sys.argv[1:]
+COLS = ['label', 'spot', 'storage', 'rep', 'iters', 'expl_pct', 'it_03', 'ms_03', 'itms_03', 'it_01', 'ms_01', 'itms_01',
+        'iterate_ms', 'ms_per_iter', 'solve_ms', 'wall_s', 'peak_rss_mb', 'estimate_mb', 'est_storage', 'levers']
+try:
+    r = json.load(open(path)); r = r.get('result', r)
+    run = r['run']
+    checks, times = run['checks'], run['check_times']
+    def first(t):
+        for c, (it, ms, itms) in zip(checks, times):
+            if c['exploitability_pct'] <= t:
+                return it, ms, itms
+        return '', '', ''
+    a, b = first(0.3), first(0.1)
+    e = run['estimate']
+    row = [label, spot, st, rep, r['iterations'], round(r['exploitability_pct'], 4), *a, *b, run['iterate_ms'],
+           round(run['iterate_ms'] / max(r['iterations'], 1), 2), run['elapsed_ms'], wall, round(int(rss) / 2**20, 1),
+           round(e['memory_bytes'] / 1e6, 1), e.get('storage'), e.get('compact_levers', '')]
+    print('\t'.join(map(str, row)))
+    if outdir:
+        os.makedirs(outdir, exist_ok=True)
+        slim = {k: v for k, v in r.items() if k not in ('root',)}
+        slim['root_actions'] = [{k: a.get(k) for k in ('token', 'frequency', 'ev')} for a in r.get('root', {}).get('actions', [])]
+        json.dump(slim, open(os.path.join(outdir, f'{label}_{spot}_{st}_{rep}.json'), 'w'))
+except Exception as x:
+    print('\t'.join([label, spot, st, rep, 'ERROR', str(x)[:200], '', '', '', '', '', '', '', '', '', wall, str(int(rss or 0) / 2**20)]))
+    print(open(path).read()[:500], file=sys.stderr)

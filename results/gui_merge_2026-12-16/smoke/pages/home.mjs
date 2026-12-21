@@ -10,13 +10,16 @@ export default async function (t) {
   const nav = $$('.nav a').map((a) => a.textContent);
   check('nav has the sections', ['Sims', 'Play', 'Review', 'Tools'].every((p) => nav.includes(p)), nav.join(','));
   check('Sims is the current section', $('.nav a[aria-current="page"]')?.textContent === 'Sims');
-  // The Sims home (the redesign's Home board): four ways to start, Continue, Tournaments.
-  check('home start cards', ['Tournament spot', 'Postflop spot', 'Cash game', 'Open a file'].every((x) => $$('.sh-start-t').some((e) => e.textContent === x)), $$('.sh-start-t').map((e) => e.textContent).join(','));
-  check('home Continue and Tournaments', !!$('section[aria-label="Continue"]') && !!$('section[aria-label="Tournaments"]'));
+  // The Sims home (the redesign's Home board; since 2026-12-20 the Library's layout A): Library and New sim (the four
+  // ways to start), Continue, Favourites, Tournaments.
+  const starts = () => $$('section[aria-label="New sim"] .lb-chipbtn');
+  check('home start cards', ['Tournament spot', 'Postflop spot', 'Cash game', 'Open a file'].every((x) => starts().some((e) => e.textContent === x)), starts().map((e) => e.textContent).join(','));
+  check('home Library entry', !!$('section[aria-label="Library"] a[href="#/library"]') && !!$('section[aria-label="Library"] input[type="search"]'));
+  check('home Continue, Favourites and Tournaments', !!$('section[aria-label="Continue"]') && !!$('section[aria-label="Favourites"]') && !!$('section[aria-label="Tournaments"]'));
   // Tournament spot opens the Preflop page on the Quick MTT form as the tournament setup; the breadcrumb leads back.
   // (jsdom: a.click() on these cards dispatches nothing; a real click event does.)
   const press = (el) => el?.dispatchEvent(new t.w.MouseEvent('click', { bubbles: true, cancelable: true }));
-  press($$('.sh-start').find((a) => a.textContent.startsWith('Tournament spot')));
+  press(starts().find((a) => a.textContent === 'Tournament spot'));
   await t.until(() => location.hash === '#/preflop', 3000);
   await go('#/preflop'); // jsdom: the hashchange event
   await sleep(800);

@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>theta</title><link rel="stylesheet" href="../../crates/theta-server/web/app/app.css"><link rel="stylesheet" href="lib.css"><script src="lib.js"></script></head><body><script>
+// Option B, Sims home: the Library entry holds the four formats as tiles; New sim beside; favourites as cards.
+const main = shell(['Sims']);
+const tile = (t, n, subs) => h('a', { class: 'lbb-ftile', href: '#' }, h('b', {}, t), h('span', {}, n), subs ? h('span', { class: 'lbb-fsub' }, subs.map((s) => h('i', {}, s))) : null);
+const lib = h('section', { class: 'lb-entry', style: { gridColumn: 'span 1' } },
+  h('div', { class: 'lb-entry-h' }, h('span', { class: 'lb-entry-t' }, 'Library'), h('a', { class: 'lb-link', href: '#' }, 'Browse all 1,284')),
+  h('div', { class: 'lbb-fmt' },
+    tile('Cash', '212 spots', ['6-max', 'Heads-up']),
+    tile('MTT ChipEV', '304 spots', ['8-max', '6-max', 'HU']),
+    tile('MTT ICM', '618 spots', ['Near bubble', 'Bubble', 'ITM', 'FT']),
+    tile('Bounty', '150 spots', ['8-max', '6-max'])));
+const ns = h('section', { class: 'lb-entry' },
+  h('div', { class: 'lb-entry-h' }, h('span', { class: 'lb-entry-t' }, 'New sim')),
+  h('div', { class: 'lbb-fmt', style: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } },
+    tile('Tournament spot', 'Payouts, players left'), tile('Postflop spot', 'Board, stacks, sizes'), tile('Cash game', 'Rake, straddles'), tile('Open a file', 'theta, HRC, Pio')));
+const favCard = (e) => h('a', { class: 'lbb-card', href: '#', style: { gridTemplateColumns: '64px minmax(0, 1fr)', padding: '10px' } },
+  (() => { const g = miniGrid(e, 64); return g; })(),
+  h('div', { class: 'lbb-cbody', style: { gap: '3px' } },
+    h('div', { class: 'lbb-ct', style: { fontSize: '14px' } }, h('span', {}, e.title)),
+    h('div', { class: 'lbb-cs' }, `${e.depth}bb · ${e.fmt === 'icm' ? e.stage : FMT[e.fmt]} · ${e.players === 2 ? 'HU' : e.players + '-max'}`),
+    h('div', { class: 'lbb-cf' }, srcBadge(e), stateEl(e))));
+const favs = h('section', { class: 'lb-panel' }, h('div', { class: 'lb-ph' }, h('h2', {}, 'Favourites'), h('a', { class: 'lb-link', href: '#' }, 'All 6')),
+  h('div', { class: 'lbb-grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '10px' } }, ['bvb25', 'sb25', 'cash1', 'hu15', 'ft20'].map((id) => favCard(byId(id)))));
+const cont = h('section', { class: 'lb-panel lb-wide' }, h('div', { class: 'lb-ph' }, h('h2', {}, 'Continue'), h('a', { class: 'lb-link', href: '#' }, 'Sims folder')),
+  h('div', { class: 'lb-rows' }, CONTINUE.map(contRow)));
+main.append(h('div', { class: 'lb-page' }, h('div', { class: 'lb-wrap' },
+  h('h1', {}, 'Sims'),
+  h('div', { class: 'lb-entries lbb-entries' }, lib, ns),
+  favs,
+  h('div', { class: 'lb-cols' }, cont, h('div', { class: 'lb-narrow lb-stack' }, tournamentsPanel())),
+  about())));
+</script></body></html>

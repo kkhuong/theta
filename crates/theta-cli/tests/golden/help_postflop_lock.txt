@@ -20,7 +20,7 @@ Options:
       --accuracy <ACCURACY>
           [default: 0.5]
       --max-iterations <MAX_ITERATIONS>
-          [default: 1000]
+          Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river)
       --resolve
           Solve the saved spot again from its settings before locking (exact)
       --save <SAVE>

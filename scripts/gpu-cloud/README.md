@@ -36,15 +36,24 @@ real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVI
   failed with 999). `THETA_BENCH_DEV=1` (wait for `/root/dev-go`, for patching through the exec API) and
   `THETA_BENCH_SKIP_MAIN=1` (only the variants' A/B) are passed to the pod.
 
-The unchecked-shader A/B of the plan is not in it yet (`create_shader_module_trusted` is an `unsafe` call that needs
-its unsafe-gate entry: a separate change).
+It also runs the bounds-checked shader A/B (`THETA_WGPU_CHECKED=1` against the unchecked default, which
+`create_shader_module_trusted` gives since 2026-12-20) and the small flop on the GPU with its sums-sync time and peak
+RSS (results/gpu_wgpu_fixes_2026-12-20).
 
 ## Budget and stops (Kevin's rule)
 
-- $15 in all for these sessions. Every session's actual cost goes into `results/gpu_cloud/ledger.tsv` (committed;
-  `terminate` and `run` append it, `ledger-add` for a console session). `launch` prints GPU, $/h, planned minutes, the
-  worst-case cost (minutes + 30), the balance and the ledger's total, refuses when the total would pass $15, and
-  launches only with `--yes`.
+- $30 in all for these sessions (Kevin raised it from $15 to $25, then $30, on 2026-12-20; `THETA_GPU_BUDGET` overrides).
+- The guard measures spending **on the account**: spent = `THETA_GPU_DEPOSITED` (everything ever deposited on the
+  Runpod account, default 30) minus the current balance (GraphQL `clientBalance`, the same read as `balance`), never
+  less than the ledger's total. Raise `THETA_GPU_DEPOSITED` with every top-up, or the guard undercounts by the
+  difference (while it is set higher than the real deposits, it overcounts: the safe side). `launch` prints GPU,
+  $/h, planned minutes, the worst-case cost (minutes + 30), the balance, the spent figure (plus the rest of the worst
+  case of pods still running, from their launch records), refuses when spent + this launch's worst case would pass
+  the budget, refuses when the balance cannot be read, and launches only with `--yes`. Until 2026-12-20 the guard
+  summed this checkout's ledger, which missed rows still on unmerged branches ($1.84 shown when the account had
+  spent ~$8.95).
+- The ledger stays the per-run log: every session's actual cost goes into `results/gpu_cloud/ledger.tsv`
+  (committed; `terminate` and `run` append it, `ledger-add` for a console session). `balance` shows both figures.
 - A pod launched by `runpod.sh` has three independent stops: (1) its command runs under `timeout` (minutes + 30), and
   the pod is created with `restarts: {policy: NEVER, terminateOnExit: true}`, so when the container exits (results
   printed, 10 idle minutes for the log to be read, or the timeout) Runpod **terminates** the pod; (2) `stopAt` at
