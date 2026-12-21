@@ -22,12 +22,18 @@
 //   streetTools(card) -> [{ label, title, run }]      under a street card (Report)
 //   panels: [{ id, title, column: 'mid'|'side', draw(ctx) -> Node }]   ctx: { node, sel, cell, setSel, line, screen }
 //   nextCard(node) -> 'TURN' | 'RIVER' | null         what comes after the current decision when it ends the street
+//   back() -> { href, label, title }                  the ‹ card (default: ‹ Sims, the Sims home); or s.back = {..}
+//   below() -> Node | null                            a line under the strip (the Library's settings strip); or
+//                                                     s.below = () => Node on the screen
+//
+// Seats that folded one after another before the action are one strip card ("U8–CO · Fold ×5", simsmodel.js
+// groupFolds); a click opens it into its seats.
 //
 //   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
 import { h, clear, toast } from './ui.js';
-import { CLASS_NAMES, bb, pct, cellView, cardText, heat } from './simsmodel.js';
+import { CLASS_NAMES, bb, pct, cellView, cardText, heat, groupFolds } from './simsmodel.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
 export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}bb`);
@@ -70,10 +76,12 @@ export function createSimScreen(adapter) {
   let overlayEl = null;
   let overlayStreet = null;
   const cache = new Map();
+  const openFolds = new Set();
 
   const stripEl = h('nav', { class: 'sm-strip', 'aria-label': 'Hand' });
   const previewEl = h('div', { class: 'sm-preview', 'aria-hidden': 'true', hidden: true });
-  const top = h('div', { class: 'sm-top' }, stripEl, previewEl);
+  const belowEl = h('div', { class: 'sm-below' });
+  const top = h('div', { class: 'sm-top' }, stripEl, previewEl, belowEl);
   const headEl = h('div', { class: 'sm-head' });
   const ctrlEl = h('div', { class: 'sm-ctrl' });
   const gridEl = h('div', { class: 'sm-grid', role: 'group', 'aria-label': 'Strategy by hand' });
@@ -137,8 +145,10 @@ export function createSimScreen(adapter) {
   // ---------- the strip ----------
 
   function drawStrip() {
-    const cards = adapter.strip(line, cur);
-    const backCard = h('a', { class: 'sm-back', href: '#/', title: 'Back to your sims', 'aria-label': 'Back to your sims' }, h('span', { 'aria-hidden': 'true', class: 'sm-back-i' }, '‹'), h('span', { class: 'sm-sub' }, 'Sims'));
+    const cards = groupFolds(adapter.strip(line, cur), openFolds);
+    const bk = adapter.back?.() || api.back || { href: '#/', label: 'Sims', title: 'Back to your sims' };
+    const backCard = h('a', { class: 'sm-back', href: bk.href, title: bk.title, 'aria-label': bk.title }, h('span', { 'aria-hidden': 'true', class: 'sm-back-i' }, '‹'), h('span', { class: 'sm-sub' }, bk.label));
+    clear(belowEl, (adapter.below || api.below)?.() || null);
     const sp = adapter.spot();
     const spotCard = h('div', { class: 'sm-card sm-spot' },
       h('span', { class: 'sm-spot-t' }, sp.title),
@@ -173,6 +183,12 @@ export function createSimScreen(adapter) {
         (adapter.streetTools?.(c) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', title: t.title || '', onclick: t.run }, t.label)));
     }
     if (c.kind === 'end') return h('div', { class: cls }, h('span', { class: 'sm-street' }, 'HAND OVER'), h('span', { class: 'sm-pot' }, c.text));
+    if (c.kind === 'folds') {
+      return h('div', { class: cls },
+        h('button', { type: 'button', class: 'sm-card-h', title: `Show ${c.from}–${c.to} one by one`, 'aria-label': `${c.from} to ${c.to} fold: show each seat`, onclick: () => { openFolds.add(c.index); drawStrip(); } },
+          h('span', { class: 'sm-pos' }, `${c.from}–${c.to}`)),
+        h('span', { class: 'sm-act sm-chosen', title: `All ${c.count} fold at ${pct(c.freq)}` }, h('span', { class: 'sm-sw', style: { background: '#6DA2C0' }, 'aria-hidden': 'true' }), h('span', { class: 'sm-act-t' }, `Fold ×${c.count}`), h('b', null, pct(c.freq))));
+    }
     if (c.kind === 'next') return h('div', { class: cls }, h('span', { class: 'sm-street' }, c.text || ''), h('span', { class: 'sm-card-empty' }));
     const isCur = c.status === 'cur';
     const acts = c.acts.length ? c.acts.map((a) => {

@@ -785,6 +785,11 @@ like HRC or Pio, just that we need compatibility").
   and sum row sit at the same offset of the two. The allocator's per-vector rounding (+9.9 % of the
   storage on macOS for K72r) and per-node allocation are gone; peak memory of the K72r benchmark
   4.73 GB instead of 5.43 GB, same speed, the same bits.
+- **16-bit rows** (`tree::build_16bit`, `"storage": "16bit"`): `i16` regrets and `u16` strategy sums with one scale
+  per row (its largest magnitude). Since 2026-12-20 the sums are rounded stochastically by default (the regrets to
+  the nearest step; `THETA_STOCHASTIC_ROUNDING`: `strategy` default, `0` off, `1` both), from a hash of the row's
+  scale, first and last value and the entry's index (`dither_seed`, `dither`): reproducible on every run and thread
+  count. Rounded to nearest, the sums stalled at 0.3-0.65 % of the pot (results/sr16_default_2026-12-20).
 - **Rows as slices.** A row (`arena::Row`) is a slice handle into its arena that keeps the arena
   alive; every reader sees `&[f32]`, so the solve loop, best response, EVs, saves, locks and the
   CFR variants use it unchanged. Operations that replace storage (16-bit on and off, expanding an

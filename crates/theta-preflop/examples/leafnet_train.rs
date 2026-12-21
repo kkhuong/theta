@@ -18,7 +18,7 @@
 use rayon::prelude::*;
 use std::io::BufRead;
 use theta_preflop::hands::NUM_CLASSES;
-use theta_preflop::realize::leafnet::{rows_icm, split, LeafNet, Mlp, INPUTS, INPUTS_ICM};
+use theta_preflop::realize::leafnet::{rows_icm, rows_tour, split, tournament_features_icm, LeafNet, Mlp, INPUTS, INPUTS_ICM, INPUTS_TOUR};
 
 struct Row {
     x: Vec<f32>,
@@ -29,6 +29,25 @@ struct Row {
     icm: bool,
     /// The chip net's prediction for this row (ICM rows only: the baseline the ICM net must beat).
     chip: f32,
+}
+
+/// The tournament features of a data line (postflop order): carried (`tour.features`), from its
+/// ICM table (`icm`), or 0 (a chip spot).
+fn tour_features(l: &serde_json::Value) -> [[f64; 4]; 2] {
+    let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
+    if let Some(t) = l["tour"]["features"].as_array().filter(|a| a.len() == 2) {
+        let (a, b) = (f64s(&t[0]), f64s(&t[1]));
+        if a.len() == 4 && b.len() == 4 {
+            return [[a[0], a[1], a[2], a[3]], [b[0], b[1], b[2], b[3]]];
+        }
+    }
+    let i = &l["icm"];
+    let behind = f64s(&i["behind"]);
+    if behind.len() == 2 {
+        let pot = l["pot"].as_f64().unwrap_or(10.0);
+        return tournament_features_icm(pot, [behind[0], behind[1]], &f64s(&i["others"]), &f64s(&i["payouts"]));
+    }
+    [[0.0; 4]; 2]
 }
 
 fn main() {
@@ -54,11 +73,17 @@ fn main() {
     );
     // The ICM net (`leafnet::INPUTS_ICM`) when any spot has tournament payouts (`icm`, from
     // `leafnet_data` with LEAFNET_ICM=1); chip spots then train it too, with features 0.
-    let icm = lines.iter().any(|l| l.get("icm").is_some());
-    let inputs = if icm { INPUTS_ICM } else { INPUTS };
+    let icm = lines.iter().any(|l| l.get("icm").is_some() || l.get("tour").is_some());
+    // LEAFNET_TOUR=1: the tournament net (`leafnet::INPUTS_TOUR`, the generic `tournament_features`
+    // of any valuation): FGS / MTT spots carry them (`tour.features`), ICM spots get them from their
+    // table (`tournament_features_icm`), chip spots 0.
+    let tour = std::env::var("LEAFNET_TOUR").is_ok_and(|v| v == "1");
+    let inputs = if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS };
     let lines: Vec<(serde_json::Value, bool)> = split.spots.iter().map(|&(i, h)| (lines[i].clone(), h)).collect();
     let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
     let chip_net = theta_preflop::realize::leafnet::shipped().expect("the shipped chip net");
+    let tour_limit: f64 = std::env::var("LEAFNET_TOUR_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
+    let dropped = std::sync::atomic::AtomicUsize::new(0);
     let mut all: Vec<Row> = lines
         .par_iter()
         .flat_map_iter(|(l, holdout)| {
@@ -72,10 +97,22 @@ fn main() {
                 if delta.len() != NUM_CLASSES {
                     continue;
                 }
+                // Tournament net: a player for whom the pot is worth almost nothing (a satellite seat all
+                // but won, a tiny swing) has shares of it in the tens or thousands; such a spot-player teaches
+                // nothing and swamps the squared error. Left out beyond LEAFNET_TOUR_LIMIT (3) of the swing.
+                if tour && delta.iter().any(|d| d.abs() > tour_limit) {
+                    dropped.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    continue;
+                }
                 let f = f64s(&l["icm"]["features"]);
                 let feat = if f.len() == 2 { [f[p], f[1 - p]] } else { [0.0, 0.0] };
-                let mut xs = rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat, theta_preflop::compat::mode());
-                if !icm {
+                let mut xs = if tour {
+                    let tf = tour_features(l);
+                    rows_tour(&ranges[p], &ranges[1 - p], spr, p == 0, [tf[p], tf[1 - p]], theta_preflop::compat::mode())
+                } else {
+                    rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat, theta_preflop::compat::mode())
+                };
+                if !icm && !tour {
                     xs.iter_mut().for_each(|x| x.truncate(INPUTS));
                 }
                 for (c, x) in xs.into_iter().enumerate() {
@@ -83,7 +120,7 @@ fn main() {
                     if !delta[c].is_finite() {
                         continue;
                     }
-                    let is_icm = l.get("icm").is_some();
+                    let is_icm = l.get("icm").is_some() || l.get("tour").is_some();
                     let chip = if is_icm { chip_net.predict_row(&x[..INPUTS]) } else { 0.0 };
                     out.push(Row { x, y: delta[c] as f32, w: w as f32, holdout, icm: is_icm, chip });
                 }
@@ -92,6 +129,9 @@ fn main() {
         })
         .collect();
     let spots = lines.len();
+    if tour {
+        eprintln!("{} spot-players left out: a share of the swing beyond {tour_limit}", dropped.load(std::sync::atomic::Ordering::Relaxed));
+    }
     eprintln!("{spots} spots, {} rows ({} held out)", all.len(), all.iter().filter(|r| r.holdout).count());
     // Normalisation from the training rows.
     let train: Vec<usize> = (0..all.len()).filter(|&i| !all[i].holdout).collect();
@@ -249,6 +289,7 @@ fn main() {
     let meta = serde_json::json!({
         "description": if icm { "theta's ICM leaf net: per hand class, postflop minus check-down value (share of what the pot is worth to the player in prize money) of a heads-up flop under tournament payouts, from exact single-flop ICM solves of random spots (and chip spots, ICM features 0)" } else { "theta's leaf net: per hand class, postflop minus check-down value (share of the pot) of a heads-up flop, from theta-realize's exact single-flop solves of random spots" },
         "icm": icm,
+        "tournament_features": tour,
         "data": data, "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden,
         "solver": "theta-realize defaults: flop 33%, turn 75%, river check / all-in, all-in the only raise, cap 2, 2% pot or 60 iterations, 16-bit, floor 0.002",
         "split": split.report(),

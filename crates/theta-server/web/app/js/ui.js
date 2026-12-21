@@ -131,8 +131,8 @@ export function field(label, control, hint) {
   return h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, label), control, hint ? h('small', { class: 'fld-h' }, hint) : null);
 }
 
-export function num(value, { min, max, step = 'any', width, onInput, label } = {}) {
-  const el = h('input', { type: 'number', value: value ?? '', min, max, step, inputmode: 'decimal', 'aria-label': label || null, style: width ? { width } : null });
+export function num(value, { min, max, step = 'any', width, onInput, label, placeholder, title } = {}) {
+  const el = h('input', { type: 'number', value: value ?? '', min, max, step, inputmode: 'decimal', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, style: width ? { width } : null });
   if (onInput) el.addEventListener('input', () => onInput(el.value === '' ? null : Number(el.value)));
   return el;
 }

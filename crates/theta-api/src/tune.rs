@@ -119,6 +119,12 @@ pub fn fingerprint_extra() -> Map<String, Value> {
     if cfg!(feature = "gpu-wgpu") {
         features.push("gpu-wgpu");
     }
+    if cfg!(feature = "gpu-cubecl") {
+        features.push("gpu-cubecl");
+    }
+    if cfg!(feature = "gpu-cubecl-cuda") {
+        features.push("gpu-cubecl-cuda");
+    }
     m.insert("features".into(), json!(features));
     m.insert("gpu_adapter".into(), theta_study::spots::gpu_identity().map_or(Value::Null, |g| json!(g.text)));
     m
@@ -736,11 +742,12 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
 
     let mut fp = tuning::fingerprint_full();
     fp["gpu_path"] = json!(crate::postflop::gpu_ready());
-    // Off macOS the system has no GPU name for theta; the wgpu adapter (when built with it) is the GPU path's.
-    #[cfg(feature = "gpu-wgpu")]
+    // Off macOS the system has no GPU name for theta; the portable kernel's device (CubeCL's runtime and device, or the
+    // wgpu adapter) is the GPU path's.
+    #[cfg(any(feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     if fp["gpu"].is_null() {
-        if let Some(i) = theta_postflop::gpu_wgpu::adapter_info() {
-            fp["gpu"] = json!(format!("{} ({:?}, wgpu)", i.name, i.backend));
+        if let Some((text, _)) = theta_postflop::gpu_kernel::portable_identity() {
+            fp["gpu"] = json!(text);
         }
     }
     if let Some(why) = crate::postflop::gpu_unready_reason() {

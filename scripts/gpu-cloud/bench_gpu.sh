@@ -216,6 +216,18 @@ for s in $SPOTS; do
   bench "${s}_plain_f32_nb1" REPEATS=3 ONLY=gpu THETA_GPU_SUBTREE_NB=1 -- "$s" "$(iters "$s")" plain f32
 done
 
+say "A/B: wgpu's bounds-checked shader (THETA_WGPU_CHECKED=1) against the unchecked default, GPU only"
+for s in $SPOTS; do
+  bench "${s}_plain_f32_checked" REPEATS=3 ONLY=gpu THETA_WGPU_CHECKED=1 -- "$s" "$(iters "$s")" plain f32
+done
+
+if [ "${THETA_BENCH_QUICK:-0}" != 1 ]; then
+  say "the small flop on the GPU: speed, sums sync and peak RSS (unchecked and checked; f32 and low_memory)"
+  bench flop_plain_f32 REPEATS=1 ONLY=gpu -- flop 20 plain f32
+  bench flop_plain_li REPEATS=1 ONLY=gpu -- flop 20 plain li
+  bench flop_plain_f32_checked REPEATS=1 ONLY=gpu THETA_WGPU_CHECKED=1 -- flop 20 plain f32
+fi
+
 say "per-thread baseline: the CPU on one thread (the container's few vCPUs are a weak CPU baseline)"
 bench "river_plain_f32_cpu1" REPEATS=3 ONLY=cpu RAYON_NUM_THREADS=1 -- river "$(iters river)" plain f32
 bench "turn_plain_f32_cpu1" REPEATS=1 ONLY=cpu RAYON_NUM_THREADS=1 -- turn "$(iters turn)" plain f32
@@ -248,10 +260,10 @@ fi
 {
   echo "theta GPU benchmark: $GPU_NAME, $(nproc) vCPU, commit $(git -C "$THETA" rev-parse --short=12 HEAD)"
   echo "postflop, no ante; dead money in the pot (1000 chips; river_polar 100). ms per iteration, medians of 3."
-  printf '%-24s %6s %10s %10s %8s %10s %10s %s\n' label iters cpu_ms gpu_ms cpu/gpu gain_cpu% gain_gpu% note
+  printf '%-28s %6s %10s %10s %8s %10s %10s %9s %8s %s\n' label iters cpu_ms gpu_ms cpu/gpu gain_cpu% gain_gpu% sync_ms rss_mb note
   jq -r '[.label, .iterations, (.cpu_ms_per_iter // "-"), (.gpu_ms_per_iter // "-"), (.cpu_over_gpu // "-"),
-          (.gain_cpu_pct // "-"), (.gain_gpu_pct // "-"), (.error | .[0:60])] | @tsv' "$OUT/raw/results.jsonl" 2>/dev/null \
-    | awk -F'\t' '{ printf "%-24s %6s %10s %10s %8s %10s %10s %s\n", $1, $2, $3, $4, $5, $6, $7, $8 }'
+          (.gain_cpu_pct // "-"), (.gain_gpu_pct // "-"), (.gpu_sync_ms // "-"), (.peak_rss_mb // "-"), (.error | .[0:60])] | @tsv' "$OUT/raw/results.jsonl" 2>/dev/null \
+    | awk -F'\t' '{ printf "%-28s %6s %10s %10s %8s %10s %10s %9s %8s %s\n", $1, $2, $3, $4, $5, $6, $7, $8, $9, $10 }'
   echo "kernel tests: exit $TESTS_RC ($(grep -c '^test .* ok$' "$OUT/raw/tests.txt" || true) ok, $(grep -c '^test .* FAILED$' "$OUT/raw/tests.txt" || true) failed)"
 } > "$OUT/summary.txt"
 cp "$OUT/summary.txt" "$STATE/summary.txt"
@@ -266,15 +278,14 @@ container; machine, driver and Vulkan adapter in \`machine.txt\`, \`raw/nvidia-s
 
 Settings: \`wgpu_bench SPOT ITERATIONS PAYOFF STORAGE\`, release build with \`--features gpu-wgpu\`,
 \`WGPU_BACKEND=$WGPU_BACKEND\`; CPU = theta's fast DCFR kernel on all $(nproc) vCPU (rayon) unless the label ends in
-\`cpu1\` (one thread); GPU = \`gpu_wgpu::WgpuSolver\` (bounds-checked shader, best cut), first iteration excluded as
+\`cpu1\` (one thread); GPU = \`gpu_wgpu::WgpuSolver\` (unchecked shader, best cut), first iteration excluded as
 warm-up, build time (flattening + pipeline) reported separately; medians of 3 runs per side. \`nb1\`: one set of sweep
-rows (\`THETA_GPU_SUBTREE_NB=1\`) instead of two. Spots: gpu_bench's (river = river_srp Kh7d2c5s9h, river_polar
+rows (\`THETA_GPU_SUBTREE_NB=1\`) instead of two. \`checked\`: wgpu's bounds-checked shader (\`THETA_WGPU_CHECKED=1\`).
+sync_ms: \`sync_strategy_sums\`, median of 5; rss_mb: the process's peak RSS (the GPU's own memory is not in it on a
+discrete GPU). flop: Kh7d2c, one 75 % bet per street, cap 1, stack 3500, GPU only, one run. Spots: gpu_bench's (river = river_srp Kh7d2c5s9h, river_polar
 KcQd7h4s2c, river_big, river_wide 1081 x 1081, turn Kh7d2c5s); icm = 50/30/20 with a third stack of 2000;
 li = low_memory (DCFR+ last iterate, no sums). Raw output per run in \`raw/<label>.txt\`, all results in
 \`raw/results.jsonl\`; the kernel's tests in \`raw/tests.txt\`; theta tune (if it ran) in \`raw/tune.json\`.
-
-Not run: the unchecked-shader A/B (\`create_shader_module_trusted\` is not wired in yet: it is an \`unsafe\` call that
-needs its unsafe-gate entry, a separate change).
 
 \`\`\`
 $(cat "$OUT/summary.txt")

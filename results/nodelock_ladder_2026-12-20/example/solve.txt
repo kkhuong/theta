@@ -1,0 +1,10 @@
+pf1: Qh8h6c2s pot 9.14 stack 35.68
+EV OOP 3.283  IP 5.857 chips  exploitable for 0.0215 chips (0.236% of the pot) after 96 iterations
+
+r:0
+OOP to act on Qh8h6c2s, pot 9.14, to call 0
+  Check                  99.3%   EV 3.213
+  Bet 3 (33%)             0.5%   EV 4.456
+  Bet 7 (77%)             0.2%   EV 6.192
+OOP 249.0 combos, EV 3.283, equity 0.457   IP 315.0 combos, EV 5.857, equity 0.543
+EQR (EV as a share of the pot / (equity x P)): OOP 78.6% (P 9.14)   IP 118.1% (P 9.14)

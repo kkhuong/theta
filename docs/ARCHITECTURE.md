@@ -156,7 +156,7 @@ the valuation, the FGS tables, the Monte Carlo dealers and line statistics) or a
 tables, the bunching panel, MTT ICM). Only the edges (programs, server, theta-api, services, compatibility crates,
 tests) read the process-wide mode (`compat::mode()`, `THETA_COMPAT`) and pass it in; check-arch rule 6 keeps the
 engines and foundations from reading it (refactor phase 6; the 34 checks and where each takes the mode from:
-`results/refactor_phase6_hrc_option_2026-12-17`). theta-script (HRC's tree scripts, layer 2 beside theta-hrc) and theta-library (HRC's structure and
+`results/refactor_phase6_hrc_option_2026-12-17`). theta-script (HRC's tree scripts, layer 2 beside theta-hrc) and theta-library (the Sims Library: theta's library index, the user's reference packs, search; HRC's structure and
 range libraries, exports; layer 3, theta-study's library part) are still their own crates.
 
 Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and
@@ -206,7 +206,8 @@ operations only and never re-implements solver rules; every API call it makes is
   touches one. Sites older than the gate wait on the burn-down list `safety/burndown.txt`, which may only shrink
   (target 0). How to add a site: [agents.md](agents.md) §9. OS calls, file mapping, inline assembly and the GPU
   cannot run under Miri and are marked `#[cfg_attr(miri, ignore = "...")]` with the reason. The modules:
-  - `theta-postflop`: `arena.rs`, `simd.rs`, `avx_*.rs`, `gpu.rs`, `gpu_subtree.rs`, `gpu_rt.rs`, `gpu_cubecl.rs` (the solver's memory, SIMD kernels, GPU;
+  - `theta-postflop`: `arena.rs`, `simd.rs`, `avx_*.rs`, `gpu.rs`, `gpu_subtree.rs`, `gpu_rt.rs`, `gpu_cubecl.rs`, `gpu_wgpu.rs` (the solver's memory, SIMD kernels, GPU;
+    `gpu_wgpu.rs`: one `create_shader_module_trusted` call, for plans `shader_bounds` checked;
     `simd.rs` has no `unsafe` since the gate's burn-down removed the unused intrinsics)
     and `sweep.rs`, the fast kernel's showdown sweep: a sanctioned exception for speed (Kevin, 2026-12-17). Its reads
     are unchecked as in postflop-solver because the bounds-checked version, with the same bits, cost K72r 2.9 % CPU

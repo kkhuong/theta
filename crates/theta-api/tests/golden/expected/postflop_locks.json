@@ -103,7 +103,9 @@
               "iteration": 77,
               "exploitability_pct": 0.169157423
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",
@@ -1027,7 +1029,9 @@
           "estimate": null,
           "device": "cpu",
           "device_note": null,
-          "checks": []
+          "checks": [],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "node": {
           "path": "r:0:c",
@@ -1893,7 +1897,9 @@
               "iteration": 10,
               "exploitability_pct": 0.157250584
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "results": {
           "game_value": {
@@ -2840,7 +2846,9 @@
               "iteration": 20,
               "exploitability_pct": 0.264941803
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "node": {
           "path": "r:0",
@@ -4584,7 +4592,9 @@
           "estimate": null,
           "device": "cpu",
           "device_note": null,
-          "checks": []
+          "checks": [],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "node": {
           "path": "r:0:c",
