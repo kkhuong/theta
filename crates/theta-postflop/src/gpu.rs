@@ -1283,6 +1283,10 @@ impl GpuSolver {
     }
 
     fn build(game: &mut Game, share: bool, keep_reduced: bool) -> Result<GpuSolver, String> {
+        // Node locks need f32 rows, as on the CPU (kept apart from the storage refusal below).
+        if game.is_compressed() && crate::subtree_plan::has_locks(game) {
+            return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
+        }
         if game.is_compressed() {
             return Err("the GPU has f32 and compact storage only (16-bit runs on the CPU)".into());
         }
@@ -1295,7 +1299,9 @@ impl GpuSolver {
             return Err("the trust-the-read game runs on the CPU".into());
         }
         let li = last_iterate_mode(game)?;
-        // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`.
+        // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`:
+        // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
+        game.unpark_last_iterate();
         game.settle();
         // A reduced tree stays reduced (the chance nodes' mirrors below), except with bunching, whose weights the
         // terminal kernel reads per dealt board.
