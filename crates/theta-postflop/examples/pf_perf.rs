@@ -10,7 +10,8 @@
 //! SPOT: flop_srp20 (the K72r benchmark), turn_srp, river_srp, river_polar, flop_small.
 //! `PF_PERF_ITERS=N` runs exactly N iterations instead (no early stop); `PF_PERF_COMPRESS=1`
 //! 16-bit storage; `PF_PERF_STORAGE=li` DCFR+ last iterate without strategy sums (`low_memory`), `compact` the same
-//! with 8-bit river regrets (`tree::build_compact`; results/speed_pass_2026-12-17).
+//! with 8-bit river regrets (`tree::build_compact`; results/speed_pass_2026-12-17), its memory levers with
+//! `PF_PERF_LEVERS=trim|share|on` (results/compact_river_2026-12-19).
 
 use std::io::Write;
 use std::time::Instant;
@@ -63,7 +64,9 @@ fn build(name: &str) -> Game {
             g
         }
         Ok("compact") => {
-            let mut g = theta_postflop::tree::build_compact(make);
+            // PF_PERF_LEVERS: the compact storage's memory levers (off, trim, share, on; default off).
+            let levers = std::env::var("PF_PERF_LEVERS").ok().and_then(|v| theta_postflop::tree::CompactLevers::parse(&v)).unwrap_or_default();
+            let mut g = theta_postflop::tree::build_compact_with(levers, make);
             g.set_kernel_options(li);
             g
         }
