@@ -9,10 +9,13 @@
 //                                          every player's stack behind, ordered actions, 169 cells, combos)
 //   postflopSteps(path)                    a Pio path ("r:0:c:b1.22:c:4h") as its steps
 //   stripCards(line, { cur })              the decision strip: one card per decision or street of the line
+//   groupFolds(cards)                      the seats that folded before the action as one card ("U8–CO · Fold ×5")
 //   cellView(cell, actions, opts)          one grid cell: parts (vertical / horizontal), fill height, number, ink
 //   CLASS_NAMES, classOf(combo)            the 169 hand classes (AA first) and a combo's class
 //   unblocked(cls, board)                  combos of a class the board leaves
 //   cardText(id)                           "K♠" with its four-colour suit
+//   defaultAccuracyPct(board)              the accuracy target a blank form asks for: 0.05 on a flop, 0.5 later
+//   defaultMaxIterations(board)            the iteration cap a blank form asks for: 2000 on a flop, 1200 later
 
 export const RANKS = 'AKQJT98765432';
 export const SUITS = { s: ['♠', '#1F1F1F'], h: ['♥', '#C8102E'], d: ['♦', '#0057B8'], c: ['♣', '#00843D'] };
@@ -140,6 +143,24 @@ export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc
 /** A number with at most `d` decimals, trailing zeros dropped (1 -> "1", 0.625 -> "0.63"). */
 const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
 
+/** Default mode's accuracy target (% of the pot) when the form leaves it blank, as the server's (theta-study
+ * mode::default_accuracy_pct): 0.05 on a flop (Kevin 2026-12-20, results/flop_target_2026-12-20), 0.5 on a turn or
+ * river. */
+export const FLOP_ACCURACY_PCT = 0.05;
+export const HOME_ACCURACY_PCT = 0.5;
+/** Default mode's iteration cap when the form leaves it blank, as the server's (theta-study
+ * mode::default_max_iterations): 2000 on a flop, 1200 on a turn or river (Kevin 2026-12-20). */
+export const FLOP_MAX_ITERATIONS = 2000;
+export const HOME_MAX_ITERATIONS = 1200;
+export function defaultMaxIterations(board) {
+  const cards = String(board || '').replace(/\s+/g, '').length / 2;
+  return cards <= 3 ? FLOP_MAX_ITERATIONS : HOME_MAX_ITERATIONS;
+}
+export function defaultAccuracyPct(board) {
+  const cards = String(board || '').replace(/\s+/g, '').length / 2;
+  return cards <= 3 ? FLOP_ACCURACY_PCT : HOME_ACCURACY_PCT;
+}
+
 /**
  * How a postflop_solve answer stopped, for the status: { label: 'Settled' | 'Target', tip, kind } or null (a limit,
  * a cancel, or an answer without a run: the Unsettled / Unstable badges and the accuracy text say those).
@@ -255,6 +276,33 @@ export function stripCards(line, { cur = line.length - 1, pos = { oop: 'OOP', ip
     cards.push({ kind: 'next', status: 'next', text: 'next' });
   }
   return cards;
+}
+
+/**
+ * The seats that folded one after another before the action, as one card (Kevin 2026-12-20: an 8-max line fits at
+ * 1280 px): two or more past seat cards in a row whose action taken is a fold become { kind: 'folds', status: 'past',
+ * from, to (positions), count, freq (how often they all fold: the product), index (the first), cards (the seats) }.
+ * `open` (a set of first indexes) keeps those runs as their seats.
+ */
+export function groupFolds(cards, open = new Set()) {
+  const out = [];
+  let run = [];
+  const isFold = (c) => c.kind === 'seat' && c.status === 'past' && c.acts.some((a) => a.chosen && /^Fold/.test(a.label));
+  const flush = () => {
+    if (run.length >= 2 && !open.has(run[0].index)) {
+      out.push({
+        kind: 'folds', status: 'past', from: run[0].pos, to: run[run.length - 1].pos, count: run.length, index: run[0].index,
+        freq: run.reduce((p, c) => p * (c.acts.find((a) => a.chosen)?.freq ?? 1), 1), cards: run,
+      });
+    } else out.push(...run);
+    run = [];
+  };
+  for (const c of cards) {
+    if (isFold(c)) run.push(c);
+    else { flush(); out.push(c); }
+  }
+  flush();
+  return out;
 }
 
 /** The heat colour of a number shown in the cells (EV, Equity, EQR views), 0..1 → light grey-green to green. */

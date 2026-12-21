@@ -115,7 +115,7 @@ fn report_on_the_cpu() {
 }
 
 /// Without the GPU: both is refused with the reason and the CPU worker solves every flop.
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
 #[test]
 fn report_both_without_a_gpu() {
     let r = report("both");

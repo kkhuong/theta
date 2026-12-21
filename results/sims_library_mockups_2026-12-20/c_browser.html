@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>theta</title><link rel="stylesheet" href="../../crates/theta-server/web/app/app.css"><link rel="stylesheet" href="lib.css"><script src="lib.js"></script></head><body><script>
+// Option C, library browser: the query read as tokens, facets with counts, results grouped by how well they match.
+const main = shell(['Sims', 'Library', 'BTN vs BB 25bb ICM bubble']);
+const near = [
+  E({ id: 'n20', title: 'BTN vs BB', depth: 20, spot: 'BB vs BTN open 2bb', kind: 'defend', w: 0.25, expl: '0.04% pot', tree: 'Open 2bb · all-in', st: 'cached', size: '39 MB' }),
+  E({ id: 'n30', title: 'BTN vs BB', depth: 30, spot: 'BB vs BTN open 2.2bb', kind: 'defend', w: 0.31, expl: '0.05% pot', tree: 'Open 2.2bb · 3-bet 6bb · all-in', st: 'remote', size: '46 MB', to: 2.2 }),
+  E({ id: 'nnb', title: 'BTN vs BB', stage: 'Near bubble', spot: 'BB vs BTN open 2bb', kind: 'defend', w: 0.24, expl: '0.04% pot', tree: 'Open 2bb · 3-bet 5bb · all-in', st: 'remote', size: '41 MB' }),
+  E({ id: 'nitm', title: 'BTN vs BB', stage: 'ITM', spot: 'BB vs BTN open 2bb', kind: 'defend', w: 0.26, expl: '0.05% pot', tree: 'Open 2bb · 3-bet 5bb · all-in', st: 'remote', size: '42 MB' }),
+];
+const exact = ['bvb25', 'bvb25g', 'bvb25o'].map(byId);
+const sel = 'bvb25';
+const row = (e) => h('tr', { class: e.id === sel ? 'on' : '' },
+  h('td', { style: { width: '20px', paddingRight: 0 } }, star(e.fav)),
+  h('td', {}, h('div', { class: 'lb-spot' }, `${e.title} · ${e.depth}bb`), h('div', { class: 'lb-sub' }, e.spot)),
+  h('td', {}, `${fmtLabel(e)}`, h('div', { class: 'lb-sub' }, playersLabel(e.players))),
+  h('td', {}, srcBadge(e)),
+  h('td', { class: 'num', title: 'Exploitability, % of the pot' }, e.expl),
+  h('td', { class: 'lb-sub', title: ANTE[e.ante] }, ANTE[e.ante]),
+  h('td', { class: 'lb-sub' }, e.tree),
+  h('td', { class: 'lb-sub' }, e.ver),
+  h('td', {}, stateEl(e)));
+const e0 = byId(sel);
+const expand = h('tr', { class: 'lc-exp' }, h('td', { colspan: 9 }, h('div', { class: 'lc-expin' },
+  miniGrid(e0, 132),
+  h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '0', flex: '1 1 auto' } },
+    h('div', { class: 'lb-legend', style: { fontSize: '12.5px' } }, totals(e0).map((a) => h('span', {}, h('i', { class: 'lb-sw', style: { background: a.color } }), a.label, ' ', h('b', {}, pct(a.freq))))),
+    h('div', { class: 'lb-legend', style: { fontSize: '12.5px' } }, h('span', {}, 'vs GTOW pack'), ...totals(byId('bvb25g')).map((a, k) => h('span', {}, h('i', { class: 'lb-sw', style: { background: a.color } }), h('b', {}, (((a.freq - totals(e0)[k].freq) * 100) >= 0 ? '+' : '−') + Math.abs((a.freq - totals(e0)[k].freq) * 100).toFixed(1))))),
+    h('div', { class: 'lb-legend', style: { fontSize: '12.5px' } }, h('span', {}, 'vs Octopi pack'), ...totals(byId('bvb25o')).map((a, k) => h('span', {}, h('i', { class: 'lb-sw', style: { background: a.color } }), h('b', {}, (((a.freq - totals(e0)[k].freq) * 100) >= 0 ? '+' : '−') + Math.abs((a.freq - totals(e0)[k].freq) * 100).toFixed(1))))),
+    h('div', { class: 'la-btns', style: { marginTop: '4px' } }, h('button', { class: 'lb-btn pri' }, 'Open'), h('button', { class: 'lb-btn', title: 'A new sim from this spot: your own sizes and stacks' }, 'Re-solve…'), h('button', { class: 'lb-btn ghost' }, 'Compare sources'))))));
+const grp = (t, n) => h('tr', { class: 'lc-grp' }, h('td', { colspan: 9 }, `${t} · ${n}`));
+const tbody = h('tbody', {}, grp('MATCHES', 3), row(exact[0]), expand, exact.slice(1).map(row), grp('OTHER DEPTHS', 2), near.slice(0, 2).map(row), grp('OTHER STAGES', 2), near.slice(2).map(row));
+const facet = (title, items) => [h('div', { class: 'lc-fh' }, title), items.map(([t, n, on]) => h('label', { class: 'lc-f' + (on ? ' on' : '') }, h('input', { type: 'checkbox', checked: !!on }), t, h('span', { class: 'la-n' }, n)))];
+const facets = h('aside', { class: 'lb-panel lc-facets' },
+  facet('FORMAT', [['Cash', 0], ['MTT ChipEV', 4], ['MTT ICM', 7, 1], ['Bounty', 2]]),
+  facet('STAGE', [['Near bubble', 1], ['Bubble', 5, 1], ['ITM', 1], ['Final table', 0]]),
+  facet('PLAYERS', [['8-max', 7, 1], ['6-max', 3], ['Heads-up', 0]]),
+  facet('SOURCE', [['Theta', 5, 1], ['Range Library', 0, 1], ['GTOW pack', 1, 1], ['Octopi pack', 1, 1]]),
+  facet('STATE', [['Included', 0], ['Downloaded', 2], ['Not downloaded', 4], ['Local', 2]]));
+const search = h('div', { class: 'lb-search big' }, lens(18),
+  h('span', { class: 'lb-tok', title: 'Seats' }, 'BTN vs BB', h('button', { title: 'Remove' }, '×')),
+  h('span', { class: 'lb-tok', title: 'Stack depth' }, '25bb', h('button', { title: 'Remove' }, '×')),
+  h('span', { class: 'lb-tok', title: 'Format' }, 'MTT ICM', h('small', {}, ' · '), 'Bubble', h('button', { title: 'Remove' }, '×')),
+  h('input', { placeholder: 'Add: 8-max, 3-bet, flop…' }), h('kbd', {}, 'esc'));
+const desk = h('div', { class: 'lb-wrap lb-desk' },
+  h('div', { class: 'lb-h1row' }, h('h1', {}, 'Library'), h('span', { class: 'lb-count' }, '1,284 spots · 4 sources'), h('span', { class: 'bar-spacer' }), h('a', { class: 'lb-link', href: '#' }, 'Browse by format'), h('a', { class: 'lb-link', href: '#', title: 'Where Theta reads reference packs (never shipped)' }, 'Sources…')),
+  search,
+  h('div', { class: 'lc-body' }, facets,
+    h('section', { class: 'lb-panel lc-res' },
+      h('div', { class: 'lc-resh' }, h('b', {}, '7 spots'), h('span', { class: 'lb-small lb-muted' }, '3 match · 4 near'), h('span', { class: 'bar-spacer' }), h('span', { class: 'lb-small lb-muted' }, 'Sort'), h('div', { class: 'lb-seg' }, h('button', { class: 'on' }, 'Match'), h('button', {}, 'Accuracy'), h('button', {}, 'Recent'))),
+      h('div', { style: { overflowX: 'auto' } }, h('table', { class: 'lb-tbl' },
+        h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Spot'), h('th', {}, 'Format'), h('th', {}, 'Source'), h('th', { class: 'num' }, 'Expl'), h('th', {}, 'Ante'), h('th', {}, 'Tree'), h('th', {}, 'Version'), h('th', {}))),
+        tbody)))));
+// phone: the search stays on top, results as rows grouped by match
+const prow = (e) => h('a', { class: 'lb-prow', href: '#', style: { textDecoration: 'none', color: 'inherit' } }, miniGrid(e, 56),
+  h('span', { class: 'lb-row-main' }, h('span', { class: 'lb-row-t' }, `${e.title} · ${e.depth}bb`), h('span', { class: 'lb-row-s' }, `${fmtLabel(e)} · ${playersLabel(e.players)}`), h('span', { class: 'lb-set', style: { flexWrap: 'nowrap' } }, srcBadge(e), h('span', {}, e.expl === '—' ? e.ver : `Expl ${e.expl}`))),
+  h('span', { class: 'lb-pr' }, star(e.fav), stateEl(e)));
+const pgrp = (t) => h('div', { class: 'lc-fh', style: { padding: '10px 4px 2px' } }, t);
+const phone = h('div', { class: 'lb-phone' }, h('div', { class: 'lb-pwrap' },
+  h('div', { class: 'lb-search', style: { height: 'auto', minHeight: '44px', flexWrap: 'wrap', padding: '6px 10px', rowGap: '6px' } }, lens(),
+    h('span', { class: 'lb-tok' }, 'BTN vs BB', h('button', {}, '×')), h('span', { class: 'lb-tok' }, '25bb', h('button', {}, '×')), h('span', { class: 'lb-tok' }, 'ICM · Bubble', h('button', {}, '×')),
+    h('input', { placeholder: 'Add…', style: { minWidth: '60px' } })),
+  h('div', { class: 'lb-hscroll' }, h('button', { class: 'lb-chip', style: { borderColor: '#006FCF', color: '#006FCF', fontWeight: 600 } }, 'Filters'), ['8-max', 'Theta', 'Downloaded', 'Favourites'].map((t) => h('button', { class: 'lb-chip' }, t))),
+  h('div', { class: 'lb-plist' }, pgrp('MATCHES · 3'), exact.map(prow), pgrp('OTHER DEPTHS · 2'), near.slice(0, 2).map(prow), pgrp('OTHER STAGES · 2'), near.slice(2).map(prow))));
+main.append(h('div', { class: 'lb-page' }, desk, phone));
+</script></body></html>

@@ -29,3 +29,8 @@ gpu = ["theta-postflop/gpu"]
 # The portable subtree kernel (theta-postflop `gpu-wgpu`: Vulkan, DX12, Metal) for `device: "gpu"` where Metal is not
 # built (Linux, Windows); theta-api's `gpu-wgpu` turns it on.
 gpu-wgpu = ["theta-postflop/gpu-wgpu"]
+# The CubeCL kernel (theta-postflop `gpu-cubecl`): the GPU path off macOS since 2026-12-20 (CUDA with `gpu-cubecl-cuda`,
+# else Vulkan / DX12 through CubeCL's wgpu runtime); `-metal` its native Metal runtime (THETA_GPU_KERNEL=cubecl on a Mac).
+gpu-cubecl = ["theta-postflop/gpu-cubecl"]
+gpu-cubecl-cuda = ["gpu-cubecl", "theta-postflop/gpu-cubecl-cuda"]
+gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal"]

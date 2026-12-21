@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>theta</title><link rel="stylesheet" href="../../../crates/theta-server/web/app/app.css"><script src="mock.js"></script></head><body><script>
+// The "Exploit…" dialog (A's setup; B puts the same fields in a row above the steps).
+shell([el('div', { class: 'lad-h' }, el('h2', {}, 'BB facing b33')), nodeGrid(520)], []);
+const f = (l, c, tip) => [el('dt', { title: tip || '' }, l), el('dd', { style: { textAlign: 'left' } }, c)];
+const dlg = el('div', { class: 'dlg', style: { width: '420px' } },
+  el('header', {}, el('h2', {}, 'Exploit'), el('button', { class: 'btn ghost sm' }, '×')),
+  el('div', { class: 'dlg-body' }, el('dl', { class: 'kv', style: { gap: '8px 12px', alignItems: 'center' } },
+    f('Player', el('div', { class: 'seg seg-sm' }, el('button', { 'aria-checked': 'true' }, 'BB'), el('button', { 'aria-checked': 'false' }, 'BTN'))),
+    f('Leak', el('select', {}, el('option', {}, 'over-folds'), el('option', {}, 'over-calls'), el('option', {}, 'under-bluffs'), el('option', {}, 'never raises')), 'over-folds: calls become folds, lowest call EV first'),
+    f('Steps', el('input', { type: 'text', value: '+5 +10 +20', style: { width: '120px' } }), 'Points of BB\'s range moved per step'),
+    f('Earlier BB nodes', el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: '' }), 'at theory')),
+    f('Accuracy', el('span', {}, el('input', { type: 'number', value: '0.5', style: { width: '64px' } }), ' % pot')),
+    f('Estimate', el('span', { class: 'faint' }, '3 solves · ~40 s · 1.2 GB')))),
+  el('footer', {}, el('button', { class: 'btn' }, 'Cancel'), el('button', { class: 'btn primary' }, 'Run ladder')));
+document.body.append(el('div', { class: 'fake-dlg' }, dlg));
+</script></body></html>

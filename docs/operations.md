@@ -59,6 +59,9 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`payout_ladder`](#payout_ladder) | The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or range of places per line, any currency and separators) read into the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). |
 | [`sizing_notation`](#sizing_notation) | Check bet sizing texts as HRC's betting setup pages do and return the notation the pages keep for them ("2.5 + 1, ai" becomes "2.5bb + 1.0bb, all-in"); null and valid false for a text that is not a sizing. |
 | [`tree_preview`](#tree_preview) | The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash arguments build, without solving anything. |
+| [`library_spots`](#library_spots) | The Sims Library: list and search ready-made solutions from theta's library folder and the user's reference folders (Range Library packs, saved GTO Wizard and Octopi preflop trees; read in place, read-only). |
+| [`library_spot`](#library_spot) | One spot of the Sims Library: its chart (each action's share of the 169 hands, most aggressive first), every setting, the same spot from the other sources, and how to re-solve it: a Theta spot by its file, a reference spot by the nash arguments of its game with the line's earlier decisions locked to the pack's ranges. |
+| [`library_mark`](#library_mark) | Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library folder's favourites.json), or removes a downloaded Theta spot's file. |
 | [`hand_categories`](#hand_categories) | Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share). |
 | [`postflop_study`](#postflop_study) | Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): both players' equity distribution (every combo sorted by equity, with its EV and category), equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each one's share, equity and EV and how often the player to act takes each action there, range and nut advantage, and a short summary in words. |
 | [`postflop_quiz`](#postflop_quiz) | Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake). |
@@ -78,6 +81,8 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_trust`](#postflop_trust) | "Trust the read" (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007) on a solved heads-up postflop spot: the villain's node locks are the read; the hero solves against a villain who plays the read with probability trust (0 to 1) and adapts freely otherwise. 1 is the maximal exploit, 0 the equilibrium. |
 | [`postflop_resolve`](#postflop_resolve) | Solve an open postflop spot further as it stands (its locks and trust level): after lock edits made without solving (postflop_lock with max_iterations 0), or to reach a tighter accuracy. |
 | [`postflop_why`](#postflop_why) | Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), equity denial (folds out worse that had equity), draw / block (called by better yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). |
+| [`postflop_ladder`](#postflop_ladder) | Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. |
+| [`postflop_ladders`](#postflop_ladders) | The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
 | [`play_act`](#play_act) | Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. |
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
@@ -1290,17 +1295,17 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `rake` | object |  |  | Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt). |
 | `caps` | object |  |  | Betting limits of a live cash game, as nash's trees take them (the preflop engine's caps semantics): sizes above a cap become the cap, an all-in is offered only within it. |
 | `bunching` | object |  |  | The bunching effect: the cards of the players who folded before the flop are not random. Give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
-| `device` | "auto" \| "cpu" \| "gpu" \| "gpu_only" \| "both" |  | `"auto"` | gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-wgpu: Vulkan or DX12 on Linux and Windows) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it, the full tree with bunching or on device both; about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (compact on Metal only; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (16bit, another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran. |
+| `device` | "auto" \| "cpu" \| "gpu" \| "gpu_only" \| "both" |  | `"auto"` | gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal, cubecl or wgsl where several are built) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it on Metal and WGSL; the full tree on CubeCL, with bunching or on device both; about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (compact on Metal only; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (16bit, another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran. |
 | `gpu_share` | number |  |  | device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used. |
 | `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
-| `accuracy` | number |  | `0.5` | Stop when exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  | `1000` | Stop after this many iterations. |
+| `accuracy` | number |  |  | Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5). |
+| `max_iterations` | integer |  |  | Stop after this many iterations. Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  | Measure exploitability every this many iterations (default: adaptive, 10 to 50). |
 | `threads` | integer |  |  | Solver threads; 0 or absent: THETA_THREADS, else every core. |
 | `memory_mb` | number |  |  | Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else the memory available (without swapping) when the tree is built). |
 | `estimate_only` | boolean |  | `false` | Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, memory_parts {rows, metadata, tables, scratch, base}, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate. |
 | `low_memory` | boolean |  | `false` | With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise. |
-| `storage` | "auto" \| "f32" \| "16bit" \| "compact" |  | `"auto"` | With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). |
+| `storage` | "auto" \| "f32" \| "16bit" \| "compact" \| "compact_avg" |  | `"auto"` | With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; the sums rounded stochastically, reproducibly, THETA_STOCHASTIC_ROUNDING=0 for round-to-nearest; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (a prototype, never chosen by auto; CPU only): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20). |
 | `cfr_variant` | "dcfr" \| "dcfr-pf" \| "linear" \| "dcfr+" \| "pcfr+" \| "pdcfr+" \| "sapcfr+" \| "apcfr+" \| "apdcfr+" \| "sapdcfr+" \| "iro-prm+" |  | `"dcfr"` | With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets. |
 | `prune` | boolean |  | `false` | With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly. |
 | `algorithm` | "theta" \| "auto" \| "original_pio" \| "pio_cfr" \| "v4_large" \| "v4_small" |  | `"theta"` | theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes. |
@@ -1499,7 +1504,7 @@ Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node /
 | `partial` | boolean |  | `false` | Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy. |
 | `unlock` | boolean |  | `false` | Unlock the node instead. |
 | `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  | `1000` | Iterations of the new solve at most (0: lock only). |
+| `max_iterations` | integer |  |  | Iterations of the new solve at most (0: lock only). Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `hands` | boolean |  | `false` |  |
 | `freeze_line` | boolean |  | `false` | Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved. |
@@ -1901,6 +1906,69 @@ The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash
 | `lines` | boolean |  | `false` | Also return every decision as one line, "<actions so far>\|<seat to act>\|<action>;<action>;..". |
 
 
+## library_spots
+
+The Sims Library: list and search ready-made solutions from theta's library folder and the user's reference folders (Range Library packs, saved GTO Wizard and Octopi preflop trees; read in place, read-only). A query ("BTN vs BB 25bb ICM bubble") is read into filters; with no exact match the near spots (other depths, stages, formats) come back. Returns the spots (source, exploitability, ante structure, tree, version, download state, file), the tree's counts by format, stage, players and depth, the sources and the favourites.
+
+`theta --json call library_spots '{..}'` · `POST /api/library_spots` · MCP tool `library_spots`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `library` | string |  |  | theta's library folder (index.json and the solved files; favourites.json is kept there). Leave out for reference sources only. |
+| `reference` | array of object |  |  | Reference folders or pack files, read-only: Range Library packs and saved GTO Wizard / Octopi preflop trees (kk/1). Folders are read three levels deep; names starting with . or _ are skipped. |
+| `query` | string |  |  | A search read into filters: seats (U9..BB), depth (25bb), format (ICM, chipEV, cash, bounty), stage (near bubble, bubble, ITM, final table), players (8-max, 6-max, HU), source (theta, GTOW, Octopi, range library), decision (open, limp, 3-bet, 4-bet); other words must be in the spot's name. The tokens read come back in tokens. |
+| `format` | "cash" \| "chipev" \| "icm" \| "bounty" |  |  |  |
+| `stage` | "near_bubble" \| "bubble" \| "itm" \| "final_table" \| "other" |  |  |  |
+| `players` | integer |  |  |  |
+| `depth` | number |  |  | Stack depth in big blinds. |
+| `kind` | "open" \| "vs_limp" \| "vs_open" \| "vs_3bet" \| "vs_4bet" \| "vs_5bet" |  |  |  |
+| `sources` | array of ("theta" \| "range_library" \| "gtow" \| "octopi") |  |  | Sources shown (default all). The tree's counts follow them. |
+| `favourites_only` | boolean |  | `false` |  |
+| `on_disk_only` | boolean |  | `false` | Only spots whose solution is on this computer (included, downloaded, reference). |
+| `limit` | integer |  | `500` | Most spots returned (count is the number found). |
+| `charts` | boolean |  | `false` | Each spot with a small chart (chart: per action 169 characters, 2 % steps, the Range Library's encoding) for lists of small 13x13s. |
+
+#### `reference` (each item): fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  |  |
+
+
+## library_spot
+
+One spot of the Sims Library: its chart (each action's share of the 169 hands, most aggressive first), every setting, the same spot from the other sources, and how to re-solve it: a Theta spot by its file, a reference spot by the nash arguments of its game with the line's earlier decisions locked to the pack's ranges.
+
+`theta --json call library_spot '{..}'` · `POST /api/library_spot` · MCP tool `library_spot`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `library` | string |  |  | theta's library folder (index.json and the solved files; favourites.json is kept there). Leave out for reference sources only. |
+| `reference` | array of object |  |  | Reference folders or pack files, read-only: Range Library packs and saved GTO Wizard / Octopi preflop trees (kk/1). Folders are read three levels deep; names starting with . or _ are skipped. |
+| `id` | string | yes |  | The spot's id, as library_spots lists it. |
+| `line` | string |  |  | A reference spot: instead of the spot, the decision of its pack after this line (pack tokens, "F-F-R2"): node is null when the pack has no decision there (the hand ended or the line left the pack). |
+
+#### `reference` (each item): fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  |  |
+
+
+## library_mark
+
+Marks or unmarks a Sims Library spot as a favourite (any source; kept in the library folder's favourites.json), or removes a downloaded Theta spot's file.
+
+`theta --json call library_mark '{..}'` · `POST /api/library_mark` · MCP tool `library_mark`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `library` | string | yes |  | theta's library folder: favourites.json is kept there, downloads are removed from it. |
+| `id` | string | yes |  | The spot's id, as library_spots lists it. |
+| `favourite` | boolean |  |  | Mark (true) or unmark (false) the spot as a favourite. Any source. |
+| `remove` | boolean |  |  | true: delete a downloaded Theta spot's file (it stays listed and downloads again). Included and reference spots cannot be removed. |
+
+
 ## hand_categories
 
 Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share).
@@ -2201,6 +2269,43 @@ Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kerne
 | `aside` | boolean |  | `true` | Where the range takes one of the two actions under 5 % of the time (its line was hardly solved, so hand by hand the split would be wrong), split on a private copy of the spot instead: the same locks, the line to the decision held as solved, every hand taking the rare action half the time at the decision, solved to the spot's accuracy; shown with the spot's own frequencies (aside: true). Costs one solve of the spot; the spot itself is not touched. |
 
 
+## postflop_ladder
+
+Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. Per step: the decision as played, both players' EV and change, the other player's replies (frequencies, per hand class), the lines that change most on the street and the step's saved tree. Kept with the spot. Run it as a job.
+
+`theta --json call postflop_ladder '{..}'` · `POST /api/postflop_ladder` · MCP tool `postflop_ladder`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string | yes |  | A spot from postflop_solve or postflop_load (theta's kernel). |
+| `line` | string | yes |  | The decision of the player with the leak, as postflop_node's line. |
+| `leak` | "overfold" \| "overcall" \| "underbluff" \| "passive" |  | `"overfold"` | overfold: calls become folds, lowest call EV over the fold first (GTO Wizard's overfold ladder). overcall: folds become calls, highest call EV first. underbluff: bets and raises with the least equity become checks (folds facing a bet). passive: bets and raises become checks or calls, the smallest EV gain of the bet first (100 points: never bets or raises here). |
+| `steps` | array of number |  | `[5,10,20]` | Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied). |
+| `earlier_at_theory` | boolean |  | `true` | Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it. |
+| `accuracy` | number |  | `0.5` | Each step solves until exploitability is at most this % of the pot. |
+| `max_iterations` | integer |  |  | Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river. |
+| `save_to` | string |  |  | Folder for the steps' trees (step-5.theta, ...). Default: theta's cache folder, ladders/<handle>-<time>. |
+| `keep_trees` | boolean |  | `true` | Save each step's solved tree (postflop_load opens it). |
+| `precision` | "f32" \| "strategy16" |  | `"strategy16"` | The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further). |
+| `name` | string |  |  | A name for the ladder. |
+| `lines` | integer |  | `5` | How many of the lines that change most to list per step. |
+
+
+## postflop_ladders
+
+The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one.
+
+`theta --json call postflop_ladders '{..}'` · `POST /api/postflop_ladders` · MCP tool `postflop_ladders`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string | yes |  |  |
+| `index` | integer |  |  | One ladder (0 = the first run): the whole record, or its export. |
+| `format` | "json" \| "csv" |  | `"json"` | With index: the export's format (the text of the reply; file writes it). |
+| `file` | string |  |  | With index: write the export to this file. |
+| `remove` | boolean |  | `false` | With index: forget the ladder (its step trees stay on disk). |
+
+
 ## play_new
 
 Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). Settings: effective stack 10-200bb, ante (regular or BB, from the stack or on top), chip EV, theta's thinking time per decision (default 3 s) or fixed iterations, seed (reproducible deals); or tournament (a heads-up freezeout: presets turbo, hyper, live or your levels; stacks carry over, blinds rise by minutes or hands); resolve (safe re-solving of off-tree sizes, default). Deals hand 1 (theta acts first if it is its turn) and returns the table: cards, pot, stacks, legal actions with size presets, session stats, and the session id (or the whole state with stateless). docs/reference/play.md.
@@ -2417,6 +2522,6 @@ Play as model on a solved heads-up postflop spot (theta's kernel): lock a player
 | `streets` | array of ("flop" \| "turn" \| "river") |  |  | Only these streets (default: all). |
 | `off` | boolean |  | `false` | Remove the model's locks (the player's own node locks stay). |
 | `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  | `1000` | 0: lock only, solve later (postflop_resolve). |
+| `max_iterations` | integer |  |  | 0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `dir` | string |  |  | The models folder. |
