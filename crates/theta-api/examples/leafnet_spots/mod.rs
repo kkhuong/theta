@@ -238,6 +238,80 @@ impl Gen {
         self.warm.is_some() || self.check_every != 0 || self.subs > 0
     }
 
+    /// `leafnet_data`'s spot numbers with a speed-up on: worker `worker` of `workers`, `count` each from `offset`,
+    /// those already in `out_path` left out (resuming goes by number); with a warm start, in blocks of `block` spots,
+    /// each block by flop and then stack-to-pot ratio (`draw(n)`), so every solve is seeded by the last on its flop.
+    #[allow(clippy::too_many_arguments)]
+    pub fn order(
+        &self,
+        out_path: &str,
+        offset: usize,
+        worker: usize,
+        workers: usize,
+        count: usize,
+        block: usize,
+        draw: impl Fn(usize) -> (&'static str, f64),
+    ) -> Vec<usize> {
+        use std::io::BufRead;
+        let have: std::collections::HashSet<u64> = std::fs::File::open(out_path)
+            .map(|f| {
+                std::io::BufReader::new(f)
+                    .lines()
+                    .map_while(Result::ok)
+                    .filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok()?["n"].as_u64())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let todo: Vec<usize> = (offset + worker..offset + count * workers.max(1)).step_by(workers.max(1)).filter(|&n| !have.contains(&(n as u64))).collect();
+        let mut v = Vec::with_capacity(todo.len());
+        for chunk in todo.chunks(block.max(1)) {
+            let mut c: Vec<(usize, &str, f64)> = chunk.iter().map(|&n| (n, draw(n).0, draw(n).1)).collect();
+            if self.warm.is_some() {
+                c.sort_by(|a, b| a.1.cmp(b.1).then(a.2.total_cmp(&b.2)));
+            }
+            v.extend(c.into_iter().map(|x| x.0));
+        }
+        v
+    }
+
+    /// Adds what the last solve did to `leafnet_data`'s line (`iterations`, `cpu_seconds` since `cpu0`,
+    /// `check_every`, `warm`, `subs`) and writes its subgame lines within the target to `sub_file`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn annotate(
+        &self,
+        line: &mut serde_json::Value,
+        n: u64,
+        flop: &str,
+        target_pct: f64,
+        iterations: u32,
+        cpu0: f64,
+        sub_file: Option<&mut std::fs::File>,
+        sub_path: &str,
+    ) {
+        use std::io::Write;
+        let last = std::mem::take(&mut *self.last.lock().unwrap());
+        line["iterations"] = serde_json::json!(iterations);
+        line["cpu_seconds"] = serde_json::json!(theta_runtime::os::process_cpu_seconds() - cpu0);
+        line["check_every"] = serde_json::json!(if self.check_every == 0 { theta_postflop::realize::CHECK_EVERY } else { self.check_every });
+        if self.warm.is_some() {
+            line["warm"] = serde_json::json!({"seeded": last.warmed, "iterations": last.warm_iterations, "seconds": last.warm_seconds});
+        }
+        if let Some(f) = sub_file {
+            let (mut kept, mut dropped) = (0, 0);
+            for s in &last.samples {
+                match sub_line(s, n, flop, target_pct) {
+                    Some(l) if l["within_bar"].as_bool() == Some(true) => {
+                        writeln!(f, "{l}").expect("write a subgame line");
+                        kept += 1;
+                    }
+                    _ => dropped += 1,
+                }
+            }
+            f.flush().ok();
+            line["subs"] = serde_json::json!({"kept": kept, "dropped": dropped, "file": sub_path});
+        }
+    }
+
     /// Forget the seed (a new block of spots, or a cold reference solve).
     pub fn reset(&self) {
         *self.seed.lock().unwrap() = None;
@@ -264,8 +338,7 @@ impl Gen {
         let mut g = theta_postflop::realize::GenSolve { check_every: self.check_every, keep: self.warm.is_some(), ..Default::default() };
         if let Some(w) = self.warm {
             let prev = self.seed.lock().unwrap().take();
-            if let Some((board, game)) = prev.filter(|(board, _)| *board == r.board) {
-                let _ = board;
+            if let Some((_, game)) = prev.filter(|(board, _)| *board == r.board) {
                 g.seed = Some(game);
                 g.warm = Some(w);
             }

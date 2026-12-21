@@ -537,16 +537,15 @@ fn subgame_samples(game: &Game, o: &SubOptions) -> Result<Vec<SubSample>, String
         }
         for card in picked {
             let path = format!("{line}:{card}");
-            let node = game.walk_path(&path)?;
-            let crate::Node::Action(a) = node.node else { continue };
-            let (invested, node_pot) = (a.invested, a.pot + a.invested[0] + a.invested[1]);
+            let (invested, node_pot, board, reach) = {
+                let node = game.walk_path(&path)?;
+                let crate::Node::Action(a) = node.node else { continue };
+                (a.invested, a.pot + a.invested[0] + a.invested[1], crate::cards::board_str(&node.board), node.reach.clone())
+            };
             let behind = game.cfg.eff_stack - invested[0].max(invested[1]);
             if !(behind > 0.0) {
                 continue;
             }
-            let board = crate::cards::board_str(&node.board);
-            let reach = node.reach.clone();
-            drop(node);
             // Check-down of the node: its ranges on its board, no bets.
             let combo_reach = |p: usize| -> Vec<f32> {
                 let mut r = vec![0.0f32; 1326];
