@@ -1016,6 +1016,7 @@ pub fn compute(
     // players' means need not add up to zero (gambling between two players hands prize money to the rest of
     // the table), so the zero-sum correction below is for chip shares only.
     let mut prize = vec![false; spots.len()];
+    let chip_model = matches!(solver.valuation.model, crate::nash::EquityModel::ChipEv { .. });
     let mut postflop_solves = 0;
     // The most frequent heads-up ends first, at most `max_spots` of them.
     let mut wanted: Vec<usize> = (0..spots.len())
