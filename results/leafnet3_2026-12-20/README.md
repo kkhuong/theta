@@ -116,6 +116,44 @@ Rate on this Mac: one nice-20 worker gets ~0.5-1 core while other agents build a
 per worker; 3 workers ~15-25 an hour when the Mac is not timing (the workers wait whenever `.bench_lock` or a
 `.bench_want_*` exists: most of the 22:00-08:00 window on busy nights).
 
+## 3. Pilot (status 2026-12-21 00:30: paused)
+
+Started 2026-12-20 22:49 (3 workers, one solver thread each, nice 20, `pilot.sh`). From 23:50 the workers mostly
+waited, as the rules require: the bench lock and want files (other agents' timings), memory under 10 % free and swap
+growth (other jobs). At 00:30 Kevin paused leaf-net data ("We can get leaf data later": the Mac goes to engineering
+until the GPU parity work is merged). Kept: **1 spot** (`data/pilot_a_w1.jsonl`, n = 1). The other workers' spots in
+progress were lost (a stop loses at most the spot being solved). No net is trained yet, so there are no accuracy
+numbers yet. Restart: `results/leafnet3_2026-12-20/pilot.sh` (it resumes from the lines written).
+
+Still to do, in this order, when data resumes:
+
+1. ~100 spots -> `leafnet3_train` (held out n % 10 == 9) -> the error table: check-down, kind means, mean of the
+   heads-up pairs, the net, per class and per range, % of the pot, by spot kind.
+2. Preflop check: `leafnet3_preflop 3max40` and `6max30` (BB ante 1 bb posted first, from the stack; blinds
+   0.5 / 1): kind means vs net vs exact three-way solves (4 flops) at the 3 most frequent three-way ends, plus the
+   preflop decisions that moved and the share of three-way flops.
+3. "Zero net = plain solve": checked by tests (`leafnet3::tests::zero_net_gives_the_checkdown`,
+   `realize::tests::three_player_net_values_the_three_way_ends`: a net of zero weights gives every three-way end a
+   zero table, the check-down; with the setting off the ends keep their old source).
+
+## 4. Full data run: plan and cost
+
+- **Size**: the heads-up chip net's learning curve flattened past ~1,000 spots (results/leafnet_2026-12-14,
+  results/leafnet_fgs_2026-12-20); three players add a third range and position, so plan **2,000 spots** and
+  check a learning curve (LEAFNET-style fractions) at 500 / 1,000 / 2,000.
+- **Cost**: ~23 CPU s per iteration x 30 iterations + 3 checks (~2 iterations each) ~ **12 CPU minutes per spot**
+  (estimate; the one measured spot, a narrow squeeze, took 8 minutes on a loaded core). 2,000 spots ~ **400 CPU
+  hours**.
+- **Mac only (the default)**: background workers whenever no lock or want file is held and memory and swap allow.
+  6 workers on an idle Mac ~30 spots an hour; on the nights seen so far (timings and other agents most of the
+  time) maybe a third of that: **~2-4 weeks** for 2,000 spots, ~4-7 days for 500. Daily: `pilot.sh` (GROUP a / b),
+  `PAUSE` to stop.
+- **Cloud (only with Kevin's OK)**: CPU pods, one thread per worker. A 32-vCPU pod at roughly $0.6-1.0 an hour
+  does ~150 spots an hour: 2,000 spots ~13 hours, **~$8-13** (inside the $30 theta budget left after deposits;
+  state the exact price before the run, auto-terminate).
+- **Richer tree later** (turn b75 as heads-up): 4.6x the cost per spot (section 2): only on the GPU 3-player path or
+  the cloud, and only if the heads-up "richer tree" test shows the turn bet matters for preflop answers.
+
 ## Reproduce
 
 ```
