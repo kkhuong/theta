@@ -23,6 +23,8 @@
 //! tree (what postflop_solve built for the GPU before).
 //! `BOARD=AhKh2h7c`: the spot's tree and ranges on that board; `MENU=big`: river_big's bet menu on any spot;
 //! `RANGES=wide`: every hand for both players (the spread of results/gpu_speed_2026-12-20).
+//! `GPU_TGW=N`: the breadth-first kernel's threadgroup width along the hands (default 64); `GPU_PROFILE=1`: its GPU
+//! time per phase (reaches, terminals, values), each phase in a command buffer of its own.
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -188,6 +190,11 @@ fn main() {
                 gpu.set_direct_terminals(std::env::var("GPU_DIRECT").is_ok_and(|v| v == "1"));
                 gpu.set_threadgroup_terminals(std::env::var("GPU_SWEEP8").map_or(true, |v| v != "1"));
                 gpu.set_prefix_terminals(std::env::var("GPU_PS").map_or(true, |v| v != "0"));
+                if let Some(w) = std::env::var("GPU_TGW").ok().and_then(|v| v.parse().ok()) {
+                    gpu.set_threadgroup_width(w);
+                }
+                let profile = std::env::var("GPU_PROFILE").is_ok_and(|v| v == "1");
+                gpu.set_profile(profile);
                 tb = t0.elapsed().as_secs_f64();
                 gpu.iterate(1); // warm-up (shader pipelines, first touches)
                 let t0 = Instant::now();
@@ -195,6 +202,10 @@ fn main() {
                 tg = t0.elapsed().as_secs_f64();
                 bytes = gpu.bytes();
                 eprintln!("prefix-sum layouts {} KB", gpu.layout_bytes() >> 10);
+                if let Some(p) = gpu.profile() {
+                    let n = iters as f64;
+                    println!("{name} profile ms/iteration: reach {:.4}, terminals {:.4}, values {:.4} (each phase its own command buffer)", 1e3 * p[0] / n, 1e3 * p[1] / n, 1e3 * p[2] / n);
+                }
                 gpu.finish(&mut g);
             }
             (eg, vg) = (gain(&g), g.ev_fast());
