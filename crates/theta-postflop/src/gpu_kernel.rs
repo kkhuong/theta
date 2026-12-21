@@ -519,6 +519,53 @@ mod tests {
         Game::new(cfg, [&Range::parse(oop).unwrap(), &Range::parse(ip).unwrap()]).unwrap()
     }
 
+    /// The GPU-CPU gap on the routing test's big river against the CPU's own rounding noise: exploitability (% of the
+    /// pot, both read by the CPU, f32 and f64) at 60 to 1,000 iterations of the CPU, the CPU with its root weights
+    /// moved by one f32 step (four ways) and both kernels. A measurement: run it by name with `--run-ignored all`.
+    #[test]
+    #[ignore = "a measurement, run by name"]
+    fn big_river_gap_against_cpu_rounding_noise() {
+        if !GpuRun::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let checks = [60u32, 120, 300, 1000];
+        let nudged = |how: usize| {
+            let mut g = big("Ks 7d 2c 5h 9s", OOP, IP);
+            for p in 0..2 {
+                for (i, w) in g.t.weights[p].iter_mut().enumerate() {
+                    if how == p + 1 || how == 3 || (how == 4 && i % 2 == 0) {
+                        *w = f32::from_bits(w.to_bits() + 1);
+                    }
+                }
+            }
+            g
+        };
+        let show = |name: &str, g: &Game| {
+            let pct = 100.0 / g.cfg.pot;
+            eprintln!("{name:24} {:5} its: f32 {:.5} f64 {:.5} EV {:?}", g.iteration, g.exploitability_fast().0 * pct, g.exploitability().0 * pct, g.ev_fast());
+        };
+        for (how, name) in ["CPU", "CPU, oop +1 step", "CPU, ip +1 step", "CPU, both +1 step", "CPU, every other hand"].iter().enumerate() {
+            let mut g = nudged(how);
+            for c in checks {
+                while g.iteration < c {
+                    g.iterate();
+                }
+                show(name, &g);
+            }
+        }
+        for (budget, how) in [(None, 0), (Some(0), 0), (None, 3), (Some(0), 3)] {
+            for c in checks {
+                let mut g = nudged(how);
+                let mut run = GpuRun::start_with_budget(&mut g, budget).unwrap();
+                let name = format!("{}{}", run.kernel().name(), if how == 0 { "" } else { ", both +1" });
+                run.iterate(c).unwrap();
+                run.finish(&mut g).unwrap();
+                show(&name, &g);
+            }
+        }
+    }
+
     /// The routing rules: the breadth-first kernel where it measured faster (big rivers, turns, flops, small ranges) and
     /// its working rows fit, else the subtree kernel saying why; the breadth-first one for exact bunching (with the
     /// reason); an error with both reasons when neither accepts the game. Both kernels' answers agree with the CPU.
@@ -532,7 +579,7 @@ mod tests {
         let board = "Ks 7d 2c 5h 9s";
         let mut cpu = big(board, OOP, IP);
         assert!(river_nodes(&cpu.root) >= MIN_BREADTH_FIRST_RIVER_NODES, "{}", river_nodes(&cpu.root));
-        for _ in 0..60 {
+        for _ in 0..1000 {
             cpu.iterate();
         }
         let ec = cpu.exploitability_fast().0;
@@ -545,11 +592,14 @@ mod tests {
             let mut run = GpuRun::start_with_budget(&mut g, budget).unwrap();
             assert_eq!(run.kernel(), kernel);
             assert!(run.note().is_some_and(|n| n.contains(says)), "{:?}", run.note());
-            run.iterate(60).unwrap();
+            run.iterate(1000).unwrap();
             run.finish(&mut g).unwrap();
             let eg = g.exploitability_fast().0;
-            // The GPU tests' tolerance (`gpu::tests::gpu_matches_the_cpu_kernel`): 0.2 % of the pot.
-            assert!((ec - eg).abs() <= 2e-3 * cpu.cfg.pot, "{kernel:?}: exploitability CPU {ec} vs GPU {eg}");
+            // Compared once converged: 0.005 % of the pot at 1,000 iterations (CPU 0.0151, breadth-first 0.0156, subtree
+            // 0.0158). Early iterates of this river amplify rounding, so they say nothing about a kernel: at 60
+            // iterations the CPU alone reads 1.99-2.29 % with its root weights moved by one f32 step, the kernels
+            // 2.17-2.55 %; at 1,000 those CPU runs span 0.0144-0.0161 (`big_river_gap_against_cpu_rounding_noise`).
+            assert!((ec - eg).abs() <= 5e-5 * cpu.cfg.pot, "{kernel:?}: exploitability CPU {ec} vs GPU {eg}");
         }
         // A budget the working rows fit: the breadth-first kernel.
         let mut g = big(board, OOP, IP);
