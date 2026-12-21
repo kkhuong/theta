@@ -1,0 +1,115 @@
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib) generated 4 warnings
+   Compiling theta-save v0.1.0 (/opt/theta/crates/theta-save)
+   Compiling theta-history v0.1.0 (/opt/theta/crates/theta-history)
+   Compiling theta-script v0.1.0 (/opt/theta/crates/theta-script)
+   Compiling theta-play v0.1.0 (/opt/theta/crates/theta-play)
+   Compiling theta-hrc v0.1.0 (/opt/theta/crates/theta-hrc)
+   Compiling theta-library v0.1.0 (/opt/theta/crates/theta-library)
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+   Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
+    Finished `fast-test` profile [optimized] target(s) in 26.76s
+     Running tests/device.rs (/root/tgt/fast-test/build/theta-api/6f51992753df3080/out/device-6f51992753df3080)
+
+running 8 tests
+test the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota ... ok
+test unknown_devices_and_shares_are_refused ... ok
+SOLVER: started
+test gpu_only_refuses_instead_of_falling_back ... ok
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+test a_required_device_is_an_error ... ok
+test both_falls_back_with_the_reason ... ok
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+theta: GPU not used, solved on the CPU: NVIDIA GeForce RTX 4090 (driver 595.112.13) found, but this theta was built without the GPU (cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)); solving on the CPU
+test a_gpu_left_unused_is_loud ... ok
+test report_both_without_a_gpu ... ok
+test report_on_the_cpu ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.49s
+
+     Running tests/spike_guard.rs (/root/tgt/fast-test/build/theta-api/2509c4e7820c3282/out/spike_guard-2509c4e7820c3282)
+
+running 4 tests
+test progress_has_the_checks ... ok
+test the_default_solve_reports_its_checks_and_takes_the_guard_on_request ... ok
+theta: GPU not used, solved on the CPU: NVIDIA GeForce RTX 4090 (driver 595.112.13) found, but this theta was built without the GPU (cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)); solving on the CPU
+{"low_memory":true} cap 60: off 0.298%; on 60 it 0.298% null
+{"low_memory":true} cap 80: off 0.231%; on 80 it 0.231% null
+{"low_memory":true} cap 100: off 0.143%; on 100 it 0.143% null
+{"low_memory":true} cap 120: off 0.109%; on 120 it 0.109% null
+{"low_memory":true} cap 140: off 0.098%; on 140 it 0.098% null
+{"low_memory":true} cap 160: off 0.102%; on 160 it 0.102% null
+
+thread 'a_device_message_is_never_the_accuracy_warning' (25921) panicked at crates/theta-api/tests/spike_guard.rs:141:9:
+assertion `left == right` failed: cap 160
+  left: Some(Object {"kind": String("spike"), "exploitability_pct": Number(1.7697585092600152), "best_exploitability_pct": Number(0.12302943085838793), "best_iteration": Number(120), "limit": String("iterations"), "grace_iterations": Number(0), "grace_seconds": Number(1.1299999999603294e-6)})
+ right: Some(Object {"kind": String("spike"), "exploitability_pct": Number(1.7697585092600152), "best_exploitability_pct": Number(0.12302943085838793), "best_iteration": Number(120), "limit": String("iterations"), "grace_iterations": Number(0), "grace_seconds": Number(5.000000000143778e-7)})
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_device_message_is_never_the_accuracy_warning ... FAILED
+{"low_memory":true} cap 180: off 6.332% MID-SPIKE; on 225 it 0.317% "grace_exhausted"
+{"low_memory":true} cap 200: off 0.677% MID-SPIKE; on 250 it 0.223% "grace_exhausted"
+{"low_memory":true} cap 220: off 0.368%; on 260 it 0.186% "recovered"
+{"low_memory":true} cap 240: off 0.270%; on 260 it 0.186% "recovered"
+{"low_memory":true} cap 260: off 0.186%; on 260 it 0.186% null
+{"low_memory":true} cap 280: off 0.161%; on 280 it 0.161% null
+{"low_memory":true} cap 300: off 0.138%; on 300 it 0.138% null
+{"low_memory":true}: mid-spike without the guard at caps [180, 200]; 4 runs extended
+{"storage":"compact"} cap 60: off 0.298%; on 60 it 0.298% null
+{"storage":"compact"} cap 80: off 0.308%; on 80 it 0.308% null
+{"storage":"compact"} cap 100: off 0.157%; on 100 it 0.157% null
+{"storage":"compact"} cap 120: off 0.180%; on 120 it 0.180% null
+{"storage":"compact"} cap 140: off 0.374%; on 140 it 0.374% null
+{"storage":"compact"} cap 160: off 1.306% MID-SPIKE; on 200 it 0.278% "recovered"
+{"storage":"compact"} cap 180: off 0.489%; on 200 it 0.278% "recovered"
+{"storage":"compact"} cap 200: off 0.278%; on 200 it 0.278% null
+{"storage":"compact"} cap 220: off 0.226%; on 220 it 0.226% null
+{"storage":"compact"} cap 240: off 0.179%; on 240 it 0.179% null
+{"storage":"compact"} cap 260: off 0.157%; on 260 it 0.157% null
+{"storage":"compact"} cap 280: off 0.129%; on 280 it 0.129% null
+{"storage":"compact"} cap 300: off 0.123%; on 300 it 0.123% null
+{"storage":"compact"}: mid-spike without the guard at caps [160]; 2 runs extended
+test last_iterate_solves_never_end_mid_spike_unflagged ... ok
+
+failures:
+
+failures:
+    a_device_message_is_never_the_accuracy_warning
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.32s
+
+error: test failed, to rerun pass `-p theta-api --test spike_guard`
