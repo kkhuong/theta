@@ -1,6 +1,6 @@
 # Two parallel-CFR papers, mapped onto Theta (design note, 2026-12-21)
 
-Kevin asked for the ideas of two papers he likes ("GPU CFR as matrix operations" and "parallel CFR") wherever they
+The request: use the ideas of two papers ("GPU CFR as matrix operations" and "parallel CFR") wherever they
 make Theta faster without losing accuracy. This note gives what each paper does, what Theta already does, and a ranked
 list of experiments with the agent or branch each belongs to. It is a design note: no code changed, nothing queued.
 
@@ -139,7 +139,7 @@ bunching weight matrix, and a trunk walked by too few threads.
 
 ## Experiments, ranked
 
-Ranked by expected gain × probability ÷ cost, for what Kevin needs this week: leaf-net data and the 3-way GPU work.
+Ranked by expected gain × probability ÷ cost, for what we need this week: leaf-net data and the 3-way GPU work.
 Every experiment is judged by ARCHITECTURE principle 8 (bit-identical where possible, else the iterative-solver
 quality bar) and keeps the stopping rule: **no early stopping and no less frequent accuracy checks**.
 
