@@ -1064,7 +1064,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
             let p = a.player;
             let nh = ctx.hands[p].len();
             let na = a.actions.len();
-            let strat = if d.pred { a.played_strategy(nh, d.hat, d.pred_step, d.adaptive) } else { a.current_strategy(nh) };
+            let (strat, decoded) = if d.pred { (a.played_strategy(nh, d.hat, d.pred_step, d.adaptive), None) } else { a.current_strategy_decoded(nh) };
             let nt = out.len();
             let mut rows = Buf::zeroed(na * nt);
             // Only the acting player's reach changes below an action.
@@ -1109,7 +1109,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
                 }
                 let own = reach[p];
                 let plain = d.inst == 1.0 && d.adaptive.is_none() && d.sums;
-                a.update(|regrets, strat_sum| {
+                a.update_decoded(decoded, |regrets, strat_sum| {
                     if plain {
                         for (((rrow, srow), v), st) in regrets
                             .chunks_exact_mut(nh)

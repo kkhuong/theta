@@ -360,6 +360,55 @@ pub fn combo_cards_table() -> &'static [(u8, u8); 1326] {
     })
 }
 
+/// `two_way`'s per-hand value (see `two_way`), generic over a constant payoff (`FLAT`: folds and the folded traverser
+/// under chip EV, no classes needed) so that each of `two_way`'s two loops gets its own copy without a per-entry test.
+struct TwoWayRows<'a> {
+    ad: &'a [f64; 53],
+    rd: &'a [f64],
+    rl: &'a [f64],
+    wt: &'a [f64],
+    dead: &'a DeadRows,
+    same: &'a SameCombo,
+    strength: &'a [u16],
+    om: [f64; 3],
+    tol: f64,
+}
+
+impl TwoWayRows<'_> {
+    #[inline(always)]
+    fn value<const FLAT: bool>(&self, ch: usize, s: u16, lm: &[f64; 53], lt: &[f64; 53]) -> f64 {
+        let cc = combo_cards_table();
+        let ct = combo_table();
+        let (ad, rd, rl, wt, dead, same, om) = (self.ad, self.rd, self.rl, self.wt, self.dead, self.same, self.om);
+        // Branch-free (0 weaker, 1 tied, 2 stronger): the classes of the rows' combos are data-dependent and a branch
+        // per entry mispredicted (results/3way_speed_2026-12-21).
+        let cls = |x: u16, s: u16| (x >= s) as usize + (x > s) as usize;
+        let (h1, h2) = cc[ch];
+        let (h1, h2) = (h1 as usize, h2 as usize);
+        let kh = ad[52] - ad[h1] - ad[h2] + rd[ch];
+        // h itself is tied with h.
+        let m = lm[52] - lm[h1] - lm[h2] + om[1] * rl[ch];
+        let t = lt[52] - lt[h1] - lt[h2] + om[1] * wt[ch];
+        let mut v = kh * m - t;
+        // d's hands c = {hi, y}, y not in h: l's {y, hi} = c (stored with the row) and {y, ho}.
+        for (hi, ho) in [(h1, h2), (h2, h1)] {
+            let n = dead.len[hi] as usize;
+            for i in 0..n {
+                let y = dead.y[hi][i] as usize;
+                if y == ho {
+                    continue;
+                }
+                let q = ct[y][ho] as usize;
+                let rs = same.r[hi][i] as f64;
+                let own = if FLAT { om[2] * rs } else { om[cls(same.s[hi][i], s)] * rs };
+                let other = if FLAT { om[2] * rl[q] } else { om[cls(self.strength[q], s)] * rl[q] };
+                v += dead.r[hi][i] as f64 * (lm[y] - own - other);
+            }
+        }
+        snap(v, self.tol)
+    }
+}
+
 impl Terminal<'_> {
     fn n(&self) -> usize {
         self.hands.len()
@@ -624,7 +673,6 @@ impl Terminal<'_> {
     /// traverser folded under chip EV) no sweep is needed. All sums in f64.
     fn two_way(&self, out: &mut [f32], l: usize, d: usize, om: [f64; 3]) {
         let cc = combo_cards_table();
-        let ct = combo_table();
         let mut scratch = SCRATCH.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(Scratch::new()));
         let Scratch { rj: rl, rk: rd, tj: tl, ti, jrow: dead, same, wt, .. } = &mut *scratch;
         // d: reach by combo, mass per card.
@@ -682,38 +730,11 @@ impl Terminal<'_> {
         let (dead, same): (&DeadRows, &SameCombo) = (dead, same);
         let st = |c: usize| self.strength[c];
         let hands = &self.hands[self.trav];
-        // Branch-free (0 weaker, 1 tied, 2 stronger): the classes of the rows' combos are data-dependent and a branch
-        // per entry mispredicted (results/3way_speed_2026-12-21).
-        let cls = |x: u16, s: u16| (x >= s) as usize + (x > s) as usize;
         let flat = om[0] == om[2] && om[1] == om[2];
-        let value = |ch: usize, s: u16, lm: &[f64; 53], lt: &[f64; 53]| -> f64 {
-            let (h1, h2) = cc[ch];
-            let (h1, h2) = (h1 as usize, h2 as usize);
-            let kh = ad[52] - ad[h1] - ad[h2] + rd[ch];
-            // h itself is tied with h.
-            let m = lm[52] - lm[h1] - lm[h2] + om[1] * rl[ch];
-            let t = lt[52] - lt[h1] - lt[h2] + om[1] * wt[ch];
-            let mut v = kh * m - t;
-            // d's hands c = {hi, y}, y not in h: l's {y, hi} = c (stored with the row) and {y, ho}.
-            for (hi, ho) in [(h1, h2), (h2, h1)] {
-                let n = dead.len[hi] as usize;
-                for i in 0..n {
-                    let y = dead.y[hi][i] as usize;
-                    if y == ho {
-                        continue;
-                    }
-                    let q = ct[y][ho] as usize;
-                    let rs = same.r[hi][i] as f64;
-                    let own = if flat { om[2] * rs } else { om[cls(same.s[hi][i], s)] * rs };
-                    let other = if flat { om[2] * rl[q] } else { om[cls(st(q), s)] * rl[q] };
-                    v += dead.r[hi][i] as f64 * (lm[y] - own - other);
-                }
-            }
-            snap(v, tol)
-        };
+        let rows = TwoWayRows { ad: &ad, rd, rl, wt, dead, same, strength: self.strength, om, tol };
         if flat {
             for (o, &ch) in out.iter_mut().zip(hands.iter()) {
-                *o = value(ch as usize, 0, &lm, &lt) as f32;
+                *o = rows.value::<true>(ch as usize, 0, &lm, &lt) as f32;
             }
         } else {
             // Sweep in strength order; l's hands move from class 2 to 1 (tied with s) to 0 (weaker).
@@ -758,7 +779,7 @@ impl Terminal<'_> {
                     pe += 1;
                 }
                 for &hi in &ti[g0..g1] {
-                    out[hi as usize] = value(hands[hi as usize] as usize, s, &lm, &lt) as f32;
+                    out[hi as usize] = rows.value::<false>(hands[hi as usize] as usize, s, &lm, &lt) as f32;
                 }
                 g0 = g1;
             }
