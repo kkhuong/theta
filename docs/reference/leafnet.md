@@ -49,7 +49,8 @@ The generator is resumable (it counts the lines of its output and goes on), wait
 grows (256 MB in a minute), sleeps while a file `PAUSE` sits beside its output, stops at `LEAFNET_STOP_AT` (unix
 seconds) and uses `THETA_THREADS` threads; `LEAFNET_TARGET`, `LEAFNET_MAXIT`, `LEAFNET_SPR_MAX` trade accuracy for
 speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` split the spots over processes,
-`LEAFNET_OFFSET` starts at another spot number. The trainer takes several files (comma-separated) and
+`LEAFNET_OFFSET` starts at another spot number. `LEDGER=path` (or `LEDGER_RANGE=a..b` on a pod) takes the spot numbers from the shared
+spot ledger instead (several machines, no duplicates or gaps, crashed workers reclaimed: docs/USAGE.md section 20). The trainer takes several files (comma-separated) and
 `LEAFNET_FRACTION` for a learning curve:
 
     THETA_THREADS=6 LEAFNET_TARGET=3 LEAFNET_MAXIT=40 LEAFNET_SPR_MAX=8 LEAFNET_OFFSET=1000000 \

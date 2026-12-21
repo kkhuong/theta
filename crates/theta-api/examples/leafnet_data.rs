@@ -110,7 +110,18 @@ fn main() {
     // Resume: this worker's next number after the lines it already wrote.
     let offset = envf("LEAFNET_OFFSET", 0.0) as usize;
     let start = offset + worker + done * workers;
-    for n in (start..offset + count * workers).step_by(workers) {
+    // Opt-in spot ledger (LEDGER=path, or LEDGER_RANGE=a..b on a pod): the spot numbers come from it instead of this
+    // worker's slice (crates/theta-ledger, docs/USAGE.md "Spot ledger"); without them nothing changes.
+    let ds = if fgs_mode { "hu-fgs" } else if icm_mode { "hu-icm" } else { "hu" };
+    let mut feed = theta_ledger::Feed::from_env(ds, offset as u64, std::path::Path::new(&out_path), "n").unwrap_or_else(|e| panic!("{e}"));
+    feed = feed.map(|f| f.with_limit(count as u64));
+    let mut slice = (start..offset + count * workers).step_by(workers);
+    loop {
+        let next = match feed.as_mut() {
+            Some(f) => f.next_spot().map(|n| n as usize),
+            None => slice.next(),
+        };
+        let Some(n) = next else { break };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         if now >= stop_at {
             eprintln!("stop time reached: stopping");
@@ -174,6 +185,7 @@ fn main() {
                 Ok(c) => Some(c),
                 Err(e) => {
                     eprintln!("{n}: FGS curve: {e}");
+                    if let Some(f) = feed.as_mut() { f.failed(n as u64, &e.to_string()); }
                     continue;
                 }
             },
@@ -192,6 +204,7 @@ fn main() {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("{n}: {e}");
+                if let Some(f) = feed.as_mut() { f.failed(n as u64, &e.to_string()); }
                 continue;
             }
         };
@@ -212,6 +225,7 @@ fn main() {
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();
+        if let Some(f) = feed.as_mut() { f.done(n as u64); }
         eprintln!("{n}: {flop} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);
     }
 }

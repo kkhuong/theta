@@ -31,6 +31,7 @@ Sections marked *(in progress)* describe features being built; their arguments m
 17. [Troubleshooting](#17-troubleshooting)
 18. [Play vs theta](#18-play-vs-theta)
 19. [Player models](#19-player-models)
+20. [Spot ledger: sharing leaf-net data work](#20-spot-ledger)
 
 ## 1. Start
 
@@ -2252,3 +2253,61 @@ player, optionally with trust.
 Reference: [models.md](reference/models.md) (the profile format, spots and tendencies, the fits, the trust engine,
 VAULT, limits).
 
+
+## 20. Spot ledger
+
+The leaf-net data generators (`leafnet_data`, later `leafnet3_data`) make spot number `n` from its number alone. The
+**spot ledger** (crate `theta-ledger`, Kevin 2026-12-21) lets several workers on several machines (the Mac's CPU workers,
+a GPU worker, Runpod pods) split one number space without duplicates or gaps. Without it nothing changes: workers keep
+their fixed slices (`LEAFNET_WORKER(S)`, `LEAFNET_OFFSET`).
+
+**The file.** One append-only JSON-lines log (`LEDGER=path`; keep it beside the data, e.g. `results/<run>/ledger.log`).
+Several processes on one machine share it through a file lock; a crash tears at most the last line, which the next
+writer cuts off. Readable with `less`; `ledger compact` shrinks it to a snapshot.
+
+**What it knows.** Each *dataset* is its own number space (`hu`, `hu-icm`, `hu-fgs` for `leafnet_data`; `three` or
+whatever the 3-player generator names; teacher labels get theirs): a first number (`--base`), an optional limit, ranges
+nobody may claim (`exclude`, e.g. the old fixed slices). A worker **claims** a block (default 8 spots, lowest free numbers
+first: reclaimed gaps before fresh ones) on a **lease** (worker, machine, time; default 30 minutes). The worker renews it
+(a heartbeat thread every third of the lease, and every finished spot) and marks each spot **done**, **failed** (an
+error: not handed out again until `retry`) or **skipped**. A lease that runs out returns its unfinished spots to the pool;
+a clean stop (`LEAFNET_STOP_AT`) releases them at once. Settings that change the data (`LEAFNET_TARGET`, `LEAFNET_MAXIT`,
+`LEAFNET_SPR_MAX`, `LEAFNET_FGS_DEPTH`) are not part of the number: give a run with other settings its own dataset
+(`LEDGER_DATASET=hu-fgs-t3`).
+
+**Workers on the Mac** (opt-in, nothing else changes; COUNT is the most spots this process makes):
+
+    LEDGER=results/run/ledger.log LEAFNET_FGS=1 LEAFNET_OFFSET=3100000 THETA_THREADS=1 \
+      cargo run --release -p theta-api --example leafnet_data -- results/run/data_fgs_w0.jsonl 100000
+
+The first worker creates the dataset (`hu-fgs`, first number `LEAFNET_OFFSET`). Start as many workers as cores, each its
+own OUT file; they never take the same number. Also: `LEDGER_BLOCK`, `LEDGER_TTL` (seconds), `LEDGER_WORKER`,
+`LEDGER_MACHINE`, `LEDGER_DATASET`, `LEDGER_LIMIT`.
+
+**Pods** (no network service, no open ports; the pod never sees the ledger). Before launch the Mac assigns a block and
+records it:
+
+    ledger assign hu-fgs 4000 --worker pod-big1 --machine runpod --ttl-hours 24     # prints LEDGER_RANGE=3100000..3104000
+
+The pod runs `LEDGER_RANGE=3100000..3104000 LEAFNET_FGS=1 leafnet_data OUT.jsonl 100000`: it makes exactly those numbers,
+skipping any already in OUT (so a restarted pod resumes). When the output comes back, `ledger reconcile hu-fgs pod_big1/*.jsonl`
+marks what arrived done; `ledger release ID` returns the rest of the block (or wait for the lease to run out; the
+default assign lease is 48 hours, and a pod still running when it expires may duplicate a reclaimed spot, which reconcile
+detects).
+
+**Reconcile** (`ledger reconcile DS FILE... [--merge OUT.jsonl] [--key n]`): reads output files, marks their spots done,
+reports duplicates (the same number twice, in one file or across files; with `--merge` it writes one line per number, the
+one with the lowest `exploitability_pct`), lines without a number, torn last lines, numbers outside the dataset, and the
+gaps below the frontier. A `"skipped":` line (`leafnet3_data`) marks the spot skipped, not done. Run it on the old slice
+files too (after `init DS --base N`) to bring earlier data into the ledger.
+
+**Commands** (`cargo run --release -p theta-ledger --example ledger -- [--ledger PATH] COMMAND`; `--help` lists them):
+`init DS [--base N] [--limit N]`, `exclude DS A B WHY`, `claim DS COUNT [--worker W --machine M --ttl SECS]`,
+`assign DS COUNT --worker POD [--machine M --ttl-hours H]`, `renew ID`, `release ID`, `done DS A B`, `fail DS N WHY`,
+`skip DS A B WHY`, `retry DS [A B]`, `status [--json]`, `gaps DS [--upto N]` (every unfinished number below the frontier,
+leased or not), `reconcile`, `compact`. Built once with `cargo build --release -p theta-ledger --example ledger` and run from
+`target/release/examples/ledger`.
+
+Limits: a spot that kills its worker every time (out of memory) is reclaimed and tried again each lease; watch `status`
+for a lease that keeps expiring and `fail` the number. Numbers are claimed lowest first, so `status`'s frontier is the
+highest number anyone has touched. Reference: crates/theta-ledger/README.md.
