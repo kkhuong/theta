@@ -288,6 +288,8 @@ mod proofs {
             same: [same_of(n0, n1), same_of(n1, n0)],
             card_hands: [vec![], vec![]],
             suit_perm: [vec![], vec![]],
+            sym: [false; 6],
+            root_cards: 5,
             fast_iso: false,
             bunching: None,
         };
