@@ -59,7 +59,11 @@ tests() {
   THETA_GPU_TEST=1 cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- gpu_cubecl_wgsl \
     --nocapture --test-threads 1 > "$OUT/raw/tests_vulkan.txt" 2>&1
   echo "tests_vulkan_exit: $?" >> "$OUT/machine.txt"
-  grep -hE '^test |test result|differ|exploitability|identical' "$OUT/raw/tests_cuda.txt" "$OUT/raw/tests_vulkan.txt" > "$OUT/tests_summary.txt" || true
+  say "tests: the shared GPU-vs-CPU check and the locks on CubeCL (default device)"
+  THETA_GPU_TEST=1 THETA_GPU_GAP_LOG="$OUT/raw/gaps.jsonl" cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- \
+    gpu_check gpu_lock_tests --nocapture --test-threads 1 > "$OUT/raw/tests_check.txt" 2>&1
+  echo "tests_check_exit: $?" >> "$OUT/machine.txt"
+  grep -hE '^test |test result|differ|exploitability|identical' "$OUT/raw/tests_cuda.txt" "$OUT/raw/tests_vulkan.txt" "$OUT/raw/tests_check.txt" > "$OUT/tests_summary.txt" || true
 }
 
 timings() {
