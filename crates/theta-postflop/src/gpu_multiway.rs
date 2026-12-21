@@ -520,4 +520,57 @@ mod tests {
         let t = times.unwrap();
         assert!(t.dispatches > 0 && [t.rm, t.down, t.term, t.up].iter().all(|x| x.is_finite() && *x > 0.0), "{t:?}");
     }
+
+    /// The GPU's largest gain against the CPU's of the same strategy (the state written back at the same iteration, so
+    /// how far a last iterate moves does not enter): f32 evaluation and, for 16-bit games, the re-encoding. Where
+    /// `gpu_multiway_plan::agree`'s bar comes from.
+    #[test]
+    #[ignore = "a measurement (minutes), not a check"]
+    fn gpu3_gain_against_the_cpus_of_the_same_strategy() {
+        use crate::gpu_multiway_check as c;
+        let mut all: Vec<(f64, f64, f64, String)> = vec![];
+        for (name, spot, seeds, iters) in [
+            ("river_wide", c::river_wide as fn() -> c::Spot, 12u64, &[1u32, 5, 20, 60, 200][..]),
+            ("river_growing", c::river_growing, 6, &[1, 5, 20, 60, 200]),
+            ("river_stress", c::river_stress, 6, &[1, 5, 20, 60, 200]),
+            ("turn_small", c::turn_small, 2, &[1, 5, 20, 60]),
+            ("turn_iso", c::turn_iso, 2, &[1, 5, 20, 60]),
+            ("flop_label_small", c::flop_label_small, 1, &[1, 5, 12]),
+        ] {
+            for (low, packed) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut worst = (0f64, 0f64);
+                for seed in 0..seeds {
+                    let mut g = spot().game(packed);
+                    if low {
+                        g.set_last_iterate();
+                    }
+                    let mut rng = c::Rng(0x9e37_79b9_7f4a_7c15 ^ (seed << 32 | 1));
+                    if seed != 0 {
+                        for x in g.ctx.init.iter_mut().flat_map(|r| r.iter_mut()) {
+                            *x *= 1.0 + 1e-6 * (rng.next() - 0.5);
+                        }
+                    }
+                    let pot = g.ctx.cfg.pot as f64 / crate::multiway::tree::UNIT as f64;
+                    let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
+                    let mut s = GpuMultiway::new(&g).unwrap();
+                    for &it in iters {
+                        s.iterate(it - s.iteration());
+                        let (ev, gain) = s.exploitability(&g, &norm);
+                        s.write_back(&mut g);
+                        let (cev, cgain) = g.exploitability();
+                        let pct = |x: f64| 100.0 * x / pot;
+                        let (a, b) = (pct(plan::largest_gain(&ev, &gain).unwrap()), pct(plan::largest_gain(&cev, &cgain).unwrap()));
+                        worst = (worst.0.max(b - a), worst.1.max(a - b));
+                        all.push((b - a, a, b, format!("{name} low {low} 16-bit {packed} seed {seed} iteration {it}")));
+                    }
+                }
+                eprintln!("gain of the same strategy, {name} low {low} 16-bit {packed}: CPU over GPU at most {:.5}, GPU over CPU {:.5} % of the pot", worst.0, worst.1);
+            }
+        }
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (d, a, b, what) in all.iter().take(8) {
+            eprintln!("gain of the same strategy, largest: {d:.5} (GPU {a:.4}, CPU {b:.4}) {what}");
+        }
+        eprintln!("gain of the same strategy: {} comparisons", all.len());
+    }
 }
