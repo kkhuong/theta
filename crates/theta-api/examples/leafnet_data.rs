@@ -25,6 +25,9 @@
 //! by 256 MB or more in a minute (Kevin's rule: never grow swap), while less than LEAFNET_MIN_FREE_PCT (10) % of
 //! memory is free and while the output's disk has less than LEAFNET_MIN_DISK_GB (25) GB free. A stop at any moment
 //! loses at most the spot being solved: lines are written whole, and a half-written last line is dropped on resume.
+//!
+//! Every line carries `label_version` (`spots::label_version`: rounding, target_pct, max_iterations, engine_commit);
+//! build with THETA_ENGINE_COMMIT=$(git rev-parse HEAD) so that it names the engine.
 
 //!
 //! Opt-in speed-ups (`spots::Gen`, results/leafnet_fast_2026-12-21): LEAFNET_WARM=strategy (each solve seeded by the
@@ -225,6 +228,7 @@ fn main() {
             "n": n, "flop": flop, "spr": spr, "pot": pot, "oop": oop, "ip": ip,
             "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
+            "label_version": spots::label_version(theta_postflop::tree::rounding_name(), &settings),
         });
         if let (Some((icm, kind)), Some(c)) = (&tour, &curve) {
             let features = theta_preflop::realize::leafnet::tournament_features(pot, c.behind, |p, s| c.value_at(p, s));

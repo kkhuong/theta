@@ -20,7 +20,7 @@ use theta_preflop::realize::{aggregate, equity_vs, flops, solve_flops, FlopReque
 
 #[path = "leafnet_spots/mod.rs"]
 mod spots;
-use spots::{range, solve_icm, tournament, Rng};
+use spots::{label_version, range, solve_icm, tournament, Rng};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -105,7 +105,8 @@ fn main() {
                 }
                 let l = serde_json::json!({"n": n, "spr": spr, "kind": kind, "delta": solved.delta, "weight": w,
                     "icm": {"features": icm_features(pot, icm.behind, &icm.others, &icm.payouts), "behind": icm.behind, "others": icm.others, "payouts": icm.payouts},
-                    "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds});
+                    "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
+                    "label_version": label_version(theta_postflop::tree::rounding_name(), &settings)});
                 writeln!(out, "{l}").expect("write");
                 out.flush().ok();
                 eprintln!("{n}: {kind} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);

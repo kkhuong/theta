@@ -1057,6 +1057,16 @@ fn stochastic_mode() -> u8 {
     m
 }
 
+/// How this (heads-up) tree's 16-bit storage rounds now, as a name for records (leaf-net labels carry it): `nearest`,
+/// `stochastic_sums` (the default) or `stochastic_all`. The multiway store has its own: `multiway::tree::rounding_name`.
+pub fn rounding_name() -> &'static str {
+    match stochastic_mode() {
+        0 => "nearest",
+        1 => "stochastic_all",
+        _ => "stochastic_sums",
+    }
+}
+
 /// 16-bit storage rounds stochastically (reproducibly: the dither is a hash of the entry's index
 /// and of its row's state, no RNG and no seed, so a run gives the same bits every time and on any
 /// thread count) instead of to the nearest step. `true`: regrets and strategy sums; `false`:
