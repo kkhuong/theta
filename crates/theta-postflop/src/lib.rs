@@ -34,7 +34,8 @@ pub mod gpu;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub(crate) mod gpu_submit;
 /// A failed GPU step never passes for one that ran: the proof-of-work marks, and injected failures for the tests.
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+/// Built with every kernel family: Metal, CubeCL, and the WGSL kernel CI still compiles (`gpu-wgpu`).
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl", feature = "gpu-wgpu"))]
 pub mod gpu_fault;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
