@@ -299,6 +299,21 @@ $1.75). The Mac can make the data for free: `mac_data.sh night` gives an estimat
 4. More test truth for later (about $0.50 when the budget allows): 2 more FGS cases (sat5_eq30, ft_covered) and MTT
    ICM / bounty test spots.
 
+### Run it with the shared spot ledger (2026-12-21, optional)
+
+Same commands as above, with the spot numbers handed out by the ledger (docs/USAGE.md section 20; crates/theta-ledger/README.md)
+instead of the fixed `FGS_OFFSET` / `ICM_OFFSET` slices. Data collection stays paused until Kevin says go.
+
+    L="cargo run --release -p theta-ledger --example ledger -- --ledger results/leafnet_fgs_2026-12-20/ledger.log"
+    $L init hu-fgs --base 3100000; $L init hu-icm --base 2000000     # once; new numbers start there
+    # $L exclude DS A B "why"   keeps a range someone else owns out of every claim
+    # Mac: LEDGER=.../ledger.log LEAFNET_FGS=1 THETA_THREADS=1 leafnet_data OUT_w0.jsonl 100000   (one process per core)
+    # Pod: before launch   $L assign hu-fgs 4000 --worker pod-big1 --machine runpod --ttl-hours 24   -> LEDGER_RANGE=a..b
+    #      in the pod       LEDGER_RANGE=a..b LEAFNET_FGS=1 leafnet_data OUT.jsonl 100000       (no ledger file on the pod)
+    # On retrieval:         $L reconcile hu-fgs pod_big1/*.jsonl --merge pod_big1/merged.jsonl; $L release ID; $L status
+
+Old slice data joins the ledger the same way: `init`, then `reconcile` on its files.
+
 ## Files
 
 - `pod*/eval.jsonl`: every solved end: inputs (ranges, pot, stacks, the FGS and ICM curves, the ICM features), the

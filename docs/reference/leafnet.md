@@ -49,7 +49,8 @@ The generator is resumable (it counts the lines of its output and goes on), wait
 grows (256 MB in a minute), sleeps while a file `PAUSE` sits beside its output, stops at `LEAFNET_STOP_AT` (unix
 seconds) and uses `THETA_THREADS` threads; `LEAFNET_TARGET`, `LEAFNET_MAXIT`, `LEAFNET_SPR_MAX` trade accuracy for
 speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` split the spots over processes,
-`LEAFNET_OFFSET` starts at another spot number. The trainer takes several files (comma-separated) and
+`LEAFNET_OFFSET` starts at another spot number. `LEDGER=path` (or `LEDGER_RANGE=a..b` on a pod) takes the spot numbers from the shared
+spot ledger instead (several machines, no duplicates or gaps, crashed workers reclaimed: docs/USAGE.md section 20). The trainer takes several files (comma-separated) and
 `LEAFNET_FRACTION` for a learning curve:
 
     THETA_THREADS=6 LEAFNET_TARGET=3 LEAFNET_MAXIT=40 LEAFNET_SPR_MAX=8 LEAFNET_OFFSET=1000000 \
@@ -169,6 +170,10 @@ The tournament net prices that under any valuation:
   the ICM net 5.9 / 6.2. Those sets chose the shipped variant; on fresh data solved after shipping it gives 3.7 /
   6.0 on 22 new FGS ends (ICM net 8.4 / 9.3) and 3.6 / 4.6 on 24 new ICM spots (ICM net 7.7 / 7.0; satellites
   6.4 against 14.7). Details, learning curve and data estimate: results/leafnet_fgs_2026-12-20/README.md.
+- **Not checked yet**: other tables (`mtt_icm`) and bounties. All training and test spots are single tables of 3-9 players
+  without bounties; `nash` then adds the warning `leafnet_unchecked`. Under `mtt_icm` the net's inputs are inside the
+  training data for ordinary payouts and often outside it late in a satellite
+  (results/leafnet_fgs_2026-12-20/mtt_features.sn).
 - **Zero-sum**: realization's tables in prize units (this net, the ICM net, `tournament` solves) keep their range
   means. Two players gambling postflop both lose prize money to the rest of the table; until 2026-12-20 the means
   were forced to add up to zero, which cancelled most of that.

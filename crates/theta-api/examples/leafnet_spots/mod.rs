@@ -169,6 +169,16 @@ impl Tally {
         self.skipped >= 3 && self.too_many()
     }
 
+    /// [`Tally::skip`] for a run fed by the spot ledger: the failure goes to the ledger too (which hands the number out
+    /// again only after `retry`).
+    #[must_use]
+    pub fn fail(&mut self, feed: Option<&mut theta_ledger::Feed>, n: usize, why: &str) -> bool {
+        if let Some(f) = feed {
+            f.failed(n as u64, why);
+        }
+        self.skip(n, why)
+    }
+
     pub fn too_many(&self) -> bool {
         self.skipped as f64 > self.max_share * (self.written + self.skipped) as f64
     }

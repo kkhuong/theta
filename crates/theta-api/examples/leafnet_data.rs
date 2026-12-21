@@ -153,13 +153,32 @@ fn main() {
     assert!(!(gen.active() && labels.count > 1), "LEAFNET_FLOPS > 1 does not combine with LEAFNET_WARM / _CHECK_EVERY / _SUBS (one flop per spot)");
     // The speed-ups solve on the CPU only, and a line names one device: several flops could be solved on both.
     assert!(!((gen.active() || labels.count > 1) && device == FlopDevice::Gpu), "LEAFNET_WARM, _CHECK_EVERY, _SUBS and LEAFNET_FLOPS > 1 need LEAFNET_DEVICE=cpu");
-    let spots_todo = gen.order(&out_path, offset, worker, workers, count, envf("LEAFNET_BLOCK", 220.0) as usize, |n| {
+    // Opt-in spot ledger (LEDGER=path, or LEDGER_RANGE=a..b on a pod): the spot numbers come from it instead of this
+    // worker's slice (crates/theta-ledger, docs/USAGE.md "Spot ledger"); without them nothing changes.
+    let ds = if fgs_mode { "hu-fgs" } else if icm_mode { "hu-icm" } else { "hu" };
+    let mut feed = theta_ledger::Feed::from_env(ds, offset as u64, std::path::Path::new(&out_path), "n").unwrap_or_else(|e| panic!("{e}"));
+    feed = feed.map(|f| f.with_limit(count as u64));
+    // A warm start needs its spots sorted by flop; the ledger hands them out in number order.
+    assert!(!(feed.is_some() && gen.warm.is_some()), "LEAFNET_WARM does not combine with LEDGER / LEDGER_RANGE");
+    // A worker that died after writing a line and before telling the ledger: the number comes back, the line is there.
+    let have = if feed.is_some() { spots::numbers_in(&out_path) } else { Default::default() };
+    let slice = if feed.is_some() { Vec::new() } else { gen.order(&out_path, offset, worker, workers, count, envf("LEAFNET_BLOCK", 220.0) as usize, |n| {
         let d = spots::draw(n, &order, spr_max, icm_mode);
         (d.flop, d.spr)
-    });
+    }) };
+    let mut slice = slice.into_iter();
     let sub_path = out_path.strip_suffix(".jsonl").unwrap_or(&out_path).to_string() + ".sub.jsonl";
     let mut sub_file = (gen.subs > 0).then(|| std::fs::OpenOptions::new().create(true).append(true).open(&sub_path).expect("open the subgame file"));
-    for n in spots_todo {
+    loop {
+        let next = match feed.as_mut() {
+            Some(f) => f.next_spot().map(|n| n as usize),
+            None => slice.next(),
+        };
+        let Some(n) = next else { break };
+        if have.contains(&n) {
+            if let Some(f) = feed.as_mut() { f.done(n as u64); }
+            continue;
+        }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         if now >= stop_at {
             eprintln!("stop time reached: stopping");
@@ -223,7 +242,7 @@ fn main() {
             (Some((icm, _)), true) => match fgs_curve(icm, pot, fgs_depth) {
                 Ok(c) => Some(c),
                 Err(e) => {
-                    if tally.skip(n, &format!("FGS curve: {e}")) {
+                    if tally.fail(feed.as_mut(), n, &format!("FGS curve: {e}")) {
                         break;
                     }
                     continue;
@@ -258,7 +277,7 @@ fn main() {
         let solves = match solve_flops(&spot, &flops, &settings, solver) {
             Ok(s) => s,
             Err(e) => {
-                if tally.skip(n, &e) {
+                if tally.fail(feed.as_mut(), n, &e) {
                     break;
                 }
                 continue;
@@ -301,11 +320,14 @@ fn main() {
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();
+        if let Some(f) = feed.as_mut() { f.done(n as u64); }
         tally.written += 1;
         eprintln!("{n}: {flop} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);
     }
     if gpu_refused > 0 {
         eprintln!("{gpu_refused} spots refused by the GPU and solved on the CPU");
     }
+    // finish() may end the process: the unfinished numbers go back to the ledger first.
+    drop(feed);
     tally.finish();
 }
