@@ -134,6 +134,34 @@ impl Default for Bets {
     }
 }
 
+/// [`Bets::name`] of the tree every leaf-net label used before labels named theirs (heads-up; also today's default).
+pub const FIRST_LABEL_TREE: &str = "f33_t75_r-_jam_cap2";
+
+impl Bets {
+    /// A short stable name of the bet menu, for records (leaf-net labels carry it as `label_version.tree`): the bets
+    /// of flop, turn and river in % of the pot (`f33_t75_r-`: several joined by `+`, `-` none), then `raise` and `donk`
+    /// sizes when there are any, `jam` or `nojam`, and the bets and raises per street (`cap2`). The order and repeats
+    /// of sizes do not change it. Names are compared as text by other tools: never change how an existing menu is named.
+    pub fn name(&self) -> String {
+        // No `..`: a new field must be given a place in the name.
+        let Bets { flop, turn, river, raise, donk, allin, cap } = self;
+        let sizes = |v: &[f64]| -> String {
+            let mut v = v.to_vec();
+            v.sort_by(f64::total_cmp);
+            v.dedup();
+            if v.is_empty() { "-".into() } else { v.iter().map(f64::to_string).collect::<Vec<_>>().join("+") }
+        };
+        let mut s = format!("f{}_t{}_r{}", sizes(flop), sizes(turn), sizes(river));
+        if !raise.is_empty() {
+            s += &format!("_raise{}", sizes(raise));
+        }
+        if !donk.is_empty() {
+            s += &format!("_donk{}", sizes(donk));
+        }
+        s + if *allin { "_jam" } else { "_nojam" } + &format!("_cap{cap}")
+    }
+}
+
 /// How the tables are computed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {

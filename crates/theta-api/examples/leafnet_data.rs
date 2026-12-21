@@ -26,7 +26,7 @@
 //! memory is free and while the output's disk has less than LEAFNET_MIN_DISK_GB (25) GB free. A stop at any moment
 //! loses at most the spot being solved: lines are written whole, and a half-written last line is dropped on resume.
 //!
-//! Every line carries `label_version` (`spots::label_version`: rounding, target_pct, max_iterations, engine_commit);
+//! Every line carries `label_version` (`spots::label_version`: rounding, target_pct, max_iterations, tree, engine_commit);
 //! build with THETA_ENGINE_COMMIT=$(git rev-parse HEAD) so that it names the engine.
 
 //!
