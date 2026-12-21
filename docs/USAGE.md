@@ -302,6 +302,7 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
 ends where three players see the flop with chips behind (open + flat + big blind, called squeezes, limped pots) are
 valued by the **three-player leaf net** (trained on exact three-way flop solves of theta-postflop's 3-player mode;
 [reference](reference/leafnet.md#the-three-player-net)) instead of the mean table of the heads-up ends of their kind.
+Those solves round stacks and the pot to 0.01 bb, and each hand's value is net of that rounded stack.
 No net ships yet: `THETA_LEAFNET3=file.tdat` names one (results/leafnet3_2026-12-20). Under a tournament model those
 ends keep the kind means; four-way ends always do.
 
