@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: inscount.sh mode spot iters [threads]  -> per-iteration instructions and cycles (all threads summed)
-B=/Users/kkhuong/Code/theta/results/perf_2026-12-14/target/release/perfbench
+B=$(cd "$(dirname "$0")" && pwd)/target/release/perfbench
 T=${4:-11}
 read i0 c0 < <(RAYON_NUM_THREADS=$T /usr/bin/time -l $B $1 $2 0 2>&1 | awk '/instructions retired/{i=$1} /cycles elapsed/{c=$1} END{print i, c}')
 out=$(RAYON_NUM_THREADS=$T /usr/bin/time -l $B $1 $2 $3 2>&1)
