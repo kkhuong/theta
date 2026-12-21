@@ -5,8 +5,9 @@
 //! - `check_terminals`: every terminal and traverser of a game, random reaches with zeros, against the CPU's
 //!   `Terminal::eval` (f64 sums), within `1e-6` of the terminal's largest |value|.
 //! - `check_solve`: the same iterations on the CPU and the GPU from a fresh game each; every player's best-response
-//!   gain and EV (both measured by the CPU from the written-back state) within 0.2 % of the pot, the root decisions'
-//!   frequencies within 2 points; a second GPU run gives the same bits.
+//!   gain and EV (both measured by the CPU from the written-back state) within 0.2 % of the pot and the root decisions'
+//!   frequencies within 2 points, or else principle 8's iterative-solver contract (a 10x reference solve and a band of
+//!   last-bit-perturbed CPU runs); a second GPU run gives the same bits.
 
 use crate::cards::parse_board;
 use crate::gpu_multiway_plan::{self as plan, Plan3};
@@ -66,6 +67,22 @@ pub(crate) fn range(seed: u64, density: f32, symmetric: bool) -> Vec<f32> {
         .collect()
 }
 
+/// A stress range: a few heavy combos (weight 1) and the rest of about `density` of the combos near zero (1e-4 to
+/// 1e-3), so that hands blocking the heavy combos have values made of large cancelling sums (the heads-up kernels'
+/// f32-sum finding, 2026-12-21).
+pub(crate) fn range_stress(seed: u64, density: f32, heavy: usize) -> Vec<f32> {
+    let mut r = range(seed, density, false);
+    for x in r.iter_mut() {
+        *x *= 1e-3;
+    }
+    let mut g = Rng(seed ^ 0x5bd1e995);
+    for _ in 0..heavy {
+        let c = (g.next() * 1326.0) as usize % 1326;
+        r[c] = 1.0;
+    }
+    r
+}
+
 /// A 3-player spot: board, pot and stacks in chips, every player the same menu per street (flop, turn, river).
 pub(crate) struct Spot {
     pub board: &'static str,
@@ -119,6 +136,19 @@ pub(crate) fn river_wide() -> Spot {
         cap: 2,
         ranges: [range(1, 0.35, false), range(2, 0.25, false), range(3, 0.2, false)],
         rake: true,
+    }
+}
+
+/// A river whose ranges are a few heavy combos over near-zero weights (`range_stress`).
+pub(crate) fn river_stress() -> Spot {
+    Spot {
+        board: "Ah Td 6c 3s 2h",
+        pot: 10.0,
+        stacks: [30.0, 45.0, 60.0],
+        menus: [menu(&[], &[], false), menu(&[], &[], false), menu(&[75.0], &[], true)],
+        cap: 2,
+        ranges: [range(21, 0.3, false), range_stress(22, 0.3, 4), range_stress(23, 0.3, 3)],
+        rake: false,
     }
 }
 
@@ -245,8 +275,6 @@ pub(crate) fn state_bits(g: &Game) -> Vec<u32> {
 /// The gap of a GPU solve to the CPU's.
 #[derive(Debug)]
 pub(crate) struct Gap3 {
-    pub gain_cpu: Vec<f64>,
-    pub gain_gpu: Vec<f64>,
     /// Largest |EV| and |gain| differences, % of the pot; largest frequency difference, points.
     pub ev_pct: f64,
     pub gain_pct: f64,
@@ -278,13 +306,54 @@ pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: 
     let (ev_c, gain_c) = cpu.exploitability();
     let (ev_g, gain_g) = gpu.exploitability();
     let pct = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
+    let fq = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs() * 100.0).fold(0.0, f64::max);
     let (fc, fg) = (root_freqs(&cpu, 6), root_freqs(&gpu, 6));
-    let freq = fc.iter().zip(&fg).map(|(a, b)| (a - b).abs() * 100.0).fold(0.0, f64::max);
-    let gap = Gap3 { ev_pct: pct(&ev_c, &ev_g), gain_pct: pct(&gain_c, &gain_g), freq, gain_cpu: gain_c, gain_gpu: gain_g };
+    let gap = Gap3 { ev_pct: pct(&ev_c, &ev_g), gain_pct: pct(&gain_c, &gain_g), freq: fq(&fc, &fg) };
     eprintln!("gpu3-vs-cpu {name}: {gap:?}");
-    assert!(gap.ev_pct <= bar_pct, "{name}: EVs {:.4} % of the pot apart", gap.ev_pct);
-    assert!(gap.gain_pct <= bar_pct, "{name}: gains {:.4} % of the pot apart", gap.gain_pct);
-    assert!(gap.freq <= 2.0, "{name}: frequencies {:.3} points apart", gap.freq);
+    if gap.ev_pct <= bar_pct && gap.gain_pct <= bar_pct && gap.freq <= 2.0 {
+        return gap;
+    }
+    // Apart by more than the plain bar: principle 8's iterative-solver contract (docs/ARCHITECTURE.md). 3-way CFR
+    // amplifies last-bit differences (f32 sums) into another point of the same convergence band, so the GPU is judged
+    // against a reference solve of 10x the iterations (CPU) and a band of CPU runs under last-bit perturbations (every
+    // starting weight moved by a relative 1e-6, two seeds): its EVs no further from the reference than the band's
+    // furthest run (+ 25 % + 0.01 % of the pot), its largest gain no worse than the band's worst (+ 25 % + 0.01 %),
+    // its root frequencies within the band's spread around the CPU (+ 2 points).
+    let mut band = vec![(ev_c.clone(), gain_c.clone(), fc.clone())];
+    for seed in [0xa076_1d64_78bd_642fu64, 0xe703_7ed1_a0b4_28db] {
+        let mut ctl = make();
+        prep(&mut ctl);
+        let mut rng = Rng(seed);
+        for row in ctl.ctx.init.iter_mut() {
+            for x in row.iter_mut() {
+                *x *= 1.0 + 1e-6 * (rng.next() - 0.5);
+            }
+        }
+        for _ in 0..iters {
+            ctl.iterate();
+        }
+        let (e, g) = ctl.exploitability();
+        band.push((e, g, root_freqs(&ctl, 6)));
+    }
+    let mut reference = make();
+    prep(&mut reference);
+    for _ in 0..10 * iters {
+        reference.iterate();
+    }
+    let (ev_r, _) = reference.exploitability();
+    let worst = |g: &[f64]| g.iter().cloned().fold(0.0, f64::max) * 100.0 / pot;
+    let band_ev = band.iter().map(|b| pct(&b.0, &ev_r)).fold(0.0, f64::max);
+    let band_gain = band.iter().map(|b| worst(&b.1)).fold(0.0, f64::max);
+    let band_freq = band.iter().map(|b| fq(&b.2, &fc)).fold(0.0, f64::max);
+    let (gpu_ev, gpu_gain) = (pct(&ev_g, &ev_r), worst(&gain_g));
+    eprintln!(
+        "gpu3 contract {name}: EV to the {}-iteration reference gpu {gpu_ev:.4} band {band_ev:.4} % pot; largest gain gpu {gpu_gain:.4} band {band_gain:.4} % pot; frequencies gpu {:.3} band {band_freq:.3} points",
+        10 * iters,
+        gap.freq
+    );
+    assert!(gpu_ev <= band_ev * 1.25 + 0.01, "{name}: EVs {gpu_ev:.4} % pot from the reference, the CPU band {band_ev:.4}");
+    assert!(gpu_gain <= band_gain * 1.25 + 0.01, "{name}: largest gain {gpu_gain:.4} % pot, the CPU band {band_gain:.4}");
+    assert!(gap.freq <= band_freq + 2.0, "{name}: frequencies {:.3} points from the CPU, the band {band_freq:.3}", gap.freq);
     gap
 }
 
@@ -331,6 +400,20 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_terminals_match_the_cpu_turn() {
         terminals(turn_small(), 0x2545f4914f6cdd1d);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_terminals_match_the_cpu_stress() {
+        terminals(river_stress(), 0x51_7cc1_b727_220a);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_matches_the_cpu_stress() {
+        if gpu() {
+            check_solve("river_stress", &|| river_stress().game(false), 60, false, &solve_to, 0.2);
+        }
     }
 
     #[test]
@@ -441,34 +524,3 @@ mod metal {
     }
 }
 
-#[cfg(all(feature = "gpu", target_os = "macos"))]
-#[test]
-#[ignore = "diagnostic"]
-fn gpu3_debug_first_iterations() {
-    for (name, spot) in [("river", river_wide()), ("turn", turn_small()), ("flop", flop_label_small())] {
-        for it in 1..=3u32 {
-            let mut c = spot.game(false);
-            for _ in 0..it {
-                c.iterate();
-            }
-            let mut g = spot.game(false);
-            crate::gpu_multiway::solve_to(&mut g, it).unwrap();
-            let mut rows_c = vec![];
-            let mut rows_g = vec![];
-            plan::walk_decisions(&c.root, &mut |a| rows_c.push((a.player, a.state().0.to_vec())));
-            plan::walk_decisions(&g.root, &mut |a| rows_g.push(a.state().0.to_vec()));
-            let mut worst = (0f64, 0usize, 0usize);
-            for (k, ((p, rc), rg)) in rows_c.iter().zip(&rows_g).enumerate() {
-                let scale = rc.iter().map(|x| x.abs() as f64).fold(1e-9, f64::max);
-                for (i, (a, b)) in rc.iter().zip(rg).enumerate() {
-                    let e = (*a as f64 - *b as f64).abs() / scale;
-                    if e > worst.0 {
-                        worst = (e, k, i);
-                    }
-                }
-                let _ = p;
-            }
-            eprintln!("{name} it {it}: worst regret rel diff {:.3e} at decision {} (player {}) entry {}", worst.0, worst.1, rows_c[worst.1].0, worst.2);
-        }
-    }
-}

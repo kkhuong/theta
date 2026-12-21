@@ -27,7 +27,7 @@ use objc2_metal::{
 };
 
 use crate::gpu::{buffer, slice, zeros, Buffer, Pipeline};
-use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3, TABLE_LANES};
+use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
 
 const SHADER: &str = include_str!("gpu_multiway.metal");
@@ -110,20 +110,28 @@ impl GpuMultiway {
 
     /// Flatten `game` onto the GPU from its current regrets, strategy sums and iteration count.
     pub fn new(game: &Game) -> Result<GpuMultiway, String> {
-        let p = plan::build(game)?;
+        let df = std::env::var("THETA_GPU3_DF").map_or(true, |v| v != "0");
+        Self::with_options(game, df)
+    }
+
+    /// `new` with the terminal kernel's sums in double-float (`df`, the default; `THETA_GPU3_DF=0` turns it off in
+    /// `new`) or in compensated f32.
+    pub fn with_options(game: &Game, df: bool) -> Result<GpuMultiway, String> {
+        let mut p = plan::build(game)?;
+        p.df = df;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
         let opts = MTLCompileOptions::new();
         // The compensated sums of the terminal kernel need IEEE arithmetic.
         #[allow(deprecated)]
         opts.setFastMathEnabled(false);
         let lib = dev
-            .newLibraryWithSource_options_error(&NSString::from_str(SHADER), Some(&opts))
+            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define DF {}\n{SHADER}", df as u32)), Some(&opts))
             .map_err(|e| format!("Metal shader (3-way): {}", e.localizedDescription()))?;
         let pipe = |name: &str| -> Result<Pipeline, String> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
-        let per_slot = (p.term_table_floats() + TABLE_LANES) * 4;
+        let per_slot = (p.term_table_floats() + p.total_floats()) * 4;
         let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot).clamp(1, terms.max(1)).min(65535) as u32;
         let need = p.bytes(slots as usize);
@@ -190,7 +198,7 @@ impl GpuMultiway {
             cidx: buffer(&dev, &p.cidx)?,
             cc: buffer(&dev, &p.cc)?,
             tab: zeros(&dev, slots as usize * p.term_table_floats() * 4)?,
-            atab: zeros(&dev, slots as usize * TABLE_LANES * 4)?,
+            atab: zeros(&dev, slots as usize * p.total_floats() * 4)?,
             reach,
             val: zeros(&dev, p.value_len as usize * 4)?,
             regrets,
@@ -375,7 +383,9 @@ impl Enc<'_> {
         self.cb.waitUntilCompleted();
         // SAFETY: `GPUStartTime` / `GPUEndTime` are `CFTimeInterval` (f64) properties without arguments of a live command
         // buffer of ours, read after it completed (objc2-metal declares them only behind a feature).
-        let (a, z): (f64, f64) = unsafe { (objc2::msg_send![&*self.cb, GPUStartTime], objc2::msg_send![&*self.cb, GPUEndTime]) };
+        let a: f64 = unsafe { objc2::msg_send![&*self.cb, GPUStartTime] };
+        // SAFETY: as above.
+        let z: f64 = unsafe { objc2::msg_send![&*self.cb, GPUEndTime] };
         let t = z - a;
         match kind {
             0 => prof.rm += t,

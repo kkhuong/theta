@@ -12,7 +12,8 @@
 //!   (the traverser's hands) at `vs[v]` (one value buffer of `value_len`: two depths alternate, a depth's values are
 //!   read only by the depth above). Regrets, strategy sums and the current strategy of decision `v` at `soff[v]`,
 //!   `[action * hands + hand]` (`state_len` floats each).
-//! - **Terminal tables** (one per terminal in flight, `term_table_floats` + 159 floats each): `ctxs[cx * 3 + p]` =
+//! - **Terminal tables** (one per terminal in flight, `term_table_floats` + `total_floats` each; values of `words()`
+//!   floats: double-float hi, lo with `df`): `ctxs[cx * 3 + p]` =
 //!   (first group strength in `gstr`, groups, first hand in `hg`, first of the 54 segment bounds in `sego`) for river
 //!   context `cx` (`tctx` per terminal; the last context is the folds': every strength 0); `seg` entries
 //!   `hand | strength << 16`, each card's hands (card 52: all) in strength order; `cstr[cx * 1326 + combo]`
@@ -143,6 +144,8 @@ pub struct Plan3 {
     /// Whether the game keeps strategy sums (not the low-memory last iterate).
     pub sums: bool,
     pub algorithm: Option<Algorithm>,
+    /// The terminal kernel's sums in double-float (two f32 per value; the default) rather than compensated f32.
+    pub df: bool,
 }
 
 impl Plan3 {
@@ -150,9 +153,23 @@ impl Plan3 {
         self.n[..q].iter().map(|&x| x as usize).sum()
     }
 
-    /// Floats of one terminal table (per terminal in flight), not counting the 159 totals.
+    /// Floats per value of the terminal tables (2 in double-float).
+    pub fn words(&self) -> usize {
+        if self.df {
+            2
+        } else {
+            1
+        }
+    }
+
+    /// Floats of one terminal table (per terminal in flight), not counting the 159 totals (`total_floats`).
     pub fn term_table_floats(&self) -> usize {
-        self.tabg as usize * 53 * 6
+        self.tabg as usize * 53 * 6 * self.words()
+    }
+
+    /// Floats of one terminal's 159 totals.
+    pub fn total_floats(&self) -> usize {
+        TABLE_LANES * self.words()
     }
 
     /// Base parameters of a pass.
@@ -185,7 +202,7 @@ impl Plan3 {
         let tables = (self.seg.len() + self.sego.len() + self.ctxs.len() * 4) as u64 * 4
             + (self.gstr.len() + self.hg.len() + self.cstr.len()) as u64 * 2
             + self.perm.len() as u64 * 4;
-        let scratch = slots as u64 * (self.term_table_floats() + TABLE_LANES) as u64 * f;
+        let scratch = slots as u64 * (self.term_table_floats() + self.total_floats()) as u64 * f;
         state + rows + nodes + tables + scratch
     }
 }
@@ -310,7 +327,7 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
     let ctx = &game.ctx;
     let n = [ctx.hands[0].len() as u32, ctx.hands[1].len() as u32, ctx.hands[2].len() as u32];
     let maxn = *n.iter().max().unwrap();
-    let mut p = Plan3 { n, maxn, sums: !game.last_iterate, algorithm: Some(game.algorithm), ..Default::default() };
+    let mut p = Plan3 { n, maxn, sums: !game.last_iterate, algorithm: Some(game.algorithm), df: true, ..Default::default() };
     // Breadth-first: (node, parent, edge, depth, board).
     let mut queue: std::collections::VecDeque<(&Node, u32, u32, u32, u64)> = std::collections::VecDeque::new();
     queue.push_back((&game.root, NONE, 0, 0, ctx.board_mask));
@@ -493,7 +510,7 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
         let (strength, order): (&[u16], &[Vec<u32>]) =
             if cx < ctx.rivers.len() { (&ctx.rivers[cx].strength, &ctx.rivers[cx].order) } else { (&zero, &ctx.natural) };
         p.cstr.extend_from_slice(&strength[..1326]);
-        for q in 0..3 {
+        for (q, ord) in order.iter().enumerate().take(3) {
             let hands = &ctx.hands[q];
             let st = |h: u32| strength[hands[h as usize] as usize];
             let goff = p.gstr.len() as u32;
@@ -501,7 +518,7 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
             p.hg.resize(p.hg.len() + hands.len(), 0);
             let mut ng = 0u32;
             let mut last = None;
-            for &h in &order[q] {
+            for &h in ord {
                 let s = st(h);
                 if last != Some(s) {
                     p.gstr.push(s);
@@ -514,7 +531,7 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
             let segoff = p.sego.len() as u32;
             for y in 0..53u32 {
                 p.sego.push(p.seg.len() as u32);
-                for &h in &order[q] {
+                for &h in ord {
                     let (a, b) = cct[hands[h as usize] as usize];
                     if y == 52 || a as u32 == y || b as u32 == y {
                         p.seg.push(h | (st(h) as u32) << 16);

@@ -164,8 +164,61 @@ inline void kadd(thread float &s, thread float &c, float x) {
 
 struct Ctx { uint goff; uint ng; uint hgoff; uint segoff; };
 
+// The terminal kernel's arithmetic: `DF` 1 (the host's define) double-float (a value as an unevaluated sum hi + lo of
+// two f32, about 48 bits: TwoSum additions, FMA products), else f32 with compensated running sums. W: floats per value.
+#ifndef DF
+#define DF 1
+#endif
+#if DF
+struct R { float hi; float lo; };
+inline R rv(float x) { return R{x, 0.0f}; }
+inline R two_sum(float a, float b) {
+    float s = a + b;
+    float bb = s - a;
+    return R{s, (a - (s - bb)) + (b - bb)};
+}
+inline R operator+(R a, R b) {
+    R s = two_sum(a.hi, b.hi);
+    float lo = s.lo + (a.lo + b.lo);
+    float hi = s.hi + lo;
+    return R{hi, lo - (hi - s.hi)};
+}
+inline R operator-(R a) { return R{-a.hi, -a.lo}; }
+inline R operator-(R a, R b) { return a + (-b); }
+inline R operator*(R a, R b) {
+    float p = a.hi * b.hi;
+    float e = fma(a.hi, b.hi, -p) + (a.hi * b.lo + a.lo * b.hi);
+    float hi = p + e;
+    return R{hi, e - (hi - p)};
+}
+inline float fv(R a) { return a.hi + a.lo; }
+inline bool is0(R a) { return a.hi == 0.0f; }
+#define W 2u
+inline R ld(device const float *p) { return R{p[0], p[1]}; }
+inline void st(device float *p, R a) { p[0] = a.hi; p[1] = a.lo; }
+struct Acc { R s; };
+inline Acc acc0() { return Acc{rv(0.0f)}; }
+inline void add(thread Acc &a, float x) { a.s = a.s + rv(x); }
+inline void addr(thread Acc &a, R x) { a.s = a.s + x; }
+inline R sum(Acc a) { return a.s; }
+#else
+typedef float R;
+inline R rv(float x) { return x; }
+inline float fv(R a) { return a; }
+inline bool is0(R a) { return a == 0.0f; }
+#define W 1u
+inline R ld(device const float *p) { return p[0]; }
+inline void st(device float *p, R a) { p[0] = a; }
+struct Acc { float s; float c; };
+inline Acc acc0() { return Acc{0.0f, 0.0f}; }
+inline void add(thread Acc &a, float x) { kadd(a.s, a.c, x); }
+inline void addr(thread Acc &a, R x) { kadd(a.s, a.c, x); }
+inline R sum(Acc a) { return a.s + a.c; }
+#endif
+
 // Terminal values: one threadgroup per terminal of `tlist[lo .. lo + count)` (one depth), traverser `trav`.
-// Table slot = the threadgroup's index (`count` <= the slots allocated).
+// Table slot = the threadgroup's index (`count` <= the slots allocated). A slot's table: per strength group g and card
+// y, per kind (j, k, jk), the mass below and at the group's strength (W floats each); then 159 totals (W each).
 kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(1)]], device const uint *tpay [[buffer(2)]],
                  device const uint *tctx [[buffer(3)]], device const uint *rr [[buffer(4)]], device const uint *nz [[buffer(5)]],
                  device const float *reach [[buffer(6)]], device float *val [[buffer(7)]], device const uint *vs [[buffer(8)]],
@@ -198,8 +251,8 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
     device const ushort *cidk = cidx + k * 1326;
     device const ushort *cidj = cidx + j * 1326;
     device const ushort *str = cstr + cx * 1326;
-    device float *tb = tab + tg * (p.tabg * 53 * 6);
-    device float *ab = atab + tg * (53 * 3);
+    device float *tb = tab + tg * (p.tabg * 53 * 6 * W);
+    device float *ab = atab + tg * (159 * W);
     // Phase A: lane (card y, kind: 0 j, 1 k, 2 jk) walks its card's hands in strength order against the traverser's
     // strength groups.
     for (uint lane = t; lane < 159; lane += tn) {
@@ -209,7 +262,7 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
         device const float *rw = kd == 1 ? rk : rj;
         uint ho = kd == 1 ? hok : hoj;
         uint ptr = s0;
-        float acc = 0.0f, accc = 0.0f;
+        Acc below = acc0();
         for (uint g = 0; g < ci.ng; g++) {
             uint s = gstr[ci.goff + g];
             while (ptr < s1 && (seg[ptr] >> 16) < s) {
@@ -219,10 +272,10 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
                     uint kb = cidk[hcombo[ho + b]];
                     w = kb == NO16 ? 0.0f : w * rk[kb];
                 }
-                kadd(acc, accc, w);
+                add(below, w);
                 ptr++;
             }
-            float e = 0.0f, ec = 0.0f;
+            Acc at = acc0();
             uint q2 = ptr;
             while (q2 < s1 && (seg[q2] >> 16) == s) {
                 uint b = seg[q2] & 0xFFFFu;
@@ -231,12 +284,12 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
                     uint kb = cidk[hcombo[ho + b]];
                     w = kb == NO16 ? 0.0f : w * rk[kb];
                 }
-                kadd(e, ec, w);
+                add(at, w);
                 q2++;
             }
-            uint o = (g * 53 + y) * 6 + kd * 2;
-            tb[o] = acc + accc;
-            tb[o + 1] = e + ec;
+            uint o = ((g * 53 + y) * 6 + kd * 2) * W;
+            st(tb + o, sum(below));
+            st(tb + o + W, sum(at));
         }
         while (ptr < s1) {
             uint b = seg[ptr] & 0xFFFFu;
@@ -245,16 +298,18 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
                 uint kb = cidk[hcombo[ho + b]];
                 w = kb == NO16 ? 0.0f : w * rk[kb];
             }
-            kadd(acc, accc, w);
+            add(below, w);
             ptr++;
         }
-        ab[y * 3 + kd] = acc + accc;
+        st(ab + (y * 3 + kd) * W, sum(below));
     }
     threadgroup_barrier(mem_flags::mem_device);
     device const float *U = utab + (tpay[ti] * 3 + trav) * 10;
     float umax = U[9];
-    float aj = ab[52 * 3 + 0], ak = ab[52 * 3 + 1];
+    float aj = fv(ld(ab + (52 * 3 + 0) * W)), ak = fv(ld(ab + (52 * 3 + 1) * W));
     float tol = p.snap * umax * aj * ak;
+    R u[9];
+    for (uint i = 0; i < 9; i++) u[i] = rv(U[i]);
     // Phase C: each of the traverser's hands.
     for (uint h = t; h < ni; h += tn) {
         uint ch = hcombo[hoi + h];
@@ -262,46 +317,44 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
         uint h1 = hc & 0xFFu, h2 = hc >> 8;
         uint g = hg[ci.hgoff + h];
         uint s = gstr[ci.goff + g];
-        device const float *row = tb + g * 53 * 6;
+        device const float *row = tb + g * 53 * 6 * W;
         // Class masses at card y: 0 below, 1 at, 2 above (total minus the two).
-        float mj[3], mk[3], me[3];
+        R mj[3], mk[3], me[3];
         {
             uint jh = cidj[ch], kh = cidk[ch];
             float rjh = jh == NO16 ? 0.0f : rj[jh];
             float rkh = kh == NO16 ? 0.0f : rk[kh];
-            float cj3[3][3], ck3[3][3], ce3[3][3];
+            R cj3[3][3], ck3[3][3], ce3[3][3];
             uint ys[3] = {52u, h1, h2};
             for (uint i = 0; i < 3; i++) {
                 uint y = ys[i];
-                device const float *r = row + y * 6;
-                cj3[i][0] = r[0]; cj3[i][1] = r[1]; cj3[i][2] = ab[y * 3 + 0] - r[0] - r[1];
-                ck3[i][0] = r[2]; ck3[i][1] = r[3]; ck3[i][2] = ab[y * 3 + 1] - r[2] - r[3];
-                ce3[i][0] = r[4]; ce3[i][1] = r[5]; ce3[i][2] = ab[y * 3 + 2] - r[4] - r[5];
+                device const float *r = row + y * 6 * W;
+                cj3[i][0] = ld(r); cj3[i][1] = ld(r + W); cj3[i][2] = ld(ab + (y * 3 + 0) * W) - cj3[i][0] - cj3[i][1];
+                ck3[i][0] = ld(r + 2 * W); ck3[i][1] = ld(r + 3 * W); ck3[i][2] = ld(ab + (y * 3 + 1) * W) - ck3[i][0] - ck3[i][1];
+                ce3[i][0] = ld(r + 4 * W); ce3[i][1] = ld(r + 5 * W); ce3[i][2] = ld(ab + (y * 3 + 2) * W) - ce3[i][0] - ce3[i][1];
             }
             for (uint x = 0; x < 3; x++) {
-                float add = x == 1 ? 1.0f : 0.0f;
-                mj[x] = cj3[0][x] - cj3[1][x] - cj3[2][x] + add * rjh;
-                mk[x] = ck3[0][x] - ck3[1][x] - ck3[2][x] + add * rkh;
-                me[x] = ce3[0][x] - ce3[1][x] - ce3[2][x] + add * (rjh * rkh);
+                mj[x] = cj3[0][x] - cj3[1][x] - cj3[2][x];
+                mk[x] = ck3[0][x] - ck3[1][x] - ck3[2][x];
+                me[x] = ce3[0][x] - ce3[1][x] - ce3[2][x];
             }
+            mj[1] = mj[1] + rv(rjh);
+            mk[1] = mk[1] + rv(rkh);
+            me[1] = me[1] + rv(rjh) * rv(rkh);
         }
-        float t1 = 0.0f;
-        for (uint x = 0; x < 3; x++) {
-            float z = 0.0f;
-            for (uint c = 0; c < 3; c++) z += U[x * 3 + c] * mk[c];
-            t1 += mj[x] * z;
-        }
-        float t3 = 0.0f;
-        for (uint x = 0; x < 3; x++) t3 += U[x * 3 + x] * me[x];
-        float t2 = 0.0f, t2c = 0.0f;
+        R t1 = rv(0.0f);
+        for (uint x = 0; x < 3; x++) t1 = t1 + mj[x] * (u[x * 3] * mk[0] + u[x * 3 + 1] * mk[1] + u[x * 3 + 2] * mk[2]);
+        R t3 = u[0] * me[0] + u[4] * me[1] + u[8] * me[2];
+        Acc t2 = acc0();
         for (uint y = 0; y < 52; y++) {
             if (y == h1 || y == h2) continue;
-            device const float *r = row + y * 6;
-            float dj[3], dk[3];
-            dj[0] = r[0]; dj[1] = r[1]; dj[2] = ab[y * 3 + 0] - r[0] - r[1];
-            dk[0] = r[2]; dk[1] = r[3]; dk[2] = ab[y * 3 + 1] - r[2] - r[3];
+            R aty = ld(ab + (y * 3 + 0) * W), aky = ld(ab + (y * 3 + 1) * W);
             // No hand of one opponent holds y (a board card, or blocked): its D row is 0, so is the term.
-            if (ab[y * 3 + 0] == 0.0f || ab[y * 3 + 1] == 0.0f) continue;
+            if (is0(aty) || is0(aky)) continue;
+            device const float *r = row + y * 6 * W;
+            R dj[3], dk[3];
+            dj[0] = ld(r); dj[1] = ld(r + W); dj[2] = aty - dj[0] - dj[1];
+            dk[0] = ld(r + 2 * W); dk[1] = ld(r + 3 * W); dk[2] = aky - dk[0] - dk[1];
             // The combos {y, h1}, {y, h2} are not opponent hands avoiding h: take them out of their class.
             for (uint e = 0; e < 2; e++) {
                 uint hx = e == 0 ? h1 : h2;
@@ -309,17 +362,15 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
                 uint sq = str[cq];
                 uint cl = sq < s ? 0u : (sq == s ? 1u : 2u);
                 uint jq = cidj[cq], kq = cidk[cq];
-                if (jq != NO16) dj[cl] -= rj[jq];
-                if (kq != NO16) dk[cl] -= rk[kq];
+                if (jq != NO16) dj[cl] = dj[cl] - rv(rj[jq]);
+                if (kq != NO16) dk[cl] = dk[cl] - rv(rk[kq]);
             }
-            float w = 0.0f;
-            for (uint x = 0; x < 3; x++) {
-                float z = U[x * 3] * dk[0] + U[x * 3 + 1] * dk[1] + U[x * 3 + 2] * dk[2];
-                w += dj[x] * z;
-            }
-            kadd(t2, t2c, w);
+            R w = dj[0] * (u[0] * dk[0] + u[1] * dk[1] + u[2] * dk[2])
+                + dj[1] * (u[3] * dk[0] + u[4] * dk[1] + u[5] * dk[2])
+                + dj[2] * (u[6] * dk[0] + u[7] * dk[1] + u[8] * dk[2]);
+            addr(t2, w);
         }
-        float val0 = (t1 - (t2 + t2c)) + t3;
+        float val0 = fv((t1 - sum(t2)) + t3);
         out[h] = fabs(val0) <= tol ? 0.0f : val0;
     }
 }
