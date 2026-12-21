@@ -26,3 +26,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T16:18:46Z	3oxk59ep8lo3zc	cpu cpu3c-32	secure	0.96	54	0.864	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testB
 2026-12-20T16:37:11Z	e612ecppdfmsqx	NVIDIA GeForce RTX 4090	secure	0.89	25	0.371	estimate (rate x minutes)	-	driver-595 river_polar bug: bisected and fixed (theta-wgpu-buffix)
 2026-12-21T09:26:41Z	rf52zv6s60qbls	cpu cpu3c-32	secure	0.96	33	0.528	estimate (rate x minutes)	8c907b235190e6923a6e61be93a9e47aa125fcab+leafnet-fgs patch	leaffast-1: git clone of the public mirror too slow (~8 MB/min), terminated before the build
+2026-12-21T10:58:23Z	7wk7q2ymr3c749	cpu cpu3c-32	secure	0.96	76	1.216	estimate (rate x minutes)	8c907b235190e6923a6e61be93a9e47aa125fcab+leafnet-fast patch	leaffast-2: warm-start bench (38 spots), 278 parents + 1266 turn subgames, 4 training arms
