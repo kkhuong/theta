@@ -292,17 +292,18 @@ Not scheduled yet:
     Next: a full data run (about 80 spots an hour on the whole Mac: 1,000 spots ~12 h, 5,000 ~2.6 days; training
     ~15 min) and a preflop check against reference charts. Skipped for now (Kevin, 2026-12-16); details in
     [results/gtopen2_2026-12-16/README.md](results/gtopen2_2026-12-16/README.md).
-  - **GPU parity (Kevin, 2026-12-20: "leverage our GPU"), every item on all three backends (Metal, wgpu, CubeCL):**
-    1. Node locks on the GPU (postflop_lock, ladders, as_model; today they re-solve on the CPU). Started 2026-12-20
-       (branch theta-gpu-parity).
-    2. Compact and 16-bit storage and exact bunching on wgpu and CubeCL (Metal has them). Same branch.
-    3. 3-player postflop on the GPU: the most expensive solves, and 3-way leaf-net data costs ~10 CPU-minutes a spot
-       (results/leafnet3_2026-12-20), so a GPU version speeds that data run most. After 1-2.
-    4. Preflop Monte Carlo on the GPU (batches of sampled deals).
-    5. FGS / ICM and enumerated preflop on the GPU: Metal has no double precision, so paired-f32 (double-float)
-       arithmetic, kept only if it passes ARCHITECTURE principle 8's bar; gain uncertain.
+  - **GPU parity (Kevin, 2026-12-20: "leverage our GPU"); targets native Metal on the Mac + CubeCL elsewhere.** The
+    hand-written wgpu/WGSL kernel gets no new features and is retired if the NVIDIA check shows CubeCL as good. A GPU
+    path ships only where measured faster than the CPU (`auto` / `theta tune` per tree class).
+    1. Node locks on the GPU (postflop_lock, ladders, as_model; today they re-solve on the CPU). Branch theta-gpu-parity.
+    2. Compact storage and exact bunching on CubeCL (Metal has them). Branch theta-gpu-cubecl-storage.
+    3. 16-bit storage on the GPU, native Metal first, then CubeCL: the default storage, so today default solves never
+       reach the GPU. The CPU's format and stochastic rounding, bit for bit where the runtime allows. Same branch.
+    4. 3-player postflop on the GPU: the most expensive solves, and 3-way leaf-net data costs ~10 CPU-minutes a spot
+       (results/leafnet3_2026-12-20), so a GPU version speeds that data run most. After 1-3.
     Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio / HRC compatibility modes (exact
-    bits), non-DCFR algorithms. Native CUDA (GTOpen has it) is reached through CubeCL; revisit after the NVIDIA check.
+    bits), non-DCFR algorithms, and preflop (Future work, below). Native CUDA: only if CubeCL is more than ~1.3x
+    slower than GTOpen's CUDA on the same spot (Runpod check after 2026-12-21's merge).
   - **Leaf-net training tree (Kevin, 2026-12-20), before the next big leaf-net data run:** the data so far uses
     realization's default postflop tree (flop b33 / turn b75 / river check or all-in, raises all-in only, 2 bets or
     raises per street; 2 % of the pot or 60 iterations), so the net matches what it replaces but likely undervalues
@@ -393,3 +394,21 @@ Not scheduled yet:
   - Value nets for depth-limited and multiway solving, checked with LBR.
   - Learned hand clustering for abstraction.
   - Opponent nets built on the VAULT player models.
+
+## Future work (backburner)
+
+- **Preflop on the GPU (Kevin, 2026-12-21: backburner, may revisit).** Written assessment, nothing built
+  (results/preflop_speed_2026-12-20/README.md):
+  - FGS / ICM and enumerated FP / CFR+ need f64 to meet ARCHITECTURE principle 8's bars. Apple GPUs have no f64
+    (paired-f32 emulation costs ~10-20x per operation); consumer NVIDIA cards run f64 at 1/64 rate; only data-centre
+    cards (A100 / H100) are fast at it.
+  - Monte Carlo sampled CFR uses f64 atomic adds (none in Metal) and a walk that branches differently per deal: a GPU
+    version is a new algorithm, a research item.
+  - Preflop solves already take seconds (9-handed FGS 11.6 s, enumerated nash6 1.5 s after the 2026-12-20 speed work).
+  - Effort if revisited: enumerated on A100/H100 via CubeCL ~2-3 days; FGS ~3-5 days; Mac paired-f32 versions +2-3
+    days each with unknown gain; Monte Carlo 1-2 weeks; plus tests and upkeep for every later preflop feature.
+  - Cheapest first step: a half-day probe (one enumerated kernel on an A100 and one paired-f32 kernel on Metal, timed
+    against the CPU on the 9-handed case, ~$2 of Runpod).
+  - Meanwhile, large preflop batches run on rented many-core CPU pods: the same code, no port.
+  - Reusable piece to take now if postflop needs it: paired-f32 sums on Metal, if the GPU's showdown or
+    exploitability sums lose precision against the CPU's f64.
