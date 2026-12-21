@@ -44,6 +44,14 @@ use crate::Game;
 /// Threads per threadgroup of the prefix-sum terminal kernel (`PS_TG` in the shader).
 const PS_TG: usize = 128;
 
+/// The split terminal sums' Metal source (`XSUM` defined by the host), for both heads-up kernels.
+pub(crate) const SPLIT_METAL: &str = concat!(include_str!("gpu_df.metal"), "\n", include_str!("gpu_split_sums.metal"));
+
+/// Whether the Metal kernels use the split terminal sums: yes, unless `THETA_GPU_SUMS=f32` (the A/B's old sums).
+pub(crate) fn split_sums() -> bool {
+    std::env::var("THETA_GPU_SUMS").map_or(true, |v| v != "f32")
+}
+
 const SHADER: &str = r#"
 #include <metal_stdlib>
 using namespace metal;
@@ -370,37 +378,6 @@ struct TH { ushort lo; ushort hi; ushort lta; ushort lea; ushort ena; ushort ltb
 constant ushort PS_NONE = 0xFFFF;
 constant uint PS_TG = 128;
 constant uint PS_NSG = PS_TG / 32;
-// The terminal sums' precision (results/gpu_df_2026-12-21). XSUM 1: a mass is an unevaluated pair (hi, lo) split at a
-// power of two above the terminal's total mass T (the extraction of Rump, Ogita & Oishi's AccSum, 2008): sigma =
-// 2^(e + 1) with T < 2^e, hi = (sigma + x) - sigma, lo = x - hi, both exact. Every hi is a multiple of 2^(e - 22) and
-// no sum of them passes 2^(e + 1), so the hardware's f32 prefix sums and the card-removal differences of the hi parts
-// are exact; the lo parts (each at most 2^(e - 23)) carry f32's rounding. A mass left after card removal is then right
-// to about 2^-40 of T, where plain f32 (XSUM 0) keeps 2^-22. Needs fast math off (a compiler may cancel sigma).
-#if XSUM
-typedef float2 SF;
-#define SPLIT_MASS(PRE, sg, ln, x) { float t_ = simd_sum(x); if (ln == 0) PRE[sg] = SF(t_, 0.0f); }
-inline float split_sigma(float t) { int e; frexp(t, e); return t > 0.0f ? ldexp(1.0f, e + 1) : 0.0f; }
-#define SPLIT_SIGMA(PRE, n) ({ float t_ = 0.0f; for (uint i_ = 0; i_ < n; i_++) t_ += PRE[i_].x; split_sigma(t_); })
-#define SPLIT_BARRIER threadgroup_barrier(mem_flags::mem_threadgroup)
-inline SF split_at(float x, float sigma) { float hi = (sigma + x) - sigma; return SF(hi, x - hi); }
-#define SPLIT(v, sigma) split_at((v).x, sigma)
-inline float SVAL(SF x) { return x.x + x.y; }
-// cf.y w + cf.z l + cf.w m with each product's and each sum's rounding error kept (a near-balanced hand).
-inline float SPAY(float4 cf, SF w, SF l, SF m) {
-    float a = cf.y * w.x, b = cf.z * l.x, c = cf.w * m.x;
-    float ea = fma(cf.y, w.x, -a) + cf.y * w.y, eb = fma(cf.z, l.x, -b) + cf.z * l.y, ec = fma(cf.w, m.x, -c) + cf.w * m.y;
-    float2 s = two_sum2(a, b), t = two_sum2(s.x, c);
-    return t.x + (t.y + s.y + ea + eb + ec);
-}
-#else
-typedef float SF;
-#define SPLIT_MASS(PRE, sg, ln, x)
-#define SPLIT_SIGMA(PRE, n) 0.0f
-#define SPLIT_BARRIER
-#define SPLIT(v, sigma) (v)
-inline float SVAL(SF x) { return x; }
-inline float SPAY(float4 cf, SF w, SF l, SF m) { return cf.y * w + cf.z * l + cf.w * m; }
-#endif
 kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [[buffer(1)]],
                     device const uint *kind [[buffer(2)]], device const float4 *coef [[buffer(3)]],
                     device const float *reach [[buffer(4)]], device float *cfv [[buffer(5)]],
@@ -415,6 +392,7 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
     threadgroup SF S[PS_MAXH + 1];
     threadgroup SF C[2 * PS_MAXH + 52];
     threadgroup SF PRE[PS_NSG + 1];
+    threadgroup float MS[PS_NSG];
     if (tg >= p.count) return;
     uint v = terms[tg];
     uint trav = p.trav, opp = 1 - trav;
@@ -445,10 +423,9 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
         C[w.c1] = SF(r);
         mine += r;
     }
-    SPLIT_MASS(PRE, sg, ln, mine);
+    SPLIT_MASS(MS, sg, ln, mine);
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    float sigma = SPLIT_SIGMA(PRE, PS_NSG);
-    SPLIT_BARRIER;
+    float sigma = SPLIT_SIGMA(MS, PS_NSG);
     // The sorted row: one chunk per simdgroup, exclusive prefix within it, the chunk's total in PRE. The card
     // segments: one per simdgroup at a time, exclusive prefix within the segment, its total in the slot after it.
     uint chunk = (ns + PS_NSG - 1) / PS_NSG;
@@ -1360,13 +1337,13 @@ impl GpuSolver {
         let locks = crate::subtree_plan::has_locks(game);
         // The prefix-sum terminal kernel's threadgroup rows are sized by the larger range (`term_ps`).
         let source = |xsum: bool| {
-            format!("#define PS_MAXH {}\n#define LOCKS {}\n#define XSUM {}\n{}\n{SHADER}", maxh.max(1), locks as u32, xsum as u32, include_str!("gpu_df.metal"))
+            format!("#define PS_MAXH {}\n#define LOCKS {}\n#define XSUM {}\n{SPLIT_METAL}\n{SHADER}", maxh.max(1), locks as u32, xsum as u32)
         };
         let lib = dev
             .newLibraryWithSource_options_error(&NSString::from_str(&source(false)), None)
             .map_err(|e| format!("Metal shader: {}", e.localizedDescription()))?;
         // The split terminal sums need IEEE rounding: `term_ps` comes from a library compiled with fast math off.
-        let exact_sums = std::env::var("THETA_GPU_SUMS").map_or(true, |v| v != "f32");
+        let exact_sums = split_sums();
         let safe = if exact_sums {
             let opts = MTLCompileOptions::new();
             #[allow(deprecated)] // `mathMode` needs macOS 15

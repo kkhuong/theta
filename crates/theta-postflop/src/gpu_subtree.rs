@@ -206,10 +206,14 @@ inline bool holds(uint hc, uint card) { return (hc & 255u) == card || (hc >> 8) 
 // strength-sorted row and of each card's segment, then per hand W, L and matched (fast.rs's sweep, in f32). Every
 // table read is issued before the first barrier.
 inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
-    threadgroup float *Rj = c.W + c.tb * SWEEP;
-    threadgroup float *S = Rj + MAXH;
-    threadgroup float *C = S + MAXH + 1;
-    threadgroup float *ST = C + 2 * MAXH + 52;
+    // The set's rows (SWEEP floats, 8-byte aligned): the SF rows first.
+    threadgroup SF *S = (threadgroup SF *)(c.W + c.tb * SWEEP);
+    threadgroup SF *C = S + MAXH + 1;
+    threadgroup SF *ST = C + 2 * MAXH + 52;
+    threadgroup float *Rj = (threadgroup float *)(ST + 32);
+#if XSUM
+    threadgroup float *MS = Rj + MAXH;
+#endif
     uint L = vn.lc & 0xFFFFFFu;
     // The layout from registers (the fold layout, the unit's showdown layout), else from memory.
     Lay ly;
@@ -221,27 +225,30 @@ inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
 #if NB == 1
     threadgroup_barrier(mem_flags::mem_threadgroup);
 #endif
+    float mine = 0.0f;
     for (uint q = 0; q < HPT; q++) {
         uint j = c.lid + q * TG;
         if (j < c.no) {
             float x = ro.x[q];
             Rj[j] = x;
             OH w = ly.w[q];
-            if (w.ps != NONE) S[w.ps] = x;
-            if (w.c0 != NONE) { C[w.c0] = x; C[w.c1] = x; }
+            if (w.ps != NONE) { S[w.ps] = SF(x); mine += x; }
+            if (w.c0 != NONE) { C[w.c0] = SF(x); C[w.c1] = SF(x); }
         }
     }
+    SPLIT_MASS(MS, c.sg, c.ln, mine);
     threadgroup_barrier(mem_flags::mem_threadgroup);
+    float sigma = SPLIT_SIGMA(MS, NSG);
     // Sorted row: one chunk per simdgroup, exclusive prefix within the chunk, the chunk's total in ST; card segments:
     // one per simdgroup at a time, exclusive prefix within the segment, its total in the slot after it.
     uint chunk = (ns + NSG - 1) / NSG;
     {
         uint a0 = c.sg * chunk, a1 = min(ns, a0 + chunk);
-        float carry = 0.0f;
+        SF carry = SF(0.0f);
         for (uint b = a0; b < a1; b += 32) {
             uint i = b + c.ln;
-            float x = i < a1 ? S[i] : 0.0f;
-            float ex = simd_prefix_exclusive_sum(x);
+            SF x = i < a1 ? SPLIT(S[i], sigma) : SF(0.0f);
+            SF ex = simd_prefix_exclusive_sum(x);
             if (i < a1) S[i] = carry + ex;
             carry += simd_sum(x);
         }
@@ -251,11 +258,11 @@ inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
     for (uint k = 0; k < NCB; k++) {
         if (c.sg + k * NSG >= 52) break;
         uint c0 = ly.cb[k], c1 = ly.cbn[k] - 1u;
-        float carry = 0.0f;
+        SF carry = SF(0.0f);
         for (uint b = c0; b < c1; b += 32) {
             uint i = b + c.ln;
-            float y = i < c1 ? C[i] : 0.0f;
-            float ex = simd_prefix_exclusive_sum(y);
+            SF y = i < c1 ? SPLIT(C[i], sigma) : SF(0.0f);
+            SF ex = simd_prefix_exclusive_sum(y);
             if (i < c1) C[i] = carry + ex;
             carry += simd_sum(y);
         }
@@ -263,30 +270,30 @@ inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
     // The chunks' offsets: every simdgroup scans the NSG chunk totals itself (no barrier).
-    float stv = c.ln < NSG ? ST[c.ln] : 0.0f;
-    float pre = simd_prefix_exclusive_sum(stv);
-    float total = simd_sum(stv);
+    SF stv = c.ln < NSG ? ST[c.ln] : SF(0.0f);
+    SF pre = simd_prefix_exclusive_sum(stv);
+    SF total = simd_sum(stv);
     Row out;
     for (uint q = 0; q < HPT; q++) {
         uint h = c.lid + q * TG;
         TH x = ly.e[q];
-        bool ok = h < c.nt && total != 0.0f && (kind == FOLD || x.lo != NONE);
+        bool ok = h < c.nt && SVAL(total) != 0.0f && (kind == FOLD || x.lo != NONE);
         uint klo = ok && kind == SHOW && x.lo < ns ? x.lo / chunk : 0u;
         uint khi = ok && kind == SHOW && x.hi < ns ? x.hi / chunk : 0u;
-        float plo = simd_shuffle(pre, ushort(klo));
-        float phi = simd_shuffle(pre, ushort(khi));
+        SF plo = simd_shuffle(pre, ushort(klo));
+        SF phi = simd_shuffle(pre, ushort(khi));
         float v = 0.0f;
         if (ok) {
-            float back = x.same >= 0 ? Rj[x.same] : 0.0f;
+            SF back = x.same >= 0 ? SPLIT(SF(Rj[x.same]), sigma) : SF(0.0f);
             if (kind == FOLD) {
-                v = cf.x * (total - C[x.ena] - C[x.enb] + back);
+                v = cf.x * SVAL(total - C[x.ena] - C[x.enb] + back);
             } else {
-                float wlo = x.lo == ns ? total : S[x.lo] + plo;
-                float whi = x.hi == ns ? total : S[x.hi] + phi;
-                float wv = wlo - C[x.lta] - C[x.ltb];
-                float upto = whi - C[x.lea] - C[x.leb] + back;
-                float matched = total - C[x.ena] - C[x.enb] + back;
-                v = cf.y * wv + cf.z * (matched - upto) + cf.w * matched;
+                SF wlo = x.lo == ns ? total : S[x.lo] + plo;
+                SF whi = x.hi == ns ? total : S[x.hi] + phi;
+                SF wv = wlo - C[x.lta] - C[x.ltb];
+                SF upto = whi - C[x.lea] - C[x.leb] + back;
+                SF matched = total - C[x.ena] - C[x.enb] + back;
+                v = SPAY(cf, wv, matched - upto, matched);
             }
         }
         out.x[q] = v;
@@ -706,7 +713,8 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     // The sweep's rows (NB = 2: two sets, used by alternate terminals, so a terminal needs no barrier before it
     // writes: the next terminal's barriers come after every thread's reads of this one), the reductions, the node
     // records of this threadgroup's range.
-    threadgroup float W[NB * SWEEP];
+    threadgroup float2 W2[NB * SWEEP / 2];
+    threadgroup float *W = (threadgroup float *)W2;
     threadgroup float red[2 * RH];
     threadgroup GNode TN[NCAP];
     threadgroup float4 CF[NCAP];
@@ -920,11 +928,16 @@ impl SubtreeSolver {
         // Threadgroup memory: the sweep rows, the reductions, then node records.
         // One set of sweep rows: Rj (maxh), S (maxh + 1), C (2 maxh + 52), ST (32); two sets when 128+ node records
         // still fit beside them.
-        let sweep = 4 * maxh + 53 + 32;
+        // With split sums (`XSUM`) S, C and ST are pairs, and each simdgroup's mass has a slot (32). An even number of
+        // floats, so every set starts 8-byte aligned.
+        let sweep_of = |split: bool| (if split { 7 * maxh + 2 * (53 + 32) + 32 } else { 4 * maxh + 53 + 32 }).next_multiple_of(2);
         // The reductions: 2 x 32 floats, 2 x 40 with 8-bit rows (`RH` in the shader).
         let r8rows = game.is_compact();
         let r16rows = game.is_compressed();
         let fixed = if r8rows { 80 } else if r16rows { 144 } else { 64 } * 4 + 512 + if mirrors { maxh * 4 } else { 0 };
+        // A range too wide for the pairs (over about 1100 hands, fewer with left-out cards) keeps the f32 sums.
+        let split = crate::gpu::split_sums() && TG_MEMORY >= sweep_of(true) * 4 + fixed + 16 * (std::mem::size_of::<GNode>() + 16);
+        let sweep = sweep_of(split);
         let nb = if TG_MEMORY >= 2 * sweep * 4 + fixed + 128 * (std::mem::size_of::<GNode>() + 16) { 2 } else { 1 };
         // Each cached node: its record and a terminal's coefficients.
         let ncap = (TG_MEMORY - nb * sweep * 4 - fixed) / (std::mem::size_of::<GNode>() + 16);
@@ -991,7 +1004,7 @@ impl SubtreeSolver {
                     r16rows as u32,
                     crate::tree::stochastic_mode()
                 )
-                    + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n{}{}", crate::gpu::FP8_METAL, FP16_METAL), 1)
+                    + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n#define XSUM {}\n{}{}{}", split as u32, crate::gpu::SPLIT_METAL, crate::gpu::FP8_METAL, FP16_METAL), 1)
             );
             let opts = MTLCompileOptions::new();
             #[allow(deprecated)]
