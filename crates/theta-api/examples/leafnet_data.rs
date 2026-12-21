@@ -34,6 +34,10 @@
 //! only when the subgame's own exploitability is within the target; chip spots). With any of them the lines gain
 //! `iterations`, `cpu_seconds` and `warm` / `subs`, and resuming goes by the spot numbers written. The stop rule is
 //! the same.
+//!
+//! Opt-in label modes (`spots::Labels`, results/leafnet_teacher_2026-12-21): LEAFNET_FLOPS=K averages K flops per spot
+//! (the spot's own first; LEAFNET_FLOPS_SKIP leaves the first ones out), LEAFNET_LABEL=teacher marks lines solved with
+//! a tight LEAFNET_TARGET / LEAFNET_MAXIT. The lines gain `label` with each flop's own values.
 use std::io::{BufRead, Write};
 use theta_api::realize_solve_flop;
 use theta_preflop::hands::NUM_CLASSES;
@@ -120,6 +124,8 @@ fn main() {
     let start = offset + worker + done * workers;
     // Opt-in speed-ups (spots::Gen; results/leafnet_fast_2026-12-21). Off: the spots in number order, as always.
     let gen = spots::Gen::from_env();
+    let labels = spots::Labels::from_env();
+    assert!(!(gen.active() && labels.count > 1), "LEAFNET_FLOPS > 1 does not combine with LEAFNET_WARM / _CHECK_EVERY / _SUBS (one flop per spot)");
     let spots_todo: Vec<usize> = if gen.active() {
         gen.order(&out_path, offset, worker, workers, count, envf("LEAFNET_BLOCK", 220.0) as usize, |n| {
             let d = spots::draw(n, &order, spr_max, icm_mode);
@@ -175,7 +181,7 @@ fn main() {
             }
             break;
         }
-        let spots::Drawn { oop, ip, spr, flop, tour } = spots::draw(n, &order, spr_max, icm_mode);
+        let spots::Drawn { oop, ip, spr, flop, flop_at, tour } = spots::draw(n, &order, spr_max, icm_mode);
         let pot = 10.0;
         let spot = Spot {
             node: 0,
@@ -188,7 +194,8 @@ fn main() {
             frequency: 1.0,
         };
         let t = std::time::Instant::now();
-        let flops = vec![(flop.to_string(), 1.0)];
+        let flops = labels.flops(flop_at);
+        let weights: Vec<f64> = flops.iter().map(|f| f.1).collect();
         let curve = match (&tour, fgs_mode) {
             (Some((icm, _)), true) => match fgs_curve(icm, pot, fgs_depth) {
                 Ok(c) => Some(c),
@@ -220,10 +227,10 @@ fn main() {
                 continue;
             }
         };
-        let solved = aggregate(&spot, &solves, &[1.0], t.elapsed().as_secs_f64());
+        let solved = aggregate(&spot, &solves, &weights, t.elapsed().as_secs_f64());
         let mut line = serde_json::json!({
             "n": n, "flop": flop, "spr": spr, "pot": pot, "oop": oop, "ip": ip,
-            "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
+            "delta": solved.delta, "weight": spots::mean_weight(&solves, &flops),
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
         });
         if let (Some((icm, kind)), Some(c)) = (&tour, &curve) {
@@ -237,6 +244,9 @@ fn main() {
         }
         if gen.active() {
             gen.annotate(&mut line, n64, flop, settings.target_pct, solves[0].iterations, cpu0, sub_file.as_mut(), &sub_path);
+        }
+        if labels.active() {
+            labels.annotate(&mut line, &solves, &flops, pot, &settings, theta_runtime::os::process_cpu_seconds() - cpu0);
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();
