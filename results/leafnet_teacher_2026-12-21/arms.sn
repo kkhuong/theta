@@ -42,12 +42,13 @@ for k, v in arms.items():
 # Labels alone, in % of the pot's prize-money swing. A spot-player with a |value| above 3 swings is left out, as the
 # trainer does.
 usable = lambda d, p: max(abs(x) for x in d["delta"][p]) <= 3
-def stats(pairs):  # (n, player, weight, x, y): the difference x - y
+def stats(pairs):  # (n, player, weight, x, y[, y's own weight when it is another flop]): the difference x - y
     cls, rng = [], defaultdict(list)
-    for n, p, w, x, y in pairs:
-        ws = sum(w)
+    for n, p, w, x, y, *v in pairs:
+        ws, v = sum(w), (v[0] if v else w)
+        mean = lambda u, z: sum(a * b for a, b in zip(u, z)) / sum(u)
         cls.append(sum(wc * (a - b) ** 2 for wc, a, b in zip(w, x, y)) / ws)
-        rng[p].append(sum(wc * (a - b) for wc, a, b in zip(w, x, y)) / ws)
+        rng[p].append(mean(w, x) - mean(v, y))
     both = rng[0] + rng[1]
     line = f"class RMS {100*math.sqrt(sum(cls)/len(cls)):5.2f}, range-mean RMS {100*math.sqrt(sum(v*v for v in both)/len(both)):5.2f}"
     for p, name in ((0, "OOP"), (1, "IP")):
@@ -55,7 +56,7 @@ def stats(pairs):  # (n, player, weight, x, y): the difference x - y
         line += f"; {name} signed mean {100*m:+.2f} +- {100*se:.2f}"
     return line
 tol = [(n, p, normal[n]["weight"][p], normal[n]["delta"][p], teacher[n]["delta"][p]) for n in ids for p in (0, 1) if usable(normal[n], p) and usable(teacher[n], p)]
-flop = [(n, p, normal[n]["weight"][p], normal[n]["delta"][p], extra[n]["label"]["parts"][-1]["delta"][p]) for n in ids for p in (0, 1)
+flop = [(n, p, normal[n]["weight"][p], normal[n]["delta"][p], extra[n]["label"]["parts"][-1]["delta"][p], extra[n]["label"]["parts"][-1]["weight"][p]) for n in ids for p in (0, 1)
         if usable(normal[n], p) and max(abs(x) for x in extra[n]["label"]["parts"][-1]["delta"][p]) <= 3 and extra[n]["label"]["parts"][-1]["flop"] != normal[n]["flop"]]
 print(f"all solver error (normal - teacher, same flop; {len(tol)} spot-players): {stats(tol)}")
 print(f"flop choice (own flop - another flop, both normal; {len(flop)} spot-players; one label's noise is this / sqrt 2): {stats(flop)}")
@@ -64,7 +65,10 @@ import glob
 renewed = {d["n"]: d for f in glob.glob(f"{out}/newnormal/*.jsonl") for d in load(f)}
 both = [n for n in ids if n in renewed]
 if both:
-    split = lambda A, B: stats([(n, p, normal[n]["weight"][p], A[n]["delta"][p], B[n]["delta"][p]) for n in both for p in (0, 1) if usable(A[n], p) and usable(B[n], p)])
+    # One set of spot-players for the three lines (usable in all three labels), so that the parts add up to the whole.
+    same = [(n, p) for n in both for p in (0, 1) if usable(normal[n], p) and usable(renewed[n], p) and usable(teacher[n], p)]
+    split = lambda A, B: stats([(n, p, normal[n]["weight"][p], A[n]["delta"][p], B[n]["delta"][p]) for n, p in same])
+    print(f"{len(same)} of {2 * len(both)} spot-players usable in all three labels")
     print(f"on {len(both)} spots: rounding  (old normal - new normal): {split(normal, renewed)}")
     print(f"on {len(both)} spots: tolerance (new normal - teacher):    {split(renewed, teacher)}")
     print(f"on {len(both)} spots: together  (old normal - teacher):    {split(normal, teacher)}")
