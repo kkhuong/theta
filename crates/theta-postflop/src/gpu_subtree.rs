@@ -936,7 +936,7 @@ impl SubtreeSolver {
         let r16rows = game.is_compressed();
         let fixed = if r8rows { 80 } else if r16rows { 144 } else { 64 } * 4 + 512 + if mirrors { maxh * 4 } else { 0 };
         // A range too wide for the pairs (over about 1100 hands, fewer with left-out cards) keeps the f32 sums.
-        let split = crate::gpu::split_sums() && TG_MEMORY >= sweep_of(true) * 4 + fixed + 16 * (std::mem::size_of::<GNode>() + 16);
+        let split = subtree_plan::split_sums() && TG_MEMORY >= sweep_of(true) * 4 + fixed + 16 * (std::mem::size_of::<GNode>() + 16);
         let sweep = sweep_of(split);
         let nb = if TG_MEMORY >= 2 * sweep * 4 + fixed + 128 * (std::mem::size_of::<GNode>() + 16) { 2 } else { 1 };
         // Each cached node: its record and a terminal's coefficients.
