@@ -12,8 +12,8 @@
 # grew 256 MB in a minute, memory is under 10 % free, the disk has under 25 GB free. A worker peaks at about 1.1 GB.
 # Train on it as on pod data: train.sh picks up mac_data/data_*.jsonl.
 # GPU workers (results/gpu_speed_2026-12-20): GPU_WORKERS (default 1) more leafnet_data processes with LEAFNET_DEVICE=gpu
-# solve their flops on the Mac's GPU (Metal, f32; labels within the solve's 2 % accuracy of the CPU's). Part of max (CPU
-# + GPU = the whole Mac; GPU=0 leaves them out), opt-in for night and day (GPU=1). They need a leafnet_data built with
+# solve their flops on the Mac's GPU (Metal, f32; labels within the solve's 2 % accuracy of the CPU's). Opt-in in every
+# mode (GPU=1) until results/gpu_speed_2026-12-20/leafnet's throughput run shows they add spots per hour. They need a leafnet_data built with
 # --features gpu (GPU_BIN, default BIN; one without it stops at once). Their spot numbers are their own whatever the
 # mode (FGS 9,000,000, ICM 9,500,000; worker k makes FGS when k is even, ICM when odd), in mac_data/data_{fgs,icm}_gpu_w*.jsonl,
 # so they never repeat a CPU worker's spot, and they resume after their own last line in any mode (GPU_WORKERS is fixed
@@ -25,7 +25,7 @@ BIN=${BIN:-$HOME/Code/.theta-target-datagen/release/examples}
 case ${1:?night, day or max} in
   night) w=${WORKERS:-8}; fo=6000000; io=7000000; until=08:00 ;;
   day) w=${WORKERS:-4}; fo=6500000; io=7500000; until=22:00 ;;
-  max) w=${WORKERS:-10}; fo=8000000; io=8500000; until=${UNTIL:-08:00}; gpu_default=1 ;;  # the whole Mac: 10 of 11 cores (Kevin 2026-12-20) and the GPU
+  max) w=${WORKERS:-10}; fo=8000000; io=8500000; until=${UNTIL:-08:00} ;;  # the whole Mac: 10 of 11 cores (Kevin 2026-12-20); GPU=1 adds the GPU
   *) echo "night, day or max"; exit 1 ;;
 esac
 gpu=${GPU:-${gpu_default:-0}}
