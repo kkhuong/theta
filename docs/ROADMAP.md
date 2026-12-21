@@ -292,6 +292,17 @@ Not scheduled yet:
     Next: a full data run (about 80 spots an hour on the whole Mac: 1,000 spots ~12 h, 5,000 ~2.6 days; training
     ~15 min) and a preflop check against reference charts. Skipped for now (Kevin, 2026-12-16); details in
     [results/gtopen2_2026-12-16/README.md](results/gtopen2_2026-12-16/README.md).
+  - **GPU parity (Kevin, 2026-12-20: "leverage our GPU"), every item on all three backends (Metal, wgpu, CubeCL):**
+    1. Node locks on the GPU (postflop_lock, ladders, as_model; today they re-solve on the CPU). Started 2026-12-20
+       (branch theta-gpu-parity).
+    2. Compact and 16-bit storage and exact bunching on wgpu and CubeCL (Metal has them). Same branch.
+    3. 3-player postflop on the GPU: the most expensive solves, and 3-way leaf-net data costs ~10 CPU-minutes a spot
+       (results/leafnet3_2026-12-20), so a GPU version speeds that data run most. After 1-2.
+    4. Preflop Monte Carlo on the GPU (batches of sampled deals).
+    5. FGS / ICM and enumerated preflop on the GPU: Metal has no double precision, so paired-f32 (double-float)
+       arithmetic, kept only if it passes ARCHITECTURE principle 8's bar; gain uncertain.
+    Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio / HRC compatibility modes (exact
+    bits), non-DCFR algorithms. Native CUDA (GTOpen has it) is reached through CubeCL; revisit after the NVIDIA check.
   - **Leaf-net training tree (Kevin, 2026-12-20), before the next big leaf-net data run:** the data so far uses
     realization's default postflop tree (flop b33 / turn b75 / river check or all-in, raises all-in only, 2 bets or
     raises per street; 2 % of the pot or 60 iterations), so the net matches what it replaces but likely undervalues
