@@ -1477,6 +1477,18 @@ mod tests {
         terminals(turn_small, 0x2545f4914f6cdd1d);
     }
 
+    /// Opponents' mass in a few heavy combos over near-zero weights (the case where f32 sums steered heads-up solves
+    /// elsewhere): every terminal, then a solve judged by the shared check (with its CPU perturbation band).
+    #[test]
+    fn gpu3_cubecl_terminals_match_the_cpu_stress() {
+        terminals(river_stress, 0x51_7cc1_b727_220a);
+    }
+
+    #[test]
+    fn gpu3_cubecl_matches_the_cpu_stress() {
+        solve("river_stress", river_stress, 60, false, 0.2);
+    }
+
     #[test]
     fn gpu3_cubecl_matches_the_cpu_river() {
         solve("river_wide", river_wide, 60, false, 0.2);
