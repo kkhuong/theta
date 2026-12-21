@@ -365,6 +365,10 @@ pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<
 /// terminal loop over [`bunching_tables`]); separable and marginal bunching are refused all the same. `rows16`: the backend
 /// reads the 16-bit storage's rows ([`PlanOptions::rows16`]).
 pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
+    // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
+    if let Some(why) = tiny_compatible_mass(game) {
+        return Err(why);
+    }
     // Node locks need f32 rows: the CPU refuses them on 16-bit storage (`lock_strategy`), and so does every GPU
     // kernel, whatever storage the kernel itself accepts (gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu).
     if game.is_compressed() && has_locks(game) {
@@ -399,6 +403,74 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
         return Err(format!("{maxh} hands: 1 to 1326"));
     }
     Ok(li)
+}
+
+/// Tests that measure the GPU on such spots (gpu_lock_tests' f32-sum measurement and readout check) switch the guard
+/// off on their own thread.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static GUARD_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Below this share of the opponent's range left compatible with one of a player's hands at the root, the GPU's f32
+/// terminal sums are refused ([`tiny_compatible_mass`]).
+pub const MIN_COMPATIBLE_SHARE: f64 = 1e-3;
+
+/// The guard for the GPU's f32 terminal sums (results/gpu_parity_2026-12-21, "f32 sums"): the CPU keeps showdown and
+/// fold sums in f64; every GPU kernel keeps them in f32, which cancels where a hand's compatible opponent mass is a
+/// tiny remainder of large blocked masses. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and
+/// root strategies up to 0.16) away from the CPU's, against 2e-5 % for the CPU against itself. The reason when some
+/// hand in a player's range (weight > 0) keeps under [`MIN_COMPATIBLE_SHARE`] of the opponent's total weight at the
+/// root: the solve then runs on the CPU. A heuristic: it looks at the root's ranges only (a tiny compatible mass can
+/// also arise deeper in the tree, from the strategies), until the GPU sums are double-float.
+pub fn tiny_compatible_mass(game: &Game) -> Option<String> {
+    #[cfg(test)]
+    if GUARD_OFF.with(|g| g.get()) {
+        return None;
+    }
+    for p in 0..2 {
+        let (own, opp) = (&game.t.hands[p], &game.t.hands[1 - p]);
+        let (wo, wp) = (&game.t.weights[p], &game.t.weights[1 - p]);
+        let total: f64 = wp.iter().map(|&w| w as f64).sum();
+        if total <= 0.0 {
+            continue;
+        }
+        // Per card, the opponent's weight holding it; per combo, the identical combo's weight (added back).
+        let mut card = [0f64; 52];
+        let mut same = std::collections::HashMap::with_capacity(opp.len());
+        for (&(a, b), &w) in opp.iter().zip(wp) {
+            card[a as usize] += w as f64;
+            card[b as usize] += w as f64;
+            same.insert((a.min(b), a.max(b)), w as f64);
+        }
+        let mut worst = (f64::INFINITY, 0usize);
+        for (h, (&(a, b), &w)) in own.iter().zip(wo).enumerate() {
+            if w <= 0.0 {
+                continue;
+            }
+            let compat = total - card[a as usize] - card[b as usize] + same.get(&(a.min(b), a.max(b))).copied().unwrap_or(0.0);
+            let share = compat.max(0.0) / total;
+            // Every opponent hand blocked: the hand never meets the range (its values are 0 either way), not a
+            // cancellation.
+            if share <= 1e-12 {
+                continue;
+            }
+            if share < worst.0 {
+                worst = (share, h);
+            }
+        }
+        if worst.0 < MIN_COMPATIBLE_SHARE {
+            let (a, b) = own[worst.1];
+            return Some(format!(
+                "a {} hand ({}{}) keeps {:.1e} of the opponent's range compatible (under {MIN_COMPATIBLE_SHARE:e}): the GPU's f32 sums are not exact enough there, the CPU's f64 sums are",
+                ["OOP", "IP"][p],
+                crate::cards::card_str(a),
+                crate::cards::card_str(b),
+                worst.0
+            ));
+        }
+    }
+    None
 }
 
 /// The tree in pre-order: node, parent, edge, card dealt, depth.

@@ -1283,6 +1283,10 @@ impl GpuSolver {
     }
 
     fn build(game: &mut Game, share: bool, keep_reduced: bool) -> Result<GpuSolver, String> {
+        // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
+        if let Some(why) = crate::subtree_plan::tiny_compatible_mass(game) {
+            return Err(why);
+        }
         // Node locks need f32 rows, as on the CPU (kept apart from the storage refusal below).
         if game.is_compressed() && crate::subtree_plan::has_locks(game) {
             return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());

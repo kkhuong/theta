@@ -139,6 +139,22 @@ weight-1 blockers, but Kevin's bar is risk near zero, so here are the options, c
    reuse.
 3. Both: (1) now, (2) when 3-way needs it anyway.
 
+**Decided (Kevin's "accuracy first, risk near zero")**: (1) now, on this branch, and (2) on a follow-up branch right
+after the parity batch is green.
+- Option 1 is `subtree_plan::tiny_compatible_mass`, called first in `prepare_full` (Metal subtree, CubeCL, WGSL, the
+  CPU+GPU split) and in the Metal breadth-first build. It refuses when a hand with weight > 0 keeps under
+  `MIN_COMPATIBLE_SHARE` = 1e-3 of the opponent's total weight compatible. Hands with every opponent hand blocked do
+  not count: they never meet the range, so there is no cancellation.
+- Test `the_gpu_refuses_tiny_compatible_masses`: every kernel refuses t = 1e-5 and t = 2^-26, and runs t = 1e-3 and
+  the ordinary test spots.
+- It is a heuristic: it reads the root's ranges only, and a tiny compatible mass can also arise deeper in the tree,
+  from the strategies. Option 2 closes that.
+
+**Release note**: GPU solves of spots where a hand's compatible opponent range is a tiny remainder of large blocked
+masses could return a strategy measurably different from the CPU's. Per-hand EVs differed by up to 5 % of the pot on
+a stress river; pot-level EV and exploitability were unaffected. This was the case on every GPU path already shipped
+(device gpu, both, auto's GPU classes). Such spots now solve on the CPU with the reason in `run.device_note`.
+
 ## Timings (plan)
 
 `gpu_bench` (Metal) and `cubecl_bench` (CubeCL) with `LOCKS=0`, `LOCKS=1` (OOP's root checks 30 %, IP's node after
