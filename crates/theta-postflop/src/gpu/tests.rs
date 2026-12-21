@@ -995,16 +995,24 @@ kernel void split_probe(device const float *x [[buffer(0)]], device const float 
     out[3 * i + 1] = pre.y;
     out[3 * i + 2] = SPAY(float4(q[0], q[1], q[2], q[3]), SF(q[4], q[5]), SF(q[6], q[7]), SF(q[8], q[9]));
 }
+// gpu_df.metal's products of x[0] with itself: operator*, mulf, and 1 + the f32 product, each (hi, lo).
+kernel void df_products(device const float *x [[buffer(0)]], device float *out [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+    if (i != 0) return;
+    float y = x[0];
+    R a = rv(y) * rv(y), b = mulf(rv(y), y), c = rv(1.0f) + rv(y * y);
+    out[0] = a.hi; out[1] = a.lo; out[2] = b.hi; out[3] = b.lo; out[4] = c.hi; out[5] = c.lo;
+}
 "#;
 
-fn split_probe(x: &[f32], pay: &[[f32; 10]]) -> Vec<f32> {
+/// `kernel` of the probe source over `x.len() / 32` groups of 32 threads; three floats out per mass.
+fn split_probe(kernel: &str, x: &[f32], pay: &[[f32; 10]]) -> Vec<f32> {
     let dev = MTLCreateSystemDefaultDevice().expect("Metal device");
     let opts = MTLCompileOptions::new();
     #[allow(deprecated)]
     opts.setFastMathEnabled(false);
     let src = format!("#define XSUM 1\n{SPLIT_METAL}\n{SPLIT_PROBE}");
     let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&src), Some(&opts)).expect("shader");
-    let f = lib.newFunctionWithName(&NSString::from_str("split_probe")).expect("split_probe");
+    let f = lib.newFunctionWithName(&NSString::from_str(kernel)).expect("probe kernel");
     let pipe = dev.newComputePipelineStateWithFunction_error(&f).expect("pipeline");
     let (xb, pb) = (buffer(&dev, x).unwrap(), buffer(&dev, pay).unwrap());
     let mut ob = zeros(&dev, x.len() * 12).unwrap();
@@ -1013,8 +1021,8 @@ fn split_probe(x: &[f32], pay: &[[f32; 10]]) -> Vec<f32> {
     let enc = cb.computeCommandEncoder().unwrap();
     enc.setComputePipelineState(&pipe);
     for (i, b) in [&xb, &pb, &ob].into_iter().enumerate() {
-        // SAFETY: binds a live buffer of ours at offset 0; the kernel's `x.len() / 32` groups of 32 lanes read one
-        // mass and ten payoff floats and write three floats per lane, the buffers' lengths.
+        // SAFETY: binds a live buffer of ours at offset 0; the kernel's `x.len() / 32` groups of 32 lanes read at
+        // most one mass and ten payoff floats and write at most three floats per lane, the buffers' lengths.
         unsafe { enc.setBuffer_offset_atIndex(Some(b), 0, i) };
     }
     enc.dispatchThreadgroups_threadsPerThreadgroup(
@@ -1061,7 +1069,7 @@ fn split_sums_keep_their_precision() {
             pay.push([0.0, win, -win * w[0] / l[0], (1e-6 * rnd()) as f32, w[0], w[1], l[0], l[1], m[0], m[1]]);
         }
     }
-    let out = split_probe(&x, &pay);
+    let out = split_probe("split_probe", &x, &pay);
     let (mut worst, mut worst_f32) = ([0f64; 2], [0f64; 2]);
     for c in 0..cases as usize {
         let row = &x[32 * c..32 * (c + 1)];
@@ -1090,4 +1098,18 @@ fn split_sums_keep_their_precision() {
         assert!(worst[k] <= bound[k], "{}: {:e} over {:e}", ["prefix", "payoff"][k], worst[k], bound[k]);
         assert!(worst_f32[k] > 100.0 * bound[k], "the test cannot tell f32 from the split: {:e}", worst_f32[k]);
     }
+}
+
+/// gpu_df.metal's double-float products against the canary every GPU backend shares (`gpu_df_check`).
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn metal_df_products_are_exact() {
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    crate::gpu_df_check::check_df_products(|y| {
+        let o = split_probe("df_products", &[y; 32], &[[0.0; 10]; 32]);
+        Ok(crate::gpu_df_check::Products { mul: (o[0], o[1]), mulf: (o[2], o[3]), sum_of_product: (o[4], o[5]) })
+    });
 }
