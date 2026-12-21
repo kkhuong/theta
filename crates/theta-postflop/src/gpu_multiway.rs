@@ -68,6 +68,8 @@ struct Bufs {
     cc: Buffer,
     tab: Buffer,
     atab: Buffer,
+    rank: Buffer,
+    rofs: Buffer,
     reach: Buffer,
     val: Buffer,
     regrets: Buffer,
@@ -82,6 +84,7 @@ pub struct GpuMultiway {
     avg: Pipeline,
     down: Pipeline,
     term: Pipeline,
+    term3: Pipeline,
     up: Pipeline,
     b: Bufs,
     plan: Plan3,
@@ -189,6 +192,8 @@ impl GpuMultiway {
             hg: buffer(&dev, &p.hg)?,
             seg: buffer(&dev, &p.seg)?,
             sego: buffer(&dev, &p.sego)?,
+            rank: buffer(&dev, &p.rank)?,
+            rofs: buffer(&dev, &p.rofs)?,
             cstr: buffer(&dev, &p.cstr)?,
             hcombo: buffer(&dev, &p.hcombo)?,
             cidx: buffer(&dev, &p.cidx)?,
@@ -207,12 +212,13 @@ impl GpuMultiway {
             avg: pipe("avg")?,
             down: pipe("down")?,
             term: pipe("term")?,
+            term3: pipe("term3")?,
             up: pipe("up")?,
             b,
             state: PassState::new(game.iterations),
             plan: p,
             slots,
-            tg_term: 128,
+            tg_term: 64,
             tg_down: 128,
             tg_hand: 64,
             profile: None,
@@ -263,7 +269,7 @@ impl GpuMultiway {
             cb,
             enc,
             slots: self.slots,
-            pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up],
+            pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3],
             tg: [self.tg_term, self.tg_down, self.tg_hand],
             profile: self.profile.as_mut(),
         };
@@ -328,7 +334,8 @@ impl GpuMultiway {
             }
         }
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
-        self.run(|_, d, _| d.term(&base));
+        let full = self.plan.term.iter().zip(&self.plan.term3).any(|(r, &m)| m <= at && at < r.1);
+        self.run(|_, d, _| if full { d.term3(&base) } else { d.term(&base) });
         let n = self.plan.n[trav as usize] as usize;
         let o = self.plan.vs[v] as usize;
         // SAFETY: the command buffer completed (`run` waits); the only view of our own value buffer, ending here;
@@ -358,7 +365,7 @@ struct Enc<'a> {
     cb: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
     enc: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
     slots: u32,
-    pipes: [&'a Pipeline; 5],
+    pipes: [&'a Pipeline; 6],
     tg: [usize; 3],
     profile: Option<&'a mut Profile>,
 }
@@ -413,6 +420,20 @@ impl Enc<'_> {
         );
     }
 
+    fn terminals(&mut self, pipe: usize, p: &Params) {
+        let b = self.b;
+        self.bind(
+            pipe,
+            p,
+            &[
+                &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.utab, &b.ctxs, &b.gstr, &b.hg, &b.seg, &b.sego,
+                &b.cstr, &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.atab, &b.nzi, &b.rank, &b.rofs,
+            ],
+        );
+        self.groups(p.count, self.tg[0]);
+        self.cut(2);
+    }
+
     fn finish(self) {
         self.enc.endEncoding();
         self.cb.commit();
@@ -447,17 +468,11 @@ impl Dispatch for Enc<'_> {
     }
 
     fn term(&mut self, p: &Params) {
-        let b = self.b;
-        self.bind(
-            3,
-            p,
-            &[
-                &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.utab, &b.ctxs, &b.gstr, &b.hg, &b.seg, &b.sego,
-                &b.cstr, &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.atab, &b.nzi,
-            ],
-        );
-        self.groups(p.count, self.tg[0]);
-        self.cut(2);
+        self.terminals(3, p);
+    }
+
+    fn term3(&mut self, p: &Params) {
+        self.terminals(5, p);
     }
 
     fn up(&mut self, p: &Params) {
@@ -491,23 +506,37 @@ fn compile_df(dev: &Device, df: u32, src: &str, what: &str) -> Result<Library, S
 }
 
 /// The double-float canary: sums `xs` in one GPU thread with the header's `Acc` (DF 1), returning (hi, lo).
+#[cfg(test)]
 pub(crate) fn df_canary(xs: &[f32]) -> Result<(f32, f32), String> {
-    const SRC: &str = "kernel void canary(device const float *x [[buffer(0)]], device float *out [[buffer(1)]], \
-        constant uint &n [[buffer(2)]]) { Acc a = acc0(); for (uint i = 0; i < n; i++) add(a, x[i]); R r = sum(a); \
-        out[0] = r.hi; out[1] = r.lo; }";
+    let r = df_kernel("Acc a = acc0(); for (uint i = 0; i < n; i++) add(a, x[i]); R r = sum(a); out[0] = r.hi; out[1] = r.lo;", xs, 2)?;
+    Ok((r[0], r[1]))
+}
+
+/// The header's products (DF 1) of each (a.hi, a.lo, b.hi, b.lo) of `xs`: (hi, lo) of `a * b`, then of `mulf(a, b.hi)`.
+#[cfg(test)]
+pub(crate) fn df_products(xs: &[f32]) -> Result<Vec<f32>, String> {
+    let body = "for (uint i = 0; i < n; i += 4) { R a = R{x[i], x[i + 1]}, b = R{x[i + 2], x[i + 3]}; R p = a * b, m = mulf(a, b.hi); \
+        out[i] = p.hi; out[i + 1] = p.lo; out[i + 2] = m.hi; out[i + 3] = m.lo; }";
+    df_kernel(body, xs, xs.len())
+}
+
+/// `body` (reads `x[0 .. n]`, writes `out[0 .. outs]`) in one GPU thread over the double-float header.
+#[cfg(test)]
+fn df_kernel(body: &str, xs: &[f32], outs: usize) -> Result<Vec<f32>, String> {
+    let src = format!("kernel void canary(device const float *x [[buffer(0)]], device float *out [[buffer(1)]], constant uint &n [[buffer(2)]]) {{ {body} }}");
     let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
-    let lib = compile_df(&dev, 1, SRC, "df canary")?;
+    let lib = compile_df(&dev, 1, &src, "df canary")?;
     let f = lib.newFunctionWithName(&NSString::from_str("canary")).ok_or("no kernel canary")?;
     let pipe: Pipeline = dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline: {}", e.localizedDescription()))?;
     let x = buffer(&dev, xs)?;
-    let mut out = zeros(&dev, 8)?;
+    let mut out = zeros(&dev, outs * 4)?;
     let n = buffer(&dev, &[xs.len() as u32])?;
     let queue = dev.newCommandQueue().ok_or("no Metal command queue")?;
     let cb = queue.commandBuffer().ok_or("no Metal command buffer")?;
     let enc = cb.computeCommandEncoder().ok_or("no Metal encoder")?;
     enc.setComputePipelineState(&pipe);
     // SAFETY: three live buffers of ours bound at the indices the kernel declares; it reads `n` floats of `x` (its
-    // length) and writes two of `out` (8 bytes).
+    // length) and writes `outs` of `out` (its length).
     unsafe {
         enc.setBuffer_offset_atIndex(Some(&x), 0, 0);
     }
@@ -523,9 +552,9 @@ pub(crate) fn df_canary(xs: &[f32]) -> Result<(f32, f32), String> {
     enc.endEncoding();
     cb.commit();
     cb.waitUntilCompleted();
-    // SAFETY: the command buffer completed; the only view of our own 8-byte buffer, ending here.
-    let r: &mut [f32] = unsafe { slice(&mut out, 2) };
-    Ok((r[0], r[1]))
+    // SAFETY: the command buffer completed; the only view of our own buffer of `outs` floats, ending here.
+    let r: &mut [f32] = unsafe { slice(&mut out, outs) };
+    Ok(r.to_vec())
 }
 
 impl plan::Solver3 for GpuMultiway {

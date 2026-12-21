@@ -155,7 +155,7 @@ pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, r
 }
 
 /// The `gpu-vs-cpu` line, and the JSON line in `THETA_GPU_GAP_LOG`.
-fn report(class: &str, kernel: &str, g: &Gap, ok: bool) {
+pub(crate) fn report(class: &str, kernel: &str, g: &Gap, ok: bool) {
     let rf = g.ref_freq.map_or("null".to_string(), |x| format!("{x:.4}"));
     eprintln!(
         "gpu-vs-cpu {class} on {kernel}: exploitability CPU {:.5} GPU {:.5}, EV gap {:.5}, frequencies {:.3} points (reference {rf}){}",

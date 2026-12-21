@@ -114,6 +114,9 @@ pub struct Plan3 {
     pub down_q: [Vec<(u32, u32)>; 3],
     pub up: Vec<(u32, u32)>,
     pub term: Vec<(u32, u32)>,
+    /// Per depth, the first list index of its terminals with three hands live (`term`'s range holds the folds and the
+    /// two-hand showdowns first).
+    pub term3: Vec<u32>,
     /// Decisions: all, and by player (ranges into `list`).
     pub act_all: (u32, u32),
     pub act_q: [(u32, u32); 3],
@@ -126,6 +129,12 @@ pub struct Plan3 {
     pub hg: Vec<u16>,
     pub seg: Vec<u32>,
     pub sego: Vec<u32>,
+    /// Per context (`cx`), traverser `i` and opponent `o`, from `rofs[cx * 9 + i * 3 + o]`: for each strength group g
+    /// of i and card y < 52 (`g * 52 + y`), where i's strength falls among o's hands holding y (positions in that card
+    /// segment): the first hand at it or above | the first above it << 8. Static, so a terminal looks its classes up
+    /// instead of searching.
+    pub rank: Vec<u16>,
+    pub rofs: Vec<u32>,
     pub cstr: Vec<u16>,
     /// Every player's hands' combos (player q's from `hoff(q)`), each combo's hand index per player (`[q * 1326 +
     /// combo]`, NO16: none), each combo's cards (`lo | hi << 8`).
@@ -201,7 +210,8 @@ impl Plan3 {
         let rows = (self.reach_len + self.value_len) * f;
         let nodes = self.nodes as u64 * 4 * 18 + self.list.len() as u64 * 12;
         let tables = (self.seg.len() + self.sego.len() + self.ctxs.len() * 4) as u64 * 4
-            + (self.gstr.len() + self.hg.len() + self.cstr.len()) as u64 * 2
+            + (self.gstr.len() + self.hg.len() + self.cstr.len() + self.rank.len()) as u64 * 2
+            + self.rofs.len() as u64 * 4
             + self.perm.len() as u64 * 4;
         let scratch = slots as u64 * (self.term_table_floats() + self.total_floats()) as u64 * f;
         state + rows + nodes + tables + scratch
@@ -472,7 +482,11 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
             p.down_q[q as usize].push(r);
         }
         p.up.push(range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] != TERM)));
-        p.term.push(range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] == TERM)));
+        let live3 = |i: u32| ctx.folded[tinfo[i as usize].0 as usize].iter().all(|f| !f);
+        let few = range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] == TERM && !live3(i)));
+        let all = range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] == TERM && live3(i)));
+        p.term.push((few.0, all.1));
+        p.term3.push(all.0);
     }
     p.act_all = range(&mut list, p.decisions.iter().copied());
     for q in 0..3u32 {
@@ -544,6 +558,39 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
             p.tabg = p.tabg.max(p.seg.len() as u32 - p.sego[segoff as usize]);
             p.ctxs.push(CtxEntry { goff, ng, hgoff, segoff });
         }
+    }
+    // Where each traverser strength group falls in each opponent card segment.
+    for cx in 0..nctx {
+        for i in 0..3 {
+            let ci = p.ctxs[cx * 3 + i];
+            for o in 0..3 {
+                p.rofs.push(p.rank.len() as u32);
+                if o == i {
+                    continue;
+                }
+                let so = p.ctxs[cx * 3 + o].segoff as usize;
+                let base = p.rank.len();
+                p.rank.resize(base + ci.ng as usize * 52, 0);
+                for y in 0..52 {
+                    let seg = &p.seg[p.sego[so + y] as usize..p.sego[so + y + 1] as usize];
+                    let (mut lo, mut hi) = (0usize, 0usize);
+                    for g in 0..ci.ng as usize {
+                        let s = p.gstr[ci.goff as usize + g] as u32;
+                        while lo < seg.len() && seg[lo] >> 16 < s {
+                            lo += 1;
+                        }
+                        hi = hi.max(lo);
+                        while hi < seg.len() && seg[hi] >> 16 == s {
+                            hi += 1;
+                        }
+                        p.rank[base + g * 52 + y] = lo as u16 | (hi as u16) << 8;
+                    }
+                }
+            }
+        }
+    }
+    if p.rank.len() > u32::MAX as usize {
+        return Err(too_big("strength ranks"));
     }
     p.init = ctx.init.clone();
     Ok(p)
@@ -631,6 +678,11 @@ pub trait Dispatch {
     fn down(&mut self, p: &Params);
     /// Terminal values of one depth (one threadgroup per terminal).
     fn term(&mut self, p: &Params);
+    /// The same for terminals with three hands live only (`term` is then called with the others: at most two hands
+    /// live, whose payoff depends on at most one opponent's class). Default: one kernel takes both.
+    fn term3(&mut self, p: &Params) {
+        self.term(p)
+    }
     /// Values (and with mode 0 the updates) of one depth's decisions and chance nodes (one thread per node and hand).
     fn up(&mut self, p: &Params);
 }
@@ -666,12 +718,18 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
     }
     let slots = d.slots().max(1);
     for depth in (0..plan.levels.len()).rev() {
-        let (lo, hi) = plan.term[depth];
-        let mut at = lo;
-        while at < hi {
-            let c = (hi - at).min(slots);
-            d.term(&with(base, (at, at + c)));
-            at += c;
+        let ((lo, hi), mid) = (plan.term[depth], plan.term3[depth]);
+        for (full, mut at, end) in [(false, lo, mid), (true, mid, hi)] {
+            while at < end {
+                let c = (end - at).min(slots);
+                let p = with(base, (at, at + c));
+                if full {
+                    d.term3(&p)
+                } else {
+                    d.term(&p)
+                }
+                at += c;
+            }
         }
         let r = plan.up[depth];
         if r.1 > r.0 {
