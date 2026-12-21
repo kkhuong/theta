@@ -1,6 +1,6 @@
 # GPU (Metal) path for low_memory and compact solves (2026-12-18, slot a, branch theta-gpu-compact)
 
-The first of the three engine items Kevin queued after the spike guard (docs/ROADMAP.md): give the last-iterate
+The first of the three engine items the owner queued after the spike guard (docs/ROADMAP.md): give the last-iterate
 modes, `low_memory` (f32 regrets, no strategy sums, DCFR+) and `storage: "compact"` (the same with the river's regrets
 in 8 bits, `crate::fp8`), a GPU path, under the owner's rules: safety layer first (differential tests against the CPU
 path, checked invariants), shared memory, ship only where measured faster, `auto` on the GPU only for those classes.
@@ -20,7 +20,7 @@ path, checked invariants), shared memory, ship only where measured faster, `auto
   `fp8::encode_words` does: the row's maximum, the scale, the seed from the row's own numbers, the per-hand guard,
   unbiased stochastic rounding, two codes per word; every thread writes only words whose old codes it read itself).
   `down` and the terminal kernels are the f32 path's.
-- **Shared memory** (Kevin's rule): the f32 regret arena and the 8-bit word arena are wrapped in place
+- **Shared memory** (our rule): the f32 regret arena and the 8-bit word arena are wrapped in place
   (`newBufferWithBytesNoCopy`, as the f32 path's regret and sum arenas), so the GPU's updates are the game's. The one
   copy the layout forces: each 8-bit row's scale lives in its node's body (`tree::Packed::regret_scale`, scattered
   over the node arena), so the GPU keeps the scales in a buffer of one f32 per node and writes them into the nodes

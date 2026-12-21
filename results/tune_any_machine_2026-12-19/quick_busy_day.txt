@@ -25,4 +25,4 @@ speed mc_estimate_scale: 1.003
 speed postflop_turn_seconds_per_iteration_1_thread: 0.018
 speed postflop_estimate_scale: 0.755
 
-saved to /private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/tq.json
+saved to /private/tmp/claude-501/-Users-USER-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/tq.json

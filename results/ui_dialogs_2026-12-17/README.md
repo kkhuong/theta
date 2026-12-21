@@ -2,7 +2,7 @@
 
 The UI only (`crates/theta-server/web/app/`); no operation, golden or engine changed.
 
-## 1. A click outside a dialog closes it (Kevin)
+## 1. A click outside a dialog closes it
 
 - `js/ui.js` listens once, for the whole page: a press and a release both outside a modal dialog's box (on its
   backdrop) do what Escape does, the dialog's own `cancel`. So it works for the shared `dialog()` and every bespoke
@@ -10,7 +10,7 @@ The UI only (`crates/theta-server/web/app/`); no operation, golden or engine cha
   range editor) without code in each. A dialog that keeps Escape out stays open (a Hand-menu run in progress).
 - A press inside released outside (painting the range grid and letting go off the dialog), or a press outside
   released inside, does nothing.
-- Changes (Kevin's answer, same day: ask only where real work would be lost): the range editor asks when its range
+- Changes (decided the same day: ask only where real work would be lost): the range editor asks when its range
   differs from the one it opened with (`dirty()`); a form whose fields are the work (`dialog({ dirty: true })`:
   Settings, Save, New / Edit structure or saved range, Fill the table from a hand history, Set the strategy) asks once
   the user edited a field (input / change events; not search boxes, not the file browser's view toggles, marked

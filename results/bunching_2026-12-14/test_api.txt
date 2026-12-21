@@ -1,4 +1,4 @@
-   Compiling theta-api v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-api)
+   Compiling theta-api v0.1.0 (crates/theta-api)
     Finished `release` profile [optimized] target(s) in 2m 05s
      Running tests/postflop_bunching.rs (target-bunching/release/deps/postflop_bunching-f8a5ab83134c772a)
 

@@ -1,6 +1,6 @@
 # Two memory items of the refactor plan, done early (stream W33 "memory2", 2026-12-15)
 
-Kevin asked for two items of phase 2 of `docs/REFACTOR_2026-12.md`, done now and done properly:
+The request: two items of phase 2 of `docs/REFACTOR_2026-12.md`, done now and done properly:
 
 - **A. Tree node metadata into arenas** (theta-postflop). After W31 (`results/layout_2026-12-15`) regrets and
   strategy sums were in arenas, but the nodes themselves were still 2.2 M separate allocations on K72r (node boxes,
@@ -9,7 +9,7 @@ Kevin asked for two items of phase 2 of `docs/REFACTOR_2026-12.md`, done now and
   three-way table (85 MB) and built FGS's range table (92 MB) in its own heap.
 
 Branch `worktree-agent-a2be5425a523f6ec1`, from origin/main 6a88692. Machine: M3 Pro (5 P + 6 E cores), 18 GB, macOS
-26.5, shared with other agents. Every timing ran under the benchmark lock (`/Users/kkhuong/Code/.bench_lock`, taken by
+26.5, shared with other agents. Every timing ran under the benchmark lock (`~/Code/.bench_lock`, taken by
 `quiet.sh`: no rustc, 1-minute load under 3), fresh processes, base and new alternating run by run, medians of 3 (12
 processes for the concurrent preflop cases). Release builds (fat LTO), `CARGO_TARGET_DIR=target-w33`.
 `THETA_CACHE=off THETA_TUNE=off` everywhere. **Postflop: no ante** (the pot is dead money at the root). **Preflop:
@@ -165,7 +165,7 @@ Per-process and shared memory, 4 processes at once: the private footprint drops 
 to 35 MB (nash6) per process; the tables are one 177 MB (85 MB for nash6) copy in the OS page cache shared by all,
 visible in each process's RSS (213 / 124 MB) but counted once in the machine's memory.
 
-## Portability (Kevin's rule)
+## Portability (our rule)
 
 - No new platform code in theta-postflop: the node arena uses W31's `os_map` / `os_unmap` (`cfg(unix)`, with the system
   heap elsewhere); `Seq` / `NodeBox` / `Board` are plain Rust; every type in a chunk is 8-byte aligned or less

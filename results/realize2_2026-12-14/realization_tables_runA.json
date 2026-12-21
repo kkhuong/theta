@@ -92716,6 +92716,6 @@
    "frequency_moved": 0.06212710912252394
   }
  ],
- "cache": "/Users/kkhuong/.cache/theta/realize/380623f89207483e-r*.json",
+ "cache": "~/.cache/theta/realize/380623f89207483e-r*.json",
  "text": "realization round 1: 8 heads-up ends solved exactly (59.2% of the flops seen), 64 postflop solves, sampling 16.7 s, tables 1471.0 s\nrealization round 2: 8 heads-up ends solved exactly (55.7% of the flops seen), 64 postflop solves, sampling 18.2 s, tables 963.3 s, tables moved 0.0937 of the pot (rms), flop-end frequencies moved 34.15% of deals\nrealization round 3: 8 heads-up ends solved exactly (55.7% of the flops seen), 64 postflop solves, sampling 20.0 s, tables 1210.4 s, tables moved 0.0740 of the pot (rms), flop-end frequencies moved 15.11% of deals\nrealization round 4: 8 heads-up ends solved exactly (56.5% of the flops seen), 64 postflop solves, sampling 21.2 s, tables 1171.6 s, tables moved 0.0953 of the pot (rms), flop-end frequencies moved 6.21% of deals\n"
 }

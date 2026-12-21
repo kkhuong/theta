@@ -1,6 +1,6 @@
 # Storage comparison: f32, 16-bit and compact, and a compact with an average (2026-12-20, slot a)
 
-Kevin's overnight job: f32 against 16-bit against compact (8-bit river regrets) on several spots, release builds, the
+The overnight job: f32 against 16-bit against compact (8-bit river regrets) on several spots, release builds, the
 time and iterations to 0.3 % and 0.1 % of the pot, ms per iteration, peak RSS and the estimate; split compact's slowdown
 into (a) more iterations (the last iterate instead of the average) and (b) the cost per iteration (8-bit encode and
 decode); then test one idea to make compact cheaper. Branch theta-storage-compare.
@@ -110,7 +110,7 @@ stochastically (`THETA_STOCHASTIC_ROUNDING=strategy`, an existing switch) it rea
 or fewer (330 vs 430 on `turn`, 320 vs 360 on `turn_wet`, 750 vs 720 on `flop_small`), at 4 bytes per entry against
 f32's 8 (`raw/first_pass/stochastic_probe.tsv`, `raw/loaded/runs.tsv`). Regrets rounded stochastically too
 (`THETA_STOCHASTIC_ROUNDING=1`) gave 320 iterations on `turn`, no better. **Not changed here** (a default change is
-Kevin's call): making `strategy` the 16-bit default is a one-line change in theta-postflop `tree.rs` (`stochastic_mode`).
+the owner's call): making `strategy` the 16-bit default is a one-line change in theta-postflop `tree.rs` (`stochastic_mode`).
 
 ## What the prototype buys (iterations exact; times from the loaded pass)
 
@@ -136,12 +136,12 @@ Kevin's call): making `strategy` the 16-bit default is a one-line change in thet
 
 ## Recommendation
 
-1. **Make stochastic rounding of the sums the default of the 16-bit storage** (Kevin's call; one line). Today the
+1. **Make stochastic rounding of the sums the default of the 16-bit storage** (the owner's call; one line). Today the
    16-bit storage, which `auto` picks whenever f32 does not fit, cannot reach 0.1 % of the pot; with it, it needs about
    f32's iterations at half the memory.
 2. **Keep compact_avg as an opt-in prototype and develop it into a fourth tier**: it cuts compact's time to 0.1 % by
    1.3-2x on the flops (1.0-1.2x on the turns). Next: u16 sums before the river too (cuts the f32 sums, about 2x compact instead of 2.4x), then three
-   quiet repeats on both flops (Runpod) and, if it holds, `auto` = f32, 16-bit, compact_avg, compact (Kevin's call: a
+   quiet repeats on both flops (Runpod) and, if it holds, `auto` = f32, 16-bit, compact_avg, compact (the owner's call: a
    default change).
 3. **Compact's cost per iteration is the other half**: the last-iterate modes run the generic `variants::walk_k`
    (1.05-1.4x f32's dedicated walk per iteration, on low_memory too) and the river's decode and encode (1.3-1.8x on
@@ -150,7 +150,7 @@ Kevin's call): making `strategy` the 16-bit default is a one-line change in thet
    not clipped) is what f32 runs and needs 0.7x DCFR+'s iterations on `flop_mono`; it needs 8-bit codes for negative
    regrets on the river (a format question).
 4. Still to measure, on a Runpod CPU pod (quiet, parallel): three repeats of everything, and `flop_mono` in every
-   storage. Not run tonight: the pods build the public mirror, which does not have this branch (a ship is Kevin's call).
+   storage. Not run tonight: the pods build the public mirror, which does not have this branch (a ship is the owner's call).
 
 ## Settings
 

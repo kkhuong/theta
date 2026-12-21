@@ -1,10 +1,10 @@
 # Sims Library mockups, 2026-12-20
 
-Mockups only (no feature code) of a **Library** of ready-made solutions in Theta's Sims tab, after Kevin's decisions of
+Mockups only (no feature code) of a **Library** of ready-made solutions in Theta's Sims tab, after our decisions of
 2026-12-20: the Sims home gets two entries, **Library** and **New sim** (today's Tournament spot / Postflop spot / Cash
 game / Open a file), with the user's own sims under **Continue**; all formats (Cash, MTT ChipEV, MTT ICM by stage: near
 bubble, bubble, ITM, final table; Bounty) for 8-max, 6-max and heads-up; browsing format → players → depth → spot, with
-search and favourites; Theta's own solves plus Kevin's Range Library and saved GTOW / Octopi packs as read-only
+search and favourites; Theta's own solves plus a local Range Library and saved GTOW / Octopi packs as read-only
 **reference** sources; every entry shows source, exploitability, ante structure, tree and version; an opened spot looks
 like a solved sim with **Re-solve from here**; a small core ships with the app, the rest downloads on demand.
 
@@ -45,7 +45,7 @@ narrow the window under 640 px for the phone layout.
 Every page is also shot at 1280x720 (`*_1280x720.png`) and the homes at 390x844 (`*_home_390x844.png`).
 
 **A · Tree + detail** (`a_*.html`). Home: Library card (format chips with counts, search) beside New sim (the four
-starts); Continue; Favourites and Tournaments on the right. Browser: three panes. Left, the tree in Kevin's order
+starts); Continue; Favourites and Tournaments on the right. Browser: three panes. Left, the tree in the chosen order
 (Format › ICM stage › Players › Depth, counts on every node), Favourites, Downloaded, and the four sources as
 checkboxes with "Reference folders…". Middle, the spots at that depth as a table (★, spot, source, Expl, ante, state;
 All / Downloaded / Theta only). Right, the selected spot: Open / Re-solve… / Remove (the download), its 13x13 and
@@ -68,7 +68,7 @@ tokens in the search box, rows grouped by match.
 
 ## Recommendation
 
-**A**, with C's search inside it. A is the only layout that is the browse order Kevin gave (format → players → depth
+**A**, with C's search inside it. A is the only layout that is the requested browse order (format → players → depth
 → spot) on screen at once, shows the most spots per screen with every setting a click away, and its detail pane is the
 natural home for "same spot, other sources" (Theta vs a GTOW / Octopi pack), which is where the reference sources earn
 their place. Its tree turns into a clean drill-down on a phone. Take from C: the tree's search box reads a query into
@@ -77,7 +77,7 @@ opened spot take A's settings strip: always visible, one line, no panel lost, an
 the current card. B looks best as a gallery but shows about 12 spots per screen and squeezes the settings; C is the
 fastest when you know the spot, weakest for exploring.
 
-Open points for Kevin: grouping the folded seats into one strip card (new; today each seat has its card); the
+Open points for the owner: grouping the folded seats into one strip card (new; today each seat has its card); the
 exploitability unit for preflop entries (shown as % of the pot here); whether Re-solve from a reference spot starts from
 the pack's ranges (reads them, never writes the pack).
 

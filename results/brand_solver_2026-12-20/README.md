@@ -1,6 +1,6 @@
 # Theta Solver brand, 2026-12-20
 
-Kevin (2026-12-20): the in-app logo reads **Theta Solver** now; the Theta Poker assets stay so the app can switch back.
+Decided 2026-12-20: the in-app logo reads **Theta Solver** now; the Theta Poker assets stay so the app can switch back.
 The switch is `BRAND` in `crates/theta-server/web/app/js/brand.js` (`docs/design/brand/tools/switch.sh poker|solver`);
 `docs/design/brand/README.md` lists what follows it.
 
