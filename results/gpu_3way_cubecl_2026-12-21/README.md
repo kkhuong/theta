@@ -98,11 +98,14 @@ the refused device. AMD and Intel: untested; decided by the probe at run time.
 
 ### Not tested on CUDA yet
 
+- **The live-hand split** (`term2`, f0a122d: terminals with at most two hands live). Every speed and CUDA number on this
+  page is from before it. On CubeCL-Metal it passes 16 of 16 tests, worst terminal 1.6e-11 on the river
+  (`raw/mac/tests_split_f0a122d.txt`). Its speed has not been measured anywhere.
 - **The current router arms** (`gpu_multiway_route`: `start`, `device_refusal`, the 10,000-decision minimum). An
   earlier version ran on the pod: `gpu` and `auto` solved on CUDA, and an unsupported algorithm and a refused device
   went to the CPU, each with its reason.
 - **Ranges that grow from the first player to the last** (`gpu3_cubecl_matches_the_cpu_second_opponent_wider`). In every
-  spot tested so far they shrink.
+  spot run on CUDA they shrink; it passes on CubeCL-Metal.
 - **The upload buffer's move** into `gpu_cubecl::CubeBuf` (the same bytes, no kernel change).
 
 ## Cost of a label flop

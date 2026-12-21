@@ -23,4 +23,8 @@ Machine record: `rtx3090/machine_full.txt`.
 
 Pods: d9q6u8yxqz08n5 RTX 4090 21 min $0.119 and 6qhxhf1brngklx RTX 4090 3 min $0.017 (estimates, rate x minutes), both
 ended early for slow networks, nothing measured; 7krwhqz1jh1ebq RTX 3090 86 min at $0.22/h, terminated 11:26Z: $0.315 at
-the listed rate, $0.109 in Runpod's billing when it ended (probably not caught up).
+the listed rate, $0.297 in Runpod's billing two hours later.
+
+Second session, 2026-12-21 12:12-12:20Z, no results: 8t8bhych2svtw9 (RTX 3090) exited by itself before it was ready, log
+lost; mdn05vll1y30f4 (RTX 3090) terminated before it was ready because work paused. About 4 min each; billing showed $0
+for both at the time.
