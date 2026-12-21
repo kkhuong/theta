@@ -635,9 +635,10 @@ pub(crate) fn gpu_family_error() -> Option<String> {
 }
 
 impl Engine {
-    /// Puts the built game on the GPU (an isomorphic tree is expanded first); an error says why
-    /// it cannot run there (locks, separable or marginal bunching, 16-bit storage, a CFR variant other than dcfr or
-    /// dcfr+ for the last iterate, pruning, no Metal device).
+    /// Puts the built game on the GPU; an error says why it cannot run there: separable or marginal bunching, 16-bit
+    /// storage with bunching or locks, compact storage with sums, a CFR variant other than dcfr or dcfr+ for the last
+    /// iterate, pruning, a hand with almost no compatible opponent range, no device; and what the kernel in use lacks
+    /// (the WGSL kernel: locks, bunching, 16-bit and compact storage).
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {
         self.game(|g| {
