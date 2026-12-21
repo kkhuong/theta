@@ -2,6 +2,7 @@
 //! (until 2026-12-21 the sampling went on without them, with no word of it).
 
 use serde_json::{json, Value};
+use theta_hrc::HrcSave;
 use theta_runtime::tempdir::TempDir;
 
 fn solve(dir: &TempDir, name: &str, extra: Value) -> String {
