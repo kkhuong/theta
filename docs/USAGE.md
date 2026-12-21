@@ -1057,11 +1057,13 @@ they are always the CPU's f64 evaluation of the solved strategy.
 
 **Which GPU kernel** (2026-12-20, `results/gpu_speed_2026-12-20/README.md`): theta has two Metal kernels and runs
 the faster one that takes the tree. The breadth-first kernel (one pass per tree level, prefix-sum showdowns since
-2026-12-20) runs rivers, turns and flops in every storage (f32, `low_memory`, `storage: "compact"`), exact bunching and
-ranges under 64 hands. The subtree-major kernel (each threadgroup walks a slice of the tree depth-first) needs about 16x
-less GPU memory beyond the tree: it runs where the breadth-first kernel's working rows would not fit half the available
-memory, and it alone runs `storage: "16bit"` (2026-12-21; the CPU's 16-bit rounding, results/gpu_cubecl_storage_2026-12-21).
-`run.gpu_kernel` says which ran (`breadth_first` or `subtree`) and `run.gpu_kernel_note` why; a CPU run has
+2026-12-20) runs turns, flops and river trees of 64 nodes or more in every storage but 16-bit (f32, `low_memory`,
+`storage: "compact"`; 1.0-2.1x the subtree kernel's speed there), exact bunching and ranges under 64 hands. The
+subtree-major kernel (each threadgroup walks a slice of the tree depth-first) runs smaller river trees (1.0-1.5x the
+breadth-first kernel's speed there) and, needing about 16x less GPU memory beyond the tree, whatever tree the
+breadth-first kernel's working rows would not fit in half the available memory; it alone runs `storage: "16bit"`
+(2026-12-21; the CPU's 16-bit rounding, results/gpu_cubecl_storage_2026-12-21). `run.gpu_kernel` says which ran
+(`breadth_first` or `subtree`) and `run.gpu_kernel_note` why; a CPU run has
 neither key. `auto` picks the GPU only where `theta tune` measured it faster on this machine (on an M3 Pro: exact
 bunching); a machine where the GPU is faster gets it from `auto`.
 

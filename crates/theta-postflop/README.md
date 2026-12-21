@@ -426,8 +426,9 @@ river subtrees and trimmed rows of `THETA_COMPACT_LEVERS`), locks and 16-bit sto
 Module `gpu_kernel`: `GpuRun::start(&mut game)` is what `device: "gpu"` runs (theta-study's `Engine::gpu_start`,
 theta-check's `THETA_CHECK_GPU=1`): the faster kernel that takes the game (`note()` says why; `kernel()` is
 `Kernel::BreadthFirst` or `Kernel::Subtree`, `name()` the answer's `run.gpu_kernel`). `subtree_unsupported` (16-bit,
-bunching, locks) or `subtree_slower` (where the breadth-first kernel measured faster: rivers and turns in every storage
-since its prefix-sum showdowns, results/gpu_speed_2026-12-20; flop trees; ranges under `MIN_SUBTREE_HANDS` = 64) go to
+bunching, locks) or `subtree_slower` (where the breadth-first kernel measured faster: turns and river trees of
+`MIN_BREADTH_FIRST_RIVER_NODES` = 64 nodes or more in every storage since its prefix-sum showdowns,
+results/gpu_speed_2026-12-20; flop trees; ranges under `MIN_SUBTREE_HANDS` = 64) go to
 `GpuSolver`, except that where `breadth_first_bytes(game)` (an upper bound of `GpuSolver::bytes`, counted from the tree)
 is over half the available memory the subtree kernel runs (`start_with_budget` takes the budget). The subtree kernel
 reads the compact storage's 8-bit rows too (decoded and encoded in the kernel, the tables from `subtree_plan::Plan` with
