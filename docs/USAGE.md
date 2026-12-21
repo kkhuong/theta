@@ -2299,8 +2299,10 @@ detects).
 changed on 2026-12-20, 9611a39; also target, iteration cap, engine commit). A dataset can be created with an opaque
 **label version** string (`init DS --ver STR`, or `LEDGER_VERSION=STR` on the first worker); every lease records it, and
 asking for another version of an existing dataset is an error: a new label version is a new dataset (new `LEDGER_DATASET`).
-The version is an object `{"rounding", "target_pct", "max_iterations", "engine_commit"}`; reconcile turns it into a canonical string
-(`rounding=nearest target_pct=2 max_iterations=60`, fixed key order) and compares on those three; `engine_commit` is reported
+The version is an object `{"rounding", "target_pct", "max_iterations", "tree", "engine_commit"}`; reconcile turns it into a canonical string
+(`rounding=nearest target_pct=2 max_iterations=60 tree=f33_t75_r-_jam_cap2`, fixed key order) and compares on those four (`tree` as plain
+text; a missing tree is `f33_t75_r-_jam_cap2` on heads-up lines, those with `"oop"` and `"ip"`, and `?` on 3-way lines; name the
+tree in a dataset's `--ver` object); `engine_commit` is reported
 (per commit line counts) but a different commit alone is no conflict. A plain string is its own version, a missing field
 "unknown". `init --ver` accepts the object's JSON text or the canonical string. Output lines carry their version in a field (default `label_version`; `reconcile --ver-key NAME` picks another); lines
 without it stay readable and count as `unknown`. `reconcile` treats the same number with the same version as a duplicate,

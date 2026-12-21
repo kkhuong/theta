@@ -420,7 +420,7 @@ fn label_version_object_form_string_form_and_missing() {
     let mut l = Ledger::open(t.file("l.log")).unwrap();
     // The dataset's version given as the object's JSON text is canonicalised (key order and 2 vs 2.0 do not matter).
     l.define_dataset_v("hu", 0, None, Some(r#"{"max_iterations":60,"engine_commit":"aaa","target_pct":2,"rounding":"nearest"}"#)).unwrap();
-    let canon = "rounding=nearest target_pct=2 max_iterations=60";
+    let canon = "rounding=nearest target_pct=2 max_iterations=60 tree=?"; // these lines are not heads-up (no oop/ip) and name no tree
     assert_eq!(l.state().datasets["hu"].ver.as_deref(), Some(canon));
     l.define_dataset_v("hu", 0, None, Some(canon)).unwrap(); // the canonical string names the same version
     assert!(l.define_dataset_v("hu", 0, None, Some(r#"{"rounding":"stochastic_all","target_pct":2.0,"max_iterations":60}"#)).is_err());
@@ -450,4 +450,47 @@ fn label_version_object_form_string_form_and_missing() {
     use theta_ledger::reconcile::{canonical_version_text, line_version};
     assert_eq!(canonical_version_text("plain"), "plain");
     assert_eq!(line_version("{\"n\":1,\"label_version\":null}", "label_version"), None);
+}
+
+#[test]
+fn label_version_tree_is_compared_as_text_and_missing_depends_on_players() {
+    let t = Tmp::new("vertree");
+    let mut l = Ledger::open(t.file("l.log")).unwrap();
+    let hu_tree = "f33_t75_r-_jam_cap2";
+    let hu_ver = format!("rounding=nearest target_pct=2 max_iterations=60 tree={hu_tree}");
+    l.define_dataset_v("hu", 0, None, Some(&hu_ver)).unwrap();
+    l.define_dataset_v("three", 0, None, Some(r#"{"rounding":"nearest","target_pct":2,"max_iterations":60,"tree":"f33_t75_r-_jam_cap2"}"#)).unwrap();
+    assert_eq!(l.state().datasets["three"].ver.as_deref(), Some(hu_ver.as_str()));
+    let v = |tree: Option<&str>| match tree {
+        Some(t) => format!("{{\"rounding\":\"nearest\",\"target_pct\":2.0,\"max_iterations\":60,\"engine_commit\":null,\"tree\":\"{t}\"}}"),
+        None => "{\"rounding\":\"nearest\",\"target_pct\":2.0,\"max_iterations\":60,\"engine_commit\":null}".to_string(),
+    };
+    // Heads-up lines carry "oop" and "ip"; 3-way lines do not.
+    let hu = |n: u64, tree: Option<&str>| format!("{{\"n\":{n},\"oop\":[],\"ip\":[],\"label_version\":{}}}\n", v(tree));
+    let three = |n: u64, tree: Option<&str>| format!("{{\"n\":{n},\"ranges\":[[],[],[]],\"label_version\":{}}}\n", v(tree));
+    let text = [
+        hu(0, Some(hu_tree)),
+        hu(0, Some(hu_tree)),         // same tree: a plain duplicate
+        hu(1, Some(hu_tree)),
+        hu(1, Some("f33_t75_r75_cap3")), // different tree: a version conflict
+        hu(2, None),                  // missing on a heads-up line: the heads-up default, same as n=0
+        hu(3, Some("f33_t75_r75_cap3")), // only another tree: stale
+    ]
+    .concat();
+    std::fs::write(t.file("hu.jsonl"), text).unwrap();
+    let r = reconcile(&mut l, "hu", &[t.file("hu.jsonl")], "n", "label_version", None).unwrap();
+    assert_eq!(r.duplicates, vec![(0, 2)]);
+    assert_eq!(r.version_conflicts.len(), 1);
+    assert_eq!(r.version_conflicts[0].0, 1);
+    assert_eq!(r.stale, vec![3]);
+    assert_eq!(r.newly_done, 3, "0, 1 and 2 (heads-up default tree)");
+    assert_eq!(r.by_version[&hu_ver], 3);
+    // 3-way: a missing tree is "?" and never the heads-up default, so it is not the dataset's version ("three" says the
+    // heads-up tree text here only to prove the point).
+    let text3 = [three(0, Some(hu_tree)), three(1, None)].concat();
+    std::fs::write(t.file("three.jsonl"), text3).unwrap();
+    let r3 = reconcile(&mut l, "three", &[t.file("three.jsonl")], "n", "label_version", None).unwrap();
+    assert_eq!(r3.by_version["rounding=nearest target_pct=2 max_iterations=60 tree=?"], 1);
+    assert_eq!(r3.stale, vec![1], "the 3-way line without a tree is tree=?, not the heads-up default");
+    assert_eq!(r3.newly_done, 1);
 }
