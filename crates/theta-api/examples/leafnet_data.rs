@@ -250,7 +250,7 @@ fn main() {
             gen.annotate(&mut line, n64, flop, settings.target_pct, solves[0].iterations, cpu0, sub_file.as_mut(), &sub_path);
         }
         if labels.active() {
-            labels.annotate(&mut line, &solves, &flops, pot, &settings, theta_runtime::os::process_cpu_seconds() - cpu0);
+            labels.annotate(&mut line, &solves, &flops, pot, theta_runtime::os::process_cpu_seconds() - cpu0);
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();

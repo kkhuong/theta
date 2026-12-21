@@ -105,9 +105,9 @@ impl Labels {
         out
     }
 
-    /// Adds the label mode to a line: its accuracy, iterations, and each flop's own values (`parts`), from which any
+    /// Adds the label mode to a line: its name and flops, CPU time, and each flop's own values (`parts`), from which any
     /// smaller set of flops and the spread between flops can be read.
-    pub fn annotate(&self, line: &mut serde_json::Value, solves: &[theta_preflop::realize::FlopSolve], flops: &[(String, f64)], pot: f64, settings: &theta_preflop::realize::Settings, cpu: f64) {
+    pub fn annotate(&self, line: &mut serde_json::Value, solves: &[theta_preflop::realize::FlopSolve], flops: &[(String, f64)], pot: f64, cpu: f64) {
         let parts: Vec<serde_json::Value> = solves
             .iter()
             .zip(flops)
@@ -120,7 +120,7 @@ impl Labels {
             })
             .collect();
         line["label"] = serde_json::json!({"name": self.name, "flops": self.count, "skip": self.skip,
-            "target_pct": settings.target_pct, "max_iterations": settings.max_iterations, "cpu_seconds": cpu, "parts": parts});
+            "cpu_seconds": cpu, "parts": parts});
     }
 }
 
