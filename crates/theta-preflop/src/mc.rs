@@ -779,6 +779,9 @@ pub struct Decision {
     locks: Vec<Option<Vec<f64>>>,
     /// Updates that [`Self::visits`] leaves out: those of warm-up rounds ([`McSolver::count_from_here`]).
     warm_up: u64,
+    /// Each bucket's regrets and weight at the end of the warm-up: [`Self::action_values`] is what came after. Empty
+    /// without a warm-up.
+    warm_values: Vec<f64>,
 }
 
 /// The strategy of a node with locked actions (`NodeStrategyStore.a(double[],
@@ -1052,6 +1055,9 @@ impl Decision {
             store.visits.store(store.data[0].get().round() as u64, Ordering::Relaxed);
         }
         self.store = store;
+        // `values` left them out already.
+        self.warm_up = 0;
+        self.warm_values = Vec::new();
     }
 
     pub fn unlock(&mut self, action: usize) {
@@ -1117,6 +1123,7 @@ impl Decision {
             self.store.data[0].set(0.0);
             self.store.visits.store(0, Ordering::Relaxed);
             self.warm_up = 0;
+            self.warm_values = Vec::new();
         }
         if kind.sums_apart() {
             self.store.read_in();
@@ -1179,6 +1186,13 @@ impl Decision {
         // The count a file shows is that of the final sampling; a hand with warm-up rounds is not sampled on from it.
         let count = self.store.kind.prefix(self.children.len());
         values[count] = (values[count] - self.warm_up as f64).max(0.0);
+        if !self.warm_values.is_empty() {
+            let n = self.store.actions + 1;
+            for (b, warm) in self.warm_values.chunks(n).enumerate() {
+                let at = count + self.store.regrets(b);
+                values[at..at + n].iter_mut().zip(warm).for_each(|(v, w)| *v -= w);
+            }
+        }
         values
     }
 
@@ -1953,6 +1967,12 @@ impl McSolver {
         for node in &mut self.nodes {
             if let NodeKind::Decision(d) = &mut node.kind {
                 d.warm_up = d.store.visits.load(Ordering::Relaxed);
+                d.warm_values = if d.store.kind.weight() {
+                    let n = d.store.actions + 1;
+                    (0..d.buckets()).flat_map(|b| (0..n).map(move |a| (b, a))).map(|(b, a)| d.store.data[d.store.regrets(b) + a].get()).collect()
+                } else {
+                    Vec::new()
+                };
             }
         }
     }
@@ -2212,6 +2232,7 @@ fn decision_node(pos: &Position, actions: usize, abstraction: &dyn Buckets, stor
     }
     Ok(Decision {
         warm_up: 0,
+        warm_values: Vec::new(),
         actor,
         street,
         children: Vec::new(),

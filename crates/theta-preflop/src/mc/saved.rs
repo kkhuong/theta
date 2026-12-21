@@ -22,6 +22,7 @@ impl Decision {
         let buckets = buckets_of(kind, actions, values.len()).filter(|&b| b > 0).ok_or("the saved node has no buckets")?;
         let mut decision = Decision {
             warm_up: 0,
+            warm_values: Vec::new(),
             actor,
             street,
             children,
