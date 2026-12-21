@@ -211,7 +211,8 @@ its memory limit without them (`spots::storage::choose_levers`; the estimate per
 A save holds full rows, so it installs across levers (test `rivers::tests::saves_load_across_the_levers`).
 - *Rows without the hands the board blocks* (`tree::Live`): a river decision's 8-bit row keeps only the hands that
   hold neither the turn nor the river card (about 8 % of a flop range's hands are left out: they never reach the
-  decision). `Packed` spreads and gathers, so every reader and kernel still sees full `actions x hands` rows, a
+  decision). `Packed` spreads and gathers (`Live::decode_spread`, `Live::gather`: runs between left-out hands moved as
+  fixed blocks of 8, results/cpu_speed_2026-12-20), so every reader and kernel still sees full `actions x hands` rows, a
   left-out hand's regrets 0 (its values are computed and dropped, as before their regrets were kept without effect).
   The encoding works on the kept row (its maximum, seed and per-hand guard), so a turn or flop solve's numbers are
   the old ones within the 8-bit code's rounding, not bit for bit (a river root, which blocks nothing, is bit for
