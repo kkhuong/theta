@@ -189,6 +189,9 @@ fn check(what: &str, board: &str, storage: Storage, iters: u32, skip: Option<(&s
     for (name, run) in runners() {
         let mut g = game(board, storage);
         setup(&mut g);
+        // As the CPU's `iterate` and the GPU's set-up: unparked (the rows where the kernels read them), then the
+        // pending restart of the averages.
+        g.unpark_last_iterate();
         g.settle();
         let before = frozen_rows(&g);
         assert!(!before.is_empty(), "{what}: no locked hand");
@@ -202,8 +205,12 @@ fn check(what: &str, board: &str, storage: Storage, iters: u32, skip: Option<(&s
             }
         }
         assert_eq!(g.iteration, cpu.iteration, "{what} on {name}");
-        // A symmetry-breaking lock expanded the tree on both the same way.
-        assert_eq!(g.is_isomorphic(), cpu.is_isomorphic(), "{what} on {name}");
+        // A symmetry-breaking lock expanded the tree on both (CubeCL always solves the full tree); a symmetric one
+        // left it reduced on the CPU and the Metal kernels.
+        if !cpu.is_isomorphic() || name.starts_with("metal") {
+            assert_eq!(g.is_isomorphic(), cpu.is_isomorphic(), "{what} on {name}");
+        }
+        g.unpark_last_iterate();
         let after = frozen_rows(&g);
         assert_eq!(before.len(), after.len(), "{what} on {name}");
         for (b, a) in before.iter().zip(&after) {
@@ -322,4 +329,117 @@ fn the_wgsl_kernel_refuses_locks() {
     g.lock_strategy("r:0", &st, None).unwrap();
     let e = crate::gpu_wgpu::WgpuSolver::new(&mut g).err().expect("refused");
     assert!(e.contains("locks"), "{e}");
+}
+
+/// Locks need f32 rows: the CPU refuses a lock on 16-bit storage, and every GPU kernel refuses a 16-bit tree that
+/// carries one (frozen hands set on it directly, or a lock set before the compression), even a kernel that runs
+/// 16-bit storage unlocked.
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn a_16_bit_lock_is_refused_as_on_the_cpu() {
+    let mut g = game("Ks 7d 2c 5h", Storage::F32);
+    g.set_compression(true);
+    let (_, st) = rows(&g, "r:0", 1);
+    assert!(g.lock_strategy("r:0", &st, None).is_err(), "the CPU refuses a 16-bit lock");
+    for (name, run) in runners() {
+        for how in ["frozen", "lock then compress"] {
+            let mut g = game("Ks 7d 2c 5h", Storage::F32);
+            if how == "frozen" {
+                g.set_compression(true);
+                let n = g.t.hands[0].len();
+                let Ok(Node::Action(a)) = crate::tree::find_mut(&mut g.root, "r:0") else { panic!() };
+                a.set_frozen(Some((0..n).map(|h| h % 2 == 0).collect()));
+            } else {
+                let (_, st) = rows(&g, "r:0", 1);
+                g.lock_strategy("r:0", &st, None).unwrap();
+                g.set_compression(true);
+            }
+            let e = run(&mut g, 5).expect_err(&format!("{name}, {how}: a 16-bit lock must be refused"));
+            assert!(e.contains("16-bit"), "{name}, {how}: {e}");
+            eprintln!("{name}, {how}: refused ({e})");
+        }
+    }
+}
+
+/// Measurement, not a gate (run with `--ignored`; results/gpu_parity_2026-12-21, "f32 sums"): the CPU keeps the
+/// showdown, fold, chance and exploitability sums in f64; the GPU kernels in f32 (Metal has no f64). Each spot is
+/// solved from scratch on the CPU and on each kernel, then both games are evaluated on the CPU: exploitability and EV
+/// gaps (% of the pot), and per OOP hand the root EV (per compatible pair) and root average strategy, split into the
+/// hands whose compatible IP mass is tiny (under 1e-3 of IP's total: the cancellation case) and the rest.
+#[test]
+#[ignore = "measurement"]
+fn f32_sums_against_the_cpu_f64_sums() {
+    fn river(tiny: f32) -> Game {
+        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s 9h").unwrap(), pot: 1000.0, eff_stack: 3000.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            cfg.sizes[p][2].bet = vec![50.0];
+            cfg.sizes[p][2].raise = vec![100.0];
+            cfg.sizes[p][2].allin = true;
+        }
+        let oop = Range::parse("AA,KK,QQ,JJ,TT,AK,AQ,AJ,KQ,QJ,76s,43s").unwrap();
+        // Large masses on three combos that block every OOP hand holding Ah, Ad or Kd; everything else tiny, above and
+        // below those hands (wins and losses of similar size: nearly balanced).
+        let t = format!("{tiny:e}");
+        let ip = Range::parse(&format!("AhAd,AhKd,AdKd,AcAs:{t},KcKs:{t},QQ:{t},JJ:{t},TT:{t},AQ:{t},KQ:{t},76s:{t},43s:{t}")).unwrap();
+        Game::new(cfg, [&oop, &ip]).unwrap()
+    }
+    fn compat_share(g: &Game) -> Vec<f64> {
+        let tot: f64 = g.t.weights[1].iter().map(|&w| w as f64).sum();
+        g.t.hands[0]
+            .iter()
+            .map(|&(a, b)| {
+                g.t.hands[1].iter().zip(&g.t.weights[1]).filter(|(&(c, d), _)| a != c && a != d && b != c && b != d).map(|(_, &w)| w as f64).sum::<f64>() / tot
+            })
+            .collect()
+    }
+    fn root_avg(g: &Game) -> Vec<Vec<f32>> {
+        let Node::Action(a) = &g.root else { panic!() };
+        let na = a.children.len();
+        let n = a.strat_sum.len() / na;
+        (0..n)
+            .map(|h| {
+                let tot: f32 = (0..na).map(|i| a.strat_sum[i * n + h]).sum();
+                (0..na).map(|i| if tot > 0.0 { a.strat_sum[i * n + h] / tot } else { 0.0 }).collect()
+            })
+            .collect()
+    }
+    let spots: Vec<(String, Box<dyn Fn() -> Game>, u32)> = vec![
+        ("river, tiny 1e-3".into(), Box::new(|| river(1e-3)), 200),
+        ("river, tiny 1e-5".into(), Box::new(|| river(1e-5)), 200),
+        ("river, tiny 2^-26".into(), Box::new(|| river(1.0 / 67_108_864.0)), 200),
+        ("turn, normal ranges".into(), Box::new(|| game("Ks 7d 2c 5h", Storage::F32)), 100),
+    ];
+    for (what, make, iters) in &spots {
+        let mut cpu = make();
+        for _ in 0..*iters {
+            cpu.iterate();
+        }
+        let share = compat_share(&cpu);
+        let pot = cpu.cfg.pot;
+        let (ec, vc, hc, sc) = (cpu.exploitability_fast().0, cpu.ev_fast(), cpu.hand_evs_fast(0), root_avg(&cpu));
+        let stressed = share.iter().filter(|&&s| s < 1e-3).count();
+        for (name, run) in runners() {
+            let mut g = make();
+            run(&mut g, *iters).unwrap();
+            let (eg, vg, hg, sg) = (g.exploitability_fast().0, g.ev_fast(), g.hand_evs_fast(0), root_avg(&g));
+            let (mut ev_t, mut ev_o, mut st_t, mut st_o) = (0f64, 0f64, 0f32, 0f32);
+            for h in 0..hc.len() {
+                let de = (hc[h] - hg[h]).abs() / pot * 100.0;
+                let ds = sc[h].iter().zip(&sg[h]).map(|(x, y)| (x - y).abs()).fold(0f32, f32::max);
+                if share[h] < 1e-3 {
+                    ev_t = ev_t.max(de);
+                    st_t = st_t.max(ds);
+                } else {
+                    ev_o = ev_o.max(de);
+                    st_o = st_o.max(ds);
+                }
+            }
+            println!(
+                "F32SUMS | {what} | {name} | expl CPU {:.5} GPU {:.5} % pot | OOP EV gap {:.2e} % pot | tiny-mass hands {stressed}: EV gap max {ev_t:.2e} % pot, strategy gap max {st_t:.3} | other hands: EV gap max {ev_o:.2e} % pot, strategy gap max {st_o:.3}",
+                ec / pot * 100.0,
+                eg / pot * 100.0,
+                (vc[0] - vg[0]).abs() / pot * 100.0
+            );
+        }
+    }
 }

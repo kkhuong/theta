@@ -358,6 +358,11 @@ pub fn prepare_rows8(game: &mut Game, rows8: bool) -> Result<bool, String> {
 /// [`prepare_rows8`], keeping a suit-isomorphic (reduced) tree as it is when `keep_reduced` (a backend that reads the
 /// chance nodes' left-out cards, `Plan::mir`).
 pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<bool, String> {
+    // Node locks need f32 rows: the CPU refuses them on 16-bit storage (`lock_strategy`), and so does every GPU
+    // kernel, whatever storage the kernel itself accepts (gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu).
+    if game.is_compressed() && has_locks(game) {
+        return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
+    }
     if game.is_compressed() || (game.is_compact() && !rows8) {
         return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
     }
@@ -368,7 +373,9 @@ pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<
         return Err("the trust-the-read game runs on the CPU".into());
     }
     let li = last_iterate_mode(game)?;
-    // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`.
+    // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`:
+    // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
+    game.unpark_last_iterate();
     game.settle();
     if !keep_reduced {
         game.expand_isomorphic();
