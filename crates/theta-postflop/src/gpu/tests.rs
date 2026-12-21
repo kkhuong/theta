@@ -974,3 +974,120 @@ fn gpu_working_bytes_bound_the_solver() {
         }
     }
 }
+
+// ------------------------------------------------------------ the split terminal sums (gpu_split_sums.metal)
+
+/// One threadgroup of 32 lanes per case: the masses `x` summed as `term_ps` does (the split, then the hardware's
+/// exclusive prefix sum), and `SPAY` on `pay` (cf, w, l, m). Out per lane: the prefix (hi, lo) and the payoff.
+const SPLIT_PROBE: &str = r#"
+kernel void split_probe(device const float *x [[buffer(0)]], device const float *pay [[buffer(1)]], device float *out [[buffer(2)]],
+                        uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                        uint ln [[thread_index_in_simdgroup]]) {
+    threadgroup float MS[1];
+    uint i = tg * 32 + ln;
+    float mine = x[i];
+    SPLIT_MASS(MS, sg, ln, mine);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float sigma = SPLIT_SIGMA(MS, 1);
+    SF pre = simd_prefix_exclusive_sum(SPLIT(SF(mine), sigma));
+    device const float *q = pay + 10 * i;
+    out[3 * i] = pre.x;
+    out[3 * i + 1] = pre.y;
+    out[3 * i + 2] = SPAY(float4(q[0], q[1], q[2], q[3]), SF(q[4], q[5]), SF(q[6], q[7]), SF(q[8], q[9]));
+}
+"#;
+
+fn split_probe(x: &[f32], pay: &[[f32; 10]]) -> Vec<f32> {
+    let dev = MTLCreateSystemDefaultDevice().expect("Metal device");
+    let opts = MTLCompileOptions::new();
+    #[allow(deprecated)]
+    opts.setFastMathEnabled(false);
+    let src = format!("#define XSUM 1\n{SPLIT_METAL}\n{SPLIT_PROBE}");
+    let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&src), Some(&opts)).expect("shader");
+    let f = lib.newFunctionWithName(&NSString::from_str("split_probe")).expect("split_probe");
+    let pipe = dev.newComputePipelineStateWithFunction_error(&f).expect("pipeline");
+    let (xb, pb) = (buffer(&dev, x).unwrap(), buffer(&dev, pay).unwrap());
+    let mut ob = zeros(&dev, x.len() * 12).unwrap();
+    let queue = dev.newCommandQueue().unwrap();
+    let cb = queue.commandBuffer().unwrap();
+    let enc = cb.computeCommandEncoder().unwrap();
+    enc.setComputePipelineState(&pipe);
+    for (i, b) in [&xb, &pb, &ob].into_iter().enumerate() {
+        // SAFETY: binds a live buffer of ours at offset 0; the kernel's `x.len() / 32` groups of 32 lanes read one
+        // mass and ten payoff floats and write three floats per lane, the buffers' lengths.
+        unsafe { enc.setBuffer_offset_atIndex(Some(b), 0, i) };
+    }
+    enc.dispatchThreadgroups_threadsPerThreadgroup(
+        MTLSize { width: x.len() / 32, height: 1, depth: 1 },
+        MTLSize { width: 32, height: 1, depth: 1 },
+    );
+    enc.endEncoding();
+    cb.commit();
+    cb.waitUntilCompleted();
+    // SAFETY: our own buffer of three floats per lane; the command buffer has finished.
+    unsafe { slice::<f32>(&mut ob, x.len() * 3) }.to_vec()
+}
+
+/// The split sums keep what they promise on this GPU and compiler: the prefix sums right to 2^-36 of the total mass
+/// and a near-balanced payoff right to 2^-42 of its largest product, both far below plain f32 (which must fail the
+/// same bounds here, so the test can see a compiler that cancels sigma or fuses a product into a sum).
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn split_sums_keep_their_precision() {
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let mut s = 0x2545_F491_4F6C_DD1Du64;
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let cases = 512;
+    let (mut x, mut pay) = (vec![], vec![]);
+    for c in 0..cases {
+        let scale = 2f64.powi(c % 60 - 40);
+        for _ in 0..32 {
+            // Weights of one size, or spread over 26 binades.
+            let spread = if c % 2 == 0 { 0 } else { (rnd() * 26.0) as i32 };
+            x.push((scale * rnd() * 2f64.powi(-spread)) as f32);
+            // Win and loss masses whose products nearly cancel, and a small matched term.
+            let mut pair = |v: f64| [v as f32, (v * (rnd() - 0.5) * 2f64.powi(-24)) as f32];
+            let (w, l, m) = (pair(scale * 0.7), pair(scale * 0.9), pair(scale * 0.8));
+            let (w, l) = ([w[0] * (0.5 + rnd() as f32), w[1]], [l[0] * (0.5 + rnd() as f32), l[1]]);
+            let win = (100.0 * (0.5 + rnd())) as f32;
+            pay.push([0.0, win, -win * w[0] / l[0], (1e-6 * rnd()) as f32, w[0], w[1], l[0], l[1], m[0], m[1]]);
+        }
+    }
+    let out = split_probe(&x, &pay);
+    let (mut worst, mut worst_f32) = ([0f64; 2], [0f64; 2]);
+    for c in 0..cases as usize {
+        let row = &x[32 * c..32 * (c + 1)];
+        let total: f64 = row.iter().map(|&v| v as f64).sum();
+        let (mut exact, mut plain) = (0f64, 0f32);
+        for (k, &v) in row.iter().enumerate() {
+            let i = 32 * c + k;
+            let got = out[3 * i] as f64 + out[3 * i + 1] as f64;
+            worst[0] = worst[0].max((got - exact).abs() / total);
+            worst_f32[0] = worst_f32[0].max((plain as f64 - exact).abs() / total);
+            exact += v as f64;
+            plain += v;
+            let q = pay[i];
+            let term = |a: usize, hi: usize| q[a] as f64 * (q[hi] as f64 + q[hi + 1] as f64);
+            let (a, b, m) = (term(1, 4), term(2, 6), term(3, 8));
+            let (want, big) = (a + b + m, a.abs().max(b.abs()));
+            // The f32 result's own rounding is allowed for: 2^-23 of the value.
+            let off = |v: f32| ((v as f64 - want).abs() - want.abs() * 2f64.powi(-23)).max(0.0) / big;
+            worst[1] = worst[1].max(off(out[3 * i + 2]));
+            worst_f32[1] = worst_f32[1].max(off(q[1] * q[4] + q[2] * q[6] + q[3] * q[8]));
+        }
+    }
+    eprintln!("split sums: prefix 2^{:.1} (f32 2^{:.1}), payoff 2^{:.1} (f32 2^{:.1})", worst[0].log2(), worst_f32[0].log2(), worst[1].log2(), worst_f32[1].log2());
+    let bound = [2f64.powi(-36), 2f64.powi(-42)];
+    for k in 0..2 {
+        assert!(worst[k] <= bound[k], "{}: {:e} over {:e}", ["prefix", "payoff"][k], worst[k], bound[k]);
+        assert!(worst_f32[k] > 100.0 * bound[k], "the test cannot tell f32 from the split: {:e}", worst_f32[k]);
+    }
+}
