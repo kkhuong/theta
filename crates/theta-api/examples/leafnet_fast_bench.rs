@@ -3,14 +3,15 @@
 //! by flop, then stack-to-pot ratio), every variant of VARIANTS solves the same spot one after the other on the same
 //! machine, and a tight solve gives the truth. One JSON line per spot: per variant the iterations, the warm start's
 //! own iterations, CPU and wall seconds, exploitability and the 2 x 169 class deltas (postflop minus check-down,
-//! share of the pot) with their weights; with `subs` the turn subgames' count, kept / dropped and own exploitability.
+//! share of the pot) with their weights, and `curve` (iterations, exploitability % of the pot at every check); with `subs` the turn subgames' count, kept / dropped and own exploitability.
 //!
 //!   THETA_THREADS=8 cargo run --release -p theta-api --example leafnet_fast_bench -- OUT.jsonl FIRST COUNT
 //!
 //! Env: LEAFNET_BENCH_VARIANTS (comma-separated; default `cold20,cold10,ws2_20,ws2_10,ws5_10,wr3_10,subs2`):
 //! `coldC` cold, a check every C iterations; `wsK_C` strategy warm start worth K iterations, checks every C;
 //! `wrW_C` regret warm start of weight W/10; `waW_C` strategy-as-regrets (`Method::StrategyAsRegrets`), clock W/10 of the seed's; `subsK` cold20 reading K turn cards per flop line. LEAFNET_TRUTH_TARGET
-//! (% pot, 0.2) and LEAFNET_TRUTH_MAXIT (400): the truth. LEAFNET_TARGET / LEAFNET_MAXIT / LEAFNET_SPR_MAX as
+//! (% pot, 0.2) and LEAFNET_TRUTH_MAXIT (400): the truth (a cold solve); LEAFNET_TRUTH_WARM=1 adds the same tight
+//! solve from a strategy warm start (`truth_warm`). LEAFNET_TARGET / LEAFNET_MAXIT / LEAFNET_SPR_MAX as
 //! leafnet_data (2, 60, 15). Each warm variant keeps its own chain of seeds (its last solve on the flop).
 
 use std::io::Write;
@@ -100,6 +101,7 @@ fn main() {
         g.check_every = 20;
         g
     };
+    let truth_warm = (envf("LEAFNET_TRUTH_WARM", 0.0) > 0.0).then(|| variant("ws2_20").gen);
     for (n, _, _) in todo {
         if have.contains(&(n as u64)) {
             continue;
@@ -130,6 +132,7 @@ fn main() {
                 "warm_seconds": last.warm_seconds, "cpu": cpu, "wall": wall, "exploitability_pct": solved.exploitability_pct,
                 "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
             });
+            v["curve"] = serde_json::json!(last.curve.iter().map(|&(i, e)| (i, e / pot * 100.0)).collect::<Vec<_>>());
             if gen.subs > 0 {
                 let subs: Vec<serde_json::Value> = last
                     .samples
@@ -160,6 +163,17 @@ fn main() {
             Err(e) => {
                 eprintln!("{n} truth: {e}");
                 ok = false;
+            }
+        }
+        // The cold truth continues the cold solve's own path, so it sits nearer to the cold labels by construction:
+        // a tight solve from a warm start is the other side of the comparison.
+        if let Some(g) = &truth_warm {
+            match run(g, &truth_settings) {
+                Ok(x) => line["truth_warm"] = x,
+                Err(e) => {
+                    eprintln!("{n} warm truth: {e}");
+                    ok = false;
+                }
             }
         }
         if !ok {

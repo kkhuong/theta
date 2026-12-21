@@ -122,6 +122,14 @@ def warm_report(path):
             c = st.fmean(diff(l["variants"][ref], l["truth"])[0] for l in m)
             w = st.fmean(diff(l["variants"][v], l["truth"])[0] for l in m)
             print(f"  {v}: {len(m)} spots, {c:.3f} / {w:.3f}")
+    tw = [l for l in bench if l.get("truth_warm", {}).get("warmed")]
+    if tw:
+        print(f"\nboth tight solves ({len(tw)} seeded spots): cold truth against warm truth, class / range: "
+              f"{st.fmean(diff(l['truth'], l['truth_warm'])[0] for l in tw):.3f} / {st.fmean(diff(l['truth'], l['truth_warm'])[1] for l in tw):.3f}")
+        for v in names:
+            a = st.fmean(diff(l["variants"][v], l["truth"])[0] for l in tw)
+            b = st.fmean(diff(l["variants"][v], l["truth_warm"])[0] for l in tw)
+            print(f"  {v}: class error against the cold truth {a:.3f}, against the warm truth {b:.3f}")
     if "subs2" in names:
         subs = [s for l in bench for s in l["variants"]["subs2"].get("subs", [])]
         kept = [s for s in subs if s["kept"]]

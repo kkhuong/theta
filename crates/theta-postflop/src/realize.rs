@@ -373,6 +373,9 @@ fn solve_flop_evs_with(
         clock.mark(&mut trace, |t| &mut t.iterate);
         let ((e, _), evs) = game.exploitability_fast_evs();
         (expl, post) = (e, evs);
+        if let Some(g) = gen.as_deref_mut() {
+            g.curve.push((game.iteration - clock0, expl / scale));
+        }
         clock.mark(&mut trace, |t| &mut t.check);
         if let Some((down, to_chips)) = &early {
             let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)));
@@ -435,6 +438,8 @@ pub struct GenSolve {
     pub warm_iterations: u32,
     pub warm_seconds: f64,
     pub samples: Vec<SubSample>,
+    /// Out: every exploitability check as (iterations run since the seed, exploitability in the returned units).
+    pub curve: Vec<(u32, f64)>,
 }
 
 /// Which turn subgames [`GenSolve::subs`] reads: after every flop line that ends in the turn card (check-check,

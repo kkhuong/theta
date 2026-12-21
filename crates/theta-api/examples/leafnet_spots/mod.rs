@@ -206,6 +206,8 @@ pub struct GenOut {
     pub warm_seconds: f64,
     pub warmed: bool,
     pub samples: Vec<theta_postflop::realize::SubSample>,
+    /// Every exploitability check: (iterations since the seed, exploitability in chips).
+    pub curve: Vec<(u32, f64)>,
 }
 
 #[allow(dead_code)]
@@ -355,7 +357,7 @@ impl Gen {
         if let Some(game) = g.game.take() {
             *self.seed.lock().unwrap() = Some((r.board.clone(), game));
         }
-        *self.last.lock().unwrap() = GenOut { warm_iterations: g.warm_iterations, warm_seconds: g.warm_seconds, warmed, samples: std::mem::take(&mut g.samples) };
+        *self.last.lock().unwrap() = GenOut { warm_iterations: g.warm_iterations, warm_seconds: g.warm_seconds, warmed, samples: std::mem::take(&mut g.samples), curve: std::mem::take(&mut g.curve) };
         Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
     }
 }
