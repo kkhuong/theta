@@ -569,21 +569,22 @@ section 9):
   vs 150 MB for its compact CPU solve) mean the compact storage saves no memory there. Where the time goes (flop:
   terminals 65 %, reach rows 17 %, values 13 %) and what would beat the CPU on chip EV (a subtree-major kernel)
   are in that README.
-- **Two kernels; the subtree-major one is the default** (merged 2026-12-19, `results/gpu_subtree_2026-12-18/README.md`
-  and its `merge/`). `device: "gpu"` runs `theta_postflop::gpu_kernel::GpuRun`, which picks:
+- **Two kernels; the faster one runs** (subtree kernel merged 2026-12-19, `results/gpu_subtree_2026-12-18/README.md`
+  and its `merge/`; routing re-measured 2026-12-20, `results/gpu_speed_2026-12-20/README.md`). `device: "gpu"` runs
+  `theta_postflop::gpu_kernel::GpuRun`, which picks:
+  - the **breadth-first** kernel (`gpu::GpuSolver`, the design above) wherever it measured faster
+    (`gpu_kernel::subtree_slower`): since its prefix-sum showdowns (`term_ps`) rivers and turns in f32, low_memory and
+    compact storage, as well as flop trees (the subtree kernel's top tree is walked by one threadgroup) and ranges
+    under 64 hands; and for what the subtree kernel does not take yet (exact bunching);
   - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): the tree cut into units of about equal work, one
     threadgroup walking each unit depth-first with the terminal sweep fused in, then one threadgroup over the nodes
-    above the cut. f32 storage with sums (DCFR) or without (low_memory, DCFR+), chip EV, rake, ICM and bounty payoff
-    tables, chance nodes. 1.3-3.2x the breadth-first kernel and about 16x less GPU working memory on a turn (1.8 vs
-    29.6 MB); against the CPU (11 threads) it ties river_srp, wins bigger rivers 1.9x and is 0.77x on the turn;
-  - the **breadth-first** kernel (`gpu::GpuSolver`, the design above) for what the subtree kernel does not take yet
-    (exact bunching) and where it measured faster: ranges under 64 hands (river_polar: subtree 0.43x, a 32-thread
-    group scans 52 card segments one by one) and flop trees (0.63-0.67x: one threadgroup walks the 1036-node top
-    tree). The compact storage's 8-bit rows run on the subtree kernel since 2026-12-19 (results/
-    gpu_subtree_compact_2026-12-19): river 2.2x and turn 1.24x the breadth-first kernel, and 1.4-2.5x this Mac's CPU.
+    above the cut. f32 storage with sums (DCFR) or without (low_memory, DCFR+), the compact storage's 8-bit rows, chip
+    EV, rake, ICM and bounty payoff tables, chance nodes. About 16x less GPU working memory than the breadth-first
+    kernel (1.8 vs 29.6 MB on a turn), so it runs where the breadth-first kernel's working rows
+    (`gpu_kernel::breadth_first_bytes`, an upper bound of `GpuSolver::bytes`) would not fit half the available memory,
+    and `run.gpu_kernel_note` says so. The CPU+GPU split (device both) always uses it.
 
-  The answer's `run.gpu_kernel` is `subtree` or `breadth_first`, with `run.gpu_kernel_note` giving the reason for the
-  fallback; locks, 16-bit storage, separable / marginal bunching and other CFR variants solve on the CPU
+  The answer's `run.gpu_kernel` is `breadth_first` or `subtree`, with `run.gpu_kernel_note` giving the reason; locks, 16-bit storage, separable / marginal bunching and other CFR variants solve on the CPU
   (`run.device_note`), as before. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
@@ -595,7 +596,8 @@ section 9):
   `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target), `GPU_PS=0`
   the breadth-first kernel's terminals before `term_ps`, `GPU_BUILDS=N` times N set-ups in a row. Since `term_ps` the
   breadth-first kernel measured faster than the subtree one on river_srp (0.097 vs 0.156 ms) and turn_srp (1.98 vs
-  2.97 ms) at ~16x the GPU memory; the routing is not changed yet (results/gtopen_port_2026-12-20). Keeping the GPU
+  2.97 ms) at ~16x the GPU memory; the routing follows since 2026-12-20 (results/gpu_speed_2026-12-20). `BOARD=`,
+  `MENU=big` and `RANGES=wide` run gpu_bench's trees on other boards, menus and ranges. Keeping the GPU
   set-up between flops (GTOpen 1.55.1) gains nothing measurable on Metal: Metal caches compiled shaders itself, and a
   flop's set-up is the CPU's table building (same README).
 - **CPU and GPU on one solve** (`device: "both"`, engine `theta_postflop::gpu_split`, 2026-12-19): each pass the

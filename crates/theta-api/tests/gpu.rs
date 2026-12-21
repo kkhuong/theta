@@ -32,8 +32,9 @@ fn agree(board: &str, iterations: u64) {
     let gpu = call("postflop_solve", spot(board, "gpu", iterations));
     assert_eq!(cpu["run"]["device"], "cpu");
     assert_eq!(gpu["run"]["device"], "gpu", "{}", gpu["run"]);
-    // The subtree-major kernel takes plain f32 trees (results/gpu_subtree_2026-12-18/merge); CPU runs name none.
-    assert_eq!(gpu["run"]["gpu_kernel"], "subtree", "{}", gpu["run"]);
+    // Rivers and turns run on the breadth-first kernel, faster since its prefix-sum showdowns (results/gpu_speed_2026-12-20;
+    // the subtree kernel where only it fits memory); CPU runs name none.
+    assert_eq!(gpu["run"]["gpu_kernel"], "breadth_first", "{}", gpu["run"]);
     assert!(cpu["run"].get("gpu_kernel").is_none(), "{}", cpu["run"]);
     let (ec, eg) = (f(&cpu["exploitability"]), f(&gpu["exploitability"]));
     let bound = ec + eg + 0.002 * 100.0;
@@ -134,8 +135,8 @@ fn low_memory_and_compact_on_the_gpu_agree_with_the_cpu() {
         let (cpu, gpu) = (solve("cpu"), solve("gpu"));
         assert_eq!(cpu["run"]["device"], "cpu");
         assert_eq!(gpu["run"]["device"], "gpu", "{key}: {}", gpu["run"]);
-        // low_memory (f32 rows) and compact (8-bit river rows, since 2026-12-19) on the subtree kernel.
-        assert_eq!(gpu["run"]["gpu_kernel"], "subtree", "{key}: {}", gpu["run"]);
+        // low_memory (f32 rows) and compact (8-bit river rows) on the breadth-first kernel (results/gpu_speed_2026-12-20).
+        assert_eq!(gpu["run"]["gpu_kernel"], "breadth_first", "{key}: {}", gpu["run"]);
         assert_eq!(gpu["run"]["estimate"]["low_memory"], true, "{key}");
         if key == "storage" {
             assert_eq!(gpu["run"]["estimate"]["storage"], "compact");
