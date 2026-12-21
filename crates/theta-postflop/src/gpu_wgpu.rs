@@ -1150,14 +1150,17 @@ mod tests {
                 _ => {}
             }
         }
+        // small (WARP, which compiles a turn's kernel for many minutes and timed out here on 2026-12-20): the smallest
+        // river; its rows still straddle the small chunks.
+        let board = if small_only() { "Ks 7d 2c 5h 9s" } else { "Ks 7d 2c 5h" };
         for li in [false, true] {
             let make = || {
                 if li {
-                    let mut g = crate::tree::build_without_sums(|| game("Ks 7d 2c 5h", &[50.0], 2, false));
+                    let mut g = crate::tree::build_without_sums(|| game(board, &[50.0], 2, false));
                     g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
                     g
                 } else {
-                    game("Ks 7d 2c 5h", &[50.0], 2, false)
+                    game(board, &[50.0], 2, false)
                 }
             };
             let mut out = vec![];
