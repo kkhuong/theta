@@ -1,4 +1,4 @@
-//! The 3-player bench spots (river, turn, flop, label, label_wide), shared by the GPU benches so that every backend
+//! The 3-player bench spots (river, river_growing, river_big, turn_mid, turn, flop, label, label_wide), shared by the GPU benches so that every backend
 //! times the same trees. Chip EV, no ante (postflop; the dead money is in the pot).
 
 use std::sync::Arc;
@@ -42,11 +42,16 @@ pub fn game(class: &str) -> Game {
     let board_env = std::env::var("BOARD").ok();
     let (board, pot, stacks, menus, cap, dens, compress): (&str, f64, [f64; 3], [StreetMenu; 3], u32, [f32; 3], bool) = match class {
         "river" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.35, 0.25, 0.2], false),
+        // The river with the ranges growing in seat order: every second opponent has the larger range.
+        "river_growing" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.2, 0.25, 0.35], false),
+        // Between the river and the turn, to place `auto`'s smallest tree (gpu_multiway_route::auto_min_decisions).
+        "river_big" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[33.0, 75.0, 150.0], &[60.0, 100.0], true)], 3, [0.35, 0.25, 0.2], false),
+        "turn_mid" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], false), menu(&[75.0], &[], false)], 1, [0.3, 0.2, 0.15], false),
         "turn" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], true), menu(&[75.0], &[], true)], 2, [0.3, 0.2, 0.15], false),
         "flop" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 50.0], [menu(&[50.0], &[], true), menu(&[75.0], &[], true), menu(&[], &[], true)], 1, [0.12, 0.1, 0.08], false),
         "label" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 90.0], [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)], 2, [0.40, 0.25, 0.12], true),
         "label_wide" => ("Kd 8s 3h", 10.0, [60.0, 60.0, 60.0], [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)], 2, [0.5, 0.35, 0.2], true),
-        _ => panic!("class: river | turn | flop | label | label_wide"),
+        _ => panic!("class: river | river_growing | river_big | turn_mid | turn | flop | label | label_wide"),
     };
     let board = board_env.as_deref().unwrap_or(board);
     let u = |x: f64| (x * UNIT as f64).round() as i64;

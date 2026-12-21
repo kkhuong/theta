@@ -58,6 +58,7 @@ inline R operator+(R a, R b) {
 inline R operator-(R a) { return R{-a.hi, -a.lo}; }
 inline R operator-(R a, R b) { return a + (-b); }
 inline R operator*(R a, R b) {
+    #pragma clang fp contract(off) // hi = p + e must not fuse with p's product (e would count twice)
     float p = a.hi * b.hi;
     float e = fma(a.hi, b.hi, -p) + (a.hi * b.lo + a.lo * b.hi);
     float hi = p + e;
@@ -65,6 +66,7 @@ inline R operator*(R a, R b) {
 }
 // A double-float times an f32.
 inline R mulf(R a, float b) {
+    #pragma clang fp contract(off) // hi = p + e must not fuse with p's product (e would count twice)
     float p = a.hi * b;
     float e = fma(a.hi, b, -p) + a.lo * b;
     float hi = p + e;
