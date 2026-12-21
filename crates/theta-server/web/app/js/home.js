@@ -114,7 +114,7 @@ export function homePage() {
       const n = (x) => Number(x || 0).toLocaleString('en-US');
       libCount.textContent = `${n(s.total)} spots · ${n(s.counts.included)} included · ${n(s.counts.downloaded)} downloaded`;
       clear(fmtRow, s.tree.map((f) => {
-        const a = h('a', { class: 'lb-chipbtn', href: '#/library', title: `${f.label}: ${n(f.count)} spots` }, h('b', null, f.label), h('span', null, n(f.count)));
+        const a = h('a', { class: 'lb-chipbtn', href: '#/library', title: `${f.label}: ${n(f.count)} spots`, 'aria-label': `${f.label}, ${n(f.count)} spots` }, h('b', null, f.label), ' ', h('span', null, n(f.count)));
         a.addEventListener('click', () => store.set('library.state', { ...store.get('library.state', {}), path: [f.id] }));
         return a;
       }));
