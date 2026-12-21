@@ -70,6 +70,15 @@ fn frequencies(solver: &McSolver) -> Vec<(String, f64, Vec<f64>)> {
     out
 }
 
+/// Waits while another job times (`~/Code/.bench_lock` or a `~/Code/.bench_want_*` file), checked before every iteration.
+fn bench_wait() {
+    let dir = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Code");
+    let busy = || dir.join(".bench_lock").exists() || std::fs::read_dir(&dir).map(|r| r.flatten().any(|e| e.file_name().to_string_lossy().starts_with(".bench_want_"))).unwrap_or(false);
+    while busy() {
+        std::thread::sleep(std::time::Duration::from_secs(10));
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let name = args.first().map(String::as_str).unwrap_or("3max40");
@@ -127,7 +136,7 @@ fn main() {
         let ts = std::time::Instant::now();
         let mut expl = Vec::new();
         for (flop, fw) in flops(n_flops) {
-            let r = pool.install(|| theta_postflop::realize3::solve_flop_evs3(&flop, spot.pot, behind, &bets, [&ranges[0], &ranges[1], &ranges[2]], 3.0, 40, 10, 6 << 30));
+            let r = pool.install(|| theta_postflop::realize3::solve_flop_evs3(&flop, spot.pot, behind, &bets, [&ranges[0], &ranges[1], &ranges[2]], 3.0, 40, 10, 6 << 30, &bench_wait));
             let r = match r {
                 Ok(r) => r,
                 Err(e) => {
