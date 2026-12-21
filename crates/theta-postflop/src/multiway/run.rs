@@ -80,7 +80,9 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
         if check {
             (ev, gain, root_values) = g.exploitability_values();
             checked_at = Some(g.iterations);
-            let worst = gain.iter().cloned().fold(0.0, f64::max);
+            // A NaN in any hand's root value reaches its player's gain (the average values sum over every action), so
+            // this one test covers the root values too.
+            let worst = theta_runtime::gains::worst_gain(&gain)?;
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: g.iterations, max_gain: worst, max_gain_pct_pot: pct });
             guard.record(g.iterations as u64, pct);
@@ -101,6 +103,7 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
     if ev.is_empty() {
         (ev, gain, root_values) = g.exploitability_values();
         checked_at = Some(g.iterations);
+        theta_runtime::gains::worst_gain(&gain)?;
     }
     if checked_at != Some(g.iterations) {
         // Not checked at the final iteration (the loop always checks there; kept safe): no values to reuse.

@@ -561,7 +561,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
                     out.copy_from_slice(&cfv[..nt]);
                     for row in cfv[nt..].chunks_exact(nt) {
                         for (o, &c) in out.iter_mut().zip(row) {
-                            *o = o.max(c);
+                            *o = theta_runtime::gains::max32(*o, c);
                         }
                     }
                     // A best response cannot deviate where the strategy is locked.
@@ -1225,6 +1225,41 @@ mod tests {
             Node::Action(a) => a.children.iter().find_map(first_showdown),
             Node::Chance(c) => c.children().iter().find_map(first_showdown),
             Node::Fold { .. } => None,
+        }
+    }
+
+    /// A NaN payoff on one line shows in the heads-up exploitability, f32 and 16-bit, at the start and midway. The
+    /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
+    /// and a stop rule `exploitability <= target` was met.
+    #[test]
+    fn a_nan_payoff_reaches_the_exploitability() {
+        fn break_first_fold(n: &mut Node) -> bool {
+            match n {
+                Node::Fold { pot, .. } => {
+                    *pot = f64::NAN;
+                    true
+                }
+                Node::Action(a) => a.children.iter_mut().any(break_first_fold),
+                Node::Chance(c) => c.children_mut().iter_mut().any(break_first_fold),
+                Node::Showdown { .. } => false,
+            }
+        }
+        for compressed in [false, true] {
+            for before in [0, 10] {
+                let mut g = turn_game();
+                g.set_compression(compressed).unwrap();
+                for _ in 0..before {
+                    g.iterate();
+                }
+                assert!(g.exploitability_fast().0.is_finite());
+                assert!(break_first_fold(&mut g.root));
+                assert!(g.exploitability_fast().0.is_nan(), "16-bit {compressed}, after {before}: {}", g.exploitability_fast().0);
+                for _ in 0..10 {
+                    g.iterate();
+                }
+                assert!(!(g.exploitability_fast().0 <= 1e9), "16-bit {compressed}, after {before}: a target is met");
+                assert!(!(g.exploitability().0 <= 1e9), "16-bit {compressed}, after {before}: a target is met (reference walk)");
+            }
         }
     }
 

@@ -1480,7 +1480,11 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             spot.engine.iterate(chunk)
         };
         iterate_ms += iter_started.elapsed().as_secs_f64() * 1000.0;
-        let step = step.and_then(|_| spot_results(spot));
+        let step = step.and_then(|_| spot_results(spot)).and_then(|r| {
+            // Once per check: a NaN or an infinity ends the solve with an error, never with a result.
+            let v = [r.ev[0], r.ev[1], r.mes[0], r.mes[1], r.exploitability, spot.gaps[0], spot.gaps[1]];
+            theta_runtime::gains::all_finite("a root value (EVs, best responses, exploitability, gains)", &v).map(|()| r)
+        });
         match step {
             Ok(r) => results = r,
             Err(e) => {
