@@ -298,7 +298,7 @@ pub fn end_curve_with(
     }
     let state = &pos.state;
     let (oop, ip) = (spot.players[spot.order[0]], spot.players[spot.order[1]]);
-    if setup.stacks.iter().sum::<i64>() != state.stacks.iter().sum::<i64>() + state.pot() {
+    if setup.stacks.iter().sum::<i64>() + setup.splash != state.stacks.iter().sum::<i64>() + state.pot() {
         return Err(format!("end {}: the chips at the end do not add up to the stacks at the start", spot.path));
     }
     value_curve(setup, valuation, &state.stacks, [oop, ip], state.pot(), points)
