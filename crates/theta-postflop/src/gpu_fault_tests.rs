@@ -194,3 +194,27 @@ fn nothing_is_read_from_a_failed_run() {
     run.iterate(1).unwrap();
     assert!(run.sync_strategy_sums(&mut g).unwrap_err().contains("could not be read"));
 }
+
+/// What the marks and their check cost a step (run in a quiet window: `--ignored --nocapture`), beside steps of 1 and
+/// 10 iterations. The breadth-first kernel marks one row only: less than this.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+#[ignore = "timing"]
+fn the_marks_cost_next_to_nothing() {
+    for board in [RIVER, TURN] {
+        let mut g = game(board, Storage::F32);
+        let mut s = crate::gpu_subtree::SubtreeSolver::new(&mut g).unwrap();
+        s.iterate(10).unwrap();
+        let best = |f: &mut dyn FnMut() -> f64| (0..50).map(|_| f()).fold(f64::INFINITY, f64::min);
+        let marks = best(&mut || s.mark_seconds());
+        let [one, ten] = [1, 10].map(|n| {
+            best(&mut || {
+                let t = std::time::Instant::now();
+                s.iterate(n).unwrap();
+                t.elapsed().as_secs_f64()
+            })
+        });
+        eprintln!("MARKS {board}: {} units, marks + check {:.2} us; step of 1 iteration {:.1} us ({:.3} %), of 10 {:.1} us ({:.3} %)",
+            s.units(), marks * 1e6, one * 1e6, 100.0 * marks / one, ten * 1e6, 100.0 * marks / ten);
+    }
+}

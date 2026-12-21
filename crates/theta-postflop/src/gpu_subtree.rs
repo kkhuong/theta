@@ -1237,6 +1237,19 @@ impl SubtreeSolver {
         })
     }
 
+    /// Seconds one step's marks and check take (the timing test's figure).
+    #[cfg(test)]
+    pub(crate) fn mark_seconds(&mut self) -> f64 {
+        let t = std::time::Instant::now();
+        self.mark_unwritten(self.cut.units, true);
+        let _ = std::hint::black_box(self.check_written(self.cut.units, true, 1));
+        // The check stops at the first mark: read every slot, as a good step's check does.
+        let rows = self.value_slots();
+        let n: usize = self.must_write(self.cut.units, true).iter().map(|&s| rows[s * self.maxh..][..self.maxh].iter().filter(|x| x.is_finite()).count()).sum();
+        std::hint::black_box(n);
+        t.elapsed().as_secs_f64()
+    }
+
     /// `count` iterations in one command buffer. An error (a command failed, or left no trace of having run:
     /// `crate::gpu_fault`) leaves the rows unusable.
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
