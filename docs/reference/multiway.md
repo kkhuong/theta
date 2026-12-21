@@ -270,6 +270,25 @@ first, side pots by investment, odd chip to the smallest investment among tied w
 bounties), then valued by theta-preflop's `Valuation::end` (ICM, MTT ICM, FGS, KO, PKO), each distinct
 end state once.
 
+### What a solve spends its time on (2026-12-21)
+
+Measured on the three-player leaf net's label tree (flop b33, turn and river check or all-in; `results/3way_speed_2026-12-21`),
+one thread: 70-90 % of an iteration is the terminal kernels (most of it showdowns with one opponent folded, `two_way`,
+then 3-way all-ins, `sweep_u`), the rest the walk (regret matching, 16-bit decode and encode, dealing). Since then, with
+the same bits as before:
+
+- The kernel of a terminal (`Terminal::route`: heads-up, two-way with the payoff by class, sweep, ICM paths) depends
+  only on its payoff table, the folds and the traverser, so the game works it out once per (payoff table, traverser)
+  (`Ctx::routes`, `[pay * n + traverser]`) instead of testing separability and reading the payoff cells at every
+  evaluation. Other engines on the same game (a GPU plan) can read their payoff cells from it.
+- `sweep_u`'s card rows carry, with each opponent hand, the other opponent's reach of the same combo and the combo's
+  strength, and a strength group's 52-term sum is reused when no opponent hand changed class since the last group.
+  `two_way` runs its constant payoffs (folds) through a copy without class lookups.
+- A best-response check (`Game::exploitability`) computes the average-strategy values and the best responses in one
+  walk per player: the opponents play their average strategies in both, so every terminal's value is the same and is
+  evaluated once. `Game::exploitability_values` also returns the root values, from which `hand_evs_from` gives the hand
+  EVs without another walk (`run::Outcome::root_values`; the operation's `hand_evs` uses them).
+
 ## Bunching
 
 `Game::set_bunching(folded, &rho)` weights every terminal by the folded players' chance of holding none of its
@@ -348,6 +367,9 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 - 16-bit storage gives the same values as f32 to within 1% of the pot;
 - suit isomorphism (Ks8s4s7d) gives the same values and gains as the full tree, with fewer decisions;
 - `schema()` lists every top-level key.
+- the 2026-12-21 speed changes give the same bits as the code they replaced (`tests/multiway_speed.rs`, and
+  `showdown::tests::sweep_u_embedded_rows_same_bits` on random rivers, ranges, reaches and payoffs): routed kernels vs
+  routing at every evaluation, one-walk vs two-walk exploitability, hand EVs from the check vs their own walk.
 
 ## Credits
 
