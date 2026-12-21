@@ -1052,6 +1052,8 @@ impl Decision {
             store.visits.store(store.data[0].get().round() as u64, Ordering::Relaxed);
         }
         self.store = store;
+        // `values` left them out already.
+        self.warm_up = 0;
     }
 
     pub fn unlock(&mut self, action: usize) {
