@@ -153,9 +153,8 @@ combined batch branch \code{theta-batch-1220}). Everything not marked was on mai
 
 Table~\ref{tab:dec20} lists the work of 20 December 2026 described in this guide, with its status as of that day and
 where it is described. ``Main'' means merged into Theta's main branch on the public repository (\code{origin/main}); ``branch'' means finished on the named branch and
-waiting to merge (most are also in the combined batch branch \code{theta-batch-1220}). The GPU suit symmetry and the GTO
-Wizard match suite were in a merge train at the end of the day (suit symmetry's first train failed CI and was re-queued), so
-they are listed as branches.
+waiting to merge (most are also in the combined batch branch \code{theta-batch-1220}). The GPU suit symmetry merged on its third train (the first two were stopped by a
+killed test run and a CI time limit on Windows' software GPU, not by wrong answers).
 
 {\small
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{6.4cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{3.6cm}@{}}
@@ -168,7 +167,7 @@ Change & Status & Section & Source (\code{results/\dots}) \\
 Change & Status & Section & Source \\
 \midrule
 \endhead
-Suit symmetry on the GPU: every kernel solves the reduced tree & branch \code{theta-gpu-iso} & \ref{sec:gpuiso} & \cmd{gtopen_port_2026-12-20} \\
+Suit symmetry on the GPU: every kernel solves the reduced tree & main (merged 16:20) & \ref{sec:gpuiso} & \cmd{gtopen_port_2026-12-20} \\
 Breadth-first GPU kernel: prefix-sum terminals & main & \ref{sec:gpu} & \cmd{gtopen_port_2026-12-20} \\
 wgpu on Metal against native Metal: keep the Metal kernels & main (verdict) & \ref{sec:wgpuverdict} & \cmd{gpu_wgpu_vs_metal_2026-12-20} \\
 wgpu with IEEE math on Metal & main & \ref{sec:wgpufixes} & \cmd{gpu_wgpu_fixes_2026-12-20} \\
@@ -183,7 +182,7 @@ Storage comparison; \code{compact\_avg} prototype & branch \code{theta-storage-c
 Tournament leaf net (ICM, FGS, MTT ICM, bounties); zero-sum fix & branch \code{theta-leafnet-fgs} & \ref{sec:leaftour} & \cmd{leafnet_fgs_2026-12-20} \\
 Cheaper leaf-net training data & branch \code{theta-datagen-fast} & \ref{sec:leaftour} & \cmd{datagen_fast_2026-12-20} \\
 Exploit ladders (node-lock ladders) & branch \code{theta-nodelock-ladder-ui} & \ref{sec:ladder} & \cmd{nodelock_ladder_2026-12-20} \\
-GTO Wizard match suite; \code{gtow\_library} tree preset & branch \code{theta-gtow-suite} & \ref{sec:gtowsuite}, \ref{sec:trees} & \cmd{gtow_suite_2026-12-20} \\
+GTO Wizard match suite; \code{gtow\_library} tree preset & main & \ref{sec:gtowsuite}, \ref{sec:trees} & \cmd{gtow_suite_2026-12-20} \\
 Sims Library: index, reference packs read in place, starter set & branches \code{theta-library-index}, \code{theta-library-ui} & \ref{sec:services} & \cmd{sims_library_2026-12-20} \\
 \bottomrule
 \end{longtable}}
@@ -1445,7 +1444,7 @@ statistics (a Theil--Sen trend on log exploitability against log iteration, and 
 limit arrives during a spike, the solve goes on for a grace of 25\pct{} of the limit with checks twice as often, and
 flags the answer if the spike has not passed.
 \section{Suit isomorphism}\label{sec:t-iso}
-\glance{on many boards suits play the same role, so whole subtrees are mirror images of each other.}{\code{Mirror} and \code{iso\_mirrors} in \code{tree.rs}, \code{iso\_reps} in \code{fast.rs}; on the GPU \code{subtree\_plan::Plan::mir} and \code{orbit\_table}.}{monotone flop 917 to 264\,MB and 0.212 to 0.070\,s per iteration; paired and trips flops 1.57--3.10$\times$ faster; on the GPU 1.04--3.96$\times$.}{nothing to gain on a rainbow flop; a lock that breaks the symmetry expands the tree first.}{on for API solves; on the GPU on branch \code{theta-gpu-iso}.}
+\glance{on many boards suits play the same role, so whole subtrees are mirror images of each other.}{\code{Mirror} and \code{iso\_mirrors} in \code{tree.rs}, \code{iso\_reps} in \code{fast.rs}; on the GPU \code{subtree\_plan::Plan::mir} and \code{orbit\_table}.}{monotone flop 917 to 264\,MB and 0.212 to 0.070\,s per iteration; paired and trips flops 1.57--3.10$\times$ faster; on the GPU 1.04--3.96$\times$.}{nothing to gain on a rainbow flop; a lock that breaks the symmetry expands the tree first.}{on for API solves; on the GPU too (\onmain).}
 \emph{Why:} on a flop such as K$\spadesuit$7$\spadesuit$2$\spadesuit$, hearts, diamonds and clubs play the same role; the
 turn 5$\heartsuit$ and the turn 5$\diamondsuit$ lead to mirror-image subtrees. At a deal, a card whose suit is
 At a turn or river deal, a card whose suit is interchangeable with a lower suit (same board
@@ -1482,7 +1481,7 @@ tree: 7c7dAh 920 to 578\,MB and 1.57$\times$ faster per iteration; 7c7d7h 963 to
 identical in each pair (\code{results/gtopen\_port\_2026-12-20}, \code{examples/iso\_bench.rs}; the paired-board test is
 \code{tests/iso\_paired.rs}).
 
-\subsection{Suit symmetry on the GPU \onbranch{theta-gpu-iso}}\label{sec:gpuiso}
+\subsection{Suit symmetry on the GPU \onmain}\label{sec:gpuiso}
 
 \emph{Problem:} until 20 December every GPU kernel expanded a suit-isomorphic tree to the full tree first, so the savings
 above were the CPU's only. \emph{How it works now:} all three kernels solve the reduced tree as it is and read a
@@ -1516,7 +1515,7 @@ Kh9h5d2d turn, subtree & 2.816, 1.82\,MB & 2.706, 1.56\,MB & 1.04$\times$ \\
 \end{tabular}
 \end{center}
 No class got slower, so no routing back to the old path was needed (\code{results/gtopen\_port\_2026-12-20}, ``GPU suit
-symmetry''). \emph{Default:} on, for every GPU kernel, once branch \code{theta-gpu-iso} merges (it was in a merge train on 20 December).
+symmetry''). \emph{Default:} on, for every GPU kernel (merged on 20 December).
 \section{Storage: 32, 16 and 8 bits}\label{sec:t-storage}\label{sec:compact}
 \glance{large flop trees do not fit in memory with 8 bytes per entry.}{theta-postflop \code{arena.rs}, \code{fp8.rs}, \code{rivers.rs}, 16-bit rows in \code{tree.rs}; the choice in theta-study \code{spots/storage.rs}.}{the GTO Wizard-sized K72 flop: 80.1\,GB in f32, 42.6\,GB in 16-bit, 14.1\,GB in compact, 9.17\,GB with both levers.}{16-bit with stochastic sums about 10--15\pct{} more per iteration than round-to-nearest; compact 1.4--1.7$\times$ f32's time per iteration on turns, plus the last iterate's extra iterations.}{\code{auto}: the first of f32, 16-bit and compact whose estimate fits the memory limit.}
 Each (decision, action, hand) entry needs a regret and, for DCFR, a strategy sum. Theta keeps all of them in two
@@ -2579,12 +2578,12 @@ the tree, not the solver (Section~\ref{sec:gtow}).
 
 \paragraph{Menus by runout and line.} Theta's postflop trees take menu rules by street, runout cards and line
 (\code{runout\_bets}) and a chip unit for rounding (\code{chip\_unit}; 5 chips reproduce GTO Wizard's 0.05\bb{} rounding
-of exact raise percentages); rules can also select by the river's starting SPR (new on 20 December, \onbranch{theta-gtow-suite}; \code{RunoutRule::spr} in
+of exact raise percentages); rules can also select by the river's starting SPR (new on 20 December, \onmain; \code{RunoutRule::spr} in
 \code{crates/theta-postflop/src/tree.rs}). Rules that repeat the fixed menus solve bit for bit like no rules. With rules
 read from 1,269 library nodes, Theta rebuilt GTO Wizard's Ks7d2c4h turn tree to the chip: all 1,250 decisions compared
 have the same actions and amounts (the single-menu tree differed at 743 of 1,110).
 
-\paragraph{The \code{gtow\_library} preset \onbranch{theta-gtow-suite} (opt-in).} \emph{Problem:} the exact per-runout tree needs the
+\paragraph{The \code{gtow\_library} preset \onmain (opt-in).} \emph{Problem:} the exact per-runout tree needs the
 library's menus read node by node, which is possible only for spots that have been read. \emph{How it works:} the reads
 show a pattern. Flop and turn menus are the same on all six library flops read (with an all-in threshold at 65\pct{} of
 the stack, which explains the b200 that appears on some turns only). The river is where the library picks one size per
@@ -2969,7 +2968,7 @@ between the solvers; with GTO Wizard's per-runout menus rebuilt exactly, Theta a
 accuracy. The flop above this turn has not been read.
 
 
-\section{Validation: the GTO Wizard match suite \onbranch{theta-gtow-suite}}\label{sec:gtowsuite}
+\section{Validation: the GTO Wizard match suite \onmain}\label{sec:gtowsuite}
 
 \emph{What it is.} A suite to run before releases: Theta solves GTO Wizard library spots on GTO Wizard's own trees and
 grades its answers against the library's (\code{scripts/gtow\_suite.sh --theta BIN [--tier quick|standard|full]}; each
@@ -3231,7 +3230,7 @@ named in Table~\ref{tab:dec20}): GPU suit symmetry \code{results/gtopen\_port\_2
 Metal \code{--example wgpu\_vs\_metal} (features \code{gpu,gpu-wgpu}) with \code{results/gpu\_wgpu\_vs\_metal\_2026-12-20/run.sh};
 CubeCL \code{--example cubecl\_bench} (features \code{gpu,gpu-wgpu,gpu-cubecl,gpu-cubecl-msl,gpu-cubecl-metal});
 16-bit rounding \code{cargo run --release -p theta-postflop --example stochastic\_eval -- turn\_srp 800}; flop target
-\code{flop\_target\_eval spots.json measure.json 0.5,0.22,0.03}; GTO Wizard suite (branch \code{theta-gtow-suite}) \code{scripts/gtow\_suite.sh --theta BIN
+\code{flop\_target\_eval spots.json measure.json 0.5,0.22,0.03}; GTO Wizard suite \code{scripts/gtow\_suite.sh --theta BIN
 --tier full}; ladders \code{theta postflop ladder base.theta --line "check, bet 75" --leak overfold --steps 5,10,20};
 tournament leaf net \code{leafnet\_fgs\_eval} (theta-api) and \code{leafnet\_tour\_eval} (theta-preflop), training data
 \code{results/leafnet\_fgs\_2026-12-20/mac\_data.sh night}.
@@ -3241,7 +3240,7 @@ Default solver settings: DCFR $(1.5, 0, 2)$, alternating updates; exploitability
 (1 in HRC-compatibility mode); bunching separable with 4M sampled deals; storage \code{auto} (f32, else 16-bit, else
 compact, by the memory limit; compact levers only when needed); 16-bit storage with round-to-nearest unless
 \code{THETA\_STOCHASTIC\_ROUNDING} is set (on branch \code{theta-default-sr16}: the sums rounded stochastically by default); compact storage with
-stochastic rounding always; device \code{auto}; suit-isomorphic builds for API solves (on the GPU too on branch \code{theta-gpu-iso}); accuracy 0.5\pct{} of the pot and
+stochastic rounding always; device \code{auto}; suit-isomorphic builds for API solves (on the GPU too); accuracy 0.5\pct{} of the pot and
 at most 1,000 iterations (on branch \code{theta-flop-target}: flops 0.05\pct{} and 2,000 iterations, turns and rivers 1,200); on x86 the
 x86-64-v3 build (\code{THETA\_X86\_LEVEL=auto}).
 
