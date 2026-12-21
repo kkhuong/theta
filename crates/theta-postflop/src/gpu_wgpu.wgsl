@@ -28,6 +28,8 @@ var<workgroup> T1: array<f32, TG>;
 var<workgroup> G: array<f32, NG>;
 var<workgroup> CT: array<f32, NCT>;
 var<workgroup> flags: array<atomic<u32>, 3>;
+// A reduced tree's twins' values pass through this row (MRSIZE: MAXH with left-out cards, else 1).
+var<workgroup> MR: array<f32, MRSIZE>;
 
 var<private> lid: u32;
 var<private> ct: u32;
@@ -52,6 +54,9 @@ var<private> OFF_LOFF: u32;
 var<private> OFF_SEG: u32;
 var<private> OFF_UNITS: u32;
 var<private> OFF_COEF: u32;
+var<private> OFF_MIR: u32;
+var<private> OFF_PERM: u32;
+var<private> OFF_ORB: u32;
 
 alias Row = array<f32, HPT>;
 
@@ -309,7 +314,23 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
                 if (travdec) { rt2[q] = rt[q] * s[q]; } else { ro2[q] = ro[q] * s[q]; }
             }
         }
-        let cv = visit_D1(ch, ro2, rt2);
+        var cv = visit_D1(ch, ro2, rt2);
+        // A reduced tree: each hand takes its orbit representative's value under the swaps this board keeps, so the
+        // strategy stays symmetric (`subtree_plan::orbit_table`). Uniform: the mask is the node's.
+        let sm = nd(v, 5u) & 63u;
+        if (MRSIZE > 1u && travdec && sm != 0u) {
+            workgroupBarrier();
+            for (var q = 0u; q < HPT; q++) {
+                let h = lid + q * TG;
+                if (h < nt) { MR[h] = cv[q]; }
+            }
+            workgroupBarrier();
+            let ob = OFF_ORB + (ct * 64u + sm) * MAXH;
+            for (var q = 0u; q < HPT; q++) {
+                let h = lid + q * TG;
+                if (h < nt) { cv[q] = MR[tab[ob + h]]; }
+            }
+        }
         if (travdec) {
             buf[a] = cv;
         } else {
@@ -318,6 +339,30 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
                 // A chance node: the CPU zeroes the rows of our hands that hold the card dealt, then sums.
                 if (chance && holds(hand_of(toff, nt, lid + q * TG), card)) { x = 0.0; }
                 if (a == 0u) { acc[q] = x; } else { acc[q] = acc[q] + x; }
+            }
+        }
+        // The cards a reduced tree left out whose representative is this child: its values with the traverser's
+        // hands' suits swapped (the CPU's `chance_sum` mirrors), through workgroup memory. Uniform: every thread reads
+        // the same list.
+        let ml = nd(v, 5u) & 0xFFFFFFu;
+        if (MRSIZE > 1u && chance && ml != 0u) {
+            let ms = OFF_MIR + ml - 1u;
+            let mc = tab[ms];
+            for (var j = 0u; j < mc; j++) {
+                let e = tab[ms + 1u + j];
+                if ((e & 255u) != a) { continue; }
+                let pb = OFF_PERM + (ct * 6u + ((e >> 8u) & 255u)) * MAXH;
+                let mcard = e >> 16u;
+                workgroupBarrier();
+                for (var q = 0u; q < HPT; q++) {
+                    let h = lid + q * TG;
+                    if (h < nt) { MR[h] = cv[q]; }
+                }
+                workgroupBarrier();
+                for (var q = 0u; q < HPT; q++) {
+                    let h = lid + q * TG;
+                    if (h < nt && !holds(hand_of(toff, nt, h), mcard)) { acc[q] = acc[q] + MR[tab[pb + h]]; }
+                }
             }
         }
         ch += nd(ch, 4u);
@@ -374,6 +419,9 @@ fn walk(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
     OFF_SEG = tab[7];
     OFF_UNITS = tab[8];
     OFF_COEF = tab[9];
+    OFF_MIR = tab[10];
+    OFF_PERM = tab[11];
+    OFF_ORB = tab[12];
     ct = p.trav;
     co = 1u - ct;
     if (ct == 0u) { nt = p.n0; no = p.n1; toff = 0u; ooff = p.n0; } else { nt = p.n1; no = p.n0; toff = p.n0; ooff = 0u; }

@@ -292,6 +292,13 @@ Not scheduled yet:
     Next: a full data run (about 80 spots an hour on the whole Mac: 1,000 spots ~12 h, 5,000 ~2.6 days; training
     ~15 min) and a preflop check against reference charts. Skipped for now (Kevin, 2026-12-16); details in
     [results/gtopen2_2026-12-16/README.md](results/gtopen2_2026-12-16/README.md).
+  - **Leaf-net training tree (Kevin, 2026-12-20), before the next big leaf-net data run:** the data so far uses
+    realization's default postflop tree (flop b33 / turn b75 / river check or all-in, raises all-in only, 2 bets or
+    raises per street; 2 % of the pot or 60 iterations), so the net matches what it replaces but likely undervalues
+    thin value and pot control at deep SPR (40bb+). First test whether a richer tree (two flop sizes, a river b75)
+    moves preflop answers on 2-3 deep spots; it costs about 2-4x per training spot. If it matters, regenerate with
+    that tree or make the menu a net input (one net for several menus). Tonight's run (2026-12-20) keeps the
+    default tree so it stays comparable with earlier data.
   - Safe re-solving on the turn in Play vs Theta Solver.
   - Raise `min_n` for VAULT player models if small cells prove noisy.
   - More hand data: bought tournament hand histories (leaning Poker Pro Hands) and the free PHH dataset, for player

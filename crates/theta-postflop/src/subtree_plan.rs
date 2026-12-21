@@ -209,11 +209,95 @@ pub fn prepare(game: &mut Game) -> Result<bool, String> {
     prepare_rows8(game, false)
 }
 
+/// The suit swaps of `sym` (`tree::SUIT_PAIRS`, the ones both ranges are symmetric under) that fix `board` (both
+/// suits hold the same ranks there), as a 6-bit mask: the symmetries a reduced tree's values must keep at a node on
+/// that board.
+pub fn board_sym_mask(board: &[crate::cards::Card], sym: &[bool; 6]) -> u32 {
+    let mut ranks = [0u16; 4];
+    for &c in board {
+        ranks[(c & 3) as usize] |= 1 << (c >> 2);
+    }
+    let mut m = 0;
+    for (k, &(a, b)) in crate::tree::SUIT_PAIRS.iter().enumerate() {
+        if sym[k] && ranks[a as usize] == ranks[b as usize] {
+            m |= 1 << k;
+        }
+    }
+    m
+}
+
+/// Each player's orbit representative (the smallest hand index) of every hand under the group the swaps of each mask
+/// generate: `orb[(q * 64 + mask) * maxh + h]` (`h` itself past the player's hands, and under swaps whose range is not
+/// symmetric).
+///
+/// Why (2026-12-20): a reduced tree reads a left-out card's subtree through its twin with the hands' suits swapped,
+/// which is exact only while the strategies stay symmetric under the swap. The CPU keeps them so (its f64 sums give
+/// twin hands the same f32 values); the GPU's f32 sums in other orders did not: on KsKd5h's last iterate the root's
+/// twin regrets drifted 50 % apart by iteration 600 and exploitability ended 5x the CPU's
+/// (`gpu::tests::li_reduced_symmetry`, ignored). The GPU kernels therefore give every hand its orbit
+/// representative's value where the strategy is formed (a decision's children's values for the traverser).
+pub fn orbit_table(game: &Game, maxh: usize) -> Vec<u32> {
+    let mut orb = vec![0u32; 2 * 64 * maxh];
+    for q in 0..2 {
+        let n = game.t.hands[q].len();
+        for mask in 0..64usize {
+            let row = &mut orb[(q * 64 + mask) * maxh..(q * 64 + mask + 1) * maxh];
+            for (h, x) in row.iter_mut().enumerate() {
+                *x = h as u32;
+            }
+            // The smallest index reachable by the swaps, to a fixed point (at most 6 elements per orbit).
+            loop {
+                let mut changed = false;
+                for k in 0..6 {
+                    if mask & 1 << k == 0 {
+                        continue;
+                    }
+                    let Some(pm) = game.t.suit_perm[q].get(k).and_then(|x| x.as_ref()) else { continue };
+                    for h in 0..n {
+                        let (a, b) = (row[h], row[pm[h] as usize]);
+                        let m = a.min(b);
+                        if row[h] != m || row[pm[h] as usize] != m {
+                            row[h] = m;
+                            row[pm[h] as usize] = m;
+                            changed = true;
+                        }
+                    }
+                }
+                if !changed {
+                    break;
+                }
+            }
+        }
+    }
+    orb
+}
+
+/// Each player's hand permutation per suit pair, `maxh` entries each (`Plan::perm`).
+pub fn hand_perms(game: &Game, maxh: usize) -> Vec<u32> {
+    let mut perm = vec![0u32; 2 * 6 * maxh];
+    for q in 0..2 {
+        for pair in 0..6 {
+            let row = &mut perm[(q * 6 + pair) * maxh..(q * 6 + pair + 1) * maxh];
+            match game.t.suit_perm[q].get(pair).and_then(|x| x.as_ref()) {
+                Some(pm) => row[..pm.len()].copy_from_slice(pm),
+                None => row.iter_mut().enumerate().for_each(|(h, x)| *x = h as u32),
+            }
+        }
+    }
+    perm
+}
+
 /// [`prepare`] for a backend that reads the compact storage's 8-bit rows (`rows8`: [`PlanOptions::rows8`]). Its shared
 /// river subtrees (lever 2 of `THETA_COMPACT_LEVERS`) are built for good (`Game::unshare_rivers`: the cut needs every
 /// river node of its own); its trimmed rows (lever 1, the river rows without the hands the board blocks) are read in
 /// place through `Plan::lt8`.
 pub fn prepare_rows8(game: &mut Game, rows8: bool) -> Result<bool, String> {
+    prepare_with(game, rows8, false)
+}
+
+/// [`prepare_rows8`], keeping a suit-isomorphic (reduced) tree as it is when `keep_reduced` (a backend that reads the
+/// chance nodes' left-out cards, `Plan::mir`).
+pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<bool, String> {
     if game.is_compressed() || (game.is_compact() && !rows8) {
         return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
     }
@@ -224,7 +308,9 @@ pub fn prepare_rows8(game: &mut Game, rows8: bool) -> Result<bool, String> {
         return Err("the subtree kernel: no locks".into());
     }
     let li = last_iterate_mode(game)?;
-    game.expand_isomorphic();
+    if !keep_reduced {
+        game.expand_isomorphic();
+    }
     game.unshare_rivers();
     game.unpark_last_iterate();
     let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
@@ -280,6 +366,13 @@ pub struct PlanOptions {
 /// The flattened game, the cut and every table a subtree kernel reads (see the module comment).
 #[derive(Clone, Debug)]
 pub struct Plan {
+    /// A reduced tree's left-out cards (see the chance node's `lc`) and each player's hand permutation per suit pair
+    /// (`perm[(q * 6 + pair) * maxh + h]`, the identity where a range is not symmetric).
+    pub mir: Vec<u32>,
+    pub perm: Vec<u32>,
+    /// A reduced tree's orbit representatives (`orbit_table`; empty for a full tree), read where a decision's `lc`
+    /// names a mask.
+    pub orb: Vec<u32>,
     /// Hands of each player, the most of either.
     pub n: [u32; 2],
     pub maxh: usize,
@@ -424,6 +517,8 @@ impl Plan {
         let (mut sc8, mut lo8, mut lt8, mut act_r8, mut fp8_len) = (vec![], vec![], vec![], vec![], 0usize);
         let mut lseen: std::collections::HashMap<*const crate::tree::Live, u32> = std::collections::HashMap::new();
         let mut gn = vec![GNode::default(); nn];
+        let mut mir: Vec<u32> = vec![];
+        let sym = game.t.sym_pairs();
         let mut coefs: Vec<[f32; 4]> = vec![];
         let mut tables: Vec<&Showdown> = vec![];
         let mut keys: Vec<u64> = vec![];
@@ -444,6 +539,11 @@ impl Plan {
                         return Err("the subtree kernel: two players".into());
                     }
                     g.kp = ACTION | (a.player as u32) << 8 | nk << 16;
+                    // A reduced tree: the suit swaps this decision's board keeps (`lc`'s low bits; a decision has no
+                    // sweep layout), whose orbits its children's values are read through (`Plan::orb`).
+                    if game.is_isomorphic() {
+                        g.lc |= board_sym_mask(&a.board, &sym);
+                    }
                     if let Some(pk) = a.packed.as_deref() {
                         if !opts.rows8 || !pk.is_fp8() || !li {
                             return Err("the subtree kernel has f32 rows only".into());
@@ -476,6 +576,17 @@ impl Plan {
                     }
                     g.kp = CHANCE | nk << 16;
                     g.aux = (ch.weight as f32).to_bits();
+                    // A reduced tree's left-out cards (`ChanceNode::mirrors`): `lc`'s low 24 bits (a chance node has
+                    // no sweep layout) are 1 + the start of its list in `mir`: the count, then per card its
+                    // representative's child index | suit pair << 8 | card << 16.
+                    if !ch.mirrors.is_empty() {
+                        if mir.len() + 1 >= 1 << 24 {
+                            return Err("too many left-out cards for the subtree kernel".into());
+                        }
+                        g.lc |= mir.len() as u32 + 1;
+                        mir.push(ch.mirrors.len() as u32);
+                        mir.extend(ch.mirrors.iter().map(|m| m.rep as u32 | (m.pair as u32) << 8 | (m.card as u32) << 16));
+                    }
                 }
                 Node::Fold { .. } | Node::Showdown { .. } => {
                     g.aux = (coefs.len() / 2) as u32;
@@ -582,6 +693,9 @@ impl Plan {
             lt8,
             act_r8,
             fp8_len,
+            perm: hand_perms(game, maxh),
+            orb: if game.is_isomorphic() { orbit_table(game, maxh) } else { vec![] },
+            mir,
         })
     }
 

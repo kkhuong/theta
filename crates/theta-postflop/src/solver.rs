@@ -271,15 +271,28 @@ impl Game {
         // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
         // both sides (`crate::rivers`).
         self.unshare_rivers();
-        let mut full = Builder::new(&self.cfg, &self.t.hands)
-            .compressed(compressed)
-            .compact(compact)
-            .levers(crate::tree::CompactLevers { trim, share: false })
-            .build();
+        // A last-iterate game parked between chunks keeps its regrets in `strat_sum` (`park_last_iterate`): the rows
+        // are copied unparked, each where the full tree keeps it, and parked again after.
+        let parked = self.parked;
+        self.unpark_last_iterate();
+        // A game built without strategy sums (low_memory) gets a full tree without them too: sums rows of zeros would
+        // double the memory and read as the answer while the game is unparked.
+        let no_sums = !compressed && !compact && first_f32_row(&self.root).is_some_and(|a| a.strat_sum.is_empty());
+        let build = || {
+            Builder::new(&self.cfg, &self.t.hands)
+                .compressed(compressed)
+                .compact(compact)
+                .levers(crate::tree::CompactLevers { trim, share: false })
+                .build()
+        };
+        let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
         fast::expand(&self.t, &mut self.root, &mut full);
         self.root = full;
         self.stamp = next_stamp();
         self.reduced = false;
+        if parked {
+            self.park_last_iterate();
+        }
         self.rebuild_trust();
     }
 
@@ -961,10 +974,17 @@ impl Game {
         if self.is_compressed() {
             return Err("turn compression off before locking".into());
         }
-        let (player, n_act) = match self.walk_path(path)?.node {
-            Node::Action(a) => (a.player, a.actions.len()),
+        let (player, n_act, packed8) = match self.walk_path(path)?.node {
+            Node::Action(a) => (a.player, a.actions.len(), a.packed.as_deref().is_some_and(|p| p.is_fp8())),
             _ => return Err(format!("{path} is not a decision")),
         };
+        // A locked hand's row is written into the strategy sums, or a parked last-iterate game's regrets
+        // (`park_last_iterate`); the compact storage's 8-bit river rows have neither (before 2026-12-20: a panic).
+        if packed8 {
+            return Err(format!(
+                "{path}: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
+            ));
+        }
         let n = self.t.hands[player].len();
         if strategy.len() != n_act * n {
             return Err(format!("strategy has {} values, the node needs {} ({} actions x {} hands)", strategy.len(), n_act * n, n_act, n));
@@ -1493,6 +1513,16 @@ pub fn symmetric_pairs(hands: &[Vec<(Card, Card)>; 2], weights: &[Vec<f32>; 2]) 
 }
 
 /// Whether any chance node under `n` leaves cards out (`ChanceNode::mirrors`).
+/// The first decision with f32 regrets (depth-first; not a packed or 8-bit row), to tell how the tree was built.
+fn first_f32_row(n: &Node) -> Option<&crate::tree::ActionNode> {
+    match n {
+        Node::Action(a) if a.packed.is_none() && !a.regrets.is_empty() => Some(&**a),
+        Node::Action(a) => a.children.iter().find_map(first_f32_row),
+        Node::Chance(c) => c.built_children().iter().find_map(first_f32_row),
+        _ => None,
+    }
+}
+
 fn has_mirrors(n: &Node) -> bool {
     match n {
         Node::Action(a) => a.children.iter().any(has_mirrors),
@@ -2489,5 +2519,76 @@ mod tests {
             panic!("ip")
         };
         assert_ne!(ipn.regrets, before_ip);
+    }
+
+    /// A reduced last-iterate game (low_memory, compact) expanded mid-solve, parked between chunks as theta-study
+    /// leaves it or not: the answer read right after is the one before (up to rounding), a low_memory game keeps no sums rows, and it
+    /// iterates on exactly as the full tree built as such (low_memory; the compact storage's stochastic rounding
+    /// draws other bits on another tree). Before 2026-12-20 a parked game lost its regrets here (the compact
+    /// storage's answer read 12.8 % pot exploitable on 7c7dAh) and an unparked low_memory one read zero sums.
+    #[test]
+    fn expanding_a_last_iterate_game_keeps_its_answer() {
+        use crate::cards::parse_board;
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let li = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        let range = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+        for board in ["7c7dAh", "Kh9h5d2d"] {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = if board.len() == 6 && st < 2 { vec![] } else { vec![50.0] };
+                    cfg.sizes[p][st].raise = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            for compact in [false, true] {
+                let make = |isomorphic: bool| {
+                    let build = || Game::with_options(cfg.clone(), [&range, &range], BuildOptions { compressed: false, isomorphic }).unwrap();
+                    let mut g = if compact {
+                        crate::tree::build_compact_with(crate::tree::CompactLevers::ON, build)
+                    } else {
+                        crate::tree::build_without_sums(build)
+                    };
+                    g.set_kernel_options(li);
+                    assert_eq!(g.is_isomorphic(), isomorphic);
+                    g
+                };
+                for parked in [false, true] {
+                    let (mut red, mut full) = (make(true), make(false));
+                    for _ in 0..60 {
+                        red.iterate();
+                        full.iterate();
+                    }
+                    red.park_last_iterate();
+                    let before = red.exploitability_per_player();
+                    if !parked {
+                        red.unpark_last_iterate();
+                    }
+                    red.expand_isomorphic();
+                    assert!(!red.is_isomorphic());
+                    if !compact && !parked {
+                        assert!(first_f32_row(&red.root).is_some_and(|a| a.strat_sum.is_empty()), "{board}: sums rows on a low_memory game");
+                    }
+                    red.park_last_iterate();
+                    let after = red.exploitability_per_player();
+                    // The reduced tree's readout sums a left-out card through its twin; the full tree's directly (the
+                    // compact storage's 8-bit rows decode in another order): equal up to rounding.
+                    let tol = if compact { 1e-5 } else { 1e-6 } * cfg.pot;
+                    for p in 0..2 {
+                        assert!((before[p] - after[p]).abs() <= tol, "{board} compact {compact} parked {parked}: {before:?} then {after:?}");
+                    }
+                    if !compact {
+                        for _ in 0..40 {
+                            red.iterate();
+                            full.iterate();
+                        }
+                        red.park_last_iterate();
+                        full.park_last_iterate();
+                        let (a, b) = (red.exploitability_per_player(), full.exploitability_per_player());
+                        assert!((0..2).all(|p| (a[p] - b[p]).abs() <= 1e-9 * cfg.pot), "{board} parked {parked}: expanded {a:?} vs full {b:?}");
+                    }
+                }
+            }
+        }
     }
 }

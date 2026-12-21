@@ -587,6 +587,11 @@ section 9):
   (`run.device_note`), as before. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
+  **Suit symmetry on the GPU** (2026-12-20, results/gtopen_port_2026-12-20): all three kernels (breadth-first and
+  subtree Metal, wgpu) solve the suit-isomorphic tree as the CPU builds it, a left-out card read through its twin with
+  the hands' suits swapped, twin hands kept exactly symmetric (orbit representatives at the traverser's decisions):
+  1.04-3.96x faster and a third to two thirds less GPU memory on paired and trips flops and two-tone turns, never
+  slower; exact bunching and device both still build the full tree. `gpu_bench` `ISO=1` builds the reduced tree.
   `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target), `GPU_PS=0`
   the breadth-first kernel's terminals before `term_ps`, `GPU_BUILDS=N` times N set-ups in a row. Since `term_ps` the
   breadth-first kernel measured faster than the subtree one on river_srp (0.097 vs 0.156 ms) and turn_srp (1.98 vs

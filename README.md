@@ -78,14 +78,13 @@ uses all cores; it refuses a solve that would not fit in memory before starting 
 
 ## How it works
 
-- [The Architecture of Theta Solver](pdf/theta_architecture.pdf) (PDF). Part I: the layers and crates. Part II: how the solver works, from game trees and regret matching to one CFR iteration step by step, what Theta Solver adds to it and how it differs from other solvers, with exercises.
-- [Theta Solver: research paper](pdf/theta_paper.pdf) (PDF): the techniques, the experiments and a comparison with other solvers.
+- **[Theta Solver: how it works and how it is built](pdf/theta_solver.pdf)** (PDF guide, 63 pages): what Theta does; how a solver works, from game trees and regret matching to CFR step by step, fictitious play, and why preflop is different; how Theta is built (layers, crates, contracts, guardrails); every technique with what it buys, its costs and whether it is on by default; the experiments and checks against postflop-solver, GTO Wizard and Octopi; a comparison with other solvers; exercises with answers. Sources: [docs/guide/](docs/guide/).
 
 ## For developers
 
     cargo test --release --workspace --exclude theta-check
 
-- How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (and [the PDF](pdf/theta_architecture.pdf)).
+- How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (and [the guide](pdf/theta_solver.pdf)).
 - Every task and setting: [docs/USAGE.md](docs/USAGE.md). Platforms and the GPU: [docs/PLATFORMS.md](docs/PLATFORMS.md).
 - What's planned: [docs/ROADMAP.md](docs/ROADMAP.md). Saved benchmarks and solver comparisons: `results/`.
 
