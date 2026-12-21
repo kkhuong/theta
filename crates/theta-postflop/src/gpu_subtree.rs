@@ -54,6 +54,36 @@ pub use crate::subtree_plan::Cut;
 use crate::tree::Node;
 use crate::Game;
 
+/// The 16-bit storage's rounding in Metal (`tree::Packed::store_regrets` / `store_strat`, 2026-12-21): the row seed
+/// (`dither_seed`), the per-entry uniform number (`dither`) and one code from a value and the row's encoding factor
+/// (32767 / scale, 65535 / scale): to nearest (`round`, half away from zero as Rust's) or `floor(x + dither)`, clamped
+/// as Rust's saturating cast. Contraction off in these helpers only (`x * f + d` must round the product first, as the
+/// CPU does); the kernels around them compile as before. Needs `rotl64` (`crate::gpu::FP8_METAL`) before it.
+pub(crate) const FP16_METAL: &str = r#"
+inline ulong seed16(float scale, float first, float last) {
+    ulong z = (ulong(as_type<uint>(scale)) << 32) ^ ulong(as_type<uint>(first)) ^ rotl64(ulong(as_type<uint>(last)), 17)
+            ^ 0x9E3779B97F4A7C15ul;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ul;
+    return z ^ (z >> 27);
+}
+inline float dither16(ulong seed, uint i) {
+    ulong z = (seed + ulong(i) * 0x9E3779B97F4A7C15ul) * 0xD1B54A32D192ED03ul;
+    return float(uint(z >> 40)) * (1.0f / 16777216.0f);
+}
+inline short code16r(float y, float f, ulong seed, uint e, bool stoch) {
+    #pragma clang fp contract(off)
+    float u = y * f;
+    float c = stoch ? floor(u + dither16(seed, e)) : round(u);
+    return short(clamp(c, -32768.0f, 32767.0f));
+}
+inline ushort code16s(float z, float f, ulong seed, uint e, bool stoch) {
+    #pragma clang fp contract(off)
+    float u = z * f;
+    float c = stoch ? floor(u + dither16(seed, e)) : round(u);
+    return ushort(clamp(c, 0.0f, 65535.0f));
+}
+"#;
+
 const SHADER: &str = r#"
 #include <metal_stdlib>
 using namespace metal;
@@ -68,11 +98,17 @@ constant uint NONE32 = 0xFFFFFFFFu;
 // kp bit: the decision's regrets are an 8-bit row of the compact storage (`roff` its first word in `fp8`, `aux` its
 // index in `sc8` / `lo8`).
 constant uint R8 = 0x2000u;
+// kp bit: the decision has a lock (`subtree_plan::lock_entry` at `lk[aux]`: a flag per hand, 0 learns, 1 frozen, 2
+// plays the locked row; then the locked rows). The host compiles the lock path only for a tree that has one (LOCKS).
+constant uint LOCK = 0x4000u;
 // Floats per half of the reductions (`red`): one per simdgroup (at most 32), and with 8-bit rows (R8ROWS: the host
 // compiles the 8-bit path only for a tree that has them, so f32 trees run the plain code) the encoder's first and last
 // entries.
 #if R8ROWS
 constant uint RH = 40;
+#elif R16ROWS
+// 16-bit rows: two maxima per simdgroup and both rows' first and last entries (`encode16`).
+constant uint RH = 72;
 #else
 constant uint RH = 32;
 #endif
@@ -111,9 +147,13 @@ struct Ctx {
     device const float4 *coefs;
     // The compact storage's 8-bit rows: words, each row's scale and its left-out hands' table (`lt8`).
     device ushort *fp8; device float *sc8; device const uint *lo8; device const uint *lt8;
+    // The 16-bit storage's rows and scales (R16ROWS).
+    device short *r16; device ushort *s16; device float *sc16; device float *ss16;
     // A reduced tree's left-out cards (`subtree_plan::Plan::mir`, `perm`) and the row their twins' values pass
     // through (MIRRORS).
     device const uint *mir; device const uint *perm; device const uint *orb; threadgroup float *MR;
+    // The locked decisions' entries (`subtree_plan::Plan::lk`; LOCKS).
+    device const float *lk;
     threadgroup float *W; threadgroup float *red; threadgroup float4 *cf;
     uint t, o, nt, no, toff, ooff, lid, sg, ln, par, tb;
     bool top;
@@ -285,6 +325,25 @@ inline float reg(thread Ctx &c, GNode n, thread const Keep &kk, uint i, uint q) 
     if (j == NONE32) return 0.0f;
     return kk.r8 ? dec8(code8(c.fp8 + n.roff, i * kk.k + j), kk.sc) : c.regrets[n.roff + i * kk.k + j];
 }
+#elif R16ROWS
+// The 16-bit storage (every decision): i16 regrets at `r16 + roff`, u16 strategy sums at `s16 + roff`, each row with
+// its scale (`sc16`, `ss16` at `aux`), decoded as the CPU's `Packed::load_regrets` / `load_strat`: the value times
+// scale / 32767 (65535 for the sums), the quotient rounded once per row.
+struct Keep { uint k; bool r8; float sc; float sd; };
+
+inline Keep keep_of(thread Ctx &c, GNode n, uint np) {
+    Keep x;
+    x.k = np;
+    x.r8 = false;
+    x.sc = c.sc16[n.aux] / 32767.0f;
+    x.sd = c.ss16[n.aux] / 65535.0f;
+    return x;
+}
+
+inline float reg(thread Ctx &c, GNode n, thread const Keep &kk, uint i, uint q) {
+    uint h = c.lid + q * TG;
+    return h < kk.k ? float(c.r16[n.roff + i * kk.k + h]) * kk.sc : 0.0f;
+}
 #else
 // f32 rows only: a row of `np` hands, this thread's hand q at its own index.
 struct Keep { uint k; bool r8; };
@@ -313,8 +372,15 @@ inline Row denominators(thread Ctx &c, GNode n, uint na, thread const Keep &kk) 
     return den;
 }
 
+#if LOCKS
+// A locked decision's flag of hand h (0 learns, 1 frozen, 2 the locked row; 0 without a lock).
+inline float lock_flag(thread Ctx &c, GNode n, uint h) { return (n.kp & LOCK) ? c.lk[n.aux + h] : 0.0f; }
+// The locked row's entry of action a, hand h (flag 2).
+inline float lock_row(thread Ctx &c, GNode n, uint np, uint a, uint h) { return c.lk[n.aux + np + a * np + h]; }
+#endif
+
 // The strategy of action `a` for this thread's hands (`np` of the acting player), from its regrets and the
-// denominators.
+// denominators (a locked hand: its locked row).
 inline Row strategy(thread Ctx &c, GNode n, uint na, uint np, uint a, Row den, thread const Keep &kk) {
     Row s;
     for (uint q = 0; q < HPT; q++) {
@@ -322,6 +388,9 @@ inline Row strategy(thread Ctx &c, GNode n, uint na, uint np, uint a, Row den, t
         float y = reg(c, n, kk, a, q);
         y = y > 0.0f ? y : 0.0f;
         s.x[q] = h < np ? (den.x[q] > 0.0f ? y / den.x[q] : 1.0f / float(na)) : 0.0f;
+#if LOCKS
+        if (h < np && lock_flag(c, n, h) == 2.0f) s.x[q] = lock_row(c, n, np, a, h);
+#endif
     }
     return s;
 }
@@ -386,6 +455,53 @@ inline void encode8(thread Ctx &c, GNode n, uint na, uint np, thread const Keep 
         }
     }
     if (c.lid == 0) c.sc8[n.aux] = sc;
+}
+#endif
+
+#if R16ROWS
+
+// A 16-bit decision of the traverser on the way out: the new regrets `y` and sums `z` (this thread's hands, every
+// action) encoded as `Packed::store_regrets` / `store_strat` do: each row's scale (the largest |regret|, the largest
+// sum, from 0), the codes regrets to nearest (`round`: half away from zero, as Rust's) or stochastically
+// (STOCH 1: `THETA_STOCHASTIC_ROUNDING=1`), the sums stochastically (STOCH 1 and 2, the default) or to nearest
+// (STOCH 0), with the CPU's seed from the row's scale and its first and last entries (action 0's first hand, the last
+// action's last hand) and the entry's index: the CPU's bits given the same new values. One barrier (the reductions);
+// every thread read the old scales in `keep_of`, so lane 0 writes the new ones after.
+inline void encode16(thread Ctx &c, GNode n, uint na, uint np, float y[AMAX][HPT], float z[AMAX][HPT]) {
+    float mr = 0.0f, ms = 0.0f;
+    threadgroup float *r = c.red + c.par * RH;
+    for (uint q = 0; q < HPT; q++) {
+        uint h = c.lid + q * TG;
+        if (h >= np) continue;
+        #pragma unroll
+        for (uint a = 0; a < AMAX; a++) if (a < na) { mr = max(mr, fabs(y[a][q])); ms = max(ms, z[a][q]); }
+        if (h == 0) { r[2 * NSG] = y[0][q]; r[2 * NSG + 1] = z[0][q]; }
+        if (h == np - 1) { r[2 * NSG + 2] = y[na - 1][q]; r[2 * NSG + 3] = z[na - 1][q]; }
+    }
+    mr = simd_max(mr);
+    ms = simd_max(ms);
+    if (c.ln == 0) { r[c.sg] = mr; r[NSG + c.sg] = ms; }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float sr = 0.0f, ss = 0.0f;
+    for (uint i = 0; i < NSG; i++) { sr = max(sr, r[i]); ss = max(ss, r[NSG + i]); }
+    float rf = r[2 * NSG], sf = r[2 * NSG + 1], rl = r[2 * NSG + 2], sl = r[2 * NSG + 3];
+    c.par ^= 1u;
+    float er = sr > 0.0f ? 32767.0f / sr : 0.0f;
+    float es = ss > 0.0f ? 65535.0f / ss : 0.0f;
+    ulong kr = STOCH == 1 ? seed16(sr, rf, rl) : 0ul;
+    ulong ks = STOCH != 0 ? seed16(ss, sf, sl) : 0ul;
+    device short *rw = c.r16 + n.roff;
+    device ushort *sw = c.s16 + n.roff;
+    for (uint q = 0; q < HPT; q++) {
+        uint h = c.lid + q * TG;
+        if (h >= np) continue;
+        for (uint a = 0; a < na; a++) {
+            uint e = a * np + h;
+            rw[e] = code16r(y[a][q], er, kr, e, STOCH == 1);
+            sw[e] = code16s(z[a][q], es, ks, e, STOCH != 0);
+        }
+    }
+    if (c.lid == 0) { c.sc16[n.aux] = sr; c.ss16[n.aux] = ss; }
 }
 #endif
 
@@ -516,20 +632,33 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
     device float *r = c.regrets + vn.roff;
     device float *ss = c.ssum + vn.roff;
     Row val;
+#if R16ROWS
+    float sb[AMAX][HPT];
+#endif
     for (uint q = 0; q < HPT; q++) {
         uint h = c.lid + q * TG;
         if (h >= np) { val.x[q] = 0.0f; continue; }
         float x[AMAX], s[AMAX];
         float vv = 0.0f;
+#if LOCKS
+        float lf = lock_flag(c, vn, h);
+#endif
         #pragma unroll
         for (uint k = 0; k < AMAX; k++) {
             if (k < na) {
                 x[k] = reg(c, vn, kk, k, q);
                 float xp = x[k] > 0.0f ? x[k] : 0.0f;
                 s[k] = den.x[q] > 0.0f ? xp / den.x[q] : 1.0f / float(na);
+#if LOCKS
+                if (lf == 2.0f) s[k] = lock_row(c, vn, np, k, h);
+#endif
                 vv = k == 0 ? buf[k][q] * s[k] : vv + buf[k][q] * s[k];
             }
         }
+#if LOCKS
+        // A hand that does not learn (frozen, locked): its regrets and sums stay as they are (the CPU's mask).
+        if (lf != 0.0f) { val.x[q] = vv; continue; }
+#endif
         #pragma unroll
         for (uint k = 0; k < AMAX; k++) {
             if (k < na) {
@@ -539,6 +668,11 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
                 float y = max(x[k] * (x[k] > 0.0f ? c.p->pos : c.p->neg) + (buf[k][q] - vv), 0.0f);
                 if (kk.r8) buf[k][q] = y;
                 else r[e] = y;
+#elif R16ROWS
+                // A 16-bit row: the new regret in place of the child's value, the new sum beside it (encoded below).
+                float y = x[k] * (x[k] > 0.0f ? c.p->pos : c.p->neg) + (buf[k][q] - vv);
+                sb[k][q] = float(c.s16[vn.roff + e]) * kk.sd * c.p->gamma + s[k] * rt.x[q];
+                buf[k][q] = y;
 #else
                 r[e] = x[k] * (x[k] > 0.0f ? c.p->pos : c.p->neg) + (buf[k][q] - vv);
                 ss[e] = ss[e] * c.p->gamma + s[k] * rt.x[q];
@@ -549,6 +683,9 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
     }
 #if LI && R8ROWS
     if (kk.r8) encode8(c, vn, na, np, kk, buf);
+#endif
+#if R16ROWS
+    encode16(c, vn, na, np, buf, sb);
 #endif
     return val;
 }
@@ -561,6 +698,9 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
                  device const uint *ulay [[buffer(14)]], device ushort *fp8 [[buffer(15)]], device float *sc8 [[buffer(16)]],
                  device const uint *lo8 [[buffer(17)]], device const uint *lt8 [[buffer(18)]],
                  device const uint *mir [[buffer(19)]], device const uint *perm [[buffer(20)]], device const uint *orb [[buffer(21)]],
+                 device const float *lk [[buffer(22)]],
+                 device short *r16 [[buffer(23)]], device ushort *s16 [[buffer(24)]], device float *sc16 [[buffer(25)]],
+                 device float *ss16 [[buffer(26)]],
                  uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
                  uint sg [[simdgroup_index_in_threadgroup]], uint ln [[thread_index_in_simdgroup]]) {
     // The sweep's rows (NB = 2: two sets, used by alternate terminals, so a terminal needs no barrier before it
@@ -572,7 +712,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     threadgroup float4 CF[NCAP];
     threadgroup float MRrow[MIRRORS ? MAXH : 1];
     Ctx c;
-    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow;
+    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow; c.lk = lk;
     c.p = &p;
     c.t = p.trav; c.o = 1 - p.trav;
     c.nt = c.t == 0 ? p.n0 : p.n1; c.no = c.t == 0 ? p.n1 : p.n0;
@@ -580,7 +720,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     c.lid = lid; c.sg = sg; c.ln = ln; c.par = 0; c.tb = 0;
     c.top = p.top != 0;
     c.regrets = regrets; c.ssum = ssum; c.vrow = vrow; c.hands = hands; c.oh = oh; c.th = th; c.loff = loff; c.seg = seg;
-    c.coefs = coefs; c.fp8 = fp8; c.sc8 = sc8; c.lo8 = lo8; c.lt8 = lt8; c.W = W; c.red = red; c.tn = TN; c.cf = CF;
+    c.coefs = coefs; c.fp8 = fp8; c.sc8 = sc8; c.lo8 = lo8; c.lt8 = lt8; c.r16 = r16; c.s16 = s16; c.sc16 = sc16; c.ss16 = ss16; c.W = W; c.red = red; c.tn = TN; c.cf = CF;
     // This threadgroup's range of a table: a unit [u, u + size) of the whole tree, or the top tree.
     c.tab = c.top ? topt : nodes;
     c.s0 = c.top ? 0 : units[tg % NUNITS];
@@ -713,10 +853,20 @@ pub struct SubtreeSolver {
     sc8: Buffer,
     lo8: Buffer,
     lt8: Buffer,
+    /// The 16-bit storage's rows (copies, pre-order at their `roff`: i16 regrets, u16 sums) and their scales, and the
+    /// number of such rows (0: none).
+    r16: Buffer,
+    s16: Buffer,
+    sc16: Buffer,
+    ss16: Buffer,
+    rows16: usize,
+    fp16_len: usize,
     /// A reduced tree's left-out cards and the hand permutations (`subtree_plan::Plan::mir`, `perm`).
     mir: Buffer,
     perm: Buffer,
     orb: Buffer,
+    /// The locked decisions' entries (`subtree_plan::Plan::lk`).
+    lk: Buffer,
     shared_fp8: Option<BlockRef<i16>>,
     act_r8: Vec<u32>,
     rows8: usize,
@@ -737,10 +887,10 @@ impl SubtreeSolver {
         MTLCreateSystemDefaultDevice().is_some()
     }
 
-    /// Flatten `game` onto the GPU (chip EV or a utility table, no bunching, no locks; f32 storage with or without
-    /// strategy sums, or the compact storage's 8-bit river rows), starting from its current regrets, sums and
-    /// iteration count. A suit-isomorphic (reduced) tree stays reduced: its left-out cards are read through their twins
-    /// (`subtree_plan::Plan::mir`), as the CPU does.
+    /// Flatten `game` onto the GPU (chip EV or a utility table, no bunching; locks as the CPU's; f32 storage with or
+    /// without strategy sums, the compact storage's 8-bit river rows or (2026-12-21) the 16-bit storage's rows), starting
+    /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced: its left-out
+    /// cards are read through their twins (`subtree_plan::Plan::mir`), as the CPU does.
     pub fn new(game: &mut Game) -> Result<SubtreeSolver, String> {
         Self::build(game, true, None, true)
     }
@@ -760,7 +910,8 @@ impl SubtreeSolver {
     fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool) -> Result<SubtreeSolver, String> {
         // Which games, the pre-order tree, the cut and every table: the host side shared with the wgpu kernel
         // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
-        let li = subtree_plan::prepare_with(game, true, keep_reduced)?;
+        // The compact storage's 8-bit rows and (2026-12-21) the 16-bit storage's rows too.
+        let li = subtree_plan::prepare_full(game, true, true, keep_reduced, false)?;
         // A reduced tree: the twins' rows pass through one more threadgroup row (`MRrow`).
         let mirrors = game.is_isomorphic();
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
@@ -772,7 +923,8 @@ impl SubtreeSolver {
         let sweep = 4 * maxh + 53 + 32;
         // The reductions: 2 x 32 floats, 2 x 40 with 8-bit rows (`RH` in the shader).
         let r8rows = game.is_compact();
-        let fixed = if r8rows { 80 } else { 64 } * 4 + 512 + if mirrors { maxh * 4 } else { 0 };
+        let r16rows = game.is_compressed();
+        let fixed = if r8rows { 80 } else if r16rows { 144 } else { 64 } * 4 + 512 + if mirrors { maxh * 4 } else { 0 };
         let nb = if TG_MEMORY >= 2 * sweep * 4 + fixed + 128 * (std::mem::size_of::<GNode>() + 16) { 2 } else { 1 };
         // Each cached node: its record and a terminal's coefficients.
         let ncap = (TG_MEMORY - nb * sweep * 4 - fixed) / (std::mem::size_of::<GNode>() + 16);
@@ -790,10 +942,12 @@ impl SubtreeSolver {
                 li,
                 rows8: true,
                 fp8_arena_offsets: shared_fp8.is_some(),
+                rows16: true,
             },
         )?;
         let fp8_len = shared_fp8.as_ref().map_or(plan.fp8_len, |q| q.len());
         let rows8 = plan.sc8.len();
+        let rows16 = plan.sc16.len();
         let entries = match (&shared, &shared_li) {
             (Some([r, _]), _) => r.len(),
             (None, Some(r)) => r.len(),
@@ -828,8 +982,16 @@ impl SubtreeSolver {
                 li as u32,
                 nb,
                 sweep,
-                format!("#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n", units.len(), r8rows as u32, mirrors as u32)
-                    + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n{}", crate::gpu::FP8_METAL), 1)
+                format!(
+                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n",
+                    units.len(),
+                    r8rows as u32,
+                    mirrors as u32,
+                    !plan.lk.is_empty() as u32,
+                    r16rows as u32,
+                    crate::tree::stochastic_mode()
+                )
+                    + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n{}{}", crate::gpu::FP8_METAL, FP16_METAL), 1)
             );
             let opts = MTLCompileOptions::new();
             #[allow(deprecated)]
@@ -893,9 +1055,16 @@ impl SubtreeSolver {
             sc8: buffer(&dev, &plan.sc8)?,
             lo8: buffer(&dev, &plan.lo8)?,
             lt8: buffer(&dev, &plan.lt8)?,
+            r16: zeros(&dev, plan.fp16_len * 2)?,
+            s16: zeros(&dev, plan.fp16_len * 2)?,
+            sc16: buffer(&dev, &plan.sc16)?,
+            ss16: buffer(&dev, &plan.ss16)?,
+            rows16,
+            fp16_len: plan.fp16_len,
             mir: buffer(&dev, &plan.mir)?,
             perm: buffer(&dev, &plan.perm)?,
             orb: buffer(&dev, &plan.orb)?,
+            lk: buffer(&dev, &plan.lk)?,
             shared_fp8,
             act_r8: plan.act_r8.clone(),
             rows8,
@@ -936,6 +1105,15 @@ impl SubtreeSolver {
                     ss[off..off + a.strat_sum.len()].copy_from_slice(&a.strat_sum);
                 }
             }
+        }
+        if rows16 > 0 {
+            // The 16-bit rows: copies (pre-order, at their `roff`).
+            let (r, w) = plan.gather_fp16(&order);
+            // SAFETY: `r16` is a new buffer of ours of `fp16_len` i16s, used by no command yet; this slice is its only
+            // reference until the statement ends.
+            unsafe { slice::<i16>(&mut s.r16, s.fp16_len) }.copy_from_slice(&r);
+            // SAFETY: as above, the u16 sums' buffer (`s16`, distinct from `r16`).
+            unsafe { slice::<u16>(&mut s.s16, s.fp16_len) }.copy_from_slice(&w);
         }
         if s.shared_fp8.is_none() && fp8_len > 0 {
             // SAFETY: not shared, so `fp8` is a new buffer of ours of `fp8_len` words, used by no command yet; this
@@ -979,7 +1157,8 @@ impl SubtreeSolver {
         let fp8_copies = if self.shared_fp8.is_some() { 0 } else { self.fp8.length() };
         f32_copies
             + fp8_copies
-            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
+            + if self.rows16 > 0 { self.r16.length() + self.s16.length() + self.sc16.length() + self.ss16.length() } else { 0 }
+            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.lk, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
                 .iter()
                 .map(|b| b.length())
                 .sum::<usize>()
@@ -1002,6 +1181,8 @@ impl SubtreeSolver {
         let bufs = [
             &self.nodes, &self.topt, &self.regrets, &self.ssum, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg,
             &self.unit_list, &self.coefs, &self.ulay, &self.fp8, &self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb,
+            &self.lk,
+            &self.r16, &self.s16, &self.sc16, &self.ss16,
         ];
         for (i, b) in bufs.into_iter().enumerate() {
             // SAFETY: binds a live buffer of ours at offset 0 to slot `i + 1`; the kernel reads within the lengths the
@@ -1136,6 +1317,15 @@ impl SubtreeSolver {
         let fp8: &mut [i16] = unsafe { slice(&mut self.fp8, qlen) };
         // SAFETY: as above (`sc8` is never an arena).
         let sc8: &mut [f32] = unsafe { slice(&mut self.sc8, self.rows8) };
+        let n16 = if self.rows16 > 0 { self.fp16_len } else { 0 };
+        // SAFETY: as above (the 16-bit rows' and scales' buffers are never arenas).
+        let r16: &mut [i16] = unsafe { slice(&mut self.r16, n16) };
+        // SAFETY: as above.
+        let s16: &mut [u16] = unsafe { slice(&mut self.s16, n16) };
+        // SAFETY: as above.
+        let sc16: &mut [f32] = unsafe { slice(&mut self.sc16, self.rows16) };
+        // SAFETY: as above.
+        let ss16: &mut [f32] = unsafe { slice(&mut self.ss16, self.rows16) };
         let mut stack: Vec<&Node> = vec![&game.root];
         let (mut k, mut v) = (0usize, 0usize);
         while let Some(node) = stack.pop() {
@@ -1147,7 +1337,13 @@ impl SubtreeSolver {
                     let r8 = self.act_r8[k];
                     k += 1;
                     if marked {
-                        if let Some(pk) = a.packed.as_deref() {
+                        if let Some(pk) = a.packed.as_deref().filter(|pk| !pk.is_fp8()) {
+                            let m = pk.regrets.len();
+                            r16[off..off + m].copy_from_slice(&pk.regrets);
+                            s16[off..off + m].copy_from_slice(&pk.strat);
+                            sc16[r8 as usize] = pk.regret_scale;
+                            ss16[r8 as usize] = pk.strat_scale;
+                        } else if let Some(pk) = a.packed.as_deref() {
                             sc8[r8 as usize] = pk.regret_scale;
                             if pk.regrets.placement() != Some((qb, off)) {
                                 fp8[off..off + pk.regrets.len()].copy_from_slice(&pk.regrets);
@@ -1197,6 +1393,17 @@ impl SubtreeSolver {
         // SAFETY: `sc8` is our own buffer (never an arena) of one f32 per 8-bit row (`rows8`); the command buffers have
         // finished (`iterate` waits), so nothing writes it while this slice lives.
         let sc8: &[f32] = unsafe { std::slice::from_raw_parts(self.sc8.contents().as_ptr() as *const f32, self.rows8) };
+        let n16 = if self.rows16 > 0 { self.fp16_len } else { 0 };
+        // SAFETY: (this view and the three below) our own buffers (never arenas) of `fp16_len` i16s / u16s and `rows16`
+        // f32s (0 without 16-bit rows); the command buffers have finished (`iterate` waits), so nothing writes them
+        // while the slices live.
+        let r16: &[i16] = unsafe { std::slice::from_raw_parts(self.r16.contents().as_ptr() as *const i16, n16) };
+        // SAFETY: as above.
+        let s16: &[u16] = unsafe { std::slice::from_raw_parts(self.s16.contents().as_ptr() as *const u16, n16) };
+        // SAFETY: as above.
+        let sc16: &[f32] = unsafe { std::slice::from_raw_parts(self.sc16.contents().as_ptr() as *const f32, self.rows16) };
+        // SAFETY: as above.
+        let ss16: &[f32] = unsafe { std::slice::from_raw_parts(self.ss16.contents().as_ptr() as *const f32, self.rows16) };
         let qb = self.shared_fp8.as_ref().map_or(0, |b| b.ptr() as usize);
         let (qbase, qlen) = (self.fp8.contents().as_ptr() as *const i16, self.fp8.length() / 2);
         let qrow = |off: usize, m: usize| -> &[i16] {
@@ -1218,6 +1425,13 @@ impl SubtreeSolver {
                     k += 1;
                     if owned {
                         // The CPU's row (the split): the game has it.
+                    } else if let Some(pk) = a.packed.as_deref_mut().filter(|pk| !pk.is_fp8()) {
+                        // A 16-bit row: the GPU's copies and both scales.
+                        let m = pk.regrets.len();
+                        pk.regrets.copy_from_slice(&r16[off..off + m]);
+                        pk.strat.copy_from_slice(&s16[off..off + m]);
+                        pk.regret_scale = sc16[r8 as usize];
+                        pk.strat_scale = ss16[r8 as usize];
                     } else if let Some(pk) = a.packed.as_deref_mut() {
                         // A shared row is the GPU's already; a row the game replaced since (or every row, when copied)
                         // gets the GPU's words. The scale lives in the node: always copied.
@@ -1766,6 +1980,295 @@ mod tests {
                     match &first {
                         None => first = Some(b),
                         Some(f) => assert!(f == &b, "{board}: units {units}, share {share} gave other bits"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The 16-bit storage on the subtree kernel (2026-12-21): its rounding helpers against the CPU's bits, and solves
+/// against a CPU 16-bit solve.
+#[cfg(test)]
+mod tests16 {
+    use super::*;
+    use crate::cards::parse_board;
+    use crate::range::Range;
+    use crate::tree::{Packed, TreeConfig};
+    use objc2_metal::{MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLComputeCommandEncoder, MTLCreateSystemDefaultDevice};
+
+    /// One thread per row: the row's scales (the largest |regret|, the largest sum), then every entry through
+    /// `code16r` / `code16s` with the seeds `encode16` takes. `desc`: (first entry, entries) per row; `flags` bit 0:
+    /// regrets stochastic, bit 1: sums stochastic.
+    const ENC16: &str = r#"
+kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2 *desc [[buffer(1)]],
+                       device short *rw [[buffer(2)]], device ushort *sw [[buffer(3)]], device float *sc [[buffer(4)]],
+                       constant uint &flags [[buffer(5)]], uint row [[thread_position_in_grid]]) {
+    uint2 d = desc[row];
+    device const float *x = src + d.x;
+    float sr = 0.0f, ss = 0.0f;
+    for (uint i = 0; i < d.y; i++) { sr = max(sr, fabs(x[i])); ss = max(ss, x[i]); }
+    float er = sr > 0.0f ? 32767.0f / sr : 0.0f;
+    float es = ss > 0.0f ? 65535.0f / ss : 0.0f;
+    ulong kr = seed16(sr, x[0], x[d.y - 1]), ks = seed16(ss, x[0], x[d.y - 1]);
+    for (uint i = 0; i < d.y; i++) {
+        rw[d.x + i] = code16r(x[i], er, kr, i, (flags & 1u) != 0);
+        sw[d.x + i] = code16s(x[i], es, ks, i, (flags & 2u) != 0);
+    }
+    sc[2 * row] = sr;
+    sc[2 * row + 1] = ss;
+}
+"#;
+
+    /// The Metal codes of `rows` (regrets, sums, scales per row) with `flags`.
+    fn metal16(rows: &[Vec<f32>], flags: u32) -> (Vec<i16>, Vec<u16>, Vec<f32>) {
+        let dev = MTLCreateSystemDefaultDevice().expect("Metal device");
+        let opts = MTLCompileOptions::new();
+        #[allow(deprecated)]
+        opts.setFastMathEnabled(false);
+        let src = format!("#include <metal_stdlib>\nusing namespace metal;\n{}{}{}", crate::gpu::FP8_METAL, FP16_METAL, ENC16);
+        let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&src), Some(&opts)).expect("shader");
+        let f = lib.newFunctionWithName(&NSString::from_str("enc16_rows")).expect("enc16_rows");
+        let pipe = dev.newComputePipelineStateWithFunction_error(&f).expect("pipeline");
+        let (mut flat, mut desc) = (vec![], vec![]);
+        for r in rows {
+            desc.push([flat.len() as u32, r.len() as u32]);
+            flat.extend_from_slice(r);
+        }
+        let n = flat.len();
+        let (sb, db, fb) = (buffer(&dev, &flat).unwrap(), buffer(&dev, &desc).unwrap(), buffer(&dev, &[flags]).unwrap());
+        let (mut rb, mut wb, mut cb8) = (zeros(&dev, n * 2).unwrap(), zeros(&dev, n * 2).unwrap(), zeros(&dev, rows.len() * 8).unwrap());
+        let queue = dev.newCommandQueue().unwrap();
+        let cb = queue.commandBuffer().unwrap();
+        let enc = cb.computeCommandEncoder().unwrap();
+        enc.setComputePipelineState(&pipe);
+        for (i, b) in [&sb, &db, &rb, &wb, &cb8, &fb].into_iter().enumerate() {
+            // SAFETY: binds a live buffer of ours at offset 0; the kernel reads and writes within the rows `desc`
+            // describes and two scales per row.
+            unsafe { enc.setBuffer_offset_atIndex(Some(b), 0, i) };
+        }
+        enc.dispatchThreads_threadsPerThreadgroup(
+            MTLSize { width: rows.len(), height: 1, depth: 1 },
+            MTLSize { width: 32, height: 1, depth: 1 },
+        );
+        enc.endEncoding();
+        cb.commit();
+        cb.waitUntilCompleted();
+        // SAFETY: our own buffers of `n` i16s / u16s and `2 * rows` floats; the command buffer has finished.
+        let r = unsafe { slice::<i16>(&mut rb, n) }.to_vec();
+        // SAFETY: as above.
+        let w = unsafe { slice::<u16>(&mut wb, n) }.to_vec();
+        // SAFETY: as above.
+        let s = unsafe { slice::<f32>(&mut cb8, rows.len() * 2) }.to_vec();
+        (r, w, s)
+    }
+
+    /// The Metal 16-bit rounding gives the CPU's codes and scales bit for bit (`Packed::store_regrets` /
+    /// `store_strat` in the default mode: regrets to nearest, sums stochastic; the other modes against `dither_seed`
+    /// / `dither` directly): rows of 1 to 6630 entries, signed and positive, ties at .5 of a code, 40 binades.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn metal_16bit_rounding_is_the_cpus_bits() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut rnd = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut rows: Vec<Vec<f32>> = vec![];
+        for &n in &[1usize, 2, 7, 64, 300, 1081, 6630] {
+            for kind in 0..5 {
+                rows.push(
+                    (0..n)
+                        .map(|_| {
+                            let u = rnd();
+                            match kind {
+                                0 => ((u - 0.5) * 200.0) as f32,
+                                1 => (u * 1e4) as f32,
+                                2 => ((2f64.powf(-40.0 * u)) * if rnd() < 0.5 { -1e3 } else { 1e3 }) as f32,
+                                // Half-code ties: k + 0.5 codes of a row whose largest entry is 32767 (scale 1).
+                                3 => (((u * 32766.0).floor() + 0.5) * if rnd() < 0.5 { -1.0 } else { 1.0 }) as f32,
+                                _ => (u * 4.0).floor() as f32,
+                            }
+                        })
+                        .collect(),
+                );
+            }
+        }
+        for r in rows.iter_mut().filter(|r| r.len() > 1) {
+            if r.iter().any(|v| v.fract().abs() == 0.5) {
+                r[0] = 32767.0;
+            }
+        }
+        rows.push(vec![0.0; 50]);
+        let mut entries = 0;
+        for flags in 0..4u32 {
+            let (mr, mw, ms) = metal16(&rows, flags);
+            let mut at = 0;
+            for (i, r) in rows.iter().enumerate() {
+                let n = r.len();
+                let (gr, gw) = (&mr[at..at + n], &mw[at..at + n]);
+                at += n;
+                let mut pk = Packed::new16(vec![0i16; n].into(), vec![0u16; n].into());
+                pk.store_regrets(r, 0);
+                pk.store_strat(r);
+                // The CPU's other modes, from its own helpers.
+                let stoch = |scale: f32, f: f32, lo: f32, hi: f32| -> Vec<f32> {
+                    let seed = crate::tree::dither_seed(scale, r);
+                    r.iter().enumerate().map(|(k, &v)| (v * f + crate::tree::dither(seed, k)).floor().clamp(lo, hi)).collect()
+                };
+                let near = |f: f32, lo: f32, hi: f32| -> Vec<f32> { r.iter().map(|&v| (v * f).round().clamp(lo, hi)).collect() };
+                let (sr, ss) = (pk.regret_scale, pk.strat_scale);
+                assert_eq!((ms[2 * i].to_bits(), ms[2 * i + 1].to_bits()), (sr.to_bits(), ss.to_bits()), "row {i}: scales");
+                let er = if sr > 0.0 { 32767.0 / sr } else { 0.0 };
+                let es = if ss > 0.0 { 65535.0 / ss } else { 0.0 };
+                let want_r: Vec<i16> = if flags & 1 != 0 {
+                    stoch(sr, er, -32768.0, 32767.0).iter().map(|&v| v as i16).collect()
+                } else {
+                    near(er, -32768.0, 32767.0).iter().map(|&v| v as i16).collect()
+                };
+                let want_w: Vec<u16> = if flags & 2 != 0 {
+                    stoch(ss, es, 0.0, 65535.0).iter().map(|&v| v as u16).collect()
+                } else {
+                    near(es, 0.0, 65535.0).iter().map(|&v| v as u16).collect()
+                };
+                // The default mode (flags 2) is the CPU's own store, bit for bit.
+                if flags == 2 {
+                    assert_eq!(&pk.regrets[..], &want_r[..], "row {i}: the reference is the CPU's store");
+                    assert_eq!(&pk.strat[..], &want_w[..], "row {i}: the reference is the CPU's store");
+                }
+                assert_eq!(gr, &want_r[..], "row {i} ({n} entries, flags {flags}): regret codes");
+                assert_eq!(gw, &want_w[..], "row {i} ({n} entries, flags {flags}): sum codes");
+                entries += n;
+            }
+        }
+        assert!(entries > 100_000);
+    }
+
+    /// A DCFR game in the 16-bit storage (`Game::set_compression`): `li_game`'s spot with strategy sums.
+    fn game16(board: &str, rounded: bool) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![50.0];
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let oop = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,A8o+,KTo+,QTo+,JTo").unwrap();
+        let ip = Range::parse("99-22,A9s-A2s,K9s-K5s,QTs+,JTs,T9s,98s,87s,76s,ATo+,KJo+,QJo").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        if rounded {
+            for w in g.t.weights[0].iter_mut() {
+                *w *= 1.0 + 1.0 / (1u32 << 20) as f32;
+            }
+        }
+        g.set_compression(true);
+        assert!(g.is_compressed());
+        g
+    }
+
+    /// The 16-bit storage on the subtree kernel tracks a CPU 16-bit solve as closely as a second CPU 16-bit solve
+    /// with other rounding does (principle 8's bar for a storage whose rounding is not reproduced bit for bit: the
+    /// GPU's sums are summed in another order, so its rows, scales and seeds part from the CPU's after the first
+    /// update): exploitability, EVs, and the action frequencies near the root; on a river and a turn, one unit and the
+    /// best cut, read back mid-run. The rows are i16 / u16 with finite scales.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_16bit_matches_a_cpu_16bit_solve() {
+        use crate::gpu::tests::strategy_gap;
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        const ITERS: u32 = 200;
+        let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+        let boards: &[&str] = if small { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
+        let plain = |g: &mut Game| {
+            g.set_compression(false);
+            let e = g.exploitability_per_player();
+            (e[0] + e[1], g.ev_fast())
+        };
+        for &board in boards {
+            let (mut cpu, mut other) = (game16(board, false), game16(board, true));
+            for _ in 0..ITERS {
+                cpu.iterate();
+                other.iterate();
+            }
+            for units in [Some(1), None] {
+                let mut g = game16(board, false);
+                let mut s = SubtreeSolver::with_options(&mut g, false, units).unwrap();
+                assert!(!s.is_last_iterate() && s.rows16 > 0, "{board}");
+                s.iterate(ITERS / 2);
+                s.sync_strategy_sums(&mut g);
+                assert!(g.exploitability_fast().0.is_finite());
+                s.iterate(ITERS / 2);
+                s.finish(&mut g);
+                assert_eq!(g.iteration, ITERS);
+                let (mut c, mut o) = (game16(board, false), game16(board, true));
+                std::mem::swap(&mut c, &mut cpu);
+                std::mem::swap(&mut o, &mut other);
+                let ((ec, vc), (eo, _), (eg, vg)) = (plain(&mut c), plain(&mut o), plain(&mut g));
+                let (ref_gap, gap) = (strategy_gap(&c, &o), strategy_gap(&c, &g));
+                println!(
+                    "{board} units {units:?}: 16-bit exploitability CPU {ec:.5}, other rounding {eo:.5}, subtree {eg:.5}; EV OOP {:.5} / \
+                     {:.5}; action frequencies CPU-vs-other {ref_gap:.3} points, subtree-vs-CPU {gap:.3}",
+                    vc[0], vg[0]
+                );
+                assert!((ec - eg).abs() <= 2.0 * (ec - eo).abs() + 0.1 * ec + 0.02, "{board}: exploitability {ec} vs {eg} (other rounding {eo})");
+                for p in 0..2 {
+                    assert!((vc[p] - vg[p]).abs() <= ec + eg, "{board}: EV {vc:?} vs {vg:?} (exploitability {ec} + {eg})");
+                }
+                assert!(gap <= 2.0 * ref_gap + 1.0, "{board}: action frequencies differ by {gap} points (other rounding {ref_gap})");
+                // Back to the 16-bit games for the next cut.
+                c.set_compression(true);
+                o.set_compression(true);
+                cpu = c;
+                other = o;
+            }
+        }
+    }
+
+    /// The 16-bit subtree kernel gives the same bits for every repeat and cut (no race between the encoder's
+    /// reductions and the sweeps, nor between the threads' writes).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_16bit_is_bit_identical_across_cuts_and_runs() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        fn bits(n: &Node, out: &mut Vec<u32>) {
+            if let Node::Action(a) = n {
+                let pk = a.packed.as_deref().expect("16-bit rows");
+                out.extend(pk.regrets.iter().map(|&w| w as u16 as u32));
+                out.extend(pk.strat.iter().map(|&w| w as u32));
+                out.push(pk.regret_scale.to_bits());
+                out.push(pk.strat_scale.to_bits());
+                a.children.iter().for_each(|c| bits(c, out));
+            } else if let Node::Chance(c) = n {
+                c.children_iter().for_each(|(_, ch)| ch.with(|x| bits(x, out)));
+            }
+        }
+        for (board, iters) in [("Ks 7d 2c 5h 9s", 30), ("Ks 7d 2c 5h", 6)] {
+            let mut first: Option<Vec<u32>> = None;
+            for units in [1, 4, 48] {
+                for _ in 0..2 {
+                    let mut g = game16(board, false);
+                    let mut s = SubtreeSolver::with_options(&mut g, false, Some(units)).unwrap();
+                    s.iterate(iters);
+                    s.finish(&mut g);
+                    let mut b = vec![];
+                    bits(&g.root, &mut b);
+                    assert!(b.iter().any(|&x| x != 0));
+                    match &first {
+                        None => first = Some(b),
+                        Some(f) => assert!(f == &b, "{board}: units {units}: other bits"),
                     }
                 }
             }

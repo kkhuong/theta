@@ -582,10 +582,10 @@ impl Engine {
 // wgpu; Kevin 2026-12-20), or the hand-written WGSL kernel (`gpu-wgpu`, `THETA_GPU_KERNEL=wgsl`,
 // results/gpu_xplat_2026-12-19), with copies of the rows instead of shared arenas and no breadth-first fallback.
 //
-// theta-postflop's Metal loop (`gpu_kernel::GpuRun`: the subtree-major kernel `gpu_subtree::SubtreeSolver` where it
-// accepts the game, else the breadth-first `gpu::GpuSolver`, results/gpu_subtree_2026-12-18/merge): the same DCFR as
+// theta-postflop's Metal loop (`gpu_kernel::GpuRun`: the faster kernel that takes the tree, the breadth-first `gpu::GpuSolver`
+// or the subtree-major `gpu_subtree::SubtreeSolver` where only it fits, results/gpu_speed_2026-12-20): the same DCFR as
 // `Game::iterate` on the GPU, or DCFR+ for the last iterate without strategy sums (low_memory and the compact storage,
-// results/gpu_compact_2026-12-18), for trees without locks or 16-bit storage (chip EV or payoff tables, exact bunching
+// results/gpu_compact_2026-12-18), node locks included (2026-12-21), for trees without 16-bit storage (chip EV or payoff tables, exact bunching
 // on the breadth-first kernel); `gpu_iterate` runs n iterations there
 // and writes the strategy sums (the last-iterate mode: every 8-bit row's scale) back into the `Game`, so every
 // reader (exploitability, nodes, save) sees them; `gpu_finish` puts the regrets back. The GPU's regret,
@@ -685,7 +685,7 @@ impl Engine {
         match gpu {}
     }
 
-    /// Which GPU kernel a run uses ("subtree" or "breadth_first") and why the fallback, for the answer's `run`.
+    /// Which GPU kernel a run uses ("breadth_first" or "subtree") and why, for the answer's `run`.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
         (gpu.kernel().name(), gpu.note().map(str::to_string))
@@ -695,7 +695,7 @@ impl Engine {
         match *gpu {}
     }
 
-    /// Only after a GPU run: `run.gpu_kernel` ("subtree", or "breadth_first" with `run.gpu_kernel_note`, the reason).
+    /// Only after a GPU run: `run.gpu_kernel` ("breadth_first" or "subtree") with `run.gpu_kernel_note`, why that kernel.
     pub(crate) fn gpu_kernel_json(run: &mut serde_json::Value, kernel: Option<(&'static str, Option<String>)>) {
         if let Some((k, note)) = kernel {
             run["gpu_kernel"] = serde_json::json!(k);

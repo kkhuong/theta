@@ -424,13 +424,16 @@ river subtrees and trimmed rows of `THETA_COMPACT_LEVERS`), locks and 16-bit sto
 `subtree_low_memory_matches_the_cpu_kernel`.
 
 Module `gpu_kernel`: `GpuRun::start(&mut game)` is what `device: "gpu"` runs (theta-study's `Engine::gpu_start`,
-theta-check's `THETA_CHECK_GPU=1`): the subtree kernel when `subtree_refusal(game)` is None and its `new` succeeds,
-else `GpuSolver` with the reason (`note()`; `kernel()` is `Kernel::Subtree` or `Kernel::BreadthFirst`, `name()` the
-answer's `run.gpu_kernel`). The rules: `subtree_unsupported` (16-bit, bunching, locks) or `subtree_slower` (ranges under
-`MIN_SUBTREE_HANDS` = 64, and flop trees: the breadth-first kernel is faster there) go to `GpuSolver`; compact runs on
-the subtree kernel (8-bit rows decoded and encoded in the kernel, the tables from `subtree_plan::Plan` with `rows8`,
-results/gpu_subtree_compact_2026-12-19); when neither kernel takes the game the error gives both
-reasons. Test: `gpu_kernel::tests::routes_to_the_subtree_kernel_and_falls_back_with_the_reason`.
+theta-check's `THETA_CHECK_GPU=1`): the faster kernel that takes the game (`note()` says why; `kernel()` is
+`Kernel::BreadthFirst` or `Kernel::Subtree`, `name()` the answer's `run.gpu_kernel`). `subtree_unsupported` (16-bit,
+bunching, locks) or `subtree_slower` (where the breadth-first kernel measured faster: rivers and turns in every storage
+since its prefix-sum showdowns, results/gpu_speed_2026-12-20; flop trees; ranges under `MIN_SUBTREE_HANDS` = 64) go to
+`GpuSolver`, except that where `breadth_first_bytes(game)` (an upper bound of `GpuSolver::bytes`, counted from the tree)
+is over half the available memory the subtree kernel runs (`start_with_budget` takes the budget). The subtree kernel
+reads the compact storage's 8-bit rows too (decoded and encoded in the kernel, the tables from `subtree_plan::Plan` with
+`rows8`, results/gpu_subtree_compact_2026-12-19). When neither kernel takes the game the error gives both reasons.
+Tests: `gpu_kernel::tests::routes_to_the_faster_kernel_and_falls_back_with_the_reason`,
+`breadth_first_bytes_bound_the_kernel`.
 
 **CPU and GPU together** (module `gpu_split`, device `both`, 2026-12-19). `SplitRun::new(&mut game, gpu_share,
 cpu_threads)` builds the subtree kernel and splits its units each pass. The GPU walks its share in one dispatch

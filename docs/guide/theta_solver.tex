@@ -1789,18 +1789,25 @@ Theta has two Metal kernels with the same interface (\code{gpu\_kernel.rs}); bot
 they agree with the CPU to rounding, not bit for bit.
 \begin{itemize}
 \item \textbf{Breadth-first} (\code{gpu.rs}): the tree is flattened level by level; one GPU dispatch per depth moves
-  reaches down, and one per depth moves values up. Simple, but every level's rows stream through memory.
-\item \textbf{Subtree-major} (\code{gpu\_subtree.rs}, the default): the tree is cut into \emph{units}, subtrees of about
+  reaches down, and one per depth moves values up; a showdown takes prefix sums over the opponent's sorted reach in
+  threadgroup memory (\code{term\_ps}). Every level's rows stream through memory, but since the prefix-sum showdowns it
+  is the faster kernel on rivers, turns and flops, so \code{device: "gpu"} runs it wherever its working rows fit half
+  the available memory (\code{results/gpu\_speed\_2026-12-20}).
+\item \textbf{Subtree-major} (\code{gpu\_subtree.rs}): the tree is cut into \emph{units}, subtrees of about
   equal work below a small \emph{top tree}. One threadgroup walks one unit depth-first, exactly as the CPU's
   \code{fast::walk} does; each thread owns one or two hands, and a showdown's prefix sums run in the threadgroup's fast
-  local memory ($4n+52$ floats, 21.4\,KB at 1,326 hands). It is 1.3--3.2$\times$ faster than breadth-first and needs
-  about 16$\times$ less working memory on a turn (\code{results/gpu\_subtree\_2026-12-18}).
+  local memory ($4n+52$ floats, 21.4\,KB at 1,326 hands). It needs about 16$\times$ less working memory on a turn
+  (\code{results/gpu\_subtree\_2026-12-18}), so it runs where only it fits; it was 1.3--3.2$\times$ faster than
+  breadth-first before the prefix-sum showdowns.
 \item \textbf{Both} (\code{gpu\_split.rs}): each pass splits the units between the GPU and the CPU, which walk
   disjoint units over the same rows at the same time; the CPU then walks the top tree. The GPU's share starts at half,
   is adjusted by bisection over iterations 2--8 (is the GPU done when the CPU is?) and then fixed.
 \end{itemize}
 With \code{device} set to \code{auto}, a solve uses the GPU or both only where \code{theta tune} measured them faster on this machine; without a
-measurement only exact bunching goes to the GPU. Locks and 16-bit storage run on the CPU.
+measurement only exact bunching goes to the GPU. With \code{device} \code{gpu}, node locks run on the GPU (auto keeps them on the CPU until they are measured; Metal and CubeCL, since 2026-12-21: the
+host plan carries each locked decision's flags and rows, and the kernels form the strategy and skip the updates as
+the CPU does); 16-bit storage runs on the subtree kernels since 21 December (\S\ref{sec:gpu16}), but auto sends it
+there only where measured faster.
 Theta has two Metal kernels for heads-up trees and a portable version of the newer one; all run whole DCFR iterations in
 f32 on the GPU and are checked against the CPU kernel (exploitability or per-player gains, game values, every hand's root
 EV, action frequencies). On Apple silicon the GPU's regret and strategy-sum buffers wrap the game's own page-aligned
@@ -2054,7 +2061,18 @@ ante}).
 \subsection{Routing}\label{sec:gpurouting}
 The GPU device runs the subtree kernel where it accepts the game and is not known to be slower
 (f32, last iterate and compact; chip EV, rake and payoff tables), and the breadth-first kernel for exact bunching, flop trees
-and ranges under 64 hands; 16-bit storage and locks solve on the CPU. The answer names the kernel and, on a fallback, the reason.
+and ranges under 64 hands; 16-bit storage on the subtree kernel always (the breadth-first one refuses it); locks on the GPU since 2026-12-21. The
+answer names the kernel and, on a fallback, the reason.
+\subsection{Packed storage and bunching on the subtree kernels}\label{sec:gpu16}
+Since 21 December (\cmd{gpu_cubecl_storage_2026-12-21}) the subtree kernels run Theta's packed storages. The CubeCL
+kernel runs the compact storage (8-bit river rows, the native Metal kernel's encoder: its bits equal the native kernel's
+on every lever) and exact bunching (each terminal a direct loop over the opponent's hands weighted by its board's
+matrix). Both subtree kernels, native Metal and CubeCL, run the 16-bit storage with the CPU's rounding: a row's scale is
+its largest magnitude, regrets round to nearest and strategy sums stochastically, with the CPU's seed and per-entry dither
+(64-bit hashes done in pairs of 32-bit words where the GPU language has no 64-bit integers). Each row's codes equal the
+CPU's bit for bit given the same values; over a solve the GPU sums values in another order, so its rows part from the
+CPU's after the first update and the test is principle~8's: a GPU 16-bit solve tracks a CPU 16-bit solve as closely as
+a second CPU solve with other rounding does.
 \section{Answer-neutral auto-tuning}\label{sec:tune}
 \glance{the best thread counts, batch sizes and device differ from machine to machine.}{\code{theta tune}, the tuning file read by theta-runtime.}{never slower than the defaults; under load a profile chose 5 FGS threads (1.19$\times$).}{the thorough profile took 326.9\,s on the M3 Pro.}{on (\code{THETA\_TUNE=off} disables it); only settings that cannot change an answer are tuned.}
 Speed settings that cannot change an answer (threads per subsystem, Monte Carlo deal batch, FGS chunk size, SIMD lane counts for
@@ -2368,14 +2386,14 @@ $+0.039$\bb{} (under 1.5\pct{} of the pot); the largest effect is on ace-high bo
 $\to$ 94.0\pct). Separable costs about 5$\times$ the time per iteration of no bunching; marginal 1--1.5$\times$ and within
 0.002\bb{} of separable in every solve; exact 70--150$\times$.
 \section{Node locking and exploit ladders}\label{sec:ladder}
-\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-postflop \code{ladder.rs} and theta-study \code{spots/ladder.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
+\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-postflop \code{ladder.rs} and theta-study \code{spots/ladder.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU or the GPU, as the solve did.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
 
 \paragraph{Node locking.} \emph{Problem:} an equilibrium says how to play against a perfect opponent; a player wants to
 know how to play against \emph{this} opponent, who, say, never bluffs the river. \emph{How it works:} a lock fixes one
 player's strategy at a decision (for every hand, or for some) and Theta solves the rest of the tree again: locked
 decisions skip their regret and strategy-sum updates (the test ``$n$ is not locked'' in Algorithm~\ref{alg:t-cfr}), so
 every other decision, the locked player's other decisions included, adapts. Operation \code{postflop\_lock}
-(theta-study \code{spots/lock.rs}); locks run on the CPU, and a lock that breaks a suit symmetry expands the reduced tree
+(theta-study \code{spots/lock.rs}); locks re-solve where the solve ran (the GPU too, since 2026-12-21), and a lock that breaks a suit symmetry expands the reduced tree
 first so it keeps its meaning (Section~\ref{sec:t-iso}). Restricted Nash Response (Section~\ref{sec:rnr}) softens a lock
 into a trust level.
 

@@ -32,8 +32,9 @@ fn agree(board: &str, iterations: u64) {
     let gpu = call("postflop_solve", spot(board, "gpu", iterations));
     assert_eq!(cpu["run"]["device"], "cpu");
     assert_eq!(gpu["run"]["device"], "gpu", "{}", gpu["run"]);
-    // The subtree-major kernel takes plain f32 trees (results/gpu_subtree_2026-12-18/merge); CPU runs name none.
-    assert_eq!(gpu["run"]["gpu_kernel"], "subtree", "{}", gpu["run"]);
+    // Rivers and turns run on the breadth-first kernel, faster since its prefix-sum showdowns (results/gpu_speed_2026-12-20;
+    // the subtree kernel where only it fits memory); CPU runs name none.
+    assert_eq!(gpu["run"]["gpu_kernel"], "breadth_first", "{}", gpu["run"]);
     assert!(cpu["run"].get("gpu_kernel").is_none(), "{}", cpu["run"]);
     let (ec, eg) = (f(&cpu["exploitability"]), f(&gpu["exploitability"]));
     let bound = ec + eg + 0.002 * 100.0;
@@ -104,16 +105,52 @@ fn unsupported_settings_fall_back_to_the_cpu() {
     let r = call("postflop_solve", s);
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("bunching"), "{}", r["run"]);
-    // A lock after a GPU solve: the new solve runs on the CPU.
-    let solved = call("postflop_solve", spot("Ks 7d 2c 5h 9s", "gpu", 20));
-    assert_eq!(solved["run"]["device"], "gpu");
-    let h = solved["handle"].as_str().unwrap();
-    let locked = call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 10}));
-    let text = locked.to_string();
-    assert!(!text.contains("\"device\":\"gpu\""), "a locked spot solves on the CPU: {text}");
     // auto on a small river keeps the CPU.
     let auto = call("postflop_solve", spot("Ks 7d 2c 5h 9s", "auto", 10));
     assert_eq!(auto["run"]["device"], "cpu", "{}", auto["run"]);
+}
+
+/// A lock after a GPU solve re-solves on the GPU (2026-12-21: locks on the Metal kernels), and agrees with the same
+/// lock after a CPU solve: game values within the sum of the exploitabilities, the locked frequency exact on both.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn a_lock_after_a_gpu_solve_runs_on_the_gpu() {
+    let lock = |device: &str| {
+        let solved = call("postflop_solve", spot("Ks 7d 2c 5h 9s", device, 60));
+        assert_eq!(solved["run"]["device"], if device == "cpu" { "cpu" } else { "gpu" }, "{}", solved["run"]);
+        let h = solved["handle"].as_str().unwrap();
+        call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 100}))
+    };
+    let (cpu, gpu) = (lock("cpu"), lock("gpu"));
+    assert_eq!(gpu["run"]["device"], "gpu", "a locked spot solves on the GPU: {}", gpu["run"]);
+    assert_eq!(cpu["run"]["device"], "cpu", "{}", cpu["run"]);
+    let after = |r: &Value| r["after"].clone();
+    let (ac, ag) = (after(&cpu), after(&gpu));
+    let (ec, eg) = (f(&ac["exploitability"]), f(&ag["exploitability"]));
+    let bound = ec + eg + 0.002 * 100.0;
+    for p in ["oop", "ip"] {
+        let (a, b) = (f(&ac["game_value"][p]), f(&ag["game_value"][p]));
+        assert!((a - b).abs() <= bound, "{p}: cpu {a} gpu {b}, bound {bound}");
+    }
+}
+
+/// Auto keeps a locked solve on the CPU, with the reason, until locked solves are measured on the GPU; the same spot
+/// unlocked is back on auto's device. Exact bunching: the class auto sends to the GPU without a tuning file
+/// (THETA_TUNE=off, the test suite's setting).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn auto_keeps_a_locked_solve_on_the_cpu() {
+    let mut s = spot("Ks 7d 2c 5h 9s", "auto", 20);
+    s["bunching"] = json!({"folded": ["22+,A2s+,KTs+,QTs+,ATo+,KJo+"], "method": "exact"});
+    let solved = call("postflop_solve", s);
+    assert_eq!(solved["run"]["device"], "gpu", "{}", solved["run"]);
+    let h = solved["handle"].as_str().unwrap();
+    let locked = call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 20}));
+    assert_eq!(locked["run"]["device"], "cpu", "{}", locked["run"]);
+    assert!(locked["run"]["device_note"].as_str().unwrap().contains("node locks"), "{}", locked["run"]);
+    let unlocked = call("postflop_lock", json!({"handle": h, "line": "", "unlock": true, "max_iterations": 20}));
+    assert_eq!(unlocked["run"]["device"], "gpu", "{}", unlocked["run"]);
+    assert_eq!(unlocked["run"]["device_note"], solved["run"]["device_note"]);
 }
 
 /// low_memory and storage compact (DCFR+, the last iterate, no strategy sums) on the GPU: the solve runs there, with
@@ -134,8 +171,8 @@ fn low_memory_and_compact_on_the_gpu_agree_with_the_cpu() {
         let (cpu, gpu) = (solve("cpu"), solve("gpu"));
         assert_eq!(cpu["run"]["device"], "cpu");
         assert_eq!(gpu["run"]["device"], "gpu", "{key}: {}", gpu["run"]);
-        // low_memory (f32 rows) and compact (8-bit river rows, since 2026-12-19) on the subtree kernel.
-        assert_eq!(gpu["run"]["gpu_kernel"], "subtree", "{key}: {}", gpu["run"]);
+        // low_memory (f32 rows) and compact (8-bit river rows) on the breadth-first kernel (results/gpu_speed_2026-12-20).
+        assert_eq!(gpu["run"]["gpu_kernel"], "breadth_first", "{key}: {}", gpu["run"]);
         assert_eq!(gpu["run"]["estimate"]["low_memory"], true, "{key}");
         if key == "storage" {
             assert_eq!(gpu["run"]["estimate"]["storage"], "compact");
@@ -175,9 +212,12 @@ fn last_iterate_auto_and_fallbacks() {
     let r = call("postflop_solve", s);
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("cfr_variant"), "{}", r["run"]);
-    // 16-bit storage: the CPU, with the reason.
+    // 16-bit storage (2026-12-21): the subtree kernel; with bunching, the CPU with the reason.
     let mut s = spot("Ks 7d 2c 5h 9s", "gpu", 20);
     s["storage"] = json!("16bit");
+    let r = call("postflop_solve", s.clone());
+    assert_eq!((&r["run"]["device"], &r["run"]["gpu_kernel"]), (&json!("gpu"), &json!("subtree")), "{}", r["run"]);
+    s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"});
     let r = call("postflop_solve", s);
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("16bit"), "{}", r["run"]);
