@@ -122,10 +122,14 @@ pub(super) fn saved_model(r: &RealizeOptions) -> Value {
 
 /// Refuses to sample a saved hand on when its flops were not valued as checked down: the file does not hold the flop
 /// values, and the sampling would go on without them (until 2026-12-21 it did, without a word). `settings`: the
-/// file's. A save from before then does not name its model; its strategies tell whether there were rounds.
+/// file's. A new save names its model (`off`, `leafnet` or `realization`). A save from before then does not; its
+/// strategies tell whether there were rounds.
 pub(super) fn refuse_without_flop_values(settings: &Value, solver: &McSolver) -> Result<(), String> {
     let again = "solve the hand again with more iterations";
     if let Some(kind) = settings["engine"]["flopvalues"]["type"].as_str() {
+        if kind == "off" {
+            return Ok(());
+        }
         return Err(format!(
             "this hand was solved with postflop {kind}, and its flop values are not in the file: sampled on, every flop \
              would be checked down. To go further, {again}"
