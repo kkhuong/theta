@@ -146,12 +146,13 @@ fn class_of(cards: &str) -> String {
     }
 }
 
-fn position_name(i: usize, n: usize) -> &'static str {
-    // Preflop action order: ..., BTN, SB, BB.
+fn position_name(i: usize, n: usize, skip_sb: bool) -> &'static str {
+    // Preflop action order: ..., BTN, SB, BB (no SB when it is dead).
     if n == 2 {
         return if i == 0 { "BTN" } else { "BB" };
     }
-    match n - 1 - i {
+    let before_bb = n - 1 - i;
+    match before_bb + usize::from(skip_sb && before_bb > 0) {
         0 => "BB",
         1 => "SB",
         2 => "BTN",
@@ -179,13 +180,18 @@ struct Preflop {
     role: Vec<Option<&'static str>>,
 }
 
+/// The hand was played with a dead small blind.
+fn dead_sb(h: &Value) -> bool {
+    h["skip_sb"].as_bool().unwrap_or(false)
+}
+
 fn preflop(h: &Value) -> Preflop {
     let n = h["players"].as_array().map_or(0, |p| p.len());
     let bb = h["big_blind"].as_f64().unwrap_or(1.0);
     let sb = h["small_blind"].as_f64().unwrap_or(0.0);
     let mut p = Preflop { invested: vec![0.0; n], folded: vec![false; n], vpip: vec![false; n], pfr: vec![false; n], three_bet: vec![false; n], three_bet_chance: vec![false; n], role: vec![None; n], ..Default::default() };
     if n >= 2 {
-        if !h["skip_sb"].as_bool().unwrap_or(false) {
+        if !dead_sb(h) {
             p.invested[n - 2] = sb;
         }
         p.invested[n - 1] = bb;
@@ -206,7 +212,7 @@ fn preflop(h: &Value) -> Preflop {
                 p.vpip[i] = true;
                 p.role[i].get_or_insert(match p.raises {
                     0 => "limp",
-                    1 => if position_name(i, n) == "BB" { "defend_bb" } else { "call_open" },
+                    1 => if position_name(i, n, dead_sb(h)) == "BB" { "defend_bb" } else { "call_open" },
                     2 => "call_three_bet",
                     _ => "four_bet",
                 });
@@ -218,7 +224,7 @@ fn preflop(h: &Value) -> Preflop {
                 if p.raises == 1 {
                     p.three_bet[i] = true;
                 }
-                let pos = position_name(i, n);
+                let pos = position_name(i, n, dead_sb(h));
                 p.role[i] = Some(match p.raises {
                     0 => match pos {
                         "SB" => "open_sb",
@@ -316,7 +322,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 bump(&mut solve_stats, if decision == "push" { "Push (short)" } else { "Call a push" }, in_range as u8 as f64);
                 hand_decisions.push(json!({
                     "hand": id, "date": date, "street": "preflop", "spot": if decision == "push" { "push or fold" } else { "call a push" },
-                    "position": position_name(hero, n), "cards": cards, "class": class,
+                    "position": position_name(hero, n, dead_sb(h)), "cards": cards, "class": class,
                     "action": if played { decision } else { "fold" }, "best": if in_range { decision } else { "fold" },
                     "verdict": r["verdict"], "loss_bb": r3(loss_bb), "loss": r3(loss_units), "units": if icm { "prizes" } else { "bb" },
                     "range": r["range"],
@@ -340,8 +346,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
             }
         }
         let loss: f64 = hand_decisions.iter().filter_map(|d| d["loss_bb"].as_f64()).sum();
-        let positions: Vec<&str> = (0..n).map(|i| position_name(i, n)).collect();
-        replays.push(json!({"hand": id, "date": date, "cards": cards, "class": class, "position": position_name(hero, n),
+        let positions: Vec<&str> = (0..n).map(|i| position_name(i, n, dead_sb(h))).collect();
+        replays.push(json!({"hand": id, "date": date, "cards": cards, "class": class, "position": position_name(hero, n, dead_sb(h)),
                             "players": h["players"], "positions": positions, "hero": hero, "actions": replay_actions(h), "board": h["board"],
                             "big_blind": bb, "small_blind": h["small_blind"], "ante": h["ante"], "loss_bb": r3(loss),
                             "decisions": hand_decisions.len(), "end": ending(h)}));
@@ -443,8 +449,7 @@ fn heads_up_flop(h: &Value) -> Option<(usize, usize)> {
             return None;
         }
     }
-    // Postflop order: SB, BB, then the earliest seat; heads-up the BB is out of position.
-    let post = |i: usize| if n == 2 { if i == 1 { 0 } else { 1 } } else { (i + n - (n - 2)) % n };
+    let post = |i: usize| theta_preflop::betting::postflop_place(n, dead_sb(h), i);
     let (a, b) = (live[0], live[1]);
     Some(if post(a) < post(b) { (a, b) } else { (b, a) })
 }
@@ -465,7 +470,7 @@ fn postflop_review(
     let pot = antes + pf.invested.iter().sum::<f64>();
     let behind = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) - ante - pf.invested[i];
     let stack = behind(oop).min(behind(ip));
-    let role = |i: usize| pf.role[i].unwrap_or(if position_name(i, n) == "BB" { "defend_bb" } else { "limp" });
+    let role = |i: usize| pf.role[i].unwrap_or(if position_name(i, n, dead_sb(h)) == "BB" { "defend_bb" } else { "limp" });
     let board: Vec<String> = h["board"].as_array().into_iter().flatten().filter_map(|b| b.as_str().map(str::to_string)).collect();
     let flop = board.first().cloned().ok_or("no flop")?;
     let hero_cards = h["players"][hero]["cards"].as_str().ok_or("the hero's cards are unknown")?.to_string();
@@ -866,7 +871,7 @@ fn put_in(h: &Value) -> (Vec<f64>, Vec<bool>) {
     let mut total: Vec<f64> = (0..n).map(|i| ante.min(stack(i))).collect();
     let mut street = vec![0.0; n];
     if n >= 2 {
-        if !h["skip_sb"].as_bool().unwrap_or(false) {
+        if !dead_sb(h) {
             street[n - 2] = h["small_blind"].as_f64().unwrap_or(0.0);
         }
         street[n - 1] = h["big_blind"].as_f64().unwrap_or(0.0);
@@ -1307,6 +1312,30 @@ mod tests {
             ],
             "text": "Hero: bets 1500\ncharlie: folds\nUncalled bet (1500) returned to Hero\nHero collected 2000 from pot\n*** SUMMARY ***\n",
         })
+    }
+
+    /// Who is out of position on the flop, and the positions' names, with a small blind, heads-up and with a dead
+    /// small blind (seats in preflop order, the big blind last).
+    #[test]
+    fn the_flop_order_and_the_names_know_a_dead_small_blind() {
+        let hand = |n: usize, skip_sb: bool, a: usize, b: usize| {
+            let actions: Vec<Value> = (0..n).filter(|&i| i != a && i != b).map(|i| json!({"street": 0, "player": i, "action": "fold"})).collect();
+            json!({"hero": a, "players": vec![json!({"stack": 4000}); n], "big_blind": 100, "small_blind": 50, "ante": 0,
+                   "skip_sb": skip_sb, "board": ["Ks7d2c"], "actions": actions})
+        };
+        // Four players with a small blind: CO, BTN, SB, BB.
+        assert_eq!(heads_up_flop(&hand(4, false, 1, 3)), Some((3, 1)), "BB before BTN");
+        assert_eq!(heads_up_flop(&hand(4, false, 2, 3)), Some((2, 3)), "SB before BB");
+        assert_eq!(heads_up_flop(&hand(4, false, 0, 1)), Some((0, 1)), "CO before BTN");
+        assert_eq!(heads_up_flop(&hand(2, false, 0, 1)), Some((1, 0)), "heads-up the BB is out of position");
+        // Without one: HJ, CO, BTN, BB.
+        assert_eq!(heads_up_flop(&hand(4, true, 2, 3)), Some((3, 2)), "BB before BTN");
+        assert_eq!(heads_up_flop(&hand(4, true, 1, 2)), Some((1, 2)), "CO before BTN");
+        assert_eq!(heads_up_flop(&hand(4, true, 0, 3)), Some((3, 0)), "BB before HJ");
+        let names = |n, skip| (0..n).map(|i| position_name(i, n, skip)).collect::<Vec<_>>();
+        assert_eq!(names(4, false), ["CO", "BTN", "SB", "BB"]);
+        assert_eq!(names(4, true), ["HJ", "CO", "BTN", "BB"]);
+        assert_eq!(names(2, false), ["BTN", "BB"]);
     }
 
     #[test]
