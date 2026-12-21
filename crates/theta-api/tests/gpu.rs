@@ -211,3 +211,63 @@ fn gpu_without_the_feature_falls_back() {
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap().contains("--features gpu"), "{}", r["run"]);
 }
+
+/// postflop_solve_multiway's `device`: the 3-way GPU kernel within the contract of the CPU on a small river; what it
+/// does not run (here two players) solves on the CPU with the reason, and is an error under gpu_only.
+#[test]
+fn multiway_device() {
+    let spot = |device: &str| {
+        json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": 60, "check_every": 60, "target_exploitability": 0, "threads": 4, "device": device,
+            "players": [{"name": "SB", "stack": 40, "range": "AA,KK,88,AK,KQ,KJ,QJ,JT,T9s"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,76s,A8s,QJ,JT,44"},
+                {"name": "BTN", "stack": 40, "range": "AK,AQ,K9s,88,77,JT,T9s,A5s"}],
+            "bets": {"bet": [50], "raise": [100], "allin": true}})
+    };
+    let cpu = call("postflop_solve_multiway", spot("cpu"));
+    assert_eq!(cpu["run"]["device"], "cpu", "{}", cpu["run"]);
+    assert!(cpu["run"]["device_note"].is_null());
+    let r = call("postflop_solve_multiway", spot("gpu"));
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    let has_gpu = theta_postflop::gpu_multiway::GpuMultiway::available();
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    let has_gpu = false;
+    if has_gpu {
+        assert_eq!(r["run"]["device"], "gpu", "{}", r["run"]);
+        assert_eq!(r["run"]["gpu_kernel"], "metal");
+        for p in 0..3 {
+            let (a, b) = (f(&cpu["players"][p]["ev"]), f(&r["players"][p]["ev"]));
+            assert!((a - b).abs() < 0.002 * 9.0, "player {p}: EV {a} on the CPU, {b} on the GPU");
+        }
+        // `auto`: a tree this small stays on the CPU, with the reason.
+        let r = call("postflop_solve_multiway", spot("auto"));
+        assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.contains("auto:")), "{}", r["run"]);
+        let mut two = spot("gpu");
+        two["players"].as_array_mut().unwrap().pop();
+        let r = call("postflop_solve_multiway", two.clone());
+        assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| !n.is_empty()), "{}", r["run"]);
+        two["device"] = json!("gpu_only");
+        let e = theta_api::call("postflop_solve_multiway", &two).unwrap_err().to_string();
+        assert!(e.contains("gpu_only refused"), "{e}");
+    } else {
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| !n.is_empty()), "{}", r["run"]);
+    }
+    assert!(theta_api::call("postflop_solve_multiway", &spot("fast")).is_err());
+}
+
+/// The device's note and the spike guard's warning are separate fields: a 3-way solve the GPU refuses that also stops
+/// on a spike reports both. (The last iterate of a small river checked every iteration spikes within a few tries.)
+#[test]
+fn multiway_device_note_beside_accuracy_warning() {
+    let found = (10..200).step_by(3).find_map(|iterations| {
+        let r = call("postflop_solve_multiway", json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": iterations, "check_every": 1,
+            "target_exploitability": 0, "threads": 2, "low_memory": true, "spike_grace": 0, "device": "gpu", "evaluator": "general",
+            "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44"}, {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s"}],
+            "bets": {"bet": [50], "raise": [], "allin": true}}));
+        assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.contains("evaluator")), "{}", r["run"]);
+        r.get("accuracy_warning").is_some_and(Value::is_object).then_some(r)
+    });
+    let r = found.expect("no spike in any of the runs");
+    assert!(r["run"]["device_note"].is_string() && r["accuracy_warning"].is_object(), "{r}");
+}

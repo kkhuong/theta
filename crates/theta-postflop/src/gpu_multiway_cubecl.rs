@@ -1607,6 +1607,23 @@ mod tests {
         terminals(turn_small, 0x2545f4914f6cdd1d);
     }
 
+    /// `river_wide` with the ranges growing from the first player to the last (every other spot's shrink): for each
+    /// traverser the second opponent has the larger range, the case a kernel that orders the opponents by size swaps.
+    fn river_second_opponent_wider() -> Spot {
+        let s = river_wide();
+        let [a, b, c] = s.ranges.clone();
+        Spot { ranges: [c, b, a], ..s }
+    }
+
+    #[test]
+    fn gpu3_cubecl_matches_the_cpu_second_opponent_wider() {
+        let g = river_second_opponent_wider().game(false);
+        let n: Vec<usize> = g.ctx.hands.iter().map(|h| h.len()).collect();
+        assert!(n[0] < n[1] && n[1] < n[2], "{n:?}");
+        terminals(river_second_opponent_wider, 0x6c62_272e_07bb_0142);
+        solve("river_second_wider", river_second_opponent_wider, 60, false, 0.2);
+    }
+
     /// Opponents' mass in a few heavy combos over near-zero weights (the case where f32 sums steered heads-up solves
     /// elsewhere): every terminal, then a solve judged by the shared check (with its CPU perturbation band).
     #[test]
