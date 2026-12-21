@@ -929,10 +929,13 @@ fn keep_of(tab: &[u32], fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, k
     let mut lo = 0xFFFF_FFFFu32;
     let mut sd = 0.0f32;
     if comptime!(s.r16) {
-        // Every decision of a 16-bit tree is a 16-bit row (`Packed::load_regrets` / `load_strat`'s factors).
-        r8 = true;
-        sc = sc8[2 * aux] / f32::new(32767.0_f32);
-        sd = sc8[2 * aux + 1] / f32::new(65535.0_f32);
+        // Every decision of a 16-bit tree is a 16-bit row (`Packed::load_regrets` / `load_strat`'s factors); a chance
+        // node (also visited here) has no row: its `aux` and `roff` index nothing of the 16-bit arrays.
+        r8 = (kp & 15) == ACTION;
+        if r8 {
+            sc = sc8[2 * aux] / f32::new(32767.0_f32);
+            sd = sc8[2 * aux + 1] / f32::new(65535.0_f32);
+        }
     }
     if comptime!(s.r8) {
         if r8 {
@@ -957,23 +960,29 @@ fn keep_of(tab: &[u32], fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, k
             }
         }
         j[q] = x;
+        // Only a packed decision's codes: `na` of any other node (a chance node's card count) is not bounded by
+        // `amax`, the size of `codes` (a local array: an index past it overwrites the thread's other locals).
         if comptime!(s.r8) {
-            for a in 0..na {
-                let mut code = 0u32;
-                if r8 && x != NONE32 {
-                    let b = 2 * roff + a * k as usize + x as usize;
-                    code = (fp8[b / 4].load() >> (((b % 4) * 8) as u32)) & 255u32;
+            if r8 {
+                for a in 0..na {
+                    let mut code = 0u32;
+                    if x != NONE32 {
+                        let b = 2 * roff + a * k as usize + x as usize;
+                        code = (fp8[b / 4].load() >> (((b % 4) * 8) as u32)) & 255u32;
+                    }
+                    codes[a * s.hpt + q] = code;
                 }
-                codes[a * s.hpt + q] = code;
             }
         }
         if comptime!(s.r16) {
-            for a in 0..na {
-                let mut w = 0u32;
-                if x != NONE32 {
-                    w = fp8[roff + a * np + x as usize].load();
+            if r8 {
+                for a in 0..na {
+                    let mut w = 0u32;
+                    if x != NONE32 {
+                        w = fp8[roff + a * np + x as usize].load();
+                    }
+                    codes[a * s.hpt + q] = w;
                 }
-                codes[a * s.hpt + q] = w;
             }
         }
     }
