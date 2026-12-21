@@ -185,10 +185,81 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         value["frequency_moved"] = json!(moved);
         rounds.push(value);
     }
+    // The seats' EVs, the deals and the visits shown are those of the final sampling: the rounds were played at other
+    // flop values (the first at check-down) and without the nodelocks.
+    solver.count_from_here();
     Ok(json!({
         "settings": r.settings,
         "rounds": rounds,
         "cache": dir.map(|d| theta_preflop::realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
         "text": text,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use theta_preflop::betting::{AnteType, HandSetup};
+    use theta_preflop::mc::{Rng, Sampling};
+    use theta_preflop::nash::EquityModel;
+    use theta_preflop::tree::TreeRules;
+
+    const DEALS: u64 = 400_000;
+
+    /// Two players at 60bb, the leaf net, `rounds` rounds and the final sampling, as `nash` runs them.
+    fn solved(rounds: usize) -> McSolver {
+        let load: super::super::LoadArgs = serde_json::from_value(json!({"path": "", "iterations": DEALS, "threads": 1, "seed": 5})).unwrap();
+        let mut load = load;
+        let mut a = load.options(Vec::new()).unwrap();
+        let settings = theta_preflop::realize::Settings { leafnet: true, ..Default::default() };
+        let r = RealizeOptions { settings, rounds, round_iterations: None, cache_dir: Some(String::new()) };
+        a.realize = Some(r.clone());
+        let mut setup = HandSetup::new(vec![600_000; 2], 10_000, 5_000, 10_000);
+        setup.ante_type = AnteType::BigBlindBlindFirst;
+        let rules = TreeRules::General(Default::default());
+        let mut solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &rules, Sampling::Pruned, Rng::for_worker(5, 0)).unwrap();
+        solver.set_runouts(8);
+        prepare(&a, &r, &mut solver).unwrap();
+        super::super::montecarlo::sample_monte_carlo(&a, &mut solver, &Value::Null).unwrap();
+        solver
+    }
+
+    /// The EV of the final strategies at the final flop values, played out on new deals: every action held at its
+    /// average frequency, nothing learnt. Mean and standard error (big blinds, first seat) from 16 blocks.
+    fn played_out(mut solver: McSolver) -> (f64, f64) {
+        for node in &mut solver.nodes {
+            if let NodeKind::Decision(d) = &mut node.kind {
+                let average: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
+                for action in 0..d.children.len() {
+                    d.lock(action, &average.iter().map(|x| x[action]).collect::<Vec<f64>>()).unwrap();
+                }
+            }
+        }
+        solver.set_rng(Rng::for_worker(99, 0));
+        let blocks: Vec<f64> = (0..16)
+            .map(|_| {
+                solver.restart_count();
+                solver.run(DEALS / 16);
+                solver.ev()[0] / solver.setup.big_blind as f64
+            })
+            .collect();
+        let mean = blocks.iter().sum::<f64>() / 16.0;
+        (mean, (blocks.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / 15.0 / 16.0).sqrt())
+    }
+
+    /// The EV and the deals reported are the final sampling's, however many rounds came before it.
+    #[test]
+    fn the_reported_ev_is_that_of_the_final_sampling() {
+        for rounds in [1, 2, 4] {
+            let solver = solved(rounds);
+            let root = solver.nodes[0].decision().unwrap();
+            assert_eq!((solver.iterations, root.visits()), (DEALS, DEALS), "{rounds} rounds: the deals of the final sampling");
+            assert_eq!(root.values()[0], DEALS as f64, "the count in a save");
+            let reported = solver.ev()[0] / solver.setup.big_blind as f64;
+            let (ev, error) = played_out(solver);
+            eprintln!("{rounds} rounds: reported {reported:.4}, played out {ev:.4} +- {error:.4}");
+            // Both are samples of the same size.
+            assert!((reported - ev).abs() < 4.0 * 2f64.sqrt() * error, "{rounds} rounds: reported {reported}, the final strategies make {ev} +- {error}");
+        }
+    }
 }
