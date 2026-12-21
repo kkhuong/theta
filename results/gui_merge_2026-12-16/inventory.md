@@ -2,7 +2,7 @@
 
 Every function, screen, tool and key of the older views (Classic `web/index.html` + `web/js/`, Studio `web/studio/`,
 Lab `web/lab/`, the first postflop page `web/postflop/`) against the theta app (`web/app/`), before porting.
-Kevin's decision (2026-12-15): the app is the one GUI; what only the older views have is ported, then they are
+Our decision (2026-12-15): the app is the one GUI; what only the older views have is ported, then they are
 deleted with their routes.
 
 Status: **in app** (where), **missing** (ported in this change, by work stream), **obsolete** (with the reason).
@@ -198,7 +198,7 @@ Counts are at the end.
 | Add postflop strategy data (check, memory, convert) | Classic hand-postflop.js | `add_postflop_data` | missing | W2 |
 | Add or replace action… (F / X / C / R + size, branch setup, samples) | Classic hand-branch.js | live run `{add_branch}` | missing | W2 |
 | Output helpers: download vs server file, text result (copy / download / save) | Classic hm-common.js | `fs` | missing | W2 (shared by its dialogs) |
-| Dynamic sizing (Lab): wide MC solve with candidate sizes, scoring in the page, keep the best subset, solve again | Lab dynamic.js, dynamicui.js | `jobs/nash`, live | obsolete | The scoring is solver logic written in the page (ARCHITECTURE: the GUI never re-implements solver rules). The app's Best size sweep (`postflop_best_size`) covers the exact postflop case; MC dynamic sizing needs an API operation first (noted for Kevin) |
+| Dynamic sizing (Lab): wide MC solve with candidate sizes, scoring in the page, keep the best subset, solve again | Lab dynamic.js, dynamicui.js | `jobs/nash`, live | obsolete | The scoring is solver logic written in the page (ARCHITECTURE: the GUI never re-implements solver rules). The app's Best size sweep (`postflop_best_size`) covers the exact postflop case; MC dynamic sizing needs an API operation first (noted for the owner) |
 | "Solve a flop" multiway from a full-tree line (nash `subtree`) | Lab viewer.js, dynamic.js | `jobs/nash`, live | missing | W2: Create postflop calculation does this through `subtree_from` |
 
 ## 7. Ranges, equity and the range editor

@@ -1,6 +1,6 @@
 # theta tune finds the fastest path on any machine (2026-12-19, slot c)
 
-Kevin 2026-12-19: theta tune must reliably find the fastest path on any machine (Apple silicon, Intel Mac, Linux and
+Decided 2026-12-19: theta tune must reliably find the fastest path on any machine (Apple silicon, Intel Mac, Linux and
 Windows with NVIDIA / AMD / Intel GPUs, CPU-only), because "never slower" off this Mac rests entirely on it. Code:
 `crates/theta-api/src/tune/device.rs` (module documentation), `crates/theta-runtime/src/tuning.rs` (classes, fallback,
 fingerprint), `crates/theta-study/src/spots/device.rs` (the choice in a solve, the GPU's identity). Usage: docs/USAGE.md

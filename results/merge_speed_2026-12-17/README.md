@@ -1,7 +1,7 @@
 # Faster merging: merge train, tiered gates, night window (2026-12-17)
 
-Kevin's order (2026-12-17, "development is too slow"): A merge train with a queue, B tiered gates and a nightly
-full run, C a faster suite, E timing windows. Mid-task scope change from Kevin: keep A, B and E lean; cut C to the
+The order (2026-12-17), because development was too slow: A merge train with a queue, B tiered gates and a nightly
+full run, C a faster suite, E timing windows. Mid-task scope change: keep A, B and E lean; cut C to the
 quick wins (doctests beside nextest, one build reused by every step), no slow-test rewrites, one rough measurement
 instead of a before/after study. Branch `theta-merge-speed` (slot d), from main 13fa067. Usage: `docs/agents.md` §9
 and the header of `scripts/integrate.sh`. No ante anywhere here (no poker results).
@@ -63,12 +63,12 @@ holder makes builds wait; by day only a `timing` holder does (plain `bench.sh lo
 side by day). integrate.sh calls it before each cargo step, test-affected.sh before it builds, `slot.sh run` before
 CMD. A lock held by our own outer `bench.sh lock` (`BENCH_LOCK_OWNER`) never blocks us.
 
-## Nightly entry (not installed; for Kevin)
+## Nightly entry (not installed; for the owner)
 
 ```
-# crontab -e   (cargo, cargo-nextest, node and snake must be on cron's PATH)
-PATH=/Users/kkhuong/.cargo/bin:/opt/homebrew/bin:/Users/kkhuong/.snake/bin:/Users/kkhuong/.nvm/versions/node/v26.13.1/bin:/usr/bin:/bin:/usr/sbin:/sbin
-30 5 * * * /Users/kkhuong/Code/theta/scripts/integrate.sh --nightly >/dev/null 2>&1
+# crontab -e   (cargo, cargo-nextest, node and snake must be on cron's PATH; cron does not expand ~ there, so write your home folder out)
+PATH=~/.cargo/bin:/opt/homebrew/bin:~/.snake/bin:~/.nvm/versions/node/v26.13.1/bin:/usr/bin:/bin:/usr/sbin:/sbin
+30 5 * * * ~/Code/theta/scripts/integrate.sh --nightly >/dev/null 2>&1
 ```
 Check the paths with `which cargo snake node` first. The result is in `~/Code/.integrate_nightly`.
 

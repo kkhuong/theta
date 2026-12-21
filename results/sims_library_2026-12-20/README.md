@@ -1,6 +1,6 @@
 # Sims Library, 2026-12-20: the build, the starter set, the plan for the full library
 
-Kevin chose layout **A** (tree + detail) with **C's token search** on 2026-12-20, plus three details: the folded seats
+The owner chose layout **A** (tree + detail) with **C's token search** on 2026-12-20, plus three details: the folded seats
 before the action are one strip card ("U8–CO · Fold ×5"), preflop entries show exploitability as % of the pot, and
 Re-solve from a reference pack starts from that pack's ranges. Mockups: `../sims_library_mockups_2026-12-20/`.
 
@@ -77,7 +77,7 @@ text over text 0, cut text 0, contrast 0, page errors 0.
 
 ## Plan for the full library
 
-Scope, in Kevin's tree order (Format › stage › players › depth). One solve gives many spots: every seat's first-in
+Scope, in the chosen tree order (Format › stage › players › depth). One solve gives many spots: every seat's first-in
 decision, the blinds against each open, the opener against each 3-bet (about 30 indexed spots per 8-max solve; the
 starter set indexes 10).
 

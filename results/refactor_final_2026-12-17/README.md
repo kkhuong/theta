@@ -33,7 +33,7 @@ against the stored phase 0 baseline), [pio_lock/](pio_lock/) (the Pio walk check
 
 - **Answers:** every fingerprint is identical between the code before and after the refactor (31 of 32 cases; mc6,
   multi-threaded Monte Carlo, is never compared, and its repeatable twin mc6_det is identical). The one difference
-  is play100's settings text, `posted before the blind` -> `posted after the blind`: Kevin's approved change of the
+  is play100's settings text, `posted before the blind` -> `posted after the blind`: the owner's approved change of the
   default BB-ante order to blind first ([bb_blind_first_2026-12-16](../bb_blind_first_2026-12-16/README.md)); with
   100bb stacks the chips and every number are the same. `compare --tol` finds nothing else.
 - **Accuracy-contract changes:** none of the changes allowed to move bits moved a benchmark answer. The DE-ICM window

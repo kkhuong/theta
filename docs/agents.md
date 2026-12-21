@@ -371,7 +371,7 @@ not depend on the machine.
   A mismatch prints the first differing JSON path and writes the whole new output to the system's temporary
   folder.
 - **Re-record** with `GOLDEN_UPDATE=1` (same commands; theta-pio's `golden`: `THETA_GOLDEN_RECORD=1`). Only for a
-  deliberate change of what users or agents see (a new field, a fixed bug in an answer), with Kevin's OK,
+  deliberate change of what users or agents see (a new field, a fixed bug in an answer), with the owner's OK,
   and say in the commit which goldens changed and why. Never re-record to make a refactor pass: a refactor
   phase must leave every golden identical.
 - **New operation or command:** add a case in the same change. `golden_api` fails when an operation of
@@ -417,14 +417,16 @@ not depend on the machine.
     its own and exits 0 only when its branch went in. Fix a failed or conflicting branch in its slot and queue it
     again. By hand: `scripts/integrate.sh --train B1 B2 ... --push` (or one `BRANCH --push`); any run with `--push`
     also takes the queue. `--gates-only [--push]` gates main as it is (after a fix on top of main).
-  - **Public mirror** (Kevin 2026-12-18): theta is public at github.com/kkhuong/theta, whose CI
+  - **Public notes name nobody**: the Markdown under `theta/` is public; write "we", or "the owner" where someone must
+    approve something, with the date of the decision, and never quote the owner's messages.
+  - **Public mirror** (decided 2026-12-18): theta is public at github.com/kkhuong/theta, whose CI
     (`.github/workflows/ci.yml`) runs on every push there. After each push of main, integrate.sh splits `theta/`
     (`git subtree split`), runs `scripts/secret-scan.sh` on the commits the mirror does not have yet, and pushes the
     split to the remote `mirror-theta`; it skips at once when `theta/` is unchanged. A mirror failure does not undo
     the merge (the summary says `FAIL  mirror`); the next push retries. Don't push to `mirror-theta` by hand; read
     the CI runs with `gh run list -R kkhuong/theta`.
-  - **Tiers by risk** (Kevin 2026-12-17; by what a change can break since 2026-12-20: "be smart on what to test and
-    what we can be more lax on"): the diff to be pushed (origin/main..result) picks the gates, the highest tier of
+  - **Tiers by risk** (decided 2026-12-17; by what a change can break since 2026-12-20, so that testing goes where the
+    risk is): the diff to be pushed (origin/main..result) picks the gates, the highest tier of
     any file wins, and the run prints the tier and the file that decided it (`--tier docs|scripts|web|code|full|full-local`
     overrides). The table is `tier_of()` in integrate.sh, checked by `scripts/integrate.sh --self-test` (in CI's
     lint job and at the start of every train; if it fails, everything gates at full); `scripts/integrate.sh
@@ -452,7 +454,7 @@ not depend on the machine.
     none finished within 150) or `INTEGRATE_CI=off`, the whole suite and theta-check run on the Mac instead.
     `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to run CI on any branch before queueing it
     (any name but `train-*` runs every platform).
-  - **Core CI before the merge, the rest after** (Kevin 2026-12-20): a code train waits only for the core jobs.
+  - **Core CI before the merge, the rest after** (decided 2026-12-20): a code train waits only for the core jobs.
     **Every push to main** then runs what the train did not: Windows (the MSVC suite, WARP, x86-64-v3, satellites),
     Linux arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 and macOS arm64 suites and
     theta-check ran on the train's exact tree and are not repeated; no other macOS job either: the account gets five
@@ -464,15 +466,15 @@ not depend on the machine.
     every unsafe module (a train that changes such a module runs its own on the Mac). A failure there is loud: ci.yml's `main-report` job puts every job group's result in the run's summary with an error annotation,
     and every integrate.sh run prints `WARNING: main's latest CI run failed (...): JOBS` at its start and `WARN` in
     its summary, with the run's URL. **Agents who see it fix it** (a branch through the queue as usual) **or report
-    it** to Kevin in their reply; never ignore it. It does not block merges.
-  - **Quarantined gates** (Kevin 2026-12-20: one flake must not fail a 45-minute train): `QUARANTINE` in
+    it** to the owner in their reply; never ignore it. It does not block merges.
+  - **Quarantined gates** (decided 2026-12-20: one flake must not fail a 45-minute train): `QUARANTINE` in
     integrate.sh lists known-flaky gates (the app smoke: "server did not start", 2026-12-20). Such a gate is retried
     once; a pass on the retry is reported as `FLAKY` and does not block. Add one only with evidence in a results note,
     and fix the flake later.
   - **Docs first** (2026-12-20): in a train that mixes docs-only branches (every file docs-tier) with others, the
     docs-only ones go first as a round of their own (check-arch, pushed at once with `[skip ci]`), then the rest at
     its own tier: docs never wait for another branch's CI.
-  - **Docs trains cut in line** (Kevin 2026-12-20): while a code or full train waits for its public CI it **parks**:
+  - **Docs trains cut in line** (decided 2026-12-20): while a code or full train waits for its public CI it **parks**:
     local main goes back to the round's base, its state goes to `~/Code/.integrate_parked` and the integrate lock is
     free. The next queued run may then merge and push a train of **docs-tier branches that change none of the parked
     train's files**; other branches (and `--gates-only`, `--nightly`) wait. When CI ends the parked train takes the
@@ -485,8 +487,8 @@ not depend on the machine.
     job). A queued caller whose branch is in a parked train keeps waiting for its outcome.
   - **Nightly**: `scripts/integrate.sh --nightly` runs the full-local tier (with every smoke page) on main as it is, no
     merge, under the integrate lock; log `$TMPDIR/theta-nightly-<time>.log`, result in `~/Code/.integrate_nightly`
-    (`last_run`, `last_pass` commit, `log`). No cron entry is installed; Kevin's to add, e.g. a crontab line
-    `30 5 * * * /Users/kkhuong/Code/theta/scripts/integrate.sh --nightly >/dev/null 2>&1` (05:30, after the
+    (`last_run`, `last_pass` commit, `log`). No cron entry is installed; the owner's to add, e.g. a crontab line
+    `30 5 * * * $HOME/Code/theta/scripts/integrate.sh --nightly >/dev/null 2>&1` (05:30, after the
     speed pass's busiest hours; cargo, cargo-nextest, node and snake must be on cron's PATH: results/merge_speed_2026-12-17 has the line).
   - **One run at a time** (2026-12-17): integrate.sh holds `~/Code/.integrate_lock` for the whole run (others wait;
     a dead owner's lock is taken over) and refuses to start while a merge is unresolved. Any other commit or push in
@@ -499,12 +501,12 @@ not depend on the machine.
     resets it off), but a run that ends with commits no gate passed (a failed `--gates-only`, main itself failing,
     a run killed mid-train) writes `~/Code/.integrate_pending` (last verified commit, unverified tip, branches, gate,
     log); commits that change nothing under `theta/` (another project's, such as hiros-rs, on local main) never
-    count as unverified (Kevin 2026-12-18). While it exists, trains and queued runs refuse to start (queued branches stay queued) and `--run` refuses
+    count as unverified (decided 2026-12-18). While it exists, trains and queued runs refuse to start (queued branches stay queued) and `--run` refuses
     any command that pushes. Fix on top and run `scripts/integrate.sh --gates-only --push` (a pass removes the file),
     or `scripts/integrate.sh --drop-pending`: prints what it drops and what it keeps, resets local main to the last
     verified commit with `git reset --keep` and applies the commits made after the failure again (merges merged
     again, others cherry-picked); refused once the unverified commits are pushed.
-  - **Timing windows** (Kevin 2026-12-17): timings (`scripts/bench.sh run`, `ab`, `lock --quiet`) run in the night
+  - **Timing windows** (decided 2026-12-17): timings (`scripts/bench.sh run`, `ab`, `lock --quiet`) run in the night
     window 22:00-08:00 (`BENCH_WINDOW=22-8`) and refuse outside it with exit 4 and the reason, unless
     `BENCH_ANYTIME=1`. In the window, builds wait while anyone holds the benchmark lock; by day only while a timing
     run holds it (marked by a `timing` file in the lock). `scripts/bench.sh wait` is that wait; integrate.sh calls
@@ -512,7 +514,7 @@ not depend on the machine.
     (CMD in the slot's theta/ with its `CARGO_TARGET_DIR`) before CMD: build and test in a slot with
     `scripts/slot.sh run d -- cargo nextest run ...`. `scripts/bench.sh lock -- CMD` still holds the lock around
     a build (no window: Kani, a build before a nested `run`).
-    **No waiting behind a lock that only waits** (Kevin 2026-12-20): while a holder waits for a quiet machine the
+    **No waiting behind a lock that only waits** (decided 2026-12-20): while a holder waits for a quiet machine the
     lock carries `quiet_wait` and `bench.sh wait` returns at once; the quiet wait is capped at `BENCH_QUIET_MAX`
     (default 1800 s), after which the timing runs anyway marked noisy (`noisy:` in meta.txt, `BENCH_NOISY=1` for
     CMD; `BENCH_QUIET_STRICT=1` exits 3 instead); and `bench.sh wait` stops waiting once a timing has held the lock
@@ -549,12 +551,12 @@ not depend on the machine.
     `results/perf_ci/baseline.json`; a slowdown past ~15 % in two main runs in a row is a warning annotation, never a
     failure. Read it with `gh run view ID -R kkhuong/theta` (job summary) or the `perf-NAME` artifacts; after an
     intended speed change, rebaseline (`gh workflow run perf.yml -R kkhuong/theta --ref main -f rebaseline=true`,
-    which needs Kevin's rights, then commit the `perf-baseline` artifact's file). `scripts/ci-branch.sh REF --prefix perf` runs it alone on a
+    which needs the owner's rights, then commit the `perf-baseline` artifact's file). `scripts/ci-branch.sh REF --prefix perf` runs it alone on a
     branch. Details and limits: docs/PLATFORMS.md "Speed regressions in CI".
   The 3-way postflop solves (`postflop_solve_multiway`) are not in the suite; their answer and speed check is
   `results/refactor_phase2_2026-12-16/3way/run.sh THETA_BIN OUT_DIR [reps]` then `3way/compare.sn BEFORE AFTER`
   (every number of the answers but the timing and memory fields).
-- **`unsafe`: the gate, Miri, Kani, AddressSanitizer** (refactor phase 6; the unsafe gate, Kevin 2026-12-17,
+- **`unsafe`: the gate, Miri, Kani, AddressSanitizer** (refactor phase 6; the unsafe gate, decided 2026-12-17,
   [results/unsafe_gate_2026-12-17](../results/unsafe_gate_2026-12-17/README.md)). `unsafe` is allowed only in the
   modules ARCHITECTURE.md lists under "Guardrails" (`scripts/check-arch.sh` group 4 names the same files), and every
   site is listed in `safety/unsafe_sites.toml` with its proof (check-arch group 8, `scripts/check_unsafe.py`). A site
@@ -612,7 +614,7 @@ not depend on the machine.
   **heavy** so far (the arena one ran out of memory, the others got no answer in 35-50 min on the 18 GB Mac;
   results/unsafe_gate_2026-12-17): they run only with `--kani-heavy` (by hand, never in integrate.sh) until they are
   split smaller; a new harness with a quick proof is listed with heavy 0 and then runs in every `--changed` run.
-  **Where the heavy checks run** (Kevin 2026-12-17): locally as above, and in CI (`.github/workflows/ci.yml`, which
+  **Where the heavy checks run** (decided 2026-12-17): locally as above, and in CI (`.github/workflows/ci.yml`, which
   runs on the public mirror after a release push): the `unsafe-checks` job (nightly with Miri; ubuntu-24.04 and
   macos-15; `scripts/unsafe-checks.sh --all` = Miri and per-module ASan on every push to main, the Monday schedule and
   workflow_dispatch; the whole-suite `--asan-suite` on the schedule and workflow_dispatch only; the Metal module only
@@ -624,8 +626,8 @@ not depend on the machine.
 
 ### Reference packs: an opt-in, local-only test (2026-12-20)
 
-Kevin's GTO Wizard and Octopi packs (and his Range Library built from them) **may be used for testing, but only on
-this Mac or on his private cloud machines**: never copied into theta/ (the repository is public), never in goldens,
+The owner's GTO Wizard and Octopi packs (and the Range Library built from them) **may be used for testing, but only on
+the owner's Mac or on the owner's private cloud machines**: never copied into theta/ (the repository is public), never in goldens,
 committed results, screenshots, public CI, or CI logs and artifacts. The tests in theta keep using synthetic packs in
 the same formats; this one checks the Library against the real ones.
 
@@ -666,7 +668,7 @@ Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more th
 - Merge origin/main (and your base) and `cargo check` every feature combination you touch.
 - Docs prose goes in its own subsection (one place to merge).
 - `scripts/secret-scan.sh origin/main..HEAD`.
-- Share code wherever it costs no speed (Kevin, 2026-12-21): host-side logic (plans, solve loops, routing, checks, test
+- Share code wherever it costs no speed (decided 2026-12-21): host-side logic (plans, solve loops, routing, checks, test
   helpers, cloud launchers) lives once, behind small traits or generics, and every backend or path uses it. Hot
   kernels may stay specialised when sharing would cost measured speed; mark deliberate duplication in a comment.
   Before writing a helper, look for an existing one.

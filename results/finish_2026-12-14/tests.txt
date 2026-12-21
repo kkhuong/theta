@@ -1,16 +1,16 @@
-   Compiling theta-core v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-core)
-   Compiling theta-postflop v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-postflop)
+   Compiling theta-core v0.1.0 (crates/theta-core)
+   Compiling theta-postflop v0.1.0 (crates/theta-postflop)
    Compiling bitflags v2.13.2
    Compiling nix v0.32.0
    Compiling zip v9.9.0
-   Compiling theta-upi v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-upi)
-   Compiling theta-multiway v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-multiway)
-   Compiling theta-save v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-save)
-   Compiling theta-realize v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-realize)
-   Compiling theta-script v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-script)
-   Compiling theta-library v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-library)
-   Compiling theta-api v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-api)
-   Compiling theta-server v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-server)
+   Compiling theta-upi v0.1.0 (crates/theta-upi)
+   Compiling theta-multiway v0.1.0 (crates/theta-multiway)
+   Compiling theta-save v0.1.0 (crates/theta-save)
+   Compiling theta-realize v0.1.0 (crates/theta-realize)
+   Compiling theta-script v0.1.0 (crates/theta-script)
+   Compiling theta-library v0.1.0 (crates/theta-library)
+   Compiling theta-api v0.1.0 (crates/theta-api)
+   Compiling theta-server v0.1.0 (crates/theta-server)
 warning: function `f` is never used
   --> crates/theta-api/tests/gpu.rs:11:4
    |

@@ -1,6 +1,6 @@
 # Exploit ladders (node-lock ladders) in Theta, 2026-12-20
 
-Kevin's brainstorm idea 8: "what if villain over-folds / under-bluffs" ladders inside Theta, after the GTO Wizard
+Brainstorm idea 8: "what if villain over-folds / under-bluffs" ladders inside Theta, after the GTO Wizard
 nodelock method in `../poker-coach/tools/NODELOCK.md` (lock the whole node, lock the player's earlier node at theory,
 lock composition not only frequency; ladders +5 / +10 / +20 points; report lines and EV).
 
@@ -16,7 +16,7 @@ chip EV, BB ante 1bb from the stack, flop pot 5.5bb, BB over-folds vs b33); the 
 | `b_center.png` | **B: a fourth grid view, Ladder, in the centre: one column per step with the reply's bar, mix and 13x13 by hand class, EVs, then the lines that change most** | **recommended and built**: shows composition (which hands the other player changes), not only frequency; same place as Best response / Insights |
 | `c_dialog.png` | C: one wide dialog with setup and a step table | blocks the tree; no per-class view |
 
-Kevin can ask for A or C instead; the model (`laddermodel.js`) is shared, so only `ladder.js` would change.
+A or C can still be chosen instead; the model (`laddermodel.js`) is shared, so only `ladder.js` would change.
 
 ## What was built
 

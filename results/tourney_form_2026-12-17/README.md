@@ -1,6 +1,6 @@
 # Quick tournament form and payout ladders (2026-12-17)
 
-ROADMAP "GTO Wizard-style ICM setup", items 1 and 2 (Kevin approved 2026-12-17). The GTOW comparison (item 3) is a
+ROADMAP "GTO Wizard-style ICM setup", items 1 and 2 (approved 2026-12-17). The GTOW comparison (item 3) is a
 separate job.
 
 ## What was added

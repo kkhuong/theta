@@ -1,6 +1,6 @@
 # Theta's GTO Wizard match suite and the `gtow_library` tree preset (2026-12-20)
 
-Kevin chose brainstorm ideas 1 (a GTO Wizard match suite to run before releases) and 2 (a GTO Wizard-style tree
+The owner chose brainstorm ideas 1 (a GTO Wizard match suite to run before releases) and 2 (a GTO Wizard-style tree
 preset). Theta solves GTO Wizard library spots on GTO Wizard's own trees and grades the answers against GTO Wizard's;
 the preset builds GTO Wizard's library tree for any heads-up single-raised pot and is measured on the same spots.
 

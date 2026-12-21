@@ -1,5 +1,5 @@
-theta: the speed settings need measuring again (tuned for theta_version "0.1.0 release 5" (this one: "0.1.0 release 6")): measuring speed settings (~15 s, saved to /Users/kkhuong/Library/Application Support/theta/tuning.json; THETA_TUNE=off or --no-tune to skip)...
-theta: speed settings saved to /Users/kkhuong/Library/Application Support/theta/tuning.json (11.8 s; `theta tune --show`)
+theta: the speed settings need measuring again (tuned for theta_version "0.1.0 release 5" (this one: "0.1.0 release 6")): measuring speed settings (~15 s, saved to ~/Library/Application Support/theta/tuning.json; THETA_TUNE=off or --no-tune to skip)...
+theta: speed settings saved to ~/Library/Application Support/theta/tuning.json (11.8 s; `theta tune --show`)
      5428.08 real     16695.34 user       915.46 sys
           2801762304  maximum resident set size
                    0  average shared memory size

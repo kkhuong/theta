@@ -153,7 +153,7 @@ None.
 - `show_node`'s flag word, `list_nodes_with_flag_on` and the `.cfr` chance records read the flags from the side
   table; same output (golden).
 
-## Decisions for Kevin
+## Decisions for the owner
 
 1. The Pio walks hold a per-decision lock (an uncontended `Mutex` per slot) so the side table can be shared by the
    parallel walks; the alternative is splitting the table by subtree at every parallel split (no lock, more code in

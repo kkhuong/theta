@@ -1,8 +1,8 @@
 # Arena storage and smaller node metadata (2026-12-18, slot a, branch theta-arena-storage)
 
-docs/ROADMAP.md, "Next three" (Kevin 2026-12-18), item 3: one arena per tree for the regrets and strategy sums in
+docs/ROADMAP.md, "Next three" (decided 2026-12-18), item 3: one arena per tree for the regrets and strategy sums in
 depth-first order, and the compact tree's node metadata (1.68 GB of its 14.05 GB estimate on the GTO Wizard-exact
-Ks7d2c flop) and per-node term (2.18 GB) shrunk; Kevin approved the same day that the recorded `memory_bytes` goldens
+Ks7d2c flop) and per-node term (2.18 GB) shrunk; the owner approved the same day that the recorded `memory_bytes` goldens
 change. A related fix as its own commit: theta's macOS `available_memory`.
 
 Machine: M3 Pro (5 P + 6 E cores), 18 GB, macOS, shared with other agents (a Docker Linux test and other slots'
@@ -144,7 +144,7 @@ above, three repeats each, under the benchmark lock).
   `an_arena_past_one_block_takes_the_rest_in_further_blocks`, `shared_lists_are_read_through_every_handle`,
   `estimate::tests::memory_rows_and_metadata_match_the_built_tree`; `checked_handles_have_the_arena_sizes` (16 bytes
   each, the safe variant's `Box<[T]>` / `Arc<[T]>` the same).
-- **Goldens**: re-recorded for memory figures only (Kevin's approval). `golden_diff.txt` lists every changed leaf of
+- **Goldens**: re-recorded for memory figures only (the owner's approval). `golden_diff.txt` lists every changed leaf of
   the 12 theta-api goldens: `memory_bytes`, `memory_bytes_compressed`, `memory_bytes_full_tree`, the new
   `memory_parts`, `method` (the memory model's description), `storage_reason` and two texts with their MB figures,
   and the multiway estimate's `bytes` / `memory_mb` (its node lists are the same 16-byte handles); theta-cli's
@@ -158,7 +158,7 @@ Before: theta_runtime counted free + purgeable + every file-backed page; theta-p
 % here): 7.1 and 13.7 GB at 10:06 (fullrun_2026-12-18_1006/vm_before.txt). A first fix (commit 956c36a, the morning)
 counted only what comes without compressing anything (free + purgeable + file cache above `vm.vm_page_filecache_min`:
 3.3 GB at 10:06) and kept the default limit at half of it: 1.6-1.9 GB on this Mac, so `auto` took 16-bit or compact
-for trees that fit (the coordinator's follow-up, Kevin's rule: never sacrifice performance; compressing other
+for trees that fit (the coordinator's follow-up, our rule: never sacrifice performance; compressing other
 programs' idle pages is fine, growing swap is not).
 
 Now (`sysinfo::mac_available`, theta_runtime and theta-pio's macOS `show_memory`): free (with speculative) + purgeable

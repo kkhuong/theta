@@ -1,6 +1,6 @@
 # Settled-root check: reports and Play reviews (2026-12-18, slot b, branch theta-settled-root)
 
-Kevin's task (approved 2026-12-18): quick flop reports and Play reviews keep solving until the root frequencies
+The task (approved 2026-12-18): quick flop reports and Play reviews keep solving until the root frequencies
 settle, or flag them as unsettled; until now both stopped on the exploitability target (or a time limit) alone.
 Evidence: `results/report_flops44_btn_bb_40bb_2026-12-18` (every flop stopped at 62-120 iterations, BB leading 52 %
 where GTO Wizard leads 0 %) and Play reviews graded against a one-iteration solve.
@@ -12,9 +12,9 @@ replay: 40bb, **live ante: a 1bb big-blind ante posted after the blind, from the
 Machine: M3 Pro, shared all afternoon with two or three other agents' test suites (load average 50-120); every wall
 time here is under that load, so the cost is given in iterations too (those do not depend on the load).
 
-## Update, evening: reports that converge (Kevin's decision 2026-12-18)
+## Update, evening: reports that converge (our decision, 2026-12-18)
 
-Kevin: "make sure things converge well in flop reports since people use it to study". Two changes to
+Flop reports must converge well, because people study from them. Two changes to
 `postflop_report`, and the six-flop comparison run again on a quiet machine (load 1-13, 11 threads, fast-test build):
 
 1. **Adaptive cap.** With the check on (the report default) a flop now solves until its first decisions settle:
@@ -255,7 +255,7 @@ Session stats in the three short replays: 2 unsettled decisions, EV loss 0 (was 
 ## Goldens (key by key: `goldens/*.diff.txt`, from `golden_diff.sn` OLD NEW)
 
 Answers of solves without the check are unchanged: every `postflop_solve`, locks, UPI, multiway, saves and study
-golden passes as it was. Re-recorded (Kevin's OK in the task: reports and reviews change by design):
+golden passes as it was. Re-recorded (the owner's OK in the task: reports and reviews change by design):
 - `postflop_report` (28 added, 549 changed): the case's spot (accuracy 5 %, max_iterations 25) now runs every flop to
   its cap of 25 (was 10-20) and flags it; added `settled`, `root_movement_pp`, `settle_warning`, `unsettled_flops`,
   `spot.settle`; changed: iterations, frequencies, EVs and `in_short` from the longer solves.

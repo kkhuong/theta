@@ -1,6 +1,6 @@
 # One light theme, and ranges that fit the window (2026-12-16)
 
-Kevin's two asks for the theta app (`crates/theta-server/web/app/`, also the desktop app):
+Two requests for the theta app (`crates/theta-server/web/app/`, also the desktop app):
 
 1. Remove dark mode completely: one light theme.
 2. "If you click edit [the range chart] is too big and I need to scroll down when I was editing. I should never need
@@ -91,7 +91,7 @@ pass, 0 runtime errors), `scripts/check-docs.sh`.
 - `before_editor-dialog_1280x800.png` / `after_editor-dialog_1280x800.png`: the range editor dialog.
 - `after_preflop_1920x1080.png`: a wide window, the legend beside the grid.
 
-## For Kevin to decide
+## For the owner to decide
 
 - The range text box is now a tab (Text) beside the grid instead of always under it.
 - At 1280x720 / 1280x800 the Preflop and Postflop grids are 430-550 px (cells about 32-41 px): the EV-in-cells

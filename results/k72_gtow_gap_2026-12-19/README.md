@@ -83,7 +83,7 @@ now. River root after turn X-X on 9s: theta before BB 214.1 / BTN 172.5 combos (
 
 ## Open
 
-- The exact GTOW match needs GTOW's river menu on each of the 48 rivers below each turn line (new GTOW reads: Kevin's
+- The exact GTOW match needs GTOW's river menu on each of the 48 rivers below each turn line (new GTOW reads: the owner's
   call; not fetched here). theta can then solve it with per-runout menus only through a tree script or per-river locks;
   a fixed menu cannot express it.
 - `results/exp_6bit_2026-12-19/README.md` (branch theta-exp-6bit) calls the 7-8-point gap "theta's"; it is the tree's.
