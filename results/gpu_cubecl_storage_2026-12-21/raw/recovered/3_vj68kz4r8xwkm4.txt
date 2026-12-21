@@ -612,7 +612,7 @@ THETA-GPU-OK
 after
 
 ######## 2026-12-21T09:37:31Z Record bad host; check pod tests
-$ cd ~/code-wt-theta-gpustore/theta && printf '2026-12-21T09:05:00Z\tu186i78mfq7ox5\t60.249.37.148\tNVIDIA GeForce RTX 4090\tcommunity\tgpu probe: cuInit failed with CUDA error 999 (/dev/nvidia-uvm EIO; also pod vxtikf4208i91w)\n' >> results/gpu_cloud/.bad_hosts.tsv; git status --short results/gpu_cloud | head -3; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -3 /root/session2.log; cat /root/out/machine.txt; cat /root/out/tests_summary.txt | grep -E "test result|FAILED|panicked"' 2>/dev/null
+$ cd ~/code-wt-theta-gpustore/theta && printf '2026-12-21T09:05:00Z\tu186i78mfq7ox5\tPOD_IP\tNVIDIA GeForce RTX 4090\tcommunity\tgpu probe: cuInit failed with CUDA error 999 (/dev/nvidia-uvm EIO; also pod vxtikf4208i91w)\n' >> results/gpu_cloud/.bad_hosts.tsv; git status --short results/gpu_cloud | head -3; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 17032 root@POD_IP 'tail -3 /root/session2.log; cat /root/out/machine.txt; cat /root/out/tests_summary.txt | grep -E "test result|FAILED|panicked"' 2>/dev/null
 --->
  M results/gpu_cloud/ledger.tsv
 ?? results/gpu_cloud/.bad_hosts.tsv
