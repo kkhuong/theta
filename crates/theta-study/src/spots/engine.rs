@@ -187,6 +187,16 @@ impl Engine {
         self.game(f)
     }
 
+    /// `Game::state_fingerprint`: equal numbers, an untouched game.
+    pub fn state(&self) -> Result<u64, String> {
+        self.game(|g| g.state_fingerprint())
+    }
+
+    /// Everything attached to `from`'s game, set on this one too (`Game::attach_from`).
+    pub fn attach_from(&self, from: &Engine) -> Result<(), String> {
+        from.game(|f| self.game(|g| g.attach_from(f)))??
+    }
+
     fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
         self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
     }

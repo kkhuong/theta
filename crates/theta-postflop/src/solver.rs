@@ -20,6 +20,9 @@ pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
+#[path = "problem.rs"]
+mod problem;
+
 #[path = "model_lock.rs"]
 pub mod model_lock;
 
@@ -66,6 +69,9 @@ pub struct Game {
     /// `iterate` (`restart_averaging(10)`), so until then the readers show the strategies as
     /// they were solved (a "stale" view a front end can still browse).
     restart_pending: bool,
+    /// How often the averages started again (`restart_averaging`), so that a solve stopped at the same iteration
+    /// number after a change is told from an untouched one (`state_fingerprint`).
+    restarts: u32,
 }
 
 /// A new `Game::tree_stamp`.
@@ -253,6 +259,7 @@ impl Game {
             compact_sums: false,
             trust: None,
             restart_pending: false,
+            restarts: 0,
         })
     }
 
@@ -1187,6 +1194,7 @@ impl Game {
         }
         walk(&mut self.root);
         self.iteration = self.iteration.min(restart_at);
+        self.restarts += 1;
     }
 
     /// Remove the lock at `path` (true if there was one). Its hands learn again from their

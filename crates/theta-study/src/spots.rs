@@ -102,6 +102,9 @@ struct Spot {
 struct FastRun {
     /// The spec without the mode's own settings (mode, accuracy, time_limit), as a Default call's would be.
     question: Value,
+    /// The game as the Fast solve left it (theta-postflop `Game::state_fingerprint`): a nodelock, a player model,
+    /// trust, more iterations or anything else since then makes it another game.
+    state: u64,
     done: u64,
     tree: Value,
     estimate: Option<Value>,
@@ -267,6 +270,8 @@ fn new_handle() -> String {
 fn register(handle: Option<String>, spot: Spot) -> String {
     let handle = handle.filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     let bytes = spot.resident_bytes();
+    // The handle's old spot is gone, and the player model on it.
+    as_model::forget(&handle);
     spots().insert(handle.clone(), Arc::new(Mutex::new(spot)), bytes);
     make_room(Some(&handle));
     handle
@@ -1178,7 +1183,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
     if quick && run.get("spike_guard").is_none() {
-        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
+        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
     }
     Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
 }
@@ -1731,7 +1736,8 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
 /// "Exact" after Fast (crate::mode): a Default solve whose handle holds a Fast solve of the same question on the
 /// same tree continues it from where it stopped. The chunks and the points where exploitability is measured are
 /// the ones a Default solve from scratch goes through, so the answer is the same (tests/fast_mode.rs), sooner.
-/// None when there is nothing to continue (another question, a simpler tree, locks, the GPU, Pio's algorithms).
+/// None when there is nothing to continue (another question, a simpler tree, anything changed on the spot since, the
+/// GPU, Pio's algorithms).
 fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> {
     let Some(found) = spots().get(handle) else { return Ok(None) };
     let question = fast_question(&spec_of(a));
@@ -1739,10 +1745,9 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
         let s = found.lock().unwrap();
         let fits = s.fast_run.as_ref().is_some_and(|b| b.question == question)
             && s.fast
-            && s.locked.is_empty()
             && !s.upi_touched
             && !s.device.gpu
-            && s.engine.trust().is_ok_and(|t| t.is_none());
+            && s.fast_run.as_ref().is_some_and(|b| s.engine.state().is_ok_and(|now| now == b.state));
         if !fits {
             return Ok(None);
         }
