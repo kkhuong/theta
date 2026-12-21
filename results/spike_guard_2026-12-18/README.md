@@ -1,6 +1,6 @@
 # Spike guard for the last-iterate modes (2026-12-18, slot a, branch theta-spike-guard)
 
-Kevin's decision (2026-12-18): in the low-memory (last-iterate) modes keep the accuracy checks, detect spikes smartly,
+Our decision (2026-12-18): in the low-memory (last-iterate) modes keep the accuracy checks, detect spikes smartly,
 keep going when a limit arrives during a spike, and when that runs out stop, report the result anyway and flag it
 clearly as possibly unreliable. Background: `results/speed_pass_2026-12-17/README.md` ("A last iterate can spike").
 

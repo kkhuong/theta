@@ -112,7 +112,7 @@ build was faster in about half of the pairs; the short converts move by one 10 m
 4. **theta-library**: check-arch maps it to theta-study; it is almost all HRC's library and export file formats
    (structures, saved ranges, HTML / CSV exports, Gson / Java number formats). *Recommendation:* fold it into
    theta-study as planned (the study features are its users), its HRC file formats kept in their own modules; it now
-   reads HRC's data files through `theta_hrc::data`. Only a product question if Kevin wants HRC's libraries
+   reads HRC's data files through `theta_hrc::data`. Only a product question if the owner wants HRC's libraries
    (structure manager, saved ranges) dropped rather than kept.
 5. **The harness pieces left behind** (`abstraction_dump`, `lib_cases`, `script_tree`). *Recommendation:* leave
    them; `abstraction_dump` can move once the engine's `mc_fixtures` stops sharing its helper (a test-only change).

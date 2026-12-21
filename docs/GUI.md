@@ -16,7 +16,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   are tabular and right-aligned.
 - **The grid is the hub.** Every page centres on a 13x13 hand grid; the legend, the hand panel, the per-combo
   table and the ranges are views of the same selection (hover or pin a hand, isolate actions).
-- **A range never needs a scroll** (Kevin, 2026-12-16). Every 13x13 grid (`app/js/fit.js`) takes the smallest of
+- **A range never needs a scroll** (decided 2026-12-16). Every 13x13 grid (`app/js/fit.js`) takes the smallest of
   the width it is given, its largest size (640 px; 600 in the editor, 300 compact) and the height left under its top
   in the pane, page or dialog body it is in, so its bottom edge is inside the window at any window size (cells stay
   square; never under 240 px). A grid further down a list of ranges in a side panel keeps its size, never taller
@@ -25,7 +25,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   all-in `#6616bb`; bets and raises big→small `#b0574a #c9705f #da9083 #e4aba0`; call/check `#a5c9a2`;
   fold `#6da2c0`. A cell is split left→right from the most aggressive action to fold; a mixed hand is drawn as
   its mix, never as one colour. The cell's height shows the hand's weight in the range (reach), toggled with H.
-- **Dialogs close the usual ways** (Kevin, 2026-12-17): Escape, Cancel, × or a click outside the dialog on its
+- **Dialogs close the usual ways** (decided 2026-12-17): Escape, Cancel, × or a click outside the dialog on its
   backdrop (`ui.js`, for every modal dialog, the shared one and the bespoke ones). Only a press and a release both
   outside count, so a drag that starts inside (painting the range grid) and ends outside never closes it. A dialog
   that keeps Escape out (a run in progress) stays open. Only where real work would be lost does a click outside first
@@ -35,7 +35,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
     Fill the table from a hand history, and Set the strategy of a decision;
   - **closes at once** (option-only dialogs): Quick analyze, the Hand menu's exports, plots and runs' options, the
     flop report, turn cards, the quiz, Open, Run options, a frequency lock, the node menu's other dialogs, Generate
-    stacks, From VAULT, pick or load a structure, and every question or message (Kevin, 2026-12-17).
+    stacks, From VAULT, pick or load a structure, and every question or message (decided 2026-12-17).
 - **Keyboard first.** P / F / R / G / M / O / K / D / I switch pages, 1–9 take an action, Backspace steps back, Home
   goes to the root, ← → step through turn/river cards, ⌘↵ solves, Esc stops, ⌘S / ⌘O save and open, Shift+F10 or a
   right-click opens the node menu (with HRC's node keys: ⌘C / ⌘V, Alt+E, Alt+L, Alt+B, ⌘D), ⌘, opens Settings, ? lists
@@ -81,7 +81,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Since 2026-12-20 (the Library's layout A) two entries on top: **Library** (the formats as chips with their spot
   counts, a search box that opens the Library with the query) and **New sim** (the four ways to start as chips), and
   on the right **Favourites** (starred Library spots, source and state) above Tournaments.
-- **Library** (`js/simslibrary.js`, `#/library`, key L; 2026-12-20, Kevin's layout A with C's token search,
+- **Library** (`js/simslibrary.js`, `#/library`, key L; 2026-12-20, layout A with C's token search,
   `results/sims_library_mockups_2026-12-20/`). Ready-made solutions from theta's library folder (Settings
   `libraryFolder`, '' = `library` in the theta folder) and read-only reference folders (Settings
   `libraryReference`; Range Library packs, saved GTOW and Octopi trees, read in place and never copied; in the
@@ -205,7 +205,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   file; Full form… hands the spot to the Tournament form.
   Since the merge (2026-12-16) the form also has what HRC's hand wizard had, in folding sections so the default form
   stays short: a name, up to 10 seats with a ⋯ per seat (duplicate, delete, move) and button moves, a chips column and
-  a stack summary, "From a hand history…", the BB ante order (blind first since 2026-12-16, or ante first), straddles, dead small blind, moving button, FGS depth
+  a stack summary, "From a hand history…", the BB ante order (blind first since 2026-12-16, or ante first), straddles, a splash pot (bb; $ on the cash form; what it is in the tooltip), dead small blind, moving button, FGS depth
   (auto from the Settings' rules, manual, 3-way, blinds up), satellite valued by FGS, structures (pick, load, save,
   typical curve), the PKO share, MTT stacks (typed, pasted, generated, with the server's summary and a distribution
   chart), the engine (Monte Carlo or enumerated for any tree, samples, stop at a CI, play after the flop) and the

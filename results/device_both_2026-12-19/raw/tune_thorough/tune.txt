@@ -88,4 +88,4 @@ speed mc_estimate_scale: 0.988
 speed postflop_turn_seconds_per_iteration_1_thread: 0.018
 speed postflop_estimate_scale: 0.751
 
-saved to /Users/kkhuong/code-wt-theta-c/theta/results/device_both_2026-12-19/raw/tune_thorough/tuning.json
+saved to ~/code-wt-theta-c/theta/results/device_both_2026-12-19/raw/tune_thorough/tuning.json

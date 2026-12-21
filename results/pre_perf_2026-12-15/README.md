@@ -1,7 +1,7 @@
 # Preflop performance refactor, 2026-12-15 (stream W30 "pre-perf")
 
-Kevin: "Optimize for performance in every way possible" and "make sure our internals have good memory layout
-structure"; theta's internals need not look like HRC's or Pio's, only the externals stay compatible (HRC-style
+The direction: optimise for performance in every way possible and give the internals a good memory
+layout; theta's internals need not look like HRC's or Pio's, only the externals stay compatible (HRC-style
 preflop results, the `THETA_COMPAT=hrc` fixtures, the theta-api / CLI / MCP operations). Correctness bar: preflop
 strategies identical to 4 decimals, 1e-5 relative on EVs and equities. Every change kept here is stronger than that:
 **the same numbers to the last bit** (bit-for-bit tests against the code it replaces, identical JSON output of
@@ -96,7 +96,7 @@ that loads the tables about 95 MB smaller. Monte Carlo and Play's blueprint: unc
    `field_lanes_match_one_node_at_a_time` now also with places paid fewer than / more than the field and zero
    prizes between paid ones, against the whole polynomial (`THETA_ICM=classic`'s path, unchanged).
 
-## Portability (Kevin's rule, 2026-12-15: x86_64 and aarch64; Linux, Windows, macOS)
+## Portability (our rule, 2026-12-15: x86_64 and aarch64; Linux, Windows, macOS)
 
 Checked over the whole diff (`git diff 154fb03 -- theta/crates`):
 - **No SIMD intrinsics, no `target_arch` / `cfg(target_os)` code, no `unsafe`.** The kernels are plain scalar Rust
@@ -157,7 +157,7 @@ Checked over the whole diff (`git diff 154fb03 -- theta/crates`):
 
 ## Coordination notes
 
-- Worktree `/Users/kkhuong/code-wt-preperf` (branch `theta-pre-perf`, from 154fb03): the first agent worktree was
+- Worktree `~/code-wt-preperf` (branch `theta-pre-perf`, from 154fb03): the first agent worktree was
   removed while builds were blocked, so the work restarted here (`git worktree add`, the repository's convention).
 - Two slips against the benchmark lock, both early: one profiling command ran while W29 held the lock (a failed
   `mkdir` did not stop the commands after it; it was stopped within about 3 minutes and W29's lock was left alone),

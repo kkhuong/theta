@@ -4,7 +4,7 @@ What a player sees today, page by page, measured in a real browser. It feeds the
 
 ## How it was run
 
-- Server: the existing build `/Users/kkhuong/Code/.theta-target/fast-test/theta-website` (18:14 today, newer than the
+- Server: the existing build `~/Code/.theta-target/fast-test/theta-website` (18:14 today, newer than the
   last web change at 17:31, so the embedded pages are current), `http --addr 127.0.0.1:8861`, a scratch `--root`
   (`root/` here) holding two hand-history fixtures. No rebuild. The server and Chrome were stopped at the end.
 - Browser: headless Chrome 159 over the DevTools protocol (`harness/c.mjs`, a small client reused from
@@ -257,7 +257,7 @@ library flow goes), not measured here.
 - **The range editor** as a whole (paint, weights, text sync in three formats, GTOW import, saved ranges, compare).
 - **My hands' replay from the deal with WHY**, mistakes worst first, Leaks grouping; Play's per-decision review.
 - **Honesty about memory** before a big tree (move it to one quiet line), and the restart / update notes.
-- Tools' "Folding into a seat" table; the Packs idea (a ready library of the spots Kevin plays).
+- Tools' "Folding into a seat" table; the Packs idea (a ready library of the spots players study).
 
 ## Files
 

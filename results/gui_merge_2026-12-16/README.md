@@ -1,6 +1,6 @@
 # GUI merge: one GUI (refactor phase 5, 2026-12-16)
 
-Kevin's decision (2026-12-15): the theta app (`/app/`) is the one GUI. What only the older views had was ported into it,
+Our decision (2026-12-15): the theta app (`/app/`) is the one GUI. What only the older views had was ported into it,
 then Classic (`web/index.html` + `web/js/`), Studio (`web/studio/`), Lab (`web/lab/`) and the first postflop page
 (`web/postflop/`) were deleted with their server assets. Plan: [docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md).
 

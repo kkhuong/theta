@@ -23,5 +23,5 @@
   "model": "chip_ev"
  },
  "check_nodes": "plain",
- "save": "/Users/kkhuong/Code/theta/results/format_2026-12-14/six20.hrcz"
+ "save": "results/format_2026-12-14/six20.hrcz"
 }

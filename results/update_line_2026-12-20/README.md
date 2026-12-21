@@ -1,6 +1,6 @@
 # The update line: design A and the shell's rows (2026-12-20)
 
-Kevin chose design A for the update line under the top bar: one line, **Version 8** · you have 7 · <the release's
+The owner chose design A for the update line under the top bar: one line, **Version 8** · you have 7 · <the release's
 title>  [Update now]  Hide, with no sentence in it. What a button does is its tooltip (`title`), and the same for the
 other states. Doing it, a layout bug of the shell showed up and is fixed here.
 
@@ -8,7 +8,7 @@ other states. Doing it, a layout bug of the shell showed up and is fixed here.
 
 `app.css`: `.app { display: grid; grid-template-rows: var(--bar-h) 1fr; }` with four children (top bar, restart note,
 update line, page). Only two rows were named, so whichever note was shown second in the DOM order took the `1fr` row
-and stretched: with the restart note hidden, the update line was a 381px blue block at 1568x773 (Kevin's window),
+and stretched: with the restart note hidden, the update line was a 381px blue block at 1568x773 (a real desktop window),
 309px at 1280x720, 688px at 1920x1080, and the page started under it (`before_home_*`, `before_home_available_1568x773`).
 With both notes shown, the restart note stretched instead. On the Sims screens only the Sims home showed it: the
 solve screen's page was taller than the row, which hid the stretch at some sizes but not at 1920x1080 (198px).
@@ -55,7 +55,7 @@ its update path changed for this, and no version file is read. Names: `{home,sol
   BB vs BTN, 40 iterations; no ante: a postflop spot);
 - states: `available`, `restart` (available under the restart note), `updating`, `failed`;
 - sizes: `phone_390x844` and `tablet_834x1194` (touch, mobile emulation), `laptop_1280x720`, `desktop_1920x1080`;
-  plus `home_available_1568x773`, Kevin's window;
+  plus `home_available_1568x773`, the same desktop window;
 - after only: `after_tournament_restart_phone_390x844` (the tournament setup, which drops the bar on phones) and
   `after_solve_restart_phone_landscape_844x390` (the short-landscape rule).
 

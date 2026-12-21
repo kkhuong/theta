@@ -278,7 +278,7 @@ impl McSolver {
     fn branch_deal(worker: &Worker, boards: [CardSet; 4]) -> Deal {
         let class = &combos().class;
         let classes = worker.hands.iter().map(|&h| class[h] as usize).collect();
-        Deal { buckets: [Some(classes), None, None, None], hands: worker.hands.clone(), boards, strength: None, runouts: None }
+        Deal { buckets: [Some(classes), None, None, None], hands: worker.hands.clone(), boards, strength: Vec::new(), runouts: None }
     }
 
     /// One iteration of `mn`'s loop in mode 1 or 2.
@@ -313,7 +313,7 @@ impl McSolver {
     fn walk_line(&self, worker: &mut Worker, deal: &mut Deal, index: usize, player: usize, reach: f64, at: usize) -> f64 {
         let d = match &self.nodes[index].kind {
             NodeKind::End(end) => {
-                let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
+                let outcome = deal.outcome(end);
                 return end.equity(outcome)[player];
             }
             NodeKind::Decision(d) => d,
@@ -332,7 +332,7 @@ impl McSolver {
                 self.walk_one(worker, deal, d.children[a], player, 0, 0.0, below)
             };
         }
-        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach);
+        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
         worker.buffer[at + n + sampled]
     }
 
@@ -342,7 +342,7 @@ impl McSolver {
     /// last run over the whole tree.
     pub fn run_branch(&mut self, branch: &Branch, iterations: u64) {
         let n = self.setup.players();
-        let mut worker = Worker { rng: self.rng.clone(), buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None };
+        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
         for _ in 0..iterations {
             self.iterate_branch(branch, &mut worker);
         }
@@ -358,7 +358,7 @@ impl McSolver {
             for t in 0..threads {
                 scope.spawn(move || {
                     let share = iterations / threads + u64::from(t < iterations % threads);
-                    let mut worker = Worker { rng: Rng::for_worker(seed, t), buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None };
+                    let mut worker = Worker { rng: Rng::for_worker(seed, t), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
                     for _ in 0..share {
                         this.iterate_branch(branch, &mut worker);
                     }
