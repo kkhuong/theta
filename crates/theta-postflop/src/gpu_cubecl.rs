@@ -60,6 +60,9 @@ pub struct Shape {
     pub ncap: usize,
     /// Rows of `maxh` floats in the sweep rows: the top walk prefetches the unit roots' value rows there.
     pub wrows: usize,
+    /// Tests: fill workgroup memory with garbage before anything else (what a device that does not zero it may hold
+    /// from an earlier dispatch); the bits must not change.
+    pub poison: bool,
 }
 
 /// The per-thread state the WGSL kernel keeps in private variables.
@@ -865,6 +868,34 @@ fn walk(
         cached: false,
         lh: 0u32,
     };
+    if comptime!(s.poison) {
+        // Tests: garbage in all of workgroup memory first (`Shape::poison`).
+        let mut i = lid;
+        while i < s.nb * s.sweep {
+            wg.w[i] = f32::new(1.0e30);
+            i += s.tg;
+        }
+        i = lid;
+        while i < comptime!(max(s.ncap * 8, 1)) {
+            wg.tn[i] = 0x7FFF_FFFFu32;
+            i += s.tg;
+        }
+        i = lid;
+        while i < comptime!(max(s.ncap * 4, 1)) {
+            wg.cf[i] = f32::new(1.0e30);
+            i += s.tg;
+        }
+        i = lid;
+        while i < s.nct {
+            wg.ctot[i] = f32::new(1.0e30);
+            i += s.tg;
+        }
+        wg.t1[lid] = f32::new(1.0e30);
+        if lid < s.ng {
+            wg.g[lid] = f32::new(1.0e30);
+        }
+        sync_cube();
+    }
     let off_nodes = tab[0] as usize;
     let off_weights = tab[3] as usize;
     if lid == 0 {
@@ -1077,6 +1108,11 @@ pub struct Variant {
     pub plane: Option<bool>,
     /// Node records, coefficients and layouts cached in workgroup memory and registers.
     pub cache: Option<bool>,
+    /// Workgroup memory to plan for, at most the device's (tests: a smaller device's shape, mixed cached and
+    /// uncached units).
+    pub wg_limit: Option<usize>,
+    /// `Shape::poison` (tests).
+    pub poison: bool,
 }
 
 /// The subtree-major solver on a CubeCL runtime `R` (same interface as the wgpu and Metal subtree solvers).
@@ -1251,6 +1287,11 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+/// Whether `client` is WARP, Windows' software D3D12 adapter ("Microsoft Basic Render Driver").
+fn is_warp(client: &Client) -> bool {
+    client.properties().identity.name.contains("Microsoft Basic Render Driver")
+}
+
 impl CubeclSolver {
     /// Flatten `game` onto the client's device (what the wgpu kernel supports: chip EV or a utility table, no
     /// bunching, no locks, f32 storage with or without strategy sums).
@@ -1280,12 +1321,15 @@ impl CubeclSolver {
         let parts = (tg / 52).max(1);
         let hw = &props.hardware;
         let plane = variant.plane.unwrap_or_else(|| std::env::var("THETA_CUBECL_PLANE").is_ok_and(|v| v == "1")) && hw.plane_size_min == 32 && hw.plane_size_max == 32;
-        let wg_limit = props.hardware.max_shared_memory_size;
+        let wg_limit = variant.wg_limit.map_or(props.hardware.max_shared_memory_size, |w| w.min(props.hardware.max_shared_memory_size));
         // Workgroup memory: the sweep rows (two sets when 128 cached node records still fit beside them, as the native
         // kernel), then as many cached node records (8 words) and terminal coefficients (4 floats) as fit.
         // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (Kevin's rule: GPU changes ship on by
-        // default only when measured better); the bits are the same either way (tests).
-        let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1"));
+        // default only when measured better); the bits are the same either way (tests). Never on WARP (Windows' software
+        // D3D12 adapter): there the cached kernel gave wrong values on a turn (exploitability 51.5 for 4.89, depending on
+        // which kernels ran before it in the process) and one variant of it hung, while Metal, wgpu on Metal and lavapipe
+        // give the uncached bits on every shape, with workgroup memory poisoned too (results/gpu_cubecl_2026-12-20).
+        let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1")) && !is_warp(&client);
         let per_node = if cache { 48 } else { 0 };
         let nb = if workgroup_bytes(maxh, tg, 2, parts) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
         let need = workgroup_bytes(maxh, tg, nb, parts);
@@ -1318,6 +1362,7 @@ impl CubeclSolver {
             ncb: 52usize.div_ceil((tg / 32).max(1)),
             ncap,
             wrows: nb * sweep / maxh.max(1),
+            poison: variant.poison,
         };
         let tab = table(&plan);
         let (r, sums) = plan.gather_rows(&order);
@@ -1642,9 +1687,11 @@ mod tests {
         assert!((ec - eg).abs() <= 0.25 * ec + 0.02, "low_memory: exploitability {ec} vs {eg}");
     }
 
-    /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep; on a Mac with
-    /// the native kernel built, the plane sweep with the cache gives the native Metal kernel's bits (river, wide river,
-    /// turn; f32 and low_memory).
+    /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep, at the
+    /// device's workgroup memory and at smaller devices' (mixed cached and uncached units, one set of sweep rows), and
+    /// garbage in workgroup memory changes nothing either; WARP refuses the cache. On a Mac with the native kernel
+    /// built, the plane sweep with the cache gives the native Metal kernel's bits (river, wide river, turn; f32 and
+    /// low_memory).
     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         if !gpu_or_skip::<R>() {
             return;
@@ -1661,23 +1708,59 @@ mod tests {
             ("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))),
             ("river li", Box::new(move || li(game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false)))),
         ];
-        let _ = native;
+        let run = |make: &dyn Fn() -> Game, v: Variant| -> Option<(Shape, Vec<u32>, f64)> {
+            let mut g = make();
+            let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, v).ok()?;
+            let shape = s.shape();
+            s.iterate(20).unwrap();
+            s.finish(&mut g).unwrap();
+            let mut b = vec![];
+            bits(&g.root, &mut b);
+            Some((shape, b, g.exploitability_per_player().iter().sum::<f64>()))
+        };
+        // How two runs differ: a few ulps (the compiler fused differently) or wrong values.
+        let diff = |x: &[u32], y: &[u32]| {
+            let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
+            let rel = x.iter().zip(y).map(|(p, q)| {
+                let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
+                (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
+            }).fold(0.0f64, f64::max);
+            format!("{n} of {} words differ, relative {rel:.2e}", x.len())
+        };
+        let props = client::<R>().properties().hardware.clone();
+        eprintln!("device: {} bytes of workgroup memory, {} threads per cube, planes {}-{}", props.max_shared_memory_size, props.max_units_per_cube, props.plane_size_min, props.plane_size_max);
+        let warp = is_warp(&client::<R>());
+        let mut bad: Vec<String> = vec![];
         for (what, make) in &makes {
             let mut out: Vec<Vec<u32>> = vec![];
-            for plane in [false, true] {
-                for cache in [false, true] {
-                    let mut g = make();
-                    let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, Variant { plane: Some(plane), cache: Some(cache) }).unwrap();
-                    assert_eq!(s.shape().ncap > 0, cache, "{what}");
-                    s.iterate(20).unwrap();
-                    s.finish(&mut g).unwrap();
-                    let mut b = vec![];
-                    bits(&g.root, &mut b);
-                    out.push(b);
+            // The device's own limit, then smaller devices' shapes (fewer cached records, units that do not fit beside
+            // units that do, one set of sweep rows).
+            for limit in [None, Some(24576usize), Some(20480), Some(16384), Some(12288)] {
+                for plane in [false, true] {
+                    let Some((s0, b0, e0)) = run(&**make, Variant { plane: Some(plane), cache: Some(false), wg_limit: limit, ..Default::default() }) else { continue };
+                    let Some((s1, b1, e1)) = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit, ..Default::default() }) else { continue };
+                    // WARP refuses the cache (`with_variant`): the "cached" run is the uncached kernel there.
+                    assert!(s0.ncap == 0 && (s1.ncap > 0) != warp, "{what}");
+                    eprintln!("{what} limit {limit:?} plane {plane}: nb {}/{} ncap {} wrows {}/{} exploitability {e0:.6}/{e1:.6}", s0.nb, s1.nb, s1.ncap, s0.wrows, s1.wrows);
+                    if limit.is_none() {
+                        // The kernel reads no workgroup memory it did not write first.
+                        for (cache, b) in [(false, &b0), (true, &b1)] {
+                            let p = run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None, poison: true }).unwrap().1;
+                            if &p != b {
+                                bad.push(format!("{what}: garbage in workgroup memory changed the bits (plane {plane}, cache {cache}): {}", diff(b, &p)));
+                            }
+                        }
+                        out.push(b0.clone());
+                        out.push(b1.clone());
+                    } else if b0 != out[if plane { 2 } else { 0 }] {
+                        bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", diff(&out[if plane { 2 } else { 0 }], &b0)));
+                    }
+                    if b0 != b1 {
+                        let again = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit, ..Default::default() }).unwrap().1;
+                        bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", diff(&b0, &b1), diff(&b1, &again)));
+                    }
                 }
             }
-            assert!(out[0] == out[1], "{what}: the cache changed the bits (WGSL-style sweep)");
-            assert!(out[2] == out[3], "{what}: the cache changed the bits (plane sweep)");
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             if native {
                 let mut g = make();
@@ -1691,6 +1774,7 @@ mod tests {
                 assert!(b == out[3], "{what}: not the native Metal kernel's bits");
             }
         }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     #[cfg(feature = "gpu-cubecl-metal")]
