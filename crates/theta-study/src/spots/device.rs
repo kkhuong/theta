@@ -126,7 +126,8 @@ fn both_refusal() -> Option<String> {
 /// auto picks both only where theta tune measured it fastest for the class (never by a built-in rule).
 /// both that cannot run falls back to what auto would pick between the CPU and the GPU, with the reason.
 /// `last_iterate`: Some((storage, bytes)) for those modes: "lowmem" or "compact" (the class's feature suffix) and the
-/// bytes a GPU run needs in all (the full tree in that storage and the GPU's working rows).
+/// bytes a GPU run needs in all (the full tree in that storage and the GPU's working rows); "16bit" for storage 16bit
+/// (DCFR with sums on the subtree kernels, 2026-12-21) the same way.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn choose_device(
     requested: Option<&str>,
@@ -416,6 +417,29 @@ fn gpu_identity_probe() -> Option<GpuIdentity> {
     None
 }
 
+/// Why storage 16bit cannot run on the GPU here (None: it can, on the subtree kernels: native Metal and CubeCL since
+/// 2026-12-21, results/gpu_cubecl_storage_2026-12-21): with bunching (neither subtree kernel takes it with 16-bit rows
+/// yet), on device both (the split engine walks the top tree on the CPU in f32), or on the WGSL kernel.
+pub(super) fn sixteen_refusal(bunching: bool, both: bool) -> Option<String> {
+    if bunching {
+        Some("storage 16bit with bunching runs on the CPU kernel only".into())
+    } else if both {
+        Some("storage 16bit is not on the CPU+GPU split (device gpu runs it)".into())
+    } else if wgsl_family() {
+        Some("the WGSL kernel has no 16-bit storage (THETA_GPU_KERNEL=cubecl or metal runs it)".into())
+    } else {
+        None
+    }
+}
+
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+fn wgsl_family() -> bool {
+    theta_postflop::gpu_kernel::family() == Ok(theta_postflop::gpu_kernel::Family::Wgsl)
+}
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+fn wgsl_family() -> bool {
+    false
+}
 
 /// A run on both: (the GPU's share, the engine's note, (units on the GPU, all units)).
 #[cfg(all(feature = "gpu", target_os = "macos"))]

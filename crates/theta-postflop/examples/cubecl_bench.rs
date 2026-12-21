@@ -4,8 +4,8 @@
 //!
 //! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-msl,gpu-cubecl-metal,gpu-cubecl-cuda,gpu,gpu-wgpu]
 //!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
-//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn. PAYOFF: plain | icm. STORAGE: f32 |
-//! li. PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) | wgpu (hand-written WGSL, feature gpu-wgpu) |
+//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn. PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
+//! li | compact (the compact storage, DCFR+ last iterate) | 16 (the 16-bit storage, DCFR with sums; 2026-12-21). PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) | wgpu (hand-written WGSL, feature gpu-wgpu) |
 //! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_min (CubeCL's wgpu runtime on a device Theta requests with no optional
 //! features) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
 //! gpu-cubecl-msl, SPIR-V on Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime) | cc_cuda.
@@ -45,14 +45,28 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
     let build = || Game::new(cfg.clone(), [&Range::parse(ranges[0]).unwrap(), &Range::parse(ranges[1]).unwrap()]).unwrap();
     let mut g = match storage {
         "li" => theta_postflop::tree::build_without_sums(build),
+        "compact" => theta_postflop::tree::build_compact_with(theta_postflop::tree::CompactLevers::ON, build),
         _ => build(),
     };
-    if storage != "f32" {
+    if storage == "li" || storage == "compact" {
         use theta_postflop::kernel::{CfrVariant, KernelOptions};
         g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
     }
     if payoff == "icm" {
         g.set_icm([pot + stack, pot + stack], &[2000.0], &[50.0, 30.0, 20.0]).unwrap();
+    }
+    if payoff == "exact" {
+        // gpu_bench's exact bunching: two folded players (U8 and U7 opens of an 8-max 20bb table, roughly).
+        use theta_postflop::bunching::{Bunching, BunchingMethod};
+        let folds: Vec<Range> = ["22+,A2s+,K8s+,Q9s+,J9s+,T9s,98s,87s,76s,65s,A8o+,KTo+,QJo", "22+,A2s+,K9s+,Q9s+,J9s+,T9s,98s,87s,A9o+,KJo+"]
+            .iter()
+            .map(|r| Range::parse(r).unwrap())
+            .collect();
+        let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
+        g.set_bunching(&b).unwrap();
+    }
+    if storage == "16" {
+        g.set_compression(true);
     }
     g
 }
@@ -67,9 +81,15 @@ fn bits(g: &Game) -> u64 {
                         *h = (*h ^ b as u64).wrapping_mul(0x100000001b3);
                     }
                 }
+                if let Some(pk) = a.packed.as_deref() {
+                    let words = pk.regrets.iter().map(|&w| w as u16).chain(pk.strat.iter().copied());
+                    for b in words.flat_map(u16::to_le_bytes).chain(pk.regret_scale.to_bits().to_le_bytes()).chain(pk.strat_scale.to_bits().to_le_bytes()) {
+                        *h = (*h ^ b as u64).wrapping_mul(0x100000001b3);
+                    }
+                }
                 a.children.iter().for_each(|c| walk(c, h));
             }
-            Node::Chance(c) => c.children().iter().for_each(|c| walk(c, h)),
+            Node::Chance(c) => c.children_iter().for_each(|(_, ch)| ch.with(|x| walk(x, h))),
             _ => {}
         }
     }
@@ -208,7 +228,11 @@ fn main() {
             }
         }
     }
-    let (e, v, h) = if err.is_empty() { (gain(&g), g.ev_fast(), bits(&g)) } else { (f64::NAN, [f64::NAN; 2], 0) };
+    let h = if err.is_empty() { bits(&g) } else { 0 };
+    if g.is_compressed() {
+        g.set_compression(false);
+    }
+    let (e, v) = if err.is_empty() { (gain(&g), g.ev_fast()) } else { (f64::NAN, [f64::NAN; 2]) };
     println!(
         "RESULT {{\"spot\":\"{spot}\",\"payoff\":\"{payoff}\",\"storage\":\"{storage}\",\"path\":\"{path}\",\"iterations\":{iters},\
          \"build_cold_ms\":{},\"build_warm_ms\":{},\"first_iter_ms\":{},\"ms_per_iter\":{},\"sync_ms\":{},\"units\":{units},\
