@@ -37,7 +37,7 @@ in every configuration. The GPU worker ships only if the total rises.
 
 ## mac_data.sh
 
-GPU workers (`GPU_WORKERS`, default 1): part of max (GPU=0 leaves them out), opt-in for night and day (GPU=1), their
+GPU workers (`GPU_WORKERS`, default 1): opt-in in every mode (GPU=1) until the throughput run shows a gain, their
 own spot numbers whatever the mode (FGS 9,000,000, ICM 9,500,000; worker k FGS when even, ICM when odd) and files
 (`mac_data/data_{fgs,icm}_gpu_w*.jsonl`), so they never repeat a CPU worker's spot; a binary without `--features gpu`
 (`GPU_BIN`, default `BIN`) stops at once instead of skipping spots.
