@@ -121,7 +121,9 @@ pub fn solve(game: &mut Game, plan: &Plan, device: Device, on_check: &mut dyn Fn
     };
     match asked {
         Ok((backend, mut s)) => {
-            let outcome = crate::gpu_multiway_plan::run(s.as_mut(), game, plan, false, on_check)?;
+            // The answer's EVs and gains are the CPU's, from the written-back strategy: a failed GPU command cannot pass
+            // for a solved spot.
+            let outcome = crate::gpu_multiway_plan::run(s.as_mut(), game, plan, true, on_check)?;
             Ok(Routed { outcome, backend, note: None })
         }
         Err(Some(why)) if device == Device::GpuOnly => Err(format!("device gpu_only refused: {why}")),

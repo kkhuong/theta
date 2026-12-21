@@ -1319,38 +1319,68 @@ pub(crate) struct Pass<'a> {
     queue: &'a ProtocolObject<dyn MTLCommandQueue>,
     cb: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
     enc: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
+    /// The encoder still takes commands (Metal aborts the process when an open one is released).
+    open: bool,
+    /// The bound pipeline's largest threadgroup; `None`: nothing bound, no dispatch allowed.
+    max_width: Option<usize>,
 }
+
+/// Metal's compute argument table: 31 buffer slots, the first ours for the parameters.
+const PASS_BUFFERS: usize = 30;
+/// The most bytes `setBytes` takes.
+const PASS_PARAM_BYTES: usize = 4096;
 
 impl<'a> Pass<'a> {
     pub(crate) fn new(queue: &'a ProtocolObject<dyn MTLCommandQueue>) -> Pass<'a> {
         let cb = queue.commandBuffer().expect("Metal command buffer");
         let enc = cb.computeCommandEncoder().expect("Metal encoder");
-        Pass { queue, cb, enc }
+        Pass { queue, cb, enc, open: true, max_width: None }
     }
 
     /// The next dispatches run `pipe` with `params` at index 0 and `bufs` from index 1.
     pub(crate) fn bind(&mut self, pipe: &Pipeline, params: &[u32], bufs: &[&'a dyn Bind]) {
+        let bytes = std::mem::size_of_val(params);
+        assert!((1..=PASS_PARAM_BYTES).contains(&bytes), "{bytes} bytes of kernel parameters (1 to {PASS_PARAM_BYTES})");
+        assert!(bufs.len() <= PASS_BUFFERS, "{} buffers bound, at most {PASS_BUFFERS}", bufs.len());
         self.enc.setComputePipelineState(pipe);
+        self.max_width = Some(pipe.maxTotalThreadsPerThreadgroup());
         let at = NonNull::from(params).cast::<c_void>();
-        // SAFETY: copies the live slice's `size_of_val` bytes into the command at once.
-        unsafe { self.enc.setBytes_length_atIndex(at, std::mem::size_of_val(params), 0) };
+        // SAFETY: copies the live slice's own size into the command at once: 1 to 4096 bytes, asserted above, as
+        // `setBytes` requires, at slot 0.
+        unsafe { self.enc.setBytes_length_atIndex(at, bytes, 0) };
         for (i, b) in bufs.iter().enumerate() {
             let BindRef(raw) = b.raw();
-            // SAFETY: a live buffer of ours at offset 0; the pass borrows it for `'a` and the command buffer retains it.
+            // SAFETY: a live buffer of ours at offset 0, in slot 1 to 30 (`bufs.len()` asserted above; Metal has 31); the
+            // pass borrows it for `'a` and the command buffer retains it.
             unsafe { self.enc.setBuffer_offset_atIndex(Some(raw), 0, i + 1) };
         }
     }
 
-    /// `x * y` threads in groups of `width` along x.
+    /// The threadgroup width to use: `width`, within what the bound pipeline allows.
+    fn width(&self, width: usize) -> usize {
+        let max = self.max_width.expect("a dispatch before any pipeline is bound");
+        assert!(width > 0, "a threadgroup of no threads");
+        width.min(max)
+    }
+
+    /// `x * y` threads in groups of `width` along x (none: nothing runs).
     pub(crate) fn threads(&self, x: usize, y: usize, width: usize) {
+        let width = self.width(width);
+        if x == 0 || y == 0 {
+            return;
+        }
         self.enc.dispatchThreads_threadsPerThreadgroup(
             MTLSize { width: x, height: y, depth: 1 },
-            MTLSize { width: width.min(x).max(1), height: 1, depth: 1 },
+            MTLSize { width: width.min(x), height: 1, depth: 1 },
         );
     }
 
-    /// `count` threadgroups of `width` threads.
+    /// `count` threadgroups of `width` threads (none: nothing runs).
     pub(crate) fn groups(&self, count: usize, width: usize) {
+        let width = self.width(width);
+        if count == 0 {
+            return;
+        }
         self.enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: count, height: 1, depth: 1 }, MTLSize { width, height: 1, depth: 1 });
     }
 
@@ -1363,14 +1393,27 @@ impl<'a> Pass<'a> {
     }
 
     /// Run what was dispatched and wait for it.
-    pub(crate) fn finish(self) {
+    pub(crate) fn finish(mut self) {
         self.run();
     }
 
-    fn run(&self) {
-        self.enc.endEncoding();
+    fn run(&mut self) {
+        self.close();
         self.cb.commit();
         self.cb.waitUntilCompleted();
+    }
+
+    fn close(&mut self) {
+        if std::mem::take(&mut self.open) {
+            self.enc.endEncoding();
+        }
+    }
+}
+
+/// A pass dropped before `finish` (a panic while encoding) ends its encoder and commits nothing.
+impl Drop for Pass<'_> {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 

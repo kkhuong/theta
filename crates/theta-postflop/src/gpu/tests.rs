@@ -1015,3 +1015,44 @@ fn gpu_working_bytes_bound_the_solver() {
         }
     }
 }
+
+/// The safe layer's guards: a pass dropped by a panic while encoding neither aborts the process nor runs anything,
+/// and a dispatch without a pipeline, too many buffers or empty parameters panic before they reach Metal.
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn pass_guards() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let Some(dev) = MTLCreateSystemDefaultDevice() else {
+        eprintln!("no Metal device: skipped");
+        return;
+    };
+    let src = "kernel void one(constant uint &n [[buffer(0)]], device float *out [[buffer(1)]], uint i [[thread_position_in_grid]]) { out[i] = float(n); }";
+    let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&format!("#include <metal_stdlib>\nusing namespace metal;\n{src}")), None).unwrap();
+    let pipe = dev.newComputePipelineStateWithFunction_error(&lib.newFunctionWithName(&NSString::from_str("one")).unwrap()).unwrap();
+    let queue = dev.newCommandQueue().unwrap();
+    let mut out = Shared::<f32>::zeros(&dev, 8).unwrap();
+    let fails = |f: &dyn Fn(&mut Pass)| catch_unwind(AssertUnwindSafe(|| f(&mut Pass::new(&queue)))).is_err();
+    assert!(fails(&|p| p.threads(8, 1, 8)), "no pipeline");
+    assert!(fails(&|p| p.bind(&pipe, &[], &[])), "no parameters");
+    assert!(fails(&|p| p.bind(&pipe, &[0; 1025], &[])), "over 4096 bytes of parameters");
+    {
+        let many: Vec<&dyn Bind> = vec![&out; 31];
+        let r = catch_unwind(AssertUnwindSafe(|| Pass::new(&queue).bind(&pipe, &[7], &many)));
+        assert!(r.is_err(), "31 buffers");
+        // Encoded, then a panic: nothing runs.
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            let mut p = Pass::new(&queue);
+            p.bind(&pipe, &[7], &[&out]);
+            p.threads(8, 1, 8);
+            panic!("while encoding");
+        }));
+        assert!(r.is_err());
+    }
+    assert_eq!(out.view(), [0.0; 8]);
+    let mut p = Pass::new(&queue);
+    p.bind(&pipe, &[7], &[&out]);
+    p.threads(8, 1, 1 << 20);
+    p.threads(0, 1, 8);
+    p.finish();
+    assert_eq!(out.view(), [7.0; 8]);
+}

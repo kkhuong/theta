@@ -1132,6 +1132,19 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
 always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
 the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`.
 
+**GPU for 3-way solves** (`device`, 2026-12-21; macOS, a theta built with `--features gpu`): `"device": "gpu"` solves a
+3-player spot on the native Metal kernel: chip EV (rake, side pots and unequal stacks included), any betting menu, every
+storage (16-bit games are solved in f32 on the GPU and written back in 16 bits), `low_memory`, and the `dcfr`,
+`dcfr-pf`, `dcfr+`, `cfr+`, `linear` and `vanilla` algorithms. Nodelocking, bunching, tournament payoffs, other
+algorithms, 2 or 4 players, and spots over half the GPU's working memory solve on the CPU, with the reason in
+`run.device_note`. `"gpu_only"` is an error instead of that fallback, `"auto"` takes the GPU from the tree size where
+whole solves measured faster on that kind of GPU (without a measurement: the CPU), `"cpu"` and leaving it out use the CPU. With `device` given the answer has `run.device`, and
+`run.gpu_kernel` (`metal`) after a GPU solve. `THETA_GPU_KERNEL` applies as in section 9. `THETA_GPU3_DF=0` sums the
+showdowns in compensated f32 instead of double-float: faster, less exact, for experiments. Design, agreement with the
+CPU and timings: `results/gpu_3way_2026-12-21/README.md`.
+
+    theta --json call postflop_solve_multiway '{"board":"Qh 9c 5d 2s","pot":12,"players":[...],"bets":{"bet":[66],"raise":[],"allin":true},"device":"gpu"}'
+
 A 3-way single-raised pot on the river (100bb, CO opens 2.5, BTN and BB call, SB folds; BB ante 1bb posted on top of
 the stack, so the pot is 9bb and everyone has 97.5bb behind; every player's full preflop range; file
 `results/multiway_2026-12-14/river_srp3.json`):

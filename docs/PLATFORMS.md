@@ -616,6 +616,15 @@ section 9):
   device (`batch.device`) is measured on a 4-flop report. Without a GPU path, or off macOS until the cross-platform
   kernel exists and was measured, both and gpu fall back to the CPU with the reason, and auto stays on the CPU.
 
+### 3-player solves on the GPU (Metal, 2026-12-21)
+
+`postflop_solve_multiway` with `"device": "gpu"` runs 3-player chip-EV spots on a native Metal kernel of its own
+(`gpu_multiway`, feature `gpu`, macOS). Regrets, strategy sums, strategies, reach and value rows are GPU buffers in f32,
+separate from the game's storage: a 16-bit game needs six to seven times its state in GPU memory (a label tree: 445 MB, 3.0 GB), and a spot over half the
+GPU's recommended working set solves on the CPU with the reason. The library is compiled with fast math off, which the
+double-float sums need; the kernel therefore does not run through wgpu on Metal. Other systems solve on the CPU until
+the CubeCL version lands. `results/gpu_3way_2026-12-21/README.md`.
+
 ### GPU runtime for Linux and Windows (CUDA, HIP)
 
 theta-postflop's `gpu_rt` module (feature `gpu-rt`, off by default; 2026-12-16, after GTOpen PR #220's idea,

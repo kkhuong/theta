@@ -76,9 +76,10 @@ pub struct Params {
 }
 
 impl Params {
-    /// The fields as the shader's 32-bit words, in order.
+    /// The fields as the shader's 32-bit words, in order. (Every field is named, so a new one cannot be left out.)
     pub fn words(&self) -> [u32; 16] {
-        [self.lo, self.count, self.trav, self.only, self.maxn, self.n0, self.n1, self.n2, self.pos.to_bits(), self.neg.to_bits(), self.gamma.to_bits(), self.plus, self.sums, self.snap.to_bits(), self.tabg, self.mode]
+        let Params { lo, count, trav, only, maxn, n0, n1, n2, pos, neg, gamma, plus, sums, snap, tabg, mode } = *self;
+        [lo, count, trav, only, maxn, n0, n1, n2, pos.to_bits(), neg.to_bits(), gamma.to_bits(), plus, sums, snap.to_bits(), tabg, mode]
     }
 }
 
@@ -799,11 +800,38 @@ pub fn solve_to<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, iterations: u32
     s.write_back(game)
 }
 
+/// The largest gain; an error when an EV or a gain is not a finite number (`f64::max` would skip a NaN and read 0).
+pub fn largest_gain(ev: &[f64], gain: &[f64]) -> Result<f64, String> {
+    if gain.is_empty() || !ev.iter().chain(gain).all(|x| x.is_finite()) {
+        return Err(format!("the 3-way GPU solve returned values that are not numbers (EVs {ev:?}, gains {gain:?})"));
+    }
+    Ok(gain.iter().cloned().fold(0.0, f64::max))
+}
+
+/// The backend's largest gain against the CPU's of the same strategies: f32 sums and 16-bit write-back move it a
+/// little, a failed GPU command by any amount. More than twice the backend's plus 0.5 % of the pot is an error.
+fn agree(gpu: f64, cpu: f64, pot: f64, iteration: u32) -> Result<(), String> {
+    if cpu <= 2.0 * gpu + 0.005 * pot {
+        return Ok(());
+    }
+    let pct = |x: f64| 100.0 * x / pot;
+    Err(format!(
+        "the 3-way GPU solve is wrong at iteration {iteration}: it measured a largest gain of {:.3} % of the pot, the CPU {:.3} %",
+        pct(gpu),
+        pct(cpu)
+    ))
+}
+
 /// The solve loop of `multiway::run::run` on a GPU backend: iterate, measure every player's gain every `plan.every`
 /// iterations from the backend's own values, stop at the target or the count, with the spike guard; then write the
 /// state back. `cpu_final`: the returned EVs and gains are measured again by the CPU from the written-back game (f64
 /// terminal sums; costs about two CPU iterations), else the last GPU measurement. Timed unlocks are the CPU's (the
-/// caller refuses them; `unsupported` refuses locks).
+/// caller refuses them; `unsupported` refuses nodelocking).
+///
+/// A backend whose commands failed may return zeros, stale values or NaN, so its own word is not enough to call a
+/// spot solved: gains that are not finite are an error, a largest gain of exactly 0 (a failed evaluation, or a tree
+/// without decisions) counts only once the CPU measures the same, and with `cpu_final` a final gain far above the
+/// backend's is an error too.
 pub fn run<S: Solver3 + ?Sized>(
     s: &mut S,
     game: &mut Game,
@@ -832,7 +860,13 @@ pub fn run<S: Solver3 + ?Sized>(
         };
         if check {
             (ev, gain) = s.exploitability(game, &norm)?;
-            let worst = gain.iter().cloned().fold(0.0, f64::max);
+            let mut worst = largest_gain(&ev, &gain)?;
+            if worst == 0.0 {
+                s.write_back(game)?;
+                (ev, gain) = game.exploitability();
+                worst = largest_gain(&ev, &gain)?;
+                agree(0.0, worst, plan.pot, it)?;
+            }
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: it, max_gain: worst, max_gain_pct_pot: pct });
             guard.record(it as u64, pct);
@@ -852,7 +886,63 @@ pub fn run<S: Solver3 + ?Sized>(
     }
     s.write_back(game)?;
     if cpu_final || ev.is_empty() {
+        let measured = if ev.is_empty() { None } else { Some(largest_gain(&ev, &gain)?) };
         (ev, gain) = game.exploitability();
+        let worst = largest_gain(&ev, &gain)?;
+        if let Some(gpu) = measured {
+            agree(gpu, worst, plan.pot, s.iteration())?;
+        }
     }
     Ok(Outcome { ev, gain, guard: guard.finish(s.iteration() as u64, t0.elapsed().as_secs_f64(), false) })
+}
+
+/// The solve loop against backends that fail without saying so (no GPU needed).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod tests {
+    use super::*;
+    use crate::multiway::run::Plan;
+
+    /// "Iterates" without touching the strategy and reports `says` as every EV and gain.
+    struct Broken {
+        done: u32,
+        says: f64,
+    }
+
+    impl Solver3 for Broken {
+        fn iteration(&self) -> u32 {
+            self.done
+        }
+        fn iterate(&mut self, count: u32) -> Result<(), String> {
+            self.done += count;
+            Ok(())
+        }
+        fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+            Ok((vec![self.says; 3], vec![self.says; 3]))
+        }
+        fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+            game.iterations = self.done;
+            Ok(())
+        }
+    }
+
+    fn solve(says: f64, stop: bool) -> Result<crate::multiway::run::Outcome, String> {
+        let mut g = crate::gpu_multiway_check::river_growing().game(false);
+        let guard = crate::convergence::GuardConfig::for_last_iterate(false);
+        let plan = Plan { iterations: 20, every: 10, target_pct: 0.3, stop_at_target: stop, pot: 9.0, mccfr_samples: 0, unlock_at: vec![], guard };
+        run(&mut Broken { done: 0, says }, &mut g, &plan, true, &mut |_| {})
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "solves a river: too slow under Miri")]
+    fn gpu3_a_failed_backend_is_an_error_not_a_solved_spot() {
+        for stop in [true, false] {
+            let zero = solve(0.0, stop).map(|o| o.gain).unwrap_err();
+            assert!(zero.contains("is wrong at iteration 10"), "{zero}");
+            let nan = solve(f64::NAN, stop).map(|o| o.gain).unwrap_err();
+            assert!(nan.contains("not numbers"), "{nan}");
+            // Stale values that look solved: the CPU's final evaluation.
+            let stale = solve(0.01, stop).map(|o| o.gain).unwrap_err();
+            assert!(stale.contains("is wrong at iteration"), "{stale}");
+        }
+    }
 }
