@@ -21,8 +21,8 @@
 // with Mj[x] j's class-x mass avoiding h, Dj[x][y] j's class-x mass holding card y and avoiding h, E[x] the mass of
 // rj * rk over the combos both could hold, class x, avoiding h (inclusion-exclusion over the opponents' shared cards:
 // pairs sharing one card are counted once over y, the same combo twice). The class masses by card come from a table
-// per terminal (`tab`): for each of the traverser's strength groups and card y (52 = every card), the mass below and
-// at the group's strength, built by one lane per (card, j / k / jk) walking that card's hands in strength order.
+// per terminal (`tab`): for each card y (52 = every card) and j / k / jk, prefix sums over the card's hands in strength
+// order, built by one lane each; a hand's classes are a binary search away.
 // Sums are compensated (Neumaier) in f32; fast math is off for this library.
 
 #include <metal_stdlib>
@@ -216,6 +216,28 @@ inline void addr(thread Acc &a, R x) { kadd(a.s, a.c, x); }
 inline R sum(Acc a) { return a.s + a.c; }
 #endif
 
+// Card y's hands of kind kd (0 j, 1 k, 2 j x k; `co` j's or k's context) by class against strength s: below, at,
+// above, from the prefix sums of phase A (binary search for the first hand at s, then past the ties).
+inline void classes(device const uint *seg, device const uint *sego, device const float *tb, device const float *ab,
+                    Ctx co, uint tabg, uint kd, uint y, uint s, thread R *c) {
+    uint base = sego[co.segoff];
+    uint s0 = sego[co.segoff + y], s1 = sego[co.segoff + y + 1];
+    uint lo = s0, hi = s1;
+    while (lo < hi) {
+        uint m = (lo + hi) / 2;
+        if ((seg[m] >> 16) < s) lo = m + 1; else hi = m;
+    }
+    uint e = lo;
+    while (e < s1 && (seg[e] >> 16) == s) e++;
+    device const float *pre = tb + kd * tabg * W;
+    R tot = ld(ab + (y * 3 + kd) * W);
+    R b = lo < s1 ? ld(pre + (lo - base) * W) : tot;
+    R a = e < s1 ? ld(pre + (e - base) * W) : tot;
+    c[0] = b;
+    c[1] = a - b;
+    c[2] = tot - a;
+}
+
 // Terminal values: one threadgroup per terminal of `tlist[lo .. lo + count)` (one depth), traverser `trav`.
 // Table slot = the threadgroup's index (`count` <= the slots allocated). A slot's table: per strength group g and card
 // y, per kind (j, k, jk), the mass below and at the group's strength (W floats each); then 159 totals (W each).
@@ -251,57 +273,31 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
     device const ushort *cidk = cidx + k * 1326;
     device const ushort *cidj = cidx + j * 1326;
     device const ushort *str = cstr + cx * 1326;
-    device float *tb = tab + tg * (p.tabg * 53 * 6 * W);
+    device float *tb = tab + tg * (p.tabg * 3 * W);
     device float *ab = atab + tg * (159 * W);
-    // Phase A: lane (card y, kind: 0 j, 1 k, 2 jk) walks its card's hands in strength order against the traverser's
-    // strength groups.
+    // Phase A: lane (card y, kind: 0 j, 1 k, 2 jk) walks its card's hands in strength order, writing before each the
+    // mass of the hands before it (exclusive prefix sums; kind kd's entries at kd * tabg + the position in the
+    // context's segments), then the card's total.
     for (uint lane = t; lane < 159; lane += tn) {
         uint y = lane % 53, kd = lane / 53;
         Ctx co = kd == 1 ? ck : cj;
+        uint base = sego[co.segoff];
         uint s0 = sego[co.segoff + y], s1 = sego[co.segoff + y + 1];
         device const float *rw = kd == 1 ? rk : rj;
         uint ho = kd == 1 ? hok : hoj;
-        uint ptr = s0;
-        Acc below = acc0();
-        for (uint g = 0; g < ci.ng; g++) {
-            uint s = gstr[ci.goff + g];
-            while (ptr < s1 && (seg[ptr] >> 16) < s) {
-                uint b = seg[ptr] & 0xFFFFu;
-                float w = rw[b];
-                if (kd == 2) {
-                    uint kb = cidk[hcombo[ho + b]];
-                    w = kb == NO16 ? 0.0f : w * rk[kb];
-                }
-                add(below, w);
-                ptr++;
-            }
-            Acc at = acc0();
-            uint q2 = ptr;
-            while (q2 < s1 && (seg[q2] >> 16) == s) {
-                uint b = seg[q2] & 0xFFFFu;
-                float w = rw[b];
-                if (kd == 2) {
-                    uint kb = cidk[hcombo[ho + b]];
-                    w = kb == NO16 ? 0.0f : w * rk[kb];
-                }
-                add(at, w);
-                q2++;
-            }
-            uint o = ((g * 53 + y) * 6 + kd * 2) * W;
-            st(tb + o, sum(below));
-            st(tb + o + W, sum(at));
-        }
-        while (ptr < s1) {
-            uint b = seg[ptr] & 0xFFFFu;
+        device float *pre = tb + kd * p.tabg * W;
+        Acc run = acc0();
+        for (uint q = s0; q < s1; q++) {
+            st(pre + (q - base) * W, sum(run));
+            uint b = seg[q] & 0xFFFFu;
             float w = rw[b];
             if (kd == 2) {
                 uint kb = cidk[hcombo[ho + b]];
                 w = kb == NO16 ? 0.0f : w * rk[kb];
             }
-            add(below, w);
-            ptr++;
+            add(run, w);
         }
-        st(ab + (y * 3 + kd) * W, sum(below));
+        st(ab + (y * 3 + kd) * W, sum(run));
     }
     threadgroup_barrier(mem_flags::mem_device);
     device const float *U = utab + (tpay[ti] * 3 + trav) * 10;
@@ -317,7 +313,6 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
         uint h1 = hc & 0xFFu, h2 = hc >> 8;
         uint g = hg[ci.hgoff + h];
         uint s = gstr[ci.goff + g];
-        device const float *row = tb + g * 53 * 6 * W;
         // Class masses at card y: 0 below, 1 at, 2 above (total minus the two).
         R mj[3], mk[3], me[3];
         {
@@ -328,10 +323,9 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
             uint ys[3] = {52u, h1, h2};
             for (uint i = 0; i < 3; i++) {
                 uint y = ys[i];
-                device const float *r = row + y * 6 * W;
-                cj3[i][0] = ld(r); cj3[i][1] = ld(r + W); cj3[i][2] = ld(ab + (y * 3 + 0) * W) - cj3[i][0] - cj3[i][1];
-                ck3[i][0] = ld(r + 2 * W); ck3[i][1] = ld(r + 3 * W); ck3[i][2] = ld(ab + (y * 3 + 1) * W) - ck3[i][0] - ck3[i][1];
-                ce3[i][0] = ld(r + 4 * W); ce3[i][1] = ld(r + 5 * W); ce3[i][2] = ld(ab + (y * 3 + 2) * W) - ce3[i][0] - ce3[i][1];
+                classes(seg, sego, tb, ab, cj, p.tabg, 0, y, s, cj3[i]);
+                classes(seg, sego, tb, ab, ck, p.tabg, 1, y, s, ck3[i]);
+                classes(seg, sego, tb, ab, cj, p.tabg, 2, y, s, ce3[i]);
             }
             for (uint x = 0; x < 3; x++) {
                 mj[x] = cj3[0][x] - cj3[1][x] - cj3[2][x];
@@ -351,10 +345,9 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
             R aty = ld(ab + (y * 3 + 0) * W), aky = ld(ab + (y * 3 + 1) * W);
             // No hand of one opponent holds y (a board card, or blocked): its D row is 0, so is the term.
             if (is0(aty) || is0(aky)) continue;
-            device const float *r = row + y * 6 * W;
             R dj[3], dk[3];
-            dj[0] = ld(r); dj[1] = ld(r + W); dj[2] = aty - dj[0] - dj[1];
-            dk[0] = ld(r + 2 * W); dk[1] = ld(r + 3 * W); dk[2] = aky - dk[0] - dk[1];
+            classes(seg, sego, tb, ab, cj, p.tabg, 0, y, s, dj);
+            classes(seg, sego, tb, ab, ck, p.tabg, 1, y, s, dk);
             // The combos {y, h1}, {y, h2} are not opponent hands avoiding h: take them out of their class.
             for (uint e = 0; e < 2; e++) {
                 uint hx = e == 0 ? h1 : h2;
