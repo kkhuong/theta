@@ -1099,6 +1099,8 @@ impl Calculator {
         let mut setup = self.template.clone();
         setup.stacks = stacks.to_vec();
         setup.skip_sb = skip_sb;
+        // A splash pot belongs to the hand being solved only.
+        setup.splash = 0;
         if let Some(level) = self.next_level.as_ref().filter(|l| depth >= l.at_depth) {
             setup.big_blind = level.big_blind;
             setup.small_blind = level.small_blind;

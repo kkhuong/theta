@@ -861,6 +861,12 @@ compare ICM with solved continuation values.
 Solvers differ in whether stacks are given before posting (\emph{from the stack}) or the ante is added to a stated
 depth (\emph{on top}); ``20\bb'' denotes different games under the two conventions. Every spot in this guide states both.
 
+\paragraph{Splash pots.} A \emph{splash pot} is money the card room adds to the pot before the deal (a promotion). In
+Theta (\code{splash}, after GTOpen's Preflop Lab) nobody pays it: it is dead money in the main pot from the root, won by
+whoever wins the main pot (a walk included), raked with the pot, and part of the flop pot handed to the postflop
+solver. A splash of $S$ is the same game as a BB ante of $S$ posted first by a big blind $S$ deeper, so every engine
+gives the same strategies for both to the bit; under FGS the splash belongs to the hand being solved only.
+
 \paragraph{Bunching.} The hole cards of players who folded before the flop are drawn from their folding ranges, not
 uniformly. Card removal against them (\emph{bunching}) shifts the distribution of the live hands and the board.
 
