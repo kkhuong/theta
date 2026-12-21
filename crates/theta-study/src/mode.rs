@@ -259,7 +259,7 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
     m
 }
 
-/// The pot before the first action (blinds, antes, straddles) in the unit of the result's `start_equity` and
+/// The pot before the first action (blinds, antes, straddles, a splash pot) in the unit of the result's `start_equity` and
 /// `exploitability`: chips under chip EV; under a tournament model the chips times the table's average value of
 /// a chip (the sum of the start equities over the sum of the stacks), an approximation that says what share of
 /// the pot a player's exploitability is. None with `display` (another unit) or when the setup cannot be read.
@@ -280,7 +280,8 @@ fn nash_pot_value(args: &Value, out: &Map<String, Value>) -> Option<f64> {
         "double" => 6.0 * bb,
         _ => 0.0,
     };
-    let chips = sb + bb + antes + straddle;
+    let splash = args.get("splash").and_then(Value::as_f64).unwrap_or(0.0);
+    let chips = sb + bb + antes + straddle + splash;
     let start: f64 = out.get("start_equity")?.as_array()?.iter().filter_map(Value::as_f64).sum();
     let total: f64 = stacks.iter().sum();
     (chips > 0.0 && total > 0.0 && start > 0.0).then(|| chips * start / total)

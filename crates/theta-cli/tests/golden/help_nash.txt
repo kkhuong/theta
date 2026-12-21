@@ -32,6 +32,8 @@ Options:
           Who pays the ante: everyone, or the big blind before or after posting the blind (the two BB orders differ only when the big blind is short of blind + ante; live rooms post the blind first) [default: regular] [possible values: regular, bb-ante-first, bb-blind-first]
       --straddle <STRADDLE>
           Straddle: the first seat posts 2 big blinds (single), the second also 4 (double), or the button posts 2 [possible values: off, single, double, button]
+      --splash <SPLASH>
+          Splash pot in chips: money the card room adds to the pot before the deal (nobody pays it; the winner of the main pot takes it, a walk included; raked with the pot). Not with the continuation model
       --skip-sb
           The small blind is dead (the last two seats are BU and BB)
       --icm <ICM>

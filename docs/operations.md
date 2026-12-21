@@ -163,6 +163,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `ante` | number |  | `0` |  |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  | `"regular"` | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. |
 | `straddle` | "off" \| "single" \| "double" \| "button" |  | `"off"` | single: the first seat posts 2 big blinds. double: the first seat posts 2 and the second 4. button: the button posts 2. |
+| `splash` | number |  |  | Splash pot in chips (left out: none): money the card room adds to the pot before the deal. Nobody pays it; whoever wins the main pot takes it (a walk included), it is raked with the pot and the flop pot includes it. Not with the continuation model. |
 | `skip_sb` | boolean |  | `false` | Dead small blind. |
 | `moving_button` | boolean |  | `false` | ICM: how the blinds move after a bust-out. false = dead button rule. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued. Default is chip EV without rake. |

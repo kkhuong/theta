@@ -7,6 +7,12 @@ violations, final benchmark against the phase 0 baseline in
 [results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)
 ([REFACTOR_2026-12.md](REFACTOR_2026-12.md)).
 
+**Done: splash pots in preflop** (2026-12-20; Kevin approved; a GTOpen feature): `splash` (chips) is dead money the
+house adds before the deal, in every preflop engine (enumerated FP / CFR+, Monte Carlo, ICM, MTT ICM, FGS: this hand
+only), raked with the pot and in the flop pot; the API, `theta nash --splash`, saves and the app's spot and cash forms
+take it. Default 0 is the old game bit for bit; a splash of S is the BB-ante-of-S game to the bit
+(`crates/theta-preflop/tests/splash.rs`; USAGE section 5, "Splash pots").
+
 **Done: raise sizes by raise level in postflop trees** (2026-12-17; Kevin approved): per player and street, the first
 raise, the re-raise and later raises can have their own sizes (`"raise": "33,55 | a"`, UPI `raise2`...), so GTO
 Wizard's library turn trees are built exactly; existing trees unchanged

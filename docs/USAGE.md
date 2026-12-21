@@ -141,6 +141,18 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   - **Postflop**, you enter the pot and the stacks behind directly, so the ante is simply part of the starting pot, in
     either convention (section 10 has a worked example).
   - Always say which convention a solve used when you share it: the same "100bb" means different spots.
+- **Splash pots** (`splash`, in chips, default 0; CLI `--splash`; after GTOpen's Preflop Lab): money the card room
+  adds to the pot before the deal. Nobody pays it: the stacks, the tree and the raise menus are those of the game
+  without it, and the pot starts that much bigger. Whoever wins the main pot takes it, a walk included (the big blind
+  then wins the small blind and the splash); it is raked with the pot; pot-relative sizes see it; a flop sent on to
+  Postflop starts with it in the pot. It is the same game as a BB ante of the splash's size posted first by a big
+  blind that much deeper (same strategies to the bit; `crates/theta-preflop/tests/splash.rs`), so ranges widen as
+  for any dead money. Every engine takes it (enumerated FP / CFR+, Monte Carlo, ICM, MTT ICM, FGS: under FGS the
+  splash is in this hand only, not in the next ones); the continuation model refuses it (its table is built for the
+  chips at the table). Example, 3-handed 20bb, BB ante 1bb posted after the blind from the stack, a 3bb splash:
+  `theta nash --stacks 20,20,20 --blinds 1,0.5,1 --ante-type bb-blind-first --splash 3` (the pot before the first
+  action is 0.5 + 1 + 1 + 3 = 5.5bb). Saves and HRC hand configs keep it as a theta-only `handdata.splash` (in
+  hundredths of a chip), written only when there is one; HRC itself has no splash pot.
 - **Sizes that follow the action** (general tree, not in HRC; after GTOpen): `caller_extra` (a share, default 0) makes a
   3-bet or later raise add that share of what the callers of the raise it faces have put in: 3x an open of 3 is 9,
   over two callers with `caller_extra: 1` it is 15 (9 + 3 + 3). A call all-in for less counts for what it put in;
@@ -214,6 +226,8 @@ FGS depth rules: `fgs_depth`. FGS's order of work and speed: §15 ("FGS and ICM,
 
 - **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`.
 - **Straddles:** `straddle`: `off`, `single`, `double`, `button`.
+- **Splash pots:** `splash` (chips; `--splash`): dead money from the house, won by the hand's winner and raked with
+  the pot (section 5, "Splash pots").
 - **Bet caps** (live rooms): `max_bet` (largest bet or raise increment), `max_bet_total`, `max_raises_per_street`,
   `bet_increment`, `min_bet`.
 - **Presets:** `wa-1-3` (Washington $1-$3: $1 steps, $300 max bet, bet + 3 raises, 10% rake up to $5, no flop no
@@ -1511,7 +1525,8 @@ More on Preflop:
 - **The spot form** keeps the usual fields in view and the rest in folding sections: a name; up to 10 seats with ⋯
   per seat (duplicate, delete, move up / down / to a seat), Add player, Button ← →, Clear stacks, a chips column and
   a summary line; **From a hand history…** (paste a hand: stacks, blinds, antes, straddle and bounties are filled);
-  BB ante order ("Blind first", the default, or "Ante first"); straddle (single, double, button); dead small blind; moving button. FGS: players left is the
+  BB ante order ("Blind first", the default, or "Ante first"); straddle (single, double, button); splash (bb; a
+  tooltip says what it is); dead small blind; moving button. FGS: players left is the
   table, the depth comes from the rules in Settings (shown in words), or set it by hand with the 3-way depth and
   "blinds go up at depth N". A satellite can be valued by FGS. **Structure ▾**: pick a built-in or saved structure,
   load one from a file (HRC JSON, SharkScope), save the payouts as a structure, a typical curve, clear. PKO: the share
@@ -1523,7 +1538,7 @@ More on Preflop:
   off / simple / advanced (per street, donk bets, final betting round); abstraction (buckets per street, or by hand
   class); what a player who may check is offered; players per pot; HRC's settings files (load, save, reset) and all
   settings as JSON; **Preview tree** (the actions, counts per street, the memory per street against free memory).
-  Every size is checked as you type. Cash adds one stack for every seat, a third blind, a button straddle, bet steps,
+  Every size is checked as you type. Cash adds one stack for every seat, a third blind, a button straddle, a splash ($), bet steps,
   smallest bet and the engine. "?" beside a section opens its Help topic. Opening a `.json` setup fills the form
   (a push/fold one also solves at once).
 - **Solving**: the progress shows the confidence interval (CI) of a full tree; afterwards a line gives the
