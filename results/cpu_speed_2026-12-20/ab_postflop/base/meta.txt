@@ -1,0 +1,10 @@
+date: 2026-12-20 23:18:09 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: e31c8ff
+bin: /private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/bin_base
+reps: 3
+cases: k72r turn river2k play_turn save
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /Users/kkhuong/code-wt-theta-cpuspeed/theta/results/cpu_speed_2026-12-20/ab_postflop/base/raw/warm (tables_cold: an empty directory)
+load at start: 2.82 34.34 61.35
+load at end: 29.38 33.19 43.79

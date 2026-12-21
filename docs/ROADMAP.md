@@ -7,6 +7,12 @@ violations, final benchmark against the phase 0 baseline in
 [results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)
 ([REFACTOR_2026-12.md](REFACTOR_2026-12.md)).
 
+**Done: splash pots in preflop** (2026-12-20; Kevin approved; a GTOpen feature): `splash` (chips) is dead money the
+house adds before the deal, in every preflop engine (enumerated FP / CFR+, Monte Carlo, ICM, MTT ICM, FGS: this hand
+only), raked with the pot and in the flop pot; the API, `theta nash --splash`, saves and the app's spot and cash forms
+take it. Default 0 is the old game bit for bit; a splash of S is the BB-ante-of-S game to the bit
+(`crates/theta-preflop/tests/splash.rs`; USAGE section 5, "Splash pots").
+
 **Done: raise sizes by raise level in postflop trees** (2026-12-17; Kevin approved): per player and street, the first
 raise, the re-raise and later raises can have their own sizes (`"raise": "33,55 | a"`, UPI `raise2`...), so GTO
 Wizard's library turn trees are built exactly; existing trees unchanged
@@ -304,6 +310,20 @@ Not scheduled yet:
     Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio / HRC compatibility modes (exact
     bits), non-DCFR algorithms, and preflop (Future work, below). Native CUDA: only if CubeCL is more than ~1.3x
     slower than GTOpen's CUDA on the same spot (Runpod check after 2026-12-21's merge).
+    **Faster leaf-net data (Kevin, 2026-12-21; target Tue 2026-12-22 EOD):**
+    1. 3-way postflop on the GPU, Metal (branch theta-gpu-3way) and CubeCL (theta-gpu-3way-cubecl) in parallel,
+       tuned until it beats the tuned 3-way CPU engine on the classes it routes.
+    2. Batched GPU solves for small heads-up label spots (step 0: time split and process scaling; no
+       less-frequent accuracy checks).
+    3. Several training samples per solve (turn subgames, kept only at the label bar, parent and children kept
+       together in train/validation splits).
+    4. Warm starts to the same accuracy target (branch theta-leafnet-fast).
+    5. 3-way CPU engine tuning, bit-identical (branch theta-3way-speed).
+
+    **Speed-path risk to ~0 (Kevin, 2026-12-21; after GPU parity):** random-input differential tests against each
+    fast path's reference, an off switch per fast path, forced-fallback tests (tiny GPU memory, refused features), a
+    nightly GPU-vs-CPU run on the Mac when idle (`crate::gpu_check` logs to `$THETA_GPU_GAP_LOG`), type-level guards
+    where free (e.g. Monte Carlo's single-owner path).
   - **Leaf-net training tree (Kevin, 2026-12-20), before the next big leaf-net data run:** the data so far uses
     realization's default postflop tree (flop b33 / turn b75 / river check or all-in, raises all-in only, 2 bets or
     raises per street; 2 % of the pot or 60 iterations), so the net matches what it replaces but likely undervalues
