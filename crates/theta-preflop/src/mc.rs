@@ -777,6 +777,8 @@ pub struct Decision {
     check_continues: bool,
     /// Actions fixed to a frequency per bucket (`my`); `None` for the rest.
     locks: Vec<Option<Vec<f64>>>,
+    /// Updates that [`Self::visits`] leaves out: those of warm-up rounds ([`McSolver::count_from_here`]).
+    warm_up: u64,
 }
 
 /// The strategy of a node with locked actions (`NodeStrategyStore.a(double[],
@@ -1114,6 +1116,7 @@ impl Decision {
         if regrets {
             self.store.data[0].set(0.0);
             self.store.visits.store(0, Ordering::Relaxed);
+            self.warm_up = 0;
         }
         if kind.sums_apart() {
             self.store.read_in();
@@ -1125,9 +1128,9 @@ impl Decision {
         self.store.buckets()
     }
 
-    /// Number of regret updates at this node.
+    /// Number of regret updates at this node, without those of warm-up rounds ([`McSolver::count_from_here`]).
     pub fn visits(&self) -> u64 {
-        self.store.visits.load(Ordering::Relaxed)
+        self.store.visits.load(Ordering::Relaxed).saturating_sub(self.warm_up)
     }
 
     /// HRC's code for the layout of [`Self::values`] (`NodeStrategyStore.c()`).
@@ -1173,6 +1176,9 @@ impl Decision {
             values.push(f64::from(f32::from_bits(target.origin)));
         }
         values.extend(self.store.data.iter().map(Cell::get));
+        // The count a file shows is that of the final sampling; a hand with warm-up rounds is not sampled on from it.
+        let count = self.store.kind.prefix(self.children.len());
+        values[count] = (values[count] - self.warm_up as f64).max(0.0);
         values
     }
 
@@ -1940,6 +1946,17 @@ impl McSolver {
         self.ev_sum.iter_mut().for_each(|s| *s = 0.0);
     }
 
+    /// The deals so far were a warm-up, played at other values than the hand's (the rounds of the realization): the
+    /// EVs, the deals and each decision's updates count from here on. What was learnt, and how it is weighted, stays.
+    pub fn count_from_here(&mut self) {
+        self.restart_count();
+        for node in &mut self.nodes {
+            if let NodeKind::Decision(d) = &mut node.kind {
+                d.warm_up = d.store.visits.load(Ordering::Relaxed);
+            }
+        }
+    }
+
     /// What the tree's builder says of each decision's actions, as a tree read from a file has
     /// it (a pruned tree may keep what the decision had before).
     pub fn relink(&mut self) {
@@ -2178,6 +2195,7 @@ fn decision_node(pos: &Position, actions: usize, abstraction: &dyn Buckets, stor
         return Err(format!("the abstraction has no buckets for player {actor} on street {street}"));
     }
     Ok(Decision {
+        warm_up: 0,
         actor,
         street,
         children: Vec::new(),
