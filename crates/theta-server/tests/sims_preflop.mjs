@@ -118,4 +118,12 @@ eq('slider: the entries are 1000', T.leftToSlider(2891, 8, 2891), 1000);
 eq('slider: back to players left', [0, 1000].map((v) => T.sliderToLeft(v, 8, 2891)), [8, 2891]);
 eq('slider: monotone', T.sliderToLeft(500, 8, 2891) > 8 && T.sliderToLeft(500, 8, 2891) < 2891, true);
 
+// ---------- who is out of position after the flop ----------
+const H = await import(pathToFileURL(path.join(jsDir, 'hand.js')).href);
+const flopOrder = (n, skip) => [...Array(n).keys()].sort((x, y) => H.postflopPlace(n, skip, x) - H.postflopPlace(n, skip, y));
+eq('flop order: SB, BB, CO, BTN', flopOrder(4, false), [2, 3, 0, 1]);
+eq('flop order: heads-up the BB first', flopOrder(2, false), [1, 0]);
+eq('flop order: dead small blind, BB, HJ, CO, BTN', flopOrder(4, true), [3, 0, 1, 2]);
+eq('flop order: no skip_sb given', flopOrder(3, undefined), [1, 2, 0]);
+
 process.stdout.write(JSON.stringify({ checks }));

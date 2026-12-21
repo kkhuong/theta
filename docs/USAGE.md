@@ -260,6 +260,10 @@ simple postflop bet rules.
 - A repeated `nash` (same arguments and seed) is answered from the solve cache (section 15, "Solve cache").
 - `save` writes a `.hrcz` (HRC's format), or theta's `.theta` when the path ends in `.theta` or has no extension;
   `load`, `subtree_from`, `line_stats`, `bunching` and the exports read both (section 12, "Save formats").
+  A whole-hand save names how its flops were valued (`engine.flopvalues`: `off`, `leafnet` or `realization`). A hand
+  solved with flops checked down can be sampled more, also after a strategy reset. A leafnet or realization hand
+  cannot: the file does not hold the flop values, so more sampling would check every flop down. Solve it again instead.
+  A file from before 2026-12-21 does not name the model; if its strategies were restarted it is not sampled on.
 
 **Exact postflop values instead of buckets** (`postflop: {"type": "realization"}`, CLI `--postflop realization`):
 **Experimental:** on the 8-max 20bb ChipEV benchmark it is still further from Octopi than the bucket model (mean
@@ -317,9 +321,12 @@ ends keep the kind means; four-way ends always do.
   value), `cache_dir` (default `realize` in theta's cache directory: `THETA_CACHE_DIR`, else `~/Library/Caches/theta` on
   macOS, `%LOCALAPPDATA%\theta\cache` on Windows, `$XDG_CACHE_HOME/theta` or `~/.cache/theta` on Linux; until December 2026
   the tables were in `~/.cache/theta/realize` on every system, and theta moves them on first use); a repeat run with
-  the same hand, tree, model and settings reads the solves and skips them; with `average` or `smooth` it still samples each round, about 20 s; `rounds` is
-  not part of the key, so a run with more rounds reuses the earlier rounds and solves only the new ones; `""` for no
-  cache).
+  the same hand, tree, model and settings samples every round again and reads the flop solves instead of solving them; with
+  one thread its answer is the first run's, bit for bit; `rounds` is not part of the key, so a run with more rounds
+  reuses the earlier rounds' solves; a rebuilt or updated theta solves again (so tables with the two players' positions swapped,
+  `results/realize_order_2026-12-21`, are not read); `""` for no cache). The leaf net solves
+  no flop and keeps no files. Until 2026-12-21 a repeat run without `average` or `smooth` skipped the sampling and
+  valued flops with ranges in which every hand plays every action equally often: solve such repeated runs again.
 - Convergence: each round's line (and `realization.rounds[].change`, `frequency_moved`) says how far the tables moved
   (root mean square per class, share of the pot) and how much the ends' frequencies moved (% of deals) since the
   previous round.
@@ -1339,7 +1346,7 @@ The server's confinement applies: the reference folders must be inside its root 
 
 | Task | Operation (CLI) |
 |---|---|
-| Open a saved hand, sample more | `load` (`theta load`) |
+| Open a saved hand, sample more | `load` (`theta load`). A leafnet or realization save is shown, not sampled on (section 5). |
 | Convert between `.hrcz` and `.theta` | `convert` (`theta convert`) |
 | Solve from a postflop decision of a saved hand | `subtree_from` (`theta subtree-from`) |
 | Hands filtered by EV edge, EV graph | `filter_by_edge`, `ev_graph` |

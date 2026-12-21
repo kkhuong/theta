@@ -105,7 +105,10 @@ round 2 2,909 s (30 ends x 8 flops: more ends crossed `min_frequency`); sampling
 final 100M about 3 min. One flop solve at SPR 3.2 with full ranges: about 13 s wall (two at a time, each on every
 core), about 1.1 GB. `max_spots` (default 16) now bounds a round. A repeat run with the same settings reads the
 cached tables (`~/.cache/theta/realize/<key>-r<round>.json`) and only samples. Measured (`cache_demo.args.json`: 2 ends x
-2 flops, 2 rounds, 5M deals): 105 s the first time, 3.5 s the second (both rounds read from the cache).
+2 flops, 2 rounds, 5M deals): 105 s the first time. **Correction
+(2026-12-21):** the 3.5 s given here for the second run was the time of a wrong run: with both rounds' files on disk it
+skipped their sampling, so its flop tables did not use the solve's ranges. Now fixed: a second run samples the rounds
+and only skips the flop solves, so it takes longer than 3.5 s (not measured again).
 
 ## Files
 
