@@ -1779,7 +1779,7 @@ they agree with the CPU to rounding, not bit for bit.
   is adjusted by bisection over iterations 2--8 (is the GPU done when the CPU is?) and then fixed.
 \end{itemize}
 With \code{device} set to \code{auto}, a solve uses the GPU or both only where \code{theta tune} measured them faster on this machine; without a
-measurement only exact bunching goes to the GPU. Node locks run on the GPU (Metal and CubeCL, since 2026-12-21: the
+measurement only exact bunching goes to the GPU. With \code{device} \code{gpu}, node locks run on the GPU (auto keeps them on the CPU until they are measured; Metal and CubeCL, since 2026-12-21: the
 host plan carries each locked decision's flags and rows, and the kernels form the strategy and skip the updates as
 the CPU does); 16-bit storage runs on the subtree kernels since 21 December (\S\ref{sec:gpu16}), but auto sends it
 there only where measured faster.
