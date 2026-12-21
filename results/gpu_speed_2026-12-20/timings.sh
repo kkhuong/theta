@@ -14,7 +14,7 @@ TURNS="Kh7d2c5s Kh9h5d2d Kh9h5h2c 7c7dAh2s"
 cases() {
   for st in f32 li compact; do
     for b in $RIVERS; do for m in small big; do echo "river $b $m narrow plain $st 200"; done; done
-    for b in $TURNS; do echo "turn $b small narrow plain $st 100"; echo "turn $b big narrow plain $st 20"; done
+    for b in $TURNS; do echo "turn $b small narrow plain $st 100"; echo "turn $b big narrow plain $st 100"; done
     echo "river Kh7d2c5s9h small wide plain $st 200"
     echo "turn Kh7d2c5s small wide plain $st 40"
   done
