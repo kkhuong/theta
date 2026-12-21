@@ -4,6 +4,7 @@
 # before every launch, every pod terminated at the end and capped by three independent stops.
 #
 #   runpod.sh price     [--gpu G] [--cloud C]            $/h and stock (GraphQL + the v2 catalog)
+#   runpod.sh gone POD                                   confirms a pod is gone (404) and shows its billed cost
 #   runpod.sh balance                                    account balance, spend rate, spent (account) vs the budget
 #   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--script S] [--code] [--retries N] [--yes] [--dry-run]
 #   runpod.sh status    [POD]                            theta-bench-* pods (or one)
@@ -417,6 +418,20 @@ cmd_ssh() {
   api GET "$V2/pods/$POD_ARG" | jq -r 'if .ssh.direct then "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p \(.ssh.direct.port) root@\(.ssh.direct.host)" else "no direct ssh yet (status \(.status)); try again in a minute" end'
 }
 
+# A pod is gone (Runpod answers 404 for it) and what Runpod billed for it (billing lags by up to an hour).
+cmd_gone() {
+  local out billed
+  [ -n "$POD_ARG" ] || die "gone needs a pod id"
+  if out=$(api GET "$V2/pods/$POD_ARG" 2>&1); then
+    out="STILL THERE: $(echo "$out" | jq -r '.status // "?"' 2>/dev/null)"
+  else
+    case $out in "HTTP 404"*) out="gone (404)" ;; *) out="unknown: ${out:0:80}" ;; esac
+  fi
+  billed=$(api GET "$V2/billing/pods?podId=$POD_ARG&bucketSize=day&lastN=2" 2>/dev/null | jq -r '.metadata.totals.totalAmount // empty' 2>/dev/null || true)
+  echo "$POD_ARG: $out; billed ${billed:-unknown}"
+  case $out in gone*) ;; *) return 1 ;; esac
+}
+
 cmd_status() {
   if [ -n "$POD_ARG" ]; then
     api GET "$V2/pods/$POD_ARG" | jq '{id, name, status, cost, dataCenterId, gpu, createdAt, startedAt, stopAt, runtime}' ||
@@ -617,6 +632,7 @@ case $CMD in
   balance) cmd_balance ;;
   launch) cmd_launch ;;
   status) cmd_status ;;
+  gone) cmd_gone ;;
   logs) [ -n "$POD_ARG" ] || die "logs POD"; cmd_logs ;;
   fetch) [ -n "$POD_ARG" ] || die "fetch POD"; cmd_fetch ;;
   terminate) [ -n "$POD_ARG" ] || die "terminate POD"; cmd_terminate ;;
