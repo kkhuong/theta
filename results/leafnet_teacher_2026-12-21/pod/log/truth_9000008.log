@@ -1,0 +1,5 @@
+9000008: winner_take_all spr 1.79 1876.6s 0.23% pot
+2 spot-players (1 spots x 2, 8 flops each), errors in % of the pot:
+  check-down  whole range (RMS)   1.67   single class (mean abs)  10.33
+  chip net    whole range (RMS)   1.09   single class (mean abs)   4.74
+  winner_take_all  (2 spot-players) whole range RMS: check-down 1.67, chip net 1.09, ICM net NaN, tournament net NaN

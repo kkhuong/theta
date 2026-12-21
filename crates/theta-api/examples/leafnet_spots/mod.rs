@@ -25,6 +25,8 @@ pub struct Drawn {
     pub ip: Vec<f64>,
     pub spr: f64,
     pub flop: &'static str,
+    /// Where the flop was drawn in the 44 classes' total weight, 0 to 1 ([`Labels::flops`]).
+    pub flop_at: f64,
     pub tour: Option<(theta_postflop::realize::FlopIcm, &'static str)>,
 }
 
@@ -42,17 +44,91 @@ pub fn draw(n: usize, order: &[usize], spr_max: f64, icm_mode: bool) -> Drawn {
     let ip = range(&mut rng, order, 0.15);
     let spr = (0.6f64.ln() + rng.next() * (spr_max.max(0.7).ln() - 0.6f64.ln())).exp();
     let pot = 10.0;
-    let mut x = rng.next() * total_weight;
-    let mut flop = FLOPS44[0].0;
+    let flop_at = rng.next();
+    let flop = flop_from(flop_at * total_weight);
+    let tour = icm_mode.then(|| tournament(&mut rng, spr * pot));
+    Drawn { oop, ip, spr, flop, flop_at, tour }
+}
+
+/// The flop class at `x` of the 44 classes' cumulative weight.
+#[allow(dead_code)]
+fn flop_from(mut x: f64) -> &'static str {
+    use theta_preflop::realize::FLOPS44;
     for (f, w) in FLOPS44 {
         if x < w as f64 {
-            flop = f;
-            break;
+            return f;
         }
         x -= w as f64;
     }
-    let tour = icm_mode.then(|| tournament(&mut rng, spr * pot));
-    Drawn { oop, ip, spr, flop, tour }
+    FLOPS44[0].0
+}
+
+/// How a spot is labelled (results/leafnet_teacher_2026-12-21), read from the environment. LEAFNET_FLOPS=K (1): the
+/// label averages K flops, drawn systematically from the spot's own flop on (points 1/K of the classes' total weight
+/// apart, so each flop still comes up by its weight); LEAFNET_FLOPS_SKIP=J leaves the first J out (their labels exist
+/// already). LEAFNET_LABEL=NAME marks the lines, e.g. `teacher` for a tight LEAFNET_TARGET / LEAFNET_MAXIT.
+#[allow(dead_code)]
+pub struct Labels {
+    pub count: usize,
+    pub skip: usize,
+    pub name: Option<String>,
+}
+
+#[allow(dead_code)]
+impl Labels {
+    pub fn from_env() -> Labels {
+        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let whole = |k: &str, d: usize| env(k).map_or(d, |v| v.parse().unwrap_or_else(|_| panic!("{k}: a whole number, not {v}")));
+        let l = Labels { count: whole("LEAFNET_FLOPS", 1), skip: whole("LEAFNET_FLOPS_SKIP", 0), name: env("LEAFNET_LABEL") };
+        assert!(l.count >= 1 && l.skip < l.count, "LEAFNET_FLOPS must be at least 1 and more than LEAFNET_FLOPS_SKIP");
+        l
+    }
+
+    /// Whether the lines differ from `leafnet_data`'s usual ones.
+    pub fn active(&self) -> bool {
+        self.count > 1 || self.name.is_some()
+    }
+
+    /// The flops to solve for a spot whose own flop was drawn at `at`; a class drawn twice counts twice.
+    pub fn flops(&self, at: f64) -> Vec<(String, f64)> {
+        let total: f64 = theta_preflop::realize::FLOPS44.iter().map(|f| f.1 as f64).sum();
+        let mut out: Vec<(String, f64)> = Vec::new();
+        for i in self.skip..self.count {
+            // i = 0 exactly the spot's own draw.
+            let p = if i == 0 { at } else { (at + i as f64 / self.count as f64).fract() };
+            let f = flop_from(p * total);
+            match out.iter_mut().find(|x| x.0 == f) {
+                Some(x) => x.1 += 1.0,
+                None => out.push((f.to_string(), 1.0)),
+            }
+        }
+        out
+    }
+
+    /// Adds the label mode to a line: its name and flops, CPU time, and each flop's own values (`parts`), from which any
+    /// smaller set of flops and the spread between flops can be read.
+    pub fn annotate(&self, line: &mut serde_json::Value, solves: &[theta_preflop::realize::FlopSolve], flops: &[(String, f64)], pot: f64, cpu: f64) {
+        let parts: Vec<serde_json::Value> = solves
+            .iter()
+            .zip(flops)
+            .map(|(s, (_, times))| {
+                let delta: Vec<Vec<f64>> = (0..2)
+                    .map(|p| (0..NUM_CLASSES).map(|c| if s.weight[p][c] > 0.0 { (s.post[p][c] - s.down[p][c]) / s.weight[p][c] / pot } else { 0.0 }).collect())
+                    .collect();
+                serde_json::json!({"flop": s.flop, "times": times, "delta": delta, "weight": s.weight,
+                    "exploitability_pct": s.exploitability / pot * 100.0, "iterations": s.iterations})
+            })
+            .collect();
+        line["label"] = serde_json::json!({"name": self.name, "flops": self.count, "skip": self.skip,
+            "cpu_seconds": cpu, "parts": parts});
+    }
+}
+
+/// The weight of each class on a label's flops, averaged over them.
+#[allow(dead_code)]
+pub fn mean_weight(solves: &[theta_preflop::realize::FlopSolve], flops: &[(String, f64)]) -> [Vec<f64>; 2] {
+    let total: f64 = flops.iter().map(|f| f.1).sum();
+    std::array::from_fn(|p| (0..NUM_CLASSES).map(|c| solves.iter().zip(flops).map(|(s, f)| f.1 * s.weight[p][c]).sum::<f64>() / total).collect())
 }
 
 
