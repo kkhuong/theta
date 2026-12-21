@@ -31,6 +31,8 @@ use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3}
 use crate::multiway::solver::Game;
 
 const SHADER: &str = include_str!("gpu_multiway.metal");
+/// The double-float header, prepended to `SHADER`.
+pub(crate) const DF_HEADER: &str = include_str!("gpu_df.metal");
 
 /// Terminal tables in flight are capped at this many bytes (`slots`).
 const SCRATCH_BYTES: usize = 256 << 20;
@@ -120,13 +122,7 @@ impl GpuMultiway {
         let mut p = plan::build(game)?;
         p.df = df > 0;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
-        let opts = MTLCompileOptions::new();
-        // The compensated sums of the terminal kernel need IEEE arithmetic.
-        #[allow(deprecated)]
-        opts.setFastMathEnabled(false);
-        let lib = dev
-            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define DF {df}\n{}\n{SHADER}", std::env::var("THETA_GPU3_DEFS").unwrap_or_default().replace(';', "\n"))), Some(&opts))
-            .map_err(|e| format!("Metal shader (3-way): {}", e.localizedDescription()))?;
+        let lib = compile_df(&dev, df, SHADER, "3-way")?;
         let pipe = |name: &str| -> Result<Pipeline, String> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
@@ -478,6 +474,58 @@ impl Dispatch for Enc<'_> {
         self.grid(n, p.count, self.tg[2]);
         self.cut(3);
     }
+}
+
+type Device = Retained<ProtocolObject<dyn MTLDevice>>;
+type Library = Retained<ProtocolObject<dyn MTLLibrary>>;
+
+/// Compile `src` with the double-float header in front (`#define DF {df}`), fast math off: math mode safe (IEEE
+/// rounding, which the TwoSum / FMA error terms and the compensated sums need; the same as `MTLMathModeSafe`, without
+/// its macOS 15 requirement).
+fn compile_df(dev: &Device, df: u32, src: &str, what: &str) -> Result<Library, String> {
+    let opts = MTLCompileOptions::new();
+    #[allow(deprecated)]
+    opts.setFastMathEnabled(false);
+    dev.newLibraryWithSource_options_error(&NSString::from_str(&format!("#define DF {df}\n{DF_HEADER}\n{src}")), Some(&opts))
+        .map_err(|e| format!("Metal shader ({what}): {}", e.localizedDescription()))
+}
+
+/// The double-float canary: sums `xs` in one GPU thread with the header's `Acc` (DF 1), returning (hi, lo).
+pub(crate) fn df_canary(xs: &[f32]) -> Result<(f32, f32), String> {
+    const SRC: &str = "kernel void canary(device const float *x [[buffer(0)]], device float *out [[buffer(1)]], \
+        constant uint &n [[buffer(2)]]) { Acc a = acc0(); for (uint i = 0; i < n; i++) add(a, x[i]); R r = sum(a); \
+        out[0] = r.hi; out[1] = r.lo; }";
+    let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
+    let lib = compile_df(&dev, 1, SRC, "df canary")?;
+    let f = lib.newFunctionWithName(&NSString::from_str("canary")).ok_or("no kernel canary")?;
+    let pipe: Pipeline = dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline: {}", e.localizedDescription()))?;
+    let x = buffer(&dev, xs)?;
+    let mut out = zeros(&dev, 8)?;
+    let n = buffer(&dev, &[xs.len() as u32])?;
+    let queue = dev.newCommandQueue().ok_or("no Metal command queue")?;
+    let cb = queue.commandBuffer().ok_or("no Metal command buffer")?;
+    let enc = cb.computeCommandEncoder().ok_or("no Metal encoder")?;
+    enc.setComputePipelineState(&pipe);
+    // SAFETY: three live buffers of ours bound at the indices the kernel declares; it reads `n` floats of `x` (its
+    // length) and writes two of `out` (8 bytes).
+    unsafe {
+        enc.setBuffer_offset_atIndex(Some(&x), 0, 0);
+    }
+    // SAFETY: as above.
+    unsafe {
+        enc.setBuffer_offset_atIndex(Some(&out), 0, 1);
+    }
+    // SAFETY: as above.
+    unsafe {
+        enc.setBuffer_offset_atIndex(Some(&n), 0, 2);
+    }
+    enc.dispatchThreads_threadsPerThreadgroup(MTLSize { width: 1, height: 1, depth: 1 }, MTLSize { width: 1, height: 1, depth: 1 });
+    enc.endEncoding();
+    cb.commit();
+    cb.waitUntilCompleted();
+    // SAFETY: the command buffer completed; the only view of our own 8-byte buffer, ending here.
+    let r: &mut [f32] = unsafe { slice(&mut out, 2) };
+    Ok((r[0], r[1]))
 }
 
 impl plan::Solver3 for GpuMultiway {

@@ -209,6 +209,8 @@ impl Plan3 {
 }
 
 /// Why the GPU does not take this game (`None`: it does). The CPU solves the others (`run.device_note`).
+// TODO(after theta-3way-speed merges): read `game.ctx.routes[pay * 3 + trav]` (Route::Sweep{u} / TwoWay{om} give the
+// class cells; Semi / General = not chip EV) instead of calling Terminal::separable here and re-deriving by_class.
 pub fn unsupported(game: &Game) -> Option<String> {
     let ctx = &game.ctx;
     if ctx.n != 3 {
