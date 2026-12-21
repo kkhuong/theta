@@ -75,10 +75,12 @@ the sanitizer reports 0 errors on the compact and 16-bit solve tests. The CUDA n
 
 Milliseconds per iteration, lower is better.
 
-**RTX 4090 pod**, mean of 3 runs (raw/pod_rtx4090/raw/runs.jsonl). The CPU is the pod's own. "Vulkan" is CubeCL's wgpu
-runtime with no optional features.
+**RTX 4090 pod**, mean of 3 runs (raw/pod_rtx4090/raw/runs.jsonl). "Vulkan" is CubeCL's wgpu runtime with no optional
+features. **CPU model and thread count not recorded**: the last column compares the card with that one rented machine's
+CPU. It is not a general GPU speed-up, and another CPU would give other ratios. The CUDA and Vulkan times, and their
+ratio to each other, do not depend on it as much, but the machine's CPU still feeds the GPU.
 
-| spot | storage | CPU | CUDA | Vulkan | CUDA speedup |
+| spot | storage | CPU (model not recorded) | CUDA | Vulkan | that CPU / CUDA |
 |---|---|---|---|---|---|
 | river | f32 | 0.039 | 0.052 | 0.074 | 0.8x |
 | river | 16-bit | 0.089 | 0.059 | 0.118 | 1.5x |
@@ -112,8 +114,8 @@ slows the CPU side in particular, so the GPU's lead is probably overstated.
 
 No default changes. `theta tune` has 16-bit classes (`chipev-16bit`, `payoffs-16bit`), and `auto` sends a 16-bit solve
 to the GPU only for a class measured faster on that machine. No machine has been tuned for them yet, so **`auto` sends no
-16-bit class to the GPU today**; `device: "gpu"` does. Going by the tables, turns should move to the GPU on both
-machines, big rivers on the RTX 4090, and small rivers are close enough to need the measurement.
+16-bit class to the GPU today**; `device: "gpu"` does. Which classes
+move depends on each machine's CPU as well as its GPU, so the tables above do not predict it: `theta tune` does.
 
 ## Pods
 
@@ -138,8 +140,8 @@ commands and (often shortened) output, not the original files.
 - Pod 3: the logs of the test run before the fix. The panics and per-test exit codes are in raw/recovered/3_*.
 - Pod 3: the per-run lines of the timings made with a binary from before the fix. They were copied, then deleted on the
   Mac when the good timings replaced them. The averages are in raw/recovered/3_vj68_timings_before_fix.txt.
-- Pods 3 and 4: the machine record (CPU model, thread count, compiler, nvidia-smi). **The CPU model behind the RTX 4090
-  table's CPU column is therefore unknown.**
+- Pods 3 and 4: the machine record (CPU model, thread count, compiler, nvidia-smi). **So the CPU
+  model and thread count behind the RTX 4090 table's CPU column are not recorded.**
 - Pod 1: the output of its first, interrupted run (before the locks merge), and the setup and build logs of pods 1, 3
   and 4.
 
