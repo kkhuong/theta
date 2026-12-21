@@ -99,7 +99,7 @@ every case tried (field sizes 100-2,500, stack ratios 2-1e8, small stacks in the
 
 A GPU (Metal) path was considered and left out: Metal has no double precision, and running the threshold solver's
 sums, or just storing the ICM values, in single precision moved solved FGS strategies by up to 0.2-0.5 for single
-hand classes (results/batch_2026-12-14.md), where Kevin's rule asks for identical strategies to 4 decimals.
+hand classes (results/batch_2026-12-14.md), where our rule asks for identical strategies to 4 decimals.
 
 ## Data files
 
@@ -774,8 +774,8 @@ its row, written from and installed into the tree's arenas, so files from before
 ## Postflop storage layout and the Pio boundary
 
 theta's postflop engine (`theta_postflop`) has its own memory layout (stream W31, 2026-12-15,
-`results/layout_2026-12-15/README.md`; Kevin: "theta is a separate product and should not look
-like HRC or Pio, just that we need compatibility").
+`results/layout_2026-12-15/README.md`; theta is a separate product that should not look
+like HRC or Pio; it only has to stay compatible with them).
 
 - **One arena per tree.** All regrets live in one allocation and all strategy sums in another (with
   16-bit storage: one `i16` and one `u16` allocation), sized from the exact count of the tree

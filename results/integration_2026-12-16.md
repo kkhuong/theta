@@ -1,7 +1,7 @@
 # Faster integration (2026-12-16)
 
-Kevin approved four changes to how theta work is built, tested and merged (items 2, 3, 4, 6 of the list in the
-conversation): no LTO in the `fast-test` profile, permanent worktree slots (`scripts/slot.sh`), testing only changed
+The owner approved four changes to how theta work is built, tested and merged (items 2, 3, 4, 6 of the proposed
+list): no LTO in the `fast-test` profile, permanent worktree slots (`scripts/slot.sh`), testing only changed
 crates during a phase (`scripts/test-affected.sh`) and one merge command (`scripts/integrate.sh`). Docs:
 `docs/agents.md` §9, `CLAUDE.md`.
 

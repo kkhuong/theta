@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized + partial debuginfo] target(s) in 3.42s
-     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-preflop/81db28be7a4eb94f/out/theta_preflop-81db28be7a4eb94f)
+     Running unittests src/lib.rs (~/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-preflop/81db28be7a4eb94f/out/theta_preflop-81db28be7a4eb94f)
 
 running 5 tests
 test native::mapped::tests::a_cache_that_cannot_be_written_falls_back_to_the_heap ... ignored, writes to the file system, which Miri cannot run
@@ -11,7 +11,7 @@ test native::mapped::tests::stale_or_corrupt_files_are_rebuilt ... ignored, maps
 test result: ok. 2 passed; 0 failed; 3 ignored; 0 measured; 83 filtered out; finished in 0.78s
 
     Finished `test` profile [unoptimized + partial debuginfo] target(s) in 4.52s
-     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-pio/89dbf18ab071279b/out/theta_pio-89dbf18ab071279b)
+     Running unittests src/lib.rs (~/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-pio/89dbf18ab071279b/out/theta_pio-89dbf18ab071279b)
 
 running 3 tests
 test os::tests::cycle_counter_moves_forward ... ignored, inline assembly / rdtsc, which Miri cannot run

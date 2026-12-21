@@ -50,7 +50,7 @@ and EV 5 (half the pot of 10); IP 5 and 0.5. The old code gave OOP 3 / 4.5: EQ 2
 the old code with exactly that). The second test (`old_fields_equal_values_at_every_node`) checks the fields equal
 `values` and the EVs add up to the pot at five nodes of the spot above.
 
-## Goldens re-recorded (Kevin approved the fix)
+## Goldens re-recorded (the owner approved the fix)
 
 Only the reported `players.*.ev` / `players.*.equity` and what is read from them changed: `golden_api` (`postflop_solve_node`,
 `postflop_locks`, `postflop_report`, `postflop_save_load`, `postflop_turn_cards`, `postflop_exploit_trust_why`,

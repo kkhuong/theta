@@ -1,7 +1,7 @@
 # GTOpen 1.50-1.55.4 in theta (2026-12-19/20, slot b, branch theta-gtopen-dec20)
 
 GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0) from 1.49.0 (24a4c3758, theta's `vendor/GTOpen`) to 1.55.4
-(37c699d07): `git log 24a4c3758..37c699d07`, 77 commits. Kevin: "Let's add all of these things" (2026-12-19). Policy
+(37c699d07): `git log 24a4c3758..37c699d07`, 77 commits. The owner approved adding all of them (2026-12-19). Policy
 (theta/CLAUDE.md, `NOTICE`): ideas re-implemented in theta's design and credited; **no code was copied** in this batch
 (GTOpen's GPU code is CUDA over its own plan layout, its My Hands a browser reader; neither fits theta's layout).
 Skipped as asked: the Leafnet refresh on the card (1.55.4; theta has no learned-value model) and the warm-start size
@@ -121,7 +121,7 @@ above (each comparison's parts add to its gain, the edge is the mix's EV differe
 **Golden cases** `my_hands` and `my_hands_icm` were re-recorded: they gain `whys` and `odds` (842 added lines, no line
 removed or changed: every existing value is as before).
 
-## GPU suit symmetry (Kevin 2026-12-20: "yes let gpu have these savings too")
+## GPU suit symmetry (approved 2026-12-20)
 
 Until now every GPU kernel expanded a suit-isomorphic tree to the full tree first (and `postflop_solve` built the full
 tree for a GPU run), so the savings of item 1 were the CPU's only. Now the three kernels solve the reduced tree as it

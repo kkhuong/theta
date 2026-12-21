@@ -25,7 +25,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
    machine-dependent knobs come from the tuner (`theta-runtime`), not constants.
 7. **Measured.** Engine changes keep or improve the benchmark suite (`scripts/bench.sh`); results are logged in
    `results/`.
-8. **Accurate, not bit-identical (Kevin, 2026-12-16).** Outside the compatibility modes, a speed change may change
+8. **Accurate, not bit-identical (decided 2026-12-16).** Outside the compatibility modes, a speed change may change
    the last bits of an answer: summation order, fused multiply-add, per-CPU SIMD, a faster `exp`, f32 or 16-bit
    storage where precision allows. It is judged by this contract instead of "same bits as before":
    - **Deterministic:** the same inputs, build, machine and thread count give the same bits (tests and
@@ -37,7 +37,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
      postflop exploitability at the stopping point no worse, theta-check (river_polar, river_srp, turn_srp)
      passing, and strategies within the solver's own convergence noise. Monte Carlo results within 3× the spread
      of two default runs.
-   - **Iterative solvers (Kevin, 2026-12-16):** fictitious play and CFR amplify a last-bit change into a different
+   - **Iterative solvers (decided 2026-12-16):** fictitious play and CFR amplify a last-bit change into a different
      point of the same convergence band: near-indifferent hand classes can change their mix, and EVs move by up to
      the solver's own error. There the bars above (1e-6 strategies, 1e-9 EVs) are replaced by solution quality,
      with accuracy kept high by checking more, not less:
@@ -62,12 +62,12 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
      these tolerances, not as hashes; each change logs its measured error and its before/after timings in
      `results/`. Refactor moves (code moved, not changed) still keep the same bits: that is how a move proves it
      changed nothing.
-9. **Safety layer first, then the fastest code (Kevin, 2026-12-17).** Every new engine feature and every speed change
+9. **Safety layer first, then the fastest code (decided 2026-12-17).** Every new engine feature and every speed change
    is built in this order: (1) its safety layer: a safe reference implementation, differential tests against it,
    invariants checked where the data is built, debug assertions (on in the `fast-test` profile), and the checks below
    that apply; (2) then the fastest implementation, `unsafe` included, where an A/B shows it pays (about 2 % or more on
    the affected benchmark). `unsafe` lives only in named modules with a `SAFETY:` note per block, Miri tests where Miri
-   can run, and an AddressSanitizer run at phase ends. **Speed wins over compiler-checked safety** (Kevin,
+   can run, and an AddressSanitizer run at phase ends. **Speed wins over compiler-checked safety** (decided
    2026-12-17): use compile-time guarantees (index types, array sizes that make an index impossible to overflow,
    invariants checked at construction) when they cost nothing; when a faster form exists, use it, and establish its
    safety with our own tools instead of the compiler: Kani proofs of the `unsafe` blocks, Miri, sanitizers,
@@ -192,11 +192,11 @@ operations only and never re-implements solver rules; every API call it makes is
 - Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
   (`.cfr`, `.hrcz`, model and library files). How to run and when to re-record: [agents.md](agents.md),
   "Golden tests and the refactor safety net". `.theta` is theta's own format and nobody has `.theta` files yet
-  (Kevin, 2026-12-15): until the first public release it may change freely, with no reader for older versions; tests
+  (decided 2026-12-15): until the first public release it may change freely, with no reader for older versions; tests
   only check that a `.theta` written by the current build round-trips. Pio (`.cfr`) and HRC (`.hrcz`) files stay
   compatible.
 - `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and
-  **every site behind the unsafe gate** (Kevin 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
+  **every site behind the unsafe gate** (decided 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
   `safety/unsafe_sites.toml` with its `SAFETY:` invariant, its safe variant (the `checked-kernels` feature of
   theta-postflop and theta-preflop selects it; same answers, bit for bit), a random-input differential test against
   it, Miri tests or Kani proofs (or a written reason why neither can run), and AddressSanitizer coverage; a module
@@ -209,7 +209,7 @@ operations only and never re-implements solver rules; every API call it makes is
   - `theta-postflop`: `arena.rs`, `simd.rs`, `avx_*.rs`, `gpu.rs`, `gpu_subtree.rs`, `gpu_rt.rs`, `gpu_cubecl.rs`, `gpu_wgpu.rs` (the solver's memory, SIMD kernels, GPU;
     `gpu_wgpu.rs`: one `create_shader_module_trusted` call, for plans `shader_bounds` checked;
     `simd.rs` has no `unsafe` since the gate's burn-down removed the unused intrinsics)
-    and `sweep.rs`, the fast kernel's showdown sweep: a sanctioned exception for speed (Kevin, 2026-12-17). Its reads
+    and `sweep.rs`, the fast kernel's showdown sweep: a sanctioned exception for speed (decided 2026-12-17). Its reads
     are unchecked as in postflop-solver because the bounds-checked version, with the same bits, cost K72r 2.9 % CPU
     (6.7 % wall); each read has a `SAFETY` note and a `debug_assert!` bounds check, which runs in every test run
     (the `fast-test` profile has debug assertions on) and under Miri. The rest of `fast.rs` is safe code.
