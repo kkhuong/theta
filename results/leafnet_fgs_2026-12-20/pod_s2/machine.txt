@@ -1,0 +1,13 @@
+commit e23ad2a0e97c0906b78f98bcc01ab79e11ac937d + patch 26ac5b6e92a130c6
+32
+CPU(s):                                  384
+Model name:                              AMD EPYC 9965 192-Core Processor
+Thread(s) per core:                      2
+Core(s) per socket:                      192
+Socket(s):                               1
+CPU(s) scaling MHz:                      61%
+               total        used        free      shared  buff/cache   available
+Mem:             754          88         232           0         439         666
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build seconds 145
+run exit 0 seconds 1276

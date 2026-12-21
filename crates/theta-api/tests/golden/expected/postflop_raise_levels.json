@@ -123,7 +123,9 @@
               "iteration": 233,
               "exploitability_pct": 0.14878568
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",
@@ -3561,7 +3563,9 @@
               "iteration": 96,
               "exploitability_pct": 0.197115343
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",
@@ -5179,7 +5183,9 @@
               "iteration": 96,
               "exploitability_pct": 0.197115343
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",
@@ -6813,7 +6819,9 @@
               "iteration": 233,
               "exploitability_pct": 0.183505382
             }
-          ]
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",

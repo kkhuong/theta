@@ -137,6 +137,9 @@ pub struct Kept {
     pub sims_dir: Option<String>,
     #[serde(default)]
     pub recent: Vec<RecentFile>,
+    /// The Sims Library's reference folders the user chose in a folder panel (read-only packs).
+    #[serde(default)]
+    pub reference_dirs: Vec<String>,
 }
 
 impl Kept {

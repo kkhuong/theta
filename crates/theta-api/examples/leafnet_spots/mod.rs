@@ -16,6 +16,46 @@ impl Rng {
 }
 
 
+/// One training spot of `leafnet_data`, drawn from its number alone (so every tool that reads spot `n` sees the
+/// same spot): both ranges, the stack-to-pot ratio, the flop (from [`theta_preflop::realize::FLOPS44`] by weight)
+/// and, with `icm_mode`, the tournament around the pot. The draws are in leafnet_data's original order.
+#[allow(dead_code)]
+pub struct Drawn {
+    pub oop: Vec<f64>,
+    pub ip: Vec<f64>,
+    pub spr: f64,
+    pub flop: &'static str,
+    pub tour: Option<(theta_postflop::realize::FlopIcm, &'static str)>,
+}
+
+/// [`Drawn`] for spot `n`; `order` the 169 classes strongest first, the pot 10 big blinds.
+#[allow(dead_code)]
+pub fn draw(n: usize, order: &[usize], spr_max: f64, icm_mode: bool) -> Drawn {
+    use theta_preflop::realize::FLOPS44;
+    let total_weight: f64 = FLOPS44.iter().map(|f| f.1 as f64).sum();
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (n as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
+    for _ in 0..4 {
+        rng.next();
+    }
+    // Out of position: often the wider caller (BB defence), in position the raiser; both ways.
+    let oop = range(&mut rng, order, 0.4);
+    let ip = range(&mut rng, order, 0.15);
+    let spr = (0.6f64.ln() + rng.next() * (spr_max.max(0.7).ln() - 0.6f64.ln())).exp();
+    let pot = 10.0;
+    let mut x = rng.next() * total_weight;
+    let mut flop = FLOPS44[0].0;
+    for (f, w) in FLOPS44 {
+        if x < w as f64 {
+            flop = f;
+            break;
+        }
+        x -= w as f64;
+    }
+    let tour = icm_mode.then(|| tournament(&mut rng, spr * pot));
+    Drawn { oop, ip, spr, flop, tour }
+}
+
+
 /// A random preflop range: 169 weights.
 pub fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
     let width = 0.06 + rng.next() * 0.59;
@@ -77,6 +117,7 @@ pub fn tournament(rng: &mut Rng, eff: f64) -> (theta_postflop::realize::FlopIcm,
 }
 
 /// `theta_api::realize_solve_flop` under the tournament `icm`.
+#[allow(dead_code)]
 pub fn solve_icm(r: &FlopRequest, icm: &theta_postflop::realize::FlopIcm) -> Result<FlopEvs, String> {
     let b = &r.bets;
     let bets = theta_postflop::realize::FlopBets {
@@ -92,3 +133,49 @@ pub fn solve_icm(r: &FlopRequest, icm: &theta_postflop::realize::FlopIcm) -> Res
     Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
 }
 
+
+/// LEAFNET_FGS=1: the tournament `icm` valued by FGS instead of ICM (`depth` next hands, then ICM):
+/// a table of the two players (in position on the button, out of position in the big blind) and the
+/// others, blinds 0.5 / 1 with a BB ante of 1bb posted first from the stack, the pot `pot` big blinds;
+/// its value curve (`theta_preflop::realize::value_curve`), the payoffs of `solve_curve`.
+#[allow(dead_code)]
+pub fn fgs_curve(icm: &theta_postflop::realize::FlopIcm, pot: f64, depth: usize) -> Result<theta_postflop::realize::FlopCurve, String> {
+    use theta_preflop::betting::{AnteType, HandSetup};
+    let n = icm.others.len() + 2;
+    let bb = 10_000.0;
+    let chips = |x: f64| (x * bb).round() as i64;
+    let (oop, ip) = (n - 1, n - 3);
+    let mut behind = vec![0i64; n];
+    let mut others = icm.others.iter();
+    for (seat, b) in behind.iter_mut().enumerate() {
+        *b = if seat == oop { chips(icm.behind[0]) } else if seat == ip { chips(icm.behind[1]) } else { chips(*others.next().unwrap()) };
+    }
+    let pot_chips = chips(pot);
+    let mut start = behind.clone();
+    start[oop] += pot_chips / 2;
+    start[ip] += pot_chips - pot_chips / 2;
+    let mut setup = HandSetup::new(start, bb as i64, bb as i64 / 2, bb as i64);
+    setup.ante_type = AnteType::BigBlindAnteFirst;
+    let model = theta_preflop::nash::EquityModel::Fgs { payouts: icm.payouts.clone(), bounty: None, depth, depth_3way: 1, next_level: None };
+    let valuation = theta_preflop::nash::Valuation::new(model, &setup)?;
+    let c = theta_preflop::realize::value_curve(&setup, &valuation, &behind, [oop, ip], pot_chips, theta_preflop::realize::CURVE_POINTS)?
+        .ok_or("no value curve")?;
+    Ok(theta_postflop::realize::FlopCurve { behind: c.behind, stacks: c.stacks, values: c.values })
+}
+
+/// `theta_api::realize_solve_flop` with the payoffs of `curve`.
+#[allow(dead_code)]
+pub fn solve_curve(r: &FlopRequest, curve: &theta_postflop::realize::FlopCurve) -> Result<FlopEvs, String> {
+    let b = &r.bets;
+    let bets = theta_postflop::realize::FlopBets {
+        flop: b.flop.clone(),
+        turn: b.turn.clone(),
+        river: b.river.clone(),
+        raise: b.raise.clone(),
+        donk: b.donk.clone(),
+        allin: b.allin,
+        cap: b.cap,
+    };
+    let e = theta_postflop::realize::solve_flop_evs_curve(&r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target_pct, r.max_iterations, curve)?;
+    Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
+}

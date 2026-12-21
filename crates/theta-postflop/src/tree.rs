@@ -933,6 +933,29 @@ impl Packed {
         }
     }
 
+    /// Whether this 8-bit body also holds strategy sums (`Game::enable_compact_sums`, storage `compact_avg`): `strat`
+    /// is then `entries()` u16 sums followed by the sums' f32 scale in two words (low half first), so the 8-bit
+    /// marker in `strat_scale` stays and every copy of `strat` carries the scale with it. Not with left-out hands.
+    #[inline]
+    pub fn has_sums8(&self) -> bool {
+        self.is_fp8() && !self.strat.is_empty()
+    }
+
+    /// Give an 8-bit body zeroed strategy sums (`has_sums8`). Bodies with left-out hands (the trim lever) are refused.
+    pub fn alloc_sums8(&mut self, row: Row<u16>) {
+        assert!(self.is_fp8() && self.live.is_none(), "8-bit sums need an 8-bit body with every hand");
+        assert_eq!(row.len(), self.entries() + 2);
+        debug_assert!(row.iter().all(|&x| x == 0));
+        self.strat = row;
+    }
+
+    /// The scale of an 8-bit body's sums (`has_sums8`).
+    #[inline]
+    fn sums8_scale(&self) -> f32 {
+        let n = self.entries();
+        f32::from_bits(self.strat[n] as u32 | (self.strat[n + 1] as u32) << 16)
+    }
+
     /// Bytes of numbers held.
     pub fn bytes(&self) -> usize {
         2 * (self.regrets.len() + self.strat.len())
@@ -1025,20 +1048,36 @@ impl Packed {
         if self.strat.is_empty() {
             return;
         }
+        let fp8 = self.is_fp8();
+        let n = if fp8 { self.entries() } else { self.strat.len() };
+        debug_assert_eq!(src.len(), n);
         let scale = src.iter().fold(0.0f32, |m, &x| m.max(x));
         let enc = if scale > 0.0 { u16::MAX as f32 / scale } else { 0.0 };
-        if stochastic_strategy() {
+        if fp8 {
+            // An 8-bit body's sums (`has_sums8`): the same u16 code, the scale in the two words after the sums (the
+            // body's `strat_scale` is its 8-bit marker). Rounding as the 16-bit body's.
+            let bits = scale.to_bits();
+            self.strat[n] = bits as u16;
+            self.strat[n + 1] = (bits >> 16) as u16;
+        }
+        let strat = &mut self.strat[..n];
+        // An 8-bit body's sums are always rounded stochastically: with round-to-nearest a hand whose sums are small
+        // against the row's largest stops learning (its increments round away), and the average stalls above 0.1 %
+        // of the pot (results/storage_compare_2026-12-20; the 16-bit body's default does the same).
+        if fp8 || stochastic_strategy() {
             let seed = dither_seed(scale, src);
-            for (i, (d, &x)) in self.strat.iter_mut().zip(src).enumerate() {
+            for (i, (d, &x)) in strat.iter_mut().zip(src).enumerate() {
                 let y = x * enc;
                 *d = (y + dither(seed, i)).floor().clamp(0.0, u16::MAX as f32) as u16;
             }
         } else {
-            for (d, &x) in self.strat.iter_mut().zip(src) {
+            for (d, &x) in strat.iter_mut().zip(src) {
                 *d = (x * enc).round() as u16;
             }
         }
-        self.strat_scale = scale;
+        if !fp8 {
+            self.strat_scale = scale;
+        }
     }
 
     pub fn load_regrets(&self, dst: &mut [f32]) {
@@ -1064,6 +1103,13 @@ impl Packed {
             dst.iter_mut().for_each(|x| *x = x.max(0.0));
             return;
         }
+        if self.is_fp8() {
+            let dec = self.sums8_scale() / u16::MAX as f32;
+            for (d, &x) in dst.iter_mut().zip(&self.strat[..self.entries()]) {
+                *d = x as f32 * dec;
+            }
+            return;
+        }
         let dec = self.strat_scale / u16::MAX as f32;
         for (d, &x) in dst.iter_mut().zip(&self.strat) {
             *d = x as f32 * dec;
@@ -1071,35 +1117,46 @@ impl Packed {
     }
 }
 
-/// 0 off, 1 regrets and strategy sums, 2 strategy sums only, 255 not set yet (read
-/// `THETA_STOCHASTIC_ROUNDING`: "1" / "on" for 1, "strategy" for 2).
+/// 0 off (round to nearest), 1 regrets and strategy sums, 2 strategy sums only (the default since
+/// 2026-12-20), 255 not set yet (read `THETA_STOCHASTIC_ROUNDING`: `stochastic_mode_from_env`).
 static STOCHASTIC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+/// `THETA_STOCHASTIC_ROUNDING`'s value as a mode: unset, empty or `strategy` 2 (the default: the
+/// strategy sums rounded stochastically, the regrets to nearest); `0` / `off` / `false` / `nearest`
+/// 0 (everything to nearest, the behaviour before 2026-12-20); `1` / `on` / `true` / `all` 1
+/// (regrets too). Anything else keeps the default.
+pub fn stochastic_mode_from_env(v: Option<&str>) -> u8 {
+    match v.map(str::trim) {
+        Some("0") | Some("off") | Some("false") | Some("nearest") => 0,
+        Some("1") | Some("on") | Some("true") | Some("all") => 1,
+        _ => 2,
+    }
+}
 
 fn stochastic_mode() -> u8 {
     let m = STOCHASTIC.load(std::sync::atomic::Ordering::Relaxed);
     if m != 255 {
         return m;
     }
-    let m = match std::env::var("THETA_STOCHASTIC_ROUNDING").as_deref() {
-        Ok("1") | Ok("on") | Ok("true") => 1,
-        Ok("strategy") => 2,
-        _ => 0,
-    };
+    let m = stochastic_mode_from_env(std::env::var("THETA_STOCHASTIC_ROUNDING").ok().as_deref());
     STOCHASTIC.store(m, std::sync::atomic::Ordering::Relaxed);
     m
 }
 
 /// 16-bit storage rounds stochastically (reproducibly: the dither is a hash of the entry's index
-/// and of its row's state, so a run gives the same bits on any thread count) instead of to the
-/// nearest step.
-/// Off by default (also `THETA_STOCHASTIC_ROUNDING=1`): measured in
-/// results/stochastic_rounding_2026-12-14/README.md (16-bit with round-to-nearest stalls, then
-/// diverges, below ~0.05 % of the pot on a turn spot; with stochastic rounding it follows f32).
+/// and of its row's state, no RNG and no seed, so a run gives the same bits every time and on any
+/// thread count) instead of to the nearest step. `true`: regrets and strategy sums; `false`:
+/// everything to nearest (`THETA_STOCHASTIC_ROUNDING=0`). The default (neither called, the
+/// variable unset) is the strategy sums only: with round-to-nearest sums a 16-bit solve stalls at
+/// 0.3-0.65 % of the pot (results/storage_compare_2026-12-20/README.md); stochastic regrets as well
+/// gave no further gain there (results/stochastic_rounding_2026-12-14/README.md: on a turn spot
+/// round-to-nearest stalls, then diverges, below ~0.05 %; stochastic follows f32).
 pub fn set_stochastic_rounding(on: bool) {
     STOCHASTIC.store(on as u8, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Stochastic rounding of the strategy sums only (the regrets round to the nearest step).
+/// Stochastic rounding of the strategy sums only (the regrets round to the nearest step): the
+/// default. `false` turns all stochastic rounding off.
 pub fn set_stochastic_rounding_strategy_only(on: bool) {
     STOCHASTIC.store(if on { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
 }
@@ -2864,5 +2921,25 @@ mod fp8_row_bench {
             acc += a[k % entries] + pk.regret_scale;
         }
         eprintln!("{mode} live={live} {acc}");
+    }
+}
+
+#[cfg(test)]
+mod stochastic_mode_tests {
+    use super::stochastic_mode_from_env as m;
+
+    /// Strategy-sum stochastic rounding is the default (unset, empty, unknown); `0` / `off` turns it off.
+    #[test]
+    fn the_default_is_strategy_sums_and_it_can_be_turned_off() {
+        assert_eq!(m(None), 2);
+        assert_eq!(m(Some("")), 2);
+        assert_eq!(m(Some("strategy")), 2);
+        assert_eq!(m(Some("bogus")), 2);
+        for off in ["0", "off", "false", "nearest", " off "] {
+            assert_eq!(m(Some(off)), 0, "{off}");
+        }
+        for all in ["1", "on", "true", "all"] {
+            assert_eq!(m(Some(all)), 1, "{all}");
+        }
     }
 }
