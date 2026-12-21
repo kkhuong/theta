@@ -4,14 +4,26 @@
 //! the GPU only for the spot classes measured faster than the CPU (results/gpu_3way_2026-12-21/README.md); an explicit
 //! `gpu` runs on the GPU whenever it can.
 
+use crate::gpu_multiway_plan::Solver3;
 use crate::multiway::run::{self, Check, Outcome, Plan};
 use crate::multiway::solver::Game;
+
+/// From this many decisions `auto` takes `backend`: per backend, from whole solves (set-up included) measured against
+/// the CPU on the same machine. `None`: not measured, `auto` stays on the CPU.
+pub fn auto_min_decisions(backend: &str) -> Option<usize> {
+    match backend {
+        // Metal and CubeCL (a value per runtime): not measured on whole solves yet (results/gpu_3way_2026-12-21).
+        _ => None,
+    }
+}
 
 /// The device asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
     Cpu,
     Gpu,
+    /// The GPU or an error, never the CPU (benchmarks, scripts).
+    GpuOnly,
     Auto,
 }
 
@@ -20,8 +32,9 @@ impl Device {
         match s {
             "cpu" => Ok(Device::Cpu),
             "gpu" => Ok(Device::Gpu),
+            "gpu_only" => Ok(Device::GpuOnly),
             "auto" => Ok(Device::Auto),
-            _ => Err(format!("device '{s}': cpu, gpu or auto")),
+            _ => Err(format!("device {s:?}: auto, cpu, gpu or gpu_only")),
         }
     }
 }
@@ -29,78 +42,102 @@ impl Device {
 /// How a routed solve ran.
 pub struct Routed {
     pub outcome: Outcome,
-    /// "cpu", "metal", "cubecl".
+    /// "cpu", "metal", or the CubeCL runtime.
     pub backend: &'static str,
     /// Why a GPU was asked for (or `auto` considered it) and not used; `None` when it ran where asked.
     pub note: Option<String>,
 }
 
-/// Whether `auto` takes the GPU for this spot: the classes measured faster on the GPU than on every CPU core (chip EV,
-/// the timings of results/gpu_3way_2026-12-21). Returns the reason when not.
-pub fn auto_declines(game: &Game) -> Option<String> {
-    // Measured (M3 Pro, 11 cores, 2026-12-21): river, turn and flop trees all faster on Metal; trees under ~2,000
-    // nodes are not worth the set-up.
-    if game.action_nodes < 64 {
-        return Some(format!("auto: a small tree ({} decisions) solves as fast on the CPU", game.action_nodes));
+/// Why `auto` keeps a tree of `decisions` on the CPU rather than on `backend` (`None`: it measured faster there).
+fn auto_declines(decisions: usize, backend: &str, min: Option<usize>) -> Option<String> {
+    match min {
+        None => Some(format!("auto: whole 3-way solves on {backend} are not measured against the CPU yet (device gpu runs there)")),
+        Some(m) if decisions < m => Some(format!("auto: {decisions} decisions, under the {m} from which {backend} measured faster")),
+        Some(_) => None,
     }
-    None
 }
 
-/// The GPU backend's refusal for this game (unsupported, no device), `None` when one can run it.
+/// This build's 3-way backend ("" without one), by the name [`start`] returns.
+fn backend() -> &'static str {
+    if cfg!(all(feature = "gpu", target_os = "macos")) {
+        "metal"
+    } else {
+        // The CubeCL backend names its runtime here (cubecl-cuda, cubecl-vulkan, ..): each has its own `auto` minimum.
+        ""
+    }
+}
+
+/// The GPU's refusal of this game, `None` when it can run: what the plan refuses, then the device, found as for
+/// heads-up solves (`gpu_kernel::family`, so `THETA_GPU_KERNEL` applies, and its device check).
 pub fn gpu_refusal(game: &Game) -> Option<String> {
-    if let Some(why) = crate::gpu_multiway_plan::unsupported(game) {
-        return Some(why);
-    }
-    #[cfg(all(feature = "gpu", target_os = "macos"))]
-    {
-        if !crate::gpu_multiway::GpuMultiway::available() {
-            return Some("no Metal device".into());
-        }
-        None
-    }
-    #[cfg(all(feature = "gpu-cubecl", not(target_os = "macos")))]
-    {
-        // The CubeCL 3-way backend's arm (CUDA, then wgpu) goes here.
-        Some("the CubeCL 3-way backend is not built yet".into())
-    }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), all(feature = "gpu-cubecl", not(target_os = "macos")))))]
-    {
-        Some("this build has no 3-way GPU backend (features gpu on macOS, gpu-cubecl elsewhere)".into())
+    crate::gpu_multiway_plan::unsupported(game).or_else(device_refusal)
+}
+
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+fn device_refusal() -> Option<String> {
+    use crate::gpu_kernel::{family, Family, GpuRun};
+    match family() {
+        Ok(Family::Metal) => GpuRun::unavailable_reason(),
+        // The CubeCL 3-way backend replaces this arm (off macOS: `GpuRun::unavailable_reason`).
+        Ok(Family::Cubecl) => Some("the CubeCL kernel does not run 3-way solves yet".into()),
+        Ok(Family::Wgsl) => Some("the WGSL kernel does not run 3-way solves".into()),
+        Err(e) => Some(e),
     }
 }
 
-#[allow(unused_variables)]
-fn run_gpu(game: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<(Outcome, &'static str), String> {
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+fn device_refusal() -> Option<String> {
+    Some("this theta was built without a GPU kernel (cargo feature gpu on macOS)".into())
+}
+
+/// `game` on this build's 3-way GPU backend (its name first), for callers that iterate themselves (the leaf-net label
+/// generator) and for [`solve`]; the reason when it cannot run. The one place a backend is chosen.
+pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
+    if let Some(why) = gpu_refusal(game) {
+        return Err(why);
+    }
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     {
-        return crate::gpu_multiway::run(game, plan, false, on_check).map(|o| (o, "metal"));
+        Ok((backend(), Box::new(crate::gpu_multiway::GpuMultiway::new(game)?)))
     }
-    #[allow(unreachable_code)]
-    Err("no 3-way GPU backend".into())
+    // The CubeCL 3-way backend's arm (off macOS) goes here.
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    Err("no 3-way GPU kernel in this build".into())
 }
 
 /// Run `game` per `plan` on the device asked for: the CPU (`multiway::run::run`) for `Cpu`, for anything the GPU
 /// refuses, for timed unlocks and (`Auto`) for spot classes not measured faster on the GPU, with the reason in `note`.
 /// A GPU failure after the start is an error (the game may hold part of a GPU solve).
 pub fn solve(game: &mut Game, plan: &Plan, device: Device, on_check: &mut dyn FnMut(&Check)) -> Result<Routed, String> {
-    let declined = match device {
-        Device::Cpu => Some(None),
-        Device::Gpu | Device::Auto => {
-            let why = gpu_refusal(game)
-                .or_else(|| (!plan.unlock_at.is_empty()).then(|| "timed unlocks run on the CPU".to_string()))
-                .or_else(|| if device == Device::Auto { auto_declines(game) } else { None });
-            why.map(Some)
-        }
+    let asked = match device {
+        Device::Cpu => Err(None),
+        _ if !plan.unlock_at.is_empty() => Err(Some("timed unlocks run on the CPU".to_string())),
+        // A refusal first: it says more than the size does.
+        Device::Auto => match gpu_refusal(game).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
+            Some(why) => Err(Some(why)),
+            None => start(game).map_err(Some),
+        },
+        _ => start(game).map_err(Some),
     };
-    match declined {
-        Some(note) => {
-            let outcome = run::run(game, plan, on_check)?;
-            let note = note.map(|w| format!("ran on the CPU: {w}"));
-            Ok(Routed { outcome, backend: "cpu", note })
-        }
-        None => {
-            let (outcome, backend) = run_gpu(game, plan, on_check)?;
+    match asked {
+        Ok((backend, mut s)) => {
+            let outcome = crate::gpu_multiway_plan::run(s.as_mut(), game, plan, false, on_check)?;
             Ok(Routed { outcome, backend, note: None })
         }
+        Err(Some(why)) if device == Device::GpuOnly => Err(format!("device gpu_only refused: {why}")),
+        Err(note) => Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_needs_a_measured_minimum() {
+        assert!(auto_declines(1 << 30, "metal", None).unwrap().contains("not measured"));
+        assert!(auto_declines(65, "metal", Some(66)).unwrap().contains("under the 66"));
+        assert!(auto_declines(66, "metal", Some(66)).is_none());
+        assert_eq!(auto_min_decisions("a backend nobody measured"), None);
     }
 }
