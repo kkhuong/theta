@@ -1,11 +1,11 @@
 # GTO Wizard UI patterns, as a reference for theta
 
-Studied 2026-12-17 in Kevin's logged-in GTOW (Chrome, read-only browsing, own tab group, closed at the end).
+Studied 2026-12-17 in our logged-in GTOW (Chrome, read-only browsing, own tab group, closed at the end).
 Screenshots: `NN_*.png` in this folder. GTOW is dark themed; theta is **light only** and its **range grid must never scroll** (1280×720 and up), so every "theta" note below means "the pattern, in theta's own light design", not GTOW's look.
 
 Spots used:
 - `theta icm b_ft_6`: ICM preflop, CoinPoker PGT Mini Final Cut, 6 left, 54bb avg (today's fixture solve).
-- Kevin's existing paid flop report: BB vs BTN SRP, 22.88bb, ChipEV, all 1,755 flops. I drilled into A♥J♦8♥, then the J♥ turn and the J♥ river reports.
+- An existing paid flop report: BB vs BTN SRP, 22.88bb, ChipEV, all 1,755 flops. I drilled into A♥J♦8♥, then the J♥ turn and the J♥ river reports.
 - GTOW library: MTT ICM, 8-max, near bubble, avg 40bb, unequal stacks.
 
 ---
@@ -138,7 +138,7 @@ Behaviour:
 - The toolbar holds: EV unit (EV / EV-pot%), fill mode, Default / Maximized (Q), action grouping All / Grouped / Simple (S), and cell split direction.
 - An **ICM | Chip EV** switch: "switch between ICM and Chip EV on the same tree".
 
-*Theta:* weight-as-height is the single best way to show a range and its strategy at once. The ICM/ChipEV twin switch fits Kevin's "always run the ChipEV twin" rule perfectly. `43_postflop_flop_bb_root_weighted_cells`, `44_…`, `04_preflop_strategy_plus_ev`.
+*Theta:* weight-as-height is the single best way to show a range and its strategy at once. The ICM/ChipEV twin switch fits our rule of always running the ChipEV twin perfectly. `43_postflop_flop_bb_root_weighted_cells`, `44_…`, `04_preflop_strategy_plus_ev`.
 
 **3.3 View modes and Compare EV.** The dropdown offers Strategy, Strategy+EV, Strategy+EQ, EV, **Compare EV**, Equity, EQR, Range and All.
 - Compare EV opens a floating panel: "Action" vs "Compared to", with **Best Action** as an option and a line drawn between the two chosen.
@@ -164,7 +164,7 @@ Behaviour:
   - **Filters**;
   - **Blockers**: a per-card table of how holding that card shifts each action's frequency, heat-coloured.
 
-*Theta:* Table + EV/EQ/EQR is already Kevin's rule (hide EQR preflop). The Blockers tab is a compact teaching tool. `02_preflop_overview_strip`, `28_table_view_pot_odds`, `45_postflop_summary_combo_table_blockers`, `60_turn_blockers_card_table`.
+*Theta:* Table + EV/EQ/EQR is already our rule (hide EQR preflop). The Blockers tab is a compact teaching tool. `02_preflop_overview_strip`, `28_table_view_pot_odds`, `45_postflop_summary_combo_table_blockers`, `60_turn_blockers_card_table`.
 
 **3.7 Hand-class filters.** Include / Exclude, suit pickers, made-hand classes (Set 1.9%, Two pair 4.7%, Top pair 22% …) and draws (Combo draw, Nut FD, FD, OESD, Gutshot, BDFD …). Each row shows its share of the range **and its own strategy bar**. Clicking one:
 - adds a filter chip above the grid and in the panel;
@@ -243,7 +243,7 @@ Shortcuts can be remapped per area, with "Reset to default", and every tooltip c
 
 In the library spot, the 100bb UTG has a risk premium of only +0.7 to 2.5% against everyone, while the 15bb HJ has +18.9% against every covering seat. *Theta:* theta has `bubbleGrid` in Tools. Make it a pinnable panel in every ICM node view and in the setup form (1.7). `26_bubble_factor_matrix_floating`, `27_bubble_factor_matrix_zoom`, `77_library_icm_bubble_factor_matrix`.
 
-**5.5 Per-seat results.** Seat cards show stacks. The Table tab shows each seat's EV and Combos, with a crown on the actor. In ICM spots EV is in CSTE by default; $EV and TEQ are one key away. There is no per-seat ICM equity ($ / %) table. *Theta:* add a seat table with stack, ICM $ and % equity, and EV in the chosen unit. Kevin reads FTs by covering / covered and $ at risk.
+**5.5 Per-seat results.** Seat cards show stacks. The Table tab shows each seat's EV and Combos, with a crown on the actor. In ICM spots EV is in CSTE by default; $EV and TEQ are one key away. There is no per-seat ICM equity ($ / %) table. *Theta:* add a seat table with stack, ICM $ and % equity, and EV in the chosen unit. FTs are read by covering / covered and $ at risk.
 
 **5.6 Solution summary modal (ⓘ).** It lists:
 - Setup: street, equity model, ante per player, blinds, straddle, limps, engine;
@@ -306,10 +306,10 @@ Next in line: the flop aggregate report's chart/table toggle with a distribution
 
 ---
 
-## Session side effects (for Kevin)
+## Session side effects (for the owner)
 
 - **One new custom solve created**, to watch the solving UI: a copy of `theta icm b_ft_6` with identical inputs (tree `3f599dde-fcdc-4706-8211-800c86af66e9`, solution `5849f53d-1bfc-4bd1-9f9c-81ab567f5159`). It appears in his Custom solutions list; I did not delete it. Its numbers matched the original within re-solve noise (CO EV −0.27 vs −0.28).
-- On his existing BB vs BTN 22.88bb report tree (`77a5ec2f…`) I opened the A♥J♦8♥ flop, the J♥ turn (on-demand turn solve, solution `37ae8d23…`), and the Turns and Rivers reports at that node. These count as GTOW runs. Credits were unchanged at 1,825; no paid report was bought.
+- On our existing BB vs BTN 22.88bb report tree (`77a5ec2f…`) I opened the A♥J♦8♥ flop, the J♥ turn (on-demand turn solve, solution `37ae8d23…`), and the Turns and Rivers reports at that node. These count as GTOW runs. Credits were unchanged at 1,825; no paid report was bought.
 - The builder was opened twice. The Prizes dialog was cancelled. The Sunday Grand ladder and the slider changes were only in the unsaved form, and no preset was saved. Reopening "Edit solution" later showed the original b_ft_6 inputs.
 - View preferences I touched were put back: flop report layout to Chart, grid view mode to Strategy, report grouping to Flops / Turns. Two minor GTOW `switchers` keys (the hand panel's "All" content and the Compare-EV memory) may differ from before. The default preflop page looks as it did.
 - The VAULT extension's overlay (Enter Hand / Live Sync panel, RNG die, Copy link) was hidden in my own tab only, with a temporary CSS rule; it was never clicked or changed.

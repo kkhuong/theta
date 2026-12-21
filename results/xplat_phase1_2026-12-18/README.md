@@ -1,6 +1,6 @@
 # Cross-platform efficiency, phase 1 (2026-12-18, slot d, branch theta-xplat-phase1)
 
-Kevin's plan (docs/ROADMAP.md, "Next: cross-platform efficiency"): theta must run correctly and efficiently on Linux
+The plan (docs/ROADMAP.md, "Next: cross-platform efficiency"): theta must run correctly and efficiently on Linux
 and Windows, not only compile. Phase 1 is what this Mac (M3 Pro, 11 cores, 18 GB, macOS 26.5) can do and verify;
 phase 2 (timings on real x86_64 Linux / Windows hardware) and phase 3 (GPU off macOS) are prepared, not done. The
 write-up is docs/PLATFORMS.md (Status, "x86_64: AVX2 and FMA", "Per-OS audit (2026-12-18) and ranked fixes"); this
@@ -39,13 +39,13 @@ money at the root).
 - **Machine memory read once**: theta-postflop's `estimate::physical_memory` and theta-website's `machine_memory` use
   `theta_runtime::sysinfo` (Windows and FreeBSD were None; Linux ignored the container limit).
 - **Scripts for other machines**: `bench.sh` runs on Linux (GNU `time`) and in Git Bash (bash's `time`); its lock is
-  per user off Kevin's Mac; `linux-test.sh` copies what a checkout holds (it missed the `results/` folders
+  per user off our Mac; `linux-test.sh` copies what a checkout holds (it missed the `results/` folders
   theta-study reads); `cross-check.sh --all-targets`.
 - The per-OS audit and the ranked list of what needs hardware: docs/PLATFORMS.md.
 
 ## Not done here, and why
 
-- **Timings of anything x86**: no x86 hardware; Rosetta timings mean nothing (Kevin's rule). Phase 2:
+- **Timings of anything x86**: no x86 hardware; Rosetta timings mean nothing (our rule). Phase 2:
   `scripts/x86-ab.sh OUT_DIR` on an x86_64 machine.
 - **aarch64 Linux full pass in Docker**: stopped by the memory rule (above); the public CI's `ubuntu-24.04-arm` job runs
   the whole suite on real aarch64 Linux instead.

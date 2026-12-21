@@ -1,6 +1,6 @@
 # Theta's CPU solver on x86_64 (Intel / AMD), 2026-12-20
 
-Brainstorm idea 4 (Kevin): tonight's RTX 4090 runs showed a good desktop CPU about as fast as the GPU for Theta's kernel,
+Brainstorm idea 4: tonight's RTX 4090 runs showed a good desktop CPU about as fast as the GPU for Theta's kernel,
 so CPU speed on x86 matters for Linux and Windows users. Phase 2 of the cross-platform plan (docs/ROADMAP.md,
 docs/PLATFORMS.md "x86_64: AVX2 and FMA") had never run on real x86 hardware; this session ran it on five x86 machines,
 profiled the postflop hot loops, and changed what the profile and the timings pointed at.

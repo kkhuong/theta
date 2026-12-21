@@ -1,6 +1,6 @@
 # Preflop speed: FGS / ICM and Monte Carlo (2026-12-20)
 
-Kevin approved this on 2026-12-20: speed up the preflop engines without costing accuracy. Branch
+The owner approved this on 2026-12-20: speed up the preflop engines without costing accuracy. Branch
 `theta-preflop-speed`, based on origin/main efb0ec5 (theta-batch-1220). Two items: (A) FGS / ICM, the
 enumerated preflop engines; (B) Monte Carlo preflop (sampled CFR). Everything kept here gives **the same bits**
 as before, in every mode (HRC mode included). Principle 8's bar is therefore met trivially: the answers are
@@ -125,7 +125,7 @@ In-process checks:
 
 Principle 8's iterative-solver bar does not apply: no answer moved.
 
-## GPU assessment (Kevin 2026-12-20: consider the GPU alongside the CPU)
+## GPU assessment (decided 2026-12-20: consider the GPU alongside the CPU)
 
 Rough estimates; nothing built.
 

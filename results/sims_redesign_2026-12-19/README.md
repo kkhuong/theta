@@ -1,6 +1,6 @@
 # Sims redesign in the app (2026-12-19)
 
-The Sims screens built into the app from the design Kevin approved on the design canvas (boards Home, Study,
+The Sims screens built into the app from the design the owner approved on the design canvas (boards Home, Study,
 StudyIcm, Main, Runouts, EquityBoth, Tournament, the phone / tablet / laptop boards; notes "principles", "devices",
 "data"), in the app's own plain JS/CSS, in stages, each merged on its own.
 
@@ -84,7 +84,7 @@ Differences from the canvas, and why:
   first player's (chip EV without rake). On the turn the river cards are read one node at a time (no river report in
   the API). "Full report" opens the existing Turn cards dialog until the turn report screen lands.
 - Equity: cEV only on this page; the cEV | ICM | Both switch of EquityBoth needs ICM's chip-EV pair per node (the
-  ICM page's work). No marker on the curves unless hovered (Kevin's rule), so the selected hand is not dotted.
+  ICM page's work). No marker on the curves unless hovered (our rule), so the selected hand is not dotted.
 - Insights: "Colour the grid by reason" is not there yet; postflop_why runs with aside false (no extra solve), and
   a size taken under 5% is marked `*` (its split is rough) instead of solving it aside.
 - Lock opens the full browser at the node (its lock panel, best response, quiz, exports) instead of a lock sheet on

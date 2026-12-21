@@ -15,7 +15,7 @@ Working rules:
   `../code-wt-<task>/pie-rs`). Proprietary files (`re/build`, `re/decompiled`,
   `re/decompiled-preflopdata`, `re/extracted`, `re/input`, `re/tools/jdk`, `re/tools/*.jar`,
   `crates/theta-core/data/*` except tracked files) are git-ignored and missing there: symlink them
-  from `/Users/kkhuong/Code/pie-rs`, never `git add` them. Stage `pie-rs/` files by name only.
+  from `~/Code/pie-rs`, never `git add` them. Stage `pie-rs/` files by name only.
 - Other agents work at the same time; keep edits to shared files small and local, prefer new
   modules.
 - `cargo build --release && cargo test --release` must pass before each commit. Commit in steps

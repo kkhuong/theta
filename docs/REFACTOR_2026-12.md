@@ -31,7 +31,7 @@ target shape and `scripts/check-arch.sh` keeps it that way.
 ## Phases
 
 Each phase: its own worktree and branch, small commits, the gates below, then merge, full suite, push, and a
-report to Kevin. Phases run in order because they move the same files; only the GUI phase runs alongside.
+report to the owner. Phases run in order because they move the same files; only the GUI phase runs alongside.
 
 | Phase | Work | Gate beyond the standard ones |
 |---|---|---|
@@ -51,7 +51,7 @@ net"):
 
 - **Goldens** (in the normal suite): `golden_api` (theta-api; every operation of `theta ops`), `golden_cli`
   (theta-cli), `golden_formats` (theta-api; `.cfr`, `.hrcz`, model and library files), theta-upi's `golden`.
-  They must pass unchanged; `GOLDEN_UPDATE=1` re-records only for a deliberate external change Kevin agreed to.
+  They must pass unchanged; `GOLDEN_UPDATE=1` re-records only for a deliberate external change the owner agreed to.
 - **Benchmarks:** `scripts/bench.sh run BIN_DIR OUT_DIR`, then
   `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR` (flags > 3 % time, > 2 % memory,
   any changed fingerprint).
@@ -59,9 +59,9 @@ net"):
   refactor's checklist: `results/refactor_baseline_2026-12-16/arch_violations.txt`.
 - **Memory:** `scripts/soak.sh OUT_DIR` (phase 4: `SOAK_MAX_GROWTH_MB` must hold).
 
-## Phase 6 additions (Kevin, 2026-12-16)
+## Phase 6 additions (decided 2026-12-16)
 
-**Priority (Kevin, 2026-12-17): check-arch at 0 by the morning.** First the items that clear violations: fence or
+**Priority (decided 2026-12-17): check-arch at 0 by the morning.** First the items that clear violations: fence or
 remove the 7 `unsafe` sites, split `theta-api/src/nash.rs` (API audit), and the documented size exception for
 `theta-pio/src/session.rs`; then switch `--strict` on in the test run. The other phase 6 items follow.
 
@@ -71,14 +71,14 @@ benchmark comparison):
 - **API audit:** classify theta-api's ~24.6k lines (operation glue vs feature logic), move remaining feature logic into
   theta-study / theta-play, including the postflop session layer (`postflop.rs` + `postflop/engine.rs`, ~3k lines) so
   theta-study runs without a host; extend check-arch to catch feature logic in theta-api.
-  **Timing for the audit's moves (Kevin, 2026-12-17):** no full A/B. Instead a ~10-minute spot check under the
+  **Timing for the audit's moves (decided 2026-12-17):** no full A/B. Instead a ~10-minute spot check under the
   benchmark lock on the API-level cases the move touches (a flop report, a Play re-solve, `postflop_solve` through the
   API, reopening a saved solve), plus a feature check: each crate's enabled cargo features (`cargo tree -e features`)
   identical before and after, so no SIMD / GPU path is lost silently. Phase 6's final benchmark against the phase 0
   baseline still covers everything.
 - **HRC mode as an explicit engine option:** the 34 engine sites that read `theta_runtime::compat`
   (`results/refactor_phase3_hrc_2026-12-16/hrc_mode_checks.md`) take it from their settings instead of a global.
-- **Right after the refactor, not in phase 6** (Kevin, 2026-12-16 late: finish by Thursday noon): the next four
+- **Right after the refactor, not in phase 6** (decided 2026-12-16 late: finish by Thursday noon): the next four
   items.
 - **Clippy gate:** run `cargo clippy --workspace --all-targets`, fix or justify every finding, then add
   `-D warnings` to `scripts/integrate.sh`.
@@ -88,7 +88,7 @@ benchmark comparison):
   matters (rare rake / ante / bounty / ICM paths, error paths).
 - **App type checks:** `// @ts-check` with JSDoc types in the app's JavaScript, starting with the range editor, node
   views and API calls; a check step in the smoke run.
-- **`theta-pio/src/session.rs` stays one file** (Kevin, 2026-12-16): the Pio command layer is compatibility code that
+- **`theta-pio/src/session.rs` stays one file** (decided 2026-12-16): the Pio command layer is compatibility code that
   changes rarely; splitting its 21k lines is not worth the time. check-arch gets a documented size exception for it
   (strict mode stays on for every other file).
 - Smaller items found on the way: Pio helpers out of theta-cards into theta-pio; 3-way time estimate recalibrated
@@ -181,7 +181,7 @@ benchmark comparison):
   (`theta_runtime::registry`) owns every in-memory registry: open solves under a memory budget (idle ones spill to a
   `.theta` file and come back on use), LRU on the report cache and Play's blueprints, expiry for idle locks and
   finished jobs. Soak, same test on old and new code: after closing, the old code stays +29 / +56 MB above the
-  reference, the new one -28 / -7 MB under its budget (flat through the run). Goldens identical but for Kevin's
+  reference, the new one -28 / -7 MB under its budget (flat through the run). Goldens identical but for the owner's
   approved text change (old crate names, the realization cache's new place in theta's cache directory, with a
   one-time move); theta-check unchanged; the A/B of the API-level cases equal in CPU time and memory, the same
   answers; check-arch 18 -> 10 (deps 5 -> 1, api-solver 4 -> 0). Results:
@@ -198,7 +198,7 @@ benchmark comparison):
   noise; check-arch 10 -> 9 (deps 1 -> 0). Results:
   [results/refactor_phase3_hrc_2026-12-16/](../results/refactor_phase3_hrc_2026-12-16/README.md).
 
-## Decisions (Kevin, 2026-12-15)
+## Decisions (2026-12-15)
 
 - One GUI: the app (`/app/`). Port what only Classic / Studio / Lab have, then delete those views.
 - Crates are split and renamed as in ARCHITECTURE.md (internal names only; the `theta` command, API and file

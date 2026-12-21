@@ -1,6 +1,6 @@
 # CPU and GPU on one solve: device "both" (2026-12-19, slot a, branch theta-gpu-both-engine)
 
-Kevin (2026-12-19): a `both` device, with the CPU and the GPU working on the same solve, and `auto` (via theta tune)
+Decided 2026-12-19: a `both` device, with the CPU and the GPU working on the same solve, and `auto` (via theta tune)
 choosing CPU, GPU or both per machine and spot class. This folder is the engine side (theta-postflop
 `gpu_split::SplitRun`, theta-study `Engine::both_*`). Slot c owns the `device` plumbing, tune's three-way choice and
 batch-level both (branch theta-device-both). **Ante structure**: none; every spot starts postflop, with the pot as dead
