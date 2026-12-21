@@ -1,0 +1,110 @@
+[10:10:15] packages
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+[10:10:17] NVIDIA Vulkan
+[vulkan diag] NVIDIA_DRIVER_CAPABILITIES=unset
+[vulkan diag] NVIDIA_VISIBLE_DEVICES=unset
+[vulkan diag] --- /proc/driver/nvidia/version
+[vulkan diag] NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.95.05  Tue Sep 23 10:11:16 UTC 2025
+[vulkan diag] GCC version:  gcc version 12.3.0 (Ubuntu 12.3.0-1ubuntu1~22.04.2) 
+[vulkan diag] --- /dev
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 254 Sep  2 20:35 /dev/nvidia-modeset
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 234,   0 Sep  2 20:35 /dev/nvidia-uvm
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 234,   1 Sep  2 20:35 /dev/nvidia-uvm-tools
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195,   1 Sep  2 20:35 /dev/nvidia1
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 255 Sep  2 20:35 /dev/nvidiactl
+[vulkan diag] 
+[vulkan diag] /dev/dri:
+[vulkan diag] total 0
+[vulkan diag] drwxr-xr-x  2 root   root          80 Dec 21 10:00 by-path
+[vulkan diag] crw-rw----+ 1 nobody nogroup 226,   0 Nov 10 02:53 card0
+[vulkan diag] crw-rw----+ 1 nobody nogroup 226, 129 Nov 10 02:53 renderD129
+[vulkan diag] 
+[vulkan diag] /dev/nvidia-caps:
+[vulkan diag] total 0
+[vulkan diag] --- /usr/lib/x86_64-linux-gnu/*nvidia*
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0 -> libEGL_nvidia.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   1296640 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           32 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1 -> libGLESv1_CM_nvidia.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     80336 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           29 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2 -> libGLESv2_nvidia.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    129496 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0 -> libGLX_nvidia.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   1211968 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           24 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so -> libnvidia-allocator.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           32 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 -> libnvidia-allocator.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    164936 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           18 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so -> libnvidia-cfg.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.1 -> libnvidia-cfg.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    395352 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1 -> libnvidia-egl-gbm.so.1.1.2
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     22768 Jan 21  2025 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.1
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     22840 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.2
+[vulkan diag] lrwxrwxrwx 1 root   root           31 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1 -> libnvidia-egl-wayland.so.1.1.17
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     77560 Feb  9  2025 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1.1.17
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  35068240 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           21 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so -> libnvidia-encode.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           29 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1 -> libnvidia-encode.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    285464 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           18 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so -> libnvidia-fbc.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so.1 -> libnvidia-fbc.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    245728 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  37045768 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    603352 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   9553072 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  72261240 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           17 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so -> libnvidia-ml.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           25 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 -> libnvidia-ml.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   2283608 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1 -> libnvidia-ngx.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   4590720 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           19 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so -> libnvidia-nvvm.so.4
+[vulkan diag] lrwxrwxrwx 1 root   root           27 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.4 -> libnvidia-nvvm.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  78109032 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           29 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.1 -> libnvidia-opencl.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  89858384 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           26 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so -> libnvidia-opticalflow.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           34 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1 -> libnvidia-opticalflow.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     71872 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     14336 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     14328 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  66486112 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-present.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           29 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so -> libnvidia-ptxjitcompiler.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root           37 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1 -> libnvidia-ptxjitcompiler.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  39422584 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 105513888 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup     18632 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.580.95.05
+[vulkan diag] lrwxrwxrwx 1 root   root           32 Dec 21 10:00 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1 -> libnvidia-vksc-core.so.580.95.05
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  11764344 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.580.95.05
+[vulkan diag] 
+[vulkan diag] /usr/lib/x86_64-linux-gnu/nvidia:
+[vulkan diag] total 0
+[vulkan diag] drwxr-xr-x 2 root root 113 Dec 21 10:00 xorg
+[vulkan diag] --- ldconfig -p | grep -i nvidia
+[vulkan diag] 	libvdpau_nvidia.so.1 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.1
+[vulkan] host driver 580.95.05
+[vulkan] libGLX_nvidia.so.580.95.05 and libnvidia-glvkspirv.so.580.95.05 are mounted already
+[vulkan] ICD: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.312" }}
+[vulkan] 	apiVersion         = 1.4.312
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+[vulkan] 	deviceName         = NVIDIA GeForce RTX 3090
+[vulkan] 	driverName         = NVIDIA
+[vulkan] 	driverInfo         = 580.95.05
+[vulkan] 	apiVersion         = 1.4.318
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+[10:10:18] build
+
+warning: `theta-postflop` (lib) generated 26 warnings (run `cargo fix --lib -p theta-postflop` to apply 5 suggestions)
+    Finished `release` profile [optimized] target(s) in 2m 33s
+warning: `theta-postflop` (lib test) generated 28 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 7 suggestions)
+    Finished `release` profile [optimized] target(s) in 2m 20s
+  Executable unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef)
+[10:15:12] done: setup
+[10:15:12] tests: cuda, double-float 1
+[10:15:52] tests: cuda, double-float 0
+[10:16:29] tests: wgpu, double-float 1
+[10:17:19] tests: wgpu, double-float 0
+[10:19:49] done: tests

@@ -1,0 +1,29 @@
+# Medians of bench.sh's runs.txt: per case and storage, CPU and GPU ms per iteration, the GPU's speed-up, and the
+# answers after the same iterations (mean gain % of the pot, OOP EV).
+#   snake results/gpu_compact_2026-12-18/summary.sn OUT_DIR > OUT_DIR/summary.md
+import re, statistics, sys
+out = sys.argv[1]
+rx = re.compile(r"rep \d+: (\w+) (\w+) (\w+): (\d+) iterations; CPU ([\d.]+) ms/iteration \((\d+) threads\); GPU ([\d.]+) ms/iteration "
+                r"\(build (\d+) ms, (\d+) MB\); mean gain CPU ([\d.]+) % pot, GPU ([\d.]+) %; OOP EV CPU ([\d.]+), GPU ([\d.]+)")
+rows = {}
+order = []
+for line in open(f"{out}/runs.txt"):
+    m = rx.match(line.strip())
+    if not m:
+        continue
+    street, payoff, storage, iters = m.group(1), m.group(2), m.group(3), int(m.group(4))
+    key = (street, payoff, storage)
+    if key not in rows:
+        rows[key] = []
+        order.append(key)
+    rows[key].append(dict(cpu=float(m.group(5)), gpu=float(m.group(7)), mb=int(m.group(9)), ec=float(m.group(10)), eg=float(m.group(11)),
+                          vc=float(m.group(12)), vg=float(m.group(13)), iters=iters, threads=int(m.group(6))))
+name = {"f32": "f32 (DCFR, sums)", "li": "low_memory", "compact": "compact"}
+print("| tree | payoff | storage | iterations | CPU ms/it (median) | GPU ms/it (median) | GPU speed-up | runs | GPU working MB | mean gain % pot CPU / GPU | OOP EV CPU / GPU |")
+print("|---|---|---|---|---|---|---|---|---|---|---|")
+for key in order:
+    r = rows[key]
+    c = statistics.median(x["cpu"] for x in r)
+    g = statistics.median(x["gpu"] for x in r)
+    print(f"| {key[0]} | {key[1]} | {name[key[2]]} | {r[0]['iters']} | {c:.3f} | {g:.3f} | {c / g:.2f}x | {len(r)} | {r[0]['mb']} | "
+          f"{r[0]['ec']:.4f} / {r[0]['eg']:.4f} | {r[0]['vc']:.3f} / {r[0]['vg']:.3f} |")

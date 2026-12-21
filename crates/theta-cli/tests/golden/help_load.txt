@@ -1,0 +1,66 @@
+$ theta load --help
+exit: 0
+--- stdout
+Open a .hrcz or .theta file saved by HRC or by `nash --save`
+
+Usage: theta load [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  
+
+Options:
+      --iterations <ITERATIONS>
+          Deals to sample on top of what the file has [default: 0]
+      --json
+          Print a JSON object instead of text
+      --no-tune
+          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --threads <THREADS>
+          1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core [default: 0]
+      --sampling <SAMPLING>
+          [default: pruned] [possible values: plain, explore, pruned]
+      --rng-state <RNG_STATE>
+          With --threads 1: exact generator state, four integers
+      --seed <SEED>
+          [default: 1]
+      --full
+          Include per-class strategies and end nodes
+      --save <SAVE>
+          Write the hand, with the added deals, to this file
+      --raw
+          Show the file's contents unprocessed
+      --runout <RUNOUT>
+          A postflop calculation: later board cards ("2c" or "2c 5d") to show its strategies on
+      --node <NODE>
+          Show only the node with this id, read through the file's index
+      --show-open <DECISION>
+          Only part of the tree in the result (default: the whole tree). A decision whose rows to include, by path ("R250, C") or position; repeat the option. The result then holds the summary, the first decision, each of these with the decisions below it to --show-depth levels, and --show-selected
+      --show-selected <DECISION>
+          With part of the tree: a decision to include as well (with --detail, in full)
+      --show-depth <N>
+          With part of the tree: levels below each --show-open decision (default 1; 0 is just the decisions named, to fetch a few on demand)
+      --summary-only
+          Only the summary and the first decision (the same as --show-depth 0 with no decision named)
+      --add-branch <ADD_BRANCH>
+          'DECISION|ACTION[|DEALS]': add or replace an action of a decision (F, X, C, R450) with a new tree below it, then sample DEALS over the whole tree
+      --branch-tree <BRANCH_TREE>
+          Preflop rules of the new branch; default: the calculation's own [possible values: push-fold, simple, general]
+      --branch-tree-settings <BRANCH_TREE_SETTINGS>
+          
+      --branch-postflop <BRANCH_POSTFLOP>
+          Postflop rules of the new branch; default: the calculation's own [possible values: off, basic, general]
+      --branch-postflop-settings <BRANCH_POSTFLOP_SETTINGS>
+          
+      --solve-branch <SOLVE_BRANCH>
+          'DECISION|DEALS': sample only the deals that reach a decision ("Selected Subtree")
+      --target-ci <TARGET_CI>
+          Stop sampling once HRC's convergence indicator is below this
+      --ci-interval <CI_INTERVAL>
+          Deals between two estimates of the indicator (0: every 15 seconds) [default: 0]
+      --save-viewer <SAVE_VIEWER>
+          Also write a viewer save (.hrcv)
+      --progress
+          Report the sampling on standard error: deals, speed, and with --target-ci HRC's status line with its ETA
+  -h, --help
+          Print help
+--- stderr

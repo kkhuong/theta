@@ -1,0 +1,33 @@
+{
+ "about": "convert: .hrcz -> .theta -> .hrcz, load from .theta",
+ "steps": [
+  {
+   "op": "convert",
+   "args": {
+    "input": "{FIX}/mc_hu_simple_tree.hrcz",
+    "output": "{TMP}/hand.theta"
+   }
+  },
+  {
+   "op": "convert",
+   "args": {
+    "input": "{TMP}/hand.theta",
+    "output": "{TMP}/back.hrcz"
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{TMP}/hand.theta"
+   }
+  },
+  {
+   "op": "convert",
+   "args": {
+    "input": "{FIX}/mc_hu_simple_tree.hrcz",
+    "output": "{TMP}/hand16.theta",
+    "precision": "strategy16"
+   }
+  }
+ ]
+}

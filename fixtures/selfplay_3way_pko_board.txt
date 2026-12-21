@@ -1,0 +1,947 @@
+PokerStars Hand #7000000001: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [2d 2c]
+Dealt to HRC|SB [5c 4s]
+Dealt to HRC|BB [Th 3s]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [6d]
+*** RIVER *** [Ks 9c 7h 6d] [7d]
+*** SHOW DOWN ***
+HRC|BU: shows [2d 2c]
+HRC|BB: shows [Th 3s]
+HRC|BU collected 822.50 from pot
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h 6d 7d]
+Seat 1: HRC|BU (button) showed [2d 2c] and won (822.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [Th 3s] and lost
+
+PokerStars Hand #7000000002: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Jh Jc]
+Dealt to HRC|SB [8s 4c]
+Dealt to HRC|BB [Qs 6s]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [2s]
+*** RIVER *** [Ks 9c 7h 2s] [5c]
+*** SHOW DOWN ***
+HRC|BU: shows [Jh Jc]
+HRC|SB: shows [8s 4c]
+HRC|BU collected 872.50 from pot
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h 2s 5c]
+Seat 1: HRC|BU (button) showed [Jh Jc] and won (872.50)
+Seat 2: HRC|SB (small blind) showed [8s 4c] and lost
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000003: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Kc 8c]
+Dealt to HRC|SB [Jc Ts]
+Dealt to HRC|BB [9s 2s]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|BU
+HRC|BU collected 287.50 from pot
+*** SUMMARY ***
+Total pot 287.50 | Rake 0
+Seat 1: HRC|BU (button) collected (287.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000004: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Js Jc]
+Dealt to HRC|SB [6d 2c]
+Dealt to HRC|BB [Td 4h]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: calls 527.50 and is all-in
+Uncalled bet (7.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [2s]
+*** RIVER *** [Ks 9c 7h 2s] [7c]
+*** SHOW DOWN ***
+HRC|BU: shows [Js Jc]
+HRC|SB: shows [6d 2c]
+HRC|BB: shows [Td 4h]
+HRC|BU collected 1140 from main pot
+HRC|SB collected 520 from side pot-1
+HRC|SB wins $2.50 for the elimination of HRC|BB and their own bounty increases by $2.50 to $14.75
+*** SUMMARY ***
+Total pot 1660 Main pot 520. Side pot-1 1140. | Rake 0
+Board [Ks 9c 7h 2s 7c]
+Seat 1: HRC|BU (button) showed [Js Jc] and won (1140)
+Seat 2: HRC|SB (small blind) showed [6d 2c] and won (520)
+Seat 3: HRC|BB (big blind) showed [Td 4h] and lost
+
+PokerStars Hand #7000000005: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ad 2d]
+Dealt to HRC|SB [8h 8c]
+Dealt to HRC|BB [5c 4h]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [5s]
+*** RIVER *** [Ks 9c 7h 5s] [As]
+*** SHOW DOWN ***
+HRC|BU: shows [Ad 2d]
+HRC|SB: shows [8h 8c]
+HRC|BU collected 872.50 from pot
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h 5s As]
+Seat 1: HRC|BU (button) showed [Ad 2d] and won (872.50)
+Seat 2: HRC|SB (small blind) showed [8h 8c] and lost
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000006: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ah Qc]
+Dealt to HRC|SB [Qs Tc]
+Dealt to HRC|BB [8c 6d]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: calls 527.50 and is all-in
+Uncalled bet (7.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [As]
+*** RIVER *** [Ks 9c 7h As] [Ad]
+*** SHOW DOWN ***
+HRC|BU: shows [Ah Qc]
+HRC|SB: shows [Qs Tc]
+HRC|BB: shows [8c 6d]
+HRC|BU collected 1140 from main pot
+HRC|SB collected 520 from side pot-1
+HRC|SB wins $2.50 for the elimination of HRC|BB and their own bounty increases by $2.50 to $14.75
+*** SUMMARY ***
+Total pot 1660 Main pot 520. Side pot-1 1140. | Rake 0
+Board [Ks 9c 7h As Ad]
+Seat 1: HRC|BU (button) showed [Ah Qc] and won (1140)
+Seat 2: HRC|SB (small blind) showed [Qs Tc] and won (520)
+Seat 3: HRC|BB (big blind) showed [8c 6d] and lost
+
+PokerStars Hand #7000000007: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Kd Qh]
+Dealt to HRC|SB [5c 2d]
+Dealt to HRC|BB [Kc Qs]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Js]
+*** RIVER *** [Ks 9c 7h Js] [8c]
+*** SHOW DOWN ***
+HRC|BU: shows [Kd Qh]
+HRC|BB: shows [Kc Qs]
+HRC|BU collected 411.25 from pot
+HRC|BB collected 411.25 from pot
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h Js 8c]
+Seat 1: HRC|BU (button) showed [Kd Qh] and won (411.25)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [Kc Qs] and won (411.25)
+
+PokerStars Hand #7000000008: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Th Td]
+Dealt to HRC|SB [Kd 5h]
+Dealt to HRC|BB [Ah 4d]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: calls 527.50 and is all-in
+Uncalled bet (7.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Ts]
+*** RIVER *** [Ks 9c 7h Ts] [9s]
+*** SHOW DOWN ***
+HRC|BU: shows [Th Td]
+HRC|SB: shows [Kd 5h]
+HRC|BB: shows [Ah 4d]
+HRC|BU collected 1140 from main pot
+HRC|SB collected 520 from side pot-1
+HRC|SB wins $2.50 for the elimination of HRC|BB and their own bounty increases by $2.50 to $14.75
+*** SUMMARY ***
+Total pot 1660 Main pot 520. Side pot-1 1140. | Rake 0
+Board [Ks 9c 7h Ts 9s]
+Seat 1: HRC|BU (button) showed [Th Td] and won (1140)
+Seat 2: HRC|SB (small blind) showed [Kd 5h] and won (520)
+Seat 3: HRC|BB (big blind) showed [Ah 4d] and lost
+
+PokerStars Hand #7000000009: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [As Qd]
+Dealt to HRC|SB [6c 5s]
+Dealt to HRC|BB [Qs 3c]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [4s]
+*** RIVER *** [Ks 9c 7h 4s] [7c]
+*** SHOW DOWN ***
+HRC|BU: shows [As Qd]
+HRC|BB: shows [Qs 3c]
+HRC|BU collected 822.50 from pot
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h 4s 7c]
+Seat 1: HRC|BU (button) showed [As Qd] and won (822.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [Qs 3c] and lost
+
+PokerStars Hand #7000000010: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ac Jc]
+Dealt to HRC|SB [Ts Th]
+Dealt to HRC|BB [Js 6s]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Kc]
+*** RIVER *** [Ks 9c 7h Kc] [4c]
+*** SHOW DOWN ***
+HRC|BU: shows [Ac Jc]
+HRC|SB: shows [Ts Th]
+HRC|BU collected 872.50 from pot
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h Kc 4c]
+Seat 1: HRC|BU (button) showed [Ac Jc] and won (872.50)
+Seat 2: HRC|SB (small blind) showed [Ts Th] and lost
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000011: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Qs Qd]
+Dealt to HRC|SB [Ad Kc]
+Dealt to HRC|BB [Jh 4c]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [8c]
+*** RIVER *** [Ks 9c 7h 8c] [Qh]
+*** SHOW DOWN ***
+HRC|BU: shows [Qs Qd]
+HRC|SB: shows [Ad Kc]
+HRC|BU collected 872.50 from pot
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h 8c Qh]
+Seat 1: HRC|BU (button) showed [Qs Qd] and won (872.50)
+Seat 2: HRC|SB (small blind) showed [Ad Kc] and lost
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000012: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ah 5h]
+Dealt to HRC|SB [Qc 8h]
+Dealt to HRC|BB [Kh 4s]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [3h]
+*** RIVER *** [Ks 9c 7h 3h] [Ac]
+*** SHOW DOWN ***
+HRC|BU: shows [Ah 5h]
+HRC|BB: shows [Kh 4s]
+HRC|BU collected 822.50 from pot
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h 3h Ac]
+Seat 1: HRC|BU (button) showed [Ah 5h] and won (822.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [Kh 4s] and lost
+
+PokerStars Hand #7000000013: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Kc Qd]
+Dealt to HRC|SB [As 9s]
+Dealt to HRC|BB [Jh Jc]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: calls 527.50 and is all-in
+Uncalled bet (7.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Kh]
+*** RIVER *** [Ks 9c 7h Kh] [2d]
+*** SHOW DOWN ***
+HRC|BU: shows [Kc Qd]
+HRC|SB: shows [As 9s]
+HRC|BB: shows [Jh Jc]
+HRC|BU collected 1140 from main pot
+HRC|BB collected 520 from side pot-1
+*** SUMMARY ***
+Total pot 1660 Main pot 520. Side pot-1 1140. | Rake 0
+Board [Ks 9c 7h Kh 2d]
+Seat 1: HRC|BU (button) showed [Kc Qd] and won (1140)
+Seat 2: HRC|SB (small blind) showed [As 9s] and lost
+Seat 3: HRC|BB (big blind) showed [Jh Jc] and won (520)
+
+PokerStars Hand #7000000014: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ah 6h]
+Dealt to HRC|SB [Ac 8d]
+Dealt to HRC|BB [Qd 5s]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [8h]
+*** RIVER *** [Ks 9c 7h 8h] [2d]
+*** SHOW DOWN ***
+HRC|BU: shows [Ah 6h]
+HRC|SB: shows [Ac 8d]
+HRC|SB collected 872.50 from pot
+HRC|SB wins $3.75 for the elimination of HRC|BU and their own bounty increases by $3.75 to $16.00
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h 8h 2d]
+Seat 1: HRC|BU (button) showed [Ah 6h] and lost
+Seat 2: HRC|SB (small blind) showed [Ac 8d] and won (872.50)
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000015: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Kd 9d]
+Dealt to HRC|SB [Qd Js]
+Dealt to HRC|BB [Jh Th]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Ah]
+*** RIVER *** [Ks 9c 7h Ah] [5c]
+*** SHOW DOWN ***
+HRC|BU: shows [Kd 9d]
+HRC|SB: shows [Qd Js]
+HRC|BU collected 872.50 from pot
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h Ah 5c]
+Seat 1: HRC|BU (button) showed [Kd 9d] and won (872.50)
+Seat 2: HRC|SB (small blind) showed [Qd Js] and lost
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000016: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [As Th]
+Dealt to HRC|SB [8c 3h]
+Dealt to HRC|BB [5c 4d]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|BU
+HRC|BU collected 287.50 from pot
+*** SUMMARY ***
+Total pot 287.50 | Rake 0
+Seat 1: HRC|BU (button) collected (287.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000017: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Kc 9s]
+Dealt to HRC|SB [Jd 9h]
+Dealt to HRC|BB [As Jh]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Ts]
+*** RIVER *** [Ks 9c 7h Ts] [2c]
+*** SHOW DOWN ***
+HRC|BU: shows [Kc 9s]
+HRC|BB: shows [As Jh]
+HRC|BU collected 822.50 from pot
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h Ts 2c]
+Seat 1: HRC|BU (button) showed [Kc 9s] and won (822.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [As Jh] and lost
+
+PokerStars Hand #7000000018: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Qh Tc]
+Dealt to HRC|SB [6h 4h]
+Dealt to HRC|BB [9s 6d]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Ad]
+*** RIVER *** [Ks 9c 7h Ad] [2h]
+*** SHOW DOWN ***
+HRC|BU: shows [Qh Tc]
+HRC|BB: shows [9s 6d]
+HRC|BB collected 822.50 from pot
+HRC|BB wins $3.75 for the elimination of HRC|BU and their own bounty increases by $3.75 to $8.75
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h Ad 2h]
+Seat 1: HRC|BU (button) showed [Qh Tc] and lost
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [9s 6d] and won (822.50)
+
+PokerStars Hand #7000000019: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ah Td]
+Dealt to HRC|SB [Qc 4c]
+Dealt to HRC|BB [Qd 8s]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: calls 527.50 and is all-in
+Uncalled bet (7.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Jh]
+*** RIVER *** [Ks 9c 7h Jh] [7s]
+*** SHOW DOWN ***
+HRC|BU: shows [Ah Td]
+HRC|SB: shows [Qc 4c]
+HRC|BB: shows [Qd 8s]
+HRC|BU collected 1140 from main pot
+HRC|SB collected 260 from side pot-1
+HRC|BB collected 260 from side pot-1
+*** SUMMARY ***
+Total pot 1660 Main pot 520. Side pot-1 1140. | Rake 0
+Board [Ks 9c 7h Jh 7s]
+Seat 1: HRC|BU (button) showed [Ah Td] and won (1140)
+Seat 2: HRC|SB (small blind) showed [Qc 4c] and won (260)
+Seat 3: HRC|BB (big blind) showed [Qd 8s] and won (260)
+
+PokerStars Hand #7000000020: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ac Kd]
+Dealt to HRC|SB [3h 2h]
+Dealt to HRC|BB [Tc 6c]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [4c]
+*** RIVER *** [Ks 9c 7h 4c] [9h]
+*** SHOW DOWN ***
+HRC|BU: shows [Ac Kd]
+HRC|SB: shows [3h 2h]
+HRC|BU collected 872.50 from pot
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h 4c 9h]
+Seat 1: HRC|BU (button) showed [Ac Kd] and won (872.50)
+Seat 2: HRC|SB (small blind) showed [3h 2h] and lost
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000021: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [As Kc]
+Dealt to HRC|SB [Th 2d]
+Dealt to HRC|BB [8d 5d]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [8c]
+*** RIVER *** [Ks 9c 7h 8c] [Ad]
+*** SHOW DOWN ***
+HRC|BU: shows [As Kc]
+HRC|BB: shows [8d 5d]
+HRC|BU collected 822.50 from pot
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h 8c Ad]
+Seat 1: HRC|BU (button) showed [As Kc] and won (822.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [8d 5d] and lost
+
+PokerStars Hand #7000000022: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ah Qd]
+Dealt to HRC|SB [Td 6c]
+Dealt to HRC|BB [4c 2h]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|BU
+HRC|BU collected 287.50 from pot
+*** SUMMARY ***
+Total pot 287.50 | Rake 0
+Seat 1: HRC|BU (button) collected (287.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000023: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Ad 3c]
+Dealt to HRC|SB [7d 7c]
+Dealt to HRC|BB [4c 3d]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Js]
+*** RIVER *** [Ks 9c 7h Js] [Qh]
+*** SHOW DOWN ***
+HRC|BU: shows [Ad 3c]
+HRC|SB: shows [7d 7c]
+HRC|SB collected 872.50 from pot
+HRC|SB wins $3.75 for the elimination of HRC|BU and their own bounty increases by $3.75 to $16.00
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h Js Qh]
+Seat 1: HRC|BU (button) showed [Ad 3c] and lost
+Seat 2: HRC|SB (small blind) showed [7d 7c] and won (872.50)
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000024: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Js Ts]
+Dealt to HRC|SB [7c 4d]
+Dealt to HRC|BB [Tc 3d]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|BU
+HRC|BU collected 287.50 from pot
+*** SUMMARY ***
+Total pot 287.50 | Rake 0
+Seat 1: HRC|BU (button) collected (287.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000025: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [As 6h]
+Dealt to HRC|SB [Ad 4s]
+Dealt to HRC|BB [Kh Jd]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: calls 527.50 and is all-in
+Uncalled bet (7.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [8h]
+*** RIVER *** [Ks 9c 7h 8h] [Qs]
+*** SHOW DOWN ***
+HRC|BU: shows [As 6h]
+HRC|SB: shows [Ad 4s]
+HRC|BB: shows [Kh Jd]
+HRC|BB collected 1660 from pot
+HRC|BB wins $3.75 for the elimination of HRC|BU and their own bounty increases by $3.75 to $8.75
+*** SUMMARY ***
+Total pot 1660 | Rake 0
+Board [Ks 9c 7h 8h Qs]
+Seat 1: HRC|BU (button) showed [As 6h] and lost
+Seat 2: HRC|SB (small blind) showed [Ad 4s] and lost
+Seat 3: HRC|BB (big blind) showed [Kh Jd] and won (1660)
+
+PokerStars Hand #7000000026: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [8d 8c]
+Dealt to HRC|SB [Kh Qc]
+Dealt to HRC|BB [As Qs]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Kc]
+*** RIVER *** [Ks 9c 7h Kc] [5s]
+*** SHOW DOWN ***
+HRC|BU: shows [8d 8c]
+HRC|SB: shows [Kh Qc]
+HRC|SB collected 872.50 from pot
+HRC|SB wins $3.75 for the elimination of HRC|BU and their own bounty increases by $3.75 to $16.00
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h Kc 5s]
+Seat 1: HRC|BU (button) showed [8d 8c] and lost
+Seat 2: HRC|SB (small blind) showed [Kh Qc] and won (872.50)
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000027: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Js 6s]
+Dealt to HRC|SB [Jh 6d]
+Dealt to HRC|BB [6h 3h]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [Jd]
+*** RIVER *** [Ks 9c 7h Jd] [5c]
+*** SHOW DOWN ***
+HRC|BU: shows [Js 6s]
+HRC|SB: shows [Jh 6d]
+HRC|BU collected 436.25 from pot
+HRC|SB collected 436.25 from pot
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h Jd 5c]
+Seat 1: HRC|BU (button) showed [Js 6s] and won (436.25)
+Seat 2: HRC|SB (small blind) showed [Jh 6d] and won (436.25)
+Seat 3: HRC|BB (big blind) folded before the Flop
+
+PokerStars Hand #7000000028: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Kd 7d]
+Dealt to HRC|SB [5c 2c]
+Dealt to HRC|BB [Js 4s]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [7c]
+*** RIVER *** [Ks 9c 7h 7c] [3c]
+*** SHOW DOWN ***
+HRC|BU: shows [Kd 7d]
+HRC|BB: shows [Js 4s]
+HRC|BU collected 822.50 from pot
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h 7c 3c]
+Seat 1: HRC|BU (button) showed [Kd 7d] and won (822.50)
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [Js 4s] and lost
+
+PokerStars Hand #7000000029: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [Qd Js]
+Dealt to HRC|SB [Th 7c]
+Dealt to HRC|BB [5h 5d]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: folds
+HRC|BB: calls 267.50
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [8h]
+*** RIVER *** [Ks 9c 7h 8h] [Ah]
+*** SHOW DOWN ***
+HRC|BU: shows [Qd Js]
+HRC|BB: shows [5h 5d]
+HRC|BB collected 822.50 from pot
+HRC|BB wins $3.75 for the elimination of HRC|BU and their own bounty increases by $3.75 to $8.75
+*** SUMMARY ***
+Total pot 822.50 | Rake 0
+Board [Ks 9c 7h 8h Ah]
+Seat 1: HRC|BU (button) showed [Qd Js] and lost
+Seat 2: HRC|SB (small blind) folded before the Flop
+Seat 3: HRC|BB (big blind) showed [5h 5d] and won (822.50)
+
+PokerStars Hand #7000000030: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 3-max Seat #1 is the button
+Seat 1: HRC|BU (380 in chips, $7.50 bounty)
+Seat 2: HRC|SB (1250 in chips, $12.25 bounty)
+Seat 3: HRC|BB (640 in chips, $5.00 bounty)
+HRC|BU: posts the ante 12.50
+HRC|SB: posts the ante 12.50
+HRC|BB: posts the ante 12.50
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|BU [3h 3d]
+Dealt to HRC|SB [Td 8d]
+Dealt to HRC|BB [Jh 9h]
+HRC|BU: raises 267.50 to 367.50 and is all-in
+HRC|SB: raises 267.50 to 635
+HRC|BB: folds
+Uncalled bet (267.50) returned to HRC|SB
+*** FLOP *** [Ks 9c 7h]
+*** TURN *** [Ks 9c 7h] [6c]
+*** RIVER *** [Ks 9c 7h 6c] [3c]
+*** SHOW DOWN ***
+HRC|BU: shows [3h 3d]
+HRC|SB: shows [Td 8d]
+HRC|SB collected 872.50 from pot
+HRC|SB wins $3.75 for the elimination of HRC|BU and their own bounty increases by $3.75 to $16.00
+*** SUMMARY ***
+Total pot 872.50 | Rake 0
+Board [Ks 9c 7h 6c 3c]
+Seat 1: HRC|BU (button) showed [3h 3d] and lost
+Seat 2: HRC|SB (small blind) showed [Td 8d] and won (872.50)
+Seat 3: HRC|BB (big blind) folded before the Flop
+

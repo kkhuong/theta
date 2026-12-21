@@ -1,0 +1,89 @@
+Game Hand #123456789 - Tournament #7654321 - Holdem(No Limit) - Level 3 (30.00/60.00)- 2018/01/01 12:00:00 UTC
+Table '4' 9-max Seat #2 is the button
+Seat 1: alpha (1500.00)
+Seat 2: Hero (2940.00)
+Seat 5: bravo (435.50)
+Seat 8: Charlie B (5555.00)
+alpha posts ante 6.00
+Hero posts ante 6.00
+bravo posts ante 6.00
+Charlie B posts ante 6.00
+bravo posts the small blind 30.00
+Charlie B posts the big blind 60.00
+*** HOLE CARDS ***
+Dealt to Hero [Ah Kd]
+alpha folds
+Hero raises 120.00 to 180.00
+bravo calls 399.50 and is all-in
+Charlie B calls 369.50
+Hero calls 249.50
+*** FLOP *** [2c 7d 9h]
+Charlie B checks
+Hero bets 800.00
+Charlie B folds
+Uncalled bet (800.00) returned to Hero
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+Hero shows [Ah Kd] (a pair of Kings)
+bravo shows [Qc Qd] (a pair of Queens)
+Hero collected 1312.50 from main pot
+*** SUMMARY ***
+Total pot 1312.50
+Board [2c 7d 9h Ks 3s]
+Seat 1: alpha folded on the Pre-Flop
+Seat 2: Hero (button) showed [Ah Kd] and won 1312.50 with a pair of Kings
+
+Game Hand #123456800 - Tournament #7654321 - Holdem(No Limit) - Level 3 (30.00/60.00)- 2018/01/01 12:01:40 UTC
+Table '4' 9-max Seat #8 is the button
+Seat 1: alpha (1494.00)
+Seat 2: Hero (3817.00)
+Seat 8: Charlie B (5119.50)
+alpha posts ante 6.00
+Hero posts ante 6.00
+Charlie B posts ante 6.00
+Hero posts the big blind 60.00
+*** HOLE CARDS ***
+Dealt to Hero [7s 7c]
+Charlie B raises 5053.50 to 5113.50 and is all-in
+alpha folds
+Hero calls 3751.00 and is all-in
+*** FLOP *** [7h 2d Kc]
+*** TURN *** [7h 2d Kc] [4s]
+*** RIVER *** [7h 2d Kc 4s] [4d]
+*** SHOW DOWN ***
+Hero collected 7640.00 from main pot
+*** SUMMARY ***
+Total pot 7640.00
+
+Game Hand #123456900 - Tournament #7654399 - Holdem (No Limit) - Level 12 (1,000.00/2,000.00) - 2018/1/2 8:5:9 ET
+Table '1' 2-max Seat #1 is the button
+Seat 2: zed (14,500.00)
+Hero posts the small blind 1,000.00
+zed posts the big blind 2,000.00
+*** HOLE CARDS ***
+Dealt to Hero [Qs Jd]
+Hero raises 23,500.00 to 25,500.00 and is all-in
+zed folds
+Uncalled bet (23,500.00) returned to Hero
+*** SUMMARY ***
+Total pot 4,000.00
+
+Game Hand #123457000 - Tournament #7654399 - Holdem (No Limit) - Level 12 (1,000.00/2,000.00) - 2018/1/2 8:6:9 ET
+Table '1' 2-max Seat #2 is the button
+Seat 1: Hero (27,500.00)
+Seat 2: zed (12,500.00)
+zed posts the small blind 1,000.00
+Dealt to Hero [2s 3d]
+zed folds
+*** SUMMARY ***
+Total pot 3,000.00
+
+Game Hand #123457100 - Tournament #7654399 - Holdem (No Limit) - Level 12 (1,000.00/2,000.00) - 2018/1/2 8:7:9 ET
+Table '1' 2-max Seat #1 is the button
+Seat 1: Hero (28,500.00)
+Seat 2: zed (11,500.00)
+Hero posts the small blind 1,000.00
+zed posts the big blind 2,000.00
+Dealt to Hero [2s 3d]
+Hero folds

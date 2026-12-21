@@ -1,0 +1,4 @@
+adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu), driver NVIDIA 570.195.03
+river_polar plain li: 5000 iterations x 3; CPU 0.0011 ms/iteration (11 threads); wgpu 0.0289 ms/iteration (build 0 ms, 66 KB, 2 units, 32 threads, 2 sweep sets); CPU/GPU 0.04x; mean gain CPU 0.7437 % pot, GPU 0.7422 %; OOP EV CPU 64.3092, GPU 64.3090
+RESULT {"spot":"river_polar","payoff":"plain","storage":"li","iterations":5000,"repeats":3,"cpu_threads":11,"cpu_ms_per_iter":0.001087,"gpu_ms_per_iter":0.028910,"gpu_build_ms":0.156468,"cpu_over_gpu":0.037587,"cpu_samples":[0.001084,0.001087,0.001860],"gpu_samples":[0.029098,0.028910,0.028687],"units":2,"threads":32,"sweep_sets":2,"gpu_kb":66,"gain_cpu_pct":0.743677,"gain_gpu_pct":0.742236,"oop_ev_cpu":64.309200,"oop_ev_gpu":64.309041,"adapter":"NVIDIA GeForce RTX 4090","error":""}
+status 139

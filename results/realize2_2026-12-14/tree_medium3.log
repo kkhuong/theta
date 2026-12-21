@@ -1,0 +1,21 @@
+AcTc6d expl 1.460% pot, 40 its (109s)
+Kc9d5c expl 1.317% pot, 60 its (216s)
+Qc8d6c expl 1.127% pot, 60 its (327s)
+      327.00 real       726.49 user         5.56 sys
+          3098345472  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              558691  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   3  voluntary context switches
+              696314  involuntary context switches
+       6865656152714  instructions retired
+       1914939807478  cycles elapsed
+          3096087072  peak memory footprint

@@ -1,0 +1,41 @@
+realization round 1: 8 heads-up ends solved exactly (59.0% of the flops seen), 0 postflop solves, sampling 17.9 s, tables 0.1 s (cached)
+realization round 2: 8 heads-up ends solved exactly (54.9% of the flops seen), 0 postflop solves, sampling 18.6 s, tables 0.1 s (cached), tables moved 0.0941 of the pot (rms), flop-end frequencies moved 34.32% of deals
+realization round 3: 8 heads-up ends solved exactly (54.8% of the flops seen), 0 postflop solves, sampling 19.3 s, tables 0.1 s (cached), tables moved 0.0749 of the pot (rms), flop-end frequencies moved 14.92% of deals
+realization round 4: spot 8/8 [R2, F, F, F, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0149: R 0.992/0.995 (101.3s, 1.11% pot)
+realization round 4: 8 heads-up ends solved exactly (56.3% of the flops seen), 8 postflop solves, sampling 23.7 s, tables 101.3 s (cached), tables moved 0.0990 of the pot (rms), flop-end frequencies moved 5.82% of deals
+realization round 5: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0604: R 0.957/1.054 (231.7s, 1.08% pot)
+realization round 5: spot 2/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0416: R 1.169/0.733 (237.1s, 1.43% pot)
+realization round 5: spot 3/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0392: R 1.164/0.750 (242.7s, 1.48% pot)
+realization round 5: spot 4/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0347: R 1.166/0.733 (213.8s, 1.45% pot)
+realization round 5: spot 5/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0310: R 1.160/0.727 (183.4s, 1.54% pot)
+realization round 5: spot 6/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0300: R 1.142/0.762 (176.9s, 1.51% pot)
+realization round 5: spot 7/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0287: R 1.148/0.752 (197.5s, 1.54% pot)
+realization round 5: spot 8/8 [F, F, F, R2, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0137: R 0.986/1.019 (108.1s, 1.15% pot)
+realization round 5: 8 heads-up ends solved exactly (59.1% of the flops seen), 64 postflop solves, sampling 24.0 s, tables 1591.3 s, tables moved 0.0484 of the pot (rms), flop-end frequencies moved 4.91% of deals
+realization round 6: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0592: R 0.906/1.105 (152.6s, 1.27% pot)
+realization round 6: spot 2/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0428: R 1.161/0.761 (121.2s, 1.60% pot)
+realization round 6: spot 3/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0401: R 1.161/0.777 (122.1s, 1.55% pot)
+realization round 6: spot 4/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0356: R 1.165/0.752 (101.3s, 1.65% pot)
+realization round 6: spot 5/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0344: R 1.160/0.750 (102.0s, 1.65% pot)
+realization round 6: spot 6/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0317: R 1.145/0.766 (111.3s, 1.69% pot)
+realization round 6: spot 7/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0301: R 1.147/0.765 (113.3s, 1.56% pot)
+realization round 6: spot 8/8 [F, F, F, R2, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0140: R 0.916/1.098 (73.5s, 1.13% pot)
+realization round 6: 8 heads-up ends solved exactly (60.8% of the flops seen), 64 postflop solves, sampling 31.2 s, tables 897.3 s, tables moved 0.0483 of the pot (rms), flop-end frequencies moved 3.46% of deals
+     2801.15 real     16208.37 user       112.27 sys
+          4301537280  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1689051  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  34  voluntary context switches
+            17212445  involuntary context switches
+     141302771649128  instructions retired
+      42890522637951  cycles elapsed
+          4470148672  peak memory footprint

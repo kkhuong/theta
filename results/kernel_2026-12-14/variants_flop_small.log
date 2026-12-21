@@ -1,0 +1,8 @@
+load at start { 25.84 17.09 12.75 }
+flop_small dcfr: 0.5% at 100 it 19.82s, 0.3% at 130 it 25.62s (last 0.279%), pruned 0.0% of traverser actions
+flop_small dcfr-pf: 0.5% at 90 it 19.92s, 0.3% at 115 it 24.69s (last 0.276%), pruned 0.0% of traverser actions
+flop_small linear: 0.5% at 165 it 37.35s, 0.3% at 225 it 48.98s (last 0.295%), pruned 0.0% of traverser actions
+flop_small dcfr+: 0.5% at 110 it 24.16s, 0.3% at 130 it 28.26s (last 0.298%), pruned 0.0% of traverser actions
+flop_small pcfr+: 0.5% at 210 it 51.80s, 0.3% at 275 it 66.35s (last 0.290%), pruned 0.0% of traverser actions
+flop_small pdcfr+: 0.5% at 190 it 59.24s, 0.3% at 240 it 79.62s (last 0.292%), pruned 0.0% of traverser actions
+flop_small dcfr/prune: 0.5% at 100 it 38.54s, 0.3% at 130 it 48.67s (last 0.284%), pruned 0.9% of traverser actions

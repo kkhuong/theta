@@ -1,0 +1,40 @@
+# The spike guard on capped solves: for each spot, storage and iteration cap, postflop_solve with the guard off and
+# on (the default for the last-iterate modes), through `theta --json call`. Writes caps.tsv: the final check, whether
+# it ends mid-spike (at least 3x the best check before it and 0.5 % of the pot above it, a rule independent of the
+# detector), and what the guard did.
+#   snake caps.sn THETA_BIN OUT_DIR
+# Spots (no ante: the pot is dead money at the root):
+#   toy:      Kh7h2h5d, pot 100, 150 behind, one range "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s" for both, turn and
+#             river 75 % + all-in, raises all-in, cap 2 (theta-postflop's compact_storage_on_an_isomorphic_tree).
+#   turn_srp: theta-check's turn_srp, Kh7d2c5s, pot 1000, 2000 behind, BB defend vs BTN open, 33 / 75 % + all-in, cap 2.
+import json, subprocess, sys, os
+theta, out = sys.argv[1], sys.argv[2]
+os.makedirs(out, exist_ok=True)
+BB_DEF = "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o"
+BTN_OPEN = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo"
+toy_r = "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s"
+spots = {
+    'toy': dict(board='Kh7h2h5d', pot=100, stack=150, oop_range=toy_r, ip_range=toy_r, cap=2,
+                bets={'turn': {'bet': '75,a', 'raise': 'a'}, 'river': {'bet': '75,a', 'raise': 'a'}}),
+    'turn_srp': dict(board='Kh7d2c5s', pot=1000, stack=2000, oop_range=BB_DEF, ip_range=BTN_OPEN, cap=2,
+                     bets={'turn': {'bet': '33,75,a', 'raise': 'a'}, 'river': {'bet': '33,75,a', 'raise': 'a'}}),
+}
+caps = {'toy': range(40, 401, 10), 'turn_srp': range(100, 801, 50)}
+def mid(checks):
+    best = min(c['exploitability_pct'] for c in checks[:-1]) if len(checks) > 1 else float('inf')
+    last = checks[-1]['exploitability_pct']
+    return last >= 3 * best and last - best >= 0.5
+rows = ['spot\tstorage\tcap\tguard\titerations\tfinal_pct\tbest_pct\tmid_spike\textended\tending\twarning']
+for name, spot in spots.items():
+    for storage in ['low_memory', 'compact']:
+        for cap in caps[name]:
+            for guard in [False, True]:
+                a = dict(spot, accuracy=0.01, max_iterations=cap, check_every=10, threads=0, cache=False, spike_guard=guard)
+                a.update({'low_memory': True} if storage == 'low_memory' else {'storage': 'compact'})
+                r = json.loads(subprocess.run([theta, '--json', 'call', 'postflop_solve', json.dumps(a)], check=True, capture_output=True).stdout)
+                ch = r['run']['checks']
+                g = r['run'].get('spike_guard') or {}
+                rows.append('\t'.join(map(str, [name, storage, cap, int(guard), r['run']['iterations'], f"{r['exploitability_pct']:.4f}",
+                    f"{min(c['exploitability_pct'] for c in ch):.4f}", int(mid(ch)), int(bool(g)), g.get('ending', ''), int('accuracy_warning' in r)])))
+                print(rows[-1], flush=True)
+open(os.path.join(out, 'caps.tsv'), 'w').write('\n'.join(rows) + '\n')

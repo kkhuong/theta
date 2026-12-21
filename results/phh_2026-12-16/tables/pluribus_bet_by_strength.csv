@@ -1,0 +1,572 @@
+who,street,spot,pot_type,players,strength,n,bet_pct,check_pct
+Humans,flop,cbet,3BP,HU,air,191,55.0,45.0
+Humans,flop,cbet,3BP,HU,air + gutshot,47,76.6,23.4
+Humans,flop,cbet,3BP,HU,air + strong draw,40,70.0,30.0
+Humans,flop,cbet,3BP,HU,set/trips,34,79.4,20.6
+Humans,flop,cbet,3BP,HU,straight+,4,75.0,25.0
+Humans,flop,cbet,3BP,HU,top pair/overpair,170,73.5,26.5
+Humans,flop,cbet,3BP,HU,two pair,6,66.7,33.3
+Humans,flop,cbet,3BP,HU,weak pair,123,46.3,53.7
+Humans,flop,cbet,3BP,MW,air,10,20.0,80.0
+Humans,flop,cbet,3BP,MW,air + strong draw,2,0.0,100.0
+Humans,flop,cbet,3BP,MW,top pair/overpair,9,55.6,44.4
+Humans,flop,cbet,3BP,MW,weak pair,5,40.0,60.0
+Humans,flop,cbet,4BP+,HU,air,25,64.0,36.0
+Humans,flop,cbet,4BP+,HU,air + gutshot,5,60.0,40.0
+Humans,flop,cbet,4BP+,HU,air + strong draw,4,100.0,0.0
+Humans,flop,cbet,4BP+,HU,set/trips,4,75.0,25.0
+Humans,flop,cbet,4BP+,HU,top pair/overpair,31,80.6,19.4
+Humans,flop,cbet,4BP+,HU,weak pair,12,58.3,41.7
+Humans,flop,cbet,SRP,HU,air,1074,45.0,55.0
+Humans,flop,cbet,SRP,HU,air + gutshot,233,65.2,34.8
+Humans,flop,cbet,SRP,HU,air + strong draw,215,67.4,32.6
+Humans,flop,cbet,SRP,HU,set/trips,90,76.7,23.3
+Humans,flop,cbet,SRP,HU,straight+,33,84.8,15.2
+Humans,flop,cbet,SRP,HU,top pair/overpair,535,59.4,40.6
+Humans,flop,cbet,SRP,HU,two pair,55,83.6,16.4
+Humans,flop,cbet,SRP,HU,weak pair,640,41.7,58.3
+Humans,flop,cbet,SRP,MW,air,159,15.7,84.3
+Humans,flop,cbet,SRP,MW,air + gutshot,30,46.7,53.3
+Humans,flop,cbet,SRP,MW,air + strong draw,27,55.6,44.4
+Humans,flop,cbet,SRP,MW,set/trips,9,88.9,11.1
+Humans,flop,cbet,SRP,MW,straight+,8,87.5,12.5
+Humans,flop,cbet,SRP,MW,top pair/overpair,69,36.2,63.8
+Humans,flop,cbet,SRP,MW,two pair,3,33.3,66.7
+Humans,flop,cbet,SRP,MW,weak pair,97,19.6,80.4
+Humans,flop,lead,3BP,HU,air,73,1.4,98.6
+Humans,flop,lead,3BP,HU,air + gutshot,17,0.0,100.0
+Humans,flop,lead,3BP,HU,air + strong draw,20,5.0,95.0
+Humans,flop,lead,3BP,HU,set/trips,20,5.0,95.0
+Humans,flop,lead,3BP,HU,straight+,6,0.0,100.0
+Humans,flop,lead,3BP,HU,top pair/overpair,43,2.3,97.7
+Humans,flop,lead,3BP,HU,two pair,4,0.0,100.0
+Humans,flop,lead,3BP,HU,weak pair,101,1.0,99.0
+Humans,flop,lead,3BP,MW,air,2,0.0,100.0
+Humans,flop,lead,3BP,MW,air + gutshot,1,0.0,100.0
+Humans,flop,lead,3BP,MW,air + strong draw,3,0.0,100.0
+Humans,flop,lead,3BP,MW,set/trips,1,0.0,100.0
+Humans,flop,lead,3BP,MW,straight+,1,0.0,100.0
+Humans,flop,lead,3BP,MW,top pair/overpair,3,0.0,100.0
+Humans,flop,lead,3BP,MW,two pair,1,0.0,100.0
+Humans,flop,lead,3BP,MW,weak pair,9,0.0,100.0
+Humans,flop,lead,4BP+,HU,air,11,0.0,100.0
+Humans,flop,lead,4BP+,HU,air + gutshot,6,0.0,100.0
+Humans,flop,lead,4BP+,HU,air + strong draw,1,0.0,100.0
+Humans,flop,lead,4BP+,HU,set/trips,1,0.0,100.0
+Humans,flop,lead,4BP+,HU,straight+,1,0.0,100.0
+Humans,flop,lead,4BP+,HU,top pair/overpair,12,16.7,83.3
+Humans,flop,lead,4BP+,HU,two pair,1,100.0,0.0
+Humans,flop,lead,4BP+,HU,weak pair,8,0.0,100.0
+Humans,flop,lead,SRP,HU,air,1046,0.0,100.0
+Humans,flop,lead,SRP,HU,air + gutshot,170,0.6,99.4
+Humans,flop,lead,SRP,HU,air + strong draw,199,1.0,99.0
+Humans,flop,lead,SRP,HU,set/trips,60,5.0,95.0
+Humans,flop,lead,SRP,HU,straight+,18,0.0,100.0
+Humans,flop,lead,SRP,HU,top pair/overpair,244,0.0,100.0
+Humans,flop,lead,SRP,HU,two pair,38,2.6,97.4
+Humans,flop,lead,SRP,HU,weak pair,502,1.0,99.0
+Humans,flop,lead,SRP,MW,air,226,0.9,99.1
+Humans,flop,lead,SRP,MW,air + gutshot,50,2.0,98.0
+Humans,flop,lead,SRP,MW,air + strong draw,43,2.3,97.7
+Humans,flop,lead,SRP,MW,set/trips,15,6.7,93.3
+Humans,flop,lead,SRP,MW,straight+,7,0.0,100.0
+Humans,flop,lead,SRP,MW,top pair/overpair,56,3.6,96.4
+Humans,flop,lead,SRP,MW,two pair,9,0.0,100.0
+Humans,flop,lead,SRP,MW,weak pair,174,2.3,97.7
+Humans,flop,stab,3BP,HU,air,39,33.3,66.7
+Humans,flop,stab,3BP,HU,air + gutshot,10,70.0,30.0
+Humans,flop,stab,3BP,HU,air + strong draw,9,66.7,33.3
+Humans,flop,stab,3BP,HU,set/trips,3,100.0,0.0
+Humans,flop,stab,3BP,HU,straight+,3,100.0,0.0
+Humans,flop,stab,3BP,HU,top pair/overpair,16,50.0,50.0
+Humans,flop,stab,3BP,HU,two pair,1,100.0,0.0
+Humans,flop,stab,3BP,HU,weak pair,35,25.7,74.3
+Humans,flop,stab,3BP,MW,air,4,25.0,75.0
+Humans,flop,stab,3BP,MW,air + gutshot,2,0.0,100.0
+Humans,flop,stab,3BP,MW,set/trips,2,50.0,50.0
+Humans,flop,stab,3BP,MW,top pair/overpair,3,33.3,66.7
+Humans,flop,stab,3BP,MW,weak pair,11,18.2,81.8
+Humans,flop,stab,4BP+,HU,air,1,0.0,100.0
+Humans,flop,stab,4BP+,HU,set/trips,2,50.0,50.0
+Humans,flop,stab,4BP+,HU,top pair/overpair,4,25.0,75.0
+Humans,flop,stab,4BP+,HU,weak pair,2,0.0,100.0
+Humans,flop,stab,SRP,HU,air,154,22.1,77.9
+Humans,flop,stab,SRP,HU,air + gutshot,35,51.4,48.6
+Humans,flop,stab,SRP,HU,air + strong draw,26,69.2,30.8
+Humans,flop,stab,SRP,HU,set/trips,17,88.2,11.8
+Humans,flop,stab,SRP,HU,straight+,5,80.0,20.0
+Humans,flop,stab,SRP,HU,top pair/overpair,54,50.0,50.0
+Humans,flop,stab,SRP,HU,two pair,1,100.0,0.0
+Humans,flop,stab,SRP,HU,weak pair,124,23.4,76.6
+Humans,flop,stab,SRP,MW,air,54,42.6,57.4
+Humans,flop,stab,SRP,MW,air + gutshot,11,54.5,45.5
+Humans,flop,stab,SRP,MW,air + strong draw,9,44.4,55.6
+Humans,flop,stab,SRP,MW,set/trips,9,88.9,11.1
+Humans,flop,stab,SRP,MW,straight+,5,100.0,0.0
+Humans,flop,stab,SRP,MW,top pair/overpair,46,76.1,23.9
+Humans,flop,stab,SRP,MW,two pair,2,100.0,0.0
+Humans,flop,stab,SRP,MW,weak pair,66,28.8,71.2
+Humans,flop,stab,limped,HU,air,275,21.1,78.9
+Humans,flop,stab,limped,HU,air + gutshot,31,41.9,58.1
+Humans,flop,stab,limped,HU,air + strong draw,32,50.0,50.0
+Humans,flop,stab,limped,HU,set/trips,7,85.7,14.3
+Humans,flop,stab,limped,HU,straight+,4,50.0,50.0
+Humans,flop,stab,limped,HU,top pair/overpair,66,60.6,39.4
+Humans,flop,stab,limped,HU,two pair,16,75.0,25.0
+Humans,flop,stab,limped,HU,weak pair,109,25.7,74.3
+Humans,flop,stab,limped,MW,air,21,4.8,95.2
+Humans,flop,stab,limped,MW,air + gutshot,2,0.0,100.0
+Humans,flop,stab,limped,MW,air + strong draw,2,50.0,50.0
+Humans,flop,stab,limped,MW,weak pair,2,0.0,100.0
+Humans,river,cbet,3BP,HU,air,38,55.3,44.7
+Humans,river,cbet,3BP,HU,set/trips,18,72.2,27.8
+Humans,river,cbet,3BP,HU,straight+,17,94.1,5.9
+Humans,river,cbet,3BP,HU,top pair/overpair,34,52.9,47.1
+Humans,river,cbet,3BP,HU,two pair,4,50.0,50.0
+Humans,river,cbet,3BP,HU,weak pair,25,28.0,72.0
+Humans,river,cbet,3BP,MW,two pair,1,0.0,100.0
+Humans,river,cbet,4BP+,HU,air,1,0.0,100.0
+Humans,river,cbet,4BP+,HU,set/trips,1,100.0,0.0
+Humans,river,cbet,4BP+,HU,straight+,2,50.0,50.0
+Humans,river,cbet,4BP+,HU,top pair/overpair,2,0.0,100.0
+Humans,river,cbet,4BP+,HU,two pair,1,100.0,0.0
+Humans,river,cbet,4BP+,HU,weak pair,3,0.0,100.0
+Humans,river,cbet,SRP,HU,air,178,55.6,44.4
+Humans,river,cbet,SRP,HU,set/trips,53,84.9,15.1
+Humans,river,cbet,SRP,HU,straight+,127,83.5,16.5
+Humans,river,cbet,SRP,HU,top pair/overpair,99,64.6,35.4
+Humans,river,cbet,SRP,HU,two pair,55,72.7,27.3
+Humans,river,cbet,SRP,HU,weak pair,109,18.3,81.7
+Humans,river,cbet,SRP,MW,air,3,33.3,66.7
+Humans,river,cbet,SRP,MW,straight+,3,33.3,66.7
+Humans,river,cbet,SRP,MW,weak pair,1,0.0,100.0
+Humans,river,cbet,limped,HU,air,33,63.6,36.4
+Humans,river,cbet,limped,HU,set/trips,4,50.0,50.0
+Humans,river,cbet,limped,HU,straight+,14,71.4,28.6
+Humans,river,cbet,limped,HU,top pair/overpair,12,75.0,25.0
+Humans,river,cbet,limped,HU,two pair,4,100.0,0.0
+Humans,river,cbet,limped,HU,weak pair,11,27.3,72.7
+Humans,river,lead,3BP,HU,air,5,0.0,100.0
+Humans,river,lead,3BP,HU,set/trips,10,10.0,90.0
+Humans,river,lead,3BP,HU,straight+,14,14.3,85.7
+Humans,river,lead,3BP,HU,top pair/overpair,14,0.0,100.0
+Humans,river,lead,3BP,HU,two pair,2,0.0,100.0
+Humans,river,lead,3BP,HU,weak pair,19,0.0,100.0
+Humans,river,lead,4BP+,HU,top pair/overpair,1,0.0,100.0
+Humans,river,lead,4BP+,HU,weak pair,1,0.0,100.0
+Humans,river,lead,SRP,HU,air,32,3.1,96.9
+Humans,river,lead,SRP,HU,set/trips,20,0.0,100.0
+Humans,river,lead,SRP,HU,straight+,49,12.2,87.8
+Humans,river,lead,SRP,HU,top pair/overpair,68,1.5,98.5
+Humans,river,lead,SRP,HU,two pair,17,5.9,94.1
+Humans,river,lead,SRP,HU,weak pair,111,2.7,97.3
+Humans,river,lead,SRP,MW,air,1,0.0,100.0
+Humans,river,lead,SRP,MW,top pair/overpair,2,0.0,100.0
+Humans,river,lead,limped,HU,air,6,0.0,100.0
+Humans,river,lead,limped,HU,set/trips,2,0.0,100.0
+Humans,river,lead,limped,HU,straight+,2,0.0,100.0
+Humans,river,lead,limped,HU,top pair/overpair,5,0.0,100.0
+Humans,river,lead,limped,HU,two pair,1,0.0,100.0
+Humans,river,lead,limped,HU,weak pair,7,0.0,100.0
+Humans,river,stab,3BP,HU,air,84,32.1,67.9
+Humans,river,stab,3BP,HU,set/trips,11,63.6,36.4
+Humans,river,stab,3BP,HU,straight+,44,68.2,31.8
+Humans,river,stab,3BP,HU,top pair/overpair,55,47.3,52.7
+Humans,river,stab,3BP,HU,two pair,10,30.0,70.0
+Humans,river,stab,3BP,HU,weak pair,126,15.9,84.1
+Humans,river,stab,3BP,MW,air,2,50.0,50.0
+Humans,river,stab,3BP,MW,straight+,2,50.0,50.0
+Humans,river,stab,3BP,MW,top pair/overpair,1,0.0,100.0
+Humans,river,stab,3BP,MW,weak pair,3,0.0,100.0
+Humans,river,stab,4BP+,HU,air,7,42.9,57.1
+Humans,river,stab,4BP+,HU,straight+,5,80.0,20.0
+Humans,river,stab,4BP+,HU,top pair/overpair,5,80.0,20.0
+Humans,river,stab,4BP+,HU,weak pair,7,14.3,85.7
+Humans,river,stab,SRP,HU,air,592,28.7,71.3
+Humans,river,stab,SRP,HU,set/trips,47,74.5,25.5
+Humans,river,stab,SRP,HU,straight+,177,67.2,32.8
+Humans,river,stab,SRP,HU,top pair/overpair,190,62.1,37.9
+Humans,river,stab,SRP,HU,two pair,74,66.2,33.8
+Humans,river,stab,SRP,HU,weak pair,623,25.8,74.2
+Humans,river,stab,SRP,MW,air,68,20.6,79.4
+Humans,river,stab,SRP,MW,set/trips,6,66.7,33.3
+Humans,river,stab,SRP,MW,straight+,20,60.0,40.0
+Humans,river,stab,SRP,MW,top pair/overpair,28,35.7,64.3
+Humans,river,stab,SRP,MW,two pair,5,60.0,40.0
+Humans,river,stab,SRP,MW,weak pair,93,8.6,91.4
+Humans,river,stab,limped,HU,air,96,16.7,83.3
+Humans,river,stab,limped,HU,set/trips,2,100.0,0.0
+Humans,river,stab,limped,HU,straight+,18,72.2,27.8
+Humans,river,stab,limped,HU,top pair/overpair,10,90.0,10.0
+Humans,river,stab,limped,HU,two pair,10,80.0,20.0
+Humans,river,stab,limped,HU,weak pair,66,33.3,66.7
+Humans,river,stab,limped,MW,air,6,33.3,66.7
+Humans,river,stab,limped,MW,top pair/overpair,1,100.0,0.0
+Humans,river,stab,limped,MW,weak pair,2,0.0,100.0
+Humans,turn,cbet,3BP,HU,air,39,30.8,69.2
+Humans,turn,cbet,3BP,HU,air + gutshot,19,42.1,57.9
+Humans,turn,cbet,3BP,HU,air + strong draw,27,66.7,33.3
+Humans,turn,cbet,3BP,HU,set/trips,23,60.9,39.1
+Humans,turn,cbet,3BP,HU,straight+,10,60.0,40.0
+Humans,turn,cbet,3BP,HU,top pair/overpair,69,62.3,37.7
+Humans,turn,cbet,3BP,HU,two pair,6,83.3,16.7
+Humans,turn,cbet,3BP,HU,weak pair,52,23.1,76.9
+Humans,turn,cbet,3BP,MW,top pair/overpair,1,0.0,100.0
+Humans,turn,cbet,4BP+,HU,air,3,33.3,66.7
+Humans,turn,cbet,4BP+,HU,air + gutshot,4,100.0,0.0
+Humans,turn,cbet,4BP+,HU,air + strong draw,3,100.0,0.0
+Humans,turn,cbet,4BP+,HU,straight+,1,0.0,100.0
+Humans,turn,cbet,4BP+,HU,top pair/overpair,10,80.0,20.0
+Humans,turn,cbet,4BP+,HU,weak pair,3,0.0,100.0
+Humans,turn,cbet,SRP,HU,air,157,19.7,80.3
+Humans,turn,cbet,SRP,HU,air + gutshot,93,46.2,53.8
+Humans,turn,cbet,SRP,HU,air + strong draw,134,68.7,31.3
+Humans,turn,cbet,SRP,HU,set/trips,68,88.2,11.8
+Humans,turn,cbet,SRP,HU,straight+,83,65.1,34.9
+Humans,turn,cbet,SRP,HU,top pair/overpair,149,60.4,39.6
+Humans,turn,cbet,SRP,HU,two pair,49,81.6,18.4
+Humans,turn,cbet,SRP,HU,weak pair,233,23.2,76.8
+Humans,turn,cbet,SRP,MW,air,1,0.0,100.0
+Humans,turn,cbet,SRP,MW,air + gutshot,1,0.0,100.0
+Humans,turn,cbet,SRP,MW,air + strong draw,3,33.3,66.7
+Humans,turn,cbet,SRP,MW,straight+,1,0.0,100.0
+Humans,turn,cbet,SRP,MW,top pair/overpair,2,0.0,100.0
+Humans,turn,cbet,SRP,MW,weak pair,4,25.0,75.0
+Humans,turn,cbet,limped,HU,air,20,15.0,85.0
+Humans,turn,cbet,limped,HU,air + gutshot,9,55.6,44.4
+Humans,turn,cbet,limped,HU,air + strong draw,15,80.0,20.0
+Humans,turn,cbet,limped,HU,set/trips,5,80.0,20.0
+Humans,turn,cbet,limped,HU,straight+,6,50.0,50.0
+Humans,turn,cbet,limped,HU,top pair/overpair,16,87.5,12.5
+Humans,turn,cbet,limped,HU,two pair,10,70.0,30.0
+Humans,turn,cbet,limped,HU,weak pair,17,23.5,76.5
+Humans,turn,lead,3BP,HU,air,10,0.0,100.0
+Humans,turn,lead,3BP,HU,air + gutshot,10,10.0,90.0
+Humans,turn,lead,3BP,HU,air + strong draw,4,0.0,100.0
+Humans,turn,lead,3BP,HU,set/trips,9,11.1,88.9
+Humans,turn,lead,3BP,HU,straight+,8,0.0,100.0
+Humans,turn,lead,3BP,HU,top pair/overpair,25,4.0,96.0
+Humans,turn,lead,3BP,HU,two pair,4,0.0,100.0
+Humans,turn,lead,3BP,HU,weak pair,56,1.8,98.2
+Humans,turn,lead,4BP+,HU,air,1,0.0,100.0
+Humans,turn,lead,4BP+,HU,air + gutshot,3,0.0,100.0
+Humans,turn,lead,4BP+,HU,air + strong draw,1,0.0,100.0
+Humans,turn,lead,4BP+,HU,set/trips,1,0.0,100.0
+Humans,turn,lead,4BP+,HU,top pair/overpair,4,0.0,100.0
+Humans,turn,lead,4BP+,HU,weak pair,1,0.0,100.0
+Humans,turn,lead,SRP,HU,air,57,0.0,100.0
+Humans,turn,lead,SRP,HU,air + gutshot,52,3.8,96.2
+Humans,turn,lead,SRP,HU,air + strong draw,89,5.6,94.4
+Humans,turn,lead,SRP,HU,set/trips,29,6.9,93.1
+Humans,turn,lead,SRP,HU,straight+,58,8.6,91.4
+Humans,turn,lead,SRP,HU,top pair/overpair,137,1.5,98.5
+Humans,turn,lead,SRP,HU,two pair,29,6.9,93.1
+Humans,turn,lead,SRP,HU,weak pair,263,1.5,98.5
+Humans,turn,lead,SRP,MW,air,1,0.0,100.0
+Humans,turn,lead,SRP,MW,air + strong draw,3,0.0,100.0
+Humans,turn,lead,SRP,MW,straight+,1,0.0,100.0
+Humans,turn,lead,SRP,MW,top pair/overpair,6,0.0,100.0
+Humans,turn,lead,SRP,MW,two pair,1,100.0,0.0
+Humans,turn,lead,SRP,MW,weak pair,6,0.0,100.0
+Humans,turn,lead,limped,HU,air,8,0.0,100.0
+Humans,turn,lead,limped,HU,air + gutshot,1,0.0,100.0
+Humans,turn,lead,limped,HU,air + strong draw,5,20.0,80.0
+Humans,turn,lead,limped,HU,straight+,2,0.0,100.0
+Humans,turn,lead,limped,HU,top pair/overpair,3,0.0,100.0
+Humans,turn,lead,limped,HU,two pair,1,0.0,100.0
+Humans,turn,lead,limped,HU,weak pair,11,0.0,100.0
+Humans,turn,stab,3BP,HU,air,62,16.1,83.9
+Humans,turn,stab,3BP,HU,air + gutshot,24,50.0,50.0
+Humans,turn,stab,3BP,HU,air + strong draw,41,56.1,43.9
+Humans,turn,stab,3BP,HU,set/trips,16,81.2,18.8
+Humans,turn,stab,3BP,HU,straight+,28,60.7,39.3
+Humans,turn,stab,3BP,HU,top pair/overpair,64,53.1,46.9
+Humans,turn,stab,3BP,HU,two pair,7,71.4,28.6
+Humans,turn,stab,3BP,HU,weak pair,123,13.8,86.2
+Humans,turn,stab,3BP,MW,air,2,0.0,100.0
+Humans,turn,stab,3BP,MW,air + gutshot,1,0.0,100.0
+Humans,turn,stab,3BP,MW,air + strong draw,5,80.0,20.0
+Humans,turn,stab,3BP,MW,set/trips,2,100.0,0.0
+Humans,turn,stab,3BP,MW,straight+,2,50.0,50.0
+Humans,turn,stab,3BP,MW,top pair/overpair,5,40.0,60.0
+Humans,turn,stab,3BP,MW,two pair,2,100.0,0.0
+Humans,turn,stab,3BP,MW,weak pair,3,33.3,66.7
+Humans,turn,stab,4BP+,HU,air,8,25.0,75.0
+Humans,turn,stab,4BP+,HU,air + gutshot,4,25.0,75.0
+Humans,turn,stab,4BP+,HU,air + strong draw,3,33.3,66.7
+Humans,turn,stab,4BP+,HU,set/trips,3,66.7,33.3
+Humans,turn,stab,4BP+,HU,straight+,2,0.0,100.0
+Humans,turn,stab,4BP+,HU,top pair/overpair,6,66.7,33.3
+Humans,turn,stab,4BP+,HU,weak pair,11,36.4,63.6
+Humans,turn,stab,SRP,HU,air,601,12.8,87.2
+Humans,turn,stab,SRP,HU,air + gutshot,215,41.9,58.1
+Humans,turn,stab,SRP,HU,air + strong draw,206,58.7,41.3
+Humans,turn,stab,SRP,HU,set/trips,69,82.6,17.4
+Humans,turn,stab,SRP,HU,straight+,80,73.8,26.2
+Humans,turn,stab,SRP,HU,top pair/overpair,313,61.3,38.7
+Humans,turn,stab,SRP,HU,two pair,71,80.3,19.7
+Humans,turn,stab,SRP,HU,weak pair,652,13.2,86.8
+Humans,turn,stab,SRP,MW,air,107,5.6,94.4
+Humans,turn,stab,SRP,MW,air + gutshot,46,26.1,73.9
+Humans,turn,stab,SRP,MW,air + strong draw,46,65.2,34.8
+Humans,turn,stab,SRP,MW,set/trips,19,68.4,31.6
+Humans,turn,stab,SRP,MW,straight+,18,50.0,50.0
+Humans,turn,stab,SRP,MW,top pair/overpair,60,41.7,58.3
+Humans,turn,stab,SRP,MW,two pair,13,84.6,15.4
+Humans,turn,stab,SRP,MW,weak pair,149,7.4,92.6
+Humans,turn,stab,limped,HU,air,110,14.5,85.5
+Humans,turn,stab,limped,HU,air + gutshot,34,41.2,58.8
+Humans,turn,stab,limped,HU,air + strong draw,29,69.0,31.0
+Humans,turn,stab,limped,HU,set/trips,3,100.0,0.0
+Humans,turn,stab,limped,HU,straight+,11,54.5,45.5
+Humans,turn,stab,limped,HU,top pair/overpair,21,61.9,38.1
+Humans,turn,stab,limped,HU,two pair,7,57.1,42.9
+Humans,turn,stab,limped,HU,weak pair,69,13.0,87.0
+Humans,turn,stab,limped,MW,air,6,0.0,100.0
+Humans,turn,stab,limped,MW,air + gutshot,3,33.3,66.7
+Humans,turn,stab,limped,MW,air + strong draw,3,100.0,0.0
+Humans,turn,stab,limped,MW,weak pair,5,0.0,100.0
+Pluribus,flop,cbet,3BP,HU,air,49,71.4,28.6
+Pluribus,flop,cbet,3BP,HU,air + gutshot,8,75.0,25.0
+Pluribus,flop,cbet,3BP,HU,air + strong draw,12,58.3,41.7
+Pluribus,flop,cbet,3BP,HU,set/trips,3,66.7,33.3
+Pluribus,flop,cbet,3BP,HU,straight+,1,100.0,0.0
+Pluribus,flop,cbet,3BP,HU,top pair/overpair,31,80.6,19.4
+Pluribus,flop,cbet,3BP,HU,two pair,1,100.0,0.0
+Pluribus,flop,cbet,3BP,HU,weak pair,20,80.0,20.0
+Pluribus,flop,cbet,3BP,MW,air,2,0.0,100.0
+Pluribus,flop,cbet,3BP,MW,air + gutshot,1,0.0,100.0
+Pluribus,flop,cbet,3BP,MW,air + strong draw,1,0.0,100.0
+Pluribus,flop,cbet,3BP,MW,weak pair,2,50.0,50.0
+Pluribus,flop,cbet,4BP+,HU,air,7,85.7,14.3
+Pluribus,flop,cbet,4BP+,HU,air + gutshot,1,100.0,0.0
+Pluribus,flop,cbet,4BP+,HU,top pair/overpair,8,87.5,12.5
+Pluribus,flop,cbet,SRP,HU,air,228,46.9,53.1
+Pluribus,flop,cbet,SRP,HU,air + gutshot,36,61.1,38.9
+Pluribus,flop,cbet,SRP,HU,air + strong draw,43,69.8,30.2
+Pluribus,flop,cbet,SRP,HU,set/trips,21,81.0,19.0
+Pluribus,flop,cbet,SRP,HU,straight+,7,71.4,28.6
+Pluribus,flop,cbet,SRP,HU,top pair/overpair,117,59.8,40.2
+Pluribus,flop,cbet,SRP,HU,two pair,9,88.9,11.1
+Pluribus,flop,cbet,SRP,HU,weak pair,144,41.0,59.0
+Pluribus,flop,cbet,SRP,MW,air,31,22.6,77.4
+Pluribus,flop,cbet,SRP,MW,air + gutshot,10,30.0,70.0
+Pluribus,flop,cbet,SRP,MW,air + strong draw,4,0.0,100.0
+Pluribus,flop,cbet,SRP,MW,set/trips,1,100.0,0.0
+Pluribus,flop,cbet,SRP,MW,straight+,1,0.0,100.0
+Pluribus,flop,cbet,SRP,MW,top pair/overpair,17,41.2,58.8
+Pluribus,flop,cbet,SRP,MW,weak pair,19,21.1,78.9
+Pluribus,flop,lead,3BP,HU,air,13,15.4,84.6
+Pluribus,flop,lead,3BP,HU,air + gutshot,2,0.0,100.0
+Pluribus,flop,lead,3BP,HU,set/trips,5,0.0,100.0
+Pluribus,flop,lead,3BP,HU,straight+,1,0.0,100.0
+Pluribus,flop,lead,3BP,HU,top pair/overpair,5,0.0,100.0
+Pluribus,flop,lead,3BP,HU,weak pair,11,0.0,100.0
+Pluribus,flop,lead,3BP,MW,air,1,0.0,100.0
+Pluribus,flop,lead,3BP,MW,air + strong draw,1,0.0,100.0
+Pluribus,flop,lead,3BP,MW,straight+,1,0.0,100.0
+Pluribus,flop,lead,3BP,MW,top pair/overpair,1,0.0,100.0
+Pluribus,flop,lead,4BP+,HU,air,6,16.7,83.3
+Pluribus,flop,lead,4BP+,HU,set/trips,2,0.0,100.0
+Pluribus,flop,lead,4BP+,HU,top pair/overpair,2,0.0,100.0
+Pluribus,flop,lead,4BP+,HU,weak pair,2,50.0,50.0
+Pluribus,flop,lead,SRP,HU,air,170,0.0,100.0
+Pluribus,flop,lead,SRP,HU,air + gutshot,36,0.0,100.0
+Pluribus,flop,lead,SRP,HU,air + strong draw,35,0.0,100.0
+Pluribus,flop,lead,SRP,HU,set/trips,14,0.0,100.0
+Pluribus,flop,lead,SRP,HU,straight+,6,0.0,100.0
+Pluribus,flop,lead,SRP,HU,top pair/overpair,53,0.0,100.0
+Pluribus,flop,lead,SRP,HU,two pair,2,0.0,100.0
+Pluribus,flop,lead,SRP,HU,weak pair,117,0.0,100.0
+Pluribus,flop,lead,SRP,MW,air,45,4.4,95.6
+Pluribus,flop,lead,SRP,MW,air + gutshot,9,11.1,88.9
+Pluribus,flop,lead,SRP,MW,air + strong draw,12,8.3,91.7
+Pluribus,flop,lead,SRP,MW,set/trips,3,0.0,100.0
+Pluribus,flop,lead,SRP,MW,straight+,3,33.3,66.7
+Pluribus,flop,lead,SRP,MW,top pair/overpair,15,6.7,93.3
+Pluribus,flop,lead,SRP,MW,two pair,5,20.0,80.0
+Pluribus,flop,lead,SRP,MW,weak pair,34,5.9,94.1
+Pluribus,flop,stab,3BP,HU,air,10,60.0,40.0
+Pluribus,flop,stab,3BP,HU,air + gutshot,3,33.3,66.7
+Pluribus,flop,stab,3BP,HU,air + strong draw,1,100.0,0.0
+Pluribus,flop,stab,3BP,HU,set/trips,2,0.0,100.0
+Pluribus,flop,stab,3BP,HU,straight+,1,100.0,0.0
+Pluribus,flop,stab,3BP,HU,top pair/overpair,2,0.0,100.0
+Pluribus,flop,stab,3BP,HU,weak pair,10,30.0,70.0
+Pluribus,flop,stab,3BP,MW,air + gutshot,1,0.0,100.0
+Pluribus,flop,stab,3BP,MW,top pair/overpair,1,100.0,0.0
+Pluribus,flop,stab,3BP,MW,weak pair,1,100.0,0.0
+Pluribus,flop,stab,4BP+,HU,air,1,100.0,0.0
+Pluribus,flop,stab,4BP+,HU,top pair/overpair,1,0.0,100.0
+Pluribus,flop,stab,SRP,HU,air,33,30.3,69.7
+Pluribus,flop,stab,SRP,HU,air + gutshot,4,25.0,75.0
+Pluribus,flop,stab,SRP,HU,air + strong draw,7,42.9,57.1
+Pluribus,flop,stab,SRP,HU,straight+,1,0.0,100.0
+Pluribus,flop,stab,SRP,HU,top pair/overpair,10,30.0,70.0
+Pluribus,flop,stab,SRP,HU,two pair,1,100.0,0.0
+Pluribus,flop,stab,SRP,HU,weak pair,26,38.5,61.5
+Pluribus,flop,stab,SRP,MW,air,16,37.5,62.5
+Pluribus,flop,stab,SRP,MW,air + gutshot,5,40.0,60.0
+Pluribus,flop,stab,SRP,MW,air + strong draw,4,25.0,75.0
+Pluribus,flop,stab,SRP,MW,set/trips,2,50.0,50.0
+Pluribus,flop,stab,SRP,MW,top pair/overpair,7,28.6,71.4
+Pluribus,flop,stab,SRP,MW,two pair,1,100.0,0.0
+Pluribus,flop,stab,SRP,MW,weak pair,14,14.3,85.7
+Pluribus,flop,stab,limped,HU,air,58,43.1,56.9
+Pluribus,flop,stab,limped,HU,air + gutshot,8,37.5,62.5
+Pluribus,flop,stab,limped,HU,air + strong draw,3,33.3,66.7
+Pluribus,flop,stab,limped,HU,set/trips,1,100.0,0.0
+Pluribus,flop,stab,limped,HU,straight+,1,0.0,100.0
+Pluribus,flop,stab,limped,HU,top pair/overpair,11,72.7,27.3
+Pluribus,flop,stab,limped,HU,two pair,2,50.0,50.0
+Pluribus,flop,stab,limped,HU,weak pair,25,44.0,56.0
+Pluribus,flop,stab,limped,MW,air,4,25.0,75.0
+Pluribus,flop,stab,limped,MW,top pair/overpair,1,0.0,100.0
+Pluribus,river,cbet,3BP,HU,air,7,57.1,42.9
+Pluribus,river,cbet,3BP,HU,set/trips,1,100.0,0.0
+Pluribus,river,cbet,3BP,HU,straight+,2,50.0,50.0
+Pluribus,river,cbet,3BP,HU,top pair/overpair,1,100.0,0.0
+Pluribus,river,cbet,3BP,HU,weak pair,2,0.0,100.0
+Pluribus,river,cbet,4BP+,HU,straight+,1,100.0,0.0
+Pluribus,river,cbet,SRP,HU,air,44,54.5,45.5
+Pluribus,river,cbet,SRP,HU,set/trips,11,63.6,36.4
+Pluribus,river,cbet,SRP,HU,straight+,29,69.0,31.0
+Pluribus,river,cbet,SRP,HU,top pair/overpair,16,25.0,75.0
+Pluribus,river,cbet,SRP,HU,two pair,4,25.0,75.0
+Pluribus,river,cbet,SRP,HU,weak pair,29,31.0,69.0
+Pluribus,river,cbet,limped,HU,air,4,25.0,75.0
+Pluribus,river,cbet,limped,HU,straight+,1,100.0,0.0
+Pluribus,river,lead,3BP,HU,air,3,0.0,100.0
+Pluribus,river,lead,3BP,HU,straight+,2,50.0,50.0
+Pluribus,river,lead,3BP,HU,top pair/overpair,2,0.0,100.0
+Pluribus,river,lead,3BP,HU,two pair,1,100.0,0.0
+Pluribus,river,lead,SRP,HU,air,6,0.0,100.0
+Pluribus,river,lead,SRP,HU,set/trips,5,0.0,100.0
+Pluribus,river,lead,SRP,HU,straight+,6,0.0,100.0
+Pluribus,river,lead,SRP,HU,top pair/overpair,16,0.0,100.0
+Pluribus,river,lead,SRP,HU,two pair,11,0.0,100.0
+Pluribus,river,lead,SRP,HU,weak pair,26,0.0,100.0
+Pluribus,river,lead,SRP,MW,two pair,1,0.0,100.0
+Pluribus,river,lead,limped,HU,air,1,0.0,100.0
+Pluribus,river,lead,limped,HU,straight+,1,0.0,100.0
+Pluribus,river,lead,limped,HU,top pair/overpair,3,0.0,100.0
+Pluribus,river,lead,limped,HU,weak pair,4,0.0,100.0
+Pluribus,river,stab,3BP,HU,air,17,29.4,70.6
+Pluribus,river,stab,3BP,HU,set/trips,5,20.0,80.0
+Pluribus,river,stab,3BP,HU,straight+,13,46.2,53.8
+Pluribus,river,stab,3BP,HU,top pair/overpair,11,54.5,45.5
+Pluribus,river,stab,3BP,HU,two pair,2,50.0,50.0
+Pluribus,river,stab,3BP,HU,weak pair,16,31.2,68.8
+Pluribus,river,stab,3BP,MW,air,2,50.0,50.0
+Pluribus,river,stab,4BP+,HU,air,3,33.3,66.7
+Pluribus,river,stab,4BP+,HU,straight+,1,100.0,0.0
+Pluribus,river,stab,4BP+,HU,top pair/overpair,4,75.0,25.0
+Pluribus,river,stab,4BP+,HU,weak pair,2,0.0,100.0
+Pluribus,river,stab,SRP,HU,air,85,36.5,63.5
+Pluribus,river,stab,SRP,HU,set/trips,17,70.6,29.4
+Pluribus,river,stab,SRP,HU,straight+,24,75.0,25.0
+Pluribus,river,stab,SRP,HU,top pair/overpair,60,60.0,40.0
+Pluribus,river,stab,SRP,HU,two pair,14,50.0,50.0
+Pluribus,river,stab,SRP,HU,weak pair,121,24.0,76.0
+Pluribus,river,stab,SRP,MW,air,22,18.2,81.8
+Pluribus,river,stab,SRP,MW,straight+,6,66.7,33.3
+Pluribus,river,stab,SRP,MW,top pair/overpair,6,33.3,66.7
+Pluribus,river,stab,SRP,MW,two pair,2,0.0,100.0
+Pluribus,river,stab,SRP,MW,weak pair,15,6.7,93.3
+Pluribus,river,stab,limped,HU,air,19,26.3,73.7
+Pluribus,river,stab,limped,HU,set/trips,1,100.0,0.0
+Pluribus,river,stab,limped,HU,straight+,1,100.0,0.0
+Pluribus,river,stab,limped,HU,top pair/overpair,3,33.3,66.7
+Pluribus,river,stab,limped,HU,two pair,1,100.0,0.0
+Pluribus,river,stab,limped,HU,weak pair,9,22.2,77.8
+Pluribus,turn,cbet,3BP,HU,air,20,45.0,55.0
+Pluribus,turn,cbet,3BP,HU,air + gutshot,4,75.0,25.0
+Pluribus,turn,cbet,3BP,HU,air + strong draw,8,37.5,62.5
+Pluribus,turn,cbet,3BP,HU,set/trips,2,50.0,50.0
+Pluribus,turn,cbet,3BP,HU,straight+,4,50.0,50.0
+Pluribus,turn,cbet,3BP,HU,top pair/overpair,11,45.5,54.5
+Pluribus,turn,cbet,3BP,HU,two pair,2,100.0,0.0
+Pluribus,turn,cbet,3BP,HU,weak pair,8,0.0,100.0
+Pluribus,turn,cbet,4BP+,HU,air,2,50.0,50.0
+Pluribus,turn,cbet,4BP+,HU,air + strong draw,3,33.3,66.7
+Pluribus,turn,cbet,4BP+,HU,set/trips,1,0.0,100.0
+Pluribus,turn,cbet,4BP+,HU,top pair/overpair,5,60.0,40.0
+Pluribus,turn,cbet,SRP,HU,air,33,30.3,69.7
+Pluribus,turn,cbet,SRP,HU,air + gutshot,21,33.3,66.7
+Pluribus,turn,cbet,SRP,HU,air + strong draw,19,52.6,47.4
+Pluribus,turn,cbet,SRP,HU,set/trips,12,83.3,16.7
+Pluribus,turn,cbet,SRP,HU,straight+,13,69.2,30.8
+Pluribus,turn,cbet,SRP,HU,top pair/overpair,30,50.0,50.0
+Pluribus,turn,cbet,SRP,HU,two pair,5,20.0,80.0
+Pluribus,turn,cbet,SRP,HU,weak pair,32,28.1,71.9
+Pluribus,turn,cbet,SRP,MW,air + gutshot,1,0.0,100.0
+Pluribus,turn,cbet,SRP,MW,top pair/overpair,2,50.0,50.0
+Pluribus,turn,cbet,limped,HU,air,8,25.0,75.0
+Pluribus,turn,cbet,limped,HU,air + gutshot,3,33.3,66.7
+Pluribus,turn,cbet,limped,HU,air + strong draw,3,66.7,33.3
+Pluribus,turn,cbet,limped,HU,straight+,1,100.0,0.0
+Pluribus,turn,cbet,limped,HU,top pair/overpair,4,50.0,50.0
+Pluribus,turn,cbet,limped,HU,two pair,1,100.0,0.0
+Pluribus,turn,cbet,limped,HU,weak pair,5,20.0,80.0
+Pluribus,turn,lead,3BP,HU,air + strong draw,2,0.0,100.0
+Pluribus,turn,lead,3BP,HU,set/trips,2,0.0,100.0
+Pluribus,turn,lead,3BP,HU,straight+,3,33.3,66.7
+Pluribus,turn,lead,3BP,HU,top pair/overpair,2,0.0,100.0
+Pluribus,turn,lead,3BP,HU,weak pair,4,0.0,100.0
+Pluribus,turn,lead,4BP+,HU,air,2,50.0,50.0
+Pluribus,turn,lead,SRP,HU,air,12,16.7,83.3
+Pluribus,turn,lead,SRP,HU,air + gutshot,2,50.0,50.0
+Pluribus,turn,lead,SRP,HU,air + strong draw,17,5.9,94.1
+Pluribus,turn,lead,SRP,HU,set/trips,12,41.7,58.3
+Pluribus,turn,lead,SRP,HU,straight+,6,50.0,50.0
+Pluribus,turn,lead,SRP,HU,top pair/overpair,29,0.0,100.0
+Pluribus,turn,lead,SRP,HU,two pair,8,12.5,87.5
+Pluribus,turn,lead,SRP,HU,weak pair,48,6.2,93.8
+Pluribus,turn,lead,SRP,MW,air + gutshot,1,0.0,100.0
+Pluribus,turn,lead,SRP,MW,air + strong draw,2,0.0,100.0
+Pluribus,turn,lead,SRP,MW,top pair/overpair,1,0.0,100.0
+Pluribus,turn,lead,SRP,MW,weak pair,1,0.0,100.0
+Pluribus,turn,lead,limped,HU,air,1,0.0,100.0
+Pluribus,turn,lead,limped,HU,air + gutshot,1,0.0,100.0
+Pluribus,turn,lead,limped,HU,set/trips,1,0.0,100.0
+Pluribus,turn,lead,limped,HU,straight+,1,0.0,100.0
+Pluribus,turn,lead,limped,HU,top pair/overpair,1,0.0,100.0
+Pluribus,turn,lead,limped,HU,weak pair,3,0.0,100.0
+Pluribus,turn,stab,3BP,HU,air,11,9.1,90.9
+Pluribus,turn,stab,3BP,HU,air + gutshot,5,40.0,60.0
+Pluribus,turn,stab,3BP,HU,air + strong draw,7,42.9,57.1
+Pluribus,turn,stab,3BP,HU,set/trips,7,57.1,42.9
+Pluribus,turn,stab,3BP,HU,straight+,3,33.3,66.7
+Pluribus,turn,stab,3BP,HU,top pair/overpair,13,23.1,76.9
+Pluribus,turn,stab,3BP,HU,weak pair,17,17.6,82.4
+Pluribus,turn,stab,3BP,MW,air,1,0.0,100.0
+Pluribus,turn,stab,3BP,MW,air + strong draw,2,50.0,50.0
+Pluribus,turn,stab,4BP+,HU,air,1,0.0,100.0
+Pluribus,turn,stab,4BP+,HU,set/trips,1,100.0,0.0
+Pluribus,turn,stab,4BP+,HU,straight+,2,50.0,50.0
+Pluribus,turn,stab,4BP+,HU,top pair/overpair,2,0.0,100.0
+Pluribus,turn,stab,SRP,HU,air,109,33.9,66.1
+Pluribus,turn,stab,SRP,HU,air + gutshot,38,36.8,63.2
+Pluribus,turn,stab,SRP,HU,air + strong draw,51,60.8,39.2
+Pluribus,turn,stab,SRP,HU,set/trips,11,45.5,54.5
+Pluribus,turn,stab,SRP,HU,straight+,20,75.0,25.0
+Pluribus,turn,stab,SRP,HU,top pair/overpair,72,38.9,61.1
+Pluribus,turn,stab,SRP,HU,two pair,11,72.7,27.3
+Pluribus,turn,stab,SRP,HU,weak pair,156,26.9,73.1
+Pluribus,turn,stab,SRP,MW,air,25,0.0,100.0
+Pluribus,turn,stab,SRP,MW,air + gutshot,6,0.0,100.0
+Pluribus,turn,stab,SRP,MW,air + strong draw,13,30.8,69.2
+Pluribus,turn,stab,SRP,MW,set/trips,3,0.0,100.0
+Pluribus,turn,stab,SRP,MW,straight+,7,42.9,57.1
+Pluribus,turn,stab,SRP,MW,top pair/overpair,16,68.8,31.2
+Pluribus,turn,stab,SRP,MW,two pair,5,20.0,80.0
+Pluribus,turn,stab,SRP,MW,weak pair,27,11.1,88.9
+Pluribus,turn,stab,limped,HU,air,12,16.7,83.3
+Pluribus,turn,stab,limped,HU,air + gutshot,6,33.3,66.7
+Pluribus,turn,stab,limped,HU,air + strong draw,4,100.0,0.0
+Pluribus,turn,stab,limped,HU,set/trips,1,100.0,0.0
+Pluribus,turn,stab,limped,HU,straight+,1,0.0,100.0
+Pluribus,turn,stab,limped,HU,top pair/overpair,2,100.0,0.0
+Pluribus,turn,stab,limped,HU,two pair,1,100.0,0.0
+Pluribus,turn,stab,limped,HU,weak pair,10,10.0,90.0
+Pluribus,turn,stab,limped,MW,air,1,0.0,100.0

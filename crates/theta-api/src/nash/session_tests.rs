@@ -1,0 +1,148 @@
+//! Tests of `detail`, `display`, `steps` and the operations on per-hand EVs.
+
+use crate::call;
+use serde_json::{json, Value};
+
+fn floats(v: &Value) -> Vec<f64> {
+    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()
+}
+
+/// The opt-in fields of `detail` and `display`, and a session of the enumerated engine.
+#[test]
+fn detail_display_and_steps() {
+    let base = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 30,
+                      "equity": {"model": "icm", "payouts": [50, 30, 20]}});
+    let with = |extra: Value| {
+        let mut args = base.clone();
+        for (k, v) in extra.as_object().unwrap() {
+            args[k] = v.clone();
+        }
+        call("nash", &args)
+    };
+    // Without the arguments the result is as before.
+    let plain = with(json!({})).unwrap().json;
+    assert!(plain.get("unit").is_none() && plain["nodes"][0].get("reach").is_none());
+    assert!(plain["nodes"][0]["actions"][1].get("ev").is_none());
+
+    let out = with(json!({"detail": ["evs", "reach", "locks"], "full": true})).unwrap().json;
+    let root = &out["nodes"][0];
+    assert_eq!(floats(&root["reach"]), vec![1.0; 169]);
+    let (fold, push) = (&root["actions"][0], &root["actions"][1]);
+    // Against the first action the first action is worth nothing, and the two modes mirror each other with two actions.
+    assert!(floats(&fold["ev"]).iter().all(|&x| x == 0.0));
+    let (ev, best) = (floats(&push["ev"]), floats(&push["ev_vs_best"]));
+    assert_eq!(ev, best);
+    assert_eq!(floats(&fold["ev_vs_best"]), ev.iter().map(|x| -x).collect::<Vec<_>>());
+    assert!(ev[168] > 0.0, "aces gain by pushing");
+    let combos = fold["combos"].as_f64().unwrap() + push["combos"].as_f64().unwrap();
+    assert!((combos - 1326.0).abs() < 1e-9);
+    assert_eq!(push["locked"], false);
+    // Below the push the next player has not acted: every hand is there.
+    let below = out["nodes"].as_array().unwrap().iter().find(|n| n["path"] == "[R1200]").unwrap();
+    assert_eq!(below["seat"], "SB");
+    assert_eq!(floats(&below["reach"]), vec![1.0; 169]);
+
+    // Display units: table equity is percent of the players' equity before the hand.
+    let shown = with(json!({"display": "table_equity", "detail": ["evs"]})).unwrap().json;
+    assert_eq!(shown["unit"]["kind"], "table_equity");
+    assert_eq!(shown["unit"]["columns"]["pre"], "EQPre%");
+    assert_eq!(shown["unit"]["base"]["kind"], "dollars");
+    let total: f64 = floats(&shown["start_equity"]).iter().sum();
+    assert!((total - 100.0).abs() < 1e-9);
+    assert_eq!(shown["stack_info"][2]["blinds"], 4.9);
+    assert!(with(json!({"display": "furlongs"})).unwrap_err().contains("display"));
+    let chips = call("nash", &json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "display": "table_equity"})).unwrap().json;
+    assert_eq!((&chips["unit"]["kind"], &chips["unit"]["symbol"]), (&json!("big_blinds"), &json!("BB")));
+    let ev = floats(&chips["ev"]);
+    assert!((ev[0] + ev[1] - 20.0).abs() < 1e-9);
+
+    // A session: lock, go on without a reset, best response, release, another algorithm.
+    let steps = json!([
+        {"lock": {"node": 0, "action": 1, "range": "AA"}},
+        {"iterate": {"iterations": 10}},
+        {"best_response": {"node": "R1200", "action": 1}},
+        {"unlock": {"node": 0, "action": 1}},
+        {"set_strategy": {"node": 0, "ranges": [null, "TT+"], "lock": false}},
+        {"iterate": {"iterations": 5, "reset": true, "algorithm": "cfr_plus"}},
+    ]);
+    let session = with(json!({"steps": steps, "detail": ["locks"]})).unwrap().json;
+    assert_eq!(session["iterations"], 45);
+    assert_eq!(session["nodes"][0]["actions"][1]["locked"], false);
+    let caller = session["nodes"].as_array().unwrap().iter().find(|n| n["path"] == "[R1200]").unwrap();
+    assert_eq!(caller["actions"][1]["locked"], true);
+    let locked = with(json!({"steps": [{"lock": {"node": 0, "action": 1, "range": "AA"}}], "detail": ["locks"]})).unwrap().json;
+    assert_eq!((&locked["nodes"][0]["actions"][1]["range"], &locked["nodes"][0]["actions"][1]["locked"]), (&json!("AA"), &json!(true)));
+    assert!(with(json!({"steps": [{"best_response": {"node": 0, "action": 0}}]})).unwrap_err().contains("first action"));
+    assert!(with(json!({"steps": [{"prune": {"node": 0, "action": 0}}]})).unwrap_err().contains("monte_carlo"));
+}
+
+/// The Monte Carlo steps: resets, locks and the two prune commands.
+#[test]
+fn monte_carlo_steps() {
+    let base = json!({"stacks": [2000, 1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+                      "threads": 1, "iterations": 2000, "rng_state": [1, 2, 3, 4], "detail": ["evs", "reach", "locks"],
+                      "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "all-in"], "allowed_flats_per_raise": [0, 1]}});
+    let with = |extra: Value| {
+        let mut args = base.clone();
+        for (k, v) in extra.as_object().unwrap() {
+            args[k] = v.clone();
+        }
+        call("nash", &args)
+    };
+    let decisions = |out: &Value| out["nodes"].as_array().unwrap().iter().filter(|n| n["type"] == "decision").count();
+    let before = with(json!({})).unwrap().json;
+    let find = |out: &Value, path: &str| out["nodes"].as_array().unwrap().iter().find(|n| n["path"] == path).cloned();
+    let facing = find(&before, "[R220]").unwrap();
+    assert_eq!(facing["actions"].as_array().unwrap().len(), 3);
+    assert_eq!(facing["actions"][1]["ev"].as_array().unwrap().len(), 169);
+    // Three actions: the pruned one goes, the decision starts over.
+    let pruned = with(json!({"steps": [{"prune": {"node": "R220", "action": "C170"}}]})).unwrap().json;
+    let facing = find(&pruned, "[R220]").unwrap();
+    assert_eq!(facing["actions"].as_array().unwrap().len(), 2);
+    assert_eq!(facing["visits"], 0);
+    assert!(decisions(&pruned) < decisions(&before));
+    // Two actions left: pruning one more removes the decision, and the other action's node takes its place.
+    let twice = with(json!({"steps": [{"prune": {"node": "R220", "action": "C170"}}, {"prune": {"node": "R220", "action": 0}}]})).unwrap().json;
+    assert!(find(&twice, "[R220]").is_none());
+    assert_eq!(twice["nodes"][0]["actions"][1]["action"], "R220, R1500");
+    // At the root the other action's node becomes the root.
+    let rooted = with(json!({"steps": [{"prune": {"node": 0, "action": 0}}]})).unwrap().json;
+    assert_eq!(rooted["nodes"][0]["path"], "[R220]");
+    // Prune Children: the action stays and leads to the end of the hand; it is locked.
+    let cut = with(json!({"steps": [{"prune_children": {"node": 0, "action": "R220"}}, {"iterate": {"iterations": 500, "reset": "all"}}]})).unwrap().json;
+    assert_eq!(cut["nodes"][0]["actions"][1]["locked"], true);
+    assert!(cut["nodes"].as_array().unwrap().iter().all(|n| !n["path"].as_str().unwrap().starts_with("[R220, ")));
+    // A frequency lock shows its target, the frequency played and the edge.
+    let frequency = with(json!({"steps": [{"frequency_lock": {"node": 0, "targets": [-1, 0.25]}}, {"iterate": {"iterations": 3000}}]})).unwrap().json;
+    let lock = &frequency["nodes"][0]["frequency_lock"];
+    assert_eq!(lock["targets"], json!([null, 0.25]));
+    assert!(lock["actual"][1].as_f64().unwrap() > 0.0 && lock["edge"].as_array().unwrap().len() == 2, "{lock}");
+    // A line that is rarely reached is sampled with a warning, one never reached is refused.
+    let rare = with(json!({"locks": [{"node": 0, "action": 1, "range": "AA:0.004"}], "solve_branch": {"node": "R220", "iterations": 250}})).unwrap().json;
+    assert_eq!(rare["warnings"][0]["code"], "rarely_reached");
+    assert_eq!(rare["warnings"][0]["players"], json!(["BU"]));
+    let never = with(json!({"locks": [{"node": 0, "action": 1, "range": "AA:0.00001"}], "solve_branch": {"node": "R220", "iterations": 250}}));
+    assert!(never.unwrap_err().contains("never reached"));
+}
+
+#[test]
+fn range_ev_operations() {
+    let mut ev = vec![json!(-1.0); 169];
+    ev[168] = json!(2.0);
+    ev[154] = json!(0.5);
+    ev[0] = Value::Null;
+    let filtered = call("filter_by_edge", &json!({"ev": ev, "edge": 0.5})).unwrap().json;
+    assert_eq!(filtered["combos"], 12.0);
+    assert_eq!(filtered["notation"], "KK+");
+    // Typed in a display unit of factor 100: the same hands.
+    let scaled: Vec<Value> = ev.iter().map(|e| e.as_f64().map_or(Value::Null, |x| json!(x * 100.0))).collect();
+    assert_eq!(call("filter_by_edge", &json!({"ev": scaled, "edge": 50.0, "factor": 100.0})).unwrap().json["notation"], "KK+");
+    let graph = call("ev_graph", &json!({"ev": ev})).unwrap().json;
+    let points = graph["points"].as_array().unwrap();
+    assert_eq!(points.len(), 169);
+    // A hand without an EV sorts first, as in HRC; then by EV from the top.
+    assert_eq!((&points[0]["hand"], &points[1]["hand"], &points[2]["hand"]), (&json!("22"), &json!("AA"), &json!("KK")));
+    assert!((points[168]["x"].as_f64().unwrap() - 1.0).abs() < 1e-6);
+    assert_eq!(graph["hrc_shows"], true);
+    assert!(call("ev_graph", &json!({"ev": [1, 2]})).is_err());
+}

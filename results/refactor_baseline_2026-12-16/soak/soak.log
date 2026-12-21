@@ -1,0 +1,28 @@
+
+running 1 test
+soak: round 25 / 300, 9 s, rss 276 MB
+soak: round 50 / 300, 26 s, rss 518 MB
+soak: round 75 / 300, 44 s, rss 482 MB
+soak: round 100 / 300, 55 s, rss 514 MB
+test soak_memory_growth has been running for over 60 seconds
+soak: round 125 / 300, 73 s, rss 483 MB
+soak: round 150 / 300, 90 s, rss 585 MB
+soak: round 175 / 300, 112 s, rss 526 MB
+soak: round 200 / 300, 126 s, rss 587 MB
+soak: round 225 / 300, 144 s, rss 554 MB
+soak: round 250 / 300, 159 s, rss 566 MB
+soak: round 275 / 300, 176 s, rss 590 MB
+soak: round 300 / 300, 188 s, rss 640 MB
+soak: 300 rounds in 189 s (THETA_THREADS=4)
+rss after round 1: 16.7 MB
+rss after round 50 (reference: every kind of work has run, one-time loads in): 518.5 MB
+rss after round 300: 640.2 MB (+121.8 MB over the reference, 0.49 MB per round; +623.5 MB over round 1)
+peak rss: 640.2 MB
+open postflop solves at the end: 300
+rss after postflop_close all: 570.6 MB (+52.1 MB against the reference)
+verdict: GROWS: memory stays above the reference (unbounded registries; phase 4 must bring it back)
+
+test soak_memory_growth ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 189.03s
+

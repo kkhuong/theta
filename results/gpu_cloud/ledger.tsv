@@ -1,0 +1,30 @@
+date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
+2026-12-20T03:56:36Z	6oqbfzxt5y7yd8	NVIDIA L4	secure	0.660	10	0.11	manual		phase 0 (console): no Vulkan in the container
+2026-12-20T06:59:40Z	gjvot0iznvd521	NVIDIA GeForce RTX 4090	community	0.34	2	0.011	estimate (rate x minutes)	5c859ef76fbf2f1bd3de4bba110016e8eb5905fa	run
+2026-12-20T09:27:18Z	f4p12e3xgnb0l7	NVIDIA GeForce RTX 4090	community	0.34	11	0.062	estimate (rate x minutes)	af6a3af	run
+2026-12-20T10:30:33Z	bnibvdqpavc72n	NVIDIA GeForce RTX 4090	community	0.34	10	0.057	estimate (rate x minutes)	542ad1d00672a76366d178e4d076509dee4255ab	run
+2026-12-20T10:56:49Z	pv7ngc8wpbhp7b	NVIDIA GeForce RTX 4090	community	0.34	14	0.079	estimate (rate x minutes)	f95139189e088356de281e29db8d0c5d3c45dbfb	run
+2026-12-20T11:15:00Z	jnak10xqv4vy96	CPU cpu3c x8 (AMD EPYC 9654)	secure	0.24	46	0.184	estimate (rate x minutes)	-	x86 profile: ssh box
+2026-12-20T11:24:36Z	morcz1evm5slzr	CPU cpu5c x8 (AMD EPYC 9575F)	secure	0.28	43	0.201	estimate (rate x minutes)	-	x86 CPU work (ssh box)
+2026-12-20T11:51:20Z	p3gi3v96ndl4iv	NVIDIA GeForce RTX 3070	community	0.13	41	0.089	estimate (rate x minutes)	-	x86 CPU work, host AMD Threadripper PRO 5995WX (ssh box)
+2026-12-20T11:57:27Z	wx0k6dmc90n7wz	NVIDIA GeForce RTX 4090	community	0.34	33	0.187	estimate (rate x minutes)	-	x86 CPU work, host Intel Xeon Platinum 8352V (exec API)
+2026-12-20T12:19:01Z	ff0r2i44le4a6z	cpu cpu3c-32	secure	0.96	12	0.192	estimate (rate x minutes)	3d9cc9342d1e462fcd13a44cb184d5a19966cafe+leafnet-fgs patch	pod1-eval
+2026-12-20T12:26:55Z	xbcigts59epfhr	NVIDIA GeForce RTX 3070	community	0.13	29	0.063	estimate (rate x minutes)	-	done
+2026-12-20T12:33:13Z	6815yq2p14wryu	cpu cpu3c-32	secure	0.96	23	0.368	estimate (rate x minutes)	3d9cc9342d1e462fcd13a44cb184d5a19966cafe+leafnet-fgs patch	pod2-eval
+2026-12-20T12:40:08Z	lwj8mstw2aukgo	cpu cpu3c-32	secure	0.96	7	0.112	estimate (rate x minutes)	e23ad2a0e97c0906b78f98bcc01ab79e11ac937d+leafnet-fgs patch	preflop
+2026-12-20T12:56:59Z	h7aojo0c2fycab	cpu cpu3c-32	secure	0.96	38	0.608	estimate (rate x minutes)	3d9cc9342d1e462fcd13a44cb184d5a19966cafe+leafnet-fgs patch	pod3-eval
+2026-12-20T13:07:39Z	ai8gpvvdx5okiv	cpu cpu3c-32	secure	0.96	27	0.432	estimate (rate x minutes)	e23ad2a0e97c0906b78f98bcc01ab79e11ac937d+leafnet-fgs patch	s2
+2026-12-20T13:31:04Z	avc02a0nv6fdwj	NVIDIA GeForce RTX 4090	community	0.34	63	0.357	estimate (rate x minutes; the billing read gave 0.034, an incomplete hour)	906fc55	cubecl dev pod (CUDA broken on that host: cuInit 999)
+2026-12-20T13:43:58Z	zc6ujp3g7ukl7y	NVIDIA GeForce RTX 4090	community	0.34	15	0.085	estimate (rate x minutes)	4cea861	cubecl run (CUDA broken on that host: cuInit 999)
+2026-12-20T13:52:25Z	pf073kj4ye8hus	NVIDIA GeForce RTX 4090	secure	0.89	13	0.193	estimate (rate x minutes)	4cea861	cubecl run, nvidia/cuda image, secure
+2026-12-20T13:52:53Z	zige4j61srozcq	cpu cpu3c-32	secure	0.96	56	0.896	estimate (rate x minutes)	e23ad2a0e97c0906b78f98bcc01ab79e11ac937d+leafnet-fgs patch	preflop2
+2026-12-20T14:17:29Z	b2psq6ck8k74u2	cpu cpu3c-32	secure	0.96	69	1.104	estimate (rate x minutes)	e23ad2a0e97c0906b78f98bcc01ab79e11ac937d+leafnet-fgs patch	d1-data
+2026-12-20T14:22:40Z	pophyopbd8sja8	NVIDIA GeForce RTX 4090	secure	0.89	11	0.163	estimate (rate x minutes)	19261fd	run
+2026-12-20T14:48:35Z	2h11cm1wa731c7	cpu cpu3c-32	secure	0.96	56	0.896	estimate (rate x minutes)	e683dab693147c9048145863d5782e2db609691d+leafnet-fgs patch	preflop3
+2026-12-20T14:52:17Z	7g4mr47q3idhdo	cpu cpu3c-32	secure	0.96	34	0.544	estimate (rate x minutes)	e683dab693147c9048145863d5782e2db609691d+leafnet-fgs patch	t1-train
+2026-12-20T16:08:21Z	jfev968x93jcga	cpu cpu3c-32	secure	0.96	44	0.704	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testA
+2026-12-20T16:18:46Z	3oxk59ep8lo3zc	cpu cpu3c-32	secure	0.96	54	0.864	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testB
+2026-12-20T16:37:11Z	e612ecppdfmsqx	NVIDIA GeForce RTX 4090	secure	0.89	25	0.371	estimate (rate x minutes)	-	driver-595 river_polar bug: bisected and fixed (theta-wgpu-buffix)
+2026-12-21T09:57:10Z	d9q6u8yxqz08n5	NVIDIA GeForce RTX 4090	community	0.34	21	0.119	estimate (rate x minutes)	-	
+2026-12-21T10:00:11Z	6qhxhf1brngklx	NVIDIA GeForce RTX 4090	community	0.34	3	0.017	estimate (rate x minutes)	-	
+2026-12-21T11:26:06Z	7krwhqz1jh1ebq	NVIDIA GeForce RTX 3090	community	0.22	86	0.10896181454882026	runpod billing	-	

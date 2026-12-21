@@ -1,0 +1,1112 @@
+{
+  "case": "saved_line_stats",
+  "about": "line_stats: HRC's Line EV Sampling, fixed seed, one thread",
+  "steps": [
+    {
+      "op": "line_stats",
+      "json": {
+        "node": "[C50, X, X, X, X, X]",
+        "player": 1,
+        "seats": [
+          "SB",
+          "BB"
+        ],
+        "hands": 300,
+        "threads": "<masked>",
+        "unit": "BB",
+        "board": "Qh7d2c9s2s",
+        "results": [
+          {
+            "n": 300,
+            "avg": 20.5059613,
+            "min": 0.0,
+            "max": 22.1147998,
+            "sd": 1.7974028
+          },
+          {
+            "n": 300,
+            "avg": 25.4940387,
+            "min": 23.8852002,
+            "max": 46.0,
+            "sd": 1.7974028
+          }
+        ],
+        "stats": [
+          {
+            "hands": 300,
+            "pfr": 0.0,
+            "vpip": 1.0,
+            "wtsd": 0.523333333,
+            "af": [
+              54.25,
+              null,
+              null,
+              54.25
+            ],
+            "afq": [
+              0.241111111,
+              0.0,
+              0.0,
+              0.723333333
+            ],
+            "cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "fold_to_cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "check_raise": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "donk": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "probe": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "hands": 300,
+            "pfr": 0.0,
+            "vpip": 0.0,
+            "wtsd": 0.523333333,
+            "af": [
+              0.325301205,
+              null,
+              null,
+              0.325301205
+            ],
+            "afq": [
+              0.03,
+              0.0,
+              0.0,
+              0.09
+            ],
+            "cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "fold_to_cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "check_raise": [
+              0.00975609756,
+              null,
+              null,
+              0.00975609756
+            ],
+            "donk": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "probe": [
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "F",
+            "label": "folds",
+            "hands": 0,
+            "share": 0.0,
+            "results": [
+              {
+                "n": 0,
+                "avg": null,
+                "min": null,
+                "max": null,
+                "sd": null
+              },
+              {
+                "n": 0,
+                "avg": null,
+                "min": null,
+                "max": null,
+                "sd": null
+              }
+            ],
+            "stats": [
+              {
+                "hands": 0,
+                "pfr": null,
+                "vpip": null,
+                "wtsd": null,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "hands": 0,
+                "pfr": null,
+                "vpip": null,
+                "wtsd": null,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              }
+            ]
+          },
+          {
+            "action": "X",
+            "label": "checks",
+            "hands": 275,
+            "share": 0.916666667,
+            "results": [
+              {
+                "n": 275,
+                "avg": 20.5882007,
+                "min": 17.8852002,
+                "max": 22.1147998,
+                "sd": 1.31184281
+              },
+              {
+                "n": 275,
+                "avg": 25.4117993,
+                "min": 23.8852002,
+                "max": 28.1147998,
+                "sd": 1.31184281
+              }
+            ],
+            "stats": [
+              {
+                "hands": 275,
+                "pfr": 0.0,
+                "vpip": 1.0,
+                "wtsd": 0.552727273,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  0.248484848,
+                  0.0,
+                  0.0,
+                  0.745454545
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "hands": 275,
+                "pfr": 0.0,
+                "vpip": 0.0,
+                "wtsd": 0.552727273,
+                "af": [
+                  0.0243902439,
+                  null,
+                  null,
+                  0.0243902439
+                ],
+                "afq": [
+                  0.00242424242,
+                  0.0,
+                  0.0,
+                  0.00727272727
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  0.00975609756,
+                  null,
+                  null,
+                  0.00975609756
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              }
+            ]
+          },
+          {
+            "action": "R111.48",
+            "label": "raises 1.11bb",
+            "hands": 25,
+            "share": 0.0833333333,
+            "results": [
+              {
+                "n": 25,
+                "avg": 19.6013279,
+                "min": 0.0,
+                "max": 22.1147998,
+                "sd": 4.43523857
+              },
+              {
+                "n": 25,
+                "avg": 26.3986721,
+                "min": 23.8852002,
+                "max": 46.0,
+                "sd": 4.43523857
+              }
+            ],
+            "stats": [
+              {
+                "hands": 25,
+                "pfr": 0.0,
+                "vpip": 1.0,
+                "wtsd": 0.2,
+                "af": [
+                  3.0,
+                  null,
+                  null,
+                  3.0
+                ],
+                "afq": [
+                  0.16,
+                  0.0,
+                  0.0,
+                  0.48
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "hands": 25,
+                "pfr": 0.0,
+                "vpip": 0.0,
+                "wtsd": 0.2,
+                "af": [
+                  25.0,
+                  null,
+                  null,
+                  25.0
+                ],
+                "afq": [
+                  0.333333333,
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              }
+            ]
+          }
+        ],
+        "text": "=========================\nBB overall strategy (n=300)\n\tAvg: 25.494\t[Min: 23.885, Max: 46.000, SD: 1.797]\n====== Breakdown by line ====\nfolds (0.00%, n=0)\n\tAvg: --\t[Min: --, Max: --, SD: --]\nchecks (91.67%, n=275)\n\tAvg: 25.412\t[Min: 23.885, Max: 28.115, SD: 1.312]\nraises 1.11bb (8.33%, n=25)\n\tAvg: 26.399\t[Min: 23.885, Max: 46.000, SD: 4.435]\n=========================\nEVs are displayed in: BB \nEVs are displayed for player: BB\nBoard run-outs are restricted to: Qh7d2c9s2s\n=========================\n\nBB Stats, Scope: All actions [EXPERIMENTAL]\nPFR: 0.0% | VPIP: 0.0%\nWTSD: 52.3%\nAF: 0.33\n\tFLOP -- | TURN -- | RIVER 0.33\nAFq: 3%\n\tFLOP 0% | TURN 0% | RIVER 9%\nCBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nFold CBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nCheck-Raise: 1%\n\tFLOP --% | TURN --% | RIVER 1%\nDonk: --%\n\tFLOP --% | TURN --% | RIVER --%\nProbe: --%\n\tFLOP --% | TURN --% | RIVER --%"
+      },
+      "text": [
+        "=========================",
+        "BB overall strategy (n=300)",
+        "\tAvg: 25.494\t[Min: 23.885, Max: 46.000, SD: 1.797]",
+        "====== Breakdown by line ====",
+        "folds (0.00%, n=0)",
+        "\tAvg: --\t[Min: --, Max: --, SD: --]",
+        "checks (91.67%, n=275)",
+        "\tAvg: 25.412\t[Min: 23.885, Max: 28.115, SD: 1.312]",
+        "raises 1.11bb (8.33%, n=25)",
+        "\tAvg: 26.399\t[Min: 23.885, Max: 46.000, SD: 4.435]",
+        "=========================",
+        "EVs are displayed in: BB ",
+        "EVs are displayed for player: BB",
+        "Board run-outs are restricted to: Qh7d2c9s2s",
+        "=========================",
+        "",
+        "BB Stats, Scope: All actions [EXPERIMENTAL]",
+        "PFR: 0.0% | VPIP: 0.0%",
+        "WTSD: 52.3%",
+        "AF: 0.33",
+        "\tFLOP -- | TURN -- | RIVER 0.33",
+        "AFq: 3%",
+        "\tFLOP 0% | TURN 0% | RIVER 9%",
+        "CBet: --%",
+        "\tFLOP --% | TURN --% | RIVER --%",
+        "Fold CBet: --%",
+        "\tFLOP --% | TURN --% | RIVER --%",
+        "Check-Raise: 1%",
+        "\tFLOP --% | TURN --% | RIVER 1%",
+        "Donk: --%",
+        "\tFLOP --% | TURN --% | RIVER --%",
+        "Probe: --%",
+        "\tFLOP --% | TURN --% | RIVER --%"
+      ]
+    },
+    {
+      "op": "line_stats",
+      "json": {
+        "node": "[R367.5, F]",
+        "player": 2,
+        "seats": [
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "hands": 200,
+        "threads": "<masked>",
+        "unit": "% Regular Prizes",
+        "board": "Ks9c7h",
+        "results": [
+          {
+            "n": 200,
+            "avg": 31.0928436,
+            "min": 0.0,
+            "max": 48.071785,
+            "sd": 18.2033699
+          },
+          {
+            "n": 200,
+            "avg": 59.6422627,
+            "min": 58.4186897,
+            "max": 61.6795158,
+            "sd": 1.25290783
+          },
+          {
+            "n": 200,
+            "avg": 34.014893,
+            "min": 16.9552822,
+            "max": 63.0704842,
+            "sd": 17.3793328
+          }
+        ],
+        "stats": [
+          {
+            "hands": 200,
+            "pfr": 1.0,
+            "vpip": 1.0,
+            "wtsd": 1.0,
+            "af": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "afq": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "fold_to_cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "check_raise": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "donk": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "probe": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "hands": 200,
+            "pfr": 0.0,
+            "vpip": 0.0,
+            "wtsd": null,
+            "af": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "afq": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "fold_to_cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "check_raise": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "donk": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "probe": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "hands": 200,
+            "pfr": 0.0,
+            "vpip": 0.605,
+            "wtsd": 1.0,
+            "af": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "afq": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "fold_to_cbet": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "check_raise": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "donk": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "probe": [
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "F",
+            "label": "folds",
+            "hands": 79,
+            "share": 0.395,
+            "results": [
+              {
+                "n": 79,
+                "avg": 33.921093,
+                "min": 33.921093,
+                "max": 33.921093,
+                "sd": 0.0
+              },
+              {
+                "n": 79,
+                "avg": 58.4186897,
+                "min": 58.4186897,
+                "max": 58.4186897,
+                "sd": 0.0
+              },
+              {
+                "n": 79,
+                "avg": 32.4102173,
+                "min": 32.4102173,
+                "max": 32.4102173,
+                "sd": 0.0
+              }
+            ],
+            "stats": [
+              {
+                "hands": 79,
+                "pfr": 1.0,
+                "vpip": 1.0,
+                "wtsd": null,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "hands": 79,
+                "pfr": 0.0,
+                "vpip": 0.0,
+                "wtsd": null,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "hands": 79,
+                "pfr": 0.0,
+                "vpip": 0.0,
+                "wtsd": null,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              }
+            ]
+          },
+          {
+            "action": "C267.5",
+            "label": "calls",
+            "hands": 121,
+            "share": 0.605,
+            "results": [
+              {
+                "n": 121,
+                "avg": 29.2463006,
+                "min": 0.0,
+                "max": 48.071785,
+                "sd": 23.2552281
+              },
+              {
+                "n": 121,
+                "avg": 60.4411245,
+                "min": 58.6891022,
+                "max": 61.6795158,
+                "sd": 0.986967984
+              },
+              {
+                "n": 121,
+                "avg": 35.0625738,
+                "min": 16.9552822,
+                "max": 63.0704842,
+                "sd": 22.3177738
+              }
+            ],
+            "stats": [
+              {
+                "hands": 121,
+                "pfr": 1.0,
+                "vpip": 1.0,
+                "wtsd": 1.0,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "hands": 121,
+                "pfr": 0.0,
+                "vpip": 0.0,
+                "wtsd": null,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "hands": 121,
+                "pfr": 0.0,
+                "vpip": 1.0,
+                "wtsd": 1.0,
+                "af": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "afq": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "fold_to_cbet": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "check_raise": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "donk": [
+                  null,
+                  null,
+                  null,
+                  null
+                ],
+                "probe": [
+                  null,
+                  null,
+                  null,
+                  null
+                ]
+              }
+            ]
+          }
+        ],
+        "text": "=========================\nBB overall strategy (n=200)\n\tAvg: 31.093\t[Min: 0.000, Max: 48.072, SD: 18.203]\n====== Breakdown by line ====\nfolds (39.50%, n=79)\n\tAvg: 33.921\t[Min: 33.921, Max: 33.921, SD: 0.000]\ncalls (60.50%, n=121)\n\tAvg: 29.246\t[Min: 0.000, Max: 48.072, SD: 23.255]\n=========================\nEVs are displayed in: % Regular Prizes\nEVs are displayed for player: BU\nBoard run-outs are restricted to: Ks9c7h\n=========================\n\nBU Stats, Scope: All actions [EXPERIMENTAL]\nPFR: 100.0% | VPIP: 100.0%\nWTSD: 100.0%\nAF: --\n\tFLOP -- | TURN -- | RIVER --\nAFq: 0%\n\tFLOP 0% | TURN 0% | RIVER 0%\nCBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nFold CBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nCheck-Raise: --%\n\tFLOP --% | TURN --% | RIVER --%\nDonk: --%\n\tFLOP --% | TURN --% | RIVER --%\nProbe: --%\n\tFLOP --% | TURN --% | RIVER --%"
+      },
+      "text": [
+        "=========================",
+        "BB overall strategy (n=200)",
+        "\tAvg: 31.093\t[Min: 0.000, Max: 48.072, SD: 18.203]",
+        "====== Breakdown by line ====",
+        "folds (39.50%, n=79)",
+        "\tAvg: 33.921\t[Min: 33.921, Max: 33.921, SD: 0.000]",
+        "calls (60.50%, n=121)",
+        "\tAvg: 29.246\t[Min: 0.000, Max: 48.072, SD: 23.255]",
+        "=========================",
+        "EVs are displayed in: % Regular Prizes",
+        "EVs are displayed for player: BU",
+        "Board run-outs are restricted to: Ks9c7h",
+        "=========================",
+        "",
+        "BU Stats, Scope: All actions [EXPERIMENTAL]",
+        "PFR: 100.0% | VPIP: 100.0%",
+        "WTSD: 100.0%",
+        "AF: --",
+        "\tFLOP -- | TURN -- | RIVER --",
+        "AFq: 0%",
+        "\tFLOP 0% | TURN 0% | RIVER 0%",
+        "CBet: --%",
+        "\tFLOP --% | TURN --% | RIVER --%",
+        "Fold CBet: --%",
+        "\tFLOP --% | TURN --% | RIVER --%",
+        "Check-Raise: --%",
+        "\tFLOP --% | TURN --% | RIVER --%",
+        "Donk: --%",
+        "\tFLOP --% | TURN --% | RIVER --%",
+        "Probe: --%",
+        "\tFLOP --% | TURN --% | RIVER --%"
+      ]
+    },
+    {
+      "op": "line_stats",
+      "error": "hands: 0 samples until stopped, which needs a session (line_stats_control) or a job that can be cancelled"
+    },
+    {
+      "op": "line_stats",
+      "error": "board: three to five cards, like As9c7h"
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1508:19
+     |
+1508 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1518:19
+     |
+1516 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1517 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1518 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1530 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1552:15
+     |
+1552 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:264:15
+    |
+264 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib test) generated 4 warnings
+    Finished `release` profile [optimized] target(s) in 0.32s
+     Running unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/62be8829502d2368/out/theta_postflop-62be8829502d2368)
+
+running 1 test
+test gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel ... 
+thread 'DSD-0-0' (10527) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cuda-0.11.4/src/runtime.rs:70:40:
+called `Result::unwrap()` on an `Err` value: DriverError(CUDA_ERROR_UNKNOWN, "unknown error")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel' (10526) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-common-0.11.4/src/device/handle/channel.rs:409:35:
+called `Result::unwrap()` on an `Err` value: RecvError
+
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel' (10526) panicked at crates/theta-postflop/src/gpu_cubecl.rs:1112:9:
+THETA_GPU_TEST=1 and no CubeCL device
+FAILED
+
+failures:
+
+failures:
+    gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 132 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p theta-postflop --lib`

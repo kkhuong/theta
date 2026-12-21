@@ -1,0 +1,36 @@
+[package]
+name = "theta-study"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "Study services: flop reports, My Hands, line stats, quizzes, player models, the review of imported hands. Layer 3: engines, compatibility crates and theta-runtime, no theta-api. The heads-up postflop sessions (spots) are here"
+
+[dependencies]
+theta-preflop = { path = "../theta-preflop" }
+theta-postflop = { path = "../theta-postflop" }
+theta-history = { path = "../theta-history" }
+theta-pio = { path = "../theta-pio" }
+theta-save = { path = "../theta-save" }
+# HRC's library files, units and number formats (line stats' text and units).
+theta-library = { path = "../theta-library" }
+theta-runtime = { path = "../theta-runtime" }
+serde = { version = "1", features = ["derive"] }
+# The postflop sessions run the engine on a pool of their own size (spots/engine.rs).
+rayon = "1"
+# preserve_order: results keep the order they are written in (the API's JSON).
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+[features]
+# The postflop sessions on the Apple GPU (Metal; theta-postflop's `gpu`, macOS only): theta-api's `gpu` turns it on.
+gpu = ["theta-postflop/gpu"]
+# The portable subtree kernel (theta-postflop `gpu-wgpu`: Vulkan, DX12, Metal) for `device: "gpu"` where Metal is not
+# built (Linux, Windows); theta-api's `gpu-wgpu` turns it on.
+gpu-wgpu = ["theta-postflop/gpu-wgpu"]
+# The CubeCL kernel (theta-postflop `gpu-cubecl`): the GPU path off macOS since 2026-12-20 (CUDA with `gpu-cubecl-cuda`,
+# else Vulkan / DX12 through CubeCL's wgpu runtime); `-metal` its native Metal runtime (THETA_GPU_KERNEL=cubecl on a Mac).
+gpu-cubecl = ["theta-postflop/gpu-cubecl"]
+gpu-cubecl-cuda = ["gpu-cubecl", "theta-postflop/gpu-cubecl-cuda"]
+gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal"]

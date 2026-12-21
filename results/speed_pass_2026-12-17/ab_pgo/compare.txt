@@ -1,0 +1,36 @@
+waiting for the benchmark lock (bench.sh 11821 1797582561)
+lock taken 00:32:07
+quiet 00:35:23, load { 2.64 8.52 12.71 }
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r              130.330    134.030    +2.8%    4638.9    4633.5    -0.1%  ok  identical
+turn                0.290      0.330   +13.8%      37.5      38.0    +1.3%  TIME  identical
+river               0.000      0.000    +0.0%       3.1       3.1    +0.0%  ok  identical
+river2k             0.120      0.120    +0.0%       3.1       3.0    -3.2%  ok  identical
+report             65.440     66.940    +2.3%    1122.7    1132.1    +0.8%  ok  identical
+play_turn           1.340      1.320    -1.5%      64.9      64.7    -0.3%  ok  identical
+play_river          0.040      0.040    +0.0%       3.0       2.9    -3.3%  ok  identical
+save                0.350      0.310   -11.4%     149.8     151.4    +1.1%  ok  identical
+conc_turn4          1.336      1.378    +3.1%     107.8     107.4    -0.4%  TIME  identical
+treebuild           0.160      0.170    +6.2%     201.1     201.1    +0.0%  TIME
+tables_cold         0.330      0.350    +6.1%     337.6     337.6    +0.0%  TIME  identical
+tables_warm         0.030      0.030    +0.0%     179.9     180.0    +0.1%  ok  identical
+fgs_ft6_1           0.060      0.060    +0.0%     190.7     190.5    -0.1%  ok  identical
+fgs_ft9_1           0.420      0.430    +2.4%     216.5     215.5    -0.5%  ok  identical
+fgs_ft8nl_1         0.210      0.210    +0.0%     202.9     203.8    +0.4%  ok  identical
+fgs_ft6ko_1         0.050      0.050    +0.0%     190.5     190.3    -0.1%  ok  identical
+fgs_ft6_2           0.540      0.560    +3.7%     194.3     194.2    -0.1%  TIME  identical
+fgs_ft9_2          18.280     17.990    -1.6%     234.6     233.4    -0.5%  ok  identical
+fgs_ft8nl_2         6.240      6.020    -3.5%     215.3     214.9    -0.2%  ok  identical
+fgs_ft6ko_2         0.590      0.610    +3.4%     194.0     193.1    -0.5%  TIME  identical
+fgs_ft6_3          10.020     10.140    +1.2%     226.4     225.8    -0.3%  ok  identical
+fgs_ft6ko_3        12.270     12.190    -0.7%     226.4     226.3    -0.0%  ok  identical
+mtt150              0.050      0.050    +0.0%     209.2     209.4    +0.1%  ok  identical
+mtt1000             0.110      0.110    +0.0%     210.4     209.9    -0.2%  ok  identical
+nash6               1.530      1.600    +4.6%     125.5     125.4    -0.1%  TIME  identical
+mc6                 6.300      5.730    -9.0%      10.2      10.1    -1.0%  ok
+mc6_det             3.130      2.680   -14.4%       8.9       8.8    -1.1%  ok  identical
+play100             0.100      0.090   -10.0%       7.5       7.5    +0.0%  ok  identical
+conc_fgs4          74.562     74.120    -0.6%     852.4     852.4    +0.0%  ok  identical
+conc_nash6_4        4.340      4.438    +2.3%     495.1     494.2    -0.2%  ok  identical
+
+7 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

@@ -1,0 +1,713 @@
+//! Work on the part of a tree below one of its decisions.
+//!
+//! * [`McSolver::branch`] and [`McSolver::run_branch`]: HRC's "Selected
+//!   Subtree" sampling (`mn` created by `mn.a(..)` on an inner node). Only
+//!   deals that reach the node are sampled: every player's hand is drawn
+//!   from the range with which that player gets there.
+//! * [`McSolver::replace_branch`]: HRC's "Add or Replace Action" (`js`,
+//!   `jt`): one action of a decision gets a newly built tree below it.
+//! * [`McSolver::reach_combos`]: the range of each player at a node on a
+//!   board (`lq`), which is what a postflop calculation started from that
+//!   node deals from.
+
+use super::ranges::GuideTable;
+use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, Store, StoreKind, Tree, Worker, WHOLE_HAND};
+use crate::betting::{Action, ActionKind, Compat, Position};
+use crate::cards::CardSet;
+use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
+use crate::tree::{CheckRules, PostflopRules, TreeRules};
+
+/// What sampling below a node needs (`mn` with its fields `a` (node), the
+/// players who act below, the ranges and the range sampler `lw`).
+#[derive(Clone)]
+pub struct Branch {
+    /// Index of the decision the sampling starts from.
+    pub node: usize,
+    /// The players with a decision at or below the node, in the order they
+    /// first appear walking the tree.
+    pub actors: Vec<usize>,
+    /// For every player, the weight of each hand class at the node.
+    pub ranges: Vec<Vec<f64>>,
+    /// `None` for a player whose range is all hands with equal weight.
+    samplers: Vec<Option<GuideTable>>,
+    /// The hand's mode, for the draws ([`GuideTable::sample`]).
+    compat: Compat,
+}
+
+impl Branch {
+    /// HRC's two ways of sampling below a node. While every player who acts
+    /// below has all hands (mode 1, `false`), a deal is one walk that
+    /// updates every decision on its line, as for a whole tree. Otherwise
+    /// (mode 2, `true`) each acting player in turn gets any two cards while
+    /// the others are dealt from their ranges, and only that player's
+    /// decisions are updated, weighted by how likely the player is to get
+    /// here with those cards.
+    pub fn per_player(&self) -> bool {
+        self.actors.iter().any(|&p| self.samplers[p].is_some())
+    }
+}
+
+/// Flop, turn and river from the cards not in `used` (`lu.a(rng, long[], long)`).
+pub(super) fn deal_board(rng: &mut Rng, mut used: CardSet) -> [CardSet; 4] {
+    let mut boards = [0u64; 4];
+    let mut board = 0u64;
+    for (street, cards) in [(1, 3), (2, 1), (3, 1)] {
+        for _ in 0..cards {
+            let card = loop {
+                let c = 1u64 << rng.below(52);
+                if c & used == 0 {
+                    break c;
+                }
+            };
+            used |= card;
+            board |= card;
+        }
+        boards[street] = board;
+    }
+    boards
+}
+
+/// A reach range (HRC's `lq`) without the hands that the board at a
+/// decision on `street` blocks: HRC removes the board's cards unevenly
+/// (only the flop below a preflop decision, only the cards of the player's
+/// last decision's street below it), so the ranges of a postflop
+/// calculation started there could contain blocked hands. In HRC mode
+/// (`compat`) the range is returned as it is. A preflop decision,
+/// or a board shorter than the street, leaves it as it is too.
+pub fn remove_known_board(range: Vec<f64>, street: usize, boards: &[CardSet], compat: Compat) -> Vec<f64> {
+    match boards.get(street) {
+        Some(&board) if street > 0 && !compat.is_hrc() => super::mask_range(&range, board),
+        _ => range,
+    }
+}
+
+/// Copies into `new` (a fresh store of the same kind) what `old` learned:
+/// the counter, the node sums and each bucket's weight as they are, and the
+/// regrets and strategy sums of action `a` from old action `from[a]`
+/// (nothing for `None`: that action stays at zero).
+fn carry_over(old: &Store, new: &Store, from: &[Option<usize>]) {
+    use std::sync::atomic::Ordering::Relaxed;
+    debug_assert_eq!(old.kind, new.kind);
+    old.write_out();
+    let (n, m) = (new.actions, old.actions);
+    new.data[0].set(old.data[0].get());
+    new.visits.store(old.visits.load(Relaxed), Relaxed);
+    for (a, &was) in from.iter().enumerate() {
+        let Some(o) = was else { continue };
+        if new.kind.node_sums() {
+            new.data[1 + a].set(old.data[1 + o].get());
+        }
+        if let (Some(to), Some(cell)) = (new.written.get(a), old.written.get(o)) {
+            to.set(cell.get());
+        }
+    }
+    for bucket in 0..new.buckets().min(old.buckets()) {
+        let (to, at) = (new.regrets(bucket), old.regrets(bucket));
+        if new.kind.weight() {
+            new.data[to + n].set(old.data[at + m].get());
+        }
+        for (a, &was) in from.iter().enumerate() {
+            let Some(o) = was else { continue };
+            new.data[to + a].set(old.data[at + o].get());
+            if let (Some(to), Some(at)) = (new.sums(bucket), old.sums(bucket)) {
+                new.data[to + a].set(old.data[at + o].get());
+            }
+        }
+    }
+}
+
+impl McSolver {
+    /// The parent of every node (`None` for the root).
+    pub fn parents(&self) -> Vec<Option<usize>> {
+        let mut parents = vec![None; self.nodes.len()];
+        for (index, node) in self.nodes.iter().enumerate() {
+            for &child in node.decision().map_or(&[][..], |d| &d.children) {
+                parents[child] = Some(index);
+            }
+        }
+        parents
+    }
+
+    /// The decisions on the way from the root to `node`, each with the
+    /// index of the action taken there; the root comes first.
+    pub fn line_to(&self, node: usize) -> Vec<(usize, usize)> {
+        let parents = self.parents();
+        let mut line = Vec::new();
+        let mut at = node;
+        while let Some(parent) = parents[at] {
+            let action = self.nodes[parent].decision().unwrap().children.iter().position(|&c| c == at).unwrap();
+            line.push((parent, action));
+            at = parent;
+        }
+        line.reverse();
+        line
+    }
+
+    /// How often each bucket takes `action` at a decision (`mf.b(int)`).
+    pub fn action_strategy(&self, node: usize, action: usize) -> Vec<f64> {
+        let d = self.nodes[node].decision().expect("not a decision");
+        (0..d.buckets()).map(|bucket| d.average(bucket)[action]).collect()
+    }
+
+    /// The weight of each hand class in `player`'s range at `node`
+    /// (`TreeNode.f(int)`): all ones at the root, times the strategy of the
+    /// action taken at each of the player's decisions on the way. All of
+    /// those must be preflop decisions.
+    pub fn reach_classes(&self, node: usize, player: usize) -> Vec<f64> {
+        let mut range = vec![1.0; NUM_CLASSES];
+        for (parent, action) in self.line_to(node) {
+            let d = self.nodes[parent].decision().unwrap();
+            if d.actor == player {
+                for (r, s) in range.iter_mut().zip(self.action_strategy(parent, action)) {
+                    *r *= s;
+                }
+            }
+        }
+        range
+    }
+
+    /// Prepares sampling below `node` (`mn.a(mm, mf, lW, BooleanSupplier,
+    /// long[])` for a node that is not the root). HRC offers this for a
+    /// decision of a whole-hand calculation whose parent is a preflop
+    /// decision; so does this.
+    pub fn branch(&self, node: usize) -> Result<Branch, String> {
+        let branch = self.branch_ranges(node)?;
+        if branch.per_player() && self.nodes[node].decision().unwrap().street > 0 {
+            // `mn.a(int, mc, md)`: "Sampling mode not yet implemented for postflop".
+            return Err("HRC cannot sample below a node after the flop unless every player acting there has all hands".into());
+        }
+        Ok(branch)
+    }
+
+    /// The ranges by hand class with which the players reach `node`, and
+    /// samplers for them (`McRunner.m1950_a`): what [`Self::branch`] samples
+    /// with, and what hands played out from a node are dealt from.
+    pub(super) fn branch_ranges(&self, node: usize) -> Result<Branch, String> {
+        if self.dealer.is_some() {
+            return Err("sampling below a node is for calculations of a whole hand (HRC has it for those only)".into());
+        }
+        if self.nodes.get(node).and_then(Node::decision).is_none() {
+            return Err(format!("node {node} is not a decision"));
+        }
+        let line = self.line_to(node);
+        let Some(&(parent, _)) = line.last() else {
+            return Err("the root needs no branch: sample the whole tree".into());
+        };
+        if self.nodes[parent].decision().unwrap().street > 0 {
+            return Err("sampling below a node is not available after the flop; choose an earlier action of the line".into());
+        }
+        self.class_branch(node)
+    }
+
+    /// The same for any decision reached by preflop decisions only, the
+    /// root included (`RangeSampler.m1789_a` on `TreeNode.m1709_f`).
+    pub(super) fn class_branch(&self, node: usize) -> Result<Branch, String> {
+        let n = self.setup.players();
+        let mut actors = Vec::new();
+        let mut stack = vec![node];
+        while let Some(index) = stack.pop() {
+            if let Some(d) = self.nodes[index].decision() {
+                if !actors.contains(&d.actor) {
+                    actors.push(d.actor);
+                }
+                stack.extend(d.children.iter().rev());
+            }
+        }
+        let ranges: Vec<Vec<f64>> = (0..n).map(|p| self.reach_classes(node, p)).collect();
+        let class = &combos().class;
+        let mut samplers = Vec::with_capacity(n);
+        for (player, range) in ranges.iter().enumerate() {
+            let max = range.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            let min = range.iter().cloned().fold(f64::INFINITY, f64::min);
+            if max == 0.0 {
+                // HRC warns in its dialog and fails if one goes on.
+                return Err(format!("player {player} never reaches this decision with the current strategies"));
+            }
+            samplers.push(if min == max {
+                None
+            } else {
+                let weights: Vec<f64> = (0..NUM_COMBOS).map(|c| range[class[c] as usize]).collect();
+                Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
+            });
+        }
+        Ok(Branch { node, actors, ranges, samplers, compat: self.setup.compat })
+    }
+
+    /// One attempt to draw the hands of the players with a sampler, except
+    /// `skip` (`lw.a(int[], long, int)`).
+    fn try_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], skip: Option<usize>, dead: CardSet) -> Option<CardSet> {
+        let cards = &combos().cards;
+        let mut used = dead;
+        for (player, sampler) in branch.samplers.iter().enumerate() {
+            if let (Some(sampler), true) = (sampler, Some(player) != skip) {
+                let combo = sampler.sample(rng, branch.compat);
+                if cards[combo] & used != 0 {
+                    return None;
+                }
+                hands[player] = combo;
+                used |= cards[combo];
+            }
+        }
+        Some(used)
+    }
+
+    /// Hole cards for everyone: from the ranges, and any two cards for
+    /// `skip` and for the players without a sampler (`lw.a(int[], long,
+    /// int, BooleanSupplier)`). No hand has a card of `dead`.
+    pub(super) fn deal_branch_hands(branch: &Branch, rng: &mut Rng, hands: &mut [usize], skip: Option<usize>, dead: CardSet) -> CardSet {
+        let cards = &combos().cards;
+        let mut used = loop {
+            if let Some(used) = Self::try_branch_hands(branch, rng, hands, skip, dead) {
+                break used;
+            }
+        };
+        for (player, sampler) in branch.samplers.iter().enumerate() {
+            if sampler.is_none() || Some(player) == skip {
+                hands[player] = loop {
+                    let c = rng.below(NUM_COMBOS as u32) as usize;
+                    if cards[c] & used == 0 {
+                        break c;
+                    }
+                };
+                used |= cards[hands[player]];
+            }
+        }
+        used
+    }
+
+    fn branch_deal(worker: &Worker, boards: [CardSet; 4]) -> Deal {
+        let class = &combos().class;
+        let classes = worker.hands.iter().map(|&h| class[h] as usize).collect();
+        Deal { buckets: [Some(classes), None, None, None], hands: worker.hands.clone(), boards, strength: None, runouts: None }
+    }
+
+    /// One iteration of `mn`'s loop in mode 1 or 2.
+    fn iterate_branch(&self, branch: &Branch, worker: &mut Worker) {
+        if !branch.per_player() {
+            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, None, 0);
+            let boards = deal_board(&mut worker.rng, used);
+            let mut deal = Self::branch_deal(worker, boards);
+            self.walk_all(worker, &mut deal, branch.node, 0);
+            return;
+        }
+        let class = &combos().class;
+        for &player in &branch.actors {
+            let used = Self::deal_branch_hands(branch, &mut worker.rng, &mut worker.hands, Some(player), 0);
+            let boards = deal_board(&mut worker.rng, used);
+            let mut deal = Self::branch_deal(worker, boards);
+            let reach = branch.ranges[player][class[worker.hands[player]] as usize];
+            if self.setup.compat.is_hrc() {
+                // HRC: pruned sampling skips the player's first decision half the time.
+                self.walk_one(worker, &mut deal, branch.node, player, 0, reach, 0);
+            } else {
+                self.walk_line(worker, &mut deal, branch.node, player, reach, 0);
+            }
+        }
+    }
+
+    /// The per-player walk below a node outside HRC mode: as [`Self::walk_all`] does for every
+    /// player, `player`'s decisions on the sampled line are always valued and updated, the
+    /// other actions of each by [`Self::walk_one`] (pruned sampling applies there, as in a walk
+    /// over the whole tree). So the node, and every decision of `player` on the line, is
+    /// updated once per deal that reaches it. Returns `player`'s value of the line.
+    fn walk_line(&self, worker: &mut Worker, deal: &mut Deal, index: usize, player: usize, reach: f64, at: usize) -> f64 {
+        let d = match &self.nodes[index].kind {
+            NodeKind::End(end) => {
+                let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
+                return end.equity(outcome)[player];
+            }
+            NodeKind::Decision(d) => d,
+        };
+        let n = d.children.len();
+        let below = at + 2 * n;
+        let bucket = deal.bucket(&*self.abstraction, d.street, d.actor);
+        let sampled = self.prepare(worker, d, bucket, at);
+        if d.actor != player {
+            return self.walk_line(worker, deal, d.children[sampled], player, reach, below);
+        }
+        for a in 0..n {
+            worker.buffer[at + n + a] = if a == sampled {
+                self.walk_line(worker, deal, d.children[a], player, reach, below)
+            } else {
+                self.walk_one(worker, deal, d.children[a], player, 0, 0.0, below)
+            };
+        }
+        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach);
+        worker.buffer[at + n + sampled]
+    }
+
+    /// Samples `iterations` deals below the node of `branch` on the calling
+    /// thread; with the same generator state as HRC's loop, the same deals.
+    /// The sampled EVs of the hand are not touched: HRC keeps those of the
+    /// last run over the whole tree.
+    pub fn run_branch(&mut self, branch: &Branch, iterations: u64) {
+        let n = self.setup.players();
+        let mut worker = Worker { rng: self.rng.clone(), buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None };
+        for _ in 0..iterations {
+            self.iterate_branch(branch, &mut worker);
+        }
+        self.rng = worker.rng;
+    }
+
+    /// As [`Self::run_branch`], on `threads` threads sharing the regrets.
+    pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) {
+        let n = self.setup.players();
+        let threads = threads.max(1) as u64;
+        let this = &*self;
+        std::thread::scope(|scope| {
+            for t in 0..threads {
+                scope.spawn(move || {
+                    let share = iterations / threads + u64::from(t < iterations % threads);
+                    let mut worker = Worker { rng: Rng::for_worker(seed, t), buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None };
+                    for _ in 0..share {
+                        this.iterate_branch(branch, &mut worker);
+                    }
+                });
+            }
+        });
+    }
+
+    /// The betting position at a decision, on the decision's street.
+    fn position_at<'a>(&self, setup: &'a crate::betting::HandSetup, node: usize) -> Result<Position<'a>, String> {
+        let d = self.nodes[node].decision().ok_or_else(|| format!("node {node} is not a decision"))?;
+        let mut pos = Position::new(setup);
+        for &action in &self.nodes[node].path {
+            pos = pos.replay(action)?;
+        }
+        while (pos.state.street as usize) < d.street {
+            pos = pos.next_street();
+        }
+        Ok(pos)
+    }
+
+    /// HRC's "Add or Replace Action" (`js`, `jt`): gives the decision
+    /// `node` the action `kind` (for a raise: to `amount` in total, moved
+    /// into the legal range) with a tree below it built by the given rules.
+    /// An existing action that is the same is replaced with everything
+    /// below it; otherwise the new one is inserted where it belongs in the
+    /// order fold, check, call, raises by size.
+    ///
+    /// In HRC mode (the hand's [`crate::betting::HandSetup::compat`]) the decision itself starts from
+    /// nothing again, as in HRC (its regrets, strategy sums and locked
+    /// actions are dropped, since its number of actions may have changed).
+    /// Otherwise only the new or rebuilt action starts from zero (its
+    /// regrets and strategy sums, of the node and of every bucket); the
+    /// other actions keep theirs, the update counter and the bucket weights
+    /// are kept, and every action that is still there keeps its lock, the
+    /// rebuilt one included (a lock says how often the decision takes the
+    /// action, which has not changed). A decision with a frequency lock is
+    /// refused in HRC mode (HRC rebuilds it without its targets and fails at
+    /// the next deal); otherwise the lock is removed, the action added, and
+    /// the lock set again with the target and edge of every action still
+    /// there, none for an inserted one: what HRC's own commands (remove the
+    /// frequency lock, add the action, set it again) give. Either way the new nodes are empty
+    /// and the rest of the tree keeps what it has learned. Returns the
+    /// index of the new action's node; indices of other nodes may have
+    /// changed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn replace_branch(
+        &mut self,
+        node: usize,
+        kind: ActionKind,
+        amount: i64,
+        max_active: usize,
+        rules: &TreeRules,
+        postflop: &PostflopRules,
+        check: CheckRules,
+    ) -> Result<usize, String> {
+        let setup = self.setup.clone();
+        let pos = self.position_at(&setup, node)?;
+        let d = self.nodes[node].decision().unwrap();
+        // A frequency lock: HRC builds the node anew without its targets and fails at the next
+        // deal, so HRC mode refuses. Otherwise it is set again afterwards (see below).
+        let targets = d.targets();
+        if targets.is_some() && setup.compat.is_hrc() {
+            return Err("the decision has a frequency lock; HRC cannot rebuild such a node (remove the lock first)".into());
+        }
+        let next = match kind {
+            ActionKind::Fold if !pos.can_check() => pos.fold(),
+            ActionKind::Call if !pos.can_check() => pos.call(),
+            ActionKind::Check if pos.can_check() => pos.check(),
+            ActionKind::Raise if pos.can_raise() && amount > 0 => pos.raise_to(pos.clamp_raise(amount)),
+            _ => {
+                let what = match kind {
+                    ActionKind::Fold => "fold",
+                    ActionKind::Check => "check",
+                    ActionKind::Call => "call",
+                    ActionKind::Raise => "raise",
+                };
+                return Err(format!("the player cannot {what} after {}", self.nodes[node].path_string()));
+            }
+        };
+        let action = *next.actions.last().unwrap();
+        // `jt.run`: a whole hand keeps its kinds of store, a postflop
+        // calculation those of its abstraction.
+        let root_street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let stores = if root_street == 0 {
+            WHOLE_HAND
+        } else {
+            let of = |street: usize| {
+                if self.abstraction.count(street) > 0 {
+                    StoreKind::NodeAndBucketSums
+                } else {
+                    StoreKind::Full
+                }
+            };
+            [StoreKind::BucketSums, of(1), of(2), of(3)]
+        };
+        let mut sub = Vec::new();
+        {
+            let tree = Tree {
+                setup: &setup,
+                valuation: &self.valuation,
+                max_active,
+                rules,
+                postflop,
+                check,
+                abstraction: &*self.abstraction,
+                stores,
+                queue: EndQueue::wanted(&self.valuation).then(Default::default),
+            };
+            build(&mut sub, settle(next, postflop), self.nodes[node].path.len(), true, &tree)?;
+            if let Some(queue) = tree.queue {
+                queue.into_inner().fill(&mut sub, &setup, &self.valuation)?;
+            }
+        }
+        if sub[0].decision().is_none() {
+            // "Tree creation failed: No unforced actions"
+            return Err(format!("{action} ends the hand: there is nothing to build below it (HRC refuses such a branch)"));
+        }
+
+        // Where the action goes among the decision's children (`jt.run`).
+        let rank = |k: ActionKind| match k {
+            ActionKind::Fold => 0,
+            ActionKind::Check => 1,
+            ActionKind::Call => 2,
+            ActionKind::Raise => 3,
+        };
+        let same = |a: &Action| a.kind == action.kind && a.all_in == action.all_in && a.amount == action.amount && a.player == action.player;
+        let mut plan: Vec<Option<usize>> = d.children.iter().map(|&c| Some(c)).collect();
+        // For each new action, the old action it was (`None` for an inserted one).
+        let mut origin: Vec<Option<usize>> = (0..d.children.len()).map(Some).collect();
+        let mut placed = false;
+        for (i, &child) in d.children.iter().enumerate() {
+            let first = self.nodes[child].edge[0];
+            if same(&first) {
+                plan[i] = None;
+                placed = true;
+                break;
+            }
+            if rank(first.kind) >= rank(action.kind) && (first.kind != action.kind || first.amount >= action.amount) {
+                plan.insert(i, None);
+                origin.insert(i, None);
+                placed = true;
+                break;
+            }
+        }
+        if !placed {
+            plan.push(None);
+            origin.push(None);
+        }
+
+        if targets.is_some() {
+            // Removed first, as HRC's command would: the node gets back the store it had before.
+            let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
+            d.drop_targets();
+        }
+        let d = self.nodes[node].decision().unwrap();
+        let (buckets, store_kind, actions) = (d.buckets(), d.store.kind, plan.len());
+        let mut old: Vec<Option<Node>> = std::mem::take(&mut self.nodes).into_iter().map(Some).collect();
+        let mut out = Vec::with_capacity(old.len() + sub.len());
+        let mut sub = Some(sub);
+        let mut added = 0;
+        emit(&mut old, &mut out, 0, node, &plan, &mut sub, &mut added);
+        self.nodes = out;
+        let children = self.nodes[node].decision().unwrap().children.clone();
+        let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
+        let old_store = std::mem::replace(&mut d.store, Store::new(buckets, actions, store_kind));
+        let old_locks = std::mem::replace(&mut d.locks, vec![None; actions]);
+        if !setup.compat.is_hrc() {
+            // Only the action whose tree was rebuilt (or that was added)
+            // starts again; the others keep what they learned and their locks.
+            let fresh: Vec<Option<usize>> = plan.iter().zip(&origin).map(|(kept, &was)| kept.and(was)).collect();
+            carry_over(&old_store, &d.store, &fresh);
+            for (lock, was) in d.locks.iter_mut().zip(&origin) {
+                *lock = was.and_then(|o| old_locks[o].clone());
+            }
+            if let Some(targets) = &targets {
+                // The frequency lock is set again, as by HRC's command: every action that is still
+                // there keeps its target and edge (the rebuilt one too: how often the decision takes
+                // it has not changed), the inserted one has neither.
+                let wanted: Vec<Option<f64>> = origin.iter().map(|was| was.and_then(|o| targets[o].0)).collect();
+                let edge: Vec<f64> = origin.iter().map(|was| was.map_or(0.0, |o| targets[o].1)).collect();
+                d.set_targets(&wanted, &edge, setup.compat)?;
+            }
+        }
+        link(&mut self.nodes, node, children);
+        Ok(added)
+    }
+
+    /// The weight of each of the 1326 combos in `player`'s range at the
+    /// decision `node` when the board is `boards` (`lq.a(DecisionNode, oj,
+    /// long[], int)`): the range at the parent times the strategy of the
+    /// action taken there if it was the player's, without the hands that
+    /// share a card with the board.
+    ///
+    /// `boards` are the cumulative boards `[0, flop, turn, river]` as far
+    /// as known; `buckets(street, player)` gives the bucket of every combo
+    /// on that street's board (-1 for none), as the calculation's
+    /// abstraction has it. For a node of a whole hand the range at the root
+    /// is every hand; for a postflop calculation it is the calculation's
+    /// range.
+    ///
+    /// Which board cards are removed: in HRC mode (the hand's [`crate::betting::HandSetup::compat`]) HRC's
+    /// choice, below a preflop decision only the flop's, below the player's
+    /// own decision those of that decision's street, otherwise those of the
+    /// node's street. Otherwise every card of the board at the node's
+    /// street ([`remove_known_board`]).
+    pub fn reach_combos(
+        &self,
+        node: usize,
+        player: usize,
+        boards: &[CardSet],
+        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+    ) -> Result<Vec<f64>, String> {
+        let line = self.line_to(node);
+        let range = self.reach_combos_on(&line, node, player, boards, buckets)?;
+        let street = self.nodes[node].decision().ok_or("not a decision")?.street;
+        Ok(remove_known_board(range, street, boards, self.setup.compat))
+    }
+
+    fn reach_combos_on(
+        &self,
+        line: &[(usize, usize)],
+        node: usize,
+        player: usize,
+        boards: &[CardSet],
+        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+    ) -> Result<Vec<f64>, String> {
+        let table = combos();
+        let board = |street: usize| boards.get(street).copied().ok_or_else(|| format!("the board has no cards for street {street}"));
+        let street = self.nodes[node].decision().ok_or("not a decision")?.street;
+        let expand = |classes: &[f64], dead: CardSet| -> Vec<f64> {
+            (0..NUM_COMBOS).map(|c| if table.cards[c] & dead == 0 { classes[table.class[c] as usize] } else { 0.0 }).collect()
+        };
+        let Some((&(parent, action), above)) = line.split_last() else {
+            // The root: all hands, or the ranges the calculation was given.
+            return match &self.dealer {
+                None if street == 0 => Ok(expand(&vec![1.0; NUM_CLASSES], board(1)?)),
+                None => Err("a calculation that starts after the flop has no ranges".into()),
+                Some(dealer) => {
+                    let range = dealer.subtree.ranges[player].clone().unwrap_or_else(|| vec![1.0; NUM_COMBOS]);
+                    Ok(super::mask_range(&range, board(street)?))
+                }
+            };
+        };
+        let p = self.nodes[parent].decision().unwrap();
+        if p.street == 0 {
+            // Up to here the ranges are by hand class.
+            return Ok(expand(&self.reach_classes(node, player), board(1)?));
+        }
+        let mut range = self.reach_combos_on(above, parent, player, boards, buckets)?;
+        if p.actor != player {
+            return Ok(super::mask_range(&range, board(street)?));
+        }
+        let bucket = buckets(p.street, player)?;
+        let strategy = self.action_strategy(parent, action);
+        let dead = board(p.street)?;
+        for (c, r) in range.iter_mut().enumerate() {
+            if table.cards[c] & dead == 0 && bucket[c] >= 0 {
+                *r *= strategy[bucket[c] as usize];
+            } else {
+                *r = 0.0;
+            }
+        }
+        Ok(range)
+    }
+}
+
+/// Copies the tree below old node `index` to `out` in pre-order. The
+/// children of `target` are those of `plan`, where `None` stands for the
+/// new subtree `sub` (indices relative to its first node); the index its
+/// root gets is written to `added`.
+fn emit(
+    old: &mut [Option<Node>],
+    out: &mut Vec<Node>,
+    index: usize,
+    target: usize,
+    plan: &[Option<usize>],
+    sub: &mut Option<Vec<Node>>,
+    added: &mut usize,
+) -> usize {
+    let node = old[index].take().expect("a node is reached twice");
+    let kids: Vec<Option<usize>> = match (&node.kind, index == target) {
+        (NodeKind::End(_), _) => Vec::new(),
+        (_, true) => plan.to_vec(),
+        (NodeKind::Decision(d), false) => d.children.iter().map(|&c| Some(c)).collect(),
+    };
+    let at = out.len();
+    out.push(node);
+    let mut children = Vec::with_capacity(kids.len());
+    for kid in kids {
+        match kid {
+            Some(child) => children.push(emit(old, out, child, target, plan, sub, added)),
+            None => {
+                let base = out.len();
+                for mut node in sub.take().expect("one new subtree") {
+                    if let NodeKind::Decision(d) = &mut node.kind {
+                        d.children.iter_mut().for_each(|c| *c += base);
+                    }
+                    out.push(node);
+                }
+                *added = base;
+                children.push(base);
+            }
+        }
+    }
+    if let NodeKind::Decision(d) = &mut out[at].kind {
+        d.children = children;
+    }
+    at
+}
+
+impl McSolver {
+    /// Number of buckets all players share on a street; 0 where each player
+    /// has a numbering of its own (`oj.a(int)` being negative in HRC).
+    pub fn shared_buckets(&self, street: usize) -> usize {
+        if street == 0 {
+            NUM_CLASSES
+        } else {
+            self.abstraction.count(street)
+        }
+    }
+}
+
+/// The strategy of a bucket from the values and locked actions of a saved
+/// node, as HRC's viewer shows it (`qf.b(int)` builds a node from the record
+/// and asks it): [`super::average_of`], with the locked actions at their
+/// frequencies and the others sharing the rest. `None` for a layout this
+/// port does not know.
+pub fn saved_strategy(kind: u32, actions: usize, values: &[f64], locked: &[(usize, Vec<f64>)], bucket: usize) -> Option<Vec<f64>> {
+    if locked.is_empty() {
+        return super::average_of(kind, actions, values, bucket);
+    }
+    let kind = StoreKind::from_code(kind)?;
+    let regrets = kind.prefix(actions) + kind.header(actions) + kind.row(actions) * bucket;
+    let base = if kind.bucket_sums() { regrets + actions + usize::from(kind.weight()) } else { regrets };
+    let values = values.get(base..base + actions)?;
+    let mut flags = vec![false; actions];
+    let mut fixed = vec![f64::NAN; actions];
+    let mut total = 0.0;
+    for (action, frequencies) in locked {
+        let frequency = *frequencies.get(bucket)?;
+        *flags.get_mut(*action)? = true;
+        fixed[*action] = frequency;
+        total += frequency;
+    }
+    Some(super::locked_strategy(values, &flags, &fixed, total, false))
+}
+
+/// Where the update counter is among the saved values of a node.
+pub fn saved_prefix(kind: u32, actions: usize) -> usize {
+    StoreKind::from_code(kind).map_or(0, |kind| kind.prefix(actions))
+}

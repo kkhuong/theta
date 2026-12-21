@@ -1,0 +1,5 @@
+label darwin-arm64
+platform macOS-26.5.1-arm64-arm-64bit-Mach-O
+machine arm64
+cpus 11
+theta_total 19327352832

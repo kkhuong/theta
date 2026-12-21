@@ -1,0 +1,614 @@
+
+== postflop_lib_8max_40bb_btn_bb_6d5c4h.json river root: board 6d5c4hKc9d, pot 12.8bb, 34.35bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"river":{"bet":"20.31,a","raise":"33.13,a | a"}},"ip":{"river":{"bet":"75,a","raise":"75,a | a"}}} cap 3
+theta solved: 333 iterations, exploitability 0.041% of the pot, 2.3 s
+tree: same (12 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+river root (BB to act, pot 12.8bb, 158.1 combos reach it): GTOW vs theta, % of the time
+  X 45.3 vs 44.7   R2.6 29.9 vs 30.6   R34.35 24.8 vs 24.7
+  per class: mean |strategy gap| 3.53 points (actor's range weights)
+  BB  range  EV  7.66 vs  7.66 bb   EQ 54.4 vs 54.4%   EQR 109.9 vs 109.9% (P 12.80)   class gaps: EV 0.008bb EQ 0.00pt EQR 0.3pt   combo gaps: EV 0.012bb EQ 0.00pt EQR 0.4pt
+  BTN range  EV  5.14 vs  5.14 bb   EQ 45.6 vs 45.6%   EQR 88.2 vs 88.2% (P 12.80)   class gaps: EV 0.007bb EQ 0.00pt EQR 0.2pt   combo gaps: EV 0.009bb EQ 0.00pt EQR 0.3pt
+
+river X (BTN to act, pot 12.8bb, 38.7 combos reach it): GTOW vs theta, % of the time
+  X 55.7 vs 55.7   R9.6 44.3 vs 44.3   R34.35 0.0 vs 0.0
+  per class: mean |strategy gap| 1.71 points (actor's range weights)
+  BB  range  EV  5.91 vs  5.90 bb   EQ 49.6 vs 49.4%   EQR 93.1 vs 93.3% (P 12.80)   class gaps: EV 0.009bb EQ 0.01pt EQR 0.1pt
+  BTN range  EV  6.89 vs  6.90 bb   EQ 50.4 vs 50.6%   EQR 106.7 vs 106.6% (P 12.80)   class gaps: EV 0.039bb EQ 0.20pt EQR 0.4pt
+
+river R2.6 (BTN to act, pot 15.4bb, 38.7 combos reach it): GTOW vs theta, % of the time
+  F 18.9 vs 18.8   C 52.5 vs 52.7   R16.1 28.5 vs 28.4   R34.35 0.0 vs 0.1
+  per class: mean |strategy gap| 2.86 points (actor's range weights)
+  BB  range  EV  10.22 vs  10.24 bb   EQ 59.4 vs 59.4%   EQR 111.7 vs 111.9% (P 15.40)   class gaps: EV 0.011bb EQ 0.02pt EQR 0.2pt
+  BTN range  EV  5.18 vs  5.16 bb   EQ 40.6 vs 40.6%   EQR 99.6 vs 99.4% (P 12.80, whole pot 15.4)   class gaps: EV 0.048bb EQ 0.21pt EQR 0.8pt
+
+river R34.35 (BTN to act, pot 47.15bb, 38.7 combos reach it): GTOW vs theta, % of the time
+  F 74.2 vs 74.2   C 25.8 vs 25.8
+  per class: mean |strategy gap| 0.58 points (actor's range weights)
+  BB  range  EV  45.13 vs  45.09 bb   EQ 57.3 vs 57.2%   EQR 167.1 vs 167.1% (P 47.15)   class gaps: EV 0.009bb EQ 0.00pt EQR 0.5pt
+  BTN range  EV  2.02 vs  2.06 bb   EQ 42.7 vs 42.8%   EQR 37.0 vs 37.6% (P 12.80, whole pot 47.1)   class gaps: EV 0.042bb EQ 0.11pt EQR 0.3pt
+
+river X-R9.6 (BB to act, pot 22.4bb, 71.6 combos reach it): GTOW vs theta, % of the time
+  F 46.8 vs 46.7   C 32.7 vs 32.7   R20.2 0.0 vs 0.0   R34.35 20.4 vs 20.6
+  per class: mean |strategy gap| 4.02 points (actor's range weights)
+  BB  range  EV  4.03 vs  4.06 bb   EQ 38.9 vs 39.0%   EQR 80.9 vs 81.3% (P 12.80, whole pot 22.4)   class gaps: EV 0.019bb EQ 0.06pt EQR 0.3pt
+  BTN range  EV  18.37 vs  18.34 bb   EQ 61.1 vs 61.0%   EQR 134.2 vs 134.2% (P 22.40)   class gaps: EV 0.043bb EQ 0.08pt EQR 2.2pt
+
+river X-R34.35 (BB to act, pot 47.15bb, 71.6 combos reach it): GTOW vs theta, % of the time
+  F 73.8 vs 73.7   C 26.2 vs 26.3
+  per class: mean |strategy gap| 11.40 points (actor's range weights)
+  BB  range  EV  6.18 vs  5.18 bb   EQ 47.5 vs 45.5%   EQR 101.8 vs 88.8% (P 12.80, whole pot 47.1)   class gaps: EV 0.944bb EQ 1.88pt EQR 8.7pt
+  BTN range  EV  40.97 vs  41.97 bb   EQ 52.5 vs 54.5%   EQR 165.4 vs 163.4% (P 47.15)   class gaps: EV 0.089bb EQ 0.11pt EQR 0.3pt
+
+river R2.6-R16.1 (BB to act, pot 31.5bb, 47.3 combos reach it): GTOW vs theta, % of the time
+  F 52.0 vs 52.1   C 28.0 vs 28.0   R34.35 20.0 vs 19.9
+  per class: mean |strategy gap| 1.42 points (actor's range weights)
+  BB  range  EV  4.90 vs  4.95 bb   EQ 34.2 vs 34.2%   EQR 79.5 vs 80.4% (P 18.00, whole pot 31.5)   class gaps: EV 0.023bb EQ 0.16pt EQR 0.4pt
+  BTN range  EV  26.60 vs  26.55 bb   EQ 65.8 vs 65.8%   EQR 139.9 vs 139.7% (P 28.90, whole pot 31.5)   class gaps: EV 0.092bb EQ 0.18pt EQR 2.2pt
+
+river R2.6-R34.35 (BB to act, pot 49.75bb, 47.3 combos reach it): GTOW vs theta, % of the time
+  F 68.8 vs 68.9   C 31.2 vs 31.1
+  per class: mean |strategy gap| 3.29 points (actor's range weights)
+  BB  range  EV  5.46 vs  5.66 bb   EQ 38.1 vs 38.7%   EQR 79.6 vs 81.1% (P 18.00, whole pot 49.8)   class gaps: EV 0.278bb EQ 0.78pt EQR 2.2pt
+  BTN range  EV  44.29 vs  44.09 bb   EQ 61.9 vs 61.3%   EQR 151.8 vs 152.7% (P 47.15, whole pot 49.8)   class gaps: EV 0.164bb EQ 0.23pt EQR 1.3pt
+
+river X-R9.6-R20.2 (BTN to act, pot 42.6bb, 17.2 combos reach it): GTOW vs theta, % of the time
+  F 36.4 vs 45.4   C 50.5 vs 39.4   R34.35 13.1 vs 15.2
+  per class: mean |strategy gap| 17.42 points (actor's range weights)
+  BB  range  EV  38.01 vs  37.27 bb   EQ 78.3 vs 75.0%   EQR 147.1 vs 150.7% (P 33.00, whole pot 42.6)   class gaps: EV 0.676bb EQ 0.01pt EQR 2.1pt
+  BTN range  EV  4.59 vs  5.33 bb   EQ 21.7 vs 25.0%   EQR 66.2 vs 66.5% (P 32.00, whole pot 42.6)   class gaps: EV 1.572bb EQ 4.38pt EQR 15.5pt
+
+river X-R9.6-R34.35 (BTN to act, pot 56.75bb, 17.2 combos reach it): GTOW vs theta, % of the time
+  F 60.6 vs 60.8   C 39.4 vs 39.2
+  per class: mean |strategy gap| 1.30 points (actor's range weights)
+  BB  range  EV  52.70 vs  52.74 bb   EQ 74.2 vs 74.2%   EQR 150.7 vs 150.8% (P 47.15, whole pot 56.8)   class gaps: EV 0.041bb EQ 0.04pt EQR 0.1pt
+  BTN range  EV  4.05 vs  4.01 bb   EQ 25.9 vs 25.8%   EQR 48.9 vs 48.6% (P 32.00, whole pot 56.8)   class gaps: EV 0.070bb EQ 0.11pt EQR 0.4pt
+
+river R2.6-R16.1-R34.35 (BTN to act, pot 63.25bb, 11.0 combos reach it): GTOW vs theta, % of the time
+  F 48.5 vs 48.5   C 51.5 vs 51.5
+  per class: mean |strategy gap| 0.58 points (actor's range weights)
+  BB  range  EV  56.09 vs  56.42 bb   EQ 75.8 vs 76.2%   EQR 148.8 vs 148.9% (P 49.75, whole pot 63.3)   class gaps: EV 0.037bb EQ 0.06pt EQR 0.1pt
+  BTN range  EV  7.16 vs  6.83 bb   EQ 24.2 vs 23.8%   EQR 65.7 vs 63.7% (P 45.00, whole pot 63.3)   class gaps: EV 0.447bb EQ 0.55pt EQR 1.3pt
+
+river X-R9.6-R20.2-R34.35 (BB to act, pot 67.35bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 36.4 vs 22.8   C 63.6 vs 77.2
+  per class: mean |strategy gap| 0.01 points (actor's range weights)
+  BB  range  EV  10.19 vs  14.67 bb   EQ 26.1 vs 33.7%   EQR 73.3 vs 81.9% (P 53.20, whole pot 67.3)   class gaps: EV 3.951bb EQ 4.86pt EQR 2.6pt
+  BTN range  EV  57.16 vs  52.68 bb   EQ 73.9 vs 66.3%   EQR 136.4 vs 139.9% (P 56.75, whole pot 67.3)   class gaps: EV 4.752bb EQ 5.18pt EQR 11.7pt
+note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW's river menus there were not read
+
+== postflop_lib_8max_40bb_btn_bb_6d5c4h.json turn root: board 6d5c4hKc, pot 12.8bb, 34.35bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"19.92,50,a","raise":"33.02,55.02,a | 33,a | a","donk":"19.92,50,a"},"river":{"bet":"20.31,a","raise":"33.13,a | a","donk":"20.31,a"}},"ip":{"turn":{"bet":"19.92,32.81,55.08,82.81,125,a","raise":"33.01,55.08,a | 33,a | a"},"river":{"bet":"75,a","raise":"75,a | a"}}} cap 4
+theta solved: 150 iterations, exploitability 0.174% of the pot, 17.7 s
+  (X-R16-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (X-R2.55-R8.45-R18.25-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+tree: same (44 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+turn root (BB to act, pot 12.8bb, 164.7 combos reach it): GTOW vs theta, % of the time
+  X 100.0 vs 99.1   R2.55 0.0 vs 0.5   R6.4 0.0 vs 0.4   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 0.88 points (actor's range weights)
+  BB  range  EV  5.25 vs  5.23 bb   EQ 49.6 vs 49.6%   EQR 82.6 vs 82.4% (P 12.80)   class gaps: EV 0.041bb EQ 0.00pt EQR 0.7pt   combo gaps: EV 0.043bb EQ 0.00pt EQR 0.7pt
+  BTN range  EV  7.55 vs  7.57 bb   EQ 50.4 vs 50.4%   EQR 117.1 vs 117.3% (P 12.80)   class gaps: EV 0.043bb EQ 0.00pt EQR 0.7pt   combo gaps: EV 0.044bb EQ 0.00pt EQR 0.7pt
+
+== postflop_lib_8max_40bb_btn_bb_Ah9d4c.json river root: board Ah9d4cJs2h, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"river":{"bet":"75.29,a","raise":"32.75,a | a"}},"ip":{"river":{"bet":"50.59,a","raise":"75.12,a | 74.91,a"}}} cap 4
+theta solved: 283 iterations, exploitability 0.043% of the pot, 0.2 s
+tree: same (14 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+river root (BB to act, pot 8.5bb, 291.6 combos reach it): GTOW vs theta, % of the time
+  X 55.4 vs 55.1   R6.4 30.8 vs 31.1   R36.5 13.8 vs 13.8
+  per class: mean |strategy gap| 2.23 points (actor's range weights)
+  BB  range  EV  5.31 vs  5.31 bb   EQ 57.5 vs 57.5%   EQR 108.6 vs 108.6% (P 8.50)   class gaps: EV 0.015bb EQ 0.00pt EQR 0.8pt   combo gaps: EV 0.016bb EQ 0.00pt EQR 0.9pt
+  BTN range  EV  3.19 vs  3.19 bb   EQ 42.5 vs 42.5%   EQR 88.4 vs 88.4% (P 8.50)   class gaps: EV 0.009bb EQ 0.00pt EQR 0.4pt   combo gaps: EV 0.010bb EQ 0.00pt EQR 0.4pt
+
+river X (BTN to act, pot 8.5bb, 106.6 combos reach it): GTOW vs theta, % of the time
+  X 60.0 vs 60.0   R4.3 38.2 vs 38.2   R36.5 1.8 vs 1.8
+  per class: mean |strategy gap| 1.39 points (actor's range weights)
+  BB  range  EV  4.06 vs  4.05 bb   EQ 53.1 vs 53.1%   EQR 89.8 vs 89.7% (P 8.50)   class gaps: EV 0.006bb EQ 0.00pt EQR 0.1pt
+  BTN range  EV  4.44 vs  4.45 bb   EQ 46.9 vs 46.9%   EQR 111.6 vs 111.7% (P 8.50)   class gaps: EV 0.016bb EQ 0.10pt EQR 0.1pt
+
+river R6.4 (BTN to act, pot 14.9bb, 106.6 combos reach it): GTOW vs theta, % of the time
+  F 51.6 vs 51.8   C 40.1 vs 40.0   R22.4 4.3 vs 4.1   R36.5 4.0 vs 4.0
+  per class: mean |strategy gap| 3.51 points (actor's range weights)
+  BB  range  EV  13.09 vs  13.07 bb   EQ 65.6 vs 65.6%   EQR 134.0 vs 133.8% (P 14.90)   class gaps: EV 0.024bb EQ 0.01pt EQR 1.1pt
+  BTN range  EV  1.81 vs  1.83 bb   EQ 34.4 vs 34.4%   EQR 61.9 vs 62.6% (P 8.50, whole pot 14.9)   class gaps: EV 0.021bb EQ 0.14pt EQR 0.4pt
+
+river R36.5 (BTN to act, pot 45bb, 106.6 combos reach it): GTOW vs theta, % of the time
+  F 84.5 vs 84.6   C 15.5 vs 15.4
+  per class: mean |strategy gap| 0.86 points (actor's range weights)
+  BB  range  EV  43.65 vs  43.67 bb   EQ 56.9 vs 56.9%   EQR 170.4 vs 170.6% (P 45.00)   class gaps: EV 0.036bb EQ 0.00pt EQR 0.7pt
+  BTN range  EV  1.35 vs  1.33 bb   EQ 43.1 vs 43.1%   EQR 36.8 vs 36.3% (P 8.50, whole pot 45.0)   class gaps: EV 0.034bb EQ 0.14pt EQR 0.5pt
+
+river X-R4.3 (BB to act, pot 12.8bb, 161.4 combos reach it): GTOW vs theta, % of the time
+  F 34.6 vs 34.4   C 52.2 vs 52.4   R9.9 0.0 vs 0.0   R36.5 13.2 vs 13.2
+  per class: mean |strategy gap| 3.63 points (actor's range weights)
+  BB  range  EV  1.62 vs  1.61 bb   EQ 32.0 vs 32.0%   EQR 59.6 vs 59.2% (P 8.50, whole pot 12.8)   class gaps: EV 0.014bb EQ 0.09pt EQR 0.5pt
+  BTN range  EV  11.18 vs  11.19 bb   EQ 68.0 vs 68.0%   EQR 128.5 vs 128.6% (P 12.80)   class gaps: EV 0.028bb EQ 0.09pt EQR 0.1pt
+
+river X-R36.5 (BB to act, pot 45bb, 161.4 combos reach it): GTOW vs theta, % of the time
+  F 81.4 vs 81.4   C 18.6 vs 18.6
+  per class: mean |strategy gap| 2.54 points (actor's range weights)
+  BB  range  EV  2.06 vs  2.06 bb   EQ 45.5 vs 45.6%   EQR 53.3 vs 53.2% (P 8.50, whole pot 45.0)   class gaps: EV 0.049bb EQ 0.32pt EQR 0.9pt
+  BTN range  EV  42.94 vs  42.94 bb   EQ 54.5 vs 54.4%   EQR 175.1 vs 175.4% (P 45.00)   class gaps: EV 0.030bb EQ 0.03pt EQR 0.5pt
+
+river R6.4-R22.4 (BB to act, pot 37.3bb, 90.0 combos reach it): GTOW vs theta, % of the time
+  F 59.2 vs 59.2   C 26.4 vs 26.2   R36.5 14.4 vs 14.6
+  per class: mean |strategy gap| 1.65 points (actor's range weights)
+  BB  range  EV  4.46 vs  4.38 bb   EQ 28.1 vs 28.3%   EQR 74.6 vs 72.8% (P 21.30, whole pot 37.3)   class gaps: EV 0.098bb EQ 0.40pt EQR 0.9pt
+  BTN range  EV  32.84 vs  32.92 bb   EQ 71.9 vs 71.7%   EQR 147.8 vs 148.5% (P 30.90, whole pot 37.3)   class gaps: EV 0.048bb EQ 0.08pt EQR 0.3pt
+
+river R6.4-R36.5 (BB to act, pot 51.4bb, 90.0 combos reach it): GTOW vs theta, % of the time
+  F 70.6 vs 70.6   C 29.4 vs 29.4
+  per class: mean |strategy gap| 0.32 points (actor's range weights)
+  BB  range  EV  1.80 vs  1.65 bb   EQ 28.5 vs 27.8%   EQR 29.5 vs 27.9% (P 21.30, whole pot 51.4)   class gaps: EV 0.023bb EQ 0.52pt EQR 0.3pt
+  BTN range  EV  49.60 vs  49.75 bb   EQ 71.5 vs 72.2%   EQR 154.3 vs 153.2% (P 45.00, whole pot 51.4)   class gaps: EV 0.132bb EQ 0.15pt EQR 23.3pt
+
+river X-R4.3-R9.9 (BTN to act, pot 22.7bb, 40.7 combos reach it): GTOW vs theta, % of the time
+  F 37.7 vs 36.5   C 48.8 vs 48.3   R31.1 0.1 vs 7.2   R36.5 13.4 vs 8.0
+  per class: mean |strategy gap| 32.64 points (actor's range weights)
+  BB  range  EV  19.52 vs  19.60 bb   EQ 75.4 vs 74.1%   EQR 140.6 vs 143.8% (P 18.40, whole pot 22.7)   class gaps: EV 0.107bb EQ 0.19pt EQR 0.7pt
+  BTN range  EV  3.18 vs  3.10 bb   EQ 24.6 vs 25.9%   EQR 75.7 vs 69.9% (P 17.10, whole pot 22.7)   class gaps: EV 1.531bb EQ 3.66pt EQR 10.3pt
+
+river X-R4.3-R36.5 (BTN to act, pot 49.3bb, 40.7 combos reach it): GTOW vs theta, % of the time
+  F 74.0 vs 74.0   C 26.0 vs 26.0
+  per class: mean |strategy gap| 1.73 points (actor's range weights)
+  BB  range  EV  47.10 vs  47.04 bb   EQ 68.9 vs 68.8%   EQR 152.0 vs 152.0% (P 45.00, whole pot 49.3)   class gaps: EV 0.037bb EQ 0.05pt EQR 0.3pt
+  BTN range  EV  2.20 vs  2.26 bb   EQ 31.1 vs 31.2%   EQR 41.3 vs 42.2% (P 17.10, whole pot 49.3)   class gaps: EV 0.085bb EQ 0.15pt EQR 0.9pt
+
+river R6.4-R22.4-R36.5 (BTN to act, pot 67.4bb, 4.6 combos reach it): GTOW vs theta, % of the time
+  F 42.8 vs 42.9   C 57.2 vs 57.1
+  per class: mean |strategy gap| 0.28 points (actor's range weights)
+  BB  range  EV  56.54 vs  55.86 bb   EQ 76.5 vs 75.7%   EQR 143.7 vs 143.6% (P 51.40, whole pot 67.4)   class gaps: EV 0.327bb EQ 0.38pt EQR 0.2pt
+  BTN range  EV  10.86 vs  11.54 bb   EQ 23.5 vs 24.3%   EQR 86.8 vs 89.1% (P 53.30, whole pot 67.4)   class gaps: EV 0.413bb EQ 0.53pt EQR 1.2pt
+
+river X-R4.3-R9.9-R31.1 (BB to act, pot 49.5bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 53.1 vs 39.4   C 31.8 vs 30.6   R36.5 15.0 vs 29.9
+  per class: mean |strategy gap| 28.03 points (actor's range weights)
+  BB  range  EV  7.38 vs  5.20 bb   EQ 36.3 vs 32.7%   EQR 71.8 vs 56.1% (P 28.30, whole pot 49.5)   class gaps: EV 1.495bb EQ 3.95pt EQR 13.4pt
+  BTN range  EV  42.12 vs  44.30 bb   EQ 63.7 vs 67.3%   EQR 150.7 vs 150.0% (P 43.90, whole pot 49.5)   class gaps: EV 5.853bb EQ 6.56pt EQR 11.8pt
+
+river X-R4.3-R9.9-R36.5 (BB to act, pot 54.9bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 58.8 vs 46.4   C 41.2 vs 53.6
+  per class: mean |strategy gap| 21.07 points (actor's range weights)
+  BB  range  EV  6.23 vs  5.76 bb   EQ 37.2 vs 33.5%   EQR 59.2 vs 60.8% (P 28.30, whole pot 54.9)   class gaps: EV 1.897bb EQ 3.14pt EQR 18.2pt
+  BTN range  EV  48.67 vs  49.14 bb   EQ 62.8 vs 66.5%   EQR 157.2 vs 149.8% (P 49.30, whole pot 54.9)   class gaps: EV 6.751bb EQ 5.19pt EQR 8.7pt
+
+river X-R4.3-R9.9-R31.1-R36.5 (BTN to act, pot 76.1bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 26.1 vs 14.9   C 73.9 vs 85.1
+  per class: mean |strategy gap| 6.23 points (actor's range weights)
+  BB  range  EV  68.13 vs  39.57 bb   EQ 85.2 vs 49.4%   EQR 145.6 vs 145.9% (P 54.90, whole pot 76.1)   class gaps: EV 0.592bb EQ 0.00pt EQR 1.1pt
+  BTN range  EV  7.97 vs  36.53 bb   EQ 14.8 vs 50.6%   EQR 76.3 vs 102.1% (P 70.70, whole pot 76.1)   class gaps: EV 25.125bb EQ 30.93pt EQR 51.5pt
+note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW's river menus there were not read
+
+== postflop_lib_8max_40bb_btn_bb_Ah9d4c.json turn root: board Ah9d4cJs, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"20,50,a","raise":"33.19,55.04,a | 33.19,55.04,a | a","donk":"20,50,a"},"river":{"bet":"75.29,a","raise":"32.75,a | a","donk":"75.29,a"}},"ip":{"turn":{"bet":"20,32.94,55.29,82.94,124.71,200,a","raise":"33.19,55.04,a | 33,55,a"},"river":{"bet":"50.59,a","raise":"75.12,a | 74.91,a"}}} cap 4
+theta solved: 187 iterations, exploitability 0.177% of the pot, 29.0 s
+  (R1.7-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (X-R17-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R5.65: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R8.25: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-R9.85: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-R13.6: GTOW serves no data here, a line its solution never reaches: not compared)
+  (X-R1.7-R8.25-R22-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (X-R1.7-R5.65-R12.2-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (X-R1.7-R8.25-R16.5-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (X-R1.7-R5.65-R16.55-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+tree: same (47 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+turn root (BB to act, pot 8.5bb, 299.1 combos reach it): GTOW vs theta, % of the time
+  X 100.0 vs 99.6   R1.7 0.0 vs 0.3   R4.25 0.0 vs 0.0   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 0.36 points (actor's range weights)
+  BB  range  EV  3.06 vs  3.05 bb   EQ 48.5 vs 48.5%   EQR 74.2 vs 74.1% (P 8.50)   class gaps: EV 0.021bb EQ 0.00pt EQR 0.7pt   combo gaps: EV 0.021bb EQ 0.00pt EQR 0.7pt
+  BTN range  EV  5.44 vs  5.45 bb   EQ 51.5 vs 51.5%   EQR 124.2 vs 124.3% (P 8.50)   class gaps: EV 0.047bb EQ 0.00pt EQR 1.6pt   combo gaps: EV 0.047bb EQ 0.00pt EQR 1.6pt
+
+== postflop_lib_8max_40bb_btn_bb_Ks7d2c.json river root: board Ks7d2c4h9s, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"river":{"bet":"20,a","raise":"32.75,a | 75.08,a | a"}},"ip":{"river":{"bet":"50.59,a","raise":"74.79,a | 74.91,a | a"}}} cap 4
+theta solved: 383 iterations, exploitability 0.045% of the pot, 0.2 s
+tree: same (16 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+river root (BB to act, pot 8.5bb, 235.4 combos reach it): GTOW vs theta, % of the time
+  X 49.4 vs 50.1   R1.7 35.4 vs 34.6   R36.5 15.2 vs 15.3
+  per class: mean |strategy gap| 2.58 points (actor's range weights)
+  BB  range  EV  4.85 vs  4.85 bb   EQ 54.8 vs 54.8%   EQR 104.2 vs 104.2% (P 8.50)   class gaps: EV 0.004bb EQ 0.00pt EQR 0.2pt   combo gaps: EV 0.006bb EQ 0.00pt EQR 0.3pt
+  BTN range  EV  3.65 vs  3.65 bb   EQ 45.2 vs 45.2%   EQR 94.9 vs 94.9% (P 8.50)   class gaps: EV 0.010bb EQ 0.00pt EQR 0.4pt   combo gaps: EV 0.011bb EQ 0.00pt EQR 0.5pt
+
+river X (BTN to act, pot 8.5bb, 186.8 combos reach it): GTOW vs theta, % of the time
+  X 56.6 vs 56.6   R4.3 41.3 vs 41.3   R36.5 2.1 vs 2.1
+  per class: mean |strategy gap| 1.73 points (actor's range weights)
+  BB  range  EV  3.47 vs  3.48 bb   EQ 45.6 vs 45.7%   EQR 89.7 vs 89.7% (P 8.50)   class gaps: EV 0.003bb EQ 0.00pt EQR 0.1pt
+  BTN range  EV  5.03 vs  5.02 bb   EQ 54.4 vs 54.3%   EQR 108.6 vs 108.7% (P 8.50)   class gaps: EV 0.024bb EQ 0.20pt EQR 0.1pt
+
+river R1.7 (BTN to act, pot 10.2bb, 186.8 combos reach it): GTOW vs theta, % of the time
+  F 21.3 vs 21.4   C 58.7 vs 58.8   R10.6 15.2 vs 15.0   R36.5 4.7 vs 4.8
+  per class: mean |strategy gap| 2.46 points (actor's range weights)
+  BB  range  EV  7.49 vs  7.50 bb   EQ 66.2 vs 66.4%   EQR 110.8 vs 110.7% (P 10.20)   class gaps: EV 0.005bb EQ 0.01pt EQR 0.1pt
+  BTN range  EV  2.71 vs  2.70 bb   EQ 33.8 vs 33.6%   EQR 94.5 vs 94.5% (P 8.50, whole pot 10.2)   class gaps: EV 0.036bb EQ 0.25pt EQR 1.0pt
+
+river R36.5 (BTN to act, pot 45bb, 186.8 combos reach it): GTOW vs theta, % of the time
+  F 83.2 vs 83.2   C 16.8 vs 16.8
+  per class: mean |strategy gap| 0.66 points (actor's range weights)
+  BB  range  EV  43.46 vs  43.49 bb   EQ 57.0 vs 57.1%   EQR 169.6 vs 169.3% (P 45.00)   class gaps: EV 0.008bb EQ 0.00pt EQR 0.4pt
+  BTN range  EV  1.54 vs  1.51 bb   EQ 43.0 vs 42.9%   EQR 42.1 vs 41.5% (P 8.50, whole pot 45.0)   class gaps: EV 0.041bb EQ 0.22pt EQR 0.6pt
+
+river X-R4.3 (BB to act, pot 12.8bb, 116.3 combos reach it): GTOW vs theta, % of the time
+  F 39.2 vs 39.3   C 48.3 vs 48.3   R9.9 3.0 vs 3.1   R36.5 9.5 vs 9.3
+  per class: mean |strategy gap| 2.54 points (actor's range weights)
+  BB  range  EV  2.15 vs  2.15 bb   EQ 35.4 vs 35.4%   EQR 71.3 vs 71.3% (P 8.50, whole pot 12.8)   class gaps: EV 0.017bb EQ 0.06pt EQR 0.3pt
+  BTN range  EV  10.65 vs  10.65 bb   EQ 64.6 vs 64.6%   EQR 128.9 vs 128.9% (P 12.80)   class gaps: EV 0.023bb EQ 0.07pt EQR 0.3pt
+
+river X-R36.5 (BB to act, pot 45bb, 116.3 combos reach it): GTOW vs theta, % of the time
+  F 83.0 vs 83.0   C 17.0 vs 17.0
+  per class: mean |strategy gap| 2.80 points (actor's range weights)
+  BB  range  EV  2.76 vs  2.53 bb   EQ 47.2 vs 46.6%   EQR 68.9 vs 64.0% (P 8.50, whole pot 45.0)   class gaps: EV 0.256bb EQ 0.80pt EQR 2.1pt
+  BTN range  EV  42.24 vs  42.47 bb   EQ 52.8 vs 53.4%   EQR 177.8 vs 176.8% (P 45.00)   class gaps: EV 0.034bb EQ 0.04pt EQR 0.5pt
+
+river R1.7-R10.6 (BB to act, pot 20.8bb, 83.3 combos reach it): GTOW vs theta, % of the time
+  F 51.9 vs 52.0   C 37.2 vs 37.4   R32.9 0.0 vs 0.2   R36.5 10.9 vs 10.5
+  per class: mean |strategy gap| 3.42 points (actor's range weights)
+  BB  range  EV  3.12 vs  3.11 bb   EQ 36.0 vs 35.9%   EQR 72.8 vs 72.7% (P 11.90, whole pot 20.8)   class gaps: EV 0.031bb EQ 0.20pt EQR 0.4pt
+  BTN range  EV  17.68 vs  17.69 bb   EQ 64.0 vs 64.1%   EQR 144.6 vs 144.6% (P 19.10, whole pot 20.8)   class gaps: EV 0.044bb EQ 0.12pt EQR 1.5pt
+
+river R1.7-R36.5 (BB to act, pot 46.7bb, 83.3 combos reach it): GTOW vs theta, % of the time
+  F 78.8 vs 78.7   C 21.2 vs 21.3
+  per class: mean |strategy gap| 2.44 points (actor's range weights)
+  BB  range  EV  2.79 vs  2.64 bb   EQ 41.0 vs 41.1%   EQR 57.2 vs 54.0% (P 11.90, whole pot 46.7)   class gaps: EV 0.091bb EQ 0.54pt EQR 0.9pt
+  BTN range  EV  43.91 vs  44.06 bb   EQ 59.0 vs 58.9%   EQR 165.5 vs 166.2% (P 45.00, whole pot 46.7)   class gaps: EV 0.104bb EQ 0.12pt EQR 1.1pt
+
+river X-R4.3-R9.9 (BTN to act, pot 22.7bb, 77.2 combos reach it): GTOW vs theta, % of the time
+  F 44.3 vs 44.3   C 37.1 vs 36.8   R31.1 0.6 vs 4.9   R36.5 17.9 vs 13.9
+  per class: mean |strategy gap| 11.61 points (actor's range weights)
+  BB  range  EV  20.01 vs  19.94 bb   EQ 77.0 vs 77.0%   EQR 141.3 vs 140.8% (P 18.40, whole pot 22.7)   class gaps: EV 0.058bb EQ 0.06pt EQR 0.4pt
+  BTN range  EV  2.69 vs  2.76 bb   EQ 23.0 vs 23.0%   EQR 68.3 vs 70.1% (P 17.10, whole pot 22.7)   class gaps: EV 0.232bb EQ 0.46pt EQR 2.6pt
+
+river X-R4.3-R36.5 (BTN to act, pot 49.3bb, 77.2 combos reach it): GTOW vs theta, % of the time
+  F 74.3 vs 74.3   C 25.7 vs 25.7
+  per class: mean |strategy gap| 0.98 points (actor's range weights)
+  BB  range  EV  47.02 vs  47.18 bb   EQ 69.0 vs 69.1%   EQR 151.6 vs 151.7% (P 45.00, whole pot 49.3)   class gaps: EV 0.123bb EQ 0.17pt EQR 0.5pt
+  BTN range  EV  2.28 vs  2.12 bb   EQ 31.1 vs 30.9%   EQR 42.9 vs 40.2% (P 17.10, whole pot 49.3)   class gaps: EV 0.078bb EQ 0.21pt EQR 0.8pt
+
+river R1.7-R10.6-R32.9 (BTN to act, pot 52bb, 28.4 combos reach it): GTOW vs theta, % of the time
+  F 58.0 vs 58.6   C 33.5 vs 32.4   R36.5 8.4 vs 8.9
+  per class: mean |strategy gap| 8.43 points (actor's range weights)
+  BB  range  EV  48.08 vs  48.76 bb   EQ 75.3 vs 76.9%   EQR 148.2 vs 147.1% (P 43.10, whole pot 52.0)   class gaps: EV 0.289bb EQ 0.28pt EQR 0.9pt
+  BTN range  EV  3.92 vs  3.24 bb   EQ 24.7 vs 23.1%   EQR 53.3 vs 47.3% (P 29.70, whole pot 52.0)   class gaps: EV 0.580bb EQ 1.46pt EQR 9.4pt
+
+river R1.7-R10.6-R36.5 (BTN to act, pot 55.6bb, 28.4 combos reach it): GTOW vs theta, % of the time
+  F 61.6 vs 61.7   C 38.4 vs 38.3
+  per class: mean |strategy gap| 2.37 points (actor's range weights)
+  BB  range  EV  52.27 vs  52.36 bb   EQ 75.0 vs 75.1%   EQR 149.3 vs 149.3% (P 46.70, whole pot 55.6)   class gaps: EV 0.165bb EQ 0.26pt EQR 0.4pt
+  BTN range  EV  3.33 vs  3.24 bb   EQ 25.0 vs 24.9%   EQR 44.8 vs 43.8% (P 29.70, whole pot 55.6)   class gaps: EV 0.116bb EQ 0.18pt EQR 1.6pt
+
+river X-R4.3-R9.9-R31.1 (BB to act, pot 49.5bb, 3.5 combos reach it): GTOW vs theta, % of the time
+  F 53.8 vs 53.3   C 23.9 vs 26.4   R36.5 22.2 vs 20.4
+  per class: mean |strategy gap| 1.58 points (actor's range weights)
+  BB  range  EV  7.71 vs  7.31 bb   EQ 32.8 vs 32.6%   EQR 83.2 vs 79.2% (P 28.30, whole pot 49.5)   class gaps: EV 0.245bb EQ 0.66pt EQR 1.0pt
+  BTN range  EV  41.79 vs  42.19 bb   EQ 67.3 vs 67.4%   EQR 141.5 vs 142.6% (P 43.90, whole pot 49.5)   class gaps: EV 0.864bb EQ 0.83pt EQR 1.5pt
+
+river X-R4.3-R9.9-R36.5 (BB to act, pot 54.9bb, 3.5 combos reach it): GTOW vs theta, % of the time
+  F 58.4 vs 57.8   C 41.6 vs 42.2
+  per class: mean |strategy gap| 1.51 points (actor's range weights)
+  BB  range  EV  8.13 vs  7.58 bb   EQ 34.4 vs 34.0%   EQR 83.5 vs 78.6% (P 28.30, whole pot 54.9)   class gaps: EV 0.301bb EQ 0.55pt EQR 1.2pt
+  BTN range  EV  46.77 vs  47.32 bb   EQ 65.6 vs 66.0%   EQR 144.6 vs 145.5% (P 49.30, whole pot 54.9)   class gaps: EV 1.003bb EQ 0.97pt EQR 1.3pt
+
+river R1.7-R10.6-R32.9-R36.5 (BB to act, pot 77.9bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 28.0 vs 20.9   C 72.0 vs 79.1
+  per class: mean |strategy gap| 5.38 points (actor's range weights)
+  BB  range  EV  5.62 vs  10.70 bb   EQ 10.0 vs 16.6%   EQR 75.6 vs 86.7% (P 74.30, whole pot 77.9)   class gaps: EV 6.022bb EQ 7.44pt EQR 39.2pt
+  BTN range  EV  72.28 vs  67.20 bb   EQ 90.0 vs 83.4%   EQR 144.4 vs 144.9% (P 55.60, whole pot 77.9)   class gaps: EV 0.887bb EQ 0.63pt EQR 1.1pt
+
+river X-R4.3-R9.9-R31.1-R36.5 (BTN to act, pot 76.1bb, 0.5 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 26.6 vs 25.4   C 73.4 vs 74.6
+  per class: mean |strategy gap| 1.74 points (actor's range weights)
+  BB  range  EV  64.46 vs  65.14 bb   EQ 81.0 vs 81.6%   EQR 144.9 vs 145.4% (P 54.90, whole pot 76.1)   class gaps: EV 0.970bb EQ 1.10pt EQR 0.2pt
+  BTN range  EV  11.64 vs  10.96 bb   EQ 19.0 vs 18.4%   EQR 86.7 vs 84.3% (P 70.70, whole pot 76.1)   class gaps: EV 1.350bb EQ 1.60pt EQR 6.7pt
+note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW's river menus there were not read
+
+== postflop_lib_8max_40bb_btn_bb_Ks7d2c.json turn root: board Ks7d2c4h, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"20,50,a","raise":"33.19,55.04,a | 33.08,55.05,a | a","donk":"20,50,a"},"river":{"bet":"20,a","raise":"32.75,a | 75.08,a | a","donk":"20,a"}},"ip":{"turn":{"bet":"20,32.94,55.29,82.94,124.71,200,a","raise":"33.19,55.04,a | 33,55,a | a"},"river":{"bet":"50.59,a","raise":"74.79,a | 74.91,a | a"}}} cap 4
+theta solved: 333 iterations, exploitability 0.169% of the pot, 40.3 s
+  (R4.25-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-R9.85: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-R13.6: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R5.65-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R5.65-R12.2: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R5.65-R16.55: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R8.25-R22-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+tree: same (59 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+turn root (BB to act, pot 8.5bb, 297.1 combos reach it): GTOW vs theta, % of the time
+  X 82.7 vs 75.4   R1.7 17.3 vs 24.6   R4.25 0.0 vs 0.1   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 9.49 points (actor's range weights)
+  BB  range  EV  3.63 vs  3.58 bb   EQ 51.1 vs 51.1%   EQR 83.5 vs 82.5% (P 8.50)   class gaps: EV 0.050bb EQ 0.00pt EQR 1.3pt   combo gaps: EV 0.050bb EQ 0.00pt EQR 1.3pt
+  BTN range  EV  4.87 vs  4.92 bb   EQ 48.9 vs 48.9%   EQR 117.2 vs 118.3% (P 8.50)   class gaps: EV 0.068bb EQ 0.00pt EQR 1.5pt   combo gaps: EV 0.068bb EQ 0.00pt EQR 1.5pt
+
+== postflop_lib_8max_40bb_btn_bb_Qs8s3s.json river root: board Qs8s3s2d7h, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"river":{"bet":"75.29,a","raise":"33.33,a | a"}},"ip":{"river":{"bet":"100,a","raise":"75.12,a | a"}}} cap 3
+theta solved: 283 iterations, exploitability 0.047% of the pot, 0.1 s
+tree: same (12 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+river root (BB to act, pot 8.5bb, 354.1 combos reach it): GTOW vs theta, % of the time
+  X 48.9 vs 49.9   R6.4 48.9 vs 48.0   R36.5 2.2 vs 2.2
+  per class: mean |strategy gap| 2.67 points (actor's range weights)
+  BB  range  EV  5.30 vs  5.30 bb   EQ 59.0 vs 59.0%   EQR 105.7 vs 105.7% (P 8.50)   class gaps: EV 0.012bb EQ 0.00pt EQR 0.8pt   combo gaps: EV 0.013bb EQ 0.00pt EQR 0.9pt
+  BTN range  EV  3.20 vs  3.20 bb   EQ 41.0 vs 41.0%   EQR 91.8 vs 91.8% (P 8.50)   class gaps: EV 0.025bb EQ 0.00pt EQR 0.9pt   combo gaps: EV 0.027bb EQ 0.00pt EQR 1.0pt
+
+river X (BTN to act, pot 8.5bb, 99.0 combos reach it): GTOW vs theta, % of the time
+  X 64.7 vs 64.5   R8.5 35.3 vs 35.5   R36.5 0.0 vs 0.0
+  per class: mean |strategy gap| 2.75 points (actor's range weights)
+  BB  range  EV  4.37 vs  4.37 bb   EQ 55.4 vs 55.4%   EQR 92.8 vs 92.9% (P 8.50)   class gaps: EV 0.020bb EQ 0.08pt EQR 0.7pt
+  BTN range  EV  4.13 vs  4.13 bb   EQ 44.6 vs 44.6%   EQR 108.9 vs 108.8% (P 8.50)   class gaps: EV 0.033bb EQ 0.26pt EQR 0.6pt
+
+river R6.4 (BTN to act, pot 14.9bb, 99.0 combos reach it): GTOW vs theta, % of the time
+  F 46.8 vs 46.6   C 42.8 vs 43.0   R22.4 3.6 vs 3.0   R36.5 6.9 vs 7.4
+  per class: mean |strategy gap| 3.96 points (actor's range weights)
+  BB  range  EV  12.51 vs  12.54 bb   EQ 62.6 vs 62.7%   EQR 134.2 vs 134.2% (P 14.90)   class gaps: EV 0.039bb EQ 0.16pt EQR 1.3pt
+  BTN range  EV  2.39 vs  2.36 bb   EQ 37.4 vs 37.3%   EQR 75.2 vs 74.4% (P 8.50, whole pot 14.9)   class gaps: EV 0.042bb EQ 0.28pt EQR 1.3pt
+
+river R36.5 (BTN to act, pot 45bb, 99.0 combos reach it): GTOW vs theta, % of the time
+  F 82.4 vs 82.2   C 17.6 vs 17.8
+  per class: mean |strategy gap| 3.16 points (actor's range weights)
+  BB  range  EV  44.26 vs  44.19 bb   EQ 58.4 vs 58.3%   EQR 168.4 vs 168.3% (P 45.00)   class gaps: EV 0.030bb EQ 0.01pt EQR 1.1pt
+  BTN range  EV  0.74 vs  0.81 bb   EQ 41.6 vs 41.7%   EQR 21.0 vs 22.9% (P 8.50, whole pot 45.0)   class gaps: EV 0.102bb EQ 0.64pt EQR 7.0pt
+
+river X-R8.5 (BB to act, pot 17bb, 173.3 combos reach it): GTOW vs theta, % of the time
+  F 53.2 vs 53.1   C 29.4 vs 29.4   R17 0.0 vs 0.0   R36.5 17.4 vs 17.4
+  per class: mean |strategy gap| 6.60 points (actor's range weights)
+  BB  range  EV  2.52 vs  2.53 bb   EQ 40.6 vs 40.6%   EQR 72.9 vs 73.3% (P 8.50, whole pot 17.0)   class gaps: EV 0.036bb EQ 0.14pt EQR 1.1pt
+  BTN range  EV  14.48 vs  14.47 bb   EQ 59.4 vs 59.4%   EQR 143.5 vs 143.3% (P 17.00)   class gaps: EV 0.095bb EQ 0.44pt EQR 6.3pt
+
+river X-R36.5 (BB to act, pot 45bb, 173.3 combos reach it): GTOW vs theta, % of the time
+  F 79.2 vs 77.9   C 20.8 vs 22.1
+  per class: mean |strategy gap| 8.30 points (actor's range weights)
+  BB  range  EV  3.83 vs  3.42 bb   EQ 44.0 vs 43.2%   EQR 102.5 vs 93.1% (P 8.50, whole pot 45.0)   class gaps: EV 0.539bb EQ 1.68pt EQR 12.9pt
+  BTN range  EV  41.17 vs  41.58 bb   EQ 56.0 vs 56.8%   EQR 163.4 vs 162.7% (P 45.00)   class gaps: EV NaNbb EQ NaNpt EQR -
+
+river R6.4-R22.4 (BB to act, pot 37.3bb, 173.0 combos reach it): GTOW vs theta, % of the time
+  F 60.1 vs 60.1   C 23.7 vs 23.6   R36.5 16.2 vs 16.2
+  per class: mean |strategy gap| 4.60 points (actor's range weights)
+  BB  range  EV  3.77 vs  3.87 bb   EQ 27.4 vs 26.9%   EQR 64.6 vs 67.5% (P 21.30, whole pot 37.3)   class gaps: EV 0.239bb EQ 0.85pt EQR 1.7pt
+  BTN range  EV  33.53 vs  33.43 bb   EQ 72.6 vs 73.1%   EQR 149.5 vs 148.1% (P 30.90, whole pot 37.3)   class gaps: EV 0.288bb EQ 0.87pt EQR 13.0pt
+
+river R6.4-R36.5 (BB to act, pot 51.4bb, 173.0 combos reach it): GTOW vs theta, % of the time
+  F 70.9 vs 70.9   C 29.1 vs 29.1
+  per class: mean |strategy gap| 1.77 points (actor's range weights)
+  BB  range  EV  2.45 vs  2.52 bb   EQ 27.6 vs 27.9%   EQR 41.7 vs 42.4% (P 21.30, whole pot 51.4)   class gaps: EV 0.210bb EQ 0.43pt EQR 1.7pt
+  BTN range  EV  48.95 vs  48.88 bb   EQ 72.4 vs 72.1%   EQR 150.2 vs 150.6% (P 45.00, whole pot 51.4)   class gaps: EV 0.124bb EQ 0.31pt EQR 1.3pt
+
+river X-R8.5-R17 (BTN to act, pot 34bb, 35.0 combos reach it): GTOW vs theta, % of the time
+  F 47.2 vs 47.9   C 29.3 vs 33.1   R36.5 23.5 vs 19.1
+  per class: mean |strategy gap| 20.37 points (actor's range weights)
+  BB  range  EV  27.84 vs  28.94 bb   EQ 75.1 vs 77.6%   EQR 145.4 vs 146.2% (P 25.50, whole pot 34.0)   class gaps: EV 0.193bb EQ 0.08pt EQR 1.1pt
+  BTN range  EV  6.16 vs  5.06 bb   EQ 24.9 vs 22.4%   EQR 96.9 vs 88.7% (P 25.50, whole pot 34.0)   class gaps: EV 1.505bb EQ 3.59pt EQR 19.8pt
+
+river X-R8.5-R36.5 (BTN to act, pot 53.5bb, 35.0 combos reach it): GTOW vs theta, % of the time
+  F 66.2 vs 66.3   C 33.8 vs 33.7
+  per class: mean |strategy gap| 4.09 points (actor's range weights)
+  BB  range  EV  49.34 vs  49.43 bb   EQ 72.8 vs 72.8%   EQR 150.7 vs 150.9% (P 45.00, whole pot 53.5)   class gaps: EV 0.070bb EQ 0.10pt EQR 0.3pt
+  BTN range  EV  4.16 vs  4.07 bb   EQ 27.3 vs 27.2%   EQR 59.9 vs 58.7% (P 25.50, whole pot 53.5)   class gaps: EV 0.335bb EQ 0.55pt EQR 1.5pt
+
+river R6.4-R22.4-R36.5 (BTN to act, pot 67.4bb, 3.6 combos reach it): GTOW vs theta, % of the time
+  F 42.0 vs 41.1   C 58.0 vs 58.9
+  per class: mean |strategy gap| 3.59 points (actor's range weights)
+  BB  range  EV  53.81 vs  54.70 bb   EQ 71.4 vs 72.3%   EQR 146.5 vs 147.3% (P 51.40, whole pot 67.4)   class gaps: EV 1.028bb EQ 1.20pt EQR 0.7pt
+  BTN range  EV  13.59 vs  12.70 bb   EQ 28.6 vs 27.7%   EQR 89.3 vs 85.9% (P 53.30, whole pot 67.4)   class gaps: EV 0.925bb EQ 1.41pt EQR 1.1pt
+
+river X-R8.5-R17-R36.5 (BB to act, pot 62bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 45.1 vs 35.6   C 54.9 vs 64.4
+  per class: mean |strategy gap| 21.98 points (actor's range weights)
+  BB  range  EV  4.70 vs  6.39 bb   EQ 24.1 vs 28.5%   EQR 45.9 vs 52.8% (P 42.50, whole pot 62.0)   class gaps: EV 1.137bb EQ 1.46pt EQR 21.4pt
+  BTN range  EV  57.30 vs  55.61 bb   EQ 75.9 vs 71.5%   EQR 141.1 vs 145.4% (P 53.50, whole pot 62.0)   class gaps: EV 4.281bb EQ 7.36pt EQR 7.6pt
+note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW's river menus there were not read
+
+== postflop_lib_8max_40bb_btn_bb_Qs8s3s.json turn root: board Qs8s3s2d, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"20,50,a","raise":"33.19,55.04,a | 33,55.05,a | a","donk":"20,50,a"},"river":{"bet":"75.29,a","raise":"33.33,a | a","donk":"75.29,a"}},"ip":{"turn":{"bet":"20,32.94,55.29,82.94,124.71,200,a","raise":"33.19,55.04,a | 33,55,a | a"},"river":{"bet":"100,a","raise":"75.12,a | a"}}} cap 4
+theta solved: 433 iterations, exploitability 0.154% of the pot, 33.2 s
+  (X-R1.7-R8.25-R22-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+tree: same (71 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+turn root (BB to act, pot 8.5bb, 376.0 combos reach it): GTOW vs theta, % of the time
+  X 97.0 vs 93.5   R1.7 2.2 vs 5.8   R4.25 0.8 vs 0.8   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 3.88 points (actor's range weights)
+  BB  range  EV  3.99 vs  3.96 bb   EQ 53.7 vs 53.7%   EQR 87.5 vs 86.9% (P 8.50)   class gaps: EV 0.051bb EQ 0.00pt EQR 1.5pt   combo gaps: EV 0.056bb EQ 0.00pt EQR 1.7pt
+  BTN range  EV  4.51 vs  4.54 bb   EQ 46.3 vs 46.3%   EQR 114.5 vs 115.2% (P 8.50)   class gaps: EV 0.035bb EQ 0.00pt EQR 0.9pt   combo gaps: EV 0.038bb EQ 0.00pt EQR 1.4pt
+
+== postflop_lib_8max_40bb_btn_bb_QsQd5c.json river root: board QsQd5c8h2d, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"river":{"bet":"20,a","raise":"33.33,a | 74.9,a"}},"ip":{"river":{"bet":"100,a","raise":"50.42,a | a"}}} cap 4
+theta solved: 383 iterations, exploitability 0.049% of the pot, 0.2 s
+tree: same (14 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+river root (BB to act, pot 8.5bb, 246.4 combos reach it): GTOW vs theta, % of the time
+  X 55.9 vs 55.9   R1.7 36.8 vs 36.8   R36.5 7.3 vs 7.3
+  per class: mean |strategy gap| 3.19 points (actor's range weights)
+  BB  range  EV  3.89 vs  3.89 bb   EQ 45.8 vs 45.8%   EQR 99.9 vs 99.9% (P 8.50)   class gaps: EV 0.005bb EQ 0.00pt EQR 0.3pt   combo gaps: EV 0.005bb EQ 0.00pt EQR 0.3pt
+  BTN range  EV  4.61 vs  4.61 bb   EQ 54.2 vs 54.2%   EQR 100.1 vs 100.1% (P 8.50)   class gaps: EV 0.004bb EQ 0.00pt EQR 0.1pt   combo gaps: EV 0.006bb EQ 0.00pt EQR 0.3pt
+
+river X (BTN to act, pot 8.5bb, 170.3 combos reach it): GTOW vs theta, % of the time
+  X 64.5 vs 64.4   R8.5 34.5 vs 34.6   R36.5 1.0 vs 1.0
+  per class: mean |strategy gap| 0.95 points (actor's range weights)
+  BB  range  EV  2.01 vs  2.01 bb   EQ 29.2 vs 29.1%   EQR 81.1 vs 81.2% (P 8.50)   class gaps: EV 0.003bb EQ 0.00pt EQR 0.1pt
+  BTN range  EV  6.49 vs  6.49 bb   EQ 70.8 vs 70.9%   EQR 107.8 vs 107.7% (P 8.50)   class gaps: EV 0.014bb EQ 0.12pt EQR 3.3pt
+
+river R1.7 (BTN to act, pot 10.2bb, 170.3 combos reach it): GTOW vs theta, % of the time
+  F 17.4 vs 17.6   C 56.1 vs 56.0   R7.7 21.3 vs 21.3   R36.5 5.1 vs 5.1
+  per class: mean |strategy gap| 3.89 points (actor's range weights)
+  BB  range  EV  7.71 vs  7.72 bb   EQ 67.7 vs 67.9%   EQR 111.7 vs 111.5% (P 10.20)   class gaps: EV 0.007bb EQ 0.00pt EQR 0.5pt
+  BTN range  EV  2.49 vs  2.48 bb   EQ 32.3 vs 32.1%   EQR 90.6 vs 91.0% (P 8.50, whole pot 10.2)   class gaps: EV 0.024bb EQ 0.25pt EQR 1.0pt
+
+river R36.5 (BTN to act, pot 45bb, 170.3 combos reach it): GTOW vs theta, % of the time
+  F 82.0 vs 82.0   C 18.0 vs 18.0
+  per class: mean |strategy gap| 1.86 points (actor's range weights)
+  BB  range  EV  43.29 vs  43.27 bb   EQ 56.0 vs 55.8%   EQR 171.6 vs 172.5% (P 45.00)   class gaps: EV 0.013bb EQ 0.00pt EQR 0.7pt
+  BTN range  EV  1.71 vs  1.73 bb   EQ 44.0 vs 44.2%   EQR 45.8 vs 46.1% (P 8.50, whole pot 45.0)   class gaps: EV 0.028bb EQ 0.34pt EQR 0.5pt
+
+river X-R8.5 (BB to act, pot 17bb, 137.9 combos reach it): GTOW vs theta, % of the time
+  F 68.1 vs 68.1   C 26.0 vs 25.9   R17 0.0 vs 0.0   R36.5 5.9 vs 6.0
+  per class: mean |strategy gap| 0.77 points (actor's range weights)
+  BB  range  EV  1.75 vs  1.75 bb   EQ 34.9 vs 34.8%   EQR 59.1 vs 59.4% (P 8.50, whole pot 17.0)   class gaps: EV 0.003bb EQ 0.03pt EQR 0.1pt
+  BTN range  EV  15.25 vs  15.25 bb   EQ 65.1 vs 65.2%   EQR 137.8 vs 137.5% (P 17.00)   class gaps: EV 0.024bb EQ 0.17pt EQR 20.4pt
+
+river X-R36.5 (BB to act, pot 45bb, 137.9 combos reach it): GTOW vs theta, % of the time
+  F 88.0 vs 88.0   C 12.0 vs 12.0
+  per class: mean |strategy gap| 4.59 points (actor's range weights)
+  BB  range  EV  0.29 vs  0.33 bb   EQ 39.4 vs 39.5%   EQR 8.8 vs 9.9% (P 8.50, whole pot 45.0)   class gaps: EV 0.076bb EQ 0.69pt EQR 1.6pt
+  BTN range  EV  44.71 vs  44.67 bb   EQ 60.6 vs 60.5%   EQR 164.0 vs 164.0% (P 45.00)   class gaps: EV 0.069bb EQ 0.26pt EQR 30.6pt
+
+river R1.7-R7.7 (BB to act, pot 17.9bb, 90.7 combos reach it): GTOW vs theta, % of the time
+  F 43.7 vs 43.8   C 42.1 vs 41.9   R25.6 0.0 vs 0.1   R36.5 14.2 vs 14.2
+  per class: mean |strategy gap| 3.80 points (actor's range weights)
+  BB  range  EV  2.70 vs  2.69 bb   EQ 31.4 vs 31.7%   EQR 72.2 vs 71.2% (P 11.90, whole pot 17.9)   class gaps: EV 0.021bb EQ 0.21pt EQR 0.4pt
+  BTN range  EV  15.20 vs  15.21 bb   EQ 68.6 vs 68.3%   EQR 136.8 vs 137.5% (P 16.20, whole pot 17.9)   class gaps: EV 0.034bb EQ 0.22pt EQR 13.8pt
+
+river R1.7-R36.5 (BB to act, pot 46.7bb, 90.7 combos reach it): GTOW vs theta, % of the time
+  F 78.6 vs 78.6   C 21.4 vs 21.4
+  per class: mean |strategy gap| 2.46 points (actor's range weights)
+  BB  range  EV  3.71 vs  3.69 bb   EQ 39.9 vs 40.2%   EQR 78.2 vs 77.2% (P 11.90, whole pot 46.7)   class gaps: EV 0.069bb EQ 0.36pt EQR 0.8pt
+  BTN range  EV  42.99 vs  43.01 bb   EQ 60.1 vs 59.8%   EQR 158.9 vs 159.8% (P 45.00, whole pot 46.7)   class gaps: EV 0.073bb EQ 0.16pt EQR 5.0pt
+
+river X-R8.5-R17 (BTN to act, pot 34bb, 58.7 combos reach it): GTOW vs theta, % of the time
+  F 47.3 vs 47.8   C 29.5 vs 28.7   R36.5 23.2 vs 23.4
+  per class: mean |strategy gap| 16.74 points (actor's range weights)
+  BB  range  EV  28.50 vs  27.93 bb   EQ 77.0 vs 76.2%   EQR 145.1 vs 143.7% (P 25.50, whole pot 34.0)   class gaps: EV 0.160bb EQ 0.02pt EQR 0.7pt
+  BTN range  EV  5.50 vs  6.07 bb   EQ 23.0 vs 23.8%   EQR 93.9 vs 100.1% (P 25.50, whole pot 34.0)   class gaps: EV 1.320bb EQ 1.58pt EQR 11.1pt
+
+river X-R8.5-R36.5 (BTN to act, pot 53.5bb, 58.7 combos reach it): GTOW vs theta, % of the time
+  F 66.4 vs 66.4   C 33.6 vs 33.6
+  per class: mean |strategy gap| 2.05 points (actor's range weights)
+  BB  range  EV  48.85 vs  49.03 bb   EQ 72.2 vs 72.4%   EQR 150.4 vs 150.6% (P 45.00, whole pot 53.5)   class gaps: EV 0.033bb EQ 0.05pt EQR 0.0pt
+  BTN range  EV  4.65 vs  4.47 bb   EQ 27.8 vs 27.6%   EQR 65.5 vs 63.5% (P 25.50, whole pot 53.5)   class gaps: EV 0.175bb EQ 0.28pt EQR 0.8pt
+
+river R1.7-R7.7-R25.6 (BTN to act, pot 41.8bb, 36.3 combos reach it): GTOW vs theta, % of the time
+  F 55.4 vs 55.9   C 29.6 vs 27.8   R36.5 15.0 vs 16.3
+  per class: mean |strategy gap| 7.73 points (actor's range weights)
+  BB  range  EV  37.67 vs  36.49 bb   EQ 71.5 vs 69.2%   EQR 147.3 vs 147.4% (P 35.80, whole pot 41.8)   class gaps: EV 0.223bb EQ 0.25pt EQR 0.7pt
+  BTN range  EV  4.13 vs  5.31 bb   EQ 28.5 vs 30.8%   EQR 60.5 vs 72.0% (P 23.90, whole pot 41.8)   class gaps: EV 1.323bb EQ 3.18pt EQR 12.3pt
+
+river R1.7-R7.7-R36.5 (BTN to act, pot 52.7bb, 36.3 combos reach it): GTOW vs theta, % of the time
+  F 65.7 vs 65.5   C 34.3 vs 34.5
+  per class: mean |strategy gap| 1.38 points (actor's range weights)
+  BB  range  EV  48.88 vs  48.75 bb   EQ 69.4 vs 69.3%   EQR 150.8 vs 150.7% (P 46.70, whole pot 52.7)   class gaps: EV 0.087bb EQ 0.14pt EQR 0.4pt
+  BTN range  EV  3.82 vs  3.95 bb   EQ 30.6 vs 30.7%   EQR 52.3 vs 53.8% (P 23.90, whole pot 52.7)   class gaps: EV 0.132bb EQ 0.19pt EQR 0.9pt
+
+river X-R8.5-R17-R36.5 (BB to act, pot 62bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 45.2 vs 39.5   C 54.8 vs 60.5
+  per class: mean |strategy gap| 11.66 points (actor's range weights)
+  BB  range  EV  7.27 vs  3.21 bb   EQ 28.8 vs 23.7%   EQR 59.4 vs 31.9% (P 42.50, whole pot 62.0)   class gaps: EV 1.300bb EQ 1.65pt EQR 15.2pt
+  BTN range  EV  54.73 vs  58.79 bb   EQ 71.2 vs 76.3%   EQR 143.7 vs 144.0% (P 53.50, whole pot 62.0)   class gaps: EV 4.929bb EQ 4.81pt EQR 7.1pt
+
+river R1.7-R7.7-R25.6-R36.5 (BB to act, pot 70.6bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 40.7 vs 34.1   C 59.3 vs 65.9
+  per class: mean |strategy gap| 9.22 points (actor's range weights)
+  BB  range  EV  9.38 vs  9.31 bb   EQ 22.5 vs 20.2%   EQR 69.9 vs 77.3% (P 59.70, whole pot 70.6)   class gaps: EV 3.580bb EQ 6.36pt EQR 105.2pt
+  BTN range  EV  61.22 vs  61.29 bb   EQ 77.5 vs 79.8%   EQR 149.8 vs 145.7% (P 52.70, whole pot 70.6)   class gaps: EV 3.960bb EQ 4.98pt EQR 2.2pt
+note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW's river menus there were not read
+
+== postflop_lib_8max_40bb_btn_bb_QsQd5c.json turn root: board QsQd5c8h, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"20,50,a","raise":"33.19,55.04,a | 33.08,55.05,a | a","donk":"20,50,a"},"river":{"bet":"20,a","raise":"33.33,a | 74.9,a","donk":"20,a"}},"ip":{"turn":{"bet":"20,32.94,55.29,82.94,124.71,200,a","raise":"33.19,55.04,a | 33,55,a | a"},"river":{"bet":"100,a","raise":"50.42,a | a"}}} cap 4
+theta solved: 383 iterations, exploitability 0.164% of the pot, 45.7 s
+  (R4.25-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (X-R17-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-R9.85: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-R13.6: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R8.25-R22-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+tree: same (63 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+turn root (BB to act, pot 8.5bb, 251.7 combos reach it): GTOW vs theta, % of the time
+  X 100.0 vs 99.5   R1.7 0.0 vs 0.3   R4.25 0.0 vs 0.2   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 0.48 points (actor's range weights)
+  BB  range  EV  2.98 vs  2.96 bb   EQ 46.3 vs 46.2%   EQR 75.9 vs 75.2% (P 8.50)   class gaps: EV 0.060bb EQ 0.00pt EQR 1.4pt   combo gaps: EV 0.060bb EQ 0.00pt EQR 1.4pt
+  BTN range  EV  5.52 vs  5.54 bb   EQ 53.8 vs 53.8%   EQR 120.7 vs 121.3% (P 8.50)   class gaps: EV 0.173bb EQ 0.00pt EQR 5.0pt   combo gaps: EV 0.174bb EQ 0.00pt EQR 5.0pt
+
+== postflop_lib_8max_40bb_btn_bb_Th9h6c.json river root: board Th9h6c2d3s, pot 12.8bb, 34.35bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"river":{"bet":"20.31,a","raise":"33.13,a | a"}},"ip":{"river":{"bet":"75,a","raise":"75,a | a"}}} cap 3
+theta solved: 283 iterations, exploitability 0.044% of the pot, 0.1 s
+tree: same (12 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+river root (BB to act, pot 12.8bb, 291.9 combos reach it): GTOW vs theta, % of the time
+  X 8.0 vs 8.2   R2.6 61.5 vs 61.3   R34.35 30.5 vs 30.5
+  per class: mean |strategy gap| 3.46 points (actor's range weights)
+  BB  range  EV  9.84 vs  9.84 bb   EQ 68.3 vs 68.3%   EQR 112.5 vs 112.5% (P 12.80)   class gaps: EV 0.021bb EQ 0.00pt EQR 0.6pt   combo gaps: EV 0.023bb EQ 0.00pt EQR 0.7pt
+  BTN range  EV  2.96 vs  2.96 bb   EQ 31.7 vs 31.7%   EQR 72.9 vs 72.9% (P 12.80)   class gaps: EV 0.011bb EQ 0.00pt EQR 0.2pt   combo gaps: EV 0.012bb EQ 0.00pt EQR 0.3pt
+
+river X (BTN to act, pot 12.8bb, 48.3 combos reach it): GTOW vs theta, % of the time
+  X 73.3 vs 73.4   R9.6 20.3 vs 19.8   R34.35 6.4 vs 6.8
+  per class: mean |strategy gap| 5.47 points (actor's range weights)
+  BB  range  EV  6.97 vs  6.93 bb   EQ 57.4 vs 57.1%   EQR 94.8 vs 94.8% (P 12.80)   class gaps: EV 0.017bb EQ 0.02pt EQR 0.2pt
+  BTN range  EV  5.83 vs  5.87 bb   EQ 42.6 vs 42.9%   EQR 107.0 vs 107.0% (P 12.80)   class gaps: EV 0.046bb EQ 0.29pt EQR 0.2pt
+
+river R2.6 (BTN to act, pot 15.4bb, 48.3 combos reach it): GTOW vs theta, % of the time
+  F 40.0 vs 39.8   C 42.1 vs 42.4   R16.1 9.2 vs 8.2   R34.35 8.7 vs 9.5
+  per class: mean |strategy gap| 3.83 points (actor's range weights)
+  BB  range  EV  12.16 vs  12.16 bb   EQ 72.5 vs 72.7%   EQR 109.0 vs 108.6% (P 15.40)   class gaps: EV 0.018bb EQ 0.01pt EQR 0.4pt
+  BTN range  EV  3.24 vs  3.24 bb   EQ 27.5 vs 27.3%   EQR 91.8 vs 92.7% (P 12.80, whole pot 15.4)   class gaps: EV 0.023bb EQ 0.28pt EQR 0.5pt
+
+river R34.35 (BTN to act, pot 47.15bb, 48.3 combos reach it): GTOW vs theta, % of the time
+  F 81.1 vs 81.1   C 18.9 vs 18.9
+  per class: mean |strategy gap| 1.21 points (actor's range weights)
+  BB  range  EV  45.49 vs  45.52 bb   EQ 62.8 vs 62.4%   EQR 153.6 vs 154.6% (P 47.15)   class gaps: EV 0.033bb EQ 0.01pt EQR 1.0pt
+  BTN range  EV  1.66 vs  1.63 bb   EQ 37.2 vs 37.6%   EQR 34.9 vs 33.9% (P 12.80, whole pot 47.1)   class gaps: EV 0.048bb EQ 0.57pt EQR 0.4pt
+
+river X-R9.6 (BB to act, pot 22.4bb, 23.4 combos reach it): GTOW vs theta, % of the time
+  F 43.8 vs 43.8   C 41.0 vs 40.7   R20.2 0.0 vs 0.0   R34.35 15.3 vs 15.5
+  per class: mean |strategy gap| 2.72 points (actor's range weights)
+  BB  range  EV  4.16 vs  4.16 bb   EQ 40.2 vs 40.1%   EQR 81.0 vs 81.1% (P 12.80, whole pot 22.4)   class gaps: EV 0.065bb EQ 0.34pt EQR 0.9pt
+  BTN range  EV  18.24 vs  18.24 bb   EQ 59.8 vs 59.9%   EQR 136.1 vs 136.0% (P 22.40)   class gaps: EV 0.066bb EQ 0.22pt EQR 2.2pt
+
+river X-R34.35 (BB to act, pot 47.15bb, 23.4 combos reach it): GTOW vs theta, % of the time
+  F 73.3 vs 73.3   C 26.7 vs 26.7
+  per class: mean |strategy gap| 6.80 points (actor's range weights)
+  BB  range  EV  3.38 vs  3.36 bb   EQ 46.0 vs 45.9%   EQR 57.5 vs 57.3% (P 12.80, whole pot 47.1)   class gaps: EV 0.038bb EQ 0.14pt EQR 0.5pt
+  BTN range  EV  43.77 vs  43.79 bb   EQ 54.0 vs 54.1%   EQR 171.7 vs 171.6% (P 47.15)   class gaps: EV 0.035bb EQ 0.07pt EQR 0.2pt
+
+river R2.6-R16.1 (BB to act, pot 31.5bb, 179.5 combos reach it): GTOW vs theta, % of the time
+  F 51.7 vs 51.8   C 31.3 vs 31.2   R34.35 17.0 vs 17.0
+  per class: mean |strategy gap| 1.61 points (actor's range weights)
+  BB  range  EV  5.02 vs  4.95 bb   EQ 34.3 vs 34.1%   EQR 81.4 vs 80.7% (P 18.00, whole pot 31.5)   class gaps: EV 0.099bb EQ 0.38pt EQR 0.8pt
+  BTN range  EV  26.48 vs  26.55 bb   EQ 65.7 vs 65.9%   EQR 139.4 vs 139.4% (P 28.90, whole pot 31.5)   class gaps: EV 0.052bb EQ 0.17pt EQR 79.7pt
+
+river R2.6-R34.35 (BB to act, pot 49.75bb, 179.5 combos reach it): GTOW vs theta, % of the time
+  F 69.5 vs 69.5   C 30.5 vs 30.5
+  per class: mean |strategy gap| 1.90 points (actor's range weights)
+  BB  range  EV  4.96 vs  4.96 bb   EQ 41.1 vs 40.9%   EQR 66.9 vs 67.4% (P 18.00, whole pot 49.8)   class gaps: EV 0.118bb EQ 0.55pt EQR 0.6pt
+  BTN range  EV  44.79 vs  44.79 bb   EQ 58.9 vs 59.1%   EQR 161.4 vs 160.7% (P 47.15, whole pot 49.8)   class gaps: EV 0.123bb EQ 0.21pt EQR 6.0pt
+
+river X-R9.6-R20.2 (BTN to act, pot 42.6bb, 9.8 combos reach it): GTOW vs theta, % of the time
+  F 39.5 vs 36.5   C 55.8 vs 48.8   R34.35 4.6 vs 14.7
+  per class: mean |strategy gap| 24.84 points (actor's range weights)
+  BB  range  EV  36.65 vs  35.91 bb   EQ 76.0 vs 72.1%   EQR 146.2 vs 150.8% (P 33.00, whole pot 42.6)   class gaps: EV 1.193bb EQ 0.53pt EQR 3.0pt
+  BTN range  EV  5.95 vs  6.69 bb   EQ 24.0 vs 27.9%   EQR 77.4 vs 75.1% (P 32.00, whole pot 42.6)   class gaps: EV 1.967bb EQ 5.00pt EQR 14.9pt
+
+river X-R9.6-R34.35 (BTN to act, pot 56.75bb, 9.8 combos reach it): GTOW vs theta, % of the time
+  F 60.4 vs 60.6   C 39.6 vs 39.4
+  per class: mean |strategy gap| 1.79 points (actor's range weights)
+  BB  range  EV  53.83 vs  53.93 bb   EQ 75.6 vs 76.0%   EQR 151.0 vs 150.5% (P 47.15, whole pot 56.8)   class gaps: EV 0.088bb EQ 0.20pt EQR 0.5pt
+  BTN range  EV  2.92 vs  2.82 bb   EQ 24.4 vs 24.0%   EQR 37.4 vs 36.7% (P 32.00, whole pot 56.8)   class gaps: EV 0.082bb EQ 0.21pt EQR 0.9pt
+
+river R2.6-R16.1-R34.35 (BTN to act, pot 63.25bb, 4.5 combos reach it): GTOW vs theta, % of the time
+  F 49.7 vs 49.7   C 50.3 vs 50.3
+  per class: mean |strategy gap| 0.60 points (actor's range weights)
+  BB  range  EV  58.96 vs  58.50 bb   EQ 78.7 vs 78.1%   EQR 150.5 vs 150.5% (P 49.75, whole pot 63.3)   class gaps: EV 0.367bb EQ 0.50pt EQR 1.1pt
+  BTN range  EV  4.29 vs  4.75 bb   EQ 21.3 vs 21.9%   EQR 44.8 vs 48.2% (P 45.00, whole pot 63.3)   class gaps: EV 0.222bb EQ 0.30pt EQR 2.4pt
+
+river X-R9.6-R20.2-R34.35 (BB to act, pot 67.35bb, 0.0 combos reach it: OFF-PATH, strategies there are arbitrary): GTOW vs theta, % of the time
+  F 35.3 vs 25.1   C 64.7 vs 74.9
+  per class: mean |strategy gap| 2.28 points (actor's range weights)
+  BB  range  EV  1.00 vs  14.63 bb   EQ 18.5 vs 33.7%   EQR 10.2 vs 81.5% (P 53.20, whole pot 67.3)   class gaps: EV 26.899bb EQ 33.23pt EQR 83.0pt
+  BTN range  EV  66.35 vs  52.72 bb   EQ 81.5 vs 66.3%   EQR 143.5 vs 140.2% (P 56.75, whole pot 67.3)   class gaps: EV 2.706bb EQ 0.61pt EQR 3.1pt
+note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW's river menus there were not read
+
+== postflop_lib_8max_40bb_btn_bb_Th9h6c.json turn root: board Th9h6c2d, pot 12.8bb, 34.35bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"19.92,50,a","raise":"33.02,55.02,a | 33,a | a","donk":"19.92,50,a"},"river":{"bet":"20.31,a","raise":"33.13,a | a","donk":"20.31,a"}},"ip":{"turn":{"bet":"19.92,32.81,55.08,82.81,125,a","raise":"33.01,55.08,a | 33,a | a"},"river":{"bet":"75,a","raise":"75,a | a"}}} cap 4
+theta solved: 283 iterations, exploitability 0.181% of the pot, 13.2 s
+tree: same (46 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+
+turn root (BB to act, pot 12.8bb, 295.8 combos reach it): GTOW vs theta, % of the time
+  X 99.3 vs 97.5   R2.55 0.7 vs 2.1   R6.4 0.0 vs 0.4   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 1.81 points (actor's range weights)
+  BB  range  EV  4.88 vs  4.86 bb   EQ 52.6 vs 52.6%   EQR 72.4 vs 72.2% (P 12.80)   class gaps: EV 0.087bb EQ 0.00pt EQR 1.7pt   combo gaps: EV 0.088bb EQ 0.00pt EQR 1.7pt
+  BTN range  EV  7.92 vs  7.94 bb   EQ 47.4 vs 47.4%   EQR 130.7 vs 130.9% (P 12.80)   class gaps: EV 0.058bb EQ 0.00pt EQR 1.3pt   combo gaps: EV 0.060bb EQ 0.00pt EQR 1.4pt
+
+== EQR check: theta's EQR (GTO Wizard's pot P) vs GTOW's, 172 range EQRs at 86 nodes
+  P: theta's eqr_pot vs GTOW's pot rule on every node and player; GTOW's EQR = its EV / (EQ x P) on 12901 range totals and combos; 29 EQ-0 combos: theta null = GTOW 0
+  range EQR gap theta vs GTOW (on-path nodes, 152): median 0.40 pts, max 12.92 pts
+  same range at the node (EQ within 1 pt, 138): median 0.34 pts, max 9.32 pts; of them where P is not the whole pot (a bet outstanding, 79): median 0.72 pts, max 9.32 pts
+EQR CHECK: pass

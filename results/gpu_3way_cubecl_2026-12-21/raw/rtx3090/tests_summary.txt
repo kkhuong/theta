@@ -1,0 +1,76 @@
+2531 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+test gpu_df_cube::gpu_df_tests::gpu_df_cubecl_canary ... CubeCL cuda: df canary exact
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... gpu3-vs-cpu river_wide_low_memory cubecl-cuda: Gap3 { ev_pct: 0.24576034931502239, gain_pct: 3.862008706597239, freq: 1.4050499949752382 }
+gpu3 contract river_wide_low_memory cubecl-cuda: EV to the 600-iteration reference gpu 0.1187 band 0.7930 % pot; largest gain gpu 4.0885 band 10.7214 % pot; frequencies gpu 1.405 band 2.117 points
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.028364799738338498, gain_pct: 0.14878857646079435, freq: 0.25305008900016746 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.04934860766386705, gain_pct: 0.16463243914234382, freq: 0.5625978926257824 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.014721145989586848, gain_pct: 0.05724565124627823, freq: 0.7281549841379686 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.000766486089265328, gain_pct: 0.005838332903485011, freq: 0.015683268397531647 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.054534783174760015, gain_pct: 0.8869861572328164, freq: 0.544432404945927 }
+gpu3 contract turn_iso cubecl-cuda: EV to the 400-iteration reference gpu 0.8488 band 0.8915 % pot; largest gain gpu 2.3534 band 3.2548 % pot; frequencies gpu 0.544 band 0.150 points
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL cuda: terminals 267 checked, worst 4.31e-7 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL cuda: terminals 177 checked, worst 3.45e-7 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL cuda: terminals 22338 checked, worst 4.38e-7 of the largest value
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Gpu: cubecl None ev [3.723393309667639, 4.651756454214652, 3.62485068211524]
+router Gpu: cpu Some("ran on the CPU: algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+router Auto: cubecl None ev [3.723393309667639, 4.651756454214652, 3.62485068211524]
+router Auto: cpu Some("ran on the CPU: algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 162 filtered out; finished in 32.52s
+2531 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+test gpu_df_cube::gpu_df_tests::gpu_df_cubecl_canary ... CubeCL cuda: df canary exact
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... gpu3-vs-cpu river_wide_low_memory cubecl-cuda: Gap3 { ev_pct: 0.10578276524720999, gain_pct: 3.094154746475361, freq: 1.4253967807233592 }
+gpu3 contract river_wide_low_memory cubecl-cuda: EV to the 600-iteration reference gpu 0.0749 band 0.7930 % pot; largest gain gpu 5.0421 band 10.7214 % pot; frequencies gpu 1.425 band 2.117 points
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.018615194115141342, gain_pct: 0.07301394580649045, freq: 0.47492340413665124 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.007363928556975491, gain_pct: 0.2187294316003779, freq: 0.5001886055584687 }
+gpu3 contract river_wide cubecl-cuda: EV to the 600-iteration reference gpu 0.4024 band 0.4100 % pot; largest gain gpu 1.3962 band 1.4725 % pot; frequencies gpu 0.500 band 0.801 points
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.005042667181145433, gain_pct: 0.09020768748447594, freq: 0.45304452620633373 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.0005429758467660287, gain_pct: 0.0021412796845828494, freq: 0.02279202859067908 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.00319674053364416, gain_pct: 0.004475646811661349, freq: 0.05549484675517191 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL cuda: terminals 267 checked, worst 1.50e-7 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL cuda: terminals 177 checked, worst 1.79e-7 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL cuda: terminals 22338 checked, worst 1.85e-7 of the largest value
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Gpu: cubecl None ev [3.7233929683373854, 4.651761261040323, 3.624845831986234]
+router Gpu: cpu Some("ran on the CPU: algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+router Auto: cubecl None ev [3.7233929683373854, 4.651761261040323, 3.624845831986234]
+router Auto: cpu Some("ran on the CPU: algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 162 filtered out; finished in 35.12s
+2531 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+test gpu_df_cube::gpu_df_tests::gpu_df_cubecl_canary ... CubeCL wgpu: refused, the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Gpu: cpu Some("ran on the CPU: CubeCL wgpu-vulkan: NVIDIA GeForce RTX 3090: the device's compiler breaks double-float sums (1 + 0e0)") ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Gpu: cpu Some("ran on the CPU: algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+router Auto: cpu Some("ran on the CPU: CubeCL wgpu-vulkan: NVIDIA GeForce RTX 3090: the device's compiler breaks double-float sums (1 + 0e0)") ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Auto: cpu Some("ran on the CPU: algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 162 filtered out; finished in 3.07s
+2531 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+test gpu_df_cube::gpu_df_tests::gpu_df_cubecl_canary ... CubeCL wgpu: refused, the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Gpu: cpu Some("ran on the CPU: CubeCL wgpu-vulkan: NVIDIA GeForce RTX 3090: the device's compiler breaks double-float sums (1 + 0e0)") ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Gpu: cpu Some("ran on the CPU: algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+router Auto: cpu Some("ran on the CPU: CubeCL wgpu-vulkan: NVIDIA GeForce RTX 3090: the device's compiler breaks double-float sums (1 + 0e0)") ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Auto: cpu Some("ran on the CPU: algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 162 filtered out; finished in 3.03s

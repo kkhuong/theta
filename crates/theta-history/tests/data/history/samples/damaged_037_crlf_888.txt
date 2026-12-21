@@ -1,0 +1,103 @@
+#Game No : 370519013
+***** 888poker Hand History for Game 370519013 *****
+100/200 Blinds No Limit Holdem - *** 12 01 2013 20:50:13
+Tournament #12345678 $5 + $0.50 - Table #1 9 Max (Real Money)
+Seat 2 is the button
+Total number of players : 4
+Seat 1: alpha ( 1,400 )
+Seat 2: Hero ( 2,000 )
+Seat 5: bravo ( 350 )
+Seat 9: Charlie B ( 2,250 )
+alpha posts ante [20]
+Hero posts ante [20]
+bravo posts ante [20]
+Charlie B posts ante [20]
+bravo posts small blind [100]
+Charlie B posts big blind [200]
+** Dealing down cards **
+Dealt to Hero [ Ah, Kd ]
+alpha folds
+Hero raises [600]
+bravo calls [230]
+Charlie B calls [400]
+** Dealing flop ** [ 2c, 7d, 9h ]
+Charlie B checks
+Hero bets [800]
+Charlie B folds
+** Dealing turn ** [ Ks ]
+** Dealing river ** [ 3s ]
+** Summary **
+Hero shows [ Ah, Kd ]
+bravo shows [ Qc, Qd ]
+Hero collected [ 2,270 ]
+
+#Game No : 370519100
+***** 888poker Hand History for Game 370519100 *****
+100/200 Blinds No Limit Holdem - *** 12 01 2013 20:52:00
+Tournament #12345678 $5 + $0.50 - Table #1 9 Max (Real Money)
+Seat 9 is the button
+Total number of players : 3
+Seat 1: alpha ( 1,380 )
+Seat 2: Hero ( 3,650 )
+Seat 9: Charlie B ( 1,830 )
+Hero posts big blind [200]
+** Dealing down cards **
+Dealt to Hero [ 7s, 7c ]
+Charlie B raises [1,830]
+alpha folds
+Hero calls [1,630]
+** Dealing flop ** [ 7h, 2d, Kc ]
+** Dealing turn ** [ 4s ]
+** Dealing river ** [ 4d ]
+** Summary **
+Hero collected [ 3,660 ]
+
+#Game No : 370519200
+***** 888.it Hand History for Game 370519200 *****
+€0.50/€1 Blinds No Limit Holdem - *** 13 01 2013 08:00:00
+Tournament #12345999 €2,50 + €0,25 - Table #4 6 Max (Real Money)
+Seat 4 is the button
+Total number of players : 2
+Seat 4: Hero ( €25.50 )
+Seat 6: zed ( €14.25 )
+Hero posts small blind [€0.50]
+zed posts big blind [€1]
+** Dealing down cards **
+Dealt to Hero [ Qs, Jd ]
+Hero raises [€2.29]
+zed calls [€1.29]
+** Dealing flop ** [ Qh, 2d, 2c ]
+zed checks
+Hero checks
+** Summary **
+Hero collected [ €4.58 ]
+
+#Game No : 370519300
+***** 888poker Hand History for Game 370519300 *****
+100/200 Blinds No Limit Holdem - ***
+Tournament #12345678 Free - Table #1 9 Max (Real Money)
+Seat 1 is the button
+Total number of players : 2
+Seat 1: alpha ( 1,380 )
+Seat 2: Hero ( 5,480 )
+alpha posts small blind [100]
+Hero posts big blind [200]
+** Dealing down cards **
+Dealt to Hero [ 2s, 3c ]
+alpha raises [1,380]
+Hero folds
+** Summary **
+alpha collected [ 400 ]
+
+#Game No : 370519400
+***** 888poker Hand History for Game 370519400 *****
+100/200 Blinds No Limit Holdem - *** 12 01 2013 20:58:00
+Tournament #12345678 $5 + $0.50 - Table #1 9 Max (Real Money)
+Seat 5 is the button
+Total number of players : 2
+Seat 1: alpha ( 1,580 )
+Seat 2: Hero ( 5,280 )
+** Dealing down cards **
+Dealt to Hero [ 2s, 3c ]
+Hero folds
+** Summary **

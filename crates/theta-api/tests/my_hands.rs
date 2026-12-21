@@ -1,0 +1,79 @@
+//! my_hands (myhands.rs): preflop push/fold grading, heads-up postflop grading through exact flop
+//! solves, mistakes, leaks, stats and the replay data.
+
+use serde_json::json;
+
+#[test]
+fn reviews_preflop_and_postflop_decisions() {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/my_hands.txt")).unwrap();
+    let r = theta_api::call("my_hands", &json!({"text": text, "max_iterations": 60, "accuracy": 3, "threads": 2})).unwrap().json;
+    assert_eq!(r["hands"], 3);
+    eprintln!("notes {}", r["notes"]);
+    let decisions = r["decisions"].as_array().unwrap();
+    // Hand 1: the hero (BB) defends, checks, calls the c-bet, checks, bets the river: four postflop decisions.
+    let h1: Vec<_> = decisions.iter().filter(|d| d["hand"] == "300000000001").collect();
+    assert!(h1.len() >= 3, "{h1:?}");
+    assert_eq!(h1[0]["street"], "flop");
+    assert_eq!(h1[0]["position"], "OOP");
+    assert!(h1.iter().any(|d| d["spot"] == "facing a c-bet"), "{h1:?}");
+    // Hand 3: 7 bb on the button, K-J off folded: a push/fold decision (a clear push).
+    let h3: Vec<_> = decisions.iter().filter(|d| d["hand"] == "300000000003").collect();
+    assert_eq!(h3.len(), 1, "{h3:?}");
+    assert_eq!(h3[0]["street"], "preflop");
+    assert_eq!(h3[0]["action"], "fold");
+    assert!(h3[0]["loss_bb"].as_f64().unwrap() > 0.0);
+    // Worst first, leaks, stats, replays, trend.
+    let m = r["mistakes"].as_array().unwrap();
+    for w in m.windows(2) {
+        assert!(w[0]["loss_bb"].as_f64().unwrap_or(0.0) >= w[1]["loss_bb"].as_f64().unwrap_or(0.0));
+    }
+    assert!(!r["leaks"]["street"].as_array().unwrap().is_empty());
+    assert!(r["stats"].as_array().unwrap().iter().any(|s| s["stat"] == "VPIP"));
+    assert_eq!(r["replays"].as_array().unwrap().len(), 3);
+    assert_eq!(r["trend"].as_array().unwrap().len(), 2);
+    // Every postflop decision can be opened in Postflop.
+    assert!(h1[0]["open"]["spot"]["board"].as_str().unwrap().len() == 6);
+    // ODDS and WHY against every other choice (GTOpen 1.52 / 1.53's ideas).
+    let mut faced = 0;
+    for d in decisions.iter().filter(|d| d["street"] != "preflop") {
+        let ev = |label: &serde_json::Value| d["mix"].as_array().unwrap().iter().find(|m| m["label"] == *label).map(|m| m["ev_bb"].as_f64().unwrap());
+        // Each WHY: the parts add up to its gain; its edge is the EV of the hero's action less the other's.
+        for w in d["whys"].as_array().into_iter().flatten() {
+            let sum: f64 = w["parts"].as_object().unwrap().values().map(|v| v.as_f64().unwrap()).sum();
+            assert!((sum - w["gain_bb"].as_f64().unwrap()).abs() < 0.01, "{w}");
+            let (mine, other) = (ev(&d["action"]).unwrap(), ev(&w["other"]).unwrap());
+            assert!((w["edge_bb"].as_f64().unwrap() - (mine - other)).abs() < 0.002, "{w}");
+            let sign = if w["yours"] == "target" { 1.0 } else { -1.0 };
+            assert!((sign * w["gain_bb"].as_f64().unwrap() - (mine - other)).abs() < 0.01, "{w} vs {mine} - {other}");
+            assert!(w["other"] != d["action"]);
+        }
+        // A call faced: the sums close, what the call gets less what it needs, times the pot with the call in it,
+        // is the call's EV over the fold.
+        if let Some(c) = d["odds"]["call"].as_object() {
+            faced += 1;
+            let (pot, call, odds) = (c["pot"].as_f64().unwrap(), c["call"].as_f64().unwrap(), c["pot_odds"].as_f64().unwrap());
+            assert!((odds - call / (pot + call)).abs() < 1e-3, "{d}");
+            if let (Some(net), Some(gain)) = (c.get("net").and_then(|x| x.as_f64()), c.get("gain").and_then(|x| x.as_f64())) {
+                assert!((net * (pot + call) - gain).abs() < 0.01, "{d}");
+                let fold = d["mix"].as_array().unwrap().iter().find(|m| m["label"] == "Fold").unwrap()["ev_bb"].as_f64().unwrap();
+                let calls = d["mix"].as_array().unwrap().iter().find(|m| m["label"].as_str().unwrap().starts_with("Call")).unwrap()["ev_bb"].as_f64().unwrap();
+                assert!((gain - (calls - fold)).abs() < 0.01, "{d}");
+                if let Some(eqr) = c.get("eqr").and_then(|x| x.as_f64()) {
+                    let eq = c["equity"].as_f64().unwrap();
+                    assert!((eqr * eq - c["got"].as_f64().unwrap()).abs() < 1e-4);
+                }
+            }
+            let mdf = &d["odds"]["mdf"];
+            assert!((0.0..=1.0).contains(&mdf["mdf"].as_f64().unwrap()) && (0.0..=1.0 + 1e-6).contains(&mdf["defends"].as_f64().unwrap()), "{d}");
+        }
+        for b in d["odds"]["bluffs"].as_array().into_iter().flatten() {
+            let (risk, pot, needs) = (b["risk"].as_f64().unwrap(), b["pot"].as_f64().unwrap(), b["needs"].as_f64().unwrap());
+            assert!((needs - risk / (risk + pot)).abs() < 1e-3, "{b}");
+            assert!(b["folds"].is_null() || (0.0..=1.0).contains(&b["folds"].as_f64().unwrap()), "{b}");
+        }
+    }
+    // Hand 1's hero calls the c-bet: that decision has a call's ODDS and a WHY of the call against the fold.
+    assert!(faced >= 1, "no ODDS facing a bet: {decisions:?}");
+    let call = h1.iter().find(|d| d["spot"] == "facing a c-bet").unwrap();
+    assert!(call["whys"].as_array().unwrap().iter().any(|w| w["closes"] == true && w["base"] == "Fold"), "{call}");
+}

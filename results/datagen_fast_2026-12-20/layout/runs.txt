@@ -1,0 +1,2 @@
+A1:       12 spots; real 252.81 user 764.58 sys 13.81 ; load { 48.40 37.93 41.00 }
+B1:       12 spots; real 372.42 user 764.42 sys 47.93 ; load { 24.24 35.94 39.85 }

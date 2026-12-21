@@ -1,0 +1,8 @@
+command	live_bytes	live_blocks	peak_bytes	allocations
+estimate_tree	14986	27	21575	629
+tree: decisions, chance, terminals = Some([2504, 7, 3990])
+build_tree	14212446	18211	14212638	31025
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+wait_for_solver	14298822	18372	16420062	200784
+calc_results	14347158	18392	17731738	258185

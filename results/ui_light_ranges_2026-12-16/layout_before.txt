@@ -1,0 +1,32 @@
+FAIL ranges                 1280x720   5/9 checks, grids 600 px
+     x editor grid in view: {"shown":true,"ok":false,"bad":"window,page","top":146,"bottom":746,"w":600,"h":600}
+FAIL ranges                 1280x800   6/9 checks, grids 600 px
+FAIL ranges                 1440x900   6/9 checks, grids 600 px
+FAIL ranges                 1920x1080  6/9 checks, grids 600 px
+FAIL editor-dialog          1280x720   6/11 checks, grids 600 px
+     x editor grid in view: {"shown":true,"ok":false,"bad":"window,dlg-body","top":158,"bottom":758,"w":600,"h":600}
+FAIL editor-dialog          1280x800   6/11 checks, grids 600 px
+     x editor grid in view: {"shown":true,"ok":false,"bad":"dlg-body","top":170,"bottom":770,"w":600,"h":600}
+FAIL editor-dialog          1440x900   7/11 checks, grids 600 px
+     x editor grid in view: {"shown":true,"ok":false,"bad":"dlg-body","top":185,"bottom":785,"w":600,"h":600}
+FAIL editor-dialog          1920x1080  8/11 checks, grids 600 px
+FAIL preflop                1280x720   7/8 checks, grids 640 px
+     x strategy grid in view: {"shown":true,"ok":false,"bad":"window,center","top":241,"bottom":881,"w":640,"h":640}
+FAIL preflop                1280x800   7/8 checks, grids 640 px
+     x strategy grid in view: {"shown":true,"ok":false,"bad":"window,center","top":241,"bottom":881,"w":640,"h":640}
+PASS preflop                1440x900   8/8 checks, grids 640 px
+PASS preflop                1920x1080  8/8 checks, grids 640 px
+FAIL postflop               1280x720   14/15 checks, grids 640/267/267 px
+     x strategy grid in view: {"shown":true,"ok":false,"bad":"window,center","top":277,"bottom":917,"w":640,"h":640}
+FAIL postflop               1280x800   14/15 checks, grids 640/267/267 px
+     x strategy grid in view: {"shown":true,"ok":false,"bad":"window,center","top":277,"bottom":917,"w":640,"h":640}
+PASS postflop               1440x900   15/15 checks, grids 640/300/300 px
+PASS postflop               1920x1080  15/15 checks, grids 640/300/300 px
+FAIL postflop-range-editor  1280x720   6/11 checks, grids 600 px
+     x editor grid in view: {"shown":true,"ok":false,"bad":"window,dlg-body","top":158,"bottom":758,"w":600,"h":600}
+FAIL postflop-range-editor  1280x800   6/11 checks, grids 600 px
+     x editor grid in view: {"shown":true,"ok":false,"bad":"dlg-body","top":170,"bottom":770,"w":600,"h":600}
+FAIL postflop-range-editor  1440x900   7/11 checks, grids 600 px
+     x editor grid in view: {"shown":true,"ok":false,"bad":"dlg-body","top":185,"bottom":785,"w":600,"h":600}
+FAIL postflop-range-editor  1920x1080  8/11 checks, grids 600 px
+FAIL theme                  1280x800   1/6 checks (system dark)

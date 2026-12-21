@@ -1,0 +1,132 @@
+### default
+== river_polar · KcQd7h4s2c · pot 100 · stack 100 · bets [100.0]
+  theta tree: 0 MB of regrets and strategy sums
+  theta             110 iters     0.0s  exploitability 0.218% pot  OOP value 64.285% pot  root: Check 35.8%, Bet(100.0) 64.2%
+  postflop-solver   160 iters     0.0s  exploitability 0.258% pot  OOP value 64.285% pot  root: Check 35.7%, AllIn(100) 64.3%
+  OOP: per-hand EV mean |diff| 0.167% pot over 7 combos
+  IP: per-hand EV mean |diff| 0.001% pot over 3 combos
+  value diff 0.001% pot (allowed 0.576: both exploitabilities + 0.1) -> PASS
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 0 MB of regrets and strategy sums
+  theta              60 iters     0.0s  exploitability 0.282% pot  OOP value 37.914% pot  root: Check 97.7%, Bet(330.0) 2.1%, Bet(750.0) 0.2%, Bet(2000.0) 0.0%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.291% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.355% pot over 313 combos
+  value diff 0.070% pot (allowed 0.659: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta             120 iters     1.4s  exploitability 0.293% pot  OOP value 32.117% pot  root: Check 95.1%, Bet(330.0) 4.8%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     1.5s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.549% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.170% pot over 325 combos
+  value diff 0.018% pot (allowed 0.653: both exploitabilities + 0.1) -> PASS
+### variant dcfr-pf
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 0 MB of regrets and strategy sums
+  theta kernel: dcfr-pf 
+  theta              60 iters     0.0s  exploitability 0.195% pot  OOP value 37.913% pot  root: Check 99.0%, Bet(330.0) 0.9%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.338% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.161% pot over 313 combos
+  value diff 0.070% pot (allowed 0.573: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta kernel: dcfr-pf 
+  theta             110 iters     1.1s  exploitability 0.289% pot  OOP value 32.151% pot  root: Check 97.9%, Bet(330.0) 2.0%, Bet(750.0) 0.0%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     1.5s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.401% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.299% pot over 325 combos
+  value diff 0.015% pot (allowed 0.649: both exploitabilities + 0.1) -> PASS
+### variant linear
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 0 MB of regrets and strategy sums
+  theta kernel: linear 
+  theta             100 iters     0.0s  exploitability 0.286% pot  OOP value 37.938% pot  root: Check 95.8%, Bet(330.0) 3.9%, Bet(750.0) 0.2%, Bet(2000.0) 0.1%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.195% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.694% pot over 313 combos
+  value diff 0.046% pot (allowed 0.664: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta kernel: linear 
+  theta             200 iters     2.4s  exploitability 0.295% pot  OOP value 32.118% pot  root: Check 97.0%, Bet(330.0) 2.9%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     3.1s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.289% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.161% pot over 325 combos
+  value diff 0.017% pot (allowed 0.656: both exploitabilities + 0.1) -> PASS
+### variant dcfr+
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 0 MB of regrets and strategy sums
+  theta kernel: dcfr+ 
+  theta              70 iters     0.0s  exploitability 0.213% pot  OOP value 37.917% pot  root: Check 98.6%, Bet(330.0) 1.1%, Bet(750.0) 0.3%, Bet(2000.0) 0.0%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.227% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.357% pot over 313 combos
+  value diff 0.067% pot (allowed 0.590: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta kernel: dcfr+ 
+  theta             140 iters     4.6s  exploitability 0.273% pot  OOP value 32.124% pot  root: Check 95.0%, Bet(330.0) 4.9%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     2.6s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.145% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.106% pot over 325 combos
+  value diff 0.011% pot (allowed 0.633: both exploitabilities + 0.1) -> PASS
+### variant pcfr+
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 0 MB of regrets and strategy sums
+  theta kernel: pcfr+ 
+  theta             150 iters     0.0s  exploitability 0.281% pot  OOP value 37.917% pot  root: Check 98.4%, Bet(330.0) 1.5%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.326% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.247% pot over 313 combos
+  value diff 0.066% pot (allowed 0.658: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta kernel: pcfr+ 
+  theta             280 iters     4.1s  exploitability 0.298% pot  OOP value 32.089% pot  root: Check 91.8%, Bet(330.0) 8.1%, Bet(750.0) 0.0%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     2.0s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.549% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.379% pot over 325 combos
+  value diff 0.046% pot (allowed 0.659: both exploitabilities + 0.1) -> PASS
+### variant pdcfr+
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 0 MB of regrets and strategy sums
+  theta kernel: pdcfr+ 
+  theta             120 iters     0.0s  exploitability 0.287% pot  OOP value 37.910% pot  root: Check 99.0%, Bet(330.0) 0.8%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.191% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.149% pot over 313 combos
+  value diff 0.074% pot (allowed 0.664: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta kernel: pdcfr+ 
+  theta             270 iters     4.4s  exploitability 0.287% pot  OOP value 32.128% pot  root: Check 95.0%, Bet(330.0) 5.0%, Bet(750.0) 0.0%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     1.7s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.521% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.066% pot over 325 combos
+  value diff 0.007% pot (allowed 0.647: both exploitabilities + 0.1) -> PASS
+### prune
+== river_polar · KcQd7h4s2c · pot 100 · stack 100 · bets [100.0]
+  theta tree: 0 MB of regrets and strategy sums
+  theta kernel: dcfr with pruning
+  theta             110 iters     0.0s  exploitability 0.218% pot  OOP value 64.285% pot  root: Check 35.8%, Bet(100.0) 64.2%
+  postflop-solver   160 iters     0.0s  exploitability 0.258% pot  OOP value 64.285% pot  root: Check 35.7%, AllIn(100) 64.3%
+  OOP: per-hand EV mean |diff| 0.167% pot over 7 combos
+  IP: per-hand EV mean |diff| 0.001% pot over 3 combos
+  value diff 0.001% pot (allowed 0.576: both exploitabilities + 0.1) -> PASS
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 0 MB of regrets and strategy sums
+  theta kernel: dcfr with pruning
+  theta              70 iters     0.0s  exploitability 0.266% pot  OOP value 37.926% pot  root: Check 97.8%, Bet(330.0) 2.1%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.214% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.322% pot over 313 combos
+  value diff 0.057% pot (allowed 0.643: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta kernel: dcfr with pruning
+  theta             130 iters     1.3s  exploitability 0.294% pot  OOP value 32.129% pot  root: Check 96.3%, Bet(330.0) 3.7%, Bet(750.0) 0.0%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     1.5s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.441% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.091% pot over 325 combos
+  value diff 0.007% pot (allowed 0.654: both exploitabilities + 0.1) -> PASS

@@ -1,0 +1,465 @@
+{
+  "case": "play_structures",
+  "about": "Play vs theta: the tournament presets for the setup form (play_structures), blinds in the compact form",
+  "steps": [
+    {
+      "op": "play_structures",
+      "json": {
+        "presets": [
+          {
+            "id": "turbo",
+            "name": "HU SNG turbo",
+            "starting_stack": 1500,
+            "level_minutes": 5.0,
+            "level_hands": null,
+            "count_thinking": true,
+            "levels": [
+              {
+                "sb": 10,
+                "bb": 20,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "10/20",
+                "stack_bb": 75.0
+              },
+              {
+                "sb": 15,
+                "bb": 30,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "15/30",
+                "stack_bb": 50.0
+              },
+              {
+                "sb": 20,
+                "bb": 40,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "20/40",
+                "stack_bb": 37.5
+              },
+              {
+                "sb": 30,
+                "bb": 60,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "30/60",
+                "stack_bb": 25.0
+              },
+              {
+                "sb": 40,
+                "bb": 80,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "40/80",
+                "stack_bb": 18.75
+              },
+              {
+                "sb": 50,
+                "bb": 100,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "50/100",
+                "stack_bb": 15.0
+              },
+              {
+                "sb": 60,
+                "bb": 120,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "60/120",
+                "stack_bb": 12.5
+              },
+              {
+                "sb": 80,
+                "bb": 160,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "80/160",
+                "stack_bb": 9.375
+              },
+              {
+                "sb": 100,
+                "bb": 200,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "100/200",
+                "stack_bb": 7.5
+              },
+              {
+                "sb": 120,
+                "bb": 240,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "120/240",
+                "stack_bb": 6.25
+              },
+              {
+                "sb": 150,
+                "bb": 300,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "150/300",
+                "stack_bb": 5.0
+              },
+              {
+                "sb": 200,
+                "bb": 400,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "200/400",
+                "stack_bb": 3.75
+              },
+              {
+                "sb": 250,
+                "bb": 500,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "250/500",
+                "stack_bb": 3.0
+              },
+              {
+                "sb": 300,
+                "bb": 600,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "300/600",
+                "stack_bb": 2.5
+              },
+              {
+                "sb": 400,
+                "bb": 800,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "400/800",
+                "stack_bb": 1.875
+              },
+              {
+                "sb": 500,
+                "bb": 1000,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "500/1,000",
+                "stack_bb": 1.5
+              },
+              {
+                "sb": 600,
+                "bb": 1200,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "600/1,200",
+                "stack_bb": 1.25
+              },
+              {
+                "sb": 800,
+                "bb": 1600,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "800/1,600",
+                "stack_bb": 0.9375
+              },
+              {
+                "sb": 1000,
+                "bb": 2000,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "1,000/2,000",
+                "stack_bb": 0.75
+              }
+            ]
+          },
+          {
+            "id": "hyper",
+            "name": "HU SNG hyper",
+            "starting_stack": 500,
+            "level_minutes": 3.0,
+            "level_hands": null,
+            "count_thinking": true,
+            "levels": [
+              {
+                "sb": 10,
+                "bb": 20,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "10/20",
+                "stack_bb": 25.0
+              },
+              {
+                "sb": 15,
+                "bb": 30,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "15/30",
+                "stack_bb": 16.6666667
+              },
+              {
+                "sb": 20,
+                "bb": 40,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "20/40",
+                "stack_bb": 12.5
+              },
+              {
+                "sb": 30,
+                "bb": 60,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "30/60",
+                "stack_bb": 8.33333333
+              },
+              {
+                "sb": 40,
+                "bb": 80,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "40/80",
+                "stack_bb": 6.25
+              },
+              {
+                "sb": 50,
+                "bb": 100,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "50/100",
+                "stack_bb": 5.0
+              },
+              {
+                "sb": 60,
+                "bb": 120,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "60/120",
+                "stack_bb": 4.16666667
+              },
+              {
+                "sb": 80,
+                "bb": 160,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "80/160",
+                "stack_bb": 3.125
+              },
+              {
+                "sb": 100,
+                "bb": 200,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "100/200",
+                "stack_bb": 2.5
+              },
+              {
+                "sb": 120,
+                "bb": 240,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "120/240",
+                "stack_bb": 2.08333333
+              },
+              {
+                "sb": 150,
+                "bb": 300,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "150/300",
+                "stack_bb": 1.66666667
+              },
+              {
+                "sb": 200,
+                "bb": 400,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "200/400",
+                "stack_bb": 1.25
+              },
+              {
+                "sb": 250,
+                "bb": 500,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "250/500",
+                "stack_bb": 1.0
+              },
+              {
+                "sb": 300,
+                "bb": 600,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "300/600",
+                "stack_bb": 0.833333333
+              },
+              {
+                "sb": 400,
+                "bb": 800,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "400/800",
+                "stack_bb": 0.625
+              },
+              {
+                "sb": 500,
+                "bb": 1000,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "500/1,000",
+                "stack_bb": 0.5
+              },
+              {
+                "sb": 600,
+                "bb": 1200,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "600/1,200",
+                "stack_bb": 0.416666667
+              },
+              {
+                "sb": 800,
+                "bb": 1600,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "800/1,600",
+                "stack_bb": 0.3125
+              },
+              {
+                "sb": 1000,
+                "bb": 2000,
+                "ante": 0,
+                "ante_type": "none",
+                "blinds": "1,000/2,000",
+                "stack_bb": 0.25
+              }
+            ]
+          },
+          {
+            "id": "live",
+            "name": "Live HU (BB ante)",
+            "starting_stack": 20000,
+            "level_minutes": 20.0,
+            "level_hands": null,
+            "count_thinking": true,
+            "levels": [
+              {
+                "sb": 100,
+                "bb": 200,
+                "ante": 200,
+                "ante_type": "bb",
+                "blinds": "100/200(200)",
+                "stack_bb": 100.0
+              },
+              {
+                "sb": 100,
+                "bb": 300,
+                "ante": 300,
+                "ante_type": "bb",
+                "blinds": "100/300(300)",
+                "stack_bb": 66.6666667
+              },
+              {
+                "sb": 200,
+                "bb": 400,
+                "ante": 400,
+                "ante_type": "bb",
+                "blinds": "200/400(400)",
+                "stack_bb": 50.0
+              },
+              {
+                "sb": 300,
+                "bb": 600,
+                "ante": 600,
+                "ante_type": "bb",
+                "blinds": "300/600(600)",
+                "stack_bb": 33.3333333
+              },
+              {
+                "sb": 400,
+                "bb": 800,
+                "ante": 800,
+                "ante_type": "bb",
+                "blinds": "400/800(800)",
+                "stack_bb": 25.0
+              },
+              {
+                "sb": 500,
+                "bb": 1000,
+                "ante": 1000,
+                "ante_type": "bb",
+                "blinds": "500/1,000(1,000)",
+                "stack_bb": 20.0
+              },
+              {
+                "sb": 600,
+                "bb": 1200,
+                "ante": 1200,
+                "ante_type": "bb",
+                "blinds": "600/1,200(1,200)",
+                "stack_bb": 16.6666667
+              },
+              {
+                "sb": 800,
+                "bb": 1600,
+                "ante": 1600,
+                "ante_type": "bb",
+                "blinds": "800/1,600(1,600)",
+                "stack_bb": 12.5
+              },
+              {
+                "sb": 1000,
+                "bb": 2000,
+                "ante": 2000,
+                "ante_type": "bb",
+                "blinds": "1,000/2,000(2,000)",
+                "stack_bb": 10.0
+              },
+              {
+                "sb": 1500,
+                "bb": 3000,
+                "ante": 3000,
+                "ante_type": "bb",
+                "blinds": "1,500/3,000(3,000)",
+                "stack_bb": 6.66666667
+              },
+              {
+                "sb": 2000,
+                "bb": 4000,
+                "ante": 4000,
+                "ante_type": "bb",
+                "blinds": "2,000/4,000(4,000)",
+                "stack_bb": 5.0
+              },
+              {
+                "sb": 3000,
+                "bb": 6000,
+                "ante": 6000,
+                "ante_type": "bb",
+                "blinds": "3,000/6,000(6,000)",
+                "stack_bb": 3.33333333
+              },
+              {
+                "sb": 4000,
+                "bb": 8000,
+                "ante": 8000,
+                "ante_type": "bb",
+                "blinds": "4,000/8,000(8,000)",
+                "stack_bb": 2.5
+              },
+              {
+                "sb": 5000,
+                "bb": 10000,
+                "ante": 10000,
+                "ante_type": "bb",
+                "blinds": "5,000/10,000(10,000)",
+                "stack_bb": 2.0
+              }
+            ]
+          }
+        ],
+        "max_starting_stack": 32767
+      },
+      "text": [
+        "turbo: HU SNG turbo (1500 chips, 19 levels, 5.0-minute levels)",
+        "hyper: HU SNG hyper (500 chips, 19 levels, 3.0-minute levels)",
+        "live: Live HU (BB ante) (20000 chips, 14 levels, 20.0-minute levels)"
+      ]
+    }
+  ]
+}
