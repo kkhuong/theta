@@ -1,0 +1,27 @@
+//! The leaf-net generators' `label_version` (examples/leafnet_spots): the field names other tools read (the spot
+//! ledger, the trainers), and the rounding of the store that solved the spot, heads-up or 3-way.
+//! One test in its own binary: the heads-up rounding setting is process-wide.
+
+#[path = "../examples/leafnet_spots/mod.rs"]
+#[allow(dead_code)]
+mod spots;
+
+#[test]
+fn label_version_names_the_rounding_of_the_store_that_solved_it() {
+    let settings = theta_preflop::realize::Settings { target_pct: 0.3, max_iterations: 200, ..Default::default() };
+    theta_postflop::tree::set_stochastic_rounding_strategy_only(true);
+    let hu = spots::label_version(theta_postflop::tree::rounding_name(), &settings);
+    let three = spots::label_version(theta_postflop::multiway::tree::rounding_name(), &settings);
+    assert_eq!(hu["rounding"], "stochastic_sums");
+    // The heads-up default does not reach the 3-way store.
+    assert_eq!(three["rounding"], "nearest");
+    for v in [&hu, &three] {
+        let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["engine_commit", "max_iterations", "rounding", "target_pct"]);
+        assert_eq!(v["target_pct"].as_f64(), Some(0.3));
+        assert_eq!(v["max_iterations"].as_u64(), Some(200));
+    }
+    theta_postflop::tree::set_stochastic_rounding(false);
+    assert_eq!(spots::label_version(theta_postflop::tree::rounding_name(), &settings)["rounding"], "nearest");
+}
