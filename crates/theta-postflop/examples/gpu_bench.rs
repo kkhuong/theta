@@ -24,7 +24,8 @@
 //! `BOARD=AhKh2h7c`: the spot's tree and ranges on that board; `MENU=big`: river_big's bet menu on any spot;
 //! `RANGES=wide`: every hand for both players (the spread of results/gpu_speed_2026-12-20).
 //! `GPU_TGW=N`: the breadth-first kernel's threadgroup width along the hands (default 64); `GPU_PROFILE=1`: its GPU
-//! time per phase (reaches, terminals, values), each phase in a command buffer of its own.
+//! time per phase (reaches, terminals, values), each phase in a command buffer of its own. `GPU_FUSE=1`: regret
+//! matching fused into its values pass (`set_fused_regret_matching`).
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -193,6 +194,7 @@ fn main() {
                 if let Some(w) = std::env::var("GPU_TGW").ok().and_then(|v| v.parse().ok()) {
                     gpu.set_threadgroup_width(w);
                 }
+                gpu.set_fused_regret_matching(std::env::var("GPU_FUSE").is_ok_and(|v| v == "1"));
                 let profile = std::env::var("GPU_PROFILE").is_ok_and(|v| v == "1");
                 gpu.set_profile(profile);
                 tb = t0.elapsed().as_secs_f64();
