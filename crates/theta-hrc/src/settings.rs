@@ -133,6 +133,14 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
     setup.moving_button = hand["movingBu"].as_bool().unwrap_or(false);
     setup.ante_type = named(&ANTE_TYPES, hand.get("anteType"), "ante type")?;
     setup.straddle = named(&STRADDLES, hand.get("straddleType"), "straddle type")?;
+    // theta only: HRC has no splash pot and writes no such key.
+    setup.splash = match &hand["splash"] {
+        Value::Null => 0,
+        v => match v.as_i64() {
+            Some(x) if x >= 0 => x,
+            _ => return Err("splash must be a whole number of hundredths of a chip, 0 or more".into()),
+        },
+    };
     setup.caps = caps_of(settings)?;
 
     let eq = field(settings, "eqmodel", "the settings")?;
@@ -395,6 +403,10 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
     }
     hand.insert("anteType".into(), json!(name_of(&ANTE_TYPES, &setup.ante_type)));
     hand.insert("straddleType".into(), json!(name_of(&STRADDLES, &setup.straddle)));
+    if setup.splash != 0 {
+        // theta only (a splash pot): HRC does not know it; written only when there is one.
+        hand.insert("splash".into(), json!(setup.splash));
+    }
 
     let eq = match model {
         EquityModel::ChipEv { rake: None } => json!({"id": "chipev", "raked": false}),

@@ -172,3 +172,29 @@ The tournament net prices that under any valuation:
 - **Zero-sum**: realization's tables in prize units (this net, the ICM net, `tournament` solves) keep their range
   means. Two players gambling postflop both lose prize money to the rest of the table; until 2026-12-20 the means
   were forced to add up to zero, which cancelled most of that.
+
+## The three-player net
+
+Ends where **three players** see the flop with chips behind (open + flat + big blind, called squeezes, limped pots)
+used to take the kind means: the mean table of the solved or net-valued heads-up ends of the same role and stack-to-pot
+class, which ignores the third player. `three_way: true` (on `postflop: leafnet` or `realization`) values them with the
+three-player net instead (`crates/theta-preflop/src/realize/leafnet3.rs`; idea from GTOpen PR #268, Apache-2.0,
+re-implemented in this design, no code copied). Experimental and opt-in; chip EV only (tournament models keep the kind
+means there); four-way ends keep the kind means.
+
+- **Target**: per player and class, postflop minus check-down value as a share of the pot, as the heads-up net. A
+  net that outputs zero is exactly the check-down (the plain solve); the three range means are corrected to add up to
+  zero (chips only move between the three players). The ends' report source is `leafnet3`.
+- **Inputs** (`leafnet3::rows3`, 45 per row): the class's hand features, its all-in equity against each opponent
+  and their product, its place in its own range, the three ranges' widths and strengths, the stack-to-pot ratio and
+  each opponent's stack relative to the player's, the position (first, middle, last after the flop), and the
+  **heads-up net's value of the class against each opponent alone** (a prior from theta's two-way knowledge; the net
+  learns the three-way correction). Flop-blind: one random flop per training spot, so it learns the mean over flops.
+- **Labels** (`theta-api/examples/leafnet3_data.rs`, `theta_postflop::realize3::solve_flop_evs3`): exact three-way
+  single-flop solves, flop 33 % (and all-in), turn and river check or all-in, raises all-in only, cap 2, 3 % of the
+  pot or 30 iterations, 16-bit, one solver thread per worker; random spots of four kinds (open-flat-BB, called
+  squeeze, limped, random ranges). Training: `theta-preflop/examples/leafnet3_train.rs` (held out: spot number
+  `n % 10 == 9`). Preflop check: `theta-api/examples/leafnet3_preflop.rs`.
+- **File**: a `LeafNet` (`.tdat` kind 3) with 45 inputs; `THETA_LEAFNET3` names it (none is compiled in yet).
+- Design, cost per spot, accuracy against held-out exact solves and the kind means, and the full-run plan:
+  results/leafnet3_2026-12-20/README.md.
