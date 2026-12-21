@@ -2156,7 +2156,7 @@ impl CubeclSolver {
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         let (r, sums) = plan.gather_rows(&order);
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
-        let w16 = plan.gather_fp8(&order);
+        let w16 = if shape.r16 { vec![] } else { plan.gather_fp8(&order) };
         let (r16, s16) = if shape.r16 { plan.gather_fp16(&order) } else { (vec![], vec![]) };
         drop(order);
         let mut fp8: Vec<u32> = w16.chunks(2).map(|p| p[0] as u16 as u32 | (p.get(1).map_or(0, |&x| x as u16 as u32) << 16)).collect();
