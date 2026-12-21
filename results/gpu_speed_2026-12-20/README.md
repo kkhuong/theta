@@ -18,8 +18,8 @@ the button, out of position in the big blind), pot 10bb at the flop.
 
 `theta_postflop::gpu_kernel::GpuRun::start`:
 
-- `subtree_slower` now names rivers and turns too (besides flops and ranges under 64 hands): the breadth-first kernel
-  runs them in f32, low_memory and compact storage.
+- `subtree_slower` now names turns and river trees of 64 nodes or more too (besides flops and ranges under 64 hands):
+  the breadth-first kernel runs them in f32, low_memory and compact storage (measured below).
 - **Memory check.** `breadth_first_bytes(game)` counts what the breadth-first kernel would hold beyond the game's rows,
   from the tree as built (12 bytes per entry for the current strategy and copies where the arenas cannot be lent, a
   value row of the larger range and a reach row of both per node, 64 bytes of node tables per node, the prefix-sum
@@ -33,14 +33,37 @@ the button, out of position in the big blind), pot 10bb at the flop.
 - `gpu_bench`: `BOARD=`, `MENU=big` (river_big's menu on any spot), `RANGES=wide` (every hand); the board is printed at
   the end of the result line (older summary scripts' regexes still match).
 
-### Measurements (morning of 2026-12-21, pending)
+### Measurements (2026-12-21 00:50, quiet machine, bench lock)
 
-`timings.sh` (under `scripts/bench.sh lock --quiet`, after the leaf-net night run and its training), `summary.py`:
-breadth-first vs subtree, medians of 3 processes alternating, ISO=1 (the reduced tree, as postflop_solve builds it for
-the GPU). Spread: rivers Kh7d2c5s9h (rainbow), Kh9h5d2d7c (two-tone), Kh9h5h2c7d (monotone flop), 7c7dAh2s9h (paired);
-turns Kh7d2c5s, Kh9h5d2d, Kh9h5h2c, 7c7dAh2s; small menu (33 / 75 % + all-in, cap 2) and big menu (25-150 % + all-in,
-raises 50 / 100 % + all-in, cap 3); f32, low_memory, compact; plus every hand for both on the rainbow river and turn,
-and ICM 50/30/20 on a river and a turn. BB defend vs BTN open, stack 2000, pot 1000 chips.
+`timings.sh` under `scripts/bench.sh lock --quiet` (load 2.8 at the start, the leaf-net workers paused), `summary.py`
+-> `summary.md` (every case; raw/timings.txt): breadth-first vs subtree, ms per iteration, medians of 3 processes
+alternating, ISO=1 (the reduced tree, as postflop_solve builds it for the GPU). Spread: rivers Kh7d2c5s9h (rainbow),
+Kh9h5d2d7c (two-tone), Kh9h5h2c7d (monotone flop), 7c7dAh2s9h (paired); turns Kh7d2c5s, Kh9h5d2d, Kh9h5h2c, 7c7dAh2s;
+small menu (33 / 75 % + all-in, cap 2: a 33-node river tree) and big menu (25-150 % + all-in, raises 50 / 100 % +
+all-in, cap 3: 141 nodes); f32, low_memory, compact; plus every hand for both on the rainbow river and turn, and ICM
+50/30/20 on a river and a turn. BB defend vs BTN open, stack 2000, pot 1000 chips. Subtree / breadth-first time
+(above 1: breadth-first faster):
+
+| class | f32 | low_memory | compact | breadth-first MB vs subtree MB |
+|---|---|---|---|---|
+| turn, big menu (4 boards) | 1.65-1.73x | 1.67-1.73x | 1.93-2.08x | 129-180 vs 3.6-5.3 |
+| turn, small menu (4 boards; ICM 1.51x) | 1.51-1.63x | 1.45-1.60x | 1.49-1.66x | 21-30 vs 1.5-1.8 |
+| turn, every hand | 1.04x | 1.01x | 1.18x | 86 vs 4.5 |
+| river, big menu, 141 nodes (4 boards) | 1.14-1.28x | 1.15-1.28x | 1.00-1.19x | 0.5-0.6 vs 0.09 |
+| river, small menu, 33 nodes (4 boards; ICM 0.79x) | 0.77-0.91x | 0.75-0.97x | 0.68-0.71x | 0.2 vs 0.08 |
+| river, small menu, every hand | 1.04x | 1.05x | 0.78x | 0.5 vs 0.22 |
+
+Answers (summary.md's last column, mean gain in % of the pot after the run's iterations): in f32 equal to 4 digits on
+most cases and at most 0.07 % of the pot apart otherwise (float order); in low_memory and compact the last iterate
+oscillates, so single snapshots differ more (up to several % of the pot on a turn after 100 iterations), in both
+directions; the differential tests (correctness below) bound each kernel against the CPU.
+
+**Routing, final:** turns and flops on the breadth-first kernel; rivers by tree size, `MIN_BREADTH_FIRST_RIVER_NODES`
+= 64 (between the 33-node trees the subtree kernel wins, 0.68-0.97x, and the 141-node ones breadth-first wins,
+1.0-1.28x); river trees below that on the subtree kernel (the every-hand small river: 0.96x in f32 and low_memory,
+1.28x faster in compact). The memory check comes on top. Tests: the routing test now uses a big-menu river for the
+breadth-first cases and checks a small river goes to the subtree kernel with no note; theta-api's `agree` expects
+the subtree kernel on its small river, breadth-first on its turn.
 
 ### Correctness
 
