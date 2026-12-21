@@ -66,3 +66,23 @@ fn an_old_file_is_not_sampled_on_only_when_its_strategies_were_restarted() {
         load(&path, json!({"iterations": 1000})).unwrap_or_else(|e| panic!("{name}, again: {e}"));
     }
 }
+
+/// A check-down hand whose average strategies were reset is still a check-down hand: more sampling is correct.
+/// Until the save named that, the old-file heuristic refused it, the same way it refuses an old leafnet file.
+#[test]
+fn a_check_down_hand_whose_sums_were_reset_can_be_sampled_on() {
+    let dir = TempDir::new("load-flop-values-reset");
+    let locks = json!([{"node": 0, "action": 0, "range": "72o,83o,94o"}]);
+    let locked = solve(
+        &dir,
+        "reset_sums.hrcz",
+        json!({"locks": locks, "lock_after": 5000, "lock_reset": "sums"}),
+    );
+    load(&locked, json!({"iterations": 1000})).unwrap_or_else(|e| panic!("lock_reset sums: {e}"));
+    let shown = load(&locked, json!({})).unwrap();
+    assert_eq!(shown["settings"]["engine"]["flopvalues"]["type"], "off");
+
+    let plain = solve(&dir, "plain_then_reset.hrcz", json!({}));
+    load(&plain, json!({"reset": "sums", "save": plain})).unwrap_or_else(|e| panic!("reset sums: {e}"));
+    load(&plain, json!({"iterations": 1000})).unwrap_or_else(|e| panic!("after reset sums: {e}"));
+}
