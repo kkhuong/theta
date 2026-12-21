@@ -193,8 +193,8 @@ removal and suit-dependent reach), not exact.
 - **Cost.**
   - Merge version: a suit-relabelling map per (turn line, river group), using the machinery `iso_mirrors` and
     `sync_isomorphic` already have plus handling for the dead twins. A per-line ε check from current reaches. The UI,
-    locks and GPU flattening must expand merged rivers, as they already do for suit isomorphism
-    (`expand_isomorphic`, `unshare_rivers`).
+    locks and GPU flattening must handle merged rivers: expand them, as locks and CubeCL do for suit isomorphism
+    (`expand_isomorphic`, `unshare_rivers`), or read them through a hand map, as the Metal kernels do.
   - Warm-start version: much cheaper; reuse the warm-start path.
 - **Accuracy risk.** The merge is lossy. River strategies for blocker-sensitive combos, which are the bluff-catchers
   and bluffs that depend on exactly the removed card, are where the error concentrates. Studying those combos is the

@@ -157,8 +157,8 @@ slightly biased: the dither needs enough bits.
     (blue-noise or "Kahan-like" error feedback, i.e. keep the rounding residual). That is error feedback, the 1-bit
     SGD / EF-SGD idea. Compensated storage of the residual costs memory, which defeats 8 bits.
 - Theta's hash dither should carry ≥ 16-24 effective random bits per entry (El Arar et al. 2024). With few bits, the
-  bias at small fractional parts reintroduces a mild stagnation. Worth a one-line check of how many bits `dither`
-  produces.
+  bias at small fractional parts reintroduces a mild stagnation. Theta has enough: `dither` draws 24 bits, and
+  the 8-bit format uses 19 or more.
 
 ### Gaps
 - I found no paper analysing SR inside regret matching, CFR+ or DCFR specifically, nor one analysing SR with
@@ -249,8 +249,8 @@ above GPU or algorithm work.
 On GPUs a pair of f32 values ("float-float" or "double-float", built from Knuth's TwoSum) gives ~14 decimal digits at
 f32 throughput. It is the standard substitute where fp64 is slow (NVIDIA consumer parts) or absent (Apple GPUs have no
 fp64 in Metal). Each compensated add costs about 6 flops for TwoSum, or 3 for Fast2Sum when the magnitudes are
-ordered. The compiler must not use fast math (reassociation removes the compensation), so Theta's Metal kernels need
-`mathMode = .safe` or a per-function pragma.
+ordered. The compiler must not use fast math (reassociation removes the compensation), so Metal kernels need
+`mathMode = .safe` or a per-function pragma. Theta's already compile with fast math off.
 
 Published GPU CFR work runs in f32 and does not check its accuracy against f64. GTOpen runs its CUDA arenas in f32.
 Theta's finding that f32 showdown sums steer some spots to a different near-equilibrium is therefore not contradicted
@@ -319,9 +319,9 @@ by anything published; it simply has not been looked at.
 
 **Judgement for Theta (synthesis of the sections above, ranked by value per effort):**
 1. Keep SR-16 sums and nearest-rounded regrets as the default. Two solvers (Theta, GTOpen) and the ML literature agree.
-   Check the dither's effective random bits (≥ 16-24).
-2. Fix GPU showdown accumulation with compensated sums, as planned. Test against the CPU f64 path, with Metal safe math
-   pinned. Try Fast2Sum or Kahan before full TwoSum if the ordering holds.
+   The dither already draws 24 random bits per entry.
+2. Fix GPU showdown accumulation with compensated sums, as planned. Test against the CPU f64 path, with Metal fast math
+   off, as it already is. Try Fast2Sum or Kahan before full TwoSum if the ordering holds.
 3. Rising precision: test only "8-bit (compact-style SR rows) until ~1 % of the pot → 16-bit SR", triggered by
    measured exploitability. DCFR's t³ weighting makes the final-accuracy risk small, but the expected wall-time gain is
    modest (≤ ~10 % on memory-bound trees) and comes with no memory-capacity benefit.
