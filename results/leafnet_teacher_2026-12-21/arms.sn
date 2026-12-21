@@ -57,10 +57,20 @@ def stats(pairs):  # (n, player, weight, x, y): the difference x - y
 tol = [(n, p, normal[n]["weight"][p], normal[n]["delta"][p], teacher[n]["delta"][p]) for n in ids for p in (0, 1) if usable(normal[n], p) and usable(teacher[n], p)]
 flop = [(n, p, normal[n]["weight"][p], normal[n]["delta"][p], extra[n]["label"]["parts"][-1]["delta"][p]) for n in ids for p in (0, 1)
         if usable(normal[n], p) and max(abs(x) for x in extra[n]["label"]["parts"][-1]["delta"][p]) <= 3 and extra[n]["label"]["parts"][-1]["flop"] != normal[n]["flop"]]
-print(f"solve tolerance (normal - teacher, same flop; {len(tol)} spot-players): {stats(tol)}")
+print(f"all solver error (normal - teacher, same flop; {len(tol)} spot-players): {stats(tol)}")
 print(f"flop choice (own flop - another flop, both normal; {len(flop)} spot-players; one label's noise is this / sqrt 2): {stats(flop)}")
+# The solver error split on the spots also labelled at 2 % / 60 with today's rounding (newnormal/): rounding, then tolerance.
+import glob
+renewed = {d["n"]: d for f in glob.glob(f"{out}/newnormal/*.jsonl") for d in load(f)}
+both = [n for n in ids if n in renewed]
+if both:
+    split = lambda A, B: stats([(n, p, normal[n]["weight"][p], A[n]["delta"][p], B[n]["delta"][p]) for n in both for p in (0, 1) if usable(A[n], p) and usable(B[n], p)])
+    print(f"on {len(both)} spots: rounding  (old normal - new normal): {split(normal, renewed)}")
+    print(f"on {len(both)} spots: tolerance (new normal - teacher):    {split(renewed, teacher)}")
+    print(f"on {len(both)} spots: together  (old normal - teacher):    {split(normal, teacher)}")
 ex = [teacher[n]["exploitability_pct"] for n in ids]
-print(f"teacher solves within {teacher[ids[0]]['label']['target_pct']} %: {sum(e <= teacher[ids[0]]['label']['target_pct'] for e in ex)} of {len(ex)}; mean exploitability {sum(ex)/len(ex):.2f} %")
+goal = (teacher[ids[0]].get("label_version") or teacher[ids[0]]["label"])["target_pct"]
+print(f"teacher solves within {goal} %: {sum(e <= goal for e in ex)} of {len(ex)}; mean exploitability {sum(ex)/len(ex):.2f} %")
 cost = lambda t: sum(t[n]["label"]["cpu_seconds"] for n in ids) / len(ids)
 print(f"CPU seconds per spot on this machine: teacher {cost(teacher):.0f}, two extra flops {cost(extra):.0f} (so three flops about {1.5*cost(extra):.0f}, one normal label about {cost(extra)/2:.0f})")
 # Signed bias of the normal labels by class (weighted over spots), the largest ones.
