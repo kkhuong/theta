@@ -548,6 +548,26 @@ mod tests {
         }
     }
 
+    /// Tournament stacks come off a chip grid (0.0001 of the data's units), so half of them sit a rounding below the
+    /// exact effective stack; the solver then refused the spot (29 of 48 dropped, 2026-12-20). They are lifted to it;
+    /// a stack that is really shorter stays as it is, for the solver to refuse.
+    #[test]
+    fn a_stack_rounded_below_the_effective_stack_is_lifted_to_it() {
+        let curve = |behind: [f64; 2]| {
+            let stacks: Vec<f64> = (0..=50).map(|k| k as f64 * 2.0).collect();
+            let values = [stacks.iter().map(|s| s / 100.0).collect(), stacks.iter().map(|s| 1.0 - s / 100.0).collect()];
+            FlopCurve { behind, stacks, values }
+        };
+        // The first two spots the pod dropped: spot 3,000,000's shorter player and spot 3,000,004's.
+        for (behind, eff) in [([40.7453, 21.9524], 21.952403085983313), ([14.1503, 16.2665], 14.150353858226356)] {
+            let c = super::curve_checked(&curve(behind), 10.0, eff).unwrap();
+            assert!(c.behind.iter().all(|&b| b >= eff), "{:?} under {eff}", c.behind);
+            assert_eq!(c.behind.iter().cloned().fold(f64::INFINITY, f64::min), eff);
+        }
+        let short = super::curve_checked(&curve([20.0, 21.9]), 10.0, 21.95).unwrap();
+        assert_eq!(short.behind, [20.0, 21.9]);
+    }
+
     /// The GPU flop solve (leaf-net data, `FlopDevice::Gpu`: f32 on Metal) gives the CPU's answer (16-bit) to the
     /// solve's own accuracy: chips, ICM and a curve, a paired (suit-isomorphic) and a two-tone flop; every hand's
     /// postflop EV within 2 % of the pot (the stopping target), the check-down EVs equal (both on the CPU), the

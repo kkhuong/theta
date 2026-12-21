@@ -56,6 +56,71 @@ pub fn draw(n: usize, order: &[usize], spr_max: f64, icm_mode: bool) -> Drawn {
 }
 
 
+/// The spots a run failed to label. A drop is never quiet (2026-12-20: a pod dropped 29 of 48 spots, seen only in its
+/// logs): each is written to OUT.skipped with its reason, and once more than LEAFNET_MAX_SKIPPED (0.02) of the spots
+/// tried failed, the run stops (from the third failure on, so one odd spot does not end a long run early) and ends
+/// with exit code 3. The numbers stay open: resuming tries them again.
+#[allow(dead_code)]
+pub struct Tally {
+    pub written: usize,
+    pub skipped: usize,
+    max_share: f64,
+    path: std::path::PathBuf,
+}
+
+#[allow(dead_code)]
+impl Tally {
+    /// Exit code of a run that skipped too many spots.
+    pub const EXIT: i32 = 3;
+
+    pub fn new(out_path: &str, max_share: f64) -> Tally {
+        Tally { written: 0, skipped: 0, max_share, path: format!("{out_path}.skipped").into() }
+    }
+
+    pub fn from_env(out_path: &str) -> Tally {
+        let share = std::env::var("LEAFNET_MAX_SKIPPED").ok().filter(|v| !v.is_empty());
+        Tally::new(out_path, share.map_or(0.02, |v| v.parse().unwrap_or_else(|_| panic!("LEAFNET_MAX_SKIPPED: a share, not {v}"))))
+    }
+
+    /// Counts and records a failed spot; true: stop the run.
+    #[must_use]
+    pub fn skip(&mut self, n: usize, why: &str) -> bool {
+        use std::io::Write;
+        self.skipped += 1;
+        eprintln!("SKIPPED {n}: {why}");
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&self.path).expect("open the skipped-spots file");
+        writeln!(f, "{}", serde_json::json!({"n": n, "error": why})).expect("write the skipped spot");
+        self.skipped >= 3 && self.too_many()
+    }
+
+    pub fn too_many(&self) -> bool {
+        self.skipped as f64 > self.max_share * (self.written + self.skipped) as f64
+    }
+
+    /// The run's last line; exits with [`Tally::EXIT`] when too many spots were skipped.
+    pub fn finish(&self) {
+        let tried = self.written + self.skipped;
+        eprintln!("this run: {} spots written, {} of {tried} skipped with an error", self.written, self.skipped);
+        if self.too_many() {
+            eprintln!("ERROR: more than {} % of the spots failed ({}): find out why before using this data", 100.0 * self.max_share, self.path.display());
+            std::process::exit(Tally::EXIT);
+        }
+    }
+}
+
+/// The spot numbers already in a data file.
+#[allow(dead_code)]
+pub fn numbers_in(path: &str) -> std::collections::HashSet<usize> {
+    use std::io::BufRead;
+    let Ok(f) = std::fs::File::open(path) else { return Default::default() };
+    std::io::BufReader::new(f)
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok()?["n"].as_u64())
+        .map(|n| n as usize)
+        .collect()
+}
+
 /// A random preflop range: 169 weights.
 pub fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
     let width = 0.06 + rng.next() * 0.59;

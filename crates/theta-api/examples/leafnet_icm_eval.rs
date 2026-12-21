@@ -59,6 +59,7 @@ fn main() {
     let mut class = [0.0f64; 4];
     let mut by_kind: std::collections::BTreeMap<String, ([f64; 4], usize)> = Default::default();
     let mut cases = 0usize;
+    let mut tally = spots::Tally::from_env(&truth_path);
     for n in offset..offset + count {
         // The same draws as leafnet_data's spot n.
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (n as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
@@ -90,7 +91,9 @@ fn main() {
                 let solves = match solve_flops(&spot, &flop_set, &settings, &solver) {
                     Ok(s) => s,
                     Err(e) => {
-                        eprintln!("{n}: {e}");
+                        if tally.skip(n, &e) {
+                            break;
+                        }
                         continue;
                     }
                 };
@@ -108,6 +111,7 @@ fn main() {
                     "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds});
                 writeln!(out, "{l}").expect("write");
                 out.flush().ok();
+                tally.written += 1;
                 eprintln!("{n}: {kind} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);
                 l
             }
@@ -171,4 +175,5 @@ fn main() {
         let r = |m: usize| 100.0 * (sq[m] / (*k).max(1) as f64).sqrt();
         println!("  {kind:<16} ({k} spot-players) whole range RMS: check-down {:.2}, chip net {:.2}, ICM net {:.2}, tournament net {:.2}", r(0), r(1), r(2), r(3));
     }
+    tally.finish();
 }

@@ -1,6 +1,6 @@
 //! Training data for the learned flop values (`theta_preflop::realize::leafnet`): random heads-up flop
-//! spots solved exactly, one flop each, written as JSON lines. Resumable: it counts the lines
-//! already in the file and goes on from there (the spot of line n depends only on n).
+//! spots solved exactly, one flop each, written as JSON lines. Resumable: it leaves out the
+//! spot numbers already in the file (a spot depends only on its number).
 //!
 //!   THETA_THREADS=4 cargo run --release -p theta-api --example leafnet_data -- OUT.jsonl COUNT
 //!
@@ -18,6 +18,8 @@
 //! spot the GPU refuses is solved on the CPU, never left out, with the reason in `"gpu_refused"`; build with
 //! `--features gpu`; results/gpu_speed_2026-12-20). While a file PAUSE sits beside OUT, it finishes the example
 //! and sleeps (checking every 10 s).
+//! A spot that fails is recorded in OUT.skipped, and a run where more than LEAFNET_MAX_SKIPPED (0.02) of them fail
+//! stops with exit code 3 (`spots::Tally`).
 //!
 //! Each spot: both players' preflop ranges (169 class weights: the top share of hands by all-in
 //! equity, 6-65 % wide, sometimes capped (the top 2-10 % taken out), with noisy weights and a
@@ -127,9 +129,11 @@ fn main() {
     eprintln!("{done} examples in {out_path}; making {} more (swap at start {swap0:.0} MB)", count.saturating_sub(done));
     // Resume: this worker's next number after the lines it already wrote.
     let offset = envf("LEAFNET_OFFSET", 0.0) as usize;
-    let start = offset + worker + done * workers;
-    let (mut written, mut gpu_refused, mut skipped) = (0, 0, 0);
-    for n in (start..offset + count * workers).step_by(workers) {
+    // By number, not by line count: a skipped spot leaves no line, and counting would solve later spots twice.
+    let have = spots::numbers_in(&out_path);
+    let mut tally = spots::Tally::from_env(&out_path);
+    let mut gpu_refused = 0;
+    for n in (offset + worker..offset + count * workers).step_by(workers).filter(|n| !have.contains(n)) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         if now >= stop_at {
             eprintln!("stop time reached: stopping");
@@ -192,8 +196,9 @@ fn main() {
             (Some((icm, _)), true) => match fgs_curve(icm, pot, fgs_depth) {
                 Ok(c) => Some(c),
                 Err(e) => {
-                    eprintln!("{n}: FGS curve: {e}");
-                    skipped += 1;
+                    if tally.skip(n, &format!("FGS curve: {e}")) {
+                        break;
+                    }
                     continue;
                 }
             },
@@ -221,8 +226,9 @@ fn main() {
         let solves = match solve_flops(&spot, &flops, &settings, solver) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("{n}: {e}");
-                skipped += 1;
+                if tally.skip(n, &e) {
+                    break;
+                }
                 continue;
             }
         };
@@ -252,8 +258,11 @@ fn main() {
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();
-        written += 1;
+        tally.written += 1;
         eprintln!("{n}: {flop} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);
     }
-    eprintln!("this run: {written} spots written, {gpu_refused} of them refused by the GPU and solved on the CPU; {skipped} skipped with an error");
+    if gpu_refused > 0 {
+        eprintln!("{gpu_refused} spots refused by the GPU and solved on the CPU");
+    }
+    tally.finish();
 }
