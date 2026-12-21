@@ -1924,6 +1924,75 @@ mod tests {
         assert!(free.value(&[140000, 160000, 150000], false, 1, None).is_ok());
     }
 
+    /// The memo arrays are reused by every solver of a thread ([`MemoPool`]): hands of many calculators valued in turn, on
+    /// several threads, before and after the generation counter wraps around (its numbers then come again, and what the
+    /// first solvers left must be forgotten), have the values a new calculator gives on a new thread, to the last bit.
+    #[test]
+    fn memo_arrays_keep_nothing_of_earlier_calculators() {
+        if tables(Compat::Fixed).is_err() {
+            eprintln!("3wh.dat not available; skipping");
+            return;
+        }
+        // Blinds 0.5/1, big-blind ante 1bb; the calculators differ in players, stacks, prizes and depth, so that
+        // the same slots hold different values.
+        let hands: Vec<(Vec<i64>, Vec<f64>, usize)> = vec![
+            (vec![120_000, 75_000, 200_000], vec![50.0, 30.0, 20.0], 2),
+            (vec![120_000, 75_000, 200_000], vec![70.0, 30.0], 2),
+            (vec![90_000, 140_000, 60_000, 210_000], vec![50.0, 30.0, 20.0], 1),
+            (vec![90_000, 60_000, 140_000, 210_000], vec![50.0, 30.0, 20.0], 1),
+            (vec![110_000, 70_000, 160_000, 90_000, 130_000], vec![50.0, 30.0, 20.0, 10.0], 1),
+            (vec![30_000, 250_000], vec![65.0, 35.0], 3),
+        ];
+        let calculator = |(stacks, payouts, depth): &(Vec<i64>, Vec<f64>, usize)| {
+            let before = set_mode(Some(FgsMode::Batched));
+            let c = Calculator::new(&HandSetup::new(stacks.clone(), 10_000, 5_000, 10_000).with_compat(Compat::Fixed), payouts.clone(), *depth, 1, None).unwrap();
+            set_mode(before);
+            c
+        };
+        let bits = |v: Vec<f64>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        // `turn` moves chips between the first two seats: another hand of the same calculator.
+        let stacks = |stacks: &[i64], turn: i64| {
+            let mut s = stacks.to_vec();
+            (s[0], s[1]) = (s[0] - 1_000 * turn, s[1] + 1_000 * turn);
+            s
+        };
+        const TURNS: i64 = 4;
+        let fresh: Vec<Vec<Vec<u64>>> = std::thread::scope(|scope| {
+            let of = |h: usize, turn: i64| {
+                let (hand, calculator, stacks, bits) = (&hands[h], &calculator, &stacks, &bits);
+                scope.spawn(move || {
+                    set_nested(true);
+                    bits(calculator(hand).value(&stacks(&hand.0, turn), false, 1, None).unwrap())
+                })
+            };
+            (0..hands.len()).map(|h| (0..TURNS).map(|t| of(h, t).join().unwrap()).collect()).collect()
+        });
+        std::thread::scope(|scope| {
+            for thread in 0..4usize {
+                let (hands, fresh, calculator, stacks, bits) = (&hands, &fresh, &calculator, &stacks, &bits);
+                scope.spawn(move || {
+                    // Every hand on this thread itself, so that it goes through this thread's arrays.
+                    set_nested(true);
+                    let last = 1u64 << (64 - GENERATION_SHIFT);
+                    // Generations 1, 2, ... first; then the end of the counter, which starts them again; twice.
+                    for (round, start) in [0, last - 2 - thread as u64, last - 40].into_iter().enumerate() {
+                        MEMO_POOL.with(|pool| pool.borrow_mut().generation = start);
+                        let all: Vec<Calculator> = hands.iter().map(calculator).collect();
+                        for turn in 0..TURNS {
+                            for step in 0..all.len() {
+                                let h = (step * [1, 5][thread % 2] + thread + round) % all.len();
+                                let got = bits(all[h].value(&stacks(&hands[h].0, turn), false, 1, None).unwrap());
+                                assert_eq!(got, fresh[h][turn as usize], "thread {thread}, round {round}, hand {h}, turn {turn}");
+                            }
+                        }
+                        let now = MEMO_POOL.with(|pool| pool.borrow().generation);
+                        assert!(now > 0 && now < last - 100, "the counter did not wrap around: {now}");
+                    }
+                });
+            }
+        });
+    }
+
     #[test]
     fn rounding() {
         assert_eq!(round_half_up(0.49999997), 0);

@@ -9,6 +9,9 @@
 //!   same question), whole numbers written one way (`20` = `20.0`), whitespace removed from
 //!   range strings (any key containing `range`), `null` = left out; without the fields that cannot change it
 //!   ([`IGNORED`]: threads, memory limits, progress, the save path, the session handle, ..);
+//! - a file named by the arguments counts by its content, not its name: it is read once and put into the arguments
+//!   (`theta_study::inputs::resolve`), and the key and the solve both use that reading. `postflop_solve_multiway`
+//!   with `load` (go on from a saved game) always solves;
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
 //!   program never answers from an older one's results) and the compat mode (`THETA_COMPAT`).
 //!
@@ -534,6 +537,14 @@ impl Plan {
         if name == "nash" && WRITES.iter().any(|k| obj.get(*k).is_some_and(|v| !v.is_null())) {
             return None;
         }
+        // Goes on from a saved game, which the key would hold by name only (and the file is as large as the game).
+        if obj.get("load").is_some_and(|v| !v.is_null()) {
+            return None;
+        }
+        // The files the call names, read here once for the key and for the solve. One that cannot be read: not
+        // cached, and the solve says what is wrong.
+        crate::study_host::install();
+        let args = &theta_study::inputs::resolve(name, args).ok()?;
         let save = obj.get("save").and_then(Value::as_str).map(str::to_string);
         let save_ext = save
             .as_deref()
@@ -716,7 +727,9 @@ pub fn fingerprint_schema() -> Value {
 
 /// The arguments as the key sees them (see the module documentation).
 pub fn canonical(name: &str, args: &Value) -> Value {
-    let mut obj = args.as_object().cloned().unwrap_or_default();
+    // Files by their content (nothing is read when `args` went through `Plan::of`, which did it).
+    let resolved = theta_study::inputs::resolve(name, args);
+    let mut obj = resolved.as_ref().unwrap_or(args).as_object().cloned().unwrap_or_default();
     for k in IGNORED {
         obj.remove(k);
     }

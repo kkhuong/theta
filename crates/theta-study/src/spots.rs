@@ -30,7 +30,7 @@ mod lock;
 pub use lock::{lock, lock_schema, locks, locks_schema};
 use lock::{action_index, LockArgs};
 mod preset;
-mod runout;
+pub(crate) mod runout;
 use caps::{allin_commit, apply_caps};
 /// The settled-root check's readers on a spot (crate::settle).
 mod settled;
@@ -1634,7 +1634,7 @@ fn results_json(spot: &Spot) -> Value {
 }
 
 pub fn solve(args: &Value) -> Result<Output, String> {
-    let a: SolveArgs = crate::parse(&with_presets(args)?)?;
+    let a: SolveArgs = crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?;
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     // Default on the handle of a Fast solve of the same question: continue it ("Exact", crate::mode).
     if !a.estimate_only && !is_fast(&a)? {
