@@ -358,16 +358,28 @@ pub fn prepare_rows8(game: &mut Game, rows8: bool) -> Result<bool, String> {
 /// [`prepare_rows8`], keeping a suit-isomorphic (reduced) tree as it is when `keep_reduced` (a backend that reads the
 /// chance nodes' left-out cards, `Plan::mir`).
 pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<bool, String> {
+    prepare_full(game, rows8, false, keep_reduced, false)
+}
+
+/// [`prepare_with`] for a backend that also reads exact bunching's weights (`bunching`: the CubeCL kernel's direct
+/// terminal loop over [`bunching_tables`]); separable and marginal bunching are refused all the same. `rows16`: the backend
+/// reads the 16-bit storage's rows ([`PlanOptions::rows16`]).
+pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
     // Node locks need f32 rows: the CPU refuses them on 16-bit storage (`lock_strategy`), and so does every GPU
     // kernel, whatever storage the kernel itself accepts (gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu).
     if game.is_compressed() && has_locks(game) {
         return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
     }
-    if game.is_compressed() || (game.is_compact() && !rows8) {
+    if (game.is_compressed() && !rows16) || (game.is_compact() && !rows8) {
         return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
     }
-    if game.bunching().is_some() {
-        return Err("the subtree kernel has no bunching yet".into());
+    if let Some(b) = game.bunching() {
+        if !bunching {
+            return Err("the subtree kernel has no bunching yet".into());
+        }
+        if b.method != crate::bunching::BunchingMethod::Exact {
+            return Err(format!("the GPU has exact bunching only (method {:?} runs on the CPU)", b.method));
+        }
     }
     if game.trust().is_some() {
         return Err("the trust-the-read game runs on the CPU".into());
@@ -430,6 +442,11 @@ pub struct PlanOptions {
     pub rows8: bool,
     /// 8-bit rows' offsets are their places in the game's 16-bit word arena (wrapped in place), not packed copies.
     pub fp8_arena_offsets: bool,
+    /// The backend reads the 16-bit storage's rows (`Game::new_compressed`: every decision an i16 regret row and a u16 sum
+    /// row with a scale each, `Plan::sc16` / `ss16`); else such a game is refused. Their offsets are in 16-bit words:
+    /// the places in the game's arenas with `arena_offsets` (both rows of a decision at the same place), else packed
+    /// copies (`gather_fp16`).
+    pub rows16: bool,
 }
 
 /// The flattened game, the cut and every table a subtree kernel reads (see the module comment).
@@ -490,6 +507,11 @@ pub struct Plan {
     pub lt8: Vec<u32>,
     pub act_r8: Vec<u32>,
     pub fp8_len: usize,
+    /// The 16-bit storage ([`PlanOptions::rows16`]): each decision's regret and strategy-sum scales (its index in them is
+    /// `GNode::aux` and `act_r8`), and the words of the packed copies (one row each of regrets and sums at `roff`).
+    pub sc16: Vec<f32>,
+    pub ss16: Vec<f32>,
+    pub fp16_len: usize,
     /// The locked decisions' entries ([`lock_entry`]), each at its node's `aux` (kp bit [`LOCK`]); empty: no lock.
     pub lk: Vec<f32>,
 }
@@ -586,6 +608,7 @@ impl Plan {
         let mut entries = 0usize;
         let mut act_roff = vec![];
         let (mut sc8, mut lo8, mut lt8, mut act_r8, mut fp8_len) = (vec![], vec![], vec![], vec![], 0usize);
+        let (mut sc16, mut ss16, mut fp16_len) = (vec![], vec![], 0usize);
         let mut lseen: std::collections::HashMap<*const crate::tree::Live, u32> = std::collections::HashMap::new();
         let mut gn = vec![GNode::default(); nn];
         let mut mir: Vec<u32> = vec![];
@@ -613,7 +636,25 @@ impl Plan {
                     if game.is_isomorphic() {
                         g.lc |= board_sym_mask(&a.board, &sym);
                     }
-                    if let Some(pk) = a.packed.as_deref() {
+                    // A 16-bit row (`PlanOptions::rows16`): regrets and sums at the same offset of their word arrays.
+                    if let Some(pk) = a.packed.as_deref().filter(|pk| !pk.is_fp8() && opts.rows16 && !li && pk.regrets.len() == pk.strat.len()) {
+                        let off = if opts.arena_offsets {
+                            let (r, s) = (pk.regrets.placement().map(|x| x.1), pk.strat.placement().map(|x| x.1));
+                            if r != s || r.is_none() {
+                                return Err("the 16-bit rows are not at the same places of their arenas".into());
+                            }
+                            r.unwrap_or(0)
+                        } else {
+                            fp16_len
+                        };
+                        fp16_len += pk.regrets.len();
+                        g.aux = sc16.len() as u32;
+                        g.roff = u32::try_from(off).map_err(|_| "the tree is too big for the GPU (2^32 words)".to_string())?;
+                        act_r8.push(g.aux);
+                        act_roff.push(g.roff);
+                        sc16.push(pk.regret_scale);
+                        ss16.push(pk.strat_scale);
+                    } else if let Some(pk) = a.packed.as_deref() {
                         if lock_entry(a, 0).is_some() {
                             return Err("a lock on an 8-bit row (the compact storage locks f32 rows only)".into());
                         }
@@ -770,6 +811,9 @@ impl Plan {
             lt8,
             act_r8,
             fp8_len,
+            sc16,
+            ss16,
+            fp16_len,
             perm: hand_perms(game, maxh),
             orb: if game.is_isomorphic() { orbit_table(game, maxh) } else { vec![] },
             mir,
@@ -787,6 +831,10 @@ impl Plan {
             let Node::Action(a) = node else { continue };
             let off = self.act_roff[k] as usize;
             k += 1;
+            // An 8-bit row's offset is in the 16-bit words (`gather_fp8`).
+            if a.packed.is_some() {
+                continue;
+            }
             let row = if self.li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
             r[off..off + row.len()].copy_from_slice(row);
             if !self.li {
@@ -806,6 +854,11 @@ impl Plan {
                 Node::Action(a) => {
                     let off = self.act_roff[k] as usize;
                     k += 1;
+                    if a.packed.is_some() {
+                        // An 8-bit row (`scatter_fp8`).
+                        stack.extend(a.children.iter_mut().rev());
+                        continue;
+                    }
                     let m = a.regrets.len();
                     a.regrets.copy_from_slice(&r[off..off + m]);
                     if !self.li {
@@ -820,6 +873,179 @@ impl Plan {
         }
         debug_assert_eq!(k, self.act_roff.len());
     }
+
+    /// The compact storage's 8-bit rows copied in pre-order at their `roff` (16-bit words, a backend that cannot wrap
+    /// the game's word arena; [`PlanOptions::rows8`] without `fp8_arena_offsets`): `fp8_len` words.
+    pub fn gather_fp8(&self, order: &[Flat]) -> Vec<i16> {
+        let mut w = vec![0i16; self.fp8_len];
+        let mut k = 0usize;
+        for &(node, ..) in order {
+            let Node::Action(a) = node else { continue };
+            let off = self.act_roff[k] as usize;
+            k += 1;
+            if let Some(pk) = a.packed.as_deref() {
+                w[off..off + pk.regrets.len()].copy_from_slice(&pk.regrets);
+            }
+        }
+        w
+    }
+
+    /// 8-bit rows (as from [`gather_fp8`](Plan::gather_fp8)) and their scales (`sc8`) back into `game`.
+    pub fn scatter_fp8(&self, game: &mut Game, w: &[i16], sc8: &[f32]) {
+        let mut stack: Vec<&mut Node> = vec![&mut game.root];
+        let mut k = 0usize;
+        while let Some(node) = stack.pop() {
+            match node {
+                Node::Action(a) => {
+                    let (off, r8) = (self.act_roff[k] as usize, self.act_r8[k]);
+                    k += 1;
+                    if let Some(pk) = a.packed.as_deref_mut() {
+                        let m = pk.regrets.len();
+                        pk.regrets.copy_from_slice(&w[off..off + m]);
+                        pk.regret_scale = sc8[r8 as usize];
+                    }
+                    stack.extend(a.children.iter_mut().rev());
+                }
+                Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
+                _ => {}
+            }
+        }
+        debug_assert_eq!(k, self.act_roff.len());
+    }
+}
+
+impl Plan {
+    /// The 16-bit storage's rows copied in pre-order at their `roff` ([`PlanOptions::rows16`] without arena offsets):
+    /// the regret words and the strategy-sum words, `fp16_len` each.
+    pub fn gather_fp16(&self, order: &[Flat]) -> (Vec<i16>, Vec<u16>) {
+        let (mut r, mut s) = (vec![0i16; self.fp16_len], vec![0u16; self.fp16_len]);
+        let mut k = 0usize;
+        for &(node, ..) in order {
+            let Node::Action(a) = node else { continue };
+            let off = self.act_roff[k] as usize;
+            k += 1;
+            if let Some(pk) = a.packed.as_deref().filter(|pk| !pk.is_fp8()) {
+                r[off..off + pk.regrets.len()].copy_from_slice(&pk.regrets);
+                s[off..off + pk.strat.len()].copy_from_slice(&pk.strat);
+            }
+        }
+        (r, s)
+    }
+
+    /// 16-bit rows (as from [`gather_fp16`](Plan::gather_fp16); `None`: the game's arenas are the GPU's already) and
+    /// their scales (`sc16`, `ss16`) back into `game`.
+    pub fn scatter_fp16(&self, game: &mut Game, rows: Option<(&[i16], &[u16])>, sc16: &[f32], ss16: &[f32]) {
+        let mut stack: Vec<&mut Node> = vec![&mut game.root];
+        let mut k = 0usize;
+        while let Some(node) = stack.pop() {
+            match node {
+                Node::Action(a) => {
+                    let (off, i) = (self.act_roff[k] as usize, self.act_r8[k] as usize);
+                    k += 1;
+                    if let Some(pk) = a.packed.as_deref_mut().filter(|pk| !pk.is_fp8()) {
+                        if let Some((r, s)) = rows {
+                            let m = pk.regrets.len();
+                            pk.regrets.copy_from_slice(&r[off..off + m]);
+                            pk.strat.copy_from_slice(&s[off..off + m]);
+                        }
+                        pk.regret_scale = sc16[i];
+                        pk.strat_scale = ss16[i];
+                    }
+                    stack.extend(a.children.iter_mut().rev());
+                }
+                Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
+                _ => {}
+            }
+        }
+        debug_assert_eq!(k, self.act_roff.len());
+    }
+}
+
+/// Exact bunching's tables for a backend that runs the terminals as a direct loop over the opponent's hands
+/// ([`prepare_full`] with `bunching`; the CubeCL kernel, 2026-12-21). `None` for a game without bunching.
+#[derive(Clone, Debug, Default)]
+pub struct BunchingTables {
+    /// Per terminal in the plan's pre-order (`order`'s index; u32::MAX elsewhere): its board's matrix index.
+    pub term_mat: Vec<u32>,
+    /// Per distinct board, two blocks: for traverser 0 the weights at `g * n0 + h` (OOP hand h, IP hand g), then for
+    /// traverser 1 at `g * n1 + h` (IP hand h, OOP hand g): the matrix `rho(B + h + g)` and its transpose, so the
+    /// threads of a traverser's hands read consecutive floats for each opponent hand. 0 for overlapping hands and
+    /// hands touching the board (the CPU's `bunching::exact_terminal` skips those).
+    pub mats: Vec<f32>,
+    /// Per sweep layout (`Plan::loff`'s numbering: 0 the folds, then one per showdown table) both players' strengths
+    /// (n0 then n1 words): the showdown's `ShowItem::strength` (strength + 1), 0 for a hand touching the board.
+    pub strength: Vec<u32>,
+}
+
+/// [`BunchingTables`] for `game` (the plan built from `order`), or None without bunching. An error for a method other
+/// than exact.
+pub fn bunching_tables(game: &Game, order: &[Flat], plan: &Plan) -> Result<Option<BunchingTables>, String> {
+    let Some(bun) = game.bunching() else { return Ok(None) };
+    let (n0, n1) = (plan.n[0] as usize, plan.n[1] as usize);
+    let root_mask = game.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
+    let mut mask = vec![root_mask; order.len()];
+    let mut at: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
+    let mut t = BunchingTables { term_mat: vec![u32::MAX; order.len()], ..Default::default() };
+    // The showdown tables by layout, as `Plan::build` numbered them (first seen in pre-order).
+    let mut tables: Vec<&Showdown> = vec![];
+    let mut keys: Vec<u64> = vec![];
+    for (v, &(node, par, _, c, _)) in order.iter().enumerate() {
+        if v > 0 {
+            mask[v] = mask[par as usize] | if c != 255 { 1u64 << c } else { 0 };
+        }
+        if !matches!(node, Node::Fold { .. } | Node::Showdown { .. }) {
+            continue;
+        }
+        if let Node::Showdown { table, .. } = node {
+            let key = std::sync::Arc::as_ptr(table) as u64;
+            if !keys.contains(&key) {
+                keys.push(key);
+                tables.push(table);
+            }
+        }
+        let next = at.len() as u32;
+        let m = *at.entry(mask[v]).or_insert(next);
+        if m == next {
+            let mut both = vec![0f32; 2 * n0 * n1];
+            let mut put = |h: usize, g: usize, x: f32| {
+                // OOP h, IP g: traverser 0 reads g * n0 + h, traverser 1 reads n0 * n1 + h * n1 + g.
+                both[g * n0 + h] = x;
+                both[n0 * n1 + h * n1 + g] = x;
+            };
+            match bun.at(mask[v]) {
+                crate::bunching::BoardWeights::Exact { m } => {
+                    for h in 0..n0 {
+                        for g in 0..n1 {
+                            put(h, g, m[h * n1 + g]);
+                        }
+                    }
+                }
+                crate::bunching::BoardWeights::ExactRiver { ord, m, .. } => {
+                    let k1 = ord[1].len();
+                    for (i, &h) in ord[0].iter().enumerate() {
+                        for (j, &g) in ord[1].iter().enumerate() {
+                            put(h as usize, g as usize, m[i * k1 + j]);
+                        }
+                    }
+                }
+                _ => return Err("the GPU has exact bunching only".into()),
+            }
+            t.mats.extend(both);
+        }
+        t.term_mat[v] = m;
+    }
+    debug_assert_eq!(plan.loff.len(), (1 + tables.len()) * 4);
+    t.strength = vec![0u32; (1 + tables.len()) * (n0 + n1)];
+    for (l, tab) in tables.iter().enumerate() {
+        for q in 0..2 {
+            let base = (l + 1) * (n0 + n1) + if q == 0 { 0 } else { n0 };
+            let it = &tab.items[q];
+            for x in &it[1..it.len() - 1] {
+                t.strength[base + x.index as usize] = x.strength;
+            }
+        }
+    }
+    Ok(Some(t))
 }
 
 /// The sweep layouts (see `Plan::oh`): 0 = folds, then one per showdown table.

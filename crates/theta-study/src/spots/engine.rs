@@ -585,7 +585,7 @@ impl Engine {
 // theta-postflop's Metal loop (`gpu_kernel::GpuRun`: the faster kernel that takes the tree, the breadth-first `gpu::GpuSolver`
 // or the subtree-major `gpu_subtree::SubtreeSolver` where only it fits, results/gpu_speed_2026-12-20): the same DCFR as
 // `Game::iterate` on the GPU, or DCFR+ for the last iterate without strategy sums (low_memory and the compact storage,
-// results/gpu_compact_2026-12-18), for trees without locks or 16-bit storage (chip EV or payoff tables, exact bunching
+// results/gpu_compact_2026-12-18), node locks included (2026-12-21), for trees without 16-bit storage (chip EV or payoff tables, exact bunching
 // on the breadth-first kernel); `gpu_iterate` runs n iterations there
 // and writes the strategy sums (the last-iterate mode: every 8-bit row's scale) back into the `Game`, so every
 // reader (exploitability, nodes, save) sees them; `gpu_finish` puts the regrets back. The GPU's regret,

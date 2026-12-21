@@ -193,9 +193,12 @@ fn last_iterate_auto_and_fallbacks() {
     let r = call("postflop_solve", s);
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("cfr_variant"), "{}", r["run"]);
-    // 16-bit storage: the CPU, with the reason.
+    // 16-bit storage (2026-12-21): the subtree kernel; with bunching, the CPU with the reason.
     let mut s = spot("Ks 7d 2c 5h 9s", "gpu", 20);
     s["storage"] = json!("16bit");
+    let r = call("postflop_solve", s.clone());
+    assert_eq!((&r["run"]["device"], &r["run"]["gpu_kernel"]), (&json!("gpu"), &json!("subtree")), "{}", r["run"]);
+    s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"});
     let r = call("postflop_solve", s);
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("16bit"), "{}", r["run"]);

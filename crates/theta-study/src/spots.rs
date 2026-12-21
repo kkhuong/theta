@@ -789,7 +789,7 @@ pub fn solve_schema() -> Value {
                                     "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
             "bunching": bunching::schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
-                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal, cubecl or wgsl where several are built; node locks on Metal and CubeCL, not on wgsl or both) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it on Metal and WGSL; the full tree on CubeCL, with bunching or on device both; about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (compact on Metal only; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (16bit, another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
+                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal, cubecl or wgsl where several are built; node locks on Metal and CubeCL, not on wgsl or both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it on Metal and WGSL; the full tree on CubeCL, with bunching or on device both; about 3x its memory), in f32 storage (dcfr), storage 16bit (dcfr on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
@@ -1038,7 +1038,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
     // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
     // with bunching and on device both (the CPU+GPU split), which expand it.
-    let gpu_reduced = isomorphic && bunching.is_none() && a.device.as_deref() != Some("both");
+    let gpu_reduced = isomorphic && bunching.is_none() && a.device.as_deref() != Some("both") && !sixteen;
     let last_iterate = low_memory.then(|| {
         // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
         // lever only.)
@@ -1053,12 +1053,25 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
     });
     let gpu_tree_bytes = if gpu_reduced { est.bytes_isomorphic } else { est.bytes_uncompressed };
-    let mut device = choose_device(if sixteen || compact_avg { Some("cpu") } else { a.device.as_deref() }, fast, bunching, gpu_tree_bytes as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
+    // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
+    // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
+    let sixteen_why = sixteen.then(|| device::sixteen_refusal(bunching.is_some(), a.device.as_deref() == Some("both"))).flatten();
+    let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
+    let mut device = choose_device(
+        if (sixteen && sixteen_why.is_some()) || compact_avg { Some("cpu") } else { a.device.as_deref() },
+        fast,
+        bunching,
+        gpu_tree_bytes as u64,
+        limit_mb,
+        board_cards,
+        payoffs.is_some(),
+        last_iterate.or(sixteen_gpu),
+        a.gpu_share,
+    )?;
     let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
     let strict = REQUIRED.with(|r| r.get()) || a.device.as_deref() == Some("gpu_only");
-    if sixteen {
+    if let Some(why) = sixteen_why {
         if let Some(d) = asked {
-            let why = format!("storage {} runs on the CPU kernel only", storage.name());
             if strict {
                 return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
             }

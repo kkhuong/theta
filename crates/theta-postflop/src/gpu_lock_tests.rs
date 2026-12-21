@@ -55,44 +55,11 @@ fn game(board: &str, storage: Storage) -> Game {
     }
 }
 
-/// The GPU kernels a test runs: (name, run `iters` iterations of the game on it and write back).
-type Runner = (&'static str, fn(&mut Game, u32) -> Result<(), String>);
+/// The GPU kernels a test runs: the shared list (`gpu_check::kernels`: name, run `iters` iterations and write back).
+type Runner = crate::gpu_check::Kernel;
 
 fn runners() -> Vec<Runner> {
-    #[allow(unused_mut)]
-    let mut v: Vec<Runner> = vec![];
-    #[cfg(all(feature = "gpu", target_os = "macos"))]
-    if crate::gpu::GpuSolver::available() {
-        v.push(("metal breadth-first", |g, n| {
-            let mut s = crate::gpu::GpuSolver::new(g)?;
-            s.iterate(n);
-            s.finish(g);
-            Ok(())
-        }));
-        v.push(("metal subtree", |g, n| {
-            let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
-            s.iterate(n);
-            s.finish(g);
-            Ok(())
-        }));
-    }
-    #[cfg(feature = "gpu-cubecl")]
-    match crate::gpu_cubecl::device() {
-        Ok(_) => v.push(("cubecl", |g, n| {
-            let (client, _) = crate::gpu_cubecl::device()?;
-            let mut s = crate::gpu_cubecl::CubeclSolver::new(client, g)?;
-            s.iterate(n)?;
-            s.finish(g)
-        })),
-        Err(e) => {
-            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
-            eprintln!("no CubeCL device ({e}): CubeCL skipped");
-        }
-    }
-    if v.is_empty() {
-        eprintln!("no GPU: skipped");
-    }
-    v
+    crate::gpu_check::kernels()
 }
 
 /// Every decision's path (`Game::strategy_locks`' syntax), pre-order.
