@@ -24,7 +24,7 @@ use std::process::{Command, Stdio};
 use serde_json::{json, Map, Value};
 
 const MASK_KEYS: &[&str] = &[
-    "elapsed", "elapsed_s", "elapsed_ms", "seconds", "secs", "ms", "solve_s", "build_s", "total_s", "save_s", "load_s",
+    "elapsed", "elapsed_s", "elapsed_ms", "check_times", "iterate_ms", "seconds", "secs", "ms", "solve_s", "build_s", "total_s", "save_s", "load_s",
     "time_s", "seconds_per_flop", "est_seconds", "took", "wall", "speed", "rate", "created", "updated", "session",
     "process_memory", "rss", "available_memory", "available_bytes", "free_bytes", "ram_bytes", "fingerprint", "machine",
     "cpu", "cores", "why_cpu", "gpu",

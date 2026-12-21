@@ -787,6 +787,10 @@ pub(super) enum PostflopArgs {
         smooth: f64,
         #[serde(default)]
         average: bool,
+        /// Under a tournament model: pay the flop solves' terminals the model's value of the
+        /// stacks after the hand (theta-preflop `realize::end_curve`) instead of chips.
+        #[serde(default)]
+        tournament: bool,
     },
     /// As `Realization`, with the heads-up flops valued by the learned flop values
     /// (theta-preflop `realize::leafnet`) instead of solves: instant; every heads-up end is valued.
@@ -895,7 +899,7 @@ impl PostflopArgs {
     /// The settings of `postflop: realization`.
     pub(super) fn realization(&self) -> Option<realize::RealizeOptions> {
         match self {
-            PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir, smooth, average } => {
+            PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir, smooth, average, tournament } => {
                 Some(realize::RealizeOptions {
                     settings: theta_preflop::realize::Settings {
                         flops: *flops,
@@ -910,6 +914,7 @@ impl PostflopArgs {
                         average: *average,
                         leafnet: false,
                         leafnet_icm: false,
+                        tournament: *tournament,
                     },
                     rounds: *rounds,
                     round_iterations: *round_iterations,

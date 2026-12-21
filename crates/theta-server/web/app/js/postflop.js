@@ -15,7 +15,7 @@
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
 
-import { run, fs, joinPath } from './api.js';
+import { run, call as apiCall, fs, joinPath } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText, parseRangeFull, importRange } from './rangeviewer.js';
@@ -31,12 +31,14 @@ import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent, openFile, autosave } from './files.js';
 import * as desktop from './desktop.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
+import { ladderPanel } from './ladder.js';
+import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { postflopSims } from './simspost.js';
-import { stopLabel } from './simsmodel.js';
+import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
@@ -57,14 +59,21 @@ const DEFAULT_FORM = {
   oop: 'AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo',
   ip: 'QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo',
   bets: SIZE_PRESETS.srp.bets, cap: 2, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '',
-  accuracy: 0.5, maxIterations: 1000, threads: 0, maxBet: '', maxRaises: '',
+  accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '',
   oopPos: 'BB', ipPos: 'BTN',
 };
 /** Our position names, counted back from the BB (the Sims screen names the players by them). */
 const POSITIONS = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'];
 
 export function postflopPage() {
-  let f = { ...DEFAULT_FORM, ...store.get('postflop.form', {}) };
+  const savedForm = store.get('postflop.form', {});
+  // Accuracy blank: the street's default (defaultAccuracyPct: 0.05 % on a flop, 0.5 % on a turn or river). A form
+  // saved before 2026-12-20 holds 0.5, the one default then: it becomes blank once (accuracyV 2).
+  if (savedForm.accuracyV == null && Number(savedForm.accuracy) === 0.5) savedForm.accuracy = '';
+  // Max iterations blank: the street's default (defaultMaxIterations: 2000 on a flop, 1200 on a turn or river). A form
+  // saved with the old 1000 becomes blank once (accuracyV 3).
+  if ((savedForm.accuracyV ?? 0) < 3 && Number(savedForm.maxIterations) === 1000) savedForm.maxIterations = '';
+  let f = { ...DEFAULT_FORM, ...savedForm, accuracyV: 3 };
   f.bets = { ...DEFAULT_FORM.bets, ...(f.bets || {}) };
   // From Preflop's "Flop after …": pot, stack and both ranges of that line.
   const fromPreflop = handoff.postflop;
@@ -77,7 +86,12 @@ export function postflopPage() {
     store.set('postflop.form', f);
     setTimeout(() => toast(`Ranges of ${fromPreflop.oopSeat} (OOP) and ${fromPreflop.ipSeat} (IP) after ${fromPreflop.where}. Pick a flop.`), 50);
   }
-  const save = () => { store.set('postflop.form', f); memoryCheck(); };
+  // The accuracy a solve asks for: the form's, else the street's default.
+  const accuracyOf = () => Number(f.accuracy) || defaultAccuracyPct(f.board);
+  // The iteration cap a solve asks for: the form's, else the street's default.
+  const maxItersOf = () => Math.round(f.maxIterations) || defaultMaxIterations(f.board);
+  let accIn = null, itersIn = null;
+  const save = () => { store.set('postflop.form', f); memoryCheck(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
 
   // ---------- spot builder ----------
   const formBody = h('div', { class: 'pane-body' });
@@ -236,8 +250,8 @@ export function postflopPage() {
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
-          : field('% of pot', num(f.accuracy, { min: 0.01, step: 0.1, onInput: (v) => { f.accuracy = v; save(); } })),
-        field('Max iterations', num(f.maxIterations, { min: 1, step: 50, onInput: (v) => { f.maxIterations = v; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
+          : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${FLOP_ACCURACY_PCT} % on a flop, ${HOME_ACCURACY_PCT} % on a turn or river`, onInput: (v) => { f.accuracy = v ?? ''; save(); } })),
+        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { f.maxIterations = v ?? ''; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
   }
 
   function argsOf({ noBoard = false } = {}) {
@@ -247,7 +261,7 @@ export function postflopPage() {
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000, mode: studyMode(), settle: 'early' };
+    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: accuracyOf(), max_iterations: maxItersOf(), mode: studyMode(), settle: 'early' };
     // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
     // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).
@@ -319,6 +333,10 @@ export function postflopPage() {
   let whyTarget = null;
   let trustState = { level: 1, points: [], on: false, hero: null };
   const lockOpts = store.get('postflop.lockOpts', { solve: true, freeze: false, fit: 'ev' });
+  // The exploit ladder (ladder.js): the record shown, the spot it ran on ({ handle, path }), the column picked, the reply
+  // shown, the spot's saved ladders, and the step trees opened (column key -> handle).
+  let ladder = { record: null, base: null, picked: 'theory', reply: 0, saved: [], savedIndex: null, steps: new Map(), loadedFor: null };
+  let ladderSetup = store.get('postflop.ladderSetup', { leak: 'overfold', steps: '+5 +10 +20', earlier: true });
 
   async function startSolve() {
     if (job) return;
@@ -352,6 +370,7 @@ export function postflopPage() {
     solveTick++;
     trustState = { level: 1, points: [], on: false, hero: null };
     locks.reset();
+    ladderReset();
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Building the tree…');
@@ -433,7 +452,7 @@ export function postflopPage() {
   /** Exact after a Fast answer: the same spot in Default mode on the same handle (continued by the server where it can). */
   async function exactSolve(fastArgs) {
     if (job || !handle) return;
-    const args = { ...fastArgs, mode: 'default', accuracy: Number(f.accuracy) || 0.5, handle };
+    const args = { ...fastArgs, mode: 'default', accuracy: accuracyOf(), handle };
     const started = Date.now();
     startPct = null;
     setBusy(true);
@@ -521,7 +540,7 @@ export function postflopPage() {
     // Progress toward the accuracy target (log scale), else iterations.
     let frac = p.fraction ?? null;
     // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
-    const target = studyMode() === 'fast' && !job?.exact ? 1.5 : f.accuracy;
+    const target = studyMode() === 'fast' && !job?.exact ? 1.5 : accuracyOf();
     if (p.exploitability_pct > 0 && target > 0) {
       const start = Math.max(p.exploitability_pct, startPct ??= p.exploitability_pct * 1.0001);
       frac = Math.max(frac || 0, Math.min(1, Math.log(start / p.exploitability_pct) / Math.log(start / target)));
@@ -745,7 +764,7 @@ export function postflopPage() {
     rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', ...eqrExtras() });
-    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
+    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);
@@ -753,7 +772,8 @@ export function postflopPage() {
     const ow = new Float64Array(169);
     for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
     pair.set([{ id: opp, label: opp.toUpperCase(), weights: ow }], opp);
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
+    if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl), alt.panel);
+    else clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
     if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, deco).then(() => study.setNode(node)); }
     study.setNode(node);
     drawSide(deco);
@@ -809,6 +829,7 @@ export function postflopPage() {
   }
   function altView(deco) {
     if (view === 'solved' || node.type !== 'decision') return null;
+    if (view === 'ladder') return { panel: ladderView(), replace: true };
     const key = viewKey();
     const r = viewCache.get(key);
     if (!r) {
@@ -846,6 +867,139 @@ export function postflopPage() {
     }) };
   }
 
+  // ---------- exploit ladder (ladder.js, laddermodel.js) ----------
+  /** Our position names for OOP and IP. */
+  function ladderNames() {
+    const sp = store.get('postflop.solvedSpot', {}) || {};
+    const ok = (x) => x && x !== 'OOP' && x !== 'IP';
+    return { oop: ok(sp.oop) ? sp.oop : f.oopPos || 'OOP', ip: ok(sp.ip) ? sp.ip : f.ipPos || 'IP' };
+  }
+  /** The base spot's ladders: the list, and the newest one shown when none is. */
+  async function ladderLoad() {
+    const base = ladder.base?.handle || handle;
+    const key = `${base}|${solveTick}`;
+    if (ladder.loadedFor === key || !base) return;
+    ladder.loadedFor = key;
+    try {
+      const l = await run('postflop_ladders', { handle: base });
+      ladder.saved = (l.ladders || []).map((x) => ({ index: x.index, name: x.name }));
+      if (!ladder.record && ladder.saved.length) {
+        const last = ladder.saved[ladder.saved.length - 1].index;
+        const r = await run('postflop_ladders', { handle: base, index: last });
+        ladder.record = r.ladder;
+        ladder.savedIndex = last;
+        ladder.base = { handle: base, path: r.ladder.path };
+      }
+    } catch { ladder.saved = []; }
+    if (view === 'ladder' && node) draw();
+  }
+  function ladderView() {
+    ladderLoad();
+    return ladderPanel({
+      record: ladder.record,
+      names: ladderNames(),
+      node,
+      picked: ladder.picked,
+      reply: ladder.reply,
+      busy: !!job,
+      unit: unitOf(),
+      setup: ladderSetup,
+      saved: ladder.saved,
+      savedIndex: ladder.savedIndex,
+      onSetup: (s) => { ladderSetup = s; store.set('postflop.ladderSetup', s); },
+      onRun: (s) => { ladderSetup = s; store.set('postflop.ladderSetup', s); runLadder(); },
+      onPick: (c) => pickStep(c),
+      onReply: (i) => { ladder.reply = i; draw(); },
+      onExport: (format) => exportLadder(format),
+      onSaved: async (i) => {
+        const base = ladder.base?.handle || handle;
+        const r = await run('postflop_ladders', { handle: base, index: i }).catch((e) => { toast(e.message, 'error'); return null; });
+        if (!r) return;
+        await ladderBack();
+        ladder.record = r.ladder;
+        ladder.savedIndex = i;
+        ladder.picked = 'theory';
+        ladder.base = { handle: base, path: r.ladder.path };
+        draw();
+      },
+    });
+  }
+  async function runLadder() {
+    if (!handle || job || node?.type !== 'decision') return;
+    let args;
+    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${Date.now()}` }); } catch (e) { toast(e.message, 'error'); return; }
+    const started = Date.now();
+    setBusy(true);
+    pb.set(null, 'Ladder: solving the steps…');
+    job = runJob('postflop_ladder', args, (p) => { progress(p, started); if (p.ladder) setStatus(`Ladder step ${p.ladder.step} of ${p.ladder.steps} (+${p.ladder.points})`); });
+    stopBtn.hidden = false;
+    try {
+      const r = await job.promise;
+      closeSteps();
+      ladder = { ...ladder, record: r, base: { handle, path }, picked: 'theory', reply: 0, savedIndex: r.index, loadedFor: null };
+      toast(r.cancelled ? 'Ladder stopped: the steps so far' : 'Ladder solved');
+      draw();
+    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); setStatus(); }
+  }
+  /** Open a step's tree (Theory: back to the spot); the line stays the ladder's decision. */
+  async function pickStep(c) {
+    if (!ladder.base) return;
+    if (c.key === 'theory') { await ladderBack(); return; }
+    if (!c.file) return;
+    let h2 = ladder.steps.get(c.key);
+    try {
+      if (!h2) {
+        setStatus(`Opening ${c.label}…`);
+        const r = await run('postflop_load', { file: c.file });
+        h2 = r.handle;
+        ladder.steps.set(c.key, h2);
+      }
+      ladder.picked = c.key;
+      await switchHandle(h2);
+    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+  }
+  async function ladderBack() {
+    if (!ladder.base) return;
+    ladder.picked = 'theory';
+    if (handle !== ladder.base.handle) await switchHandle(ladder.base.handle);
+    else draw();
+  }
+  /** Show another open spot (a ladder step or its base) on this page without closing the one shown. */
+  async function switchHandle(h2) {
+    handle = h2;
+    solveTick++;
+    lockCompare = null;
+    locks.reset();
+    locks.refresh();
+    const n = await run('postflop_node', { handle, line: 'r:0' });
+    solveInfo = { ...n.results, board: n.board };
+    history.length = 0;
+    await goLine(ladder.base?.path || 'r:0');
+  }
+  function closeSteps() {
+    for (const h2 of ladder.steps.values()) if (h2 !== handle) run('postflop_close', { handle: h2 }).catch(() => {});
+    ladder.steps = new Map();
+  }
+  /** Before another solve or file: the step trees close, and the ladder's spot if another one is shown. */
+  function ladderReset() {
+    const base = ladder.base?.handle;
+    closeSteps();
+    if (base && base !== handle) run('postflop_close', { handle: base }).catch(() => {});
+    ladder = { record: null, base: null, picked: 'theory', reply: 0, saved: [], savedIndex: null, steps: new Map(), loadedFor: null };
+  }
+  async function exportLadder(format) {
+    const base = ladder.base?.handle;
+    if (!base || ladder.savedIndex == null) return;
+    try {
+      const r = await apiCall('postflop_ladders', { handle: base, index: ladder.savedIndex, format });
+      const blob = new Blob([r.text], { type: format === 'csv' ? 'text/csv' : 'application/json' });
+      const a = h('a', { href: URL.createObjectURL(blob), download: `theta-ladder-${(ladder.record?.name || 'ladder').replace(/[^\w+-]+/g, '_')}.${format}` });
+      document.body.append(a);
+      a.click();
+      a.remove();
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
   async function goLine(p) {
     const toks = p.split(':');
     for (let i = 2; i <= toks.length; i++) await go(toks.slice(0, i).join(':'));
@@ -856,7 +1010,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Solving again with the locks…');
-    job = runJob('postflop_resolve', { handle, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000 }, (p) => progress(p, started));
+    job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
     try {
       await job.promise;
       solveTick++;
@@ -872,7 +1026,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
-    job = runJob(op, { ...args, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000 }, (p) => progress(p, started));
+    job = runJob(op, { ...args, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
     try { return await job.promise; } finally { job = null; setBusy(false); }
   }
 
@@ -881,7 +1035,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, level === 'sweep' ? 'Sweeping trust levels…' : level == null ? 'Turning trust off…' : `Solving at trust ${Math.round(level * 100)}%…`);
-    const args = { handle, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000 };
+    const args = { handle, accuracy: accuracyOf(), max_iterations: maxItersOf() };
     if (level === 'sweep') args.sweep = true;
     else args.trust = level;
     job = runJob('postflop_trust', args, (p) => progress(p, started));
@@ -1020,6 +1174,7 @@ export function postflopPage() {
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
         button('Paint an action…', () => lockPaint(deco), { kind: 'sm', title: 'Paint the combos that take an action with the range editor' }),
         sel != null ? button(`Set ${CLASS_NAMES[sel]}…`, () => lockHand(deco, CLASS_NAMES[sel]), { kind: 'sm' }) : null,
+        button('Exploit…', () => setView('ladder'), { kind: 'sm', title: 'Exploit ladder: lock a leak in steps (+5, +10, +20 points) and solve each again (X)' }),
         node.locked ? button('Unlock', () => doLock({ unlock: true }), { kind: 'sm danger' }) : null));
     if (lockCompare) {
       const b = lockCompare.before?.game_value || {};
@@ -1049,7 +1204,7 @@ export function postflopPage() {
     const started = Date.now();
     const lockedPath = path;
     const before = await responses(lockedPath).catch(() => []);
-    job = runJob('postflop_lock', { handle, line: path, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000, ...extra }, (p) => progress(p, started));
+    job = runJob('postflop_lock', { handle, line: path, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...extra }, (p) => progress(p, started));
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
@@ -1172,6 +1327,7 @@ export function postflopPage() {
     setStatus(`Opening ${path}…`);
     try {
       const r = await run('postflop_load', { file: path });
+      ladderReset();
       if (handle) run('postflop_close', { handle }).catch(() => {});
       handle = r.handle;
       solveInfo = r;
@@ -1383,6 +1539,7 @@ export function postflopPage() {
     if (e.key === 'v' && node.type === 'decision') { pair.toggle(); return true; }
     if (e.key === 'b' && node.type === 'decision') { setView(view === 'best' ? 'solved' : 'best'); return true; }
     if (e.key === 'w' && node.type === 'decision') { setView(view === 'why' ? 'solved' : 'why'); return true; }
+    if (e.key === 'x' && node.type === 'decision') { setView(view === 'ladder' ? 'solved' : 'ladder'); return true; }
     if (e.key === 'ArrowLeft') return stepCard(-1);
     if (e.key === 'ArrowRight') return stepCard(1);
     return false;

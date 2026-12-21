@@ -58,7 +58,7 @@ pub fn lock_schema() -> Value {
             "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
             "unlock": {"type": "boolean", "default": false, "description": "Unlock the node instead."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Solve again until exploitability is at most this % of the pot."},
-            "max_iterations": {"type": "integer", "default": 1000, "description": "Iterations of the new solve at most (0: lock only)."},
+            "max_iterations": {"type": "integer", "description": "Iterations of the new solve at most (0: lock only). Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer"},
             "hands": {"type": "boolean", "default": false},
             "freeze_line": {"type": "boolean", "default": false, "description": "Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved."},
@@ -308,7 +308,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             spot.locked.push(path.clone());
         }
     }
-    let run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), a.max_iterations.unwrap_or(1000), a.check_every, Some(&a.handle))?;
+    let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
+    let run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))?;
     let node = node_report(&mut spot, &path, labels, a.hands)?;
     let after = results_json(&spot);
     let compare = compare_nodes(&node_before, &node, &before, &after);

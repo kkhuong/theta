@@ -269,10 +269,14 @@ with a tree script too (its postflop functions are then not used).
 rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on realization's own exact
 single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every heads-up
 end is valued every round; settings `rounds`, `round_iterations`, `average`, `cache_dir`; `THETA_LEAFNET=file.tdat`
-uses another net. Under ICM payouts (`equity: {"model": "icm"}`, no bounties) `icm: true` uses the **ICM leaf net**
-instead: trained on exact flop solves under tournament payouts and given each end's ICM pressure, it values a class as
-a share of what the pot is worth in prize money ([reference](reference/leafnet.md#the-icm-net); experimental, a small
-first model; `THETA_LEAFNET_ICM=file.tdat` uses another). Without it, ICM games value the flop with the chip net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
+uses another net. Under a tournament model (ICM, MTT ICM, FGS, bounties) `icm: true` uses the **tournament leaf
+net** instead: trained on exact flop solves under tournament payoffs and given each end's payoff pressure, read off
+the model's value of the stacks after the hand (under FGS: the simulated next hands, so a stack lost postflop is
+priced like a bust), it values a class as a share of what the pot is worth in prize money
+([reference](reference/leafnet.md#the-tournament-net-icm-mtt-icm-fgs-bounties); experimental;
+`THETA_LEAFNET_TOUR=file.tdat` uses another). Without a tournament net it uses the **ICM leaf net**, plain ICM only
+([reference](reference/leafnet.md#the-icm-net); `THETA_LEAFNET_ICM=file.tdat`). Without `icm`, tournament games value
+the flop with the chip net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
 (realization 2.66, buckets 1.43); the BB defends early opens as Octopi does but only 30 % against a BTN open, so it
 stays opt-in; the net was trained on only 204 spots this night (more are being generated).
 
@@ -303,6 +307,14 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
   share of the pot and `R`.
 - Pots of three or more players take the mean tables of the solved heads-up ends (out of position or last to act,
   by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
+- **Tournament payoffs** (`tournament: true`, 2026-12-20; ICM, MTT ICM, FGS, bounties): each flop solve pays its
+  terminals what the solve's own equity model says the stacks after the hand are worth (under FGS: the simulated
+  next hands from those stacks, then ICM; a stack of 0 busts its owner), read off 33 points of each end's value
+  curve (`realize::end_curve`). So a player who risks a stack postflop pays for it in prize money, as when
+  going all-in preflop. Without it the flops are solved for chips and each class's pot share is applied as a share of the
+  pot's prize-money swing (as if the tournament changed nothing after the flop). Same cost per flop as a chip solve,
+  plus the curve (FGS: one valuation of the next hands per point, seconds). How far the two are apart:
+  results/leafnet_fgs_2026-12-20/README.md.
 - Cost: one exact solve per flop per solved end, about 8-13 s per flop at 20bb on the M3 Pro (two flops at a time, about 0.7 GB each,
   each on every core): 8 ends x 8 flops is about 18 minutes per round; the check-down sampling itself is fast
   (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-preflop/README.md`, "Equity realization".
@@ -395,7 +407,8 @@ back, with the same numbers, the next time their handle is used.
   chips; 0.01 when a size would otherwise move). GTO Wizard computes raises as exact % (33 % / 55 % of the pot after
   calling) and rounds to 0.05bb: `chip_unit: 5` at 100 chips per bb, with those %, rebuilds its turn raises to the chip
   (the 33.19 % fitted to one node missed eight by up to 0.07bb).
-- **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
+- **Stopping:** `accuracy` (exploitability in % of the pot; default 0.05 on a flop, 0.5 on a turn or a river: Kevin
+  2026-12-20, results/flop_target_2026-12-20; Fast mode 1.5), `max_iterations` (2000 on a flop, 1200 on a turn or a river: Kevin 2026-12-20), `time_limit`
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
   through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
   `settle` (stop at the target only once the first decisions' frequencies have settled, else flag the answer:
@@ -555,7 +568,8 @@ at the node, before and after):
   price per action, added as an incentive (value + price x matchup, Pio's `set_incentives_node` semantics, never in the
   reported EVs), tuned between chunks of 10 iterations until the range takes the action as asked; then the node is
   locked at its average strategy and solved on; theta's kernel only).
-- `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
+- `max_iterations` (default the street's, as `postflop_solve`: 2000 on a flop, 1200 on a turn or a river; Kevin
+  2026-12-20); `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
 - `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
   frequency there (the lock chips of the GUI), and `trust` when "trust the read" is on.
@@ -606,6 +620,43 @@ at the node, before and after):
   copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
   `aside: true` in the result, the spot's own frequencies shown; one extra solve); `aside: false` only warns. A river takes well under a
   second; a flop runs one walk of the turn and river per opponent piece (minutes on a big tree).
+
+**Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service
+`crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-postflop/src/ladder.rs`): "what if this player
+over-folds by 5, 10, 20 points?", the node-locking method of the coaching notes (`../poker-coach/tools/NODELOCK.md`) in
+one call:
+
+    theta --json call postflop_ladder '{"handle":"pf1","line":"check, bet 50","leak":"overfold","steps":[5,10,20]}'
+    theta --json call postflop_ladders '{"handle":"pf1"}'                                   # the spot's ladders
+    theta --json call postflop_ladders '{"handle":"pf1","index":0,"format":"csv","file":"ladder.csv"}'
+    theta postflop ladder river.theta --line "check, bet 50" --leak overfold --steps 5,10,20 --save river-ladder.theta
+
+- `line` is the decision of the player with the leak. `leak`: `overfold` (calls become folds, the lowest call EV over
+  the fold first: GTO Wizard's overfold ladder), `overcall` (folds become calls, the highest call EV first),
+  `underbluff` (bets and raises with the least equity become checks, or folds facing a bet), `passive` (bets and raises
+  become checks or calls, the smallest EV gain first; `steps: [100]` is "never raises here").
+- `steps`: points of the player's range (by reach at the decision) the leak moves; a step the range cannot fill is
+  capped (`applied`, `available`).
+- The method: the **whole decision** is locked (hands the leak does not move keep their solved mix, so the rest of the
+  range cannot make up for the leak); the leak is a **composition** (which hands leak, in the order above), not only a
+  frequency; the player's **earlier decisions** on the line are locked at their solved strategy (`earlier_at_theory`,
+  default true: GTO Wizard's "lock this player's previous nodes"), so he cannot dodge the leak before it.
+- The spot itself is not changed: the steps are solved one after another on one private copy (exact: a `.theta` file
+  in f32 and back), each warm-started from the step before (`accuracy`, `max_iterations` per step; default the street's, 2000 on a flop, 1200 on a turn or a river). When the machine
+  has less free memory than the tree, the spot is set aside in that file while the copy runs and read back after, so
+  a ladder never holds more than one extra tree. Run it as a job: the progress has `ladder: {step, steps, points}`;
+  a cancel keeps the steps solved so far (`cancelled: true`).
+- Per step (`rows[]`, theory in `theory`): `node` (the locked decision as played: every action's `short` name, f / x /
+  c / bNN / rNN / allin, and frequency), `game_value` and `change` (both players' EV at the root against theory, in
+  the spot's units: chips, bb for a spot set in bb), `node_ev` / `node_ev_change` (at the decision), `replies` (the
+  other player's decision before this one on the street and his decisions right after each action: `actions` with
+  frequencies and `grid` per hand class), `lines` (the street's decisions whose action frequencies moved most against
+  theory, both players, locked decisions and lines reached under 1 % left out: `line`, `action`, `before`, `after`,
+  `change`), `file` (the step's tree, `save_to` or Theta's cache folder `ladders/<handle>-<time>/step-<points>.theta`,
+  `precision` strategy16 by default; `postflop_load` opens it, its locks listed) and `run`.
+- The ladder is kept with the spot: `postflop_ladders` lists them (`index`), returns one (`index`) as JSON or CSV
+  (`format`; `file` writes it), or forgets one (`remove`). `postflop_save` to a `.theta` file keeps them (the save's
+  settings, `ladders`), `postflop_load` reads them back.
 
 **Study tools** (GTO Wizard / Pio style; on any open spot, `handle` or `file`):
 
@@ -851,6 +902,12 @@ regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.thet
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
 
+**`storage: "compact_avg"`** (a prototype, opt-in, never picked by `auto`; `results/storage_compare_2026-12-20`): the
+compact storage without the levers plus strategy sums, u16 beside each 8-bit river row (2 bytes per river entry and a
+scale) and f32 before the river, so `dcfr+` runs with its average strategy instead of the last iterate (no spike
+guard needed). CPU only; not with `low_memory`; `run.estimate.storage` is `"compact_avg"` and its memory figure an
+approximation (sums on top of compact). theta-postflop: `Game::enable_compact_sums`, `tree::Packed::has_sums8`.
+
 **Storage auto** (`"storage": "auto"`, the default since 2026-12-18; theta-study `spots::storage`): the first of
 `f32`, `16bit` and `compact` whose estimate fits the memory limit (`memory_mb`, else `THETA_MEMORY_MB`, else the
 available memory). A tree that fits in f32 is solved in f32 exactly as before (same bits: `tests/storage_auto.rs`); a
@@ -866,6 +923,17 @@ it); on Linux it adds 21 MB plus 5 MB per solving thread on a tree that deals ca
 malloc), so the fit check is honest there too. `THETA_MEMORY_OVERHEAD=none` leaves that out (the tests and goldens set
 it, so recorded estimates are the same on every OS). `16bit` solves on the CPU kernel, `compact` on the CPU or the
 GPU (`device`); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
+
+**16-bit rounding** (2026-12-20, results/sr16_default_2026-12-20/README.md). The 16-bit storage rounds its strategy
+sums **stochastically** by default (up or down at random, without bias; the regrets to the nearest step): with sums
+rounded to nearest, a hand whose sums are small against its decision's largest stops learning and a 16-bit solve
+stalls at 0.3-0.65 % of the pot (results/storage_compare_2026-12-20). The random bits are a hash of each row's
+numbers and the entry's index (no RNG, no seed), so a solve gives the same answer every run and on any thread
+count. `THETA_STOCHASTIC_ROUNDING` sets it for the process: `strategy` (the default), `0` / `off` / `nearest`
+(everything to nearest, the behaviour before 2026-12-20), `1` / `on` / `all` (regrets too; no faster, measured). In
+code: theta-postflop `tree::set_stochastic_rounding(bool)` (true: all; false: off) and
+`tree::set_stochastic_rounding_strategy_only(bool)` (true: the default; false: off). f32, low_memory and compact
+storage are not affected (compact's 8-bit rows always round stochastically).
 
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
 strategy sums (`low_memory`, `storage: "compact"`, a last-iterate-only variant) the answer is the last iterate, which
@@ -884,7 +952,9 @@ spike_pct, best_pct, best_iteration, grace_iterations, grace_seconds, ending `re
 stops anyway and flags the answer: `accuracy_warning` (top level and `run`) `{kind: "spike", exploitability_pct,
 best_exploitability_pct, best_iteration, limit, grace_iterations, grace_seconds}`, `accuracy.unstable: true`, a
 warning line in the text answer and the app's **Unstable** badge. `spike_grace: 0` only detects and flags. Every solve
-returns its checks (`run.checks`: `[{iteration, exploitability_pct}]`, this run's iterations); the job progress has
+returns its checks (`run.checks`: `[{iteration, exploitability_pct}]`, this run's iterations) and their times
+(`run.check_times`: `[iterations, ms since the start, ms spent iterating]` per check, `run.iterate_ms` the total
+without the checks' exploitability walks: time to an accuracy and ms per iteration from one run); the job progress has
 the last 100 of them (`checks_total` counts all), with `convergence` (the latest check's state, guard on) and `spike_guard` while extending. A solve that
 meets no spike at a limit (and every solve that reaches its target) runs exactly as without the guard, bit for bit.
 `postflop_solve_multiway` has the same arguments (on by default with `low_memory`; under a tournament model only the
@@ -960,7 +1030,15 @@ and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. 
 the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
 the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.
 
-**GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `scripts/setup.sh` / `setup.ps1`
+**GPU kernel off the Mac: CubeCL** (Kevin 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
+`gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
+"cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (bounds-checked)"),
+with the same support and refusals as the wgpu kernel below. `THETA_GPU_KERNEL` = `metal` | `cubecl` | `wgsl` picks the
+kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`);
+`THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` | `metal` picks CubeCL's runtime. A value this build lacks is the reason of a
+loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".
+
+**GPU on Linux and Windows, hand-written WGSL** (2026-12-19; being replaced by CubeCL above; a theta built with `--features gpu-wgpu`: `scripts/setup.sh` / `setup.ps1`
 build it whenever they find a GPU and install its Vulkan driver (Linux) or DXC (Windows), or by hand `cargo build
 --release -p theta-cli -p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan;
 DX12 on Windows with DXC's `dxcompiler.dll` next to the program or on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
@@ -1172,6 +1250,48 @@ strategies within 5 points on average (warn 8); approximate trees (the turn root
 at 0.6 % / 8 / 10 (warn 1.2 % / 12 / 15). A tree difference or an EQR-check failure fails. It prints a table and
 writes `suite.txt` / `suite.json` and each check's `compare_gtow` output under `--out` (default
 `results/gtow_suite_<date>/run/`); exit code 1 on a failure. Results: `results/gtow_suite_2026-12-20/`.
+
+### Sims Library: ready-made solutions (2026-12-20)
+
+The Sims tab's **Library** lists ready-made solutions by format (Cash, MTT ChipEV, MTT ICM by stage, Bounty), players and
+depth, from two kinds of source (`theta_library::sims`):
+
+- **Theta**: theta's own library solves, a folder with `index.json` (format `theta-library/1`: per entry the format,
+  stage, players, depth, the preflop line before the decision, exploitability in % of the pot, the ante structure, the
+  tree, theta's version, `included` or `downloaded`, the file and the chart) and the solved files beside it. An entry whose
+  file is missing is listed as not downloaded. `favourites.json` in the same folder keeps the favourites of every source.
+- **Reference** (read-only, never copied into theta): folders the user names, read in place: Range Library packs
+  (`{src, depth, model, ante, nodes}` with the 2 %-step encoding) and saved GTO Wizard / Octopi preflop trees (`kk/1`).
+  Every heads-up decision of a pack is an entry (first in, vs a limp, vs an open, vs 3-, 4- and 5-bets); of several
+  saves of the same run only the newest is listed. Labelled by source (Range Library, GTOW pack, Octopi pack), no
+  exploitability ("—"), the ante as the pack has it (GTO Wizard posts from the stack, Octopi on top).
+
+Every entry spells out its ante: "BB ante 1bb · from stack", "0.125bb each · on top", "No ante". Seats use the last n of
+U9 U8 U7 LJ HJ CO BTN SB BB; sizes are "to Xbb"; chart actions run all-in, raises big to small, call / check, fold.
+
+    theta --json call library_spots '{"library": "~/theta/library", "reference": [{"path": "/packs/gtow"}], "query": "BTN vs BB 25bb ICM bubble"}'
+    theta --json call library_spot '{"library": "~/theta/library", "reference": [{"path": "/packs/gtow"}], "id": "theta:chipev-8max-25-bb-vs-btn"}'
+    theta --json call library_mark '{"library": "~/theta/library", "id": "theta:chipev-8max-25-bb-vs-btn", "favourite": true}'
+
+- `library_spots`: the search is read into filters (seats, depth `25bb`, `ICM` / `chipEV` / `cash` / `bounty`, `near
+  bubble` / `bubble` / `ITM` / `final table`, `8-max` / `6-max` / `HU`, `theta` / `GTOW` / `Octopi` / `range library`,
+  `open` / `limp` / `3-bet` / `4-bet`; other words must be in the name) and combined with the tree's filters (`format`,
+  `stage`, `players`, `depth`, `kind`, `sources`, `favourites_only`, `on_disk_only`). Returns the spots, `tokens` (what
+  the search read), `tree` (counts by format › stage › players › depth over the sources shown), the source counts, the
+  favourites and `problems` (files that could not be read). When a search finds nothing, `near` lists the same spot at
+  other depths (nearest first), other stages and other formats. Packs are kept in memory between calls (registry
+  `library.packs`, 400 files, an hour idle) and read again when a file changes.
+- `library_spot`: one entry with its chart (`grid`: each action's share of the 169 hands, chart order), `others` (the
+  same spot from the other sources: same format, players, depth, seats and decision) and `resolve`: for a Theta spot
+  its file; for a reference spot the `nash` arguments of its game (stacks in big blinds, the ante as the pack has it,
+  a simple tree with the pack's sizes) with `locks` that make every decision on the line before the spot take its
+  action as often as the pack says, so a re-solve starts from the pack's ranges; `ranges` (the two players' ranges at
+  the spot) and `notes` (an ICM pack has no payouts: chip EV until they are set).
+- `library_mark`: `favourite` true / false (any source), `remove` deletes a downloaded Theta spot's file (included and
+  reference spots cannot be removed).
+
+The server's confinement applies: the reference folders must be inside its root or granted by the desktop app
+(Library › Reference folders…, a folder panel).
 
 ## 12. Saved hands, exports and analysis
 
@@ -1734,7 +1854,9 @@ measures again, so auto never picks a mode the file did not measure.
 Kevin: "never slower" on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
 exact bunching, storage f32 / `-lowmem` / `-compact`; 16-bit storage runs on the CPU only), `theta tune` races every
 path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Metal's subtree kernel, else its
-breadth-first one; elsewhere the wgpu kernel on the adapter wgpu picks, `THETA_GPU_ADAPTER` to pick another); `both`
+breadth-first one; elsewhere the CubeCL kernel on its runtime's device, or the wgpu kernel on the adapter wgpu picks,
+`THETA_GPU_ADAPTER` to pick another; the kernel and device are part of the tuning file's fingerprint, so switching
+`THETA_GPU_KERNEL` measures again); `both`
 at the GPU's share 0.3 and 0.5. A software GPU (Mesa lavapipe / llvmpipe, WARP, a virtual machine's paravirtual
 Metal device) is never measured and never chosen.
 - **Time to the target**, not per iteration: each run is a whole `postflop_solve` to an exploitability target (0.3 %
@@ -1825,7 +1947,10 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md).
 
 - **Default** is the solve as without a mode: the same arguments give the same answer, bit for bit, and the solve cache
-  answers both from one entry. The result only gains `mode` and `accuracy` (below).
+  answers both from one entry. The result only gains `mode` and `accuracy` (below). Its accuracy target, when the call
+  gives none: **0.05 % of the pot on a flop**, 0.5 % on a turn or a river (`mode::default_accuracy_pct`; the flop's
+  was 0.5 until 2026-12-20, when Kevin asked for more accuracy: results/flop_target_2026-12-20). The app's postflop
+  form leaves "% of pot" blank for the same default (the placeholder shows it for the board).
 - **Fast, postflop:** stops when exploitability is at most **1.5 % of the pot** (Kevin: "about 1-2 %"), or after
   **60 seconds** (`time_limit`) with the accuracy it reached. When theta's estimate says the tree would not reach the
   target within a third of that time (the estimate is about 2x optimistic at 1-2 %), it solves a **simpler tree**:
@@ -2111,7 +2236,8 @@ against the reads, against the mixture, against adapting seats, and (heads-up, c
 
 **Play as model after the flop** (`postflop_play_as_model`; Postflop page, Play as model box). A model's postflop
 tendencies are locked onto every decision of one player of a solved spot (theta's kernel), fitted from the solved
-strategy, and the spot is solved again. The model is the first chip in the locks list; a click on it opens trust the
+strategy, and the spot is solved again (`max_iterations` default the street's: 2000 on a flop, 1200 on a turn or a
+river). The model is the first chip in the locks list; a click on it opens trust the
 read, and `postflop_trust` takes it as the read. `off: true` removes it.
 
     theta --json call postflop_play_as_model '{"handle": "pf1", "model": "station", "player": "ip", "aggressor": "ip"}'

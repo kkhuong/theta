@@ -1,0 +1,48 @@
+# Medians of runs.tsv (run_one.sh / matrix.sh) per spot and storage, as Markdown tables: time and iterations to 0.3 %
+# and 0.1 % of the pot (wall time of the solve to that check, and the iterating time alone), ms per iteration, peak
+# RSS, the estimate; then the split of compact's slowdown against f32.
+#   snake table.sn RUNS.tsv [RUNS.tsv ...]
+import statistics as st, sys
+from collections import defaultdict
+COLS = ['label', 'spot', 'storage', 'rep', 'iters', 'expl_pct', 'it_03', 'ms_03', 'itms_03', 'it_01', 'ms_01', 'itms_01',
+        'iterate_ms', 'ms_per_iter', 'solve_ms', 'wall_s', 'peak_rss_mb', 'estimate_mb', 'est_storage', 'levers']
+rows = defaultdict(list)
+for path in sys.argv[1:]:
+    for line in open(path):
+        f = line.rstrip('\n').split('\t')
+        if len(f) < 18 or f[4] == 'ERROR':
+            continue
+        rows[(f[1], f[2])].append(dict(zip(COLS, f)))
+ORDER = ['f32', '16bit', '16bit_sr', 'f32_dcfrp', 'low_memory', 'compact', 'compact_avg']
+SPOTS = ['turn', 'turn_wet', 'flop_small', 'flop_mono']
+def med(rs, k, scale=1.0):
+    v = [float(r[k]) for r in rs if r.get(k) not in ('', None)]
+    return st.median(v) * scale if len(v) == len(rs) and v else None
+def fmt(x, d=1):
+    return '-' if x is None else f'{x:.{d}f}'
+print('| spot | storage | n | s to 0.3 % | iters 0.3 % | s to 0.1 % | iters 0.1 % | ms / iteration | peak RSS MB | estimate MB |')
+print('|---|---|---|---|---|---|---|---|---|---|')
+M = {}
+for spot in SPOTS:
+    for s in ORDER:
+        rs = rows.get((spot, s))
+        if not rs:
+            continue
+        m = {k: med(rs, k) for k in ['it_03', 'ms_03', 'itms_03', 'it_01', 'ms_01', 'itms_01', 'ms_per_iter', 'peak_rss_mb', 'estimate_mb']}
+        M[(spot, s)] = m
+        print(f"| {spot} | {s} | {len(rs)} | {fmt(m['ms_03'] and m['ms_03'] / 1000, 2)} | {fmt(m['it_03'], 0)} | {fmt(m['ms_01'] and m['ms_01'] / 1000, 2)} | {fmt(m['it_01'], 0)} | {fmt(m['ms_per_iter'], 2)} | {fmt(m['peak_rss_mb'], 0)} | {fmt(m['estimate_mb'], 0)} |")
+print()
+print('Split of compact against f32 (time = iterations x ms per iteration; wall includes the checks):')
+print()
+print('| spot | target | time compact / f32 | iterations li / f32 (last iterate) | iterations compact / li (8-bit) | ms per iteration compact / f32 | of which li / f32 | compact / li (encode, decode) |')
+print('|---|---|---|---|---|---|---|---|')
+for spot in SPOTS:
+    f, l, c = M.get((spot, 'f32')), M.get((spot, 'low_memory')), M.get((spot, 'compact'))
+    if not (f and l and c):
+        continue
+    for t in ['03', '01']:
+        try:
+            print(f"| {spot} | 0.{t[1]} % | {c['ms_' + t] / f['ms_' + t]:.2f} | {l['it_' + t] / f['it_' + t]:.2f} | {c['it_' + t] / l['it_' + t]:.2f} | "
+                  f"{c['ms_per_iter'] / f['ms_per_iter']:.2f} | {l['ms_per_iter'] / f['ms_per_iter']:.2f} | {c['ms_per_iter'] / l['ms_per_iter']:.2f} |")
+        except (TypeError, ZeroDivisionError):
+            print(f'| {spot} | 0.{t[1]} % | (target not reached) |')

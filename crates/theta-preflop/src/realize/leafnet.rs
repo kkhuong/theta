@@ -33,6 +33,57 @@ pub const INPUTS: usize = 31;
 /// Inputs per row of the ICM net: [`INPUTS`] and the two players' [`icm_features`].
 pub const INPUTS_ICM: usize = INPUTS + 2;
 
+/// Inputs per row of the tournament net: [`INPUTS`] and the [`tournament_features`] of the
+/// player, then of the other (4 each).
+pub const INPUTS_TOUR: usize = INPUTS + 8;
+
+/// How a tournament valuation bends a heads-up flop's risks, from any value function of the
+/// hand's end (`value(p, s)`: player `p`'s value when out of position ends the hand with `s`, the
+/// two players' chips adding up; ICM, MTT ICM, FGS, bounties: [`super::EndCurve::value_at`]).
+/// Per player (out of position first), with `s_p` what the pot is worth to the player (winning
+/// it over losing it) and `E` the effective stack behind, each as a log ratio to a chip game's
+/// (0 there):
+///
+/// 1. what winning the pot and `E` more adds over winning the pot, per `s_p`, against `E / pot`;
+/// 2. what losing `E` more costs after losing the pot, likewise;
+/// 3. and 4. the same for `E / 2` (the curve's bend between).
+///
+/// Negative where chips are worth less than a pot share (winning more adds little, losing more
+/// costs much: the risk premium); `behind` and `pot` in the units of `value`'s stacks.
+pub fn tournament_features(pot: f64, behind: [f64; 2], value: impl Fn(usize, f64) -> f64) -> [[f64; 4]; 2] {
+    let eff = behind[0].min(behind[1]);
+    let (lose0, win0) = (behind[0], behind[0] + pot);
+    let ln_ratio = |x: f64, chips: f64| if x > 0.0 && chips > 0.0 { libm::log(x / chips).clamp(-5.0, 5.0) } else if chips > 0.0 { -5.0 } else { 0.0 };
+    [0, 1].map(|p| {
+        // Out of position's stack when the player wins / loses the pot, and which way more chips go.
+        let (win, lose, dir) = if p == 0 { (win0, lose0, 1.0) } else { (lose0, win0, -1.0) };
+        let swing = value(p, win) - value(p, lose);
+        if !(swing > 0.0) || eff <= 0.0 {
+            return [0.0; 4];
+        }
+        let mut f = [0.0; 4];
+        for (k, part) in [1.0, 0.5].into_iter().enumerate() {
+            let e = eff * part;
+            let gain = (value(p, win + dir * e) - value(p, win)) / swing;
+            let loss = (value(p, lose) - value(p, lose - dir * e)) / swing;
+            f[k * 2] = ln_ratio(gain, e / pot);
+            f[k * 2 + 1] = ln_ratio(loss, e / pot);
+        }
+        [f[0], f[1], f[2], f[3]]
+    })
+}
+
+/// [`tournament_features`] of an ICM table: `behind` the two players' stacks, `others` everyone
+/// else's, `payouts` the prizes (the ICM net's training spots carry these).
+pub fn tournament_features_icm(pot: f64, behind: [f64; 2], others: &[f64], payouts: &[f64]) -> [[f64; 4]; 2] {
+    let total = behind[0] + behind[1] + pot;
+    tournament_features(pot, behind, |p, s| {
+        let mut stacks = vec![s.max(0.0), (total - s).max(0.0)];
+        stacks.extend_from_slice(others);
+        crate::equity::icm_with_busted(&stacks, payouts)[p]
+    })
+}
+
 /// How tournament payouts bend a heads-up flop's risks, per player (out of position first):
 /// `ln((V(win pot + E) - V(win pot)) / (V(lose pot) - V(lose pot + E)))`, with `V` the player's
 /// ICM value, `E` the effective stack behind: what winning the stacks behind adds over what
@@ -270,8 +321,36 @@ pub fn rows_icm(own: &[f64], opp: &[f64], spr: f64, oop: bool, icm: [f64; 2], co
     r
 }
 
+/// [`rows`] with the [`tournament_features`] of the player, then of the other, at the end.
+pub fn rows_tour(own: &[f64], opp: &[f64], spr: f64, oop: bool, f: [[f64; 4]; 2], compat: Compat) -> Vec<Vec<f32>> {
+    let mut r = rows(own, opp, spr, oop, compat);
+    for v in &mut r {
+        v.extend(f[0].iter().chain(&f[1]).map(|&x| x as f32));
+    }
+    r
+}
+
 impl LeafNet {
-    /// Inputs per row: [`INPUTS`] (chip net) or [`INPUTS_ICM`] (ICM net).
+    /// [`Self::predict`] of the tournament net, with the spot's [`tournament_features`] (out of
+    /// position first): per player and class, postflop minus check-down value as a share of what
+    /// the pot is worth to the player under the active valuation.
+    pub fn predict_tour(&self, spot: &Spot, f: [[f64; 4]; 2], compat: Compat) -> Solved {
+        let spr = spot.spr();
+        let mut delta = vec![vec![0.0; NUM_CLASSES]; 2];
+        for (k, &i) in spot.order.iter().enumerate().take(2) {
+            let own = &spot.reach[i];
+            let opp = &spot.reach[spot.order[1 - k]];
+            // Held to what the training data spans: in prize units a class can lose more than the pot's
+            // swing (the stacks behind), so the chip net's +-1 does not apply.
+            for (c, y) in self.predict_rows(&rows_tour(own, opp, spr, k == 0, [f[k], f[1 - k]], compat)).into_iter().enumerate() {
+                delta[i][c] = (y as f64).clamp(-3.0, 3.0);
+            }
+        }
+        Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, iterations: 0, seconds: 0.0 }
+    }
+
+    /// Inputs per row: [`INPUTS`] (chip net), [`INPUTS_ICM`] (ICM net) or [`INPUTS_TOUR`]
+    /// (tournament net).
     pub fn inputs(&self) -> usize {
         self.mean.len()
     }
@@ -387,8 +466,8 @@ impl LeafNet {
         let f32s = |v: &serde_json::Value| -> Vec<f32> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default() };
         let mean = f32s(&c.meta["mean"]);
         let std = f32s(&c.meta["std"]);
-        if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM) || std.len() != mean.len() {
-            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips) or {INPUTS_ICM} (ICM)", mean.len()));
+        if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM || mean.len() == INPUTS_TOUR) || std.len() != mean.len() {
+            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips), {INPUTS_ICM} (ICM) or {INPUTS_TOUR} (tournament)", mean.len()));
         }
         let s = c.section(b"WGTS")?;
         if s.codec != crate::native::CODEC_RAW {
@@ -446,6 +525,32 @@ pub fn shipped_icm() -> Result<&'static LeafNet, String> {
     .as_ref()
     .map_err(|e| e.clone())
 }
+
+/// The tournament leaf net ([`INPUTS_TOUR`] inputs, fed [`tournament_features`] of any valuation's value
+/// curve: ICM, MTT ICM, FGS, bounties), from `THETA_LEAFNET_TOUR`, else the one theta ships
+/// (`data/leafnet_tour.tdat`); `None` when neither exists.
+pub fn shipped_tour() -> Result<Option<&'static LeafNet>, String> {
+    static NET: std::sync::OnceLock<Result<Option<LeafNet>, String>> = std::sync::OnceLock::new();
+    NET.get_or_init(|| {
+        let net = match std::env::var_os("THETA_LEAFNET_TOUR") {
+            Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET_TOUR: {e}")).and_then(|b| LeafNet::from_bytes(&b))?,
+            None => match SHIPPED_TOUR {
+                Some(bytes) => LeafNet::from_bytes(bytes)?,
+                None => return Ok(None),
+            },
+        };
+        if net.inputs() != INPUTS_TOUR {
+            return Err(format!("the tournament leaf net has {} inputs, not {INPUTS_TOUR}", net.inputs()));
+        }
+        Ok(Some(net))
+    })
+    .as_ref()
+    .map(|n| n.as_ref())
+    .map_err(|e| e.clone())
+}
+
+/// The tournament net compiled in (results/leafnet_fgs_2026-12-20, "Step 2": v2, 60 epochs).
+const SHIPPED_TOUR: Option<&[u8]> = Some(include_bytes!("../../data/leafnet_tour.tdat"));
 
 /// The training / held-out split of the leaf net's spots (after GTOpen PR #222, "held-out
 /// positions never reach training"; theta's own rule). A **position** is the pair of ranges
@@ -542,6 +647,36 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
 
 #[cfg(test)]
 mod tests {
+    /// Chips (a linear value) and winner-take-all heads-up (ICM = chips) give features 0; the
+    /// ICM features of a table agree with the curve read off the same formula; a bubble makes
+    /// losing the stack behind cost more than winning it adds (feature 2 above feature 1).
+    #[test]
+    fn tournament_features_measure_the_payoff_pressure() {
+        let chips = super::tournament_features(6.0, [30.0, 40.0], |p, s| if p == 0 { s } else { 76.0 - s });
+        assert!(chips.iter().flatten().all(|x| x.abs() < 1e-12), "{chips:?}");
+        let wta = super::tournament_features_icm(6.0, [30.0, 40.0], &[], &[1.0]);
+        assert!(wta.iter().flatten().all(|x| x.abs() < 1e-9), "{wta:?}");
+        let bubble = super::tournament_features_icm(6.0, [30.0, 30.0], &[30.0, 30.0], &[0.5, 0.3, 0.2]);
+        for p in 0..2 {
+            assert!(bubble[p][1] > bubble[p][0], "losing costs more than winning adds: {bubble:?}");
+            assert!(bubble[p].iter().all(|x| x.is_finite() && x.abs() <= 5.0));
+        }
+    }
+
+    /// The shipped tournament net loads, has the tournament inputs, and gives finite values for a
+    /// chip-like and a bubble spot.
+    #[test]
+    fn shipped_tournament_net_loads() {
+        let net = super::shipped_tour().unwrap().expect("a shipped tournament net");
+        assert_eq!(net.inputs(), super::INPUTS_TOUR);
+        let range: Vec<f64> = (0..crate::hands::NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.3 }).collect();
+        let spot = super::Spot { node: 0, path: "t".into(), players: vec![0, 1], order: vec![1, 0], pot: 6.0, behind: vec![27.0, 27.0], reach: vec![range.clone(), range], frequency: 1.0 };
+        for f in [[[0.0; 4]; 2], super::tournament_features_icm(6.0, [27.0, 27.0], &[30.0, 30.0], &[0.5, 0.3, 0.2])] {
+            let s = net.predict_tour(&spot, f, super::Compat::Fixed);
+            assert!(s.delta.iter().flatten().all(|x| x.is_finite() && x.abs() <= 3.0));
+        }
+    }
+
     #[test]
     fn tanh_det_is_close_to_tanh() {
         let mut worst = 0.0f64;
