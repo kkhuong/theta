@@ -112,6 +112,28 @@ Private data still goes only by an explicit copy over ssh. Runpod's key is never
 records the host in `.bad_hosts.tsv` as "slow network", and retries elsewhere. A pod with code is ready at
 `THETA-POD-READY`, after the GPU check, the fetch and the patch.
 
+## Results are never lost (2026-12-21)
+
+Cloud results cost money, so they are kept and committed: raw logs, timings, failed runs and machine info included.
+
+- **Write everything under `/root/out`** in an ssh box, or name another folder with `--results DIR` at launch. Anything
+  outside that folder is not copied. Start each job by writing the machine info there (nvidia-smi, CPU, compiler).
+- **During the run** the launcher copies that folder to `results/gpu_cloud/pods/POD/` every 2 minutes
+  (`THETA_SYNC_SECS`). For a script pod it saves the pod's log.
+- **Before terminating**, `terminate`, `run` and `cleanup` copy it once more and compare every file with the pod's
+  sha256 list. They write `SHA256SUMS` and `POD.txt` (machine, commit) next to the files. A script pod's results block is
+  checked the same way.
+- **If that copy fails, or the folder is empty, the pod is not terminated.** Fix it and run `terminate` again
+  (`runpod.sh fetch POD` copies without terminating). `--discard-results` terminates without a copy.
+- **The cost cap still wins.** The watchdog tries the copy for 3 minutes, then terminates the pod whatever happens.
+  Runpod's own stop time does not wait. A refused pod costs money until one of them ends it.
+- A file the job overwrites keeps its older copy as `NAME.N.old`, and a file deleted in the pod stays on the Mac.
+- `--private` at launch keeps the copies in the git-ignored `results/gpu_cloud/.private/`, for jobs on library data.
+- Not covered: a pod that never ran a job (unhealthy host, failed patch), and the last minutes before a hard stop if the
+  copy fails.
+
+Then commit the folder. Test, without a pod or a key: `scripts/gpu-cloud/test_results.sh`.
+
 ## GPU health check and bad hosts (2026-12-21)
 
 Every GPU pod checks its GPU before anything else: `nvidia-smi -L`, that `/dev/nvidia-uvm` opens, and `gpu_probe.c`
