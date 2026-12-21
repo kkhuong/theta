@@ -11,6 +11,7 @@
 //! gpu-cubecl-msl, SPIR-V on Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime) | cc_cuda.
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
+//! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`).
 //! No ante: the spots start postflop with the dead money in the pot (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -54,7 +55,30 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
     if payoff == "icm" {
         g.set_icm([pot + stack, pot + stack], &[2000.0], &[50.0, 30.0, 20.0]).unwrap();
     }
+    apply_locks(&mut g);
     g
+}
+
+/// `LOCKS=1`: node locks as `postflop_lock` sets them (results/gpu_parity_2026-12-21): OOP's first decision checks 30 %
+/// (every hand, the rest spread evenly over the other actions) and IP's decision after the check bets nothing (every
+/// hand checks), the same rows for every hand (a suit-symmetric lock keeps a reduced tree reduced). `LOCKS=combo`:
+/// OOP's root locked for every other hand only (per combo: the tree is expanded where it was reduced).
+fn apply_locks(g: &mut Game) {
+    let Ok(mode) = std::env::var("LOCKS") else { return };
+    if mode.is_empty() || mode == "0" {
+        return;
+    }
+    let row = |g: &Game, path: &str, first: f32| -> (usize, Vec<f32>) {
+        let Ok(theta_postflop::tree::Node::Action(a)) = theta_postflop::tree::find(&g.root, path) else { panic!("{path}: not a decision") };
+        let (na, n) = (a.actions.len(), g.t.hands[a.player].len());
+        let rest = (1.0 - first) / (na - 1).max(1) as f32;
+        (n, (0..na * n).map(|e| if e / n == 0 { first } else { rest }).collect())
+    };
+    let (n, st) = row(g, "r:0", 0.3);
+    let mask: Option<Vec<bool>> = (mode == "combo").then(|| (0..n).map(|h| h % 2 == 0).collect());
+    g.lock_strategy("r:0", &st, mask.as_deref()).unwrap();
+    let (_, st) = row(g, "r:0:c", 1.0);
+    g.lock_strategy("r:0:c", &st, None).unwrap();
 }
 
 /// FNV-1a over every regret and strategy sum's bits, in pre-order.

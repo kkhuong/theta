@@ -68,6 +68,9 @@ constant uint NONE32 = 0xFFFFFFFFu;
 // kp bit: the decision's regrets are an 8-bit row of the compact storage (`roff` its first word in `fp8`, `aux` its
 // index in `sc8` / `lo8`).
 constant uint R8 = 0x2000u;
+// kp bit: the decision has a lock (`subtree_plan::lock_entry` at `lk[aux]`: a flag per hand, 0 learns, 1 frozen, 2
+// plays the locked row; then the locked rows). The host compiles the lock path only for a tree that has one (LOCKS).
+constant uint LOCK = 0x4000u;
 // Floats per half of the reductions (`red`): one per simdgroup (at most 32), and with 8-bit rows (R8ROWS: the host
 // compiles the 8-bit path only for a tree that has them, so f32 trees run the plain code) the encoder's first and last
 // entries.
@@ -114,6 +117,8 @@ struct Ctx {
     // A reduced tree's left-out cards (`subtree_plan::Plan::mir`, `perm`) and the row their twins' values pass
     // through (MIRRORS).
     device const uint *mir; device const uint *perm; device const uint *orb; threadgroup float *MR;
+    // The locked decisions' entries (`subtree_plan::Plan::lk`; LOCKS).
+    device const float *lk;
     threadgroup float *W; threadgroup float *red; threadgroup float4 *cf;
     uint t, o, nt, no, toff, ooff, lid, sg, ln, par, tb;
     bool top;
@@ -313,8 +318,15 @@ inline Row denominators(thread Ctx &c, GNode n, uint na, thread const Keep &kk) 
     return den;
 }
 
+#if LOCKS
+// A locked decision's flag of hand h (0 learns, 1 frozen, 2 the locked row; 0 without a lock).
+inline float lock_flag(thread Ctx &c, GNode n, uint h) { return (n.kp & LOCK) ? c.lk[n.aux + h] : 0.0f; }
+// The locked row's entry of action a, hand h (flag 2).
+inline float lock_row(thread Ctx &c, GNode n, uint np, uint a, uint h) { return c.lk[n.aux + np + a * np + h]; }
+#endif
+
 // The strategy of action `a` for this thread's hands (`np` of the acting player), from its regrets and the
-// denominators.
+// denominators (a locked hand: its locked row).
 inline Row strategy(thread Ctx &c, GNode n, uint na, uint np, uint a, Row den, thread const Keep &kk) {
     Row s;
     for (uint q = 0; q < HPT; q++) {
@@ -322,6 +334,9 @@ inline Row strategy(thread Ctx &c, GNode n, uint na, uint np, uint a, Row den, t
         float y = reg(c, n, kk, a, q);
         y = y > 0.0f ? y : 0.0f;
         s.x[q] = h < np ? (den.x[q] > 0.0f ? y / den.x[q] : 1.0f / float(na)) : 0.0f;
+#if LOCKS
+        if (h < np && lock_flag(c, n, h) == 2.0f) s.x[q] = lock_row(c, n, np, a, h);
+#endif
     }
     return s;
 }
@@ -521,15 +536,25 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
         if (h >= np) { val.x[q] = 0.0f; continue; }
         float x[AMAX], s[AMAX];
         float vv = 0.0f;
+#if LOCKS
+        float lf = lock_flag(c, vn, h);
+#endif
         #pragma unroll
         for (uint k = 0; k < AMAX; k++) {
             if (k < na) {
                 x[k] = reg(c, vn, kk, k, q);
                 float xp = x[k] > 0.0f ? x[k] : 0.0f;
                 s[k] = den.x[q] > 0.0f ? xp / den.x[q] : 1.0f / float(na);
+#if LOCKS
+                if (lf == 2.0f) s[k] = lock_row(c, vn, np, k, h);
+#endif
                 vv = k == 0 ? buf[k][q] * s[k] : vv + buf[k][q] * s[k];
             }
         }
+#if LOCKS
+        // A hand that does not learn (frozen, locked): its regrets and sums stay as they are (the CPU's mask).
+        if (lf != 0.0f) { val.x[q] = vv; continue; }
+#endif
         #pragma unroll
         for (uint k = 0; k < AMAX; k++) {
             if (k < na) {
@@ -561,6 +586,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
                  device const uint *ulay [[buffer(14)]], device ushort *fp8 [[buffer(15)]], device float *sc8 [[buffer(16)]],
                  device const uint *lo8 [[buffer(17)]], device const uint *lt8 [[buffer(18)]],
                  device const uint *mir [[buffer(19)]], device const uint *perm [[buffer(20)]], device const uint *orb [[buffer(21)]],
+                 device const float *lk [[buffer(22)]],
                  uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
                  uint sg [[simdgroup_index_in_threadgroup]], uint ln [[thread_index_in_simdgroup]]) {
     // The sweep's rows (NB = 2: two sets, used by alternate terminals, so a terminal needs no barrier before it
@@ -572,7 +598,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     threadgroup float4 CF[NCAP];
     threadgroup float MRrow[MIRRORS ? MAXH : 1];
     Ctx c;
-    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow;
+    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow; c.lk = lk;
     c.p = &p;
     c.t = p.trav; c.o = 1 - p.trav;
     c.nt = c.t == 0 ? p.n0 : p.n1; c.no = c.t == 0 ? p.n1 : p.n0;
@@ -717,6 +743,8 @@ pub struct SubtreeSolver {
     mir: Buffer,
     perm: Buffer,
     orb: Buffer,
+    /// The locked decisions' entries (`subtree_plan::Plan::lk`).
+    lk: Buffer,
     shared_fp8: Option<BlockRef<i16>>,
     act_r8: Vec<u32>,
     rows8: usize,
@@ -737,7 +765,7 @@ impl SubtreeSolver {
         MTLCreateSystemDefaultDevice().is_some()
     }
 
-    /// Flatten `game` onto the GPU (chip EV or a utility table, no bunching, no locks; f32 storage with or without
+    /// Flatten `game` onto the GPU (chip EV or a utility table, no bunching; locks as the CPU's; f32 storage with or without
     /// strategy sums, or the compact storage's 8-bit river rows), starting from its current regrets, sums and
     /// iteration count. A suit-isomorphic (reduced) tree stays reduced: its left-out cards are read through their twins
     /// (`subtree_plan::Plan::mir`), as the CPU does.
@@ -828,7 +856,7 @@ impl SubtreeSolver {
                 li as u32,
                 nb,
                 sweep,
-                format!("#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n", units.len(), r8rows as u32, mirrors as u32)
+                format!("#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n", units.len(), r8rows as u32, mirrors as u32, !plan.lk.is_empty() as u32)
                     + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n{}", crate::gpu::FP8_METAL), 1)
             );
             let opts = MTLCompileOptions::new();
@@ -896,6 +924,7 @@ impl SubtreeSolver {
             mir: buffer(&dev, &plan.mir)?,
             perm: buffer(&dev, &plan.perm)?,
             orb: buffer(&dev, &plan.orb)?,
+            lk: buffer(&dev, &plan.lk)?,
             shared_fp8,
             act_r8: plan.act_r8.clone(),
             rows8,
@@ -979,7 +1008,7 @@ impl SubtreeSolver {
         let fp8_copies = if self.shared_fp8.is_some() { 0 } else { self.fp8.length() };
         f32_copies
             + fp8_copies
-            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
+            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.lk, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
                 .iter()
                 .map(|b| b.length())
                 .sum::<usize>()
@@ -1002,6 +1031,7 @@ impl SubtreeSolver {
         let bufs = [
             &self.nodes, &self.topt, &self.regrets, &self.ssum, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg,
             &self.unit_list, &self.coefs, &self.ulay, &self.fp8, &self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb,
+            &self.lk,
         ];
         for (i, b) in bufs.into_iter().enumerate() {
             // SAFETY: binds a live buffer of ours at offset 0 to slot `i + 1`; the kernel reads within the lengths the

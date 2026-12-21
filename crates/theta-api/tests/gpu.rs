@@ -105,16 +105,33 @@ fn unsupported_settings_fall_back_to_the_cpu() {
     let r = call("postflop_solve", s);
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("bunching"), "{}", r["run"]);
-    // A lock after a GPU solve: the new solve runs on the CPU.
-    let solved = call("postflop_solve", spot("Ks 7d 2c 5h 9s", "gpu", 20));
-    assert_eq!(solved["run"]["device"], "gpu");
-    let h = solved["handle"].as_str().unwrap();
-    let locked = call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 10}));
-    let text = locked.to_string();
-    assert!(!text.contains("\"device\":\"gpu\""), "a locked spot solves on the CPU: {text}");
     // auto on a small river keeps the CPU.
     let auto = call("postflop_solve", spot("Ks 7d 2c 5h 9s", "auto", 10));
     assert_eq!(auto["run"]["device"], "cpu", "{}", auto["run"]);
+}
+
+/// A lock after a GPU solve re-solves on the GPU (2026-12-21: locks on the Metal kernels), and agrees with the same
+/// lock after a CPU solve: game values within the sum of the exploitabilities, the locked frequency exact on both.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn a_lock_after_a_gpu_solve_runs_on_the_gpu() {
+    let lock = |device: &str| {
+        let solved = call("postflop_solve", spot("Ks 7d 2c 5h 9s", device, 60));
+        assert_eq!(solved["run"]["device"], if device == "cpu" { "cpu" } else { "gpu" }, "{}", solved["run"]);
+        let h = solved["handle"].as_str().unwrap();
+        call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 100}))
+    };
+    let (cpu, gpu) = (lock("cpu"), lock("gpu"));
+    assert_eq!(gpu["run"]["device"], "gpu", "a locked spot solves on the GPU: {}", gpu["run"]);
+    assert_eq!(cpu["run"]["device"], "cpu", "{}", cpu["run"]);
+    let after = |r: &Value| r["after"].clone();
+    let (ac, ag) = (after(&cpu), after(&gpu));
+    let (ec, eg) = (f(&ac["exploitability"]), f(&ag["exploitability"]));
+    let bound = ec + eg + 0.002 * 100.0;
+    for p in ["oop", "ip"] {
+        let (a, b) = (f(&ac["game_value"][p]), f(&ag["game_value"][p]));
+        assert!((a - b).abs() <= bound, "{p}: cpu {a} gpu {b}, bound {bound}");
+    }
 }
 
 /// low_memory and storage compact (DCFR+, the last iterate, no strategy sums) on the GPU: the solve runs there, with

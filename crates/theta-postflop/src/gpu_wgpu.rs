@@ -593,6 +593,11 @@ impl WgpuSolver {
     /// [`shader_source`] (the tests); `chunk`: the staging chunk in bytes (a multiple of 4; tests make it small so that
     /// rows straddle chunks).
     fn build(game: &mut Game, units: Option<usize>, keep_reduced: bool, checked: bool, poison: bool, chunk: u64) -> Result<WgpuSolver, String> {
+        // Locks are on the Metal and CubeCL kernels only (Kevin 2026-12-20: no new features in this kernel, a
+        // retirement candidate): refused with the reason, before the game is touched.
+        if subtree_plan::has_locks(game) {
+            return Err("node locks are not on the WGSL kernel (THETA_GPU_KERNEL=cubecl runs them)".into());
+        }
         let li = subtree_plan::prepare_with(game, false, keep_reduced)?;
         let gpu = shared()?;
         let info = gpu.info.clone();

@@ -597,7 +597,7 @@ at the node, before and after):
   without rake only), `villain_best_response`, `exploitability_pct` (of the trust game: the hero's gain against the
   mixture plus trust x the read's and (1 - trust) x the free villain's, halved) and `gaps`. The spot keeps the last
   level: `postflop_node` shows the hero's trusting strategy; later solves of the spot (locks, `postflop_resolve`) stay
-  at that level until `trust: null`. Not on the GPU (locks run on the CPU); f32 storage only. A river example
+  at that level until `trust: null`. Not on the GPU (the trust-the-read game runs on the CPU); f32 storage only. A river example
   (`crates/theta-api/tests/exploit.rs`): IP locked to never bet after a check; OOP's EV against the read 10.28 at
   100%, 10.00 at 50%, 9.59 at 0%; worst case 3.59, 8.40, 8.67 (pot 20): half trust keeps most of the exploit and
   almost all the safety.
@@ -1016,9 +1016,13 @@ and tournament payoffs on the CPU, which is as fast or faster for them (`results
 for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; about 3x its CPU memory). Since
 2026-12-20 every GPU kernel (Metal breadth-first and subtree, wgpu) solves the suit-isomorphic tree as the CPU builds it
 (paired and trips flops, two-tone and monotone boards: a third to two thirds less GPU memory; results/
-gtopen_port_2026-12-20); with exact bunching and on device both it builds the full tree, as before; locks, separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
-CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran; a lock after a
-GPU solve re-solves on the CPU. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+gtopen_port_2026-12-20); with exact bunching and on device both it builds the full tree, as before; separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
+CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran. **Node locks run
+on the GPU** (2026-12-21, Metal and CubeCL; results/gpu_parity_2026-12-21): a lock after a GPU solve (`postflop_lock`,
+ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets, as the CPU does (averages restarted,
+locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
+reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
+river); device `both` and the WGSL kernel refuse them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
 
 **Which GPU kernel** (2026-12-20, `results/gpu_speed_2026-12-20/README.md`): theta has two Metal kernels and runs
 the faster one that takes the tree. The breadth-first kernel (one pass per tree level, prefix-sum showdowns since
@@ -1043,7 +1047,7 @@ build it whenever they find a GPU and install its Vulkan driver (Linux) or DXC (
 DX12 on Windows with DXC's `dxcompiler.dll` next to the program or on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
 `THETA_DEVICE=gpu`) uses it; `"auto"` picks it only for a tree class `theta tune` measured faster on that machine, never
 by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`; the compact and
-16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note`. `THETA_GPU_ADAPTER=nvidia`
+16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note` (locks: CubeCL runs them). `THETA_GPU_ADAPTER=nvidia`
 (any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
 on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
 
