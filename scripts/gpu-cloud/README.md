@@ -87,7 +87,7 @@ the ledger or in the pod.
 ## One launcher, thin jobs (2026-12-21)
 
 `runpod.sh` is the one tool for pods. It handles the health check, the code, the network test, the budget guard, the
-watchdog and the ledger. A job is only its in-pod script. Kevin's rule is to share code wherever it costs no speed, so
+watchdog and the ledger. A job is only its in-pod script. The rule is to share code wherever it costs no speed, so
 do not copy a `pod.sh` per project. Point the per-job scripts here instead.
 
     scripts/gpu-cloud/runpod.sh launch --gpu "NVIDIA GeForce RTX 4090" --ssh --code --minutes 60 --yes
