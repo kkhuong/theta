@@ -1,6 +1,6 @@
 # GPU speed-ups without accuracy loss (2026-12-20)
 
-Kevin approved 2026-12-20 ("can we do 1,2,3,4"), items 1 and 2 of the speed list:
+Approved 2026-12-20, items 1 and 2 of the speed list:
 
 1. **GPU rivers and turns on the breadth-first kernel.** Since the prefix-sum showdowns (`term_ps`) and GPU suit
    symmetry (results/gtopen_port_2026-12-20) the breadth-first Metal kernel beat the subtree kernel that `device: "gpu"`

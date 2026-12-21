@@ -1,10 +1,10 @@
 # GPU parity, item 1: node locks on the GPU (2026-12-21)
 
-Kevin approved on 2026-12-20 ("lets get those things GPU compatible so we can leverage our GPU"). Scope after his
+Approved on 2026-12-20 (goal: get those things GPU compatible so we can leverage the GPU). Scope after the
 same-day decisions: native Metal on the Mac and CubeCL everywhere else; the hand-written WGSL kernel gets no new
 features (it is a retirement candidate) and keeps its loud CPU fallback. Item 2 (compact, 16-bit and bunching on
 CubeCL) is another agent's branch. The performance bar: the GPU runs a solve only where it measured faster than the
-CPU (Kevin: "make sure it is as performant on GPU though because otherwise using CPU might be better").
+CPU (requirement: it must be as performant on the GPU, otherwise the CPU might be better).
 
 Branch `theta-gpu-parity`, stacked on `theta-gpu-speed`.
 
@@ -129,7 +129,7 @@ Reading:
 
 **Verdict.** The readouts are exact, but the GPU can return a different (equally good at pot level) strategy for hands
 whose compatible opponent mass is tiny next to large blocked masses. Real ranges are far from t = 1e-5 next to
-weight-1 blockers, but Kevin's bar is risk near zero, so here are the options, cheapest first:
+weight-1 blockers, but the bar is risk near zero, so here are the options, cheapest first:
 1. **Route such spots to the CPU.** Do it when the smallest compatible-mass share of any hand at the root is under a
    threshold (1e-3, measured at set-up). This costs one pass over the ranges. The reason goes in
    `run.device_note`.
@@ -140,7 +140,7 @@ weight-1 blockers, but Kevin's bar is risk near zero, so here are the options, c
    reuse.
 3. Both: (1) now, (2) when 3-way needs it anyway.
 
-**Decided (Kevin's "accuracy first, risk near zero")**: (1) now, on this branch, and (2) on a follow-up branch right
+**Decided (accuracy first, risk near zero)**: (1) now, on this branch, and (2) on a follow-up branch right
 after the parity batch is green.
 - Option 1 is `subtree_plan::tiny_compatible_mass`, called first in `prepare_full` (Metal subtree, CubeCL, WGSL, the
   CPU+GPU split) and in the Metal breadth-first build. It refuses when a hand with weight > 0 keeps under
