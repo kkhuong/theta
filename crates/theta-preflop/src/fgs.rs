@@ -29,6 +29,9 @@ const N: usize = NUM_CLASSES;
 const ALL: i32 = 168;
 /// Entries of the cache of [`ThresholdSolver::after_call0`] per pair of seats and player.
 const CALL_SLOTS: usize = 64;
+/// Candidate thresholds a search of the fast order of work values together
+/// ([`ThresholdSolver::search_blocked`]).
+const BLOCK: usize = 4;
 
 /// Blinds that apply from a given depth on (`kP`'s "nextlevel").
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -785,11 +788,7 @@ impl<'a> ThresholdSolver<'a> {
         if self.call_memo.is_empty() {
             return self.after_call(player, i, j, 0);
         }
-        let pair = i * self.n + j;
-        let (push, call) = (self.push[i] as u64, self.call_flat[i * self.n + j - i - 1] as u64);
-        let slot = (pair * self.n + player) * CALL_SLOTS + ((push * 7 + call) as usize & (CALL_SLOTS - 1));
-        // `over_version` counts changes, at most one per iteration: far below 2^24.
-        let tag = self.memo_generation | (((self.over_version[pair] as u64) << 16 | push << 8 | call) + 1);
+        let (slot, tag) = self.call_slot(player, i, j, self.push[i] as usize, self.call_flat[i * self.n + j - i - 1] as usize);
         let (have, value) = self.call_memo[slot].get();
         if have == tag {
             return value;
@@ -898,6 +897,277 @@ impl<'a> ThresholdSolver<'a> {
         }
     }
 
+    /// Slot and tag of `after_call(player, i, j, 0)` in [`Self::call_memo`] for the push and call
+    /// thresholds `push` and `call` (the overcall thresholds are those in force).
+    #[inline(always)]
+    fn call_slot(&self, player: usize, i: usize, j: usize, push: usize, call: usize) -> (usize, u64) {
+        let pair = i * self.n + j;
+        let (push, call) = (push as u64, call as u64);
+        let slot = (pair * self.n + player) * CALL_SLOTS + ((push * 7 + call) as usize & (CALL_SLOTS - 1));
+        // `over_version` counts changes, at most one per iteration: far below 2^24.
+        let tag = self.memo_generation | (((self.over_version[pair] as u64) << 16 | push << 8 | call) + 1);
+        (slot, tag)
+    }
+
+    /// [`Self::fast_after_call`] with `skip` 0 for up to [`BLOCK`] pairs of push and call
+    /// thresholds (`push[l]`, `call[l]`) at once, into `out[l]`. Each lane does exactly the
+    /// operations of `fast_after_call` on its thresholds, in the same order, so each value has
+    /// the same bits; the lanes are only laid side by side, so that their chains of dependent
+    /// additions overlap (one alone is latency-bound). A lane's three-way sum is also worked out
+    /// when its overcall frequency is 0 and then not used.
+    fn fast_after_call_block(&self, player: usize, i: usize, j: usize, push: &[usize], call: &[usize], out: &mut [f64]) {
+        let m = push.len();
+        debug_assert!(m <= BLOCK && call.len() == m && out.len() == m);
+        let n = self.n;
+        let jj = j - i - 1;
+        let pair = &self.tables.pair;
+        let e2 = self.end.outcomes_of(self.end.two[i * n + jj], player, 3);
+        let (mut acc, mut both) = ([0.0f64; BLOCK], [0.0f64; BLOCK]);
+        for l in 0..m {
+            let (a, b) = (push[l], call[l]);
+            let (row, map) = if a < b { (PairTable::index(b, a), [0, 2, 1]) } else { (PairTable::index(a, b), [0, 1, 2]) };
+            let mut sum = 0.0;
+            for k in 0..3 {
+                sum += pair.data[row + map[k]] * e2[k];
+            }
+            acc[l] = sum / pair.data[row + 3];
+            both[l] = pair.data[row + 3];
+        }
+        let triple = &self.tables.triple.data;
+        let over = &self.over_flat[(i * n + jj) * n..][..n];
+        let ends = &self.end.three[(i * n + jj) * n..][..n];
+        for k in (j + 1..n).rev() {
+            let kk = k - j - 1;
+            let e: &[f64; 13] = self.end.outcomes_of(ends[kk], player, 13).try_into().unwrap();
+            let c = over[kk] as usize;
+            let (mut sums, mut totals) = ([0.0f64; BLOCK], [0.0f64; BLOCK]);
+            for l in 0..m {
+                let ([x, y, z], perm) = preflop3::sorted_id(push[l], call[l], c);
+                let row: &[f64; 14] = triple[TripleTable::index(x, y, z)..][..14].try_into().unwrap();
+                totals[l] = row[13];
+                sums[l] = three_way_sum(row, perm, e);
+            }
+            for l in 0..m {
+                let q = totals[l] / both[l];
+                if q > 0.0 {
+                    acc[l] = sums[l] / totals[l] * q + acc[l] * (1.0 - q);
+                }
+            }
+        }
+        out.copy_from_slice(&acc[..m]);
+    }
+
+    /// `after_call0(player, i, j)` with the push threshold of `i` at `push[l]` and the call
+    /// threshold of `j` at `call[l]`, for each lane `l`: remembered values where there are, the
+    /// others worked out together ([`Self::fast_after_call_block`]) and remembered.
+    fn after_call0_block(&self, player: usize, i: usize, j: usize, push: &[usize], call: &[usize], out: &mut [f64]) {
+        let m = push.len();
+        let (mut miss, mut mp, mut mc, mut slots) = ([0usize; BLOCK], [0usize; BLOCK], [0usize; BLOCK], [(0usize, 0u64); BLOCK]);
+        let mut misses = 0;
+        for l in 0..m {
+            let (slot, tag) = self.call_slot(player, i, j, push[l], call[l]);
+            let (have, value) = self.call_memo[slot].get();
+            if have == tag {
+                out[l] = value;
+            } else {
+                miss[misses] = l;
+                mp[misses] = push[l];
+                mc[misses] = call[l];
+                slots[misses] = (slot, tag);
+                misses += 1;
+            }
+        }
+        if misses == 0 {
+            return;
+        }
+        let mut values = [0.0f64; BLOCK];
+        self.fast_after_call_block(player, i, j, &mp[..misses], &mc[..misses], &mut values[..misses]);
+        for x in 0..misses {
+            out[miss[x]] = values[x];
+            let (slot, tag) = slots[x];
+            self.call_memo[slot].set((tag, values[x]));
+        }
+    }
+
+    /// The push search's values in the fast order of work: `value_with_fold(seat, seat, folded)`
+    /// with `push[seat]` at `ts[l]`, for each lane (the same bits as one at a time).
+    fn push_values(&self, seat: usize, folded: f64, ts: &[i32], out: &mut [f64]) {
+        let (n, m) = (self.n, ts.len());
+        let pair = &self.tables.pair;
+        debug_assert!(seat < n - 1);
+        // `after_push0(seat, seat)` of each lane whose push frequency is positive.
+        let mut after = [0.0f64; BLOCK];
+        let (mut todo, mut todo_count) = ([0usize; BLOCK], 0);
+        let tag = self.memo_generation | (self.row_version[seat] as u64 + 1);
+        for l in 0..m {
+            if pair.cumulative[ts[l] as usize] > 0.0 {
+                let slot = (seat * n + seat) * 169 + ts[l] as usize;
+                let (have, value) = self.push_memo[slot].get();
+                if have == tag {
+                    after[l] = value;
+                } else {
+                    todo[todo_count] = l;
+                    todo_count += 1;
+                }
+            }
+        }
+        if todo_count > 0 {
+            // `fast_after_push(seat, seat, 0)` for the lanes not remembered, side by side.
+            let start = self.uncontested(seat, seat);
+            let (mut acc, mut pushed, mut push) = ([start; BLOCK], [0.0f64; BLOCK], [0usize; BLOCK]);
+            for x in 0..todo_count {
+                push[x] = ts[todo[x]] as usize;
+                pushed[x] = pair.cumulative[push[x]];
+            }
+            let calls = &self.call_flat[seat * n..][..n];
+            for j in (seat + 1..n).rev() {
+                let call = calls[j - seat - 1];
+                let (mut q, mut lanes, mut lp, mut lc, mut count) = ([0.0f64; BLOCK], [0usize; BLOCK], [0usize; BLOCK], [0usize; BLOCK], 0);
+                for x in 0..todo_count {
+                    q[x] = pair.frequency(push[x] as i32, call) / pushed[x];
+                    if q[x] > 0.0 {
+                        lanes[count] = x;
+                        lp[count] = push[x];
+                        lc[count] = call as usize;
+                        count += 1;
+                    }
+                }
+                if count == 0 {
+                    continue;
+                }
+                let mut values = [0.0f64; BLOCK];
+                self.after_call0_block(seat, seat, j, &lp[..count], &lc[..count], &mut values[..count]);
+                for y in 0..count {
+                    let x = lanes[y];
+                    acc[x] = values[y] * q[x] + acc[x] * (1.0 - q[x]);
+                }
+            }
+            for x in 0..todo_count {
+                let l = todo[x];
+                after[l] = acc[x];
+                let slot = (seat * n + seat) * 169 + push[x];
+                self.push_memo[slot].set((tag, acc[x]));
+            }
+        }
+        for l in 0..m {
+            let p = pair.cumulative[ts[l] as usize];
+            out[l] = if p > 0.0 { after[l] * p + folded * (1.0 - p) } else { folded };
+        }
+    }
+
+    /// The call search's values in the fast order of work: `after_push_with_fold(j, i, jj,
+    /// folded)` with `call[i][jj]` at `ts[l]`, for each lane (the same bits as one at a time).
+    fn call_values(&self, i: usize, jj: usize, folded: f64, ts: &[i32], out: &mut [f64]) {
+        let j = i + jj + 1;
+        debug_assert!(j < self.n);
+        let pair = &self.tables.pair;
+        let push = self.push[i];
+        let pushed = self.push_frequency(i);
+        let (mut q, mut lanes, mut lp, mut lc, mut count) = ([0.0f64; BLOCK], [0usize; BLOCK], [0usize; BLOCK], [0usize; BLOCK], 0);
+        for l in 0..ts.len() {
+            q[l] = pair.frequency(push, ts[l]) / pushed;
+            if q[l] > 0.0 {
+                lanes[count] = l;
+                lp[count] = push as usize;
+                lc[count] = ts[l] as usize;
+                count += 1;
+            } else {
+                out[l] = folded;
+            }
+        }
+        let mut values = [0.0f64; BLOCK];
+        self.after_call0_block(j, i, j, &lp[..count], &lc[..count], &mut values[..count]);
+        for y in 0..count {
+            let l = lanes[y];
+            out[l] = values[y] * q[l] + folded * (1.0 - q[l]);
+        }
+    }
+
+    /// The overcall search's values in the fast order of work: `after_call_with_fold(k, i, j,
+    /// kk, folded)` (seat `k = j + kk + 1` overcalling) with the overcall threshold at `ts[l]`,
+    /// for each lane: [`Self::fast_overcall`]'s operations, lane by lane, side by side.
+    fn over_values(&self, i: usize, jj: usize, kk: usize, folded: f64, ts: &[i32], out: &mut [f64]) {
+        let n = self.n;
+        let j = i + jj + 1;
+        let k = j + kk + 1;
+        debug_assert!(k < n);
+        let (a, b) = (self.push[i] as usize, self.call_flat[i * n + jj] as usize);
+        let both = self.tables.pair.data[if a < b { PairTable::index(b, a) } else { PairTable::index(a, b) } + 3];
+        let triple = &self.tables.triple.data;
+        let e: &[f64; 13] = self.end.outcomes_of(self.end.three[(i * n + jj) * n + kk], k, 13).try_into().unwrap();
+        let (mut sums, mut totals) = ([0.0f64; BLOCK], [0.0f64; BLOCK]);
+        for l in 0..ts.len() {
+            let ([x, y, z], perm) = preflop3::sorted_id(a, b, ts[l] as usize);
+            let row: &[f64; 14] = triple[TripleTable::index(x, y, z)..][..14].try_into().unwrap();
+            totals[l] = row[13];
+            sums[l] = three_way_sum(row, perm, e);
+        }
+        for l in 0..ts.len() {
+            let q = totals[l] / both;
+            out[l] = if q > 0.0 { sums[l] / totals[l] * q + folded * (1.0 - q) } else { folded };
+        }
+    }
+
+    /// [`Self::search`] with the candidates valued [`BLOCK`] at a time by `block` (which must give
+    /// for each candidate what `set` then `evaluate` would): the same candidates in the same
+    /// order, the same comparisons, so the same threshold. The bounds of the search only widen
+    /// as it goes (the best so far moves outwards with `follow`), so every candidate of a block
+    /// is one the one-at-a-time search tries too.
+    fn search_blocked(
+        &mut self,
+        window: i32,
+        follow: bool,
+        get: impl Fn(&Self) -> i32,
+        set: impl Fn(&mut Self, i32),
+        block: impl Fn(&Self, &[i32], &mut [f64]),
+    ) -> i32 {
+        let original = get(self);
+        let mut best = original;
+        let mut best_value = f32::from_bits(1) as f64; // Float.MIN_VALUE
+        let anchor = |best: i32| if follow { best } else { original };
+        let (mut ts, mut vs) = ([0i32; BLOCK], [0.0f64; BLOCK]);
+        let mut t = original;
+        loop {
+            let low = (anchor(best) - window).max(0);
+            if t < low {
+                break;
+            }
+            let m = ((t - low + 1) as usize).min(BLOCK);
+            for (l, slot) in ts[..m].iter_mut().enumerate() {
+                *slot = t - l as i32;
+            }
+            block(self, &ts[..m], &mut vs[..m]);
+            for l in 0..m {
+                if vs[l] > best_value {
+                    best_value = vs[l];
+                    best = ts[l];
+                }
+            }
+            t -= m as i32;
+        }
+        let mut t = original + 1;
+        loop {
+            let high = (anchor(best) + window).min(169);
+            if t >= high {
+                break;
+            }
+            let m = ((high - t) as usize).min(BLOCK);
+            for (l, slot) in ts[..m].iter_mut().enumerate() {
+                *slot = t + l as i32;
+            }
+            block(self, &ts[..m], &mut vs[..m]);
+            for l in 0..m {
+                if vs[l] > best_value {
+                    best_value = vs[l];
+                    best = ts[l];
+                }
+            }
+            t += m as i32;
+        }
+        set(self, original);
+        best
+    }
+
     /// Tries thresholds around the current one and returns the best.
     /// `follow` lets the search range move along with the best found so far.
     fn search(
@@ -948,13 +1218,14 @@ impl<'a> ThresholdSolver<'a> {
                 self.push[seat]
             } else {
                 let folded = self.value(seat, seat + 1);
-                let best = self.search(
-                    width(Self::PUSH_WINDOW, self.iteration),
-                    true,
-                    |s| s.push[seat],
-                    |s, t| s.push[seat] = t,
-                    |s| s.value_with_fold(seat, seat, folded),
-                );
+                let window = width(Self::PUSH_WINDOW, self.iteration);
+                let best = if self.fast {
+                    self.search_blocked(window, true, |s| s.push[seat], |s, t| s.push[seat] = t, |s, ts, out| {
+                        s.push_values(seat, folded, ts, out)
+                    })
+                } else {
+                    self.search(window, true, |s| s.push[seat], |s, t| s.push[seat] = t, |s| s.value_with_fold(seat, seat, folded))
+                };
                 best.max(1)
             };
             self.push_avg[seat] = target as f32 * step + self.push_avg[seat] * (1.0 - step);
@@ -966,13 +1237,16 @@ impl<'a> ThresholdSolver<'a> {
                     self.call[i][jj]
                 } else {
                     let folded = self.after_push(j, i, jj + 1);
-                    self.search(
-                        width(Self::CALL_WINDOW, self.iteration),
-                        true,
-                        |s| s.call[i][jj],
-                        |s, t| s.set_call(i, jj, t),
-                        |s| s.after_push_with_fold(j, i, jj, folded),
-                    )
+                    let window = width(Self::CALL_WINDOW, self.iteration);
+                    if self.fast {
+                        self.search_blocked(window, true, |s| s.call[i][jj], |s, t| s.set_call(i, jj, t), |s, ts, out| {
+                            s.call_values(i, jj, folded, ts, out)
+                        })
+                    } else {
+                        self.search(window, true, |s| s.call[i][jj], |s, t| s.set_call(i, jj, t), |s| {
+                            s.after_push_with_fold(j, i, jj, folded)
+                        })
+                    }
                 };
                 self.call_avg[i][jj] = target as f32 * step + self.call_avg[i][jj] * (1.0 - step);
             }
@@ -986,13 +1260,16 @@ impl<'a> ThresholdSolver<'a> {
                         self.over[i][jj][kk]
                     } else {
                         let folded = self.after_call(k, i, j, kk + 1);
-                        self.search(
-                            width(Self::OVER_WINDOW, self.iteration),
-                            false,
-                            |s| s.over[i][jj][kk],
-                            |s, t| s.set_over(i, jj, kk, t),
-                            |s| s.after_call_with_fold(k, i, j, kk, folded),
-                        )
+                        let window = width(Self::OVER_WINDOW, self.iteration);
+                        if self.fast {
+                            self.search_blocked(window, false, |s| s.over[i][jj][kk], |s, t| s.set_over(i, jj, kk, t), |s, ts, out| {
+                                s.over_values(i, jj, kk, folded, ts, out)
+                            })
+                        } else {
+                            self.search(window, false, |s| s.over[i][jj][kk], |s, t| s.set_over(i, jj, kk, t), |s| {
+                                s.after_call_with_fold(k, i, j, kk, folded)
+                            })
+                        }
                     };
                     self.over_avg[i][jj][kk] = target as f32 * step + self.over_avg[i][jj][kk] * (1.0 - step);
                 }
