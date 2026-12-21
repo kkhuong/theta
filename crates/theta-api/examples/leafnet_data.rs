@@ -12,7 +12,13 @@
 //! tournament and its `icm_features`, and `delta` is a share of what the pot is worth in prize
 //! money: the ICM net's data), LEAFNET_FGS=1 (the same tournaments valued by FGS, LEAFNET_FGS_DEPTH next hands
 //! (2), then ICM: the flop's terminals paid the FGS value of the stacks after the hand; the line gains `tour` with
-//! the `tournament_features` and the curve: the tournament net's data). While a file PAUSE sits beside OUT, it finishes the example
+//! the `tournament_features` and the curve: the tournament net's data). Opt-in speed-ups (results/leafnet_fast_2026-12-21;
+//! `spots::Gen`): LEAFNET_WARM=strategy (each solve seeded by the last solve on the same flop; the spots taken in
+//! blocks of LEAFNET_BLOCK, 220, by flop and stack-to-pot ratio; LEAFNET_WARM_EQ, 2), LEAFNET_CHECK_EVERY
+//! (exploitability checks, default every 20 iterations), LEAFNET_SUBS=k (k turn cards per flop line read as extra
+//! samples into OUT's `.sub.jsonl`, `source: sub` with the parent's `n`, kept only when the subgame's own
+//! exploitability is within the target; chip spots). With any of them the lines gain `iterations`, `cpu_seconds` and
+//! `warm` / `subs`, and resuming goes by the spot numbers written. The stop rule is the same. While a file PAUSE sits beside OUT, it finishes the example
 //! and sleeps (checking every 10 s).
 //!
 //! Each spot: both players' preflop ranges (169 class weights: the top share of hands by all-in
@@ -110,7 +116,38 @@ fn main() {
     // Resume: this worker's next number after the lines it already wrote.
     let offset = envf("LEAFNET_OFFSET", 0.0) as usize;
     let start = offset + worker + done * workers;
-    for n in (start..offset + count * workers).step_by(workers) {
+    // Opt-in speed-ups (spots::Gen; results/leafnet_fast_2026-12-21). Off: the spots in number order, as always.
+    let gen = spots::Gen::from_env();
+    let spots_todo: Vec<usize> = if !gen.active() {
+        (start..offset + count * workers).step_by(workers).collect()
+    } else {
+        // Out of number order: resume by the numbers already written, and with a warm start take the spots in blocks
+        // of LEAFNET_BLOCK (220), each block by flop and then stack-to-pot ratio, so that every solve is seeded by
+        // the last one on its flop.
+        let have: std::collections::HashSet<u64> = std::fs::File::open(&out_path)
+            .map(|f| std::io::BufReader::new(f).lines().map_while(Result::ok).filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok()?["n"].as_u64()).collect())
+            .unwrap_or_default();
+        let todo: Vec<usize> = (offset + worker..offset + count * workers).step_by(workers).filter(|&n| !have.contains(&(n as u64))).collect();
+        let block = envf("LEAFNET_BLOCK", 220.0).max(1.0) as usize;
+        let mut v = Vec::with_capacity(todo.len());
+        for chunk in todo.chunks(block) {
+            let mut c: Vec<(usize, &str, f64)> = chunk
+                .iter()
+                .map(|&n| {
+                    let d = spots::draw(n, &order, spr_max, icm_mode);
+                    (n, d.flop, d.spr)
+                })
+                .collect();
+            if gen.warm.is_some() {
+                c.sort_by(|a, b| a.1.cmp(b.1).then(a.2.total_cmp(&b.2)));
+            }
+            v.extend(c.into_iter().map(|x| x.0));
+        }
+        v
+    };
+    let sub_path = out_path.strip_suffix(".jsonl").unwrap_or(&out_path).to_string() + ".sub.jsonl";
+    let mut sub_file = (gen.subs > 0).then(|| std::fs::OpenOptions::new().create(true).append(true).open(&sub_path).expect("open the subgame file"));
+    for n in spots_todo {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         if now >= stop_at {
             eprintln!("stop time reached: stopping");
@@ -181,7 +218,12 @@ fn main() {
         };
         let icm_solver = |r: &FlopRequest| solve_icm(r, &tour.as_ref().unwrap().0);
         let curve_solver = |r: &FlopRequest| solve_curve(r, curve.as_ref().unwrap());
-        let solver: theta_preflop::realize::FlopSolver = if curve.is_some() {
+        let n64 = n as u64;
+        let gen_solver = |r: &FlopRequest| gen.solve(r, n64, tour.as_ref().filter(|_| curve.is_none()).map(|t| &t.0), curve.as_ref());
+        let cpu0 = theta_runtime::os::process_cpu_seconds();
+        let solver: theta_preflop::realize::FlopSolver = if gen.active() {
+            &gen_solver
+        } else if curve.is_some() {
             &curve_solver
         } else if tour.is_some() {
             &icm_solver
@@ -209,6 +251,29 @@ fn main() {
         } else if let Some((icm, kind)) = &tour {
             let features = theta_preflop::realize::leafnet::icm_features(pot, icm.behind, &icm.others, &icm.payouts);
             line["icm"] = serde_json::json!({"features": features, "kind": kind, "behind": icm.behind, "others": icm.others, "payouts": icm.payouts});
+        }
+        if gen.active() {
+            let last = std::mem::take(&mut *gen.last.lock().unwrap());
+            line["iterations"] = serde_json::json!(solves[0].iterations);
+            line["cpu_seconds"] = serde_json::json!(theta_runtime::os::process_cpu_seconds() - cpu0);
+            line["check_every"] = serde_json::json!(if gen.check_every == 0 { theta_postflop::realize::CHECK_EVERY } else { gen.check_every });
+            if gen.warm.is_some() {
+                line["warm"] = serde_json::json!({"seeded": last.warmed, "iterations": last.warm_iterations, "seconds": last.warm_seconds});
+            }
+            if let Some(f) = sub_file.as_mut() {
+                let (mut kept, mut dropped) = (0, 0);
+                for s in &last.samples {
+                    match spots::sub_line(s, n64, flop, settings.target_pct) {
+                        Some(l) if l["within_bar"].as_bool() == Some(true) => {
+                            writeln!(f, "{l}").expect("write a subgame line");
+                            kept += 1;
+                        }
+                        _ => dropped += 1,
+                    }
+                }
+                f.flush().ok();
+                line["subs"] = serde_json::json!({"kept": kept, "dropped": dropped, "file": sub_path});
+            }
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();

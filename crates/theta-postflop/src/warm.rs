@@ -485,6 +485,20 @@ fn rescale(n: &mut Node, pos: f32, neg: f32, sums: f32, hands: [usize; 2], depth
 /// The caller gives both the same payoffs, rake and bunching. `coarse` is changed only in its form: a parked
 /// low-memory game is unparked, and a reduced (isomorphic) one is expanded when `fine` is the full tree.
 pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, String> {
+    transfer_with(coarse, fine, opts, false)
+}
+
+/// [`transfer`] from a **neighbouring spot** (the leaf-net data generator's warm start, `LEAFNET_WARM`;
+/// results/leafnet_fast_2026-12-21): the same board and the same hands (every combo not blocked by the board, as
+/// realization's floored ranges give), but other range weights, pot and stacks (so other bet trees; actions map by
+/// size as between a coarse and a fine tree). Only the seed changes: the fine solve still runs to its own target,
+/// measured exactly on the fine game. `Method::Strategy` is the one to use across spots (regrets carry the seed's
+/// reach weights; module docs).
+pub fn transfer_from_neighbour(seed: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, String> {
+    transfer_with(seed, fine, opts, true)
+}
+
+fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbour: bool) -> Result<WarmReport, String> {
     let strategy = opts.method == Method::Strategy;
     if strategy && opts.equivalent == 0 {
         return Err("warm start: equivalent iterations must be at least 1".into());
@@ -498,10 +512,14 @@ pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Resul
     if coarse.iteration == 0 {
         return Err("the coarse game has not been solved".into());
     }
-    if coarse.cfg.board != fine.cfg.board || coarse.cfg.pot != fine.cfg.pot || coarse.cfg.eff_stack != fine.cfg.eff_stack {
+    if coarse.cfg.board != fine.cfg.board {
+        return Err("the warm start's seed is on another board".into());
+    }
+    if !neighbour && (coarse.cfg.pot != fine.cfg.pot || coarse.cfg.eff_stack != fine.cfg.eff_stack) {
         return Err("the coarse and the fine game are not the same spot (board, pot, stack)".into());
     }
-    if coarse.t.hands != fine.t.hands || coarse.t.weights != fine.t.weights {
+    // A neighbour has its own weights; the hands (rows of every decision) must still be the same.
+    if coarse.t.hands != fine.t.hands || (!neighbour && coarse.t.weights != fine.t.weights) {
         return Err("the coarse and the fine game have different ranges".into());
     }
     // The transfer walks both trees node by node: shared river subtrees (compact storage) built for good.

@@ -60,9 +60,24 @@ fn main() {
     // DATA: one file or several, comma-separated. LEAFNET_FRACTION (0-1) keeps that share of the
     // training spots (a learning curve; the held-out spots stay the same).
     let mut lines: Vec<serde_json::Value> = Vec::new();
-    for path in data.split(',') {
+    // LEAFNET_EVAL_ONLY: more files (comma-separated) whose spots only measure (every one held out, none trained on):
+    // a fixed outside test set for comparing training sets (results/leafnet_fast_2026-12-21).
+    let eval_only = std::env::var("LEAFNET_EVAL_ONLY").unwrap_or_default();
+    let mut from_eval = Vec::new();
+    for (path, eval) in data.split(',').map(|p| (p, false)).chain(eval_only.split(',').filter(|p| !p.is_empty()).map(|p| (p, true))) {
         let file = std::io::BufReader::new(std::fs::File::open(path).expect("data"));
+        let before = lines.len();
         lines.extend(file.lines().map_while(Result::ok).filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok()));
+        from_eval.extend(std::iter::repeat(eval).take(lines.len() - before));
+    }
+    // Subgame samples (`source: sub`, leafnet_data with LEAFNET_SUBS): trained on with LEAFNET_SUB_WEIGHT (1) times
+    // their class weights, never measured (the held-out error is the flop-rooted spots'); LEAFNET_SUB_WEIGHT=0 leaves
+    // them out.
+    let sub_weight: f64 = std::env::var("LEAFNET_SUB_WEIGHT").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+    let is_sub = |l: &serde_json::Value| l["source"].as_str() == Some("sub");
+    let n_sub = lines.iter().filter(|l| is_sub(l)).count();
+    if n_sub > 0 {
+        eprintln!("{n_sub} subgame samples, weight {sub_weight}");
     }
     let fraction: f64 = std::env::var("LEAFNET_FRACTION").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
     let keep = |n: u64| fraction >= 1.0 || ((n.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 11) as f64 / (1u64 << 53) as f64) < fraction;
@@ -79,7 +94,12 @@ fn main() {
     // table (`tournament_features_icm`), chip spots 0.
     let tour = std::env::var("LEAFNET_TOUR").is_ok_and(|v| v == "1");
     let inputs = if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS };
-    let lines: Vec<(serde_json::Value, bool)> = split.spots.iter().map(|&(i, h)| (lines[i].clone(), h)).collect();
+    let lines: Vec<(serde_json::Value, bool)> = split
+        .spots
+        .iter()
+        .map(|&(i, h)| (lines[i].clone(), h || from_eval[i]))
+        .filter(|(l, h)| !(is_sub(l) && (*h || sub_weight <= 0.0)))
+        .collect();
     let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
     let chip_net = theta_preflop::realize::leafnet::shipped().expect("the shipped chip net");
     let tour_limit: f64 = std::env::var("LEAFNET_TOUR_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
@@ -116,7 +136,7 @@ fn main() {
                     xs.iter_mut().for_each(|x| x.truncate(INPUTS));
                 }
                 for (c, x) in xs.into_iter().enumerate() {
-                    let w = weight.get(c).copied().unwrap_or(0.0) + 0.02;
+                    let w = (weight.get(c).copied().unwrap_or(0.0) + 0.02) * if is_sub(l) { sub_weight } else { 1.0 };
                     if !delta[c].is_finite() {
                         continue;
                     }
