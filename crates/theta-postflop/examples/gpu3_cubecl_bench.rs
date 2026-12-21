@@ -9,7 +9,8 @@
 //! CLASS: river | turn | flop | label (the leaf-net label tree: flop 33 %, turn and river check or all-in, all-in
 //! raises, cap 2, 16-bit storage) | label_wide. Env: THETA_CUBECL_RUNTIME=cuda|wgpu|metal (default: the solver's
 //! order), CPU1=0 skips the one-thread timing, CPU=0 every CPU timing, THETA_GPU3_DF=0 the f32 terminal sums,
-//! TG=term,down,hand cube widths, PROFILE=1 per-kernel times (a sync around every launch: slower), BOARD=... another
+//! SOLVE=N whole solves instead: N iterations from a new game with set-up, write-back and the final exploitability
+//! check, on the GPU and on every core, with both largest gains (the accuracy reached), TG=term,down,hand cube widths, PROFILE=1 per-kernel times (a sync around every launch: slower), BOARD=... another
 //! board. Chip EV, no ante (postflop; the dead money is in the pot).
 
 use gpu3_common::game;
@@ -17,6 +18,39 @@ use std::time::Instant;
 use theta_postflop::gpu_multiway_cubecl::GpuMultiwayCubecl;
 
 mod gpu3_common;
+
+/// `n` iterations on each side from a new game to its measured exploitability: wall seconds and the accuracy reached.
+fn whole_solves(class: &str, n: u32) {
+    let client = || theta_postflop::gpu_cubecl::device().unwrap().0;
+    let show = |name: &str, g: &theta_postflop::multiway::solver::Game, solve: f64, t: Instant| {
+        let (ev, gain) = g.exploitability();
+        let worst = gain.iter().cloned().fold(0.0, f64::max);
+        println!("solve {name}: {n} iterations {solve:.2} s, with the CPU's exploitability check {:.2} s; EV {ev:.4?}, largest gain {worst:.4} chips", t.elapsed().as_secs_f64());
+    };
+    // Kernel compile and first touches, outside the timing (one device per process, its kernels are reused).
+    let mut warm = game(class);
+    theta_postflop::gpu_multiway_cubecl::solve_to(client(), &mut warm, 1).unwrap();
+    drop(warm);
+    let mut g = game(class);
+    let t = Instant::now();
+    let mut s = GpuMultiwayCubecl::new(client(), &g).unwrap();
+    let setup = t.elapsed().as_secs_f64();
+    s.iterate(n).unwrap();
+    let ran = t.elapsed().as_secs_f64();
+    s.write_back(&mut g).unwrap();
+    let solve = t.elapsed().as_secs_f64();
+    println!("solve gpu: set-up {setup:.2} s, iterations {:.2} s, write-back {:.2} s", ran - setup, solve - ran);
+    show("gpu", &g, solve, t);
+    drop(g);
+    let mut c = game(class);
+    let t = Instant::now();
+    for _ in 0..n {
+        c.iterate();
+    }
+    let cpu = t.elapsed().as_secs_f64();
+    show(&format!("cpu ({} threads)", rayon::current_num_threads()), &c, cpu, t);
+    println!("solve: gpu {:.2}x", cpu / solve);
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -35,6 +69,9 @@ fn main() {
     );
     let (client, info) = theta_postflop::gpu_cubecl::device().expect("a CubeCL device");
     println!("device: {}", info.text());
+    if let Some(n) = env("SOLVE").and_then(|s| s.parse::<u32>().ok()) {
+        return whole_solves(class, n);
+    }
     let t0 = Instant::now();
     let mut s = GpuMultiwayCubecl::new(client, &g).unwrap();
     let setup = t0.elapsed().as_secs_f64();

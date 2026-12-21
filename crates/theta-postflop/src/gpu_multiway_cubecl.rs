@@ -18,7 +18,7 @@
 
 use cubecl::prelude::*;
 
-use crate::gpu_df_cube::{df_add, df_from, df_mul, df_value, Df};
+use crate::gpu_df_cube::{df_add, df_from, df_mul, df_mulf, df_value, Df};
 
 pub const ACTION: u32 = 0;
 pub const CHANCE: u32 = 1;
@@ -336,6 +336,15 @@ fn rmul(a: Df, b: Df, #[comptime] df: bool) -> Df {
         df_mul(a, b)
     } else {
         Df { hi: a.hi * b.hi, lo: 0.0f32 }
+    }
+}
+
+#[cube]
+fn rmulf(a: Df, b: f32, #[comptime] df: bool) -> Df {
+    if comptime!(df) {
+        df_mulf(a, b)
+    } else {
+        Df { hi: a.hi * b, lo: 0.0f32 }
     }
 }
 
@@ -706,16 +715,16 @@ pub fn term(
             #[unroll]
             for x in 0..3usize {
                 let z = radd(
-                    radd(rmul(rv(uh[x * 3]), get(&mkh, &mkl, 0usize), df), rmul(rv(uh[x * 3 + 1]), get(&mkh, &mkl, 1usize), df), df),
-                    rmul(rv(uh[x * 3 + 2]), get(&mkh, &mkl, 2usize), df),
+                    radd(rmulf(get(&mkh, &mkl, 0usize), uh[x * 3], df), rmulf(get(&mkh, &mkl, 1usize), uh[x * 3 + 1], df), df),
+                    rmulf(get(&mkh, &mkl, 2usize), uh[x * 3 + 2], df),
                     df,
                 );
                 let nt = radd(Df { hi: t1.hi, lo: t1.lo }, rmul(get(&mjh, &mjl, x), z, df), df);
                 put(&mut t1, nt);
             }
             let t3 = radd(
-                radd(rmul(rv(uh[0]), get(&meh, &mel, 0usize), df), rmul(rv(uh[4]), get(&meh, &mel, 1usize), df), df),
-                rmul(rv(uh[8]), get(&meh, &mel, 2usize), df),
+                radd(rmulf(get(&meh, &mel, 0usize), uh[0], df), rmulf(get(&meh, &mel, 1usize), uh[4], df), df),
+                rmulf(get(&meh, &mel, 2usize), uh[8], df),
                 df,
             );
             let mut t2 = rv(0.0f32);
@@ -766,8 +775,8 @@ pub fn term(
                     #[unroll]
                     for x in 0..3usize {
                         let z = radd(
-                            radd(rmul(rv(uh[x * 3]), get(&dkh, &dkl, 0usize), df), rmul(rv(uh[x * 3 + 1]), get(&dkh, &dkl, 1usize), df), df),
-                            rmul(rv(uh[x * 3 + 2]), get(&dkh, &dkl, 2usize), df),
+                            radd(rmulf(get(&dkh, &dkl, 0usize), uh[x * 3], df), rmulf(get(&dkh, &dkl, 1usize), uh[x * 3 + 1], df), df),
+                            rmulf(get(&dkh, &dkl, 2usize), uh[x * 3 + 2], df),
                             df,
                         );
                         let nw = radd(Df { hi: w.hi, lo: w.lo }, rmul(get(&djh, &djl, x), z, df), df);

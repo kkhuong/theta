@@ -1,0 +1,5 @@
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+solve gpu: set-up 0.00 s, iterations 1.03 s, write-back 0.00 s
+solve gpu: 500 iterations 1.03 s, with the CPU's exploitability check 1.04 s; EV [2.6273, 3.1189, 3.2538], largest gain 0.0037 chips
+solve cpu (6 threads): 500 iterations 0.58 s, with the CPU's exploitability check 0.58 s; EV [2.6272, 3.1189, 3.2538], largest gain 0.0038 chips
+solve: gpu 0.56x

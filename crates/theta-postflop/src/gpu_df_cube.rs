@@ -70,6 +70,14 @@ pub fn df_mul(a: Df, b: Df) -> Df {
     df_fast_two_sum(p, e)
 }
 
+/// Double-float times f32 (`df_mul` with an f32 factor, one product and one sum fewer; MSL `mulf`).
+#[cube]
+pub fn df_mulf(a: Df, b: f32) -> Df {
+    let p = a.hi * b;
+    let e = fma(a.hi, b, -p) + a.lo * b;
+    df_fast_two_sum(p, e)
+}
+
 /// Canary kernel: `out[0..2]` = the double-float sum of `x[0..n]` in order.
 #[cube(launch)]
 pub fn df_sum_canary(x: &[f32], out: &mut [f32], n: u32) {

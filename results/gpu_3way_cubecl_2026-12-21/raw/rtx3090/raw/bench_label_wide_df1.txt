@@ -1,0 +1,21 @@
+class label_wide: hands [587, 406, 220], 172914 decisions, 377511 terminals, CPU state 585 MB (16-bit)
+device: CubeCL cuda: NVIDIA GeForce RTX 3090
+gpu: set-up 14.31 s, 3936 MB of buffers (554777 nodes, 16 depths, 6165 terminal tables in flight)
+gpu: 1.0323 s per iteration (3 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0031 s, down 0.0046 s, term 1.3754 s, up 0.0142 s; total 1.3974 s in 291 launches
+gpu: exploitability check 3.812 s (largest gain 7.6383 chips)
+cpu (6 threads): 4.5450 s per iteration; gpu 4.40x
+cpu (1 thread): 25.5527 s per iteration; gpu 24.75x
+---
+class label_wide: hands [587, 406, 220], 172914 decisions, 377511 terminals, CPU state 585 MB (16-bit)
+device: CubeCL cuda: NVIDIA GeForce RTX 3090
+gpu: set-up 14.52 s, 3936 MB of buffers (554777 nodes, 16 depths, 6165 terminal tables in flight)
+gpu: 1.0266 s per iteration (3 iterations, double-float true)
+gpu: exploitability check 3.600 s (largest gain 11.7340 chips)
+---
+class label_wide: hands [587, 406, 220], 172914 decisions, 377511 terminals, CPU state 585 MB (16-bit)
+device: CubeCL cuda: NVIDIA GeForce RTX 3090
+gpu: set-up 14.71 s, 3936 MB of buffers (554777 nodes, 16 depths, 6165 terminal tables in flight)
+gpu: 1.0319 s per iteration (3 iterations, double-float true)
+gpu: exploitability check 3.611 s (largest gain 11.7340 chips)
+---
