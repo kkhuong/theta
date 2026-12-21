@@ -12,17 +12,15 @@ BIN=${BIN:?BIN: release examples folder with gpu_bench (--features gpu)}
 REPS=${REPS:-3}
 OUT=${OUT:-$(dirname "$0")/raw}; mkdir -p "$OUT"
 cases() {
-  for st in f32 li; do
-    echo "river Kh7d2c5s9h small narrow $st 200"
-    echo "river Kh7d2c5s9h big narrow $st 200"
-    echo "river Kh9h5d2d7c small narrow $st 200"
-    echo "river Kh7d2c5s9h small wide $st 200"
-    echo "turn Kh7d2c5s small narrow $st 100"
-    echo "turn Kh7d2c5s big narrow $st 60"
-    echo "turn Kh9h5d2d small narrow $st 100"
-    echo "turn Kh7d2c5s small wide $st 40"
-    echo "flop Kh7d2c small narrow $st 20"
-  done
+  echo "river Kh7d2c5s9h small narrow f32 200"
+  echo "river Kh7d2c5s9h big narrow f32 200"
+  echo "river Kh7d2c5s9h small wide f32 200"
+  echo "turn Kh7d2c5s small narrow f32 100"
+  echo "turn Kh7d2c5s big narrow f32 60"
+  echo "turn Kh7d2c5s small wide f32 40"
+  echo "flop Kh7d2c small narrow f32 20"
+  echo "river Kh7d2c5s9h small narrow li 200"
+  echo "turn Kh7d2c5s small narrow li 100"
 }
 {
 echo "# $(date) $(sysctl -n machdep.cpu.brand_string); load $(sysctl -n vm.loadavg); swap $(sysctl -n vm.swapusage)"
