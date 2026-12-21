@@ -176,6 +176,7 @@ wgpu fix for NVIDIA driver 595 & branch \code{theta-wgpu-buffix} & \ref{sec:wgpu
 CubeCL prototype and verdict (not yet) & main, off by default & \ref{sec:cubecl} & \cmd{gpu_cubecl_2026-12-20} \\
 x86-64-v3 default build; no gathers in native builds; faster 8-bit encoder & main & \ref{sec:x86} & \cmd{cpu_x86_2026-12-20} \\
 Settled stop for Sims solves & main & \ref{sec:t-stop} & \cmd{sims_settled_2026-12-20} \\
+Compact codec in fewer passes; trimmed rows without a copy per run; one-pass regret and sum update (same bits) & branch \code{theta-cpu-speed} & \ref{sec:t-storage} & \cmd{cpu_speed_2026-12-20} \\
 Flop target 0.05\pct{} of the pot; caps 2,000 (flop) and 1,200 (turn, river) & branch \code{theta-flop-target} & \ref{sec:t-stop} & \cmd{flop_target_2026-12-20} \\
 16-bit storage: stochastic rounding of the sums by default & branch \code{theta-default-sr16} & \ref{sec:t-storage} & \cmd{sr16_default_2026-12-20} \\
 Storage comparison; \code{compact\_avg} prototype & branch \code{theta-storage-compare} & \ref{sec:storagecmp} & \cmd{storage_compare_2026-12-20} \\
@@ -1641,13 +1642,21 @@ at 0.1\pct. Larger differences from f32 (up to 8.7 points at 0.3\pct, on a nearl
 \code{low\_memory}: they belong to the last iterate, not the code, and shrink as both converge. The same holds for small
 frequencies: actions the averaged answer plays 0.1--3.4\pct{} of the time are 0--1.1\pct{} in both last-iterate answers,
 which drop an action whose regret is not positive; small actions both keep agree within 0.1--0.7 points. Per iteration
-compact costs about 35\pct{} more than \code{low\_memory} (decoding and encoding the river).
+compact cost about 35\pct{} more than \code{low\_memory} when it was built (decoding and encoding the river); after the
+faster guard (Section~\ref{sec:x86}) and an encoder that writes each action's row with the guard's test folded in
+\onbranch{theta-cpu-speed}, about 18\pct{} more instructions and 14\pct{} more cycles on the theta-check turn (one thread,
+results/cpu\_speed\_2026-12-20), most of it the vectorised encode loop itself (about 8 instructions per entry, a third
+of them the random bits). A cheaper random source would save about 6\pct{} of the encode and change every compact answer
+and the GPU's matching encoder, so it was not taken.
 
 \paragraph{Two memory levers.} Two further reductions apply to compact trees.
 \emph{Trimmed rows}: a river decision's row leaves out the hands that hold a card dealt after the root (from a flop root the
 turn and river cards: 8.1\pct{} of a range's hands). One list of left-out hands per river board and player is shared by the
 board's decisions; a row is spread into a full-length buffer after decoding and gathered before encoding, so walks, readers and
-saves see full rows, and the left-out hands' regrets are zero (they never reach the decision). The row's maximum and random
+saves see full rows, and the left-out hands' regrets are zero (they never reach the decision). The runs between left-out hands
+are short (about five hands), so they are copied and decoded as fixed blocks of eight, each block's overhang overwritten by the
+next run, rather than one \code{memcpy} per run: loading a trimmed row takes about 45\pct{} fewer cycles and storing one about
+30\pct{} fewer, with the same bits \onbranch{theta-cpu-speed}. The row's maximum and random
 seed are then taken over the kept hands only, so the answers move within the 8-bit rounding.
 \emph{Shared river subtrees}: under a turn line every river card's subtree has the same shape (menus, pots, investments).
 A compact build keeps the shape once, with decisions numbered from zero, and per card only its rows, its showdown table and its
