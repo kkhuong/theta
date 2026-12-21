@@ -122,10 +122,20 @@ pub fn solve_icm(r: &FlopRequest, icm: &theta_postflop::realize::FlopIcm) -> Res
     solve_on(r, theta_postflop::realize::FlopDevice::Cpu, theta_postflop::realize::FlopPayoff::Icm(icm))
 }
 
-/// The flop of `r` solved on `device` (LEAFNET_DEVICE: the CPU's 16-bit kernel or the GPU's f32 one, the same tree,
-/// target and payoffs) with `payoff`.
+/// [`solve_on_device`] without the device that solved it.
 #[allow(dead_code)]
 pub fn solve_on(r: &FlopRequest, device: theta_postflop::realize::FlopDevice, payoff: theta_postflop::realize::FlopPayoff) -> Result<FlopEvs, String> {
+    solve_on_device(r, device, payoff).map(|(e, _)| e)
+}
+
+/// The flop of `r` solved on `device` (LEAFNET_DEVICE: the CPU's 16-bit kernel or the GPU's f32 one, the same tree,
+/// target and payoffs) with `payoff`, and why the GPU refused it when the CPU solved it instead.
+#[allow(dead_code)]
+pub fn solve_on_device(
+    r: &FlopRequest,
+    device: theta_postflop::realize::FlopDevice,
+    payoff: theta_postflop::realize::FlopPayoff,
+) -> Result<(FlopEvs, Option<String>), String> {
     let b = &r.bets;
     let bets = theta_postflop::realize::FlopBets {
         flop: b.flop.clone(),
@@ -136,8 +146,9 @@ pub fn solve_on(r: &FlopRequest, device: theta_postflop::realize::FlopDevice, pa
         allin: b.allin,
         cap: b.cap,
     };
-    let e = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target_pct, r.max_iterations, payoff)?;
-    Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
+    let s = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target_pct, r.max_iterations, payoff)?;
+    let e = s.evs;
+    Ok((FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations }, s.gpu_refused))
 }
 
 /// LEAFNET_FGS=1: the tournament `icm` valued by FGS instead of ICM (`depth` next hands, then ICM):

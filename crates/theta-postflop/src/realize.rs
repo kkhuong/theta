@@ -309,7 +309,18 @@ pub enum FlopPayoff<'a> {
     Curve(&'a FlopCurve),
 }
 
-/// [`solve_flop_evs`], [`solve_flop_evs_icm`] or [`solve_flop_evs_curve`] (by `payoff`) on `device`.
+/// What [`solve_flop_evs_on`] gives: the answer, the device that solved it and, when the GPU was asked for and
+/// refused, why.
+#[derive(Clone, Debug)]
+pub struct FlopSolved {
+    pub evs: FlopEvs,
+    pub device: FlopDevice,
+    pub gpu_refused: Option<String>,
+}
+
+/// [`solve_flop_evs`], [`solve_flop_evs_icm`] or [`solve_flop_evs_curve`] (by `payoff`) on `device`. A spot the GPU
+/// refuses (`subtree_plan::tiny_compatible_mass`, memory, any other GPU error) is solved on the CPU and says so: a
+/// data set must never miss the spots one device cannot solve. An error is the CPU's.
 #[allow(clippy::too_many_arguments)]
 pub fn solve_flop_evs_on(
     device: FlopDevice,
@@ -321,7 +332,7 @@ pub fn solve_flop_evs_on(
     target_pct: f64,
     max_iterations: u32,
     payoff: FlopPayoff,
-) -> Result<FlopEvs, String> {
+) -> Result<FlopSolved, String> {
     let curve;
     let p = match payoff {
         FlopPayoff::Chips => None,
@@ -331,7 +342,14 @@ pub fn solve_flop_evs_on(
             Some(Payoff::Curve(&curve))
         }
     };
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, p, None, device)
+    let solve = |device| {
+        let evs = solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, p, None, device)?;
+        Ok::<_, String>(FlopSolved { evs, device, gpu_refused: None })
+    };
+    match solve(device) {
+        Err(why) if device == FlopDevice::Gpu => Ok(FlopSolved { gpu_refused: Some(why), ..solve(FlopDevice::Cpu)? }),
+        done => done,
+    }
 }
 
 /// The GPU run of a [`FlopDevice::Gpu`] solve (never constructed without the feature).
@@ -549,6 +567,11 @@ mod tests {
         for board in ["7c7dAh", "Kh9h5d"] {
             for payoff in [FlopPayoff::Chips, FlopPayoff::Icm(&icm)] {
                 let solve = |d| solve_flop_evs_on(d, board, pot, eff, &bets, [&ranges, &ranges], 2.0, 60, payoff).unwrap();
+                let solve = |d| {
+                    let s = solve(d);
+                    assert_eq!((s.device, &s.gpu_refused), (d, &None));
+                    s.evs
+                };
                 let (c, g) = (solve(FlopDevice::Cpu), solve(FlopDevice::Gpu));
                 assert!(g.exploitability <= 0.02 * pot || g.iterations >= 60, "{board} {payoff:?}: {} at {}", g.exploitability, g.iterations);
                 for p in 0..2 {
@@ -561,6 +584,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A spot the GPU refuses (the f32 sums' guard: all but a trace of the opponent's range is blocked) is solved on the CPU
+    /// with the CPU's own bits, naming the reason; a build without the GPU does the same; bad input is still an error.
+    #[test]
+    #[cfg_attr(miri, ignore = "a flop solve")]
+    fn a_refused_gpu_spot_is_solved_on_the_cpu() {
+        let kings = Range::parse("KK").unwrap();
+        // On KKx OOP's one hand KsKc blocks every king IP can hold; only a trace of queens can call.
+        let mut ip = Range::parse("KK,AK").unwrap();
+        let qq = Range::parse("QQ").unwrap();
+        ip.0.iter_mut().zip(&qq.0).for_each(|(w, &q)| *w += q * 1e-6);
+        let bets = FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+        let solve = |device, board: &str| solve_flop_evs_on(device, board, 10.0, 20.0, &bets, [&kings.0, &ip.0], 2.0, 20, FlopPayoff::Chips);
+        let bits = |e: &FlopEvs| e.hands.iter().flatten().map(|h| (h.0, h.1.to_bits(), h.2.to_bits())).collect::<Vec<_>>();
+        let (cpu, gpu) = (solve(FlopDevice::Cpu, "KhKd2c").unwrap(), solve(FlopDevice::Gpu, "KhKd2c").unwrap());
+        assert_eq!((cpu.device, &cpu.gpu_refused), (FlopDevice::Cpu, &None));
+        assert_eq!(gpu.device, FlopDevice::Cpu);
+        let why = gpu.gpu_refused.as_deref().expect("a refusal");
+        assert!(if flop_gpu_ready().is_ok() { why.contains("compatible") } else { !why.is_empty() }, "{why}");
+        assert!(bits(&cpu.evs) == bits(&gpu.evs) && !bits(&cpu.evs).is_empty());
+        assert!(solve(FlopDevice::Gpu, "KhKh2c").is_err());
     }
 
     #[test]

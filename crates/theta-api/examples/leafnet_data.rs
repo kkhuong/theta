@@ -14,7 +14,8 @@
 //! (2), then ICM: the flop's terminals paid the FGS value of the stacks after the hand; the line gains `tour` with
 //! the `tournament_features` and the curve: the tournament net's data), LEAFNET_DEVICE=gpu (the flop solved on the
 //! Metal GPU, `theta_postflop::realize::FlopDevice::Gpu`: f32 storage instead of 16-bit, the same tree, target, payoffs
-//! and spot draw; the exploitability checks stay on the CPU; the line gains `"device": "gpu"`; build with
+//! and spot draw; the exploitability checks stay on the CPU; the line gains `"device"`, the one that solved it: a
+//! spot the GPU refuses is solved on the CPU, never left out, with the reason in `"gpu_refused"`; build with
 //! `--features gpu`; results/gpu_speed_2026-12-20). While a file PAUSE sits beside OUT, it finishes the example
 //! and sleeps (checking every 10 s).
 //!
@@ -36,7 +37,7 @@ use theta_preflop::realize::{aggregate, equity_vs, solve_flops, FlopRequest, Set
 
 #[path = "leafnet_spots/mod.rs"]
 mod spots;
-use spots::{fgs_curve, solve_on};
+use spots::{fgs_curve, solve_on_device};
 use theta_postflop::realize::{FlopDevice, FlopPayoff};
 
 fn swap_used_mb() -> f64 {
@@ -127,6 +128,7 @@ fn main() {
     // Resume: this worker's next number after the lines it already wrote.
     let offset = envf("LEAFNET_OFFSET", 0.0) as usize;
     let start = offset + worker + done * workers;
+    let (mut written, mut gpu_refused, mut skipped) = (0, 0, 0);
     for n in (start..offset + count * workers).step_by(workers) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         if now >= stop_at {
@@ -191,14 +193,22 @@ fn main() {
                 Ok(c) => Some(c),
                 Err(e) => {
                     eprintln!("{n}: FGS curve: {e}");
+                    skipped += 1;
                     continue;
                 }
             },
             _ => None,
         };
-        let icm_solver = |r: &FlopRequest| solve_on(r, device, FlopPayoff::Icm(&tour.as_ref().unwrap().0));
-        let curve_solver = |r: &FlopRequest| solve_on(r, device, FlopPayoff::Curve(curve.as_ref().unwrap()));
-        let chips_gpu = |r: &FlopRequest| solve_on(r, device, FlopPayoff::Chips);
+        // Why the GPU refused this spot (the CPU then solved it).
+        let refused = std::sync::Mutex::new(None);
+        let solve_on = |r: &FlopRequest, payoff: FlopPayoff| {
+            let (evs, why) = solve_on_device(r, device, payoff)?;
+            *refused.lock().unwrap() = why;
+            Ok(evs)
+        };
+        let icm_solver = |r: &FlopRequest| solve_on(r, FlopPayoff::Icm(&tour.as_ref().unwrap().0));
+        let curve_solver = |r: &FlopRequest| solve_on(r, FlopPayoff::Curve(curve.as_ref().unwrap()));
+        let chips_gpu = |r: &FlopRequest| solve_on(r, FlopPayoff::Chips);
         let solver: theta_preflop::realize::FlopSolver = if curve.is_some() {
             &curve_solver
         } else if tour.is_some() {
@@ -212,6 +222,7 @@ fn main() {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("{n}: {e}");
+                skipped += 1;
                 continue;
             }
         };
@@ -222,7 +233,13 @@ fn main() {
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
         });
         if device == FlopDevice::Gpu {
-            line["device"] = serde_json::json!("gpu");
+            let why = refused.into_inner().unwrap();
+            line["device"] = serde_json::json!(if why.is_some() { "cpu" } else { "gpu" });
+            if let Some(why) = why {
+                eprintln!("{n}: the GPU refused it, solved on the CPU: {why}");
+                line["gpu_refused"] = serde_json::json!(why);
+                gpu_refused += 1;
+            }
         }
         if let (Some((icm, kind)), Some(c)) = (&tour, &curve) {
             let features = theta_preflop::realize::leafnet::tournament_features(pot, c.behind, |p, s| c.value_at(p, s));
@@ -235,6 +252,8 @@ fn main() {
         }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();
+        written += 1;
         eprintln!("{n}: {flop} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);
     }
+    eprintln!("this run: {written} spots written, {gpu_refused} of them refused by the GPU and solved on the CPU; {skipped} skipped with an error");
 }
