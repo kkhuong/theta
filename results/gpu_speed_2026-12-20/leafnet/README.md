@@ -4,10 +4,15 @@
 FlopDevice::Gpu`: `device: "gpu"`'s kernel through `gpu_kernel::GpuRun`, f32 storage with strategy sums, DCFR) instead
 of the CPU's 16-bit kernel. The same tree (flop 33 %, turn 75 %, river check / all-in), the same stopping rule (2 % of
 the pot or 60 iterations, checked every 20 on the CPU), the same payoffs (chips, ICM, FGS curve) and the same spot draw
-(the spot number decides the spot). The check-down game stays on the CPU. Lines gain `"device": "gpu"`.
+(the spot number decides the spot). The check-down game stays on the CPU. Lines gain `"device"`.
 
 **Ante structure**: every spot posts a BB ante of 1bb first, from the stack (blinds 0.5 / 1, in position on the
 button, out of position in the big blind); the pot is 10bb at the flop.
+
+**A spot the GPU refuses is solved on the CPU**, never left out: leaving it out would keep exactly the spots one device
+cannot solve out of the GPU data. The line then says `"device": "cpu"` with the reason in `"gpu_refused"`, and the run's
+last line counts them. Before 2026-12-21 such a spot was printed and skipped; no data was made that way (the 30 spots
+below are complete, and no production run used the GPU).
 
 ## Labels: GPU vs CPU (`label_check.sh`, `compare.py`; raw/)
 
