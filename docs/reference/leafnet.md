@@ -104,3 +104,45 @@ stack-off rule; theta trains on ICM solves directly):
 - **Accuracy** (`examples/leafnet_icm_eval.rs`: 9 test spots solved exactly with ICM on 8 flops each): whole-range
   error 5.9 % of the pot's prize-money swing (RMS) against 16.6 % for the chip net and 16.2 % for the check-down;
   single class 6.2 vs 14.6 %. A first check on few spots: `results/gtopen2_2026-12-16/README.md`, section 4.
+
+## The tournament net (ICM, MTT ICM, FGS, bounties)
+
+Under FGS (and MTT ICM, bounties) theta used to value a flop with the chip net, its shares applied as shares of the
+pot's prize-money swing: off by 19 % of the swing against flop solves paid the FGS value of the stacks after the
+hand (results/leafnet_fgs_2026-12-20: 28 heads-up ends of 8-max 20-40bb FGS spots). Realization's chip solves,
+applied the same way, were off by 13 %. A pot that goes postflop can bust a player, and then there is no next hand.
+The tournament net prices that under any valuation:
+
+- **Inputs**: the chip net's 31 plus eight, `realize::leafnet::tournament_features`, read off the active valuation's
+  value curve of the end (`realize::end_curve`: `Valuation::end` of every stack the out-of-position player can end
+  the hand with; under FGS the next hands simulated, then ICM; a stack of 0 busts its owner). For each player (own,
+  then other), four log ratios to a chip game (0 there): what winning the pot plus the effective stack E adds over
+  winning the pot, per the player's swing, against E / pot; what losing E after losing the pot costs, likewise; the
+  same two at E / 2 (the curve's bend). The ICM net's two features were the log ratio of the first two.
+- **Target**: as the ICM net's: postflop minus check-down value as a share of the player's swing, from exact flop
+  solves whose terminals are paid the valuation's value of the stacks after the hand
+  (`theta_postflop::realize::solve_flop_evs_curve`, `Game::set_utility` on the bet tree and the check-down tree).
+- **Data**: `leafnet_data` with `LEAFNET_ICM=1` (features from the spot's ICM table,
+  `tournament_features_icm`) and with `LEAFNET_FGS=1` (the same tournaments valued by FGS at depth 2: the two
+  players on the button and in the big blind, blinds 0.5/1, BB ante 1bb posted first from the stack; the line gains
+  `tour` with the features and the curve). `leafnet_train` with `LEAFNET_TOUR=1` trains it (chip spots get
+  features 0).
+- **In a solve**: `postflop: {"type": "leafnet", "icm": true}` under any tournament model uses the tournament net
+  (refused under chip EV). Each end's curve costs 0.2-0.9 s under FGS at depth 2 and next to nothing under ICM.
+- **Exact alternative**: realization with `tournament: true` solves each end's flops with the same payoffs
+  (docs/USAGE.md §8).
+- **Training**: `LEAFNET_TOUR=1 leafnet_train`. A spot-player whose share of the swing passes
+  `LEAFNET_TOUR_LIMIT` (3) is left out: a pot worth almost nothing to that player, such as a satellite seat all but
+  won, gives shares in the thousands. Predictions are held to +-3 of the swing, since in prize units a class can lose
+  more than the pot's swing.
+- **Shipped model** (`data/leafnet_tour.tdat`; `THETA_LEAFNET_TOUR=file.tdat` uses another): 955 tournament spots
+  (418 FGS, 537 ICM) plus the chip net's 204, 5 nets x 48 hidden, 60 epochs.
+- **Accuracy** (whole range RMS / single class, % of the pot's prize-money swing): 2.5 / 5.5 on the 28 FGS-exact
+  ends (`examples/leafnet_tour_eval.rs`, theta-preflop), where the ICM net gives 9.2 / 10.0 and the chip net 19.4 /
+  19.4. On the ICM net's 9 exact ICM test spots (`leafnet_icm_eval` with `LEAFNET_TOUR_NET`) it gives 5.9 / 5.3,
+  the ICM net 5.9 / 6.2. Those sets chose the shipped variant; on fresh data solved after shipping it gives 3.7 /
+  6.0 on 22 new FGS ends (ICM net 8.4 / 9.3) and 3.6 / 4.6 on 24 new ICM spots (ICM net 7.7 / 7.0; satellites
+  6.4 against 14.7). Details, learning curve and data estimate: results/leafnet_fgs_2026-12-20/README.md.
+- **Zero-sum**: realization's tables in prize units (this net, the ICM net, `tournament` solves) keep their range
+  means. Two players gambling postflop both lose prize money to the rest of the table; until 2026-12-20 the means
+  were forced to add up to zero, which cancelled most of that.

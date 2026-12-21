@@ -10,7 +10,8 @@ use std::sync::Arc;
 use theta_preflop::mc::{McSolver, NodeKind};
 use theta_preflop::realize::{FlopEvs, FlopRequest};
 
-/// theta-preflop's flop solver for realization: theta-postflop's `realize::solve_flop_evs`.
+/// theta-preflop's flop solver for realization: theta-postflop's `realize::solve_flop_evs`, or
+/// `solve_flop_evs_curve` when the request carries tournament payoffs.
 pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
     let b = &r.bets;
     let bets = theta_postflop::realize::FlopBets {
@@ -22,7 +23,14 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
         allin: b.allin,
         cap: b.cap,
     };
-    let e = theta_postflop::realize::solve_flop_evs(&r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target_pct, r.max_iterations)?;
+    let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
+    let e = match &r.payoff {
+        None => theta_postflop::realize::solve_flop_evs(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations)?,
+        Some(c) => {
+            let curve = theta_postflop::realize::FlopCurve { behind: c.behind, stacks: c.stacks.clone(), values: c.values.clone() };
+            theta_postflop::realize::solve_flop_evs_curve(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, &curve)?
+        }
+    };
     Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
 }
 

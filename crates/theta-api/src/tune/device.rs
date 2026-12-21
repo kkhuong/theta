@@ -358,7 +358,7 @@ pub(super) fn no_gpu_note() -> String {
     if let Some(why) = theta_study::spots::gpu_unused_reason() {
         return why;
     }
-    if !cfg!(any(feature = "gpu", feature = "gpu-wgpu")) {
+    if !cfg!(any(feature = "gpu", feature = "gpu-wgpu", feature = "gpu-cubecl")) {
         return format!("no GPU path in this build ({}): the CPU", theta_study::spots::gpu_build_hint());
     }
     "no GPU found: the CPU".into()

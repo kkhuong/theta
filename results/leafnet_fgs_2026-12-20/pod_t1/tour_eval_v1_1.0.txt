@@ -1,0 +1,14 @@
+56 end-players, errors vs FGS-exact in % of the pot's prize-money swing (whole range RMS / single class mean abs):
+  check-down                    14.96 /  14.27
+  ICM net (ICM features)         9.16 /  10.02
+  tournament net (FGS curve)     5.51 /   7.70
+  tournament net (ICM curve)     5.32 /   7.64
+  chip exact, mapped            12.66 /  12.47
+  bubble_eq20    (8) whole range RMS: check-down 16.7, ICM net 3.5, tour net (FGS) 4.2, (ICM) 3.8, chip mapped 14.9
+  bubble_eq30    (6) whole range RMS: check-down 15.4, ICM net 11.8, tour net (FGS) 6.1, (ICM) 5.8, chip mapped 14.0
+  bubble_mixed   (6) whole range RMS: check-down 15.9, ICM net 10.2, tour net (FGS) 5.9, (ICM) 5.7, chip mapped 13.3
+  ft_covered     (8) whole range RMS: check-down 14.7, ICM net 6.1, tour net (FGS) 4.4, (ICM) 4.5, chip mapped 10.7
+  ft_eq30        (6) whole range RMS: check-down 13.7, ICM net 8.5, tour net (FGS) 4.9, (ICM) 4.6, chip mapped 11.6
+  ft_eq40        (8) whole range RMS: check-down 12.5, ICM net 10.6, tour net (FGS) 7.8, (ICM) 7.5, chip mapped 9.6
+  ft_mixed       (6) whole range RMS: check-down 13.8, ICM net 7.7, tour net (FGS) 3.7, (ICM) 3.6, chip mapped 10.6
+  sat5_eq30      (8) whole range RMS: check-down 16.2, ICM net 12.0, tour net (FGS) 5.7, (ICM) 5.6, chip mapped 15.2

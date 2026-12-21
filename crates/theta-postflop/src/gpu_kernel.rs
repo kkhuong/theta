@@ -1,8 +1,14 @@
-//! Which Metal kernel runs a `device: "gpu"` solve (feature `gpu`, macOS; merged 2026-12-19,
-//! results/gpu_subtree_2026-12-18/merge).
+//! Which kernel runs a `device: "gpu"` solve (merged 2026-12-19, results/gpu_subtree_2026-12-18/merge; the CubeCL
+//! route 2026-12-20).
 //!
-//! Two kernels with the same interface (start from the game's regrets and sums, `iterate`, `sync_strategy_sums`,
-//! `finish`):
+//! **Kernel families** (Kevin 2026-12-20: native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else,
+//! replacing the hand-written WGSL kernel). [`family`] picks one: `THETA_GPU_KERNEL` (`metal`, `cubecl`, `wgsl`) when
+//! set, else the platform's default: `metal` on macOS with feature `gpu`, else `cubecl` (feature `gpu-cubecl`), else
+//! `wgsl` (feature `gpu-wgpu`). A family the variable names but this build lacks is an error with the reason (never a
+//! silent CPU solve). The WGSL kernel stays selectable until CubeCL reaches parity with it, then is removed.
+//!
+//! On the Mac, two Metal kernels with the same interface (start from the game's regrets and sums, `iterate`,
+//! `sync_strategy_sums`, `finish`):
 //! - the **breadth-first** kernel (`gpu::GpuSolver`): one dispatch per tree level, prefix-sum showdowns (`term_ps`)
 //!   since 2026-12-20 (results/gtopen_port_2026-12-20). The default wherever it measured faster (`subtree_slower`):
 //!   ranges under `MIN_SUBTREE_HANDS` hands, flop trees, and since 2026-12-20 rivers and turns in every storage
@@ -15,16 +21,19 @@
 //! CPU (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
 //! ran and why. The routing is host-side only.
 //!
-//! Without Metal (Linux, Windows; feature `gpu-wgpu`, 2026-12-19, results/gpu_xplat_2026-12-19) the run is the same
-//! subtree kernel through wgpu (`gpu_wgpu::WgpuSolver`, `Kernel::Wgpu`, Vulkan / DX12), with no GPU fallback: what it
-//! refuses solves on the CPU with its reason. A build with both features on macOS uses Metal. The run's steps return
+//! Elsewhere (Linux, Windows) the run is the same subtree walk written once in CubeCL (`gpu_cubecl::CubeclSolver`,
+//! `Kernel::Cubecl`: CUDA when built with `gpu-cubecl-cuda` and the driver starts, else CubeCL's wgpu runtime on
+//! Vulkan / DX12), or the hand-written WGSL kernel (`gpu_wgpu::WgpuSolver`, `Kernel::Wgpu`), with no GPU fallback:
+//! what they refuse (bunching, compact and 16-bit storage, locks) solves on the CPU with the reason. Their steps return
 //! the device's error (a lost device, a driver's watchdog), which the Metal kernels never give.
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu::GpuSolver;
+#[cfg(feature = "gpu-cubecl")]
+use crate::gpu_cubecl::CubeclSolver;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu_subtree::SubtreeSolver;
-#[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+#[cfg(feature = "gpu-wgpu")]
 use crate::gpu_wgpu::WgpuSolver;
 use crate::Game;
 
@@ -34,6 +43,74 @@ use crate::Game;
 /// threadgroup size above one simdgroup's worth of hands (64), as the gate's README proposed.
 pub const MIN_SUBTREE_HANDS: usize = 64;
 
+/// A family of GPU kernels ([`family`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    /// The native Metal kernels (macOS, feature `gpu`): subtree-major, breadth-first fallback.
+    Metal,
+    /// The CubeCL kernel (feature `gpu-cubecl`): CUDA, or wgpu (Vulkan, DX12; Metal on a Mac, for comparison).
+    Cubecl,
+    /// The hand-written WGSL kernel through wgpu (feature `gpu-wgpu`), until CubeCL reaches parity.
+    Wgsl,
+}
+
+impl Family {
+    /// The name `THETA_GPU_KERNEL` takes.
+    pub fn name(self) -> &'static str {
+        match self {
+            Family::Metal => "metal",
+            Family::Cubecl => "cubecl",
+            Family::Wgsl => "wgsl",
+        }
+    }
+
+    /// Whether this build has the family.
+    pub fn built(self) -> bool {
+        match self {
+            Family::Metal => cfg!(all(feature = "gpu", target_os = "macos")),
+            Family::Cubecl => cfg!(feature = "gpu-cubecl"),
+            Family::Wgsl => cfg!(feature = "gpu-wgpu"),
+        }
+    }
+
+    /// The cargo feature that builds it.
+    fn feature(self) -> &'static str {
+        match self {
+            Family::Metal => "gpu (macOS)",
+            Family::Cubecl => "gpu-cubecl",
+            Family::Wgsl => "gpu-wgpu",
+        }
+    }
+}
+
+/// The platform's default family: native Metal on macOS (feature `gpu`), else CubeCL, else the WGSL kernel.
+pub fn default_family() -> Family {
+    [Family::Metal, Family::Cubecl, Family::Wgsl].into_iter().find(|f| f.built()).unwrap_or(Family::Wgsl)
+}
+
+/// The family `device: "gpu"` uses: `THETA_GPU_KERNEL` (`metal`, `cubecl`, `wgsl`; empty or `auto`: the default) when
+/// set, else [`default_family`]. An error names what the variable asked for and what this build has.
+pub fn family() -> Result<Family, String> {
+    family_named(&std::env::var("THETA_GPU_KERNEL").unwrap_or_default())
+}
+
+/// [`family`] for a given value of `THETA_GPU_KERNEL`.
+pub fn family_named(asked: &str) -> Result<Family, String> {
+    let asked = asked.trim().to_ascii_lowercase();
+    let f = match asked.as_str() {
+        "" | "auto" => return Ok(default_family()),
+        "metal" => Family::Metal,
+        "cubecl" => Family::Cubecl,
+        "wgsl" | "wgpu" => Family::Wgsl,
+        other => return Err(format!("THETA_GPU_KERNEL={other}: not a GPU kernel (metal, cubecl or wgsl)")),
+    };
+    if f.built() {
+        Ok(f)
+    } else {
+        Err(format!("THETA_GPU_KERNEL={asked}: this theta was built without that kernel (cargo feature {})", f.feature()))
+    }
+}
+
 /// The kernel a `GpuRun` uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kernel {
@@ -41,17 +118,20 @@ pub enum Kernel {
     Subtree,
     /// `gpu::GpuSolver`.
     BreadthFirst,
-    /// `gpu_wgpu::WgpuSolver` (Linux, Windows).
+    /// `gpu_wgpu::WgpuSolver` (the hand-written WGSL kernel).
     Wgpu,
+    /// `gpu_cubecl::CubeclSolver`.
+    Cubecl,
 }
 
 impl Kernel {
-    /// The name in answers (`run.gpu_kernel`): "subtree" or "breadth_first".
+    /// The name in answers (`run.gpu_kernel`): "subtree", "breadth_first", "wgpu" or "cubecl".
     pub fn name(self) -> &'static str {
         match self {
             Kernel::Subtree => "subtree",
             Kernel::BreadthFirst => "breadth_first",
             Kernel::Wgpu => "wgpu",
+            Kernel::Cubecl => "cubecl",
         }
     }
 }
@@ -61,8 +141,10 @@ enum Inner {
     Subtree(Box<SubtreeSolver>),
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     BreadthFirst(Box<GpuSolver>),
-    #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+    #[cfg(feature = "gpu-wgpu")]
     Wgpu(Box<WgpuSolver>),
+    #[cfg(feature = "gpu-cubecl")]
+    Cubecl(Box<CubeclSolver>),
 }
 
 /// One call on whichever kernel runs: `each!(inner, s => expr)`.
@@ -73,8 +155,10 @@ macro_rules! each {
             Inner::Subtree($s) => $e,
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Inner::BreadthFirst($s) => $e,
-            #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+            #[cfg(feature = "gpu-wgpu")]
             Inner::Wgpu($s) => $e,
+            #[cfg(feature = "gpu-cubecl")]
+            Inner::Cubecl($s) => $e,
         }
     };
 }
@@ -187,24 +271,91 @@ fn default_budget() -> Option<u64> {
     theta_runtime::sysinfo::available_memory().map(|a| a / 2)
 }
 
+/// The GPU [`family`] would run on, in one line ("CubeCL cuda: NVIDIA GeForce RTX 4090", "wgpu (WGSL) Vulkan: ...")
+/// and whether it is a software GPU; None for the Metal family (its caller names the Metal device) or no device.
+/// The kernel is part of the text, so `theta tune`'s fingerprint changes with it and a measurement of another kernel
+/// is redone.
+pub fn portable_identity() -> Option<(String, bool)> {
+    match family().ok()? {
+        Family::Metal => None,
+        #[cfg(feature = "gpu-cubecl")]
+        Family::Cubecl => crate::gpu_cubecl::device().ok().map(|(_, i)| (i.text(), i.software)),
+        #[cfg(feature = "gpu-wgpu")]
+        Family::Wgsl => {
+            let i = crate::gpu_wgpu::adapter_info()?;
+            let n = i.name.to_ascii_lowercase();
+            let software = i.device_type == wgpu::DeviceType::Cpu
+                || ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| n.contains(s));
+            Some((format!("{} ({:?}, {:?}); driver {} {}", i.name, i.backend, i.device_type, i.driver, i.driver_info), software))
+        }
+        #[allow(unreachable_patterns)]
+        _ => None,
+    }
+}
+
 impl GpuRun {
-    /// Whether this machine has a GPU for the run (a Metal device; with `gpu-wgpu` only, a wgpu adapter).
+    /// Whether this machine has a GPU for the run: a device of [`family`]'s kernel (a Metal device; a CubeCL runtime's
+    /// device; a wgpu adapter). False when `THETA_GPU_KERNEL` names a kernel this build lacks ([`unavailable_reason`]).
+    ///
+    /// [`unavailable_reason`]: GpuRun::unavailable_reason
     pub fn available() -> bool {
-        #[cfg(all(feature = "gpu", target_os = "macos"))]
-        return SubtreeSolver::available();
-        #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
-        return WgpuSolver::available();
+        Self::unavailable_reason().is_none()
     }
 
-    /// Puts `game` on the GPU: the faster kernel that accepts it. The breadth-first one where it measured faster
-    /// (`subtree_slower`) and its working rows fit half the available memory, or where the subtree kernel does not
-    /// take the game; else the subtree kernel. An error (none accepts it) gives the reasons; the game is then as the
-    /// last kernel's `new` leaves it on a refusal.
-    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    /// Why there is no GPU for the run (None: [`available`](GpuRun::available)).
+    pub fn unavailable_reason() -> Option<String> {
+        match family() {
+            Err(e) => Some(e),
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            Ok(Family::Metal) => (!SubtreeSolver::available()).then(|| "no Metal device".to_string()),
+            #[cfg(feature = "gpu-cubecl")]
+            Ok(Family::Cubecl) => crate::gpu_cubecl::device().err(),
+            #[cfg(feature = "gpu-wgpu")]
+            Ok(Family::Wgsl) => (!WgpuSolver::available()).then(|| "no GPU adapter (wgpu found no Vulkan or DX12 GPU)".to_string()),
+            #[allow(unreachable_patterns)]
+            Ok(f) => Some(format!("this theta was built without the {} kernel", f.name())),
+        }
+    }
+
+    /// Puts `game` on the GPU with [`family`]'s kernel. Metal: the faster kernel that takes it (`start_with_budget`).
+    /// CubeCL and WGSL: their one kernel, no fallback. An error gives the reasons; the game is then as the last
+    /// kernel's `new` leaves it on a refusal.
     pub fn start(game: &mut Game) -> Result<GpuRun, String> {
+        Self::start_with(game, family()?)
+    }
+
+    /// [`start`](GpuRun::start) on the given family's kernel (tests, benchmarks).
+    pub fn start_with(game: &mut Game, family: Family) -> Result<GpuRun, String> {
+        match family {
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            Family::Metal => Self::start_metal(game),
+            #[cfg(feature = "gpu-cubecl")]
+            Family::Cubecl => {
+                let (client, info) = crate::gpu_cubecl::device()?;
+                let s = CubeclSolver::new(client, game)?;
+                let checks = if s.is_unchecked() { "unchecked" } else { "bounds-checked" };
+                Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())) })
+            }
+            #[cfg(feature = "gpu-wgpu")]
+            Family::Wgsl => {
+                let s = WgpuSolver::new(game)?;
+                let note = format!("wgpu kernel on {} ({:?})", s.adapter().name, s.adapter().backend);
+                Ok(GpuRun { inner: Inner::Wgpu(Box::new(s)), note: Some(note) })
+            }
+            #[allow(unreachable_patterns)]
+            f => Err(format!("this theta was built without the {} kernel", f.name())),
+        }
+    }
+
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    fn start_metal(game: &mut Game) -> Result<GpuRun, String> {
         Self::start_with_budget(game, default_budget())
     }
 
+    /// The Metal kernel for `game`: the faster one that accepts it. The breadth-first one where it measured faster
+    /// (`subtree_slower`) and its working rows fit `budget` bytes (`start`: half the available memory), or where the
+    /// subtree kernel does not take the game; else the subtree kernel. An error (none accepts it) gives the reasons.
+    ///
     /// `start` with `budget` bytes for the breadth-first kernel's working rows (None: no limit).
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn start_with_budget(game: &mut Game, budget: Option<u64>) -> Result<GpuRun, String> {
@@ -240,14 +391,6 @@ impl GpuRun {
         }
     }
 
-    /// Puts `game` on the GPU through wgpu (no breadth-first fallback off macOS).
-    #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
-    pub fn start(game: &mut Game) -> Result<GpuRun, String> {
-        let s = WgpuSolver::new(game)?;
-        let note = format!("wgpu kernel on {} ({:?})", s.adapter().name, s.adapter().backend);
-        Ok(GpuRun { inner: Inner::Wgpu(Box::new(s)), note: Some(note) })
-    }
-
     /// The kernel that runs.
     pub fn kernel(&self) -> Kernel {
         match self.inner {
@@ -255,13 +398,15 @@ impl GpuRun {
             Inner::Subtree(_) => Kernel::Subtree,
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Inner::BreadthFirst(_) => Kernel::BreadthFirst,
-            #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+            #[cfg(feature = "gpu-wgpu")]
             Inner::Wgpu(_) => Kernel::Wgpu,
+            #[cfg(feature = "gpu-cubecl")]
+            Inner::Cubecl(_) => Kernel::Cubecl,
         }
     }
 
     /// Why the breadth-first kernel runs, why the subtree kernel runs where the breadth-first one is faster (memory),
-    /// or which adapter the wgpu kernel uses (None on the Metal subtree kernel otherwise).
+    /// or which device the CubeCL or wgpu kernel uses (None on the Metal subtree kernel otherwise).
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()
     }
@@ -465,5 +610,80 @@ mod tests {
                 s.finish(&mut g);
             }
         }
+    }
+}
+
+/// The CubeCL route (any platform with feature `gpu-cubecl`; on a Mac its Metal device).
+#[cfg(all(test, feature = "gpu-cubecl"))]
+mod cubecl_tests {
+    use super::*;
+    use crate::bunching::{Bunching, BunchingMethod};
+    use crate::cards::parse_board;
+    use crate::range::Range;
+    use crate::tree::TreeConfig;
+
+    const OOP: &str = "AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s,K7s,Q7s";
+    const IP: &str = "AA,KK,JJ,TT,77,AK,AQ,AJ,KQ,KJ,KT,QJ,JT,T9s,98s,87s,A4s,K9s";
+
+    fn game(board: &str) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![50.0];
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        Game::new(cfg, [&Range::parse(OOP).unwrap(), &Range::parse(IP).unwrap()]).unwrap()
+    }
+
+    /// `THETA_GPU_KERNEL`'s values: the default per platform, the three names, an unknown one refused with the list.
+    #[test]
+    fn the_kernel_family_is_chosen_by_name() {
+        let default = if cfg!(all(feature = "gpu", target_os = "macos")) { Family::Metal } else { Family::Cubecl };
+        assert_eq!(family_named(""), Ok(default));
+        assert_eq!(family_named("auto"), Ok(default));
+        assert_eq!(family_named(" CubeCL "), Ok(Family::Cubecl));
+        assert_eq!(family_named("wgsl").is_ok(), cfg!(feature = "gpu-wgpu"));
+        assert_eq!(family_named("metal").is_ok(), cfg!(all(feature = "gpu", target_os = "macos")));
+        let e = family_named("vulkan").unwrap_err();
+        assert!(e.contains("metal, cubecl or wgsl"), "{e}");
+        if !cfg!(feature = "gpu-wgpu") {
+            assert!(family_named("wgsl").unwrap_err().contains("gpu-wgpu"));
+        }
+    }
+
+    /// The CubeCL kernel through the router: `run.gpu_kernel` "cubecl" with the runtime and device in the note, the
+    /// CPU kernel's answer after the same iterations, and what it refuses (bunching) an error with the reason (the
+    /// caller then solves on the CPU, loudly).
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn routes_to_the_cubecl_kernel() {
+        if let Err(e) = crate::gpu_cubecl::device() {
+            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+            eprintln!("no CubeCL device ({e}): skipped");
+            return;
+        }
+        let board = "Ks 7d 2c 5h 9s";
+        let (mut cpu, mut g) = (game(board), game(board));
+        let mut run = GpuRun::start_with(&mut g, Family::Cubecl).unwrap();
+        assert_eq!((run.kernel(), run.kernel().name()), (Kernel::Cubecl, "cubecl"));
+        assert!(run.note().is_some_and(|n| n.starts_with("CubeCL ")), "{:?}", run.note());
+        assert!(!run.is_shared() && run.bytes() > 0);
+        run.iterate(30).unwrap();
+        run.iterate(30).unwrap();
+        run.finish(&mut g).unwrap();
+        assert_eq!(g.iteration, 60);
+        for _ in 0..60 {
+            cpu.iterate();
+        }
+        let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
+        assert!((ec - eg).abs() <= 1e-3 * ec.abs().max(1e-3), "exploitability CPU {ec} vs CubeCL {eg}");
+
+        let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+"].iter().map(|r| Range::parse(r).unwrap()).collect();
+        let mut g = game(board);
+        g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
+        let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
+        assert!(e.contains("bunching"), "{e}");
     }
 }

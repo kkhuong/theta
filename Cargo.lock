@@ -4430,6 +4430,7 @@ dependencies = [
 name = "theta-postflop"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "cubecl",
  "libc",
  "libloading 0.8.9",
