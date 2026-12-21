@@ -80,6 +80,7 @@ fn storage(mut a: Value, suffix: &str) -> Value {
     match suffix {
         "lowmem" => a["low_memory"] = json!(true),
         "compact" => a["storage"] = json!("compact"),
+        "16bit" => a["storage"] = json!("16bit"),
         _ => {}
     }
     a
@@ -119,6 +120,11 @@ fn class_spots(profile: Profile) -> Vec<ClassSpot> {
             v.push(ClassSpot { feature: format!("chipev-{suffix}"), args: storage(to_target(board, acc, cap, 2000), suffix) });
             v.push(ClassSpot { feature: format!("exact-{suffix}"), args: storage(exact(to_target(board, 0.5, cap, 2000)), suffix) });
         }
+    }
+    // Storage 16bit on the subtree kernels (2026-12-21): chip EV and payoffs (16-bit with bunching runs on the CPU).
+    for (board, cap) in [(river, 3000), (turn, 2000)] {
+        v.push(ClassSpot { feature: "chipev-16bit".into(), args: storage(to_target(board, acc, cap, 2000), "16bit") });
+        v.push(ClassSpot { feature: "payoffs-16bit".into(), args: storage(with_icm(to_target(board, acc, cap, 2000)), "16bit") });
     }
     if profile == Profile::Thorough {
         v.push(ClassSpot { feature: "chipev".into(), args: flop_small(0.5, 600) });
@@ -395,9 +401,8 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
         costs.insert(d.class.clone(), d.detail["costs"].clone());
         detail.insert(d.class, d.detail);
     }
-    // 16-bit storage runs on the CPU kernel only: not a class to measure.
     let mut entry = json!({"value": if table.is_empty() { Value::Null } else { Value::Object(table.clone()) }, "default": "the GPU only with exact bunching (no tuning file); an unmeasured class: the CPU",
-        "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small with --thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact; 16-bit runs on the CPU only",
+        "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small with --thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact, 16-bit (chip EV and ICM; 16-bit with bunching runs on the CPU)",
         "candidates": "cpu, gpu (the engine's kernel), both at the GPU's share 0.3 and 0.5; never a software GPU",
         "rule": format!("medians of at least 3 runs after a warm-up; a path other than the CPU needs to agree, reach the target, and beat the CPU by max({:.0} %, twice the noise)", DEVICE_MARGIN * 100.0),
         "gpu": identity.as_ref().map(|g| json!({"name": g.text, "software": g.software})), "low_confidence": low, "costs": costs, "classes": detail});
