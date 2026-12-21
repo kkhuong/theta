@@ -1,0 +1,106 @@
+//! Where a 3-player solve runs (`device`: "cpu", "gpu", "auto"), as `gpu_kernel` routes heads-up solves: Metal on
+//! macOS (`gpu_multiway`), CubeCL off macOS (CUDA, then wgpu: the CubeCL 3-way backend's arm), else the CPU with the
+//! reason in the returned note. Never wgpu on Metal (its fast math breaks the compensated terminal sums). `auto` takes
+//! the GPU only for the spot classes measured faster than the CPU (results/gpu_3way_2026-12-21/README.md); an explicit
+//! `gpu` runs on the GPU whenever it can.
+
+use crate::multiway::run::{self, Check, Outcome, Plan};
+use crate::multiway::solver::Game;
+
+/// The device asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Device {
+    Cpu,
+    Gpu,
+    Auto,
+}
+
+impl Device {
+    pub fn parse(s: &str) -> Result<Device, String> {
+        match s {
+            "cpu" => Ok(Device::Cpu),
+            "gpu" => Ok(Device::Gpu),
+            "auto" => Ok(Device::Auto),
+            _ => Err(format!("device '{s}': cpu, gpu or auto")),
+        }
+    }
+}
+
+/// How a routed solve ran.
+pub struct Routed {
+    pub outcome: Outcome,
+    /// "cpu", "metal", "cubecl".
+    pub backend: &'static str,
+    /// Why a GPU was asked for (or `auto` considered it) and not used; `None` when it ran where asked.
+    pub note: Option<String>,
+}
+
+/// Whether `auto` takes the GPU for this spot: the classes measured faster on the GPU than on every CPU core (chip EV,
+/// the timings of results/gpu_3way_2026-12-21). Returns the reason when not.
+pub fn auto_declines(game: &Game) -> Option<String> {
+    // Measured (M3 Pro, 11 cores, 2026-12-21): river, turn and flop trees all faster on Metal; trees under ~2,000
+    // nodes are not worth the set-up.
+    if game.action_nodes < 64 {
+        return Some(format!("auto: a small tree ({} decisions) solves as fast on the CPU", game.action_nodes));
+    }
+    None
+}
+
+/// The GPU backend's refusal for this game (unsupported, no device), `None` when one can run it.
+pub fn gpu_refusal(game: &Game) -> Option<String> {
+    if let Some(why) = crate::gpu_multiway_plan::unsupported(game) {
+        return Some(why);
+    }
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    {
+        if !crate::gpu_multiway::GpuMultiway::available() {
+            return Some("no Metal device".into());
+        }
+        None
+    }
+    #[cfg(all(feature = "gpu-cubecl", not(target_os = "macos")))]
+    {
+        // The CubeCL 3-way backend's arm (CUDA, then wgpu) goes here.
+        Some("the CubeCL 3-way backend is not built yet".into())
+    }
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), all(feature = "gpu-cubecl", not(target_os = "macos")))))]
+    {
+        Some("this build has no 3-way GPU backend (features gpu on macOS, gpu-cubecl elsewhere)".into())
+    }
+}
+
+#[allow(unused_variables)]
+fn run_gpu(game: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<(Outcome, &'static str), String> {
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    {
+        return crate::gpu_multiway::run(game, plan, false, on_check).map(|o| (o, "metal"));
+    }
+    #[allow(unreachable_code)]
+    Err("no 3-way GPU backend".into())
+}
+
+/// Run `game` per `plan` on the device asked for: the CPU (`multiway::run::run`) for `Cpu`, for anything the GPU
+/// refuses, for timed unlocks and (`Auto`) for spot classes not measured faster on the GPU, with the reason in `note`.
+/// A GPU failure after the start is an error (the game may hold part of a GPU solve).
+pub fn solve(game: &mut Game, plan: &Plan, device: Device, on_check: &mut dyn FnMut(&Check)) -> Result<Routed, String> {
+    let declined = match device {
+        Device::Cpu => Some(None),
+        Device::Gpu | Device::Auto => {
+            let why = gpu_refusal(game)
+                .or_else(|| (!plan.unlock_at.is_empty()).then(|| "timed unlocks run on the CPU".to_string()))
+                .or_else(|| if device == Device::Auto { auto_declines(game) } else { None });
+            why.map(Some)
+        }
+    };
+    match declined {
+        Some(note) => {
+            let outcome = run::run(game, plan, on_check)?;
+            let note = note.map(|w| format!("ran on the CPU: {w}"));
+            Ok(Routed { outcome, backend: "cpu", note })
+        }
+        None => {
+            let (outcome, backend) = run_gpu(game, plan, on_check)?;
+            Ok(Routed { outcome, backend, note: None })
+        }
+    }
+}

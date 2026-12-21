@@ -62,6 +62,7 @@ mod gpu_lock_tests;
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_check;
 /// The 3-player GPU solve's host plan, backend-free (flattening, tables, pass order; Metal and CubeCL; 2026-12-21).
+pub mod gpu_multiway_route;
 pub mod gpu_multiway_plan;
 /// 3-player postflop DCFR on Metal (chip EV; results/gpu_3way_2026-12-21).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
