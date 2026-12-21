@@ -46,6 +46,12 @@ was stopped on purpose at 28 of 58 tests, all 28 passed (raw/mac/tests_after_spl
 there. On the pod: CUDA 6/6, Vulkan 7/7, `gpu_check`
 and the lock tests 9/9.
 
+**Software Vulkan (lavapipe, Mesa 25.2.8, as in CI):** the CI step's tests pass on a CPU pod, 20 of 20, in 305 s, and in
+57 s with rivers only (`THETA_GPU_TEST_SPOTS=small`): results/gpu_cloud/pods/j2heuosxki0zk3, tree 652a823. The earlier CI
+runs had panicked in the 16-bit solve's set-up. 16-bit exploitability: river 0.07106 (CPU 0.07101), turn 0.08962 (CPU
+0.08989). Compact on the small river has the widest gap: 0.1319 there, 0.103 on the other devices, 0.0917 on the CPU, and
+the test allows up to 0.1435. The fixed 16-bit solve and the node-lock tests have not run on WARP yet.
+
 ### CubeCL-Metal and native Metal: different multiply-add contraction (confirmed)
 
 The two 16-bit kernels do not give equal bits over a solve. Both compilers fuse `a*b + c` into one rounding, but in
