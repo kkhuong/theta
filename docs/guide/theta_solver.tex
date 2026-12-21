@@ -1152,6 +1152,16 @@ table, 177\,MB) are written once to a cache file and memory-mapped read-only by 
 instead of 0.2\,s, four FGS processes at once hold 128\,MB of private memory instead of 1.1\,GB, and four enumerated
 6-max solves at once run 30\pct{} faster, most likely because they read one physical copy of the 85\,MB three-way table.
 
+\paragraph{Preflop speed without changing a bit.} FGS spends most of its time in the threshold searches. Each
+candidate threshold is valued through 13-term three-way sums, a chain of dependent additions. The searches
+therefore value four candidates side by side: the same candidates, operations and comparisons, so the same
+thresholds to the last bit. Only the chains of different candidates now overlap in the core. HRC's classic order
+keeps the one-at-a-time search as the reference, and a test compares the two bit for bit. FGS at depths 2--3 got
+18--21\pct{} faster (9 players, depth 2: 14.5\,s to 11.6\,s). The Monte Carlo engine updates regrets with plain
+loads and stores when one thread owns the tree, evaluates a player's hand only when a showdown needs it, and
+reuses each deal's vectors. Same bits; 6\pct{} faster on one thread. Details, and the changes that measured
+slower: \cmd{preflop_speed_2026-12-20}.
+
 \paragraph{Compatibility checks.} The enumerated and Monte Carlo preflop engines were compared with HRC on identical
 inputs: the same trees, end-state equities and per-class strategies after every iteration, with zero difference, for
 2--9 players, all equity models, preflop trees and postflop configurations (Monte Carlo on one thread from a fixed
