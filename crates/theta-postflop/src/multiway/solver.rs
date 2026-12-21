@@ -711,8 +711,16 @@ impl Game {
     /// (EV, best-response gain) per player: `ev()` and `best_response()` in one walk per player (`values_both`:
     /// the terminals, which the two share, evaluated once; the same numbers, bit for bit).
     pub fn exploitability(&self) -> (Vec<f64>, Vec<f64>) {
+        let (ev, gain, _) = self.exploitability_values();
+        (ev, gain)
+    }
+
+    /// `exploitability`, and each player's root values under the average strategies that it computed on the way
+    /// (`hand_evs_from` turns them into `hand_evs` without another walk while the game is unchanged).
+    pub fn exploitability_values(&self) -> (Vec<f64>, Vec<f64>, Vec<Vec<f32>>) {
         let mut ev = vec![];
         let mut br = vec![];
+        let mut values = vec![];
         for p in 0..self.ctx.n {
             let nh = self.ctx.hands[p].len();
             let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
@@ -720,9 +728,10 @@ impl Game {
             let norm = self.norm(p);
             ev.push(self.per_deal_norm(p, &avg, &norm));
             br.push(self.per_deal_norm(p, &best, &norm));
+            values.push(avg);
         }
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        (ev, gain)
+        (ev, gain, values)
     }
 
     /// `exploitability` as two walks (`ev()` then `best_response()`): the reference of `values_both`'s test.
@@ -816,7 +825,12 @@ impl Game {
 
     /// Per-hand EV at the root under the average strategies (0 where the hand can't be dealt).
     pub fn hand_evs(&self, p: usize) -> Vec<f64> {
-        let v = self.root_values(p, Mode::Avg);
+        self.hand_evs_from(p, &self.root_values(p, Mode::Avg))
+    }
+
+    /// `hand_evs` from player `p`'s root values under the average strategies (`exploitability_values` of the game
+    /// as it is now: the same numbers, without walking the tree again).
+    pub fn hand_evs_from(&self, p: usize, v: &[f32]) -> Vec<f64> {
         let norm = self.norm(p);
         v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 { x as f64 / d } else { 0.0 }).collect()
     }
