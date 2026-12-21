@@ -666,6 +666,10 @@ Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more th
 - Merge origin/main (and your base) and `cargo check` every feature combination you touch.
 - Docs prose goes in its own subsection (one place to merge).
 - `scripts/secret-scan.sh origin/main..HEAD`.
+- Share code wherever it costs no speed (Kevin, 2026-12-21): host-side logic (plans, solve loops, routing, checks, test
+  helpers, cloud launchers) lives once, behind small traits or generics, and every backend or path uses it. Hot
+  kernels may stay specialised when sharing would cost measured speed; mark deliberate duplication in a comment.
+  Before writing a helper, look for an existing one.
 - Where to run what: heavy suites on the public CI, Metal tests on the Mac, focused tests and timings locally.
   Builds gate on `scripts/bench.sh wait` and on `~/Code/.memguard_hold` not existing.
 
