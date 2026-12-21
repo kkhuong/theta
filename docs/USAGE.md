@@ -955,8 +955,10 @@ this machine for the tree's class (street, size, chip EV / payoffs / exact bunch
 exact bunching (`"bunching": {..., "method": "exact"}`: 8x faster on a river, 4.7x on a turn on an M3 Pro); chip EV
 and tournament payoffs on the CPU, which is as fast or faster for them (`results/finish_2026-12-14.md`,
 `results/tune_2026-12-14.md`). `"gpu"` forces the GPU
-for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; the full tree, about 3x its CPU
-memory); locks, separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
+for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; about 3x its CPU memory). Since
+2026-12-20 every GPU kernel (Metal breadth-first and subtree, wgpu) solves the suit-isomorphic tree as the CPU builds it
+(paired and trips flops, two-tone and monotone boards: a third to two thirds less GPU memory; results/
+gtopen_port_2026-12-20); with exact bunching and on device both it builds the full tree, as before; locks, separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
 CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran; a lock after a
 GPU solve re-solves on the CPU. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
 

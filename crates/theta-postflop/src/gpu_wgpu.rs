@@ -248,6 +248,7 @@ fn shader_source(plan: &Plan, tg: usize, hpt: usize, nb: usize, parts: usize) ->
         ("NCT", 52 * parts),
         ("NG", ng),
         ("LI", plan.li as usize),
+        ("MRSIZE", if plan.mir.is_empty() { 1 } else { maxh }),
     ] {
         head.push_str(&format!("const {k}: u32 = {v}u;\n"));
     }
@@ -265,8 +266,8 @@ fn shader_source(plan: &Plan, tg: usize, hpt: usize, nb: usize, parts: usize) ->
 
 /// Workgroup memory bytes of the kernel: the sweep rows, the chunk totals, the card parts' totals, the flags (each
 /// variable rounded up to 16 bytes, as wgpu counts them).
-fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize) -> usize {
-    [nb * (4 * maxh + 53), tg, tg.div_ceil(32), 52 * parts, 3].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
+fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize, mirrors: bool) -> usize {
+    [nb * (4 * maxh + 53), tg, tg.div_ceil(32), 52 * parts, 3, if mirrors { maxh } else { 1 }].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
 }
 
 fn words_f32(x: &[f32]) -> impl Iterator<Item = u32> + '_ {
@@ -295,7 +296,18 @@ impl WgpuSolver {
 
     /// `new` with an explicit unit target (tests; default: the best cut, or `THETA_GPU_SUBTREE_UNITS`).
     pub fn with_options(game: &mut Game, units: Option<usize>) -> Result<WgpuSolver, String> {
-        let li = subtree_plan::prepare(game)?;
+        Self::build(game, units, true)
+    }
+
+    /// `new`, a suit-isomorphic (reduced) tree expanded to the full one first when `keep_reduced` is false (the path
+    /// before 2026-12-20; differential tests, A/B). By default a reduced tree stays reduced, its left-out cards read
+    /// through their twins as the CPU does (`subtree_plan::Plan::mir`).
+    pub fn with_isomorphism(game: &mut Game, keep_reduced: bool) -> Result<WgpuSolver, String> {
+        Self::build(game, None, keep_reduced)
+    }
+
+    fn build(game: &mut Game, units: Option<usize>, keep_reduced: bool) -> Result<WgpuSolver, String> {
+        let li = subtree_plan::prepare_with(game, false, keep_reduced)?;
         let gpu = shared()?;
         let info = gpu.info.clone();
         let limits = gpu.limits.clone();
@@ -314,14 +326,16 @@ impl WgpuSolver {
         let tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let parts = (tg / 52).max(1);
         let wg_limit = limits.max_compute_workgroup_storage_size as usize;
-        let nb = if workgroup_bytes(maxh, tg, 2, parts) <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
-        let need = workgroup_bytes(maxh, tg, nb, parts);
+        let mirrors = !plan.mir.is_empty();
+        let nb = if workgroup_bytes(maxh, tg, 2, parts, mirrors) <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
+        let need = workgroup_bytes(maxh, tg, nb, parts, mirrors);
         if need > wg_limit {
             return Err(format!("GPU {}: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the adapter has {wg_limit}", info.name));
         }
-        // One read-only table of u32 words: a header with each table's offset (words 0 to 9, in the shader's order),
-        // the node tables, the hands, the weights, the sweep layouts, the units, the coefficients.
-        let mut tab: Vec<u32> = vec![0; 10];
+        // One read-only table of u32 words: a header with each table's offset (words 0 to 12, in the shader's order),
+        // the node tables, the hands, the weights, the sweep layouts, the units, the coefficients, a reduced tree's
+        // left-out cards, the hand permutations and the orbit representatives.
+        let mut tab: Vec<u32> = vec![0; 13];
         let mut slot = 0usize;
         let mut put = |_name: &'static str, words: Vec<u32>, tab: &mut Vec<u32>| {
             tab[slot] = tab.len() as u32;
@@ -353,6 +367,9 @@ impl WgpuSolver {
         put("OFF_SEG", plan.seg.iter().map(|&s| s as u32).collect(), &mut tab);
         put("OFF_UNITS", plan.units.clone(), &mut tab);
         put("OFF_COEF", plan.coefs.iter().flat_map(|c| c.map(f32::to_bits)).collect(), &mut tab);
+        put("OFF_MIR", plan.mir.clone(), &mut tab);
+        put("OFF_PERM", if mirrors { plan.perm.clone() } else { vec![] }, &mut tab);
+        put("OFF_ORB", plan.orb.clone(), &mut tab);
         tab.push(0);
         let entries = plan.entries.max(1);
         let row_bytes = entries as u64 * 4;
@@ -912,15 +929,136 @@ mod tests {
 
     /// The generated shader parses and validates (naga, no adapter needed) for a river, a turn and both modes, so a
     /// machine without any GPU still checks the WGSL.
+    /// A suit-isomorphic (reduced) game: a paired rainbow or trips flop with all-in runouts and river bets, or a turn,
+    /// with symmetric ranges.
+    fn reduced(board: &str, li: bool) -> Game {
+        built(board, li, true)
+    }
+
+    /// `reduced`'s game, built reduced or in full.
+    fn built(board: &str, li: bool, isomorphic: bool) -> Game {
+        let flop = board.split_whitespace().count() == 3;
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic }).unwrap();
+        if li {
+            let mut g = crate::tree::build_without_sums(build);
+            g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        } else {
+            build()
+        }
+    }
+
+    /// The reduced tree on the wgpu kernel (Kevin 2026-12-20): solved as it is, left-out cards read through their twins
+    /// as the CPU does; it tracks the CPU's reduced solve and the expanded GPU solve (exploitability and EVs within 0.2
+    /// % of the pot) and holds less GPU memory than the expanded tree.
+    #[test]
+    #[cfg_attr(miri, ignore = "wgpu (calls into the GPU driver), which Miri cannot run")]
+    fn wgpu_reduced_trees_match_the_cpu() {
+        if !gpu_or_skip() {
+            return;
+        }
+        // A reduced tree needs a chance node (a turn at least), whose kernel a software adapter like WARP compiles for
+        // many minutes (THETA_GPU_TEST_SPOTS=small: the smallest river's tests only; it timed out the windows-warp job
+        // on 2026-12-20). lavapipe and real GPUs run it.
+        if small_only() {
+            eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (a reduced tree needs a turn)");
+            return;
+        }
+        let boards: &[&str] = &["7c 7d Ah", "7c 7d 7h", "Ks Kd 5h", "Kh 9h 5d 2d"];
+        for &board in boards {
+            for li in [false, true] {
+                let mut cpu = reduced(board, li);
+                let mut g = reduced(board, li);
+                let mut s = WgpuSolver::new(&mut g).unwrap();
+                assert!(g.is_isomorphic(), "{board}: expanded");
+                let rb = s.bytes();
+                // The path before: the full tree built as such.
+                let mut f = built(board, li, false);
+                let mut t = WgpuSolver::new(&mut f).unwrap();
+                let fb = t.bytes();
+                eprintln!("{board} li {li}: bytes reduced {rb} vs full {fb}");
+                assert!(rb < fb, "{board} li {li}: {rb} vs {fb}");
+                if li {
+                    // The last iterate: the best of the checkpoints (`crate::li_best`).
+                    let (cb, cl) = crate::li_best(&mut cpu, |g, n| (0..n).for_each(|_| g.iterate()));
+                    let (gb, gl) = crate::li_best(&mut g, |g, n| {
+                        s.iterate(n).unwrap();
+                        s.sync_strategy_sums(g).unwrap();
+                        g.park_last_iterate();
+                    });
+                    s.finish(&mut g).unwrap();
+                    eprintln!("  best exploitability: wgpu reduced {gb:.5}, CPU reduced {cb:.5}");
+                    assert!(gb <= 1.5 * cb + 2e-4 * cpu.cfg.pot, "{board}: wgpu reduced best {gb} vs CPU best {cb}");
+                    let (vg, vc) = (g.ev_fast(), cpu.ev_fast());
+                    assert!((0..2).all(|p| (vg[p] - vc[p]).abs() <= gl + cl), "{board}: EV {vg:?} vs {vc:?}");
+                    continue;
+                }
+                for _ in 0..40 {
+                    cpu.iterate();
+                }
+                s.iterate(40).unwrap();
+                s.finish(&mut g).unwrap();
+                t.iterate(40).unwrap();
+                t.finish(&mut f).unwrap();
+                for (name, x) in [("CPU reduced", &cpu), ("wgpu full", &f)] {
+                    match crate::gpu_answer_agrees(&g, x) {
+                        Ok(w) => eprintln!("  vs {name}: {w}"),
+                        Err(w) => panic!("{board}: wgpu reduced vs {name}: {w}"),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "experiment"]
+    fn wgpu_li_reduced_over_time() {
+        let (mut cpu, mut red, mut full) = (built("Ks Kd 5h", true, true), built("Ks Kd 5h", true, true), built("Ks Kd 5h", true, false));
+        let mut sr = WgpuSolver::new(&mut red).unwrap();
+        let mut sf = WgpuSolver::new(&mut full).unwrap();
+        let mut done = 0u32;
+        for step in [100u32, 200, 400, 600, 800, 1200, 1600] {
+            while done < step {
+                cpu.iterate();
+                done += 1;
+            }
+            let k = if step == 100 { 100 } else { step - [100u32, 200, 400, 600, 800, 1200, 1600][[100u32, 200, 400, 600, 800, 1200, 1600].iter().position(|&x| x == step).unwrap() - 1] };
+            sr.iterate(k).unwrap();
+            sf.iterate(k).unwrap();
+            sr.sync_strategy_sums(&mut red).unwrap();
+            sf.sync_strategy_sums(&mut full).unwrap();
+            red.park_last_iterate();
+            full.park_last_iterate();
+            let e = |g: &Game| g.exploitability_fast().0;
+            eprintln!("{step}: CPU {:.5} wgpu reduced {:.5} wgpu full {:.5}", e(&cpu), e(&red), e(&full));
+            red.unpark_last_iterate();
+            full.unpark_last_iterate();
+        }
+    }
+
     #[test]
     fn wgpu_shader_validates() {
-        for (board, li) in [("Ks 7d 2c 5h 9s", false), ("Ks 7d 2c 5h", false), ("Ks 7d 2c 5h", true)] {
+        for (board, li) in [("Ks 7d 2c 5h 9s", false), ("Ks 7d 2c 5h", false), ("Ks 7d 2c 5h", true), ("Kh 9h 5d 2d", false)] {
             let mut g = game(board, &[50.0], 2, true);
             if li {
                 g = crate::tree::build_without_sums(|| game(board, &[50.0], 2, true));
                 g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
             }
-            let li = subtree_plan::prepare(&mut g).unwrap();
+            if board == "Kh 9h 5d 2d" {
+                // A reduced turn: the left-out cards' path of the shader (MRSIZE = MAXH).
+                g = reduced(board, false);
+                assert!(g.is_isomorphic());
+            }
+            let li = subtree_plan::prepare_with(&mut g, false, true).unwrap();
             let order = subtree_plan::preorder(&g);
             let plan = Plan::build(&g, &order, PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false }).unwrap();
             for (tg, hpt) in [(544, 2), (1088 / 2, 2), (64, 17)] {

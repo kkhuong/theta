@@ -1,4 +1,6 @@
-# Numbers used in theta.tex and their sources
+# Numbers used in the guide (theta_solver.tex) and their sources
+
+Carried over from the research paper (retired 2026-12-20, merged into the guide); the guide's own appendix "Where the numbers come from" lists the sources of the 2026-12-20 material.
 
 Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 
@@ -120,7 +122,7 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 ## §5 Experiments
 - Table 10 spot definitions (432/333 combos, pots, stacks, bets, ICM structure, BB ante on top): exp (E2 Setup), `results/kernel_2026-12-14.md`.
 - Table 11 (iterations to 0.3 %): exp, E2 first table (rows dcfr ... ireg-prm+, dcfr/li, dcfr+/li).
-- Figure 3: `results/experiments_2026-12-14/iters_turn_srp.tsv`, `iters_icm_turn.tsv` (extracted to `docs/paper/data/`).
+- Figure 3: `results/experiments_2026-12-14/iters_turn_srp.tsv`, `iters_icm_turn.tsv` (extracted to `docs/guide/data/`).
 - Table 12 (times, RSS): exp, E2 time table and E3 time table.
 - E2 text: 1.24-2.4x, 8x, 30-35 %, 40 %, within 5 %, river_polar 20 / 0.001 % in 40-80 / >2000, IREG 36 % at 400, river_srp3 200/225/300/300 and 2.7 %: exp E2.
 - E3 text: 0.78-1.47x, 19.5 → 9.8 MB, 0.53-0.55x, 1.15x, 1.46-1.49x, 1.68x, 0.83-0.99x, 1-2 % at 2000, 3-way 250 vs 350: exp E3.
