@@ -943,7 +943,7 @@ const GRID_MAX: u32 = 65_535;
 
 /// A device buffer and its length in elements (launches state it).
 #[derive(Clone)]
-struct Buf {
+pub(crate) struct Buf {
     h: Handle,
     len: usize,
 }
@@ -1050,7 +1050,7 @@ fn up_u16(client: &Client, x: &[u16]) -> Buf {
     up_words(client, x.len(), |i| x[i] as u32)
 }
 
-fn up_f32(client: &Client, x: &[f32]) -> Buf {
+pub(crate) fn up_f32(client: &Client, x: &[f32]) -> Buf {
     up_words(client, x.len(), |i| x[i].to_bits())
 }
 
@@ -1059,7 +1059,7 @@ fn zeros(client: &Client, n: usize) -> Buf {
     Buf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(vec![0u8; len * 4])), len }
 }
 
-fn read_f32(client: &Client, b: &Buf, n: usize) -> Result<Vec<f32>, String> {
+pub(crate) fn read_f32(client: &Client, b: &Buf, n: usize) -> Result<Vec<f32>, String> {
     let bytes = client.read_one(b.h.clone()).map_err(|e| format!("CubeCL: {e:?}"))?;
     Ok(bytes.chunks_exact(4).take(n).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
 }
@@ -1306,7 +1306,7 @@ struct Enc<'a> {
 }
 
 /// `BufferArg` of one of our buffers.
-fn arg(b: &Buf) -> BufferArg {
+pub(crate) fn arg(b: &Buf) -> BufferArg {
     // SAFETY: a buffer of ours made by `up_u32` / `zeros` with exactly `len` four-byte elements, never resized; the
     // launches are CubeCL's checked ones (bounds-checked in the kernel).
     unsafe { BufferArg::from_raw_parts(b.h.clone(), b.len) }

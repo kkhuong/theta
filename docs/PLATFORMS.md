@@ -712,10 +712,15 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 **3-player solves** (`gpu_multiway_cubecl`, 2026-12-21, results/gpu_3way_cubecl_2026-12-21; design:
 [gpu_multiway](design/gpu_multiway_2026-12-21.md)). The Metal kernel's host plan, solve loop, checks and router
 (`gpu_multiway_plan`, `gpu_multiway_check`, `gpu_multiway_route`) with the kernels written in `#[cube]`:
-- **CUDA is the only runtime off the Mac that has run it.** The terminal sums are double-float (two f32, `gpu_df_cube`), which needs f32 arithmetic
-  in program order. Before a solve the device is asked for a sum that f32 cannot hold (`df_refusal`); one that loses the
-  low part is refused and the CPU solves, with the reason in the returned note. wgpu fails it on NVIDIA's Vulkan driver
-  (RTX 3090) and on Metal. AMD and Intel cards are untested: the probe decides there.
+- **CUDA is the only runtime off the Mac that has solved with it.** The terminal sums are double-float (two f32,
+  `gpu_df_cube`), which breaks where a compiler reorders or fuses f32 arithmetic. Before a solve the device computes a
+  sum and products that f32 cannot hold (`df_refusal`, cases in `gpu_df_check`); one that gets them wrong is refused
+  and the CPU solves, with the reason in the returned note. wgpu fails on NVIDIA's Vulkan driver (RTX 3090) and on
+  Metal. AMD and Intel cards: untested; decided by the probe at run time.
+- **Products**: CUDA fuses `*` with a later `-`, so a double-float product must form its rounded part with
+  `fma(a, b, 0)`, never `a * b`.
+- **`auto`** takes CUDA from 10,000 decisions (`auto_min_decisions`): a river ran slower than on the CPU, a turn of
+  10,410 decisions 3.6x faster (RTX 3090 against 6 threads of a Ryzen 7 5800X).
 - **Tables that differ from Metal's on purpose**: a rank table per river context (where each strength starts and ends
   in each card's hands) replaces a binary search per hand and card, and the walk over every hand is cut in 32 chunks.
 - **Env**: `THETA_GPU3_DF=0` sums in compensated f32 (a comparison, not a mode to use). On a Mac the tests run on

@@ -242,17 +242,6 @@ kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
 asan = "none: the site only states lengths to CubeCL; the device memory it describes is outside the sanitizer"
 
 [[site]]
-file = "crates/theta-postflop/src/gpu_df_cube.rs"
-item = "run_canary"
-sites = 1
-safety = "The double-float probe: `BufferArg::from_raw_parts` states each handle's element count; both handles are made in the same function from exactly that many four-byte words (the inputs, the 8-word output). The launch is CubeCL's checked one."
-safe_variant = "none: a GPU buffer's contents have no safe view; the expected value is computed exactly in f64 on the CPU"
-diff_test = ["gpu_df_cubecl_canary"]
-miri = "none: CubeCL calls into the GPU driver, which Miri cannot run"
-kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
-asan = "none: the site only states lengths to CubeCL; the device memory it describes is outside the sanitizer"
-
-[[site]]
 file = "crates/theta-postflop/src/gpu_multiway_cubecl.rs"
 item = "arg"
 sites = 1

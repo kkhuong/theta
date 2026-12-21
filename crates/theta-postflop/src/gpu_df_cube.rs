@@ -13,6 +13,7 @@
 use cubecl::prelude::*;
 
 use crate::gpu_df_check::{product_fault, sum_fault, Products, PRODUCT_INPUTS};
+use crate::gpu_multiway_cubecl::{arg, read_f32, up_f32};
 
 /// A double-float: `hi + lo` with |lo| <= ulp(hi) / 2 after every operation here.
 #[derive(CubeType, Clone, Copy)]
@@ -112,15 +113,11 @@ pub fn df_canary(x: &[f32], out: &mut [f32], n: u32) {
 /// Run `df_canary` on `client`: (hi, lo) of the sum of `x`, of `y * y` by `df_mul` and by `df_mulf`,
 /// and of `1 + y * y` with the product in f32.
 pub(crate) fn run_canary(client: &Client, x: &[f32], y: f32) -> Result<((f32, f32), Products), String> {
-    let bytes: Vec<u8> = x.iter().chain([&y]).flat_map(|v| v.to_le_bytes()).collect();
-    let xin = client.create_from_slice(&bytes);
-    let out = client.create_from_slice(&[0u8; 32]);
-    // SAFETY: both handles were made just above from exactly `x.len() + 1` and 8 four-byte words; the launch is
-    // CubeCL's checked one.
-    let (ax, ao) = unsafe { (BufferArg::from_raw_parts(xin, x.len() + 1), BufferArg::from_raw_parts(out.clone(), 8)) };
-    df_canary::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), ax, ao, x.len() as u32);
-    let b = client.read_one(out).map_err(|e| format!("CubeCL: {e:?}"))?;
-    let f = |i: usize| f32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
+    let input: Vec<f32> = x.iter().copied().chain([y]).collect();
+    let (xin, out) = (up_f32(client, &input), up_f32(client, &[0.0; 8]));
+    df_canary::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), arg(&xin), arg(&out), x.len() as u32);
+    let r = read_f32(client, &out, 8)?;
+    let f = |i: usize| r[i];
     Ok(((f(0), f(1)), Products { mul: (f(2), f(3)), mulf: (f(4), f(5)), sum_of_product: (f(6), f(7)) }))
 }
 
