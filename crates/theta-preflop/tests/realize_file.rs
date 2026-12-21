@@ -19,7 +19,7 @@ fn round(solver: &McSolver, settings: &Settings, file: Option<RoundFile>) -> (Ta
     let stub = |r: &FlopRequest| -> Result<FlopEvs, String> {
         calls.fetch_add(1, Ordering::Relaxed);
         // Values with every bit in use, that depend on the ranges.
-        let sum: f64 = r.ranges[0].iter().zip(&r.ranges[1]).enumerate().map(|(c, (a, b))| (a + b) / (c as f64 + 3.7)).sum();
+        let sum: f64 = r.ranges[0].iter().zip(&r.ranges[1]).enumerate().map(|(c, (&a, &b))| f64::from(a + b) / (c as f64 + 3.7)).sum();
         let hands = |p: usize| (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, r.pot * (sum + c as f64).sin().abs() / 3.0, r.pot / 7.0)).collect();
         Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.01, iterations: 7 })
     };

@@ -19,9 +19,16 @@ fn spot(postflop: Value, extra: Value) -> Value {
     a
 }
 
-fn solve(args: &Value) -> Value {
-    compat::set(Compat::Fixed);
+fn solve_in(mode: Compat, args: &Value) -> Value {
+    // The mode belongs to the process: one solve at a time.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    compat::set(mode);
     theta_api::call("nash", args).unwrap().json
+}
+
+fn solve(args: &Value) -> Value {
+    solve_in(Compat::Fixed, args)
 }
 
 /// The answer without the report of the rounds (times, and where the solves came from).
@@ -95,7 +102,7 @@ fn a_repeated_realization_solve_gives_the_same_answer_and_solves_no_flop_again()
 #[test]
 fn hands_and_settings_that_differ_never_share_a_file() {
     let dir = TempDir::new("realize-key");
-    let key = |post: Value, extra: Value| -> String {
+    let key = |mode: Compat, post: Value, extra: Value| -> String {
         let mut p = json!({"type": "realization", "rounds": 1, "min_frequency": 2.0, "cache_dir": dir.path().to_str().unwrap()});
         for (k, v) in post.as_object().unwrap() {
             p[k] = v.clone();
@@ -104,9 +111,12 @@ fn hands_and_settings_that_differ_never_share_a_file() {
         for (k, v) in extra.as_object().unwrap() {
             e[k] = v.clone();
         }
-        solve(&spot(p, e))["realization"]["cache"].as_str().unwrap().to_string()
+        solve_in(mode, &spot(p, e))["realization"]["cache"].as_str().unwrap().to_string()
     };
     let mut seen = std::collections::BTreeMap::new();
+    // One runout in both, so that the mode is the only difference.
+    let one = || json!({"runouts": 1});
+    seen.insert(key(Compat::Hrc, json!({}), one()), "HRC mode".to_string());
     for (post, extra) in [
         (json!({}), json!({})),
         (json!({}), json!({"skip_sb": true})),
@@ -129,7 +139,7 @@ fn hands_and_settings_that_differ_never_share_a_file() {
         (json!({"tournament": true}), json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}})),
     ] {
         let name = format!("{post} {extra}");
-        if let Some(other) = seen.insert(key(post, extra), name.clone()) {
+        if let Some(other) = seen.insert(key(Compat::Fixed, post, extra), name.clone()) {
             panic!("{name} and {other} share their files");
         }
     }
