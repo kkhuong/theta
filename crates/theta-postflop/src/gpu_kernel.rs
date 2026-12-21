@@ -219,7 +219,7 @@ impl GpuRun {
                 None => (None, None),
             },
         };
-        let why = match refusal {
+        let why = match refusal.clone() {
             None => match SubtreeSolver::new(game) {
                 Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: note.take() }),
                 Err(e) => e,
@@ -228,7 +228,15 @@ impl GpuRun {
         };
         match GpuSolver::new(game) {
             Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")) }),
-            Err(e) => Err(if e == why { e } else { format!("{e} (subtree kernel: {why})") }),
+            Err(e) => {
+                // Preferred for speed but refused: the subtree kernel, when it takes the game and was not tried yet.
+                if refusal.is_some() && subtree_unsupported(game).is_none() {
+                    if let Ok(s) = SubtreeSolver::new(game) {
+                        return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")) });
+                    }
+                }
+                Err(if e == why { e } else { format!("{e} (subtree kernel: {why})") })
+            }
         }
     }
 
