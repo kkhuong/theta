@@ -53,6 +53,12 @@ pub mod gpu_wgpu;
 /// The subtree kernel written once in CubeCL (feature `gpu-cubecl`): the GPU path off macOS (results/gpu_cubecl_2026-12-20).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_cubecl;
+/// Node locks on the GPU kernels against the CPU (Metal, CubeCL; 2026-12-21).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu_lock_tests;
+/// Tests: the shared GPU-vs-CPU comparison (every kernel against a CPU solve, gaps per class; 2026-12-21).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+pub(crate) mod gpu_check;
 pub mod kernel;
 /// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod ladder;

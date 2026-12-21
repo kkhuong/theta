@@ -23,6 +23,11 @@ pub(super) struct Device {
     pub(super) warning: Option<String>,
     /// `device: "gpu_only"`: refuse rather than fall back to the CPU (benchmarks, scripts).
     pub(super) strict: bool,
+    /// `auto` chose the device (nothing asked for the GPU by name): a locked solve then stays on the CPU ([`start`]).
+    pub(super) auto: bool,
+    /// Why this solve's locks kept it on the CPU (set by [`start`] per solve, so an unlocked re-solve has `auto`'s
+    /// device and note back).
+    pub(super) lock_note: Option<String>,
 }
 
 impl Device {
@@ -126,7 +131,8 @@ fn both_refusal() -> Option<String> {
 /// auto picks both only where theta tune measured it fastest for the class (never by a built-in rule).
 /// both that cannot run falls back to what auto would pick between the CPU and the GPU, with the reason.
 /// `last_iterate`: Some((storage, bytes)) for those modes: "lowmem" or "compact" (the class's feature suffix) and the
-/// bytes a GPU run needs in all (the full tree in that storage and the GPU's working rows).
+/// bytes a GPU run needs in all (the full tree in that storage and the GPU's working rows); "16bit" for storage 16bit
+/// (DCFR with sums on the subtree kernels, 2026-12-21) the same way.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn choose_device(
     requested: Option<&str>,
@@ -298,6 +304,8 @@ pub(super) fn choose_device(
     chosen.class = Some(class);
     chosen.tree_bytes = full_tree_bytes;
     chosen.strict = strict;
+    // A device both that was refused is auto's choice too.
+    chosen.auto = requested == "auto" || (requested == "both" && chosen.both.is_none());
     Ok(chosen)
 }
 
@@ -416,6 +424,29 @@ fn gpu_identity_probe() -> Option<GpuIdentity> {
     None
 }
 
+/// Why storage 16bit cannot run on the GPU here (None: it can, on the subtree kernels: native Metal and CubeCL since
+/// 2026-12-21, results/gpu_cubecl_storage_2026-12-21): with bunching (neither subtree kernel takes it with 16-bit rows
+/// yet), on device both (the split engine walks the top tree on the CPU in f32), or on the WGSL kernel.
+pub(super) fn sixteen_refusal(bunching: bool, both: bool) -> Option<String> {
+    if bunching {
+        Some("storage 16bit with bunching runs on the CPU kernel only".into())
+    } else if both {
+        Some("storage 16bit is not on the CPU+GPU split (device gpu runs it)".into())
+    } else if wgsl_family() {
+        Some("the WGSL kernel has no 16-bit storage (THETA_GPU_KERNEL=cubecl or metal runs it)".into())
+    } else {
+        None
+    }
+}
+
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+fn wgsl_family() -> bool {
+    theta_postflop::gpu_kernel::family() == Ok(theta_postflop::gpu_kernel::Family::Wgsl)
+}
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+fn wgsl_family() -> bool {
+    false
+}
 
 /// A run on both: (the GPU's share, the engine's note, (units on the GPU, all units)).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -490,17 +521,24 @@ pub(super) fn observe_solve(d: &Device, on_gpu: bool, both_share: Option<f32>, s
     theta_preflop::tuning::observe(class, &device, seconds / iterations as f64 / (d.tree_bytes as f64 / 1e9));
 }
 
-/// Starts the GPU (device gpu) or the CPU+GPU split (device both) of a fast-kernel solve with iterations to run; a
-/// lock or a refusal leaves the spot on the CPU with the reason (an error for a required device or gpu_only).
+/// Starts the GPU (device gpu, node locks included) or the CPU+GPU split (device both; no locks) of a fast-kernel solve
+/// with iterations to run; a refusal leaves the spot on the CPU with the reason (an error for a required device or gpu_only).
 pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Option<engine::Both>), String> {
     let mut gpu: Option<engine::Gpu> = None;
     // Both: the CPU and the GPU on one solve (theta-postflop gpu_split).
     let mut both: Option<engine::Both> = None;
+    // Auto runs a solve on the GPU only where it was measured faster, and locked solves are not measured yet
+    // (results/gpu_parity_2026-12-21, Timings): the CPU. Device gpu runs them on the GPU.
+    spot.device.lock_note = None;
+    if spot.device.auto && spot.device.gpu && !spot.locked.is_empty() {
+        spot.device.lock_note = Some("auto chose the CPU: node locks are not measured on the GPU yet (device gpu runs them there)".into());
+        return Ok((None, None));
+    }
     // Both: the CPU and the GPU on one solve (theta-postflop gpu_split), when the spot was built for it.
     {
         if let Some(share) = spot.device.both {
             let refused = if !spot.locked.is_empty() {
-                Some("node locks are not on the GPU".to_string())
+                Some("node locks are not on the CPU+GPU split (device gpu runs them)".to_string())
             } else {
                 match spot.engine.both_start(share, spot.threads) {
                     Ok(b) => {
@@ -519,21 +557,15 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
             }
         }
     }
+    // Node locks run on the GPU too (Metal and CubeCL, 2026-12-21: theta-postflop `subtree_plan::lock_entry`); a kernel
+    // that refuses them (the WGSL kernel) gives its reason and the solve runs on the CPU, loudly.
     if spot.device.gpu && spot.device.both.is_none() {
-        if !spot.locked.is_empty() {
-            if spot.device.strict {
-                return Err(format!("{DEVICE_REFUSED}gpu_only: node locks are not on the GPU"));
-            }
-            spot.device.note = Some("solved on the CPU: node locks are not on the GPU".into());
-            spot.device.warning = loud("node locks are not on the GPU");
-        } else {
-            match spot.engine.gpu_start() {
-                Ok(g) => gpu = Some(g),
-                Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
-                Err(e) => {
-                    spot.device.note = Some(format!("solved on the CPU: {e}"));
-                    spot.device.warning = loud(&e);
-                }
+        match spot.engine.gpu_start() {
+            Ok(g) => gpu = Some(g),
+            Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
+            Err(e) => {
+                spot.device.note = Some(format!("solved on the CPU: {e}"));
+                spot.device.warning = loud(&e);
             }
         }
     }

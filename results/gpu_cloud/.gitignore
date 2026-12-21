@@ -2,3 +2,4 @@
 .pod-*
 .log-*
 .watchdog-*
+.bad_hosts.tsv

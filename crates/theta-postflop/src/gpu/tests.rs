@@ -56,6 +56,62 @@ fn shared_arenas_match_copies_bit_for_bit() {
     assert!(after.iter().any(|&x| x != 0));
 }
 
+/// Regret matching fused into the values pass (`set_fused_regret_matching`) gives the same bits as its own `rm` pass:
+/// every regret and strategy sum after 30 iterations, on a river, a turn and a reduced (suit-isomorphic) two-tone
+/// turn, the fusion switched on from the start and half-way.
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn fused_regret_matching_gives_the_same_bits() {
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    fn bits(n: &Node, out: &mut Vec<u32>) {
+        match n {
+            Node::Action(a) => {
+                out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                a.children.iter().for_each(|c| bits(c, out));
+            }
+            Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
+            _ => {}
+        }
+    }
+    for (board, iso) in [("Ks 7d 2c 5h 9s", false), ("Ks 7d 2c 5h", false), ("Kh 9h 5d 2d", true)] {
+        let game = || {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![50.0];
+                    cfg.sizes[p][st].raise = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s,AhQh,9d8d").unwrap();
+            Game::with_options(cfg, [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic: iso }).unwrap()
+        };
+        let run = |fuse_from: Option<u32>| {
+            let mut g = game();
+            let mut s = GpuSolver::new(&mut g).unwrap();
+            match fuse_from {
+                Some(k) => {
+                    s.iterate(k);
+                    s.set_fused_regret_matching(true);
+                    s.iterate(30 - k);
+                }
+                None => s.iterate(30),
+            }
+            s.finish(&mut g);
+            let mut out = vec![];
+            bits(&g.root, &mut out);
+            out
+        };
+        let plain = run(None);
+        assert!(plain.iter().any(|&x| x != 0));
+        assert!(run(Some(0)) == plain, "{board}: fused from the start");
+        assert!(run(Some(13)) == plain, "{board}: fused half-way");
+    }
+}
+
 /// The GPU loop tracks the CPU's fast DCFR: same exploitability and EV to float noise, on a
 /// turn tree (chance node, all-in runouts) with rake.
 #[test]
@@ -541,7 +597,7 @@ fn gpu_encode(rows: &[(Vec<f32>, usize)]) -> Vec<(Vec<i16>, f32)> {
     let opts = MTLCompileOptions::new();
     #[allow(deprecated)]
     opts.setFastMathEnabled(false);
-    let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&shader_li()), Some(&opts)).expect("shader");
+    let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&shader_li(false)), Some(&opts)).expect("shader");
     let f = lib.newFunctionWithName(&NSString::from_str("enc8_rows")).expect("enc8_rows");
     let pipe = dev.newComputePipelineStateWithFunction_error(&f).expect("pipeline");
     let (mut src, mut desc, mut words) = (vec![], vec![], 0usize);
