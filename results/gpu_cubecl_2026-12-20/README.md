@@ -37,7 +37,17 @@ NVIDIA confirmation runs (Runpod, a separate brief with a dollar cap) come after
   memory (units cut under NCAP, as the native kernel), the fold and unit showdown layouts in registers, the top walk's
   unit rows prefetched into the sweep rows, `levels` = the native kernel's DREL. **Bits**: with the plane sweep,
   identical to the native Metal kernel on river (8,576 entries), wide river (43,240), turn (491,188) and low_memory
-  river (4,288) (`gpu_cubecl_metal_cache_keeps_the_bits`); with and without the cache identical on every runtime.
+  river (4,288) (`gpu_cubecl_metal_cache_keeps_the_bits`); with and without the cache identical on Metal, wgpu on Metal
+  and lavapipe, also at smaller devices' workgroup memory (24, 20, 16 and 12 KB: units that fit beside units that do
+  not, one set of sweep rows) and with workgroup memory filled with garbage first (the kernel reads nothing it did not
+  write).
+- **WARP refuses the cache.** In the merge's CI (run 50678980457) the cached kernel on WARP (Windows' software D3D12
+  adapter, planes of 4) gave wrong values on the turn: 467,889 of 491,188 words different, exploitability 51.46 for
+  4.89, the same wrong bits on every repeat, at every workgroup size but the smallest (where the cache takes one set of
+  sweep rows). Run first in a fresh process the same cached turn was right, and one diagnostic variant (coefficients
+  read from device memory) hung for 25 minutes. Nothing reproduces it on the Mac or lavapipe, poisoned workgroup memory
+  included, so it is WARP's own; `with_variant` turns the cache off on WARP and the test checks that. A real D3D12 GPU
+  is still unverified (the cache is opt-in, and wgpu takes Vulkan first on most Windows GPUs).
 - **Mac timing: deferred.** The A/B (`run_cache.sh`, under `scripts/bench.sh lock --quiet`) started at 11:05 on a
   machine at load 41-63 (other agents, and Kevin playing online poker on the Mac), so it was stopped after 21 runs
   (`raw/mac_cache_noisy_partial.jsonl`: river only; every CubeCL path 2-3x its quiet time; useless for speed, it only

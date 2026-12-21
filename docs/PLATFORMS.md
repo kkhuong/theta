@@ -707,7 +707,7 @@ agent; each item lands as its own small branch with the CPU bars, the differenti
 
 | # | Item | What it takes | Estimate | Depends on |
 |---|---|---|---|---|
-| 1 | Node and layout caching (the native kernel's last speed gap) | node records and terminal coefficients in workgroup memory for a unit that fits (NCAP), the fold layout and the unit's showdown layout in registers, the top walk's unit rows prefetched | 1 | **done, opt-in** (`THETA_CUBECL_CACHE=1`, branch theta-cubecl-cache): bit-identical to native Metal with the plane sweep; on by default after the quiet Mac A/B (`results/gpu_cubecl_2026-12-20/run_cache.sh`) |
+| 1 | Node and layout caching (the native kernel's last speed gap) | node records and terminal coefficients in workgroup memory for a unit that fits (NCAP), the fold layout and the unit's showdown layout in registers, the top walk's unit rows prefetched | 1 | **done, opt-in** (`THETA_CUBECL_CACHE=1`, branch theta-cubecl-cache): bit-identical to native Metal with the plane sweep; on by default after the quiet Mac A/B (`results/gpu_cubecl_2026-12-20/run_cache.sh`); refused on WARP (wrong turn values there only; D3D12 hardware unverified) |
 | 2 | Bounds checks per backend | the table above; `shader_bounds` moved to `subtree_plan` | 0.5 | theta-wgpu-unchecked merged |
 | 3 | Suit-isomorphic trees | the kernel side of theta-gpu-iso (its `subtree_plan` changes and the WGSL kernel's iso reads, ported to `#[cube]`) | 0.5-1 | theta-gpu-iso merged |
 | 4 | Compact storage (8-bit rows) | `rows8` plans: the 8-bit decode in regret matching, the per-row scale, the left-out hands (`lt8`), the DCFR+ encoder with its seed and per-hand guard (`encode8`), byte writes through u32 words | 1.5-2 | 1 |
