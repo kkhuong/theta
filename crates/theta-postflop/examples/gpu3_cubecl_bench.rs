@@ -56,6 +56,9 @@ fn main() {
     let gpu_s = t.elapsed().as_secs_f64() / gpu_iters as f64;
     println!("gpu: {:.4} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, s.is_df());
     if env("PROFILE").as_deref() == Some("1") {
+        let t = Instant::now();
+        theta_postflop::gpu_multiway_plan::build(&g).unwrap();
+        println!("set-up: {:.2} s of it the shared host plan", t.elapsed().as_secs_f64());
         s.set_profile(true);
         s.iterate(1).unwrap();
         let pr = s.profile().unwrap();

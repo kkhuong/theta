@@ -6,7 +6,8 @@
 //!
 //! The error-free transformations need IEEE f32 arithmetic in program order: no fast math (CubeCL kernels have none
 //! unless they opt in; CubeCL's native Metal runtime compiles with `MTLMathMode::Safe`). wgpu on Metal compiles MSL
-//! with Metal's default fast math and may fold `lo` away: never rely on these there (`gpu_df_tests` runs the shared canary).
+//! with Metal's default fast math, and wgpu on NVIDIA's Vulkan driver loses `lo` too (measured; where in the chain is not
+//! isolated). Ask `df_refusal` before relying on these on a device.
 //! References: Dekker (1971), Knuth TAOCP vol. 2 (TwoSum), Shewchuk (1997), Joldes, Muller and Popescu (2017).
 
 use cubecl::prelude::*;
@@ -84,35 +85,50 @@ pub fn df_sum_canary(x: &[f32], out: &mut [f32], n: u32) {
     }
 }
 
+/// Sum `x` on `client` with `df_add` in one unit: (hi, lo).
+pub(crate) fn sum_canary(client: &Client, x: &[f32]) -> Result<(f32, f32), String> {
+    let bytes: Vec<u8> = x.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let xin = client.create_from_slice(&bytes);
+    let out = client.create_from_slice(&[0u8; 8]);
+    // SAFETY: both handles were made just above from exactly `x.len()` and 2 four-byte words; the launch is CubeCL's
+    // checked one.
+    let (ax, ao) = unsafe { (BufferArg::from_raw_parts(xin, x.len()), BufferArg::from_raw_parts(out.clone(), 2)) };
+    df_sum_canary::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), ax, ao, x.len() as u32);
+    let b = client.read_one(out).map_err(|e| format!("CubeCL: {e:?}"))?;
+    Ok((f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])))
+}
+
+/// Why double-float sums cannot be trusted on this device (`None`: they can): 1 + 1000 x 2^-30 must come back exact.
+/// A run-time probe, because it depends on the driver's compiler, not on the runtime's name: wgpu loses the low part
+/// on Metal, and on NVIDIA's Vulkan driver (RTX 3090, 580.95, 2026-12-21).
+pub fn df_refusal(client: &Client) -> Option<String> {
+    let tiny = 2f32.powi(-30);
+    let mut x = vec![1.0f32];
+    x.extend(std::iter::repeat_n(tiny, 1000));
+    match sum_canary(client, &x) {
+        Ok((hi, lo)) if hi as f64 + lo as f64 == 1.0 + 1000.0 * tiny as f64 => None,
+        Ok((hi, lo)) => Some(format!("the device's compiler breaks double-float sums ({hi} + {lo:e})")),
+        Err(e) => Some(e),
+    }
+}
+
 /// The shared double-float canary (`gpu_multiway_check::check_df_canary`, the Metal header's too) on every CubeCL
-/// runtime built that has a device: 1 + 1000 x 2^-30 must keep its low part (f32 alone returns 1) and be exact.
+/// runtime built that has a device. wgpu is reported, not asserted: the 3-way solver refuses it when the probe fails.
 #[cfg(test)]
 mod gpu_df_tests {
     use super::*;
     use crate::gpu_multiway_check::check_df_canary;
 
-    fn sum(client: &Client, x: &[f32]) -> Result<(f32, f32), String> {
-        let bytes: Vec<u8> = x.iter().flat_map(|v| v.to_le_bytes()).collect();
-        let xin = client.create_from_slice(&bytes);
-        let out = client.create_from_slice(&[0u8; 8]);
-        // SAFETY: both handles were made just above from exactly `x.len()` and 2 four-byte words; the launch is
-        // CubeCL's checked one.
-        let (ax, ao) = unsafe { (BufferArg::from_raw_parts(xin, x.len()), BufferArg::from_raw_parts(out.clone(), 2)) };
-        df_sum_canary::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), ax, ao, x.len() as u32);
-        let b = client.read_one(out).map_err(|e| format!("CubeCL: {e:?}"))?;
-        Ok((f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])))
-    }
-
     #[test]
     fn gpu_df_cubecl_canary() {
         for (name, c) in crate::gpu_multiway_cubecl::test_clients() {
-            // wgpu on Metal compiles with fast math: reported, not asserted (see the module comment).
-            if name == "wgpu" && cfg!(target_os = "macos") {
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check_df_canary(|x| sum(&c, x))));
-                eprintln!("CubeCL wgpu-metal: df canary {}", if r.is_ok() { "kept the low part" } else { "FAILED (fast math), never used" });
+            let refused = df_refusal(&c);
+            if name == "wgpu" && refused.is_some() {
+                eprintln!("CubeCL wgpu: refused, {}", refused.unwrap());
                 continue;
             }
-            check_df_canary(|x| sum(&c, x));
+            assert_eq!(refused, None, "CubeCL {name}");
+            check_df_canary(|x| sum_canary(&c, x));
             eprintln!("CubeCL {name}: df canary exact");
         }
     }

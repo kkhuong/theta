@@ -53,15 +53,16 @@ setup() {
 tests() {
   . "$HOME/.cargo/env"
   cd "$THETA"
+  rm -f "$OUT"/raw/tests_*.txt
   for rt in cuda wgpu; do
     for df in 1 0; do
       say "tests: $rt, double-float $df"
       THETA_CUBECL_RUNTIME=$rt THETA_GPU3_DF=$df cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- \
-        gpu3_cubecl gpu_df_cubecl --nocapture --test-threads 1 > "$OUT/raw/tests_${rt}_df$df.txt" 2>&1
+        gpu3_cubecl gpu_df_cubecl gpu3_router --nocapture --test-threads 1 > "$OUT/raw/tests_${rt}_df$df.txt" 2>&1
       echo "tests_${rt}_df${df}_exit: $?" >> "$OUT/machine.txt"
     done
   done
-  grep -hE '^test |test result|terminals .* checked|gpu3-vs-cpu|bits|panicked' "$OUT"/raw/tests_*.txt > "$OUT/tests_summary.txt" || true
+  grep -hE '^test |test result|terminals .* checked|gpu3-vs-cpu|contract|refused|router|bits|panicked' "$OUT"/raw/tests_*.txt > "$OUT/tests_summary.txt" || true
 }
 
 timings() {

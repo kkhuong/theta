@@ -65,7 +65,7 @@ fn holds(hcombo: &[u32], cc: &[u32], ho: u32, h: u32, card: u32) -> bool {
 }
 
 /// The decision's strategy from its regrets (regret matching) into `strat`.
-#[cube(launch, launch_unchecked)]
+#[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn rm(
     list: &[u32],
@@ -108,7 +108,7 @@ pub fn rm(
 }
 
 /// The average strategy (strategy sums normalised; `sums` 0: the regret match) into `strat`.
-#[cube(launch, launch_unchecked)]
+#[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn avg(
     list: &[u32],
@@ -220,7 +220,7 @@ fn row_down(
 /// Reach rows down one depth: one cube per node of `list[lo .. lo + count)`. Below a decision of player q the child's
 /// row of q is the parent's times the action's strategy; below a chance card every player's row is the parent's with
 /// the card's hands zeroed. `only` (< 3): only that player's rows are recomputed.
-#[cube(launch, launch_unchecked)]
+#[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn down(
     list: &[u32],
@@ -440,68 +440,39 @@ fn wt(reach: &[f32], hcombo: &[u32], cidx: &[u32], rw: u32, rk: u32, ho: u32, ci
     w
 }
 
-/// Card y's hands of kind `kd` (0 j, 1 k, 2 j x k; `segoff` j's or k's context) by class against strength `s`:
-/// below, at, above (the Metal kernel's `classes`), from the exclusive prefix sums of phase A (a binary search for the
-/// first hand at `s`, then past the ties), into `(oh, ol)[base ..]`.
+/// Card y's hands of kind `kd` (0 j, 1 k, 2 j x k) by class against one strength: below, at, above, from the prefix
+/// sums of phase A, into `(oh, ol)[base ..]`. `r` is the rank table's entry for (strength, y): the table positions of
+/// the first hand at the strength and of the first above it (`rank_table`; the Metal kernel searches the segment
+/// instead: on NVIDIA the one load beats the dependent loads of a search).
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn classes(
-    seg: &[u32],
-    sego: &[u32],
     tab: &mut [f32],
-    ab: &Shared<[f32]>,
-    tb: u32,
-    segoff: u32,
-    tabg: u32,
-    kd: u32,
-    y: u32,
-    s: u32,
+    pre: u32,
+    r: u32,
+    tot: Df,
     oh: &mut Array<f32>,
     ol: &mut Array<f32>,
     base: usize,
     #[comptime] df: bool,
 ) {
-    let first = sego[segoff as usize];
-    let s0 = sego[(segoff + y) as usize];
-    let s1 = sego[(segoff + y + 1) as usize];
-    let mut lo = s0;
-    let mut hi = s1;
-    while lo < hi {
-        let m = (lo + hi) / 2;
-        if (seg[m as usize] >> 16) < s {
-            lo = m + 1;
-        } else {
-            hi = m;
-        }
-    }
-    let mut e = lo;
-    while e < s1 && (seg[e as usize] >> 16) == s {
-        e += 1;
-    }
-    let pre = tb + kd * tabg;
-    let tot = lds(ab, y * 3 + kd, df);
-    let mut b = Df { hi: tot.hi, lo: tot.lo };
-    if lo < s1 {
-        let x = ld(tab, pre + (lo - first), df);
-        b.hi = x.hi;
-        b.lo = x.lo;
-    }
-    let mut a = Df { hi: tot.hi, lo: tot.lo };
-    if e < s1 {
-        let x = ld(tab, pre + (e - first), df);
-        a.hi = x.hi;
-        a.lo = x.lo;
-    }
+    let b = ld(tab, pre + (r & 0xFFFF), df);
+    let a = ld(tab, pre + (r >> 16), df);
     set(oh, ol, base, Df { hi: b.hi, lo: b.lo });
     set(oh, ol, base + 1, rsub(Df { hi: a.hi, lo: a.lo }, b, df));
     set(oh, ol, base + 2, rsub(tot, a, df));
 }
 
+/// Phase A's cuts of the all-cards walk, and its lanes: 52 cards x 3 kinds, then 3 kinds x CHUNKS.
+const CHUNKS: u32 = 32;
+const LANES: u32 = 156 + 3 * CHUNKS;
+
 /// Terminal values: one cube per terminal of `tlist[lo .. lo + count)` (one depth), traverser `trav`. Table slot = the
 /// cube's index; a slot's table holds per kind (j, k, jk) `tabg` exclusive prefix sums over the context's card
-/// segments (W = 2 floats each with `df`, else 1); the 159 card totals are in shared memory. `ctxs` holds 4 words per (context, player): goff, ng,
-/// hgoff, segoff.
-#[cube(launch, launch_unchecked)]
+/// segments, each segment followed by its total (W = 2 floats each with `df`, else 1); the 159 card totals are also in
+/// shared memory. `ctxs` holds 4 words per (context, player): goff, the player's base in `rank`, hgoff, segoff; `gstr`
+/// holds each strength group's strength and, in the high half, its row in the context's `rank` tables.
+#[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn term(
     tlist: &[u32],
@@ -523,6 +494,7 @@ pub fn term(
     hcombo: &[u32],
     cidx: &[u32],
     cc: &[u32],
+    rank: &[u32],
     tab: &mut [f32],
     lo: u32,
     trav: u32,
@@ -573,15 +545,25 @@ pub fn term(
         let str0 = cx * 1326;
         let segj = ctxs[(cj + 3) as usize];
         let segk = ctxs[(ck + 3) as usize];
+        let rkj = ctxs[(cj + 1) as usize];
+        let rkk = ctxs[(ck + 1) as usize];
         // Value index (not float index) of this slot's table: 3 kinds of `tabg` entries.
         let tb = tg * (tabg * 3);
-        // Phase A: unit (card y, kind: 0 j, 1 k, 2 jk) walks its card's hands in strength order, writing before each
-        // the mass of the hands before it (exclusive prefix sums; kind kd's entries at kd * tabg + the position in the
-        // context's segments), then the card's total.
+        // Phase A: a unit walks one card's hands of one kind (0 j, 1 k, 2 jk) in strength order, writing before each the
+        // mass of the hands before it (exclusive prefix sums; kind kd's entries at kd * tabg + the position in the
+        // context's segments + y, as each segment ends with one more entry), then the card's total. Card 52 (every hand,
+        // ~25 times a card's) is cut in CHUNKS, or the whole cube would wait for one unit's walk.
+        let mut cs = Shared::<[f32]>::new_slice(comptime!(if df { 192usize } else { 96usize }));
         let mut lane = t;
-        while lane < 159 {
-            let y = lane % 53;
-            let kd = lane / 53;
+        while lane < LANES {
+            let mut y = lane % 52;
+            let mut kd = lane / 52;
+            let mut c = 0u32;
+            if lane >= 156 {
+                y = 52u32;
+                kd = (lane - 156) / CHUNKS;
+                c = (lane - 156) % CHUNKS;
+            }
             let mut segoff = segj;
             let mut rw = rj;
             let mut ho = hoj;
@@ -593,14 +575,59 @@ pub fn term(
             let first = sego[segoff as usize];
             let s0 = sego[(segoff + y) as usize];
             let s1 = sego[(segoff + y + 1) as usize];
-            let pre = tb + kd * tabg;
+            let mut q0 = s0;
+            let mut q1 = s1;
+            if y == 52 {
+                q0 = s0 + (s1 - s0) * c / CHUNKS;
+                q1 = s0 + (s1 - s0) * (c + 1) / CHUNKS;
+            }
+            let pre = tb + kd * tabg + y;
             let mut run = rv(0.0f32);
-            for q in s0..s1 {
+            for q in q0..q1 {
                 st(tab, pre + (q - first), acc_sum(Df { hi: run.hi, lo: run.lo }, df), df);
                 let b = seg[q as usize] & 0xFFFF;
                 acc_add(&mut run, rv(wt(reach, hcombo, cidx, rw, rk, ho, cidk, b, kd)), df);
             }
-            sts(&mut ab, y * 3 + kd, acc_sum(Df { hi: run.hi, lo: run.lo }, df), df);
+            let all = acc_sum(Df { hi: run.hi, lo: run.lo }, df);
+            if y == 52 {
+                sts(&mut cs, kd * CHUNKS + c, Df { hi: all.hi, lo: all.lo }, df);
+            } else {
+                st(tab, pre + (s1 - first), Df { hi: all.hi, lo: all.lo }, df);
+                sts(&mut ab, y * 3 + kd, all, df);
+            }
+            lane += tn;
+        }
+        sync_cube();
+        // Each chunk of card 52 adds the mass of the chunks before it; the last writes the total.
+        let mut lane = t;
+        while lane < LANES {
+            if lane >= 156 {
+                let kd = (lane - 156) / CHUNKS;
+                let c = (lane - 156) % CHUNKS;
+                let mut segoff = segj;
+                if kd == 1 {
+                    segoff = segk;
+                }
+                let first = sego[segoff as usize];
+                let s0 = sego[(segoff + 52) as usize];
+                let s1 = sego[(segoff + 53) as usize];
+                let pre = tb + kd * tabg + 52;
+                let mut run = rv(0.0f32);
+                for i in 0..c {
+                    acc_add(&mut run, lds(&cs, kd * CHUNKS + i, df), df);
+                }
+                let before = acc_sum(Df { hi: run.hi, lo: run.lo }, df);
+                for q in (s0 + (s1 - s0) * c / CHUNKS)..(s0 + (s1 - s0) * (c + 1) / CHUNKS) {
+                    let at = pre + (q - first);
+                    let x = ld(tab, at, df);
+                    st(tab, at, radd(x, Df { hi: before.hi, lo: before.lo }, df), df);
+                }
+                if c == CHUNKS - 1 {
+                    let all = radd(Df { hi: before.hi, lo: before.lo }, lds(&cs, kd * CHUNKS + c, df), df);
+                    st(tab, pre + (s1 - first), Df { hi: all.hi, lo: all.lo }, df);
+                    sts(&mut ab, 156 + kd, all, df);
+                }
+            }
             lane += tn;
         }
         sync_storage();
@@ -622,7 +649,10 @@ pub fn term(
             let h1 = hc & 0xFF;
             let h2 = hc >> 8;
             let g = hg[(ci_hgoff + h) as usize];
-            let s = gstr[(ci_goff + g) as usize];
+            let sr = gstr[(ci_goff + g) as usize];
+            let s = sr & 0xFFFF;
+            let rj0 = rkj + (sr >> 16) * 53;
+            let rk0 = rkk + (sr >> 16) * 53;
             let jh = cidx[(cidj + ch) as usize];
             let kh = cidx[(cidk + ch) as usize];
             let mut rjh = 0.0f32;
@@ -648,9 +678,11 @@ pub fn term(
                 } else if comptime!(i == 2) {
                     y = h2;
                 }
-                classes(seg, sego, tab, &ab, tb, segj, tabg, 0u32, y, s, &mut cjh, &mut cjl, i * 3, df);
-                classes(seg, sego, tab, &ab, tb, segk, tabg, 1u32, y, s, &mut ckh, &mut ckl, i * 3, df);
-                classes(seg, sego, tab, &ab, tb, segj, tabg, 2u32, y, s, &mut ceh, &mut cel, i * 3, df);
+                let pj = rank[(rj0 + y) as usize];
+                let pk = rank[(rk0 + y) as usize];
+                classes(tab, tb, pj, lds(&ab, y * 3, df), &mut cjh, &mut cjl, i * 3, df);
+                classes(tab, tb + tabg, pk, lds(&ab, y * 3 + 1, df), &mut ckh, &mut ckl, i * 3, df);
+                classes(tab, tb + tabg * 2, pj, lds(&ab, y * 3 + 2, df), &mut ceh, &mut cel, i * 3, df);
             }
             let mut mjh = Array::<f32>::new(3usize);
             let mut mjl = Array::<f32>::new(3usize);
@@ -696,8 +728,8 @@ pub fn term(
                 let aky = lds(&ab, y * 3 + 1, df);
                 // No hand of one opponent holds y (a board card, or blocked): its D row is 0, so is the term.
                 if y != h1 && y != h2 && aty.hi != 0.0f32 && aky.hi != 0.0f32 {
-                    classes(seg, sego, tab, &ab, tb, segj, tabg, 0u32, y, s, &mut djh, &mut djl, 0usize, df);
-                    classes(seg, sego, tab, &ab, tb, segk, tabg, 1u32, y, s, &mut dkh, &mut dkl, 0usize, df);
+                    classes(tab, tb, rank[(rj0 + y) as usize], aty, &mut djh, &mut djl, 0usize, df);
+                    classes(tab, tb + tabg, rank[(rk0 + y) as usize], aky, &mut dkh, &mut dkl, 0usize, df);
                     // The combos {y, h1}, {y, h2} are not opponent hands avoiding h: take them out of their class.
                     #[unroll]
                     for e in 0..2u32 {
@@ -758,7 +790,7 @@ pub fn term(
 /// Values and updates of the decisions and chance nodes of one depth: x = the traverser's hand, y = node.
 /// mode 0: CFR (the traverser's decisions update their regrets and strategy sums), 1: the strategy's value (`strat`
 /// holds the average strategy), 2: the best response (max over the traverser's actions).
-#[cube(launch, launch_unchecked)]
+#[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn up(
     list: &[u32],
@@ -890,6 +922,7 @@ pub fn up(
 // ---------------------------------------------------------------------------------------------------------------------
 
 use cubecl::server::Handle;
+use rayon::prelude::*;
 
 use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
@@ -935,6 +968,7 @@ struct Bufs {
     hcombo: Buf,
     cidx: Buf,
     cc: Buf,
+    rank: Buf,
     tab: Buf,
     reach: Buf,
     val: Buf,
@@ -943,25 +977,77 @@ struct Bufs {
     strat: Buf,
 }
 
+/// Per river context and player, for every strength any player holds there (a row) and card y (52: all), where that
+/// strength's class starts and ends among the player's hands holding y: `lo | hi << 16`, positions in the terminal
+/// table's kind (segment entries plus y). Returns the table, each (context, player)'s base in it, and `gstr` with each
+/// group's row in the high half. Deliberately not in the shared plan: the Metal kernel searches the segments.
+fn rank_table(p: &Plan3) -> Result<(Vec<u32>, Vec<u32>, Vec<u32>), String> {
+    if p.tabg + 53 > 0xFFFF {
+        return Err(format!("the 3-way terminal table has {} entries a kind, above 16 bits", p.tabg));
+    }
+    let mut gstr: Vec<u32> = p.gstr.iter().map(|&s| s as u32).collect();
+    let (mut rank, mut base) = (vec![], Vec::with_capacity(p.ctxs.len()));
+    for cx in p.ctxs.chunks_exact(3) {
+        let groups = |c: &plan::CtxEntry| c.goff as usize..(c.goff + c.ng) as usize;
+        let mut rows: Vec<u32> = cx.iter().flat_map(|c| p.gstr[groups(c)].iter().map(|&s| s as u32)).collect();
+        rows.sort_unstable();
+        rows.dedup();
+        for c in cx {
+            for g in &mut gstr[groups(c)] {
+                *g |= (rows.partition_point(|r| r < g) as u32) << 16;
+            }
+            let b = rank.len();
+            base.push(u32::try_from(b).map_err(|_| "the 3-way rank table passes 2^32 entries".to_string())?);
+            rank.resize(b + rows.len() * 53, 0);
+            let first = p.sego[c.segoff as usize];
+            for y in 0..53usize {
+                let (s0, s1) = (p.sego[c.segoff as usize + y], p.sego[c.segoff as usize + y + 1]);
+                let st = |q: u32| p.seg[q as usize] >> 16;
+                let mut q = s0;
+                for (r, &s) in rows.iter().enumerate() {
+                    while q < s1 && st(q) < s {
+                        q += 1;
+                    }
+                    let lo = q;
+                    while q < s1 && st(q) == s {
+                        q += 1;
+                    }
+                    rank[b + r * 53 + y] = (lo - first + y as u32) | (q - first + y as u32) << 16;
+                }
+            }
+        }
+    }
+    Ok((rank, base, gstr))
+}
+
+/// Upload the words `f(0) .. f(n - 1)` (one zero word for an empty table), converted straight into the upload's bytes.
+fn up_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> Buf {
+    let len = n.max(1);
+    let mut bytes = vec![0u8; len * 4];
+    bytes[..n * 4].par_chunks_mut(1 << 20).enumerate().for_each(|(c, out)| {
+        for (i, w) in out.chunks_exact_mut(4).enumerate() {
+            w.copy_from_slice(&f((c << 18) + i).to_le_bytes());
+        }
+    });
+    Buf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)), len }
+}
+
 fn up_u32(client: &Client, x: &[u32]) -> Buf {
-    let v: Vec<u32> = if x.is_empty() { vec![0] } else { x.to_vec() };
-    let bytes: Vec<u8> = v.iter().flat_map(|w| w.to_le_bytes()).collect();
-    Buf { h: client.create_from_slice(&bytes), len: v.len() }
+    up_words(client, x.len(), |i| x[i])
 }
 
 /// A 16-bit table widened to u32 (WGSL has no 16-bit integers; NO16 stays 0xFFFF).
 fn up_u16(client: &Client, x: &[u16]) -> Buf {
-    let w: Vec<u32> = x.iter().map(|&a| a as u32).collect();
-    up_u32(client, &w)
+    up_words(client, x.len(), |i| x[i] as u32)
 }
 
 fn up_f32(client: &Client, x: &[f32]) -> Buf {
-    let w: Vec<u32> = x.iter().map(|f| f.to_bits()).collect();
-    up_u32(client, &w)
+    up_words(client, x.len(), |i| x[i].to_bits())
 }
 
 fn zeros(client: &Client, n: usize) -> Buf {
-    up_u32(client, &vec![0u32; n.max(1)])
+    let len = n.max(1);
+    Buf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(vec![0u8; len * 4])), len }
 }
 
 fn read_f32(client: &Client, b: &Buf, n: usize) -> Result<Vec<f32>, String> {
@@ -1012,7 +1098,6 @@ pub struct GpuMultiwayCubecl {
     slots: u32,
     /// Units per cube: terminals, reach rows, the per-hand passes.
     tg: [u32; 3],
-    unchecked: bool,
     profile: Option<Profile>,
 }
 
@@ -1026,12 +1111,14 @@ impl GpuMultiwayCubecl {
     /// `new` with the terminal kernel's sums in double-float (`df`, the default; `THETA_GPU3_DF=0` turns it off in
     /// `new`) or in compensated f32.
     pub fn with_options(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
+        if let Some(why) = df.then(|| crate::gpu_df_cube::df_refusal(&client)).flatten() {
+            return Err(why);
+        }
         let mut p = plan::build(game)?;
         p.df = df;
-        let per_slot = p.term_table_floats() * 4;
-        if p.term_table_floats() as u64 * GRID_MAX as u64 >= u32::MAX as u64 / 2 && p.term_table_floats() >= u32::MAX as usize / 2 {
-            return Err("the 3-way terminal table passes 2^31 floats".into());
-        }
+        let table_floats = (p.tabg + 53) as usize * 3 * p.words();
+        let per_slot = table_floats * 4;
+        let (rank, rank_base, gstr) = rank_table(&p)?;
         let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
         let len = p.state_len as usize;
@@ -1045,7 +1132,7 @@ impl GpuMultiwayCubecl {
         }
         let mut nz = vec![0u32; p.nodes as usize * 3];
         nz[..3].copy_from_slice(&p.root_nz());
-        let ctx_words: Vec<u32> = p.ctxs.iter().flat_map(|c| [c.goff, c.ng, c.hgoff, c.segoff]).collect();
+        let ctx_words: Vec<u32> = p.ctxs.iter().zip(&rank_base).flat_map(|(c, &r)| [c.goff, r, c.hgoff, c.segoff]).collect();
         let c = &client;
         let b = Bufs {
             kind: up_u32(c, &p.kind),
@@ -1068,7 +1155,7 @@ impl GpuMultiwayCubecl {
             tctx: up_u32(c, &p.tctx),
             utab: up_f32(c, &p.utab),
             ctxs: up_u32(c, &ctx_words),
-            gstr: up_u16(c, &p.gstr),
+            gstr: up_u32(c, &gstr),
             hg: up_u16(c, &p.hg),
             seg: up_u32(c, &p.seg),
             sego: up_u32(c, &p.sego),
@@ -1076,14 +1163,15 @@ impl GpuMultiwayCubecl {
             hcombo: up_u16(c, &p.hcombo),
             cidx: up_u16(c, &p.cidx),
             cc: up_u16(c, &p.cc),
-            tab: zeros(c, slots as usize * p.term_table_floats()),
+            rank: up_u32(c, &rank),
+            tab: zeros(c, slots as usize * table_floats),
             reach: up_f32(c, &reach),
             val: zeros(c, p.value_len as usize),
             regrets: up_f32(c, &regrets),
             ssum: up_f32(c, &sums),
             strat: zeros(c, len),
         };
-        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [128, 128, 64], unchecked: std::env::var("THETA_CUBECL_UNCHECKED").as_deref() == Ok("1"), profile: None })
+        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [256, 128, 64], profile: None })
     }
 
     /// The host plan (tables and lists).
@@ -1093,7 +1181,9 @@ impl GpuMultiwayCubecl {
 
     /// Bytes of device buffers.
     pub fn bytes(&self) -> u64 {
-        self.plan.bytes(self.slots as usize)
+        // The rank table and one more table entry per card segment are this backend's own.
+        let own = self.b.rank.len + self.slots as usize * 53 * 3 * self.plan.words();
+        self.plan.bytes(self.slots as usize) + own as u64 * 4
     }
 
     pub fn iteration(&self) -> u32 {
@@ -1125,7 +1215,7 @@ impl GpuMultiwayCubecl {
     }
 
     fn run(&mut self, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
-        let mut e = Enc { b: &self.b, client: &self.client, slots: self.slots, tg: self.tg, df: self.plan.df, unchecked: self.unchecked, profile: self.profile.as_mut() };
+        let mut e = Enc { b: &self.b, client: &self.client, slots: self.slots, tg: self.tg, df: self.plan.df, profile: self.profile.as_mut() };
         f(&self.plan, &mut e, &mut self.state);
         sync(&self.client)
     }
@@ -1203,24 +1293,7 @@ struct Enc<'a> {
     slots: u32,
     tg: [u32; 3],
     df: bool,
-    /// Launch without CubeCL's bounds checks (`THETA_CUBECL_UNCHECKED=1`: an A/B; the default is checked).
-    unchecked: bool,
     profile: Option<&'a mut Profile>,
-}
-
-/// One kernel launch, CubeCL's checked one (bounds checks in the generated kernel) or, with
-/// `THETA_CUBECL_UNCHECKED=1`, the unchecked one (an A/B; see `Enc::unchecked`).
-macro_rules! go {
-    ($s:expr, $k:ident, $cnt:expr, $dim:expr, $($a:expr),+ $(,)?) => {
-        if $s.unchecked {
-            // SAFETY: every index the kernels form comes from the shared plan's tables, built by
-            // `gpu_multiway_plan::build` within the buffer lengths it states, as the checked launch's agreement tests
-            // exercise on every kernel path; the element counts are `arg`'s.
-            unsafe { $k::launch_unchecked($s.client, $cnt, $dim, $($a),+) }
-        } else {
-            $k::launch($s.client, $cnt, $dim, $($a),+)
-        }
-    };
 }
 
 /// `BufferArg` of one of our buffers.
@@ -1272,7 +1345,7 @@ impl Dispatch for Enc<'_> {
         let t0 = self.start();
         let b = self.b;
         let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
-        go!(self, rm, cnt, dim, arg(&b.list), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.regrets), arg(&b.strat), p.lo, p.count, p.n0, p.n1, p.n2, hc);
+        rm::launch(self.client, cnt, dim, arg(&b.list), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.regrets), arg(&b.strat), p.lo, p.count, p.n0, p.n1, p.n2, hc);
         self.cut(0, t0);
     }
 
@@ -1280,9 +1353,7 @@ impl Dispatch for Enc<'_> {
         let t0 = self.start();
         let b = self.b;
         let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
-        go!(
-            self,
-            avg,
+        avg::launch(self.client,
             cnt,
             dim,
             arg(&b.list),
@@ -1306,9 +1377,7 @@ impl Dispatch for Enc<'_> {
     fn down(&mut self, p: &Params) {
         let t0 = self.start();
         let b = self.b;
-        go!(
-            self,
-            down,
+        down::launch(self.client,
             grid(p.count),
             CubeDim::new_1d(self.tg[1]),
             arg(&b.list),
@@ -1336,9 +1405,7 @@ impl Dispatch for Enc<'_> {
     fn term(&mut self, p: &Params) {
         let t0 = self.start();
         let b = self.b;
-        go!(
-            self,
-            term,
+        term::launch(self.client,
             CubeCount::Static(p.count.max(1), 1, 1),
             CubeDim::new_1d(self.tg[0]),
             arg(&b.list),
@@ -1360,13 +1427,14 @@ impl Dispatch for Enc<'_> {
             arg(&b.hcombo),
             arg(&b.cidx),
             arg(&b.cc),
+            arg(&b.rank),
             arg(&b.tab),
             p.lo,
             p.trav,
             p.n0,
             p.n1,
             p.n2,
-            p.tabg,
+            p.tabg + 53,
             p.snap,
             self.df,
         );
@@ -1378,9 +1446,7 @@ impl Dispatch for Enc<'_> {
         let b = self.b;
         let n = [p.n0, p.n1, p.n2][p.trav as usize];
         let (cnt, dim, hc) = self.hand_grid(n, p.count);
-        go!(
-            self,
-            up,
+        up::launch(self.client,
             cnt,
             dim,
             arg(&b.list),
@@ -1492,8 +1558,21 @@ mod tests {
         }
     }
 
+    /// The runtimes the solver accepts: one that fails the double-float probe is refused by `new` and the router.
+    fn solver_clients() -> Vec<(&'static str, Client)> {
+        let mut v = test_clients();
+        v.retain(|(n, c)| match crate::gpu_df_cube::df_refusal(c) {
+            None => true,
+            Some(why) => {
+                eprintln!("CubeCL {n}: refused by the 3-way solver, skipped: {why}");
+                false
+            }
+        });
+        v
+    }
+
     fn terminals(spot: fn() -> Spot, seed: u64) {
-        for (name, c) in test_clients() {
+        for (name, c) in solver_clients() {
             let g = spot().game(false);
             let mut be = GpuMultiwayCubecl::new(c, &g).unwrap();
             let (worst, n) = check_terminals(&g, &mut be, seed, 1e-6);
@@ -1503,7 +1582,7 @@ mod tests {
     }
 
     fn solve(name: &str, spot: fn() -> Spot, iters: u32, low: bool, bar: f64) {
-        for (rt, c) in test_clients() {
+        for (rt, c) in solver_clients() {
             let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
             check_solve(&format!("{name} cubecl-{rt}"), &|| spot().game(false), iters, low, &f, bar);
         }
@@ -1560,7 +1639,7 @@ mod tests {
     /// the solve.
     #[test]
     fn gpu3_cubecl_exploitability_matches_the_cpus() {
-        for (rt, c) in test_clients() {
+        for (rt, c) in solver_clients() {
             let mut g = turn_small().game(false);
             let mut s = GpuMultiwayCubecl::new(c.clone(), &g).unwrap();
             s.iterate(30).unwrap();
