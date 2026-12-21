@@ -1,6 +1,6 @@
 # Raise sizes by raise level, and GTO Wizard's turn trees rebuilt exactly (2026-12-17, slot b)
 
-Kevin approved per-level raise sizes in postflop trees: GTO Wizard (GTOW) trees use other sizes for the first raise, the
+The owner approved per-level raise sizes in postflop trees: GTO Wizard (GTOW) trees use other sizes for the first raise, the
 re-raise and later raises, so theta could not build GTOW's turn trees and the first comparison
 (`results/gtow_reference_2026-12-17/`) ran on cut trees.
 

@@ -1,5 +1,5 @@
     Finished `release` profile [optimized] target(s) in 0.20s
-     Running tests/soak.rs (/Users/kkhuong/Code/.theta-target-c/release/deps/soak-0a328975436dc290)
+     Running tests/soak.rs (~/Code/.theta-target-c/release/deps/soak-0a328975436dc290)
 
 running 1 test
 soak: round 25 / 300, 15 s, rss 281 MB

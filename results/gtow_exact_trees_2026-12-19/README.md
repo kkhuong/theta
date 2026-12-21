@@ -1,6 +1,6 @@
 # GTO Wizard's exact trees: per-runout river menus on the Ks7d2c4h turn root (2026-12-19, slot d)
 
-Kevin: "get trees as close to GTOW as possible. Let's close the gap." `results/k72_gtow_gap_2026-12-19/` found that
+The goal: trees as close to GTOW's as possible, to close the gap. `results/k72_gtow_gap_2026-12-19/` found that
 theta's BB checks the Ks7d2c4h turn root 75.3 % of the time against GTOW's 82.7 % because GTOW picks its river bet
 sizes per runout and theta used the one saved river's menu everywhere. This folder reads GTOW's per-runout menus,
 adds menus by runout and line to theta (`runout_bets`), rebuilds GTOW's tree and solves it.
@@ -23,7 +23,7 @@ read (below).
 
 ## Part 1: what was read from GTOW
 
-Library reads (`poker/solution` v1, Kevin's session, Claude in Chrome, one tab; no runs, no settings touched), 3 at a
+Library reads (`poker/solution` v1, our session, Claude in Chrome, one tab; no runs, no settings touched), 3 at a
 time: **1,370 reads, 1,269 nodes**, then GTOW answered HTTP 429 (90 times, in the X-X raise-node pass) and the crawl
 stopped there; nothing was read after it. Files in `fixtures/gtow/k72_exact/` (README there and in `fixtures/gtow/`):
 
@@ -36,7 +36,7 @@ stopped there; nothing was read after it. Files in `fixtures/gtow/k72_exact/` (R
 | Not read | the flop (root, IP node, turns per card): the crawl stopped first |
 
 Per node: actor, every action (code, bb, % of the pot, frequency), both players' EV / EQ / EQR / combos, hand classes
-per action (made hands, draws, equity buckets and bands); the turn root also per combo. Study files for Kevin:
+per action (made hands, draws, equity buckets and bands); the turn root also per combo. Study files:
 `fixtures/gtow/k72_study_turn.json` (46 nodes), `fixtures/gtow/k72_study_river.json` (1,223 nodes).
 
 What GTOW's tree does (`menus_turn.json`): **one bet size per player per runout and turn line**, from {20, 33, 50,

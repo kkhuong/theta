@@ -1,14 +1,14 @@
 # Hand-history data sources (2026-12-16)
 
-Kevin is looking for more hand data than VAULT's own hands, for player models, Play vs theta's opponent profiles,
+We are looking for more hand data than VAULT's own hands, for player models, Play vs theta's opponent profiles,
 bunching with real folding ranges, and tests of theta-history at scale. Nothing has been bought or downloaded yet.
-**Leaning: Poker Pro Hands** (Kevin, 2026-12-16).
+**Leaning: Poker Pro Hands** (decided 2026-12-16).
 
 ## Sellers (found 2026-12-16; activity, dates and prices not verified)
 
 | Seller | What it sells | Notes |
 |---|---|---|
-| [Poker Pro Hands](http://www.pokerprohands.com/) | Tournament hand histories; choose rooms and buy-ins, files sent as a download link after a request with contact details | Closest to Kevin's game (MTTs). **Preferred.** |
+| [Poker Pro Hands](http://www.pokerprohands.com/) | Tournament hand histories; choose rooms and buy-ins, files sent as a download link after a request with contact details | Closest to our target games (MTTs). **Preferred.** |
 | [Hand-Histories.org](https://www.hand-histories.org/) | Bulk online hand histories by site and stake (PokerStars, Full Tilt, PartyPoker, Ongame, Merge; mostly cash, incl. NL10) | Mostly older sites and cash games. Links HHDealer and hhSmithy as other sellers. |
 | [Hand2Note Live Poker Database](https://hand2note.com/LivePokerDatabase) | Hands from live-streamed games; $499 with a year of daily updates | From public broadcasts; mostly live cash, not MTTs. |
 
@@ -17,9 +17,9 @@ bunching with real folding ranges, and tests of theta-history at scale. Nothing 
 - [ ] Ask Poker Pro Hands for a sample file and for the date range, rooms, buy-ins and formats available.
 - [ ] Check the sample: dates, rooms, format, whether hole cards appear only at showdown (they do in datamined
       hands: only shown hands carry the cards of other players), and that theta-history and VAULT read it.
-- [ ] Prefer tournaments from the last one or two years on the sites Kevin plays; pools from 2009-2015 cash games skew
+- [ ] Prefer tournaments from the last one or two years on the sites we target; pools from 2009-2015 cash games skew
       player models.
-- [ ] Decide the volume and price; Kevin pays (Claude does not buy).
+- [ ] Decide the volume and price; the owner pays (Claude does not buy).
 
 ## Free baseline: the PHH dataset
 

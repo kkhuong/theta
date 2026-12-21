@@ -1,9 +1,9 @@
 # Subtree-major GPU kernel: built, measured, not merged (2026-12-18, slot a)
 
-**Update 2026-12-19: merged as the `device: "gpu"` kernel** (Kevin's OK), with the breadth-first kernel as the
+**Update 2026-12-19: merged as the `device: "gpu"` kernel** (the owner's OK), with the breadth-first kernel as the
 fallback for exact bunching, compact storage and ranges under 64 hands; `auto` unchanged. See [merge/](merge/README.md).
 
-docs/ROADMAP.md, "Next three", item 4 (Kevin approved 2026-12-18): a subtree-major Metal kernel for theta-postflop,
+docs/ROADMAP.md, "Next three", item 4 (approved 2026-12-18): a subtree-major Metal kernel for theta-postflop,
 river first, **kept and merged only if it measures faster**, gates in order: (1) river, chip EV, f32: correct and
 faster than the CPU per iteration on theta-check's river_polar / river_srp and bigger river trees, else stop; (2)
 river ICM and exact bunching not slower than today's GPU path, then turn, low_memory and compact; (3) `auto` only
@@ -140,7 +140,7 @@ rows through memory.
   - theta-study is not wired.
   - `auto` is unchanged: no theta tune class would choose this kernel over the CPU on this machine.
 - **The one clear gain is not merged.** It beats the breadth-first path 1.3-3.2x where the user asks for
-  `device: "gpu"`, and uses far less memory. That is Kevin's call: the gate as set requires beating the CPU first.
+  `device: "gpu"`, and uses far less memory. That is the owner's call: the gate as set requires beating the CPU first.
   To merge it as the `device: "gpu"` kernel: apply the patch, route `Engine::gpu_start` to `SubtreeSolver` where it
   accepts the game, falling back to `GpuSolver` (a sketch: an enum with iterate / sync / finish). Keep
   `GpuSolver` for exact bunching, compact and trees under about 64 hands: river_polar is 0.43x the breadth-first

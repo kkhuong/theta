@@ -1,6 +1,6 @@
 # One-command setup with GPU dependencies (2026-12-19)
 
-Kevin: "when we set up/build theta, we also install the right dependencies like Vulkan". The case that started it: a
+The decision: setting up or building theta also installs the right dependencies, such as Vulkan. The case that started it: a
 Runpod container with an NVIDIA L4 (driver 595.112.13) had no Vulkan ICD or user-space graphics libraries, so wgpu found
 no adapter and every GPU solve ran on the CPU without anyone noticing (results/gpu_cloud_2026-12-19_nvidia_l4_phase0).
 
@@ -50,7 +50,7 @@ Metal kernel is). `auto` would stay on the CPU either way, so neither choice ris
 `default = [..., "gpu-wgpu"]` in theta-cli's and theta-server's Cargo.toml, and gpu.yml's separate builds become
 redundant.
 
-## The processor-tuned build by default (Kevin 2026-12-19, after GTOpen 1.51)
+## The processor-tuned build by default (decided 2026-12-19, after GTOpen 1.51)
 
 Idea credited to GTOpen (github.com/MatthewPDingle/GTOpen, v1.51.0): it now builds for the user's own processor by
 default (CPU solves 37 -> 31 s on a Ryzen). setup.sh / setup.ps1 now run scripts/build-native.sh / .ps1 after the

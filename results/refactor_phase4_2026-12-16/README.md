@@ -56,7 +56,7 @@ A test checks that a spilled spot comes back with the same node answers and solv
 | Gate | Result |
 |---|---|
 | Full suite | `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast --test-threads 3` on main 33c2c04 + this branch: **1,124 passed, 0 failed, 14 skipped** (133 binaries) ([nextest.log](nextest.log)); doctests (`cargo test --profile fast-test --doc --workspace`): 15 binaries, 0 failed (1 ignored) |
-| Goldens | golden_api, golden_cli, golden_formats, golden_ranges, theta-pio `golden`: pass. Re-recorded only for Kevin's approved text change (below) |
+| Goldens | golden_api, golden_cli, golden_formats, golden_ranges, theta-pio `golden`: pass. Re-recorded only for the owner's approved text change (below) |
 | theta-play without theta-api | `cargo tree -p theta-play` has no theta-api (dependencies: theta-preflop, theta-postflop, theta-runtime); its tests (`tests/play.rs`) and example `pf_perf_play` build and run without the API |
 | theta-check | river_polar, river_srp, turn_srp PASS (value diff 0.001 / 0.070 / 0.010 % pot, as in phases 1-3) ([theta_check.log](theta_check.log)) |
 | check-docs | `scripts/check-docs.sh`: docs cover every operation and command |
@@ -137,14 +137,14 @@ runner, which had a shared name); it was deleted.
 
 ## Golden re-records
 
-Only for the text change Kevin approved (no answer changed): golden_api `tune` (`threads.realize`'s "what"
+Only for the text change the owner approved (no answer changed): golden_api `tune` (`threads.realize`'s "what"
 without "(theta-realize)"), golden_cli `ops_list` and `ops_json` (range's `ranking` without "theta_core::hands", the
 cash-game caps and `postflop_icm` without "theta-core", `postflop_solve_multiway`'s description and schema pointing
 to docs/reference/multiway.md, the realization `cache_dir` default), docs/operations.md regenerated. A golden case fix,
 not a re-record: `gui_misc_args` pins `tracker_import`'s clock (`now`), whose SQL date bound followed the wall clock
 and failed after midnight UTC (also cherry-picked to main).
 
-## Also in this phase (Kevin's OK)
+## Also in this phase (the owner's OK)
 
 - **Realization's table cache** moved from `~/.cache/theta/realize` (on every system) to `realize` in theta's cache
   directory (`theta_runtime::cache::realize_dir`); the old folder's files move there once, on first use (a file
@@ -153,7 +153,7 @@ and failed after midnight UTC (also cherry-picked to main).
 - **Stale crate names** in operation texts and the tuning text (above), and the 3-player save's `writer` field and
   an error message ("theta multiway", not the old crate).
 
-## Decisions for Kevin
+## Decisions for the owner
 
 1. **theta-study's host.** The flop report, turn cards and My Hands solve on the API's postflop sessions through
    `theta_study::host` (theta-api installs itself), because those sessions (open spots, spill, `upi`) are the API's.
