@@ -930,6 +930,11 @@ mod tests {
         std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small")
     }
 
+    /// `THETA_GPU_TEST_SPOTS=medium` (slow software adapters such as lavapipe): fewer of the large spots.
+    fn medium_only() -> bool {
+        std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "medium")
+    }
+
     fn game(board: &str, bets: &[f64], cap: u32, wide: bool) -> Game {
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap, ..Default::default() };
         for p in 0..2 {
@@ -1498,7 +1503,8 @@ mod tests {
             eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (a reduced tree needs a turn)");
             return;
         }
-        let boards: &[&str] = &["7c 7d Ah", "7c 7d 7h", "Ks Kd 5h", "Kh 9h 5d 2d"];
+        // medium (lavapipe, which timed out on main's CI with all four): the smallest paired flop and the two-tone turn.
+        let boards: &[&str] = if medium_only() { &["7c 7d 7h", "Kh 9h 5d 2d"] } else { &["7c 7d Ah", "7c 7d 7h", "Ks Kd 5h", "Kh 9h 5d 2d"] };
         for &board in boards {
             for li in [false, true] {
                 let mut cpu = reduced(board, li);
