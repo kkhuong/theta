@@ -1,6 +1,6 @@
 //! 3-player GPU through CubeCL (CUDA on NVIDIA, wgpu elsewhere, CubeCL's native Metal on a Mac) against the CPU per
 //! tree class: seconds per iteration on the GPU, on every core and on one thread, the device's memory and (PROFILE=1)
-//! the time per kernel kind. The classes and spots are the Metal bench's (examples/gpu3_bench.rs), so the two compare
+//! the time per kernel kind. The spots are in gpu3_common, so backends compare
 //! directly. results/gpu_3way_cubecl_2026-12-21/README.md.
 //!
 //!     cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-cuda] --example gpu3_cubecl_bench -- \
@@ -12,73 +12,11 @@
 //! TG=term,down,hand cube widths, PROFILE=1 per-kernel times (a sync around every launch: slower), BOARD=... another
 //! board. Chip EV, no ante (postflop; the dead money is in the pot).
 
-use std::sync::Arc;
+use gpu3_common::game;
 use std::time::Instant;
-use theta_postflop::cards::parse_board;
 use theta_postflop::gpu_multiway_cubecl::GpuMultiwayCubecl;
-use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
-use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::Game;
-use theta_postflop::multiway::tree::{StreetMenu, TreeConfig, UNIT};
 
-struct ChipEv;
-impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
-        Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
-    }
-    fn chip_ev(&self) -> bool {
-        true
-    }
-}
-
-fn rnd(seed: u64) -> f32 {
-    let mut x = seed.wrapping_mul(0x9e3779b97f4a7c15) ^ 0x2545f4914f6cdd1d;
-    for _ in 0..4 {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-    }
-    (x >> 40) as f32 / (1u64 << 24) as f32
-}
-
-/// About `density` of the combos, weights in (0.2, 1].
-fn range(seed: u64, density: f32) -> Vec<f32> {
-    (0..1326u64).map(|c| if rnd(seed * 7919 + c) < density { 0.2 + 0.8 * rnd(seed * 104729 + c) } else { 0.0 }).collect()
-}
-
-fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetMenu {
-    StreetMenu { bet: bet.to_vec(), raise: raise.to_vec(), allin }
-}
-
-fn game(class: &str) -> Game {
-    let board_env = std::env::var("BOARD").ok();
-    let (board, pot, stacks, menus, cap, dens, compress): (&str, f64, [f64; 3], [StreetMenu; 3], u32, [f32; 3], bool) = match class {
-        "river" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.35, 0.25, 0.2], false),
-        "turn" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], true), menu(&[75.0], &[], true)], 2, [0.3, 0.2, 0.15], false),
-        "flop" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 50.0], [menu(&[50.0], &[], true), menu(&[75.0], &[], true), menu(&[], &[], true)], 1, [0.12, 0.1, 0.08], false),
-        "label" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 90.0], [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)], 2, [0.40, 0.25, 0.12], true),
-        "label_wide" => ("Kd 8s 3h", 10.0, [60.0, 60.0, 60.0], [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)], 2, [0.5, 0.35, 0.2], true),
-        _ => panic!("class: river | turn | flop | label | label_wide"),
-    };
-    let board = board_env.as_deref().unwrap_or(board);
-    let u = |x: f64| (x * UNIT as f64).round() as i64;
-    let st: Vec<i64> = stacks.iter().map(|&s| u(s)).collect();
-    let cfg = TreeConfig {
-        board: parse_board(board).unwrap(),
-        pot: u(pot),
-        stacks: st.clone(),
-        menus: vec![menus.clone(); 3],
-        cap,
-        allin_threshold: 0.0,
-        caps: Default::default(),
-        round_to: UNIT,
-        sit_out: vec![false; 3],
-        iso_swaps: [true; 6],
-    };
-    let ranges: Vec<Vec<f32>> = (0..3).map(|p| range(p as u64 + 1, dens[p])).collect();
-    let payoff = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: st, pot: u(pot), rake: None, baseline: stacks.to_vec() };
-    Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 12 << 30, Some(compress)).unwrap()
-}
+mod gpu3_common;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
