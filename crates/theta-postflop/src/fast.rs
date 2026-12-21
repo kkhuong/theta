@@ -689,8 +689,7 @@ fn iso_reps(g: &Tables, board: &[Card], cards: &[Card]) -> Option<Vec<Option<(us
     if !g.fast_iso {
         return None;
     }
-    let sym = g.sym_pairs();
-    let reps = crate::tree::iso_mirrors(board, cards, &sym);
+    let reps = crate::tree::iso_mirrors(&board[g.root_cards..], cards, &g.sym);
     reps.iter().any(|r| r.is_some()).then(|| reps.into_iter().map(|r| r.map(|(j, p)| (j, p as usize))).collect())
 }
 
