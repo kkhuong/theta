@@ -1424,13 +1424,41 @@ pub fn solve_to(client: Client, game: &mut Game, iterations: u32) -> Result<(), 
     plan::solve_to(&mut g, game, iterations)
 }
 
+/// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it; on a Mac
+/// only when `THETA_CUBECL_RUNTIME=wgpu` asks (Metal's default fast math breaks the double-float sums there; the router
+/// never sends a 3-way solve to it).
+#[cfg(test)]
+pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
+    let mut v = vec![];
+    let try_rt = |name: &'static str, f: &dyn Fn() -> Client, v: &mut Vec<(&'static str, Client)>| {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+            Ok(c) => v.push((name, c)),
+            Err(_) => eprintln!("CubeCL {name}: no device, skipped"),
+        }
+    };
+    match crate::gpu_cubecl::wgpu_client_minimal() {
+        Ok(c) => v.push(("wgpu", c)),
+        Err(e) => eprintln!("{e}: skipped"),
+    }
+    #[cfg(feature = "gpu-cubecl-metal")]
+    try_rt("metal", &|| <cubecl::metal::MetalRuntime as crate::gpu_cubecl::Runtime>::client(&Default::default()), &mut v);
+    #[cfg(feature = "gpu-cubecl-cuda")]
+    try_rt("cuda", &|| <cubecl::cuda::CudaRuntime as crate::gpu_cubecl::Runtime>::client(&Default::default()), &mut v);
+    let _ = &try_rt;
+    // `THETA_CUBECL_RUNTIME`: only that runtime (the CI's software adapters run wgpu alone).
+    match std::env::var("THETA_CUBECL_RUNTIME").ok().filter(|s| !s.is_empty()) {
+        Some(only) => v.retain(|(n, _)| *n == only.as_str()),
+        None if cfg!(target_os = "macos") => v.retain(|(n, _)| *n != "wgpu"),
+        None => {}
+    }
+    v
+}
+
 /// The same checks as the Metal 3-way kernel (`gpu_multiway_check`) on every CubeCL runtime built: wgpu (Metal on a
 /// Mac, Vulkan / DX12 elsewhere), CubeCL's native Metal, CUDA. Without a device the runtime's tests say so and pass.
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(any(feature = "gpu-cubecl-metal", feature = "gpu-cubecl-cuda"))]
-    use crate::gpu_cubecl::Runtime;
     use crate::gpu_multiway_check::*;
 
     impl TermEval for GpuMultiwayCubecl {
@@ -1442,35 +1470,8 @@ mod tests {
         }
     }
 
-    /// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it.
-    fn clients() -> Vec<(&'static str, Client)> {
-        let mut v = vec![];
-        let try_rt = |name: &'static str, f: &dyn Fn() -> Client, v: &mut Vec<(&'static str, Client)>| {
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-                Ok(c) => v.push((name, c)),
-                Err(_) => eprintln!("CubeCL {name}: no device, skipped"),
-            }
-        };
-        match crate::gpu_cubecl::wgpu_client_minimal() {
-            Ok(c) => v.push(("wgpu", c)),
-            Err(e) => eprintln!("{e}: skipped"),
-        }
-        #[cfg(feature = "gpu-cubecl-metal")]
-        try_rt("metal", &|| <cubecl::metal::MetalRuntime as Runtime>::client(&Default::default()), &mut v);
-        #[cfg(feature = "gpu-cubecl-cuda")]
-        try_rt("cuda", &|| <cubecl::cuda::CudaRuntime as Runtime>::client(&Default::default()), &mut v);
-        let _ = &try_rt;
-        // `THETA_CUBECL_RUNTIME`: only that runtime (the CI's software adapters run wgpu alone).
-        if let Ok(only) = std::env::var("THETA_CUBECL_RUNTIME") {
-            if !only.is_empty() {
-                v.retain(|(n, _)| *n == only.as_str());
-            }
-        }
-        v
-    }
-
     fn terminals(spot: fn() -> Spot, seed: u64) {
-        for (name, c) in clients() {
+        for (name, c) in test_clients() {
             let g = spot().game(false);
             let mut be = GpuMultiwayCubecl::new(c, &g).unwrap();
             let (worst, n) = check_terminals(&g, &mut be, seed, 1e-6);
@@ -1480,7 +1481,7 @@ mod tests {
     }
 
     fn solve(name: &str, spot: fn() -> Spot, iters: u32, low: bool, bar: f64) {
-        for (rt, c) in clients() {
+        for (rt, c) in test_clients() {
             let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
             check_solve(&format!("{name} cubecl-{rt}"), &|| spot().game(false), iters, low, &f, bar);
         }
@@ -1537,7 +1538,7 @@ mod tests {
     /// the solve.
     #[test]
     fn gpu3_cubecl_exploitability_matches_the_cpus() {
-        for (rt, c) in clients() {
+        for (rt, c) in test_clients() {
             let mut g = turn_small().game(false);
             let mut s = GpuMultiwayCubecl::new(c.clone(), &g).unwrap();
             s.iterate(30).unwrap();

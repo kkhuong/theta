@@ -6,7 +6,7 @@
 //!
 //! The error-free transformations need IEEE f32 arithmetic in program order: no fast math (CubeCL kernels have none
 //! unless they opt in; CubeCL's native Metal runtime compiles with `MTLMathMode::Safe`). wgpu on Metal compiles MSL
-//! with Metal's default fast math and may fold `lo` away: never rely on these there (`gpu_df_tests` is the canary).
+//! with Metal's default fast math and may fold `lo` away: never rely on these there (`gpu_df_tests` runs the shared canary).
 //! References: Dekker (1971), Knuth TAOCP vol. 2 (TwoSum), Shewchuk (1997), Joldes, Muller and Popescu (2017).
 
 use cubecl::prelude::*;
@@ -84,18 +84,14 @@ pub fn df_sum_canary(x: &[f32], out: &mut [f32], n: u32) {
     }
 }
 
-/// The canary on every CubeCL runtime built that has a device: 1 + 1000 x 2^-30 summed in double-float must keep its
-/// low part (f32 alone returns 1) and be exact. Fails where the compiler reassociates or contracts the error-free
-/// transformations (fast math).
+/// The shared double-float canary (`gpu_multiway_check::check_df_canary`, the Metal header's too) on every CubeCL
+/// runtime built that has a device: 1 + 1000 x 2^-30 must keep its low part (f32 alone returns 1) and be exact.
 #[cfg(test)]
 mod gpu_df_tests {
     use super::*;
-    #[cfg(any(feature = "gpu-cubecl-metal", feature = "gpu-cubecl-cuda"))]
-    use crate::gpu_cubecl::Runtime;
+    use crate::gpu_multiway_check::check_df_canary;
 
-    fn canary(name: &str, client: &Client) {
-        let mut x = vec![1.0f32];
-        x.extend(std::iter::repeat_n(2f32.powi(-30), 1000));
+    fn sum(client: &Client, x: &[f32]) -> Result<(f32, f32), String> {
         let bytes: Vec<u8> = x.iter().flat_map(|v| v.to_le_bytes()).collect();
         let xin = client.create_from_slice(&bytes);
         let out = client.create_from_slice(&[0u8; 8]);
@@ -103,35 +99,21 @@ mod gpu_df_tests {
         // CubeCL's checked one.
         let (ax, ao) = unsafe { (BufferArg::from_raw_parts(xin, x.len()), BufferArg::from_raw_parts(out.clone(), 2)) };
         df_sum_canary::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), ax, ao, x.len() as u32);
-        let b = client.read_one(out).unwrap();
-        let hi = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-        let lo = f32::from_le_bytes([b[4], b[5], b[6], b[7]]);
-        let want = 1.0f64 + 1000.0 * 2f64.powi(-30);
-        eprintln!("CubeCL {name}: df canary hi {hi:e} lo {lo:e}");
-        assert!(lo != 0.0, "CubeCL {name}: the double-float lost its low part (fast math?)");
-        assert_eq!(hi as f64 + lo as f64, want, "CubeCL {name}: the double-float sum is not exact");
+        let b = client.read_one(out).map_err(|e| format!("CubeCL: {e:?}"))?;
+        Ok((f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])))
     }
 
     #[test]
     fn gpu_df_cubecl_canary() {
-        match crate::gpu_cubecl::wgpu_client_minimal() {
+        for (name, c) in crate::gpu_multiway_cubecl::test_clients() {
             // wgpu on Metal compiles with fast math: reported, not asserted (see the module comment).
-            Ok(c) if cfg!(target_os = "macos") => {
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| canary("wgpu-metal", &c)));
-                eprintln!("CubeCL wgpu-metal: df canary {}", if r.is_ok() { "kept the low part" } else { "FAILED (fast math), not used" });
+            if name == "wgpu" && cfg!(target_os = "macos") {
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check_df_canary(|x| sum(&c, x))));
+                eprintln!("CubeCL wgpu-metal: df canary {}", if r.is_ok() { "kept the low part" } else { "FAILED (fast math), never used" });
+                continue;
             }
-            Ok(c) => canary("wgpu", &c),
-            Err(e) => eprintln!("{e}: skipped"),
-        }
-        #[cfg(feature = "gpu-cubecl-metal")]
-        match std::panic::catch_unwind(|| <cubecl::metal::MetalRuntime as Runtime>::client(&Default::default())) {
-            Ok(c) => canary("metal", &c),
-            Err(_) => eprintln!("CubeCL metal: no device, skipped"),
-        }
-        #[cfg(feature = "gpu-cubecl-cuda")]
-        match std::panic::catch_unwind(|| <cubecl::cuda::CudaRuntime as Runtime>::client(&Default::default())) {
-            Ok(c) => canary("cuda", &c),
-            Err(_) => eprintln!("CubeCL cuda: no device, skipped"),
+            check_df_canary(|x| sum(&c, x));
+            eprintln!("CubeCL {name}: df canary exact");
         }
     }
 }
