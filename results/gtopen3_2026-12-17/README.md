@@ -1,7 +1,7 @@
 # GTOpen improvements, third batch (2026-12-17, slot a, branch theta-gtopen3)
 
 GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0), read-only in `vendor/GTOpen`, from 1.44.3 (59cee542f) to 1.49.0
-(24a4c3758): commits b05d8055b..24a4c3758, 38 commits, PRs #230-#243. Kevin approved the batch on 2026-12-17, except
+(24a4c3758): commits b05d8055b..24a4c3758, 38 commits, PRs #230-#243. The owner approved the batch on 2026-12-17, except
 the CoinPoker cash scenarios and antes. Policy (CLAUDE.md, `NOTICE`): GTOpen's ideas are re-implemented in theta's own
 design and credited; code is copied only where it fits theta's layout cleanly and a rewrite would merely duplicate it.
 **Nothing was copied in this batch**: GTOpen's My Hands is a browser-side reader and replay of its own hand model
@@ -31,7 +31,7 @@ protocol, Node's WebSocket) on `shot_hand.txt` (the first golden fixture hand wi
 **Checks.** Unit tests: `theta-history` `ending::tests` (a fold with the bet returned, a showdown with side pots and
 words, the longest name wins, no ending), `theta-study` `myhands::tests` (the ending's pot, rake bound, unexplained
 gap and fold-only fallback; sizes in % of the pot; a hand read twice kept once). Golden cases `my_hands` and
-`my_hands_icm` re-recorded on purpose (Kevin's approval of this batch): new fields `duplicates`, `replays[].positions`,
+`my_hands_icm` re-recorded on purpose (the owner's approval of this batch): new fields `duplicates`, `replays[].positions`,
 `replays[].end`, `decisions[].why`, `decisions[].open.sizes`; nothing else changed. The app smoke page
 `results/gui_merge_2026-12-16/smoke/pages/w5-myhands.mjs` now also checks the outline, the replay starting at the deal
 with seats, the Result step, the coloured Played text and repeated hands skipped (12/12 checks); `hands`, `postflop`,
@@ -49,9 +49,9 @@ no fixed sample set; the idea maps onto the Monte Carlo engine's runouts per sho
 and theta's 2026-12-14 measurements predict it will not pay, so the plan starts with a no-code gate (`mc6` at 2 vs 8
 runouts) before any code.
 
-## Skipped: CoinPoker cash scenarios and antes (Kevin, 2026-12-17)
+## Skipped: CoinPoker cash scenarios and antes (decided 2026-12-17)
 
 1.45.1 (e740537fb, #231: eight CoinPoker NL2-NL500 six-max scenarios), 1.47.3 / 1.48.1 (11be09f27, #237: their antes
-and true small blinds) and 1.48.2 (0e5ca16cc, #238: 0.24 bb ante). Kevin excluded them when he approved the batch.
+and true small blinds) and 1.48.2 (0e5ca16cc, #238: 0.24 bb ante). The owner excluded them when approving the batch.
 They are settings of one site's tables rather than solver or study features, and GTOpen itself marks most of the
 caps and antes as estimates ("check the lobby"). Nothing of them was taken into theta.

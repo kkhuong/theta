@@ -1,6 +1,6 @@
 # Splash pots in preflop (2026-12-20)
 
-Kevin approved splash pots on 2026-12-20, a GTOpen Preflop Lab feature that Theta lacked. GTOpen's definition
+The owner approved splash pots on 2026-12-20, a GTOpen Preflop Lab feature that Theta lacked. GTOpen's definition
 (vendor/GTOpen `docs/technical_reference.md`, "Splash pots"; `AGENTS.md`; CHANGELOG): money the card room adds to the
 pot before the deal, in bb. Nobody pays it. Whoever wins the hand takes it, a preflop fold-out included. It is raked
 with the pot and is in the flop pot. GTOpen refuses it together with tournament payouts.

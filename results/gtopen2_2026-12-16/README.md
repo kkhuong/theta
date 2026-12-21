@@ -1,7 +1,7 @@
 # GTOpen improvements, second batch (2026-12-16, slot e, branch theta-gtopen-batch)
 
 GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0) at 59cee542f (v1.44.3), read-only in `vendor/GTOpen`, and its
-PRs and issues #216-#230. Kevin approved the batch on 2026-12-16. Policy (CLAUDE.md, `NOTICE`): GTOpen's ideas are re-implemented
+PRs and issues #216-#230. The owner approved the batch on 2026-12-16. Policy (CLAUDE.md, `NOTICE`): GTOpen's ideas are re-implemented
 in theta's own design and credited; code is copied only where it fits theta's layout cleanly and a rewrite would
 merely duplicate it. **Nothing was copied in this batch** (each section says why), so the paper's credit line stays
 "ideas, not code, from GTOpen".
@@ -167,7 +167,7 @@ read; with `payouts` the preflop push / call decisions were graded under ICM (lo
 postflop decisions were solved and graded in chip EV.
 
 **theta now** (re-implemented): with `payouts` (two prizes or more) the postflop decisions are graded under ICM too:
-`postflop_icm`, **on by default whenever payouts are given (Kevin's decision, 2026-12-16)**; `postflop_icm: false`
+`postflop_icm`, **on by default whenever payouts are given (our decision, 2026-12-16)**; `postflop_icm: false`
 switches back to chip EV; `true` without payouts is refused. Each heads-up flop is solved through `postflop_solve`
 with `equity: {"model": "icm", "payouts"}` and `table: {"stacks": [OOP, IP chips behind], "other_stacks":
 [everyone else's stack less antes and blinds]}` (own handle names, so other calls' `pfN` numbering is untouched), so

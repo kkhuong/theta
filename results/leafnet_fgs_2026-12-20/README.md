@@ -1,6 +1,6 @@
 # Flop values under FGS: how wrong are they, and a tournament leaf net (2026-12-20)
 
-Kevin's question: in an FGS sim a hand that sees a flop can bust a player (a cooler), and then there is no next
+The question: in an FGS sim a hand that sees a flop can bust a player (a cooler), and then there is no next
 hand. Does Theta price that risk when it values a pot that goes postflop? Theta has an ICM leaf net for plain ICM.
 Under FGS it falls back to the chip values, applied as shares of the pot's prize-money swing.
 
@@ -274,7 +274,7 @@ $1.28/h. The account allows 64 vCPUs at once, so two pods in parallel. 3,000 mor
 test spots (8 flops each) add about $0.50. Spent tonight on this work: **$6.72** in 11 pods (ledger; $5.15 before the two check pods). The ledger's
 total with the other agents' sessions at 08:30 PST: $8.56 of the $15.
 
-## Plan: the big data run (waiting for Kevin's go-ahead on the budget)
+## Plan: the big data run (waiting for the owner's go-ahead on the budget)
 
 Runpod is frozen since 08:35 PST (balance $6.17; about $8.80 of the $15 spent). Nothing below has been run.
 

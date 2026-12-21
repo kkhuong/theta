@@ -248,5 +248,5 @@ freezeout (`tournament.rs`). Still chip EV: with two players ICM is linear in ch
   showdown (the `state` blob holds both hands and the deck: a public server must keep it server-side or encrypt it).
 - **Licences**: theta is AGPL-3.0-or-later; serving it over a network obliges offering the running version's source to
   its users (section 13), including changes. The preflop equity table (`crates/theta-preflop/data`, HRC-derived) ships
-  with theta by Kevin's decision; a public site distributing it should state that and check the terms again.
+  with theta by our decision; a public site distributing it should state that and check the terms again.
 
