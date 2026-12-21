@@ -21,6 +21,8 @@
 //! Spots flop_paired (7c7dAh), flop_trips (7c7d7h): the flop's tree; turn_twotone (Kh9h5d2d): the turn's. `ISO=1`
 //! builds the suit-isomorphic (reduced) tree, which the GPU kernels solve as it is (2026-12-20); without it the full
 //! tree (what postflop_solve built for the GPU before).
+//! `BOARD=AhKh2h7c`: the spot's tree and ranges on that board; `MENU=big`: river_big's bet menu on any spot;
+//! `RANGES=wide`: every hand for both players (the spread of results/gpu_speed_2026-12-20).
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -44,6 +46,12 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
         "river_wide" => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [ALL, ALL]),
         _ => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [BB_DEF, BTN_OPEN]),
     };
+    // MENU=big: river_big's bet menu on any spot; RANGES=wide: every hand for both (1081-1326 combos).
+    let (sizes, cap) = match std::env::var("MENU").as_deref() {
+        Ok("big") => (st(&[25.0, 33.0, 50.0, 75.0, 100.0, 150.0], &[50.0, 100.0], true), 3),
+        _ => (sizes, cap),
+    };
+    let ranges = if std::env::var("RANGES").is_ok_and(|v| v == "wide") { [ALL, ALL] } else { ranges };
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot, eff_stack: stack, cap, ..Default::default() };
     for p in 0..2 {
         for s in 0..3 {
@@ -101,10 +109,13 @@ fn main() {
         ("flop_trips", "7c7d7h"),
         ("turn_twotone", "Kh9h5d2d"),
     ];
+    // BOARD=...: the spot's tree and ranges on another board (the spread of results/gpu_speed_2026-12-20).
+    let board_env = std::env::var("BOARD").ok();
     for (name, board) in spots {
         if !(which == name || which == "both" && (name == "river" || name == "turn")) {
             continue;
         }
+        let board = board_env.as_deref().unwrap_or(board);
         // Mean gain in % of the pot.
         let gain = |g: &Game| g.exploitability_per_player().iter().sum::<f64>() / 2.0 / g.cfg.pot * 100.0;
         let (mut tc, mut ec, mut vc) = (f64::NAN, f64::NAN, [f64::NAN; 2]);
@@ -190,7 +201,7 @@ fn main() {
         }
         println!(
             "{name} {payoff} {storage} {}: {iters} iterations; CPU {:.4} ms/iteration ({} threads); GPU {:.4} ms/iteration (build {:.0} ms, {} KB, \
-             {units} units); mean gain CPU {ec:.4} % pot, GPU {eg:.4} %; OOP EV CPU {:.4}, GPU {:.4}",
+             {units} units); mean gain CPU {ec:.4} % pot, GPU {eg:.4} %; OOP EV CPU {:.4}, GPU {:.4}; board {board}",
             if std::env::var("GPU_SPLIT").is_ok() { "both" } else if subtree { "subtree" } else { "levels" },
             1e3 * tc / iters as f64,
             rayon::current_num_threads(),

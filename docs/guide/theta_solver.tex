@@ -1764,12 +1764,16 @@ Theta has two Metal kernels with the same interface (\code{gpu\_kernel.rs}); bot
 they agree with the CPU to rounding, not bit for bit.
 \begin{itemize}
 \item \textbf{Breadth-first} (\code{gpu.rs}): the tree is flattened level by level; one GPU dispatch per depth moves
-  reaches down, and one per depth moves values up. Simple, but every level's rows stream through memory.
-\item \textbf{Subtree-major} (\code{gpu\_subtree.rs}, the default): the tree is cut into \emph{units}, subtrees of about
+  reaches down, and one per depth moves values up; a showdown takes prefix sums over the opponent's sorted reach in
+  threadgroup memory (\code{term\_ps}). Every level's rows stream through memory, but since the prefix-sum showdowns it
+  is the faster kernel on rivers, turns and flops, so \code{device: "gpu"} runs it wherever its working rows fit half
+  the available memory (\code{results/gpu\_speed\_2026-12-20}).
+\item \textbf{Subtree-major} (\code{gpu\_subtree.rs}): the tree is cut into \emph{units}, subtrees of about
   equal work below a small \emph{top tree}. One threadgroup walks one unit depth-first, exactly as the CPU's
   \code{fast::walk} does; each thread owns one or two hands, and a showdown's prefix sums run in the threadgroup's fast
-  local memory ($4n+52$ floats, 21.4\,KB at 1,326 hands). It is 1.3--3.2$\times$ faster than breadth-first and needs
-  about 16$\times$ less working memory on a turn (\code{results/gpu\_subtree\_2026-12-18}).
+  local memory ($4n+52$ floats, 21.4\,KB at 1,326 hands). It needs about 16$\times$ less working memory on a turn
+  (\code{results/gpu\_subtree\_2026-12-18}), so it runs where only it fits; it was 1.3--3.2$\times$ faster than
+  breadth-first before the prefix-sum showdowns.
 \item \textbf{Both} (\code{gpu\_split.rs}): each pass splits the units between the GPU and the CPU, which walk
   disjoint units over the same rows at the same time; the CPU then walks the top tree. The GPU's share starts at half,
   is adjusted by bisection over iterations 2--8 (is the GPU done when the CPU is?) and then fixed.

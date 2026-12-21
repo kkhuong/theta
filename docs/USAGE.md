@@ -950,15 +950,14 @@ gtopen_port_2026-12-20); with exact bunching and on device both it builds the fu
 CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran; a lock after a
 GPU solve re-solves on the CPU. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
 
-**Which GPU kernel** (2026-12-19, `results/gpu_subtree_2026-12-18/README.md`): on the GPU, theta runs the
-subtree-major kernel (each threadgroup walks a slice of the tree depth-first) wherever it can: f32 storage, with or
-without `low_memory`, chip EV, rake, ICM and bounty payoffs. It is 1.3-3.2x faster than the older breadth-first kernel
-and needs about 16x less GPU memory beyond the tree. The breadth-first kernel still runs exact bunching, flop trees
-and ranges under 64 hands (faster there); `storage: "compact"` runs on the subtree kernel since 2026-12-19 (compact
-rivers and turns 1.4-2.5x faster than the CPU on an M3 Pro). `run.gpu_kernel` says which ran (`subtree` or `breadth_first`)
-and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. On an M3 Pro the subtree kernel ties
-the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
-the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.
+**Which GPU kernel** (2026-12-20, `results/gpu_speed_2026-12-20/README.md`): theta has two Metal kernels and runs
+the faster one that takes the tree. The breadth-first kernel (one pass per tree level, prefix-sum showdowns since
+2026-12-20) runs rivers, turns and flops in every storage (f32, `low_memory`, `storage: "compact"`), exact bunching and
+ranges under 64 hands. The subtree-major kernel (each threadgroup walks a slice of the tree depth-first) needs about 16x
+less GPU memory beyond the tree: it runs where the breadth-first kernel's working rows would not fit half the available
+memory. `run.gpu_kernel` says which ran (`breadth_first` or `subtree`) and `run.gpu_kernel_note` why; a CPU run has
+neither key. `auto` picks the GPU only where `theta tune` measured it faster on this machine (on an M3 Pro: exact
+bunching); a machine where the GPU is faster gets it from `auto`.
 
 **GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `scripts/setup.sh` / `setup.ps1`
 build it whenever they find a GPU and install its Vulkan driver (Linux) or DXC (Windows), or by hand `cargo build
