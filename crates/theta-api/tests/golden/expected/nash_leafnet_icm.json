@@ -16,12 +16,12 @@
           35.9722222
         ],
         "ev": [
-          31.007312,
-          33.4168001,
-          35.5519804
+          30.9603295,
+          33.4515756,
+          35.5402797
         ],
         "engine": "monte_carlo",
-        "iterations": 40000,
+        "iterations": 20000,
         "nodes": [
           {
             "path": "[]",
@@ -29,7 +29,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 40000,
+            "visits": 20000,
             "actions": [
               {
                 "action": "F",
@@ -56,7 +56,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 28907,
+            "visits": 14568,
             "actions": [
               {
                 "action": "F, X",
@@ -92,7 +92,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 10919,
+            "visits": 5665,
             "actions": [
               {
                 "action": "F",
@@ -128,7 +128,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 3185,
+            "visits": 1463,
             "actions": [
               {
                 "action": "F",
@@ -168,7 +168,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 671,
+            "visits": 290,
             "actions": [
               {
                 "action": "F",
@@ -199,7 +199,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 964,
+            "visits": 383,
             "actions": [
               {
                 "action": "F",
@@ -221,7 +221,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 886,
+            "visits": 220,
             "actions": [
               {
                 "action": "F",
@@ -243,7 +243,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 5956,
+            "visits": 3065,
             "actions": [
               {
                 "action": "F",
@@ -265,7 +265,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 4344,
+            "visits": 1812,
             "actions": [
               {
                 "action": "F",
@@ -296,7 +296,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 4844,
+            "visits": 2148,
             "actions": [
               {
                 "action": "F",
@@ -318,7 +318,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 6237,
+            "visits": 3416,
             "actions": [
               {
                 "action": "F",
@@ -340,7 +340,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 6152,
+            "visits": 2949,
             "actions": [
               {
                 "action": "F",
@@ -372,7 +372,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 3600,
+            "visits": 2053,
             "actions": [
               {
                 "action": "F",
@@ -403,7 +403,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 2901,
+            "visits": 1331,
             "actions": [
               {
                 "action": "F",
@@ -425,7 +425,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 1198,
+            "visits": 451,
             "actions": [
               {
                 "action": "F",
@@ -452,7 +452,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 1682,
+            "visits": 648,
             "actions": [
               {
                 "action": "F",
@@ -474,7 +474,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 804,
+            "visits": 389,
             "actions": [
               {
                 "action": "F",
@@ -496,7 +496,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 560,
+            "visits": 218,
             "actions": [
               {
                 "action": "F",
@@ -518,7 +518,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 460,
+            "visits": 142,
             "actions": [
               {
                 "action": "F",
@@ -540,7 +540,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 943,
+            "visits": 420,
             "actions": [
               {
                 "action": "F",
@@ -567,7 +567,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 1236,
+            "visits": 605,
             "actions": [
               {
                 "action": "F",
@@ -589,7 +589,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 664,
+            "visits": 174,
             "actions": [
               {
                 "action": "F",
@@ -611,7 +611,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 858,
+            "visits": 374,
             "actions": [
               {
                 "action": "F",
@@ -633,7 +633,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 475,
+            "visits": 140,
             "actions": [
               {
                 "action": "F",
@@ -678,7 +678,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 894,
+            "visits": 303,
             "actions": [
               {
                 "action": "F",
@@ -700,7 +700,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 2424,
+            "visits": 998,
             "actions": [
               {
                 "action": "F",
@@ -722,7 +722,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 900,
+            "visits": 236,
             "actions": [
               {
                 "action": "F",
@@ -744,7 +744,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 4941,
+            "visits": 2483,
             "actions": [
               {
                 "action": "F",
@@ -771,7 +771,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 3713,
+            "visits": 2059,
             "actions": [
               {
                 "action": "F",
@@ -793,7 +793,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 641,
+            "visits": 263,
             "actions": [
               {
                 "action": "F",
@@ -820,7 +820,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 682,
+            "visits": 243,
             "actions": [
               {
                 "action": "F",
@@ -842,7 +842,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 587,
+            "visits": 161,
             "actions": [
               {
                 "action": "F",
@@ -1199,12 +1199,12 @@
       },
       "text": {
         "$text_lines": 148,
-        "$sha": "ddd2b30ebaee6476",
+        "$sha": "95566514eff6044b",
         "$head": [
           "<masked line>",
-          "BU    start    30.5357  ev    31.0073  (+0.4716)",
-          "SB    start    33.4921  ev    33.4168  (-0.0753)",
-          "BB    start    35.9722  ev    35.5520  (-0.4202)",
+          "BU    start    30.5357  ev    30.9603  (+0.4246)",
+          "SB    start    33.4921  ev    33.4516  (-0.0405)",
+          "BB    start    35.9722  ev    35.5403  (-0.4319)",
           "",
           "[] BU to act",
           "  F         72.9%  77:0.005, 66:0.050, 44:0.644, 33:0.784, 22, A9s:0.106, A7s:0.085, A6s:0.324, A5s:0.386, A4s:0.003, A3s:0.664, A2s:0.659, A9o:0.036, A8o:0.502, A7o:0.016, A5o:0.285, A4o:0.814, A3o:0.483, A2o:0.940, KQs:0.001, K9s:0.914, K8s:0.027, K7s:0.051, K6s:0.309, K5s:0.492, K4s:0.410, K3s:0.761, K2s:0.699, KJo:0.024, KTo:0.894, K8o:0.046, K7o:0.959, K6o-K2o, QJs:0.045, QTs:0.212, Q9s:0.177, Q8s, Q7s:0.476, Q6s, Q5s:0.733, Q4s:0.967, Q3s:0.971, Q2s, QJo:0.183, QTo:0.673, Q9o:0.745, Q8o:0.722, Q7o-Q2o, JTs:0.271, J9s:0.224, J8s:0.664, J7s:0.637, J6s:0.994, J5s, J4s:0.371, J3s:0.951, J2s, JTo, J9o:0.481, J8o-J6o, J5o:0.988, J4o-J3o, J2o:0.955, T9s:0.772, T8s:0.997, T7s:0.863, T6s, T5s:0.536, T4s, T3s:0.884, T2s, T2o+, 98s:0.788, 97s, 96s:0.354, 95s-93s, 92s:0.204, 92o+, 87s:0.505, 86s, 85s:0.745, 84s:0.868, 83s:0.487, 82s:0.965, 82o+, 75s+, 74s:0.593, 73s-72s, 76o:0.977, 75o-72o, 62s+, 62o+, 54s, 53s:0.980, 52s, 52o+, 43s, 42s:0.682, 42o+, 32s, 32o",
@@ -1233,12 +1233,12 @@
           35.5714049
         ],
         "ev": [
-          30.4072283,
-          33.8700288,
-          35.7106014
+          30.3628274,
+          33.8903632,
+          35.7225263
         ],
         "engine": "monte_carlo",
-        "iterations": 40000,
+        "iterations": 20000,
         "nodes": [
           {
             "path": "[]",
@@ -1246,7 +1246,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 40000,
+            "visits": 20000,
             "actions": [
               {
                 "action": "F",
@@ -1273,7 +1273,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 27351,
+            "visits": 13385,
             "actions": [
               {
                 "action": "F, X",
@@ -1309,7 +1309,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 6859,
+            "visits": 3638,
             "actions": [
               {
                 "action": "F",
@@ -1349,7 +1349,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 2809,
+            "visits": 1053,
             "actions": [
               {
                 "action": "F",
@@ -1389,7 +1389,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 509,
+            "visits": 229,
             "actions": [
               {
                 "action": "F",
@@ -1420,7 +1420,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 875,
+            "visits": 278,
             "actions": [
               {
                 "action": "F",
@@ -1442,7 +1442,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 593,
+            "visits": 173,
             "actions": [
               {
                 "action": "F",
@@ -1464,7 +1464,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 5759,
+            "visits": 2854,
             "actions": [
               {
                 "action": "F",
@@ -1486,7 +1486,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 4404,
+            "visits": 1556,
             "actions": [
               {
                 "action": "F",
@@ -1513,7 +1513,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 5095,
+            "visits": 2105,
             "actions": [
               {
                 "action": "F",
@@ -1535,7 +1535,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 5015,
+            "visits": 2193,
             "actions": [
               {
                 "action": "F",
@@ -1557,7 +1557,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 6322,
+            "visits": 3553,
             "actions": [
               {
                 "action": "F",
@@ -1589,7 +1589,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 4104,
+            "visits": 2670,
             "actions": [
               {
                 "action": "F",
@@ -1620,7 +1620,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 3541,
+            "visits": 1566,
             "actions": [
               {
                 "action": "F",
@@ -1642,7 +1642,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 930,
+            "visits": 438,
             "actions": [
               {
                 "action": "F",
@@ -1669,7 +1669,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 1557,
+            "visits": 641,
             "actions": [
               {
                 "action": "F",
@@ -1691,7 +1691,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 932,
+            "visits": 507,
             "actions": [
               {
                 "action": "F",
@@ -1713,7 +1713,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 649,
+            "visits": 323,
             "actions": [
               {
                 "action": "F",
@@ -1735,7 +1735,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 544,
+            "visits": 239,
             "actions": [
               {
                 "action": "F",
@@ -1757,7 +1757,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 1103,
+            "visits": 548,
             "actions": [
               {
                 "action": "F",
@@ -1784,7 +1784,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 1137,
+            "visits": 668,
             "actions": [
               {
                 "action": "F",
@@ -1806,7 +1806,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 835,
+            "visits": 238,
             "actions": [
               {
                 "action": "F",
@@ -1828,7 +1828,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 878,
+            "visits": 432,
             "actions": [
               {
                 "action": "F",
@@ -1850,7 +1850,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 501,
+            "visits": 177,
             "actions": [
               {
                 "action": "F",
@@ -1872,7 +1872,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 744,
+            "visits": 206,
             "actions": [
               {
                 "action": "F",
@@ -1894,7 +1894,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 1935,
+            "visits": 577,
             "actions": [
               {
                 "action": "F",
@@ -1916,7 +1916,7 @@
             "player": 0,
             "seat": "BU",
             "street": 0,
-            "visits": 767,
+            "visits": 150,
             "actions": [
               {
                 "action": "F",
@@ -1938,7 +1938,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 6327,
+            "visits": 3062,
             "actions": [
               {
                 "action": "F",
@@ -1965,7 +1965,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 4870,
+            "visits": 2518,
             "actions": [
               {
                 "action": "F",
@@ -1987,7 +1987,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 714,
+            "visits": 331,
             "actions": [
               {
                 "action": "F",
@@ -2014,7 +2014,7 @@
             "player": 1,
             "seat": "SB",
             "street": 0,
-            "visits": 827,
+            "visits": 311,
             "actions": [
               {
                 "action": "F",
@@ -2036,7 +2036,7 @@
             "player": 2,
             "seat": "BB",
             "street": 0,
-            "visits": 743,
+            "visits": 213,
             "actions": [
               {
                 "action": "F",
@@ -2408,12 +2408,12 @@
       },
       "text": {
         "$text_lines": 148,
-        "$sha": "9576a01b60c2bf6f",
+        "$sha": "a04ddc2f1187c53a",
         "$head": [
           "<masked line>",
-          "BU    start    30.9649  ev    30.4072  (-0.5577)",
-          "SB    start    33.4637  ev    33.8700  (+0.4064)",
-          "BB    start    35.5714  ev    35.7106  (+0.1392)",
+          "BU    start    30.9649  ev    30.3628  (-0.6021)",
+          "SB    start    33.4637  ev    33.8904  (+0.4267)",
+          "BB    start    35.5714  ev    35.7225  (+0.1511)",
           "",
           "[] BU to act",
           "  F         66.1%  55:0.039, 44:0.753, 33:0.088, 22:0.706, A9s:0.057, A8s:0.005, A7s:0.209, A4s:0.021, A3s:0.403, A2s:0.326, A6o:0.243, A5o:0.406, A4o:0.105, A3o:0.533, A2o:0.006, KQs:0.014, KTs:0.030, K9s:0.186, K8s:0.277, K6s:0.852, K5s:0.376, K4s:0.834, K3s:0.467, K2s:0.649, KQo:0.355, K9o:0.074, K8o:0.874, K7o:0.789, K6o-K5o, K4o:0.924, K3o-K2o, QJs:0.411, QTs:0.005, Q9s:0.529, Q8s:0.387, Q7s, Q6s:0.354, Q5s, Q4s:0.301, Q3s:0.977, Q2s:0.665, QJo:0.070, QTo:0.090, Q9o:0.203, Q8o:0.709, Q7o:0.894, Q6o-Q2o, JTs:0.433, J9s:0.142, J8s:0.636, J7s:0.654, J6s:0.358, J5s:0.892, J4s:0.856, J3s:0.409, J2s:0.972, JTo:0.640, J9o, J8o:0.649, J7o-J6o, J5o:0.767, J4o-J3o, J2o:0.815, T9s:0.382, T8s:0.225, T7s:0.648, T6s:0.854, T5s-T3s, T2s:0.981, T9o:0.626, T8o-T2o, 98s:0.170, 97s:0.772, 96s:0.459, 95s:0.949, 94s:0.585, 93s, 92s:0.998, 98o:0.865, 97o, 96o:0.750, 95o-92o, 87s:0.296, 86s:0.681, 85s:0.645, 84s-83s, 82s:0.956, 82o+, 76s:0.285, 75s:0.169, 74s:0.610, 73s:0.771, 72s, 72o+, 65s:0.508, 64s:0.265, 63s, 62s:0.900, 62o+, 54s:0.082, 53s:0.860, 52s, 52o+, 42s+, 42o+, 32s, 32o",
