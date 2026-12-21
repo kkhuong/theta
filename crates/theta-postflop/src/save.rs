@@ -645,7 +645,11 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         let inst = instances(game);
         let nodes = decisions(game, &inst);
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
-            return Err(format!("the file's tree ({} decisions) is not this game's ({})", index.paths.len(), nodes.len()));
+            return Err(format!(
+                "the file's tree ({} decisions) is not this game's ({}): another game, or a flop solve saved before 2026-12-21, when theta \
+                 left out river cards it should not have; solve it again",
+                index.paths.len(), nodes.len()
+            ));
         }
         for b in 0..index.batches() {
             let (first, batch) = index.batch(r, b)?;
@@ -686,6 +690,8 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if let Some(e) = failed {
         return Err(e);
     }
+    // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
+    game.expand_if_asymmetric();
     Ok(index)
 }
 

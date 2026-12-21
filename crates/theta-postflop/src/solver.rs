@@ -20,6 +20,9 @@ pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
+#[path = "symmetry.rs"]
+mod symmetry;
+
 #[path = "problem.rs"]
 mod problem;
 
@@ -112,8 +115,8 @@ pub struct Tables {
     /// of `p` with those two suits swapped, or `None` when `p`'s range is not symmetric under
     /// the swap.
     pub suit_perm: [Vec<Option<Vec<u32>>>; 2],
-    /// The suit pairs (`tree::SUIT_PAIRS`) under whose swap the starting problem maps onto itself: both ranges and
-    /// the starting board (`tree::board_pairs`). `tree::live_pairs` says which of them a later node keeps.
+    /// The suit pairs (`tree::SUIT_PAIRS`) under whose swap the starting problem maps onto itself: both ranges the
+    /// starting board and the menus (`tree::Builder::problem_pairs`). `tree::live_pairs` says which of them a later node keeps.
     pub sym: [bool; 6],
     /// Cards of the starting board: a node's `board[root_cards..]` were dealt in the tree.
     pub root_cards: usize,
@@ -227,7 +230,7 @@ impl Game {
         }
         let suit_perm = [0, 1].map(|p| fast::suit_perms(&hands[p], &weights[p]));
         let sym: [bool; 6] = std::array::from_fn(|k| suit_perm[0][k].is_some() && suit_perm[1][k].is_some());
-        let sym = crate::tree::board_pairs(&cfg.board, &sym);
+        let sym = Builder::new(&cfg, &hands).problem_pairs(sym);
         let iso = (isomorphic && cfg.board.len() < 5).then_some(sym);
         let root_cards = cfg.board.len();
         let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).build();
@@ -1085,80 +1088,25 @@ impl Game {
                 st[i * n + h] = st[i * n + h].max(0.0) / sum;
             }
         }
-        // On an isomorphic build a lock keeps the tree reduced when the suit symmetry survives
-        // it: the node stands for itself only (no left-out card on its path stands for it) and
-        // the locked rows are the same for hands that differ by a suit swap its subtree uses.
-        // Otherwise (a lock on one runout, a lock that treats AhKh and AdKd differently) the
-        // full tree is built first.
-        if self.reduced && !self.lock_keeps_isomorphism(path, player, &st, &mask) {
-            self.expand_isomorphic();
-        }
-        self.t.fast_iso = false;
+        // A lock on one runout, or one that treats AhKh and AdKd differently, needs the full tree (`symmetry`).
+        let lock = crate::tree::NodeLock { strategy: st, mask };
+        self.attach_at(path, &crate::tree::NodeExtra { lock: Some(lock.clone()), ..Default::default() })?;
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
             return Err(format!("{path} is not a decision"));
         };
-        for h in (0..n).filter(|&h| mask[h]) {
+        // Without sums (the last iterate, not parked) the regrets are what the readers show.
+        let row = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
+        for h in (0..n).filter(|&h| lock.mask[h]) {
             for i in 0..n_act {
-                a.strat_sum[i * n + h] = st[i * n + h];
+                row[i * n + h] = lock.strategy[i * n + h];
             }
         }
-        a.set_strategy_lock(Some(crate::tree::NodeLock { strategy: st, mask }));
+        a.set_strategy_lock(Some(lock));
         if self.iteration > 0 {
             self.restart_pending = true;
         }
         Ok(())
-    }
-
-    /// Whether a lock of `player`'s hands at `path` (normalised rows `st`, `mask`) leaves the
-    /// isomorphic tree exact (see `lock_strategy`).
-    fn lock_keeps_isomorphism(&self, path: &str, player: usize, st: &[f32], mask: &[bool]) -> bool {
-        let Ok(tokens) = crate::tree::path_tokens(path) else { return false };
-        let mut node = &self.root;
-        for tok in tokens {
-            if let Node::Chance(c) = node {
-                let Some(card) = crate::cards::parse_card(&tok) else { return false };
-                let Some(i) = c.cards.iter().position(|&x| x == card) else { return false };
-                if c.mirrors.iter().any(|m| m.rep == i) {
-                    return false;
-                }
-                node = &c.children()[i];
-            } else {
-                let Some(i) = crate::tree::child_index(node, &tok) else { return false };
-                let Node::Action(a) = node else { return false };
-                node = &a.children[i];
-            }
-        }
-        fn pairs(n: &Node, out: &mut [bool; 6]) {
-            match n {
-                Node::Action(a) => a.children.iter().for_each(|c| pairs(c, out)),
-                Node::Chance(c) => {
-                    for m in &c.mirrors {
-                        out[m.pair as usize] = true;
-                    }
-                    // A shared river subtree deals no further card.
-                    c.built_children().iter().for_each(|ch| pairs(ch, out));
-                }
-                _ => {}
-            }
-        }
-        let mut used = [false; 6];
-        pairs(node, &mut used);
-        let n = mask.len();
-        let n_act = st.len() / n.max(1);
-        for (k, _) in used.iter().enumerate().filter(|(_, u)| **u) {
-            let Some(q) = self.t.suit_perm[player][k].as_ref() else { return false };
-            for h in 0..n {
-                let j = q[h] as usize;
-                if mask[h] != mask[j] {
-                    return false;
-                }
-                if mask[h] && (0..n_act).any(|i| (st[i * n + h] - st[i * n + j]).abs() > 1e-5) {
-                    return false;
-                }
-            }
-        }
-        true
     }
 
     /// Start the averages again after a change of the game (a lock set or removed mid-solve):

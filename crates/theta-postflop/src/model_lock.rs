@@ -41,6 +41,9 @@ impl Game {
         if self.is_compressed() {
             return Err("turn compression off before locking".into());
         }
+        if self.t.fast_iso {
+            self.sync_isomorphic();
+        }
         // Locks are kept on the nodes: shared river subtrees (compact storage) are built for good first.
         self.unshare_rivers();
         let hands = self.t.hands[player].clone();
@@ -50,6 +53,7 @@ impl Game {
         walk(&mut self.root, player, &hands, weights, "r:0".to_string(), &mut line, skip, f, &mut locked)?;
         if !locked.is_empty() {
             self.t.fast_iso = false;
+            self.expand_if_asymmetric();
             if self.iteration > 0 {
                 self.restart_pending = true;
             }
