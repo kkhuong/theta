@@ -361,6 +361,23 @@ fn a_16_bit_lock_is_refused_as_on_the_cpu() {
     }
 }
 
+/// The f32-sum stress river (results/gpu_parity_2026-12-21, "f32 sums"): Kh7d2c5s9h, pot 1000, stack 3000, 50 % +
+/// all-in; IP's mass on three combos that block every OOP hand holding Ah, Ad or Kd, everything else at weight `tiny`.
+fn stress_river(tiny: f32, nudge: f32) -> Game {
+    let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s 9h").unwrap(), pot: 1000.0, eff_stack: 3000.0, cap: 2, ..Default::default() };
+    for p in 0..2 {
+        cfg.sizes[p][2].bet = vec![50.0];
+        cfg.sizes[p][2].raise = vec![100.0];
+        cfg.sizes[p][2].allin = true;
+    }
+    let oop = Range::parse("AA,KK,QQ,JJ,TT,AK,AQ,AJ,KQ,QJ,76s,43s").unwrap();
+    // Large masses on three combos that block every OOP hand holding Ah, Ad or Kd; everything else tiny, above and
+    // below those hands (wins and losses of similar size: nearly balanced).
+    let t = format!("{:e}", tiny * nudge);
+    let ip = Range::parse(&format!("AhAd,AhKd,AdKd,AcAs:{t},KcKs:{t},QQ:{t},JJ:{t},TT:{t},AQ:{t},KQ:{t},76s:{t},43s:{t}")).unwrap();
+    Game::new(cfg, [&oop, &ip]).unwrap()
+}
+
 /// Measurement, not a gate (run with `--ignored`; results/gpu_parity_2026-12-21, "f32 sums"): the CPU keeps the
 /// showdown, fold, chance and exploitability sums in f64; the GPU kernels in f32 (Metal has no f64). Each spot is
 /// solved from scratch on the CPU and on each kernel, then both games are evaluated on the CPU: exploitability and EV
@@ -369,20 +386,6 @@ fn a_16_bit_lock_is_refused_as_on_the_cpu() {
 #[test]
 #[ignore = "measurement"]
 fn f32_sums_against_the_cpu_f64_sums() {
-    fn river(tiny: f32) -> Game {
-        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s 9h").unwrap(), pot: 1000.0, eff_stack: 3000.0, cap: 2, ..Default::default() };
-        for p in 0..2 {
-            cfg.sizes[p][2].bet = vec![50.0];
-            cfg.sizes[p][2].raise = vec![100.0];
-            cfg.sizes[p][2].allin = true;
-        }
-        let oop = Range::parse("AA,KK,QQ,JJ,TT,AK,AQ,AJ,KQ,QJ,76s,43s").unwrap();
-        // Large masses on three combos that block every OOP hand holding Ah, Ad or Kd; everything else tiny, above and
-        // below those hands (wins and losses of similar size: nearly balanced).
-        let t = format!("{tiny:e}");
-        let ip = Range::parse(&format!("AhAd,AhKd,AdKd,AcAs:{t},KcKs:{t},QQ:{t},JJ:{t},TT:{t},AQ:{t},KQ:{t},76s:{t},43s:{t}")).unwrap();
-        Game::new(cfg, [&oop, &ip]).unwrap()
-    }
     fn compat_share(g: &Game) -> Vec<f64> {
         let tot: f64 = g.t.weights[1].iter().map(|&w| w as f64).sum();
         g.t.hands[0]
@@ -404,9 +407,9 @@ fn f32_sums_against_the_cpu_f64_sums() {
             .collect()
     }
     let spots: Vec<(String, Box<dyn Fn() -> Game>, u32)> = vec![
-        ("river, tiny 1e-3".into(), Box::new(|| river(1e-3)), 200),
-        ("river, tiny 1e-5".into(), Box::new(|| river(1e-5)), 200),
-        ("river, tiny 2^-26".into(), Box::new(|| river(1.0 / 67_108_864.0)), 200),
+        ("river, tiny 1e-3".into(), Box::new(|| stress_river(1e-3, 1.0)), 200),
+        ("river, tiny 1e-5".into(), Box::new(|| stress_river(1e-5, 1.0)), 200),
+        ("river, tiny 2^-26".into(), Box::new(|| stress_river(1.0 / 67_108_864.0, 1.0)), 200),
         ("turn, normal ranges".into(), Box::new(|| game("Ks 7d 2c 5h", Storage::F32)), 100),
     ];
     for (what, make, iters) in &spots {
@@ -418,6 +421,21 @@ fn f32_sums_against_the_cpu_f64_sums() {
         let pot = cpu.cfg.pot;
         let (ec, vc, hc, sc) = (cpu.exploitability_fast().0, cpu.ev_fast(), cpu.hand_evs_fast(0), root_avg(&cpu));
         let stressed = share.iter().filter(|&&s| s < 1e-3).count();
+        // Control (stress rivers): the CPU against itself, IP's tiny weights moved by 1e-6 relative, f64 sums on both.
+        if let Some(t) = what.strip_prefix("river, tiny ") {
+            let tiny = if t == "2^-26" { 1.0 / 67_108_864.0 } else { t.parse::<f32>().unwrap() };
+            let mut c2 = stress_river(tiny, 1.0 + 1e-6);
+            for _ in 0..*iters {
+                c2.iterate();
+            }
+            let h2 = c2.hand_evs_fast(0);
+            let (mut a, mut b) = (0f64, 0f64);
+            for h in 0..hc.len() {
+                let de = (hc[h] - h2[h]).abs() / pot * 100.0;
+                if share[h] < 1e-3 { a = a.max(de) } else { b = b.max(de) }
+            }
+            println!("F32SUMS | {what} | control: CPU vs CPU with IP's tiny weights x (1 + 1e-6) | tiny-mass hands: EV gap max {a:.2e} % pot | other hands: EV gap max {b:.2e} % pot");
+        }
         for (name, run) in runners() {
             let mut g = make();
             run(&mut g, *iters).unwrap();
@@ -440,6 +458,35 @@ fn f32_sums_against_the_cpu_f64_sums() {
                 eg / pot * 100.0,
                 (vc[0] - vg[0]).abs() / pot * 100.0
             );
+        }
+    }
+}
+
+/// What a user sees after a GPU solve is the CPU's evaluation of the written-back strategy: the kernels hand back
+/// regrets and strategy sums only, and every per-hand readout (`node_hand_evs`, behind EV / EQ / EQR in the study
+/// layer, reports and saves) walks the tree on the CPU with f64 showdown, fold and chance sums. So the GPU's f32 sums
+/// never reach a readout: on the f32-sum stress river, after a solve on each kernel, the readout at the root equals the
+/// reference f64 evaluation (`hand_evs`) of the same strategy, hands with a tiny compatible mass included.
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn gpu_readouts_are_the_cpus_f64_evaluation() {
+    for tiny in [1e-5f32, 1.0 / 67_108_864.0] {
+        for (name, run) in runners() {
+            let mut g = stress_river(tiny, 1.0);
+            run(&mut g, 100).unwrap();
+            for p in 0..2 {
+                let (ev, w) = g.node_hand_evs("r:0", p).unwrap();
+                let want = g.hand_evs(p);
+                let mut worst = 0f64;
+                for h in 0..ev.len() {
+                    if w[h] > 0.0 && ev[h].is_finite() {
+                        let d = (ev[h] - want[h]).abs();
+                        worst = worst.max(d / (1.0 + want[h].abs()));
+                        assert!(d <= 1e-5 * (1.0 + want[h].abs()), "{name}, tiny {tiny:e}, player {p}, hand {h}: readout {} vs f64 {}", ev[h], want[h]);
+                    }
+                }
+                eprintln!("{name}, tiny {tiny:e}, player {p}: readout vs f64 evaluation, largest relative gap {worst:.2e}");
+            }
         }
     }
 }
