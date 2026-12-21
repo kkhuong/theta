@@ -405,8 +405,8 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     Ok(li)
 }
 
-/// Tests that measure the GPU on such spots (gpu_lock_tests' f32-sum measurement and readout check) switch the guard
-/// off on their own thread.
+// Tests that measure the GPU on such spots (gpu_lock_tests' f32-sum measurement and readout check) switch the guard
+// off on their own thread.
 #[cfg(test)]
 thread_local! {
     pub(crate) static GUARD_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

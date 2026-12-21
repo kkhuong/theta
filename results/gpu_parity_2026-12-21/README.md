@@ -123,8 +123,9 @@ Reading:
   At t = 1e-5 the difference spreads to other hands: up to 2.2 % of the pot, root strategy up to 0.16. The CPU
   control is 2e-5 %, so this is the f32 cancellation that the CPU's f64 sums remove, steering the solve to a
   different near-equilibrium.
-- **Normal turn**: per-hand gaps up to 0.06 % of the pot, strategy up to 0.01 (f32 splitting exact ties,
-  results/gpu_compact_2026-12-18; there is no CPU control for the turn yet).
+- **Normal turn**: per-hand gaps up to 0.06 % of the pot, strategy up to 0.01. The CPU's EVs
+  move about as much against themselves when its root weights change by one f32 step (EV 0.07 %, strategy 0.006): the control and its
+  limits are in results/gpu_df_2026-12-21.
 
 **Verdict.** The readouts are exact, but the GPU can return a different (equally good at pot level) strategy for hands
 whose compatible opponent mass is tiny next to large blocked masses. Real ranges are far from t = 1e-5 next to
