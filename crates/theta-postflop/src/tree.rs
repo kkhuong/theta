@@ -491,6 +491,12 @@ pub(crate) fn lock_of(extra: &Option<Box<NodeExtra>>) -> Option<&NodeLock> {
 }
 
 impl ActionNode {
+    /// The node's packed rows (16-bit or 8-bit storage) as (regret words, sum words, regret scale, sum scale), read
+    /// only: benchmarks hash them (`examples/cubecl_bench.rs`).
+    pub fn packed_words(&self) -> Option<(&[i16], &[u16], f32, f32)> {
+        self.packed.as_deref().map(|pk| (&pk.regrets[..], &pk.strat[..], pk.regret_scale, pk.strat_scale))
+    }
+
     /// The strategy sums as f32: `strat_sum` itself, or decoded from 16-bit or 8-bit storage (8-bit holds no sums:
     /// its regrets, the last iterate, stand for them; `Packed::load_strat`).
     pub fn sums(&self) -> std::borrow::Cow<'_, [f32]> {
@@ -1047,7 +1053,7 @@ pub fn stochastic_mode_from_env(v: Option<&str>) -> u8 {
     }
 }
 
-fn stochastic_mode() -> u8 {
+pub(crate) fn stochastic_mode() -> u8 {
     let m = STOCHASTIC.load(std::sync::atomic::Ordering::Relaxed);
     if m != 255 {
         return m;
@@ -1086,7 +1092,7 @@ fn stochastic_strategy() -> bool {
 /// A row's dither seed: from its scale and first and last values, which change every iteration,
 /// so the same state always draws the same numbers (reproducible on any thread count).
 #[inline]
-fn dither_seed(scale: f32, src: &[f32]) -> u64 {
+pub(crate) fn dither_seed(scale: f32, src: &[f32]) -> u64 {
     let a = src.first().map_or(0, |x| x.to_bits()) as u64;
     let b = src.last().map_or(0, |x| x.to_bits()) as u64;
     let mut z = (scale.to_bits() as u64) << 32 ^ a ^ b.rotate_left(17) ^ 0x9E37_79B9_7F4A_7C15;
@@ -1096,7 +1102,7 @@ fn dither_seed(scale: f32, src: &[f32]) -> u64 {
 
 /// A uniform number in [0, 1) for entry `i` of a row (one multiply: Weyl sequence + mix).
 #[inline]
-fn dither(seed: u64, i: usize) -> f32 {
+pub(crate) fn dither(seed: u64, i: usize) -> f32 {
     let z = seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD1B5_4A32_D192_ED03);
     (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
 }

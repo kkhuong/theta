@@ -169,13 +169,13 @@ pub struct GpuRun {
     note: Option<String>,
 }
 
-/// Why the subtree kernel cannot run `game` (16-bit storage, bunching, the trust-the-read game), checked without building anything (its
-/// `new` may still refuse later, for a tree whose threadgroup would not fit).
+/// Why the subtree kernel cannot run `game` (bunching, the trust-the-read game), checked without building anything (its
+/// `new` may still refuse later, for a tree whose threadgroup would not fit). Locks run on it (theta-gpu-parity), and
+/// the 16-bit storage since 2026-12-21 (the breadth-first kernel refuses it, so a 16-bit tree takes the subtree kernel
+/// wherever it fits).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub fn subtree_unsupported(game: &Game) -> Option<String> {
-    if game.is_compressed() {
-        Some("16-bit storage is not on the subtree kernel".into())
-    } else if game.bunching().is_some() {
+    if game.bunching().is_some() {
         Some("bunching is not on the subtree kernel yet".into())
     } else if game.trust().is_some() {
         Some("the trust-the-read game is not on the subtree kernel".into())
@@ -192,7 +192,10 @@ pub fn subtree_unsupported(game: &Game) -> Option<String> {
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub fn subtree_slower(game: &Game) -> Option<String> {
     let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
-    if maxh < MIN_SUBTREE_HANDS {
+    if game.is_compressed() {
+        // The 16-bit storage runs on the subtree kernel only (the breadth-first kernel refuses it).
+        None
+    } else if maxh < MIN_SUBTREE_HANDS {
         Some(format!("{maxh} hands: under {MIN_SUBTREE_HANDS} the breadth-first kernel is faster"))
     } else if game.cfg.board.len() < 4 {
         Some("a flop tree: the breadth-first kernel is faster (the subtree kernel walks its top tree in one threadgroup)".into())
