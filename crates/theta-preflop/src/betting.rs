@@ -49,6 +49,10 @@ pub struct HandSetup {
     pub ante: i64,
     pub ante_type: AnteType,
     pub straddle: Straddle,
+    /// Splash pot: money the card room adds to the pot before the deal, in hundredths of a chip (0: none).
+    /// Nobody pays it; it is dead money in the main pot ([`BettingState::dead`]), so whoever wins the main
+    /// pot takes it (a walk included), it is raked with the pot, and pot-relative sizes see it.
+    pub splash: i64,
     /// The small blind is dead: the last seat is the big blind and nobody posts a small blind.
     pub skip_sb: bool,
     /// Blinds move so that nobody misses one (affects the next hand's seating).
@@ -69,6 +73,7 @@ impl HandSetup {
             ante,
             ante_type: AnteType::Regular,
             straddle: Straddle::Off,
+            splash: 0,
             skip_sb: false,
             moving_button: false,
             caps: Default::default(),
@@ -169,7 +174,8 @@ pub struct BettingState {
     pub bets: Vec<i64>,
     /// Chips already in the pot: antes, and the bets of players who folded.
     pub committed: Vec<i64>,
-    /// Ante paid by the big blind for the table; belongs to the main pot.
+    /// Dead money of the main pot: the ante the big blind pays for the table, plus the splash pot
+    /// ([`HandSetup::splash`]), which nobody pays.
     pub dead: i64,
     /// Players who checked, called or raised.
     pub acted: u32,
@@ -223,6 +229,7 @@ impl BettingState {
                 stacks[bb] -= dead;
             }
         }
+        dead += setup.splash;
         let mut straddle = |seat: usize, to: i64| {
             let owed = to - bets[seat];
             post(&mut stacks, &mut bets, seat, owed);

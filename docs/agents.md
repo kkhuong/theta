@@ -653,6 +653,30 @@ the same formats; this one checks the Library against the real ones.
   container disk). Never put packs on a network volume, in the base64 results tarball, in the pod's logs or in a
   public image.
 
+## Before CI (pre-merge checklist)
+
+Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more than the check.
+
+- No `/` assumptions: a `/` in any path or id that reaches output or goldens breaks Windows (use the masks).
+- GPU tests have time limits on WARP / lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
+  `ci-branch.sh --prefix gpu` early.
+- Regenerate generated files after the last change, never hand-merge them: `docs/operations.md`
+  (`theta ops --markdown`), `pdf/*.pdf` (`scripts/build-pdfs.sh`), goldens `ops_json` / `help_*`
+  (`GOLDEN_UPDATE=1`).
+- No new `default:` on existing op schema fields (it changes `spot_fingerprint`).
+- App-smoke (`scripts/app-smoke.sh`) for UI changes.
+- `scripts/check-docs.sh` and `scripts/check-arch.sh --strict` (the unsafe gate).
+- The `models_postflop` golden is run-order dependent: rerun once before investigating.
+- Merge origin/main (and your base) and `cargo check` every feature combination you touch.
+- Docs prose goes in its own subsection (one place to merge).
+- `scripts/secret-scan.sh origin/main..HEAD`.
+- Share code wherever it costs no speed (Kevin, 2026-12-21): host-side logic (plans, solve loops, routing, checks, test
+  helpers, cloud launchers) lives once, behind small traits or generics, and every backend or path uses it. Hot
+  kernels may stay specialised when sharing would cost measured speed; mark deliberate duplication in a comment.
+  Before writing a helper, look for an existing one.
+- Where to run what: heavy suites on the public CI, Metal tests on the Mac, focused tests and timings locally.
+  Builds gate on `scripts/bench.sh wait` and on `~/Code/.memguard_hold` not existing.
+
 ## 10. More
 
 - [operations.md](operations.md): every operation and its arguments (generated: `theta ops --markdown`).

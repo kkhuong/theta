@@ -205,7 +205,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   file; Full form… hands the spot to the Tournament form.
   Since the merge (2026-12-16) the form also has what HRC's hand wizard had, in folding sections so the default form
   stays short: a name, up to 10 seats with a ⋯ per seat (duplicate, delete, move) and button moves, a chips column and
-  a stack summary, "From a hand history…", the BB ante order (blind first since 2026-12-16, or ante first), straddles, dead small blind, moving button, FGS depth
+  a stack summary, "From a hand history…", the BB ante order (blind first since 2026-12-16, or ante first), straddles, a splash pot (bb; $ on the cash form; what it is in the tooltip), dead small blind, moving button, FGS depth
   (auto from the Settings' rules, manual, 3-way, blinds up), satellite valued by FGS, structures (pick, load, save,
   typical curve), the PKO share, MTT stacks (typed, pasted, generated, with the server's summary and a distribution
   chart), the engine (Monte Carlo or enumerated for any tree, samples, stop at a CI, play after the flop) and the
