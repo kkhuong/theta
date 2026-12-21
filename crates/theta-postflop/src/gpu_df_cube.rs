@@ -12,6 +12,8 @@
 
 use cubecl::prelude::*;
 
+use crate::gpu_df_check::{product_fault, sum_fault, Products, PRODUCT_INPUTS};
+
 /// A double-float: `hi + lo` with |lo| <= ulp(hi) / 2 after every operation here.
 #[derive(CubeType, Clone, Copy)]
 #[expand(derive(Clone))]
@@ -62,10 +64,13 @@ pub fn df_sub(a: Df, b: Df) -> Df {
     df_add(a, Df { hi: -b.hi, lo: -b.lo })
 }
 
-/// Double-float product: the exact product of the high parts by FMA, the cross terms added, renormalised.
+/// Double-float product: the exact product of the high parts by FMA, the cross terms added, renormalised. The rounded
+/// product is `fma(a, b, 0)`, not `a * b`: CubeCL's CUDA backend lets the compiler contract `*` with a later `-`
+/// (cubecl-llvm's `fma_contraction`), and the renormalisation's `s - p` would become `s - (exact a * b)`, counting the
+/// product's error twice.
 #[cube]
 pub fn df_mul(a: Df, b: Df) -> Df {
-    let p = a.hi * b.hi;
+    let p = fma(a.hi, b.hi, 0.0f32);
     let e = fma(a.hi, b.hi, -p) + (a.hi * b.lo + a.lo * b.hi);
     df_fast_two_sum(p, e)
 }
@@ -73,14 +78,15 @@ pub fn df_mul(a: Df, b: Df) -> Df {
 /// Double-float times f32 (`df_mul` with an f32 factor, one product and one sum fewer; MSL `mulf`).
 #[cube]
 pub fn df_mulf(a: Df, b: f32) -> Df {
-    let p = a.hi * b;
+    let p = fma(a.hi, b, 0.0f32);
     let e = fma(a.hi, b, -p) + a.lo * b;
     df_fast_two_sum(p, e)
 }
 
-/// Canary kernel: `out[0..2]` = the double-float sum of `x[0..n]` in order.
+/// Canary kernel: `out[0..2]` = the double-float sum of `x[0..n]` in order; `out[2..4]` = `x[n]` squared by `df_mul`,
+/// `out[4..6]` by `df_mulf`; `out[6..8]` = 1 + the f32 product `x[n] * x[n]` by `df_add`.
 #[cube(launch)]
-pub fn df_sum_canary(x: &[f32], out: &mut [f32], n: u32) {
+pub fn df_canary(x: &[f32], out: &mut [f32], n: u32) {
     if ABSOLUTE_POS == 0 {
         let mut acc = df_from(0.0f32);
         for i in 0..n {
@@ -90,34 +96,51 @@ pub fn df_sum_canary(x: &[f32], out: &mut [f32], n: u32) {
         }
         out[0] = acc.hi;
         out[1] = acc.lo;
+        let y = x[n as usize];
+        let p = df_mul(df_from(y), df_from(y));
+        out[2] = p.hi;
+        out[3] = p.lo;
+        let q = df_mulf(df_from(y), y);
+        out[4] = q.hi;
+        out[5] = q.lo;
+        let r = df_add(df_from(1.0f32), df_from(y * y));
+        out[6] = r.hi;
+        out[7] = r.lo;
     }
 }
 
-/// Sum `x` on `client` with `df_add` in one unit: (hi, lo).
-pub(crate) fn sum_canary(client: &Client, x: &[f32]) -> Result<(f32, f32), String> {
-    let bytes: Vec<u8> = x.iter().flat_map(|v| v.to_le_bytes()).collect();
+/// Run `df_canary` on `client`: (hi, lo) of the sum of `x`, of `y * y` by `df_mul` and by `df_mulf`,
+/// and of `1 + y * y` with the product in f32.
+pub(crate) fn run_canary(client: &Client, x: &[f32], y: f32) -> Result<((f32, f32), Products), String> {
+    let bytes: Vec<u8> = x.iter().chain([&y]).flat_map(|v| v.to_le_bytes()).collect();
     let xin = client.create_from_slice(&bytes);
-    let out = client.create_from_slice(&[0u8; 8]);
-    // SAFETY: both handles were made just above from exactly `x.len()` and 2 four-byte words; the launch is CubeCL's
-    // checked one.
-    let (ax, ao) = unsafe { (BufferArg::from_raw_parts(xin, x.len()), BufferArg::from_raw_parts(out.clone(), 2)) };
-    df_sum_canary::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), ax, ao, x.len() as u32);
+    let out = client.create_from_slice(&[0u8; 32]);
+    // SAFETY: both handles were made just above from exactly `x.len() + 1` and 8 four-byte words; the launch is
+    // CubeCL's checked one.
+    let (ax, ao) = unsafe { (BufferArg::from_raw_parts(xin, x.len() + 1), BufferArg::from_raw_parts(out.clone(), 8)) };
+    df_canary::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), ax, ao, x.len() as u32);
     let b = client.read_one(out).map_err(|e| format!("CubeCL: {e:?}"))?;
-    Ok((f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])))
+    let f = |i: usize| f32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
+    Ok(((f(0), f(1)), Products { mul: (f(2), f(3)), mulf: (f(4), f(5)), sum_of_product: (f(6), f(7)) }))
 }
 
-/// Why double-float sums cannot be trusted on this device (`None`: they can): 1 + 1000 x 2^-30 must come back exact.
-/// A run-time probe, because it depends on the driver's compiler, not on the runtime's name: wgpu loses the low part
-/// on Metal, and on NVIDIA's Vulkan driver (RTX 3090, 580.95, 2026-12-21).
+/// Why double-float arithmetic cannot be trusted on this device (`None`: it can): the shared sum and product cases of
+/// `gpu_df_check`. A run-time probe, because it depends on the compiler behind the runtime, not on the runtime's name:
+/// wgpu loses the low part on Metal, and on NVIDIA's Vulkan driver (RTX 3090, 580.95, 2026-12-21).
 pub fn df_refusal(client: &Client) -> Option<String> {
-    let tiny = 2f32.powi(-30);
     let mut x = vec![1.0f32];
-    x.extend(std::iter::repeat_n(tiny, 1000));
-    match sum_canary(client, &x) {
-        Ok((hi, lo)) if hi as f64 + lo as f64 == 1.0 + 1000.0 * tiny as f64 => None,
-        Ok((hi, lo)) => Some(format!("the device's compiler breaks double-float sums ({hi} + {lo:e})")),
-        Err(e) => Some(e),
+    x.extend(std::iter::repeat_n(2f32.powi(-30), 1000));
+    for y in PRODUCT_INPUTS {
+        match run_canary(client, &x, y) {
+            Err(e) => return Some(e),
+            Ok((sum, products)) => {
+                if let Some(why) = sum_fault(sum).or_else(|| product_fault(y, products)) {
+                    return Some(why);
+                }
+            }
+        }
     }
+    None
 }
 
 /// The shared double-float canary (`gpu_multiway_check::check_df_canary`, the Metal header's too) on every CubeCL
@@ -130,13 +153,17 @@ mod gpu_df_tests {
     #[test]
     fn gpu_df_cubecl_canary() {
         for (name, c) in crate::gpu_multiway_cubecl::test_clients() {
+            for y in PRODUCT_INPUTS {
+                eprintln!("CubeCL {name}: df products of {y}: {:?}", run_canary(&c, &[1.0], y).unwrap().1);
+            }
             let refused = df_refusal(&c);
             if name == "wgpu" && refused.is_some() {
                 eprintln!("CubeCL wgpu: refused, {}", refused.unwrap());
                 continue;
             }
             assert_eq!(refused, None, "CubeCL {name}");
-            check_df_canary(|x| sum_canary(&c, x));
+            check_df_canary(|x| run_canary(&c, x, 1.0).map(|r| r.0));
+            crate::gpu_df_check::check_df_products(|y| run_canary(&c, &[1.0], y).map(|r| r.1));
             eprintln!("CubeCL {name}: df canary exact");
         }
     }

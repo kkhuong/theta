@@ -52,6 +52,9 @@ pub mod gpu_wgpu;
 /// The subtree kernel written once in CubeCL (feature `gpu-cubecl`): the GPU path off macOS (results/gpu_cubecl_2026-12-20).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_cubecl;
+/// What a device's double-float arithmetic must return (sums and products), shared by the GPU backends.
+#[cfg(any(feature = "gpu", feature = "gpu-cubecl", test))]
+pub mod gpu_df_check;
 /// Double-float arithmetic for CubeCL kernels (feature `gpu-cubecl`; the Metal twin is `gpu_df.metal`).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_df_cube;
