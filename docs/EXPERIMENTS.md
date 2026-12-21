@@ -37,7 +37,7 @@ rest become opt-in settings, or are dropped and the reason logged.
 
 Not proposed:
 - neural CFR (Deep PDCFR+), embedding-based abstraction and LLM agents: they replace exact solving;
-- RocketSolver/Monker-style multiway abstraction: on hold (Kevin, 2026-12-14).
+- RocketSolver/Monker-style multiway abstraction: on hold (decided 2026-12-14).
 
 **Results of E1-E5** (stream W25, 2026-12-14): `results/experiments_2026-12-14.md`. E2: no new default, the variants
 are opt-in `cfr_variant` values; E3: opt-in `low_memory`; E1: reproduced, opt-in `equity.model` `continuation`;

@@ -34,7 +34,7 @@ heads-up engine's nodes were already in arenas (W33); what is left there per nod
 (`Box<PioNode>`, phase 3) and per-combo locks (`Box<NodeLock>`, rare). Moving `Packed` into the node arena makes
 `ActionNode` 8 bytes larger (`NodeBox` is a pointer and an owner handle), which changes `treebuild`'s fingerprint
 (`pf_mem` prints the node sizes) and every uncompressed tree's metadata by 8 B per decision for a saving of one
-56-byte heap block per decision only in compressed trees: left as it is (decision for Kevin below).
+56-byte heap block per decision only in compressed trees: left as it is (decision for the owner below).
 
 ## The 3-way comparison
 
@@ -172,7 +172,7 @@ One, deliberate: `golden_api` case `postflop_multiway`, the memory fields only (
 are computed from the node types' sizes (`multiway::solver::estimate`), which the arena layout changed (`Node` 88 ->
 24 bytes). Every answer of the case (EVs, gains, strategies, saves, loads) is unchanged. No other golden changed.
 
-## Decisions for Kevin
+## Decisions for the owner
 
 1. **Stale crate names in pinned operation texts.** Four texts users and agents see still name the old crates,
    because `theta ops` output is pinned (golden_cli `ops_json`, docs/operations.md, `tune.json`): `range`'s

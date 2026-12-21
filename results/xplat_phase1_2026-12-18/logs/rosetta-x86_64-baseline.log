@@ -14,7 +14,7 @@ arm64
    Compiling crossbeam-deque v0.8.8
    Compiling rayon-core v1.13.0
    Compiling pkg-config v0.3.34
-   Compiling theta-cards v0.1.0 (/Users/kkhuong/code-wt-theta-d/theta/crates/theta-cards)
+   Compiling theta-cards v0.1.0 (~/code-wt-theta-d/theta/crates/theta-cards)
    Compiling either v1.19.0
    Compiling zstd-safe v6.0.6
    Compiling version_check v0.9.5
@@ -33,7 +33,7 @@ arm64
    Compiling cc v1.14.0
    Compiling zstd-sys v2.2.0+zstd.1.6.0
    Compiling rayon v1.12.0
-   Compiling theta-preflop v0.1.0 (/Users/kkhuong/code-wt-theta-d/theta/crates/theta-preflop)
+   Compiling theta-preflop v0.1.0 (~/code-wt-theta-d/theta/crates/theta-preflop)
    Compiling brotli-decompressor v6.4.2
    Compiling libmimalloc-sys v0.1.49
    Compiling syn v3.0.10
@@ -43,12 +43,12 @@ arm64
    Compiling digest v0.10.7
    Compiling sha2 v0.10.9
    Compiling zstd v0.12.4
-   Compiling theta-runtime v0.1.0 (/Users/kkhuong/code-wt-theta-d/theta/crates/theta-runtime)
+   Compiling theta-runtime v0.1.0 (~/code-wt-theta-d/theta/crates/theta-runtime)
    Compiling serde_derive v1.0.230
-   Compiling theta-payout v0.1.0 (/Users/kkhuong/code-wt-theta-d/theta/crates/theta-payout)
-   Compiling theta-postflop v0.1.0 (/Users/kkhuong/code-wt-theta-d/theta/crates/theta-postflop)
+   Compiling theta-payout v0.1.0 (~/code-wt-theta-d/theta/crates/theta-payout)
+   Compiling theta-postflop v0.1.0 (~/code-wt-theta-d/theta/crates/theta-postflop)
    Compiling mimalloc v0.1.52
-   Compiling theta-pio v0.1.0 (/Users/kkhuong/code-wt-theta-d/theta/crates/theta-pio)
+   Compiling theta-pio v0.1.0 (~/code-wt-theta-d/theta/crates/theta-pio)
     Finished `fast-test` profile [optimized] target(s) in 55.83s
 ────────────
  Nextest run ID cc358a8a-29a7-4dea-81bb-59f93ce52fd2 with nextest profile: fast-test

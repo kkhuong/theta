@@ -7,7 +7,7 @@ net 2 epoch 40: held-out 0.3163
 net 3 epoch 40: held-out 0.3139
 net 4 epoch 40: held-out 0.3170
 ensemble of 5: held-out 0.3143, training 0.2627 (check-down 0.3410, linear 0.3122)
-wrote /private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/leafnet/retrain_dedup.tdat
+wrote /private/tmp/claude-501/-Users-USER-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/leafnet/retrain_dedup.tdat
 real 18.52
 user 66.47
 sys 5.97

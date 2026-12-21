@@ -1,6 +1,6 @@
 # The unsafe gate and the burn-down to 0 (2026-12-17)
 
-Kevin's order after the refactor ([docs/ROADMAP.md](../../docs/ROADMAP.md), "Order after the refactor", item 1):
+The order after the refactor ([docs/ROADMAP.md](../../docs/ROADMAP.md), "Order after the refactor", item 1):
 the safety layer and its tooling first, every `unsafe` site behind a gate, and the older sites burned down to 0
 before the micro-optimisation pass. Branch `theta-unsafe-gate` (slot c), from main f97c739. Machine: M3 Pro, 18 GB,
 shared with other slots (builds at 4 threads). Correctness with the `fast-test` profile; timings with `--release`
@@ -116,7 +116,7 @@ does not track `mmap`ed memory), checked first on a deliberate heap overflow, wh
 
 The whole suite under ASan (`scripts/unsafe-checks.sh --asan-suite`: fast-test profile, the C dependencies built
 without ASan because the system clang's ASan runtime does not link with Rust's): **stopped part-way** to free the
-machine for the speed pass (Kevin's coordinator, 2026-12-17). It finished theta-api's 28 test binaries first,
+machine for the speed pass (2026-12-17). It finished theta-api's 28 test binaries first,
 **153 tests, 0 failures, no AddressSanitizer report**, among them `golden_api` (every API operation on fixture
 inputs, so every engine: preflop tables and FGS through the mapped cache, postflop solves through the arenas and
 the sweep, saves, Play, Monte Carlo), `golden_formats` and `golden_ranges` ([asan_suite_partial.log](asan_suite_partial.log)).
@@ -157,7 +157,7 @@ The checked build is the bounds-checked sweep (phase 6 measured that part alone 
 list in its own allocation (built eagerly, where the arena maps its block and the OS supplies zero pages only when
 a row is first written: treebuild builds the tree without solving it), and the preflop tables read into each
 process's heap instead of shared mappings. Every answer is the same (the golden suites pass on it too); each is far
-above Kevin's ~2 % bar, so every remaining unsafe site stays, proven.
+above our ~2 % bar, so every remaining unsafe site stays, proven.
 
 ## Bugs and findings
 
@@ -202,7 +202,7 @@ as found).
   theta-pio, theta-script, theta-preflop on aarch64-apple-darwin, x86_64-pc-windows-msvc and x86_64-unknown-linux-gnu.
 - check-arch --strict: 0 (group 8, the unsafe gate: 155 sites in 89 items, all listed, burn-down 0).
 
-## Open questions for Kevin
+## Open questions for the owner
 
 1. **The monorepo's pre-commit hook** (`~/Code/.githooks/pre-commit`) hands commits only to hand-vault's and pie-rs's
    hooks, not theta's, although docs/reference/updates.md says it does. theta's hook now runs the static gate (and

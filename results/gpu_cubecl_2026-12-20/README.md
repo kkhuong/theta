@@ -1,12 +1,12 @@
 # CubeCL as Theta's one GPU kernel source? (2026-12-20)
 
-Kevin's rule, set beforehand: if CubeCL (github.com/tracel-ai/cubecl, the Burn project's Rust GPU language) matches
+Our rule, set beforehand: if CubeCL (github.com/tracel-ai/cubecl, the Burn project's Rust GPU language) matches
 the hand-written kernels (speed within ~5 %, the same answers) on Metal and on NVIDIA, Theta adopts it as the one
 kernel source. If it doesn't, Theta keeps the hand-written kernels (Metal + WGSL, maybe CUDA later).
 
-## Decision (Kevin, 2026-12-20): native Metal on the Mac, CubeCL everywhere else
+## Decision (2026-12-20): native Metal on the Mac, CubeCL everywhere else
 
-The verdict below was the evaluation's. Kevin's decision after it: **native Metal kernels stay on the Mac; CubeCL becomes
+The verdict below was the evaluation's. The owner's decision after it: **native Metal kernels stay on the Mac; CubeCL becomes
 the GPU kernel for everything else** (NVIDIA through CUDA or Vulkan, AMD, Intel), replacing the hand-written WGSL kernel.
 
 Migration, phase 1 (Mac only, no cloud):
@@ -18,7 +18,7 @@ Migration, phase 1 (Mac only, no cloud):
    "Phase 1 Mac numbers").
 3. **Parity plan** with estimates, ordered: docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL": caching, bounds checks
    per backend, suit isomorphism, compact 8-bit rows, flops, exact bunching, batch mode, both mode, then host-paged turn
-   groups for trees larger than a discrete card's memory (GTOpen PR #255's design, Apache-2.0; added by Kevin
+   groups for trees larger than a discrete card's memory (GTOpen PR #255's design, Apache-2.0; added
    2026-12-20; irrelevant on Apple unified memory), then removing the WGSL kernel.
 4. **Bounds checks per backend**: CUDA and native Metal checked (cheap there); WGSL backends unchecked behind Theta's
    unsafe gate, the SAFETY argument the plan checker `shader_bounds` (shared with the WGSL kernel once
@@ -49,9 +49,9 @@ NVIDIA confirmation runs (Runpod, a separate brief with a dollar cap) come after
   included, so it is WARP's own; `with_variant` turns the cache off on WARP and the test checks that. A real D3D12 GPU
   is still unverified (the cache is opt-in, and wgpu takes Vulkan first on most Windows GPUs).
 - **Mac timing: deferred.** The A/B (`run_cache.sh`, under `scripts/bench.sh lock --quiet`) started at 11:05 on a
-  machine at load 41-63 (other agents, and Kevin playing online poker on the Mac), so it was stopped after 21 runs
+  machine at load 41-63 (other agents, and the Mac in use), so it was stopped after 21 runs
   (`raw/mac_cache_noisy_partial.jsonl`: river only; every CubeCL path 2-3x its quiet time; useless for speed, it only
-  confirms the bits). It runs again with load < 3 (the night window); until then the cache stays opt-in, per Kevin's
+  confirms the bits). It runs again with load < 3 (the night window); until then the cache stays opt-in, per our
   rule that GPU changes are on by default only when measured better. Quiet baseline to beat (plane, no cache,
   unchecked, 06:08 run above): river 1.02-1.03x, river_big 1.24-1.28x, river_wide 1.28-1.45x, turn 1.21-1.31x native.
 
@@ -103,7 +103,7 @@ What it would take to reach ADOPT:
 4. Upstream CubeCL has to settle: it is alpha, the 0.11 API changed, a patch release of llvm-sys broke the CUDA
    build, and two Metal correctness issues are open.
 
-The case for CubeCL is CUDA, not Metal. If Theta wants a CUDA kernel later (Kevin's "maybe CUDA later"), this
+The case for CubeCL is CUDA, not Metal. If Theta wants a CUDA kernel later (a possible later step), this
 prototype is already the fastest NVIDIA path measured: write the CUDA kernel in CubeCL, not hand-written CUDA C++.
 
 **Ante structure:** none. Every spot is postflop with no ante, and the dead money is in the pot (1000 chips;
