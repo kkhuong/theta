@@ -63,3 +63,24 @@ Range between the three runs (max - min over median), raw wall time and normalis
 - Entries from a single run (most of x86_64's and Windows's) are the weakest: rebaseline after a few main runs
   (`perf_ci.py rebaseline` over the downloaded `perf-*` artifacts, or the perf.yml `rebaseline` input) to add runs
   and new processors.
+
+## Update 2026-12-20 (evening): 7 runs folded in
+
+`baseline.json` rebuilt from the three runs above, the verification run 50617330850 (perf/perf-ci4) and main's first
+three runs after the merge (50648785894, 50660126836, 50676837472; seven timed rounds each), all green with no case
+past its tolerance. 12 processor entries now (two new: AMD EPYC 7763 and EPYC 9V45 on linux-x86_64, Intel Xeon
+Platinum 8573C on Windows). Range between runs on the **same processor** (normalised, entries with 2-4 runs):
+
+| runner / processor | runs | range per case |
+|---|---|---|
+| linux-aarch64 Neoverse-N2 | 4 | 1-11 % (fgs_ft6_2 11, nash6 9, the rest 1-6) |
+| linux-aarch64 Neoverse-V3 | 3 | 1-5 % |
+| linux-x86_64 EPYC 9V45 | 2 | 1-4 % |
+| linux-x86_64 Xeon Platinum 8370C | 2 | 0-3 % |
+| windows-msvc EPYC 9V45 | 2 | 2-14 % (nash6 14, fgs_ft6_2 11) |
+| windows-msvc EPYC 9V74 | 2 | 0-7 % |
+| windows-msvc Xeon Platinum 8573C | 2 | 0-5 % |
+| macos-arm64 M1 (Virtual) | 7 | 21-82 % (save 82, turn 54, play_turn 40) |
+
+So on Linux and Windows a 15 % bar on the same processor is about 3x the usual noise; macOS's tolerances are now
+31-40 % (40 % for eight of the ten cases): on macOS the check catches only large slowdowns (about 40 % or more).
