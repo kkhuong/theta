@@ -215,7 +215,40 @@ fn main() {
         class_of[theta_preflop::cards::combo_index(t.high[c], t.low[c])] = t.class[c] as usize;
     }
     let pause = std::path::Path::new(&out_path).parent().map(|d| d.join("PAUSE")).unwrap_or_else(|| "PAUSE".into());
-    let mut last_swap = swap_used_mb();
+    // Every wait of a data run, checked before each spot and before every iteration of its solve (so a timing run
+    // that takes the bench lock waits at most one iteration, not a whole spot).
+    let last_swap = std::sync::atomic::AtomicU64::new(swap_used_mb().to_bits());
+    let out_dir = std::path::Path::new(&out_path).parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new(".")).to_path_buf();
+    let wait = || {
+        // The reason of the last wait printed (each reason once, not every 10 s).
+        let mut said = String::new();
+        loop {
+            let (why, secs) = if pause.exists() {
+                (format!("{} exists: paused", pause.display()), 10)
+            } else if let Some(f) = bench_busy(&bench_dir) {
+                (format!("{f} exists (another job's timing): waiting"), 10)
+            } else if tune_running() {
+                ("theta tune is running: waiting".to_string(), 60)
+            } else if let Some(s) = Some(swap_used_mb()).filter(|&s| s > f64::from_bits(last_swap.load(std::sync::atomic::Ordering::Relaxed)) + 256.0) {
+                last_swap.store(s.to_bits(), std::sync::atomic::Ordering::Relaxed);
+                (format!("swap grew to {s:.0} MB: waiting"), 60)
+            } else if let Some(f) = memory_free_share().filter(|&f| f * 100.0 < min_free_pct) {
+                (format!("memory {:.0} % free (< {min_free_pct} %): waiting", f * 100.0), 60)
+            } else if let Some(g) = disk_free_gb(&out_dir).filter(|&g| g < min_disk_gb) {
+                (format!("disk {g:.1} GB free (< {min_disk_gb} GB): waiting"), 300)
+            } else {
+                if !said.is_empty() {
+                    eprintln!("going on");
+                }
+                return;
+            };
+            if why != said {
+                eprintln!("{why}");
+                said = why;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(secs));
+        }
+    };
     eprintln!("{done} spots in {out_path}; making {} more; tree: {tree}; target {target}% or {max_it} iterations", count.saturating_sub(done));
     let start = offset + worker + done * workers;
     for n in (start..offset + count * workers).step_by(workers) {
@@ -224,42 +257,8 @@ fn main() {
             eprintln!("stop time reached: stopping");
             break;
         }
-        while !estimate_only {
-            if pause.exists() {
-                eprintln!("{} exists: paused", pause.display());
-                std::thread::sleep(std::time::Duration::from_secs(10));
-                continue;
-            }
-            if let Some(f) = bench_busy(&bench_dir) {
-                eprintln!("{f} exists (another job's timing): waiting");
-                std::thread::sleep(std::time::Duration::from_secs(10));
-                continue;
-            }
-            if tune_running() {
-                eprintln!("theta tune is running: waiting");
-                std::thread::sleep(std::time::Duration::from_secs(60));
-                continue;
-            }
-            let s = swap_used_mb();
-            if s > last_swap + 256.0 {
-                eprintln!("swap grew to {s:.0} MB: waiting");
-                last_swap = s;
-                std::thread::sleep(std::time::Duration::from_secs(60));
-                continue;
-            }
-            last_swap = s;
-            if let Some(f) = memory_free_share().filter(|&f| f * 100.0 < min_free_pct) {
-                eprintln!("memory {:.0} % free (< {min_free_pct} %): waiting", f * 100.0);
-                std::thread::sleep(std::time::Duration::from_secs(60));
-                continue;
-            }
-            let dir = std::path::Path::new(&out_path).parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
-            if let Some(g) = disk_free_gb(dir).filter(|&g| g < min_disk_gb) {
-                eprintln!("disk {g:.1} GB free (< {min_disk_gb} GB): waiting");
-                std::thread::sleep(std::time::Duration::from_secs(300));
-                continue;
-            }
-            break;
+        if !estimate_only {
+            wait();
         }
         let d = draw(n, &order, &share, spr_max);
         // Every class outside a range is in it at the floor weight with chance LEAF3_FLOOR (decided per spot from
@@ -290,7 +289,7 @@ fn main() {
             continue;
         }
         let t0 = std::time::Instant::now();
-        let solved = pool.install(|| solve_flop_evs3(d.flop, pot, d.behind, &bets, ranges, target, max_it, every, (max_mb * 1.3 * 1048576.0) as usize));
+        let solved = pool.install(|| solve_flop_evs3(d.flop, pot, d.behind, &bets, ranges, target, max_it, every, (max_mb * 1.3 * 1048576.0) as usize, &wait));
         let s = match solved {
             Ok(s) => s,
             Err(e) => {

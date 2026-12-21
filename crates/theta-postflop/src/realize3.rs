@@ -5,7 +5,6 @@
 //! depend on this crate.
 
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
-use crate::multiway::run::{run, Plan};
 use crate::multiway::showdown::Kind;
 use crate::multiway::solver::Game;
 use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
@@ -81,7 +80,7 @@ fn payoff(pot: f64, behind: [f64; 3]) -> PayoffModel {
 /// 1326 combo weights per player) with `bets` for every player (16-bit state, suit isomorphism), checking every
 /// `every` iterations until the largest best-response gain is at most `target_pct` % of the pot or
 /// `max_iterations` are done, and reads every hand's EV; then the same flop without bets (the check-down) for
-/// the check-down EVs. Refused above `max_memory` bytes. The solve splits its work over the rayon pool it is
+/// the check-down EVs; `between` is called before every iteration (a data run waits there while it must pause). Refused above `max_memory` bytes. The solve splits its work over the rayon pool it is
 /// called in (one thread for data runs).
 #[allow(clippy::too_many_arguments)]
 pub fn solve_flop_evs3(
@@ -94,29 +93,37 @@ pub fn solve_flop_evs3(
     max_iterations: u32,
     every: u32,
     max_memory: usize,
+    between: &dyn Fn(),
 ) -> Result<Flop3Evs, String> {
     let cards = crate::cards::parse_board(board)?;
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let pay = payoff(pot, behind);
     let mut game = Game::new_with(config(&cards, pot, behind, Some(bets)), &ranges, &pay, Kind::Fast, max_memory, Some(true))?;
-    let plan = Plan {
-        iterations: max_iterations,
-        every: every.max(1),
-        target_pct,
-        stop_at_target: true,
-        pot,
-        mccfr_samples: 0,
-        unlock_at: vec![],
-        guard: crate::convergence::GuardConfig::for_last_iterate(false),
-    };
+    // Our own loop (not `run::run`): `between` runs before every iteration, so a data run can pause mid-solve.
     let mut checks = Vec::new();
-    let out = run(&mut game, &plan, &mut |c| checks.push((c.iteration, c.max_gain_pct_pot)))?;
+    let every = every.max(1);
+    let mut exploitability = f64::INFINITY;
+    while game.iterations < max_iterations {
+        between();
+        game.iterate();
+        if game.iterations % every == 0 || game.iterations == max_iterations {
+            let (_, gain) = game.exploitability();
+            exploitability = gain.iter().cloned().fold(0.0, f64::max);
+            checks.push((game.iterations, 100.0 * exploitability / pot));
+            if 100.0 * exploitability / pot <= target_pct {
+                break;
+            }
+        }
+    }
+    if !exploitability.is_finite() {
+        exploitability = game.exploitability().1.iter().cloned().fold(0.0, f64::max);
+    }
     let iterations = game.iterations;
-    let exploitability = out.gain.iter().cloned().fold(0.0, f64::max);
     let post: Vec<Vec<f64>> = (0..3).map(|p| game.hand_evs(p)).collect();
     let memory_bytes = game.memory_bytes;
     let hands_of: Vec<Vec<u16>> = game.ctx.hands.clone();
     drop(game);
+    between();
     // The check-down: one action (check) at every decision, so one iteration's average is the strategy.
     let mut check = Game::new_with(config(&cards, pot, behind, None), &ranges, &pay, Kind::Fast, max_memory, Some(true))?;
     check.iterate();
@@ -149,7 +156,7 @@ mod tests {
         let r = |s: &str| crate::range::Range::parse(s).unwrap().0;
         let (a, b, c) = (r("AA,KK,QQ,AKs"), r("JJ,TT,AQs"), r("99,88,KQs"));
         let bets = FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
-        let out = solve_flop_evs3("Ks7d2c", 9.0, [20.0, 20.0, 20.0], &bets, [&a, &b, &c], 1.0, 200, 20, 1 << 30).unwrap();
+        let out = solve_flop_evs3("Ks7d2c", 9.0, [20.0, 20.0, 20.0], &bets, [&a, &b, &c], 1.0, 200, 20, 1 << 30, &|| {}).unwrap();
         assert!(out.iterations > 0 && out.exploitability.is_finite());
         for p in 0..3 {
             assert!(!out.hands[p].is_empty());
