@@ -1023,6 +1023,15 @@ ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets
 locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
 river); device `both` and the WGSL kernel refuse them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+**Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
+the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
+remainder to rounding. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and strategies up to 0.16)
+away from the CPU's. For comparison, two CPU solves of inputs 1e-6 apart differ by 2e-5 %. Every GPU kernel (and so
+device `gpu`, `both`, the tuned auto classes and the GPU batch worker) now refuses a spot where some hand keeps under
+0.1 % of the opponent's range compatible at the root. Such a spot solves on the CPU, with the reason in
+`run.device_note` (an error under `gpu_only`). This is a heuristic: it reads the root's ranges only. It stays until the
+GPU sums are double-float. Per-hand readouts (EV, EQ, EQR, reports, saves) were never affected by the rounding itself:
+they are always the CPU's f64 evaluation of the solved strategy.
 
 **Which GPU kernel** (2026-12-20, `results/gpu_speed_2026-12-20/README.md`): theta has two Metal kernels and runs
 the faster one that takes the tree. The breadth-first kernel (one pass per tree level, prefix-sum showdowns since
