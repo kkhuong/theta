@@ -380,9 +380,7 @@ impl TwoWayRows<'_> {
         let cc = combo_cards_table();
         let ct = combo_table();
         let (ad, rd, rl, wt, dead, same, om) = (self.ad, self.rd, self.rl, self.wt, self.dead, self.same, self.om);
-        // Branch-free (0 weaker, 1 tied, 2 stronger): the classes of the rows' combos are data-dependent and a branch
-        // per entry mispredicted (results/3way_speed_2026-12-21).
-        let cls = |x: u16, s: u16| (x >= s) as usize + (x > s) as usize;
+        let cls = |x: u16, s: u16| if x < s { 0usize } else if x == s { 1 } else { 2 };
         let (h1, h2) = cc[ch];
         let (h1, h2) = (h1 as usize, h2 as usize);
         let kh = ad[52] - ad[h1] - ad[h2] + rd[ch];
