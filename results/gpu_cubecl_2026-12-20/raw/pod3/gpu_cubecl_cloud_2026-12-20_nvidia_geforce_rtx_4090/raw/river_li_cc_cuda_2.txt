@@ -1,0 +1,1 @@
+RESULT {"spot":"river","payoff":"plain","storage":"li","path":"cc_cuda","iterations":1000,"build_cold_ms":175.245024,"build_warm_ms":0.706090,"first_iter_ms":677.345279,"ms_per_iter":0.057204,"sync_ms":0.041920,"units":7,"gain_pct":0.007163,"ev_oop":378.660568,"ev_ip":621.339430,"bits":"8a08cc8ae233320f","error":""}

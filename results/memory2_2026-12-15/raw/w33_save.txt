@@ -1,0 +1,3 @@
+{"spot":"turn_srp","save_s":0.019,"bytes":14430186,"build_s":0.002,"load_s":0.032,"exploitability":3.850273} wall=0.26 user=2.13 sys=0.18 rss=147177472
+{"spot":"turn_srp","save_s":0.021,"bytes":14430186,"build_s":0.002,"load_s":0.031,"exploitability":3.850273} wall=0.26 user=2.14 sys=0.18 rss=152076288
+{"spot":"turn_srp","save_s":0.020,"bytes":14430186,"build_s":0.002,"load_s":0.037,"exploitability":3.850273} wall=0.26 user=2.12 sys=0.18 rss=149438464

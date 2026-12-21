@@ -1,0 +1,70 @@
+{
+ "about": "bubble_factors and bubble_export (ICM 50/30/20, no ante)",
+ "steps": [
+  {
+   "op": "bubble_factors",
+   "args": {
+    "stacks": [
+     5000,
+     3000,
+     2000,
+     1000
+    ],
+    "big_blind": 200,
+    "small_blind": 100,
+    "equity": {
+     "model": "icm",
+     "payouts": [
+      50,
+      30,
+      20
+     ]
+    }
+   }
+  },
+  {
+   "op": "bubble_export",
+   "args": {
+    "stacks": [
+     5000,
+     3000,
+     2000,
+     1000
+    ],
+    "big_blind": 200,
+    "small_blind": 100,
+    "equity": {
+     "model": "icm",
+     "payouts": [
+      50,
+      30,
+      20
+     ]
+    }
+   }
+  },
+  {
+   "op": "bubble_export",
+   "args": {
+    "stacks": [
+     5000,
+     3000,
+     2000,
+     1000
+    ],
+    "big_blind": 200,
+    "small_blind": 100,
+    "equity": {
+     "model": "icm",
+     "payouts": [
+      50,
+      30,
+      20
+     ]
+    },
+    "format": "json",
+    "file": "{TMP}/grid.json"
+   }
+  }
+ ]
+}

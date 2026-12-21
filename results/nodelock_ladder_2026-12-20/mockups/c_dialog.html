@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>theta</title><link rel="stylesheet" href="../../../crates/theta-server/web/app/app.css"><script src="mock.js"></script></head><body><script>
+// C: one wide dialog: setup on top, the ladder table below (one row per step), Open per row.
+shell([el('div', { class: 'lad-h' }, el('h2', {}, 'BB facing b33')), nodeGrid(520)], [el('div', { class: 'sec' }, el('div', { class: 'sec-t' }, 'Lock this decision'))]);
+const head = el('tr', {}, el('th', {}, 'Step'), el('th', { class: 'num' }, 'BB F'), el('th', {}, 'BTN after BB x'), el('th', { class: 'num' }, 'b75'), el('th', { class: 'num' }, 'b33'), el('th', { class: 'num' }, 'x'), el('th', { class: 'num' }, 'BTN EV'), el('th', { class: 'num' }, 'BB EV'), el('th', {}, 'Changes most'), el('th'));
+const body = STEPS.map((s, k) => el('tr', {},
+  el('td', {}, el('b', {}, s.label)), el('td', { class: 'num' }, s.fold.toFixed(0) + '%'), el('td', {}, bar(s.resp, 120)),
+  ['b75', 'b33', 'x'].map((a) => el('td', { class: 'num' }, s.resp[a] + '%')),
+  el('td', { class: 'num ' + (k ? 'up' : '') }, k ? sgn(s.ev.BTN - STEPS[0].ev.BTN) : s.ev.BTN.toFixed(2)),
+  el('td', { class: 'num ' + (k ? 'down' : '') }, k ? sgn(s.ev.BB - STEPS[0].ev.BB) : s.ev.BB.toFixed(2)),
+  el('td', { class: 'small' }, k ? `BTN x → b33 ${sgn(LINES[k][0].d, 0)}` : '–'),
+  el('td', {}, el('button', { class: 'btn sm' }, 'Open'))));
+const dlg = el('div', { class: 'dlg', style: { width: '880px' } },
+  el('header', {}, el('h2', {}, 'Exploit · BB facing b33'), el('button', { class: 'btn ghost sm' }, '×')),
+  el('div', { class: 'dlg-body' },
+    el('div', { class: 'lad-setup small' }, el('b', {}, 'BB'), el('select', {}, el('option', {}, 'over-folds')), el('span', { class: 'muted' }, 'steps'), el('input', { type: 'text', value: '+5 +10 +20', style: { width: '90px' } }), el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: '' }), 'earlier BB nodes at theory'), el('span', { class: 'bar-spacer' }), el('button', { class: 'btn sm primary' }, 'Run')),
+    el('table', { class: 'tbl lad' }, el('thead', {}, head), el('tbody', {}, body)),
+    el('div', { class: 'small', style: { display: 'flex', gap: '10px' } }, sw('b75'), 'b75', sw('b33'), 'b33', sw('x'), 'x')),
+  el('footer', {}, el('button', { class: 'btn' }, 'Export CSV'), el('button', { class: 'btn' }, 'Close')));
+document.body.append(el('div', { class: 'fake-dlg' }, dlg));
+</script></body></html>

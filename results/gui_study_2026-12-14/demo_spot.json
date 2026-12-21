@@ -1,0 +1,1 @@
+{"board":"Kh7h2c","pot":6,"stack":97,"oop_range":"AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo","ip_range":"QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo","bets":{"flop":{"bet":"33,75","raise":""},"turn":{"bet":"66","raise":""},"river":{"bet":"75","raise":""}},"cap":2,"accuracy":1,"max_iterations":300,"handle":"demo"}

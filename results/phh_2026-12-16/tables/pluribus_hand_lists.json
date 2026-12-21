@@ -1,0 +1,32 @@
+{
+ "BB vs BTN": {
+  "raise": "AJs AKo AQo KQo QQ JJ JTs J9s TT",
+  "call": "A9s A3s KJs K7s K5s K3s KQo QJs Q9s Q7s Q3s AJo KJo J9s J8s QTo JTo T7s A9o T9o 98s 95s A8o K8o Q8o T8o K7o Q7o A6o Q6o 76o 62s K5o 65o 55 A4o 54o 44 42s A3o A2o 22",
+  "fold": "Q7o J7o Q6o J6o 86o Q5o 95o 85o K4o J4o T4o 84o 64o K3o Q3o 73o 63o 43o K2o Q2o J2o T2o 92o 82o 72o 62o 52o 42o 32o"
+ },
+ "BB vs CO": {
+  "raise": "AA AKs AKo AQo KQo 76s 65s",
+  "call": "AJs A7s A4s K4s KQo Q9s KJo QJo J7s ATo QTo T3s A9o J9o T9o 96s 93s K8o Q8o T8o 98o 85s A7o 77 A6o 65o 52s A4o 54o 43s 22",
+  "fold": "Q8o J8o T8o T7o 97o K6o Q6o J6o T6o 86o Q5o J5o T5o 95o Q4o J4o T4o 94o 74o 64o K3o Q3o J3o 93o 83o 73o 43o A2o Q2o J2o T2o 92o 82o 72o"
+ },
+ "BB vs SB": {
+  "raise": "AKo KK AQo K7o A5o K5o A2o",
+  "call": "A8s K3s KJo J2s ATo JTo A9o Q9o K8o J8o T8o 98o A7o K7o T7o A6o 86o 76o A5o K5o 65o A4o 64o 54o",
+  "fold": "98o T6o 86o Q5o 95o 85o 94o 74o 64o Q3o T3o 93o 63o Q2o T2o 92o 82o"
+ },
+ "SB vs BTN": {
+  "raise": "AKo KK KQs K7s QQ QJs AJo JJ JTs JTo T9s 99 65s",
+  "call": "AJs ATs A6s A3s Q8s J9s ATo TT T8s 66 55 44 22",
+  "fold": "K3s Q6s Q4s Q3s Q2s QTo A9o K9o Q9o J9o T9o 96s 93s A8o K8o Q8o J8o 84s A7o K7o T7o 87o 75s 73s K6o Q6o J6o T6o 86o 62s A5o K5o J5o T5o 95o 75o 65o A4o K4o Q4o J4o T4o 94o 84o 64o 54o 43s A3o K3o Q3o J3o T3o 93o 83o 73o 63o 53o 43o A2o K2o Q2o J2o T2o 92o 82o 72o 52o 42o 32o"
+ },
+ "BB vs LJ": {
+  "raise": "",
+  "call": "QJo JJ QTo JTo A9o J9o A8o 84s 97o 87o 77 75o 55 33",
+  "fold": "J3s Q9o K8o T8o 98o T7o 97o 87o K6o Q6o J6o T6o Q5o J5o 95o 75o J4o 94o 74o A3o Q3o 83o 73o 43o K2o Q2o J2o T2o 92o 62o 42o 32o"
+ },
+ "opener vs 3-bet any": {
+  "raise": "AA A4s AKo KK QQ",
+  "call": "AKs AQs AJs ATs A9s A8s A5s A3s KJs KTs K9s AQo QQ QJs QTs JJ JTs J8s TT T9s T8s 99 88 77 76s 66 55 54s 44 33 22",
+  "fold": "A7s A6s A3s K9s K8s K7s K6s KQo Q9s Q8s Q6s AJo KJo QJo J9s J7s J5s ATo KTo QTo JTo T8s T6s A9o T9o 98s A8o K8o T8o 86s A7o A6o A4o"
+ }
+}

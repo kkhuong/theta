@@ -1,0 +1,8 @@
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  theta tree: 18 MB of regrets and strategy sums
+  theta on the GPU (Metal prototype, 71 MB)
+  theta             120 iters     1.0s  exploitability 0.280% pot  OOP value 32.123% pot  root: Check 95.6%, Bet(330.0) 4.3%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     3.8s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.523% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.114% pot over 325 combos
+  value diff 0.013% pot (allowed 0.641: both exploitabilities + 0.1) -> PASS

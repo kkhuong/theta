@@ -1,0 +1,2 @@
+theta: GPU not used, solved on the CPU: Apple M3 Pro, 14 cores found, but this theta was built without the GPU (cargo build --release --features gpu); solving on the CPU
+big_menu 0.5%: early 433 it 168.05s ("target") / full 433 it 167.48s; max 0.00 pp, EV 0.000

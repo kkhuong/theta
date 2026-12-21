@@ -1,0 +1,12 @@
+{
+ "about": "payout_ladder: a pasted lobby table, a standard ladder (12.5 %), a WSOP ladder (15 %), a Day 1 flight's own ladder, errors",
+ "steps": [
+  {"op": "payout_ladder", "args": {"text": "Place\tPrize\n1\t$1,234,567\n2\t$800,000\n3-4\t$500,000\n5 - 9  $100,000.50"}},
+  {"op": "payout_ladder", "args": {"text": "1st 50%\n2nd 30%\n3rd 20%", "prize_pool": 1000}},
+  {"op": "payout_ladder", "args": {"entries": 717, "prize_pool": 7499.45}},
+  {"op": "payout_ladder", "args": {"entries": 2891, "prize_pool": 70106750, "wsop": true}},
+  {"op": "payout_ladder", "args": {"entries": 420, "prize_pool": 10185000, "wsop": true}},
+  {"op": "payout_ladder", "args": {"text": "1 100\n3 50"}, "error": true},
+  {"op": "payout_ladder", "args": {"entries": 100}, "error": true}
+ ]
+}

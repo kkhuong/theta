@@ -1,0 +1,8 @@
+lock taken 21:52:26, load { 21.83 26.21 23.15 }
+main_1 exit 101 21:53:28 load { 12.56 22.77 22.07 }
+new_1 exit 0 21:54:30 load { 6.81 19.11 20.75 }
+main_2 exit 101 21:55:30 load { 9.25 17.57 20.06 }
+new_2 exit 0 21:56:29 load { 7.36 15.52 19.12 }
+new_nobudget_1 exit 101 21:57:32 load { 6.07 13.69 18.19 }
+new_nobudget_2 exit 0 21:58:31 load { 7.28 12.71 17.52 }
+done 21:58:31

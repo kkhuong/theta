@@ -1,0 +1,39 @@
+{
+ "about": "structures (built-in) and structure",
+ "steps": [
+  {
+   "op": "structures",
+   "args": {
+    "library": "builtin"
+   }
+  },
+  {
+   "op": "structure",
+   "args": {
+    "structure": "50,30,20"
+   }
+  },
+  {
+   "op": "structure",
+   "args": {
+    "structure": "{\"prizes\": {\"1\": 60, \"2\": 10, \"5\": 10}, \"bountyType\": \"KO\", \"bounty\": 5}"
+   }
+  },
+  {
+   "op": "structure",
+   "args": {
+    "structure": "50,30,20",
+    "bounty_type": "pko",
+    "progressive_factor": 0.5,
+    "name": "PKO test",
+    "save_to": "{TMP}/structs.json"
+   }
+  },
+  {
+   "op": "structures",
+   "args": {
+    "library": "{TMP}/structs.json"
+   }
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "about": "postflop_report_save / postflop_report_load (a whole report in one .theta file) and file_kind on each kind of file",
+ "steps": [
+  {
+   "op": "postflop_report_save",
+   "args": {
+    "path": "{TMP}/btn-bb.theta",
+    "title": "BTN vs BB 40bb",
+    "request": {"spot": {"pot": 5.5, "stack": 37.5}, "flops": ["Kh7d2c", "As8d3c"]},
+    "flop": {"flops": [{"flop": "Kh7d2c", "weight": 1, "oop": {"actions": [{"key": "check", "frequency": 0.7}]}}, {"flop": "As8d3c", "weight": 1}], "overall": {"oop": {"check": 0.65}}},
+    "turn": {"Kh7d2c": {"turns": [{"card": "As", "oop": {"check": 0.5}}]}}
+   }
+  },
+  {
+   "op": "postflop_report_save",
+   "args": {"path": "{TMP}/btn-bb.theta", "flop": {"flops": []}},
+   "error": true
+  },
+  {
+   "op": "postflop_report_save",
+   "args": {"path": "{TMP}/btn-bb.cfr", "flop": {"flops": []}},
+   "error": true
+  },
+  {
+   "op": "postflop_report_load",
+   "args": {"path": "{TMP}/btn-bb.theta"}
+  },
+  {
+   "op": "file_kind",
+   "args": {"path": "{TMP}/btn-bb.theta"}
+  },
+  {
+   "op": "postflop_solve",
+   "args": {"board": "Ks7s2h5h", "pot": 100, "stack": 200, "oop_range": "AA,KK,K7s", "ip_range": "QQ-22,AQ", "max_iterations": 10, "accuracy": 0, "handle": "g-kind"},
+   "quiet": true
+  },
+  {
+   "op": "postflop_save",
+   "args": {"handle": "g-kind", "save": "{TMP}/tree.theta"},
+   "quiet": true
+  },
+  {
+   "op": "file_kind",
+   "args": {"path": "{TMP}/tree.theta"}
+  },
+  {
+   "op": "postflop_report_load",
+   "args": {"path": "{TMP}/tree.theta"},
+   "error": true
+  },
+  {
+   "op": "file_kind",
+   "args": {"path": "{TMP}/missing.hrcz"}
+  },
+  {
+   "op": "postflop_close",
+   "args": {"handle": "all"},
+   "quiet": true
+  }
+ ],
+ "mask": ["bytes"]
+}

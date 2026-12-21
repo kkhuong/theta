@@ -1,0 +1,94 @@
+Winning Poker Network Game #987654321: No Limit Holdem (30/60) [2019/05/06 20:15:30 UTC]
+Tournament: 1234567 Buy-In $5.00 + $0.50
+Table 4 9-max
+Button is seat 2
+Seat 1: alpha (1,500)
+Seat 2: Hero (2,940)
+Seat 5: bravo (435)
+Seat 8: Charlie B (5,555)
+alpha: antes 6
+Hero: antes 6
+bravo: antes 6
+Charlie B: antes 6
+bravo: posts small blind 30
+Charlie B: posts big blind 60
+*** HOLE CARDS ***
+Hero: dealt [Ah Kd]
+alpha: folds
+Hero: raises 180
+bravo: raises all-in 429
+Charlie B: calls 369
+Hero: calls 249
+*** FLOP *** [2c 7d 10h]
+Charlie B: checks
+Hero: bets 800
+Charlie B: folds
+Hero: pulls back uncalled 800
+*** TURN *** [2c 7d 10h] [Ks]
+*** RIVER *** [2c 7d 10h] [Ks] [3s]
+*** SHOW DOWN ***
+bravo: mucks
+Hero: wins 1311
+*** SUMMARY ***
+Total pot 1311
+
+Winning Poker Network Game #987654400: No Limit Holdem (30/60) [2019/05/06 20:17:00 UTC]
+Tournament: 1234567 Buy-In $5.00 + $0.50
+Table 4 9-max
+Button is seat 8
+Seat 1: alpha (1,494)
+Seat 2: Hero (3,815)
+Seat 8: Charlie B (5,120)
+alpha: antes 6
+Hero: antes 6
+Charlie B: antes 6
+Hero: posts big blind 60
+*** HOLE CARDS ***
+Hero: dealt [7s 7c]
+Charlie B: raises all-in 5,114
+alpha: folds
+Hero: calls 3,749
+*** FLOP *** [7h 2d Kc]
+*** TURN *** [7h 2d Kc] [4s]
+*** RIVER *** [7h 2d Kc] [4s] [4d]
+*** SUMMARY ***
+Total pot 7636
+
+Winning Poker Network Game #987654500: No Limit Holdem (1,000/2,000) [2019/05/07 08:00:00 UTC]
+Tournament: 7654399
+Button is seat 1
+Seat 1: Hero (25,500)
+Seat 2: zed (14,500)
+Hero: posts small blind 1,000
+zed: posts big blind 2,000
+*** HOLE CARDS ***
+Hero: dealt [Qs Jd]
+Hero: raises all-in 25,500
+zed: folds
+*** SUMMARY ***
+Total pot 4000
+
+Winning Poker Network Game #987654600: No Limit Holdem (1,000/2,000) [2019/05/07 08:01:00 UTC]
+Tournament: 7654399
+Button is seat 2
+Seat 1: Hero (27,500)
+Seat 2: zed (12,500)
+zed: posts small blind 1,000
+*** HOLE CARDS ***
+Hero: dealt [2s 3d]
+zed: folds
+*** SUMMARY ***
+Total pot 3000
+
+Winning Poker Network Game #987654700: No Limit Holdem (1,000/2,000)
+Tournament: 7654399
+Button is seat 1
+Seat 1: Hero (28,500)
+Seat 2: zed (11,500)
+Hero: posts small blind 1,000
+zed: posts big blind 2,000
+*** HOLE CARDS ***
+Hero: dealt [2s 3d]
+Hero: folds
+*** SUMMARY ***
+Total pot 3000

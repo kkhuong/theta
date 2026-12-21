@@ -1,0 +1,260 @@
+# The portable GPU kernel (theta-postflop feature `gpu-wgpu`: the subtree-major DCFR walk through wgpu) built and
+# tested on GitHub's GPU-less runners through software adapters: Mesa lavapipe (Vulkan) on Linux, WARP (DX12) on
+# Windows. The same tests run on a real GPU with `THETA_GPU_TEST=1 cargo test -p theta-postflop --features gpu-wgpu
+# --lib gpu_wgpu` (docs/PLATFORMS.md, "Portable GPU kernel"). Called by ci.yml on every push it runs (main, ci/**:
+# a merge train's gate) and runs on its own for a push to gpu/** (`scripts/ci-branch.sh REF --prefix gpu`), which
+# runs nothing else. results/gpu_xplat_2026-12-19/README.md. The `cubecl` job: the same for the CubeCL kernel, the GPU
+# path off macOS since 2026-12-20 (results/gpu_cubecl_2026-12-20/README.md).
+name: gpu
+
+on:
+  push:
+    branches: ["gpu/**"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  THETA_COMPAT: hrc
+  # A missing adapter fails the tests instead of skipping them.
+  THETA_GPU_TEST: "1"
+
+jobs:
+  wgpu:
+    name: gpu ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-lavapipe
+            os: ubuntu-24.04
+            backend: vulkan
+            # lavapipe ran the reduced-tree test's four spots past the step's limit (2026-12-20): two of them.
+            spots: medium
+          - name: windows-warp
+            os: windows-2025
+            backend: dx12
+            # WARP compiles a deep tree's kernel for many minutes: the smallest river's tests only.
+            spots: small
+    env:
+      WGPU_BACKEND: ${{ matrix.backend }}
+      THETA_GPU_TEST_SPOTS: ${{ matrix.spots }}
+    steps:
+      - name: Keep LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-${{ matrix.name }}
+      - name: Mesa lavapipe (a Vulkan driver on the CPU)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: DXC (Windows; wgpu's DX12 backend falls back to FXC without it, which rejects the kernel's barriers)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.8.2502 -R microsoft/DirectXShaderCompiler -p 'dxc_*.zip' -O dxc.zip
+          7z x -odxc dxc.zip > /dev/null
+          echo "$(cygpath -w "$PWD/dxc/bin/x64")" >> "$GITHUB_PATH"
+      - name: Build the kernel's tests
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-wgpu --lib --no-run
+      - name: The adapter and the kernel's tests (CPU agreement, bit identity, ICM, low_memory)
+        timeout-minutes: 35
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-wgpu --lib -- gpu_wgpu subtree_plan --nocapture --test-threads 1
+      - name: theta postflop_solve with device gpu runs the wgpu kernel and agrees with the CPU (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo build --profile fast-test --locked -p theta-cli --features gpu-wgpu
+          args='{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"33,75","raise":"100"}},"max_iterations":200,"accuracy":0.1,"cache":false}'
+          for d in cpu gpu; do
+            target/fast-test/theta --json call postflop_solve "$(echo "$args" | jq -c --arg d $d '. + {device: $d}')" > solve_$d.json
+            jq -c '{device: .run.device, kernel: .run.gpu_kernel, note: (.run.gpu_kernel_note // .run.device_note), exploitability_pct, game_value, iterations}' solve_$d.json
+          done
+          jq -e '.run.device == "gpu" and .run.gpu_kernel == "wgpu"' solve_gpu.json > /dev/null
+          jq -e -n --slurpfile c solve_cpu.json --slurpfile g solve_gpu.json \
+            '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
+          rm solve_cpu.json solve_gpu.json
+
+  # The CubeCL kernel (theta-postflop `gpu-cubecl`: the GPU path off macOS since 2026-12-20) on the same software
+  # adapters through CubeCL's wgpu runtime: its CPU-agreement suite, the router (`THETA_GPU_KERNEL`), and theta's
+  # postflop_solve with device gpu running it.
+  cubecl:
+    name: gpu cubecl ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-lavapipe
+            os: ubuntu-24.04
+            backend: vulkan
+          - name: windows-warp
+            os: windows-2025
+            backend: dx12
+            spots: small
+    env:
+      WGPU_BACKEND: ${{ matrix.backend }}
+      THETA_GPU_TEST_SPOTS: ${{ matrix.spots }}
+    steps:
+      - name: Keep LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-cubecl-${{ matrix.name }}
+      - name: Mesa lavapipe (a Vulkan driver on the CPU)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: DXC (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.8.2502 -R microsoft/DirectXShaderCompiler -p 'dxc_*.zip' -O dxc.zip
+          7z x -odxc dxc.zip > /dev/null
+          echo "$(cygpath -w "$PWD/dxc/bin/x64")" >> "$GITHUB_PATH"
+      - name: Build the kernel's tests
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run
+      - name: The CubeCL kernel against the CPU, and the router
+        timeout-minutes: 30
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel --nocapture --test-threads 1
+      - name: theta postflop_solve with device gpu runs the CubeCL kernel and agrees with the CPU (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo build --profile fast-test --locked -p theta-cli --features gpu-cubecl
+          args='{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"33,75","raise":"100"}},"max_iterations":200,"accuracy":0.1,"cache":false}'
+          for d in cpu gpu; do
+            target/fast-test/theta --json call postflop_solve "$(echo "$args" | jq -c --arg d $d '. + {device: $d}')" > solve_$d.json
+            jq -c '{device: .run.device, kernel: .run.gpu_kernel, note: (.run.gpu_kernel_note // .run.device_note), exploitability_pct, game_value, iterations}' solve_$d.json
+          done
+          jq -e '.run.device == "gpu" and .run.gpu_kernel == "cubecl"' solve_gpu.json > /dev/null
+          jq -e -n --slurpfile c solve_cpu.json --slurpfile g solve_gpu.json \
+            '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
+          rm solve_cpu.json solve_gpu.json
+
+  # scripts/gpu-cloud/bench_gpu.sh end to end, exactly as a rented GPU pod runs it (the pod's start command: clone the
+  # public mirror at this commit, build, the kernel's tests, the timings, the results tarball printed between markers),
+  # here on lavapipe in quick mode, then decoded back with runpod.sh fetch-from-text. Only on pushes to gpu/**
+  # (`scripts/ci-branch.sh REF --prefix gpu`), so a change to the scripts is checked for free before a paid session.
+  bench-script:
+    name: gpu bench_gpu.sh (lavapipe, quick)
+    if: startsWith(github.ref, 'refs/heads/gpu/')
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 50
+    env:
+      THETA_COMMIT: ${{ github.sha }}
+      THETA_BENCH_QUICK: "1"
+      THETA_BENCH_TUNE: "0"
+      THETA_BENCH_MINUTES: "40"
+      THETA_IDLE_MINUTES: "0"
+      THETA_GPU_ADAPTER: llvmpipe
+    steps:
+      - uses: actions/checkout@v4
+      - name: NVIDIA Vulkan user-space install from the driver's installer (no GPU here, so no verification)
+        shell: bash
+        run: |
+          THETA_NVIDIA_VERSION=595.112.13 bash scripts/gpu-cloud/nvidia_vulkan.sh --extract-only "$RUNNER_TEMP/nv"
+          cat "$RUNNER_TEMP/nv/vulkan_setup.txt"
+          ldconfig -p | grep -E 'libGLX_nvidia.so.0|libnvidia-glvkspirv'
+      - name: The pod's start command
+        shell: bash
+        run: |
+          set -o pipefail
+          eval "$(bash scripts/gpu-cloud/runpod.sh start-command)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
+      - name: Decode the results from the log
+        shell: bash
+        run: |
+          bash scripts/gpu-cloud/runpod.sh fetch-from-text "$RUNNER_TEMP/pod.log"
+          ls results/gpu_cloud_*/
+          grep -q '"spot":"river_polar"' results/gpu_cloud_*/raw/results.jsonl
+          grep -q "tests_exit: 0" results/gpu_cloud_*/machine.txt
+      # theta tune end to end on a software GPU (results/tune_any_machine_2026-12-19): the adapter is flagged as
+      # software, never measured, and every device choice is the CPU (a software GPU must never win).
+      - name: theta tune picks the CPU on a software GPU
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          # bench_gpu.sh installed Rust with rustup inside this container: its cargo is not on the step's PATH
+          [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+          cargo build --profile fast-test --locked -p theta-cli --features gpu-wgpu
+          bin=target/fast-test/theta; [ -x "$bin" ] || bin=target/fast-test/theta.exe
+          THETA_TUNING_FILE="$RUNNER_TEMP/tuning.json" THETA_CACHE=off "$bin" --json tune --quick > tune.json
+          jq -c '{gpu: .knobs["postflop.device"].gpu, note: .knobs["postflop.device"].note, value: .knobs["postflop.device"].value, batch: .knobs["batch.device"].value}' tune.json
+          jq -e '(.knobs["postflop.device"].value // {} | [.[]] | all(. == "cpu")) and ((.knobs["batch.device"].value // {"flop": "cpu"}).flop == "cpu")' tune.json > /dev/null
+          rm tune.json
+
+  # theta tune end to end on an Intel Mac (a virtual machine: Apple's paravirtual Metal device or none): every device
+  # choice is the CPU.
+  tune-intel-mac:
+    name: gpu tune macos-x86_64
+    # Intel macOS runners are few and queue for long: the nightly schedule and on demand only (as ci.yml's
+    # macos-x86_64), not merge trains or main's pushes.
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-macos-intel
+      - name: theta tune picks the CPU
+        run: |
+          cargo build --profile fast-test --locked -p theta-cli --features gpu
+          THETA_TUNING_FILE="$RUNNER_TEMP/tuning.json" THETA_CACHE=off target/fast-test/theta --json tune --quick > tune.json
+          jq -c '{gpu: .knobs["postflop.device"].gpu, note: .knobs["postflop.device"].note, value: .knobs["postflop.device"].value, classes: (.knobs["postflop.device"].classes // {} | map_values(.margin))}' tune.json
+          jq -e '(.knobs["postflop.device"].value // {} | [.[]] | all(. == "cpu"))' tune.json > /dev/null
+
+  # scripts/gpu-cloud/setup_check.sh (the one-command setup checked on a rented GPU) on a software adapter: the
+  # script's plumbing (setup.sh, the step times, tune, the gpu_only solve, the results block) before a pod is paid for.
+  setup-check-script:
+    name: gpu setup_check.sh (lavapipe, portable)
+    if: startsWith(github.ref, 'refs/heads/gpu/')
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 40
+    env:
+      THETA_COMMIT: ${{ github.sha }}
+      THETA_BENCH_MINUTES: "35"
+      THETA_IDLE_MINUTES: "0"
+      THETA_GPU_ADAPTER: llvmpipe
+      THETA_SETUP_ARGS: "--yes --gpu --portable"
+    steps:
+      - uses: actions/checkout@v4
+      # The results folder's date, fixed once: a run across UTC midnight writes and reads the same folder (the
+      # checkout also holds earlier days' folders, so no glob).
+      - name: The results folder
+        shell: bash
+        run: echo "THETA_CHECK_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+      - name: The pod's start command with --script setup_check.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          eval "$(bash scripts/gpu-cloud/runpod.sh start-command --script scripts/gpu-cloud/setup_check.sh)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
+      - name: Decode the results from the log
+        shell: bash
+        run: |
+          bash scripts/gpu-cloud/runpod.sh fetch-from-text "$RUNNER_TEMP/pod.log"
+          d="results/gpu_cloud_${THETA_CHECK_DATE}_setup_check"
+          grep -q 'exit 0 in' "$d/summary.txt"
+          grep -q 'theta setup' "$d/setup_summary.txt"
+          test -s "$d/step_times.txt"
+          test -s "$d/raw/solve_cpu.json"

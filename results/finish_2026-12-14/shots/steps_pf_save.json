@@ -1,0 +1,4 @@
+["(async()=>{const r=await fetch('/api/postflop_solve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({board:'Ks7d2c5h9s',pot:10,stack:20,oop_range:'AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s',ip_range:'AA,KK,JJ,TT,77,AK,AJ,KQ,KT,QJ,J9s,T8s,A4s,87s,54s',bets:{river:{bet:'50,a',raise:'100'}},max_iterations:200,accuracy:0.3,handle:'shot'})});const j=await r.json();localStorage.setItem('theta.postflop.handle',JSON.stringify('shot'));location.reload();return Object.keys(j).slice(0,5)})()",
+ {"wait": 3500},
+ "([...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save…')||{click(){}}).click(),'ok'",
+ {"wait": 800}]

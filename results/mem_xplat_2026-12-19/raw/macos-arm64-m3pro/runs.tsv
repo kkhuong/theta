@@ -1,0 +1,9 @@
+label	os	arch	cores	spot	storage	status	iterations	threads	estimate_bytes	peak_bytes	peak_over_estimate	wall_s	solve_s	exploitability_pct	theta_total_bytes	theta_available_bytes	os_available_bytes	os_available_source	os_available_after_bytes
+darwin-arm64	Darwin	arm64	11	river	compact	ok	100	11	15353334	13795328	0.8985	0.038	0.026	0.3095	19327352832	5549948928	8159723520	vm_stat free+speculative+purgeable+inactive	8082604032
+darwin-arm64	Darwin	arm64	11	river	f32	ok	100	11	15531514	12255232	0.7891	0.031	0.019	0.3324	19327352832	5695668224	8291319808	vm_stat free+speculative+purgeable+inactive	8295448576
+darwin-arm64	Darwin	arm64	11	turn	compact	ok	20	11	65899066	65896448	1.0	0.740	0.615	27.0305	19327352832	5807915008	8400371712	vm_stat free+speculative+purgeable+inactive	8399110144
+darwin-arm64	Darwin	arm64	11	turn	f32	ok	20	11	219291146	216530944	0.9874	0.531	0.453	10.6063	19327352832	5699354624	8286437376	vm_stat free+speculative+purgeable+inactive	8289353728
+darwin-arm64	Darwin	arm64	11	flop_small	compact	ok	4	11	438404416	443826176	1.0124	3.400	2.374	104.1377	19327352832	5912215552	8519532544	vm_stat free+speculative+purgeable+inactive	8522186752
+darwin-arm64	Darwin	arm64	11	flop_small	f32	ok	4	11	2593277952	2594570240	1.0005	3.087	1.95	124.5757	19327352832	5918720000	8537243648	vm_stat free+speculative+purgeable+inactive	8535949312
+darwin-arm64	Darwin	arm64	11	flop_light	compact	ok	3	11	1705056784	1711816704	1.004	10.560	7.46	167.8235	19327352832	5974704128	8643674112	vm_stat free+speculative+purgeable+inactive	8646590464
+darwin-arm64	Darwin	arm64	11	flop_light	f32	skip: estimate above 0.80 x available	3	11	11414279336						19327352832	5814206464	8460009472	vm_stat free+speculative+purgeable+inactive	8462974976

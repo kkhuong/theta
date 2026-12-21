@@ -1,0 +1,1 @@
+GREEN 2026-12-14 native .tdat tables (3wh 23.6 MB vs 47.7 brotli, bit-exact HRC + count/total modes; abstractions 3-4x faster load), binary 127.4 -> 106.8 MB; .theta saves (MC hand 75->18 MB, octopi 281->119 MB, hrcz round trip byte-identical; postflop exact), convert op/command, .cfr load fixed; 752 tests pass; docs updated; not committed

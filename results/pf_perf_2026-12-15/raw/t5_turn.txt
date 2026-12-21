@@ -1,0 +1,5 @@
+{"spot":"turn_srp","build_s":0.004,"solve_s":0.276,"total_s":0.281,"iterations":120,"exploitability_pct":0.28103,"oop_ev_pct":32.12532,"storage_mb":18,"root":[0.9591, 0.0404, 0.0004, 0.0]} wall=0.29 user=2.66 sys=0.21 rss=40157184
+{"spot":"turn_srp","build_s":0.004,"solve_s":0.275,"total_s":0.280,"iterations":120,"exploitability_pct":0.28103,"oop_ev_pct":32.12532,"storage_mb":18,"root":[0.9591, 0.0404, 0.0004, 0.0]} wall=0.29 user=2.67 sys=0.21 rss=39845888
+{"spot":"turn_srp","build_s":0.004,"solve_s":0.302,"total_s":0.306,"iterations":120,"exploitability_pct":0.28103,"oop_ev_pct":32.12532,"storage_mb":18,"root":[0.9591, 0.0404, 0.0004, 0.0]} wall=0.31 user=2.67 sys=0.20 rss=40648704
+{"spot":"turn_srp","build_s":0.004,"solve_s":0.305,"total_s":0.309,"iterations":120,"exploitability_pct":0.28103,"oop_ev_pct":32.12532,"storage_mb":18,"root":[0.9591, 0.0404, 0.0004, 0.0]} wall=0.31 user=2.73 sys=0.20 rss=40206336
+{"spot":"turn_srp","build_s":0.004,"solve_s":0.298,"total_s":0.303,"iterations":120,"exploitability_pct":0.28103,"oop_ev_pct":32.12532,"storage_mb":18,"root":[0.9591, 0.0404, 0.0004, 0.0]} wall=0.31 user=2.70 sys=0.20 rss=40140800

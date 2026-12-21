@@ -1,0 +1,264 @@
+# The unsafe gate (Kevin, 2026-12-17; docs/ROADMAP.md, "Order after the refactor", item 1; how to add a site:
+# docs/agents.md section 9). Every `unsafe` site of theta (blocks, `unsafe fn` / `impl` / `trait`, `#[unsafe(..)]`
+# attributes and FFI declaration blocks) is listed here by file and item (the path of enclosing modules, impls and
+# functions: `<Row as Deref>::deref`, `stop::install`, `platform::extern` for an `extern "C" { .. }` block), unless
+# it is still on the burn-down list (safety/burndown.txt). scripts/check_unsafe.py checks this file against the code
+# (scripts/check-arch.sh group 8: test-affected.sh, integrate.sh, CI) and fails on any site missing here, a wrong
+# `sites` count, a missing field, a test that does not exist, or a site without its `// SAFETY:` comment.
+#
+# Where the heavy checks run (docs/agents.md section 9): Miri, AddressSanitizer and Kani locally by
+# scripts/unsafe-checks.sh (integrate.sh runs --changed; the heavy Kani harnesses only with --kani-heavy) and in CI
+# (.github/workflows/ci.yml: jobs `unsafe-checks` and `kani`, on the public mirror after a release push). The Kani
+# harnesses are listed in scripts/unsafe-checks.sh (KANI_HARNESSES) and the CI matrix as well as in `kani` below.
+#
+# Fields (all required; a list names tests: `fn NAME` must exist in the crate; a string "none: ..." is a written
+# reason, four words or more, why that check cannot apply):
+#   file, item     the site's file (from theta/) and item; `item` may be a list of items sharing one proof
+#   sites          how many sites the item(s) hold (the check counts them)
+#   safety         the invariant the SAFETY notes rely on, in one place
+#   safe_variant   the safe form: the `checked-kernels` twin, or why there is none
+#   diff_test      random-input differential tests of the fast path against the safe variant
+#   miri           tests that run the site under Miri (`cargo +nightly miri test`; docs/agents.md section 9)
+#   kani           Kani proof harnesses (`cargo kani --harness NAME`), or why not
+#   asan           tests that run the site under AddressSanitizer (scripts/asan.sh)
+#   validation     (files that map files) what is checked at load before the mapped bytes are used
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-postflop: the showdown sweep's unchecked reads (refactor phase 6; K72r +2.9 % CPU bounds-checked).
+
+[[site]]
+file = "crates/theta-postflop/src/sweep.rs"
+item = ["showdown_into", "showdown_into::add", "showdown_into::minus_cards"]
+sites = 14
+safety = "Every index is in range by the asserts at the top of showdown_into (reach_o / out / same lengths, the sentinels of `theirs`) and by how Showdown::items is built: an item's index is below its player's hand count, its cards below 52 (card sums have 64 slots), `theirs` starts with strength 0 and ends with u32::MAX, which no real hand has; `wu` holds 2 * valid.len(). A debug_assert! checks every read in every test run (fast-test has debug assertions on)."
+safe_variant = "sweep::showdown_into_checked (feature checked-kernels selects it in fast.rs): the same operations with checked indexing, the same bits"
+diff_test = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "showdown_keeps_tiny_and_balanced_masses"]
+miri = ["sweep_matches_checked_on_random_inputs", "showdown_keeps_tiny_and_balanced_masses", "a_small_river_tree_is_one_arena"]
+kani = "none: harnesses sweep_scans_stay_in_bounds and sweep_card_sums_stay_in_bounds exist (sweep.rs) but CBMC ran out of time on this Mac (over 50 minutes, no answer; results/unsafe_gate_2026-12-17); Miri, the differential test and the debug_assert on every read stand in"
+asan = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "a_small_river_tree_is_one_arena"]
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-runtime: OS calls (memory and CPU figures, stop signals) and the scoped hook.
+
+[[site]]
+file = "crates/theta-runtime/src/os.rs"
+item = ["rusage::extern", "rusage::get", "load_average", "platform::extern", "platform::sysctl_u64", "platform::sysctl_string", "platform::available", "platform::available::extern", "platform::status", "platform::current_process", "platform::process_counters"]
+sites = 16
+safety = "Each call passes the buffer the C function writes into (a live local of the C struct's size and layout, its length where the call takes one) and NUL-terminated names; plain-integer structs are zero-initialised; the extern declarations match the C headers (sys/resource.h, sys/sysctl.h, mach/mach_host.h, kernel32); getrusage's `who` is RUSAGE_SELF or RUSAGE_CHILDREN only; K32GetProcessMemoryInfo gets this process's pseudo-handle or a waited child's handle that std::process::Child still holds open (a closed handle makes the call fail, it never writes)."
+safe_variant = "none: an OS call has no safe form; callers get safe wrappers (os::process_cpu_seconds, load_average, peak_rss_bytes, child_peak_memory, platform::total / available, memory_status, process_working_set)"
+diff_test = "none: there is no second implementation of an OS figure to compare with; machine_figures checks each against its known range (memory size, page size, Darwin, a missing sysctl), a_child_s_peak_memory a child's peak against the 96 MB it touched"
+miri = "none: foreign calls (getrusage, sysctl, Mach, kernel32), which Miri cannot run; the tests are marked ignore under Miri with that reason"
+kani = "none: Kani cannot model the operating system's side of a foreign call; the Rust side is a buffer and its length"
+asan = ["machine_figures", "a_child_s_peak_memory"]
+
+[[site]]
+file = "crates/theta-runtime/src/os.rs"
+item = ["malloc_size", "malloc_size::extern", "footprint_after_relief", "footprint_after_relief::extern"]
+sites = 5
+safety = "malloc_size only looks the address up in the malloc zones and returns 0 for an address no zone owns; malloc_zone_pressure_relief(null, 0) only returns free pages; proc_pid_rusage(flavor 2) writes a 160-byte rusage_info_v2 into a 512-byte buffer for this process's own pid."
+safe_variant = "none: an OS call has no safe form; the benchmark examples and the soak test call these safe wrappers instead of their own FFI"
+diff_test = "none: no second implementation to compare with; machine_figures checks the figures (malloc_size of a heap block >= its size, 0 for a stack address)"
+miri = "none: foreign calls into libmalloc and libproc, which Miri cannot run"
+kani = "none: Kani cannot model the operating system's side of a foreign call"
+asan = ["machine_figures"]
+
+[[site]]
+file = "crates/theta-runtime/src/os.rs"
+item = ["stop::caught", "stop::install", "stop::extern"]
+sites = 15
+safety = "The signal handler does only async-signal-safe work (an atomic, write of one byte from a local, _exit); pipe / fcntl / close / read act on the two descriptors just made and owned by this code; sigaction structs are zero-initialised plain data; the Windows console handler has the HANDLER_ROUTINE signature."
+safe_variant = "none: installing a signal handler has no safe form in std; theta-server gets the safe os::on_stop"
+diff_test = "none: no second implementation of signal delivery; a_signal_reaches_the_handler sends a real SIGTERM through it"
+miri = "none: pipe, sigaction, kill and the console API are foreign calls Miri cannot run; signal_names and event_names (plain Rust) run under Miri"
+kani = "none: Kani cannot model signal delivery or the operating system's side of the calls"
+asan = ["a_signal_reaches_the_handler", "signal_names"]
+
+[[site]]
+file = "crates/theta-runtime/src/scoped.rs"
+item = ["ScopedHook::during", "ScopedHook::call"]
+sites = 2
+safety = "Only the closure's lifetime is erased (same pointee type and vtable); the slot holds it only while `during`'s frame (which owns the &mut closure) is on this thread's stack, restores the previous value on exit and on unwind, and `call` takes it out while calling it, so it is never called reentrantly or after `during` returns."
+safe_variant = "none: lending a borrowed FnMut to code several frames down on the same thread needs the lifetime erasure (scoped-tls does the same); refactor phase 6 removed theta-api's copy of it"
+diff_test = "none: there is no second implementation; the tests check the lending, nesting and panic paths directly"
+miri = ["lends_a_borrowed_closure_to_deeper_calls", "nests_and_does_not_call_itself", "a_panic_leaves_the_slot_as_it_was"]
+kani = "none: Miri runs the real code with the real thread-local slot and checks the aliasing rules, which Kani does not model (Stacked Borrows)"
+asan = ["lends_a_borrowed_closure_to_deeper_calls", "a_panic_leaves_the_slot_as_it_was"]
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-pio: the UPI session's OS calls.
+
+[[site]]
+file = "crates/theta-pio/src/os.rs"
+item = ["process_memory", "process_memory::extern", "windows_memory_status", "windows_memory_status::extern", "windows_process_memory", "windows_process_memory::extern", "sysctl_uint", "sysctl_uint::extern", "cpu_cycles", "c_strerror", "c_strerror::extern"]
+sites = 16
+safety = "Each call passes a live buffer of the C struct's size (sizes asserted at compile time for the Windows structs) and NUL-terminated names; the counter reads (cntvct_el0, rdtsc) touch no memory; strerror's result is checked for null and copied at once; the extern declarations match the C headers (libproc.h, sys/sysctl.h, string.h, kernel32)."
+safe_variant = "none: OS calls and counter instructions have no safe form; UPI prints the C library's strerror text, which std's io::Error text differs from on Windows (refactor phase 6)"
+diff_test = "none: no second implementation; the tests check memory figures, a forward-moving counter and strerror's text against known values"
+miri = "none: sysctl, libproc, kernel32, strerror and inline assembly cannot run under Miri; the tests are marked ignore with that reason"
+kani = "none: Kani cannot model foreign calls or inline assembly"
+asan = ["machine_and_process_memory", "cycle_counter_moves_forward", "error_text_is_the_c_library_s"]
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-script: a position that owns its hand setup.
+
+[[site]]
+file = "crates/theta-script/src/snapshot.rs"
+item = "Snapshot::new"
+sites = 1
+safety = "The &'static HandSetup points into an Rc's allocation, which never moves; the Snapshot holds the Rc for as long as the position that borrows it (fields drop in declaration order: the position first), and never hands the 'static reference out."
+safe_variant = "none: a value that owns the data another of its fields borrows is a self-reference, which safe Rust cannot express without changing the position's type to own its setup"
+diff_test = "none: there is no second implementation; the test checks the snapshot outlives the setup and the position it was taken from"
+miri = ["outlives_the_setup_and_position_it_was_taken_from"]
+kani = "none: Miri checks this lifetime erasure against the aliasing model, which Kani does not have"
+asan = ["outlives_the_setup_and_position_it_was_taken_from"]
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-preflop: the preflop tables' cache files, mapped and shared between processes (stream W33). Burn-down
+# (2026-12-17): the byte view of the values (`as_bytes`) and the pointer offset in `Doubles::mapped` became safe code;
+# these four stay: the mapping itself has no safe form, and the f64 view of it is what makes it shared.
+
+[[site]]
+file = "crates/theta-preflop/src/native/mapped.rs"
+item = ["open", "<Doubles as Deref>::deref", "<Doubles as Send>", "<Doubles as Sync>"]
+sites = 4
+safety = "A cache file is only ever replaced (written beside it and renamed over), never written in place or truncated, so a mapping's bytes do not change while mapped; `Doubles` points at len values owned by its `inner` (a vector, or the mapping checked at load to hold HEADER + 8 * len bytes with the values 8-aligned; any bit pattern is an f64), read-only, freed only with `inner`."
+safe_variant = "mapped::read_heap (feature checked-kernels): the file read into the heap with the same checks, the same values; each process then holds its own copy (85 + 92 MB) instead of sharing the page cache"
+diff_test = ["mapped_and_heap_reads_agree", "built_once_then_mapped_with_the_same_bits", "stale_or_corrupt_files_are_rebuilt"]
+miri = ["heap_values_and_their_byte_view"]
+kani = "none: the mapping is a foreign call Kani cannot model; the Deref is one slice construction whose bounds are the load checks, which the differential and corruption tests exercise"
+asan = ["mapped_and_heap_reads_agree", "built_once_then_mapped_with_the_same_bits", "stale_or_corrupt_files_are_rebuilt", "heap_values_and_their_byte_view"]
+validation = "mapped::check before any value is read: file size and mapping length = HEADER + 8 * len, magic THETAMAP, format 1, byte-order tag, value size 8, value count, key of the source data, values 8-aligned in memory, CRC-32 of the values (verified on every load but the one right after this process wrote the file); any mismatch rebuilds the file (stale_or_corrupt_files_are_rebuilt)"
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-postflop: the arenas (the solver's memory: regret / strategy-sum rows and node metadata, one block per tree,
+# results/pf_perf_2026-12-15 and memory2_2026-12-15). Burn-down (2026-12-17): the row and place offsets became safe
+# code (a wrapping offset and a null check, build time only), every other site kept with its proof: a safe form exists
+# (arena_checked, below) but costs the per-node allocations the arena replaced (memory +9.9 % on K72r, and the A/B in
+# results/unsafe_gate_2026-12-17).
+
+[[site]]
+file = "crates/theta-postflop/src/arena.rs"
+item = ["os_map", "os_unmap", "Block::zeroed", "Block::from_slice", "<Block as Drop>::drop", "<Block as Send>", "<Block as Sync>", "Chunk::new", "<Chunk as Drop>::drop", "<Chunk as Send>", "<Chunk as Sync>"]
+sites = 17
+safety = "A block / chunk is one allocation (an anonymous private mapping from 1 MiB, the global allocator below, and always the allocator under ASan and Kani) with a non-zero size, owned by an Arc that every row or handle into it holds; it is freed once, where it came from, when the last handle drops. Blocks hold `Zeroable` numbers (sealed: f32, f64, the integers), whose all-zero bit pattern is a valid value; chunks hold bytes only (each value is owned and dropped by its handle). Send / Sync as for Box<[T]>."
+safe_variant = "crate::arena_checked (feature checked-kernels makes it crate::arena): every row, body and list in a Vec / Box of its own, the same API and accounting, no unsafe"
+diff_test = ["arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
+miri = ["arenas_match_on_random_operations", "rows_are_disjoint_contiguous_and_outlive_the_arena", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena"]
+kani = "none: harnesses arena_rows_stay_in_their_block and node_places_are_aligned_and_in_their_chunk exist (arena.rs) but CBMC ran out of memory on this 18 GB Mac (Arc and Vec models; results/unsafe_gate_2026-12-17); Miri on the random-operation differential test stands in"
+asan = ["arenas_match_on_random_operations", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits", "a_small_river_tree_is_one_arena"]
+
+[[site]]
+file = "crates/theta-postflop/src/arena.rs"
+item = ["<Row as Deref>::deref", "<Row as DerefMut>::deref_mut", "<Row as Send>", "<Row as Sync>", "<NodeBox as Deref>::deref", "<NodeBox as DerefMut>::deref_mut", "<NodeBox as Drop>::drop", "<NodeBox as Send>", "<NodeBox as Sync>", "<Seq as Deref>::deref", "<Seq as DerefMut>::deref_mut", "<Seq as Drop>::drop", "<Seq as Send>", "<Seq as Sync>", "Seq::truncate", "Seq::into_vec", "Reserved::init", "SeqBuilder::push", "<SeqBuilder as Drop>::drop"]
+sites = 21
+safety = "Each handle is the unique owner of its range (the bump allocators hand every range out once, `Arena::row` checks used + n <= block length <= MAX_BLOCK and `NodeArena::take` at + size <= chunk size <= MAX_CHUNK with `at` aligned; handles are never cloned, `clone` copies the values into a new block), so `&self` / `&mut self` on the handle are the only ways to the values, as for Vec / Box. Since 2026-12-18 a Row / Seq holds its block or chunk, a 32-bit offset and a 32-bit length (16 bytes): the address is the block's base plus the offset (`Row::start`, `Seq::start`), in range by the same checks, and without a block the length is 0 (or the values are zero-sized), so the dangling start is valid; a Seq made from a vector lives in a chunk of its own (a one-list NodeArena), so every Seq frees through its chunk. Values are written once (`Reserved::init` consumes the place, `SeqBuilder::push` writes place `filled` < `cap` once) and dropped once (lengths shortened before dropping, `finish` hands the values over by zeroing `filled`, `into_vec` sets the length to 0)."
+safe_variant = "crate::arena_checked (feature checked-kernels): Row = Box<[T]>, NodeBox = Box, Seq = Box<[T]>, the arena handles' sizes"
+diff_test = ["arenas_match_on_random_operations", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "an_arena_past_one_block_takes_the_rest_in_further_blocks"]
+miri = ["arenas_match_on_random_operations", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena", "an_arena_past_one_block_takes_the_rest_in_further_blocks"]
+kani = "none: harnesses arena_rows_stay_in_their_block and node_places_are_aligned_and_in_their_chunk exist (arena.rs) but CBMC ran out of memory on this 18 GB Mac (Arc and Vec models; results/unsafe_gate_2026-12-17); Miri on the random-operation differential test stands in"
+asan = ["arenas_match_on_random_operations", "node_lists_and_boxes_own_their_values", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits"]
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-postflop: Metal (feature `gpu`, macOS) and the CUDA / HIP runtime layer (feature `gpu-rt`).
+
+[[site]]
+file = "crates/theta-postflop/src/gpu.rs"
+item = ["buffer", "zeros", "wrap", "slice", "GpuSolver::build", "GpuSolver::iterate", "GpuSolver::copy_back", "GpuSolver::copy_back_li"]
+sites = 17
+safety = "Buffers are StorageModeShared (CPU-visible), filled or viewed only before a command buffer uses them or after `iterate` waited for it to finish; views are checked against the buffer length (`slice` asserts, `copy_back`'s rows assert off + m <= entries, `copy_back_li`'s rows assert off + m <= the buffer's length in elements and its scale view is our own buffer of one f32 per node) and `slice` takes `&mut Buffer`; a no-copy buffer wraps one whole page-aligned arena block (regrets, sums, or the last-iterate mode's f32 regrets and 8-bit words) whose BlockRef the solver holds for the buffer's life; encoder calls bind live buffers and copy `repr(C)` Params (the shader's `Params`, `stamp` last, in both libraries); profiling (`set_profile`, 2026-12-20) reads two f64 properties without arguments (`GPUStartTime`, `GPUEndTime`) of our own completed command buffers through `msg_send!`."
+safe_variant = "none: a GPU buffer's contents have no safe view; the CPU kernel (fast.rs, `Game::iterate`; variants.rs, `Game::iterate_with` for the last-iterate mode, and `fp8::encode_words` for the 8-bit encoder) is the reference the agreement tests compare with"
+diff_test = ["gpu_matches_the_cpu_kernel", "gpu_matches_the_cpu_kernel_under_icm", "gpu_matches_the_cpu_kernel_with_exact_bunching", "shared_arenas_match_copies_bit_for_bit", "fused_regret_matching_gives_the_same_bits", "gpu_encoder_matches_the_cpu_bit_for_bit", "gpu_low_memory_matches_the_cpu_kernel", "gpu_compact_matches_the_cpu_kernel", "gpu_last_iterate_shared_matches_copies_bit_for_bit"]
+miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the tests are marked ignore with that reason"
+kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
+asan = ["gpu_matches_the_cpu_kernel", "shared_arenas_match_copies_bit_for_bit", "gpu_last_iterate_shared_matches_copies_bit_for_bit", "gpu_encoder_matches_the_cpu_bit_for_bit"]
+
+[[site]]
+file = "crates/theta-postflop/src/gpu/tests.rs"
+item = ["gpu_encode"]
+sites = 3
+safety = "The test's encoder buffers are StorageModeShared and read only after the command buffer finished (waitUntilCompleted); views are checked against the buffer length; encoder calls bind live buffers and copy `repr(C)` Params (moved from gpu.rs's test module, unchanged)."
+safe_variant = "none: a GPU buffer's contents have no safe view; `fp8::encode_words` (the CPU encoder) is the reference the test compares with"
+diff_test = ["gpu_encoder_matches_the_cpu_bit_for_bit"]
+miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the test is marked ignore with that reason"
+kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
+asan = ["gpu_encoder_matches_the_cpu_bit_for_bit"]
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_subtree.rs"
+item = ["SubtreeSolver::build", "SubtreeSolver::encoder", "SubtreeSolver::encode_pass", "SubtreeSolver::write_back_keeping", "SubtreeSolver::value_slots", "SubtreeSolver::load_from_game"]
+sites = 23
+safety = "As gpu.rs (whose `buffer`, `zeros`, `wrap` and `slice` this module calls): the copied regret and sum buffers are new buffers of ours, filled through `slice` (length asserted, `&mut Buffer`) before any command uses them; `write_back` reads rows only after `iterate` waited for its command buffer, each row asserted within the buffer's length in floats, skipping rows a shared buffer already holds; encoder calls bind live buffers and copy the `repr(C)` Params the shader declares. The compact storage's 8-bit rows (2026-12-19): the copied word buffer is a new buffer of ours filled through `slice` (length asserted) before any command uses it; `write_back` reads each row's words asserted within the buffer, skipping rows the shared word arena already holds, and the row scales from our own scale buffer (one f32 per 8-bit row), after `iterate` waited. `load_from_game` (the CPU+GPU split) writes the game's rows into our own copies, the scale buffer and the copied word buffer, through `slice` views of their whole lengths, only between passes (each waited for), skipping rows whose placement is the buffer's own (a wrapped arena), so the game's rows read are never the floats written. `value_slots` (the CPU+GPU split, gpu_split.rs) lends our own value buffer (never an arena) as a slice of its whole length, read only after the pass that wrote it was waited for and before the next pass starts. The 16-bit storage (2026-12-21): its rows and scales live in four buffers of ours (never arenas): `build` fills the row copies through `slice` views of exactly `fp16_len` i16 / u16 before any command uses them; `write_back_keeping` and `load_from_game` view them at their whole lengths (`fp16_len`, `rows16`) only after `iterate` waited or between passes. The kernel's own reads stay in range by construction of the tables (node indices < nodes, row offsets + rows <= entries, value slots < slots, sweep positions < the layout's length), which the differential tests exercise on rivers, turns, 1081-hand ranges, every cut and copies."
+safe_variant = "none: a GPU buffer's contents have no safe view; the CPU kernel (fast.rs `Game::iterate`, variants.rs `Game::iterate_with` for the last-iterate mode) is the reference the agreement tests compare with, and the breadth-first GPU path (gpu.rs) a second one"
+diff_test = ["subtree_matches_the_cpu_kernel", "subtree_matches_the_cpu_kernel_under_icm", "subtree_low_memory_matches_the_cpu_kernel", "subtree_is_bit_identical_across_cuts_and_runs", "routes_to_the_faster_kernel_and_falls_back_with_the_reason", "split_matches_the_cpu_kernel_row_by_row", "split_is_bit_identical_across_runs", "subtree_compact_matches_the_cpu_kernel", "subtree_compact_is_bit_identical_across_cuts_and_runs", "split_converges_like_the_cpu_kernel", "split_refusals", "subtree_16bit_matches_a_cpu_16bit_solve", "subtree_16bit_is_bit_identical_across_cuts_and_runs"]
+miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the tests are marked ignore with that reason"
+kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
+asan = ["subtree_matches_the_cpu_kernel", "subtree_low_memory_matches_the_cpu_kernel"]
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_multiway.rs"
+item = ["GpuMultiway::with_options", "GpuMultiway::mode_values", "GpuMultiway::eval_terminal", "GpuMultiway::write_back", "Enc::bind", "Enc::cut"]
+sites = 14
+safety = "As gpu.rs (whose `buffer`, `zeros` and `slice` this module calls; 2026-12-21, the 3-way kernel): every buffer is a new StorageModeShared buffer of ours (no arena is wrapped); `new` fills the regret, sum, reach and nz copies through `slice` views of exactly their lengths before any command uses them; `mode_values`, `eval_terminal` and `write_back` view our own buffers only between command buffers (`GpuMultiway::run` commits and waits for each), at lengths the plan gives them (`state_len`, `reach_len`, `nodes * 3`, `vs[v] + n <= value_len`), `slice` asserting each against the buffer; encoder calls bind live buffers of ours and copy the `repr(C)` `Params` the shader declares as `P` (16 four-byte fields); profiling reads two f64 properties without arguments (`GPUStartTime`, `GPUEndTime`) of our own completed command buffer through `msg_send!`. The kernels' own reads stay in range by construction of the plan's tables (node and list indices < nodes, row offsets + hands <= reach_len / state_len, value slots inside value_len, terminal table slot < slots), which the differential tests exercise on rivers, turns, an isomorphic turn and a flop."
+safe_variant = "none: a GPU buffer's contents have no safe view; the CPU engine (multiway::Game::iterate, exploitability, Terminal::eval) is the reference the agreement tests compare with"
+diff_test = ["gpu3_terminals_match_the_cpu_river", "gpu3_terminals_match_the_cpu_turn", "gpu3_matches_the_cpu_turn", "gpu3_matches_the_cpu_turn_isomorphic", "gpu3_matches_the_cpu_flop_label_tree", "gpu3_16bit_game_matches_the_cpu", "gpu3_exploitability_matches_the_cpus"]
+miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the tests are marked ignore with that reason"
+kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
+asan = ["gpu3_terminals_match_the_cpu_river", "gpu3_matches_the_cpu_turn"]
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_wgpu.rs"
+item = "Shared::pipeline"
+sites = 1
+safety = "create_shader_module_trusted with ShaderRuntimeChecks::unchecked() (no bounds checks, no loop bounding; 2026-12-20, +16-40 % on the M3 Pro, results/gpu_wgpu_vs_metal_2026-12-20) is called only for gpu_wgpu.wgsl with the constants of a plan that passed `shader_bounds` (WgpuSolver::build; a plan that fails it gets wgpu's checked shader, and a debug build panics). `shader_bounds` checks every table entry an index is computed from: rows `roff + actions * n[player] <= entries` (regrets, and the sums, which the last-iterate kernel never touches), children inside their subtree, actions <= amax (the per-action value rows), layouts and coefficient indices inside their tables, value slots < slots, unit paths inside the node table with depth <= tree depth + 1, segment words strictly increasing up to 2 maxh + 52 with ns <= maxh, sweep entries' sorted and card places inside the sweep rows; the workgroup indices that follow from the constants alone (chunk i / k1 < TG, groups < NG, parts < NCT, sweep sets < NB) are argued at `shader_bounds`. Every loop counts to a constant, a table entry or a node's child count."
+safe_variant = "wgpu's bounds-checked shader (create_shader_module): the feature checked-kernels or THETA_WGPU_CHECKED=1 selects it, and so does any plan `shader_bounds` rejects; the same bits (wgpu_unchecked_matches_checked)"
+diff_test = ["wgpu_unchecked_matches_checked", "wgpu_shader_bounds_catch_bad_plans", "wgpu_matches_the_cpu_kernel", "wgpu_is_bit_identical_across_cuts_and_runs", "wgpu_low_memory_matches_the_cpu_kernel", "wgpu_matches_the_cpu_kernel_under_icm"]
+miri = "none: wgpu calls into the GPU driver and runs a shader on the GPU, which Miri cannot run; the tests are marked ignore with that reason"
+kani = "none: the unchecked code is a GPU shader, which Kani cannot model; shader_bounds is plain Rust checked by wgpu_shader_bounds_catch_bad_plans"
+asan = "none: AddressSanitizer instruments host code only; the reads it would guard run on the GPU, and the host side of this site is a safe wgpu call"
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_rt.rs"
+item = ["open_first", "sym", "<Gpu as Send>", "<Gpu as Sync>", "Gpu::open_backend", "Gpu::compile", "Gpu::alloc", "Gpu::synchronize", "Buffer::write", "Buffer::read", "<Buffer as Drop>::drop", "Module::kernel", "<Module as Drop>::drop", "Kernel::launch"]
+sites = 31
+safety = "Each call follows the CUDA driver / NVRTC and HIP / hipRTC APIs, whose C signatures are the Fns fields: out-parameters point at live locals, strings are NUL-terminated and live for the call, buffers are sized by the API's own size calls (and C strings read back with from_bytes_until_nul inside the buffer), device copies move exactly len elements of a Plain type, and each handle (program, module, buffer) is destroyed once, by its owner, after its last use."
+safe_variant = "none: a vendor GPU runtime loaded at run time has no safe form; the CPU computes the same kernels (smoke_kernels_match_the_cpu compares them)"
+diff_test = ["smoke_kernels_match_the_cpu"]
+miri = ["backend_preference_parses_names", "library_names_per_platform", "arguments_keep_their_bytes"]
+kani = "none: Kani cannot model dynamically loaded vendor libraries or a GPU"
+asan = ["open_without_a_driver_says_what_it_tried", "smoke_kernels_match_the_cpu"]
+
+# theta-postflop: the CubeCL prototype of the subtree kernel (feature gpu-cubecl, off by default; an evaluation,
+# results/gpu_cubecl_2026-12-20).
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_cubecl.rs"
+item = "CubeclSolver::iterate"
+sites = 1
+safety = "`BufferArg::from_raw_parts` only states the element count of a CubeCL handle; every handle passed is the solver's own, created in `with_options` from a vector of exactly that length (the table, the regret rows padded to `entries.max(1)`, the sums or a 4-float stub in the last-iterate mode, the value rows), and never resized. The kernel is launched through CubeCL's checked `launch` (bounds-checked indexing in the generated kernel)."
+safe_variant = "none: a GPU buffer's contents have no safe view; the CPU kernel (fast.rs) and the hand-written WGSL kernel (gpu_wgpu.rs) are the references the agreement tests compare with"
+diff_test = ["gpu_cubecl_wgsl_matches_the_cpu_kernel", "gpu_cubecl_auto_matches_the_cpu_kernel"]
+miri = "none: CubeCL calls into the GPU driver, which Miri cannot run; the tests are marked ignore with that reason"
+kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
+asan = "none: the site only states lengths to CubeCL; the device memory it describes is outside the sanitizer"
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_subtree.rs"
+item = ["tests16::metal16"]
+sites = 4
+safety = "The test's 16-bit rounding buffers are new StorageModeShared buffers of ours (`buffer`, `zeros`), bound at offset 0 to a kernel that writes one row's entries and two scales per thread within the lengths `desc` gives; they are read through `slice` views of exactly those lengths only after the command buffer finished (waitUntilCompleted)."
+safe_variant = "none: a GPU buffer's contents have no safe view; `Packed::store_regrets` / `store_strat` and tree.rs's `dither_seed` / `dither` (the CPU) are the reference the test compares with"
+diff_test = ["metal_16bit_rounding_is_the_cpus_bits"]
+miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the test is marked ignore with that reason"
+kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
+asan = ["metal_16bit_rounding_is_the_cpus_bits"]
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_cubecl.rs"
+item = ["tests::cubecl_encode", "tests::encoder16_bits"]
+sites = 2
+safety = "Test launches: `BufferArg::from_raw_parts` states each handle's element count, and every handle is made in the same function from a vector of exactly that length (the rows, their descriptors, the output words, the scales); CubeCL's checked `launch` bounds-checks the kernel's indexing."
+safe_variant = "none: a GPU buffer's contents have no safe view; `fp8::encode_words` and `Packed::store_regrets` / `store_strat` (the CPU) are the references the tests compare with"
+diff_test = ["gpu_cubecl_wgsl_encoder_matches_the_cpu", "gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu"]
+miri = "none: CubeCL calls into the GPU driver, which Miri cannot run; the tests are marked ignore with that reason"
+kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
+asan = "none: the sites only state lengths to CubeCL; the device memory they describe is outside the sanitizer"

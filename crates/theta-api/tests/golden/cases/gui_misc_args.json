@@ -1,0 +1,335 @@
+{
+ "about": "argument shapes the GUI sends that no other case uses: copies over a file, ev_graph scaled, HRC settings back to nash, histories and exports written to files, hand histories as text, the postflop memory probe, tracker rows with their text",
+ "steps": [
+  {
+   "op": "duplicate_hand",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "to": "{TMP}/copy.hrcz",
+    "overwrite": true
+   }
+  },
+  {
+   "op": "duplicate_hand",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "to": "{TMP}/copy.hrcz",
+    "overwrite": true
+   }
+  },
+  {
+   "op": "duplicate_hand",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "to": "{TMP}/copy.hrcz"
+   },
+   "error": true
+  },
+  {
+   "op": "ev_graph",
+   "args": {
+    "ev": [
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     -6,
+     -5,
+     -4,
+     -3,
+     -2,
+     -1,
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "factor": 0.01
+   }
+  },
+  {
+   "op": "hand_config",
+   "args": {
+    "nash": {
+     "stacks": [
+      2000,
+      2000
+     ],
+     "big_blind": 100,
+     "small_blind": 50,
+     "engine": "monte_carlo",
+     "tree": {
+      "type": "simple",
+      "preflop_sizes": [
+       "2.5bb",
+       "all-in"
+      ],
+      "allowed_flats_per_raise": [
+       1,
+       1,
+       0,
+       0,
+       0
+      ],
+      "allow_sb_complete": true
+     }
+    }
+   },
+   "keep": {
+    "s": "/settings"
+   }
+  },
+  {
+   "op": "hand_config",
+   "args": {
+    "settings": "{s}"
+   }
+  },
+  {
+   "op": "hand_histories",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "hands": 4,
+    "batch_size": 4,
+    "rng_state": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "first_hand": 7000000001,
+    "date": "2026/01/02 03:04:05 UTC",
+    "output": "{TMP}/histories.zip"
+   }
+  },
+  {
+   "op": "json_export",
+   "args": {
+    "path": "{FIX}/mc_hu_postflop_viewer.hrcv",
+    "scope": "selected",
+    "nodes": [
+     "[R250]"
+    ],
+    "board": "Kh7d2c"
+   }
+  },
+  {
+   "op": "pio_export",
+   "args": {
+    "path": "{DATA}/pio/hu_raked.hrcz",
+    "node": "C50, X",
+    "output": "{TMP}/spot.txt"
+   }
+  },
+  {
+   "op": "import_hands",
+   "args": {
+    "text": "PokerStars Hand #200000000001: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:05:12 ET\nTable '3000000001 1' 9-max Seat #3 is the button\nSeat 1: alpha (1500 in chips)\nSeat 3: bravo (2890 in chips)\nSeat 4: Hero (1210 in chips)\nSeat 7: delta (3400 in chips)\nalpha: posts the ante 15\nbravo: posts the ante 15\nHero: posts the ante 15\ndelta: posts the ante 15\nHero: posts small blind 75\ndelta: posts big blind 150\n*** HOLE CARDS ***\nDealt to Hero [Ah Kd]\nalpha: folds\nbravo: raises 2725 to 2875 and is all-in\nHero: calls 1120 and is all-in\ndelta: folds\nUncalled bet (1680) returned to bravo\n*** FLOP *** [2c 7d 9h]\n*** TURN *** [2c 7d 9h] [Ks]\n*** RIVER *** [2c 7d 9h Ks] [3s]\n*** SHOW DOWN ***\nHero: shows [Ah Kd] (a pair of Kings)\nbravo: shows [Qc Qd] (a pair of Queens)\nHero collected 2600 from pot\n*** SUMMARY ***\nTotal pot 2600 | Rake 0\nBoard [2c 7d 9h Ks 3s]\nSeat 1: alpha folded before Flop (didn't bet)\nSeat 3: bravo (button) showed [Qc Qd] and lost with a pair of Queens\nSeat 4: Hero (small blind) showed [Ah Kd] and won (2600) with a pair of Kings\nSeat 7: delta (big blind) folded before Flop\n",
+    "include_text": true
+   }
+  },
+  {
+   "op": "review_hands",
+   "args": {
+    "text": "PokerStars Hand #200000000001: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:05:12 ET\nTable '3000000001 1' 9-max Seat #3 is the button\nSeat 1: alpha (1500 in chips)\nSeat 3: bravo (2890 in chips)\nSeat 4: Hero (1210 in chips)\nSeat 7: delta (3400 in chips)\nalpha: posts the ante 15\nbravo: posts the ante 15\nHero: posts the ante 15\ndelta: posts the ante 15\nHero: posts small blind 75\ndelta: posts big blind 150\n*** HOLE CARDS ***\nDealt to Hero [Ah Kd]\nalpha: folds\nbravo: raises 2725 to 2875 and is all-in\nHero: calls 1120 and is all-in\ndelta: folds\nUncalled bet (1680) returned to bravo\n*** FLOP *** [2c 7d 9h]\n*** TURN *** [2c 7d 9h] [Ks]\n*** RIVER *** [2c 7d 9h Ks] [3s]\n*** SHOW DOWN ***\nHero: shows [Ah Kd] (a pair of Kings)\nbravo: shows [Qc Qd] (a pair of Queens)\nHero collected 2600 from pot\n*** SUMMARY ***\nTotal pot 2600 | Rake 0\nBoard [2c 7d 9h Ks 3s]\nSeat 1: alpha folded before Flop (didn't bet)\nSeat 3: bravo (button) showed [Qc Qd] and lost with a pair of Queens\nSeat 4: Hero (small blind) showed [Ah Kd] and won (2600) with a pair of Kings\nSeat 7: delta (big blind) folded before Flop\n",
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "normalize": true,
+    "warning_percent": 0.5,
+    "mistake_percent": 1
+   }
+  },
+  {
+   "op": "tracker_import",
+   "args": {
+    "now": 1797422400000,
+    "tracker": "hem2",
+    "rows": [
+     {
+      "handhistory": "PokerStars Hand #200000000001: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:05:12 ET\nTable '3000000001 1' 9-max Seat #3 is the button\nSeat 1: alpha (1500 in chips)\nSeat 3: bravo (2890 in chips)\nSeat 4: Hero (1210 in chips)\nSeat 7: delta (3400 in chips)\nalpha: posts the ante 15\nbravo: posts the ante 15\nHero: posts the ante 15\ndelta: posts the ante 15\nHero: posts small blind 75\ndelta: posts big blind 150\n*** HOLE CARDS ***\nDealt to Hero [Ah Kd]\nalpha: folds\nbravo: raises 2725 to 2875 and is all-in\nHero: calls 1120 and is all-in\ndelta: folds\nUncalled bet (1680) returned to bravo\n*** FLOP *** [2c 7d 9h]\n*** TURN *** [2c 7d 9h] [Ks]\n*** RIVER *** [2c 7d 9h Ks] [3s]\n*** SHOW DOWN ***\nHero: shows [Ah Kd] (a pair of Kings)\nbravo: shows [Qc Qd] (a pair of Queens)\nHero collected 2600 from pot\n*** SUMMARY ***\nTotal pot 2600 | Rake 0\nBoard [2c 7d 9h Ks 3s]\nSeat 1: alpha folded before Flop (didn't bet)\nSeat 3: bravo (button) showed [Qc Qd] and lost with a pair of Queens\nSeat 4: Hero (small blind) showed [Ah Kd] and won (2600) with a pair of Kings\nSeat 7: delta (big blind) folded before Flop",
+      "pokersite_id": 2
+     }
+    ],
+    "time_offset": 0,
+    "include_text": true
+   }
+  },
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Kh7d2c5s9h",
+    "pot": 10,
+    "stack": 20,
+    "oop_range": "AA,KK",
+    "ip_range": "QQ,JJ",
+    "memory_mb": 1000,
+    "max_iterations": 0,
+    "handle": "gui-memory-check"
+   }
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "gui-memory-check"
+   }
+  }
+ ]
+}

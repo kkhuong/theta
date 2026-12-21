@@ -1,0 +1,122 @@
+{
+ "about": "nash: Monte Carlo 3-handed ICM and FGS (depth 1), general tree (BB ante 1bb, posted first), heads-up flops valued by the tournament leaf net (postflop leafnet icm), fixed seed, 1 thread; icm refused under chip EV",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     15,
+     20,
+     25
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_ante_first",
+    "engine": "monte_carlo",
+    "iterations": 20000,
+    "seed": 7,
+    "threads": 1,
+    "tree": {
+     "type": "general"
+    },
+    "equity": {
+     "model": "icm",
+     "payouts": [
+      50,
+      30,
+      20
+     ]
+    },
+    "postflop": {
+     "type": "leafnet",
+     "rounds": 1,
+     "round_iterations": 20000,
+     "cache_dir": "",
+     "icm": true
+    }
+   },
+   "mask": [
+    "text"
+   ],
+   "text_mask": [
+    "sampling "
+   ]
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     15,
+     20,
+     25
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_ante_first",
+    "engine": "monte_carlo",
+    "iterations": 20000,
+    "seed": 7,
+    "threads": 1,
+    "tree": {
+     "type": "general"
+    },
+    "equity": {
+     "model": "fgs",
+     "payouts": [
+      50,
+      30,
+      20
+     ],
+     "depth": 1
+    },
+    "postflop": {
+     "type": "leafnet",
+     "rounds": 1,
+     "round_iterations": 20000,
+     "cache_dir": "",
+     "icm": true
+    }
+   },
+   "mask": [
+    "text"
+   ],
+   "text_mask": [
+    "sampling "
+   ]
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     15,
+     20,
+     25
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_ante_first",
+    "engine": "monte_carlo",
+    "iterations": 20000,
+    "seed": 7,
+    "threads": 1,
+    "tree": {
+     "type": "general"
+    },
+    "equity": {
+     "model": "chip_ev"
+    },
+    "postflop": {
+     "type": "leafnet",
+     "rounds": 1,
+     "round_iterations": 20000,
+     "cache_dir": "",
+     "icm": true
+    }
+   },
+   "error": true
+  }
+ ]
+}

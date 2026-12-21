@@ -1,0 +1,710 @@
+//! The 3-player GPU solve's host plan, backend-free (compiled on every platform; Metal: `gpu_multiway`, CubeCL: the
+//! same tables and pass order): the `multiway::Game` tree flattened breadth-first into flat tables, the reach-row and
+//! value-slot layout, the per-depth work lists, the terminals' payoff-by-class tables, the per-river hand tables the
+//! terminal kernel walks, the kernels' parameters ([`Params`]) and the order of the passes ([`iterate`], [`values_one`])
+//! every backend runs through the [`Dispatch`] trait. Design: docs/design/gpu_multiway_2026-12-21.md; results:
+//! results/gpu_3way_2026-12-21/README.md. The reference kernels are `gpu_multiway.metal`.
+//!
+//! - **Rows**: node `v`'s reach row of player `q` starts at `rr[v * 3 + q]` (floats into one reach buffer of
+//!   `reach_len`): new at the root, for the acting player below a decision, for every player below a chance card,
+//!   shared otherwise. `nz[v * 3 + q]` (a u32 per entry, written by `down` at the row's owner `v`): the row has a nonzero
+//!   entry; readers find a node's flags through `nzi`. A value row
+//!   (the traverser's hands) at `vs[v]` (one value buffer of `value_len`: two depths alternate, a depth's values are
+//!   read only by the depth above). Regrets, strategy sums and the current strategy of decision `v` at `soff[v]`,
+//!   `[action * hands + hand]` (`state_len` floats each).
+//! - **Terminal tables** (one per terminal in flight, `term_table_floats` + `total_floats` each; values of `words()`
+//!   floats: double-float hi, lo with `df`): `ctxs[cx * 3 + p]` =
+//!   (first group strength in `gstr`, groups, first hand in `hg`, first of the 54 segment bounds in `sego`) for river
+//!   context `cx` (`tctx` per terminal; the last context is the folds': every strength 0); `seg` entries
+//!   `hand | strength << 16`, each card's hands (card 52: all) in strength order; `cstr[cx * 1326 + combo]`
+//!   strengths; `utab[(pay * 3 + trav) * 10 ..]` the traverser's payoff by the opponents' classes (weaker, tied,
+//!   stronger; `[x * 3 + z]`, then the largest |payoff|).
+
+use crate::cards::Card;
+use crate::multiway::payoff::code_of;
+use crate::multiway::showdown::Terminal;
+use crate::multiway::solver::{Algorithm, Game};
+use crate::multiway::tree::{ActionNode, Node};
+
+pub const ACTION: u32 = 0;
+pub const CHANCE: u32 = 1;
+pub const TERM: u32 = 2;
+pub const NONE: u32 = u32::MAX;
+pub const NO16: u16 = u16::MAX;
+/// Lanes of the terminal kernel's table walk: 53 cards (52 = all) x (j, k, j x k).
+pub const TABLE_LANES: usize = 159;
+
+/// One river context's tables for one player.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CtxEntry {
+    pub goff: u32,
+    pub ng: u32,
+    pub hgoff: u32,
+    pub segoff: u32,
+}
+
+/// The kernels' parameters (the shader's `P`; `repr(C)`, 16 four-byte fields).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Params {
+    /// First entry of the dispatch in its list, entries.
+    pub lo: u32,
+    pub count: u32,
+    pub trav: u32,
+    /// `down` / `rm`: the player whose rows / strategies changed (3: all).
+    pub only: u32,
+    pub maxn: u32,
+    pub n0: u32,
+    pub n1: u32,
+    pub n2: u32,
+    /// Discounts of positive and negative regrets, of the strategy sums.
+    pub pos: f32,
+    pub neg: f32,
+    pub gamma: f32,
+    /// CFR+: regrets floored at 0.
+    pub plus: u32,
+    /// Strategy sums kept (not the last iterate).
+    pub sums: u32,
+    /// Terminal values under `snap x largest |payoff| x both opponents' masses` are set to 0 (exact ties for blocked
+    /// hands, as the CPU's 1e-12 snap at f64).
+    pub snap: f32,
+    /// Strength-group rows of a terminal table.
+    pub tabg: u32,
+    /// `up`: 0 CFR (update the traverser's regrets and sums), 1 the strategy's value, 2 the best response.
+    pub mode: u32,
+}
+
+/// The default `Params::snap` (f32 noise of the terminal sums; results/gpu_3way_2026-12-21).
+pub const SNAP: f32 = 2e-7;
+
+/// The flattened game (see the module comment).
+#[derive(Debug, Default)]
+pub struct Plan3 {
+    /// Hands per player.
+    pub n: [u32; 3],
+    pub maxn: u32,
+    pub nodes: u32,
+    pub kind: Vec<u32>,
+    pub player: Vec<u32>,
+    pub par: Vec<u32>,
+    /// Action index below a decision, the card below a chance node.
+    pub edge: Vec<u32>,
+    pub fc: Vec<u32>,
+    pub nch: Vec<u32>,
+    pub soff: Vec<u32>,
+    pub rr: Vec<u32>,
+    /// `nz` entry of node v's row of player q (`nzi[v * 3 + q]` = owner * 3 + q, the owner being the node where the
+    /// row is new): readers look rows' flags up there, so a shared row's flag is never stale.
+    pub nzi: Vec<u32>,
+    pub vs: Vec<u32>,
+    /// 1 / cards that can come, per chance node (0 elsewhere), as the CPU computes it.
+    pub cf: Vec<f32>,
+    /// A chance node's left-out isomorphic cards: `iso[ioff[v] .. ioff[v + 1]]`, each `child index | swap << 16`.
+    pub ioff: Vec<u32>,
+    pub iso: Vec<u32>,
+    /// `perm[(player * 6 + swap) * maxn + hand]`: the hand with the suits swapped (NONE: not in the range).
+    pub perm: Vec<u32>,
+    /// Each depth's node range.
+    pub levels: Vec<(u32, u32)>,
+    /// Work lists (node ids) as ranges into `list`, per depth: `down_q[q]` nodes whose row of q is new (`down_all`
+    /// every node below the root), `up` decisions and chance nodes, `term` terminals.
+    pub list: Vec<u32>,
+    pub down_all: Vec<(u32, u32)>,
+    pub down_q: [Vec<(u32, u32)>; 3],
+    pub up: Vec<(u32, u32)>,
+    pub term: Vec<(u32, u32)>,
+    /// Decisions: all, and by player (ranges into `list`).
+    pub act_all: (u32, u32),
+    pub act_q: [(u32, u32); 3],
+    /// Per entry of `list`: for terminals (in the `term` ranges) their payoff index and river context (0 elsewhere).
+    pub tpay: Vec<u32>,
+    pub tctx: Vec<u32>,
+    pub utab: Vec<f32>,
+    pub ctxs: Vec<CtxEntry>,
+    pub gstr: Vec<u16>,
+    pub hg: Vec<u16>,
+    pub seg: Vec<u32>,
+    pub sego: Vec<u32>,
+    pub cstr: Vec<u16>,
+    /// Every player's hands' combos (player q's from `hoff(q)`), each combo's hand index per player (`[q * 1326 +
+    /// combo]`, NO16: none), each combo's cards (`lo | hi << 8`).
+    pub hcombo: Vec<u16>,
+    pub cidx: Vec<u16>,
+    pub cc: Vec<u16>,
+    /// The largest number of strength groups of a player in a context (rows of a terminal table).
+    pub tabg: u32,
+    pub reach_len: u64,
+    pub value_len: u64,
+    pub state_len: u64,
+    /// Root rows (copied into the reach buffer): `init[q]` at `rr[q]`; and the root's `nz`.
+    pub init: Vec<Vec<f32>>,
+    /// Decisions in flattening order (the write-back's order, breadth-first as `walk_decisions`).
+    pub decisions: Vec<u32>,
+    /// Whether the game keeps strategy sums (not the low-memory last iterate).
+    pub sums: bool,
+    pub algorithm: Option<Algorithm>,
+    /// The terminal kernel's sums in double-float (two f32 per value; the default) rather than compensated f32.
+    pub df: bool,
+}
+
+impl Plan3 {
+    pub fn hoff(&self, q: usize) -> usize {
+        self.n[..q].iter().map(|&x| x as usize).sum()
+    }
+
+    /// Floats per value of the terminal tables (2 in double-float).
+    pub fn words(&self) -> usize {
+        if self.df {
+            2
+        } else {
+            1
+        }
+    }
+
+    /// Floats of one terminal table (per terminal in flight), not counting the 159 totals (`total_floats`).
+    pub fn term_table_floats(&self) -> usize {
+        self.tabg as usize * 53 * 6 * self.words()
+    }
+
+    /// Floats of one terminal's 159 totals.
+    pub fn total_floats(&self) -> usize {
+        TABLE_LANES * self.words()
+    }
+
+    /// Base parameters of a pass.
+    pub fn params(&self, trav: u32) -> Params {
+        Params {
+            trav,
+            only: 3,
+            maxn: self.maxn,
+            n0: self.n[0],
+            n1: self.n[1],
+            n2: self.n[2],
+            sums: self.sums as u32,
+            snap: SNAP,
+            tabg: self.tabg,
+            ..Default::default()
+        }
+    }
+
+    /// The root's `nz` entries.
+    pub fn root_nz(&self) -> [u32; 3] {
+        std::array::from_fn(|q| self.init[q].iter().any(|&x| x != 0.0) as u32)
+    }
+
+    /// Bytes of the GPU buffers this plan needs with `slots` terminal tables in flight.
+    pub fn bytes(&self, slots: usize) -> u64 {
+        let f = 4u64;
+        let state = self.state_len * f * if self.sums { 3 } else { 2 };
+        let rows = (self.reach_len + self.value_len) * f;
+        let nodes = self.nodes as u64 * 4 * 18 + self.list.len() as u64 * 12;
+        let tables = (self.seg.len() + self.sego.len() + self.ctxs.len() * 4) as u64 * 4
+            + (self.gstr.len() + self.hg.len() + self.cstr.len()) as u64 * 2
+            + self.perm.len() as u64 * 4;
+        let scratch = slots as u64 * (self.term_table_floats() + self.total_floats()) as u64 * f;
+        state + rows + nodes + tables + scratch
+    }
+}
+
+/// Why the GPU does not take this game (`None`: it does). The CPU solves the others (`run.device_note`).
+pub fn unsupported(game: &Game) -> Option<String> {
+    let ctx = &game.ctx;
+    if ctx.n != 3 {
+        return Some(format!("{} players: the 3-way GPU kernel has 3 (2 and 4 run on the CPU)", ctx.n));
+    }
+    if ctx.bunching.is_some() {
+        return Some("bunching runs on the CPU (the 3-way GPU kernel has no bunching yet)".into());
+    }
+    if ctx.kind != crate::multiway::showdown::Kind::Fast {
+        return Some(format!("evaluator {:?} runs on the CPU", ctx.kind));
+    }
+    match game.algorithm {
+        Algorithm::Dcfr | Algorithm::DcfrPf | Algorithm::CfrPlus | Algorithm::Linear | Algorithm::Vanilla | Algorithm::DcfrPlus => {}
+        a => return Some(format!("algorithm {a:?} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)")),
+    }
+    if ctx.hands.iter().any(|h| h.is_empty() || h.len() > 1326) {
+        return Some("a player without hands".into());
+    }
+    let mut why = None;
+    fn walk(n: &Node, why: &mut Option<String>) {
+        if why.is_some() {
+            return;
+        }
+        match n {
+            Node::Action(a) => {
+                if a.lock.is_some() {
+                    *why = Some("node locks run on the CPU (the 3-way GPU kernel has no locks yet)".into());
+                } else if !a.pred.is_empty() || !a.acc.is_empty() {
+                    *why = Some("predictive CFR state runs on the CPU".into());
+                }
+                a.children.iter().for_each(|c| walk(c, why));
+            }
+            Node::Chance(c) => c.children.iter().for_each(|c| walk(c, why)),
+            Node::Terminal(_) => {}
+        }
+    }
+    walk(&game.root, &mut why);
+    if why.is_some() {
+        return why;
+    }
+    // Chip EV (side pots, rake): every terminal's payoff depends only on the traverser's comparison with each
+    // opponent. ICM, bounties, FGS: CPU.
+    for (pay, (table, folded)) in ctx.payoffs.iter().zip(&ctx.folded).enumerate() {
+        for trav in 0..3 {
+            let refs: [&[f32]; 3] = [&[], &[], &[]];
+            let t = Terminal {
+                trav,
+                hands: &ctx.hands,
+                strength: &ctx.zero_strength,
+                n_strength: 1,
+                reach: &refs,
+                table,
+                folded,
+                board: ctx.board_mask,
+                order: None,
+            };
+            if !t.separable() {
+                return Some(format!(
+                    "payoff {pay}: not chip EV (ICM, bounties, FGS: who beats whom among the opponents matters); the 3-way GPU kernel has chip EV only"
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// The traverser's payoff by the classes of opponents j, k (the players other than `trav`, in order) relative to its
+/// hand, as the CPU's `payoff_by_class`, then the largest |payoff|.
+pub fn by_class(table: &[f32], folded: &[bool], trav: usize) -> [f32; 10] {
+    let opp: Vec<usize> = (0..3).filter(|&p| p != trav).collect();
+    let me = if folded[trav] { None } else { Some(2u32) };
+    let rep = [1u32, 2, 3];
+    let mut u = [0f32; 10];
+    for x in 0..3 {
+        for z in 0..3 {
+            let mut s = [None; 3];
+            s[trav] = me;
+            s[opp[0]] = (!folded[opp[0]]).then_some(rep[x]);
+            s[opp[1]] = (!folded[opp[1]]).then_some(rep[z]);
+            u[x * 3 + z] = table[code_of(&s) * 3 + trav];
+        }
+    }
+    u[9] = u[..9].iter().fold(0f32, |m, x| m.max(x.abs()));
+    u
+}
+
+/// The discount schedule of iteration `t` (1-based), exactly as the CPU's `Game::iterate` computes it in f32:
+/// (positive regrets, negative regrets, strategy sums, CFR+ floor).
+pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
+    let tf = t as f32;
+    let ta = {
+        let x = (tf - 1.0).max(0.0);
+        x * x.sqrt()
+    };
+    let lin = (tf - 1.0) / tf;
+    match alg {
+        Algorithm::Dcfr => (ta / (ta + 1.0), 0.5, lin * lin, false),
+        Algorithm::DcfrPf => {
+            let c = t - 1;
+            let base4 = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
+            let tg = (c - base4) as f32;
+            let g = tg / (tg + 1.0);
+            (ta / (ta + 1.0), 0.5, g * g * g, false)
+        }
+        Algorithm::CfrPlus => (1.0, 1.0, lin, true),
+        Algorithm::Linear => (lin, lin, lin, false),
+        Algorithm::DcfrPlus => (ta / (ta + 1.0), 0.0, lin * lin * lin * lin, true),
+        _ => (1.0, 1.0, 1.0, false),
+    }
+}
+
+/// Flatten `game` (which `unsupported` accepted).
+pub fn build(game: &Game) -> Result<Plan3, String> {
+    if let Some(why) = unsupported(game) {
+        return Err(why);
+    }
+    let ctx = &game.ctx;
+    let n = [ctx.hands[0].len() as u32, ctx.hands[1].len() as u32, ctx.hands[2].len() as u32];
+    let maxn = *n.iter().max().unwrap();
+    let mut p = Plan3 { n, maxn, sums: !game.last_iterate, algorithm: Some(game.algorithm), df: true, ..Default::default() };
+    // Breadth-first: (node, parent, edge, depth, board).
+    let mut queue: std::collections::VecDeque<(&Node, u32, u32, u32, u64)> = std::collections::VecDeque::new();
+    queue.push_back((&game.root, NONE, 0, 0, ctx.board_mask));
+    let mut pushed = 1u64;
+    let mut reach_len = 0u64;
+    let mut state_len = 0u64;
+    let mut depth_of: Vec<u32> = vec![];
+    let mut tinfo: Vec<(u32, u32)> = vec![];
+    let mut v = 0u32;
+    let too_big = |what: &str| format!("the 3-way GPU plan's {what} pass 2^32 entries");
+    while let Some((node, par, edge, depth, board)) = queue.pop_front() {
+        p.par.push(par);
+        p.edge.push(edge);
+        depth_of.push(depth);
+        p.ioff.push(p.iso.len() as u32);
+        let mut rr = [0u32; 3];
+        let mut nzi = [0u32; 3];
+        let fresh: [bool; 3] = if par == NONE {
+            [true; 3]
+        } else {
+            let pu = par as usize;
+            rr.copy_from_slice(&p.rr[pu * 3..pu * 3 + 3]);
+            nzi.copy_from_slice(&p.nzi[pu * 3..pu * 3 + 3]);
+            if p.kind[pu] == ACTION {
+                std::array::from_fn(|q| q as u32 == p.player[pu])
+            } else {
+                [true; 3]
+            }
+        };
+        for q in 0..3 {
+            if fresh[q] {
+                rr[q] = reach_len as u32;
+                nzi[q] = v * 3 + q as u32;
+                reach_len += n[q] as u64;
+            }
+        }
+        if reach_len > u32::MAX as u64 {
+            return Err(too_big("reach rows"));
+        }
+        p.rr.extend_from_slice(&rr);
+        p.nzi.extend_from_slice(&nzi);
+        let (mut pay, mut cx) = (0, 0);
+        match node {
+            Node::Action(a) => {
+                p.kind.push(ACTION);
+                p.player.push(a.player as u32);
+                p.fc.push(pushed as u32);
+                p.nch.push(a.children.len() as u32);
+                p.soff.push(state_len as u32);
+                p.cf.push(0.0);
+                state_len += (a.actions.len() * ctx.hands[a.player].len()) as u64;
+                if state_len > u32::MAX as u64 {
+                    return Err(too_big("regrets"));
+                }
+                p.decisions.push(v);
+                for (i, c) in a.children.iter().enumerate() {
+                    queue.push_back((c, v, i as u32, depth + 1, board));
+                    pushed += 1;
+                }
+            }
+            Node::Chance(c) => {
+                p.kind.push(CHANCE);
+                p.player.push(NONE);
+                p.fc.push(pushed as u32);
+                p.nch.push(c.children.len() as u32);
+                p.soff.push(NONE);
+                p.cf.push(1.0 / (52 - board.count_ones() as usize - 2 * ctx.n) as f32);
+                for &(_, i, sw) in c.iso.iter() {
+                    p.iso.push(i | (sw as u32) << 16);
+                }
+                for (child, &card) in c.children.iter().zip(c.cards.iter()) {
+                    let card: Card = card;
+                    queue.push_back((child, v, card as u32, depth + 1, board | 1 << card));
+                    pushed += 1;
+                }
+            }
+            Node::Terminal(t) => {
+                p.kind.push(TERM);
+                p.player.push(NONE);
+                p.fc.push(NONE);
+                p.nch.push(0);
+                p.soff.push(NONE);
+                p.cf.push(0.0);
+                pay = t.pay;
+                cx = if t.river == u32::MAX { ctx.rivers.len() as u32 } else { t.river };
+            }
+        }
+        tinfo.push((pay, cx));
+        if pushed > u32::MAX as u64 {
+            return Err(too_big("nodes"));
+        }
+        v += 1;
+    }
+    p.ioff.push(p.iso.len() as u32);
+    p.nodes = v;
+    p.reach_len = reach_len;
+    p.state_len = state_len;
+    // Depth ranges (breadth-first: depths are contiguous and in order).
+    let maxd = *depth_of.iter().max().unwrap_or(&0) as usize;
+    p.levels = vec![(u32::MAX, 0); maxd + 1];
+    for (i, &d) in depth_of.iter().enumerate() {
+        let l = &mut p.levels[d as usize];
+        l.0 = l.0.min(i as u32);
+        l.1 = i as u32 + 1;
+    }
+    // Value slots: two alternating regions of the widest depth.
+    let widest = p.levels.iter().map(|&(a, b)| b - a).max().unwrap_or(1) as u64;
+    p.value_len = 2 * widest * maxn as u64;
+    if p.value_len > u32::MAX as u64 {
+        return Err(too_big("value rows"));
+    }
+    p.vs = (0..p.nodes as usize)
+        .map(|i| {
+            let d = depth_of[i] as usize;
+            (((d & 1) as u64 * widest + (i as u64 - p.levels[d].0 as u64)) * maxn as u64) as u32
+        })
+        .collect();
+    // Work lists.
+    fn range(list: &mut Vec<u32>, ids: impl Iterator<Item = u32>) -> (u32, u32) {
+        let lo = list.len() as u32;
+        list.extend(ids);
+        (lo, list.len() as u32)
+    }
+    let mut list = vec![];
+    for d in 0..=maxd {
+        let (lo, hi) = p.levels[d];
+        let below = d > 0;
+        p.down_all.push(range(&mut list, (lo..hi).filter(|_| below)));
+        for q in 0..3u32 {
+            let r = range(
+                &mut list,
+                (lo..hi).filter(|&i| {
+                    below && {
+                        let u = p.par[i as usize] as usize;
+                        p.kind[u] == CHANCE || p.player[u] == q
+                    }
+                }),
+            );
+            p.down_q[q as usize].push(r);
+        }
+        p.up.push(range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] != TERM)));
+        p.term.push(range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] == TERM)));
+    }
+    p.act_all = range(&mut list, p.decisions.iter().copied());
+    for q in 0..3u32 {
+        p.act_q[q as usize] = range(&mut list, p.decisions.iter().copied().filter(|&v| p.player[v as usize] == q));
+    }
+    p.tpay = list.iter().map(|&v| tinfo[v as usize].0).collect();
+    p.tctx = list.iter().map(|&v| tinfo[v as usize].1).collect();
+    p.list = list;
+    for (table, folded) in ctx.payoffs.iter().zip(&ctx.folded) {
+        for trav in 0..3 {
+            p.utab.extend_from_slice(&by_class(table, folded, trav));
+        }
+    }
+    // Hands.
+    let cct = crate::multiway::showdown::combo_cards_table();
+    p.cc = cct.iter().map(|&(a, b)| (a.min(b) as u16) | (a.max(b) as u16) << 8).collect();
+    p.cidx = vec![NO16; 3 * 1326];
+    for q in 0..3 {
+        for (i, &c) in ctx.hands[q].iter().enumerate() {
+            p.hcombo.push(c);
+            p.cidx[q * 1326 + c as usize] = i as u16;
+        }
+    }
+    p.perm = vec![NONE; 3 * 6 * maxn as usize];
+    for q in 0..3 {
+        for sw in 0..6 {
+            if let Some(row) = ctx.perm[q].get(sw) {
+                for (h, &x) in row.iter().enumerate() {
+                    p.perm[(q * 6 + sw) * maxn as usize + h] = x;
+                }
+            }
+        }
+    }
+    // River contexts, then the folds' (every strength 0, the hands in their own order).
+    let zero = vec![0u16; 1326];
+    let nctx = ctx.rivers.len() + 1;
+    for cx in 0..nctx {
+        let (strength, order): (&[u16], &[Vec<u32>]) =
+            if cx < ctx.rivers.len() { (&ctx.rivers[cx].strength, &ctx.rivers[cx].order) } else { (&zero, &ctx.natural) };
+        p.cstr.extend_from_slice(&strength[..1326]);
+        for (q, ord) in order.iter().enumerate().take(3) {
+            let hands = &ctx.hands[q];
+            let st = |h: u32| strength[hands[h as usize] as usize];
+            let goff = p.gstr.len() as u32;
+            let hgoff = p.hg.len() as u32;
+            p.hg.resize(p.hg.len() + hands.len(), 0);
+            let mut ng = 0u32;
+            let mut last = None;
+            for &h in ord {
+                let s = st(h);
+                if last != Some(s) {
+                    p.gstr.push(s);
+                    ng += 1;
+                    last = Some(s);
+                }
+                p.hg[hgoff as usize + h as usize] = (ng - 1) as u16;
+            }
+            p.tabg = p.tabg.max(ng);
+            let segoff = p.sego.len() as u32;
+            for y in 0..53u32 {
+                p.sego.push(p.seg.len() as u32);
+                for &h in ord {
+                    let (a, b) = cct[hands[h as usize] as usize];
+                    if y == 52 || a as u32 == y || b as u32 == y {
+                        p.seg.push(h | (st(h) as u32) << 16);
+                    }
+                }
+            }
+            p.sego.push(p.seg.len() as u32);
+            p.ctxs.push(CtxEntry { goff, ng, hgoff, segoff });
+        }
+    }
+    p.init = ctx.init.clone();
+    Ok(p)
+}
+
+/// Every decision's regrets and strategy sums (decoded from 16-bit storage), at the plan's `soff`.
+pub fn gather_state(game: &Game, p: &Plan3, regrets: &mut [f32], sums: &mut [f32]) {
+    let mut k = 0usize;
+    walk_decisions(&game.root, &mut |a| {
+        let o = p.soff[p.decisions[k] as usize] as usize;
+        k += 1;
+        let (r, s) = a.state();
+        regrets[o..o + r.len()].copy_from_slice(&r);
+        if !s.is_empty() && !sums.is_empty() {
+            sums[o..o + s.len()].copy_from_slice(&s);
+        }
+    });
+}
+
+/// Write regrets and strategy sums back into the game (16-bit storage: encoded as the CPU does after an update).
+pub fn scatter_state(game: &mut Game, p: &Plan3, regrets: &[f32], sums: &[f32]) {
+    let mut k = 0usize;
+    walk_decisions_mut(&mut game.root, &mut |a| {
+        let o = p.soff[p.decisions[k] as usize] as usize;
+        k += 1;
+        a.update(|r, s| {
+            let m = r.len();
+            r.copy_from_slice(&regrets[o..o + m]);
+            if !s.is_empty() && !sums.is_empty() {
+                s.copy_from_slice(&sums[o..o + m]);
+            }
+        });
+    });
+}
+
+/// Decisions in breadth-first order (the plan's).
+pub fn walk_decisions(root: &Node, f: &mut dyn FnMut(&ActionNode)) {
+    let mut queue = std::collections::VecDeque::new();
+    queue.push_back(root);
+    while let Some(n) = queue.pop_front() {
+        match n {
+            Node::Action(a) => {
+                f(a);
+                queue.extend(a.children.iter());
+            }
+            Node::Chance(c) => queue.extend(c.children.iter()),
+            Node::Terminal(_) => {}
+        }
+    }
+}
+
+fn walk_decisions_mut(root: &mut Node, f: &mut dyn FnMut(&mut ActionNode)) {
+    let mut queue = std::collections::VecDeque::new();
+    queue.push_back(root);
+    while let Some(n) = queue.pop_front() {
+        match n {
+            Node::Action(a) => {
+                f(a);
+                queue.extend(a.children.iter_mut());
+            }
+            Node::Chance(c) => queue.extend(c.children.iter_mut()),
+            Node::Terminal(_) => {}
+        }
+    }
+}
+
+/// A player's per-deal value of its root value row, as the CPU's `per_deal` (`norm` = `Game::norm(p)`).
+pub fn per_deal(game: &Game, norm: &[f64], p: usize, v: &[f32]) -> f64 {
+    let init = &game.ctx.init[p];
+    let total: f64 = norm.iter().zip(init).map(|(x, &w)| x * w as f64).sum();
+    v.iter().zip(init).map(|(&x, &w)| x as f64 * w as f64).sum::<f64>() / total
+}
+
+/// What a backend dispatches. Each call encodes one kernel over the list entries `[p.lo, p.lo + p.count)` (of
+/// `Plan3::list`); calls run in order (each sees the previous ones' writes). `term` is called with `count <=
+/// slots()`, table slot = the entry's index in the call.
+pub trait Dispatch {
+    /// Terminal tables in flight.
+    fn slots(&self) -> u32;
+    /// Regret matching of decisions (one thread per decision and hand).
+    fn rm(&mut self, p: &Params);
+    /// The average strategy into the current-strategy rows (sums normalised; without sums the regret match).
+    fn avg(&mut self, p: &Params);
+    /// Reach rows of one depth (one threadgroup per node).
+    fn down(&mut self, p: &Params);
+    /// Terminal values of one depth (one threadgroup per terminal).
+    fn term(&mut self, p: &Params);
+    /// Values (and with mode 0 the updates) of one depth's decisions and chance nodes (one thread per node and hand).
+    fn up(&mut self, p: &Params);
+}
+
+/// Where a solve is between passes: the iteration count and the player whose strategies changed since the current
+/// strategy rows were matched (3: all, as on the first pass and after `values`).
+#[derive(Clone, Copy, Debug)]
+pub struct PassState {
+    pub iteration: u32,
+    pub changed: u32,
+}
+
+impl PassState {
+    pub fn new(iteration: u32) -> PassState {
+        PassState { iteration, changed: 3 }
+    }
+}
+
+fn with(base: &Params, r: (u32, u32)) -> Params {
+    Params { lo: r.0, count: r.1 - r.0, ..*base }
+}
+
+/// `only`: the player whose rows go down (3: every player's; `None`: no row changed).
+fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u32>) {
+    if let Some(only) = only {
+        let downs = if only == 3 { &plan.down_all } else { &plan.down_q[only as usize] };
+        let pd = Params { only, ..*base };
+        for &r in downs.iter().skip(1) {
+            if r.1 > r.0 {
+                d.down(&with(&pd, r));
+            }
+        }
+    }
+    let slots = d.slots().max(1);
+    for depth in (0..plan.levels.len()).rev() {
+        let (lo, hi) = plan.term[depth];
+        let mut at = lo;
+        while at < hi {
+            let c = (hi - at).min(slots);
+            d.term(&with(base, (at, at + c)));
+            at += c;
+        }
+        let r = plan.up[depth];
+        if r.1 > r.0 {
+            d.up(&with(base, r));
+        }
+    }
+}
+
+/// One iteration (the CPU's `Game::iterate`): for each traverser 0, 1, 2: regret matching of the player whose
+/// regrets changed (every decision when `s.changed` is 3), that player's reach rows down depth by depth, then from the
+/// deepest depth up: the depth's terminals (in batches of `slots`), its decisions and chance nodes (mode 0).
+pub fn iterate(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState) {
+    s.iteration += 1;
+    let (pos, neg, gamma, plus) = discounts(plan.algorithm.unwrap_or(Algorithm::Dcfr), s.iteration);
+    for trav in 0..3u32 {
+        let base = Params { pos, neg, gamma, plus: plus as u32, mode: 0, ..plan.params(trav) };
+        let only = s.changed;
+        let acts = if only == 3 { plan.act_all } else { plan.act_q[only as usize] };
+        if acts.1 > acts.0 {
+            d.rm(&with(&base, acts));
+        }
+        down_and_up(plan, d, &base, Some(only));
+        s.changed = trav;
+    }
+}
+
+/// Traverser `trav`'s pass of the values of the average strategies (`mode` 1) or of its best response to the others'
+/// average strategies (`mode` 2). The pass of traverser 0 first puts the average strategy into the current-strategy
+/// rows and every reach row down; the others reuse them, so call 0, 1, 2 in order with nothing between. Afterwards the
+/// root's value row (`vs[0]`, the traverser's hands) holds the values; `s.changed` is 3 (the next iteration matches
+/// every decision again).
+pub fn values_one(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState, mode: u32, trav: u32) {
+    let base = Params { mode, ..plan.params(trav) };
+    if trav == 0 {
+        d.avg(&with(&base, plan.act_all));
+    }
+    down_and_up(plan, d, &base, (trav == 0).then_some(3));
+    s.changed = 3;
+}

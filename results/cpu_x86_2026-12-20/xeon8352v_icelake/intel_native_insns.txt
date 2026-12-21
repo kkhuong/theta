@@ -1,0 +1,4 @@
+v3 0 gathers, 0 zmm
+native 29 gathers, 917 zmm
+nng 0 gathers, 933 zmm
+n256 0 gathers, 245 zmm
