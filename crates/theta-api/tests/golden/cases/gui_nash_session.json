@@ -1,0 +1,221 @@
+{
+ "about": "nash as the GUI calls it through a live enumerated session: the view (detail, display, nodes), locks and the other steps, plots and exports of a decision",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 50,
+    "detail": [
+     "evs",
+     "reach",
+     "locks"
+    ],
+    "display": "table_equity",
+    "nodes": {
+     "open": [],
+     "depth": 1
+    }
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 50,
+    "steps": [
+     {
+      "lock": {
+       "node": 0,
+       "action": 0,
+       "range": "AA,KK,QQ"
+      }
+     },
+     {
+      "iterate": {
+       "iterations": 50
+      }
+     }
+    ],
+    "detail": [
+     "locks"
+    ]
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 50,
+    "steps": [
+     {
+      "lock": {
+       "node": 0,
+       "action": 1,
+       "range": "22+,A2+",
+       "of": "range"
+      }
+     },
+     {
+      "unlock": {
+       "node": 0,
+       "action": 1
+      }
+     },
+     {
+      "set_strategy": {
+       "node": 0,
+       "ranges": [
+        null,
+        "22+,A2s+"
+       ],
+       "lock": true
+      }
+     },
+     {
+      "best_response": {
+       "node": 0,
+       "action": 1
+      }
+     },
+     {
+      "iterate": {
+       "iterations": 30,
+       "reset": true,
+       "algorithm": "cfr_plus",
+       "seed": 3
+      }
+     }
+    ]
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 30,
+    "plots": [
+     {
+      "type": "hot_cold",
+      "node": "[R10]",
+      "action": 1
+     },
+     {
+      "type": "range_vs_players",
+      "node": "[R10]",
+      "action": 1
+     }
+    ]
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 30,
+    "plots": [
+     {
+      "type": "range_vs_hands",
+      "node": "[]",
+      "action": 1,
+      "equity_node": "[R10]",
+      "equity_action": 1,
+      "hands": [
+       "AA",
+       "KQs",
+       "72o"
+      ]
+     },
+     {
+      "type": "range_vs_best_response",
+      "node": "[]",
+      "action": 1,
+      "response_node": "[R10]",
+      "response_action": 1
+     }
+    ]
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 50,
+    "export": {
+     "format": "csv",
+     "node": "",
+     "action": 1,
+     "display": "table_equity"
+    }
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 50,
+    "export": {
+     "format": "html",
+     "node": "",
+     "action": 1,
+     "title": "SB push"
+    }
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 50,
+    "export": {
+     "format": "csv",
+     "node": "",
+     "action": 0
+    }
+   },
+   "error": true
+  }
+ ]
+}

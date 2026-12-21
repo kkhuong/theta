@@ -1,0 +1,21 @@
+$ theta models vault --help
+exit: 0
+--- stdout
+Build a model from VAULT (read-only): one player, or every opponent when --player is left out
+
+Usage: theta models vault [OPTIONS]
+
+Options:
+      --json                   Print a JSON object instead of text
+      --player <PLAYER>        
+      --no-tune                Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --site <SITE>            
+      --format <FORMAT>        mtt or cash
+      --tour-type <TOUR_TYPE>  NORMAL, SAT, PKO ... (VAULT's tournament type)
+      --since <SINCE>          Hands on or after this date (YYYY-MM-DD)
+      --min-n <MIN_N>          Leave out numbers seen fewer times (default 20)
+      --save <SAVE>            Save it as a model of this name
+      --db <DB>                VAULT's database file (default: VAULT_DB or VAULT's own place)
+      --no-corrections         Leave out the raise corrections (by raiser, size faced, stack and hand; profile version 2)
+  -h, --help                   Print help
+--- stderr

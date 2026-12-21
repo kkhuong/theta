@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>theta</title><link rel="stylesheet" href="../../crates/theta-server/web/app/app.css"><link rel="stylesheet" href="lib.css"><script src="lib.js"></script></head><body><script>
+// Option B, library browser: filter rows on top, the spots as cards with their range.
+const main = shell(['Sims', 'Library']);
+const seg = (opts, on) => h('div', { class: 'lb-seg' }, opts.map((o) => h('button', { class: o === on ? 'on' : '' }, o)));
+const chips = (opts, on, counts) => opts.map((o, k) => h('button', { class: 'lb-chip' + (on.includes(o) ? ' on' : '') }, o, counts ? h('small', {}, counts[k]) : null));
+const filters = h('section', { class: 'lb-panel lbb-filters' },
+  h('div', { class: 'lbb-frow' }, h('span', { class: 'lbb-flab' }, 'FORMAT'), seg(['Cash', 'MTT ChipEV', 'MTT ICM', 'Bounty'], 'MTT ICM'), h('span', { class: 'lbb-sep' }), chips(['Near bubble', 'Bubble', 'ITM', 'Final table'], ['Bubble'], [140, 166, 160, 152])),
+  h('div', { class: 'lbb-frow' }, h('span', { class: 'lbb-flab' }, 'PLAYERS'), seg(['8-max', '6-max', 'Heads-up'], '8-max'), h('span', { class: 'lbb-sep' }), h('span', { class: 'lbb-flab', style: { width: 'auto' } }, 'DEPTH'), chips(['10bb', '15bb', '20bb', '25bb', '30bb', '40bb', '60bb', '100bb'], ['25bb'])),
+  h('div', { class: 'lbb-frow' }, h('span', { class: 'lbb-flab' }, 'SOURCE'), chips(['Theta', 'Range Library', 'GTOW pack', 'Octopi pack'], ['Theta', 'Range Library', 'GTOW pack', 'Octopi pack'], [9, 1, 1, 1]), h('span', { class: 'lbb-sep' }), chips(['★ Favourites', 'Downloaded'], [])));
+const card = (e) => h('a', { class: 'lbb-card', href: '#' }, miniGrid(e, 104),
+  h('div', { class: 'lbb-cbody' },
+    h('div', { class: 'lbb-ct' }, h('span', {}, e.title), star(e.fav)),
+    h('div', { class: 'lbb-cs' }, e.spot),
+    h('div', { class: 'lb-legend', style: { fontSize: '11px', gap: '0 8px' } }, totals(e).map((a) => h('span', {}, h('i', { class: 'lb-sw', style: { background: a.color } }), pct(a.freq)))),
+    h('div', { class: 'lb-set' }, h('span', { title: 'Exploitability, % of the pot' }, 'Expl ', h('b', {}, e.expl)), h('span', { title: ANTE[e.ante] }, h('b', {}, e.ante === 'each' ? '0.125 each' : 'BB ante 1bb')), h('span', {}, h('b', {}, e.ver))),
+    h('div', { class: 'lbb-cf' }, srcBadge(e), stateEl(e))));
+const desk = h('div', { class: 'lb-wrap lb-desk' },
+  h('div', { class: 'lb-h1row' }, h('h1', {}, 'Library'), h('span', { class: 'lb-count' }, '1,284 spots'), h('span', { class: 'bar-spacer' }),
+    h('div', { class: 'lb-search', style: { width: '340px' } }, lens(), h('input', { placeholder: 'Search spots' }), h('kbd', {}, '/')),
+    h('a', { class: 'lb-link', href: '#', title: 'Where Theta reads reference packs (never shipped)' }, 'Sources…')),
+  filters,
+  h('div', { class: 'lb-h1row', style: { alignItems: 'center' } }, h('b', { style: { color: '#00175A', fontSize: '14px' } }, '12 spots'), h('span', { class: 'lb-count' }, 'MTT ICM · Bubble · 8-max · 25bb'), h('span', { class: 'bar-spacer' }), h('span', { class: 'lb-small lb-muted' }, 'Sort'), seg(['Seat', 'Source', 'Recent'], 'Seat')),
+  h('div', { class: 'lbb-grid' }, LIB.map(card)));
+// phone: active filters as chips, cards in one column
+const pcard = (e) => h('a', { class: 'lbb-card', href: '#', style: { gridTemplateColumns: '84px minmax(0, 1fr)', padding: '10px', gap: '10px' } }, miniGrid(e, 84),
+  h('div', { class: 'lbb-cbody', style: { gap: '3px' } },
+    h('div', { class: 'lbb-ct' }, h('span', {}, e.title), star(e.fav)),
+    h('div', { class: 'lbb-cs' }, e.spot),
+    h('div', { class: 'lb-set' }, h('span', {}, 'Expl ', h('b', {}, e.expl)), h('span', {}, h('b', {}, e.ver))),
+    h('div', { class: 'lbb-cf' }, srcBadge(e), stateEl(e))));
+const phone = h('div', { class: 'lb-phone' }, h('div', { class: 'lb-pwrap' },
+  h('div', { class: 'lb-phead' }, h('h1', {}, 'Library'), h('a', { class: 'lb-link', href: '#' }, 'Sources')),
+  h('div', { class: 'lb-search' }, lens(), h('input', { placeholder: 'Search spots' })),
+  h('div', { class: 'lb-hscroll' }, h('button', { class: 'lb-chip', style: { borderColor: '#006FCF', color: '#006FCF', fontWeight: 600 } }, 'Filters · 4'), ['ICM · Bubble', '8-max', '25bb', 'All sources'].map((t, k) => h('button', { class: 'lb-chip' + (k < 3 ? ' on' : '') }, t, ' ▾'))),
+  h('div', { class: 'lb-h1row', style: { alignItems: 'center' } }, h('b', { style: { color: '#00175A' } }, '12 spots'), h('span', { class: 'bar-spacer' }), h('span', { class: 'lb-small lb-muted' }, 'by seat')),
+  h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, LIB.slice(0, 6).map(pcard))));
+main.append(h('div', { class: 'lb-page' }, desk, phone));
+</script></body></html>

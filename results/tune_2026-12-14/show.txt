@@ -1,0 +1,22 @@
+tuning file: /Users/kkhuong/Library/Application Support/theta/tuning.json (valid)
+tuned at 1797314654 (Unix time), profile "thorough", 326.9 s
+machine: Apple M3 Pro, 11 cores (5 performance), 18 GB, macos aarch64, GPU Apple M3 Pro, 14 cores; theta 0.1.0 release 1
+threads.mc         11 (tuning file, x1 vs default)
+threads.nash       11 (tuning file, x1 vs default)
+threads.fgs        11 (tuning file, x1 vs default)
+threads.icm        11 (tuning file, x1 vs default)
+threads.postflop   11 (tuning file, x1 vs default)
+threads.pio        11 (tuning file, x1 vs default)
+threads.multiway   11 (tuning file, x1 vs default)
+threads.realize    every core (default)
+mc.deal_batch      1024 (tuning file, x1 vs default)
+fgs.chunk          64 (tuning file, x1 vs default)
+icm.lanes          8 (tuning file, x1 vs default)
+deicm.lanes        4 (tuning file, x1 vs default)
+postflop.split     5 (tuning file, x1 vs default)
+postflop.device    river/small/chipev=cpu river/small/payoffs=cpu river/small/exact=gpu turn/small/chipev=cpu turn/small/payoffs=cpu turn/small/exact=gpu (tuning file)
+speed mc_seconds_200k_deals_1_thread: 0.337
+speed mc_estimate_scale: 1.087
+speed postflop_turn_seconds_per_iteration_1_thread: 0.026
+speed postflop_estimate_scale: 1.067
+not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator

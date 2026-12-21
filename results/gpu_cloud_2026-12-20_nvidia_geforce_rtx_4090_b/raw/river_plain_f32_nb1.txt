@@ -1,0 +1,3 @@
+adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu), driver NVIDIA 570.195.03
+river plain f32: 1000 iterations x 3; CPU NaN ms/iteration (11 threads); wgpu 0.0675 ms/iteration (build 1 ms, 212 KB, 7 units, 416 threads, 1 sweep sets); CPU/GPU NaNx; mean gain CPU NaN % pot, GPU 0.0016 %; OOP EV CPU NaN, GPU 378.6589
+RESULT {"spot":"river","payoff":"plain","storage":"f32","iterations":1000,"repeats":3,"cpu_threads":11,"cpu_ms_per_iter":null,"gpu_ms_per_iter":0.067522,"gpu_build_ms":1.344509,"cpu_over_gpu":null,"cpu_samples":[],"gpu_samples":[0.067448,0.067522,0.068102],"units":7,"threads":416,"sweep_sets":1,"gpu_kb":212,"gain_cpu_pct":null,"gain_gpu_pct":0.001587,"oop_ev_cpu":null,"oop_ev_gpu":378.658915,"adapter":"NVIDIA GeForce RTX 4090","error":""}

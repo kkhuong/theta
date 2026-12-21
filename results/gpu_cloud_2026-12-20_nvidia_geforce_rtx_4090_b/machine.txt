@@ -1,0 +1,18 @@
+date_utc: 2026-12-20T09:17:34Z
+theta_commit: af6a3afa7857c1ca55f211effd254c95054c1fa7
+gpu: NVIDIA GeForce RTX 4090
+nvidia_driver_capabilities: compute,display,graphics,utility,video
+nvidia_icd: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.303" }}
+wgpu_backend: vulkan
+theta_gpu_adapter: nvidia
+runpod_pod_id: f4p12e3xgnb0l7
+runpod_gpu_count: 1
+cpus: 20
+cpu_model: 13th Gen Intel(R) Core(TM) i5-13600K
+memory: 62 GB total, 57 GB available
+kernel: 6.8.0-90-generic
+os: Ubuntu 24.04.5 LTS
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds_kernel: 80
+tests_exit: 0
+build_seconds_theta: 127

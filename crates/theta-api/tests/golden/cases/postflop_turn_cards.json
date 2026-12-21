@@ -1,0 +1,61 @@
+{
+ "about": "postflop_turn_cards on a solved flop: groups by what the turn card did",
+ "steps": [
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "9h8h4c",
+    "pot": 10,
+    "stack": 20,
+    "oop_range": "AA,KK,99,88,44,AhKh,QhJh,T7s,65s",
+    "ip_range": "AA,QQ,TT,AK,JTs,76s",
+    "bets": {
+     "flop": {
+      "bet": "50",
+      "raise": ""
+     },
+     "turn": {
+      "bet": "75",
+      "raise": ""
+     },
+     "river": {
+      "bet": "75",
+      "raise": ""
+     }
+    },
+    "accuracy": 10,
+    "max_iterations": 15,
+    "handle": "g-flop"
+   }
+  },
+  {
+   "op": "postflop_turn_cards",
+   "args": {
+    "handle": "g-flop",
+    "line": "check, check"
+   }
+  },
+  {
+   "op": "postflop_turn_cards",
+   "args": {
+    "handle": "g-flop",
+    "line": "check, check",
+    "after": "bet 75"
+   }
+  },
+  {
+   "op": "postflop_turn_cards",
+   "args": {
+    "handle": "g-flop",
+    "line": "check"
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "all"
+   }
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+[package]
+name = "theta-server"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "theta_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "theta-website"
+path = "src/main.rs"
+
+[dependencies]
+# A faster memory allocator: tree building and the report allocate a lot. It changes where
+# memory comes from, not what is computed.
+mimalloc = { version = "0.1", default-features = false }
+theta-api = { path = "../theta-api" }
+theta-preflop = { path = "../theta-preflop" }
+theta-runtime = { path = "../theta-runtime" }
+theta-update = { path = "../theta-update" }
+serde_json = "1"
+
+[features]
+# The postflop GPU path (theta-api's `gpu`; macOS, Metal): cargo build --release --features gpu
+gpu = ["theta-api/gpu"]
+# The portable GPU kernel (Linux, Windows): cargo build --release --features gpu-wgpu
+gpu-wgpu = ["theta-api/gpu-wgpu"]
+# The CubeCL kernel, the GPU path off macOS: cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)
+gpu-cubecl = ["theta-api/gpu-cubecl"]
+gpu-cubecl-cuda = ["theta-api/gpu-cubecl-cuda"]
+gpu-cubecl-metal = ["theta-api/gpu-cubecl-metal"]

@@ -1,0 +1,10 @@
+date: 2026-12-17 16:09:35 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: d2a5a76 (crates modified)
+bin: /Users/kkhuong/Code/.theta-target-c-base/bins/base
+reps: 3
+cases: k72r turn river
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /Users/kkhuong/code-wt-theta-c/theta/results/unsafe_gate_2026-12-17/ab/gate/base/raw/warm (tables_cold: an empty directory)
+load at start: { 2.89 4.86 9.45 }
+load at end: { 17.96 16.48 14.34 }

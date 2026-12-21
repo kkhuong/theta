@@ -1,0 +1,9 @@
+pf1: Ks7s2s pot 1000 stack 3500
+EV OOP 334.818  IP 665.182 chips  exploitable for 78.5947 chips (7.859% of the pot) after 20 iterations
+
+r:0
+OOP to act on Ks7s2s, pot 1000, to call 0
+  Check                  97.6%   EV 329.726
+  Bet 750 (75%)           2.2%   EV 468.045
+  All-in 3500             0.2%   EV 174.095
+OOP 433.0 combos, EV 334.818, equity 0.424   IP 334.0 combos, EV 665.182, equity 0.576

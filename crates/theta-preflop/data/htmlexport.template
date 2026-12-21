@@ -1,0 +1,142 @@
+<html>
+<header>
+<style>
+
+pl,ev {
+	font-size: 9;
+	font-weight: normal;
+}
+
+table.overviewtable td {
+	font-size: 14;
+	text-align: center;
+	
+} 
+
+table.rangetable {
+    table-layout: fixed;
+    border-spacing: 0;
+    border-collapse: collapse;
+
+}
+
+table.rangetable td {
+	border: 2px solid
+	font-size: 14;
+	text-align: center;
+	font-weight: bold;
+	width: 40;
+} 
+
+table.strategyoverview {
+	
+}
+
+table.strategyoverview td, th {
+	font-size: 14;
+	text-align: right;
+	padding: 3px;
+}
+
+table.strategyoverview .range {
+	text-align: left;
+}
+
+table.strategyoverview .player {
+	text-align: center;
+}
+
+table.stackstable td, th {
+	font-size: 14;
+	text-align: right;
+	padding: 3px;
+}
+
+table.stackstable th {
+	text-align: center;
+}
+
+table.stackstable .player {
+	text-align: center;
+}
+
+table.stackstable .chips {
+	text-align: right;
+	width: 80;
+}
+
+table.stackstable .blinds {
+	text-align: right;
+	width: 80;
+}
+
+
+table {
+    border-collapse: collapse;
+}
+
+table, th, td {
+    border: 1px solid black;
+}
+
+table th {
+	background-color:  #F0F0F0 ;
+}
+
+TD.cr9 { background-color:  #FF7575 ;border: 2px solid black; border-style:double;}
+TD.cr8 { background-color:  #FF8585 ;border: 2px solid black; border-style:double;}
+TD.cr7 { background-color:  #FF9494 ;border: 2px solid black; border-style:double;}
+TD.cr6 { background-color:  #FFA3A3 ;border: 2px solid black; border-style:double;}
+TD.cr5 { background-color:  #FFB3B3 ;border: 2px solid black; border-style:double;}
+TD.cr4 { background-color:  #FFC2C2 ;border: 2px solid black; border-style:double;}
+TD.cr3 { background-color:  #FFD1D1 ;border: 2px solid black; border-style:double;}
+TD.cr2 { background-color:  #FFE0E0 ;border: 2px solid black; border-style:double;}
+TD.cr1 { background-color:  #FFF0F0 ;border: 2px solid black; border-style:double;}
+TD.cr0 { background-color:  #FFFFFF ;border: 2px solid black; border-style:double;}
+TD.cg0 { background-color:  #FFFFFF ;border: 2px solid black; border-style:double;}
+TD.cg1 { background-color:  #F0FFF0 ;border: 2px solid black; border-style:double;}
+TD.cg2 { background-color:  #E0FFE0 ;border: 2px solid black; border-style:double;}
+TD.cg3 { background-color:  #D1FFD1 ;border: 2px solid black; border-style:double;}
+TD.cg4 { background-color:  #C2FFC2 ;border: 2px solid black; border-style:double;}
+TD.cg5 { background-color:  #B3FFB3 ;border: 2px solid black; border-style:double;}
+TD.cg6 { background-color:  #A3FFA3 ;border: 2px solid black; border-style:double;}
+TD.cg7 { background-color:  #94FF94 ;border: 2px solid black; border-style:double;}
+TD.cg8 { background-color:  #85FF85 ;border: 2px solid black; border-style:double;}
+TD.cg9 { background-color:  #75FF75 ;border: 2px solid black; border-style:double;}
+TD.icr9 { background-color:  #FF7575 ; border: 2px solid #E0E0E0;}
+TD.icr8 { background-color:  #FF8585 ; border: 2px solid #E0E0E0;}
+TD.icr7 { background-color:  #FF9494 ; border: 2px solid #E0E0E0;}
+TD.icr6 { background-color:  #FFA3A3 ; border: 2px solid #E0E0E0;}
+TD.icr5 { background-color:  #FFB3B3 ; border: 2px solid #E0E0E0;}
+TD.icr4 { background-color:  #FFC2C2 ; border: 2px solid #E0E0E0;}
+TD.icr3 { background-color:  #FFD1D1 ; border: 2px solid #E0E0E0;}
+TD.icr2 { background-color:  #FFE0E0 ; border: 2px solid #E0E0E0;}
+TD.icr1 { background-color:  #FFF0F0 ; border: 2px solid #E0E0E0;}
+TD.icr0 { background-color:  #FFFFFF ; border: 2px solid #E0E0E0;}
+TD.icg0 { background-color:  #FFFFFF ; border: 2px solid #E0E0E0;}
+TD.icg1 { background-color:  #F0FFF0 ; border: 2px solid #E0E0E0;}
+TD.icg2 { background-color:  #E0FFE0 ; border: 2px solid #E0E0E0;}
+TD.icg3 { background-color:  #D1FFD1 ; border: 2px solid #E0E0E0;}
+TD.icg4 { background-color:  #C2FFC2 ; border: 2px solid #E0E0E0;}
+TD.icg5 { background-color:  #B3FFB3 ; border: 2px solid #E0E0E0;}
+TD.icg6 { background-color:  #A3FFA3 ; border: 2px solid #E0E0E0;}
+TD.icg7 { background-color:  #94FF94 ; border: 2px solid #E0E0E0;}
+TD.icg8 { background-color:  #85FF85 ; border: 2px solid #E0E0E0;}
+TD.icg9 { background-color:  #75FF75 ; border: 2px solid #E0E0E0;}
+
+
+</style>
+</header>
+
+
+
+<body>
+
+<!--stacktable-->
+
+<!--overviewtable-->
+
+<!--rangetables-->
+
+</body>
+</html>

@@ -1,0 +1,7 @@
+Kh7d2c stack 1500 pot 500: seat 0 (IP) loses 11.41% of the pot with the depth-limited flop (7/8 flop nodes locked); depth-limited 534 ms (exploitability 0.46% in its own game), full tree 1531 MB 105783 ms (exploitability 0.26%)
+Kh7d2c stack 1500 pot 500: seat 1 (OOP) loses 4.74% of the pot with the depth-limited flop (7/8 flop nodes locked); depth-limited 534 ms (exploitability 0.46% in its own game), full tree 1531 MB 105783 ms (exploitability 0.26%)
+9s8s3d stack 1500 pot 500: seat 0 (IP) loses 7.43% of the pot with the depth-limited flop (7/8 flop nodes locked); depth-limited 334 ms (exploitability 0.31% in its own game), full tree 933 MB 40999 ms (exploitability 0.29%)
+9s8s3d stack 1500 pot 500: seat 1 (OOP) loses 4.36% of the pot with the depth-limited flop (7/8 flop nodes locked); depth-limited 334 ms (exploitability 0.31% in its own game), full tree 933 MB 40999 ms (exploitability 0.29%)
+test depth_limited_flop_against_the_full_tree ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 337.76s

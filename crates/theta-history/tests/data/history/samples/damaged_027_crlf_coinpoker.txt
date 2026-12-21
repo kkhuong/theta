@@ -1,0 +1,82 @@
+Game #1234567: Table €5 Turbo SNG - 25/50 No Limit Hold'em - 12:34:56 2019/01/02
+Seat 1: alpha (1500)
+Seat 2: Hero (1450) - €2.50 bounty
+Seat 5: bravo (435) - €1.25 bounty
+Seat 8: Charlie_B (2615)
+Hero has the button
+bravo posts small blind 25
+Charlie_B posts big blind 50
+alpha posts ante 5
+Hero posts ante 5
+bravo posts ante 5
+Charlie_B posts ante 5
+*** Hole cards ***
+Dealt to Hero [Ah Kd]
+alpha folds
+Hero raises 150
+bravo calls 405 and is all-in
+Charlie_B calls 380
+Hero calls 280
+*** Flop *** [2c 7d 9h]
+Charlie_B checks
+Hero bets 800
+Charlie_B folds
+*** Turn *** [2c 7d 9h] [Ks]
+*** River *** [2c 7d 9h Ks] [3s]
+*** Showdown ***
+Hero shows [Ah Kd]
+bravo shows [Qc Qd]
+*** Summary ***
+Hero wins 1310
+
+Game #1234600: Table €5 Turbo SNG - 25/50 No Limit Hold'em - 12:36:30 2019/01/02
+Seat 1: alpha (1495)
+Seat 2: Hero (2305)
+Seat 8: Charlie_B (2200)
+Charlie_B has the button
+Hero posts big blind 50
+*** Hole cards ***
+Dealt to Hero [7s 7c]
+Charlie_B raises 2200
+alpha folds
+Hero calls 2150
+*** Flop *** [7h 2d Kc]
+*** Turn *** [7h 2d Kc] [4s]
+*** River *** [7h 2d Kc 4s] [4d]
+*** Summary ***
+Hero wins 4400
+
+Game #1234700: Table Freeroll - 1000/2000 No Limit Hold'em - 08:00:00 2019/01/03
+Seat 1: Hero (25500)
+Seat 2: zed (14500)
+Hero has the button
+Hero posts small blind 1000
+zed posts big blind 2000
+*** Hole cards ***
+Dealt to Hero [Qs Jd]
+Hero raises 25500
+zed folds
+*** Summary ***
+Hero wins 4000
+
+Game #1234800: Table Freeroll - 1000/2000 No Limit Hold'em - 08:01:00 2019/01/03
+Seat 1: Hero (27500)
+Seat 2: zed (12500)
+nobody has the button
+*** Hole cards ***
+Dealt to Hero [2s 3d]
+stranger folds
+Hero checks
+*** Summary ***
+
+Game #1234900: Table Freeroll - 1000/2000 No Limit Hold'em - 08:02:00 2019/01/03
+Seat 1: Hero (27500)
+Seat 2: zed (12500)
+zed has the button
+zed posts small blind 1000
+Hero posts big blind 2000
+*** Hole cards ***
+Dealt to Hero [2s 3d]
+zed calls
+Hero checks
+*** Summary ***

@@ -1,0 +1,30 @@
+lock taken 15:59:59
+std tanhf                 13.26 ns/call
+libm tanhf                61.20 ns/call
+  ratio 4.62
+libm tanh f64 as f32      80.45 ns/call
+  ratio 6.07
+1-2/(libm expf(2x)+1)     26.73 ns/call
+  ratio 2.02
+expm1f form               41.45 ns/call
+  ratio 3.13
+tanh_det                  17.05 ns/call
+  ratio 1.29
+tanh_det max abs error 1.49e-7
+std tanhf map             11.83 ns/value (rows of 16)
+libm tanhf map            38.35 ns/value (rows of 16)
+  ratio 3.24
+tanh_det map               3.81 ns/value (rows of 16)
+  ratio 0.32
+std ln (f64)               8.64 ns/call
+libm log                  25.03 ns/call
+  ratio 2.90
+std exp (f64)              7.49 ns/call
+libm exp                  15.64 ns/call
+  ratio 2.09
+std exp_m1 (f64)           7.38 ns/call
+libm expm1                17.67 ns/call
+  ratio 2.39
+tanhf last-bit differences: 530939 of 4000000
+log last-bit differences: 197651 of 4000000
+16:00  up 27 days, 22:52, 2 users, load averages: 27.25 39.38 52.94

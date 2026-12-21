@@ -1,0 +1,26 @@
+split: 304 spots read, 24 exact repeats dropped, 172 positions, 16 held out (26 spots; 0 moved there because their position was held out), 0 left out by LEAFNET_FRACTION
+280 spots, 94640 rows (8788 held out)
+held-out weighted RMS error (share of the pot): check-down 0.3138, linear fit 0.2773
+net 0 epoch 10: held-out 0.2809
+net 0 epoch 20: held-out 0.2774
+net 0 epoch 30: held-out 0.2775
+net 0 epoch 40: held-out 0.2784
+net 1 epoch 10: held-out 0.2763
+net 1 epoch 20: held-out 0.2767
+net 1 epoch 30: held-out 0.2776
+net 1 epoch 40: held-out 0.2764
+net 2 epoch 10: held-out 0.2814
+net 2 epoch 20: held-out 0.2769
+net 2 epoch 30: held-out 0.2783
+net 2 epoch 40: held-out 0.2787
+net 3 epoch 10: held-out 0.2787
+net 3 epoch 20: held-out 0.2803
+net 3 epoch 30: held-out 0.2805
+net 3 epoch 40: held-out 0.2798
+net 4 epoch 10: held-out 0.2819
+net 4 epoch 20: held-out 0.2783
+net 4 epoch 30: held-out 0.2799
+net 4 epoch 40: held-out 0.2797
+ensemble of 5: held-out 0.2762, training 0.2354 (check-down 0.3138, linear 0.2773)
+held-out ICM spots (3380 rows): ICM net 0.2018, chip net 0.2492, check-down 0.2643
+wrote /opt/out/learning_curve/icm_1.0.tdat

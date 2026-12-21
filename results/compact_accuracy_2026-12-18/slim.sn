@@ -1,0 +1,20 @@
+# Writes the sweep's raw answers (RAW_DIR/*.json, a few MB each with every combo) as two small tables for the repo:
+# solves.tsv (spot, storage, target, iterations, exploitability, seconds, estimate MB, range EVs in bb) and nodes.tsv
+# (spot, storage, node, actor, action, frequency).
+#   snake slim.sn RAW_DIR OUT_PREFIX
+import json, sys, glob, os
+raw, pre = sys.argv[1], sys.argv[2]
+S = ['spot\tstorage\taccuracy_pct\titerations\texploitability_pct\twall_s\testimate_mb\tev_oop_bb\tev_ip_bb\taccuracy_warning']
+N = ['spot\tstorage\tnode\tactor\taction\tfrequency']
+for f in sorted(glob.glob(os.path.join(raw, '*__*.json'))):
+    r = json.load(open(f))
+    e = r.get('estimate') or {}
+    S.append('\t'.join(map(str, [r['spot'], r['config'], r['args'].get('accuracy'), r['iterations'], f"{r['exploitability_pct']:.4f}", f"{r['wall_s']:.1f}",
+                                  round(e.get('memory_bytes', 0) / 1e6), f"{r['game_value']['oop'] / 100:.4f}", f"{r['game_value']['ip'] / 100:.4f}", int(bool(r.get('accuracy_warning')))])))
+    for line, n in r['nodes'].items():
+        for a in n.get('actions', []):
+            if a.get('frequency') is not None:
+                N.append('\t'.join([r['spot'], r['config'], line or 'root', str(n.get('player', '')), a['label'], f"{a['frequency']:.5f}"]))
+open(pre + 'solves.tsv', 'w').write('\n'.join(S) + '\n')
+open(pre + 'nodes.tsv', 'w').write('\n'.join(N) + '\n')
+print(len(S) - 1, 'solves', len(N) - 1, 'node actions')

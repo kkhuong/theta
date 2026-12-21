@@ -1,0 +1,4 @@
+[vulkan] host driver 580.95.05
+[vulkan] libGLX_nvidia.so.580.95.05 and libnvidia-glvkspirv.so.580.95.05 are mounted already
+[vulkan] ICD: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.312" }}
+[vulkan] OK: Vulkan sees the NVIDIA GPU

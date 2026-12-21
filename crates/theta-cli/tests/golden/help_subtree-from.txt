@@ -1,0 +1,62 @@
+$ theta subtree-from --help
+exit: 0
+--- stdout
+Create a postflop calculation from a decision of a saved hand
+
+Usage: theta subtree-from [OPTIONS] --node <NODE> --board <BOARD> <FILE>
+
+Arguments:
+  <FILE>  The saved hand (.hrcz)
+
+Options:
+      --json
+          Print a JSON object instead of text
+      --node <NODE>
+          The decision to start at: its position among the decisions or its path, e.g. "R250, C"
+      --board <BOARD>
+          The board on the decision's street
+      --no-tune
+          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --round <ROUND>
+          Decimals kept of the range weights copied over (HRC's "Round Range Weights") [default: 2]
+      --runout <RUNOUT>
+          
+      --tree <TREE>
+          [default: push-fold] [possible values: push-fold, simple, general]
+      --tree-settings <TREE_SETTINGS>
+          
+      --tree-script <FILE.js>
+          
+      --postflop <POSTFLOP>
+          [default: basic] [possible values: off, basic, general]
+      --postflop-settings <POSTFLOP_SETTINGS>
+          
+      --check-nodes <CHECK_NODES>
+          [default: auto] [possible values: auto, plain, check_down, fold_tree, fold]
+      --max-active <MAX_ACTIVE>
+          
+      --abstraction <ABSTRACTION>
+          
+      --iterations <ITERATIONS>
+          
+      --threads <THREADS>
+          1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core [default: 0]
+      --sampling <SAMPLING>
+          [default: pruned] [possible values: plain, explore, pruned]
+      --rng-state <RNG_STATE>
+          
+      --seed <SEED>
+          [default: 1]
+      --full
+          
+      --save <SAVE>
+          
+      --target-ci <TARGET_CI>
+          
+      --ci-interval <CI_INTERVAL>
+          [default: 0]
+      --save-viewer <SAVE_VIEWER>
+          
+  -h, --help
+          Print help
+--- stderr

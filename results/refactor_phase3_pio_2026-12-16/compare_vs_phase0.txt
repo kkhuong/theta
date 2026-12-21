@@ -1,0 +1,35 @@
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r              111.210    119.955    +7.9%    4652.0    4646.9    -0.1%  TIME
+turn                0.280      0.300    +7.1%      37.2      37.9    +1.9%  TIME
+river               0.000      0.000    +0.0%       2.7       3.1   +14.8%  MEMORY
+river2k             0.120      0.120    +0.0%       2.7       3.1   +14.8%  MEMORY
+report             68.020     65.295    -4.0%    1132.1    1127.1    -0.4%  ok
+play_turn           1.100      1.285   +16.8%      63.7      64.0    +0.5%  TIME
+play_river          0.040      0.040    +0.0%       2.7       2.9    +7.4%  MEMORY
+save                0.280      0.285    +1.8%     147.8     149.6    +1.2%  ok
+conc_turn4          1.329      1.275    -4.1%     105.1     107.9    +2.7%  MEMORY
+treebuild           0.160      0.140   -12.5%     200.4     201.0    +0.3%  ok
+tables_cold    only in baseline  MISSING
+tables_warm    only in baseline  MISSING
+fgs_ft6_1      only in baseline  MISSING
+fgs_ft9_1      only in baseline  MISSING
+fgs_ft8nl_1    only in baseline  MISSING
+fgs_ft6ko_1    only in baseline  MISSING
+fgs_ft6_2      only in baseline  MISSING
+fgs_ft9_2      only in baseline  MISSING
+fgs_ft8nl_2    only in baseline  MISSING
+fgs_ft6ko_2    only in baseline  MISSING
+fgs_ft6_3      only in baseline  MISSING
+fgs_ft6ko_3    only in baseline  MISSING
+mtt150         only in baseline  MISSING
+mtt1000        only in baseline  MISSING
+nash6          only in baseline  MISSING
+mc6            only in baseline  MISSING
+conc_fgs4      only in baseline  MISSING
+conc_nash6_4   only in baseline  MISSING
+fgs_ft9_3      only in baseline  MISSING
+fgs_ft8nl_3    only in baseline  MISSING
+play100        only in baseline  MISSING
+mc6_det        only in baseline  MISSING
+
+29 case(s) flagged (time > 3 %, memory > 2 %, any fingerprint change; mc6 fingerprints not compared)

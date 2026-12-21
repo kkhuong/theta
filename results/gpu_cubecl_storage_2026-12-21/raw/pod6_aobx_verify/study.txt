@@ -1,0 +1,136 @@
+   Compiling hashbrown v0.17.2
+   Compiling syn v3.0.10
+   Compiling indexmap v2.15.0
+   Compiling serde_json v1.0.157
+   Compiling zip v9.9.0
+   Compiling serde_derive v1.0.230
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling serde v1.0.230
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+   Compiling theta-pio v0.1.0 (/opt/theta/crates/theta-pio)
+   Compiling theta-save v0.1.0 (/opt/theta/crates/theta-save)
+   Compiling theta-history v0.1.0 (/opt/theta/crates/theta-history)
+   Compiling theta-hrc v0.1.0 (/opt/theta/crates/theta-hrc)
+   Compiling theta-library v0.1.0 (/opt/theta/crates/theta-library)
+warning: `theta-postflop` (lib) generated 4 warnings
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+    Finished `fast-test` profile [optimized] target(s) in 24.63s
+     Running unittests src/lib.rs (/root/tgt/fast-test/build/theta-study/30b9ea6a6be1eef2/out/theta_study-30b9ea6a6be1eef2)
+
+running 58 tests
+test cash::tests::presets_fill_postflop_arguments ... ok
+test cash::tests::presets_fill_the_arguments ... ok
+test mode::tests::modes ... ok
+test mode::tests::keeps_sizes ... ok
+test models::corrections::tests::buckets_and_groups ... ok
+test models::corrections::tests::fit_hits_both_margins ... ok
+test mode::tests::simplifies_bets ... ok
+test models::corrections::tests::ratio_on_an_unchanged_model_gives_the_cell ... ok
+test models::postflop::tests::fit_hits_the_numbers ... ok
+test models::postflop::tests::kinds_of_decisions ... ok
+test models::preflop::tests::classify_spots ... ok
+test models::vault::tests::correction_counts_match_a_direct_sql_count ... ok
+test models::vault::tests::vault_model_matches_a_direct_count ... ok
+test myhands::tests::a_bet_maps_to_the_all_in_only_when_it_is_one_or_near_it ... ok
+test models::vault::tests::counts_the_context_and_the_heros_hand ... ok
+test myhands::tests::labels_are_in_big_blinds ... ok
+test myhands::tests::a_hand_read_twice_is_kept_once ... ok
+test myhands::tests::the_money_at_a_decision ... ok
+test myhands::tests::the_replay_says_bet_or_raise_in_big_blinds ... ok
+test myhands::tests::the_sizes_are_in_percent_of_the_pot ... ok
+test myhands::tests::the_ending_pays_the_pot_and_calls_a_small_gap_rake ... ok
+test postflop::tests::grading_rules ... ok
+test postflop::tests::lead_raise_in_reports ... ok
+test postflop::tests::textures ... ok
+test postflop::tests::size_menus ... ok
+test report_queue::tests::durations ... ok
+test settle::tests::arguments ... ok
+test models::tests::presets_are_valid ... ok
+test spots::device::tests::only_representative_solves_are_learned_from ... ok
+test spots::device::tests::overlapping_solves_are_not_alone ... ok
+test spike_guard::tests::json_and_text ... ok
+test settle::tests::json_and_text ... ok
+test report_summary::tests::plain_words_from_the_report_numbers ... ok
+test spots::preset::tests::fills_only_what_the_call_leaves_out ... ok
+test spots::runout::tests::bad_rules_say_why ... ok
+test spots::runout::tests::bet_tokens_are_written_as_the_tree_writes_them ... ok
+test spots::icm::tests::chip_ev_icm_and_bounties ... ok
+test spots::runout::tests::rules_parse_cards_lines_and_levels ... ok
+test spots::storage::tests::asked_is_kept ... ok
+test spots::runout::tests::spr_ranges_parse_and_bad_ones_are_refused ... ok
+test spots::storage::tests::auto_picks_the_first_that_fits ... ok
+test spots::storage::tests::levers_follow_the_fit ... ok
+test spots::runout::tests::a_spot_keeps_the_rules_not_the_file ... ok
+test spots::tests::build_only_memory ... ignored, a measurement run by hand (THETA_BUILD_REQUEST), results/arena_storage_2026-12-18
+test spots::tests::bet_lines ... ok
+test spots::runout::tests::rules_come_from_a_file ... ok
+test spots::tests::classes ... ok
+test spots::tests::raise_level_lines ... ok
+test turn_cards::tests::monotone_and_wheel_and_paired ... ok
+test turn_cards::tests::rainbow_king_high_card_by_card ... ok
+test turn_cards::tests::two_tone_connected_card_by_card ... ok
+test models::tests::file_versions ... ok
+test packs::tests::builtin_pack_ranges_are_the_gtow_library_by_hand_name ... ok
+test report_file::tests::save_load_kind ... ok
+test flopsets::tests::counts ... ok
+test packs::tests::builtin_packs_expand ... ok
+test spots::tests::compact_levers_follow_the_memory_limit ... ok
+test spots::tests::all_in_with_a_fractional_stack ... ok
+
+test result: ok. 57 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.93s
+
+     Running tests/fixed_review.rs (/root/tgt/fast-test/build/theta-study/90d1f7116803f80f/out/fixed_review-90d1f7116803f80f)
+
+running 1 test
+test review_of_imported_hands ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.37s
+
+     Running tests/review_fixtures.rs (/root/tgt/fast-test/build/theta-study/0ee26581034f7a26/out/review_fixtures-0ee26581034f7a26)
+
+running 1 test
+test review_matches_hrc ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.42s
+
+   Doc-tests theta_study
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

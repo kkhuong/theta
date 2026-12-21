@@ -1,0 +1,31 @@
+== baseline build (x86_64-apple-darwin, fast-test)
+    Finished `fast-test` profile [optimized] target(s) in 1m 25s
+== x86-64-v3 build
+    Finished `fast-test` profile [optimized] target(s) in 1m 12s
+v3 programs copied to /Users/kkhuong/Code/.theta-target-d/x86/x86_64-apple-darwin/fast-test/x86-64-v3 (THETA_X86_LEVEL=auto starts them on an x86-64-v3 processor)
+same-bits: A=/Users/kkhuong/Code/.theta-target-d/x86/x86_64-apple-darwin/fast-test
+           B=/Users/kkhuong/Code/.theta-target-d/x86v3/x86_64-apple-darwin/fast-test
+  nash_cev: same
+  nash_fgs: same
+  nash_icm: same
+  nash_mtt_de: same
+  nash_mtt_hrc: same
+  postflop_flop_f32: same
+  postflop_river_icm: same
+  postflop_turn_16bit: same
+  postflop_turn_compact: same
+  postflop_turn_f32: same
+  upi_turn_auto: same
+  upi_turn_v4_large: same
+  upi_turn_v4_small: same
+  upi_turn_pio_cfr: same
+  upi_turn_original_pio: same
+  upi_river_auto: same
+  upi_river_v4_large: same
+  upi_river_v4_small: same
+  upi_river_pio_cfr: same
+  upi_river_original_pio: same
+same-bits: every answer is the same
+BASE=/Users/kkhuong/Code/.theta-target-d/x86/x86_64-apple-darwin/fast-test
+V3=/Users/kkhuong/Code/.theta-target-d/x86v3/x86_64-apple-darwin/fast-test
+exit 0

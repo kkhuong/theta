@@ -1,0 +1,14 @@
+$ theta icm --help
+exit: 0
+--- stdout
+Malmuth-Harville ICM equity for each stack
+
+Usage: theta icm [OPTIONS] --stacks <STACKS> --payouts <PAYOUTS>
+
+Options:
+      --json               Print a JSON object instead of text
+      --stacks <STACKS>    Stacks in chips, comma separated
+      --no-tune            Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --payouts <PAYOUTS>  Prizes from first place down, comma separated
+  -h, --help               Print help
+--- stderr
