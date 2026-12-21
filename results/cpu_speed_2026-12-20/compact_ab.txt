@@ -1,0 +1,14 @@
+lock taken 23:30:02
+quiet 23:38:04, load 2.79 11.17 27.70
+off 1 base {"spot":"turn_srp","build_s":0.004,"solve_s":0.859,"total_s":0.863,"iterations":300,"exploitability_pct":0.09368,"oop_ev_pct":32.17511,"storage_mb":2,"root":[0.9968, 0.0032, 0.0, 0.0]}
+off 1 new {"spot":"turn_srp","build_s":0.003,"solve_s":0.823,"total_s":0.827,"iterations":300,"exploitability_pct":0.09368,"oop_ev_pct":32.17511,"storage_mb":2,"root":[0.9968, 0.0032, 0.0, 0.0]}
+off 2 new {"spot":"turn_srp","build_s":0.002,"solve_s":0.829,"total_s":0.831,"iterations":300,"exploitability_pct":0.09368,"oop_ev_pct":32.17511,"storage_mb":2,"root":[0.9968, 0.0032, 0.0, 0.0]}
+off 2 base {"spot":"turn_srp","build_s":0.002,"solve_s":0.870,"total_s":0.871,"iterations":300,"exploitability_pct":0.09368,"oop_ev_pct":32.17511,"storage_mb":2,"root":[0.9968, 0.0032, 0.0, 0.0]}
+off 3 base {"spot":"turn_srp","build_s":0.002,"solve_s":0.831,"total_s":0.833,"iterations":300,"exploitability_pct":0.09368,"oop_ev_pct":32.17511,"storage_mb":2,"root":[0.9968, 0.0032, 0.0, 0.0]}
+off 3 new {"spot":"turn_srp","build_s":0.002,"solve_s":0.839,"total_s":0.841,"iterations":300,"exploitability_pct":0.09368,"oop_ev_pct":32.17511,"storage_mb":2,"root":[0.9968, 0.0032, 0.0, 0.0]}
+on 1 base {"spot":"turn_srp","build_s":0.001,"solve_s":0.958,"total_s":0.960,"iterations":300,"exploitability_pct":0.09976,"oop_ev_pct":32.17461,"storage_mb":2,"root":[0.997, 0.003, 0.0, 0.0]}
+on 1 new {"spot":"turn_srp","build_s":0.001,"solve_s":0.930,"total_s":0.931,"iterations":300,"exploitability_pct":0.09976,"oop_ev_pct":32.17461,"storage_mb":2,"root":[0.997, 0.003, 0.0, 0.0]}
+on 2 new {"spot":"turn_srp","build_s":0.001,"solve_s":0.946,"total_s":0.947,"iterations":300,"exploitability_pct":0.09976,"oop_ev_pct":32.17461,"storage_mb":2,"root":[0.997, 0.003, 0.0, 0.0]}
+on 2 base {"spot":"turn_srp","build_s":0.001,"solve_s":0.966,"total_s":0.967,"iterations":300,"exploitability_pct":0.09976,"oop_ev_pct":32.17461,"storage_mb":2,"root":[0.997, 0.003, 0.0, 0.0]}
+on 3 base {"spot":"turn_srp","build_s":0.001,"solve_s":0.981,"total_s":0.982,"iterations":300,"exploitability_pct":0.09976,"oop_ev_pct":32.17461,"storage_mb":2,"root":[0.997, 0.003, 0.0, 0.0]}
+on 3 new {"spot":"turn_srp","build_s":0.001,"solve_s":0.935,"total_s":0.936,"iterations":300,"exploitability_pct":0.09976,"oop_ev_pct":32.17461,"storage_mb":2,"root":[0.997, 0.003, 0.0, 0.0]}

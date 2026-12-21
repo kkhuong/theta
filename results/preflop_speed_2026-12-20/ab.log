@@ -1,0 +1,80 @@
+waiting for the benchmark lock (bench.sh 90025 1797836330)
+waiting for the benchmark lock (bench.sh 90025 1797836330)
+waiting for the benchmark lock (bench.sh 90025 1797836330)
+waiting for the benchmark lock (bench.sh 90025 1797836330)
+waiting for the benchmark lock (bench.sh 50011 1797838202)
+lock taken 23:38:22
+quiet 23:39:07, load 2.72 9.65 25.92
+base  fgs_ft6_2      rep 1  wall 0.56  cpu 5.30  rss 195543040  fp 4.445171693548e4
+new   fgs_ft6_2      rep 1  wall 0.42  cpu 4.01  rss 194936832  fp 4.445171693548e4
+new   fgs_ft6_2      rep 2  wall 0.41  cpu 4.01  rss 194707456  fp 4.445171693548e4
+base  fgs_ft6_2      rep 2  wall 0.51  cpu 5.00  rss 195149824  fp 4.445171693548e4
+base  fgs_ft6_2      rep 3  wall 0.51  cpu 4.92  rss 196083712  fp 4.445171693548e4
+new   fgs_ft6_2      rep 3  wall 0.41  cpu 4.00  rss 194691072  fp 4.445171693548e4
+base  fgs_ft9_2      rep 1  wall 14.15  cpu 146.04  rss 238059520  fp 1.967572570637e5
+new   fgs_ft9_2      rep 1  wall 11.55  cpu 119.68  rss 234373120  fp 1.967572570637e5
+new   fgs_ft9_2      rep 2  wall 11.63  cpu 119.85  rss 234618880  fp 1.967572570637e5
+base  fgs_ft9_2      rep 2  wall 14.95  cpu 147.92  rss 236863488  fp 1.967572570637e5
+base  fgs_ft9_2      rep 3  wall 14.50  cpu 147.22  rss 234799104  fp 1.967572570637e5
+new   fgs_ft9_2      rep 3  wall 11.74  cpu 120.08  rss 237027328  fp 1.967572570637e5
+base  fgs_ft8nl_2    rep 1  wall 5.42  cpu 54.68  rss 216514560  fp 1.292525810176e5
+new   fgs_ft8nl_2    rep 1  wall 4.36  cpu 43.85  rss 216416256  fp 1.292525810176e5
+new   fgs_ft8nl_2    rep 2  wall 4.35  cpu 43.63  rss 216711168  fp 1.292525810176e5
+base  fgs_ft8nl_2    rep 2  wall 5.30  cpu 54.51  rss 215924736  fp 1.292525810176e5
+base  fgs_ft8nl_2    rep 3  wall 5.33  cpu 54.46  rss 216924160  fp 1.292525810176e5
+new   fgs_ft8nl_2    rep 3  wall 4.28  cpu 43.76  rss 219348992  fp 1.292525810176e5
+base  fgs_ft6ko_2    rep 1  wall 0.55  cpu 5.45  rss 195526656  fp 5.193837091575e4
+new   fgs_ft6ko_2    rep 1  wall 0.44  cpu 4.32  rss 195936256  fp 5.193837091575e4
+new   fgs_ft6ko_2    rep 2  wall 0.45  cpu 4.38  rss 194904064  fp 5.193837091575e4
+base  fgs_ft6ko_2    rep 2  wall 0.56  cpu 5.48  rss 196198400  fp 5.193837091575e4
+base  fgs_ft6ko_2    rep 3  wall 0.56  cpu 5.45  rss 195526656  fp 5.193837091575e4
+new   fgs_ft6ko_2    rep 3  wall 0.46  cpu 4.42  rss 194756608  fp 5.193837091575e4
+base  fgs_ft6_3      rep 1  wall 9.03  cpu 90.53  rss 226099200  fp 4.445174885859e4
+new   fgs_ft6_3      rep 1  wall 6.89  cpu 70.71  rss 227852288  fp 4.445174885859e4
+new   fgs_ft6_3      rep 2  wall 6.84  cpu 70.81  rss 227835904  fp 4.445174885859e4
+base  fgs_ft6_3      rep 2  wall 8.61  cpu 89.09  rss 228261888  fp 4.445174885859e4
+base  fgs_ft6_3      rep 3  wall 8.58  cpu 88.74  rss 225886208  fp 4.445174885859e4
+new   fgs_ft6_3      rep 3  wall 6.82  cpu 70.63  rss 227311616  fp 4.445174885859e4
+base  mtt1000        rep 1  wall 0.11  cpu 0.76  rss 210616320  fp 4.072039503427e5
+new   mtt1000        rep 1  wall 0.10  cpu 0.76  rss 210386944  fp 4.072039503427e5
+new   mtt1000        rep 2  wall 0.10  cpu 0.75  rss 209895424  fp 4.072039503427e5
+base  mtt1000        rep 2  wall 0.10  cpu 0.77  rss 210337792  fp 4.072039503427e5
+base  mtt1000        rep 3  wall 0.10  cpu 0.75  rss 210452480  fp 4.072039503427e5
+new   mtt1000        rep 3  wall 0.10  cpu 0.76  rss 210436096  fp 4.072039503427e5
+base  nash6          rep 1  wall 1.48  cpu 8.57  rss 125239296  fp 1a82beadd319c8f4
+new   nash6          rep 1  wall 3.48  cpu 9.60  rss 124780544  fp 1a82beadd319c8f4
+new   nash6          rep 2  wall 1.49  cpu 8.77  rss 125321216  fp 1a82beadd319c8f4
+base  nash6          rep 2  wall 1.45  cpu 8.64  rss 125255680  fp 1a82beadd319c8f4
+base  nash6          rep 3  wall 1.47  cpu 8.77  rss 124796928  fp 1a82beadd319c8f4
+new   nash6          rep 3  wall 1.47  cpu 8.65  rss 124895232  fp 1a82beadd319c8f4
+base  mc6            rep 1  wall 6.02  cpu 62.52  rss 10371072  fp 736cc661cb191c59
+new   mc6            rep 1  wall 5.95  cpu 62.34  rss 10371072  fp 8e04bedc523889c2
+new   mc6            rep 2  wall 5.91  cpu 62.30  rss 10223616  fp 4b364f0d1d27b82f
+base  mc6            rep 2  wall 5.97  cpu 62.92  rss 10240000  fp dfccb48f6d6069a5
+base  mc6            rep 3  wall 5.93  cpu 62.27  rss 10289152  fp 0cd186760e0de5ef
+new   mc6            rep 3  wall 8.04  cpu 62.03  rss 10240000  fp 2c33b4790a29756c
+base  mc6_det        rep 1  wall 3.49  cpu 3.46  rss 8912896  fp 9216b87716810406
+new   mc6_det        rep 1  wall 3.19  cpu 3.18  rss 8945664  fp 9216b87716810406
+new   mc6_det        rep 2  wall 3.21  cpu 3.19  rss 8945664  fp 9216b87716810406
+base  mc6_det        rep 2  wall 3.39  cpu 3.36  rss 8912896  fp 9216b87716810406
+base  mc6_det        rep 3  wall 3.38  cpu 3.36  rss 8912896  fp 9216b87716810406
+new   mc6_det        rep 3  wall 3.00  cpu 2.99  rss 8945664  fp 9216b87716810406
+base  play100        rep 1  wall 0.10  cpu 0.09  rss 7634944  fp fa877b1072880bbc
+new   play100        rep 1  wall 0.09  cpu 0.09  rss 7602176  fp fa877b1072880bbc
+new   play100        rep 2  wall 0.09  cpu 0.09  rss 7602176  fp fa877b1072880bbc
+base  play100        rep 2  wall 0.09  cpu 0.09  rss 7634944  fp fa877b1072880bbc
+base  play100        rep 3  wall 0.09  cpu 0.09  rss 7634944  fp fa877b1072880bbc
+new   play100        rep 3  wall 0.09  cpu 0.09  rss 7602176  fp fa877b1072880bbc
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+fgs_ft6_2           0.510      0.410   -19.6%     195.5     194.7    -0.4%  ok  identical
+fgs_ft9_2          14.500     11.630   -19.8%     236.9     234.6    -1.0%  ok  identical
+fgs_ft8nl_2         5.330      4.350   -18.4%     216.5     216.7    +0.1%  ok  identical
+fgs_ft6ko_2         0.560      0.450   -19.6%     195.5     194.9    -0.3%  ok  identical
+fgs_ft6_3           8.610      6.840   -20.6%     226.1     227.8    +0.8%  ok  identical
+mtt1000             0.100      0.100    +0.0%     210.5     210.4    -0.0%  ok  identical
+nash6               1.470      1.490    +1.4%     125.2     124.9    -0.2%  ok  identical
+mc6                 5.970      5.950    -0.3%      10.3      10.2    -1.0%  ok
+mc6_det             3.390      3.190    -5.9%       8.9       8.9    +0.0%  ok  identical
+play100             0.090      0.090    +0.0%       7.6       7.6    +0.0%  ok  identical
+
+0 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)
