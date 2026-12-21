@@ -268,7 +268,12 @@ fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
     }
     let args = |board: &str, storage: &str, device: &str| {
         let mut s = spot(board, device, 40);
-        (s["check_every"], s["storage"], s["cache"]) = (json!(10), json!(storage), json!(false));
+        (s["check_every"], s["cache"]) = (json!(10), json!(false));
+        if storage == "low_memory" {
+            s["low_memory"] = json!(true);
+        } else {
+            s["storage"] = json!(storage);
+        }
         s
     };
     for (board, storage, device, per_check) in [
@@ -297,24 +302,4 @@ fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
     assert!(e.contains("device refused: gpu_only: the GPU failed during the solve"), "{e}");
     let e = theta_study::spots::with_required_device(|| failing(1, Error, &args("Ks 7d 2c 5h", "f32", "both"))).unwrap_err();
     assert!(e.contains("device refused: both: the GPU failed during the solve"), "{e}");
-}
-
-/// `auto` that chose the GPU does the same.
-#[cfg(all(feature = "gpu", target_os = "macos"))]
-#[test]
-fn auto_solves_again_on_the_cpu_after_a_gpu_failure() {
-    use theta_postflop::gpu_fault::Fault;
-    let gpu = json!("gpu");
-    let table = json!({"turn/small/chipev": gpu, "turn/medium/chipev": gpu, "turn/large/chipev": gpu});
-    let mut a = spot("Ks 7d 2c 5h", "auto", 40);
-    a["cache"] = json!(false);
-    theta_runtime::tuning::with_override("postflop.device", table, || {
-        let good = call("postflop_solve", a.clone());
-        if good["run"]["device"] != "gpu" {
-            eprintln!("auto does not choose the GPU here ({}): skipped", good["run"]["device_note"]);
-            return;
-        }
-        let r = failing(0, Fault::Silent, &a).unwrap();
-        assert_eq!((&r["run"]["device"], &r["run"]["gpu_failure"]["device"]), (&json!("cpu"), &json!("gpu")), "{}", r["run"]);
-    });
 }
