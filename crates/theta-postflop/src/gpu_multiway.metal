@@ -155,66 +155,9 @@ inline bool alive(device const uint *nz, device const uint *nzi, uint v, uint tr
     return true;
 }
 
-// Neumaier's compensated sum.
-inline void kadd(thread float &s, thread float &c, float x) {
-    float t = s + x;
-    if (fabs(s) >= fabs(x)) c += (s - t) + x; else c += (x - t) + s;
-    s = t;
-}
-
 struct Ctx { uint goff; uint ng; uint hgoff; uint segoff; };
 
-// The terminal kernel's arithmetic: `DF` 1 (the host's define) double-float (a value as an unevaluated sum hi + lo of
-// two f32, about 48 bits: TwoSum additions, FMA products), else f32 with compensated running sums. W: floats per value.
-#ifndef DF
-#define DF 1
-#endif
-#if DF
-struct R { float hi; float lo; };
-inline R rv(float x) { return R{x, 0.0f}; }
-inline R two_sum(float a, float b) {
-    float s = a + b;
-    float bb = s - a;
-    return R{s, (a - (s - bb)) + (b - bb)};
-}
-inline R operator+(R a, R b) {
-    R s = two_sum(a.hi, b.hi);
-    float lo = s.lo + (a.lo + b.lo);
-    float hi = s.hi + lo;
-    return R{hi, lo - (hi - s.hi)};
-}
-inline R operator-(R a) { return R{-a.hi, -a.lo}; }
-inline R operator-(R a, R b) { return a + (-b); }
-inline R operator*(R a, R b) {
-    float p = a.hi * b.hi;
-    float e = fma(a.hi, b.hi, -p) + (a.hi * b.lo + a.lo * b.hi);
-    float hi = p + e;
-    return R{hi, e - (hi - p)};
-}
-inline float fv(R a) { return a.hi + a.lo; }
-inline bool is0(R a) { return a.hi == 0.0f; }
-#define W 2u
-inline R ld(device const float *p) { return R{p[0], p[1]}; }
-inline void st(device float *p, R a) { p[0] = a.hi; p[1] = a.lo; }
-struct Acc { R s; };
-inline Acc acc0() { return Acc{rv(0.0f)}; }
-inline void add(thread Acc &a, float x) { a.s = a.s + rv(x); }
-inline void addr(thread Acc &a, R x) { a.s = a.s + x; }
-inline R sum(Acc a) { return a.s; }
-#else
-typedef float R;
-inline R rv(float x) { return x; }
-inline float fv(R a) { return a; }
-inline bool is0(R a) { return a == 0.0f; }
-#define W 1u
-inline R ld(device const float *p) { return p[0]; }
-inline void st(device float *p, R a) { p[0] = a; }
-struct Acc { float s; float c; };
-inline Acc acc0() { return Acc{0.0f, 0.0f}; }
-inline void add(thread Acc &a, float x) { kadd(a.s, a.c, x); }
-inline void addr(thread Acc &a, R x) { kadd(a.s, a.c, x); }
-inline R sum(Acc a) { return a.s + a.c; }
-#endif
+// The terminal kernel's arithmetic (`R`, `Acc`, `W`): gpu_df.metal, prepended by the host.
 
 // Card y's hands of kind kd (0 j, 1 k, 2 j x k; `co` j's or k's context) by class against strength s: below, at,
 // above, from the prefix sums of phase A (binary search for the first hand at s, then past the ties).
@@ -306,13 +249,15 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
     float tol = p.snap * umax * aj * ak;
     R u[9];
     for (uint i = 0; i < 9; i++) u[i] = rv(U[i]);
-    // Phase C: each of the traverser's hands.
-    for (uint h = t; h < ni; h += tn) {
+    // Phase C: each of the traverser's hands, taken in strength order (its card-52 segment) so that neighbouring
+    // threads search the same places.
+    uint ord = sego[ci.segoff + 52];
+    for (uint i = t; i < ni; i += tn) {
+        uint e0 = seg[ord + i];
+        uint h = e0 & 0xFFFFu, s = e0 >> 16;
         uint ch = hcombo[hoi + h];
         uint hc = cc[ch];
         uint h1 = hc & 0xFFu, h2 = hc >> 8;
-        uint g = hg[ci.hgoff + h];
-        uint s = gstr[ci.goff + g];
         // Class masses at card y: 0 below, 1 at, 2 above (total minus the two).
         R mj[3], mk[3], me[3];
         {

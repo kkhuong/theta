@@ -524,3 +524,27 @@ mod metal {
     }
 }
 
+
+/// The double-float canary (any backend: `sum` adds the slice in one GPU thread with the shared double-float header
+/// and returns (hi, lo)): 1 + 1000 x 2^-30 needs more than f32's 24 bits; the low word must carry it and the pair
+/// must be exact. Fails under fast math (wgpu on Metal: expected to fail, not run).
+pub(crate) fn check_df_canary(sum: impl Fn(&[f32]) -> Result<(f32, f32), String>) {
+    let tiny = (-30f32).exp2();
+    let mut xs = vec![1.0f32];
+    xs.extend(std::iter::repeat_n(tiny, 1000));
+    let (hi, lo) = sum(&xs).unwrap();
+    assert!(lo != 0.0, "the low word is 0: the double-float sum lost its error term (fast math?)");
+    assert_eq!(hi as f64 + lo as f64, 1.0 + 1000.0 * (tiny as f64), "double-float sum not exact: {hi} + {lo}");
+}
+
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+mod gpu_df_tests {
+    #[test]
+    fn gpu_df_canary_metal() {
+        if !crate::gpu_multiway::GpuMultiway::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        super::check_df_canary(crate::gpu_multiway::df_canary);
+    }
+}
