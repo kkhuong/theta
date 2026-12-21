@@ -1360,7 +1360,7 @@ impl GpuSolver {
         let locks = crate::subtree_plan::has_locks(game);
         // The prefix-sum terminal kernel's threadgroup rows are sized by the larger range (`term_ps`).
         let source = |xsum: bool| {
-            format!("#define PS_MAXH {}\n#define LOCKS {}\n#define XSUM {}\n{}\n#undef W\n{SHADER}", maxh.max(1), locks as u32, xsum as u32, include_str!("gpu_df.metal"))
+            format!("#define PS_MAXH {}\n#define LOCKS {}\n#define XSUM {}\n{}\n{SHADER}", maxh.max(1), locks as u32, xsum as u32, include_str!("gpu_df.metal"))
         };
         let lib = dev
             .newLibraryWithSource_options_error(&NSString::from_str(&source(false)), None)
