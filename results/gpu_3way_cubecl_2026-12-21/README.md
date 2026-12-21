@@ -84,8 +84,10 @@ is now formed with `fma(a, b, 0)`, and the device probe checks products too (`gp
 
 ### f32 sums (`THETA_GPU3_DF=0`)
 
-The low-memory river solve **failed on the old kernel** (largest gain 15.6 % of the pot, the CPU's band 10.7) **and
-passed on the tuned one**; the cause was not isolated. The pass is not evidence that f32 is safe.
+The low-memory river solve failed on the old kernel (largest gain 15.6 % of the pot, the CPU's band 10.7) and passed on
+the tuned one. **Neither says anything about f32**: on that river 29 of 96 CPU-only runs miss the same bar when their
+starting weights move by 1e-6 (`gpu3_low_memory_spread`). Low memory is now checked one iteration at a time there, and
+as a whole solve on the small turn. Double-float stays the default; f32's accuracy is not established.
 
 ### wgpu: refused, not passed
 

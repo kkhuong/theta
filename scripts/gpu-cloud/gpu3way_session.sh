@@ -2,7 +2,7 @@
 # The 3-player CubeCL job (results/gpu_3way_cubecl_2026-12-21): run INSIDE an ssh pod started by the shared launcher
 # with the code (`runpod.sh launch --gpu "NVIDIA GeForce RTX 4090" --ssh --code --minutes N --yes`: /opt/theta).
 #
-#   bash scripts/gpu-cloud/gpu3way_session.sh [setup|tests|timings|all]
+#   bash scripts/gpu-cloud/gpu3way_session.sh [setup|tests|split|timings|solves|all]
 #
 # setup: packages, NVIDIA Vulkan (nvidia_vulkan.sh), Rust, the release build of the tests and gpu3_cubecl_bench
 # (gpu-cubecl, gpu-cubecl-cuda). tests: the shared 3-way checks (gpu_multiway_check: every terminal against
@@ -58,7 +58,7 @@ tests() {
     for df in 1 0; do
       say "tests: $rt, double-float $df"
       THETA_CUBECL_RUNTIME=$rt THETA_GPU3_DF=$df cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- \
-        gpu3_cubecl gpu_df_cubecl gpu3_router --nocapture --test-threads 1 > "$OUT/raw/tests_${rt}_df$df.txt" 2>&1
+        gpu3_cubecl gpu_df gpu3_router auto_needs --nocapture --test-threads 1 > "$OUT/raw/tests_${rt}_df$df.txt" 2>&1
       echo "tests_${rt}_df${df}_exit: $?" >> "$OUT/machine.txt"
     done
   done
@@ -83,7 +83,32 @@ timings() {
   done
 }
 
+# The kernel for terminals with at most two hands live (SPLIT=0: the three-hand kernel takes them too), in turns.
+split() {
+  local bench=$CARGO_TARGET_DIR/release/examples/gpu3_cubecl_bench
+  for class in river river_growing turn flop label label_wide; do
+    case $class in river*) it=200 ;; turn) it=20 ;; *) it=5 ;; esac
+    for rep in 1 2 3; do
+      for sp in 1 0; do
+        say "split $sp: $class rep $rep"
+        SPLIT=$sp THETA_CUBECL_RUNTIME=cuda CPU=0 PROFILE=1 timeout 600 "$bench" "$class" "$it" 2>&1 | sed "s/^/split=$sp /" >> "$OUT/raw/split_$class.txt"
+      done
+    done
+  done
+}
+
+# Whole solves (set-up, iterations, write-back) against the CPU's, the numbers `auto_min_decisions` rests on.
+solves() {
+  local bench=$CARGO_TARGET_DIR/release/examples/gpu3_cubecl_bench
+  for x in river:500 river_big:500 turn_mid:300 turn:200 flop:60 label:60 label_wide:60; do
+    say "solve $x"
+    SOLVE=${x#*:} THETA_CUBECL_RUNTIME=cuda timeout 1800 "$bench" "${x%%:*}" 2>&1 | tee -a "$OUT/raw/solves.txt"
+  done
+}
+
 case $STEP in
+  split) split ;;
+  solves) solves ;;
   setup) setup ;;
   tests) tests ;;
   timings) timings ;;

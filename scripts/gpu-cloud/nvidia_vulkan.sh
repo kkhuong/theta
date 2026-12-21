@@ -57,11 +57,16 @@ if [ -e "$LIBDIR/libGLX_nvidia.so.$V" ] && [ -e "$LIBDIR/libnvidia-glvkspirv.so.
 else
   run=/tmp/NVIDIA-Linux-x86_64-$V.run
   if [ ! -s "$run" ]; then
-    for u in "https://us.download.nvidia.com/tesla/$V/NVIDIA-Linux-x86_64-$V.run" \
-             "https://download.nvidia.com/XFree86/Linux-x86_64/$V/NVIDIA-Linux-x86_64-$V.run"; do
-      say "download $u"
-      curl -fsSL --retry 3 -m 300 -o "$run" "$u" && break
-      rm -f "$run"
+    # NVIDIA's servers sometimes answer 403 to a CI runner for files that exist (2026-12-21); curl's --retry does not
+    # retry a 403, so three rounds over the mirrors.
+    for wait in 0 20 60; do
+      sleep "$wait"
+      for u in "https://us.download.nvidia.com/tesla/$V/NVIDIA-Linux-x86_64-$V.run" \
+               "https://download.nvidia.com/XFree86/Linux-x86_64/$V/NVIDIA-Linux-x86_64-$V.run"; do
+        say "download $u"
+        curl -fsSL --retry 3 -m 300 -o "$run" "$u" && break 2
+        rm -f "$run"
+      done
     done
   fi
   [ -s "$run" ] || { say "could not download NVIDIA's installer for $V"; exit 1; }
