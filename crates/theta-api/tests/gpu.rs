@@ -245,3 +245,61 @@ fn gpu_without_the_feature_falls_back() {
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap().contains("--features gpu"), "{}", r["run"]);
 }
+
+/// Solves `args` with the GPU failing `skip` steps into it.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+fn failing(skip: u32, fault: theta_postflop::gpu_fault::Fault, args: &Value) -> Result<Value, String> {
+    use theta_postflop::gpu_fault::inject;
+    inject(Some((skip, fault)));
+    let r = theta_study::spots::with_device_warnings(|| theta_api::call("postflop_solve", args));
+    assert_eq!(inject(None), None, "the failure was never reached: {args}");
+    r.map(|o| o.json)
+}
+
+/// The GPU fails at the start, midway, at the last iteration, or when its rows are read for an exploitability check or
+/// at the end: device gpu and both give the CPU's own answer to the bit and say what happened; gpu_only is an error.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
+    use theta_postflop::gpu_fault::Fault::*;
+    if !theta_study::spots::gpu_ready() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let args = |board: &str, storage: &str, device: &str| {
+        let mut s = spot(board, device, 40);
+        (s["check_every"], s["cache"]) = (json!(10), json!(false));
+        if storage == "low_memory" {
+            s["low_memory"] = json!(true);
+        } else {
+            s["storage"] = json!(storage);
+        }
+        s
+    };
+    for (board, storage, device, per_check) in [
+        // Steps between two checks: one command of 10 iterations, or the split's two passes an iteration.
+        ("Ks 7d 2c 5h 9s", "f32", "gpu", 1),
+        ("Ks 7d 2c 5h", "f32", "gpu", 1),
+        ("Ks 7d 2c 5h 9s", "low_memory", "gpu", 1),
+        ("Ks 7d 2c 5h", "f32", "both", 20),
+    ] {
+        let cpu = call("postflop_solve", args(board, storage, "cpu"));
+        for (skip, fault) in [(0, Error), (0, Silent), (2 * per_check, LateError), (2 * per_check, Silent), (4 * per_check - 1, Error), (4 * per_check - 1, Silent), (per_check, CopyBack)] {
+            let what = format!("{board} {storage} {device} {fault:?} after {skip}");
+            let r = failing(skip, fault, &args(board, storage, device)).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let run = &r["run"];
+            assert_eq!((&run["device"], &run["iterations"], &run["gpu_failure"]["device"]), (&json!("cpu"), &json!(40), &json!(device)), "{what}: {run}");
+            assert!(run.get("gpu_kernel").is_none(), "{what}: {run}");
+            for k in ["game_value", "exploitability", "best_response", "iterations"] {
+                assert_eq!(r[k], cpu[k], "{what}: {k}");
+            }
+            let note = run["device_note"].as_str().unwrap_or_default();
+            assert!(note.contains("the GPU failed during the solve") && note.contains("solved again from the start on the CPU"), "{what}: {run}");
+            assert!(r["warnings"].to_string().contains("the GPU failed during the solve"), "{what}: {}", r["warnings"]);
+        }
+    }
+    let e = failing(1, Silent, &args("Ks 7d 2c 5h 9s", "f32", "gpu_only")).unwrap_err();
+    assert!(e.contains("device refused: gpu_only: the GPU failed during the solve"), "{e}");
+    let e = theta_study::spots::with_required_device(|| failing(1, Error, &args("Ks 7d 2c 5h", "f32", "both"))).unwrap_err();
+    assert!(e.contains("device refused: both: the GPU failed during the solve"), "{e}");
+}

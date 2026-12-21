@@ -2056,6 +2056,15 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
     .clone()
 }
 
+/// `f`, a panic of the CubeCL runtime (some report a lost device or a failed allocation so) returned as an error. The
+/// solver is not used again after one (`gpu_kernel::GpuRun::failed`).
+fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        Err(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message")))
+    })
+}
+
 /// Polls a future that the runtimes resolve without an executor.
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
     let mut f = std::pin::pin!(f);
@@ -2240,8 +2249,36 @@ impl CubeclSolver {
         4 * (self.tab_len + self.plan.entries.max(1) + self.ssum_len + self.vrow_len + self.fp8_len + self.sc8_len + self.bmat_len)
     }
 
-    /// `count` iterations: four launches each (both traversers, the units then the top tree), then waits for them.
+    /// `count` iterations: four launches each (both traversers, the units then the top tree), then waits for them. An
+    /// error (the device's, a panic of the runtime, or no trace of the work: `crate::gpu_fault`) leaves the rows
+    /// unusable.
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+        use crate::gpu_fault::{next, written, Fault, INJECTED, UNWRITTEN};
+        if count == 0 {
+            return Ok(());
+        }
+        let fault = next();
+        no_panic(|| {
+            // The value rows are rewritten by every pass: a fresh buffer of marks, checked after the step.
+            self.vrow = self.client.create_from_slice(&bytes_f32(&vec![UNWRITTEN; self.vrow_len]));
+            if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
+                self.launch(count);
+            }
+            block_on(self.client.sync()).map_err(|e| format!("CubeCL: {e:?}"))?;
+            if matches!(fault, Some(Fault::Error | Fault::LateError)) {
+                return Err(format!("CubeCL: {INJECTED}"));
+            }
+            let rows = f32_of(&self.client.read_one(self.vrow.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
+            // The last pass is player 1's: every unit root's row, and the tree root's.
+            let top = (!self.plan.single).then_some(0u32);
+            self.plan.units.iter().copied().chain(top).try_for_each(|v| {
+                let at = self.plan.nodes[v as usize].vslot as usize * self.plan.maxh;
+                written(&rows[at..at + self.plan.n[1] as usize], "the subtrees' values")
+            })
+        })
+    }
+
+    fn launch(&mut self, count: u32) {
         let units = self.plan.units.len() as u32;
         let s = self.shape;
         for _ in 0..count {
@@ -2318,11 +2355,14 @@ impl CubeclSolver {
                 }
             }
         }
-        block_on(self.client.sync()).map_err(|e| format!("CubeCL: {e:?}"))
     }
 
     /// The regrets, sums and iteration count back into `game`.
     pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
+        no_panic(|| self.read_back(game))
+    }
+
+    fn read_back(&self, game: &mut Game) -> Result<(), String> {
         let mut r = f32_of(&self.client.read_one(self.regrets.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
         r.truncate(self.plan.entries);
         let s = if self.plan.li {

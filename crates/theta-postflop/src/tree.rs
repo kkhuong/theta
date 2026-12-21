@@ -991,6 +991,16 @@ impl Packed {
         self.regret_scale = scale;
     }
 
+    /// Every regret and sum 0, as a new body's (an 8-bit body stays one: its marker is in `strat_scale`).
+    pub(crate) fn zero(&mut self) {
+        self.regrets.fill(0);
+        self.strat.fill(0);
+        self.regret_scale = 0.0;
+        if !self.is_fp8() {
+            self.strat_scale = 0.0;
+        }
+    }
+
     /// Encode `regrets` and `strat` into this node's rows (in place when the lengths agree). An 8-bit body keeps the
     /// regrets only: `regrets`, or `strat` when the regrets are all 0 (a saved strategy: the last iterate is the
     /// normalised regrets, so the strategy stands for them).

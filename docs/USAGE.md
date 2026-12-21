@@ -1099,6 +1099,10 @@ and are never left on the CPU silently when a GPU is there):
   `gpu` or `both` that cannot run, an unusable GPU, a tree the GPU does not take, locks), the reason is in
   `run.device_warning`, in the answer's `warnings`, once per process on stderr, and on the app's device badge.
   `THETA_DEVICE_WARNINGS=off` silences it (the test suite sets it: the goldens do not depend on the machine).
+- **A GPU that fails during a solve** (a timeout, out of memory, a lost device, or work that never ran): nothing it left
+  is used. `gpu`, `both` and `auto` start again from the first iteration on the CPU and say so in `run.device_note`, the
+  warnings above and `run.gpu_failure` (`device`, `error`, `lost_ms`); a `time_limit` keeps counting from the first
+  start. `gpu_only` gives the error.
 - **`"device": "gpu_only"`** (or `THETA_DEVICE=gpu_only`): the GPU or an error (`device refused: ...`), never a CPU
   solve; for benchmarks and scripts, so a missing driver fails fast. `"gpu"` keeps solving on the CPU with the warning.
 - **auto says why**: "CPU: measured 1.8x faster than the gpu for turn/small/chipev on this machine (theta tune)";
