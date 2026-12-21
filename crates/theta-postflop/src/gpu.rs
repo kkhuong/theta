@@ -575,17 +575,15 @@ kernel void term_bx(constant Params &p [[buffer(0)]], device const uint *terms [
 
 // Values of the decisions and chance nodes [lo, lo + count) from their children, and the regret
 // and strategy-sum update at the traverser's decisions.
-kernel void up(constant Params &p [[buffer(0)]], device const uint *kind [[buffer(1)]],
-               device const uint *player [[buffer(2)]], device const uint *first [[buffer(3)]],
-               device const uint *nch [[buffer(4)]], device const uint *card [[buffer(5)]],
-               device const uint *soff [[buffer(6)]], device const float *strat [[buffer(7)]],
-               device float *regrets [[buffer(8)]], device float *ssum [[buffer(9)]],
-               device const float *reach [[buffer(10)]], device float *cfv [[buffer(11)]],
-               device const uint *hands [[buffer(12)]], device const float *weight [[buffer(13)]],
-               device const uint *rslot [[buffer(14)]], device const uint *parent [[buffer(15)]],
-               device const uint *alive [[buffer(16)]], device const uint *moff [[buffer(17)]],
-               device const uint4 *mir [[buffer(18)]], device const uint *perm [[buffer(19)]],
-               uint2 gid [[thread_position_in_grid]]) {
+// Values of the nodes [lo, lo + count) from their children, and the traverser's DCFR update. `fuse`: then the
+// traverser's new strategy too (`rm` of the next pass, which `up_rm` makes unneeded: the same arithmetic on the same
+// regrets, so the same bits).
+inline void up_body(constant Params &p, device const uint *kind, device const uint *player, device const uint *first,
+                    device const uint *nch, device const uint *card, device const uint *soff, device float *strat,
+                    device float *regrets, device float *ssum, device const float *reach, device float *cfv,
+                    device const uint *hands, device const float *weight, device const uint *rslot,
+                    device const uint *parent, device const uint *alive, device const uint *moff,
+                    device const uint4 *mir, device const uint *perm, uint2 gid, bool fuse) {
     if (gid.y >= p.count) return;
     uint v = p.lo + gid.y;
     uint trav = p.trav;
@@ -629,7 +627,29 @@ kernel void up(constant Params &p [[buffer(0)]], device const uint *kind [[buffe
         regrets[e] = r * (r > 0.0f ? p.pos : p.neg) + (cfv[(f + i) * p.maxh + h] - val);
         ssum[e] = ssum[e] * p.gamma + own * strat[e];
     }
+    if (fuse) {
+        // `rm`'s arithmetic, on the regrets just written (this thread's own entries).
+        float s = 0.0f;
+        for (uint i = 0; i < na; i++) s += max(regrets[off + i * n + h], 0.0f);
+        for (uint i = 0; i < na; i++) strat[off + i * n + h] = s > 0.0f ? max(regrets[off + i * n + h], 0.0f) / s : 1.0f / float(na);
+    }
 }
+
+#define UP_ARGS constant Params &p [[buffer(0)]], device const uint *kind [[buffer(1)]], \
+    device const uint *player [[buffer(2)]], device const uint *first [[buffer(3)]], \
+    device const uint *nch [[buffer(4)]], device const uint *card [[buffer(5)]], \
+    device const uint *soff [[buffer(6)]], device float *strat [[buffer(7)]], \
+    device float *regrets [[buffer(8)]], device float *ssum [[buffer(9)]], \
+    device const float *reach [[buffer(10)]], device float *cfv [[buffer(11)]], \
+    device const uint *hands [[buffer(12)]], device const float *weight [[buffer(13)]], \
+    device const uint *rslot [[buffer(14)]], device const uint *parent [[buffer(15)]], \
+    device const uint *alive [[buffer(16)]], device const uint *moff [[buffer(17)]], \
+    device const uint4 *mir [[buffer(18)]], device const uint *perm [[buffer(19)]], \
+    uint2 gid [[thread_position_in_grid]]
+#define UP_CALL(fuse) up_body(p, kind, player, first, nch, card, soff, strat, regrets, ssum, reach, cfv, hands, weight, \
+    rslot, parent, alive, moff, mir, perm, gid, fuse)
+kernel void up(UP_ARGS) { UP_CALL(false); }
+kernel void up_rm(UP_ARGS) { UP_CALL(true); }
 "#;
 
 /// The compact storage's 8-bit codes in Metal (`crate::fp8`), shared by the breadth-first kernels (`SHADER_LI`) and
@@ -941,6 +961,11 @@ pub struct GpuSolver {
     down: Pipeline,
     term: Pipeline,
     up: Pipeline,
+    /// `up` with the traverser's regret matching fused in (`set_fused_regret_matching`).
+    up_rm: Pipeline,
+    /// Regret matching in the values pass (`up_rm`) instead of its own `rm` pass at the start of the next one (DCFR
+    /// with sums only; the same bits).
+    fuse_rm: bool,
     term2: Pipeline,
     term_tg: Pipeline,
     term_ps: Pipeline,
@@ -1714,6 +1739,8 @@ impl GpuSolver {
             down: pipe("down")?,
             term: pipe("term")?,
             up: pipe("up")?,
+            up_rm: pipe("up_rm")?,
+            fuse_rm: false,
             term2: pipe("term2")?,
             term_tg: pipe("term_tg")?,
             term_ps: pipe("term_ps")?,
@@ -1787,6 +1814,15 @@ impl GpuSolver {
     /// 64): for measuring (gpu_bench `GPU_TGW`); the answers do not depend on it.
     pub fn set_threadgroup_width(&mut self, w: usize) {
         self.tg_width = w.clamp(1, 1024);
+    }
+
+    /// Regret matching fused into the values pass (`up_rm`: the traverser's new strategy written where its regrets are
+    /// updated, so the next pass needs no `rm`), DCFR with sums only (the last-iterate mode keeps `rm_li`). The same
+    /// arithmetic on the same regrets: the same bits (`tests::fused_regret_matching_gives_the_same_bits`).
+    pub fn set_fused_regret_matching(&mut self, on: bool) {
+        self.fuse_rm = on;
+        // The next pass matches every decision's regrets once (the last `up` may not have).
+        self.primed = false;
     }
 
     /// Profiling on (`Some`) or off: each phase of an iteration in a command buffer of its own, its GPU time added to
@@ -1891,6 +1927,8 @@ impl GpuSolver {
                 let all = !self.primed;
                 self.primed = true;
                 let (list, count) = if all { (&self.b.act, self.act_nodes) } else { (&self.b.act_p[q as usize], self.act_of[q as usize]) };
+                // Fused (DCFR with sums): the previous pass's `up_rm` already matched player q's regrets.
+                let count = if self.fuse_rm && self.li.is_none() && !all { 0 } else { count };
                 params!(&Params { count, ..base });
                 match &self.li {
                     Some(l) => {
@@ -2039,7 +2077,8 @@ impl GpuSolver {
                     cut!(2);
                     continue;
                 }
-                enc.setComputePipelineState(&self.up);
+                let up = if self.fuse_rm { &self.up_rm } else { &self.up };
+                enc.setComputePipelineState(up);
                 for (i, b) in [
                     &self.b.kind, &self.b.player, &self.b.first, &self.b.nch, &self.b.card, &self.b.soff, &self.b.strat, &self.b.regrets, &self.b.ssum,
                     &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.weight, &self.b.rslot, &self.b.parent, &self.b.alive, &self.b.moff,
@@ -2064,7 +2103,7 @@ impl GpuSolver {
                             set!(i + 1, b);
                         }
                         grid2!(self.maxh, hi - lo);
-                        enc.setComputePipelineState(&self.up);
+                        enc.setComputePipelineState(up);
                         for (i, b) in up_bufs.into_iter().enumerate() {
                             set!(i + 1, b);
                         }
