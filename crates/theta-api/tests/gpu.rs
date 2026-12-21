@@ -141,7 +141,7 @@ fn a_lock_after_a_gpu_solve_runs_on_the_gpu() {
 #[test]
 fn auto_keeps_a_locked_solve_on_the_cpu() {
     let mut s = spot("Ks 7d 2c 5h 9s", "auto", 20);
-    s["bunching"] = json!({"folded": ["22+,A2s+,KTs+,QTs+,ATo+,KJo+"], "method": "exact"});
+    s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"});
     let solved = call("postflop_solve", s);
     assert_eq!(solved["run"]["device"], "gpu", "{}", solved["run"]);
     let h = solved["handle"].as_str().unwrap();
@@ -151,6 +151,21 @@ fn auto_keeps_a_locked_solve_on_the_cpu() {
     let unlocked = call("postflop_lock", json!({"handle": h, "line": "", "unlock": true, "max_iterations": 20}));
     assert_eq!(unlocked["run"]["device"], "gpu", "{}", unlocked["run"]);
     assert_eq!(unlocked["run"]["device_note"], solved["run"]["device_note"]);
+}
+
+/// A lock under device both solves on the CPU with the reason; unlocked, the spot is back on both, without the note.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn an_unlocked_spot_is_back_on_device_both() {
+    let solved = call("postflop_solve", spot("Ks 7d 2c 5h", "both", 20));
+    assert_eq!(solved["run"]["device"], "both", "{}", solved["run"]);
+    let h = solved["handle"].as_str().unwrap();
+    let locked = call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 20}));
+    assert_eq!(locked["run"]["device"], "cpu", "{}", locked["run"]);
+    assert!(locked["run"]["device_note"].as_str().unwrap().contains("node locks"), "{}", locked["run"]);
+    let unlocked = call("postflop_lock", json!({"handle": h, "line": "", "unlock": true, "max_iterations": 20}));
+    assert_eq!(unlocked["run"]["device"], "both", "{}", unlocked["run"]);
+    assert!(!unlocked["run"]["device_note"].as_str().unwrap_or_default().contains("node locks"), "{}", unlocked["run"]);
 }
 
 /// low_memory and storage compact (DCFR+, the last iterate, no strategy sums) on the GPU: the solve runs there, with

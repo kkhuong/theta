@@ -1037,28 +1037,32 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
     let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
     // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
-    // with bunching and on device both (the CPU+GPU split), which expand it.
-    let gpu_reduced = isomorphic && bunching.is_none() && a.device.as_deref() != Some("both") && !sixteen;
-    let last_iterate = low_memory.then(|| {
+    // with bunching, on device both (the CPU+GPU split) and on the CubeCL kernel, which expand it.
+    let requested = device::requested_device(a.device.as_deref());
+    let gpu_reduced = isomorphic && device::gpu_solves_reduced(bunching.is_some(), &requested, sixteen, device::keeps_reduced_trees());
+    let last_iterate_on = |reduced: bool| {
         // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
         // lever only.)
         let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0);
-        let storage_bytes = match (compact, gpu_reduced) {
+        let storage_bytes = match (compact, reduced) {
             (true, true) => est.bytes_isomorphic_compact_levers[at],
             (true, false) => est.bytes_compact_levers[at],
             (false, true) => est.bytes_isomorphic_low_memory,
             (false, false) => est.bytes_low_memory,
         };
-        let count = if gpu_reduced { &est.count_isomorphic } else { &est.count };
+        let count = if reduced { &est.count_isomorphic } else { &est.count };
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
-    });
-    let gpu_tree_bytes = if gpu_reduced { est.bytes_isomorphic } else { est.bytes_uncompressed };
+    };
+    let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
+    let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
     // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
     // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
-    let sixteen_why = sixteen.then(|| device::sixteen_refusal(bunching.is_some(), a.device.as_deref() == Some("both"))).flatten();
+    let sixteen_why = sixteen.then(|| device::sixteen_refusal(bunching.is_some(), requested == "both")).flatten();
     let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
+    // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
+    let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only".to_string()));
     let mut device = choose_device(
-        if (sixteen && sixteen_why.is_some()) || compact_avg { Some("cpu") } else { a.device.as_deref() },
+        if cpu_why.is_some() { Some("cpu") } else { a.device.as_deref() },
         fast,
         bunching,
         gpu_tree_bytes as u64,
@@ -1068,9 +1072,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         last_iterate.or(sixteen_gpu),
         a.gpu_share,
     )?;
-    let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
-    let strict = REQUIRED.with(|r| r.get()) || a.device.as_deref() == Some("gpu_only");
-    if let Some(why) = sixteen_why {
+    let asked = Some(requested.as_str()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let strict = REQUIRED.with(|r| r.get()) || requested == "gpu_only";
+    if let Some(why) = cpu_why {
         if let Some(d) = asked {
             if strict {
                 return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
@@ -1085,6 +1089,14 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
         }
         device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+    }
+    if device.both.is_some() && gpu_reduced {
+        // Auto picked both from the reduced tree's size: the split expands it, so the full one must fit.
+        let need = if low_memory { last_iterate_on(false).1 as f64 } else { est.bytes_uncompressed as f64 * 1.5 } / 1e6;
+        if need > limit_mb {
+            let why = format!("the CPU+GPU split needs the full tree and its working rows, about {need:.0} MB, over the memory limit {limit_mb:.0} MB");
+            device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+        }
     }
     if device.gpu && (!gpu_reduced || device.both.is_some()) {
         // A GPU run that needs the full tree (bunching, device both): build it so, rather than build the reduced one
@@ -1554,7 +1566,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "cancelled": cancelled,
         "estimate": est,
         "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
-        "device_note": spot.device.lock_note.as_ref().or(spot.device.note.as_ref()),
+        "device_note": spot.device.solve_note.as_ref().or(spot.device.note.as_ref()),
         "checks": crate::spike_guard::checks_json(&gr.checks),
         "check_times": timeline,
         "iterate_ms": iterate_ms.round(),
@@ -1566,7 +1578,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
     }
     // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
-    let device_warning = spot.device.lock_note.as_deref().and_then(device::loud).or_else(|| spot.device.warning.clone());
+    let device_warning = spot.device.solve_note.as_deref().and_then(device::loud).or_else(|| spot.device.warning.clone());
     if let Some(w) = device_warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
         run["device_warning"] = json!(w);
         device::warn_once(w);

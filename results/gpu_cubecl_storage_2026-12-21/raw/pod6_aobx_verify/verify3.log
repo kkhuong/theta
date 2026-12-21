@@ -1,0 +1,3 @@
+STEP warn exit 101
+STEP mutant exit 101 (want non-zero)
+ALL-DONE
