@@ -231,6 +231,17 @@ kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
 asan = "none: the site only states lengths to CubeCL; the device memory it describes is outside the sanitizer"
 
 [[site]]
+file = "crates/theta-postflop/src/gpu_multiway_cubecl.rs"
+item = "arg"
+sites = 1
+safety = "`BufferArg::from_raw_parts` only states the element count of a CubeCL handle; every `Buf` is made by `up_u32` (directly or through `up_u16` / `up_f32` / `zeros`) from a vector of exactly `len` four-byte words and never resized; buffers replaced in `eval_terminal` are new `Buf`s of the same kind. Every launch is CubeCL's checked one (bounds-checked indexing in the generated kernel)."
+safe_variant = "none: a GPU buffer's contents have no safe view; the CPU engine (`multiway::Game::iterate`, `Terminal::eval`) is the reference the shared checks (gpu_multiway_check) compare with"
+diff_test = ["gpu3_cubecl_terminals_match_the_cpu_river", "gpu3_cubecl_matches_the_cpu_turn"]
+miri = "none: CubeCL calls into the GPU driver, which Miri cannot run"
+kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
+asan = "none: the site only states lengths to CubeCL; the device memory it describes is outside the sanitizer"
+
+[[site]]
 file = "crates/theta-postflop/src/gpu_subtree.rs"
 item = ["tests16::metal16"]
 sites = 4

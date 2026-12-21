@@ -25,6 +25,12 @@ pub const NONE: u32 = 0xFFFF_FFFF;
 /// The 16-bit tables' "none" (0xFFFF), kept as it is when they are widened.
 pub const NO16: u32 = 0xFFFF;
 
+/// This cube's index in a launch of `x * y` cubes (grids are split so no dimension passes 65,535).
+#[cube]
+fn cube_lin() -> u32 {
+    CUBE_POS_Y * CUBE_COUNT_X + CUBE_POS_X
+}
+
 /// The hand count of player `q`.
 #[cube]
 fn np(q: u32, n0: u32, n1: u32, n2: u32) -> u32 {
@@ -71,9 +77,11 @@ pub fn rm(
     n0: u32,
     n1: u32,
     n2: u32,
+    hcubes: u32,
 ) {
-    let y = CUBE_POS_Y * CUBE_DIM_Y + UNIT_POS_Y;
-    let h = ABSOLUTE_POS_X;
+    let cl = cube_lin();
+    let y = cl / hcubes;
+    let h = (cl % hcubes) * CUBE_DIM_X + UNIT_POS_X;
     if y < count {
         let v = list[(lo + y) as usize] as usize;
         let n = np(player[v], n0, n1, n2);
@@ -114,9 +122,11 @@ pub fn avg(
     n1: u32,
     n2: u32,
     sums: u32,
+    hcubes: u32,
 ) {
-    let y = CUBE_POS_Y * CUBE_DIM_Y + UNIT_POS_Y;
-    let h = ABSOLUTE_POS_X;
+    let cl = cube_lin();
+    let y = cl / hcubes;
+    let h = (cl % hcubes) * CUBE_DIM_X + UNIT_POS_X;
     if y < count {
         let v = list[(lo + y) as usize] as usize;
         let n = np(player[v], n0, n1, n2);
@@ -224,15 +234,20 @@ pub fn down(
     hcombo: &[u32],
     cc: &[u32],
     lo: u32,
+    count: u32,
     n0: u32,
     n1: u32,
     n2: u32,
     only: u32,
 ) {
     let mut flag = Shared::<[Atomic<u32>]>::new_slice(1usize);
-    let v = list[(lo + CUBE_POS_X) as usize];
+    // Cubes past `count` (the grid's rounding) do nothing; the test is uniform over the cube.
+    let me = min(cube_lin(), count - 1);
+    let live = cube_lin() < count;
+    let v = list[(lo + me) as usize];
     let u = par[v as usize];
-    if kind[u as usize] == ACTION {
+    if !live {
+    } else if kind[u as usize] == ACTION {
         let q = player[u as usize];
         if UNIT_POS_X == 0 {
             for r in 0..3u32 {
@@ -341,7 +356,7 @@ pub fn term(
     let mut ab = Shared::<[f32]>::new_slice(160usize);
     let t = UNIT_POS_X;
     let tn = CUBE_DIM_X;
-    let tg = CUBE_POS_X;
+    let tg = cube_lin();
     let ti = lo + tg;
     let v = tlist[ti as usize];
     let ni = np(trav, n0, n1, n2);
@@ -610,9 +625,11 @@ pub fn up(
     plus: u32,
     sums: u32,
     mode: u32,
+    hcubes: u32,
 ) {
-    let yy = CUBE_POS_Y * CUBE_DIM_Y + UNIT_POS_Y;
-    let h = ABSOLUTE_POS_X;
+    let cl = cube_lin();
+    let yy = cl / hcubes;
+    let h = (cl % hcubes) * CUBE_DIM_X + UNIT_POS_X;
     let n = np(trav, n0, n1, n2);
     if yy < count && h < n {
         let v = list[(lo + yy) as usize];
@@ -693,6 +710,628 @@ pub fn up(
                 }
                 val[out] = acc * cf[v as usize];
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Host side: the shared plan (`gpu_multiway_plan`) uploaded through CubeCL, its passes dispatched as `#[cube]` launches.
+// ---------------------------------------------------------------------------------------------------------------------
+
+use cubecl::server::Handle;
+
+use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
+use crate::multiway::solver::Game;
+
+/// Terminal tables in flight are capped at this many bytes (`slots`), as on Metal.
+const SCRATCH_BYTES: usize = 256 << 20;
+/// The largest grid dimension every runtime takes (CUDA's y and z, WebGPU's every dimension).
+const GRID_MAX: u32 = 65_535;
+
+/// A device buffer and its length in elements (launches state it).
+#[derive(Clone)]
+struct Buf {
+    h: Handle,
+    len: usize,
+}
+
+struct Bufs {
+    kind: Buf,
+    player: Buf,
+    par: Buf,
+    edge: Buf,
+    fc: Buf,
+    nch: Buf,
+    soff: Buf,
+    rr: Buf,
+    nz: Buf,
+    vs: Buf,
+    cf: Buf,
+    ioff: Buf,
+    iso: Buf,
+    perm: Buf,
+    list: Buf,
+    tpay: Buf,
+    tctx: Buf,
+    utab: Buf,
+    ctxs: Buf,
+    gstr: Buf,
+    hg: Buf,
+    seg: Buf,
+    sego: Buf,
+    cstr: Buf,
+    hcombo: Buf,
+    cidx: Buf,
+    cc: Buf,
+    tab: Buf,
+    reach: Buf,
+    val: Buf,
+    regrets: Buf,
+    ssum: Buf,
+    strat: Buf,
+}
+
+fn up_u32(client: &Client, x: &[u32]) -> Buf {
+    let v: Vec<u32> = if x.is_empty() { vec![0] } else { x.to_vec() };
+    let bytes: Vec<u8> = v.iter().flat_map(|w| w.to_le_bytes()).collect();
+    Buf { h: client.create_from_slice(&bytes), len: v.len() }
+}
+
+/// A 16-bit table widened to u32 (WGSL has no 16-bit integers; NO16 stays 0xFFFF).
+fn up_u16(client: &Client, x: &[u16]) -> Buf {
+    let w: Vec<u32> = x.iter().map(|&a| a as u32).collect();
+    up_u32(client, &w)
+}
+
+fn up_f32(client: &Client, x: &[f32]) -> Buf {
+    let w: Vec<u32> = x.iter().map(|f| f.to_bits()).collect();
+    up_u32(client, &w)
+}
+
+fn zeros(client: &Client, n: usize) -> Buf {
+    up_u32(client, &vec![0u32; n.max(1)])
+}
+
+fn read_f32(client: &Client, b: &Buf, n: usize) -> Result<Vec<f32>, String> {
+    let bytes = client.read_one(b.h.clone()).map_err(|e| format!("CubeCL: {e:?}"))?;
+    Ok(bytes.chunks_exact(4).take(n).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+}
+
+/// Grid of `total` cubes with no dimension past `GRID_MAX` (kernels read their index with `cube_lin`; cubes past
+/// `total` test their index and do nothing).
+fn grid(total: u32) -> CubeCount {
+    let total = total.max(1);
+    let x = total.min(GRID_MAX);
+    CubeCount::Static(x, total.div_ceil(x), 1)
+}
+
+/// Polls a future that the runtimes resolve without an executor.
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    let mut f = std::pin::pin!(f);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    loop {
+        if let std::task::Poll::Ready(x) = f.as_mut().poll(&mut cx) {
+            return x;
+        }
+        std::thread::yield_now();
+    }
+}
+
+fn sync(client: &Client) -> Result<(), String> {
+    block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))
+}
+
+/// Seconds per kernel kind while profiling (`set_profile`): a sync before and after each launch.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Profile {
+    pub rm: f64,
+    pub down: f64,
+    pub term: f64,
+    pub up: f64,
+    pub dispatches: u64,
+}
+
+/// A 3-player game on a CubeCL device (the Metal solver's `GpuMultiway` over CubeCL).
+pub struct GpuMultiwayCubecl {
+    client: Client,
+    b: Bufs,
+    plan: Plan3,
+    state: PassState,
+    slots: u32,
+    /// Units per cube: terminals, reach rows, the per-hand passes.
+    tg: [u32; 3],
+    profile: Option<Profile>,
+}
+
+impl GpuMultiwayCubecl {
+    /// Flatten `game` onto `client`'s device from its current regrets, strategy sums and iteration count.
+    pub fn new(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
+        let p = plan::build(game)?;
+        let per_slot = p.term_table_floats() * 4;
+        let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
+        let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
+        let len = p.state_len as usize;
+        let mut regrets = vec![0f32; len];
+        let mut sums = vec![0f32; if p.sums { len } else { 0 }];
+        plan::gather_state(game, &p, &mut regrets, &mut sums);
+        let mut reach = vec![0f32; p.reach_len as usize];
+        for q in 0..3 {
+            let o = p.rr[q] as usize;
+            reach[o..o + p.init[q].len()].copy_from_slice(&p.init[q]);
+        }
+        let mut nz = vec![0u32; p.nodes as usize * 3];
+        nz[..3].copy_from_slice(&p.root_nz());
+        let ctx_words: Vec<u32> = p.ctxs.iter().flat_map(|c| [c.goff, c.ng, c.hgoff, c.segoff]).collect();
+        let c = &client;
+        let b = Bufs {
+            kind: up_u32(c, &p.kind),
+            player: up_u32(c, &p.player),
+            par: up_u32(c, &p.par),
+            edge: up_u32(c, &p.edge),
+            fc: up_u32(c, &p.fc),
+            nch: up_u32(c, &p.nch),
+            soff: up_u32(c, &p.soff),
+            rr: up_u32(c, &p.rr),
+            nz: up_u32(c, &nz),
+            vs: up_u32(c, &p.vs),
+            cf: up_f32(c, &p.cf),
+            ioff: up_u32(c, &p.ioff),
+            iso: up_u32(c, &p.iso),
+            perm: up_u32(c, &p.perm),
+            list: up_u32(c, &p.list),
+            tpay: up_u32(c, &p.tpay),
+            tctx: up_u32(c, &p.tctx),
+            utab: up_f32(c, &p.utab),
+            ctxs: up_u32(c, &ctx_words),
+            gstr: up_u16(c, &p.gstr),
+            hg: up_u16(c, &p.hg),
+            seg: up_u32(c, &p.seg),
+            sego: up_u32(c, &p.sego),
+            cstr: up_u16(c, &p.cstr),
+            hcombo: up_u16(c, &p.hcombo),
+            cidx: up_u16(c, &p.cidx),
+            cc: up_u16(c, &p.cc),
+            tab: zeros(c, slots as usize * p.term_table_floats()),
+            reach: up_f32(c, &reach),
+            val: zeros(c, p.value_len as usize),
+            regrets: up_f32(c, &regrets),
+            ssum: up_f32(c, &sums),
+            strat: zeros(c, len),
+        };
+        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [128, 128, 64], profile: None })
+    }
+
+    /// The host plan (tables and lists).
+    pub fn plan(&self) -> &Plan3 {
+        &self.plan
+    }
+
+    /// Bytes of device buffers.
+    pub fn bytes(&self) -> u64 {
+        self.plan.bytes(self.slots as usize)
+    }
+
+    pub fn iteration(&self) -> u32 {
+        self.state.iteration
+    }
+
+    /// Units per cube of the terminal, reach and per-hand kernels (tuning; 128, 128, 64).
+    pub fn set_threadgroups(&mut self, term: usize, down: usize, hand: usize) {
+        self.tg = [term.clamp(32, 1024) as u32, down.clamp(32, 1024) as u32, hand.clamp(1, 1024) as u32];
+    }
+
+    /// Time each kernel kind (slower: a sync around every launch); `profile` reads the sums.
+    pub fn set_profile(&mut self, on: bool) {
+        self.profile = on.then(Profile::default);
+    }
+
+    pub fn profile(&self) -> Option<Profile> {
+        self.profile
+    }
+
+    fn run(&mut self, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
+        let mut e = Enc { b: &self.b, client: &self.client, slots: self.slots, tg: self.tg, profile: self.profile.as_mut() };
+        f(&self.plan, &mut e, &mut self.state);
+        sync(&self.client)
+    }
+
+    /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`), then waits for them.
+    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+        self.run(|p, d, s| {
+            for _ in 0..count {
+                plan::iterate(p, d, s);
+            }
+        })
+    }
+
+    /// Each player's EV under the average strategies and best-response gain against the others' (the CPU's
+    /// `exploitability`, from the GPU's f32 values; `norm[p]` = `Game::norm(p)`).
+    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let ev = self.mode_values(1)?;
+        let br = self.mode_values(2)?;
+        let ev: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &ev[p])).collect();
+        let br: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &br[p])).collect();
+        let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
+        Ok((ev, gain))
+    }
+
+    /// The root value rows of every traverser under `mode` (1 average strategy, 2 best response).
+    pub fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], String> {
+        let mut out: [Vec<f32>; 3] = Default::default();
+        let vs0 = self.plan.vs[0] as usize;
+        for trav in 0..3u32 {
+            self.run(|p, d, s| plan::values_one(p, d, s, mode, trav))?;
+            let n = self.plan.n[trav as usize] as usize;
+            out[trav as usize] = read_f32(&self.client, &self.b.val, vs0 + n)?[vs0..].to_vec();
+        }
+        Ok(out)
+    }
+
+    /// One terminal's values for traverser `trav` under the given reaches (tests and kernel timing): the terminal at
+    /// `list[at]` (an entry of a `term` range of the plan) gets the three rows, then the terminal kernel runs on it
+    /// alone. Overwrites the reach rows the terminal shares with its ancestors (call `iterate` only on a new solver).
+    pub fn eval_terminal(&mut self, at: u32, trav: u32, reach: [&[f32]; 3]) -> Result<Vec<f32>, String> {
+        let v = self.plan.list[at as usize] as usize;
+        assert!(self.plan.kind[v] == plan::TERM, "list entry {at} is not a terminal");
+        let mut r = read_f32(&self.client, &self.b.reach, self.plan.reach_len as usize)?;
+        let mut z: Vec<u32> = read_f32(&self.client, &self.b.nz, self.plan.nodes as usize * 3)?.iter().map(|x| x.to_bits()).collect();
+        for q in 0..3 {
+            let o = self.plan.rr[v * 3 + q] as usize;
+            r[o..o + reach[q].len()].copy_from_slice(reach[q]);
+            z[v * 3 + q] = reach[q].iter().any(|&x| x != 0.0) as u32;
+        }
+        self.b.reach = up_f32(&self.client, &r);
+        self.b.nz = up_u32(&self.client, &z);
+        let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
+        self.run(|_, d, _| d.term(&base))?;
+        let n = self.plan.n[trav as usize] as usize;
+        let o = self.plan.vs[v] as usize;
+        Ok(read_f32(&self.client, &self.b.val, o + n)?[o..].to_vec())
+    }
+
+    /// Copy the device's regrets, strategy sums and iteration count back into `game` (the game it was built from).
+    pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+        let len = self.plan.state_len as usize;
+        let r = read_f32(&self.client, &self.b.regrets, len)?;
+        let s = if self.plan.sums { read_f32(&self.client, &self.b.ssum, len)? } else { vec![] };
+        plan::scatter_state(game, &self.plan, &r, &s);
+        game.iterations = self.state.iteration;
+        Ok(())
+    }
+}
+
+/// One pass's launches (the Metal solver's encoder). CubeCL queues launches in order on the client's stream; `run`
+/// waits once at the end.
+struct Enc<'a> {
+    b: &'a Bufs,
+    client: &'a Client,
+    slots: u32,
+    tg: [u32; 3],
+    profile: Option<&'a mut Profile>,
+}
+
+/// `BufferArg` of one of our buffers.
+fn arg(b: &Buf) -> BufferArg {
+    // SAFETY: a buffer of ours made by `up_u32` / `zeros` with exactly `len` four-byte elements, never resized; the
+    // launches are CubeCL's checked ones (bounds-checked in the kernel).
+    unsafe { BufferArg::from_raw_parts(b.h.clone(), b.len) }
+}
+
+impl Enc<'_> {
+    fn start(&self) -> std::time::Instant {
+        if self.profile.is_some() {
+            let _ = sync(self.client);
+        }
+        std::time::Instant::now()
+    }
+
+    /// Profiling: wait for the launch and add its time to `kind`.
+    fn cut(&mut self, kind: usize, t0: std::time::Instant) {
+        if self.profile.is_none() {
+            return;
+        }
+        let _ = sync(self.client);
+        let t = t0.elapsed().as_secs_f64();
+        let prof = self.profile.as_deref_mut().expect("profiling");
+        match kind {
+            0 => prof.rm += t,
+            1 => prof.down += t,
+            2 => prof.term += t,
+            _ => prof.up += t,
+        }
+        prof.dispatches += 1;
+    }
+
+    /// Cubes for `count` nodes x `n` hands at the per-hand cube size, and the cubes per node.
+    fn hand_grid(&self, n: u32, count: u32) -> (CubeCount, CubeDim, u32) {
+        let tg = self.tg[2].min(n.max(1));
+        let hc = n.max(1).div_ceil(tg);
+        (grid(hc * count), CubeDim::new_1d(tg), hc)
+    }
+}
+
+impl Dispatch for Enc<'_> {
+    fn slots(&self) -> u32 {
+        self.slots
+    }
+
+    fn rm(&mut self, p: &Params) {
+        let t0 = self.start();
+        let b = self.b;
+        let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
+        rm::launch(self.client, cnt, dim, arg(&b.list), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.regrets), arg(&b.strat), p.lo, p.count, p.n0, p.n1, p.n2, hc);
+        self.cut(0, t0);
+    }
+
+    fn avg(&mut self, p: &Params) {
+        let t0 = self.start();
+        let b = self.b;
+        let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
+        avg::launch(
+            self.client,
+            cnt,
+            dim,
+            arg(&b.list),
+            arg(&b.player),
+            arg(&b.nch),
+            arg(&b.soff),
+            arg(&b.regrets),
+            arg(&b.strat),
+            arg(&b.ssum),
+            p.lo,
+            p.count,
+            p.n0,
+            p.n1,
+            p.n2,
+            p.sums,
+            hc,
+        );
+        self.cut(0, t0);
+    }
+
+    fn down(&mut self, p: &Params) {
+        let t0 = self.start();
+        let b = self.b;
+        down::launch(
+            self.client,
+            grid(p.count),
+            CubeDim::new_1d(self.tg[1]),
+            arg(&b.list),
+            arg(&b.kind),
+            arg(&b.par),
+            arg(&b.edge),
+            arg(&b.player),
+            arg(&b.soff),
+            arg(&b.rr),
+            arg(&b.nz),
+            arg(&b.strat),
+            arg(&b.reach),
+            arg(&b.hcombo),
+            arg(&b.cc),
+            p.lo,
+            p.count,
+            p.n0,
+            p.n1,
+            p.n2,
+            p.only,
+        );
+        self.cut(1, t0);
+    }
+
+    fn term(&mut self, p: &Params) {
+        let t0 = self.start();
+        let b = self.b;
+        term::launch(
+            self.client,
+            CubeCount::Static(p.count.max(1), 1, 1),
+            CubeDim::new_1d(self.tg[0]),
+            arg(&b.list),
+            arg(&b.tpay),
+            arg(&b.tctx),
+            arg(&b.rr),
+            arg(&b.nz),
+            arg(&b.reach),
+            arg(&b.val),
+            arg(&b.vs),
+            arg(&b.utab),
+            arg(&b.ctxs),
+            arg(&b.gstr),
+            arg(&b.hg),
+            arg(&b.seg),
+            arg(&b.sego),
+            arg(&b.cstr),
+            arg(&b.hcombo),
+            arg(&b.cidx),
+            arg(&b.cc),
+            arg(&b.tab),
+            p.lo,
+            p.trav,
+            p.n0,
+            p.n1,
+            p.n2,
+            p.tabg,
+            p.snap,
+        );
+        self.cut(2, t0);
+    }
+
+    fn up(&mut self, p: &Params) {
+        let t0 = self.start();
+        let b = self.b;
+        let n = [p.n0, p.n1, p.n2][p.trav as usize];
+        let (cnt, dim, hc) = self.hand_grid(n, p.count);
+        up::launch(
+            self.client,
+            cnt,
+            dim,
+            arg(&b.list),
+            arg(&b.kind),
+            arg(&b.player),
+            arg(&b.fc),
+            arg(&b.nch),
+            arg(&b.soff),
+            arg(&b.rr),
+            arg(&b.nz),
+            arg(&b.strat),
+            arg(&b.regrets),
+            arg(&b.ssum),
+            arg(&b.reach),
+            arg(&b.val),
+            arg(&b.vs),
+            arg(&b.edge),
+            arg(&b.cf),
+            arg(&b.ioff),
+            arg(&b.iso),
+            arg(&b.perm),
+            arg(&b.hcombo),
+            arg(&b.cc),
+            p.lo,
+            p.count,
+            p.trav,
+            p.n0,
+            p.n1,
+            p.n2,
+            p.maxn,
+            p.pos,
+            p.neg,
+            p.gamma,
+            p.plus,
+            p.sums,
+            p.mode,
+            hc,
+        );
+        self.cut(3, t0);
+    }
+}
+
+/// Solve `game` on `client`'s device up to `iterations` in total (from its own count), then write the state back (the
+/// Metal solver's `solve_to`). Refused games return the reason.
+pub fn solve_to(client: Client, game: &mut Game, iterations: u32) -> Result<(), String> {
+    let mut g = GpuMultiwayCubecl::new(client, game)?;
+    if iterations > g.iteration() {
+        g.iterate(iterations - g.iteration())?;
+    }
+    g.write_back(game)
+}
+
+/// The same checks as the Metal 3-way kernel (`gpu_multiway_check`) on every CubeCL runtime built: wgpu (Metal on a
+/// Mac, Vulkan / DX12 elsewhere), CubeCL's native Metal, CUDA. Without a device the runtime's tests say so and pass.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gpu_cubecl::Runtime;
+    use crate::gpu_multiway_check::*;
+
+    impl TermEval for GpuMultiwayCubecl {
+        fn plan(&self) -> &Plan3 {
+            GpuMultiwayCubecl::plan(self)
+        }
+        fn eval(&mut self, at: u32, trav: u32, reach: [&[f32]; 3]) -> Vec<f32> {
+            self.eval_terminal(at, trav, reach).unwrap()
+        }
+    }
+
+    /// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it.
+    fn clients() -> Vec<(&'static str, Client)> {
+        let mut v = vec![];
+        let try_rt = |name: &'static str, f: &dyn Fn() -> Client, v: &mut Vec<(&'static str, Client)>| {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+                Ok(c) => v.push((name, c)),
+                Err(_) => eprintln!("CubeCL {name}: no device, skipped"),
+            }
+        };
+        match crate::gpu_cubecl::wgpu_client_minimal() {
+            Ok(c) => v.push(("wgpu", c)),
+            Err(e) => eprintln!("{e}: skipped"),
+        }
+        #[cfg(feature = "gpu-cubecl-metal")]
+        try_rt("metal", &|| <cubecl::metal::MetalRuntime as Runtime>::client(&Default::default()), &mut v);
+        #[cfg(feature = "gpu-cubecl-cuda")]
+        try_rt("cuda", &|| <cubecl::cuda::CudaRuntime as Runtime>::client(&Default::default()), &mut v);
+        let _ = &try_rt;
+        // `THETA_CUBECL_RUNTIME`: only that runtime (the CI's software adapters run wgpu alone).
+        if let Ok(only) = std::env::var("THETA_CUBECL_RUNTIME") {
+            if !only.is_empty() {
+                v.retain(|(n, _)| *n == only.as_str());
+            }
+        }
+        v
+    }
+
+    fn terminals(spot: fn() -> Spot, seed: u64) {
+        for (name, c) in clients() {
+            let g = spot().game(false);
+            let mut be = GpuMultiwayCubecl::new(c, &g).unwrap();
+            let (worst, n) = check_terminals(&g, &mut be, seed, 1e-6);
+            eprintln!("CubeCL {name}: terminals {n} checked, worst {worst:.2e} of the largest value");
+            assert!(n > 10);
+        }
+    }
+
+    fn solve(name: &str, spot: fn() -> Spot, iters: u32, low: bool, bar: f64) {
+        for (rt, c) in clients() {
+            let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
+            check_solve(&format!("{name} cubecl-{rt}"), &|| spot().game(false), iters, low, &f, bar);
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_terminals_match_the_cpu_river() {
+        terminals(river_wide, 0x9e3779b97f4a7c15);
+    }
+
+    #[test]
+    fn gpu3_cubecl_terminals_match_the_cpu_turn() {
+        terminals(turn_small, 0x2545f4914f6cdd1d);
+    }
+
+    #[test]
+    fn gpu3_cubecl_matches_the_cpu_river() {
+        solve("river_wide", river_wide, 60, false, 0.2);
+    }
+
+    #[test]
+    fn gpu3_cubecl_matches_the_cpu_turn() {
+        solve("turn_small", turn_small, 40, false, 0.2);
+    }
+
+    #[test]
+    fn gpu3_cubecl_matches_the_cpu_turn_isomorphic() {
+        solve("turn_iso", turn_iso, 40, false, 0.2);
+    }
+
+    #[test]
+    fn gpu3_cubecl_matches_the_cpu_flop_label_tree() {
+        solve("flop_label_small", flop_label_small, 12, false, 0.2);
+    }
+
+    #[test]
+    fn gpu3_cubecl_low_memory_matches_the_cpu() {
+        solve("river_wide_low_memory", river_wide, 60, true, 0.5);
+    }
+
+    /// The device's own exploitability against the CPU's on the same written-back state; a measurement does not change
+    /// the solve.
+    #[test]
+    fn gpu3_cubecl_exploitability_matches_the_cpus() {
+        for (rt, c) in clients() {
+            let mut g = turn_small().game(false);
+            let mut s = GpuMultiwayCubecl::new(c.clone(), &g).unwrap();
+            s.iterate(30).unwrap();
+            let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
+            let (ev_g, gain_g) = s.exploitability(&g, &norm).unwrap();
+            s.write_back(&mut g).unwrap();
+            let (ev_c, gain_c) = g.exploitability();
+            let pot = g.ctx.cfg.pot as f64 / crate::multiway::tree::UNIT as f64;
+            for p in 0..3 {
+                assert!((ev_g[p] - ev_c[p]).abs() * 100.0 / pot <= 0.01, "{rt} EV {p}: {} vs {}", ev_g[p], ev_c[p]);
+                assert!((gain_g[p] - gain_c[p]).abs() * 100.0 / pot <= 0.01, "{rt} gain {p}: {} vs {}", gain_g[p], gain_c[p]);
+            }
+            s.iterate(5).unwrap();
+            let mut h = turn_small().game(false);
+            solve_to(c, &mut h, 35).unwrap();
+            s.write_back(&mut g).unwrap();
+            assert!(state_bits(&g) == state_bits(&h), "{rt}: a measurement changed the solve");
         }
     }
 }
