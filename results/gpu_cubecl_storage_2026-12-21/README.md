@@ -41,7 +41,9 @@ Exploitability is in chips. Action frequencies are within 0.004 points of the CP
 
 Test runs: the Mac's first run passed 39 of 41 (raw/mac/tests_postflop.txt). The two failures were a routing test that
 expected CubeCL to refuse bunching, and a bit-equality test that was too strict (next section). Both were fixed, and the
-11 affected tests pass on the merged tip (raw/mac/tests_merged_tip.txt). On the pod: CUDA 6/6, Vulkan 7/7, `gpu_check`
+11 affected tests pass on the merged tip (raw/mac/tests_merged_tip.txt). After the test file was split, a full Mac run
+was stopped on purpose at 28 of 58 tests, all 28 passed (raw/mac/tests_after_split_partial.txt); the other 30 did not run
+there. On the pod: CUDA 6/6, Vulkan 7/7, `gpu_check`
 and the lock tests 9/9.
 
 ### CubeCL-Metal and native Metal: different multiply-add contraction (confirmed)
