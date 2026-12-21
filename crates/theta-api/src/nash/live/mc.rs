@@ -735,6 +735,9 @@ impl Worker {
             (Some(set), Some(subtree)) => Some(SubtreeView::new(set.clone(), subtree, a.runout.as_deref())?),
             _ => None,
         };
+        if options.samples() && (a.reset != ResetArg::All || hand.settings["engine"]["flopvalues"].is_object()) {
+            realize::refuse_without_flop_values(&hand.settings, &hand.solver)?;
+        }
         hand.solver.set_rng(mc_rng(&options)?);
         hand.solver.set_sampling(mc_sampling(a.sampling));
         let McHand { solver, settings, settings_text, state, set } = hand;

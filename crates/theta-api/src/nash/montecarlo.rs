@@ -245,6 +245,9 @@ pub(super) fn run_monte_carlo(
     if let Some(configuration) = configuration {
         settings["engine"]["configuration"] = configuration;
     }
+    if let Some(r) = &a.realize {
+        settings["engine"]["flopvalues"] = realize::saved_model(r);
+    }
     let rng = mc_rng(a)?;
     let stores = McSolver::whole_hand_stores();
     let sizes = tree_sizes(a, &setup, max_active, rules, postflop, a.check, &*abstraction, &[], stores);
@@ -702,6 +705,11 @@ impl McOptions {
     /// steps): a live session then keeps a copy of the hand to go back to.
     pub(crate) fn has_later_parts(&self) -> bool {
         !self.locks.is_empty() || !self.frequency_locks.is_empty() || self.more.has_branch() || !self.view.steps.is_empty()
+    }
+
+    /// Whether the run deals any hands.
+    pub(crate) fn samples(&self) -> bool {
+        self.iterations > 0 || self.more.has_branch() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
     }
 }
 
