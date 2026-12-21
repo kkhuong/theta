@@ -12,7 +12,10 @@
 //! tournament and its `icm_features`, and `delta` is a share of what the pot is worth in prize
 //! money: the ICM net's data), LEAFNET_FGS=1 (the same tournaments valued by FGS, LEAFNET_FGS_DEPTH next hands
 //! (2), then ICM: the flop's terminals paid the FGS value of the stacks after the hand; the line gains `tour` with
-//! the `tournament_features` and the curve: the tournament net's data). While a file PAUSE sits beside OUT, it finishes the example
+//! the `tournament_features` and the curve: the tournament net's data), LEAFNET_DEVICE=gpu (the flop solved on the
+//! Metal GPU, `theta_postflop::realize::FlopDevice::Gpu`: f32 storage instead of 16-bit, the same tree, target, payoffs
+//! and spot draw; the exploitability checks stay on the CPU; the line gains `"device": "gpu"`; build with
+//! `--features gpu`; results/gpu_speed_2026-12-20). While a file PAUSE sits beside OUT, it finishes the example
 //! and sleeps (checking every 10 s).
 //!
 //! Each spot: both players' preflop ranges (169 class weights: the top share of hands by all-in
@@ -33,7 +36,8 @@ use theta_preflop::realize::{aggregate, equity_vs, solve_flops, FlopRequest, Set
 
 #[path = "leafnet_spots/mod.rs"]
 mod spots;
-use spots::{fgs_curve, solve_curve, solve_icm};
+use spots::{fgs_curve, solve_on};
+use theta_postflop::realize::{FlopDevice, FlopPayoff};
 
 fn swap_used_mb() -> f64 {
     let out = std::process::Command::new("sysctl").arg("vm.swapusage").output().ok();
@@ -96,6 +100,19 @@ fn main() {
     let fgs_mode = envf("LEAFNET_FGS", 0.0) > 0.0;
     let fgs_depth = envf("LEAFNET_FGS_DEPTH", 2.0) as usize;
     let icm_mode = envf("LEAFNET_ICM", 0.0) > 0.0 || fgs_mode;
+    // LEAFNET_DEVICE=gpu: the flop on the GPU (its own LEAFNET_OFFSET range and file in mac_data.sh).
+    let device = match std::env::var("LEAFNET_DEVICE").as_deref() {
+        Ok("gpu") => FlopDevice::Gpu,
+        Ok("cpu") | Err(_) => FlopDevice::Cpu,
+        Ok(d) => panic!("LEAFNET_DEVICE {d:?}: cpu or gpu"),
+    };
+    // A GPU worker that cannot reach the GPU stops at once (it would skip every spot number otherwise).
+    if device == FlopDevice::Gpu {
+        if let Err(e) = theta_postflop::realize::flop_gpu_ready() {
+            eprintln!("LEAFNET_DEVICE=gpu: {e}");
+            std::process::exit(2);
+        }
+    }
     // Independent workers: worker k of n makes the examples whose number is k mod n.
     let worker = envf("LEAFNET_WORKER", 0.0) as usize;
     let workers = envf("LEAFNET_WORKERS", 1.0).max(1.0) as usize;
@@ -179,12 +196,15 @@ fn main() {
             },
             _ => None,
         };
-        let icm_solver = |r: &FlopRequest| solve_icm(r, &tour.as_ref().unwrap().0);
-        let curve_solver = |r: &FlopRequest| solve_curve(r, curve.as_ref().unwrap());
+        let icm_solver = |r: &FlopRequest| solve_on(r, device, FlopPayoff::Icm(&tour.as_ref().unwrap().0));
+        let curve_solver = |r: &FlopRequest| solve_on(r, device, FlopPayoff::Curve(curve.as_ref().unwrap()));
+        let chips_gpu = |r: &FlopRequest| solve_on(r, device, FlopPayoff::Chips);
         let solver: theta_preflop::realize::FlopSolver = if curve.is_some() {
             &curve_solver
         } else if tour.is_some() {
             &icm_solver
+        } else if device == FlopDevice::Gpu {
+            &chips_gpu
         } else {
             &realize_solve_flop
         };
@@ -201,6 +221,9 @@ fn main() {
             "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
         });
+        if device == FlopDevice::Gpu {
+            line["device"] = serde_json::json!("gpu");
+        }
         if let (Some((icm, kind)), Some(c)) = (&tour, &curve) {
             let features = theta_preflop::realize::leafnet::tournament_features(pot, c.behind, |p, s| c.value_at(p, s));
             line["tour"] = serde_json::json!({"features": features, "model": "fgs", "depth": fgs_depth, "kind": kind,
