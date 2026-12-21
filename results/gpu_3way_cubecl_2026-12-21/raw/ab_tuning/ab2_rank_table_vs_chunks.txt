@@ -1,0 +1,32 @@
+    Finished `release` profile [optimized] target(s) in 2m 07s
+river tg 128,128,64 rank: 0.0049 s per iter
+river tg 128,128,64 chunk: 0.0035 s per iter
+river tg 128,128,64 rank: 0.0045 s per iter
+river tg 128,128,64 chunk: 0.0033 s per iter
+river tg 256,128,64 rank: 0.0027 s per iter
+river tg 256,128,64 chunk: 0.0024 s per iter
+river tg 256,128,64 rank: 0.0029 s per iter
+river tg 256,128,64 chunk: 0.0021 s per iter
+river tg 512,128,64 rank: 0.0022 s per iter
+river tg 512,128,64 chunk: 0.0016 s per iter
+river tg 512,128,64 rank: 0.0022 s per iter
+river tg 512,128,64 chunk: 0.0014 s per iter
+turn tg 128,128,64 rank: 0.0553 s per iter
+turn tg 128,128,64 chunk: 0.0497 s per iter
+turn tg 128,128,64 rank: 0.0554 s per iter
+turn tg 128,128,64 chunk: 0.0497 s per iter
+turn tg 256,128,64 rank: 0.0406 s per iter
+turn tg 256,128,64 chunk: 0.0336 s per iter
+turn tg 256,128,64 rank: 0.0405 s per iter
+turn tg 256,128,64 chunk: 0.0335 s per iter
+turn tg 512,128,64 rank: 0.0640 s per iter
+turn tg 512,128,64 chunk: 0.0341 s per iter
+turn tg 512,128,64 rank: 0.0640 s per iter
+turn tg 512,128,64 chunk: 0.0341 s per iter
+gpu: set-up 0.02 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu profile (1 iteration): rm 0.0000 s, down 0.0001 s, term 0.0021 s, up 0.0003 s; total 0.0026 s in 47 launches
+gpu: set-up 0.64 s, 214 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0005 s, term 0.0292 s, up 0.0012 s; total 0.0310 s in 105 launches
+AB2-DONE
+
+[exited with code 0]

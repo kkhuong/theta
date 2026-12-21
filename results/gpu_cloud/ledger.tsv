@@ -31,3 +31,5 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-21T09:56:18Z	q9qzwdeg4ij52l	NVIDIA GeForce RTX 4090	secure	0.89	14	0.171	runpod billing	f305578	GPU storage timings after the fix
 2026-12-21T10:00:57Z	6mx8b4s8739s8l	NVIDIA GeForce RTX 4090	secure	0.89	2	0.020	runpod billing	41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9	launcher test (--code)
 2026-12-21T10:53:41Z	aobx0ruafsz4p7	NVIDIA GeForce RTX 4090	secure	0.89	26	0.386	estimate (rate x minutes)	41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9	compile and test check of a9d870b
+2026-12-21T09:57:10Z	d9q6u8yxqz08n5	NVIDIA GeForce RTX 4090	community	0.34	21	0.119	estimate (rate x minutes)	-	
+2026-12-21T10:00:11Z	6qhxhf1brngklx	NVIDIA GeForce RTX 4090	community	0.34	3	0.017	estimate (rate x minutes)	-	

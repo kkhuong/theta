@@ -709,6 +709,18 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   until parity item 10, since CI's `gpu cubecl` job passed on lavapipe and WARP (2026-12-20). `gpu-cubecl-cuda` with an
   NVIDIA driver comes after the NVIDIA session (its bundled-LLVM build is untested on user machines).
 
+**3-player solves** (`gpu_multiway_cubecl`, 2026-12-21, results/gpu_3way_cubecl_2026-12-21; design:
+[gpu_multiway](design/gpu_multiway_2026-12-21.md)). The Metal kernel's host plan, solve loop, checks and router
+(`gpu_multiway_plan`, `gpu_multiway_check`, `gpu_multiway_route`) with the kernels written in `#[cube]`:
+- **CUDA is the only runtime off the Mac that has run it.** The terminal sums are double-float (two f32, `gpu_df_cube`), which needs f32 arithmetic
+  in program order. Before a solve the device is asked for a sum that f32 cannot hold (`df_refusal`); one that loses the
+  low part is refused and the CPU solves, with the reason in the returned note. wgpu fails it on NVIDIA's Vulkan driver
+  (RTX 3090) and on Metal. AMD and Intel cards are untested: the probe decides there.
+- **Tables that differ from Metal's on purpose**: a rank table per river context (where each strength starts and ends
+  in each card's hands) replaces a binary search per hand and card, and the walk over every hand is cut in 32 chunks.
+- **Env**: `THETA_GPU3_DF=0` sums in compensated f32 (a comparison, not a mode to use). On a Mac the tests run on
+  CubeCL's native Metal runtime (`gpu-cubecl-metal`).
+
 **Bounds checks, per backend** (the decision; implemented on branch theta-cubecl-unchecked after the WGSL kernel's
 plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, same table layout):
 
