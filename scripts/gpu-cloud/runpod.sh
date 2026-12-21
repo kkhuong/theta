@@ -205,7 +205,7 @@ health_command() {
   printf '%s' "apt-get install -y -qq gcc libc6-dev >/dev/null 2>&1; echo $b64 | base64 -d > /tmp/gpu_probe.c && gcc -O0 -o /tmp/gpu_probe /tmp/gpu_probe.c -ldl && nvidia-smi -L && : 2>/dev/null > /dev/nvidia-uvm && timeout 60 /tmp/gpu_probe && echo THETA-GPU-OK || { echo THETA-GPU-UNHEALTHY; ls -l /dev/nvidia* 2>&1 | head -8; exit 3; }; "
 }
 
-# The code (2026-12-21, Kevin: one-commit download): the pod fetches only THETA_COMMIT of the public mirror (a full
+# The code (2026-12-21, one-commit download): the pod fetches only THETA_COMMIT of the public mirror (a full
 # clone ran at ~8 MB/min on one host and never finished), applies THETA_PATCH_B64 (gzip + base64 of the unpublished
 # part, `--code`), and the fetch is the network test: under THETA_MIN_MBPS (default 5) MB/s the pod prints
 # THETA-NET SLOW and exits, and launch treats the host as bad (slow network). THETA-POD-READY when all is in place.
