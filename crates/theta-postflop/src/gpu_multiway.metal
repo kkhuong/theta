@@ -157,7 +157,7 @@ inline bool alive(device const uint *nz, device const uint *nzi, uint v, uint tr
 
 struct Ctx { uint goff; uint ng; uint hgoff; uint segoff; };
 
-// The terminal kernel's arithmetic (`R`, `Acc`, `W`): gpu_df.metal, prepended by the host.
+// The terminal kernel's arithmetic (`R`, `Acc`, `DF_W`): gpu_df.metal, prepended by the host.
 
 // Card y's hands of kind kd (0 j, 1 k, 2 j x k; `co` j's or k's context) by class against strength s: below, at,
 // above, from the prefix sums of phase A (binary search for the first hand at s, then past the ties).
@@ -172,18 +172,18 @@ inline void classes(device const uint *seg, device const uint *sego, device cons
     }
     uint e = lo;
     while (e < s1 && (seg[e] >> 16) == s) e++;
-    device const float *pre = tb + kd * tabg * W;
-    R tot = ld(ab + (y * 3 + kd) * W);
-    R b = lo < s1 ? ld(pre + (lo - base) * W) : tot;
-    R a = e < s1 ? ld(pre + (e - base) * W) : tot;
+    device const float *pre = tb + kd * tabg * DF_W;
+    R tot = ld(ab + (y * 3 + kd) * DF_W);
+    R b = lo < s1 ? ld(pre + (lo - base) * DF_W) : tot;
+    R a = e < s1 ? ld(pre + (e - base) * DF_W) : tot;
     c[0] = b;
     c[1] = a - b;
     c[2] = tot - a;
 }
 
 // Terminal values: one threadgroup per terminal of `tlist[lo .. lo + count)` (one depth), traverser `trav`.
-// Table slot = the threadgroup's index (`count` <= the slots allocated). A slot's table: per strength group g and card
-// y, per kind (j, k, jk), the mass below and at the group's strength (W floats each); then 159 totals (W each).
+// Table slot = the threadgroup's index (`count` <= the slots allocated). A slot's table: per kind (j, k, jk) `tabg`
+// prefix masses, one per entry of the kind's card segments (DF_W floats each); then 159 totals (card x kind).
 kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(1)]], device const uint *tpay [[buffer(2)]],
                  device const uint *tctx [[buffer(3)]], device const uint *rr [[buffer(4)]], device const uint *nz [[buffer(5)]],
                  device const float *reach [[buffer(6)]], device float *val [[buffer(7)]], device const uint *vs [[buffer(8)]],
@@ -216,8 +216,8 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
     device const ushort *cidk = cidx + k * 1326;
     device const ushort *cidj = cidx + j * 1326;
     device const ushort *str = cstr + cx * 1326;
-    device float *tb = tab + tg * (p.tabg * 3 * W);
-    device float *ab = atab + tg * (159 * W);
+    device float *tb = tab + tg * (p.tabg * 3 * DF_W);
+    device float *ab = atab + tg * (159 * DF_W);
     // Phase A: lane (card y, kind: 0 j, 1 k, 2 jk) walks its card's hands in strength order, writing before each the
     // mass of the hands before it (exclusive prefix sums; kind kd's entries at kd * tabg + the position in the
     // context's segments), then the card's total.
@@ -228,10 +228,10 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
         uint s0 = sego[co.segoff + y], s1 = sego[co.segoff + y + 1];
         device const float *rw = kd == 1 ? rk : rj;
         uint ho = kd == 1 ? hok : hoj;
-        device float *pre = tb + kd * p.tabg * W;
+        device float *pre = tb + kd * p.tabg * DF_W;
         Acc run = acc0();
         for (uint q = s0; q < s1; q++) {
-            st(pre + (q - base) * W, sum(run));
+            st(pre + (q - base) * DF_W, sum(run));
             uint b = seg[q] & 0xFFFFu;
             float w = rw[b];
             if (kd == 2) {
@@ -240,15 +240,13 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
             }
             add(run, w);
         }
-        st(ab + (y * 3 + kd) * W, sum(run));
+        st(ab + (y * 3 + kd) * DF_W, sum(run));
     }
     threadgroup_barrier(mem_flags::mem_device);
     device const float *U = utab + (tpay[ti] * 3 + trav) * 10;
     float umax = U[9];
-    float aj = fv(ld(ab + (52 * 3 + 0) * W)), ak = fv(ld(ab + (52 * 3 + 1) * W));
+    float aj = fv(ld(ab + (52 * 3 + 0) * DF_W)), ak = fv(ld(ab + (52 * 3 + 1) * DF_W));
     float tol = p.snap * umax * aj * ak;
-    R u[9];
-    for (uint i = 0; i < 9; i++) u[i] = rv(U[i]);
     // Phase C: each of the traverser's hands, taken in strength order (its card-52 segment) so that neighbouring
     // threads search the same places.
     uint ord = sego[ci.segoff + 52];
@@ -282,12 +280,12 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
             me[1] = me[1] + rv(rjh) * rv(rkh);
         }
         R t1 = rv(0.0f);
-        for (uint x = 0; x < 3; x++) t1 = t1 + mj[x] * (u[x * 3] * mk[0] + u[x * 3 + 1] * mk[1] + u[x * 3 + 2] * mk[2]);
-        R t3 = u[0] * me[0] + u[4] * me[1] + u[8] * me[2];
+        for (uint x = 0; x < 3; x++) t1 = t1 + mj[x] * (mulf(mk[0], U[x * 3]) + mulf(mk[1], U[x * 3 + 1]) + mulf(mk[2], U[x * 3 + 2]));
+        R t3 = mulf(me[0], U[0]) + mulf(me[1], U[4]) + mulf(me[2], U[8]);
         Acc t2 = acc0();
         for (uint y = 0; y < 52; y++) {
             if (y == h1 || y == h2) continue;
-            R aty = ld(ab + (y * 3 + 0) * W), aky = ld(ab + (y * 3 + 1) * W);
+            R aty = ld(ab + (y * 3 + 0) * DF_W), aky = ld(ab + (y * 3 + 1) * DF_W);
             // No hand of one opponent holds y (a board card, or blocked): its D row is 0, so is the term.
             if (is0(aty) || is0(aky)) continue;
             R dj[3], dk[3];
@@ -303,9 +301,9 @@ kernel void term(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(
                 if (jq != NO16) dj[cl] = dj[cl] - rv(rj[jq]);
                 if (kq != NO16) dk[cl] = dk[cl] - rv(rk[kq]);
             }
-            R w = dj[0] * (u[0] * dk[0] + u[1] * dk[1] + u[2] * dk[2])
-                + dj[1] * (u[3] * dk[0] + u[4] * dk[1] + u[5] * dk[2])
-                + dj[2] * (u[6] * dk[0] + u[7] * dk[1] + u[8] * dk[2]);
+            R w = dj[0] * (mulf(dk[0], U[0]) + mulf(dk[1], U[1]) + mulf(dk[2], U[2]))
+                + dj[1] * (mulf(dk[0], U[3]) + mulf(dk[1], U[4]) + mulf(dk[2], U[5]))
+                + dj[2] * (mulf(dk[0], U[6]) + mulf(dk[1], U[7]) + mulf(dk[2], U[8]));
             addr(t2, w);
         }
         float val0 = fv((t1 - sum(t2)) + t3);
