@@ -133,7 +133,7 @@
             ]
           },
           {
-            "id": "ref:{TMP}/synthetic_hu_20bb.json#",
+            "id": "ref:synthetic_hu_20bb.json#",
             "title": "SB open",
             "sub": "SB first in",
             "hero": "SB",
@@ -187,7 +187,7 @@
             ]
           },
           {
-            "id": "ref:{TMP}/synthetic_hu_20bb.json#R2",
+            "id": "ref:synthetic_hu_20bb.json#R2",
             "title": "SB vs BB",
             "sub": "SB open to 2bb",
             "hero": "BB",
@@ -347,7 +347,7 @@
         ],
         "spots": [
           {
-            "id": "ref:{TMP}/synthetic_hu_20bb.json#R2",
+            "id": "ref:synthetic_hu_20bb.json#R2",
             "title": "SB vs BB",
             "sub": "SB open to 2bb",
             "hero": "BB",
@@ -438,7 +438,7 @@
       "op": "library_spot",
       "json": {
         "spot": {
-          "id": "ref:{TMP}/synthetic_hu_20bb.json#R2",
+          "id": "ref:synthetic_hu_20bb.json#R2",
           "title": "SB vs BB",
           "sub": "SB open to 2bb",
           "hero": "BB",
@@ -679,7 +679,7 @@
       "op": "library_spot",
       "json": {
         "spot": {
-          "id": "ref:{TMP}/synthetic_hu_20bb.json#R2",
+          "id": "ref:synthetic_hu_20bb.json#R2",
           "title": "SB vs BB",
           "sub": "SB open to 2bb",
           "hero": "BB",
@@ -998,7 +998,7 @@
         },
         "others": [
           {
-            "id": "ref:{TMP}/synthetic_hu_20bb.json#",
+            "id": "ref:synthetic_hu_20bb.json#",
             "title": "SB open",
             "sub": "SB first in",
             "hero": "SB",
@@ -1069,15 +1069,15 @@
     {
       "op": "library_mark",
       "json": {
-        "id": "ref:{TMP}/synthetic_hu_20bb.json#R2",
+        "id": "ref:synthetic_hu_20bb.json#R2",
         "favourite": true,
         "removed": false,
         "favourites": [
-          "ref:{TMP}/synthetic_hu_20bb.json#R2"
+          "ref:synthetic_hu_20bb.json#R2"
         ]
       },
       "text": [
-        "ref:{TMP}/synthetic_hu_20bb.json#R2 ★"
+        "ref:synthetic_hu_20bb.json#R2 ★"
       ]
     },
     {
@@ -1162,7 +1162,7 @@
         "tokens": [],
         "spots": [
           {
-            "id": "ref:{TMP}/synthetic_hu_20bb.json#R2",
+            "id": "ref:synthetic_hu_20bb.json#R2",
             "title": "SB vs BB",
             "sub": "SB open to 2bb",
             "hero": "BB",
@@ -1219,7 +1219,7 @@
         "near": [],
         "favourites": [
           {
-            "id": "ref:{TMP}/synthetic_hu_20bb.json#R2",
+            "id": "ref:synthetic_hu_20bb.json#R2",
             "title": "SB vs BB",
             "sub": "SB open to 2bb",
             "hero": "BB",

@@ -125,6 +125,12 @@ fn reads_every_source_and_labels_it() {
     assert_eq!(oct.ante.text(), "0.125bb each · on top", "Octopi puts the ante on top");
     assert_eq!((oct.expl_text().as_str(), oct.state, oct.read_only()), ("—", State::Local, true));
     assert_eq!(oct.version, "2026-01-02");
+    // Ids name the pack by its path inside the reference folder, never an absolute OS path.
+    assert_eq!(oct.id, "ref:octopi_cev_8max_25bb.json#F-F-F-F-F-R2-F");
+    assert_eq!(c.find(&format!("ref:{}#F-F-F-F-F-R2-F", refs[1].join("octopi_cev_8max_25bb.json").display())).map(|e| &e.id), Some(&oct.id), "an absolute id still finds it");
+    let parent = Catalog::load(None, &[refs[0].parent().unwrap().to_path_buf()]);
+    let nested = parent.find(r"ref:octopi\octopi_cev_8max_25bb.json#F-F-F-F-F-R2-F").expect("`\\` read as `/`");
+    assert_eq!(nested.id, "ref:octopi/octopi_cev_8max_25bb.json#F-F-F-F-F-R2-F");
     // Chart order: all-in first, then the call, the fold last; the fold row is what the others leave.
     let g = oct.grid.as_ref().unwrap();
     assert_eq!(g.actions.iter().map(|a| a.label()).collect::<Vec<_>>(), ["All-in 25bb", "Call", "Fold"]);

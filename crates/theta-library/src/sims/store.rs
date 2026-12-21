@@ -137,8 +137,9 @@ pub fn favourites(dir: &Path) -> Vec<String> {
 
 /// Marks or unmarks a favourite; returns the favourites.
 pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Vec<String>, String> {
+    let id = &pack::normalise_id(id);
     let mut ids = favourites(dir);
-    ids.retain(|x| x != id);
+    ids.retain(|x| pack::normalise_id(x) != *id);
     if on {
         ids.insert(0, id.to_string());
     }
@@ -186,15 +187,16 @@ impl Catalog {
                 }
                 Err(e) => problems.push((dir.display().to_string(), e)),
             }
-            favourites = self::favourites(dir);
+            favourites = self::favourites(dir).iter().map(|f| pack::normalise_id(f)).collect();
         }
-        let mut read_packs: Vec<ReadPack> = Vec::new();
+        // (pack, its entries, its name in the ids: the path inside its reference folder)
+        let mut read_packs: Vec<(Arc<Pack>, Arc<Vec<Entry>>, String)> = Vec::new();
         for r in reference {
             let (files, bad) = if r.is_file() { (vec![r.clone()], Vec::new()) } else { pack::list_files(r) };
             problems.extend(bad.into_iter().map(|(p, e)| (p.display().to_string(), e)));
             for f in files {
                 match read(&f) {
-                    Ok(Some(p)) => read_packs.push(p),
+                    Ok(Some((p, list))) => read_packs.push((p, list, pack::rel_name(r, &f))),
                     Ok(None) if r.is_file() => problems.push((f.display().to_string(), "not a Range Library pack or a kk/1 tree".into())),
                     Ok(None) => {}
                     Err(e) => problems.push((f.display().to_string(), e)),
@@ -202,22 +204,34 @@ impl Catalog {
             }
         }
         // The newest save of each run: by date, then file name (dates in names sort).
-        read_packs.sort_by(|(a, _), (b, _)| a.key().cmp(&b.key()).then(b.date.cmp(&a.date)).then(b.path.cmp(&a.path)));
-        read_packs.dedup_by(|(a, _), (b, _)| a.key() == b.key());
+        read_packs.sort_by(|(a, ..), (b, ..)| a.key().cmp(&b.key()).then(b.date.cmp(&a.date)).then(b.path.cmp(&a.path)));
+        read_packs.dedup_by(|(a, ..), (b, ..)| a.key() == b.key());
         let mut packs = Vec::new();
-        for (p, list) in read_packs {
-            entries.extend(list.iter().cloned());
+        let mut names = std::collections::HashSet::new();
+        for (p, list, name) in read_packs {
+            // Two reference folders with a pack at the same place: the second keeps its full path.
+            let name = if names.insert(name.clone()) { name } else { p.path.to_string_lossy().replace('\\', "/") };
+            entries.extend(list.iter().map(|e| Entry { id: pack::ref_id(&name, &e.line), ..e.clone() }));
             packs.push(p);
         }
         Catalog { entries, packs, favourites, problems }
     }
 
+    /// The entry with the id; a reference id is read with `\\` as `/`, and may also name its pack
+    /// by the pack's absolute path (ids saved before they were made relative).
     pub fn find(&self, id: &str) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.id == id)
+        let id = pack::normalise_id(id);
+        self.entries.iter().find(|e| e.id == id).or_else(|| {
+            if !id.starts_with("ref:") {
+                return None;
+            }
+            self.entries.iter().find(|e| e.source.reference() && pack::ref_id(&e.path, &e.line) == id)
+        })
     }
 
     pub fn is_favourite(&self, id: &str) -> bool {
-        self.favourites.iter().any(|f| f == id)
+        let id = pack::normalise_id(id);
+        self.favourites.iter().any(|f| *f == id)
     }
 
     /// The pack a reference entry comes from.
