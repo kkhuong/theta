@@ -1,8 +1,8 @@
 # CPU postflop speed, accuracy unchanged (2026-12-20, branch theta-cpu-speed)
 
-Kevin approved the work on 2026-12-20 ("can we do 1,2,3,4"; more speed work later the same evening). This branch has
+The owner approved the work on 2026-12-20 (items 1 to 4; more speed work later the same evening). This branch has
 two of those items: 4 (faster compact storage) and 5 (the postflop CPU micro pass). Item 3, checking accuracy less
-often on long solves, was dropped (Kevin: "we care about accuracy still"). Nothing of it is on the branch: no change
+often on long solves, was dropped (accuracy still comes first). Nothing of it is on the branch: no change
 to when a solve checks or stops.
 
 **Every change here gives the same bits.** No golden changes, no change to any solve's stopping point or iteration
