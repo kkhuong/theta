@@ -28,7 +28,7 @@ NVIDIA confirmation runs (Runpod, a separate brief with a dollar cap) come after
 
 ### Phase 1 status (2026-12-20)
 
-- **Router merged** (theta-cubecl-router). CI's `gpu cubecl` job passed on lavapipe (Vulkan) and WARP (DX12):
+- **Router** (theta-cubecl-router, merging with theta-cubecl-cache). CI's `gpu cubecl` job passed on lavapipe (Vulkan) and WARP (DX12):
   `postflop_solve` with `device: "gpu"` reports `run.gpu_kernel: "cubecl"` ("CubeCL wgpu: llvmpipe ...") and agrees with
   the CPU (exploitability 0.0848 vs 0.0849 % of the pot, OOP EV 43.3643 vs 43.3643). setup.yml: `scripts/setup.sh`
   builds `gpu-cubecl` and its verification solve ran on the CubeCL kernel. On the Mac, `THETA_GPU_KERNEL=cubecl` runs
