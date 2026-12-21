@@ -30,6 +30,7 @@ const ACTION: u32 = 0;
 const CHANCE: u32 = 1;
 const FOLD: u32 = 2;
 const NONE: u32 = 0xFFFF;
+const LOCK: u32 = subtree_plan::LOCK;
 
 /// The kernel's shape, fixed when it is compiled (the WGSL kernel's prepended constants).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -60,6 +61,9 @@ pub struct Shape {
     pub ncap: usize,
     /// Rows of `maxh` floats in the sweep rows: the top walk prefetches the unit roots' value rows there.
     pub wrows: usize,
+    /// The tree has a lock (`subtree_plan::Plan::lk`, the table's word 11): the lock path is compiled in; else the
+    /// plain kernel.
+    pub locks: bool,
     /// Tests: fill workgroup memory with garbage before anything else (what a device that does not zero it may hold
     /// from an earlier dispatch); the bits must not change.
     pub poison: bool,
@@ -86,6 +90,8 @@ struct Ctx {
     off_loff: usize,
     off_seg: usize,
     off_coef: usize,
+    /// The locked decisions' entries (`subtree_plan::lock_entry`, f32 bits) in `tab`.
+    off_lk: usize,
     pos: f32,
     neg: f32,
     gamma: f32,
@@ -611,6 +617,25 @@ fn strategy(regrets: &mut [f32], c: &mut Ctx, roff: usize, na: usize, np: usize,
     }
 }
 
+/// A locked decision (kp bit `subtree_plan::LOCK`): this thread's locked hands play their locked rows (`out`, action
+/// `a`; flag 2 of the entry at `aux`).
+#[cube]
+#[allow(clippy::too_many_arguments)]
+fn lock_rows(tab: &[u32], c: &mut Ctx, kp: u32, aux: usize, np: usize, a: usize, out: &mut Array<f32>, #[comptime] s: Shape) {
+    if (kp & LOCK) != 0 {
+        let o = c.off_lk + aux;
+        #[unroll]
+        for q in 0..s.hpt {
+            let h = c.lid + q * s.tg;
+            if h < np {
+                if f32::reinterpret(tab[o + h]) == 2.0 {
+                    out[q] = f32::reinterpret(tab[o + np + a * np + h]);
+                }
+            }
+        }
+    }
+}
+
 #[cube]
 fn hand_of(tab: &[u32], off_hands: usize, off: usize, n: usize, h: usize) -> u32 {
     let mut r = 0xFFFFu32;
@@ -711,6 +736,10 @@ fn visit(
                     }
                 } else {
                     strategy(regrets, c, roff, na, np, a, &den, &mut st, s);
+                    if comptime!(s.locks) {
+                        let aux = nd(tab, c, wg, v, 7usize) as usize;
+                        lock_rows(tab, c, kp, aux, np, a, &mut st, s);
+                    }
                     #[unroll]
                     for q in 0..s.hpt {
                         if travdec {
@@ -754,16 +783,34 @@ fn visit(
             } else {
                 // The traverser's decision: the node's value from the children's values, then the update.
                 let inv = 1.0f32 / f32::cast_from(na as u32);
+                // A locked decision: each hand's flag (0 learns, 1 frozen, 2 the locked row) at `lk`.
+                let mut lk = 0usize;
+                if comptime!(s.locks) {
+                    if (kp & LOCK) != 0 {
+                        lk = c.off_lk + nd(tab, c, wg, v, 7usize) as usize;
+                    }
+                }
                 #[unroll]
                 for q in 0..s.hpt {
                     let h = c.lid + q * s.tg;
                     let mut vv = 0.0f32;
                     if h < np {
+                        let mut flag = 0.0f32;
+                        if comptime!(s.locks) {
+                            if lk != 0 {
+                                flag = f32::reinterpret(tab[lk + h]);
+                            }
+                        }
                         for k in 0..na {
                             let x = regrets[roff + k * np + h];
                             let mut sk = inv;
                             if den[q] > 0.0 {
                                 sk = max(x, 0.0f32) / den[q];
+                            }
+                            if comptime!(s.locks) {
+                                if flag == 2.0 {
+                                    sk = f32::reinterpret(tab[lk + np + k * np + h]);
+                                }
                             }
                             if k == 0 {
                                 vv = buf[k * s.hpt + q] * sk;
@@ -771,7 +818,15 @@ fn visit(
                                 vv = vv + buf[k * s.hpt + q] * sk;
                             }
                         }
+                        // A hand that does not learn (frozen, locked): regrets and sums stay (the CPU's mask).
+                        let mut learns = true;
+                        if comptime!(s.locks) {
+                            learns = flag == 0.0;
+                        }
                         for k in 0..na {
+                            if !learns {
+                                break;
+                            }
                             let e = roff + k * np + h;
                             let x = regrets[e];
                             let mut f = c.neg;
@@ -862,6 +917,7 @@ fn walk(
         off_loff: tab[6] as usize,
         off_seg: tab[7] as usize,
         off_coef: tab[9] as usize,
+        off_lk: tab[11] as usize,
         pos,
         neg,
         gamma,
@@ -1008,6 +1064,9 @@ fn walk(
                 }
                 denominators(regrets, &mut c, roff, na, np, &mut den, s);
                 strategy(regrets, &mut c, roff, na, np, e, &den, &mut st, s);
+                if comptime!(s.locks) {
+                    lock_rows(tab, &mut c, akp, tab[an + 7] as usize, np, e, &mut st, s);
+                }
                 #[unroll]
                 for q in 0..s.hpt {
                     if atrav {
@@ -1051,9 +1110,9 @@ fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize) -> usize {
 }
 
 /// The one table of u32 words the kernel reads (the WGSL kernel's layout: a header with each table's offset, words 0
-/// to 10, then the tables; word 10, each unit's showdown layout, is the native Metal kernel's `ulay`).
+/// to 11, then the tables; word 10, each unit's showdown layout, is the native Metal kernel's `ulay`; word 11 the locks).
 fn table(plan: &Plan) -> Vec<u32> {
-    let mut tab: Vec<u32> = vec![0; 11];
+    let mut tab: Vec<u32> = vec![0; 12];
     let mut slot = 0usize;
     let mut put = |words: Vec<u32>, tab: &mut Vec<u32>| {
         tab[slot] = tab.len() as u32;
@@ -1085,6 +1144,7 @@ fn table(plan: &Plan) -> Vec<u32> {
     put(plan.units.clone(), &mut tab);
     put(plan.coefs.iter().flat_map(|c| c.map(f32::to_bits)).collect(), &mut tab);
     put(plan.ulay.clone(), &mut tab);
+    put(plan.lk.iter().map(|v| v.to_bits()).collect(), &mut tab);
     tab.push(0);
     tab
 }
@@ -1362,6 +1422,7 @@ impl CubeclSolver {
             ncb: 52usize.div_ceil((tg / 32).max(1)),
             ncap,
             wrows: nb * sweep / maxh.max(1),
+            locks: !plan.lk.is_empty(),
             poison: variant.poison,
         };
         let tab = table(&plan);

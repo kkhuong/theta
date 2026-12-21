@@ -58,11 +58,27 @@ struct Params {
 inline uint nh(constant Params &p, uint q) { return q == 0 ? p.n0 : p.n1; }
 inline uint roff(constant Params &p, uint v, uint q) { return v * (p.n0 + p.n1) + (q == 0 ? 0 : p.n0); }
 
+// Locks (`subtree_plan::lock_entry`; LOCKS, defined by the host: 1 when the tree has one): node v's entry at
+// `lk[lkoff[v]]` (NONE: no lock), a flag per hand (0 learns, 1 frozen, 2 plays the locked row) then the locked rows.
+inline bool frozen(device const uint *lkoff, device const float *lk, uint v, uint h) {
+    uint o = lkoff[v];
+    return o != 0xFFFFFFFFu && lk[o + h] != 0.0f;
+}
+inline bool locked_row(device const uint *lkoff, device const float *lk, uint v, uint h) {
+    uint o = lkoff[v];
+    return o != 0xFFFFFFFFu && lk[o + h] == 2.0f;
+}
+inline void lock_strat(device const uint *lkoff, device const float *lk, uint v, uint n, uint na, uint off, uint h,
+                       device float *strat) {
+    uint o = lkoff[v] + n;
+    for (uint i = 0; i < na; i++) strat[off + i * n + h] = lk[o + i * n + h];
+}
+
 // Regret matching of every decision: strat = positive regrets normalised (uniform if none).
 kernel void rm(constant Params &p [[buffer(0)]], device const uint *act [[buffer(1)]],
                device const uint *player [[buffer(2)]], device const uint *nch [[buffer(3)]],
                device const uint *soff [[buffer(4)]], device const float *regrets [[buffer(5)]],
-               device float *strat [[buffer(6)]], uint2 gid [[thread_position_in_grid]]) {
+               device float *strat [[buffer(6)]], device const uint *lkoff [[buffer(28)]], device const float *lk [[buffer(29)]], uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = act[gid.y];
     uint q = player[v];
@@ -70,6 +86,7 @@ kernel void rm(constant Params &p [[buffer(0)]], device const uint *act [[buffer
     uint h = gid.x;
     if (h >= n) return;
     uint na = nch[v], off = soff[v];
+    if (LOCKS && locked_row(lkoff, lk, v, h)) { lock_strat(lkoff, lk, v, n, na, off, h, strat); return; }
     float s = 0.0f;
     for (uint i = 0; i < na; i++) s += max(regrets[off + i * n + h], 0.0f);
     for (uint i = 0; i < na; i++) strat[off + i * n + h] = s > 0.0f ? max(regrets[off + i * n + h], 0.0f) / s : 1.0f / float(na);
@@ -583,7 +600,8 @@ inline void up_body(constant Params &p, device const uint *kind, device const ui
                     device float *regrets, device float *ssum, device const float *reach, device float *cfv,
                     device const uint *hands, device const float *weight, device const uint *rslot,
                     device const uint *parent, device const uint *alive, device const uint *moff,
-                    device const uint4 *mir, device const uint *perm, uint2 gid, bool fuse) {
+                    device const uint4 *mir, device const uint *perm, device const uint *lkoff, device const float *lk,
+                    uint2 gid, bool fuse) {
     if (gid.y >= p.count) return;
     uint v = p.lo + gid.y;
     uint trav = p.trav;
@@ -620,6 +638,8 @@ inline void up_body(constant Params &p, device const uint *kind, device const ui
     // Below a node no opponent hand reaches, the CPU's walk does not come here: no update (and no discount). The root
     // (node 0) holds the ranges: reached.
     if (v != 0 && parent[v] != 0 && alive[parent[v]] != p.stamp) return;
+    // A hand that does not learn (frozen, locked: the CPU's mask, a locked node): regrets, sums and strategy unchanged.
+    if (LOCKS && frozen(lkoff, lk, v, h)) return;
     float own = reach[roff(p, rslot[v], trav) + h];
     for (uint i = 0; i < na; i++) {
         uint e = off + i * n + h;
@@ -645,9 +665,10 @@ inline void up_body(constant Params &p, device const uint *kind, device const ui
     device const uint *rslot [[buffer(14)]], device const uint *parent [[buffer(15)]], \
     device const uint *alive [[buffer(16)]], device const uint *moff [[buffer(17)]], \
     device const uint4 *mir [[buffer(18)]], device const uint *perm [[buffer(19)]], \
+    device const uint *lkoff [[buffer(28)]], device const float *lk [[buffer(29)]], \
     uint2 gid [[thread_position_in_grid]]
 #define UP_CALL(fuse) up_body(p, kind, player, first, nch, card, soff, strat, regrets, ssum, reach, cfv, hands, weight, \
-    rslot, parent, alive, moff, mir, perm, gid, fuse)
+    rslot, parent, alive, moff, mir, perm, lkoff, lk, gid, fuse)
 kernel void up(UP_ARGS) { UP_CALL(false); }
 kernel void up_rm(UP_ARGS) { UP_CALL(true); }
 "#;
@@ -692,8 +713,8 @@ inline uint enc8(float x, uint r) {
 "#;
 
 /// `SHADER_LI` with `FP8_METAL` (the library's whole source).
-fn shader_li() -> String {
-    SHADER_LI.replacen("using namespace metal;\n", &format!("using namespace metal;\n{FP8_METAL}"), 1)
+fn shader_li(locks: bool) -> String {
+    SHADER_LI.replacen("using namespace metal;\n", &format!("using namespace metal;\n#define LOCKS {}\n{FP8_METAL}", locks as u32), 1)
 }
 
 /// The last-iterate kernels (low_memory and the compact storage: DCFR+, no strategy sums), compiled with fast math
@@ -713,6 +734,22 @@ struct Params {
 };
 
 inline uint nh(constant Params &p, uint q) { return q == 0 ? p.n0 : p.n1; }
+
+// Locks (`subtree_plan::lock_entry`; LOCKS, defined by the host: 1 when the tree has one): node v's entry at
+// `lk[lkoff[v]]` (NONE: no lock), a flag per hand (0 learns, 1 frozen, 2 plays the locked row) then the locked rows.
+inline bool frozen(device const uint *lkoff, device const float *lk, uint v, uint h) {
+    uint o = lkoff[v];
+    return o != 0xFFFFFFFFu && lk[o + h] != 0.0f;
+}
+inline bool locked_row(device const uint *lkoff, device const float *lk, uint v, uint h) {
+    uint o = lkoff[v];
+    return o != 0xFFFFFFFFu && lk[o + h] == 2.0f;
+}
+inline void lock_strat(device const uint *lkoff, device const float *lk, uint v, uint n, uint na, uint off, uint h,
+                       device float *strat) {
+    uint o = lkoff[v] + n;
+    for (uint i = 0; i < na; i++) strat[off + i * n + h] = lk[o + i * n + h];
+}
 
 constant uint TG8 = 256;
 
@@ -797,7 +834,7 @@ kernel void rm_li(constant Params &p [[buffer(0)]], device const uint *act [[buf
                   device const uint *soff [[buffer(4)]], device const float *regrets [[buffer(5)]],
                   device float *strat [[buffer(6)]], device const uint *roff [[buffer(7)]],
                   device const ushort *fp8 [[buffer(8)]], device const float *scale [[buffer(9)]],
-                  device const uint *loff [[buffer(10)]], device const uint *ltab [[buffer(11)]],
+                  device const uint *loff [[buffer(10)]], device const uint *ltab [[buffer(11)]], device const uint *lkoff [[buffer(28)]], device const float *lk [[buffer(29)]],
                   uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = act[gid.y];
@@ -805,6 +842,7 @@ kernel void rm_li(constant Params &p [[buffer(0)]], device const uint *act [[buf
     uint h = gid.x;
     if (h >= n) return;
     uint na = nch[v], off = soff[v];
+    if (LOCKS && locked_row(lkoff, lk, v, h)) { lock_strat(lkoff, lk, v, n, na, off, h, strat); return; }
     float sc = scale[v];
     float s = 0.0f;
     if (sc < 0.0f) {
@@ -837,7 +875,7 @@ kernel void up_li(constant Params &p [[buffer(0)]], device const uint *kind [[bu
                   device const uint *hands [[buffer(12)]], device const float *weight [[buffer(13)]],
                   device const uint *parent [[buffer(14)]], device const uint *alive [[buffer(15)]],
                   device const uint *moff [[buffer(16)]], device const uint4 *mir [[buffer(17)]],
-                  device const uint *perm [[buffer(18)]], uint2 gid [[thread_position_in_grid]]) {
+                  device const uint *perm [[buffer(18)]], device const uint *lkoff [[buffer(28)]], device const float *lk [[buffer(29)]], uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = p.lo + gid.y;
     uint trav = p.trav;
@@ -875,6 +913,7 @@ kernel void up_li(constant Params &p [[buffer(0)]], device const uint *kind [[bu
     // Below a node no opponent hand reaches, the CPU's walk does not come here: no update (and no discount). The root
     // (node 0) holds the ranges: reached.
     if (v != 0 && parent[v] != 0 && alive[parent[v]] != p.stamp) return;
+    if (LOCKS && frozen(lkoff, lk, v, h)) return;
     device float *r = regrets + roff[v];
     for (uint i = 0; i < na; i++) {
         float x = r[i * n + h];
@@ -1103,6 +1142,9 @@ struct Bufs {
     /// A reduced tree's symmetry: each node's mask of the swaps its board keeps, the orbit representatives (`symm`).
     nmask: Buffer,
     orb: Buffer,
+    /// Locks (`subtree_plan::lock_entry`): each node's entry in `lk` (u32::MAX: none), and the entries.
+    lkoff: Buffer,
+    lk: Buffer,
 }
 
 pub(crate) fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, String> {
@@ -1249,13 +1291,12 @@ impl GpuSolver {
                 return Err(format!("the GPU has exact bunching only (method {:?} runs on the CPU)", b.method));
             }
         }
-        if !game.strategy_locks().is_empty() {
-            return Err("GPU prototype: no locks".into());
-        }
         if game.trust().is_some() {
             return Err("the trust-the-read game runs on the CPU".into());
         }
         let li = last_iterate_mode(game)?;
+        // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`.
+        game.settle();
         // A reduced tree stays reduced (the chance nodes' mirrors below), except with bunching, whose weights the
         // terminal kernel reads per dealt board.
         if !keep_reduced || game.bunching().is_some() {
@@ -1269,9 +1310,11 @@ impl GpuSolver {
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
         let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
         let maxh = n[0].max(n[1]);
+        // The lock path is compiled only for a tree that has a lock (`LOCKS`): the others run the plain kernels.
+        let locks = crate::subtree_plan::has_locks(game);
         // The prefix-sum terminal kernel's threadgroup rows are sized by the larger range (`term_ps`).
         let lib = dev
-            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define PS_MAXH {}\n{SHADER}", maxh.max(1))), None)
+            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define PS_MAXH {}\n#define LOCKS {}\n{SHADER}", maxh.max(1), locks as u32)), None)
             .map_err(|e| format!("Metal shader: {}", e.localizedDescription()))?;
         let pipe = |name: &str| -> Result<Pipeline, String> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
@@ -1342,6 +1385,9 @@ impl GpuSolver {
         let mut items: Vec<[u32; 4]> = vec![];
         let mut item_off: Vec<u32> = vec![];
         let mut tables: Vec<&crate::tree::Showdown> = vec![];
+        // Locks (`subtree_plan::lock_entry`): each decision's entry in `lk` (u32::MAX: none).
+        let mut lkoff = vec![u32::MAX; nn];
+        let mut lk: Vec<f32> = vec![];
         for (v, &(node, par, e, c)) in order.iter().enumerate() {
             parent[v] = par;
             edge[v] = e;
@@ -1351,8 +1397,15 @@ impl GpuSolver {
                     kind[v] = ACTION;
                     player[v] = a.player as u32;
                     nch[v] = a.children.len() as u32;
-                    if a.strategy_lock().is_some() || a.locked || a.frozen().is_some() {
-                        return Err("GPU prototype: no locks".into());
+                    if let Some(why) = crate::subtree_plan::decision_refusal(a) {
+                        return Err(why);
+                    }
+                    if let Some(e) = crate::subtree_plan::lock_entry(a, n[a.player] as usize) {
+                        if a.packed.is_some() {
+                            return Err("a lock on an 8-bit row (the compact storage locks f32 rows only)".into());
+                        }
+                        lkoff[v] = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU".to_string())?;
+                        lk.extend(e);
                     }
                     if li {
                         // The current strategy packed breadth-first; the regrets at their own offsets.
@@ -1630,6 +1683,8 @@ impl GpuSolver {
             perm: buffer(&dev, &perm)?,
             nmask: buffer(&dev, &nmask)?,
             orb: buffer(&dev, &orb)?,
+            lkoff: buffer(&dev, &lkoff)?,
+            lk: buffer(&dev, &lk)?,
         };
         // The last-iterate mode: copies of the rows the arenas could not lend (f32 rows, 8-bit words), the 8-bit
         // decisions by level and player, the kernels (fast math off).
@@ -1675,7 +1730,7 @@ impl GpuSolver {
             #[allow(deprecated)]
             opts.setFastMathEnabled(false);
             let lib = dev
-                .newLibraryWithSource_options_error(&NSString::from_str(&shader_li()), Some(&opts))
+                .newLibraryWithSource_options_error(&NSString::from_str(&shader_li(locks)), Some(&opts))
                 .map_err(|e| format!("Metal shader (last iterate): {}", e.localizedDescription()))?;
             let pipe = |name: &str| -> Result<Pipeline, String> {
                 let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
@@ -1933,6 +1988,8 @@ impl GpuSolver {
                 match &self.li {
                     Some(l) => {
                         enc.setComputePipelineState(&l.rm);
+                        set!(28, &self.b.lkoff);
+                        set!(29, &self.b.lk);
                         for (i, b) in [list, &self.b.player, &self.b.nch, &self.b.soff, &self.b.regrets, &self.b.strat, &l.roff, &l.fp8, &l.scale, &l.loff, &l.ltab]
                             .into_iter()
                             .enumerate()
@@ -1942,6 +1999,8 @@ impl GpuSolver {
                     }
                     None => {
                         enc.setComputePipelineState(&self.rm);
+                        set!(28, &self.b.lkoff);
+                        set!(29, &self.b.lk);
                         for (i, b) in [list, &self.b.player, &self.b.nch, &self.b.soff, &self.b.regrets, &self.b.strat].into_iter().enumerate() {
                             set!(i + 1, b);
                         }
@@ -2048,6 +2107,8 @@ impl GpuSolver {
                     ];
                     for (lvl, &(lo, hi)) in self.levels.iter().enumerate().rev() {
                         enc.setComputePipelineState(&l.up);
+                        set!(28, &self.b.lkoff);
+                        set!(29, &self.b.lk);
                         for (i, b) in up_li.into_iter().enumerate() {
                             set!(i + 1, b);
                         }
@@ -2079,6 +2140,8 @@ impl GpuSolver {
                 }
                 let up = if self.fuse_rm { &self.up_rm } else { &self.up };
                 enc.setComputePipelineState(up);
+                set!(28, &self.b.lkoff);
+                set!(29, &self.b.lk);
                 for (i, b) in [
                     &self.b.kind, &self.b.player, &self.b.first, &self.b.nch, &self.b.card, &self.b.soff, &self.b.strat, &self.b.regrets, &self.b.ssum,
                     &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.weight, &self.b.rslot, &self.b.parent, &self.b.alive, &self.b.moff,

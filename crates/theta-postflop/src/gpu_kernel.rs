@@ -17,14 +17,14 @@
 //!   GPU working memory (results/gpu_subtree_2026-12-18). It runs where the breadth-first kernel's working rows
 //!   (`breadth_first_bytes`) would not fit half the available memory, saying so in `GpuRun::note`.
 //!
-//! Neither runs locks, 16-bit storage, separable or marginal bunching or the trust-the-read game; those solve on the
-//! CPU (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
+//! Neither runs 16-bit storage, separable or marginal bunching or the trust-the-read game; those solve on the
+//! CPU (node locks run on both since 2026-12-21, `subtree_plan::lock_entry`) (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
 //! ran and why. The routing is host-side only.
 //!
 //! Elsewhere (Linux, Windows) the run is the same subtree walk written once in CubeCL (`gpu_cubecl::CubeclSolver`,
 //! `Kernel::Cubecl`: CUDA when built with `gpu-cubecl-cuda` and the driver starts, else CubeCL's wgpu runtime on
 //! Vulkan / DX12), or the hand-written WGSL kernel (`gpu_wgpu::WgpuSolver`, `Kernel::Wgpu`), with no GPU fallback:
-//! what they refuse (bunching, compact and 16-bit storage, locks) solves on the CPU with the reason. Their steps return
+//! what they refuse (bunching, compact and 16-bit storage; locks on the WGSL kernel) solves on the CPU with the reason. Their steps return
 //! the device's error (a lost device, a driver's watchdog), which the Metal kernels never give.
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -169,7 +169,7 @@ pub struct GpuRun {
     note: Option<String>,
 }
 
-/// Why the subtree kernel cannot run `game` (16-bit storage, bunching, locks), checked without building anything (its
+/// Why the subtree kernel cannot run `game` (16-bit storage, bunching, the trust-the-read game), checked without building anything (its
 /// `new` may still refuse later, for a tree whose threadgroup would not fit).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub fn subtree_unsupported(game: &Game) -> Option<String> {
@@ -177,8 +177,8 @@ pub fn subtree_unsupported(game: &Game) -> Option<String> {
         Some("16-bit storage is not on the subtree kernel".into())
     } else if game.bunching().is_some() {
         Some("bunching is not on the subtree kernel yet".into())
-    } else if !game.strategy_locks().is_empty() || game.trust().is_some() {
-        Some("locks are not on the subtree kernel".into())
+    } else if game.trust().is_some() {
+        Some("the trust-the-read game is not on the subtree kernel".into())
     } else {
         None
     }

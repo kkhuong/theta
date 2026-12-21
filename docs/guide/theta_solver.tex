@@ -1779,7 +1779,9 @@ they agree with the CPU to rounding, not bit for bit.
   is adjusted by bisection over iterations 2--8 (is the GPU done when the CPU is?) and then fixed.
 \end{itemize}
 With \code{device} set to \code{auto}, a solve uses the GPU or both only where \code{theta tune} measured them faster on this machine; without a
-measurement only exact bunching goes to the GPU. Locks and 16-bit storage run on the CPU.
+measurement only exact bunching goes to the GPU. 16-bit storage runs on the CPU; node locks run on the GPU (Metal and
+CubeCL, since 2026-12-21: the host plan carries each locked decision's flags and rows, and the kernels form the
+strategy and skip the updates as the CPU does).
 Theta has two Metal kernels for heads-up trees and a portable version of the newer one; all run whole DCFR iterations in
 f32 on the GPU and are checked against the CPU kernel (exploitability or per-player gains, game values, every hand's root
 EV, action frequencies). On Apple silicon the GPU's regret and strategy-sum buffers wrap the game's own page-aligned
@@ -2033,7 +2035,7 @@ ante}).
 \subsection{Routing}\label{sec:gpurouting}
 The GPU device runs the subtree kernel where it accepts the game and is not known to be slower
 (f32, last iterate and compact; chip EV, rake and payoff tables), and the breadth-first kernel for exact bunching, flop trees
-and ranges under 64 hands; 16-bit storage and locks solve on the CPU. The answer names the kernel and, on a fallback, the reason.
+and ranges under 64 hands; 16-bit storage solves on the CPU (locks on the GPU since 2026-12-21). The answer names the kernel and, on a fallback, the reason.
 \section{Answer-neutral auto-tuning}\label{sec:tune}
 \glance{the best thread counts, batch sizes and device differ from machine to machine.}{\code{theta tune}, the tuning file read by theta-runtime.}{never slower than the defaults; under load a profile chose 5 FGS threads (1.19$\times$).}{the thorough profile took 326.9\,s on the M3 Pro.}{on (\code{THETA\_TUNE=off} disables it); only settings that cannot change an answer are tuned.}
 Speed settings that cannot change an answer (threads per subsystem, Monte Carlo deal batch, FGS chunk size, SIMD lane counts for
@@ -2347,14 +2349,14 @@ $+0.039$\bb{} (under 1.5\pct{} of the pot); the largest effect is on ace-high bo
 $\to$ 94.0\pct). Separable costs about 5$\times$ the time per iteration of no bunching; marginal 1--1.5$\times$ and within
 0.002\bb{} of separable in every solve; exact 70--150$\times$.
 \section{Node locking and exploit ladders}\label{sec:ladder}
-\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-postflop \code{ladder.rs} and theta-study \code{spots/ladder.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
+\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-postflop \code{ladder.rs} and theta-study \code{spots/ladder.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU or the GPU, as the solve did.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
 
 \paragraph{Node locking.} \emph{Problem:} an equilibrium says how to play against a perfect opponent; a player wants to
 know how to play against \emph{this} opponent, who, say, never bluffs the river. \emph{How it works:} a lock fixes one
 player's strategy at a decision (for every hand, or for some) and Theta solves the rest of the tree again: locked
 decisions skip their regret and strategy-sum updates (the test ``$n$ is not locked'' in Algorithm~\ref{alg:t-cfr}), so
 every other decision, the locked player's other decisions included, adapts. Operation \code{postflop\_lock}
-(theta-study \code{spots/lock.rs}); locks run on the CPU, and a lock that breaks a suit symmetry expands the reduced tree
+(theta-study \code{spots/lock.rs}); locks re-solve where the solve ran (the GPU too, since 2026-12-21), and a lock that breaks a suit symmetry expands the reduced tree
 first so it keeps its meaning (Section~\ref{sec:t-iso}). Restricted Nash Response (Section~\ref{sec:rnr}) softens a lock
 into a trust level.
 
