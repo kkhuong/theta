@@ -52,6 +52,9 @@ pub mod gpu_wgpu;
 /// The subtree kernel written once in CubeCL (feature `gpu-cubecl`): the GPU path off macOS (results/gpu_cubecl_2026-12-20).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_cubecl;
+/// Double-float arithmetic for CubeCL kernels (feature `gpu-cubecl`; the Metal twin is `gpu_df.metal`).
+#[cfg(feature = "gpu-cubecl")]
+pub mod gpu_df_cube;
 /// The 3-player kernels in CubeCL (feature `gpu-cubecl`) over the native Metal 3-way solver's host plan (2026-12-21).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_multiway_cubecl;

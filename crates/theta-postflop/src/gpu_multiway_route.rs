@@ -60,8 +60,12 @@ pub fn gpu_refusal(game: &Game) -> Option<String> {
     }
     #[cfg(all(feature = "gpu-cubecl", not(target_os = "macos")))]
     {
-        // The CubeCL 3-way backend's arm (CUDA, then wgpu) goes here.
-        Some("the CubeCL 3-way backend is not built yet".into())
+        // CubeCL's device (CUDA when built and its driver starts, else wgpu: Vulkan, DX12); a runtime that failed
+        // before the one used is printed by `gpu_cubecl::device` and kept in its note.
+        match crate::gpu_cubecl::device() {
+            Ok(_) => None,
+            Err(e) => Some(e),
+        }
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), all(feature = "gpu-cubecl", not(target_os = "macos")))))]
     {
@@ -74,6 +78,12 @@ fn run_gpu(game: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Re
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     {
         return crate::gpu_multiway::run(game, plan, false, on_check).map(|o| (o, "metal"));
+    }
+    #[cfg(all(feature = "gpu-cubecl", not(target_os = "macos")))]
+    {
+        let (client, _) = crate::gpu_cubecl::device()?;
+        let mut s = crate::gpu_multiway_cubecl::GpuMultiwayCubecl::new(client, game)?;
+        return crate::gpu_multiway_plan::run(&mut s, game, plan, false, on_check).map(|o| (o, "cubecl"));
     }
     #[allow(unreachable_code)]
     Err("no 3-way GPU backend".into())
