@@ -585,10 +585,10 @@ section 9):
     (`gpu_kernel::breadth_first_bytes`, an upper bound of `GpuSolver::bytes`) would not fit half the available memory,
     and `run.gpu_kernel_note` says so. The CPU+GPU split (device both) always uses it.
 
-  The answer's `run.gpu_kernel` is `breadth_first` or `subtree`, with `run.gpu_kernel_note` giving the reason; locks, separable / marginal bunching and other CFR variants solve on the CPU
+  The answer's `run.gpu_kernel` is `breadth_first` or `subtree`, with `run.gpu_kernel_note` giving the reason; separable / marginal bunching and other CFR variants solve on the CPU
   (`run.device_note`), as before. Storage 16bit (2026-12-21) always takes the subtree kernel (the breadth-first one
   refuses it); auto sends it to the GPU only for a class (`chipev-16bit`, `payoffs-16bit`) `theta tune` measured faster;
-  16-bit with bunching or on device both solves on the CPU. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
+  16-bit with bunching, with node locks or on device both solves on the CPU. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
   **Suit symmetry on the GPU** (2026-12-20, results/gtopen_port_2026-12-20): all three kernels (breadth-first and
@@ -641,7 +641,7 @@ buffers, launches kernels and waits for them.
   (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
   speed, the same bits as the copied path (`results/layout_2026-12-15`).
 - **Not yet**: big flops (the GPU still keeps the current strategy, 4 bytes per entry, plus reaches and a value row
-  per node), locks, 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
+  per node), 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
   first left out as a large dependency for machines whose CPUs have more cores; 2026-12-19 it carries the subtree
   kernel behind its own off-by-default feature, because it is the one backend testable on GPU-less CI.)
 - **Vulkan / DX12 (Linux, Windows)**: the subtree kernel through wgpu, next section.
@@ -683,10 +683,21 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   "CubeCL cuda: NVIDIA GeForce RTX 4090" (kernel, runtime, device), and the features list has `gpu-cubecl`, so a
   measurement of another kernel or runtime is redone; auto picks CubeCL only for a class it measured faster.
 - **Supported**: chip EV with rake, ICM and bounty payoff tables, DCFR (f32 with sums) and low_memory (DCFR+ last
-  iterate), chance nodes, rivers and turns; since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21) the compact
+  iterate), chance nodes, rivers and turns, node locks (2026-12-21, below); since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21) the compact
   storage (bit-identical to the native Metal kernel), exact bunching (a direct loop over the opponent's hands per
   board matrix) and the 16-bit storage (regret and sum of an entry in one u32 word). **Refused with the reason** (CPU
-  solve): separable / marginal bunching, 16-bit with bunching, locks; `device: "both"` is Metal-only (the CPU+GPU split needs shared memory).
+  solve): separable / marginal bunching, 16-bit with bunching or with locks; `device: "both"` is Metal-only (the CPU+GPU split needs shared memory).
+- **Node locks** (2026-12-21, Metal breadth-first and subtree, CubeCL; the WGSL kernel refuses them): the host plan
+  carries each locked decision's entry (`subtree_plan::lock_entry`: a flag per hand, learns / frozen / plays the
+  locked row, then the locked rows), read where the strategy is formed and where the traverser's rows are updated,
+  as the CPU's `fast::action_down` / `action_up`: a locked hand plays its row and keeps its regrets and sums, a
+  frozen hand (theta-pio's `combo_lock_node`) plays its regret match and does not learn, a locked node updates
+  nothing. The lock path is compiled in only for a tree that has a lock (Metal `LOCKS`, CubeCL `Shape::locks`), so
+  unlocked solves run the same kernels as before. A lock set mid-solve restarts the averages before the GPU takes
+  the sums (`Game::settle`), as the CPU's `iterate`. Per-action incentives (theta-pio's `set_incentives_node`) are
+  refused with the reason (every GPU kernel ignored them silently before 2026-12-21). Differential tests:
+  `theta-postflop` `gpu_lock_tests` (every kernel against the CPU's locked solve; locked and frozen rows unchanged
+  bit for bit).
 - **Shared memory**: none. CubeCL has no API to import host memory, so the rows are copied to the device and back at
   `sync_strategy_sums` / `finish`, as the WGSL kernel does (Theta's sharing rule is reachable only through native
   Metal).
