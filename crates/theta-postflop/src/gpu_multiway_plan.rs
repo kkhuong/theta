@@ -69,7 +69,7 @@ pub struct Params {
     /// Terminal values under `snap x largest |payoff| x both opponents' masses` are set to 0 (exact ties for blocked
     /// hands, as the CPU's 1e-12 snap at f64).
     pub snap: f32,
-    /// Strength-group rows of a terminal table.
+    /// Entries per kind of a terminal table (`Plan3::tabg`).
     pub tabg: u32,
     /// `up`: 0 CFR (update the traverser's regrets and sums), 1 the strategy's value, 2 the best response.
     pub mode: u32,
@@ -132,7 +132,8 @@ pub struct Plan3 {
     pub hcombo: Vec<u16>,
     pub cidx: Vec<u16>,
     pub cc: Vec<u16>,
-    /// The largest number of strength groups of a player in a context (rows of a terminal table).
+    /// Entries per kind (j, k, j x k) of a terminal table: the longest run of one context and player's 53 card
+    /// segments (`sego[segoff]..sego[segoff + 53]`), each entry the mass of the segment's hands before it.
     pub tabg: u32,
     pub reach_len: u64,
     pub value_len: u64,
@@ -164,7 +165,7 @@ impl Plan3 {
 
     /// Floats of one terminal table (per terminal in flight), not counting the 159 totals (`total_floats`).
     pub fn term_table_floats(&self) -> usize {
-        self.tabg as usize * 53 * 6 * self.words()
+        self.tabg as usize * 3 * self.words()
     }
 
     /// Floats of one terminal's 159 totals.
@@ -527,7 +528,6 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
                 }
                 p.hg[hgoff as usize + h as usize] = (ng - 1) as u16;
             }
-            p.tabg = p.tabg.max(ng);
             let segoff = p.sego.len() as u32;
             for y in 0..53u32 {
                 p.sego.push(p.seg.len() as u32);
@@ -539,6 +539,7 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
                 }
             }
             p.sego.push(p.seg.len() as u32);
+            p.tabg = p.tabg.max(p.seg.len() as u32 - p.sego[segoff as usize]);
             p.ctxs.push(CtxEntry { goff, ng, hgoff, segoff });
         }
     }
@@ -707,4 +708,84 @@ pub fn values_one(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState, mode: u
     }
     down_and_up(plan, d, &base, (trav == 0).then_some(3));
     s.changed = 3;
+}
+
+/// A 3-player GPU backend's solve, as the shared loops ([`run`], [`solve_to`]) drive it (Metal: `GpuMultiway`,
+/// CubeCL: its own). Every call may fail (a launch, a lost device); the loops pass the error up.
+pub trait Solver3 {
+    /// Iterations done (the game's count when built, plus `iterate`'s).
+    fn iteration(&self) -> u32;
+    /// `count` iterations (each: three traverser passes, as `Game::iterate`).
+    fn iterate(&mut self, count: u32) -> Result<(), String>;
+    /// Every player's EV and best-response gain against the average strategies (chips; `norm`: `Game::norm`).
+    fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String>;
+    /// The regrets, strategy sums and iteration count back into `game` (the game the backend was built from).
+    fn write_back(&mut self, game: &mut Game) -> Result<(), String>;
+}
+
+/// Iterate `s` up to `iterations` in total (from its own count), then write the state back into `game`: the one call
+/// a caller that iterates the game itself needs (tests, the leaf-net label generator).
+pub fn solve_to<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, iterations: u32) -> Result<(), String> {
+    if iterations > s.iteration() {
+        s.iterate(iterations - s.iteration())?;
+    }
+    s.write_back(game)
+}
+
+/// The solve loop of `multiway::run::run` on a GPU backend: iterate, measure every player's gain every `plan.every`
+/// iterations from the backend's own values, stop at the target or the count, with the spike guard; then write the
+/// state back. `cpu_final`: the returned EVs and gains are measured again by the CPU from the written-back game (f64
+/// terminal sums; costs about two CPU iterations), else the last GPU measurement. Timed unlocks are the CPU's (the
+/// caller refuses them; `unsupported` refuses locks).
+pub fn run<S: Solver3 + ?Sized>(
+    s: &mut S,
+    game: &mut Game,
+    plan: &crate::multiway::run::Plan,
+    cpu_final: bool,
+    on_check: &mut dyn FnMut(&crate::multiway::run::Check),
+) -> Result<crate::multiway::run::Outcome, String> {
+    use crate::convergence::{Guard, Limit};
+    use crate::multiway::run::{Check, Outcome};
+    if !plan.unlock_at.is_empty() {
+        return Err("timed unlocks run on the CPU".into());
+    }
+    let norm: Vec<Vec<f64>> = (0..3).map(|p| game.norm(p)).collect();
+    let every = plan.every.max(1);
+    let (mut ev, mut gain) = (vec![], vec![]);
+    let mut guard = Guard::new(plan.guard, if plan.stop_at_target { plan.target_pct } else { 0.0 });
+    let mut cap = plan.iterations;
+    let mut next_check: Option<u32> = None;
+    let t0 = std::time::Instant::now();
+    while s.iteration() < cap {
+        s.iterate(1)?;
+        let it = s.iteration();
+        let check = match next_check {
+            Some(n) => it >= n || it == cap,
+            None => it.is_multiple_of(every) || it == plan.iterations,
+        };
+        if check {
+            (ev, gain) = s.exploitability(game, &norm)?;
+            let worst = gain.iter().cloned().fold(0.0, f64::max);
+            let pct = 100.0 * worst / plan.pot;
+            on_check(&Check { iteration: it, max_gain: worst, max_gain_pct_pot: pct });
+            guard.record(it as u64, pct);
+            if plan.stop_at_target && pct <= plan.target_pct {
+                break;
+            }
+            if guard.settled() {
+                break;
+            }
+            if it >= cap && guard.extend(Limit::Iterations, it as u64, t0.elapsed().as_secs_f64(), plan.iterations as u64, None) {
+                cap = u32::try_from(guard.iteration_cap(cap as u64)).unwrap_or(u32::MAX);
+            }
+            if guard.extending() {
+                next_check = Some(it.saturating_add(guard.spacing(every as u64) as u32));
+            }
+        }
+    }
+    s.write_back(game)?;
+    if cpu_final || ev.is_empty() {
+        (ev, gain) = game.exploitability();
+    }
+    Ok(Outcome { ev, gain, guard: guard.finish(s.iteration() as u64, t0.elapsed().as_secs_f64(), false) })
 }

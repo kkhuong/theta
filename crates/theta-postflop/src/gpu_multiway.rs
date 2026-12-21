@@ -110,28 +110,28 @@ impl GpuMultiway {
 
     /// Flatten `game` onto the GPU from its current regrets, strategy sums and iteration count.
     pub fn new(game: &Game) -> Result<GpuMultiway, String> {
-        let df = std::env::var("THETA_GPU3_DF").map_or(true, |v| v != "0");
+        let df = std::env::var("THETA_GPU3_DF").map_or(1, |v| v.parse().unwrap_or(1));
         Self::with_options(game, df)
     }
 
     /// `new` with the terminal kernel's sums in double-float (`df`, the default; `THETA_GPU3_DF=0` turns it off in
     /// `new`) or in compensated f32.
-    pub fn with_options(game: &Game, df: bool) -> Result<GpuMultiway, String> {
+    pub fn with_options(game: &Game, df: u32) -> Result<GpuMultiway, String> {
         let mut p = plan::build(game)?;
-        p.df = df;
+        p.df = df > 0;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
         let opts = MTLCompileOptions::new();
         // The compensated sums of the terminal kernel need IEEE arithmetic.
         #[allow(deprecated)]
         opts.setFastMathEnabled(false);
         let lib = dev
-            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define DF {}\n{SHADER}", df as u32)), Some(&opts))
+            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define DF {df}\n{}\n{SHADER}", std::env::var("THETA_GPU3_DEFS").unwrap_or_default().replace(';', "\n"))), Some(&opts))
             .map_err(|e| format!("Metal shader (3-way): {}", e.localizedDescription()))?;
         let pipe = |name: &str| -> Result<Pipeline, String> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
-        let per_slot = (p.term_table_floats() + p.total_floats()) * 4;
+        let per_slot = ((p.term_table_floats() + p.total_floats()) * 4).max(1);
         let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot).clamp(1, terms.max(1)).min(65535) as u32;
         let need = p.bytes(slots as usize);
@@ -197,8 +197,8 @@ impl GpuMultiway {
             hcombo: buffer(&dev, &p.hcombo)?,
             cidx: buffer(&dev, &p.cidx)?,
             cc: buffer(&dev, &p.cc)?,
-            tab: zeros(&dev, slots as usize * p.term_table_floats() * 4)?,
-            atab: zeros(&dev, slots as usize * p.total_floats() * 4)?,
+            tab: zeros(&dev, (slots as usize * p.term_table_floats() * 4).max(4))?,
+            atab: zeros(&dev, (slots as usize * p.total_floats() * 4).max(4))?,
             reach,
             val: zeros(&dev, p.value_len as usize * 4)?,
             regrets,
@@ -231,6 +231,11 @@ impl GpuMultiway {
     /// Bytes of GPU buffers (shared memory).
     pub fn bytes(&self) -> u64 {
         self.plan.bytes(self.slots as usize)
+    }
+
+    /// Terminal tables in flight (terminals per dispatch at most).
+    pub fn slots(&self) -> u32 {
+        self.slots
     }
 
     pub fn iteration(&self) -> u32 {
@@ -475,71 +480,39 @@ impl Dispatch for Enc<'_> {
     }
 }
 
-/// Solve `game` on the GPU up to `iterations` in total (from its own count), then write the state back: the one call a
-/// caller that iterates the game itself needs (tests, the leaf-net label generator). Refused games return the reason.
-pub fn solve_to(game: &mut Game, iterations: u32) -> Result<(), String> {
-    let mut g = GpuMultiway::new(game)?;
-    if iterations > g.iteration() {
-        g.iterate(iterations - g.iteration());
+impl plan::Solver3 for GpuMultiway {
+    fn iteration(&self) -> u32 {
+        GpuMultiway::iteration(self)
     }
-    g.write_back(game);
-    Ok(())
+    fn iterate(&mut self, count: u32) -> Result<(), String> {
+        GpuMultiway::iterate(self, count);
+        Ok(())
+    }
+    fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+        Ok(GpuMultiway::exploitability(self, game, norm))
+    }
+    fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+        GpuMultiway::write_back(self, game);
+        Ok(())
+    }
 }
 
-/// The solve loop of `multiway::run::run` on the GPU: iterate, measure every player's gain every `plan.every`
-/// iterations from the GPU's own values (`GpuMultiway::exploitability`), stop at the target or the count, with the
-/// spike guard; then write the state back. `cpu_final`: the returned EVs and gains are measured again by the CPU from
-/// the written-back game (f64 terminal sums; costs about two CPU iterations), else the last GPU measurement.
-/// Timed unlocks and MCCFR are the CPU's (`unsupported` refuses locks; MCCFR is not offered).
+/// [`plan::solve_to`] on Metal: refused games return the reason.
+pub fn solve_to(game: &mut Game, iterations: u32) -> Result<(), String> {
+    let mut g = GpuMultiway::new(game)?;
+    plan::solve_to(&mut g, game, iterations)
+}
+
+/// [`plan::run`] on Metal.
 pub fn run(
     game: &mut Game,
     plan: &crate::multiway::run::Plan,
     cpu_final: bool,
     on_check: &mut dyn FnMut(&crate::multiway::run::Check),
 ) -> Result<crate::multiway::run::Outcome, String> {
-    use crate::convergence::{Guard, Limit};
-    use crate::multiway::run::{Check, Outcome};
     if !plan.unlock_at.is_empty() {
         return Err("timed unlocks run on the CPU".into());
     }
     let mut g = GpuMultiway::new(game)?;
-    let norm: Vec<Vec<f64>> = (0..3).map(|p| game.norm(p)).collect();
-    let every = plan.every.max(1);
-    let (mut ev, mut gain) = (vec![], vec![]);
-    let mut guard = Guard::new(plan.guard, if plan.stop_at_target { plan.target_pct } else { 0.0 });
-    let mut cap = plan.iterations;
-    let mut next_check: Option<u32> = None;
-    let t0 = std::time::Instant::now();
-    while g.iteration() < cap {
-        g.iterate(1);
-        let it = g.iteration();
-        let check = match next_check {
-            Some(n) => it >= n || it == cap,
-            None => it % every == 0 || it == plan.iterations,
-        };
-        if check {
-            (ev, gain) = g.exploitability(game, &norm);
-            let worst = gain.iter().cloned().fold(0.0, f64::max);
-            let pct = 100.0 * worst / plan.pot;
-            on_check(&Check { iteration: it, max_gain: worst, max_gain_pct_pot: pct });
-            guard.record(it as u64, pct);
-            if plan.stop_at_target && pct <= plan.target_pct {
-                break;
-            }
-            if guard.settled() {
-                break;
-            }
-            if it >= cap && guard.extend(Limit::Iterations, it as u64, t0.elapsed().as_secs_f64(), plan.iterations as u64, None) {
-                cap = u32::try_from(guard.iteration_cap(cap as u64)).unwrap_or(u32::MAX);
-            }
-            if guard.extending() {
-                next_check = Some(it.saturating_add(guard.spacing(every as u64) as u32));
-            }
-        }
-    }
-    g.write_back(game);
-    if cpu_final || ev.is_empty() {
-        (ev, gain) = game.exploitability();
-    }
-    Ok(Outcome { ev, gain, guard: guard.finish(g.iteration() as u64, t0.elapsed().as_secs_f64(), false) })
+    plan::run(&mut g, game, plan, cpu_final, on_check)
 }
