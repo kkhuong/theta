@@ -395,6 +395,22 @@
   ]
  },
  {
+  "name": "nash_splash",
+  "args": [
+   "nash",
+   "--stacks",
+   "20,20,20",
+   "--blinds",
+   "1,0.5,1",
+   "--ante-type",
+   "bb-blind-first",
+   "--splash",
+   "3",
+   "--iterations",
+   "50"
+  ]
+ },
+ {
   "name": "postflop_solve",
   "args": [
    "postflop",

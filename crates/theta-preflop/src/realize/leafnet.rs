@@ -466,8 +466,8 @@ impl LeafNet {
         let f32s = |v: &serde_json::Value| -> Vec<f32> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default() };
         let mean = f32s(&c.meta["mean"]);
         let std = f32s(&c.meta["std"]);
-        if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM || mean.len() == INPUTS_TOUR) || std.len() != mean.len() {
-            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips), {INPUTS_ICM} (ICM) or {INPUTS_TOUR} (tournament)", mean.len()));
+        if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM || mean.len() == INPUTS_TOUR || mean.len() == super::leafnet3::INPUTS3) || std.len() != mean.len() {
+            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips), {INPUTS_ICM} (ICM), {INPUTS_TOUR} (tournament) or {} (three players)", mean.len(), super::leafnet3::INPUTS3));
         }
         let s = c.section(b"WGTS")?;
         if s.codec != crate::native::CODEC_RAW {
