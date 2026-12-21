@@ -4,6 +4,8 @@
 # a held-out truth spot after every 8, so a cut-off run still leaves whole pairs.
 #   BIN=<release examples folder> OUT=<folder> P=<processes> bash solve.sh       (from theta/)
 # SPOTS (200) from 2,000,000: ICM spots whose normal labels (1 flop, 2 % / 60) exist. TRUTH (24) from 9,000,000.
+# Rounding: the existing normal labels were solved with 16-bit sums rounded to nearest (the default until 9611a39), so
+# the extra flops are too; that rounding stalls at 0.3-0.65 % of the pot, so teacher and truth use today's stochastic default.
 # STOP_AT (unix seconds): no new spot after it.
 set -u
 : "${BIN:?}" "${OUT:?}" "${P:?}"
@@ -16,7 +18,7 @@ one() {
   [ $(date +%s) -ge $STOP_AT ] && exit 0
   case $k in
     teacher) LEAFNET_LABEL=teacher LEAFNET_TARGET=$TEACHER_TARGET LEAFNET_MAXIT=$TEACHER_MAXIT LEAFNET_OFFSET=$n $BIN/leafnet_data $f.part 1 ;;
-    flops23) LEAFNET_LABEL=flops LEAFNET_FLOPS=3 LEAFNET_FLOPS_SKIP=1 LEAFNET_OFFSET=$n $BIN/leafnet_data $f.part 1 ;;
+    flops23) THETA_STOCHASTIC_ROUNDING=0 LEAFNET_LABEL=flops LEAFNET_FLOPS=3 LEAFNET_FLOPS_SKIP=1 LEAFNET_OFFSET=$n $BIN/leafnet_data $f.part 1 ;;
     truth) LEAFNET_TARGET=$TEACHER_TARGET LEAFNET_MAXIT=$TEACHER_MAXIT LEAFNET_OFFSET=$n $BIN/leafnet_icm_eval $f.part 1 8 ;;
   esac > $OUT/log/${k}_$n.log 2>&1
   rc=$?

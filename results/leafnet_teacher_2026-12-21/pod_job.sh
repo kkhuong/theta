@@ -14,7 +14,7 @@ say build
 cargo build --release -p theta-api --example leafnet_data --example leafnet_icm_eval 2>&1 | grep -E "^error|Finished" || exit 1
 export BIN=/opt/theta/target/release/examples LEAFNET_MIN_DISK_GB=2
 say check
-LEAFNET_ICM=1 THETA_THREADS=1 LEAFNET_OFFSET=2000112 $BIN/leafnet_data $OUT/check.jsonl 1 2>&1 | tail -2
+THETA_STOCHASTIC_ROUNDING=0 LEAFNET_ICM=1 THETA_THREADS=1 LEAFNET_OFFSET=2000112 $BIN/leafnet_data $OUT/check.jsonl 1 2>&1 | tail -2
 say solves
 P=${P:-$(nproc)} bash results/leafnet_teacher_2026-12-21/solve.sh
 say finished

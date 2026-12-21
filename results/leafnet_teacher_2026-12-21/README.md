@@ -18,6 +18,13 @@ A mixed file cannot list a spot twice (normal and teacher): the trainer keeps an
 with the same settings (tournament net, 5 nets, 60 epochs). Test: 24 held-out ICM spots, 8 flops each, solved to the
 teacher's accuracy (the older 33-spot truth was solved at 2 % / 60, so it shares the normal labels' bias).
 
+**Rounding.** The existing labels were solved with 16-bit sums rounded to nearest; since 9611a39 the default rounds them
+stochastically, so today's generator no longer reproduces them bit for bit (spot 2,000,112: up to 0.8 % of the swing in a
+class; `THETA_STOCHASTIC_ROUNDING=0` reproduces it exactly). `flops3` uses the old rounding, like the normal labels.
+Teacher and truth use the default, because the old rounding stalls at 0.3-0.65 % of the pot
+(results/sr16_default_2026-12-20). So teacher minus normal is tolerance **and** rounding: all the solver error in the
+labels we have.
+
 The label: postflop minus check-down value, as before. From GTOpen (vendor/GTOpen, commit 24a4c3758): its shared data is solved to
 0.5 % of the pot or 1,000 iterations (`crates/solver/src/share.rs:79-80`) and its net predicts solved minus a baseline
 (`crates/solver/src/preflop/leafnet.rs:313`). Nothing is copied.
