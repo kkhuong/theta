@@ -102,6 +102,16 @@ const chance = { type: 'chance', path: 'r:0:c:b1.22:c', board: ['Ks', '7d', '2c'
 const turnCards = M.stripCards([{ node: root, token: 'c' }, { node: ipNode, token: 'b1.22' }, { node: n, token: 'c' }, { node: chance, token: null, pot: 8.54 }], { cur: 3 });
 eq('strip: the turn to pick', turnCards.slice(-1).map((c) => [c.kind, c.street, c.empty, c.status, c.pot]), [['street', 'TURN', true, 'cur', 8.54]]);
 
+// The accuracy a blank form asks for: 0.05 % on a flop, 0.5 % on a turn or river (the server's default).
+eq('accuracy: flop', M.defaultAccuracyPct('Kh7d2c'), 0.05);
+eq('accuracy: flop with spaces', M.defaultAccuracyPct('Kh 7d 2c'), 0.05);
+eq('accuracy: turn', M.defaultAccuracyPct('Kh7d2c5s'), 0.5);
+eq('accuracy: river', M.defaultAccuracyPct('Kh7d2c5s9h'), 0.5);
+// The iteration cap a blank form asks for: 2000 on a flop, 1200 on a turn or river (the server's default).
+eq('max iterations: flop', M.defaultMaxIterations('Kh 7d 2c'), 2000);
+eq('max iterations: turn', M.defaultMaxIterations('Kh7d2c5s'), 1200);
+eq('max iterations: river', M.defaultMaxIterations('Kh7d2c5s9h'), 1200);
+
 // How a solve stopped (stopLabel): Settled (the early stop, settle "early") vs Target, the numbers in the tooltip.
 const settledRun = { exploitability_pct: 0.09, run: { iterations: 187, stopped_by: 'settled', target_exploitability_pct: 0.05, converged: false,
   settle: { early: true, settled: true, movement_pp: 1.42, band_pp: 2, floor_pct: 0.5, stopped_early: true } } };

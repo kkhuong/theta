@@ -184,7 +184,7 @@ fn last_iterate_auto_and_fallbacks() {
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("16bit"), "{}", r["run"]);
 }
 
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
 #[test]
 fn gpu_without_the_feature_falls_back() {
     let r = call("postflop_solve", spot("Ks 7d 2c 5h 9s", "gpu", 10));

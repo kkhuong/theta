@@ -17,8 +17,11 @@ libloading = { version = "0.8", optional = true }
 # generated WGSL in a test without an adapter. Off by default: a large dependency tree only that build sees.
 wgpu = { version = "31", optional = true, default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
 naga = { version = "31", optional = true, default-features = false, features = ["wgsl-in"] }
-# The CubeCL prototype of the subtree kernel (`gpu_cubecl`, feature `gpu-cubecl`; results/gpu_cubecl_2026-12-20): one
-# Rust kernel source that CubeCL compiles to MSL, WGSL, SPIR-V or CUDA at run time. Off by default; an evaluation only.
+# f32 rows as bytes for wgpu's staging buffers, without a copy (already in the tree through wgpu).
+bytemuck = { version = "1", optional = true }
+# The CubeCL subtree kernel (`gpu_cubecl`, feature `gpu-cubecl`; results/gpu_cubecl_2026-12-20): one Rust kernel source
+# that CubeCL compiles to MSL, WGSL, SPIR-V or CUDA at run time; the GPU path off macOS since 2026-12-20. Off by default.
+# Pinned (alpha: breaking changes between minors).
 cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
@@ -35,10 +38,11 @@ gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
 gpu-rt = ["dep:libloading"]
 # The subtree-major DCFR kernel on any GPU through wgpu (`gpu_wgpu`: Vulkan on Linux and Windows, DX12 on Windows,
 # Metal on macOS; NVIDIA, AMD, Intel). Off by default; used only where `device: "gpu"` asks for it (docs/PLATFORMS.md).
-gpu-wgpu = ["dep:wgpu", "dep:naga"]
-# The CubeCL prototype (results/gpu_cubecl_2026-12-20): the subtree walk written once in Rust (`#[cube]`), run through
+gpu-wgpu = ["dep:wgpu", "dep:naga", "dep:bytemuck"]
+# The CubeCL kernel (results/gpu_cubecl_2026-12-20): the subtree walk written once in Rust (`#[cube]`), run through
 # CubeCL's wgpu runtime (WGSL; `-msl` native MSL on Metal, `-spirv` SPIR-V on Vulkan), its native Metal runtime
-# (`gpu-cubecl-metal`) or its CUDA runtime (`gpu-cubecl-cuda`). Off by default; not used by the solver.
+# (`gpu-cubecl-metal`) or its CUDA runtime (`gpu-cubecl-cuda`). Off by default; `gpu_kernel` routes `device: "gpu"` to it
+# off macOS (Kevin 2026-12-20; on a Mac with THETA_GPU_KERNEL=cubecl).
 gpu-cubecl = ["dep:cubecl", "cubecl/wgpu"]
 gpu-cubecl-msl = ["gpu-cubecl", "cubecl/wgpu-msl"]
 gpu-cubecl-spirv = ["gpu-cubecl", "cubecl/wgpu-spirv"]

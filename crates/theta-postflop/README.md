@@ -134,9 +134,12 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   storage (half-precision regrets and sums with a scale per node, emulated by `Game::emulate_f16_storage`): same
   2 bytes as the 16-bit storage, equal at 0.3 % pot and slightly closer to f32 below 0.1 %; no memory gain, so not
   built.
-- Stochastic rounding of the 16-bit storage (`tree::set_stochastic_rounding`, `THETA_STOCHASTIC_ROUNDING=1`; off by
-  default): each stored regret and strategy sum is rounded up or down at random (reproducibly: a hash of the entry and
-  its row) instead of to the nearest step. Round-to-nearest stalls near 0.05 % of the pot and then diverges on a turn
+- Stochastic rounding of the 16-bit storage: **the strategy sums by default since 2026-12-20** (with sums rounded to
+  nearest a 16-bit solve stalled at 0.3-0.65 % of the pot: results/storage_compare_2026-12-20,
+  results/sr16_default_2026-12-20); `THETA_STOCHASTIC_ROUNDING=0` (or `tree::set_stochastic_rounding(false)`) turns it
+  off, `=1` (`tree::set_stochastic_rounding(true)`) rounds the regrets too.
+  Each stored value is rounded up or down at random (reproducibly: a hash of the entry and its row) instead of to
+  the nearest step. Round-to-nearest stalls near 0.05 % of the pot and then diverges on a turn
   spot (0.13 % at 600 iterations); stochastic follows f32 to 0.01 %, for about +30 % time per iteration
   (`results/stochastic_rounding_2026-12-14/README.md`, `examples/stochastic_eval.rs`). Recommended for 16-bit
   solves aimed below ~0.1 % of the pot.

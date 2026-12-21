@@ -4,7 +4,58 @@ Kevin's rule, set beforehand: if CubeCL (github.com/tracel-ai/cubecl, the Burn p
 the hand-written kernels (speed within ~5 %, the same answers) on Metal and on NVIDIA, Theta adopts it as the one
 kernel source. If it doesn't, Theta keeps the hand-written kernels (Metal + WGSL, maybe CUDA later).
 
-## Verdict: DON'T (not yet). Keep the hand-written Metal + WGSL kernels.
+## Decision (Kevin, 2026-12-20): native Metal on the Mac, CubeCL everywhere else
+
+The verdict below was the evaluation's. Kevin's decision after it: **native Metal kernels stay on the Mac; CubeCL becomes
+the GPU kernel for everything else** (NVIDIA through CUDA or Vulkan, AMD, Intel), replacing the hand-written WGSL kernel.
+
+Migration, phase 1 (Mac only, no cloud):
+1. **Router** (branch theta-cubecl-router): `gpu_kernel` routes `device: "gpu"` to CubeCL off macOS (CUDA when built and
+   its driver starts, else CubeCL's wgpu runtime on Vulkan / DX12); `THETA_GPU_KERNEL=metal|cubecl|wgsl`,
+   `THETA_CUBECL_RUNTIME=cuda|wgpu|metal`; `theta tune`'s fingerprint names the kernel and runtime; every refusal loud.
+   CI job `gpu cubecl` on lavapipe and WARP.
+2. **Node and layout caching** (branch theta-cubecl-cache): the native Metal kernel's remaining design ported (below,
+   "Phase 1 Mac numbers").
+3. **Parity plan** with estimates, ordered: docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL": caching, bounds checks
+   per backend, suit isomorphism, compact 8-bit rows, flops, exact bunching, batch mode, both mode, then host-paged turn
+   groups for trees larger than a discrete card's memory (GTOpen PR #255's design, Apache-2.0; added by Kevin
+   2026-12-20; irrelevant on Apple unified memory), then removing the WGSL kernel.
+4. **Bounds checks per backend**: CUDA and native Metal checked (cheap there); WGSL backends unchecked behind Theta's
+   unsafe gate, the SAFETY argument the plan checker `shader_bounds` (shared with the WGSL kernel once
+   theta-wgpu-unchecked merges), the checked path kept in the tests.
+
+NVIDIA confirmation runs (Runpod, a separate brief with a dollar cap) come after phase 1.
+
+### Phase 1 status (2026-12-20)
+
+- **Router** (theta-cubecl-router, merging with theta-cubecl-cache). CI's `gpu cubecl` job passed on lavapipe (Vulkan) and WARP (DX12):
+  `postflop_solve` with `device: "gpu"` reports `run.gpu_kernel: "cubecl"` ("CubeCL wgpu: llvmpipe ...") and agrees with
+  the CPU (exploitability 0.0848 vs 0.0849 % of the pot, OOP EV 43.3643 vs 43.3643). setup.yml: `scripts/setup.sh`
+  builds `gpu-cubecl` and its verification solve ran on the CubeCL kernel. On the Mac, `THETA_GPU_KERNEL=cubecl` runs
+  the same route on CubeCL's Metal runtime (exploitability 0.08485 vs native Metal 0.08486 vs CPU 0.08491 %).
+- **Caching** (theta-cubecl-cache, opt-in `THETA_CUBECL_CACHE=1`): node records and terminal coefficients in workgroup
+  memory (units cut under NCAP, as the native kernel), the fold and unit showdown layouts in registers, the top walk's
+  unit rows prefetched into the sweep rows, `levels` = the native kernel's DREL. **Bits**: with the plane sweep,
+  identical to the native Metal kernel on river (8,576 entries), wide river (43,240), turn (491,188) and low_memory
+  river (4,288) (`gpu_cubecl_metal_cache_keeps_the_bits`); with and without the cache identical on Metal, wgpu on Metal
+  and lavapipe, also at smaller devices' workgroup memory (24, 20, 16 and 12 KB: units that fit beside units that do
+  not, one set of sweep rows) and with workgroup memory filled with garbage first (the kernel reads nothing it did not
+  write).
+- **WARP refuses the cache.** In the merge's CI (run 50678980457) the cached kernel on WARP (Windows' software D3D12
+  adapter, planes of 4) gave wrong values on the turn: 467,889 of 491,188 words different, exploitability 51.46 for
+  4.89, the same wrong bits on every repeat, at every workgroup size but the smallest (where the cache takes one set of
+  sweep rows). Run first in a fresh process the same cached turn was right, and one diagnostic variant (coefficients
+  read from device memory) hung for 25 minutes. Nothing reproduces it on the Mac or lavapipe, poisoned workgroup memory
+  included, so it is WARP's own; `with_variant` turns the cache off on WARP and the test checks that. A real D3D12 GPU
+  is still unverified (the cache is opt-in, and wgpu takes Vulkan first on most Windows GPUs).
+- **Mac timing: deferred.** The A/B (`run_cache.sh`, under `scripts/bench.sh lock --quiet`) started at 11:05 on a
+  machine at load 41-63 (other agents, and Kevin playing online poker on the Mac), so it was stopped after 21 runs
+  (`raw/mac_cache_noisy_partial.jsonl`: river only; every CubeCL path 2-3x its quiet time; useless for speed, it only
+  confirms the bits). It runs again with load < 3 (the night window); until then the cache stays opt-in, per Kevin's
+  rule that GPU changes are on by default only when measured better. Quiet baseline to beat (plane, no cache,
+  unchecked, 06:08 run above): river 1.02-1.03x, river_big 1.24-1.28x, river_wide 1.28-1.45x, turn 1.21-1.31x native.
+
+## Verdict of the evaluation: DON'T (not yet). Keep the hand-written Metal + WGSL kernels.
 
 The answers are no problem: CubeCL gives the same answers, often bit for bit. NVIDIA is no problem either: CubeCL
 is ahead there. Apple misses the bar. With the same algorithm, giving the same bits, CubeCL's Metal kernel is

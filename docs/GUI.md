@@ -69,7 +69,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   --release`). On phones the text takes two lines at most. The shell's rows are bar / restart note / update line /
   page, each child pinned to its row (`.app` in `app.css`), so a note never takes the page's row (before 2026-12-20
   a note without the other stretched into a tall block, `results/update_line_2026-12-20/`); a Sims screen on a phone
-  drops the bar and keeps both notes above the page. The page keys (P, F, R, G, M, O, K, D, I) still open each page. Phones: the sections scroll inside
+  drops the bar and keeps both notes above the page. The page keys (P, F, R, G, M, O, K, D, I, L for the Library) still open each page. Phones: the sections scroll inside
   the 44px bar; the breadcrumb is hidden, a section's tabs stay.
 - **Sims home** (`js/home.js`, the design's Home board; 2026-12-19): four ways to start (Tournament spot: the
   tournament setup (the Quick MTT form); Postflop spot; Cash game: the cash form; Open a file: the system's Open panel, ⌘O, in the desktop app,
@@ -78,6 +78,25 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   with a Sims folder button) and **Tournaments** (each tournament solved in the Quick MTT form, by name: entries,
   places paid, the stages saved by players left; a click opens its last form, Add starts a new one, × forgets it;
   `js/simsstore.js`), then the version, the theta folder and Help. Phones: one column.
+  Since 2026-12-20 (the Library's layout A) two entries on top: **Library** (the formats as chips with their spot
+  counts, a search box that opens the Library with the query) and **New sim** (the four ways to start as chips), and
+  on the right **Favourites** (starred Library spots, source and state) above Tournaments.
+- **Library** (`js/simslibrary.js`, `#/library`, key L; 2026-12-20, Kevin's layout A with C's token search,
+  `results/sims_library_mockups_2026-12-20/`). Ready-made solutions from theta's library folder (Settings
+  `libraryFolder`, '' = `library` in the theta folder) and read-only reference folders (Settings
+  `libraryReference`; Range Library packs, saved GTOW and Octopi trees, read in place and never copied; in the
+  desktop app chosen in a folder panel, granted to the server and kept, `desktop_choose_reference_folder`). Three
+  panes: the tree (search; Favourites, Downloaded; Format › stage › players › depth with counts; the sources as
+  switches; Reference folders…), the spots (breadcrumb or the search's tokens, All | Downloaded | Theta only; ★,
+  spot, source, Expl as % of the pot, ante, state; when nothing matches, near spots grouped as other depths, other
+  stages, other formats) and the spot (Open, Re-solve…, Remove for a download; the 13x13 and each action's
+  frequency; Source, Format, Expl, the ante spelled out, Tree, Version, State, File; Same spot, other sources).
+  Phones: a drill-down (format, stage, players, then depths as chips and rows with a small chart). A reference spot
+  opens as a Sims screen at `#/library?spot=ID` (strategy only: no EV, EQ or EQR in a pack), a Theta spot opens its
+  file on the Preflop page; both get the one-line settings strip under the decision strip (adapter `below`) with
+  **Re-solve from here**: a Theta spot's tree in the spot form; a reference spot solved at once (`library_spot`
+  resolve: its stacks, ante and sizes, the line locked to the pack's ranges). Model: `js/librarymodel.js` (tested in
+  node by `crates/theta-server/tests/sims_library.rs`, synthetic answers only).
 - **Sims screen foundation** (2026-12-19; the design's Study board: the whole hand on one screen). Every Sims page
   (postflop, preflop, ICM, reports) is built on two modules and does not change them; a page writes an adapter.
   - `js/simsmodel.js` (no DOM, no imports; tested in node by `crates/theta-server/tests/sims_model.rs`): `bb(x)`
@@ -96,6 +115,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
     past card to take that line; hovering a past card previews its range), the grid (views EV, Equity, EQR,
     Strategy; Normalized | Range height; Vertical | Horizontal; remembered), a card picker at a chance node, and
     the panel shell. Keys: 1-9 play an action, Backspace / ← back, → forward, Home the first decision. Also exports
+    The strip groups seats that folded one after another into one card ("U8–CO", "Fold ×5" with how often all of
+    them fold; `groupFolds` in simsmodel.js; click it to show the seats) so an 8-max line fits at 1280px. An adapter
+    may give `back()` (the ‹ card) and `below()` (a line under the strip); a page may also set `screen.back` and
+    `screen.below`. Also exports
     `seg(options, value, onPick)`, `cardChip(id)`, `handPanel(ctx, { evLabel })` (the Hand panel: mix, Action /
     Frequency / EV, EV / EQ / EQR tiles, Each combo), `ev2`, `pc1`.
   - **adapter**: `root()`, `prefixes(path)` (the paths from the root to it), `child(path, token)`, `stepOf(path)`
@@ -288,7 +311,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
-  raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Default** study-mode switch).
+  raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Default** study-mode switch; "% of pot" blank by default: the street's
+  default, 0.05 on a flop and 0.5 on a turn or river, shown as the placeholder, the rule in its tooltip; a form saved
+  with the old 0.5 becomes blank once; "Max iterations" likewise blank: 2000 on a flop, 1200 on a turn or river, a form
+  saved with the old 1000 becomes blank once).
   Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Default), the simpler tree when Fast used
   one, and **Exact** after a Fast answer (the same spot in Default mode on the same handle: the server continues the
   Fast solve when it kept the tree, so the answer is Default's). An **Unstable** badge (amber) follows the accuracy
@@ -359,6 +385,18 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   solve" line with Re-solve when locks changed without a solve. Trust the read sits under the lock box in the hand
   panel: a 5 % slider, Solve, Sweep, and a small chart (EV against the read solid in the accent colour, worst case
   dashed in text-2; points clickable, a title on each).
+- **Exploit ladder** (2026-12-20, `app/js/ladder.js`, model `app/js/laddermodel.js`; design B of
+  `results/nodelock_ladder_2026-12-20/mockups/`): a fourth grid view, Ladder (`X`, or Exploit… in the lock box), in
+  place of the grid. A setup row: the player to act in our position names, the leak (over-folds, over-calls,
+  under-bluffs, bets / raises less: only those the decision allows; what each moves in its tooltip), the steps (`+5 +10
+  +20`), "earlier nodes at theory", Run ladder (a job, `postflop_ladder`, the page's progress and Stop). Then one column per
+  step, Theory first: the leak's frequency (`*` when the range could not fill the step), the other player's reply (a
+  segmented switch when there are several: before this decision, after each action) as an action bar, its mix and a
+  13x13 canvas by hand class (fixed size, never scrolls), both players' EV (Theory) or change (steps, green / red).
+  Clicking a step opens its saved tree on the page without closing the spot (the locks bar shows the ladder's locks);
+  Theory goes back. Below: the lines that change most (one row per line and action, the change in points per step).
+  CSV / JSON export (`postflop_ladders`); a spot with several ladders has a picker. Ladders come back with a `.theta`
+  file.
 - **Player models** (2026-12-15, `app/js/models.js`; ideas from GTOpen's Manage models, evidence badges and Play as
   model): a Models page (`O`, `#/models`): the presets and saved profiles on the left (kind, measured / estimated
   counts), the editor on the right (preflop table: position × spot × fold / call / raise / all-in % and sizes;

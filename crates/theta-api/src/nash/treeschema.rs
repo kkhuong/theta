@@ -198,7 +198,7 @@ fn leafnet_schema() -> Value {
             "round_iterations": {"type": "integer", "minimum": 0, "description": "Deals sampled before each table computation (default: iterations)."},
             "cache_dir": {"type": "string", "description": "Where round tables are cached (\"\" for none)."},
             "average": {"type": "boolean", "default": false, "description": "Each round's table is the average of the rounds so far (round r weighted r)."},
-            "icm": {"type": "boolean", "default": false, "description": "Under ICM payouts (equity model icm, no bounties): value the heads-up ends with the ICM leaf net, trained on exact flop solves under tournament payouts and fed each end's ICM pressure (how much more losing the stacks behind costs each player than winning them gains), instead of the chip net's values taken as shares of the pot's prize-money swing. Experimental (docs/reference/leafnet.md, \"ICM net\")."},
+            "icm": {"type": "boolean", "default": false, "description": "Under a tournament model (icm, mtt_icm, fgs, bounties): value the heads-up ends with the tournament leaf net, trained on exact flop solves under tournament payoffs and fed each end's payoff pressure read off the model's value of the stacks after the hand (what winning or losing the stacks behind adds or costs against a pot share), instead of the chip net's values taken as shares of the pot's prize-money swing. Without a tournament net (THETA_LEAFNET_TOUR or a shipped one): the ICM net, plain ICM only. Experimental (docs/reference/leafnet.md, \"The tournament net\")."},
         }
     })
 }
@@ -265,6 +265,12 @@ fn realization_schema() -> Value {
                                         (fictitious play over the tables; overrides damping). Each round solves another \
                                         draw of flops, so the average covers more of the 44. The output reports each \
                                         round's change (convergence)."},
+            "tournament": {"type": "boolean", "default": false,
+                           "description": "Under a tournament model (icm, mtt_icm, fgs, bounties): each flop solve pays its \
+                                           terminals what the model says the stacks after the hand are worth (for FGS: \
+                                           the value of the next hands from there), so the risk of busting or losing \
+                                           stacks postflop costs prize money. Off: chip solves, their pot shares applied \
+                                           as shares of the pot's prize-money swing. No effect under chip EV."},
             "cache_dir": {"type": "string",
                           "description": "Where the tables of each round are kept, keyed by the hand, tree, model and \
                                           these settings; a run with the same ones reads them instead of solving \

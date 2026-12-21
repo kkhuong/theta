@@ -30,6 +30,10 @@ SKIP_EXACT = ("build_s", "solve_s", "total_s", "save_s", "load_s", "id", "ms", "
 NONDET = ("mc6",)
 TIME_TOL = 0.03
 MEM_TOL = 0.02
+# Absolute floors: a relative change below these is measurement noise on tiny cases
+# (e.g. a 4 MB river at +2.4 % RSS = +0.1 MB flagged the 2026-12-20 nightly).
+TIME_FLOOR_S = 0.02
+MEM_FLOOR_MB = 1.0
 
 
 def strip(v):
@@ -100,9 +104,9 @@ def compare(base, new, tol=False):
         dt = y["wall"] / x["wall"] - 1 if x["wall"] > 0 else 0.0
         dm = y["rss"] / x["rss"] - 1 if x["rss"] > 0 else 0.0
         bad = []
-        if dt > TIME_TOL:
+        if dt > TIME_TOL and y["wall"] - x["wall"] >= TIME_FLOOR_S:
             bad.append("TIME")
-        if dm > MEM_TOL:
+        if dm > MEM_TOL and y["rss"] - x["rss"] >= MEM_FLOOR_MB:
             bad.append("MEMORY")
         note = ""
         if c in NONDET:

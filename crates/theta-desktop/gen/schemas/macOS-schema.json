@@ -183,6 +183,12 @@
           "markdownDescription": "Enables the desktop_autosave_path command without any pre-configured scope."
         },
         {
+          "description": "Enables the desktop_choose_reference_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-choose-reference-folder",
+          "markdownDescription": "Enables the desktop_choose_reference_folder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the desktop_choose_sims_folder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-desktop-choose-sims-folder",
@@ -193,6 +199,12 @@
           "type": "string",
           "const": "allow-desktop-forget-recent",
           "markdownDescription": "Enables the desktop_forget_recent command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_keep_reference_folders command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-keep-reference-folders",
+          "markdownDescription": "Enables the desktop_keep_reference_folders command without any pre-configured scope."
         },
         {
           "description": "Enables the desktop_menu_state command without any pre-configured scope.",
@@ -249,6 +261,12 @@
           "markdownDescription": "Denies the desktop_autosave_path command without any pre-configured scope."
         },
         {
+          "description": "Denies the desktop_choose_reference_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-choose-reference-folder",
+          "markdownDescription": "Denies the desktop_choose_reference_folder command without any pre-configured scope."
+        },
+        {
           "description": "Denies the desktop_choose_sims_folder command without any pre-configured scope.",
           "type": "string",
           "const": "deny-desktop-choose-sims-folder",
@@ -259,6 +277,12 @@
           "type": "string",
           "const": "deny-desktop-forget-recent",
           "markdownDescription": "Denies the desktop_forget_recent command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_keep_reference_folders command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-keep-reference-folders",
+          "markdownDescription": "Denies the desktop_keep_reference_folders command without any pre-configured scope."
         },
         {
           "description": "Denies the desktop_menu_state command without any pre-configured scope.",

@@ -1,0 +1,1 @@
+{"stacks": [50, 35, 22, 28, 40, 18, 25, 32], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first", "equity": {"model": "fgs", "payouts": [0.30303, 0.206061, 0.151515, 0.115152, 0.090909, 0.072727, 0.060606], "depth": 2}, "engine": "monte_carlo", "iterations": 40000000, "max_active": 3, "seed": 1, "postflop": {"type": "basic"}, "tree": {"type": "general"}}

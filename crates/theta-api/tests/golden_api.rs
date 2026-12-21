@@ -54,7 +54,7 @@ const MAX_STRING: usize = 1500;
 /// Keys whose values vary from run to run by nature: wall-clock times, memory readings of this
 /// process or machine, random per-run ids, dates and the machine's own capacities.
 const MASK_KEYS: &[&str] = &[
-    "elapsed", "elapsed_s", "elapsed_ms", "seconds", "secs", "ms", "time_ms_used", "solve_s", "build_s", "total_s",
+    "elapsed", "elapsed_s", "elapsed_ms", "check_times", "iterate_ms", "seconds", "secs", "ms", "time_ms_used", "solve_s", "build_s", "total_s",
     "save_s", "load_s", "time_s", "seconds_per_flop", "est_seconds", "took", "took_s", "took_ms", "duration", "duration_s", "duration_ms", "wall",
     "wall_s", "speed", "rate", "per_second", "iterations_per_second", "eta", "eta_s", "started", "finished_at",
     "started_at", "created", "created_at", "modified", "modified_at", "updated", "updated_at",

@@ -1,0 +1,9 @@
+18 spot-players (9 spots x 2, 8 flops each), errors in % of the pot:
+  check-down  whole range (RMS)  16.17   single class (mean abs)  15.38
+  chip net    whole range (RMS)  16.55   single class (mean abs)  14.58
+  ICM net     whole range (RMS)   5.87   single class (mean abs)   6.19
+  tournament net whole range (RMS)   4.49   single class (mean abs)   5.09
+  bubble           (8 spot-players) whole range RMS: check-down 13.51, chip net 14.70, ICM net 7.71, tournament net 6.11
+  final_table      (2 spot-players) whole range RMS: check-down 11.58, chip net 11.93, ICM net 3.40, tournament net 1.02
+  satellite        (6 spot-players) whole range RMS: check-down 22.27, chip net 22.04, ICM net 4.51, tournament net 3.13
+  winner_take_all  (2 spot-players) whole range RMS: check-down 1.72, chip net 1.14, ICM net 0.24, tournament net 1.26

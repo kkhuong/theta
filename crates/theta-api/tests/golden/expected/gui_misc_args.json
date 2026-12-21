@@ -790,7 +790,9 @@
           "estimate": null,
           "device": "cpu",
           "device_note": null,
-          "checks": []
+          "checks": [],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
         },
         "root": {
           "path": "r:0",

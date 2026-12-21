@@ -19,6 +19,8 @@
 //   tracker           the tracker database (settingsdialog.js trackerSettings())
 //   rangesLibrary     the saved-ranges file ('' = theta-ranges.json in the theta folder)
 //   structuresLibrary the tournament structures file ('' = theta-structures.json in the theta folder)
+//   libraryFolder     the Sims Library's own folder ('' = library in the theta folder: index.json, favourites.json)
+//   libraryReference  the Library's reference folders (Range Library packs, saved GTOW / Octopi trees; read-only)
 //   preflopEqr        advanced: show theta's own preflop EQR (GTO Wizard has no preflop EQ / EQR; off by
 //                     default, so the preflop viewer shows EV and EQ only)
 //   studyMode         'default' (exact solves, the default) or 'fast' (fast answers for a tournament break: looser
@@ -38,6 +40,8 @@ export const DEFAULTS = {
   fgsRules: null,
   rangesLibrary: '',
   structuresLibrary: '',
+  libraryFolder: '',
+  libraryReference: [],
   preflopEqr: false,
   studyMode: 'default',
 };

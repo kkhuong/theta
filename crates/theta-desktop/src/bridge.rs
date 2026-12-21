@@ -14,7 +14,9 @@
 //!   server to use outside its root: a file is let through (`theta_server::files::grant_file`)
 //!   only when the user picked it in the system's Open or Save panel, dropped it on the window or
 //!   opened it from Finder / Explorer / the command line, and the Sims folder only as a folder
-//!   the app made or the user chose in a folder panel (`grant_dir`). What the page sends is
+//!   the app made or the user chose in a folder panel (`grant_dir`), and the Library's reference
+//!   folders only as folders the user chose in a folder panel (kept, granted again at start; the
+//!   page can drop one, never add one). What the page sends is
 //!   checked: kinds and formats against a fixed list ([`store::check_format`]), names made safe
 //!   ([`store::clean_name`]: no folders, no reserved characters), recent files only when the
 //!   server may already use them, every list bounded.
@@ -31,7 +33,7 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 /// The commands of the bridge, as the build declares them (build.rs keeps the same list).
-pub const COMMANDS: [&str; 11] = [
+pub const COMMANDS: [&str; 13] = [
     "desktop_ready",
     "desktop_open_panel",
     "desktop_save_panel",
@@ -43,6 +45,8 @@ pub const COMMANDS: [&str; 11] = [
     "desktop_menu_state",
     "desktop_show_sims_folder",
     "desktop_choose_sims_folder",
+    "desktop_choose_reference_folder",
+    "desktop_keep_reference_folders",
 ];
 
 /// The capability that lets the page at `origin` (the server's address) call the bridge's
@@ -92,6 +96,12 @@ impl Desktop {
         theta_server::files::grant_dir(&dir)
     }
 
+    /// The Library's reference folders that still exist, let through to the server (read in place).
+    pub fn reference_dirs(&self) -> Vec<String> {
+        let dirs = self.kept.lock().unwrap().reference_dirs.clone();
+        dirs.into_iter().filter(|d| Path::new(d).is_absolute() && Path::new(d).is_dir() && theta_server::files::grant_dir(d).is_ok()).collect()
+    }
+
     fn save_kept(&self) {
         if let Err(error) = self.kept.lock().unwrap().save(&self.config_file) {
             eprintln!("theta-desktop: {error}");
@@ -137,6 +147,7 @@ fn panel_path(answer: Option<FilePath>) -> Option<PathBuf> {
 #[derive(Serialize)]
 pub struct Ready {
     sims_dir: PathBuf,
+    reference_dirs: Vec<String>,
     platform: &'static str,
     pending: Vec<PathBuf>,
     recent: Vec<RecentFile>,
@@ -149,7 +160,7 @@ pub fn desktop_ready(state: tauri::State<'_, Desktop>) -> Result<Ready, String> 
     state.ready.store(true, Ordering::SeqCst);
     let pending = std::mem::take(&mut *state.pending.lock().unwrap());
     let recent = state.kept.lock().unwrap().existing_recent();
-    Ok(Ready { sims_dir, platform: std::env::consts::OS, pending, recent })
+    Ok(Ready { sims_dir, reference_dirs: state.reference_dirs(), platform: std::env::consts::OS, pending, recent })
 }
 
 /// The system's Open panel: a file theta opens, or null. The file is let through to the server.
@@ -294,6 +305,48 @@ pub async fn desktop_choose_sims_folder(app: AppHandle, window: WebviewWindow, s
     state.kept.lock().unwrap().sims_dir = Some(dir.to_string_lossy().into_owned());
     state.save_kept();
     Ok(Some(dir))
+}
+
+/// Most reference folders kept.
+const MAX_REFERENCE_DIRS: usize = 16;
+
+/// A folder panel to add a Library reference folder; kept for the next runs and let through to the server.
+/// Returns the folder, or null.
+#[tauri::command]
+pub async fn desktop_choose_reference_folder(app: AppHandle, window: WebviewWindow, state: tauri::State<'_, Desktop>) -> Result<Option<PathBuf>, String> {
+    let answer = state.answers.lock().unwrap().next();
+    let picked = match answer {
+        Some(answer) => answer,
+        None => panel_path(app.dialog().file().set_parent(&window).set_title("Reference folder").blocking_pick_folder()),
+    };
+    let Some(dir) = picked else { return Ok(None) };
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err(format!("{}: not a folder", dir.display()));
+    }
+    let dir = theta_server::files::grant_dir(&dir)?;
+    {
+        let mut kept = state.kept.lock().unwrap();
+        let text = dir.to_string_lossy().into_owned();
+        if !kept.reference_dirs.contains(&text) {
+            if kept.reference_dirs.len() >= MAX_REFERENCE_DIRS {
+                return Err(format!("at most {MAX_REFERENCE_DIRS} reference folders"));
+            }
+            kept.reference_dirs.push(text);
+        }
+    }
+    state.save_kept();
+    Ok(Some(dir))
+}
+
+/// The reference folders the page keeps: only folders chosen in the panel before (the page can drop one, not add one).
+#[tauri::command]
+pub fn desktop_keep_reference_folders(state: tauri::State<'_, Desktop>, dirs: Vec<String>) -> Vec<String> {
+    {
+        let mut kept = state.kept.lock().unwrap();
+        kept.reference_dirs.retain(|d| dirs.contains(d));
+    }
+    state.save_kept();
+    state.reference_dirs()
 }
 
 #[cfg(test)]

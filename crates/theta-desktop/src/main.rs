@@ -224,6 +224,8 @@ fn main() {
             bridge::desktop_menu_state,
             bridge::desktop_show_sims_folder,
             bridge::desktop_choose_sims_folder,
+            bridge::desktop_choose_reference_folder,
+            bridge::desktop_keep_reference_folders,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -235,6 +237,7 @@ fn main() {
             if let Err(error) = desktop.sims_dir() {
                 eprintln!("theta-desktop: the Sims folder: {error}");
             }
+            desktop.reference_dirs();
             menu::set_recent(app.handle(), &desktop.kept.lock().unwrap().existing_recent());
             app.manage(desktop);
             // The bridge: its commands, for this window at the server's address only.
