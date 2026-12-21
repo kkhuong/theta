@@ -32,6 +32,22 @@ The label: postflop minus check-down value, as before. From GTOpen (vendor/GTOpe
 Run: `solve.sh` (pod: `pod_job.sh`), `arms.sn` (training files; tolerance against flop noise; signed bias), `train.sh`,
 `score.sn` (errors with paired bootstrap intervals).
 
+## The pod's files (`pod/`)
+
+Runpod miq19zz8i0eta6, cpu3c x 32 vCPU (AMD EPYC 9655P, `machine.txt`), $0.96/h, launched 2026-12-21 10:16 UTC. Engine:
+public mirror 8c907b2 (= b2e8a4b) plus the patch of f3e694b. The lines carry no `label_version` (written before the tag);
+theirs are:
+
+| files | rounding | stop | tree |
+|---|---|---|---|
+| `teacher/`, `truth/` (8 flops) | stochastic_sums | 0.3 % or 200 iterations | `f33_t75_r-_jam_cap2` |
+| `flops23/` (flops 2 and 3 of 3) | nearest | 2 % or 60 | same |
+| `newnormal/` (spots 2,000,000-2,000,029 again) | stochastic_sums | 2 % or 60 | same |
+| `check.jsonl` (spot 2,000,112 against its stored label: identical) | nearest | 2 % or 60 | same |
+
+One file per spot, plus each solve's log in `log/`; `job.log` is the run. `SHA256SUMS` (added at the end) lists the
+pod's own checksums, checked against this copy before the pod was terminated.
+
 ## Results
 
 Pending.

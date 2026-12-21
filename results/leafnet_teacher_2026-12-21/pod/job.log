@@ -1,0 +1,8 @@
+=== 10:17:41 setup
+debconf: delaying package configuration, since apt-utils is not installed
+=== 10:17:52 build
+    Finished `release` profile [optimized] target(s) in 1m 02s
+=== 10:18:55 check
+0 examples in /root/out/check.jsonl; making 1 more (swap at start 0 MB)
+2000112: Kc9d5c spr 0.62 8.2s 1.88% pot
+=== 10:19:03 solves
