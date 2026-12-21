@@ -117,6 +117,9 @@ fn run() -> Result<()> {
             let list: Vec<String> = r.duplicates.iter().take(20).map(|d| format!("{}x{}", d.0, d.1)).collect();
             println!("duplicates: {} numbers ({extra} extra lines) {}", r.duplicates.len(), list.join(" "));
             println!("label versions (lines per version): {}", r.by_version.iter().map(|(v, c)| format!("{v}={c}")).collect::<Vec<_>>().join(" "));
+            if !r.commits.is_empty() {
+                println!("engine commits named in the versions (lines): {}", r.commits.iter().map(|(c, n)| format!("{c}={n}")).collect::<Vec<_>>().join(" "));
+            }
             if !r.version_conflicts.is_empty() {
                 let list: Vec<String> = r.version_conflicts.iter().take(10).map(|(n, v)| format!("{n}[{}]", v.join("|"))).collect();
                 println!("SAME NUMBER, DIFFERENT LABEL VERSIONS (not duplicates): {} numbers {}", r.version_conflicts.len(), list.join(" "));

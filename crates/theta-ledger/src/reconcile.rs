@@ -35,6 +35,8 @@ pub struct Report {
     pub version_conflicts: Vec<(u64, Vec<String>)>,
     /// Distinct (number, version) lines per label version ("unknown" for lines without one).
     pub by_version: BTreeMap<String, u64>,
+    /// Lines per engine commit named inside object-form versions (reported only: a different commit alone is no conflict).
+    pub commits: BTreeMap<String, u64>,
     /// Numbers whose lines all carry a version other than the dataset's: not marked done (stale data).
     pub stale: Vec<u64>,
     /// Numbers newly marked done / that the ledger already had done.
@@ -126,7 +128,11 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, ve
                 rep.bad_lines += 1;
                 continue;
             };
-            let k: Key = (n, line_version(&line, ver_key));
+            let vc = line_version_commit(&line, ver_key);
+            if let Some((_, Some(c))) = &vc {
+                *rep.commits.entry(c.clone()).or_insert(0) += 1;
+            }
+            let k: Key = (n, vc.map(|v| v.0));
             *copies.entry(k.clone()).or_insert(0) += 1;
             // A line that says `"skipped":` (leafnet3_data) is no solve: any real line for the number beats it.
             let skipped = line.contains("\"skipped\":");
@@ -220,21 +226,55 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, ve
     Ok(rep)
 }
 
-/// The label version of a line: the string (or the JSON text of another value) under `ver_key`; None when absent.
-pub fn line_version(line: &str, ver_key: &str) -> Option<String> {
+/// A label version as a canonical string. An object `{"rounding", "target_pct", "max_iterations", "engine_commit"}` becomes
+/// `rounding=nearest target_pct=2 max_iterations=60` (fixed key order; a missing key is `?`; numbers as numbers, so 2 and
+/// 2.0 agree) and its `engine_commit` (string or null) is returned beside it: the commit is reported but is not part of the
+/// comparison. Any other JSON value (a plain string, a number) is its own text.
+pub fn canonical_version(v: &serde_json::Value) -> (String, Option<String>) {
+    use serde_json::Value;
+    match v {
+        Value::Object(o) => {
+            let field = |k: &str| match o.get(k) {
+                None | Some(Value::Null) => "?".to_string(),
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Number(n)) => n.as_f64().map_or_else(|| n.to_string(), |f| f.to_string()),
+                Some(other) => other.to_string(),
+            };
+            let key = format!("rounding={} target_pct={} max_iterations={}", field("rounding"), field("target_pct"), field("max_iterations"));
+            (key, o.get("engine_commit").and_then(|c| c.as_str()).map(String::from))
+        }
+        Value::String(s) => (s.clone(), None),
+        other => (other.to_string(), None),
+    }
+}
+
+/// Canonical form of a version given as text: JSON object text is canonicalised, anything else is kept as it is.
+pub fn canonical_version_text(s: &str) -> String {
+    match serde_json::from_str::<serde_json::Value>(s) {
+        Ok(v @ serde_json::Value::Object(_)) => canonical_version(&v).0,
+        _ => s.to_string(),
+    }
+}
+
+/// The label version of a line under `ver_key` (canonical string, engine commit); None when absent or null.
+pub fn line_version_commit(line: &str, ver_key: &str) -> Option<(String, Option<String>)> {
     let k = format!("\"{ver_key}\":");
     let i = line.find(&k)?;
     let rest = line[i + k.len()..].trim_start();
     if let Some(s) = rest.strip_prefix('"') {
         let end = s.find('"')?;
         if !s[..end].contains('\\') {
-            return Some(s[..end].to_string());
+            return Some((s[..end].to_string(), None));
         }
     }
     let v = serde_json::from_str::<serde_json::Value>(line).ok()?;
     match v.get(ver_key)? {
-        serde_json::Value::String(s) => Some(s.clone()),
         serde_json::Value::Null => None,
-        other => Some(other.to_string()),
+        other => Some(canonical_version(other)),
     }
+}
+
+/// `line_version_commit` without the commit.
+pub fn line_version(line: &str, ver_key: &str) -> Option<String> {
+    line_version_commit(line, ver_key).map(|v| v.0)
 }

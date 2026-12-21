@@ -142,11 +142,12 @@ impl Ledger {
     /// commit ...). The version is fixed when the dataset is created; asking again with another one is an error (a new
     /// label version is a new dataset). `ver: None` accepts whatever the dataset has.
     pub fn define_dataset_v(&mut self, ds: &str, base: u64, limit: Option<u64>, ver: Option<&str>) -> Result<()> {
+        let ver: Option<String> = ver.map(crate::reconcile::canonical_version_text);
         self.transact(true, |s| match s.datasets.get(ds) {
             Some(d) if d.base != base => err(format!("dataset {ds} exists with base {} (asked {base})", d.base)),
-            Some(d) if ver.is_some() && d.ver.as_deref() != ver => err(format!("dataset {ds} has label version {:?} (asked {ver:?}); a new label version is a new dataset", d.ver)),
+            Some(d) if ver.is_some() && d.ver.as_deref() != ver.as_deref() => err(format!("dataset {ds} has label version {:?} (asked {ver:?}); a new label version is a new dataset", d.ver)),
             Some(_) => Ok(((), vec![])),
-            None => Ok(((), vec![Event::Dataset { ds: ds.into(), base, limit, ver: ver.map(String::from) }])),
+            None => Ok(((), vec![Event::Dataset { ds: ds.into(), base, limit, ver: ver.clone() }])),
         })
     }
 

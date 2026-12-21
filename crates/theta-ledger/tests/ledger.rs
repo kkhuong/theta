@@ -413,3 +413,41 @@ fn reconcile_keeps_label_versions_apart() {
     let r2 = reconcile(&mut l, "plain", &[t.file("o.jsonl")], "n", "label_version", None).unwrap();
     assert_eq!((r2.newly_done, r2.stale.len()), (5, 0));
 }
+
+#[test]
+fn label_version_object_form_string_form_and_missing() {
+    let t = Tmp::new("verobj");
+    let mut l = Ledger::open(t.file("l.log")).unwrap();
+    // The dataset's version given as the object's JSON text is canonicalised (key order and 2 vs 2.0 do not matter).
+    l.define_dataset_v("hu", 0, None, Some(r#"{"max_iterations":60,"engine_commit":"aaa","target_pct":2,"rounding":"nearest"}"#)).unwrap();
+    let canon = "rounding=nearest target_pct=2 max_iterations=60";
+    assert_eq!(l.state().datasets["hu"].ver.as_deref(), Some(canon));
+    l.define_dataset_v("hu", 0, None, Some(canon)).unwrap(); // the canonical string names the same version
+    assert!(l.define_dataset_v("hu", 0, None, Some(r#"{"rounding":"stochastic_all","target_pct":2.0,"max_iterations":60}"#)).is_err());
+    let o = |n: u64, r: &str, t: f64, it: u32, c: &str| {
+        format!("{{\"n\":{n},\"label_version\":{{\"rounding\":\"{r}\",\"target_pct\":{t:?},\"max_iterations\":{it},\"engine_commit\":{c}}}}}\n")
+    };
+    let text = [
+        o(0, "nearest", 2.0, 60, "\"aaa\""),
+        o(0, "nearest", 2.0, 60, "\"bbb\""), // other commit only: a plain duplicate, not a conflict
+        o(1, "nearest", 2.0, 60, "null"),
+        o(1, "stochastic_all", 2.0, 60, "\"aaa\""), // other rounding: a conflict
+        o(2, "nearest", 3.0, 60, "\"aaa\""),        // other target: stale
+        "{\"n\":3,\"label_version\":\"free text\"}\n".to_string(), // a plain string: its own version, stale here
+        "{\"n\":4}\n".to_string(),                                  // missing: unknown, counted
+    ]
+    .concat();
+    std::fs::write(t.file("o.jsonl"), text).unwrap();
+    let r = reconcile(&mut l, "hu", &[t.file("o.jsonl")], "n", "label_version", None).unwrap();
+    assert_eq!(r.duplicates, vec![(0, 2)]);
+    assert_eq!(r.version_conflicts.len(), 1);
+    assert_eq!(r.version_conflicts[0].0, 1);
+    assert_eq!(r.stale, vec![2, 3]);
+    assert_eq!((r.newly_done, r.by_version["unknown"], r.by_version["free text"]), (3, 1, 1)); // 0, 1, 4
+    assert_eq!(r.by_version[canon], 2); // (0, canon) and (1, canon): the commit is not part of the version
+    assert_eq!(r.commits["aaa"], 3);
+    assert_eq!(r.commits["bbb"], 1);
+    use theta_ledger::reconcile::{canonical_version_text, line_version};
+    assert_eq!(canonical_version_text("plain"), "plain");
+    assert_eq!(line_version("{\"n\":1,\"label_version\":null}", "label_version"), None);
+}
