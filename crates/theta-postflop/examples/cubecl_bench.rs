@@ -147,7 +147,7 @@ impl Path for theta_postflop::gpu_cubecl::CubeclSolver {
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
     fn iterate(&mut self, n: u32) {
-        theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n)
+        theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n).unwrap()
     }
     fn sync(&self, g: &mut Game) {
         self.sync_strategy_sums(g)
@@ -234,10 +234,10 @@ fn main() {
                 let mut s = solver(path, &mut g).unwrap();
                 warm = 1e3 * t0.elapsed().as_secs_f64();
                 let t0 = Instant::now();
-                s.iterate(1).unwrap();
+                s.iterate(1);
                 first = 1e3 * t0.elapsed().as_secs_f64();
                 let t0 = Instant::now();
-                s.iterate(iters - 1).unwrap();
+                s.iterate(iters - 1);
                 per = 1e3 * t0.elapsed().as_secs_f64() / (iters - 1) as f64;
                 let mut v = vec![];
                 for _ in 0..5 {

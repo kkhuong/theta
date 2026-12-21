@@ -1700,7 +1700,7 @@ mod tests {
             let mut old = make();
             let mut o = crate::gpu::GpuSolver::new(&mut old).unwrap();
             o.iterate(60).unwrap();
-            o.finish(&mut old);
+            o.finish(&mut old).unwrap();
             let (ow, om) = strategy_gaps(&cpu, &old);
             eprintln!("  breadth-first GPU: strategy gap largest {ow:.2e} mean {om:.2e}");
             assert!(mean < om + 1e-3, "{what}: mean strategy gap {mean} (breadth-first GPU {om})");
