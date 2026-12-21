@@ -104,8 +104,8 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         *threads == 1,
         runouts.unwrap_or(super::DEFAULT_RUNOUTS),
     );
-    if s.splash != 0 {
-        text.push_str(&format!("splash {}|", s.splash));
+    if solver.setup.splash != 0 {
+        text.push_str(&format!("splash {}|", solver.setup.splash));
     }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
