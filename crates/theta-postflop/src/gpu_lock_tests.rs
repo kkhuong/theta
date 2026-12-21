@@ -55,6 +55,24 @@ fn game(board: &str, storage: Storage) -> Game {
     }
 }
 
+/// A turn, or with `THETA_GPU_TEST_SPOTS=small` the same turn's river (the same locks on a kernel WARP compiles fast).
+fn turn_or_small() -> &'static str {
+    if crate::gpu_check::small_spots() {
+        "Ks 7d 2c 5h 9s"
+    } else {
+        "Ks 7d 2c 5h"
+    }
+}
+
+/// Whether this test is left out: it needs a turn and `THETA_GPU_TEST_SPOTS=small` runs rivers only.
+fn skip_turn(what: &str) -> bool {
+    let skip = crate::gpu_check::small_spots();
+    if skip {
+        eprintln!("skipped: THETA_GPU_TEST_SPOTS=small ({what} needs a turn)");
+    }
+    skip
+}
+
 /// The GPU kernels a test runs: the shared list (`gpu_check::kernels`: name, run `iters` iterations and write back).
 type Runner = crate::gpu_check::Kernel;
 
@@ -223,7 +241,7 @@ fn a_lock_after_a_solve_warm_starts_as_the_cpu() {
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn frozen_hands_and_locked_nodes_match_the_cpu() {
-    check("turn, frozen hands and a locked node", "Ks 7d 2c 5h", Storage::F32, 60, None, &|g| {
+    check("turn, frozen hands and a locked node", turn_or_small(), Storage::F32, 60, None, &|g| {
         for _ in 0..20 {
             g.iterate();
         }
@@ -242,6 +260,9 @@ fn frozen_hands_and_locked_nodes_match_the_cpu() {
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn isomorphic_trees_lock_as_the_cpu() {
+    if skip_turn("a reduced tree") {
+        return;
+    }
     // Symmetric: the same row for every hand at the root.
     check("iso turn, symmetric root lock", "Kh 9h 5d 2d", Storage::Iso, 60, None, &|g| {
         let n = g.t.hands[0].len();
@@ -264,7 +285,7 @@ fn isomorphic_trees_lock_as_the_cpu() {
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn low_memory_locks_match_the_cpu() {
-    check("turn low_memory, lock after a parked solve", "Ks 7d 2c 5h", Storage::LowMemory, 200, None, &|g| {
+    check("turn low_memory, lock after a parked solve", turn_or_small(), Storage::LowMemory, 200, None, &|g| {
         for _ in 0..30 {
             g.iterate();
         }
@@ -275,12 +296,15 @@ fn low_memory_locks_match_the_cpu() {
     });
 }
 
-/// The compact storage: a lock on a turn decision (f32 rows) solves on the Metal kernels (CubeCL has no 8-bit rows
-/// yet: refused with the reason); the river's 8-bit rows refuse locks on the CPU already (`lock_strategy`).
+/// The compact storage: a lock on a turn decision (f32 rows) solves on every kernel (CubeCL since
+/// 2026-12-21); the river's 8-bit rows refuse locks on the CPU already (`lock_strategy`).
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn compact_turn_locks_match_the_cpu() {
-    check("turn compact, lock at the turn root", "Ks 7d 2c 5h", Storage::Compact, 200, Some(("cubecl", "compact")), &|g| {
+    if skip_turn("a lock on the compact storage's f32 rows") {
+        return;
+    }
+    check("turn compact, lock at the turn root", "Ks 7d 2c 5h", Storage::Compact, 200, None, &|g| {
         let (_, st) = rows(g, "r:0", 7);
         g.lock_strategy("r:0", &st, None).unwrap();
     });
