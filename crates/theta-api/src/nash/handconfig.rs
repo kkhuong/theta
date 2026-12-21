@@ -553,6 +553,9 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
         Straddle::Button => "button",
     };
     out.insert("straddle".into(), json!(straddle));
+    if setup.splash != 0 {
+        out.insert("splash".into(), chips(setup.splash));
+    }
     out.insert("skip_sb".into(), json!(setup.skip_sb));
     out.insert("moving_button".into(), json!(setup.moving_button));
     out.insert("equity".into(), equity_arguments(&model));
@@ -595,8 +598,11 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
 
 /// The hand of `nash` arguments (amounts in chips become hundredths).
 pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
-    if a.stacks.iter().chain([&a.big_blind, &a.small_blind, &a.ante]).any(|x| !x.is_finite()) {
+    if a.stacks.iter().chain([&a.big_blind, &a.small_blind, &a.ante, &a.splash]).any(|x| !x.is_finite()) {
         return Err("amounts must be finite numbers".into());
+    }
+    if a.splash < 0.0 {
+        return Err("splash: the splash pot must be 0 or more chips".into());
     }
     if a.stacks.len() < 2 {
         return Err("Enter two or more stacks".into());
@@ -616,6 +622,7 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
         super::StraddleKind::Double => Straddle::Double,
         super::StraddleKind::Button => Straddle::Button,
     };
+    setup.splash = super::units(a.splash);
     setup.caps = super::caps::of_arguments(&a.tree, &a.postflop)?;
     Ok(setup)
 }

@@ -306,6 +306,9 @@ pub struct NashArgs {
     pub(super) ante_type: AnteKind,
     #[serde(default)]
     pub(super) straddle: StraddleKind,
+    /// Splash pot in chips: dead money nobody pays, in the main pot from the start.
+    #[serde(default)]
+    pub(super) splash: f64,
     #[serde(default)]
     pub(super) skip_sb: bool,
     #[serde(default)]

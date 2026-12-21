@@ -71,6 +71,9 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         a.threads == 1,
         a.seed,
     );
+    if s.splash != 0 {
+        text.push_str(&format!("splash {}|", s.splash));
+    }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
             if end.players.len() > 1 {
