@@ -280,6 +280,13 @@ the flop with the chip net. Against Octopi at 20bb 8-max (results/leafnet_2026-1
 (realization 2.66, buckets 1.43); the BB defends early opens as Octopi does but only 30 % against a BTN open, so it
 stays opt-in; the net was trained on only 204 spots this night (more are being generated).
 
+**Three-way flops** (`three_way: true` with `postflop: leafnet` or `realization`; experimental, opt-in, chip EV only):
+ends where three players see the flop with chips behind (open + flat + big blind, called squeezes, limped pots) are
+valued by the **three-player leaf net** (trained on exact three-way flop solves of theta-postflop's 3-player mode;
+[reference](reference/leafnet.md#the-three-player-net)) instead of the mean table of the heads-up ends of their kind.
+No net ships yet: `THETA_LEAFNET3=file.tdat` names one (results/leafnet3_2026-12-20). Under a tournament model those
+ends keep the kind means; four-way ends always do.
+
     theta nash --engine mc --tree-script octopi.js --postflop leafnet --postflop-settings '{"rounds":6,"average":true}' ...
 
 - Settings: `flops` per spot (default 8, drawn by weight from 44 flop classes; 44 = all), `rounds` (2),
