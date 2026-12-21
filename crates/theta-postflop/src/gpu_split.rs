@@ -57,6 +57,15 @@ pub fn split_refusal(game: &Game) -> Option<String> {
     if crate::subtree_plan::has_locks(game) {
         return Some("node locks are not on the CPU+GPU split (device gpu runs them)".into());
     }
+    // What this module's own CPU half can hold, whatever the subtree kernel takes: the top walk and the CPU's units
+    // update f32 rows (with sums or last iterate) and the compact storage's 8-bit river rows (last iterate). A 16-bit
+    // decision keeps its sums packed, which the top walk would never add to.
+    if game.is_compressed() {
+        return Some("storage 16bit is not on the CPU+GPU split (device gpu runs it)".into());
+    }
+    if game.has_compact_sums() {
+        return Some("compact storage with strategy sums (compact_avg) is not on the CPU+GPU split (it runs on the CPU)".into());
+    }
     crate::gpu_kernel::subtree_unsupported(game).map(|w| format!("the CPU+GPU split needs the subtree kernel: {w}"))
 }
 
@@ -642,8 +651,8 @@ mod tests {
         turn_in(if li { "li" } else { "f32" })
     }
 
-    /// The turn spot in a storage: "f32", "li" (low_memory) or "compact" (8-bit river rows, both levers: trimmed rows,
-    /// shared rivers).
+    /// The turn spot in a storage: "f32", "li" (low_memory), "compact" (8-bit river rows, both levers: trimmed rows,
+    /// shared rivers), "16bit" or "compact_avg" (compact without the levers, with sums; the default options).
     fn turn_in(storage: &str) -> Game {
         let li = storage != "f32";
         let mut cfg = TreeConfig { board: parse_board("Ks 7d 2c 5h").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
@@ -660,7 +669,13 @@ mod tests {
             g.rake_cap = 3.0;
             g
         };
-        if storage == "compact" {
+        if storage == "16bit" {
+            crate::tree::build_16bit(make)
+        } else if storage == "compact_avg" {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, make);
+            g.enable_compact_sums().unwrap();
+            g
+        } else if storage == "compact" {
             let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::ON, make);
             g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
             g
@@ -883,6 +898,20 @@ mod tests {
         let b = crate::bunching::Bunching::new(&folds, &parse_board("Ks 7d 2c 5h").unwrap(), crate::bunching::BunchingMethod::Exact).unwrap();
         g.set_bunching(&b).unwrap();
         assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().contains("bunching"));
+        // The storages the split's CPU half cannot hold: 16-bit (the subtree kernel alone takes it) and compact with
+        // sums (no GPU kernel does, also with the default options). f32, low_memory and compact are accepted.
+        let mut g = turn_in("16bit");
+        assert!(g.is_compressed() && crate::gpu_kernel::subtree_unsupported(&g).is_none());
+        assert!(split_refusal(&g).unwrap().contains("16bit"));
+        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().contains("16bit"));
+        let mut g = turn_in("compact_avg");
+        assert!(g.is_compact() && g.has_compact_sums());
+        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().contains("compact_avg"));
+        assert!(SubtreeSolver::new(&mut g).err().unwrap().contains("compact_avg"));
+        assert!(crate::gpu::GpuSolver::new(&mut g).err().unwrap().contains("compact_avg"));
+        for storage in ["f32", "li", "compact"] {
+            assert_eq!(split_refusal(&turn_in(storage)), None, "{storage}");
+        }
         // A small river (its arena under one 16 KB page: the GPU copies the rows, and the split keeps the copies in
         // step): runs, and agrees with the CPU after 200 iterations within the GPU paths' bar.
         let mut cfg = TreeConfig { board: parse_board("Ks 7d 2c 5h 9s").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
