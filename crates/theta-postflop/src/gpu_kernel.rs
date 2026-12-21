@@ -684,8 +684,14 @@ mod cubecl_tests {
         assert!((ec - eg).abs() <= 1e-3 * ec.abs().max(1e-3), "exploitability CPU {ec} vs CubeCL {eg}");
 
         let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+"].iter().map(|r| Range::parse(r).unwrap()).collect();
+        // Exact bunching runs on CubeCL (2026-12-21, branch theta-gpu-cubecl-storage); the separable model does not.
         let mut g = game(board);
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
+        let run = GpuRun::start_with(&mut g, Family::Cubecl).unwrap_or_else(|e| panic!("exact bunching on CubeCL: {e}"));
+        assert_eq!(run.kernel(), Kernel::Cubecl);
+        run.finish(&mut g).unwrap();
+        let mut g = game(board);
+        g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
         assert!(e.contains("bunching"), "{e}");
     }
