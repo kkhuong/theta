@@ -310,6 +310,20 @@ Not scheduled yet:
     Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio / HRC compatibility modes (exact
     bits), non-DCFR algorithms, and preflop (Future work, below). Native CUDA: only if CubeCL is more than ~1.3x
     slower than GTOpen's CUDA on the same spot (Runpod check after 2026-12-21's merge).
+    **Faster leaf-net data (Kevin, 2026-12-21; target Tue 2026-12-22 EOD):**
+    1. 3-way postflop on the GPU, Metal (branch theta-gpu-3way) and CubeCL (theta-gpu-3way-cubecl) in parallel,
+       tuned until it beats the tuned 3-way CPU engine on the classes it routes.
+    2. Batched GPU solves for small heads-up label spots (step 0: time split and process scaling; no
+       less-frequent accuracy checks).
+    3. Several training samples per solve (turn subgames, kept only at the label bar, parent and children kept
+       together in train/validation splits).
+    4. Warm starts to the same accuracy target (branch theta-leafnet-fast).
+    5. 3-way CPU engine tuning, bit-identical (branch theta-3way-speed).
+
+    **Speed-path risk to ~0 (Kevin, 2026-12-21; after GPU parity):** random-input differential tests against each
+    fast path's reference, an off switch per fast path, forced-fallback tests (tiny GPU memory, refused features), a
+    nightly GPU-vs-CPU run on the Mac when idle (`crate::gpu_check` logs to `$THETA_GPU_GAP_LOG`), type-level guards
+    where free (e.g. Monte Carlo's single-owner path).
   - **Leaf-net training tree (Kevin, 2026-12-20), before the next big leaf-net data run:** the data so far uses
     realization's default postflop tree (flop b33 / turn b75 / river check or all-in, raises all-in only, 2 bets or
     raises per street; 2 % of the pot or 60 iterations), so the net matches what it replaces but likely undervalues
