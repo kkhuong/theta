@@ -47,11 +47,6 @@ const PS_TG: usize = 128;
 /// The split terminal sums' Metal source (`XSUM` defined by the host), for both heads-up kernels.
 pub(crate) const SPLIT_METAL: &str = concat!(include_str!("gpu_df.metal"), "\n", include_str!("gpu_split_sums.metal"));
 
-/// Whether the Metal kernels use the split terminal sums: yes, unless `THETA_GPU_SUMS=f32` (the A/B's old sums).
-pub(crate) fn split_sums() -> bool {
-    std::env::var("THETA_GPU_SUMS").map_or(true, |v| v != "f32")
-}
-
 const SHADER: &str = r#"
 #include <metal_stdlib>
 using namespace metal;
@@ -1343,7 +1338,7 @@ impl GpuSolver {
             .newLibraryWithSource_options_error(&NSString::from_str(&source(false)), None)
             .map_err(|e| format!("Metal shader: {}", e.localizedDescription()))?;
         // The split terminal sums need IEEE rounding: `term_ps` comes from a library compiled with fast math off.
-        let exact_sums = split_sums();
+        let exact_sums = crate::subtree_plan::split_sums();
         let safe = if exact_sums {
             let opts = MTLCompileOptions::new();
             #[allow(deprecated)] // `mathMode` needs macOS 15

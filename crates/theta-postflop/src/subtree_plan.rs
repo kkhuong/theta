@@ -420,6 +420,11 @@ thread_local! {
     pub(crate) static GUARD_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Whether the GPU kernels may use the split terminal sums: yes, unless `THETA_GPU_SUMS=f32` (the A/B's old sums).
+pub(crate) fn split_sums() -> bool {
+    std::env::var("THETA_GPU_SUMS").map_or(true, |v| v != "f32")
+}
+
 /// Below this share of the opponent's range left compatible with one of a player's hands at the root, the GPU's f32
 /// terminal sums are refused ([`tiny_compatible_mass`]).
 pub const MIN_COMPATIBLE_SHARE: f64 = 1e-3;

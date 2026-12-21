@@ -156,7 +156,7 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
                 if limit.is_none() {
                     // The kernel reads no workgroup memory it did not write first.
                     for (cache, b) in [(false, &b0), (true, &b1)] {
-                        let p = run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None, poison: true }).unwrap().1;
+                        let p = run(&**make, Variant { plane: Some(plane), cache: Some(cache), poison: true, ..Default::default() }).unwrap().1;
                         if &p != b {
                             bad.push(format!("{what}: garbage in workgroup memory changed the bits (plane {plane}, cache {cache}): {}", diff(b, &p)));
                         }
