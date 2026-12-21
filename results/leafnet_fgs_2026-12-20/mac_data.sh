@@ -1,8 +1,9 @@
 #!/bin/bash
 # The leaf-net training data on the Mac instead of Runpod (results/datagen_fast_2026-12-20, "Mac plan"): free, unattended,
 # resumable. Half the workers FGS, half ICM, one solver thread each, all under nice -n 20.
-#   bash results/leafnet_fgs_2026-12-20/mac_data.sh night|day      (from theta/, BIN = release examples folder)
-# night: 8 workers (8 threads of 11 cores) until 08:00; day (Kevin playing): 4 workers until 22:00. Each mode has its
+#   [GPU=0|1] bash results/leafnet_fgs_2026-12-20/mac_data.sh night|day|max   (or switch live with mac_mode.sh)      (from theta/, BIN = release examples folder)
+# night: 8 workers (8 threads of 11 cores) until 08:00; day (Kevin playing): 4 workers until 22:00; max (the whole Mac,
+# Kevin 2026-12-20): 10 workers until 08:00 (UNTIL=HH:MM to change). Each mode has its
 # own spot numbers (night FGS 6,000,000 / ICM 7,000,000; day 6,500,000 / 7,500,000) and its own files in mac_data/, so
 # the two never collide, and the worker count of a mode is fixed (WORKERS file): a spot's number decides the spot, and
 # a resumed worker goes on after its own last line, so re-running the same mode next time continues where it stopped.
@@ -10,15 +11,24 @@
 # dropped on resume. leafnet_data itself waits while: PAUSE exists in mac_data/ (bench timing), `theta tune` runs, swap
 # grew 256 MB in a minute, memory is under 10 % free, the disk has under 25 GB free. A worker peaks at about 1.1 GB.
 # Train on it as on pod data: train.sh picks up mac_data/data_*.jsonl.
+# GPU workers (results/gpu_speed_2026-12-20): GPU_WORKERS (default 1) more leafnet_data processes with LEAFNET_DEVICE=gpu
+# solve their flops on the Mac's GPU (Metal, f32; labels within the solve's 2 % accuracy of the CPU's). Part of max (CPU
+# + GPU = the whole Mac; GPU=0 leaves them out), opt-in for night and day (GPU=1). They need a leafnet_data built with
+# --features gpu (GPU_BIN, default BIN; one without it stops at once). Their spot numbers are their own whatever the
+# mode (FGS 9,000,000, ICM 9,500,000; worker k makes FGS when k is even, ICM when odd), in mac_data/data_{fgs,icm}_gpu_w*.jsonl,
+# so they never repeat a CPU worker's spot, and they resume after their own last line in any mode (GPU_WORKERS is fixed
+# by the WORKERS_gpu file like a mode's count).
 set -u
 D=results/leafnet_fgs_2026-12-20
 O=$D/mac_data; mkdir -p $O
 BIN=${BIN:-$HOME/Code/.theta-target-datagen/release/examples}
-case ${1:?night or day} in
+case ${1:?night, day or max} in
   night) w=${WORKERS:-8}; fo=6000000; io=7000000; until=08:00 ;;
   day) w=${WORKERS:-4}; fo=6500000; io=7500000; until=22:00 ;;
-  *) echo "night or day"; exit 1 ;;
+  max) w=${WORKERS:-10}; fo=8000000; io=8500000; until=${UNTIL:-08:00}; gpu_default=1 ;;  # the whole Mac: 10 of 11 cores (Kevin 2026-12-20) and the GPU
+  *) echo "night, day or max"; exit 1 ;;
 esac
+gpu=${GPU:-${gpu_default:-0}}
 if [ -f $O/WORKERS_$1 ] && [ "$(cat $O/WORKERS_$1)" != "$w" ]; then
   echo "mode $1 was started with $(cat $O/WORKERS_$1) workers; resume with WORKERS=$(cat $O/WORKERS_$1) (spot numbers depend on it)"; exit 1
 fi
@@ -32,5 +42,20 @@ for k in $(seq 0 $(( half - 1 ))); do
   THETA_THREADS=1 LEAFNET_STOP_AT=$stop LEAFNET_ICM=1 LEAFNET_OFFSET=$io LEAFNET_WORKER=$k LEAFNET_WORKERS=$half \
     nice -n 20 $BIN/leafnet_data $O/data_icm_$1_w$k.jsonl 100000 >> $O/data_icm_$1_w$k.log 2>&1 &
 done
+if [ "$gpu" = 1 ]; then
+  gw=${GPU_WORKERS:-1}; GBIN=${GPU_BIN:-$BIN}
+  if [ -f $O/WORKERS_gpu ] && [ "$(cat $O/WORKERS_gpu)" != "$gw" ]; then
+    echo "the GPU workers were started as $(cat $O/WORKERS_gpu); resume with GPU_WORKERS=$(cat $O/WORKERS_gpu) (spot numbers depend on it)"
+  else
+    echo "$gw" > $O/WORKERS_gpu
+    nf=$(( (gw + 1) / 2 )); ni=$(( gw / 2 ))
+    for k in $(seq 0 $(( gw - 1 ))); do
+      if [ $((k % 2)) = 0 ]; then kind=FGS; j=$((k / 2)); n=$nf; off=9000000; else kind=ICM; j=$((k / 2)); n=$ni; off=9500000; fi
+      f=$O/data_$(echo $kind | tr A-Z a-z)_gpu_w$j
+      env THETA_THREADS=1 LEAFNET_DEVICE=gpu LEAFNET_STOP_AT=$stop LEAFNET_$kind=1 LEAFNET_OFFSET=$off LEAFNET_WORKER=$j LEAFNET_WORKERS=$n \
+        nice -n 20 $GBIN/leafnet_data $f.jsonl 100000 >> $f.log 2>&1 &
+    done
+  fi
+fi
 wait
 echo "$(date): mac_data $1: $(cat $O/data_*.jsonl 2>/dev/null | wc -l) spots in all"
