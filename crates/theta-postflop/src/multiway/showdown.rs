@@ -867,8 +867,9 @@ impl Terminal<'_> {
     }
 
     /// `sweep_u` as before 2026-12-21: the per-hand loops look up the combo of each row entry and its strength and
-    /// reach (`EMBED = false`), where `sweep_u` reads them stored with the row (`jsame`, `ksame`; same values, same
-    /// order of operations, the same bits). The reference of the differential test.
+    /// reach and recompute every strength group's sums (`EMBED = false`), where `sweep_u` reads them stored with the
+    /// row (`jsame`, `ksame`) and reuses a group's sums when no opponent hand moved (same values, same order of
+    /// operations, the same bits). The reference of the differential test.
     #[cfg(test)]
     fn sweep_u_plain(&self, j: usize, k: usize, u: &[[f64; 3]; 3], emit: impl FnMut(usize, f64)) {
         self.sweep_u_impl::<false>(j, k, u, emit)
@@ -975,6 +976,8 @@ impl Terminal<'_> {
         let (jh, kh, hands) = (&self.hands[j], &self.hands[k], &self.hands[self.trav]);
         let cls = |x: u16, s: u16| (x >= s) as usize + (x > s) as usize;
         let tol = SNAP * u.iter().flatten().fold(0f64, |m, x| m.max(x.abs())) * jt[52] * kt[52];
+        let (mut jg, mut kg, mut sw) = ([0f64; 53], [0f64; 53], 0.0);
+        let mut last = (usize::MAX, 0, 0, 0);
         let mut g0 = 0;
         while g0 < ti.len() {
             let s = st(hands[ti[g0] as usize] as usize);
@@ -1011,13 +1014,20 @@ impl Terminal<'_> {
                 add(&mut ke, c, rk[c]);
                 kpe += 1;
             }
-            let jg: [f64; 53] = std::array::from_fn(|y| jt[y] - jl[y] - je[y]);
-            let kg: [f64; 53] = std::array::from_fn(|y| kt[y] - kl[y] - ke[y]);
-            let mut sw = 0.0;
-            for y in 0..52 {
-                sw += jl[y] * psi[0][y] + je[y] * psi[1][y] + jg[y] * psi[2][y];
+            // When no opponent hand changed class since the last group (the same positions in both sweeps, so no
+            // ties at either s), jl, je, psi and diag are as they were and so are jg, kg and sw: reuse them (the
+            // 52-term sum is a dependent chain of adds, ~150 cycles per group).
+            let at = (jpl, jpe, kpl, kpe);
+            if !EMBED || at != last {
+                last = at;
+                jg = std::array::from_fn(|y| jt[y] - jl[y] - je[y]);
+                kg = std::array::from_fn(|y| kt[y] - kl[y] - ke[y]);
+                sw = 0.0;
+                for y in 0..52 {
+                    sw += jl[y] * psi[0][y] + je[y] * psi[1][y] + jg[y] * psi[2][y];
+                }
+                sw -= diag;
             }
-            sw -= diag;
             for &hi in &ti[g0..g1] {
                 let ch = hands[hi as usize] as usize;
                 let (h1, h2) = cc[ch];

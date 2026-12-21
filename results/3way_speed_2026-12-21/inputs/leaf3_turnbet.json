@@ -15,12 +15,12 @@
  "round_to": 1,
  "compress": true,
  "isomorphism": true,
- "threads": 1,
+ "threads": 0,
  "iterations": 2,
  "check_every": 2,
  "target_exploitability": 0,
  "memory_limit_mb": 4000,
  "detail_depth": 0,
  "hand_evs": true,
- "note": "leaf3 with a turn bet of 75 % (the heads-up net's tree): flop b33, turn b75, river check or all-in; otherwise as leaf3"
+ "note": "leaf3 with a turn bet of 75 % (the heads-up net's tree): flop b33, turn b75, river check or all-in; otherwise as leaf3 but every core (threads 0)"
 }
