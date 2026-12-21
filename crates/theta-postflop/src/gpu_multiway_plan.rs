@@ -75,6 +75,13 @@ pub struct Params {
     pub mode: u32,
 }
 
+impl Params {
+    /// The fields as the shader's 32-bit words, in order.
+    pub fn words(&self) -> [u32; 16] {
+        [self.lo, self.count, self.trav, self.only, self.maxn, self.n0, self.n1, self.n2, self.pos.to_bits(), self.neg.to_bits(), self.gamma.to_bits(), self.plus, self.sums, self.snap.to_bits(), self.tabg, self.mode]
+    }
+}
+
 /// The default `Params::snap` (f32 noise of the terminal sums; results/gpu_3way_2026-12-21).
 pub const SNAP: f32 = 2e-7;
 

@@ -112,6 +112,47 @@ fn fused_regret_matching_gives_the_same_bits() {
     }
 }
 
+/// Profiling (a command buffer per phase) changes no bit and times every phase.
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn gpu_profile_gives_the_same_bits() {
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    fn bits(n: &Node, out: &mut Vec<u32>) {
+        match n {
+            Node::Action(a) => {
+                out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                a.children.iter().for_each(|c| bits(c, out));
+            }
+            Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
+            _ => {}
+        }
+    }
+    let run = |profile: bool| {
+        let mut cfg = TreeConfig { board: parse_board("Ks 7d 2c 5h").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![50.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,77,AK,KQ,QJ,T9s,A5s").unwrap();
+        let mut g = Game::new(cfg, [&r, &r]).unwrap();
+        let mut gpu = GpuSolver::new(&mut g).unwrap();
+        gpu.set_profile(profile);
+        gpu.iterate(3);
+        gpu.write_back(&mut g);
+        let mut b = vec![];
+        bits(&g.root, &mut b);
+        (b, gpu.profile())
+    };
+    let ((plain, none), (profiled, times)) = (run(false), run(true));
+    assert!(none.is_none() && plain == profiled && !plain.is_empty());
+    assert!(times.unwrap().iter().all(|t| t.is_finite() && *t > 0.0), "{times:?}");
+}
+
 /// The GPU loop tracks the CPU's fast DCFR: same exploitability and EV to float noise, on a
 /// turn tree (chance node, all-in runouts) with rake.
 #[test]

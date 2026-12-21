@@ -1246,6 +1246,134 @@ pub(crate) unsafe fn slice<T: Copy>(b: &mut Buffer, len: usize) -> &mut [T] {
     unsafe { std::slice::from_raw_parts_mut(b.contents().as_ptr() as *mut T, len) }
 }
 
+// ---------------------------------------------------------------- the safe layer (2026-12-21)
+//
+// Buffers and command passes for kernels that need no `unsafe` of their own (gpu_multiway.rs). The CPU sees a
+// `Shared` buffer's contents only through `&mut` (`view`); a `Pass` borrows every buffer it binds and has waited for
+// the GPU whenever a borrow can end (`cut` and `finish` wait; a pass that never got there never committed anything).
+// So no CPU view overlaps the GPU's use, by the borrow checker. What a kernel does inside its buffers is the
+// shader's: a wrapper cannot check its indexing.
+
+mod plain {
+    /// Element types of [`super::Shared`]: numbers, any bit pattern valid. Sealed (this module is private).
+    pub trait Plain: Copy + Default {}
+    impl Plain for u16 {}
+    impl Plain for u32 {}
+    impl Plain for f32 {}
+}
+use plain::Plain;
+
+/// A CPU-visible Metal buffer of ours holding `len` `T`s.
+pub(crate) struct Shared<T: Plain> {
+    b: Buffer,
+    len: usize,
+    _t: std::marker::PhantomData<T>,
+}
+
+impl<T: Plain> Shared<T> {
+    pub(crate) fn new(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Self, String> {
+        Ok(Shared { b: buffer(dev, data)?, len: data.len(), _t: std::marker::PhantomData })
+    }
+
+    /// `len` zeros.
+    pub(crate) fn zeros(dev: &ProtocolObject<dyn MTLDevice>, len: usize) -> Result<Self, String> {
+        let bytes = len.checked_mul(std::mem::size_of::<T>()).ok_or("Metal: buffer size overflow")?;
+        Ok(Shared { b: zeros(dev, bytes)?, len, _t: std::marker::PhantomData })
+    }
+
+    /// The contents; every index is checked against the buffer's length by the slice.
+    pub(crate) fn view(&mut self) -> &mut [T] {
+        // SAFETY: `&mut self` excludes any other view and any `Pass` that bound the buffer (it holds a borrow until it
+        // has waited for the GPU); `self.b` is private and never handed out; `T` is a sealed number type.
+        unsafe { slice(&mut self.b, self.len) }
+    }
+}
+
+/// A [`Shared`] buffer of any element type, to bind.
+pub(crate) trait Bind {
+    #[doc(hidden)]
+    fn raw(&self) -> BindRef<'_>;
+}
+
+/// The Metal buffer behind a [`Bind`]; opaque outside this module.
+pub(crate) struct BindRef<'b>(&'b Buffer);
+
+impl<T: Plain> Bind for Shared<T> {
+    fn raw(&self) -> BindRef<'_> {
+        BindRef(&self.b)
+    }
+}
+
+/// The GPU seconds of a completed command buffer (0 before it completed).
+fn gpu_seconds(cb: &ProtocolObject<dyn MTLCommandBuffer>) -> f64 {
+    // SAFETY: `GPUStartTime` is a `CFTimeInterval` (f64) property without arguments that every MTLCommandBuffer has,
+    // readable at any time (objc2-metal declares it only behind a feature); `cb` is live.
+    let start: f64 = unsafe { objc2::msg_send![cb, GPUStartTime] };
+    // SAFETY: as above, `GPUEndTime`.
+    let end: f64 = unsafe { objc2::msg_send![cb, GPUEndTime] };
+    end - start
+}
+
+/// One command buffer and its compute encoder, borrowing what it binds until the GPU is done with it.
+pub(crate) struct Pass<'a> {
+    queue: &'a ProtocolObject<dyn MTLCommandQueue>,
+    cb: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    enc: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
+}
+
+impl<'a> Pass<'a> {
+    pub(crate) fn new(queue: &'a ProtocolObject<dyn MTLCommandQueue>) -> Pass<'a> {
+        let cb = queue.commandBuffer().expect("Metal command buffer");
+        let enc = cb.computeCommandEncoder().expect("Metal encoder");
+        Pass { queue, cb, enc }
+    }
+
+    /// The next dispatches run `pipe` with `params` at index 0 and `bufs` from index 1.
+    pub(crate) fn bind(&mut self, pipe: &Pipeline, params: &[u32], bufs: &[&'a dyn Bind]) {
+        self.enc.setComputePipelineState(pipe);
+        let at = NonNull::from(params).cast::<c_void>();
+        // SAFETY: copies the live slice's `size_of_val` bytes into the command at once.
+        unsafe { self.enc.setBytes_length_atIndex(at, std::mem::size_of_val(params), 0) };
+        for (i, b) in bufs.iter().enumerate() {
+            let BindRef(raw) = b.raw();
+            // SAFETY: a live buffer of ours at offset 0; the pass borrows it for `'a` and the command buffer retains it.
+            unsafe { self.enc.setBuffer_offset_atIndex(Some(raw), 0, i + 1) };
+        }
+    }
+
+    /// `x * y` threads in groups of `width` along x.
+    pub(crate) fn threads(&self, x: usize, y: usize, width: usize) {
+        self.enc.dispatchThreads_threadsPerThreadgroup(
+            MTLSize { width: x, height: y, depth: 1 },
+            MTLSize { width: width.min(x).max(1), height: 1, depth: 1 },
+        );
+    }
+
+    /// `count` threadgroups of `width` threads.
+    pub(crate) fn groups(&self, count: usize, width: usize) {
+        self.enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: count, height: 1, depth: 1 }, MTLSize { width, height: 1, depth: 1 });
+    }
+
+    /// Run what was dispatched so far, wait, and go on in a new command buffer; the GPU seconds it took.
+    pub(crate) fn cut(&mut self) -> f64 {
+        self.run();
+        let took = gpu_seconds(&self.cb);
+        *self = Pass::new(self.queue);
+        took
+    }
+
+    /// Run what was dispatched and wait for it.
+    pub(crate) fn finish(self) {
+        self.run();
+    }
+
+    fn run(&self) {
+        self.enc.endEncoding();
+        self.cb.commit();
+        self.cb.waitUntilCompleted();
+    }
+}
+
 const ACTION: u32 = 0;
 const CHANCE: u32 = 1;
 const FOLD: u32 = 2;
@@ -2187,10 +2315,7 @@ impl GpuSolver {
         if let Some(prof) = self.profile.as_mut() {
             for (c, ph) in &marks {
                 c.waitUntilCompleted();
-                // SAFETY: `GPUStartTime` / `GPUEndTime` are `CFTimeInterval` (f64) properties without arguments of a live
-                // command buffer of ours, read after it completed (objc2-metal declares them only behind a feature).
-                let (a, z): (f64, f64) = unsafe { (objc2::msg_send![&**c, GPUStartTime], objc2::msg_send![&**c, GPUEndTime]) };
-                prof[*ph] += z - a;
+                prof[*ph] += gpu_seconds(c);
             }
         }
     }
