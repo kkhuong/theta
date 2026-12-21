@@ -45,6 +45,17 @@ const check = (label, checked, onChange, title) => h('label', { class: 'check', 
 /** The splash pot field (a tooltip, no prose): bb in a tournament, $ in a cash game. */
 const splashField = (f, unit, onChange) => h('label', { class: 'fld', title: 'Splash pot: money the card room adds to the pot before the deal. Nobody pays it; the winner of the hand takes it, a walk included. Raked with the pot.' }, h('span', { class: 'fld-l' }, `Splash (${unit})`),
   num(f.splash || '', { min: 0, step: unit === 'bb' ? 0.5 : 1, label: 'Splash pot', placeholder: '0', onInput: (v) => { f.splash = v ?? 0; onChange(); } }));
+/** The note beside "More table settings" (what is set inside), and its refresh while the section's fields change. */
+const moreNote = (f) => [f.straddle !== 'off' && f.straddle ? `${f.straddle} straddle` : '', Number(f.splash) > 0 ? `splash ${fmt.num(Number(f.splash), 2)} bb` : '', f.skipSb ? 'dead SB' : '', f.movingButton ? 'moving button' : '', Number(f.chipBB) > 0 ? 'chips' : ''].filter(Boolean).join(', ');
+function refreshMoreNote(f) {
+  const d = [...document.querySelectorAll('details.sec-more')].find((x) => x.querySelector('summary')?.firstChild?.textContent === 'More table settings');
+  if (!d) return;
+  const summary = d.querySelector('summary');
+  let note = summary.querySelector('span');
+  const text = moreNote(f);
+  if (!note) { note = h('span', { class: 'small faint' }); summary.append(note); }
+  note.textContent = text ? ` ${text}` : '';
+}
 const between = (...c) => h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, ...c);
 
 /** A tournament or cash form from nash arguments (a .json setup, an imported hand). */
@@ -436,12 +447,12 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
         f.anteMode === 'bb' ? between(h('span', { class: 'fld-l' }, 'The big blind posts'), segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbAnteOrder || 'blind_first', (v) => { f.bbAnteOrder = v; saveForms(); drawForm(); }, { small: true, label: 'Big blind ante order' })) : null,
         h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${fmt.num(f.ante, 2)} bb for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from their stack.` : 'No ante.'),
-        more('More table settings', [f.straddle !== 'off' && f.straddle ? `${f.straddle} straddle` : '', Number(f.splash) > 0 ? `splash ${fmt.num(Number(f.splash), 2)} bb` : '', f.skipSb ? 'dead SB' : '', f.movingButton ? 'moving button' : '', Number(f.chipBB) > 0 ? 'chips' : ''].filter(Boolean).join(', '), false,
+        more('More table settings', moreNote(f), false,
           h('div', { class: 'grid2' },
-            field('Straddle', select([['off', 'None'], ['single', 'Single (2 bb)'], ['double', 'Double (2 and 4 bb)'], ['button', 'Button (2 bb)']], f.straddle || 'off', (v) => { f.straddle = v; saveForms(); }, { label: 'Straddle' })),
-            splashField(f, 'bb', saveForms)),
+            field('Straddle', select([['off', 'None'], ['single', 'Single (2 bb)'], ['double', 'Double (2 and 4 bb)'], ['button', 'Button (2 bb)']], f.straddle || 'off', (v) => { f.straddle = v; saveForms(); refreshMoreNote(f); }, { label: 'Straddle' })),
+            splashField(f, 'bb', () => { saveForms(); refreshMoreNote(f); })),
           h('div', { class: 'grid2' },
-            field('Big blind in chips', num(f.chipBB, { min: 0, step: 1, label: 'Big blind in chips', onInput: (v) => { f.chipBB = v ?? ''; saveForms(); } }), 'shows a chips column; blank: none')),
+            field('Big blind in chips', num(f.chipBB, { min: 0, step: 1, label: 'Big blind in chips', onInput: (v) => { f.chipBB = v ?? ''; saveForms(); refreshMoreNote(f); } }), 'shows a chips column; blank: none')),
           h('div', { class: 'grid2' },
             check('Dead small blind', f.skipSb, (v) => { f.skipSb = v; saveForms(); drawForm(); }, 'No small blind this hand (skip_sb)'),
             check('Moving button', f.movingButton, (v) => { f.movingButton = v; saveForms(); }, 'ICM: how the blinds move after a bust-out; off is the dead button rule')),
