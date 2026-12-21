@@ -1975,7 +1975,7 @@ mod tests {
                     set_nested(true);
                     let last = 1u64 << (64 - GENERATION_SHIFT);
                     // Generations 1, 2, ... first; then the end of the counter, which starts them again; twice.
-                    for (round, start) in [0, last - 2 - thread as u64, last - 40].into_iter().enumerate() {
+                    for (round, start) in [0, last - 2 - thread as u64, last - 20].into_iter().enumerate() {
                         MEMO_POOL.with(|pool| pool.borrow_mut().generation = start);
                         let all: Vec<Calculator> = hands.iter().map(calculator).collect();
                         for turn in 0..TURNS {
