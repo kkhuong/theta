@@ -2041,7 +2041,7 @@ mod tests16 {
     use crate::cards::parse_board;
     use crate::range::Range;
     use crate::tree::{Packed, TreeConfig};
-    use objc2_metal::{MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLComputeCommandEncoder, MTLCreateSystemDefaultDevice};
+    use objc2_metal::{MTLCommandBuffer, MTLCommandEncoder, MTLComputeCommandEncoder, MTLCreateSystemDefaultDevice};
 
     /// One thread per row: the row's scales (the largest |regret|, the largest sum), then every entry through
     /// `code16r` / `code16s` with the seeds `encode16` takes. `desc`: (first entry, entries) per row; `flags` bit 0:
