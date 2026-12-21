@@ -9,7 +9,7 @@
 //   preflopSims({ edit, classic(path, tab), flop(spotForPostflop) }) -> the sim screen (simscreen.js)
 
 import * as solver from './solve.js';
-import { handTree, joinPath, describeEntry } from './hand.js';
+import { handTree, joinPath, describeEntry, postflopPlace } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
@@ -122,8 +122,7 @@ export function preflopSims({ edit, classic, flop }) {
     const { weights } = rangesAlong(steps, up.tree, spot, n);
     const st = end.state;
     const live = up.seats.map((p, k) => k).filter((k) => !st.folded[k]);
-    const order = (k) => (n === 2 ? (k === 1 ? 0 : 1) : k === n - 2 ? 0 : k === n - 1 ? 1 : k + 2);
-    const [oop, ip] = live.sort((x, y) => order(x) - order(y));
+    const [oop, ip] = live.sort((x, y) => postflopPlace(n, args.skip_sb, x) - postflopPlace(n, args.skip_sb, y));
     flop({
       pot: st.pot / chip, stack: Math.min(st.stacks[oop], st.stacks[ip]) / chip,
       oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'),

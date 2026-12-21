@@ -296,10 +296,12 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
   value), `cache_dir` (default `realize` in theta's cache directory: `THETA_CACHE_DIR`, else `~/Library/Caches/theta` on
   macOS, `%LOCALAPPDATA%\theta\cache` on Windows, `$XDG_CACHE_HOME/theta` or `~/.cache/theta` on Linux; until December 2026
   the tables were in `~/.cache/theta/realize` on every system, and theta moves them on first use); a repeat run with
-  the same hand, tree, model and settings reads the solves and skips them; with `average` or `smooth` it still samples each round, about 20 s; `rounds` is
-  not part of the key (heads-up and `skip_sb` tables have a new key since 2026-12-21: the older tables had the two players' positions
-  after the flop swapped, `results/realize_order_2026-12-21`), so a run with more rounds reuses the earlier rounds and solves only the new ones; `""` for no
-  cache).
+  the same hand, tree, model and settings samples every round again and reads the flop solves instead of solving them; with
+  one thread its answer is the first run's, bit for bit; `rounds` is not part of the key, so a run with more rounds
+  reuses the earlier rounds' solves; a rebuilt or updated theta solves again (so tables with the two players' positions swapped,
+  `results/realize_order_2026-12-21`, are not read); `""` for no cache). The leaf net solves
+  no flop and keeps no files. Until 2026-12-21 a repeat run without `average` or `smooth` skipped the sampling and
+  valued flops with ranges in which every hand plays every action equally often: solve such repeated runs again.
 - Convergence: each round's line (and `realization.rounds[].change`, `frequency_moved`) says how far the tables moved
   (root mean square per class, share of the pot) and how much the ends' frequencies moved (% of deals) since the
   previous round.
