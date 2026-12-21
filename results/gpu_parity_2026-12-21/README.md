@@ -61,7 +61,7 @@ CubeCL on its Mac runtime). All pass.
 Exploitability in chips, pot 100. Every locked or frozen hand's rows were unchanged bit for bit on every kernel. The
 whole GPU suite (`--lib gpu`, all three features: 50 tests) passes.
 
-Not run yet: theta-api `tests/gpu.rs` (incl. `a_lock_after_a_gpu_solve_runs_on_the_gpu`), test-affected, golden, check-docs, check-arch.
+Rerun on the merged branch (theta-gpu-cubecl-storage merged in, ~01:30): gpu_lock_tests 10/10 pass. check-arch --strict passes (0 violations); the full suites run on the public CI.
 
 Two CPU-side fixes found by these tests:
 - `Game::lock_strategy` on a last-iterate (low_memory) game that had not been parked panicked (empty `strat_sum`).
@@ -102,29 +102,58 @@ Gaps are GPU minus CPU. Per-hand EVs are per compatible pair, in % of the pot.
 | | Metal subtree | 0.1183 / 0.1175 | 5.5e-4 | | 0.052 / 0.009 |
 | | CubeCL | 0.1183 / 0.1180 | 3.7e-5 | | 0.063 / 0.009 |
 
-Reading:
-- **The pot-level results agree.** The OOP EV gap is at most 0.008 % of the pot on every spot. Where exploitability
-  differs, the GPU's is lower, not higher: the stress spot is nearly indifferent, so the solve's path forks and both
-  ends are near-equilibria.
-- **Per-hand EVs of hands whose compatible opponent mass is tiny are not reliable on the GPU.** The worst case is up to
-  5 % of the pot per pair on Metal at t = 2^-26, and 0.09 % on CubeCL. This is the cancellation f64 removes on the
-  CPU. Those hands' strategies differ by at most 0.006, and their weight in any range-level number is nil.
-- **The "other hands" gaps at t = 1e-5 (up to 2.2 % of the pot, strategy 0.16) are path forks of a near-indifferent
-  spot, not rounding at those hands.** The same kernel at t = 1e-3 or 2^-26 agrees to 1e-3 %. These runs had no
-  CPU-vs-CPU control (for example a different summation order), so the fork is inferred, not proven.
-- **Normal turn**: per-hand EV gaps up to 0.06 % of the pot and strategy gaps up to 0.01. These are the ties f32
-  splits (results/gpu_compact_2026-12-18), the same as before this branch.
+Control, CPU against CPU (rerun 2026-12-21 ~01:30 on the merged branch): the same stress rivers with IP's tiny weights
+moved by 1e-6 relative, f64 sums on both. Per-hand EV gaps are at most 2.4e-5 % of the pot, for tiny-mass hands and
+the rest alike. **The CPU solve is stable here**, so the GPU gaps in the table are caused by the GPU's f32 arithmetic.
+They are not a property of the spot.
 
-**Verdict: not material for solve results.** Pot-level EV and exploitability are unaffected. The visible effect is
-the per-hand EV (and EQR) readout of hands with almost no compatible opponent mass. If the UI ever shows those from a
-GPU solve, mark or recompute them; today the study layer evaluates EVs on the CPU from the written-back strategy.
-- **Proposal, not done**: double-float ("paired f32", Dekker/Knuth TwoSum) accumulators for the showdown sweep's
-  win/upto masses and the fold per-card sums.
-- **Cost estimate, not measured**: each add becomes about 6 flops instead of 1, in the terminal phase only. That is
-  roughly +10-30 % GPU time on rivers (terminal-heavy) and less on turns and flops. The `gpu_bench` profile (reach /
-  terminals / values) would pin it down.
-- **Recommendation**: do it only if a GPU per-hand readout of tiny-mass hands becomes user-visible. It is also the
-  reusable piece for preflop on the GPU (backburner).
+Where the readouts come from: the GPU kernels write back only regrets and strategy sums (`gpu.rs` `copy_back`, the
+subtree and CubeCL `write_back`). Every per-hand readout (`node_hand_evs`, `hand_evs`, `node_ev_weight_at`: EV / EQ /
+EQR in the study layer, reports and saves) walks the tree on the CPU with f64 terminal sums. Test
+`gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation`: after a GPU solve of the stress river (t = 1e-5 and 2^-26,
+every kernel), the readout equals the reference f64 evaluation of the same strategy within 7.3e-6 relative. **A
+readout never shows a GPU f32 value.** What a user sees after a GPU solve is the exact value of the strategy the GPU
+found.
+
+Reading:
+- **Pot level agrees.** The OOP EV gap is at most 0.008 % of the pot on every spot. Where exploitability differs, the
+  GPU's is lower: the GPU strategies are near-equilibria too.
+- **The strategy differs where the compatible opponent mass is tiny.** Per pair, hands with a tiny compatible mass
+  differ by up to 5 % of the pot (Metal at t = 2^-26) and up to 0.8 % (Metal breadth-first and CubeCL at t = 1e-5).
+  At t = 1e-5 the difference spreads to other hands: up to 2.2 % of the pot, root strategy up to 0.16. The CPU
+  control is 2e-5 %, so this is the f32 cancellation that the CPU's f64 sums remove, steering the solve to a
+  different near-equilibrium.
+- **Normal turn**: per-hand gaps up to 0.06 % of the pot, strategy up to 0.01 (f32 splitting exact ties,
+  results/gpu_compact_2026-12-18; there is no CPU control for the turn yet).
+
+**Verdict.** The readouts are exact, but the GPU can return a different (equally good at pot level) strategy for hands
+whose compatible opponent mass is tiny next to large blocked masses. Real ranges are far from t = 1e-5 next to
+weight-1 blockers, but Kevin's bar is risk near zero, so here are the options, cheapest first:
+1. **Route such spots to the CPU.** Do it when the smallest compatible-mass share of any hand at the root is under a
+   threshold (1e-3, measured at set-up). This costs one pass over the ranges. The reason goes in
+   `run.device_note`.
+2. **Double-float (Dekker/Knuth TwoSum) accumulators** for the showdown sweep's masses and the fold per-card sums, in
+   the Metal and CubeCL kernels. Estimated, not measured: about 6 flops per add instead of 1 in the terminal phase,
+   roughly +10-30 % GPU time on rivers and less on turns and flops. The `gpu_bench` profile would pin it down. This
+   is also the piece preflop-on-GPU (backburner) and 3-way on the GPU (docs/design/gpu_multiway_2026-12-21.md) would
+   reuse.
+3. Both: (1) now, (2) when 3-way needs it anyway.
+
+**Decided (Kevin's "accuracy first, risk near zero")**: (1) now, on this branch, and (2) on a follow-up branch right
+after the parity batch is green.
+- Option 1 is `subtree_plan::tiny_compatible_mass`, called first in `prepare_full` (Metal subtree, CubeCL, WGSL, the
+  CPU+GPU split) and in the Metal breadth-first build. It refuses when a hand with weight > 0 keeps under
+  `MIN_COMPATIBLE_SHARE` = 1e-3 of the opponent's total weight compatible. Hands with every opponent hand blocked do
+  not count: they never meet the range, so there is no cancellation.
+- Test `the_gpu_refuses_tiny_compatible_masses`: every kernel refuses t = 1e-5 and t = 2^-26, and runs t = 1e-3 and
+  the ordinary test spots.
+- It is a heuristic: it reads the root's ranges only, and a tiny compatible mass can also arise deeper in the tree,
+  from the strategies. Option 2 closes that.
+
+**Release note**: GPU solves of spots where a hand's compatible opponent range is a tiny remainder of large blocked
+masses could return a strategy measurably different from the CPU's. Per-hand EVs differed by up to 5 % of the pot on
+a stress river; pot-level EV and exploitability were unaffected. This was the case on every GPU path already shipped
+(device gpu, both, auto's GPU classes). Such spots now solve on the CPU with the reason in `run.device_note`.
 
 ## Timings (plan)
 
