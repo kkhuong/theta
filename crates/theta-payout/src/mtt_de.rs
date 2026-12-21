@@ -332,7 +332,7 @@ fn field_lanes<const L: usize>(norm: &[f64], payouts: &[f64], part: &[(f64, f64)
 /// grid (its step, left end and node count), as bits. One per calculation in practice, two or three when busts at the
 /// table take the field across a step size. The grid was missing until 2026-12-21: the other stacks and the scale stay
 /// the same when a table player busts, so with 201 or 1001 players left (51 with the method "de") hands with a bust
-/// and hands without one read whichever grid came first, and the equities were off by up to a few per cent.
+/// and hands without one read whichever grid came first, and the equities were off by 2 to 40 % in the hands measured.
 type FieldKey = (Vec<u64>, Vec<u64>, u64, (u64, u64, usize));
 
 /// The field of these inputs with at least `count` nodes worked out. A field is extended by at least
@@ -740,6 +740,53 @@ mod tests {
                 assert!(worst <= 1e-12, "{count} elsewhere, {} at the table: {worst:e}", table.len());
             }
         }
+    }
+
+    /// The other parts of the key: the same players elsewhere with two prize lists, and with two chip totals at the table
+    /// (another scale), valued in turn. Every value is the one the table has alone.
+    #[test]
+    fn two_prize_lists_and_two_table_totals_do_not_mix() {
+        for (seed, count) in [(7001, 44), (7002, 120), (7003, 196)] {
+            let (prizes, others) = elsewhere(count, seed);
+            let flat: Vec<f64> = (0..prizes.len()).map(|i| if i < 3 { 700.0 } else { 90.0 }).collect();
+            // Totals of 12000 and 15000 chips, both above every stack elsewhere, so each is its table's scale.
+            let tables: [&[f64]; 3] = [BUSTS[0], &[4000.0, 2000.0, 3000.0, 3500.0, 2100.0, 400.0], BUSTS[2]];
+            for turn in 0..3 {
+                for payouts in [&prizes, &flat] {
+                    for table in tables {
+                        let got = bits(equities(payouts, table, &others).unwrap());
+                        assert_eq!(got, alone(payouts, table, &others), "{count} elsewhere, turn {turn}, {table:?}");
+                    }
+                    let ends: Vec<Vec<f64>> = tables.iter().map(|t| t.to_vec()).collect();
+                    for (table, got) in ends.iter().zip(equities_many(payouts, &ends, &others).unwrap()) {
+                        assert_eq!(bits(got), alone(payouts, table, &others), "{count} elsewhere, turn {turn}, many at once");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where the default changes method ([`MttMethod::Auto`]: HRC's exact integral with 99 players elsewhere, DE-ICM
+    /// with 100): the two methods on the same fields on both sides of the change.
+    #[test]
+    fn the_two_methods_where_the_default_changes() {
+        let mut worst = [0.0f64; 2];
+        for (side, count) in [99, 100].into_iter().enumerate() {
+            for (seed, paid) in [(1, 12), (2, 60), (3, 100)] {
+                let (_, others) = elsewhere(count, seed);
+                let payouts: Vec<f64> = (0..paid).map(|i| 1000.0 / (1.0 + 0.4 * i as f64)).collect();
+                for table in &BUSTS[..3] {
+                    let de = equities(&payouts, table, &others).unwrap();
+                    let hrc = crate::mtt::equities(&payouts, table, &others).unwrap();
+                    for (a, b) in de.iter().zip(&hrc) {
+                        worst[side] = worst[side].max((a - b).abs() / a);
+                    }
+                }
+            }
+        }
+        eprintln!("largest difference of a player's equity: 99 elsewhere {:.1e}, 100 elsewhere {:.1e}", worst[0], worst[1]);
+        assert!(worst[0] < 1e-8, "99 elsewhere, HRC's exact integral: {:e}", worst[0]);
+        assert!(worst[1] < 5e-4, "100 elsewhere, HRC's approximation: {:e}", worst[1]);
     }
 
     /// Many tables at once give each table's own numbers to the last bit.
