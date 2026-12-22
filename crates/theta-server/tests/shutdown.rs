@@ -65,7 +65,12 @@ fn session(server: &Server) -> (String, String) {
 }
 
 fn signal(server: &mut Server, name: &str) -> String {
-    let killed = Command::new("kill").args([&format!("-{name}"), &server.child.id().to_string()]).status().unwrap();
+    // kill by its absolute path: under load a spawn by name failed once with NotFound (the PATH search), 2026-12-22.
+    let kill = ["/bin/kill", "/usr/bin/kill"].into_iter().find(|p| std::path::Path::new(p).exists()).unwrap_or("kill");
+    let killed = Command::new(kill)
+        .args([&format!("-{name}"), &server.child.id().to_string()])
+        .status()
+        .unwrap_or_else(|e| panic!("{kill} -{name}: {e}"));
     assert!(killed.success());
     let started = Instant::now();
     let status = loop {
