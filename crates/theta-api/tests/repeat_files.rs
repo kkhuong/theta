@@ -103,7 +103,9 @@ fn an_edited_file_is_a_new_question() {
         .collect();
     let write_hand = |n: usize| std::fs::write(&hand, &hands[n]).unwrap();
 
-    edited("runout_bets", "postflop_solve", &with(river(), json!({"runout_bets": {"file": rules}})), &write_rules);
+    // Runout rules name a card still to come: a turn spot, whose river menus the file sets.
+    let turn = with(river(), json!({"board": "Kh7d2c5s", "max_iterations": 10, "bets": {"turn": {"bet": "50", "raise": ""}, "river": {"bet": "75", "raise": ""}}}));
+    edited("runout_bets", "postflop_solve", &with(turn, json!({"runout_bets": {"file": rules}})), &write_rules);
     let range = json!({"gtow": {"file": gtow, "line": "R2", "actor": "UTG"}});
     edited("a GTO Wizard range", "postflop_solve", &with(river(), json!({"oop_range": range})), &write_tree);
     let folded = json!({"folded": [{"seat": "UTG", "range": {"gtow": {"file": gtow, "line": "F", "actor": "UTG"}}}], "method": "marginal"});
