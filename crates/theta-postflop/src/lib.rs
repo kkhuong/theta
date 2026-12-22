@@ -25,6 +25,8 @@ pub mod payoff;
 pub mod multiway;
 /// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
 pub mod realize;
+/// The device of the label and realization flop solves (the shared decision, classes label/ and realize/).
+pub mod flop_device;
 pub mod realize3;
 /// The compact storage's shared river subtrees: one shape per river deal, each card's rows.
 pub mod rivers;
@@ -44,6 +46,9 @@ pub mod gpu_subtree;
 /// why; elsewhere the CubeCL kernel (feature `gpu-cubecl`).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub mod gpu_kernel;
+/// The shared test harness of the GPU routes (`each_device`): every kernel here against the CPU.
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+pub mod each_device;
 /// `device: "both"`: the subtree kernel's units split between the GPU and the CPU each pass.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_split;

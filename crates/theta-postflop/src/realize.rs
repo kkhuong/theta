@@ -39,7 +39,7 @@ pub struct FlopEvs {
 /// class (`BuildOptions`; exact, up to 3.4x less memory on a monotone flop).
 const SMALL: BuildOptions = BuildOptions { compressed: true, isomorphic: true };
 
-fn sizes(bets: &FlopBets) -> [[StreetSizes; 3]; 2] {
+pub(crate) fn sizes(bets: &FlopBets) -> [[StreetSizes; 3]; 2] {
     let donk = if bets.donk.is_empty() { None } else { Some(bets.donk.clone()) };
     let street = |bet: &Vec<f64>| StreetSizes { bet: bet.clone(), raise: bets.raise.clone(), reraise: vec![], donk: donk.clone(), allin: bets.allin };
     let one = [street(&bets.flop), street(&bets.turn), street(&bets.river)];
@@ -294,7 +294,8 @@ pub fn solve_flop_evs_icm(
 }
 
 /// Where a flop solve runs: theta's CPU kernel (16-bit storage, the default) or the GPU (`device: "gpu"`'s kernel,
-/// `gpu_kernel::GpuRun`: f32 storage with strategy sums, DCFR; feature `gpu`, macOS). Same tree, payoffs and stopping
+/// `gpu_kernel::GpuRun`: f32 storage with strategy sums, DCFR; native Metal (feature `gpu`, macOS) or CubeCL (feature
+/// `gpu-cubecl`, 2026-12-22), whichever `gpu_kernel::family` picks). Same tree, payoffs and stopping
 /// rule; the exploitability checks and the check-down game stay on the CPU. For the leaf-net data generator's GPU
 /// worker (`leafnet_data`, LEAFNET_DEVICE=gpu; results/gpu_speed_2026-12-20).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -363,35 +364,38 @@ thread_local! {
 }
 
 /// The GPU run of a [`FlopDevice::Gpu`] solve (never constructed without the feature).
-#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 type FlopGpu = crate::gpu_kernel::GpuRun;
-#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 enum FlopGpu {}
 
-/// Whether [`FlopDevice::Gpu`] can run here (a build with the feature `gpu` on a Mac with a Metal device), else why not.
+/// Whether [`FlopDevice::Gpu`] can run here (a GPU kernel built and its device found), else why not.
 pub fn flop_gpu_ready() -> Result<(), String> {
-    #[cfg(all(feature = "gpu", target_os = "macos"))]
-    return if crate::gpu_kernel::GpuRun::available() { Ok(()) } else { Err("no Metal device".into()) };
-    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
-    Err("this theta was built without the Metal GPU (feature gpu, macOS)".into())
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    return match crate::gpu_kernel::GpuRun::unavailable_reason() {
+        None => Ok(()),
+        Some(why) => Err(why),
+    };
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+    Err("this theta was built without a GPU kernel (feature gpu on macOS, or gpu-cubecl)".into())
 }
 
-#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 fn flop_gpu_start(game: &mut Game) -> Result<FlopGpu, String> {
     crate::gpu_kernel::GpuRun::start(game)
 }
-#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 fn flop_gpu_start(_: &mut Game) -> Result<FlopGpu, String> {
-    Err("this theta was built without the Metal GPU (feature gpu, macOS)".into())
+    Err("this theta was built without a GPU kernel (feature gpu on macOS, or gpu-cubecl)".into())
 }
 
 /// `count` iterations on the GPU, then the strategy sums (and the iteration count) into the game for its readers.
-#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 fn flop_gpu_iterate(gpu: &mut FlopGpu, game: &mut Game, count: u32) -> Result<(), String> {
     gpu.iterate(count)?;
     gpu.sync_strategy_sums(game)
 }
-#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 fn flop_gpu_iterate(gpu: &mut FlopGpu, _: &mut Game, _: u32) -> Result<(), String> {
     match *gpu {}
 }
@@ -905,11 +909,11 @@ mod tests {
         assert_eq!(short.behind, [20.0, 21.9]);
     }
 
-    /// The GPU flop solve (leaf-net data, `FlopDevice::Gpu`: f32 on Metal) gives the CPU's answer (16-bit) to the
+    /// The GPU flop solve (leaf-net data, `FlopDevice::Gpu`: f32 on Metal or CubeCL) gives the CPU's answer (16-bit) to the
     /// solve's own accuracy: chips, ICM and a curve, a paired (suit-isomorphic) and a two-tone flop; every hand's
     /// postflop EV within 2 % of the pot (the stopping target), the check-down EVs equal (both on the CPU), the
     /// exploitability at the target.
-    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     #[test]
     #[cfg_attr(miri, ignore = "Metal")]
     fn gpu_flop_solve_matches_the_cpu() {

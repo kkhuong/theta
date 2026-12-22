@@ -1304,42 +1304,15 @@ pub fn report(args: &Value) -> Result<Output, String> {
         }
         Ok(Some(row))
     };
-    // The workers: the CPU worker takes flops from the front, the GPU worker from the back. The GPU worker takes
-    // one only while the CPU worker would not finish the rest before it (by the times so far), so the last flops do
-    // not wait on the slower device. A flop the GPU refuses (DEVICE_REFUSED) goes back to the CPU worker and the GPU
-    // worker stops.
-    let queue = Mutex::new((0..n).collect::<std::collections::VecDeque<usize>>());
-    let failure: Mutex<Option<String>> = Mutex::new(None);
-    let stopped = std::sync::atomic::AtomicBool::new(false);
-    let gpu_refused: Mutex<Option<String>> = Mutex::new(None);
-    // Seconds per flop so far: (sum, count) per worker (0 CPU, 1 GPU).
-    let paces = Mutex::new([(0.0f64, 0usize); 2]);
-    let worker = |on_gpu: bool| loop {
-        if stopped.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
-            return;
-        }
-        let k = {
-            let mut q = queue.lock().unwrap();
-            if on_gpu {
-                let [c, g] = *paces.lock().unwrap();
-                let keep = match (c.1, g.1) {
-                    // Both known: the CPU worker alone would take longer on what is left than the GPU on one flop.
-                    (1.., 1..) => (q.len() as f64 - 1.0) * c.0 / c.1 as f64 >= g.0 / g.1 as f64,
-                    _ => q.len() >= 2,
-                };
-                if keep { q.pop_back() } else { None }
-            } else {
-                q.pop_front()
-            }
-        };
-        let Some(k) = k else { return };
-        let t0 = std::time::Instant::now();
+    // The workers (theta_runtime::workers, shared with the other batch paths): the CPU worker takes flops from the
+    // front, the GPU worker from the back, only while the CPU worker would not finish the rest before it (by the times
+    // so far), so the last flops do not wait on the slower device. A flop the GPU refuses (DEVICE_REFUSED) goes back to
+    // the CPU worker and the GPU worker stops.
+    use theta_runtime::workers::{Job, Plan, Worker};
+    let job = |k: usize, w: Worker| -> Job<()> {
+        let on_gpu = w == Worker::Gpu;
         match solve_flop(k, on_gpu) {
             Ok(Some(row)) => {
-                let mut p = paces.lock().unwrap();
-                p[on_gpu as usize].0 += t0.elapsed().as_secs_f64();
-                p[on_gpu as usize].1 += 1;
-                drop(p);
                 let mut rs = rows.lock().unwrap();
                 rs.push((k, row));
                 let finished = rs.len();
@@ -1350,39 +1323,20 @@ pub fn report(args: &Value) -> Result<Output, String> {
                                "elapsed_s": round(el, 1), "remaining_s": round(el / finished as f64 * (n - finished) as f64, 0),
                                "partial": in_order(&rs)}));
                 }
+                Job::Done(())
             }
-            Ok(None) => {
-                stopped.store(true, Ordering::Relaxed);
-                return;
-            }
-            Err(e) if on_gpu && e.contains(crate::spots::DEVICE_REFUSED) => {
-                queue.lock().unwrap().push_back(k);
-                *gpu_refused.lock().unwrap() = Some(e.split_once(crate::spots::DEVICE_REFUSED).map_or(e.clone(), |x| x.1.to_string()));
-                return;
-            }
-            Err(e) => {
-                *failure.lock().unwrap() = Some(e);
-                stopped.store(true, Ordering::Relaxed);
-                return;
-            }
+            Ok(None) => Job::Stop,
+            Err(e) if on_gpu && e.contains(crate::spots::DEVICE_REFUSED) => Job::Refused(e.split_once(crate::spots::DEVICE_REFUSED).map_or(e.clone(), |x| x.1.to_string())),
+            Err(e) => Job::Failed(e),
         }
     };
-    std::thread::scope(|sc| {
-        if plan.gpu_worker {
-            sc.spawn(|| worker(true));
-        }
-        worker(false);
-    });
-    // A flop the GPU handed back after the CPU worker had finished.
-    if !stopped.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) && !queue.lock().unwrap().is_empty() {
-        worker(false);
-    }
-    if let Some(e) = failure.into_inner().unwrap() {
+    let outcome = theta_runtime::workers::run(n, Plan { cpu_workers: 1, gpu_worker: plan.gpu_worker }, &cancel, job, |_| {});
+    if let Some(e) = outcome.failure {
         return Err(e);
     }
-    let cancelled = stopped.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed);
+    let cancelled = outcome.stopped;
     let mut run_device = plan.report.clone();
-    if let Some(why) = gpu_refused.into_inner().unwrap() {
+    if let Some(why) = outcome.gpu_refused {
         run_device["gpu_worker_stopped"] = json!(why);
     }
     {
@@ -1499,8 +1453,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     if all < 4 || cores < 4 {
         return refuse(format!("{all} threads: too few to give the GPU worker its own"));
     }
-    let gpu_threads = std::env::var("THETA_BATCH_GPU_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&t| t > 0).unwrap_or(2).min(all - 2);
-    let cpu_threads = all - gpu_threads.min(all - 1).max(1);
+    let gpu_threads = std::env::var("THETA_BATCH_GPU_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&t| t > 0).unwrap_or(2);
     // Memory: the first flop stands for all (the estimate counts the tree, nothing is built).
     let mut e = solve_args(&flops[0].0, "study-report-plan");
     e["estimate_only"] = json!(true);
@@ -1513,18 +1466,19 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     let cpu_need = est["memory_bytes"].as_f64().unwrap_or(f64::INFINITY);
     let gpu_need = est["memory_bytes_full_tree"].as_f64().unwrap_or(f64::INFINITY) * 1.5;
     let limit = est["memory_limit"].as_f64().unwrap_or(f64::INFINITY);
-    if cpu_need + gpu_need > 0.9 * limit {
-        return refuse(format!("both trees at once need about {:.0} MB (CPU {:.0} + GPU {:.0}), over 90 % of the memory limit {:.0} MB",
-                              (cpu_need + gpu_need) / 1e6, cpu_need / 1e6, gpu_need / 1e6, limit / 1e6));
-    }
+    let b = match theta_runtime::workers::split_budget(all, gpu_threads, limit, cpu_need, gpu_need) {
+        Ok(b) => b,
+        Err(why) => return refuse(why),
+    };
+    let (cpu_threads, gpu_threads) = (b.cpu_threads, b.gpu_threads);
     let mb = |x: f64| (x / 1e6).floor();
     Ok(BatchPlan {
         gpu_worker: true,
-        cpu: json!({"threads": cpu_threads, "memory_mb": mb(limit - gpu_need)}),
-        gpu: json!({"device": "gpu", "threads": gpu_threads, "memory_mb": mb(limit - cpu_need)}),
+        cpu: json!({"threads": cpu_threads, "memory_mb": b.cpu_mb}),
+        gpu: json!({"device": "gpu", "threads": gpu_threads, "memory_mb": b.gpu_mb}),
         report: json!({"requested": a.device.clone().unwrap_or_else(|| "auto".into()), "source": source, "used": "both", "why": Value::Null,
-                       "workers": {"cpu": {"threads": cpu_threads, "memory_mb": mb(limit - gpu_need)},
-                                   "gpu": {"threads": gpu_threads, "memory_mb": mb(limit - cpu_need)}},
+                       "workers": {"cpu": {"threads": cpu_threads, "memory_mb": b.cpu_mb},
+                                   "gpu": {"threads": gpu_threads, "memory_mb": b.gpu_mb}},
                        "memory": {"cpu_tree_mb": mb(cpu_need), "gpu_tree_mb": mb(gpu_need), "limit_mb": mb(limit)}}),
     })
 }
