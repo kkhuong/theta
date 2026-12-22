@@ -1070,11 +1070,7 @@ impl Packed {
         let scale = src.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         let enc = if scale > 0.0 { i16::MAX as f32 / scale } else { 0.0 };
         if stochastic_rounding() {
-            let seed = dither_seed(scale, src);
-            for (i, (d, &x)) in self.regrets.iter_mut().zip(src).enumerate() {
-                let y = x * enc;
-                *d = (y + dither(seed, i)).floor().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-            }
+            sr_fill_i16(&mut self.regrets[..], src, enc, dither_seed(scale, src), exact_dither());
         } else {
             for (d, &x) in self.regrets.iter_mut().zip(src) {
                 *d = (x * enc).round() as i16;
@@ -1105,11 +1101,7 @@ impl Packed {
         // against the row's largest stops learning (its increments round away), and the average stalls above 0.1 %
         // of the pot (results/storage_compare_2026-12-20; the 16-bit body's default does the same).
         if fp8 || stochastic_strategy() {
-            let seed = dither_seed(scale, src);
-            for (i, (d, &x)) in strat.iter_mut().zip(src).enumerate() {
-                let y = x * enc;
-                *d = (y + dither(seed, i)).floor().clamp(0.0, u16::MAX as f32) as u16;
-            }
+            sr_fill_u16(strat, src, enc, dither_seed(scale, src), exact_dither());
         } else {
             for (d, &x) in strat.iter_mut().zip(src) {
                 *d = (x * enc).round() as u16;
@@ -1217,6 +1209,80 @@ fn stochastic_rounding() -> bool {
 
 fn stochastic_strategy() -> bool {
     stochastic_mode() != 0
+}
+
+/// 0 off, 1 on, 255 not set yet (read `THETA_EXACT_DITHER`: `exact_dither_from_env`).
+static EXACT_DITHER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+/// `THETA_EXACT_DITHER`'s value: `1` / `on` / `true` / `exact` turn the exact stochastic rounding on (`sr16_exact`);
+/// anything else, or unset, keeps the default (`floor(x f + dither)` in f32).
+pub fn exact_dither_from_env(v: Option<&str>) -> bool {
+    matches!(v.map(str::trim), Some("1") | Some("on") | Some("true") | Some("exact"))
+}
+
+/// Whether the 16-bit rows' stochastic rounding uses every bit of the dither (`sr16_exact`). Off by default: it changes
+/// default answers in their last bits (BUGS.md row 7, results/sr16_exact_2026-12-22).
+pub fn exact_dither() -> bool {
+    let m = EXACT_DITHER.load(std::sync::atomic::Ordering::Relaxed);
+    if m != 255 {
+        return m == 1;
+    }
+    let on = exact_dither_from_env(std::env::var("THETA_EXACT_DITHER").ok().as_deref());
+    EXACT_DITHER.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+    on
+}
+
+/// Turn the exact stochastic rounding of the 16-bit rows on or off for the process (`THETA_EXACT_DITHER`).
+pub fn set_exact_dither(on: bool) {
+    EXACT_DITHER.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `floor(x f + u)` with the product and the sum taken exactly (BUGS.md row 7): the default's `(x * f + u).floor()`
+/// in f32 rounds `x f` to 24 bits and then `x f + u` again, so near 65535 only 8 bits of `u` survive (a code goes up
+/// with probability about frac + 1/512, not frac). Here `y = x f` rounded, `e` its exact remainder (`x f = y + e`,
+/// computed in f64, where the 48-bit product is exact; the GPU kernels use `fma(x, f, -y)`, the same bits), and the
+/// step up decided by `frac(y) + e + u >= 1` with exact f32 operations: `d = frac(y) - (1 - u)` is exact for
+/// |y| >= 1 (multiples of 2^-24 under 1), so the probability of each code is exact to the dither's 24 bits; below 1
+/// within 2^-25. The step down (`frac(y) = 0`, `e < 0`, `u < -e`) is the true value just under the integer `y`.
+#[inline]
+pub fn sr16_exact(x: f32, f: f32, u: f32) -> f32 {
+    let y = x * f;
+    let e = (x as f64 * f as f64 - y as f64) as f32;
+    let fl = y.floor();
+    let fr = y - fl;
+    let d = fr - (1.0 - u);
+    fl + ((d >= -e) as u8 as f32) - ((fr == 0.0 && u < -e) as u8 as f32)
+}
+
+/// A row of i16 codes rounded stochastically: `floor(x enc + dither(seed, i))` (the default, in f32) or `sr16_exact`
+/// (`exact`), clamped as Rust's saturating cast. Also the 3-player 16-bit rows (`multiway::tree::Packed::store`).
+pub(crate) fn sr_fill_i16(dst: &mut [i16], src: &[f32], enc: f32, seed: u64, exact: bool) {
+    let (lo, hi) = (i16::MIN as f32, i16::MAX as f32);
+    if exact {
+        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
+            *d = sr16_exact(x, enc, dither(seed, i)).clamp(lo, hi) as i16;
+        }
+    } else {
+        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
+            let y = x * enc;
+            *d = (y + dither(seed, i)).floor().clamp(lo, hi) as i16;
+        }
+    }
+}
+
+/// As `sr_fill_i16` for a row of u16 codes (strategy sums), clamped to [0, 65535].
+pub(crate) fn sr_fill_u16(dst: &mut [u16], src: &[f32], enc: f32, seed: u64, exact: bool) {
+    let hi = u16::MAX as f32;
+    if exact {
+        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
+            *d = sr16_exact(x, enc, dither(seed, i)).clamp(0.0, hi) as u16;
+        }
+    } else {
+        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
+            let y = x * enc;
+            *d = (y + dither(seed, i)).floor().clamp(0.0, hi) as u16;
+        }
+    }
 }
 
 /// A row's dither seed: from its scale and first and last values, which change every iteration,
@@ -2950,6 +3016,101 @@ mod stochastic_mode_tests {
         }
         for all in ["1", "on", "true", "all"] {
             assert_eq!(m(Some(all)), 1, "{all}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod exact_dither_tests {
+    use super::{dither, dither_seed, exact_dither_from_env, sr16_exact, sr_fill_u16};
+
+    const N: u64 = 1 << 24;
+
+    /// Sum of `floor(v + k / 2^24)` over every k in [0, 2^24), with v = x f taken exactly (f64 holds the 48-bit
+    /// product): what an unbiased rounding with the dither's 24 bits must give, as i64.
+    fn want(x: f32, f: f32) -> i64 {
+        let v = x as f64 * f as f64;
+        let fl = v.floor();
+        let c = (N as f64 * (1.0 - (v - fl))).ceil() as i64; // smallest k that steps up
+        N as i64 * fl as i64 + (N as i64 - c).max(0)
+    }
+
+    /// BUGS.md row 7: over all 2^24 dither values, `sr16_exact` gives each code with exactly the probability the
+    /// true product calls for (to the dither's 24 bits); the default's f32 sum `(x f + u).floor()` keeps only 8-9 bits
+    /// of `u` near the top of a row and steps up too often (about 1/512 of a code on average up there).
+    #[test]
+    #[cfg_attr(miri, ignore = "2^24 roundings per case")]
+    fn exact_rounding_is_unbiased_over_every_dither_value() {
+        // (value, row scale, signed row): u16 sums use 65535 / scale, i16 regrets 32767 / scale.
+        let cases: [(f32, f32, bool); 10] = [
+            (999.987_6, 1000.0, false),  // ~65534.2 codes
+            (610.367_3, 1000.0, false),  // ~40000.6
+            (0.123_456_7, 0.13, false),  // ~62236
+            (17.351_2, 1000.0, false),   // ~1137.1
+            (0.057_31, 1000.0, false),   // ~3.76
+            (0.004_99, 1000.0, false),   // ~0.33
+            (-376.811_1, 400.0, true),   // ~-30868.4
+            (123.456_7, 130.0, true),    // ~31117.3
+            (-0.012_3, 1000.0, true),    // ~-0.40
+            (2.5e-3, 3.3e-3, false),     // ~49647.7
+        ];
+        let mut worst_old = 0.0f64;
+        for (x, scale, signed) in cases {
+            let f = if signed { 32767.0 / scale } else { 65535.0 / scale };
+            let (mut new, mut old) = (0i64, 0i64);
+            for k in 0..N {
+                let u = k as f32 * (1.0 / N as f32);
+                new += sr16_exact(x, f, u) as i64;
+                old += (x * f + u).floor() as i64;
+            }
+            let w = want(x, f);
+            let y = (x * f).abs();
+            if y >= 1.0 {
+                assert_eq!(new, w, "x {x} f {f}: exact rounding off by {} of 2^24", new - w);
+            } else {
+                assert!((new - w).abs() <= 2, "x {x} f {f}: exact rounding off by {} of 2^24", new - w);
+            }
+            worst_old = worst_old.max((old - w) as f64 / N as f64);
+        }
+        // The default's bias, as measured here: at least 1/1024 of a code on the cases near the row's top.
+        assert!(worst_old > 1.0 / 1024.0, "the f32 sum's bias went away? worst {worst_old}");
+    }
+
+    /// The same through a whole row as `store_strat` rounds it (`sr_fill_u16`, the row's own seed): 2^22 entries of
+    /// one value at ~40000.6 codes, mean code against the exact product. Exact: within 5 standard errors (0.0012);
+    /// the default f32 sum: above by 0.003 (its 1/512 plus the product's rounding to 1/256).
+    #[test]
+    #[cfg_attr(miri, ignore = "4 million entries")]
+    fn a_row_mean_is_the_true_value_with_exact_rounding() {
+        let scale = 1000.0f32;
+        let x = 610.367_3f32;
+        let mut src = vec![x; 1 << 22];
+        src[0] = scale;
+        let enc = u16::MAX as f32 / scale;
+        let seed = dither_seed(scale, &src);
+        let v = x as f64 * enc as f64;
+        let mut dst = vec![0u16; src.len()];
+        let mean = |d: &[u16]| d[1..].iter().map(|&c| c as f64).sum::<f64>() / (d.len() - 1) as f64;
+        sr_fill_u16(&mut dst, &src, enc, seed, true);
+        let exact = mean(&dst) - v;
+        sr_fill_u16(&mut dst, &src, enc, seed, false);
+        let old = mean(&dst) - v;
+        assert!(exact.abs() < 0.0012, "exact rounding: mean off by {exact}");
+        assert!(old > 0.002, "default rounding: mean off by {old} (expected about +0.003)");
+        // Each exact code is the helper's.
+        sr_fill_u16(&mut dst, &src, enc, seed, true);
+        for i in [0usize, 1, 2, 1000, src.len() - 1] {
+            assert_eq!(dst[i], sr16_exact(src[i], enc, dither(seed, i)).clamp(0.0, 65535.0) as u16);
+        }
+    }
+
+    #[test]
+    fn the_setting_is_off_unless_asked_for() {
+        for off in [None, Some(""), Some("0"), Some("off"), Some("bogus")] {
+            assert!(!exact_dither_from_env(off), "{off:?}");
+        }
+        for on in ["1", "on", "true", "exact", " exact "] {
+            assert!(exact_dither_from_env(Some(on)), "{on}");
         }
     }
 }

@@ -1028,6 +1028,12 @@ count. `THETA_STOCHASTIC_ROUNDING` sets it for the process: `strategy` (the defa
 code: theta-postflop `tree::set_stochastic_rounding(bool)` (true: all; false: off) and
 `tree::set_stochastic_rounding_strategy_only(bool)` (true: the default; false: off). f32, low_memory and compact
 storage are not affected (compact's 8-bit rows always round stochastically).
+Two switches, **off by default** until the owner decides (2026-12-22, results/sr16_exact_2026-12-22/README.md):
+`THETA_EXACT_DITHER=1` (`tree::set_exact_dither`) rounds with every bit of the random number (the default adds it in
+f32, so near a row's largest entry only 8-9 of its bits count and a code steps up about 1/512 of a code too often;
+docs/BUGS.md row 7), on the CPU, Metal and CubeCL alike; `THETA_MULTIWAY_STOCHASTIC=1`
+(`multiway::tree::set_stochastic_rounding`) makes 3-way 16-bit solves round as heads-up ones do (the mode above), not
+to nearest (row 8).
 
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
 strategy sums (`low_memory`, `storage: "compact"`, a last-iterate-only variant) the answer is the last iterate, which
