@@ -252,21 +252,23 @@ impl GpuMultiway {
         if let Some(r) = root.clone() {
             self.b.val.view()[r].fill(crate::gpu_fault::UNWRITTEN);
         }
-        let mut e = Enc {
-            b: &self.b,
-            pass: Pass::new(&self.queue)?,
-            failed: None,
-            slots: self.slots,
-            pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3],
-            tg: [self.tg_term, self.tg_down, self.tg_hand],
-            profile: self.profile.as_mut(),
-        };
-        f(&self.plan, &mut e, &mut self.state);
-        let Enc { pass, failed, .. } = e;
-        if let Some(why) = failed {
-            return Err(why);
+        {
+            let mut e = Enc {
+                b: &self.b,
+                pass: Pass::new(&self.queue)?,
+                failed: None,
+                slots: self.slots,
+                pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3],
+                tg: [self.tg_term, self.tg_down, self.tg_hand],
+                profile: self.profile.as_mut(),
+            };
+            f(&self.plan, &mut e, &mut self.state);
+            let Enc { pass, failed, .. } = e;
+            if let Some(why) = failed {
+                return Err(why);
+            }
+            pass.finish()?;
         }
-        pass.finish()?;
         match root {
             Some(r) => crate::gpu_fault::written(&self.b.val.view()[r], "the root's values"),
             None => Ok(()),
