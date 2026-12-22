@@ -68,13 +68,27 @@ pub fn migrate(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<
             continue;
         }
         if std::fs::rename(entry.path(), &to).is_err() {
-            std::fs::copy(entry.path(), &to)?;
+            copy_whole(&entry.path(), &to)?;
             std::fs::remove_file(entry.path())?;
         }
         n += 1;
     }
     let _ = std::fs::remove_dir(old);
     Ok(n)
+}
+
+/// Copies `from` to `to` through a temporary file beside `to`, renamed in place once whole: a copy that failed
+/// part way (disk full, the app closed) used to leave a cut-short `to`, which every later migration then kept as
+/// "already there" and the cache read as a table.
+fn copy_whole(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    let mut part = to.as_os_str().to_owned();
+    part.push(format!(".{}.part", std::process::id()));
+    let part = std::path::PathBuf::from(part);
+    let done = std::fs::copy(from, &part).and_then(|_| std::fs::File::open(&part)?.sync_all()).and_then(|_| std::fs::rename(&part, to));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    done
 }
 
 /// Equity realization's table cache: `realize` in [`cache_dir`]; the tables of `~/.cache/theta/realize`, where
@@ -105,6 +119,23 @@ mod tests {
         assert_eq!(migrate(&old, &new).unwrap(), 0);
         assert_eq!(migrate(&new, &new).unwrap(), 0);
         assert_eq!(migrate(&base.join("none"), &new).unwrap(), 0);
+    }
+
+    /// A copy that fails leaves nothing at the destination (a cut-short file there was kept forever).
+    #[test]
+    fn a_failed_copy_leaves_no_file() {
+        let base = crate::tempdir::TempDir::new("cache-copy");
+        std::fs::write(base.join("a.bin"), b"table").unwrap();
+        // The destination's folder is missing: the copy fails.
+        assert!(copy_whole(&base.join("a.bin"), &base.join("missing/a.bin")).is_err());
+        // A source that is a folder: fails after the destination would have been created by a plain copy.
+        std::fs::create_dir_all(base.join("dir.bin")).unwrap();
+        assert!(copy_whole(&base.join("dir.bin"), &base.join("b.bin")).is_err());
+        assert!(!base.join("b.bin").exists());
+        copy_whole(&base.join("a.bin"), &base.join("c.bin")).unwrap();
+        assert_eq!(std::fs::read(base.join("c.bin")).unwrap(), b"table");
+        let names: Vec<_> = std::fs::read_dir(&*base).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names.len(), 3, "no temporary file left: {names:?}");
     }
 
     #[test]
