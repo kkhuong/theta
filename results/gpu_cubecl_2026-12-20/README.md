@@ -1,12 +1,12 @@
 # CubeCL as Theta's one GPU kernel source? (2026-12-20)
 
-Kevin's rule, set beforehand: if CubeCL (github.com/tracel-ai/cubecl, the Burn project's Rust GPU language) matches
+Our rule, set beforehand: if CubeCL (github.com/tracel-ai/cubecl, the Burn project's Rust GPU language) matches
 the hand-written kernels (speed within ~5 %, the same answers) on Metal and on NVIDIA, Theta adopts it as the one
 kernel source. If it doesn't, Theta keeps the hand-written kernels (Metal + WGSL, maybe CUDA later).
 
-## Decision (Kevin, 2026-12-20): native Metal on the Mac, CubeCL everywhere else
+## Decision (2026-12-20): native Metal on the Mac, CubeCL everywhere else
 
-The verdict below was the evaluation's. Kevin's decision after it: **native Metal kernels stay on the Mac; CubeCL becomes
+The verdict below was the evaluation's. The owner's decision after it: **native Metal kernels stay on the Mac; CubeCL becomes
 the GPU kernel for everything else** (NVIDIA through CUDA or Vulkan, AMD, Intel), replacing the hand-written WGSL kernel.
 
 Migration, phase 1 (Mac only, no cloud):
@@ -18,7 +18,7 @@ Migration, phase 1 (Mac only, no cloud):
    "Phase 1 Mac numbers").
 3. **Parity plan** with estimates, ordered: docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL": caching, bounds checks
    per backend, suit isomorphism, compact 8-bit rows, flops, exact bunching, batch mode, both mode, then host-paged turn
-   groups for trees larger than a discrete card's memory (GTOpen PR #255's design, Apache-2.0; added by Kevin
+   groups for trees larger than a discrete card's memory (GTOpen PR #255's design, Apache-2.0; added
    2026-12-20; irrelevant on Apple unified memory), then removing the WGSL kernel.
 4. **Bounds checks per backend**: CUDA and native Metal checked (cheap there); WGSL backends unchecked behind Theta's
    unsafe gate, the SAFETY argument the plan checker `shader_bounds` (shared with the WGSL kernel once
@@ -49,9 +49,9 @@ NVIDIA confirmation runs (Runpod, a separate brief with a dollar cap) come after
   included, so it is WARP's own; `with_variant` turns the cache off on WARP and the test checks that. A real D3D12 GPU
   is still unverified (the cache is opt-in, and wgpu takes Vulkan first on most Windows GPUs).
 - **Mac timing: deferred.** The A/B (`run_cache.sh`, under `scripts/bench.sh lock --quiet`) started at 11:05 on a
-  machine at load 41-63 (other agents, and Kevin playing online poker on the Mac), so it was stopped after 21 runs
+  machine at load 41-63 (other agents, and the Mac in use), so it was stopped after 21 runs
   (`raw/mac_cache_noisy_partial.jsonl`: river only; every CubeCL path 2-3x its quiet time; useless for speed, it only
-  confirms the bits). It runs again with load < 3 (the night window); until then the cache stays opt-in, per Kevin's
+  confirms the bits). It runs again with load < 3 (the night window); until then the cache stays opt-in, per our
   rule that GPU changes are on by default only when measured better. Quiet baseline to beat (plane, no cache,
   unchecked, 06:08 run above): river 1.02-1.03x, river_big 1.24-1.28x, river_wide 1.28-1.45x, turn 1.21-1.31x native.
 
@@ -103,7 +103,7 @@ What it would take to reach ADOPT:
 4. Upstream CubeCL has to settle: it is alpha, the 0.11 API changed, a patch release of llvm-sys broke the CUDA
    build, and two Metal correctness issues are open.
 
-The case for CubeCL is CUDA, not Metal. If Theta wants a CUDA kernel later (Kevin's "maybe CUDA later"), this
+The case for CubeCL is CUDA, not Metal. If Theta wants a CUDA kernel later (a possible later step), this
 prototype is already the fastest NVIDIA path measured: write the CUDA kernel in CubeCL, not hand-written CUDA C++.
 
 **Ante structure:** none. Every spot is postflop with no ante, and the dead money is in the pot (1000 chips;
@@ -351,3 +351,34 @@ The prototype's tooling also changed `scripts/gpu-cloud/runpod.sh`:
 - results folders named `gpu_cubecl_cloud_` are accepted;
 - the launch bug (`launch` dying silently with no live pod) and a `--script` option were also fixed on main in
   parallel; main's versions were kept at the merge.
+
+## Mac: the kernel cache and plane reductions, quiet machine (2026-12-20 22:08)
+
+`run_cache.sh` on the M3 Pro with the leaf-net workers paused and the bench lock held (raw/mac_cache.jsonl, the
+machine in raw/mac_cache.jsonl.machine; the earlier noisy partial run is raw/mac_cache_noisy_partial.jsonl). Native
+Metal here is the Metal subtree kernel (`metal_sub`); ms per iteration, medians of 3. No ante: the spots start
+postflop, pot 1000 chips (river_polar 100).
+
+| case | native Metal | CubeCL plane | CubeCL plane + cache | CubeCL WGSL-style + cache | plane / native | **plane + cache / native** | bits (plane + cache vs native) |
+|---|---|---|---|---|---|---|---|
+| river f32 | 0.0667 | 0.0833 | 0.1151 | 0.1177 | 1.25 | **1.72** | identical |
+| river li | 0.0634 | 0.0740 | 0.0968 | 0.1173 | 1.17 | **1.53** | identical |
+| river_big f32 | 0.1427 | 0.2407 | 0.2291 | 0.3043 | 1.69 | **1.61** | identical |
+| river_big li | 0.1454 | 0.2239 | 0.2179 | 0.2561 | 1.54 | **1.50** | identical |
+| river_wide f32 | 0.1120 | 0.1973 | 0.1929 | 0.2286 | 1.76 | **1.72** | identical |
+| river_wide li | 0.1120 | 0.1798 | 0.2163 | 0.1971 | 1.61 | **1.93** | identical |
+| river_polar f32 | 0.1256 | 0.1409 | 0.1429 | 0.0485 | 1.12 | **1.14** | identical |
+| river_polar li | 0.1340 | 0.1419 | 0.1410 | 0.0424 | 1.06 | **1.05** | identical |
+| turn f32 | 2.9806 | 4.1329 | 3.9638 | 5.1255 | 1.39 | **1.33** | identical |
+| turn li | 2.6582 | 3.7745 | 3.6351 | 4.8498 | 1.42 | **1.37** | identical |
+
+- Native Metal is the fastest in every case that matters: CubeCL with plane reductions is 1.06-1.76x slower.
+- The kernel cache doesn't help on the Mac (plane + cache vs plane: within noise, or slower), so it stays off.
+- The bits are identical to native in every case (f32 and li) for the plane paths.
+- river_polar is the outlier. The WGSL-style path ran 0.044-0.049 ms, against 0.125 for the subtree kernel, with
+  the same bits in f32 (li: gain 0.7363 vs 0.7389 % pot, a different reduction order). The router puts that spot
+  (9 / 5 hands) on the breadth-first kernel (0.055, results/gpu_subtree_2026-12-18), so the real gap is 1.1-1.2x on
+  a launch-bound two-node tree. The CPU, at 0.0012, is 40x faster than either. Nothing to port
+  (results/gpu_speed_2026-12-20).
+- Since results/gpu_speed_2026-12-20, rivers and turns run on the breadth-first Metal kernel by default, which is
+  faster again than `metal_sub`.

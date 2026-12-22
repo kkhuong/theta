@@ -1,4 +1,4 @@
-   Compiling theta-postflop v0.1.0 (/Users/kkhuong/Code/theta/crates/theta-postflop)
+   Compiling theta-postflop v0.1.0 (crates/theta-postflop)
     Finished `release` profile [optimized] target(s) in 40.36s
      Running unittests src/lib.rs (target-bunching/release/deps/theta_postflop-14feb3a7ae4813db)
 

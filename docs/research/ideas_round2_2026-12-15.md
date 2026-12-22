@@ -8,7 +8,7 @@ CFR, neural methods, and ideas N1–N9 with experiments E6–E21. This round loo
 - published work that round 1 did not cover;
 - a brainstorm of ideas specific to theta.
 
-It is for gathering ideas only. Nothing here changes code, and no experiment is scheduled (Kevin, 2026-12-15). Each idea
+It is for gathering ideas only. Nothing here changes code, and no experiment is scheduled (decided 2026-12-15). Each idea
 gets a one-line "test later" rather than an experiment design.
 
 **Labels:**
@@ -29,11 +29,11 @@ page myself. Access gaps:
 Opening Reddit and 2+2 in a normal browser would fill the biggest gap in §2.
 
 **Public repository.** theta is AGPL and public, so this note names no player data, results or private leaks. Where an
-idea is aimed at "an MTT regular", Kevin is the intended user.
+idea is aimed at "an MTT regular", that is Theta's intended user.
 
 ---
 
-## 1. Executive summary: the 10 best new items for Kevin, by value per effort
+## 1. Executive summary: the 10 best new items, by value per effort
 
 Value is for a strong MTT player who owns theta and studies ICM, final tables, satellites and bounties. Effort: **S** is
 about a day or less, **M** a few days, **L** a week or more [R]. Each item points to its idea in §5.

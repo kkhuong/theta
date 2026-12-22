@@ -245,9 +245,12 @@ pub(super) fn run_monte_carlo(
     if let Some(configuration) = configuration {
         settings["engine"]["configuration"] = configuration;
     }
-    if let Some(r) = &a.realize {
-        settings["engine"]["flopvalues"] = realize::saved_model(r);
-    }
+    // Every new save names how its flops were valued. A check-down hand writes "off", so a later
+    // strategy reset is not mistaken for an old leafnet or realization file.
+    settings["engine"]["flopvalues"] = match &a.realize {
+        Some(r) => realize::saved_model(r),
+        None => json!({"type": "off"}),
+    };
     let rng = mc_rng(a)?;
     let stores = McSolver::whole_hand_stores();
     let sizes = tree_sizes(a, &setup, max_active, rules, postflop, a.check, &*abstraction, &[], stores);

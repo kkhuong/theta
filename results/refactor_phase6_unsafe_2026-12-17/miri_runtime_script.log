@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.08s
-     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-runtime/089c3e2623c9ff2f/out/theta_runtime-089c3e2623c9ff2f)
+     Running unittests src/lib.rs (~/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-runtime/089c3e2623c9ff2f/out/theta_runtime-089c3e2623c9ff2f)
 
 running 6 tests
 test os::tests::a_signal_reaches_the_handler ... ignored, pipe, sigaction and kill are foreign calls Miri cannot run
@@ -12,7 +12,7 @@ test scoped::tests::nests_and_does_not_call_itself ... ok
 test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 16 filtered out; finished in 0.74s
 
     Finished `test` profile [unoptimized + partial debuginfo] target(s) in 2.98s
-     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-script/2665202a3ae993b9/out/theta_script-2665202a3ae993b9)
+     Running unittests src/lib.rs (~/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-script/2665202a3ae993b9/out/theta_script-2665202a3ae993b9)
 
 running 1 test
 test snapshot::tests::outlives_the_setup_and_position_it_was_taken_from ... ok

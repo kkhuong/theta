@@ -43,6 +43,7 @@ export async function argsOf(form, caps) {
     args.straddle = 'button';
   } else if (form.thirdBlind) args.straddle = form.straddle ? 'double' : 'single';
   else if (form.straddle) args.straddle = 'single';
+  if (Number(form.splash) > 0) args.splash = Number(form.splash);
   if (form.rake > 0) args.equity.rake = { fraction: form.rake / 100, cap: capChips(form.rakeCap), type: form.rakeType };
   const open = Number(form.openSize) || 3;
   const three = Number(form.threeBet) || 3;

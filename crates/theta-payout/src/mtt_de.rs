@@ -129,6 +129,28 @@ fn step(n: usize) -> f64 {
     }
 }
 
+/// The quadrature grid: nodes `x = left + l step` for `l < full`. Everything a [`Field`]'s nodes depend on, so a
+/// field is made from a grid, never from a number of players, and [`FieldKey`] holds the grid.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Grid {
+    step: f64,
+    left: f64,
+    full: usize,
+}
+
+impl Grid {
+    /// The grid for a field of `n` players, those at the table included: a bust at the table can change it.
+    fn of(n: usize) -> Grid {
+        let step = step(n);
+        Grid { step, left: X_LEFT, full: full_count(step) }
+    }
+
+    /// Nodes `from..to` with their weights.
+    fn nodes(self, from: usize, to: usize) -> Vec<(f64, f64)> {
+        nodes_range(self.step, self.left, from, to)
+    }
+}
+
 /// The nodes and weights of the quadrature for step `h`: `t = exp(x - e^-x)` and
 /// `w = h (1 + e^-x) t` on `x = X_LEFT + l h`.
 #[cfg(test)]
@@ -166,15 +188,15 @@ struct Field {
 }
 
 impl Field {
-    /// The field's first `count` nodes of the window for `n` players.
-    fn new(payouts: &[f64], others: &[f64], scale: f64, n: usize, count: usize) -> Field {
-        Self::on(payouts, others, scale, nodes_range(step(n), X_LEFT, 0, count))
+    /// The field on the first `count` nodes of `grid`.
+    fn new(payouts: &[f64], others: &[f64], scale: f64, grid: Grid, count: usize) -> Field {
+        Self::on(payouts, others, scale, grid.nodes(0, count))
     }
 
-    /// This field with its nodes up to `count`.
-    fn extended(&self, payouts: &[f64], others: &[f64], n: usize, count: usize) -> Field {
+    /// This field (made on `grid`) with its nodes up to `count`.
+    fn extended(&self, payouts: &[f64], others: &[f64], grid: Grid, count: usize) -> Field {
         let have = self.nodes.len();
-        let more = Self::on(payouts, others, self.scale, nodes_range(step(n), X_LEFT, have, count));
+        let more = Self::on(payouts, others, self.scale, grid.nodes(have, count));
         let mut nodes = self.nodes.clone();
         nodes.extend_from_slice(&more.nodes);
         let mut w = self.w.clone();
@@ -306,18 +328,23 @@ fn field_lanes<const L: usize>(norm: &[f64], payouts: &[f64], part: &[(f64, f64)
     }
 }
 
-/// Fields already worked out, by their inputs: one per calculation in practice.
-type FieldKey = (Vec<u64>, Vec<u64>, u64);
+/// Fields already worked out, by everything their numbers depend on: the prizes, the other stacks, the scale and the
+/// grid (its step, left end and node count), as bits. One per calculation in practice, two or three when busts at the
+/// table take the field across a step size. The grid was missing until 2026-12-21: the other stacks and the scale stay
+/// the same when a table player busts, so with 201 or 1001 players left (51 with the method "de") hands with a bust
+/// and hands without one read whichever grid came first, and the equities were off by 2 to 40 % in the hands measured.
+type FieldKey = (Vec<u64>, Vec<u64>, u64, (u64, u64, usize));
 
 /// The field of these inputs with at least `count` nodes worked out. A field is extended by at least
 /// a quarter of the window at a time, so that tables asking for a few more nodes each do not each
 /// cost a pass; how many nodes it holds never changes a table's numbers (a table reads its own count).
-fn field(payouts: &[f64], others: &[f64], scale: f64, n: usize, count: usize) -> Arc<Field> {
+fn field(payouts: &[f64], others: &[f64], scale: f64, grid: Grid, count: usize) -> Arc<Field> {
     static FIELDS: OnceLock<Mutex<HashMap<FieldKey, Arc<Field>>>> = OnceLock::new();
     let key: FieldKey = (
         payouts.iter().map(|v| v.to_bits()).collect(),
         others.iter().map(|v| v.to_bits()).collect(),
         scale.to_bits(),
+        (grid.step.to_bits(), grid.left.to_bits(), grid.full),
     );
     let fields = FIELDS.get_or_init(Default::default);
     let have = fields.lock().unwrap().get(&key).cloned();
@@ -326,12 +353,12 @@ fn field(payouts: &[f64], others: &[f64], scale: f64, n: usize, count: usize) ->
             return f.clone();
         }
     }
-    let full = full_count(step(n));
+    let full = grid.full;
     let want = count.max(have.as_ref().map_or(0, |f| f.nodes.len() + full / 4)).min(full);
     // Worked out outside the lock; two threads asking at once compute the same numbers.
     let made = Arc::new(match &have {
-        Some(f) => f.extended(payouts, others, n, want),
-        None => Field::new(payouts, others, scale, n, want),
+        Some(f) => f.extended(payouts, others, grid, want),
+        None => Field::new(payouts, others, scale, grid, want),
     });
     let mut fields = fields.lock().unwrap();
     if fields.len() > 16 {
@@ -366,9 +393,9 @@ pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f6
     if scale / smallest > MAX_RATIO {
         return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
     }
-    let h = step(n);
-    let count = window_nodes(h, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
-    let field = field(payouts, others, scale, n, count);
+    let grid = Grid::of(n);
+    let count = window_nodes(grid.step, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
+    let field = field(payouts, others, scale, grid, count);
     on_field(&field, table, count)
 }
 
@@ -399,7 +426,7 @@ pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Re
         if scale / smallest > MAX_RATIO {
             return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
         }
-        let count = window_nodes(step(k + others.len()), table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
+        let count = window_nodes(Grid::of(k + others.len()).step, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
         match groups.iter_mut().find(|g| g.0 == k && g.1.to_bits() == scale.to_bits()) {
             Some(group) => group.2.push((index, count)),
             None => groups.push((k, scale, vec![(index, count)])),
@@ -409,7 +436,7 @@ pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Re
     for (k, scale, members) in &mut groups {
         // Tables needing about as many nodes share lanes (a lane stops adding at its own count).
         members.sort_by_key(|&(index, count)| (std::cmp::Reverse(count), index));
-        let field = field(payouts, others, *scale, *k + others.len(), members[0].1);
+        let field = field(payouts, others, *scale, Grid::of(*k + others.len()), members[0].1);
         for chunk in members.chunks(width) {
             let lanes: Vec<&[f64]> = chunk.iter().map(|&(i, _)| &tables[i][..]).collect();
             let counts: Vec<usize> = chunk.iter().map(|&(_, c)| c).collect();
@@ -592,6 +619,176 @@ mod tests {
         }
     }
 
+    /// The table alone: a field of its own, nothing kept from other calls.
+    fn alone(payouts: &[f64], table: &[f64], others: &[f64]) -> Vec<u64> {
+        let scale = others.iter().copied().fold(table.iter().sum(), f64::max);
+        let grid = Grid::of(table.len() + others.len());
+        let count = window_nodes(grid.step, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
+        bits(on_field(&Field::new(payouts, others, scale, grid, count), table, count).unwrap())
+    }
+
+    fn bits(v: Vec<f64>) -> Vec<u64> {
+        v.iter().map(|x| x.to_bits()).collect()
+    }
+
+    /// Prizes and stacks elsewhere nobody else in the tests uses, by `seed`: a field no earlier call worked out.
+    fn elsewhere(count: usize, seed: usize) -> (Vec<f64>, Vec<f64>) {
+        let others = (0..count).map(|j| 1500.0 + ((j * 7919 + seed * 31) % 4001) as f64 + seed as f64 / 64.0).collect();
+        let payouts = (0..(count + 10) / 6).map(|i| 1000.0 / (1.0 + 0.4 * i as f64)).collect();
+        (payouts, others)
+    }
+
+    /// 12000 chips at a table of six; then one, two, three and four busts.
+    const BUSTS: [&[f64]; 5] = [
+        &[1000.0, 2000.0, 3000.0, 3500.0, 2100.0, 400.0],
+        &[1000.0, 2000.0, 3000.0, 3500.0, 2500.0],
+        &[1400.0, 2000.0, 4000.0, 4600.0],
+        &[7000.0, 3000.0, 2000.0],
+        &[11000.0, 1000.0],
+    ];
+
+    /// Busts at the table take the field across a step size (50, 200, 1000 players) with the same players elsewhere and
+    /// the same chips at the table: every table's equities are its own, whichever was valued before. (Until
+    /// 2026-12-21 the first table's grid was read for the others.)
+    #[test]
+    fn busts_across_a_step_size_keep_each_tables_equities() {
+        let mut seed = 0;
+        for count in [45, 46, 47, 48, 195, 196, 197, 198, 995, 996, 997, 998] {
+            for order in [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0], [1, 0, 4, 2, 3]] {
+                seed += 1;
+                let (payouts, others) = elsewhere(count, seed);
+                for i in order {
+                    let got = bits(equities(&payouts, BUSTS[i], &others).unwrap());
+                    assert_eq!(got, alone(&payouts, BUSTS[i], &others), "{count} elsewhere, order {order:?}, table {i}");
+                }
+                // All ends of a hand together, on a field nobody has asked for.
+                let (payouts, others) = elsewhere(count, seed + 1000);
+                let ends: Vec<Vec<f64>> = order.iter().map(|&i| BUSTS[i].to_vec()).collect();
+                for (table, got) in ends.iter().zip(equities_many(&payouts, &ends, &others).unwrap()) {
+                    assert_eq!(bits(got), alone(&payouts, table, &others), "{count} elsewhere, many at once, order {order:?}");
+                }
+            }
+        }
+    }
+
+    /// Threads valuing the tables of both sides of a step at once, over and over on new fields.
+    #[test]
+    fn threads_on_both_sides_of_a_step_do_not_mix() {
+        for round in 0..40 {
+            let (payouts, others) = elsewhere([45, 195][round % 2], 5000 + round);
+            let start = std::sync::Barrier::new(4);
+            std::thread::scope(|scope| {
+                for t in 0..4 {
+                    let (payouts, others, start) = (&payouts, &others, &start);
+                    scope.spawn(move || {
+                        start.wait();
+                        for _ in 0..3 {
+                            assert_eq!(bits(equities(payouts, BUSTS[t % 2], others).unwrap()), alone(payouts, BUSTS[t % 2], others), "round {round}, thread {t}");
+                        }
+                    });
+                }
+            });
+        }
+    }
+
+    /// Random calls one after another on a few fields (so most find a stored one, some extend it, some throw all away):
+    /// every value is the one the table has alone, to the last bit.
+    #[test]
+    fn values_do_not_depend_on_the_calls_before() {
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut random = move |below: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % below as u64) as usize
+        };
+        let fields: Vec<(Vec<f64>, Vec<f64>)> = (0..24).map(|i| elsewhere([0, 3, 42, 46, 49, 194, 197, 199][i % 8], 9000 + i)).collect();
+        for call in 0..600 {
+            let pick = random(if call < 300 { 8 } else { fields.len() });
+            let (payouts, others) = &fields[pick];
+            // The same chips at every table of a field, so that they share its scale; a short stack now and then.
+            let k = 2 + random(8);
+            let mut table: Vec<f64> = (0..k).map(|_| (1 + random(3000)) as f64).collect();
+            if random(4) == 0 {
+                table[1] = 1.0 + random(10) as f64;
+            }
+            table[0] = 40_000.0 - table[1..].iter().sum::<f64>();
+            let got = if random(2) == 0 {
+                equities(payouts, &table, others).unwrap()
+            } else {
+                equities_many(payouts, &[vec![39_500.0, 500.0], table.clone()], others).unwrap().swap_remove(1)
+            };
+            assert_eq!(bits(got), alone(payouts, &table, others), "call {call}: {} elsewhere, {table:?}", others.len());
+        }
+    }
+
+    /// The step sizes themselves: on both sides of 50, 200 and 1000 players the table's grid against one four times as
+    /// fine and wider at both ends. The change of step is no jump: both sides are within 1e-12 of the pool.
+    #[test]
+    fn both_sides_of_a_step_size_are_converged() {
+        for count in [45, 195, 995] {
+            let (payouts, others) = elsewhere(count, 7);
+            let pool: f64 = payouts.iter().sum();
+            for table in &BUSTS[..2] {
+                let de = equities(&payouts, table, &others).unwrap();
+                let scale = others.iter().copied().fold(table.iter().sum(), f64::max);
+                let h = step(count + table.len());
+                let fine_field = Field::on(&payouts, &others, scale, nodes_on(h / 4.0, -5.0, 40.0));
+                let fine = on_field(&fine_field, table, fine_field.nodes.len()).unwrap();
+                let worst = de.iter().zip(&fine).map(|(a, b)| (a - b).abs() / pool).fold(0.0, f64::max);
+                eprintln!("{} players, step 1/{}: {worst:.1e} of the pool from the fine grid", count + table.len(), 1.0 / h);
+                assert!(worst <= 1e-12, "{count} elsewhere, {} at the table: {worst:e}", table.len());
+            }
+        }
+    }
+
+    /// The other parts of the key: the same players elsewhere with two prize lists, and with two chip totals at the table
+    /// (another scale), valued in turn. Every value is the one the table has alone.
+    #[test]
+    fn two_prize_lists_and_two_table_totals_do_not_mix() {
+        for (seed, count) in [(7001, 44), (7002, 120), (7003, 196)] {
+            let (prizes, others) = elsewhere(count, seed);
+            let flat: Vec<f64> = (0..prizes.len()).map(|i| if i < 3 { 700.0 } else { 90.0 }).collect();
+            // Totals of 12000 and 15000 chips, both above every stack elsewhere, so each is its table's scale.
+            let tables: [&[f64]; 3] = [BUSTS[0], &[4000.0, 2000.0, 3000.0, 3500.0, 2100.0, 400.0], BUSTS[2]];
+            for turn in 0..3 {
+                for payouts in [&prizes, &flat] {
+                    for table in tables {
+                        let got = bits(equities(payouts, table, &others).unwrap());
+                        assert_eq!(got, alone(payouts, table, &others), "{count} elsewhere, turn {turn}, {table:?}");
+                    }
+                    let ends: Vec<Vec<f64>> = tables.iter().map(|t| t.to_vec()).collect();
+                    for (table, got) in ends.iter().zip(equities_many(payouts, &ends, &others).unwrap()) {
+                        assert_eq!(bits(got), alone(payouts, table, &others), "{count} elsewhere, turn {turn}, many at once");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where the default changes method ([`MttMethod::Auto`]: HRC's exact integral with 99 players elsewhere, DE-ICM
+    /// with 100): the two methods on the same fields on both sides of the change.
+    #[test]
+    fn the_two_methods_where_the_default_changes() {
+        let mut worst = [0.0f64; 2];
+        for (side, count) in [99, 100].into_iter().enumerate() {
+            for (seed, paid) in [(1, 12), (2, 60), (3, 100)] {
+                let (_, others) = elsewhere(count, seed);
+                let payouts: Vec<f64> = (0..paid).map(|i| 1000.0 / (1.0 + 0.4 * i as f64)).collect();
+                for table in &BUSTS[..3] {
+                    let de = equities(&payouts, table, &others).unwrap();
+                    let hrc = crate::mtt::equities(&payouts, table, &others).unwrap();
+                    for (a, b) in de.iter().zip(&hrc) {
+                        worst[side] = worst[side].max((a - b).abs() / a);
+                    }
+                }
+            }
+        }
+        eprintln!("largest difference of a player's equity: 99 elsewhere {:.1e}, 100 elsewhere {:.1e}", worst[0], worst[1]);
+        assert!(worst[0] < 1e-8, "99 elsewhere, HRC's exact integral: {:e}", worst[0]);
+        assert!(worst[1] < 5e-4, "100 elsewhere, HRC's approximation: {:e}", worst[1]);
+    }
+
     /// Many tables at once give each table's own numbers to the last bit.
     #[test]
     fn many_tables_match_one_at_a_time() {
@@ -711,7 +908,7 @@ mod tests {
                 let count = window_nodes(h, table[0] / (C * scale));
                 let full = full_count(h);
                 assert!(count <= full && count > 0);
-                let whole = Field::new(&payouts, &others, scale, n, full);
+                let whole = Field::new(&payouts, &others, scale, Grid::of(n), full);
                 let reference = on_field(&whole, &table, full).unwrap();
                 let cut = equities(&payouts, &table, &others).unwrap();
                 for (a, b) in cut.iter().zip(&reference) {

@@ -2,9 +2,9 @@ date: 2026-12-16 10:23:58 PST
 host: Apple M3 Pro, 11 cpus, 18 GB
 os: 26.5.1
 git: 453be42
-bin: /Users/kkhuong/Code/.theta-target-p2/release
+bin: ~/Code/.theta-target-p2/release
 reps: 3
 cases: k72r turn river river2k report play_turn play_river save conc_turn4 treebuild tables_cold tables_warm fgs_ft6_1 fgs_ft9_1 fgs_ft8nl_1 fgs_ft6ko_1 fgs_ft6_2 fgs_ft9_2 fgs_ft8nl_2 fgs_ft6ko_2 fgs_ft6_3 fgs_ft9_3 fgs_ft8nl_3 fgs_ft6ko_3 mtt150 mtt1000 nash6 mc6 mc6_det play100 conc_fgs4 conc_nash6_4
-env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/p2bench_full/raw/warm (tables_cold: an empty directory)
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /private/tmp/claude-501/-Users-USER-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/p2bench_full/raw/warm (tables_cold: an empty directory)
 load at start: { 2.97 7.10 21.49 }
 load at end: { 10.46 13.08 14.81 }

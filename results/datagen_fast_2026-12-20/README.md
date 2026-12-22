@@ -1,9 +1,9 @@
 # Leaf-net training data: cost per spot before the cloud run (2026-12-20)
 
-Kevin: "before we run on the cloud to get leafnets, lets make sure code is as efficient as possible to save money".
+Before any cloud run for leaf-net data, the code must be as efficient as possible, to save money.
 The data run itself stays on hold (results/leafnet_fgs_2026-12-20, "Plan: the big data run"). Branch
-`theta-datagen-fast` (on `theta-leafnet-fgs`). Mac only, no pod was started. Everything here was measured on Kevin's
-M3 Pro while he played online and other agents built and tested (load 25-120): every timing is CPU time of
+`theta-datagen-fast` (on `theta-leafnet-fgs`). Mac only, no pod was started. Everything here was measured on our
+M3 Pro while it was in use and other agents built and tested (load 25-120): every timing is CPU time of
 one-thread processes under `nice -n 20`, which load disturbs much less than wall time, and no timing is from a quiet
 machine (the night window's `bench.sh lock --quiet` never had load under 3). Treat percentages as about +-10 %.
 
@@ -18,7 +18,7 @@ turn 75 %, river check / all-in; 2 % of the pot or 60 iterations, checked every 
 
 ## Verdict
 
-**Run it on the Mac, not Runpod** (Kevin: free first, cloud only if needed): with these changes the Mac makes an
+**Run it on the Mac, not Runpod** (our rule: free first, cloud only if needed): with these changes the Mac makes an
 estimated 290-380 spots an hour overnight (8 one-thread workers), so 3,000 spots take one night and 5,000 about two
 (section "Mac plan"). Runpod numbers below for comparison.
 
@@ -120,7 +120,7 @@ threads wait for each other (per-street synchronisation in each of 60 iterations
 one thread: build, curve set-up, aggregation). On quiet machines theta's postflop solve scales 5.1x on the M3 Pro's 11
 cores (results/tune_2026-12-14) and 7.6x on 20 vCPU of an i5-13600K (turn tree, results/gpu_cloud_2026-12-20_nvidia_
 geforce_rtx_4090_b), so an 8-thread solve keeps perhaps 75-90 % of its threads busy: 1.1-1.35x for one thread per
-worker. Run A2/B2 were discarded (paused mid-run to protect Kevin's session).
+worker. Run A2/B2 were discarded (paused mid-run because the Mac was in use).
 
 ## GPU pod?
 
@@ -141,7 +141,7 @@ so about 67 s on average; on E-cores or with heavy contention up to about 100 s.
 | mode | workers (threads) | spots / hour | per session |
 |---|---|---|---|
 | night, 22:00-08:00 | 8 x 1 (of 11 cores; ~9 GB peak) | ~290-430 (100-67 s a spot) | ~2,900-4,300 |
-| day, Kevin playing | 4 x 1 (<= 6 threads rule; ~4.5 GB) | ~100-200 (the scheduler's share at nice 20) | ~1,400-2,800 over 14 h |
+| day, Mac in use | 4 x 1 (<= 6 threads rule; ~4.5 GB) | ~100-200 (the scheduler's share at nice 20) | ~1,400-2,800 over 14 h |
 
 - **3,000 spots: one night** (worst case one night and a day). **5,000: about two nights** (one night plus a day
   at best). 10,000: three to four nights. All well under a week, so no cloud needed. Mac cost: electricity.
@@ -154,7 +154,7 @@ so about 67 s on average; on E-cores or with heavy contention up to about 100 s.
   disk under 25 GB free (LEAFNET_MIN_DISK_GB), swap grew 256 MB in a minute, `theta tune` runs, or PAUSE exists.
   Output is small (~3 KB a spot: 5,000 spots ~ 15 MB).
 - Start it from cron or by hand at 22:00 (`mac_data.sh night`; it stops itself at 08:00) and with `day` when wanted.
-  Not started by this task (Kevin's call; the machine was at load 25-120 all day).
+  Not started by this task (the owner's call; the machine was at load 25-120 all day).
 
 ## Cost of the big run on Runpod (new defaults)
 

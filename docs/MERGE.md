@@ -1,6 +1,6 @@
 # theta as a superset: the merge plan
 
-Kevin's request (2026-12-14): build theta from the code of pie-rs, hiros-rs, postflop-solver and anything else
+The request (2026-12-14): build theta from the code of pie-rs, hiros-rs, postflop-solver and anything else
 available (other projects here, code online, papers). Copy, refactor and optimise; don't glue. theta must do
 everything each of them does.
 
@@ -18,9 +18,9 @@ everything each of them does.
 **Licence.** theta is open source under AGPL-3.0-or-later (`LICENSE`), which also lets it take postflop-solver's
 code. Releases go through `scripts/ship.sh` to the public mirror named in `release.json`.
 
-**Data files and provenance (Kevin, 2026-12-14).** theta ships the data files it took from pie-rs
+**Data files and provenance (decided 2026-12-14).** theta ships the data files it took from pie-rs
 (`crates/theta-preflop/data/`, `crates/theta-core/data/` before refactor phase 2: preflop tables, card abstractions, range orders, export template) and the code derived from
-reading HRC and Pio; Kevin accepts the risk of claims. Where theta can generate a file itself it does (the seven-card
+reading HRC and Pio; the owner accepts the risk of claims. Where theta can generate a file itself it does (the seven-card
 evaluator table comes from `build.rs`, byte-identical to HRC's), but replacing the rest is not a release blocker.
 Pio's preflop count tables (`re/bin/pf_tables*.dat`, from hiros-rs) ship too (same decision); Pio's executables never do.
 hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only reference; decompiled code is never pasted.

@@ -1,6 +1,6 @@
 # App redesign (2026-12-17): research and principles
 
-Kevin found the app hard to use and asked for a redesign around ease of use, mobile first, better than GTO Wizard
+The app was hard to use, so it gets a redesign around ease of use, mobile first, better than GTO Wizard
 on phones, with no signs of being AI-generated. This folder keeps the research the redesign is built from. The
 mockups are on a private design canvas ("Theta Solver redesign"); screenshot names in these notes refer to files
 that were kept outside the repository.
@@ -10,10 +10,10 @@ that were kept outside the repository.
 | `theta_app_audit.md` | theta's app as of today: every page, the top 15 problems ranked, clicks to three common answers, what to keep, and data bugs found on the way (the 40bb pack missing BB's pocket pairs, stale summaries). |
 | `gtow_patterns.md` | GTO Wizard's desktop patterns (payout designer, players-left and field controls, runout reports, the line strip, grid modes, Compare EV, bubble-factor matrix) and where theta can beat them. |
 | `gtow_mobile.md` | GTO Wizard on a 390 / 430 px phone: the 10 biggest pain points with measured sizes and tap counts, and 10 ways theta's phone layout should beat it. |
-| `solver_ui_survey.md` | 19 study and solver products plus general UI patterns, with sources. Nothing new was taken from GTO Lab (Kevin's rule: no AI tools on GTO Lab). |
+| `solver_ui_survey.md` | 19 study and solver products plus general UI patterns, with sources. Nothing new was taken from GTO Lab (our rule: no AI tools on GTO Lab). |
 | `look_amex_palette.md` | The look: americanexpress.com's palette and tone for the app chrome only (never its logo, name, imagery or licensed font). |
 
-## Principles (Kevin, 2026-12-17)
+## Principles (2026-12-17)
 
 1. **Mobile first.** Phone layouts (390 px) are designed first; tap targets of 44 px or more, primary actions at the
    bottom, number keypads for numbers, nothing scrolls sideways, tables become cards on phones.
