@@ -1,5 +1,5 @@
 //! `postflop_solve_multiway` with `algorithm: mccfr` (external sampling), three and four players: the values add up
-//! to the pot, the result is close to the full-width solve, the same run repeats; ranges without a deal are an
+//! to the pot, the result is close to the full-width solve, the same run repeats, and ranges without a deal are an
 //! error, not a hang.
 
 use serde_json::{json, Value};
@@ -59,4 +59,17 @@ fn ranges_without_a_deal_are_an_error() {
         let e = r.err().expect("an error");
         assert!(e.contains("no deal"), "{e}");
     }
+}
+
+/// MCCFR does not model bunching: asked for both, the solve says so (until 2026-12-22 the sampling asserted: a panic).
+#[test]
+fn mccfr_with_bunching_is_refused() {
+    let mut a = args(3, "mccfr", 2);
+    a["bunching"] = json!({"default": "8max", "in_pot": ["CO", "BTN", "BB"], "depth_bb": 40});
+    for (p, name) in ["BB", "CO", "BTN"].iter().enumerate() {
+        a["players"][p]["name"] = json!(name);
+    }
+    let r = std::panic::catch_unwind(|| theta_api::call("postflop_solve_multiway", &a));
+    let e = r.expect("no panic").err().expect("an error");
+    assert!(e.contains("bunching"), "{e}");
 }

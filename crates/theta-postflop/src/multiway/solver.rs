@@ -513,8 +513,12 @@ impl Game {
     /// cards sampled, every action of the traverser explored). Single-threaded.
     /// An error when the ranges leave (almost) no deal without shared cards: no deal in a million tries.
     pub fn mccfr(&mut self, samples: usize, rng: &mut u64) -> Result<(), String> {
-        assert!(self.ctx.bunching.is_none(), "MCCFR does not model bunching (use iterate)");
-        assert!(!self.ctx.cfg.iso_swaps.iter().any(|&x| x), "MCCFR needs a tree without suit isomorphism");
+        if self.ctx.bunching.is_some() {
+            return Err("MCCFR does not model bunching: use a full-width algorithm (dcfr)".into());
+        }
+        if self.ctx.cfg.iso_swaps.iter().any(|&x| x) {
+            return Err("MCCFR needs a tree without suit isomorphism".into());
+        }
         let n = self.ctx.n;
         let cc = combo_cards_table();
         let cum: Vec<Vec<f32>> = self.ctx.init.iter().map(|w| w.iter().scan(0f32, |a, &x| { *a += x; Some(*a) }).collect()).collect();
