@@ -13,6 +13,7 @@ Session: 0 hands, you +0.0 bb/100 (+-0.0), all-in EV +0.0 bb/100, your EV loss -
 {
   "hands": 0,
   "net_bb": -0.0,
+  "net_chips": 0,
   "bb_per_100": 0.0,
   "bb_per_100_ci95": 0.0,
   "allin_ev_bb": -0.0,
@@ -21,6 +22,7 @@ Session: 0 hands, you +0.0 bb/100 (+-0.0), all-in EV +0.0 bb/100, your EV loss -
   "decisions": 0,
   "unsettled_decisions": 0,
   "ev_loss_bb": -0.0,
+  "ev_loss_chips": 0.0,
   "ev_loss_bb_per_100": 0.0,
   "biggest_mistakes": [],
   "theta_thinking": {

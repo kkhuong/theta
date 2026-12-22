@@ -119,6 +119,7 @@
           "player": "OOP",
           "board": "Ks9d5c2h2d",
           "pot": 20.0,
+          "pot_value": 20.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
@@ -947,8 +948,8 @@
           "free": 2,
           "aggressor": null,
           "by_kind": {
-            "stab": 1,
-            "facing a bet": 2
+            "facing a bet": 2,
+            "stab": 1
           },
           "evidence": {
             "river.stab": {
@@ -1051,6 +1052,7 @@
         "player": "IP",
         "board": "Ks9d5c2h2d",
         "pot": 20.0,
+        "pot_value": 20.0,
         "invested": {
           "oop": 0.0,
           "ip": 0.0
@@ -1894,9 +1896,9 @@
           "free": 0,
           "aggressor": "IP",
           "by_kind": {
-            "facing a raise": 2,
+            "lead": 1,
             "facing a bet": 2,
-            "lead": 1
+            "facing a raise": 2
           },
           "evidence": {
             "river.lead": {

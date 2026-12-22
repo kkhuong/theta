@@ -891,12 +891,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 296616,
-            "size": "290 KB",
+            "bytes": 297912,
+            "size": "291 KB",
             "streets": {
               "preflop": {
-                "bytes": 273488,
-                "size": "267 KB"
+                "bytes": 274000,
+                "size": "268 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -912,8 +912,8 @@
               }
             },
             "ends": {
-              "bytes": 23128,
-              "size": "22.6 KB"
+              "bytes": 23912,
+              "size": "23.4 KB"
             },
             "path_bytes": 4528,
             "measured": true
@@ -935,10 +935,10 @@
             ]
           },
           "total": {
-            "bytes": 842904,
-            "size": "823 KB"
+            "bytes": 844200,
+            "size": "824 KB"
           },
-          "allocated_bytes": 296616
+          "allocated_bytes": 297912
         },
         "realization": {
           "settings": {
@@ -2085,12 +2085,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 296616,
-            "size": "290 KB",
+            "bytes": 297912,
+            "size": "291 KB",
             "streets": {
               "preflop": {
-                "bytes": 273488,
-                "size": "267 KB"
+                "bytes": 274000,
+                "size": "268 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -2106,8 +2106,8 @@
               }
             },
             "ends": {
-              "bytes": 23128,
-              "size": "22.6 KB"
+              "bytes": 23912,
+              "size": "23.4 KB"
             },
             "path_bytes": 4528,
             "measured": true
@@ -2144,10 +2144,10 @@
             ]
           },
           "total": {
-            "bytes": 178627963,
+            "bytes": 178629259,
             "size": "170 MB"
           },
-          "allocated_bytes": 296616
+          "allocated_bytes": 297912
         },
         "realization": {
           "settings": {

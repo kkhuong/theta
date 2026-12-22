@@ -905,14 +905,14 @@
                 "flops": 1,
                 "bet_parts": {
                   "bluff": 0.0,
-                  "split": 0.0006,
-                  "bloat": -0.0078,
-                  "denial": 0.0208,
-                  "pays": 0.0,
                   "lost": -0.0437,
+                  "denial": 0.0208,
                   "raised": -0.0006,
+                  "bloat": -0.0078,
+                  "pays": 0.0,
+                  "draw": 0.0,
                   "value": 0.0409,
-                  "draw": 0.0
+                  "split": 0.0006
                 }
               },
               {
@@ -921,15 +921,15 @@
                 "frequency": 0.8436,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.0565,
-                  "denial": 0.052,
-                  "bloat": 0.0,
-                  "draw": 0.0012,
-                  "pays": -0.0103,
-                  "lost": -0.0067,
-                  "raised": -0.0907,
                   "split": 0.0,
-                  "bluff": 0.0
+                  "value": 0.0565,
+                  "lost": -0.0067,
+                  "draw": 0.0012,
+                  "raised": -0.0907,
+                  "denial": 0.052,
+                  "bluff": 0.0,
+                  "pays": -0.0103,
+                  "bloat": 0.0
                 }
               },
               {
@@ -938,15 +938,15 @@
                 "frequency": 0.9938,
                 "flops": 1,
                 "bet_parts": {
-                  "bluff": 0.243,
-                  "lost": 0.0,
-                  "bloat": 0.0,
                   "denial": 0.0326,
+                  "bluff": 0.243,
                   "split": 0.0,
-                  "value": 0.0172,
+                  "bloat": 0.0,
+                  "raised": -0.164,
+                  "lost": 0.0,
                   "pays": -0.0357,
-                  "draw": 0.0,
-                  "raised": -0.164
+                  "value": 0.0172,
+                  "draw": 0.0
                 }
               },
               {
@@ -955,15 +955,15 @@
                 "frequency": 0.9657,
                 "flops": 1,
                 "bet_parts": {
-                  "raised": 0.0,
                   "denial": 0.0017,
-                  "pays": 0.0,
-                  "bloat": -0.0062,
-                  "draw": 0.0,
-                  "split": 0.0,
+                  "raised": 0.0,
                   "value": 0.0867,
+                  "bloat": -0.0062,
+                  "bluff": 0.0,
+                  "split": 0.0,
+                  "pays": 0.0,
                   "lost": -0.0725,
-                  "bluff": 0.0
+                  "draw": 0.0
                 }
               },
               {
@@ -972,15 +972,15 @@
                 "frequency": 0.7717,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.0,
-                  "draw": 0.0002,
-                  "bluff": 0.2019,
                   "denial": 0.0913,
-                  "bloat": 0.0,
+                  "value": 0.0,
+                  "bluff": 0.2019,
                   "lost": 0.0,
-                  "pays": -0.0619,
+                  "bloat": 0.0,
                   "raised": -0.2145,
-                  "split": 0.0
+                  "draw": 0.0002,
+                  "split": 0.0,
+                  "pays": -0.0619
                 }
               },
               {
@@ -989,15 +989,15 @@
                 "frequency": 0.9999,
                 "flops": 1,
                 "bet_parts": {
-                  "pays": 0.0,
-                  "denial": 0.0905,
-                  "split": 0.0,
-                  "lost": 0.0,
-                  "bluff": 0.0642,
                   "raised": 0.0,
-                  "bloat": 0.0,
+                  "split": 0.0,
                   "value": 0.0351,
-                  "draw": 0.03
+                  "pays": 0.0,
+                  "bluff": 0.0642,
+                  "bloat": 0.0,
+                  "draw": 0.03,
+                  "lost": 0.0,
+                  "denial": 0.0905
                 }
               }
             ]
@@ -1011,15 +1011,15 @@
                 "frequency": 0.6856,
                 "flops": 1,
                 "bet_parts": {
-                  "bluff": 0.0,
-                  "bloat": -0.0021,
-                  "raised": 0.0,
-                  "split": 0.0013,
-                  "value": 0.1742,
                   "lost": 0.0,
+                  "denial": 0.0282,
+                  "bluff": 0.0,
                   "draw": 0.0,
+                  "split": 0.0013,
                   "pays": -0.0283,
-                  "denial": 0.0282
+                  "raised": 0.0,
+                  "value": 0.1742,
+                  "bloat": -0.0021
                 }
               },
               {
@@ -1029,14 +1029,14 @@
                 "flops": 1,
                 "bet_parts": {
                   "value": 0.0,
-                  "denial": 0.0,
-                  "draw": 0.0,
-                  "lost": 0.0,
                   "bluff": 0.4636,
+                  "pays": -0.3695,
+                  "lost": 0.0,
                   "bloat": 0.0,
+                  "draw": 0.0,
+                  "denial": 0.0,
                   "raised": 0.0,
-                  "split": 0.0,
-                  "pays": -0.3695
+                  "split": 0.0
                 }
               },
               {
@@ -1045,15 +1045,15 @@
                 "frequency": 0.3248,
                 "flops": 1,
                 "bet_parts": {
-                  "denial": 0.0406,
                   "draw": 0.0,
-                  "lost": 0.0,
+                  "denial": 0.0406,
                   "bluff": 0.0002,
-                  "value": 0.2128,
-                  "pays": -0.1127,
                   "split": 0.0,
+                  "raised": 0.0,
+                  "lost": 0.0,
+                  "value": 0.2128,
                   "bloat": 0.0,
-                  "raised": 0.0
+                  "pays": -0.1127
                 }
               },
               {
@@ -1064,13 +1064,13 @@
                 "bet_parts": {
                   "denial": 0.1492,
                   "draw": 0.0,
-                  "pays": -0.1252,
-                  "lost": 0.0,
-                  "raised": 0.0,
-                  "value": 0.0,
-                  "bloat": 0.0,
+                  "split": 0.0,
                   "bluff": 0.1491,
-                  "split": 0.0
+                  "raised": 0.0,
+                  "lost": 0.0,
+                  "pays": -0.1252,
+                  "bloat": 0.0,
+                  "value": 0.0
                 }
               },
               {
@@ -1079,15 +1079,15 @@
                 "frequency": 0.0663,
                 "flops": 1,
                 "bet_parts": {
+                  "bluff": 0.2139,
+                  "lost": 0.0,
                   "draw": 0.0,
                   "bloat": 0.0,
-                  "lost": 0.0,
-                  "pays": -0.368,
-                  "value": 0.0001,
-                  "bluff": 0.2139,
                   "raised": 0.0,
-                  "split": 0.0,
-                  "denial": 0.0756
+                  "value": 0.0001,
+                  "denial": 0.0756,
+                  "pays": -0.368,
+                  "split": 0.0
                 }
               }
             ]
@@ -4195,8 +4195,8 @@
                 "free": 0,
                 "aggressor": null,
                 "by_kind": {
-                  "stab": 1,
-                  "facing a bet": 1
+                  "facing a bet": 1,
+                  "stab": 1
                 },
                 "evidence": {
                   "flop.stab": {
