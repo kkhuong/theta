@@ -594,8 +594,10 @@ impl Game {
     ///
     /// At that player's nodes the chosen action is the strict maximum of the
     /// child values, and a tie keeps the lowest action index. The 0/1 row is
-    /// written into `strat_sum`. Regrets are left as they were, so the next
-    /// DCFR iteration still regret-matches the old regrets. The opponent's
+    /// written where the node keeps its answer: the strategy sums (f32, 16-bit,
+    /// compact_avg), else the regrets (a low-memory game between steps, the
+    /// compact storage's 8-bit rows). Otherwise regrets are left as they were, so
+    /// the next DCFR iteration still regret-matches the old regrets. The opponent's
     /// average strategy is what the values are measured against.
     pub fn install_exploitative(&mut self, player: usize) {
         self.expand_isomorphic();
@@ -2245,11 +2247,19 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
                             }
                         }
                     }
-                    for x in &mut a.strat_sum {
-                        *x = 0.0;
-                    }
+                    let mut row = vec![0.0f32; n_act * n];
                     for h in 0..n {
-                        a.strat_sum[choice[h] * n + h] = 1.0;
+                        row[choice[h] * n + h] = 1.0;
+                    }
+                    // Into the rows the readers take the strategy from, in the node's storage.
+                    let no_sums = a.strat_sum.is_empty();
+                    match a.packed.as_deref_mut() {
+                        // 8-bit without sums: the answer is the regret match of the regrets, a 0/1 row's is itself.
+                        Some(pk) if pk.is_fp8() && !pk.has_sums8() => pk.store_regrets(&row, n),
+                        Some(pk) => pk.store_strat(&row),
+                        // Low memory, not parked: no sums, the regrets are the answer.
+                        None if no_sums => a.regrets.copy_from_slice(&row),
+                        None => a.strat_sum.copy_from_slice(&row),
                     }
                 }
                 for child in &mut a.children {
@@ -2733,6 +2743,45 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// A turn spot for the storage tests below.
+    fn storage_game() -> Game {
+        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![75.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s").unwrap();
+        Game::new(cfg, [&r, &r]).unwrap()
+    }
+
+    /// UPI's `set_mes` (`install_exploitative`) on 16-bit storage and on a low-memory game between steps: it wrote
+    /// into `strat_sum`, which those storages leave empty (index out of bounds). The best response goes into the
+    /// rows the readers take the strategy from, and the player's gain is then 0.
+    #[test]
+    fn best_response_installs_in_every_storage() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mk = |how: usize| {
+            let mut g = storage_game();
+            match how {
+                0 => {}
+                1 => g.set_compression(true),
+                _ => g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true }),
+            }
+            for _ in 0..40 {
+                g.iterate();
+            }
+            g
+        };
+        for how in 0..3 {
+            let mut g = mk(how);
+            g.install_exploitative(0);
+            let gap = g.exploitability_per_player()[0];
+            assert!(gap.abs() < 1e-3 * g.cfg.pot, "storage {how}: OOP still gains {gap} after its best response");
         }
     }
 }
