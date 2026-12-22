@@ -1,7 +1,7 @@
 // Loads the theta app's modules in jsdom (no browser) against a running theta-website and
 // drives the pages: smoke tests for runtime errors and the main flows.
 import { JSDOM } from 'jsdom';
-const WEB = '/Users/kkhuong/Code/theta/crates/theta-server/web/';
+const WEB = new URL('../../crates/theta-server/web/', import.meta.url).pathname;
 const SERVER = 'http://localhost:8813/';
 const realFetch = globalThis.fetch;
 const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: SERVER + 'app/', pretendToBeVisual: true });

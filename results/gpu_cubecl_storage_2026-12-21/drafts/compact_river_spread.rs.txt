@@ -1,0 +1,129 @@
+// DRAFT, NEVER COMPILED OR RUN (2026-12-21). Kept here, outside the build, so it is not lost.
+// To use: append to crates/theta-postflop/src/gpu_cubecl/tests/solves.rs and run the ignored test
+// compact_river_against_the_cpus_own_spread. Question: is the compact small river's exploitability on lavapipe
+// (0.132; other devices 0.103, CPU 0.092) inside the spread of the CPU's own rounding?
+
+/// Measurement, not a gate (`--ignored`; results/gpu_cubecl_storage_2026-12-21, "Compact on the small river"): is a
+/// GPU's compact exploitability a different answer or the CPU's own rounding noise? The 8-bit rows round stochastically
+/// with a seed made of the row's bits, so one changed bit anywhere gives other rounding everywhere after it. Controls:
+/// the CPU against itself with OOP's weights scaled by 1 + k 2^-23. Prints exploitability along the solve (CPU, 64
+/// controls, each runtime), then one iteration from the same CPU state on each: the regrets' differences in 8-bit code
+/// steps, and the f32 last iterate (low_memory) without any 8-bit rounding.
+#[test]
+#[ignore = "measurement"]
+fn compact_river_against_the_cpus_own_spread() {
+    use rayon::prelude::*;
+    const BOARD: &str = "Ks 7d 2c 5h 9s";
+    const AT: [u32; 8] = [50, 100, 200, 400, 800, 1600, 3200, 6400];
+    let make = |compact: bool, scale: f32| li_game_with(BOARD, compact, crate::tree::CompactLevers::ON, scale);
+    let ulp = |k: u32| 1.0 + k as f32 / (1u32 << 23) as f32;
+    let cpu_run = |compact: bool, scale: f32| -> Vec<f64> {
+        let mut g = make(compact, scale);
+        AT.iter()
+            .map(|&t| {
+                while g.iteration < t {
+                    g.iterate();
+                }
+                answer(&g).0
+            })
+            .collect()
+    };
+    fn gpu_run<R: Runtime<Device: Default>>(mut g: Game, at: &[u32]) -> Vec<f64> {
+        let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+        let mut done = 0;
+        at.iter()
+            .map(|&t| {
+                s.iterate(t - done).unwrap();
+                done = t;
+                s.sync_strategy_sums(&mut g).unwrap();
+                answer(&g).0
+            })
+            .collect()
+    }
+    fn gpu_step<R: Runtime<Device: Default>>(mut g: Game) -> Game {
+        let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+        s.iterate(1).unwrap();
+        s.finish(&mut g).unwrap();
+        g
+    }
+    type Wgsl = cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>;
+    for compact in [true, false] {
+        let base = cpu_run(compact, 1.0);
+        let controls: Vec<Vec<f64>> = (1..=64u32).into_par_iter().map(|k| cpu_run(compact, ulp(k))).collect();
+        #[allow(unused_mut)]
+        let mut gpus = vec![("wgpu", gpu_run::<Wgsl>(make(compact, 1.0), &AT))];
+        #[cfg(all(feature = "gpu-cubecl-metal", target_os = "macos"))]
+        gpus.push(("metal", gpu_run::<cubecl::metal::MetalRuntime>(make(compact, 1.0), &AT)));
+        for (i, t) in AT.iter().enumerate() {
+            let mut c: Vec<f64> = controls.iter().map(|r| r[i]).collect();
+            c.sort_by(f64::total_cmp);
+            let g: Vec<String> = gpus.iter().map(|(n, r)| format!("{n} {:.5}", r[i])).collect();
+            println!(
+                "SPREAD | compact {compact} | iteration {t} | CPU {:.5} | 64 CPU controls: min {:.5} p10 {:.5} median {:.5} p90 {:.5} max {:.5} | {}",
+                base[i], c[0], c[6], c[32], c[57], c[63], g.join(" | ")
+            );
+        }
+    }
+    for t in [1u32, 20, 199] {
+        // One iteration from the CPU's state after `t`: on the CPU, on the CPU with OOP's weights one bit off, on the GPU.
+        let state = |last: f32| {
+            let mut g = make(true, 1.0);
+            for _ in 0..t {
+                g.iterate();
+            }
+            g.unpark_last_iterate();
+            for w in g.t.weights[0].iter_mut() {
+                *w *= last;
+            }
+            g
+        };
+        let step = |last: f32| {
+            let mut g = state(last);
+            g.iterate();
+            g.unpark_last_iterate();
+            g
+        };
+        let rows = |g: &Game| {
+            fn go(n: &Node, out: &mut Vec<(f32, Vec<f32>)>) {
+                match n {
+                    Node::Action(a) => {
+                        if let Some(pk) = a.packed.as_deref() {
+                            let mut d = vec![0f32; pk.entries()];
+                            pk.load_regrets(&mut d);
+                            out.push((pk.regret_scale, d));
+                        }
+                        a.children.iter().for_each(|c| go(c, out));
+                    }
+                    Node::Chance(c) => c.children_iter().for_each(|(_, ch)| ch.with(|x| go(x, out))),
+                    _ => {}
+                }
+            }
+            let mut out = vec![];
+            go(&g.root, &mut out);
+            out
+        };
+        let want = rows(&step(1.0));
+        #[allow(unused_mut)]
+        let mut others = vec![("CPU one bit off", rows(&step(ulp(1)))), ("wgpu", rows(&gpu_step::<Wgsl>(state(1.0))))];
+        #[cfg(all(feature = "gpu-cubecl-metal", target_os = "macos"))]
+        others.push(("metal", rows(&gpu_step::<cubecl::metal::MetalRuntime>(state(1.0)))));
+        for (name, got) in &others {
+            let (mut n, mut changed, mut worst, mut worst_scale, mut bias) = (0usize, 0usize, 0f64, 0f64, 0f64);
+            for ((sw, w), (sg, g)) in want.iter().zip(got) {
+                worst_scale = worst_scale.max(((sw - sg) / sw.max(1e-30)).abs() as f64);
+                for (x, y) in w.iter().zip(g) {
+                    let d = ((y - x) / sw.max(1e-30)) as f64;
+                    n += 1;
+                    changed += usize::from(d.abs() > 1e-5);
+                    worst = worst.max(d.abs());
+                    bias += d;
+                }
+            }
+            println!(
+                "ONESTEP | after {t} | {name} vs CPU | {} rows, {n} entries | entries changed {changed} | largest change {worst:.3e} of the row's scale | mean signed {:.2e} | largest scale change {worst_scale:.2e}",
+                want.len(),
+                bias / n as f64
+            );
+        }
+    }
+}
