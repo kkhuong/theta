@@ -301,6 +301,11 @@ cmd_launch() {
   [ "$CODE" = 1 ] && [ -z "$COMMIT" ] && [ -z "$PATCH_B64" ] && resolve_code
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || COMMIT=$(mirror_head)
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
+  # The pod fetches one commit by name, and GitHub serves only a full id: an abbreviated one failed the fetch, which
+  # read as a slow network and marked a good host bad (2026-12-22).
+  if [ -n "$COMMIT" ] && ! printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
+    COMMIT=$(git -C "$THETA" rev-parse --verify -q "$COMMIT^{commit}") || die "--commit: not a commit here (give the full 40-character id)"
+  fi
   # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
   r=$(DRY=0 rate) || die "$(machine) is not offered (runpod.sh price --all / price --cpu)"
   est=$(awk -v r="$r" -v m="$MINUTES" 'BEGIN { printf "%.2f", r * (m + 30) / 60 }')
