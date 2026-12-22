@@ -1505,7 +1505,8 @@ impl<'a> Builder<'a> {
     /// everywhere, not only at the 9h: the players come to every other card with it in mind.
     pub fn problem_pairs(&self, sym: [bool; 6]) -> [bool; 6] {
         let sym = board_pairs(&self.cfg.board, &sym);
-        let Some(r) = &self.runout else { return sym };
+        // A river spot deals nothing: its menus are the starting ones (and `cfg.sizes` has no street after the river).
+        let Some(r) = self.runout.as_ref().filter(|_| self.cfg.board.len() < 5) else { return sym };
         let used = mask_of(&self.cfg.board);
         let free: Vec<Card> = (0..52u8).filter(|&c| used & 1u64 << c == 0).collect();
         // Every street and runout dealt after the starting board.
