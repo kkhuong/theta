@@ -1256,7 +1256,13 @@ impl Game {
                 _ => {}
             }
         }
+        // A parked low-memory game keeps its regrets (the answer) in `strat_sum`: they are not sums to clear.
+        let parked = self.parked;
+        self.unpark_last_iterate();
         walk(&mut self.root);
+        if parked {
+            self.park_last_iterate();
+        }
         self.iteration = self.iteration.min(restart_at);
         self.restarts += 1;
     }
@@ -2783,5 +2789,23 @@ mod tests {
             let gap = g.exploitability_per_player()[0];
             assert!(gap.abs() < 1e-3 * g.cfg.pot, "storage {how}: OOP still gains {gap} after its best response");
         }
+    }
+
+    /// A low-memory game between steps is parked (its regrets, the answer, sit in `strat_sum`): starting the averages
+    /// again (`restart_averaging`, as `set_bunching` / `clear_bunching` do mid-solve) cleared them, so the solve
+    /// started over. It has no averages to start again: the answer stays.
+    #[test]
+    fn restart_keeps_a_parked_last_iterate() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mut g = storage_game();
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+        for _ in 0..60 {
+            g.iterate();
+        }
+        g.park_last_iterate();
+        let before = g.exploitability_fast().0;
+        g.restart_averaging(10);
+        let after = g.exploitability_fast().0;
+        assert_eq!(before.to_bits(), after.to_bits(), "{before} -> {after}");
     }
 }
