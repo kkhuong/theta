@@ -388,12 +388,17 @@ impl Generator {
             return Err(format!("Remaining Players must be more than the {n} players of the active table"));
         }
         if let Some(total) = g.total_chips {
-            if !(total as f64 - active_average / 100.0 * n as f64 > 0.0) {
+            // HRC compares hundredths with a hundredth of the chips (`active_average / 100`), so it passes almost
+            // any total, and fewer chips than the table holds gave the other tables negative stacks. Fixed: the
+            // total must exceed the table's chips.
+            let table = if compat.is_hrc() { active_average / 100.0 * n as f64 } else { sum as f64 };
+            if !(total as f64 - table > 0.0) {
                 return Err("Total Chips is too small".into());
             }
         }
         if let Some(average) = g.average {
-            if !(100.0 * average * g.players as f64 - active_average / 100.0 * n as f64 > 0.0) {
+            let table = if compat.is_hrc() { active_average / 100.0 * n as f64 } else { sum as f64 };
+            if !(100.0 * average * g.players as f64 - table > 0.0) {
                 return Err("Chip Avg. is too small".into());
             }
         }
