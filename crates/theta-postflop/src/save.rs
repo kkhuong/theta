@@ -249,7 +249,8 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
             let sums: Vec<f32> = match &a.packed {
                 Some(p) if p.is_fp8() => a.sums().into_owned(),
                 Some(p) => p.strat.iter().map(|&s| f32::from(s)).collect(),
-                None => a.strat_sum.to_vec(),
+                // Low memory, not parked, holds no sums: `sums` gives the regrets floored at 0 (the last iterate).
+                None => a.sums().into_owned(),
             };
             put_u16s(out, quantize(&average(&sums, actions, hands), actions, hands));
         }
@@ -749,6 +750,26 @@ mod tests {
             // A game of the other isomorphism does not take the file.
             file.set_position(0);
             assert!(install(&mut game(!iso), &mut file).is_err());
+        }
+    }
+
+    /// A low-memory game between steps (not parked: no sums, the regrets are the last iterate) saved as
+    /// `Strategy16`: it read the empty sums and panicked (index out of bounds).
+    #[test]
+    fn strategy16_of_an_unparked_last_iterate() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mut g = game(false);
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+        for _ in 0..10 {
+            g.iterate();
+        }
+        let mut file = std::io::Cursor::new(Vec::new());
+        save(&g, "{}", &mut file, Options { precision: Precision::Strategy16, ..Options::default() }).unwrap();
+        let mut index = Index::read(&mut file).unwrap();
+        for (i, (_, a)) in decisions(&g, &[]).iter().enumerate() {
+            let d = index.decision(&mut file, i).unwrap();
+            let exact = average(&a.sums(), a.actions.len(), hands_of(a));
+            assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
         }
     }
 
