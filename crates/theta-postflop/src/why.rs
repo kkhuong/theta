@@ -27,7 +27,7 @@
 //! |-------|------------------------------|---------------------------------|
 //! | fold  | ahead: denial, behind: bluff | lost (it pays more after a check) |
 //! | call  | ahead: value, behind: draw   | behind: pays, ahead: bloat      |
-//! | raise | ahead: value, behind: draw (river: bluff) | raised             |
+//! | raise | ahead: value, behind: draw (river: draw and bluff, below) | raised |
 //!
 //! **Level** (GTOpen 1.56.1, 44a8976bd, re-implemented): a piece the hand splits the pot with on
 //! most runouts, neither side a favourite ([`is_level`]: AK against AK, or two hands that both
@@ -37,6 +37,14 @@
 //! gains and costs go: folds that gain, denial (it takes the share of the pot it would split);
 //! calls and raises that gain, the ninth part `split`; calls that cost, bloat (nothing better
 //! called: the bigger pot costs later); folds that cost, lost; raises that cost, raised.
+//!
+//! **River raises by a better hand** (GTOpen 1.56.2, 76927b3d3, re-implemented): a hand that bets
+//! the river, is raised by a better hand and still gains over the base action gains in two ways.
+//! What FOLDING to the raise gains over the base (the hand loses its bet, where after a check it
+//! would have called a bigger one) is the cheaper price of a block: draw; nobody folded. Only what
+//! it earns on top of folding to the raise (by raising back and folding the better hand out) can
+//! be bluff ([`raised_behind`]). Before, all of it was bluff: top pair that bet and folded to a
+//! straight's raise "folded out straights".
 //!
 //! **Any two actions** (GTOpen 1.52.0, e41e18efe, `reasons_plan`; re-implemented here): the action
 //! explained (`target`) is the louder of the two, in the order fold, check or call, then bets and
@@ -84,8 +92,21 @@ pub fn is_level(win: f64, tie: f64, valid: f64) -> bool {
     tie > 0.5 * valid && (equity - 0.5).abs() < LEVEL_EDGE
 }
 
+/// A gain `g` against a better hand that RAISES on the river, as (bluff, draw). `rest`: what the
+/// hand earns against that hand on top of folding to the raise; only that can come from folding
+/// the better hand out later. The rest of `g` is what folding to the raise gains over the base
+/// action, the cheaper price of a block. Where one of the two is a loss the other takes the whole
+/// (net) gain, so the two always add up to `g`.
+pub fn raised_behind(g: f64, rest: f64) -> (f64, f64) {
+    let bluff = rest.clamp(0.0, g.max(0.0));
+    // Rounding of two walks that should give the same number.
+    let bluff = if bluff < 1e-9 * g.abs().max(1.0) { 0.0 } else { bluff };
+    (bluff, g - bluff)
+}
+
 /// The part of a gain (`gains`) or a cost against a piece, by the reply, who is ahead and whether
-/// the two are level (the tables in the module notes).
+/// the two are level (the tables in the module notes). A river raise by a better hand that gains is
+/// BLUFF here; `raised_behind` takes out of it what is no bluff.
 fn part_of(reply: Reply, gains: bool, ahead: bool, level: bool, river: bool) -> usize {
     if level {
         return match (reply, gains) {
@@ -312,6 +333,14 @@ impl Game {
             None => &a.children[target],
         };
         let river = v.board.len() == 5;
+        // On the river, after a raise: the node where the acting player has folded to it
+        // (`raised_behind` needs what folding brings).
+        let folds: Vec<Option<&Node>> = (0..nr)
+            .map(|q| match after(q) {
+                Node::Action(r) if river && replies[q] == Reply::Raise && r.player == p => r.actions.iter().position(|x| matches!(x, Action::Fold)).map(|f| &r.children[f]),
+                _ => None,
+            })
+            .collect();
         let total: f64 = (0..na).map(mass).sum();
         let share = |k: usize| if total > 0.0 { mass(k) / total } else { 0.0 };
         let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
@@ -395,6 +424,8 @@ impl Game {
         struct Piece {
             base: Vec<f32>,
             replies: Vec<Vec<f32>>,
+            /// After folding to a river raise, per reply (`folds`).
+            folded: Vec<Option<Vec<f32>>>,
         }
         let pieces: Vec<Piece> = if batched && self.t.bunching.is_none() {
             // Many pieces per walk (`fast::why_walk`); the same numbers as the piece walks.
@@ -413,16 +444,24 @@ impl Game {
                     let r: Vec<f32> = members.iter().map(|&j| reach_o[j as usize]).collect();
                     let mut b = vec![0f32; k * np];
                     fast::why_walk::walk(&self.t, &a.children[base], p, &cols, &r, pay, &mut b);
-                    let rows: Vec<Vec<f32>> = (0..nr)
+                    let (rows, folded): (Vec<Vec<f32>>, Vec<Option<Vec<f32>>>) = (0..nr)
                         .map(|q| {
                             let rk: Vec<f32> = members.iter().map(|&j| reach_o[j as usize] * sigma_o[q * no + j as usize]).collect();
-                            let mut out = vec![0f32; k * np];
-                            fast::why_walk::walk(&self.t, after(q), p, &cols, &rk, pay, &mut out);
-                            out
+                            let walk = |node: &Node| {
+                                let mut out = vec![0f32; k * np];
+                                fast::why_walk::walk(&self.t, node, p, &cols, &rk, pay, &mut out);
+                                out
+                            };
+                            (walk(after(q)), folds[q].map(walk))
                         })
-                        .collect();
+                        .unzip();
+                    let col = |x: &[f32], c: usize| x[c * np..(c + 1) * np].to_vec();
                     (0..k)
-                        .map(|c| Piece { base: b[c * np..(c + 1) * np].to_vec(), replies: rows.iter().map(|x| x[c * np..(c + 1) * np].to_vec()).collect() })
+                        .map(|c| Piece {
+                            base: col(&b, c),
+                            replies: rows.iter().map(|x| col(x, c)).collect(),
+                            folded: folded.iter().map(|x| x.as_ref().map(|x| col(x, c))).collect(),
+                        })
                         .collect::<Vec<_>>()
                 })
                 .collect()
@@ -436,18 +475,21 @@ impl Game {
                     }
                     let mut b = vec![0f32; np];
                     fast::br_walk(&self.t, &a.children[base], p, &r, pay, true, &mut b);
-                    let replies = (0..nr)
+                    let (replies, folded) = (0..nr)
                         .map(|k| {
                             let mut rk = vec![0f32; no];
                             for &j in members {
                                 rk[j] = r[j] * sigma_o[k * no + j];
                             }
-                            let mut out = vec![0f32; np];
-                            fast::br_walk(&self.t, after(k), p, &rk, pay, true, &mut out);
-                            out
+                            let walk = |node: &Node| {
+                                let mut out = vec![0f32; np];
+                                fast::br_walk(&self.t, node, p, &rk, pay, true, &mut out);
+                                out
+                            };
+                            (walk(after(k)), folds[k].map(walk))
                         })
-                        .collect();
-                    Piece { base: b, replies }
+                        .unzip();
+                    Piece { base: b, replies, folded }
                 })
                 .collect()
         };
@@ -486,8 +528,22 @@ impl Game {
                         continue;
                     }
                     let part = part_of(replies[k], g > 0.0, ahead, level, river);
-                    parts[h][part] += g;
-                    who[h][part][group] += g;
+                    let mut add = |part: usize, x: f64| {
+                        if x != 0.0 {
+                            parts[h][part] += x;
+                            who[h][part][group] += x;
+                        }
+                    };
+                    match &piece.folded[k] {
+                        // Raised on the river by a better hand, and still gains: only what it earns
+                        // on top of folding to the raise is bluff.
+                        Some(giving_up) if part == BLUFF && replies[k] == Reply::Raise => {
+                            let (bluff, draw) = raised_behind(g, val - giving_up[h] as f64);
+                            add(BLUFF, bluff);
+                            add(DRAW, draw);
+                        }
+                        _ => add(part, g),
+                    }
                 }
             }
         }
@@ -755,6 +811,47 @@ mod tests {
             }
         }
         assert!(found > 0, "no gain against the same hand anywhere: the test checks nothing");
+    }
+
+    /// A river bet raised by a better hand that still gains over the check (GTOpen 1.56.2,
+    /// re-implemented): top pair bets a third of the pot, the straight raises all in, top pair
+    /// folds and has lost a third of the pot where after a check it would have called three
+    /// quarters. That gain is the cheaper price of a block (draw), not a bluff: nothing folded.
+    #[test]
+    fn a_better_hands_river_raise_is_no_fold() {
+        let oop = Range::parse("AK,KQ,KJ,KT,98,A9,QJ,JT").unwrap();
+        let ip = Range::parse("76,KQ,KJ,QJ,JT,99,88,A9,AQ").unwrap();
+        let mut cfg = TreeConfig { board: parse_board("Ks9d8c2h5s").unwrap(), pot: 20.0, eff_stack: 40.0, cap: 2, ..Default::default() };
+        cfg.sizes[0][2].bet = vec![33.0];
+        cfg.sizes[1][2].bet = vec![75.0];
+        for p in 0..2 {
+            cfg.sizes[p][2].raise = vec![100.0];
+        }
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        // The straight always raises the bet (a nodelock on its hands): no fold of it in the average to blur the
+        // test (a fold of the straight is a bluff's gain, rightly).
+        let groups = mark(&g, 1, &["76"]);
+        let bet = g.children_at("r:0").unwrap()[1].clone();
+        let line = format!("r:0:{bet}");
+        let kids = g.children_at(&line).unwrap();
+        assert_eq!(kids.len(), 3, "{kids:?}");
+        let n = groups.len();
+        let mut rows = vec![0f32; 3 * n];
+        rows[2 * n..].fill(1.0);
+        let mask: Vec<bool> = groups.iter().map(|&x| x == 1).collect();
+        g.lock_strategy(&line, &rows, Some(&mask)).unwrap();
+        for _ in 0..400 {
+            g.iterate();
+        }
+        let w = g.why("r:0", None, None, &groups).unwrap();
+        let mut block = 0.0;
+        for h in hands_of(&g, 0, &["KQ", "KJ", "KT"]) {
+            let bluff: f64 = w.who[h][super::BLUFF].iter().filter(|e| e.0 == 1).map(|e| e.1).sum();
+            assert!(bluff == 0.0, "top pair hand {h}: bluff {bluff} against the straight (folds out straights)");
+            block += w.who[h][super::DRAW].iter().filter(|e| e.0 == 1).map(|e| e.1).sum::<f64>();
+        }
+        assert!(block > 0.0, "no block gain against the straight: the test checks nothing");
+        adds_up_at(&g, "r:0", 0, 1);
     }
 
     #[test]

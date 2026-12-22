@@ -637,8 +637,10 @@ at the node, before and after):
   gain over the fold falls in `value` (ahead now), `draw` (behind now, catches up), `pays` (behind, loses) and `bloat`
   (ahead now, loses later), plus `split` against the same hand, and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
   call to improve). The parts of a bet: `value` (called by worse), `bluff` (folds
-  out better; a river raise-back too), `denial` (folds out worse that had equity), `draw` (called by better and still
-  ahead of the check: a draw's bigger pot or a made hand's cheaper showdown, a block bet), and the costs `pays` (called by better), `bloat`,
+  out better; on the river also what a raise-back earns over folding to a better hand's raise), `denial` (folds out
+  worse that had equity), `draw` (called or raised by better and still ahead of the check: a draw's bigger pot, a made
+  hand's cheaper showdown, a block bet; on the river, a bet that is raised by a better hand, folds, and still lost less
+  than it would have called after the check; GTOpen 1.56.2), and the costs `pays` (called by better), `bloat`,
   `raised`, `lost` (folds out hands that would have paid). The same hand (an opponent holding that splits the pot on
   most runouts with neither side 5 points ahead, AK against AK; GTOpen 1.56.1) is neither better nor worse: it is the
   kind `the same hand` in `who` / `from`, a fold of it is `denial`, a call of it that gains is the ninth part `split`,
