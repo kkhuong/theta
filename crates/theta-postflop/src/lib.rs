@@ -45,6 +45,9 @@ pub mod gpu_subtree;
 /// `THETA_GPU_KERNEL=wgsl`).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
 pub mod gpu_kernel;
+/// The shared test harness of the GPU routes (`each_device`): every kernel here against the CPU.
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+pub mod each_device;
 /// `device: "both"`: the subtree kernel's units split between the GPU and the CPU each pass.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_split;

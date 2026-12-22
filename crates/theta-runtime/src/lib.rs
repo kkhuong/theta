@@ -28,4 +28,5 @@ pub mod scoped;
 pub mod sysinfo;
 pub mod tempdir;
 pub mod tuning;
+pub mod device;
 pub mod x86_level;

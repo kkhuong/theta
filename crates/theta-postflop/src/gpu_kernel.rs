@@ -104,16 +104,23 @@ pub fn family_named(asked: &str) -> Result<Family, String> {
     let asked = asked.trim().to_ascii_lowercase();
     let f = match asked.as_str() {
         "" | "auto" => return Ok(default_family()),
-        "metal" => Family::Metal,
+        // metal-bf / metal-subtree: the Metal family with one of its kernels forced ([`forced_kernel`]).
+        "metal" | "metal-bf" | "metal-subtree" => Family::Metal,
         "cubecl" => Family::Cubecl,
         "wgsl" | "wgpu" => Family::Wgsl,
-        other => return Err(format!("THETA_GPU_KERNEL={other}: not a GPU kernel (metal, cubecl or wgsl)")),
+        other => return Err(format!("THETA_GPU_KERNEL={other}: not a GPU kernel (metal, cubecl or wgsl; metal-bf or metal-subtree forces one Metal kernel)")),
     };
     if f.built() {
         Ok(f)
     } else {
         Err(format!("THETA_GPU_KERNEL={asked}: this theta was built without that kernel (cargo feature {})", f.feature()))
     }
+}
+
+/// The kernel `THETA_GPU_KERNEL` forces (`metal-bf`, `metal-subtree`, `cubecl`: tests and `theta tune`, plan 2.4);
+/// None: the family's own routing.
+pub fn forced_kernel() -> Option<theta_runtime::device::Kernel> {
+    theta_runtime::device::Kernel::parse(&std::env::var("THETA_GPU_KERNEL").unwrap_or_default())
 }
 
 /// The kernel a `GpuRun` uses.
@@ -379,7 +386,31 @@ impl GpuRun {
 
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     fn start_metal(game: &mut Game) -> Result<GpuRun, String> {
-        Self::start_with_budget(game, default_budget())
+        match forced_kernel() {
+            Some(k) => Self::start_kernel(game, k),
+            None => Self::start_with_budget(game, default_budget()),
+        }
+    }
+
+    /// `game` on exactly kernel `k` (no routing, no fallback: tests and `theta tune`, `THETA_GPU_KERNEL=metal-bf |
+    /// metal-subtree | cubecl`). An error: this build lacks the kernel, or it refuses the game.
+    #[allow(unused_variables, unused_imports)]
+    pub fn start_kernel(game: &mut Game, k: theta_runtime::device::Kernel) -> Result<GpuRun, String> {
+        use theta_runtime::device::Kernel as K;
+        let forced = |what: &str| Some(format!("{what} GPU kernel (forced: {})", k.name()));
+        match k {
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            K::MetalBf => GpuSolver::new(game).map(|s| GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: forced("breadth-first"), failed: None }),
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            K::MetalSubtree => match subtree_unsupported(game) {
+                Some(why) => Err(why),
+                None => SubtreeSolver::new(game).map(|s| GpuRun { inner: Inner::Subtree(Box::new(s)), note: forced("subtree"), failed: None }),
+            },
+            #[cfg(feature = "gpu-cubecl")]
+            K::Cubecl => Self::start_with(game, Family::Cubecl),
+            #[allow(unreachable_patterns)]
+            k => Err(format!("this theta was built without the {} kernel", k.name())),
+        }
     }
 
     /// The Metal kernel for `game`: the faster one that accepts it. The breadth-first one where it measured faster
@@ -760,6 +791,9 @@ mod cubecl_tests {
         assert_eq!(family_named(" CubeCL "), Ok(Family::Cubecl));
         assert_eq!(family_named("wgsl").is_ok(), cfg!(feature = "gpu-wgpu"));
         assert_eq!(family_named("metal").is_ok(), cfg!(all(feature = "gpu", target_os = "macos")));
+        for forced in ["metal-bf", "Metal-Subtree"] {
+            assert_eq!(family_named(forced).ok(), cfg!(all(feature = "gpu", target_os = "macos")).then_some(Family::Metal), "{forced}");
+        }
         let e = family_named("vulkan").unwrap_err();
         assert!(e.contains("metal, cubecl or wgsl"), "{e}");
         if !cfg!(feature = "gpu-wgpu") {

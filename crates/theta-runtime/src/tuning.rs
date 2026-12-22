@@ -33,7 +33,21 @@ pub const TUNE_ENV: &str = "THETA_TUNE";
 /// 2 (2026-12-19): the device table's values may be `{"both": share}` and each class lists the devices measured
 /// (`postflop.device`), and the batch device (`batch.device`) is new. A format-1 file measured only the CPU and the
 /// GPU: it is not read, so auto never picks a mode that file did not measure.
-pub const FORMAT: u64 = 2;
+/// 3 (2026-12-22, GPU everywhere): one device table for every path (`device`: class key of [`crate::device::Class`] →
+/// [`crate::device::Choice`]). A format-2 file is still read, its choices unchanged: `postflop.device`'s keys as
+/// `solve/2/...` ([`crate::device::legacy_classes`]) and `batch.device`'s flop as `report/2/flop/*`.
+pub const FORMAT: u64 = 3;
+
+/// The format-2 file this theta still reads ([`FORMAT`]).
+pub const FORMAT_2: u64 = 2;
+
+/// The knob names of format 2 (frozen): its files' fingerprint hashed these ([`registry_hash`]), so a format-2 file
+/// stays valid after knobs were added.
+const FORMAT_2_KNOBS: &[&str] = &[
+    "threads.mc", "threads.nash", "threads.fgs", "threads.icm", "threads.postflop", "threads.pio", "threads.multiway",
+    "threads.realize", "mc.deal_batch", "fgs.chunk", "icm.lanes", "deicm.lanes", "postflop.split", "postflop.device",
+    "batch.device",
+];
 
 /// One speed-only setting.
 #[derive(Clone, Copy, Debug)]
@@ -93,6 +107,9 @@ pub const KNOBS: &[Knob] = &[
     Knob { name: "batch.device", env: &["THETA_BATCH_DEVICE"], default: "CPU workers only",
            what: "postflop_report device auto: the flops on the CPU only, or a GPU worker taking whole flops beside the CPU worker (both)",
            neutral: "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order" },
+    Knob { name: "device", env: &[], default: "the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off)",
+           what: "every path's device auto, per class path/players/street/size/payoff/bunching/storage (format 3; theta_runtime::device): cpu, gpu, a GPU kernel, both (with the GPU's share), or GPU workers beside the CPU workers of a batch",
+           neutral: "each path's GPU route has agreement tests vs the CPU (each_device); the CPU stays the referee of final readouts" },
 ];
 
 /// Settings that look like speed options but change results: never tuned.
@@ -261,98 +278,73 @@ pub fn threads(w: Workload) -> usize {
 
 // ---------------------------------------------------------- postflop device
 
-/// The size bucket of a postflop tree for the device choice, by its full tree's bytes.
-pub fn size_bucket(full_tree_bytes: u64) -> &'static str {
-    match full_tree_bytes {
-        b if b < 64 << 20 => "small",
-        b if b < 1 << 30 => "medium",
-        _ => "large",
-    }
-}
+pub use crate::device::{size_bucket, street};
 
-/// The street of a board of `cards` cards.
-pub fn street(cards: usize) -> &'static str {
-    match cards {
-        0..=3 => "flop",
-        4 => "turn",
-        _ => "river",
-    }
-}
+/// A device as the tuning file names it (format 3: [`crate::device::Choice`]).
+pub use crate::device::Choice as TunedDevice;
 
-/// The tree class of the device choice: "street/size/feature", feature one of chipev, payoffs,
-/// exact (exact bunching), with `-lowmem` or `-compact` for the last-iterate modes (low_memory, storage compact).
-pub fn device_class(board_cards: usize, full_tree_bytes: u64, feature: &str) -> String {
-    format!("{}/{}/{}", street(board_cards), size_bucket(full_tree_bytes), feature)
-}
-
-/// A device as the tuning file names it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TunedDevice {
-    Cpu,
-    Gpu,
-    /// The CPU and the GPU on one solve; the GPU's share of the work per iteration.
-    Both(f32),
-}
-
-impl TunedDevice {
-    /// "cpu", "gpu", or `{"both": share}` (share in (0, 1)); anything else is not a device.
-    pub fn parse(v: &Value) -> Option<TunedDevice> {
-        match v {
-            Value::String(s) if s == "cpu" => Some(TunedDevice::Cpu),
-            Value::String(s) if s == "gpu" => Some(TunedDevice::Gpu),
-            Value::Object(m) => {
-                let share = m.get("both")?.as_f64()? as f32;
-                (share > 0.0 && share < 1.0).then_some(TunedDevice::Both(share))
-            }
-            _ => None,
+/// A format-2 `postflop.device` table (`street/size/feature` → device) as format-3 classes ([`crate::device::legacy_classes`]).
+pub fn legacy_table(table: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (k, v) in table {
+        for c in crate::device::legacy_classes(k) {
+            out.insert(c, v.clone());
         }
     }
-
-    pub fn to_json(self) -> Value {
-        match self {
-            TunedDevice::Cpu => json!("cpu"),
-            TunedDevice::Gpu => json!("gpu"),
-            TunedDevice::Both(share) => json!({"both": (share as f64 * 1000.0).round() / 1000.0}),
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            TunedDevice::Cpu => "cpu",
-            TunedDevice::Gpu => "gpu",
-            TunedDevice::Both(_) => "both",
-        }
-    }
+    out
 }
 
-/// The tuned device of a tree class: Some((device, class measured)) from a calibration override or the tuning file:
-/// the class itself, else the same street and feature at the nearest **smaller** size measured (a smaller tree is
-/// harder for the GPU and both, whose fixed costs weigh more there: a win there carries to bigger trees, a win on a
-/// bigger tree says nothing about a smaller one). None: not measured; the caller then takes the CPU when the tuning file
-/// is valid ([`file_valid`]), never a guess. A value that is not a device (another format's) is skipped.
-pub fn tuned_device(board_cards: usize, full_tree_bytes: u64, feature: &str) -> Option<(TunedDevice, String)> {
-    let table = match overrides().read().unwrap().get("postflop.device") {
-        Some(v) => v.clone(),
-        None => loaded().knobs.get("postflop.device")?.clone(),
-    };
-    let table = table.as_object()?;
-    let want = device_class(board_cards, full_tree_bytes, feature);
-    let st = street(board_cards);
-    let sizes = ["small", "medium", "large"];
-    let at = sizes.iter().position(|s| *s == size_bucket(full_tree_bytes)).unwrap_or(0);
+/// The device table in force: a calibration's override (`device`, format 3; `postflop.device`, a format-2 table, as
+/// the tests and old calibrations give it), else the tuning file's.
+fn device_table() -> Option<Map<String, Value>> {
+    {
+        let o = overrides().read().unwrap();
+        if let Some(t) = o.get("device").and_then(Value::as_object) {
+            return Some(t.clone());
+        }
+        if let Some(t) = o.get("postflop.device").and_then(Value::as_object) {
+            return Some(legacy_table(t));
+        }
+    }
+    let l = loaded();
+    (!l.device.is_empty()).then(|| l.device.clone())
+}
+
+/// The tuned device of a class: Some((device, class measured)) from a calibration override or the tuning file: the
+/// class itself, else the same class at the nearest **smaller** size measured (a smaller tree is harder for the GPU and
+/// both, whose fixed costs weigh more there: a win there carries to bigger trees, a win on a bigger tree says nothing
+/// about a smaller one), else its path's wildcard (`report/2/flop/*`). Never another field. None: not measured; the
+/// caller then takes the CPU when the tuning file is valid ([`file_valid`]), never a guess. A value that is not a
+/// device (another format's) is skipped.
+pub fn tuned(class: &crate::device::Class) -> Option<(TunedDevice, String)> {
+    let table = device_table()?;
+    let want = class.key();
+    let at = crate::device::SIZES.iter().position(|s| *s == class.size).unwrap_or(0);
     for i in (0..=at).rev() {
-        let class = format!("{st}/{}/{feature}", sizes[i]);
-        if let Some(d) = table.get(&class).and_then(TunedDevice::parse) {
-            return Some((d, if class == want { class } else { format!("{class} (the nearest smaller class measured, for {want})") }));
+        let key = class.at_size(crate::device::SIZES[i]).key();
+        if let Some(d) = table.get(&key).and_then(TunedDevice::parse) {
+            return Some((d, if key == want { key } else { format!("{key} (the nearest smaller class measured, for {want})") }));
         }
     }
-    None
+    let w = class.wildcard();
+    table.get(&w).and_then(TunedDevice::parse).map(|d| (d, w))
+}
+
+/// Whether the device table in force has a class starting with `prefix` (e.g. "realize/") that uses the GPU.
+pub fn device_table_uses_gpu(prefix: &str) -> bool {
+    device_table().is_some_and(|t| t.iter().any(|(k, v)| k.starts_with(prefix) && TunedDevice::parse(v).is_some_and(|d| d.uses_gpu())))
 }
 
 /// Whether a tuning file valid for this machine and build is loaded (or a calibration is running with a device
 /// table): an unmeasured class then runs on the CPU rather than the built-in rule.
 pub fn file_valid() -> bool {
-    overrides().read().unwrap().contains_key("postflop.device") || loaded().valid
+    {
+        let o = overrides().read().unwrap();
+        if o.contains_key("device") || o.contains_key("postflop.device") {
+            return true;
+        }
+    }
+    loaded().valid
 }
 
 /// For a class the calibration gave the CPU: how much faster it was than the fastest other path measured, by their costs
@@ -403,9 +395,28 @@ fn observed_load() -> Map<String, Value> {
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .filter(|d| d.get("fingerprint") == Some(&fingerprint()))
         .and_then(|d| d.get("samples").and_then(Value::as_object).cloned())
+        .map(|m| legacy_samples(&m))
         .unwrap_or_default();
     *observed().write().unwrap() = Some(m.clone());
     m
+}
+
+/// Observed samples with format-2 class keys (`river/small/chipev|gpu`) read under their format-3 classes; a format-3
+/// key's own samples come first.
+fn legacy_samples(m: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (k, v) in m {
+        let Some((class, device)) = k.split_once('|') else { continue };
+        let new = crate::device::legacy_classes(class);
+        if new.is_empty() {
+            out.insert(k.clone(), v.clone());
+        } else {
+            for c in new {
+                out.entry(format!("{c}|{device}")).or_insert_with(|| v.clone());
+            }
+        }
+    }
+    out
 }
 
 /// Records a real solve's cost (seconds per iteration per GB of the full tree) for `class` on `device` ("cpu", "gpu",
@@ -423,7 +434,7 @@ pub fn observe(class: &str, device: &str, cost: f64) {
             m
         }
     };
-    *observed().write().unwrap() = Some(m);
+    *observed().write().unwrap() = Some(legacy_samples(&m));
 }
 
 fn push_sample(m: &mut Map<String, Value>, key: &str, cost: f64) {
@@ -481,10 +492,7 @@ pub fn learned_device(class: &str, chosen: TunedDevice) -> Option<(TunedDevice, 
 
 /// [`learned_device`] on given calibration costs and observed samples.
 pub fn learned_from(costs: &HashMap<String, f64>, m: &Map<String, Value>, class: &str, chosen: TunedDevice) -> Option<(TunedDevice, String)> {
-    let name = |d: TunedDevice| match d {
-        TunedDevice::Both(x) => format!("both:{x:.1}"),
-        d => d.name().to_string(),
-    };
+    let name = |d: TunedDevice| d.cost_name();
     let (mine, noise, n) = observed_stats(m, class, &name(chosen)).filter(|s| s.2 >= OBSERVED_MIN)?;
     let margin = 0.05f64.max(2.0 * noise);
     let mut best: Option<(f64, String, &'static str)> = None;
@@ -501,24 +509,33 @@ pub fn learned_from(costs: &HashMap<String, f64>, m: &Map<String, Value>, class:
         }
     }
     let (cost, path, src) = best?;
-    let d = match path.split_once(':') {
-        Some((_, x)) => TunedDevice::Both(x.parse().ok()?),
-        None => TunedDevice::parse(&json!(path))?,
-    };
+    let d = TunedDevice::from_cost_name(&path)?;
     Some((d, format!("{class}: {n} real solves on the {} took {mine:.4} s per iteration per GB, the {path} {cost:.4} ({src}): learned", name(chosen))))
 }
 
 /// The batch device of `street` ("flop": postflop_report's flops): Some(("cpu" or "both", where it came from)) from
-/// `THETA_BATCH_DEVICE` (one value for every street), a calibration override or the tuning file (`{"flop": "both"}`);
-/// None: not measured (CPU workers only).
+/// `THETA_BATCH_DEVICE` (one value for every street), a calibration override (`batch.device`: `{"flop": "both"}`), or
+/// the device table's `report/2/<street>/*` (workers: "both"; format 2's `batch.device` is read as that); None: not
+/// measured (CPU workers only).
 pub fn batch_device(street: &str) -> Option<(String, Source)> {
-    let (v, src) = value("batch.device")?;
-    let d = match &v {
-        Value::String(s) => s.clone(),
-        Value::Object(m) => m.get(street)?.as_str()?.to_string(),
-        _ => return None,
-    };
-    ["cpu", "both"].contains(&d.as_str()).then_some((d, src))
+    if let Some((v, src)) = value("batch.device") {
+        let d = match &v {
+            Value::String(s) => Some(s.clone()),
+            Value::Object(m) => m.get(street).and_then(Value::as_str).map(str::to_string),
+            _ => None,
+        };
+        if let Some(d) = d.filter(|d| ["cpu", "both"].contains(&d.as_str())) {
+            return Some((d, src));
+        }
+    }
+    let class = crate::device::Class { path: "report".into(), players: 2, street: street.into(), size: "small".into(), payoff: String::new(), bunching: String::new(), storage: String::new(), extras: vec![] };
+    let w = class.wildcard();
+    let src = if overrides().read().unwrap().contains_key("device") { Source::Calibration } else { Source::Tuned };
+    match device_table()?.get(&w).and_then(TunedDevice::parse)? {
+        TunedDevice::Cpu => Some(("cpu".into(), src)),
+        TunedDevice::Workers { .. } => Some(("both".into(), src)),
+        _ => None,
+    }
 }
 
 // ------------------------------------------------------------------ speeds
@@ -565,9 +582,13 @@ pub fn theta_version() -> String {
 
 /// A hash of the knob names: a file written for another set of knobs is re-tuned.
 fn registry_hash() -> String {
+    hash_names(KNOBS.iter().map(|k| k.name))
+}
+
+fn hash_names<'a>(names: impl Iterator<Item = &'a str>) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for k in KNOBS {
-        for b in k.name.bytes().chain([0u8]) {
+    for name in names {
+        for b in name.bytes().chain([0u8]) {
             h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
         }
     }
@@ -640,13 +661,18 @@ pub enum State {
 
 /// Checks a tuning document against this machine and program.
 pub fn check(doc: &Value) -> Result<(), String> {
-    if doc.get("format").and_then(Value::as_u64) != Some(FORMAT) {
-        return Err(format!("format {} (this theta reads {FORMAT})", doc.get("format").unwrap_or(&Value::Null)));
+    let format = doc.get("format").and_then(Value::as_u64);
+    if format != Some(FORMAT) && format != Some(FORMAT_2) {
+        return Err(format!("format {} (this theta reads {FORMAT} and {FORMAT_2})", doc.get("format").unwrap_or(&Value::Null)));
     }
     if !doc.get("knobs").is_some_and(Value::is_object) {
         return Err("no knobs".into());
     }
-    let here = fingerprint();
+    let mut here = fingerprint();
+    if format == Some(FORMAT_2) {
+        // Its knob set as format 2 had it (knobs added since do not make it stale).
+        here["knobs"] = json!(hash_names(FORMAT_2_KNOBS.iter().copied()));
+    }
     let there = doc.get("fingerprint").ok_or("no fingerprint")?;
     for key in COMPARED.iter().copied().chain(extra().keys().map(String::as_str)) {
         if here.get(key) != there.get(key) {
@@ -690,8 +716,12 @@ struct Loaded {
     low_confidence: bool,
     /// [`file_valid`].
     valid: bool,
-    /// The calibration's cost per class and path (seconds per iteration per GB of the full tree): `knobs.postflop.device.costs`.
+    /// The calibration's cost per class and path (seconds per iteration per GB of the full tree): `knobs.device.costs`
+    /// (format 2: `knobs.postflop.device.costs`, read under the format-3 classes).
     device_costs: HashMap<String, HashMap<String, f64>>,
+    /// The device table (class key → choice): `knobs.device.value` (format 2: `postflop.device` and `batch.device`
+    /// translated, [`legacy_table`]).
+    device: Map<String, Value>,
 }
 
 fn cell() -> &'static RwLock<Option<Arc<Loaded>>> {
@@ -723,10 +753,31 @@ fn parse(doc: &Value) -> Loaded {
             }
         }
     }
-    if let Some(c) = doc["knobs"]["postflop.device"]["costs"].as_object() {
-        for (class, paths) in c {
-            let m: HashMap<String, f64> = paths.as_object().into_iter().flatten().filter_map(|(p, v)| Some((p.clone(), v.as_f64()?))).collect();
-            out.device_costs.insert(class.clone(), m);
+    let costs = |c: &Value| -> HashMap<String, f64> { c.as_object().into_iter().flatten().filter_map(|(p, v)| Some((p.clone(), v.as_f64()?))).collect() };
+    if doc["format"].as_u64() == Some(FORMAT_2) {
+        // Format 2: heads-up classes and the flop report, read as format 3 (the same choices).
+        out.knobs.remove("postflop.device");
+        out.knobs.remove("batch.device");
+        if let Some(t) = doc["knobs"]["postflop.device"]["value"].as_object() {
+            out.device = legacy_table(t);
+        }
+        if doc["knobs"]["batch.device"]["value"]["flop"] == "both" {
+            out.device.insert("report/2/flop/*".into(), json!({"workers": {"gpu": 1, "cpu_threads": 0}}));
+        } else if doc["knobs"]["batch.device"]["value"]["flop"] == "cpu" {
+            out.device.insert("report/2/flop/*".into(), json!("cpu"));
+        }
+        for (class, paths) in doc["knobs"]["postflop.device"]["costs"].as_object().into_iter().flatten() {
+            for c in crate::device::legacy_classes(class) {
+                out.device_costs.insert(c, costs(paths));
+            }
+        }
+    } else {
+        out.knobs.remove("device");
+        if let Some(t) = doc["knobs"]["device"]["value"].as_object() {
+            out.device = t.clone();
+        }
+        for (class, paths) in doc["knobs"]["device"]["costs"].as_object().into_iter().flatten() {
+            out.device_costs.insert(class.clone(), costs(paths));
         }
     }
     if let Some(speeds) = doc["speeds"].as_object() {
@@ -946,40 +997,113 @@ mod tests {
         }
     }
 
+    fn solve(cards: usize, bytes: u64, payoff: &str, bunching: &str, storage: &str) -> crate::device::Class {
+        crate::device::Class::postflop("solve", 2, cards, bytes, payoff, bunching, storage)
+    }
+
+    /// A format-2 table (as a calibration override; the file's form is in `a_real_format_2_file_keeps_its_choices`):
+    /// the nearest smaller size, never another field.
     #[test]
     fn device_classes_fall_back_to_the_nearest_size() {
-        assert_eq!(device_class(5, 1 << 20, "chipev"), "river/small/chipev");
-        assert_eq!(device_class(3, 2 << 30, "exact"), "flop/large/exact");
         let table = json!({"turn/small/exact": "gpu", "turn/large/chipev": "cpu", "turn/small/chipev": "gpu"});
         with_override("postflop.device", table, || {
-            assert_eq!(tuned_device(4, 1 << 20, "exact").unwrap().0, TunedDevice::Gpu);
+            assert_eq!(tuned(&solve(4, 1 << 20, "chipev", "exact", "f32")).unwrap().0, TunedDevice::Gpu);
+            // Format 2's exact class stood for exact bunching with any payoff.
+            assert_eq!(tuned(&solve(4, 1 << 20, "icm", "exact", "f32")).unwrap().0, TunedDevice::Gpu);
             // medium, not measured: the smaller class (small) stands for it.
-            assert_eq!(tuned_device(4, 100 << 20, "chipev").unwrap().0, TunedDevice::Gpu);
-            assert_eq!(tuned_device(4, 3 << 30, "chipev").unwrap().0, TunedDevice::Cpu);
-            assert!(tuned_device(5, 1 << 20, "exact").is_none());
+            assert_eq!(tuned(&solve(4, 100 << 20, "chipev", "none", "f32")).unwrap().0, TunedDevice::Gpu);
+            assert_eq!(tuned(&solve(4, 3 << 30, "chipev", "none", "f32")).unwrap().0, TunedDevice::Cpu);
+            assert!(tuned(&solve(5, 1 << 20, "chipev", "exact", "f32")).is_none());
             // A last-iterate mode is a class of its own: f32's measurement does not stand in for it.
-            assert!(tuned_device(4, 1 << 20, "exact-compact").is_none());
+            assert!(tuned(&solve(4, 1 << 20, "chipev", "exact", "compact")).is_none());
+            // Another path or player count never borrows heads-up's measurement.
+            assert!(tuned(&crate::device::Class::postflop("label", 2, 4, 1 << 20, "chipev", "none", "f32")).is_none());
+            assert!(tuned(&crate::device::Class::postflop("solve", 3, 4, 1 << 20, "chipev", "none", "f32")).is_none());
         });
         with_override("postflop.device", json!({"turn/small/exact-compact": "cpu", "turn/small/exact": "gpu"}), || {
-            assert_eq!(tuned_device(4, 1 << 20, "exact-compact").unwrap().0, TunedDevice::Cpu);
-            assert_eq!(tuned_device(4, 100 << 20, "exact-lowmem"), None);
+            assert_eq!(tuned(&solve(4, 1 << 20, "chipev", "exact", "compact")).unwrap().0, TunedDevice::Cpu);
+            assert_eq!(tuned(&solve(4, 100 << 20, "chipev", "exact", "lowmem")), None);
         });
         // Both, with its share; a value that is not a device is not a measurement.
         with_override("postflop.device", json!({"flop/medium/chipev": {"both": 0.4}, "turn/small/chipev": "fast", "turn/large/chipev": {"both": 1.5}}), || {
-            assert_eq!(tuned_device(3, 100 << 20, "chipev").unwrap().0, TunedDevice::Both(0.4));
-            assert!(tuned_device(4, 1 << 20, "chipev").is_none());
+            assert_eq!(tuned(&solve(3, 100 << 20, "chipev", "none", "f32")).unwrap().0, TunedDevice::Both(0.4));
+            assert!(tuned(&solve(4, 1 << 20, "chipev", "none", "f32")).is_none());
+        });
+        // Format 3 (the override `device`) first; its wildcard.
+        with_override("device", json!({"solve/2/river/small/chipev/none/16bit": "gpu", "report/2/flop/*": {"workers": {"gpu": 1}}}), || {
+            let (d, class) = tuned(&solve(5, 200 << 20, "chipev", "none", "16bit")).unwrap();
+            assert_eq!(d, TunedDevice::Gpu);
+            assert!(class.contains("nearest smaller"), "{class}");
+            let report = crate::device::Class::postflop("report", 2, 3, 1 << 20, "chipev", "none", "f32");
+            assert_eq!(tuned(&report).unwrap().0, TunedDevice::Workers { gpu: 1, cpu_threads: 0 });
+            assert_eq!(batch_device("flop").map(|x| x.0), Some("both".into()));
         });
     }
 
     #[test]
     fn an_unmeasured_class_never_borrows_from_a_bigger_one() {
         with_override("postflop.device", json!({"turn/large/chipev": "gpu", "turn/medium/exact": {"both": 0.3}}), || {
-            assert_eq!(tuned_device(4, 1 << 20, "chipev"), None);
-            assert_eq!(tuned_device(4, 100 << 20, "chipev"), None);
-            assert_eq!(tuned_device(4, 1 << 20, "exact"), None);
-            assert_eq!(tuned_device(4, 3 << 30, "exact").unwrap().0, TunedDevice::Both(0.3));
+            assert_eq!(tuned(&solve(4, 1 << 20, "chipev", "none", "f32")), None);
+            assert_eq!(tuned(&solve(4, 100 << 20, "chipev", "none", "f32")), None);
+            assert_eq!(tuned(&solve(4, 1 << 20, "chipev", "exact", "f32")), None);
+            assert_eq!(tuned(&solve(4, 3 << 30, "chipev", "exact", "f32")).unwrap().0, TunedDevice::Both(0.3));
             assert!(file_valid());
         });
+    }
+
+    /// The format-2 knob set's hash is the one real format-2 files carry (results/device_both_2026-12-19).
+    #[test]
+    fn format_2_files_keep_their_knob_hash() {
+        assert_eq!(hash_names(FORMAT_2_KNOBS.iter().copied()), "c4e3ab515707a466");
+        assert_ne!(registry_hash(), "c4e3ab515707a466", "format 3 added the device knob");
+    }
+
+    /// A real format-2 file (theta tune --thorough on this Mac, 2026-12-19) read by format 3: every class keeps its
+    /// choice, its costs move to the new keys, and the fingerprint check passes on its own knob set.
+    #[test]
+    fn a_real_format_2_file_keeps_its_choices() {
+        let text = include_str!("../../../results/device_both_2026-12-19/raw/tune_thorough/tuning.json");
+        let mut doc: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(doc["format"], 2);
+        // As if tuned on this machine (only the machine fields; its knob hash stays format 2's).
+        let here = fingerprint();
+        for k in COMPARED.iter().filter(|k| **k != "knobs") {
+            doc["fingerprint"][*k] = here[*k].clone();
+        }
+        for (k, v) in extra() {
+            doc["fingerprint"][k] = v.clone();
+        }
+        assert!(check(&doc).is_ok(), "{:?}", check(&doc));
+        let mut bad = doc.clone();
+        bad["fingerprint"]["knobs"] = json!(registry_hash());
+        assert!(check(&bad).is_err(), "a format-2 file with another knob set is stale");
+        let l = parse(&doc);
+        let old = doc["knobs"]["postflop.device"]["value"].as_object().unwrap();
+        assert_eq!(old.len(), 10);
+        for (k2, v) in old {
+            let news = crate::device::legacy_classes(k2);
+            assert!(!news.is_empty(), "{k2}");
+            for n in news {
+                assert_eq!(l.device.get(&n), Some(v), "{k2} -> {n}");
+                assert_eq!(l.device_costs.get(&n).map(|c| c.len()), doc["knobs"]["postflop.device"]["costs"][k2].as_object().map(|c| c.len()), "{n}");
+            }
+        }
+        assert_eq!(l.device["solve/2/turn/small/chipev/exact/lowmem"], "gpu");
+        assert_eq!(l.device["solve/2/turn/small/icm/exact/lowmem"], "gpu");
+        assert_eq!(l.device["solve/2/river/small/chipev/none/f32"], "cpu");
+        assert!(!l.knobs.contains_key("postflop.device") && !l.knobs.contains_key("batch.device"));
+        // Its batch.device was not measured: no report class.
+        assert!(!l.device.contains_key("report/2/flop/*"));
+        assert!(l.knobs.contains_key("threads.mc"));
+    }
+
+    /// Observed samples under format-2 keys count for their format-3 classes.
+    #[test]
+    fn format_2_observed_samples_are_read_under_the_new_classes() {
+        let m: Map<String, Value> = [("turn/small/exact|gpu".to_string(), json!([1.0])), ("solve/2/turn/small/chipev/exact/f32|gpu".to_string(), json!([2.0]))].into_iter().collect();
+        let n = legacy_samples(&m);
+        assert_eq!(n["solve/2/turn/small/chipev/exact/f32|gpu"], json!([2.0]), "the format-3 key's own samples first");
+        assert_eq!(n["solve/2/turn/small/icm/exact/f32|gpu"], json!([1.0]));
     }
 
     #[test]

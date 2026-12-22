@@ -29,7 +29,31 @@ use theta_preflop::tuning;
 /// The smallest win a path other than the CPU needs (and twice the noise, if more).
 pub const DEVICE_MARGIN: f64 = 0.05;
 
-const KNOB: &str = "postflop.device";
+/// The format-3 device table (theta_runtime::device classes); heads-up classes are `solve/2/...`.
+const KNOB: &str = "device";
+
+/// The class of a calibration spot: heads-up postflop_solve, its board's street, the full tree's size, and its legacy
+/// feature read as payoff, bunching and storage (chipev | payoffs | exact, `-lowmem` | `-compact` | `-16bit`).
+pub(super) fn spot_class(cards: usize, full_tree_bytes: u64, feature: &str) -> theta_runtime::device::Class {
+    let (base, storage) = feature.split_once('-').unwrap_or((feature, "f32"));
+    let (payoff, bunching) = match base {
+        "payoffs" => ("icm", "none"),
+        "exact" => ("chipev", "exact"),
+        _ => ("chipev", "none"),
+    };
+    theta_runtime::device::Class::postflop("solve", 2, cards, full_tree_bytes, payoff, bunching, storage)
+}
+
+/// The classes a measured class's choice is written under: itself, and for exact bunching the same class with
+/// tournament payoffs (format 2's exact class stood for both, and its spots measure chip EV only: kept so an ICM solve
+/// with exact bunching keeps today's device; the payoff is a terminal value table on both kernels).
+fn written_under(class: &str) -> Vec<String> {
+    let mut v = vec![class.to_string()];
+    if let Some(c) = theta_runtime::device::Class::parse(class).filter(|c| c.bunching == "exact" && c.payoff == "chipev") {
+        v.push(theta_runtime::device::Class { payoff: "icm".into(), ..c }.key());
+    }
+    v
+}
 
 /// The device measurements' own time (not the thread knobs' budget, which a busy machine uses up first): quick 2
 /// minutes, default 8, thorough 25, counted from the first class; a class not started in time is listed as not measured.
@@ -236,7 +260,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     let full = e["memory_bytes_full_tree"].as_f64().unwrap_or(0.0);
     let cpu_need = e["memory_bytes"].as_f64().unwrap_or(full);
     let cards = spot.args["board"].as_str().unwrap_or("").len() / 2;
-    let class = tuning::device_class(cards, full as u64, &spot.feature);
+    let class = spot_class(cards, full as u64, &spot.feature).key();
     let room = memory_room(&s.machine).map(|r| r as f64);
     let gpu_need = full * 1.5;
     let (busy, throttled) = machine_state();
@@ -334,11 +358,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
             "ran": p.ran, "memory_est_mb": (p.memory_est / 1e6).round(), "peak_rss_mb_after": p.peak_after.map(|b| b >> 20),
         }));
     }
-    let choice = match paths[best].name.as_str() {
-        "gpu" => tuning::TunedDevice::Gpu,
-        n if n.starts_with("both") => tuning::TunedDevice::Both(n.split_once(':').and_then(|x| x.1.parse().ok()).unwrap_or(0.5)),
-        _ => tuning::TunedDevice::Cpu,
-    };
+    let choice = tuning::TunedDevice::from_cost_name(&paths[best].name).unwrap_or(tuning::TunedDevice::Cpu);
     let margin = 1.0 - paths[best].median() / c;
     let low = busy || throttled == Some(true);
     let detail = json!({
@@ -397,8 +417,10 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
             }
         };
         low |= d.detail["low_confidence"] == true;
-        table.insert(d.class.clone(), d.choice.to_json());
-        costs.insert(d.class.clone(), d.detail["costs"].clone());
+        for c in written_under(&d.class) {
+            table.insert(c.clone(), d.choice.to_json());
+            costs.insert(c, d.detail["costs"].clone());
+        }
         detail.insert(d.class, d.detail);
     }
     let mut entry = json!({"value": if table.is_empty() { Value::Null } else { Value::Object(table.clone()) }, "default": "the GPU only with exact bunching (no tuning file); an unmeasured class: the CPU",
@@ -428,11 +450,10 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
             let Ok(d) = decide(s, &spot, software)? else { continue };
             let cards = spot.args["board"].as_str().unwrap_or("").len() / 2;
             let bytes = d.detail["tree_bytes"].as_u64().unwrap_or(0);
-            let chosen = s.with_chosen(|| tuning::tuned_device(cards, bytes, &spot.feature)).map_or(tuning::TunedDevice::Cpu, |x| x.0);
+            let chosen = s.with_chosen(|| tuning::tuned(&spot_class(cards, bytes, &spot.feature))).map_or(tuning::TunedDevice::Cpu, |x| x.0);
             let name = match chosen {
-                tuning::TunedDevice::Cpu => "cpu".to_string(),
-                tuning::TunedDevice::Gpu => "gpu".to_string(),
                 tuning::TunedDevice::Both(x) => format!("both:{}", if (x - 0.3).abs() < 0.05 { "0.3" } else { "0.5" }),
+                d => d.name().to_string(),
             };
             let med = |n: &str| d.paths.iter().find(|p| p.name == n && !p.times.is_empty() && p.converged).map(Path::median);
             let fastest = d.paths.iter().filter(|p| !p.times.is_empty() && p.converged).map(|p| (p.median(), p.name.clone())).min_by(|a, b| a.0.total_cmp(&b.0));
@@ -547,6 +568,16 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    /// Calibration spots get format-3 classes; an exact-bunching choice is also written for tournament payoffs.
+    #[test]
+    fn spots_get_their_classes() {
+        assert_eq!(super::spot_class(5, 1 << 20, "chipev").key(), "solve/2/river/small/chipev/none/f32");
+        assert_eq!(super::spot_class(4, 1 << 20, "payoffs-16bit").key(), "solve/2/turn/small/icm/none/16bit");
+        assert_eq!(super::spot_class(4, 100 << 20, "exact-lowmem").key(), "solve/2/turn/medium/chipev/exact/lowmem");
+        assert_eq!(super::written_under("solve/2/turn/small/chipev/exact/f32"), ["solve/2/turn/small/chipev/exact/f32", "solve/2/turn/small/icm/exact/f32"]);
+        assert_eq!(super::written_under("solve/2/turn/small/icm/none/f32"), ["solve/2/turn/small/icm/none/f32"]);
+    }
+
     #[test]
     fn a_path_over_the_memory_room_is_named_not_run() {
         // decide() returns the class as not measured when the CPU (its reference) is over the room, instead of
