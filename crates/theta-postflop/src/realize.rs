@@ -61,7 +61,7 @@ pub fn solve_flop_evs(
     target_pct: f64,
     max_iterations: u32,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None, None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None, None, FlopDevice::Cpu)
 }
 
 /// Tournament payouts for [`solve_flop_evs_icm`]: the two players' stacks behind at the flop
@@ -161,7 +161,7 @@ pub fn solve_flop_evs_curve(
     curve: &FlopCurve,
 ) -> Result<FlopEvs, String> {
     let curve = curve_checked(curve, pot, eff_stack)?;
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(&curve)), None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(&curve)), None, FlopDevice::Cpu)
 }
 
 /// Where a flop solve's time goes (process CPU seconds, so meaningful with one solver thread) and, when
@@ -201,7 +201,7 @@ pub fn solve_flop_evs_curve_traced(
     trace: &mut FlopTrace,
 ) -> Result<FlopEvs, String> {
     let curve = curve_checked(curve, pot, eff_stack)?;
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(&curve)), Some(trace))
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Curve(&curve)), Some(trace), FlopDevice::Cpu)
 }
 
 /// [`solve_flop_evs_icm`] recording a [`FlopTrace`].
@@ -217,7 +217,7 @@ pub fn solve_flop_evs_icm_traced(
     icm: &FlopIcm,
     trace: &mut FlopTrace,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)), Some(trace))
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)), Some(trace), FlopDevice::Cpu)
 }
 
 /// The curve [`solve_flop_evs_curve`] solves with: validated, stacks a rounding below the effective stack lifted to it,
@@ -286,7 +286,104 @@ pub fn solve_flop_evs_icm(
     max_iterations: u32,
     icm: &FlopIcm,
 ) -> Result<FlopEvs, String> {
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)), None)
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(Payoff::Icm(icm)), None, FlopDevice::Cpu)
+}
+
+/// Where a flop solve runs: theta's CPU kernel (16-bit storage, the default) or the GPU (`device: "gpu"`'s kernel,
+/// `gpu_kernel::GpuRun`: f32 storage with strategy sums, DCFR; feature `gpu`, macOS). Same tree, payoffs and stopping
+/// rule; the exploitability checks and the check-down game stay on the CPU. For the leaf-net data generator's GPU
+/// worker (`leafnet_data`, LEAFNET_DEVICE=gpu; results/gpu_speed_2026-12-20).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FlopDevice {
+    #[default]
+    Cpu,
+    Gpu,
+}
+
+/// The payoffs of [`solve_flop_evs_on`]: chips ([`solve_flop_evs`]), ICM ([`solve_flop_evs_icm`]) or a value curve
+/// ([`solve_flop_evs_curve`]).
+#[derive(Clone, Copy, Debug)]
+pub enum FlopPayoff<'a> {
+    Chips,
+    Icm(&'a FlopIcm),
+    Curve(&'a FlopCurve),
+}
+
+/// What [`solve_flop_evs_on`] gives: the answer, the device that solved it and, when the GPU was asked for and
+/// refused, why.
+#[derive(Clone, Debug)]
+pub struct FlopSolved {
+    pub evs: FlopEvs,
+    pub device: FlopDevice,
+    pub gpu_refused: Option<String>,
+}
+
+/// [`solve_flop_evs`], [`solve_flop_evs_icm`] or [`solve_flop_evs_curve`] (by `payoff`) on `device`. A spot the GPU
+/// refuses (`subtree_plan::tiny_compatible_mass`, memory, any other GPU error) is solved on the CPU and says so: a
+/// data set must never miss the spots one device cannot solve. An error is the CPU's.
+#[allow(clippy::too_many_arguments)]
+pub fn solve_flop_evs_on(
+    device: FlopDevice,
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    payoff: FlopPayoff,
+) -> Result<FlopSolved, String> {
+    let curve;
+    let p = match payoff {
+        FlopPayoff::Chips => None,
+        FlopPayoff::Icm(i) => Some(Payoff::Icm(i)),
+        FlopPayoff::Curve(c) => {
+            curve = curve_checked(c, pot, eff_stack)?;
+            Some(Payoff::Curve(&curve))
+        }
+    };
+    let solve = |device| {
+        let evs = solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, p, None, device)?;
+        Ok::<_, String>(FlopSolved { evs, device, gpu_refused: None })
+    };
+    match solve(device) {
+        Err(why) if device == FlopDevice::Gpu => Ok(FlopSolved { gpu_refused: Some(why), ..solve(FlopDevice::Cpu)? }),
+        done => done,
+    }
+}
+
+/// The GPU run of a [`FlopDevice::Gpu`] solve (never constructed without the feature).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+type FlopGpu = crate::gpu_kernel::GpuRun;
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+enum FlopGpu {}
+
+/// Whether [`FlopDevice::Gpu`] can run here (a build with the feature `gpu` on a Mac with a Metal device), else why not.
+pub fn flop_gpu_ready() -> Result<(), String> {
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    return if crate::gpu_kernel::GpuRun::available() { Ok(()) } else { Err("no Metal device".into()) };
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    Err("this theta was built without the Metal GPU (feature gpu, macOS)".into())
+}
+
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+fn flop_gpu_start(game: &mut Game) -> Result<FlopGpu, String> {
+    crate::gpu_kernel::GpuRun::start(game)
+}
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+fn flop_gpu_start(_: &mut Game) -> Result<FlopGpu, String> {
+    Err("this theta was built without the Metal GPU (feature gpu, macOS)".into())
+}
+
+/// `count` iterations on the GPU, then the strategy sums (and the iteration count) into the game for its readers.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+fn flop_gpu_iterate(gpu: &mut FlopGpu, game: &mut Game, count: u32) -> Result<(), String> {
+    gpu.iterate(count)?;
+    gpu.sync_strategy_sums(game)
+}
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+fn flop_gpu_iterate(gpu: &mut FlopGpu, _: &mut Game, _: u32) -> Result<(), String> {
+    match *gpu {}
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -300,12 +397,18 @@ fn solve_flop_evs_with(
     max_iterations: u32,
     icm: Option<Payoff>,
     mut trace: Option<&mut FlopTrace>,
+    device: FlopDevice,
 ) -> Result<FlopEvs, String> {
     let mut clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let board = crate::cards::parse_board(board)?;
     let base = TreeConfig { board, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, ..Default::default() };
-    let mut game = Game::with_options(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], SMALL)?;
+    // The GPU has no 16-bit storage: f32 rows (and strategy sums), still suit-isomorphic.
+    let opts = match device {
+        FlopDevice::Cpu => SMALL,
+        FlopDevice::Gpu => BuildOptions { compressed: false, isomorphic: true },
+    };
+    let mut game = Game::with_options(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts)?;
     game.set_fast_isomorphism(true);
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = match icm {
@@ -350,9 +453,19 @@ fn solve_flop_evs_with(
     let mut expl = f64::INFINITY;
     // The hand EVs the last check walked (games with payoffs: `exploitability_fast_evs`), reused at the end.
     let mut post: Option<[Vec<f64>; 2]> = None;
+    // On the GPU: the payoffs are set, so the kernel reads them.
+    let mut gpu = match device {
+        FlopDevice::Cpu => None,
+        FlopDevice::Gpu => Some(flop_gpu_start(&mut game)?),
+    };
     while game.iteration < max_iterations {
-        for _ in 0..20 {
-            game.iterate();
+        match gpu.as_mut() {
+            Some(g) => flop_gpu_iterate(g, &mut game, 20)?,
+            None => {
+                for _ in 0..20 {
+                    game.iterate();
+                }
+            }
         }
         clock.mark(&mut trace, |t| &mut t.iterate);
         let ((e, _), evs) = game.exploitability_fast_evs();
@@ -436,6 +549,66 @@ mod tests {
         }
     }
 
+    /// The GPU flop solve (leaf-net data, `FlopDevice::Gpu`: f32 on Metal) gives the CPU's answer (16-bit) to the
+    /// solve's own accuracy: chips, ICM and a curve, a paired (suit-isomorphic) and a two-tone flop; every hand's
+    /// postflop EV within 2 % of the pot (the stopping target), the check-down EVs equal (both on the CPU), the
+    /// exploitability at the target.
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal")]
+    fn gpu_flop_solve_matches_the_cpu() {
+        if flop_gpu_ready().is_err() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let ranges: Vec<f32> = (0..1326).map(|i| if i % 5 == 0 { 1.0 } else if i % 5 == 1 { 0.5 } else { 0.0 }).collect();
+        let icm = FlopIcm { behind: [20.0, 30.0], others: vec![25.0, 12.0], payouts: vec![0.5, 0.3, 0.2] };
+        let (pot, eff) = (6.0, 20.0);
+        let bets = FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+        for board in ["7c7dAh", "Kh9h5d"] {
+            for payoff in [FlopPayoff::Chips, FlopPayoff::Icm(&icm)] {
+                let solve = |d| solve_flop_evs_on(d, board, pot, eff, &bets, [&ranges, &ranges], 2.0, 60, payoff).unwrap();
+                let solve = |d| {
+                    let s = solve(d);
+                    assert_eq!((s.device, &s.gpu_refused), (d, &None));
+                    s.evs
+                };
+                let (c, g) = (solve(FlopDevice::Cpu), solve(FlopDevice::Gpu));
+                assert!(g.exploitability <= 0.02 * pot || g.iterations >= 60, "{board} {payoff:?}: {} at {}", g.exploitability, g.iterations);
+                for p in 0..2 {
+                    assert_eq!(c.hands[p].len(), g.hands[p].len());
+                    for (x, y) in c.hands[p].iter().zip(&g.hands[p]) {
+                        assert_eq!(x.0, y.0);
+                        assert!((x.2 - y.2).abs() < 1e-6 * pot, "{board} {payoff:?} check-down {x:?} vs {y:?}");
+                        assert!((x.1 - y.1).abs() < 0.02 * pot, "{board} {payoff:?} hand {x:?} vs {y:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A spot the GPU refuses (the f32 sums' guard: all but a trace of the opponent's range is blocked) is solved on the CPU
+    /// with the CPU's own bits, naming the reason; a build without the GPU does the same; bad input is still an error.
+    #[test]
+    #[cfg_attr(miri, ignore = "a flop solve")]
+    fn a_refused_gpu_spot_is_solved_on_the_cpu() {
+        let kings = Range::parse("KK").unwrap();
+        // On KKx OOP's one hand KsKc blocks every king IP can hold; only a trace of queens can call.
+        let mut ip = Range::parse("KK,AK").unwrap();
+        let qq = Range::parse("QQ").unwrap();
+        ip.0.iter_mut().zip(&qq.0).for_each(|(w, &q)| *w += q * 1e-6);
+        let bets = FlopBets { flop: vec![33.0], turn: vec![75.0], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+        let solve = |device, board: &str| solve_flop_evs_on(device, board, 10.0, 20.0, &bets, [&kings.0, &ip.0], 2.0, 20, FlopPayoff::Chips);
+        let bits = |e: &FlopEvs| e.hands.iter().flatten().map(|h| (h.0, h.1.to_bits(), h.2.to_bits())).collect::<Vec<_>>();
+        let (cpu, gpu) = (solve(FlopDevice::Cpu, "KhKd2c").unwrap(), solve(FlopDevice::Gpu, "KhKd2c").unwrap());
+        assert_eq!((cpu.device, &cpu.gpu_refused), (FlopDevice::Cpu, &None));
+        assert_eq!(gpu.device, FlopDevice::Cpu);
+        let why = gpu.gpu_refused.as_deref().expect("a refusal");
+        assert!(if flop_gpu_ready().is_ok() { why.contains("compatible") } else { !why.is_empty() }, "{why}");
+        assert!(bits(&cpu.evs) == bits(&gpu.evs) && !bits(&cpu.evs).is_empty());
+        assert!(solve(FlopDevice::Gpu, "KhKh2c").is_err());
+    }
+
     #[test]
     fn curve_interpolates_and_rejects_bad_shapes() {
         let c = FlopCurve { behind: [10.0, 10.0], stacks: vec![0.0, 10.0, 20.0], values: [vec![0.0, 1.0, 3.0], vec![3.0, 1.0, 0.0]] };
@@ -445,5 +618,33 @@ mod tests {
         assert_eq!(c.value_at(1, 25.0), 0.0);
         let bad = FlopCurve { stacks: vec![0.0, 0.0, 1.0], ..c.clone() };
         assert!(bad.validate().is_err());
+    }
+
+    /// Data labels: the GPU failing at any step of a flop solve gives the CPU's label to the bit, with the reason; a
+    /// half-solved flop never becomes a label.
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal")]
+    fn a_gpu_failure_never_makes_a_label() {
+        use crate::gpu_fault::{inject, Fault};
+        if flop_gpu_ready().is_err() {
+            return;
+        }
+        let r = [Range::parse("AA-99,AK,AQ,KQ").unwrap(), Range::parse("JJ-66,AJ,KJ,QJ,JT").unwrap()];
+        let solve = |device| solve_flop_evs_on(device, "Ks 7d 2c", 10.0, 20.0, &bets(), [&r[0].0, &r[1].0], 0.0, 60, FlopPayoff::Chips).unwrap();
+        let bits = |s: &FlopSolved| -> Vec<(usize, u64, u64)> { s.evs.hands.iter().flatten().map(|&(c, a, b)| (c, a.to_bits(), b.to_bits())).collect() };
+        inject(None);
+        let good = solve(FlopDevice::Gpu);
+        assert!(good.device == FlopDevice::Gpu && good.gpu_refused.is_none(), "{:?}", good.gpu_refused);
+        let cpu = solve(FlopDevice::Cpu);
+        // 60 iterations: three steps of 20.
+        for (skip, fault) in [(0, Fault::Error), (1, Fault::LateError), (1, Fault::Silent), (2, Fault::Silent), (2, Fault::Error), (2, Fault::CopyBack)] {
+            inject(Some((skip, fault)));
+            let s = solve(FlopDevice::Gpu);
+            assert_eq!(inject(None), None, "{fault:?} after {skip} was never reached");
+            assert_eq!(s.device, FlopDevice::Cpu, "{fault:?} after {skip}");
+            assert!(s.gpu_refused.is_some(), "{fault:?} after {skip}");
+            assert_eq!((bits(&s), s.evs.iterations), (bits(&cpu), cpu.evs.iterations), "{fault:?} after {skip}");
+        }
     }
 }

@@ -161,6 +161,9 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
     let mut solver = save.solver(abstraction, mc_sampling(a.sampling), mc_rng(&options)?)?;
+    if options.samples() && (a.reset != ResetArg::All || save.settings["engine"]["flopvalues"].is_object()) {
+        realize::refuse_without_flop_values(&save.settings, &solver)?;
+    }
     // `SampleDealsJob`: the resets come before any sampling.
     session::reset_all(&mut solver, a.reset);
     let view = match (set, solver.subtree()) {

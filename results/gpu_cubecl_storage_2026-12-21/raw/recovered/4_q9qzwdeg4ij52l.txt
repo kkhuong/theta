@@ -1,0 +1,79 @@
+######## 2026-12-21T09:44:18Z Start setup+timings on new pod
+$ cd ~/code-wt-theta-gpustore && S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 19156 -o ConnectTimeout=20 root@POD_IP"; git archive HEAD theta/crates/theta-preflop/data/sklansky.range | $S 'tar -x -C /root && echo 0.0.0-pod > /root/theta/version.txt && cp /root/theta/scripts/gpu-cloud/storage_session.sh /root/ && mkdir -p /root/out/raw && cd /root && (nohup setsid bash -c "bash /root/storage_session.sh setup && bash /root/storage_session.sh timings" > /root/session.log 2>&1 < /dev/null &) ; sleep 2; head -2 /root/session.log' 2>/dev/null
+--->
+[09:44:20] packages
+
+######## 2026-12-21T09:47:31Z Check pod and Mac
+$ sleep 200; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 19156 -o ConnectTimeout=20 root@POD_IP 'tail -2 /root/session.log; wc -l /root/out/raw/runs.jsonl 2>/dev/null' 2>/dev/null; tail -2 ~/code-wt-theta-gpustore/theta/results/gpu_cubecl_storage_2026-12-21/raw/mac/session.log
+--->
+Command was moved to the background (ID: b2k8q9mcw) after running for 180s. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/b2k8q9mcw.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+[the finished command]
+[09:50:47]   river_big plain f32 done
+[09:50:52]   river_big plain compact done
+109 /root/out/raw/runs.jsonl
+[01:41:43] done
+postflop_exit 100
+
+[exited with code 0]
+
+
+######## 2026-12-21T09:56:00Z Commit; pod status
+$ cd ~/code-wt-theta-gpustore && git add theta/crates/theta-postflop/src/gpu_cubecl.rs && git commit -q -m 'theta: CubeCL-Metal 16-bit vs native Metal: one iteration asserted (99.6 %+ of the words equal), many reported (compiler contractions spread by the stochastic sums; both kernels pass principle 8 against a CPU 16-bit solve)' && git log --oneline -1; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 19156 -o ConnectTimeout=20 root@POD_IP 'tail -2 /root/session.log; wc -l /root/out/raw/runs.jsonl' 2>/dev/null
+--->
+unsafe gate: 193 sites in 103 items; listed 193, burn-down 0; problems 0
+5d03a17 theta: CubeCL-Metal 16-bit vs native Metal: one iteration asserted (99.6 %+ of the words equal), many reported (compiler contractions spread by the stochastic sums; both kernels pass principle 8 against a CPU 16-bit solve)
+[09:51:23]   river_big exact compact done
+[09:51:23] done: timings
+135 /root/out/raw/runs.jsonl
+
+######## 2026-12-21T09:56:09Z Fetch fixed timings, terminate pod
+$ D=~/code-wt-theta-gpustore/theta/results/gpu_cubecl_storage_2026-12-21/raw/pod_rtx4090; rm -rf $D/raw/runs.jsonl $D/raw/bench_stderr.txt; scp -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -P 19156 root@POD_IP:/root/out/raw/runs.jsonl root@POD_IP:/root/out/raw/bench_stderr.txt $D/raw/ 2>/dev/null; cd ~/code-wt-theta-gpustore/theta && scripts/gpu-cloud/runpod.sh terminate q9qzwdeg4ij52l 2>&1 | tail -1; kill 1301 2>/dev/null; jq -r '[.spot,.payoff,.storage,.path,.ms_per_iter,.gain_pct,(.error//"")] | @tsv' $D/raw/runs.jsonl | sort | awk -F'\t' '{k=$1" "$2" "$3" "$4; s[k]+=$5; n[k]++; g[k]=$6; e[k]=substr($7,1,40)} END {for (k in s) printf "%-34s %9.4f gain %s %s\n", k, s[k]/n[k], g[k], e[k]}' | sort; grep -c panicked $D/raw/bench_stderr.txt
+--->
+cost of q9qzwdeg4ij52l: $0.208 (estimate (rate x minutes), 14 min at $0.89/h)
+river exact compact cc_cuda           0.3788 gain 0.021180 
+river exact compact cc_min            0.6071 gain 0.025696 
+river exact compact cpu               2.2978 gain 0.022633 
+river exact f32 cc_cuda               0.3597 gain 0.007326 
+river exact f32 cc_min                0.5828 gain 0.007326 
+river exact f32 cpu                   2.2465 gain 0.007326 
+river plain 16 cc_cuda                0.0594 gain 0.005145 
+river plain 16 cc_min                 0.1183 gain 0.005567 
+river plain 16 cpu                    0.0887 gain 0.005399 
+river plain compact cc_cuda           0.0686 gain 0.016729 
+river plain compact cc_min            0.1067 gain 0.014689 
+river plain compact cpu               0.0621 gain 0.016179 
+river plain f32 cc_cuda               0.0524 gain 0.004675 
+river plain f32 cc_min                0.0735 gain 0.004698 
+river plain f32 cpu                   0.0395 gain 0.004711 
+river_big exact compact cc_cuda       1.2429 gain 0.129278 
+river_big exact compact cc_min        1.8060 gain 0.165740 
+river_big exact compact cpu           9.9229 gain 0.106852 
+river_big exact f32 cc_cuda           1.0531 gain 0.090792 
+river_big exact f32 cc_min            1.7143 gain 0.091005 
+river_big exact f32 cpu               9.9205 gain 0.090390 
+river_big plain 16 cc_cuda            0.1438 gain 0.077276 
+river_big plain 16 cc_min             0.4123 gain 0.077333 
+river_big plain 16 cpu                0.3928 gain 0.077175 
+river_big plain compact cc_cuda       0.1734 gain 0.102994 
+river_big plain compact cc_min        0.3936 gain 0.116782 
+river_big plain compact cpu           0.2688 gain 0.136255 
+river_big plain f32 cc_cuda           0.1138 gain 0.077123 
+river_big plain f32 cc_min            0.2129 gain 0.077113 
+river_big plain f32 cpu               0.1764 gain 0.077135 
+turn exact compact cc_cuda            5.1009 gain 8.191425 
+turn exact compact cc_min             8.2132 gain 15.546384 
+turn exact compact cpu               47.4893 gain 17.907325 
+turn exact f32 cc_cuda                5.0753 gain 0.821213 
+turn exact f32 cc_min                 8.1616 gain 0.826304 
+turn exact f32 cpu                   46.4326 gain 0.822342 
+turn plain 16 cc_cuda                 0.7024 gain 0.761786 
+turn plain 16 cc_min                  2.2132 gain 0.766521 
+turn plain 16 cpu                     2.1320 gain 0.767677 
+turn plain compact cc_cuda            0.8500 gain 1.809890 
+turn plain compact cc_min             1.9798 gain 1.554232 
+turn plain compact cpu                1.6230 gain 1.640729 
+turn plain f32 cc_cuda                0.6186 gain 0.763686 
+turn plain f32 cc_min                 1.1134 gain 0.757164 
+turn plain f32 cpu                    1.1044 gain 0.758818 
+0
+

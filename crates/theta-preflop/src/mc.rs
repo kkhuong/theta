@@ -807,6 +807,9 @@ pub struct Decision {
     check_continues: bool,
     /// Actions fixed to a frequency per bucket (`my`); `None` for the rest.
     locks: Vec<Option<Vec<f64>>>,
+    /// Updates that [`Self::visits`] leaves out: those of warm-up rounds ([`McSolver::count_from_here`]).
+    /// 32 bits, in what was padding: a warm-up past 4 billion updates of one decision would show the rest.
+    warm_up: u32,
 }
 
 /// The strategy of a node with locked actions (`NodeStrategyStore.a(double[],
@@ -1080,6 +1083,8 @@ impl Decision {
             store.visits.store(store.data[0].get().round() as u64, Ordering::Relaxed);
         }
         self.store = store;
+        // `values` left them out already.
+        self.warm_up = 0;
     }
 
     pub fn unlock(&mut self, action: usize) {
@@ -1144,6 +1149,7 @@ impl Decision {
         if regrets {
             self.store.data[0].set(0.0);
             self.store.visits.store(0, Ordering::Relaxed);
+            self.warm_up = 0;
         }
         if kind.sums_apart() {
             self.store.read_in();
@@ -1155,9 +1161,9 @@ impl Decision {
         self.store.buckets()
     }
 
-    /// Number of regret updates at this node.
+    /// Number of regret updates at this node, without those of warm-up rounds ([`McSolver::count_from_here`]).
     pub fn visits(&self) -> u64 {
-        self.store.visits.load(Ordering::Relaxed)
+        self.store.visits.load(Ordering::Relaxed).saturating_sub(self.warm_up.into())
     }
 
     /// HRC's code for the layout of [`Self::values`] (`NodeStrategyStore.c()`).
@@ -1203,6 +1209,9 @@ impl Decision {
             values.push(f64::from(f32::from_bits(target.origin)));
         }
         values.extend(self.store.data.iter().map(Cell::get));
+        // The count a file shows is that of the final sampling; a hand with warm-up rounds is not sampled on from it.
+        let count = self.store.kind.prefix(self.children.len());
+        values[count] = (values[count] - f64::from(self.warm_up)).max(0.0);
         values
     }
 
@@ -1389,6 +1398,9 @@ pub struct McSolver {
     /// Sum over all deals of each player's sampled EV.
     ev_sum: Vec<f64>,
     pub iterations: u64,
+    /// Deals before [`Self::count_from_here`]: `iterations` leaves them out, but the boards of the showdowns go on from
+    /// them (a run's boards are drawn from the count of deals before it).
+    warm_up: u64,
     rng: Rng,
     /// Set for a calculation that starts after the flop: hands come from
     /// ranges and part of the board is given.
@@ -1459,7 +1471,7 @@ impl McSolver {
             return Err("nobody has a decision in this hand".into());
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
+            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
         Ok((solver, map))
     }
 
@@ -1611,7 +1623,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err("nobody has a decision in this hand".into());
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
+        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
     }
 
     /// Runs `iterations` sampled deals on the calling thread. With the same
@@ -2012,6 +2024,34 @@ impl McSolver {
         self.ev_sum.iter_mut().for_each(|s| *s = 0.0);
     }
 
+    /// The deals so far were a warm-up, played at other values than the hand's (the rounds of the realization): the
+    /// EVs, the deals and each decision's updates count from here on. What was learnt, and how it is weighted, stays.
+    pub fn count_from_here(&mut self) {
+        self.warm_up += self.iterations;
+        self.restart_count();
+        for node in &mut self.nodes {
+            if let NodeKind::Decision(d) = &mut node.kind {
+                d.warm_up = u32::try_from(d.store.visits.load(Ordering::Relaxed)).unwrap_or(u32::MAX);
+            }
+        }
+    }
+
+    /// Whether the average strategies left out deals the regrets kept: a "reset strategies", or the rounds of a
+    /// realization or leaf-net solve. An update adds the same weight to a hand class's strategy sums and to the
+    /// weight beside its regrets, so without either the two totals are equal.
+    pub fn strategies_restarted(&self) -> bool {
+        let (mut sums, mut weights) = (0.0, 0.0);
+        for d in self.nodes.iter().filter_map(Node::decision).filter(|d| d.store.kind == StoreKind::BucketSums) {
+            let (n, data) = (d.store.actions, &d.store.data);
+            for bucket in 0..d.buckets() {
+                let at = d.store.sums(bucket).expect("strategy sums per bucket");
+                sums += (at..at + n).map(|i| data[i].get()).sum::<f64>();
+                weights += data[d.store.regrets(bucket) + n].get();
+            }
+        }
+        sums < 0.999 * weights
+    }
+
     /// What the tree's builder says of each decision's actions, as a tree read from a file has
     /// it (a pruned tree may keep what the decision had before).
     pub fn relink(&mut self) {
@@ -2250,6 +2290,7 @@ fn decision_node(pos: &Position, actions: usize, abstraction: &dyn Buckets, stor
         return Err(format!("the abstraction has no buckets for player {actor} on street {street}"));
     }
     Ok(Decision {
+        warm_up: 0,
         actor,
         street,
         children: Vec::new(),

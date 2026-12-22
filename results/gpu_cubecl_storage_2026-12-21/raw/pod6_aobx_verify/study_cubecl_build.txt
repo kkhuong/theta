@@ -1,0 +1,283 @@
+   Compiling bitflags v2.13.2
+   Compiling indexmap v2.15.0
+   Compiling object v0.40.0
+   Compiling nom v8.0.0
+   Compiling combine v4.6.10
+   Compiling cubecl-runtime v0.11.4
+   Compiling sanitize-filename v0.6.0
+   Compiling zeroize_derive v1.5.0
+   Compiling cubecl v0.11.4
+   Compiling rustc_apfloat v0.2.3+llvm-462a31f5a5ab
+   Compiling spirv v0.4.0+sdk-1.4.341.0
+   Compiling nvml-wrapper v0.13.0
+   Compiling zeroize v1.9.2
+   Compiling serde_json v1.0.157
+   Compiling naga-types v30.0.2
+   Compiling zip v9.9.0
+   Compiling wgpu-types v30.0.2
+   Compiling naga v30.0.2
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling tynm v0.2.0
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling pliron v0.19.0
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+   Compiling backtrace v0.3.77
+   Compiling cubecl-environment v0.11.4
+   Compiling cubecl-common v0.11.4
+   Compiling theta-save v0.1.0 (/opt/theta/crates/theta-save)
+   Compiling theta-history v0.1.0 (/opt/theta/crates/theta-history)
+   Compiling theta-hrc v0.1.0 (/opt/theta/crates/theta-hrc)
+   Compiling theta-library v0.1.0 (/opt/theta/crates/theta-library)
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-hal v30.0.2
+   Compiling cubecl-ir v0.11.4
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling wgpu-core v30.0.2
+   Compiling wgpu v30.0.2
+   Compiling cubecl-monitoring v0.11.4
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-server v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling cubecl-wgpu v0.11.4
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1633:32
+     |
+1633 |             wg.w[i] = f32::new(1.0e30);
+     |                                ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+     = note: `#[warn(float_literal_f32_fallback)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1643:33
+     |
+1643 |             wg.cf[i] = f32::new(1.0e30);
+     |                                 ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1648:35
+     |
+1648 |             wg.ctot[i] = f32::new(1.0e30);
+     |                                   ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1651:31
+     |
+1651 |         wg.t1[lid] = f32::new(1.0e30);
+     |                               ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1653:34
+     |
+1653 |             wg.g[lid] = f32::new(1.0e30);
+     |                                  ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:326:17
+    |
+326 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+330 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:450:17
+    |
+450 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+454 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:552:17
+    |
+552 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+558 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:566:17
+    |
+566 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+572 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:580:17
+    |
+580 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+589 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:581:17
+    |
+581 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+590 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `ns` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:610:18
+    |
+610 |     let mut ns = 0usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+620 |         ns = tab[sgb + 53] as usize;
+    |         --------------------------- `ns` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:622:19
+    |
+622 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+634 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:623:19
+    |
+623 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+635 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:624:19
+    |
+624 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+636 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:625:19
+    |
+625 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+637 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: value assigned to `k1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:662:18
+    |
+662 |     let mut k1 = 1usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+726 |         k1 = max((ns + s.tg - 1) / s.tg, 1usize);
+    |         ---------------------------------------- `k1` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1026:17
+     |
+1026 |     let mut x = 0.0f32;
+     |                 ^^^^^^ this value is reassigned later and never used
+...
+1034 |         x = regrets[roff + k * np + h];
+     |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1193:19
+     |
+1193 |     let mut cf0 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1205 |         cf0 = f32::reinterpret(tab[ci]);
+     |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1194:19
+     |
+1194 |     let mut cf1 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1206 |         cf1 = f32::reinterpret(tab[ci + 1]);
+     |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1195:19
+     |
+1195 |     let mut cf2 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1207 |         cf2 = f32::reinterpret(tab[ci + 2]);
+     |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1196:19
+     |
+1196 |     let mut cf3 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1208 |         cf3 = f32::reinterpret(tab[ci + 3]);
+     |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+   Compiling theta-pio v0.1.0 (/opt/theta/crates/theta-pio)
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+warning: `theta-postflop` (lib) generated 26 warnings (run `cargo fix --lib -p theta-postflop` to apply 5 suggestions)
+    Finished `fast-test` profile [optimized] target(s) in 1m 08s
+  Executable unittests src/lib.rs (/root/tgt/fast-test/build/theta-study/499056f2b516f7d1/out/theta_study-499056f2b516f7d1)
+  Executable tests/fixed_review.rs (/root/tgt/fast-test/build/theta-study/ec11b422a0e90829/out/fixed_review-ec11b422a0e90829)
+  Executable tests/review_fixtures.rs (/root/tgt/fast-test/build/theta-study/3448ccc768f75909/out/review_fixtures-3448ccc768f75909)

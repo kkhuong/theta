@@ -27,7 +27,8 @@ impl EndValue for Chips {
 #[derive(Clone, Debug)]
 pub struct Flop3Evs {
     /// Per player (postflop order: 0 acts first), per hand of its range on the board: the combo
-    /// (theta-cards' combo index), its postflop EV and its check-down EV, chips net of the stack behind.
+    /// (theta-cards' combo index), its postflop EV and its check-down EV, chips net of the stack
+    /// behind rounded to 0.01 bb (the chip grid of the solve).
     pub hands: [Vec<(usize, f64, f64)>; 3],
     /// Largest best-response gain of a player when the solve stopped (chips), and its iterations.
     pub exploitability: f64,
@@ -72,7 +73,8 @@ fn payoff(pot: f64, behind: [f64; 3]) -> PayoffModel {
         behind: behind.iter().map(|&s| units(s)).collect(),
         pot: units(pot),
         rake: None,
-        baseline: behind.to_vec(),
+        // Net of the stack the tree actually uses: stacks are rounded to 0.01 bb.
+        baseline: behind.iter().map(|&s| units(s) as f64 / UNIT as f64).collect(),
     }
 }
 
@@ -178,5 +180,39 @@ mod tests {
         }
         let e = crate::realize::solve_flop_evs("Ks7d2c", 9.0, 20.0, &bets, [&a, &c], 100.0, 40).unwrap_err();
         assert!(e.contains("broke down"), "{e}");
+    }
+
+    /// Stacks that are not multiples of 0.01 bb are solved on that chip grid. Each player's
+    /// value is net of the rounded stack, so the three values still add up to the pot.
+    #[test]
+    fn three_way_values_add_up_when_stacks_are_off_the_chip_grid() {
+        let r = |s: &str| crate::range::Range::parse(s).unwrap().0;
+        let (a, b, c) = (r("AA,AKs:0.4,77"), r("AA:0.5,AKs,JTs"), r("AKs,AA,87s:0.3"));
+        let bets = FlopBets { flop: vec![33.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 2 };
+        let pot = 10.0;
+        let behind = [55.559326258600485, 54.30873562208339, 61.87776180376429];
+        let out = solve_flop_evs3("Jc7c6d", pot, behind, &bets, [&a, &b, &c], 1.0, 20, 20, 1 << 30, &|| {}).unwrap();
+        let mut cards = vec![[0u8; 2]; 1326];
+        for x in 0..52u8 {
+            for y in 0..x {
+                cards[crate::multiway::showdown::combo_table()[x as usize][y as usize] as usize] = [x, y];
+            }
+        }
+        let mask = |h: &(usize, f64, f64)| cards[h.0].iter().fold(0u64, |m, &c| m | 1 << c);
+        let (mut deals, mut post, mut down) = (0.0, 0.0, 0.0);
+        for x in &out.hands[0] {
+            for y in out.hands[1].iter().filter(|y| mask(x) & mask(y) == 0) {
+                for z in out.hands[2].iter().filter(|z| (mask(x) | mask(y)) & mask(z) == 0) {
+                    let w = a[x.0] as f64 * b[y.0] as f64 * c[z.0] as f64;
+                    deals += w;
+                    post += w * (x.1 + y.1 + z.1);
+                    down += w * (x.2 + y.2 + z.2);
+                }
+            }
+        }
+        for (what, sum) in [("postflop", post), ("check-down", down)] {
+            let error = sum / deals / pot - 1.0;
+            assert!(error.abs() <= 1e-4, "{what}: off by {error} of the pot");
+        }
     }
 }

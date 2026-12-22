@@ -167,7 +167,8 @@ means there); four-way ends keep the kind means.
 - **Labels** (`theta-api/examples/leafnet3_data.rs`, `theta_postflop::realize3::solve_flop_evs3`): exact three-way
   single-flop solves, flop 33 % (and all-in), turn and river check or all-in, raises all-in only, cap 2, 3 % of the
   pot or 30 iterations, 16-bit, one solver thread per worker; random spots of four kinds (open-flat-BB, called
-  squeeze, limped, random ranges). Training: `theta-preflop/examples/leafnet3_train.rs` (held out: spot number
+  squeeze, limped, random ranges). Stacks and the pot are rounded to 0.01 bb, and each hand's value is net of that
+  rounded stack, so the three players' values add up to the rounded pot. Training: `theta-preflop/examples/leafnet3_train.rs` (held out: spot number
   `n % 10 == 9`). Preflop check: `theta-api/examples/leafnet3_preflop.rs`.
 - **File**: a `LeafNet` (`.tdat` kind 3) with 45 inputs; `THETA_LEAFNET3` names it (none is compiled in yet).
 - Design, cost per spot, accuracy against held-out exact solves and the kind means, and the full-run plan:

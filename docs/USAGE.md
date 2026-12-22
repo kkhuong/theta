@@ -260,6 +260,10 @@ simple postflop bet rules.
 - A repeated `nash` (same arguments and seed) is answered from the solve cache (section 15, "Solve cache").
 - `save` writes a `.hrcz` (HRC's format), or theta's `.theta` when the path ends in `.theta` or has no extension;
   `load`, `subtree_from`, `line_stats`, `bunching` and the exports read both (section 12, "Save formats").
+  A whole-hand save names how its flops were valued (`engine.flopvalues`: `off`, `leafnet` or `realization`). A hand
+  solved with flops checked down can be sampled more, also after a strategy reset. A leafnet or realization hand
+  cannot: the file does not hold the flop values, so more sampling would check every flop down. Solve it again instead.
+  A file from before 2026-12-21 does not name the model; if its strategies were restarted it is not sampled on.
 
 **Exact postflop values instead of buckets** (`postflop: {"type": "realization"}`, CLI `--postflop realization`):
 **Experimental:** on the 8-max 20bb ChipEV benchmark it is still further from Octopi than the bucket model (mean
@@ -298,6 +302,7 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
 ends where three players see the flop with chips behind (open + flat + big blind, called squeezes, limped pots) are
 valued by the **three-player leaf net** (trained on exact three-way flop solves of theta-postflop's 3-player mode;
 [reference](reference/leafnet.md#the-three-player-net)) instead of the mean table of the heads-up ends of their kind.
+Those solves round stacks and the pot to 0.01 bb, and each hand's value is net of that rounded stack.
 No net ships yet: `THETA_LEAFNET3=file.tdat` names one (results/leafnet3_2026-12-20). Under a tournament model those
 ends keep the kind means; four-way ends always do.
 
@@ -317,9 +322,12 @@ ends keep the kind means; four-way ends always do.
   value), `cache_dir` (default `realize` in theta's cache directory: `THETA_CACHE_DIR`, else `~/Library/Caches/theta` on
   macOS, `%LOCALAPPDATA%\theta\cache` on Windows, `$XDG_CACHE_HOME/theta` or `~/.cache/theta` on Linux; until December 2026
   the tables were in `~/.cache/theta/realize` on every system, and theta moves them on first use); a repeat run with
-  the same hand, tree, model and settings reads the solves and skips them; with `average` or `smooth` it still samples each round, about 20 s; `rounds` is
-  not part of the key, so a run with more rounds reuses the earlier rounds and solves only the new ones; `""` for no
-  cache).
+  the same hand, tree, model and settings samples every round again and reads the flop solves instead of solving them; with
+  one thread its answer is the first run's, bit for bit; `rounds` is not part of the key, so a run with more rounds
+  reuses the earlier rounds' solves; a rebuilt or updated theta solves again (so tables with the two players' positions swapped,
+  `results/realize_order_2026-12-21`, are not read); `""` for no cache). The leaf net solves
+  no flop and keeps no files. Until 2026-12-21 a repeat run without `average` or `smooth` skipped the sampling and
+  valued flops with ranges in which every hand plays every action equally often: solve such repeated runs again.
 - Convergence: each round's line (and `realization.rounds[].change`, `frequency_moved`) says how far the tables moved
   (root mean square per class, share of the pot) and how much the ends' frequencies moved (% of deals) since the
   previous round.
@@ -618,7 +626,7 @@ at the node, before and after):
   without rake only), `villain_best_response`, `exploitability_pct` (of the trust game: the hero's gain against the
   mixture plus trust x the read's and (1 - trust) x the free villain's, halved) and `gaps`. The spot keeps the last
   level: `postflop_node` shows the hero's trusting strategy; later solves of the spot (locks, `postflop_resolve`) stay
-  at that level until `trust: null`. Not on the GPU (locks run on the CPU); f32 storage only. A river example
+  at that level until `trust: null`. Not on the GPU (the trust-the-read game runs on the CPU); f32 storage only. A river example
   (`crates/theta-api/tests/exploit.rs`): IP locked to never bet after a check; OOP's EV against the read 10.28 at
   100%, 10.00 at 50%, 9.59 at 0%; worst case 3.59, 8.40, 8.67 (pot 20): half trust keeps most of the exploit and
   almost all the safety.
@@ -942,8 +950,8 @@ sums: `"storage": "16bit"` with `low_memory` is refused). **Estimates per OS** (
 estimate is the peak memory of the solve, calibrated on macOS (macOS arm64 and x86_64 and Windows come in 1-14 MB under
 it); on Linux it adds 21 MB plus 5 MB per solving thread on a tree that deals cards (the larger process and glibc's
 malloc), so the fit check is honest there too. `THETA_MEMORY_OVERHEAD=none` leaves that out (the tests and goldens set
-it, so recorded estimates are the same on every OS). `16bit` solves on the CPU kernel, `compact` on the CPU or the
-GPU (`device`); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
+it, so recorded estimates are the same on every OS). `16bit` and `compact` solve on the CPU or the GPU (`device`; 16-bit on the GPU since 2026-12-21: the subtree kernels,
+native Metal and CubeCL, with the CPU's rounding; not with bunching nor on device both); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
 
 **16-bit rounding** (2026-12-20, results/sr16_default_2026-12-20/README.md). The 16-bit storage rounds its strategy
 sums **stochastically** by default (up or down at random, without bias; the regrets to the nearest step): with sums
@@ -1037,24 +1045,41 @@ and tournament payoffs on the CPU, which is as fast or faster for them (`results
 for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; about 3x its CPU memory). Since
 2026-12-20 every GPU kernel (Metal breadth-first and subtree, wgpu) solves the suit-isomorphic tree as the CPU builds it
 (paired and trips flops, two-tone and monotone boards: a third to two thirds less GPU memory; results/
-gtopen_port_2026-12-20); with exact bunching and on device both it builds the full tree, as before; locks, separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
-CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran; a lock after a
-GPU solve re-solves on the CPU. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+gtopen_port_2026-12-20); with exact bunching and on device both it builds the full tree, as before; separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
+CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran. **Node locks run
+on the GPU under device `gpu`** (2026-12-21, Metal and CubeCL; results/gpu_parity_2026-12-21). `auto` keeps locked solves
+on the CPU, with the reason, until they are measured on the GPU. With device `gpu`, a lock after a GPU solve (`postflop_lock`,
+ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets, as the CPU does (averages restarted,
+locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
+reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
+river); device `both` and the WGSL kernel refuse them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+**Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
+the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
+remainder to rounding. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and strategies up to 0.16)
+away from the CPU's. For comparison, two CPU solves of inputs 1e-6 apart differ by 2e-5 %. Every GPU kernel (and so
+device `gpu`, `both`, the tuned auto classes and the GPU batch worker) now refuses a spot where some hand keeps under
+0.1 % of the opponent's range compatible at the root. Such a spot solves on the CPU, with the reason in
+`run.device_note` (an error under `gpu_only`). This is a heuristic: it reads the root's ranges only. It stays until the
+GPU sums are double-float. Per-hand readouts (EV, EQ, EQR, reports, saves) were never affected by the rounding itself:
+they are always the CPU's f64 evaluation of the solved strategy.
 
-**Which GPU kernel** (2026-12-19, `results/gpu_subtree_2026-12-18/README.md`): on the GPU, theta runs the
-subtree-major kernel (each threadgroup walks a slice of the tree depth-first) wherever it can: f32 storage, with or
-without `low_memory`, chip EV, rake, ICM and bounty payoffs. It is 1.3-3.2x faster than the older breadth-first kernel
-and needs about 16x less GPU memory beyond the tree. The breadth-first kernel still runs exact bunching, flop trees
-and ranges under 64 hands (faster there); `storage: "compact"` runs on the subtree kernel since 2026-12-19 (compact
-rivers and turns 1.4-2.5x faster than the CPU on an M3 Pro). `run.gpu_kernel` says which ran (`subtree` or `breadth_first`)
-and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. On an M3 Pro the subtree kernel ties
-the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
-the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.
+**Which GPU kernel** (2026-12-20, `results/gpu_speed_2026-12-20/README.md`): theta has two Metal kernels and runs
+the faster one that takes the tree. The breadth-first kernel (one pass per tree level, prefix-sum showdowns since
+2026-12-20) runs turns, flops and river trees of 64 nodes or more in every storage but 16-bit (f32, `low_memory`,
+`storage: "compact"`; 1.0-2.1x the subtree kernel's speed there), exact bunching and ranges under 64 hands. The
+subtree-major kernel (each threadgroup walks a slice of the tree depth-first) runs smaller river trees (1.0-1.5x the
+breadth-first kernel's speed there) and, needing about 16x less GPU memory beyond the tree, whatever tree the
+breadth-first kernel's working rows would not fit in half the available memory; it alone runs `storage: "16bit"`
+(2026-12-21; the CPU's 16-bit rounding, results/gpu_cubecl_storage_2026-12-21). `run.gpu_kernel` says which ran
+(`breadth_first` or `subtree`) and `run.gpu_kernel_note` why; a CPU run has
+neither key. `auto` picks the GPU only where `theta tune` measured it faster on this machine (on an M3 Pro: exact
+bunching); a machine where the GPU is faster gets it from `auto`.
 
 **GPU kernel off the Mac: CubeCL** (Kevin 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
 "cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (bounds-checked)"),
-with the same support and refusals as the wgpu kernel below. `THETA_GPU_KERNEL` = `metal` | `cubecl` | `wgsl` picks the
+with the wgpu kernel's support below plus, since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21), `storage:
+"compact"`, `storage: "16bit"` and exact bunching (16-bit with bunching solves on the CPU). `THETA_GPU_KERNEL` = `metal` | `cubecl` | `wgsl` picks the
 kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`);
 `THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` | `metal` picks CubeCL's runtime. A value this build lacks is the reason of a
 loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".
@@ -1065,7 +1090,7 @@ build it whenever they find a GPU and install its Vulkan driver (Linux) or DXC (
 DX12 on Windows with DXC's `dxcompiler.dll` next to the program or on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
 `THETA_DEVICE=gpu`) uses it; `"auto"` picks it only for a tree class `theta tune` measured faster on that machine, never
 by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`; the compact and
-16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note`. `THETA_GPU_ADAPTER=nvidia`
+16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note` (locks: CubeCL runs them). `THETA_GPU_ADAPTER=nvidia`
 (any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
 on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
 
@@ -1082,6 +1107,10 @@ and are never left on the CPU silently when a GPU is there):
   `gpu` or `both` that cannot run, an unusable GPU, a tree the GPU does not take, locks), the reason is in
   `run.device_warning`, in the answer's `warnings`, once per process on stderr, and on the app's device badge.
   `THETA_DEVICE_WARNINGS=off` silences it (the test suite sets it: the goldens do not depend on the machine).
+- **A GPU that fails during a solve** (a timeout, out of memory, a lost device, or work that never ran): nothing it left
+  is used. `gpu`, `both` and `auto` start again from the first iteration on the CPU and say so in `run.device_note`, the
+  warnings above and `run.gpu_failure` (`device`, `error`, `lost_ms`); a `time_limit` keeps counting from the first
+  start. `gpu_only` gives the error.
 - **`"device": "gpu_only"`** (or `THETA_DEVICE=gpu_only`): the GPU or an error (`device refused: ...`), never a CPU
   solve; for benchmarks and scripts, so a missing driver fails fast. `"gpu"` keeps solving on the CPU with the warning.
 - **auto says why**: "CPU: measured 1.8x faster than the gpu for turn/small/chipev on this machine (theta tune)";
@@ -1318,7 +1347,7 @@ The server's confinement applies: the reference folders must be inside its root 
 
 | Task | Operation (CLI) |
 |---|---|
-| Open a saved hand, sample more | `load` (`theta load`) |
+| Open a saved hand, sample more | `load` (`theta load`). A leafnet or realization save is shown, not sampled on (section 5). |
 | Convert between `.hrcz` and `.theta` | `convert` (`theta convert`) |
 | Solve from a postflop decision of a saved hand | `subtree_from` (`theta subtree-from`) |
 | Hands filtered by EV edge, EV graph | `filter_by_edge`, `ev_graph` |
@@ -1874,7 +1903,7 @@ measures again, so auto never picks a mode the file did not measure.
 
 **The device: the fastest path on any machine** (2026-12-19, `results/tune_any_machine_2026-12-19/README.md`;
 Kevin: "never slower" on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
-exact bunching, storage f32 / `-lowmem` / `-compact`; 16-bit storage runs on the CPU only), `theta tune` races every
+exact bunching, storage f32 / `-lowmem` / `-compact` / `-16bit` (chip EV and payoffs; 16-bit with bunching runs on the CPU)), `theta tune` races every
 path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Metal's subtree kernel, else its
 breadth-first one; elsewhere the CubeCL kernel on its runtime's device, or the wgpu kernel on the adapter wgpu picks,
 `THETA_GPU_ADAPTER` to pick another; the kernel and device are part of the tuning file's fingerprint, so switching
