@@ -219,13 +219,19 @@ code_command() {
   printf '%s' 'mkdir -p /opt/theta && cd /opt/theta && git init -q && git remote add origin https://github.com/kkhuong/theta && t0=$(date +%s%N) && git fetch -q --depth 1 origin $THETA_COMMIT && git checkout -q FETCH_HEAD || { echo THETA-NET SLOW fetch failed; exit 4; }; ms=$(( ($(date +%s%N) - t0) / 1000000 + 1 )); kb=$(du -sk .git | cut -f1); mbps=$(awk -v k=$kb -v ms=$ms '"'"'BEGIN { printf "%.1f", k / 1024 / (ms / 1000) }'"'"'); if awk -v m=$mbps -v t=${THETA_MIN_MBPS:-5} '"'"'BEGIN { exit !(m < t) }'"'"'; then echo THETA-NET SLOW $mbps MB/s for $kb KB; exit 4; fi; echo THETA-NET OK $mbps MB/s for $kb KB; if [ -n "${THETA_PATCH_B64:-}" ]; then echo $THETA_PATCH_B64 | base64 -d | gunzip | git apply --whitespace=nowarn || { echo THETA-PATCH-FAILED; exit 5; }; fi; echo THETA-POD-READY; cd /; '
 }
 
+# The machine record (2026-12-21: the CPU behind a published timing table was never saved): machine_info.sh, shipped
+# base64 as the probe is, writes RESULTS/pod_machine.txt before any job and prints it to the log.
+machine_command() {
+  printf '%s' "echo $(base64 < "$HERE/machine_info.sh" | tr -d '\n') | base64 -d > /root/machine_info.sh; bash /root/machine_info.sh $RESULTS | sed s/^/THETA-MACHINE:/; "
+}
+
 inner_command() {
   if [ "$SSH" = 1 ]; then
     # sshd with the public key from the environment, then wait for /root/stop or THETA_BENCH_MINUTES.
-    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl git >/dev/null && '"$(health_command)$(code_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
+    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl git >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
     return
   fi
-  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
+  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
@@ -244,14 +250,15 @@ pod_body() { # name stop_at
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
     --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
-    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" '{
+    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" \
+    --arg from "$(git -C "$THETA" rev-parse HEAD 2>/dev/null || echo unknown)$([ -z "$(git -C "$THETA" status --porcelain -- . 2>/dev/null | head -1)" ] || echo ' (uncommitted changes)')" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
       cmd: [("timeout --kill-after=60 " + ((($minutes | tonumber) + 30) * 60 | tostring) + " bash -c " + ($inner | @sh))],
       ports: (if $pub != "" then ["22/tcp"] else [] end),
       env: ({NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
             THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick, THETA_BENCH_DEV: $dev,
-            THETA_BENCH_SKIP_MAIN: $skip, THETA_MIN_MBPS: $mbps} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)
+            THETA_BENCH_SKIP_MAIN: $skip, THETA_MIN_MBPS: $mbps, THETA_LAUNCHED_FROM: $from} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)
             + (if $patch != "" then {THETA_PATCH_B64: $patch} else {} end)),
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
@@ -534,7 +541,7 @@ keep_files() { # new kept
 }
 
 # Copies an ssh box's results folder here. `final`: every file compared with the pod's sha256 list (taken before the
-# copy), the folder must not be empty, and the list is saved as SHA256SUMS; up to 3 tries (a file still being written
+# copy), the folder must hold more than the machine record, and the list is saved as SHA256SUMS; up to 3 tries (a file still being written
 # does not match).
 pull_pod() { # pod [final]
   local pod=$1 final=${2:-} dir dest tmp sshc try
@@ -543,11 +550,12 @@ pull_pod() { # pod [final]
   sshc=$(cmd_ssh_for "$pod")
   [ -n "$sshc" ] || { note "no ssh to $pod: its results were not copied"; return 1; }
   sshc="$sshc -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o BatchMode=yes -o LogLevel=ERROR"
+  $sshc "bash -s -- $dir" < "$HERE/machine_info.sh" >/dev/null 2>&1 || note "$pod: the machine record (pod_machine.txt) could not be written"
   for try in 1 2 3; do
     tmp=$(mktemp -d "$(dirname "$dest")/.pull-XXXXXX")
     if $sshc "cd $dir && find . -type f -exec sha256sum {} +" < /dev/null > "$tmp/sums" 2>/dev/null \
       && mkdir "$tmp/new" && $sshc "cd $dir && find . -type f -print0 | tar --null -czf - -T -" < /dev/null 2>/dev/null | tar -C "$tmp/new" -xzf - 2>/dev/null \
-      && { [ "$final" != final ] || { [ -s "$tmp/sums" ] && (cd "$tmp/new" && shasum -a 256 -c "$tmp/sums" >/dev/null 2>&1); }; } \
+      && { [ "$final" != final ] || { grep -qv ' ./pod_machine.txt$' "$tmp/sums" && (cd "$tmp/new" && shasum -a 256 -c "$tmp/sums" >/dev/null 2>&1); }; } \
       && keep_files "$tmp/new" "$dest"; then
       if [ "$final" = final ]; then
         mv "$tmp/sums" "$dest/SHA256SUMS"
