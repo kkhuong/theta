@@ -408,6 +408,16 @@ pub struct Decision {
     pub lock: Option<NodeLock>,
 }
 
+impl Decision {
+    /// An f32 record of a last iterate (low memory, the compact storage): its sums are its regrets floored at 0.
+    fn last_iterate(&self) -> bool {
+        match (&self.regrets, &self.strat_sum) {
+            (Some(r), Some(s)) => r.len() == s.len() && r.iter().zip(s).all(|(x, y)| x.max(0.0) == *y),
+            _ => false,
+        }
+    }
+}
+
 impl Index {
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
         let io = |e: std::io::Error| format!("the file ends early: {e}");
@@ -604,6 +614,26 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision) {
     a.locked = d.locked;
     a.set_strategy_lock(d.lock.take());
+    // A decision without sums (low memory, the compact storage's rows; unparked by `install`) answers with the regret
+    // match of its regrets: they get the file's answer, the regrets of a last-iterate file (its sums are its regrets
+    // floored at 0) or else the file's average strategy, whose regret match is itself (8-bit rows: to their 4
+    // significant bits; of the other files they take only last-iterate ones, `install` refuses the others).
+    let no_sums = match a.packed.as_deref() {
+        Some(pk) => pk.is_fp8() && !pk.has_sums8(),
+        None => a.strat_sum.is_empty() && !a.regrets.is_empty(),
+    };
+    if no_sums {
+        let answer = match &d.regrets {
+            Some(r) if d.last_iterate() => r,
+            _ => &d.strategy,
+        };
+        match a.packed.as_deref_mut() {
+            // `store`: a compact save's decoded codes come back as the same codes.
+            Some(pk) => pk.store(answer, answer),
+            None => a.regrets.assign(answer),
+        }
+        return;
+    }
     let sixteen = a.packed.as_ref().is_some_and(|p| !p.is_fp8());
     // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
     match (d.regrets, d.strat_sum, d.packed) {
@@ -649,9 +679,12 @@ fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32]) {
 
 /// Puts a file's numbers into `game`, which the caller built from [`Index::settings`] (with the
 /// same isomorphism; another storage's numbers are converted, `install_one`). Fails, changing
-/// nothing, unless every decision has the file's shape (path, player, actions, hands).
+/// nothing, unless every decision has the file's shape (path, player, actions, hands), or where
+/// the compact storage's 8-bit rows cannot hold a file of average strategies.
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
+    // A parked low-memory game keeps its regrets in `strat_sum`: back where `install_one` looks for them.
+    game.unpark_last_iterate();
     if index.meta["isomorphic"].as_bool() != Some(game.is_isomorphic()) {
         return Err("the file was saved from a game with the other isomorphism setting".into());
     }
@@ -674,6 +707,17 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
                 let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
                 if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
                     return Err(format!("the decision at {path} differs from the file's"));
+                }
+                // Another storage's record goes in converted (`install_one`: a 16-bit record decoded into f32 rows,
+                // an f32 one encoded into 16-bit rows), except into the compact storage's 8-bit river rows without
+                // sums: they hold a last iterate to 4 significant bits, and a file of average strategies (an f32
+                // record whose sums are not its floored regrets, a 16-bit one) would not show as saved. (A
+                // Strategy16 file, for viewing, goes in to those 4 bits.)
+                let average_file = d.packed.is_some() || (d.regrets.is_some() && !d.last_iterate());
+                if a.packed.as_ref().is_some_and(|p| p.is_fp8() && !p.has_sums8()) && average_file {
+                    return Err(format!(
+                        "{path}: the file holds average strategies, the compact storage only a last iterate in 8 bits: open it with another storage"
+                    ));
                 }
             }
         }
@@ -761,6 +805,43 @@ mod tests {
             file.set_position(0);
             assert!(install(&mut game(!iso), &mut file).is_err());
         }
+    }
+
+    /// The compact storage saved as `Strategy16` (theta-study's ladder saves its steps so) and opened again into the
+    /// compact storage: its 8-bit river rows got zero regrets, so every river played uniformly. They get the saved
+    /// strategies as regrets now, whose regret match is the strategy to the rows' 4 significant bits.
+    #[test]
+    fn strategy16_of_the_compact_storage_opens_in_it() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let li = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        let build = || {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || game(false));
+            g.set_kernel_options(li);
+            g
+        };
+        let mut g = build();
+        for _ in 0..60 {
+            g.iterate();
+        }
+        let mut file = std::io::Cursor::new(Vec::new());
+        save(&g, "{}", &mut file, Options { precision: Precision::Strategy16, ..Options::default() }).unwrap();
+        let mut h = build();
+        file.set_position(0);
+        install(&mut h, &mut file).unwrap();
+        let (mut worst, mut rivers) = (0.0f32, 0);
+        let (a, b) = (decisions(&g, &[]), decisions(&h, &[]));
+        for ((path, x), (_, y)) in a.iter().zip(&b) {
+            if x.board.len() == 5 {
+                rivers += 1;
+                let (n, k) = (hands_of(x), x.actions.len());
+                let (sx, sy) = (average(&x.sums(), k, n), average(&y.sums(), k, n));
+                let gap = sx.iter().zip(&sy).map(|(p, q)| (p - q).abs()).fold(0.0, f32::max);
+                assert!(gap < 0.1, "{path}: a frequency off by {gap}");
+                worst = worst.max(gap);
+            }
+        }
+        assert!(rivers > 0, "no river decision");
+        println!("{rivers} river decisions, largest frequency gap {worst}");
     }
 
     /// A low-memory game between steps (not parked: no sums, the regrets are the last iterate) saved as
