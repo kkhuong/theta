@@ -564,7 +564,7 @@ export function postflopPage() {
   const lineEl = h('nav', { class: 'line', 'aria-label': 'Line' });
   const nodeHead = h('div', { class: 'node-info' });
   const actsEl = h('div', { class: 'acts', role: 'toolbar', 'aria-label': 'Actions' });
-  const rv = createRangeViewer({ title: '' });
+  const rv = createRangeViewer({ title: '', onUnit: () => draw() });
   const study = createStudy({ onFilter: () => draw() });
   const pair = sideBySide(rv);
   let studyPath = null;
@@ -759,11 +759,11 @@ export function postflopPage() {
       const k = classOfHand(x.hand);
       const name = CLASS_NAMES[k];
       if (!combos.has(name)) combos.set(name, []);
-      combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, eqr: x.eqr, aev: x.action_ev });
+      combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, eqr: x.eqr, chip: x.chip_ev, aev: x.action_ev });
     }
     rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
-    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', ...eqrExtras() });
+    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', evUnits: evUnitsOf(), ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
@@ -789,6 +789,36 @@ export function postflopPage() {
   }
   function viewKey() { return `${view}|${handle}|${path}|${solveTick}|${view === 'why' ? whyTarget ?? '' : ''}`; }
   const unitOf = () => (node.ev_units === 'payout' ? '$' : 'bb');
+
+  /** The EV units of a payout-model (ICM) node, GTO Wizard's, for the range viewer's unit select: chip EV in bb
+   *  (the default), CSTE, CSTE % of pot, $EV and TEQ, then the engine's own $ equity. The API gives the numbers
+   *  (postflop_node's icm_units: each player's value of folding now and what one payout unit is in each unit,
+   *  theta-payout evunits), so every unit here is (EV − fold value) × that. None under chip EV. */
+  function evUnitsOf() {
+    if (node?.ev_units !== 'payout' || node.type !== 'decision') return undefined;
+    const units = [];
+    if (Object.values(node.grid || {}).some((g) => g?.chip_ev != null)) {
+      units.push({ id: 'bb', label: 'bb', symbol: 'bb', title: 'Chip EV in big blinds: the same strategies valued in chips', value: (c) => c.chip ?? null });
+    }
+    const iu = node.icm_units;
+    const fold = iu?.fold_value?.[node.player === 'OOP' ? 'oop' : 'ip'];
+    const per = iu?.per_payout;
+    if (Number.isFinite(fold) && per) {
+      const unit = (id, label, symbol, k, pct, title) => {
+        if (!Number.isFinite(k)) return;
+        const f = k * (pct ? 100 : 1);
+        const map = (x) => (x - fold) * f;
+        units.push({ id, label, symbol, title, value: (c) => (c.ev != null && Number.isFinite(c.ev) ? map(c.ev) : null), map });
+      };
+      const chips = `${fmt.num(iu.chips_in_play, 1)} bb in play`;
+      unit('cste', 'CSTE', 'bb CSTE', per.cste, false, `Chip-scaled tournament equity: $EV × chips in play ÷ prizes left, in bb (${chips}, ${fmt.num(iu.prizes_left, 0)} left); folding = 0`);
+      unit('pot', 'CSTE % of pot', '% of pot', per.cste_pot, true, `CSTE ÷ the pot (${fmt.bb(iu.pot)} bb): the share of the pot's value the hand captures`);
+      unit('usd', '$EV', '$', per.usd, false, 'Prize money won or lost under ICM against folding now');
+      unit('teq', 'TEQ', '% TEQ', per.teq, true, `Table equity: $EV ÷ the table's $EV (OOP's + IP's here, ${fmt.num(iu.table_ev, 0)})`);
+    }
+    if (units.length) units.push({ id: 'equity', label: '$ equity', symbol: '$', native: true, title: 'The hand\'s whole prize equity, not against folding' });
+    return units;
+  }
 
   // ---------- EV / EQ / EQR (computed by the API: postflop_node's values, class_values, eqr) ----------
   const EQR_HELP = 'EQ: equity against the other range here (its share of the pot if the board is run out with no more betting). EV: the hand\'s EV from here (theta counts chips already put in since the start of the spot as spent). EQR = EV as a share of the pot / (EQ x P), P the pot as GTO Wizard counts it: the pot when the street began plus the player\'s chips on this street plus his chips on it when he last decided (facing a bet: his chips twice, so the bet still to call is left out); with no bet outstanding P is the whole pot. 100% realises exactly its equity, more overrealises, less underrealises.';
@@ -1082,7 +1112,12 @@ export function postflopPage() {
     const hands = (node.hands || []).filter((x) => x.weight > 0.0005);
     const sel = rv.selected;
     const rows = hands.filter((x) => (sel == null ? true : classOfHand(x.hand) === sel) && study.matches(x.hand));
-    const val = (x) => (sortKey === 'ev' ? x.ev : sortKey === 'eq' ? x.equity : sortKey === 'eqr' ? x.eqr : sortKey === 'chip' ? x.chip_ev : sortKey === 'w' ? x.weight : sortKey === 'hand' ? 0 : x.strategy?.[Number(sortKey.slice(1))]) ?? -Infinity;
+    const icm = node.ev_units === 'payout';
+    // The range viewer's EV unit, when it is one of the ICM units (CSTE, % of pot, $EV, TEQ).
+    const eu = icm ? rv.evUnit() : null;
+    const inUnit = eu && !eu.native && eu.id !== 'bb' ? (x) => eu.value({ ev: x.ev }) : null;
+    if (!inUnit && sortKey === 'u') sortKey = 'ev';
+    const val = (x) => (sortKey === 'ev' ? x.ev : sortKey === 'eq' ? x.equity : sortKey === 'eqr' ? x.eqr : sortKey === 'chip' ? x.chip_ev : sortKey === 'u' && inUnit ? inUnit(x) : sortKey === 'w' ? x.weight : sortKey === 'hand' ? 0 : x.strategy?.[Number(sortKey.slice(1))]) ?? -Infinity;
     rows.sort((a, b) => (sortKey === 'hand' ? sortDir * a.hand.localeCompare(b.hand) : sortDir * (val(a) - val(b))));
     const th = (key, label, cls = 'num') => {
       const t = h('th', { class: `${cls} sortable`, 'aria-sort': sortKey === key ? (sortDir < 0 ? 'descending' : 'ascending') : null, tabindex: 0 }, label);
@@ -1091,10 +1126,9 @@ export function postflopPage() {
       t.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); });
       return t;
     };
-    const icm = node.ev_units === 'payout';
     const withEqr = nodeHasEqr();
     if (!withEqr && sortKey === 'eqr') sortKey = 'ev';
-    const head = h('tr', { title: EQR_HELP }, th('hand', 'Hand', ''), th('w', 'Weight'), th('eq', 'EQ'), th('ev', icm ? 'EV $' : 'EV'), icm ? th('chip', 'Chip EV') : null, withEqr ? th('eqr', 'EQR') : null, deco.map((a) => th(`a${a.index}`, h('span', null, h('span', { class: 'sw', style: { background: a.color } }), shortLabel(a.label)))));
+    const head = h('tr', { title: EQR_HELP }, th('hand', 'Hand', ''), th('w', 'Weight'), th('eq', 'EQ'), th('ev', icm ? 'EV $' : 'EV'), icm ? th('chip', 'Chip EV') : null, inUnit ? th('u', eu.label) : null, withEqr ? th('eqr', 'EQR') : null, deco.map((a) => th(`a${a.index}`, h('span', null, h('span', { class: 'sw', style: { background: a.color } }), shortLabel(a.label)))));
     const shown = rows.slice(0, 300);
     const body = shown.map((x) => h('tr', null,
       h('td', null, cardsText(canonCombo(x.hand))),
@@ -1102,6 +1136,7 @@ export function postflopPage() {
       h('td', { class: 'num' }, fmt.pct1(x.equity)),
       h('td', { class: 'num' }, fmt.num(x.ev, 2)),
       icm ? h('td', { class: 'num' }, fmt.num(x.chip_ev, 2)) : null,
+      inUnit ? h('td', { class: 'num' }, fmt.num(inUnit(x), 2)) : null,
       withEqr ? h('td', { class: 'num', title: x.eqr == null ? (node.eqr_note || 'EQR is not defined where EQ is 0') : null }, x.eqr == null ? '–' : fmt.pct(x.eqr)) : null,
       deco.map((a) => h('td', { class: 'num' }, fmt.pct(x.strategy?.[a.index])))));
     return h('div', { class: 'sec' },
