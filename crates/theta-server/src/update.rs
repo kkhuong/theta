@@ -360,7 +360,40 @@ pub fn own_exe() -> Option<PathBuf> {
     std::env::current_exe().ok()
 }
 
+/// Whether an update's `cargo build --release` in `root` replaces `exe` (the target directory `target`, default
+/// `root/target`): only then is restarting `exe` running the new version. Restarting another copy (a debug build, a
+/// program copied elsewhere) runs the old version, which finds itself behind and builds and restarts again, forever.
+pub fn update_rebuilds(exe: &Path, root: &Path, target: Option<&Path>) -> bool {
+    let target = target.map_or_else(|| root.join("target"), |t| root.join(t));
+    match (exe.canonicalize(), target.join("release").canonicalize()) {
+        (Ok(exe), Ok(release)) => exe.parent() == Some(release.as_path()),
+        _ => false,
+    }
+}
+
 /// Whether this process is the restart after an update.
 pub fn restarted() -> bool {
     std::env::var_os("THETA_RESTARTED").is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::update_rebuilds;
+
+    /// A server run from a debug build (or a copy elsewhere) restarted itself after an update: the old program,
+    /// still behind, built and restarted again.
+    #[test]
+    fn only_the_program_the_update_builds_is_restarted() {
+        let root = theta_runtime::tempdir::TempDir::new("update-rebuilds");
+        let root = root.path();
+        for dir in ["target/release", "target/debug", "elsewhere/release"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join("theta-website"), b"").unwrap();
+        }
+        assert!(update_rebuilds(&root.join("target/release/theta-website"), root, None));
+        assert!(!update_rebuilds(&root.join("target/debug/theta-website"), root, None));
+        assert!(!update_rebuilds(&root.join("elsewhere/release/theta-website"), root, None));
+        assert!(update_rebuilds(&root.join("elsewhere/release/theta-website"), root, Some(std::path::Path::new("elsewhere"))));
+        assert!(!update_rebuilds(&root.join("target/release/theta-website"), root, Some(&root.join("elsewhere"))));
+    }
 }
