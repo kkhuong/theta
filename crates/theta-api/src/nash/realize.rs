@@ -386,6 +386,7 @@ mod tests {
             target_pct: 2.0,
             max_iterations: 60,
             payoff: None,
+            rake: None,
         };
         match theta_postflop::realize::flop_gpu_ready() {
             Err(why) => {
