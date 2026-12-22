@@ -185,7 +185,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          eval "$(bash scripts/gpu-cloud/runpod.sh start-command)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
+          eval "$(THETA_GPU_HEALTH=0 bash scripts/gpu-cloud/runpod.sh start-command)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
       - name: Decode the results from the log
         shell: bash
         run: |
@@ -255,7 +255,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          eval "$(bash scripts/gpu-cloud/runpod.sh start-command --script scripts/gpu-cloud/setup_check.sh)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
+          eval "$(THETA_GPU_HEALTH=0 bash scripts/gpu-cloud/runpod.sh start-command --script scripts/gpu-cloud/setup_check.sh)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
       - name: Decode the results from the log
         shell: bash
         run: |
