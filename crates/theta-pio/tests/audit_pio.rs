@@ -177,7 +177,7 @@ fn exploitable(s: &mut Session) -> f64 {
 /// golden river spot after 5000: auto 0.66, v4_large 0.79, original_pio 23.2, pio_cfr 0.001). Ignored until the
 /// walks are fixed: see ~/Code/handoff/theta-2026-12-22/audit-pio.md.
 #[test]
-#[ignore = "BUG (audit-pio): v4_small, v4_large and original_pio stall above the equilibrium"]
+#[ignore = "BUG (audit-pio): v4_small and v4_large stall above the equilibrium"]
 fn walks_converge_on_a_river() {
     let mut bad = vec![];
     for alg in ["auto", "v4_small", "v4_large", "pio_cfr", "original_pio"] {
@@ -190,30 +190,13 @@ fn walks_converge_on_a_river() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// `original_pio` on a river: it started every river decision at pure rows it could never leave (exploitable
+/// for 25 % of the pot here whatever the iteration count; 23 % on the golden river spot). After the fix the
+/// polar river converges like `pio_cfr`.
 #[test]
-#[ignore]
-fn probe_original_pio_steps() {
-    let mut s = Session::new();
-    for l in [
-        "set_threads 1", "set_range OOP AcQh", "set_range IP KhKs,6c5d", "set_board KcQd7h4s2c",
-        "set_pot 0 0 100", "set_eff_stack 100", "set_bet_sizes oop,river,bet,", "set_bet_sizes ip,river,bet,100",
-        "set_bet_sizes oop,river,raise,", "set_bet_sizes ip,river,raise,", "set_algorithm original_pio",
-    ] {
-        run(&mut s, l);
-    }
-    run(&mut s, "build_tree");
-    let names = hand_order(&mut s);
-    let at = |n: &str| names.iter().position(|x| x == n).unwrap();
-    let (kk, air, aq) = (at("KsKh"), at("6c5d"), at("AcQh"));
-    for i in 0..8 {
-        let ip = nums(&run(&mut s, "show_strategy r:0:c"));
-        let oop = nums(&run(&mut s, "show_strategy r:0:c:b100"));
-        let ev = nums(&run(&mut s, "calc_ev IP r:0:c"));
-        println!(
-            "STEP {i}: IP kk check/bet {:.4}/{:.4} air {:.4}/{:.4} | OOP fold/call {:.4}/{:.4} | ev kk {:.2} air {:.2}",
-            ip[0][kk], ip[1][kk], ip[0][air], ip[1][air], oop[0][aq], oop[1][aq], ev[0][kk], ev[0][air]
-        );
-        run(&mut s, "go 1 steps");
-        run(&mut s, "wait_for_solver");
-    }
+fn original_pio_solves_a_river() {
+    let mut s = polar("original_pio");
+    let e = exploitable(&mut s);
+    assert!(e < 0.5, "original_pio: exploitable for {e} of a 100 pot");
 }
+

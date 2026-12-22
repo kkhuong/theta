@@ -650,6 +650,54 @@ pub(crate) fn quantize_original_pio_small(row: &mut [f32]) {
     row[front] = if rem > 0.0 { rem } else { 0.0 };
 }
 
+/// The starting strategy of a fresh decision: `1/n` on every action for every hand the player can hold,
+/// on every street. A locked node and a hand under a combo lock keep their rows.
+///
+/// Not `original_pio_equal_action` (the `set_equal_strats` fill): on the river that fill leaves the combos
+/// whose index is 1081 or more at zero (they play the last action only) and gives a masked two-action
+/// node `1/(n-1)` = 1 on its first action. Both are pure strategies, and `original_pio_hand` weights each
+/// action's move by its own probability, so a pure row never moves again: river solves stayed exploitable
+/// for 23-47 % of the pot whatever the iteration count (audit 2026-12-22, `walks_converge_on_a_river`).
+pub(crate) fn original_pio_start_action(
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &PioSlot,
+    hands: &[Vec<(Card, Card)>; 2],
+    small: bool,
+) {
+    let n_act = a.actions.len();
+    if n_act < 2 || a.locked || a.board.is_empty() {
+        return;
+    }
+    let mine = &hands[a.player];
+    let n = mine.len();
+    if n == 0 || a.strat_sum.len() != n_act * n {
+        return;
+    }
+    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    let share = 1.0 / n_act as f32;
+    let mut row = vec![0.0f32; n_act];
+    for (h, &(c1, c2)) in mine.iter().enumerate() {
+        let idx = combo_index(c1, c2);
+        let byte_at = strength.as_ref().map_or(idx, |pos| pos[idx] as usize);
+        if mask_owned.as_deref().is_some_and(|bytes| bytes.get(byte_at).copied().unwrap_or(0) != 0) {
+            continue;
+        }
+        let mut acc = 0.0f32;
+        for x in &mut row[..n_act - 1] {
+            *x = share;
+            acc += share;
+        }
+        row[n_act - 1] = 1.0 - acc;
+        if small {
+            quantize_original_pio_small(&mut row);
+        }
+        for (k, x) in row.iter().enumerate() {
+            a.strat_sum[k * n + h] = *x;
+        }
+    }
+}
+
 pub(crate) fn original_pio_init(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2], small: bool) {
     match node {
         Node::Action(a) => {
@@ -657,7 +705,7 @@ pub(crate) fn original_pio_init(node: &mut Node, pio: &PioNodes, hands: &[Vec<(C
             let a_pio = &mut *a_slot;
             let n_act = a.actions.len();
             if n_act >= 2 && a.strat_sum.iter().all(|&s| s == 0.0) {
-                original_pio_equal_action(a, a_pio, hands, small);
+                original_pio_start_action(a, a_pio, hands, small);
             }
             for child in &mut a.children {
                 original_pio_init(child, pio, hands, small);
