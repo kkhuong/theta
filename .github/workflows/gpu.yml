@@ -187,7 +187,7 @@ jobs:
           set -o pipefail
           # The pod fetches its commit into /opt/theta (--commit); here the checkout is the code (the eval would expand
           # the fetch's shell variables on the runner).
-          ln -sfn "$GITHUB_WORKSPACE" /opt/theta
+          rm -rf /opt/theta && ln -s "$PWD" /opt/theta && ls /opt/theta/scripts/gpu-cloud/ >/dev/null
           eval "$(THETA_GPU_HEALTH=0 bash scripts/gpu-cloud/runpod.sh start-command)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
       - name: Decode the results from the log
         shell: bash
@@ -260,7 +260,7 @@ jobs:
           set -o pipefail
           # The pod fetches its commit into /opt/theta (--commit); here the checkout is the code (the eval would expand
           # the fetch's shell variables on the runner).
-          ln -sfn "$GITHUB_WORKSPACE" /opt/theta
+          rm -rf /opt/theta && ln -s "$PWD" /opt/theta && ls /opt/theta/scripts/gpu-cloud/ >/dev/null
           eval "$(THETA_GPU_HEALTH=0 bash scripts/gpu-cloud/runpod.sh start-command --script scripts/gpu-cloud/setup_check.sh)" 2>&1 | tee "$RUNNER_TEMP/pod.log"
       - name: Decode the results from the log
         shell: bash
