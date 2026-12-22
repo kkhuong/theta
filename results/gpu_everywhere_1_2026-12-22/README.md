@@ -1,8 +1,26 @@
 # GPU everywhere, phase 1: realization and label flop solves, CPU vs GPU vs both (2026-12-22)
 
-**Status: the timings below are provisional** (a noisy machine). A quiet rerun under `bench.sh lock --quiet` (strict:
-never timed noisy) is in `raw/flop_paths_quiet.txt` when the machine allows it. The accuracy section does not depend
-on load.
+**Quiet timings (final for this commit)**: `raw/flop_paths_quiet.txt`. The run was under `bench.sh lock --quiet`,
+started at a load of 2.9 at 07:05 (`quiet: 07:05:44, load 2.88`), with 3 interleaved runs per path after a warm-up.
+The first, noisy run (`raw/flop_paths.txt`, load 28-49) is kept below for the record. It got the GPU alone wrong:
+other agents' GPU tests were sharing the GPU.
+
+| class | cpu | workers (CPU + GPU worker) | gpu alone | largest EV gap vs CPU (% of pot) |
+|---|---|---|---|---|
+| realize, chip EV | 16.9 s | 14.2 s (−16 %) | **12.5 s (−26 %)** | workers 0.10, gpu 0.34 |
+| realize, ICM | 23.6 s | 19.8 s (−16 %) | **18.4 s (−22 %)** | workers 0.30, gpu 1.18 |
+| label, ICM | 25.8 s | 21.4 s (−17 %) | **18.6 s (−28 %)** | workers 0.30, gpu 1.18 |
+| label, chip EV | 15.4 s | 13.8 s (−10 %) | **12.5 s (−19 %)** | workers 0.10, gpu 0.34 |
+
+- On a quiet machine **the GPU alone was the fastest path in all four classes**: 3.1-4.7 s per flop, against two
+  CPU workers sharing every core. The GPU worker took only 1 of the 4 flops. The queue rule it was measured with,
+  postflop_report's, never let the GPU take the last job.
+- That rule is now changed (`theta_runtime::workers::gpu_takes`). The GPU worker takes a job whenever it finishes
+  it no later than a CPU worker would, so a faster GPU takes the tail. With these paces it would do about 3 of the 4
+  flops, and the batch should end near the GPU-alone time or below it. **The after-measurement is pending**: the
+  timing window closed at 08:00, and a new release build is needed first. Run `measure_flop_paths` under
+  `bench.sh lock --quiet` tonight.
+- Every run per path was within about ±1 s, so these are firm for this machine.
 
 Branch `theta-gpu-everywhere-1`. What it measures: the flop solves of the equity-realization rounds and of the
 leaf-net labels, on the three paths the new device decision can choose:
@@ -28,7 +46,7 @@ leaf-net labels, on the three paths the new device decision can choose:
   28 at the end, with other agents' builds and tests running. bench.sh marked the run noisy after waiting 1800 s for
   quiet. Read these numbers as a direction, not a final timing.
 
-## Timings, provisional (raw: `raw/flop_paths.txt`)
+## The first run, noisy (raw: `raw/flop_paths.txt`; superseded by the quiet run above)
 
 | class | cpu | workers (CPU + GPU worker) | gpu alone | largest EV gap vs CPU (% of pot) |
 |---|---|---|---|---|
@@ -44,16 +62,12 @@ leaf-net labels, on the three paths the new device decision can choose:
 - "realize, chip EV" and "label, chip EV" are the same work. Their CPU times (36.2 s and 15.9 s) differ only
   because of the machine's load at the time: that is the size of the noise.
 
-## Reading
+## Reading (the noisy run)
 
-- **CPU + GPU worker beat the CPU alone by 14-20 % in all four classes.** On this machine, both the rounds and the
-  labels should take `workers` once `theta tune` measures them on a quieter machine. Nothing changes until it does:
-  an unmeasured class stays on the CPU.
-- **The GPU alone was slower than the CPU** in three of the four classes, and only level with it for chip-EV
-  realization. One flop at a time leaves most of the M3 Pro's GPU idle on trees this small. For this reason tune
-  races only `cpu` and `workers`: both users of these classes run a GPU choice as one GPU worker.
-- The f32 GPU's gaps of about 1.1 % of the pot under ICM are within the 2 % label bar; see the accuracy section for
-  the one-step spread rule.
+- CPU + GPU worker beat the CPU alone by 14-20 % in all four classes, as in the quiet run.
+- The GPU alone looked slower than the CPU, but that came from GPU contention; the quiet run shows the opposite.
+- tune races `cpu` and `workers` because both users of these classes run a GPU choice as a GPU worker. With the new
+  queue rule, `workers` gets the GPU's speed on most flops.
 
 ## Accuracy: CPU vs GPU at the 2 %, 0.5 % and 0.05 % targets (raw: `raw/gaps_target_*.txt`)
 

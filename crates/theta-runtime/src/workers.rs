@@ -2,8 +2,10 @@
 //! postflop_report): independent jobs (a report's flops, leaf-net label spots, a realization round's flops) taken
 //! from one queue, the CPU workers from the front, a GPU worker from the back.
 //!
-//! - The GPU worker takes a job only while the CPU workers would not finish the rest before it, by the paces so far,
-//!   so the last jobs do not wait on the slower device.
+//! - The GPU worker takes a job when it finishes one no later than a CPU worker would (its pace at most the CPU's;
+//!   before any CPU job has finished, at most the time the batch has run, a lower bound of the CPU's pace), or while
+//!   the CPU workers would not finish the rest before it (postflop_report's rule): the last jobs never wait on the
+//!   slower device, and a faster GPU takes them (measured 2026-12-22: results/gpu_everywhere_1_2026-12-22).
 //! - A job the GPU refuses ([`Job::Refused`]) goes back to the CPU workers and the GPU worker stops.
 //! - The first failure (or a job's [`Job::Stop`], or `cancel`) stops every worker after its current job.
 //! - Results come back in job order, each with the worker that did it.
@@ -116,6 +118,7 @@ pub fn run<R: Send>(
     let gpu_refused: Mutex<Option<String>> = Mutex::new(None);
     // Seconds per job so far: (sum, count) per worker kind (0 CPU, 1 GPU).
     let paces = Mutex::new([(0.0f64, 0usize); 2]);
+    let started = std::time::Instant::now();
     let worker = |w: Worker| loop {
         if stopped.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
             return;
@@ -125,11 +128,7 @@ pub fn run<R: Send>(
             match w {
                 Worker::Gpu => {
                     let [c, g] = *paces.lock().unwrap();
-                    let keep = match (c.1, g.1) {
-                        // Both known: the CPU workers alone would take longer on what is left than the GPU on one job.
-                        (1.., 1..) => (q.len() as f64 - 1.0) * (c.0 / c.1 as f64) / cpu_workers as f64 >= g.0 / g.1 as f64,
-                        _ => q.len() >= 2,
-                    };
+                    let keep = !q.is_empty() && gpu_takes(q.len(), cpu_workers, (c.1 > 0).then(|| c.0 / c.1 as f64), (g.1 > 0).then(|| g.0 / g.1 as f64), started.elapsed().as_secs_f64());
                     if keep { q.pop_back() } else { None }
                 }
                 Worker::Cpu => q.pop_front(),
@@ -191,6 +190,23 @@ pub fn run<R: Send>(
     }
 }
 
+/// Whether the GPU worker takes the next job (`left` jobs in the queue, this one included): paces are seconds per job so
+/// far (None: none finished yet), `elapsed` the batch's time so far.
+/// - It finishes the job no later than a CPU worker would: a CPU worker needs at least its pace (it may first have to
+///   finish its current job), and before any CPU job has finished, the CPU's pace is more than `elapsed` (every CPU
+///   worker started at the batch's start).
+/// - Or the CPU workers alone would take longer on the rest than the GPU on this one (postflop_report's rule).
+/// - With no GPU pace yet (its first job): only while at least two jobs are left, so a slow GPU never holds the last one.
+fn gpu_takes(left: usize, cpu_workers: usize, cpu_pace: Option<f64>, gpu_pace: Option<f64>, elapsed: f64) -> bool {
+    let Some(g) = gpu_pace else { return left >= 2 };
+    let faster = match cpu_pace {
+        Some(c) => g <= c,
+        None => g <= elapsed,
+    };
+    let rest = cpu_pace.is_some_and(|c| (left as f64 - 1.0) * c / cpu_workers as f64 >= g);
+    faster || rest || (cpu_pace.is_none() && left >= 2)
+}
+
 /// Each worker's share of a batch's threads and memory ([`split_budget`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Budgets {
@@ -245,6 +261,39 @@ mod tests {
         assert_eq!(out.count(Worker::Cpu) + out.count(Worker::Gpu), 40);
         assert!(out.count(Worker::Gpu) > 0, "the GPU worker took jobs");
         assert_eq!(current(), None);
+    }
+
+    /// The rule (2026-12-22): a GPU at least as fast as a CPU worker takes the last jobs too; a slower one leaves them.
+    #[test]
+    fn the_gpu_takes_a_job_when_it_finishes_it_first() {
+        // Its first job: only with another left.
+        assert!(gpu_takes(2, 2, None, None, 0.0));
+        assert!(!gpu_takes(1, 2, None, None, 0.0));
+        // The last job, the GPU faster than a CPU worker: taken (the old rule left it to the CPU).
+        assert!(gpu_takes(1, 2, Some(8.0), Some(3.0), 3.0));
+        // No CPU job done yet after 3.1 s, the GPU's pace 3: the CPU's is more than 3.1, so the GPU is faster.
+        assert!(gpu_takes(1, 2, None, Some(3.0), 3.1));
+        // The GPU slower than a CPU worker, the CPU workers free soon: left to the CPU.
+        assert!(!gpu_takes(1, 2, Some(3.0), Some(8.0), 9.0));
+        assert!(!gpu_takes(1, 2, None, Some(8.0), 4.0));
+        // Slower, but the CPU workers have plenty left: taken (postflop_report's rule).
+        assert!(gpu_takes(10, 2, Some(3.0), Some(8.0), 9.0));
+    }
+
+    /// Four jobs, two CPU workers at 60 ms a job and a GPU at 15 ms: the GPU takes most of them and the batch ends
+    /// well before two CPU rounds (120 ms); before the rule it took one and the batch took two CPU rounds.
+    #[test]
+    fn a_fast_gpu_takes_the_tail() {
+        let never = AtomicBool::new(false);
+        let t = std::time::Instant::now();
+        let out = run(4, plan(2, true), &never, |k, w| {
+            std::thread::sleep(std::time::Duration::from_millis(if w == Worker::Gpu { 15 } else { 60 }));
+            Job::Done(k)
+        }, |_| {});
+        let ms = t.elapsed().as_millis();
+        assert!(out.count(Worker::Gpu) >= 2, "{} jobs on the GPU", out.count(Worker::Gpu));
+        assert!(ms < 110, "{ms} ms");
+        assert_eq!(out.into_results().unwrap(), vec![0, 1, 2, 3]);
     }
 
     #[test]

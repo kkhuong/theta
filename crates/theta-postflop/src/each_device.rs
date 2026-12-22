@@ -2,8 +2,8 @@
 //! the CPU and on every GPU kernel this build has and this machine runs (native Metal breadth-first and subtree,
 //! CubeCL on whichever runtime is built), so an agreement test is written once with the CPU as its reference instead
 //! of once per kernel. [`TestDevice::start`] puts a game on its kernel exactly (no routing, no fallback:
-//! `GpuRun::start_kernel`). Not yet here: the CPU+GPU split at fixed shares (theta-study's engine owns `gpu_split`'s
-//! start; its race and bit-identity tests stay where they are for now).
+//! `GpuRun::start_kernel`). The CPU+GPU split (`device: "both"`, `gpu_split::SplitRun`) runs at the GPU shares 0.3 and
+//! 0.5 where Metal is (its race and bit-identity tests stay in gpu_split).
 
 use crate::gpu_kernel::GpuRun;
 use crate::Game;
@@ -14,6 +14,8 @@ use theta_runtime::device::Kernel;
 pub enum TestDevice {
     Cpu,
     Gpu(Kernel),
+    /// The CPU+GPU split at this GPU share, in thousandths (300: 0.3).
+    Split(u16),
 }
 
 impl TestDevice {
@@ -21,13 +23,17 @@ impl TestDevice {
         match self {
             TestDevice::Cpu => "cpu",
             TestDevice::Gpu(k) => k.name(),
+            TestDevice::Split(300) => "both:0.3",
+            TestDevice::Split(500) => "both:0.5",
+            TestDevice::Split(_) => "both",
         }
     }
 
-    /// The GPU run of `game` on this device's kernel: None on the CPU; Some(Err) when the kernel refuses the game.
+    /// The GPU run of `game` on this device's kernel: None on the CPU and the split (they iterate through
+    /// [`iterate_on`]); Some(Err) when the kernel refuses the game.
     pub fn start(self, game: &mut Game) -> Option<Result<GpuRun, String>> {
         match self {
-            TestDevice::Cpu => None,
+            TestDevice::Cpu | TestDevice::Split(_) => None,
             TestDevice::Gpu(k) => Some(GpuRun::start_kernel(game, k)),
         }
     }
@@ -45,9 +51,19 @@ pub fn kernel_here(k: Kernel) -> bool {
     }
 }
 
-/// The CPU first, then every GPU kernel here.
+/// Whether the CPU+GPU split is built and has a device here.
+pub fn split_here() -> bool {
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    let here = crate::gpu_split::SplitRun::available();
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    let here = false;
+    here
+}
+
+/// The CPU first, then every GPU kernel here, then the split at shares 0.3 and 0.5 where it is here.
 pub fn devices() -> Vec<TestDevice> {
-    std::iter::once(TestDevice::Cpu).chain(Kernel::ALL.into_iter().filter(|&k| kernel_here(k)).map(TestDevice::Gpu)).collect()
+    let split = if split_here() { vec![TestDevice::Split(300), TestDevice::Split(500)] } else { vec![] };
+    std::iter::once(TestDevice::Cpu).chain(Kernel::ALL.into_iter().filter(|&k| kernel_here(k)).map(TestDevice::Gpu)).chain(split).collect()
 }
 
 /// Runs `f` on each of [`devices`], the CPU first (the reference), and says on stderr which ran.
@@ -61,6 +77,16 @@ pub fn each_device(mut f: impl FnMut(TestDevice)) {
 
 /// `iterations` DCFR iterations of `game` on `d` (the GPU's strategy sums synced back), for agreement tests.
 pub fn iterate_on(d: TestDevice, game: &mut Game, iterations: u32) -> Result<(), String> {
+    if let TestDevice::Split(share) = d {
+        #[cfg(all(feature = "gpu", target_os = "macos"))]
+        let out = crate::gpu_split::SplitRun::new(game, Some(share as f32 / 1000.0), 0).and_then(|mut run| {
+            run.iterate(game, iterations)?;
+            run.finish(game)
+        });
+        #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+        let out = Err(format!("the split (share {share}, {iterations} iterations) is not in this build"));
+        return out;
+    }
     match d.start(game) {
         None => {
             for _ in 0..iterations {
@@ -133,5 +159,7 @@ mod tests {
         if !cfg!(feature = "gpu-cubecl") {
             assert!(!d.contains(&TestDevice::Gpu(Kernel::Cubecl)));
         }
+        assert_eq!(d.contains(&TestDevice::Split(300)), split_here());
+        assert_eq!(TestDevice::Split(500).name(), "both:0.5");
     }
 }
