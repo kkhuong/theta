@@ -291,3 +291,42 @@ fn kill_branch_takes_the_action_out_of_the_solve() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// A nodelock holds: IP's r:0:c locked to bet every combo (also the air), then OOP's best answer is to call
+/// AcQh every time (+50 against half value, half air, vs 0 for a fold). Every walk, and the lock still reads back.
+#[test]
+fn locked_bet_all_makes_oop_call() {
+    let mut bad = vec![];
+    for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {
+        let mut s = Session::new();
+        for l in [
+            "set_threads 2", "set_range OOP AcQh", "set_range IP KhKs,6c5d", "set_board KcQd7h4s2c",
+            "set_pot 0 0 100", "set_eff_stack 100", "set_bet_sizes oop,river,bet,", "set_bet_sizes ip,river,bet,100",
+            "set_bet_sizes oop,river,raise,", "set_bet_sizes ip,river,raise,", &format!("set_algorithm {alg}"),
+        ] {
+            run(&mut s, l);
+        }
+        assert!(run(&mut s, "build_tree").starts_with("build_tree ok"));
+        let mut line = String::from("set_strategy r:0:c");
+        for k in 0..2 {
+            for _ in 0..1326 {
+                line.push_str(if k == 0 { " 0" } else { " 1" });
+            }
+        }
+        assert!(run(&mut s, &line).starts_with("set_strategy ok"), "{alg}");
+        assert!(run(&mut s, "lock_node r:0:c").starts_with("lock_node ok"), "{alg}");
+        run(&mut s, "go 500 steps");
+        run(&mut s, "wait_for_solver");
+        let names = hand_order(&mut s);
+        let at = |n: &str| names.iter().position(|x| x == n).unwrap();
+        let ip = nums(&run(&mut s, "show_strategy r:0:c"));
+        let oop = nums(&run(&mut s, "show_strategy r:0:c:b100"));
+        if ip[1][at("KsKh")] < 0.999 || ip[1][at("6c5d")] < 0.999 {
+            bad.push(format!("{alg}: the lock moved: kk {} air {}", ip[1][at("KsKh")], ip[1][at("6c5d")]));
+        }
+        if oop[1][at("AcQh")] < 0.98 {
+            bad.push(format!("{alg}: OOP calls only {}", oop[1][at("AcQh")]));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

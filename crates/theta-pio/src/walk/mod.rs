@@ -326,7 +326,7 @@ impl PioGame {
     /// `t` starts at 1. An unlocked all-zero row is the build fill from
     /// `0x140141050` before the walk. A locked row is left alone, and the
     /// walk still puts the remainder on the last action, so that zero row
-    /// plays the last action. The update runs when the node is locked.
+    /// plays the last action. A locked node is not updated.
     /// theta's own `Game::iterate` is not involved.
     pub fn iterate_pio_cfr(&mut self) {
         self.iterate_pio_cfr_mode(false);

@@ -608,7 +608,8 @@ pub(crate) fn pio_cfr_hand(
 
 /// `pio_cfr` walk. Acting children share both reaches. A non-acting node
 /// multiplies the opponent reach by the played strategy and sums the child
-/// values. One action is a pass-through. A locked node is still updated.
+/// values. One action is a pass-through. A locked node is played and not updated (the reading of Pio
+/// this was ported from updated it, so a nodelock drifted to the unlocked answer: audit 2026-12-22).
 pub(crate) fn pio_cfr_walk(
     g: &Tables,
     node: &mut Node,
@@ -731,6 +732,9 @@ pub(crate) fn pio_cfr_walk(
                     for h in 0..n {
                         v[h] += f64::from(strat[i * n + h]) * va[h];
                     }
+                }
+                if a.locked {
+                    return v;
                 }
                 let pot = a.pot as f32;
                 let width = hand_width(&a.board) as usize;
