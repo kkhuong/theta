@@ -241,48 +241,70 @@ impl GpuMultiway {
         self.profile
     }
 
-    fn run(&mut self, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) {
+    /// One command buffer of passes (`f`), waited for. `last`: the traverser whose root values the passes end by
+    /// writing (`None`: not checked). Those values are marked unwritten first and checked after (`gpu_fault`): a command
+    /// that was skipped or broke is an error even when the device reports nothing, as are the device's own errors.
+    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
+        let root = last.map(|t| {
+            let at = self.plan.vs[0] as usize;
+            at..at + self.plan.n[t as usize] as usize
+        });
+        if let Some(r) = root.clone() {
+            self.b.val.view()[r].fill(crate::gpu_fault::UNWRITTEN);
+        }
         let mut e = Enc {
             b: &self.b,
-            pass: Pass::new(&self.queue),
+            pass: Pass::new(&self.queue)?,
+            failed: None,
             slots: self.slots,
             pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3],
             tg: [self.tg_term, self.tg_down, self.tg_hand],
             profile: self.profile.as_mut(),
         };
         f(&self.plan, &mut e, &mut self.state);
-        e.pass.finish();
+        let Enc { pass, failed, .. } = e;
+        if let Some(why) = failed {
+            return Err(why);
+        }
+        pass.finish()?;
+        match root {
+            Some(r) => crate::gpu_fault::written(&self.b.val.view()[r], "the root's values"),
+            None => Ok(()),
+        }
     }
 
-    /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`).
-    pub fn iterate(&mut self, count: u32) {
+    /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`). After an error the state is
+    /// not to be used (part of an iteration may have run).
+    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
         for _ in 0..count {
-            self.run(|p, d, s| plan::iterate(p, d, s));
+            // The passes end with the last traverser's `up` at the root.
+            self.run(Some(2), |p, d, s| plan::iterate(p, d, s))?;
         }
+        Ok(())
     }
 
     /// Each player's EV under the average strategies and best-response gain against the others' (the CPU's
     /// `exploitability`, from the GPU's f32 values; `norm[p]` = `Game::norm(p)`).
-    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> (Vec<f64>, Vec<f64>) {
-        let ev = self.mode_values(1);
-        let br = self.mode_values(2);
+    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let ev = self.mode_values(1)?;
+        let br = self.mode_values(2)?;
         let ev: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &ev[p])).collect();
         let br: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &br[p])).collect();
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        (ev, gain)
+        Ok((ev, gain))
     }
 
     /// The root value rows of every traverser under `mode` (1 average strategy, 2 best response).
-    fn mode_values(&mut self, mode: u32) -> [Vec<f32>; 3] {
+    fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], String> {
         let mut out: [Vec<f32>; 3] = Default::default();
         let vs0 = self.plan.vs[0] as usize;
         // The average strategy, then each traverser's pass in its own command buffer (the root row read after it).
         for trav in 0..3u32 {
-            self.run(|p, d, s| plan::values_one(p, d, s, mode, trav));
+            self.run(Some(trav), |p, d, s| plan::values_one(p, d, s, mode, trav))?;
             let n = self.plan.n[trav as usize] as usize;
             out[trav as usize] = self.b.val.view()[vs0..vs0 + n].to_vec();
         }
-        out
+        Ok(out)
     }
 
     /// One terminal's values for traverser `trav` under the given reaches (tests and kernel timing): the terminal at
@@ -298,17 +320,19 @@ impl GpuMultiway {
         }
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
         let full = self.plan.term.iter().zip(&self.plan.term3).any(|(r, &m)| m <= at && at < r.1);
-        self.run(|_, d, _| if full { d.term3(&base) } else { d.term(&base) });
+        self.run(None, |_, d, _| if full { d.term3(&base) } else { d.term(&base) }).expect("the terminal kernel");
         let n = self.plan.n[trav as usize] as usize;
         let o = self.plan.vs[v] as usize;
         self.b.val.view()[o..o + n].to_vec()
     }
 
     /// Copy the GPU's regrets, strategy sums and iteration count back into `game` (the game it was built from).
-    pub fn write_back(&mut self, game: &mut Game) {
+    pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+        crate::gpu_fault::copy_back()?;
         let sums: &mut [f32] = if self.plan.sums { self.b.ssum.view() } else { &mut [] };
         plan::scatter_state(game, &self.plan, self.b.regrets.view(), sums);
         game.iterations = self.state.iteration;
+        Ok(())
     }
 }
 
@@ -316,6 +340,8 @@ impl GpuMultiway {
 struct Enc<'a> {
     b: &'a Bufs,
     pass: Pass<'a>,
+    /// The first error (a profiled cut that failed): later dispatches are skipped and `run` returns it.
+    failed: Option<String>,
     slots: u32,
     pipes: [&'a Pipeline; 6],
     tg: [usize; 3],
@@ -323,14 +349,25 @@ struct Enc<'a> {
 }
 
 impl<'a> Enc<'a> {
-    fn bind(&mut self, pipe: usize, p: &Params, bufs: &[&'a dyn Bind]) {
+    /// Binds `pipe`; false after an error (nothing more is dispatched).
+    fn bind(&mut self, pipe: usize, p: &Params, bufs: &[&'a dyn Bind]) -> bool {
+        if self.failed.is_some() {
+            return false;
+        }
         self.pass.bind(self.pipes[pipe], &p.words(), bufs);
+        true
     }
 
     /// The profiled kind's command buffer ends here (profiling only).
     fn cut(&mut self, kind: usize) {
         let Some(prof) = self.profile.as_deref_mut() else { return };
-        let t = self.pass.cut();
+        let t = match self.pass.cut() {
+            Ok(t) => t,
+            Err(e) => {
+                self.failed = Some(e);
+                return;
+            }
+        };
         match kind {
             0 => prof.rm += t,
             1 => prof.down += t,
@@ -350,14 +387,16 @@ impl<'a> Enc<'a> {
 
     fn terminals(&mut self, pipe: usize, p: &Params) {
         let b = self.b;
-        self.bind(
+        if !self.bind(
             pipe,
             p,
             &[
                 &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.utab, &b.ctxs, &b.gstr, &b.hg, &b.seg, &b.sego,
                 &b.cstr, &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.atab, &b.nzi, &b.rank, &b.rofs,
             ],
-        );
+        ) {
+            return;
+        }
         self.groups(p.count, self.tg[0]);
         self.cut(2);
     }
@@ -370,21 +409,27 @@ impl Dispatch for Enc<'_> {
 
     fn rm(&mut self, p: &Params) {
         let b = self.b;
-        self.bind(0, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat]);
+        if !self.bind(0, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat]) {
+            return;
+        }
         self.grid(p.maxn, p.count, self.tg[2]);
         self.cut(0);
     }
 
     fn avg(&mut self, p: &Params) {
         let b = self.b;
-        self.bind(1, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat, &b.ssum]);
+        if !self.bind(1, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat, &b.ssum]) {
+            return;
+        }
         self.grid(p.maxn, p.count, self.tg[2]);
         self.cut(0);
     }
 
     fn down(&mut self, p: &Params) {
         let b = self.b;
-        self.bind(2, p, &[&b.list, &b.kind, &b.par, &b.edge, &b.player, &b.soff, &b.rr, &b.nz, &b.strat, &b.reach, &b.hcombo, &b.cc]);
+        if !self.bind(2, p, &[&b.list, &b.kind, &b.par, &b.edge, &b.player, &b.soff, &b.rr, &b.nz, &b.strat, &b.reach, &b.hcombo, &b.cc]) {
+            return;
+        }
         self.groups(p.count, self.tg[1]);
         self.cut(1);
     }
@@ -399,14 +444,16 @@ impl Dispatch for Enc<'_> {
 
     fn up(&mut self, p: &Params) {
         let b = self.b;
-        self.bind(
+        if !self.bind(
             4,
             p,
             &[
                 &b.list, &b.kind, &b.player, &b.fc, &b.nch, &b.soff, &b.rr, &b.nz, &b.strat, &b.regrets, &b.ssum, &b.reach, &b.val,
                 &b.vs, &b.edge, &b.cf, &b.ioff, &b.iso, &b.perm, &b.hcombo, &b.cc, &b.nzi,
             ],
-        );
+        ) {
+            return;
+        }
         let n = [p.n0, p.n1, p.n2][p.trav as usize];
         self.grid(n, p.count, self.tg[2]);
         self.cut(3);
@@ -453,10 +500,10 @@ fn df_kernel(body: &str, xs: &[f32], outs: usize) -> Result<Vec<f32>, String> {
     let x = Shared::new(&dev, xs)?;
     let mut out = Shared::<f32>::zeros(&dev, outs)?;
     let queue = dev.newCommandQueue().ok_or("no Metal command queue")?;
-    let mut pass = Pass::new(&queue);
+    let mut pass = Pass::new(&queue)?;
     pass.bind(&pipe, &[xs.len() as u32], &[&x, &out]);
     pass.threads(1, 1, 1);
-    pass.finish();
+    pass.finish()?;
     Ok(out.view().to_vec())
 }
 
@@ -465,15 +512,13 @@ impl plan::Solver3 for GpuMultiway {
         GpuMultiway::iteration(self)
     }
     fn iterate(&mut self, count: u32) -> Result<(), String> {
-        GpuMultiway::iterate(self, count);
-        Ok(())
+        GpuMultiway::iterate(self, count)
     }
     fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
-        Ok(GpuMultiway::exploitability(self, game, norm))
+        GpuMultiway::exploitability(self, game, norm)
     }
     fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
-        GpuMultiway::write_back(self, game);
-        Ok(())
+        GpuMultiway::write_back(self, game)
     }
 }
 
@@ -512,7 +557,7 @@ mod tests {
         let run = |profile: bool| {
             let mut s = GpuMultiway::new(&g).unwrap();
             s.set_profile(profile);
-            s.iterate(2);
+            s.iterate(2).unwrap();
             (s.b.regrets.view().iter().map(|x| x.to_bits()).collect::<Vec<_>>(), s.profile())
         };
         let ((plain, none), (profiled, times)) = (run(false), run(true));
@@ -554,9 +599,9 @@ mod tests {
                     let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
                     let mut s = GpuMultiway::new(&g).unwrap();
                     for &it in iters {
-                        s.iterate(it - s.iteration());
-                        let (ev, gain) = s.exploitability(&g, &norm);
-                        s.write_back(&mut g);
+                        s.iterate(it - s.iteration()).unwrap();
+                        let (ev, gain) = s.exploitability(&g, &norm).unwrap();
+                        s.write_back(&mut g).unwrap();
                         let (cev, cgain) = g.exploitability();
                         let pct = |x: f64| 100.0 * x / pot;
                         let (a, b) = (pct(plan::largest_gain(&ev, &gain).unwrap()), pct(plan::largest_gain(&cev, &cgain).unwrap()));
