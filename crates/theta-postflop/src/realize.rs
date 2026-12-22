@@ -608,7 +608,7 @@ pub fn solve_flop_evs_gen(
         }
         (None, None) => None,
     };
-    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, payoff, None, Some(gen))
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, payoff, None, FlopDevice::Cpu, Some(gen))
 }
 
 /// The flop lines of `game` that end in a turn deal (paths to the chance node).
