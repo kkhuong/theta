@@ -1,7 +1,7 @@
 # GTOW ICM reference spots (2026-12-17)
 
 Preflop ICM spots from three real tournaments, with realistic stacks and average stacks at each stage, built so theta
-can be compared with GTO Wizard (GTOW) custom ICM solves now and later. Kevin's request and choice of events,
+can be compared with GTO Wizard (GTOW) custom ICM solves now and later. Requested, with the events chosen by the owner,
 2026-12-17. How the spots were derived, sources and caveats: `results/gtow_icm_reference_2026-12-17/README.md`;
 the builder that writes these files: `results/gtow_icm_reference_2026-12-17/build_spots.sn` (re-run it to rebuild;
 it keeps any collected `gtow` block).
@@ -24,13 +24,13 @@ it keeps any collected `gtow` block).
 | `a1_ft_8` | same | final table | 8 | 2M/4M, BB ante 4M | 45.2bb | U8 41.2 U7 141.8 LJ 37.5 HJ 32.6 CO 8.2 BTN 28.6 SB 52.8 BB 19.0 |
 | `a2_mid_137` | 2026 WSOP Paradise $10K GGMillion$ | mid-ladder (sampled table) | 137 | 20k/40k, BB ante 40k | 34.0bb | U8 72.5 U7 10.2 LJ 33.1 HJ 15.5 CO 52.9 BTN 25.5 SB 41.8 BB 20.0 |
 | `a2_ft_8` | same | final table | 8 | 250k/500k, BB ante 500k | 46.6bb | U8 49.4 U7 8.5 LJ 47.4 HJ 7.2 CO 73.0 BTN 123.0 SB 40.5 BB 23.8 |
-| `b_mid_40` | CoinPoker PGT Side T11 Mini Final Cut 6-Max | mid-money (real hand at 39 left, 5-max table) | 39 | 30K/60K, ante 10K each | 31.0bb | HJ 26.3 CO 17.4 BTN 16.8 SB 66.4 (Kevin) BB 14.2 |
-| `b_ft_6` | same | final table, 6-handed (real hand) | 6 | 150K/300K, ante 50K each | 40.3bb | LJ 58.0 HJ 22.8 CO 48.5 BTN 69.8 SB 21.1 BB 21.5 (Kevin) |
-| `b_3h` | same | 3-handed (real hand) | 3 | 500K/1M, ante 167.5K each | 24.2bb | BTN 41.7 SB 10.4 (Kevin) BB 20.4 |
+| `b_mid_40` | CoinPoker PGT Side T11 Mini Final Cut 6-Max | mid-money (real hand at 39 left, 5-max table) | 39 | 30K/60K, ante 10K each | 31.0bb | HJ 26.3 CO 17.4 BTN 16.8 SB 66.4 (hero) BB 14.2 |
+| `b_ft_6` | same | final table, 6-handed (real hand) | 6 | 150K/300K, ante 50K each | 40.3bb | LJ 58.0 HJ 22.8 CO 48.5 BTN 69.8 SB 21.1 BB 21.5 (hero) |
+| `b_3h` | same | 3-handed (real hand) | 3 | 500K/1M, ante 167.5K each | 24.2bb | BTN 41.7 SB 10.4 (hero) BB 20.4 |
 
 Each spot's `estimated` list says what is not straight from a real count (read it before trusting a spot as "real").
 
-**Multi-flight events (A1, A2)** (Kevin's rule 2026-12-17). A Day 1 flight spot would be its own tournament
+**Multi-flight events (A1, A2)** (our rule, 2026-12-17). A Day 1 flight spot would be its own tournament
 (`field: "flight"`: that flight's entries, players left and real stacks, and a standard payout ladder of the prize
 pool that flight collected, paying the share of the flight that makes Day 2 or is paid on Day 1; the ladder and its
 scaling recorded in the spot). This holds even when making Day 2 is not a cash (e.g. the WPT World Championship): the flight is still
@@ -39,7 +39,7 @@ players left = the combined count, field stacks = the union of the flights' bagg
 combined prize pool and payout ladder (whose bubble may come later, on Day 2 or 3). Every spot here is Day 2 or later, so a1/a2 spots are `"combined"` (none is a
 `"flight"` spot); b is one field (`"single"`).
 
-**Real money bubble, per event** (Kevin: it can fall on Day 1 or later; taken from each event's results, never
+**Real money bubble, per event** (it can fall on Day 1 or later; taken from each event's results, never
 assumed): A1 bubbled on **Day 2**, each Day 2 flight on its own (Day 2a at 234 left in L17, Day 2b at 204 left in
 L18); A2 bubbled on **Day 1**, each of the five flights at the end of its own Day 1 (~15% paid per flight); B (online,
 one field) bubbled at 112 left on its only day. Each spot records `vs_real_bubble` (before / at / after the real
@@ -54,7 +54,7 @@ left / entrants / others; the same numbers are in `spots.json`.
 
 | Spot | Real | Sampled / estimated |
 |---|---|---|
-| `a1_bubble_441` | Entries, payouts, total chips, level L17 (the level of the Day 2a flight's bubble), the stack sizes (the union of both flights' real Day 2 seat-draw counts: Day 2a 420 + Day 2b 312 stacks, L11) | **Combined field** (Day 2 on, Kevin's rule): the flights are one field, so the bubble = paid + 5 = 441 of the combined count. In reality Day 2a (233 paid) and Day 2b (202 paid) bubbled separately at 234 and 204 left, and no count exists at either bubble: the 441 stacks are the 732 real flight stacks resampled at 441 quantiles and scaled to all 1,445,500,000 chips; the table is 8 of them at evenly spaced ranks, the other 433 the field |
+| `a1_bubble_441` | Entries, payouts, total chips, level L17 (the level of the Day 2a flight's bubble), the stack sizes (the union of both flights' real Day 2 seat-draw counts: Day 2a 420 + Day 2b 312 stacks, L11) | **Combined field** (Day 2 on, our rule): the flights are one field, so the bubble = paid + 5 = 441 of the combined count. In reality Day 2a (233 paid) and Day 2b (202 paid) bubbled separately at 234 and 204 left, and no count exists at either bubble: the 441 stacks are the 732 real flight stacks resampled at 441 quantiles and scaled to all 1,445,500,000 chips; the table is 8 of them at evenly spaced ranks, the other 433 the field |
 | `a1_itm_202` | Everything: Day 3 seat draw, table T101, the other 194 stacks, L21 | Button seat (put on seat 8) |
 | `a1_ladder_24` | Everything: Day 4 seat draw, T133 + the 16 others, L31 | Button seat |
 | `a1_ftbubble_9` | Everything: 9-handed redraw, L34 | Button seat |
@@ -67,7 +67,7 @@ left / entrants / others; the same numbers are in `spots.json`.
 
 B caveat: the six stacks at 6 left add up to 72,504,000 (3 left: 72,502,500), 804,000 more than 717 x 100,000 from
 VAULT's tournament row, so the real entry count may be about 725; entries and payouts are used as VAULT has them.
-Kevin's own VAULT name in B is `gtofinance` (`hero: true` on his row). Before 2026-12-17 (second build) the three B spots
+The hero's VAULT name in B is `gtofinance` (`hero: true` on that row). Before 2026-12-17 (second build) the three B spots
 were estimated from a screen read at 71 left and a misread level (BB 220K): that was wrong, the 6-left level is BB 300K.
 
 GTOW custom ICM solves of all 10 spots were collected on 2026-12-17 (the three B spots on their earlier, estimated inputs:
@@ -108,7 +108,7 @@ Chips everywhere (`chips`, `small_blind`, `big_blind`, `ante`, `total_chips`, `o
   `other_stacks_bb`, `other_total_chips`, `other_avg_bb`.
 - `table`: `size`, `button_seat`, `players` in preflop action order (first to act ... BTN, SB, BB): `pos` (ours,
   counted back from the BB: U9 U8 U7 LJ HJ CO BTN SB BB), `pos_gtow` (GTOW's name), `seat` (real seat number),
-  `chips`, `bb`, `name` (when a public chip count or VAULT gave it), `hero: true` (Kevin, B only); `note` says how the table was chosen. Real button seats
+  `chips`, `bb`, `name` (when a public chip count or VAULT gave it), `hero: true` (the VAULT player, B only); `note` says how the table was chosen. Real button seats
   were never published for A1/A2: the button is put on the highest seat. B's are the real buttons from VAULT.
 - `estimated`: what is sampled, scaled, constructed or assumed.
 - `sources`: `[{url, fetched}]`.

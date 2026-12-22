@@ -345,6 +345,10 @@ Not scheduled yet:
   4. 3-way flops in 18 GB: stochastic rounding plus 16-bit last-iterate storage (E13).
   5. River-card (public chance) sampling in the postflop kernel (E12).
 
+  Closed: VAD-CFR (volatility-adaptive discounts, arXiv 2602.16928), tested 2026-12-21: no gain on rivers, turns and leaf-net
+  spots; flops pending. Code archived on branch `theta-vad-cfr` (`c38d9b5`), not merged
+  ([results/vad_cfr_2026-12-21](results/vad_cfr_2026-12-21/README.md)).
+
   New ideas (no published version found):
   - **N1** Warm starts across boards through rank-preserving card maps.
   - **N2** River-card clustering, with the cost of the abstraction reported as exact exploitability.

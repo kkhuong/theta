@@ -29,7 +29,7 @@
 #   cargo build --release -p theta-postflop -p theta-play -p theta-preflop -p theta-cli \
 #       --example pf_perf --example pf_mem --example pf_perf_play --example fgs_bench --bin theta
 #
-# run: first takes the shared benchmark lock (mkdir /Users/kkhuong/Code/.bench_lock, or $BENCH_LOCK; an owner file
+# run: first takes the shared benchmark lock (mkdir ~/Code/.bench_lock, or $BENCH_LOCK; an owner file
 # inside; released on exit only if it is ours; a lock whose bench.sh owner died is removed), then, holding it, waits
 # for a quiet machine (no rustc / cargo, 1-minute load under 3; BENCH_QUIET_MAX=SECONDS gives up with exit 3,
 # BENCH_NO_WAIT=1 skips the wait; past BENCH_QUIET_MAX, default 1800 s, it times anyway, marked noisy). Lock first, so two runners cannot both see a quiet machine and start together. Every repeat is a fresh process under /usr/bin/time -l: wall, CPU (user + sys), peak RSS, peak
@@ -77,7 +77,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 UTIL="$HERE/bench_util.py"
 # The lock is shared by every checkout on Kevin's Mac; elsewhere (an x86_64 machine for scripts/x86-ab.sh) it is
 # the user's own.
-if [ -d /Users/kkhuong/Code ]; then LOCK=${BENCH_LOCK:-/Users/kkhuong/Code/.bench_lock}; else LOCK=${BENCH_LOCK:-$HOME/.theta_bench_lock}; fi
+if [ -d "$HOME/Code" ]; then LOCK=${BENCH_LOCK:-$HOME/Code/.bench_lock}; else LOCK=${BENCH_LOCK:-$HOME/.theta_bench_lock}; fi
 # Portable to Linux and to Windows' Git Bash (2026-12-18, cross-platform phase 1): Python is `snake` on Kevin's Mac,
 # else python3 / python; the timing is BSD `/usr/bin/time -l` (macOS), GNU `/usr/bin/time -v` (Linux), else bash's
 # `time` (Git Bash: wall and CPU, no memory); the load average from sysctl or /proc/loadavg.
