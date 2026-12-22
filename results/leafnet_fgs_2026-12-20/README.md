@@ -302,7 +302,7 @@ $1.75). The Mac can make the data for free: `mac_data.sh night` gives an estimat
 ### Run it with the shared spot ledger (2026-12-21, optional)
 
 Same commands as above, with the spot numbers handed out by the ledger (docs/USAGE.md section 20; crates/theta-ledger/README.md)
-instead of the fixed `FGS_OFFSET` / `ICM_OFFSET` slices. Data collection stays paused until Kevin says go.
+instead of the fixed `FGS_OFFSET` / `ICM_OFFSET` slices. Data collection stays paused until the owner says go.
 
     L="cargo run --release -p theta-ledger --example ledger -- --ledger results/leafnet_fgs_2026-12-20/ledger.log"
     $L init hu-fgs --base 3100000; $L init hu-icm --base 2000000     # once; new numbers start there

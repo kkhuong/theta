@@ -1,7 +1,7 @@
 # theta-ledger: the shared spot ledger
 
 Which spot numbers of which leaf-net dataset are claimed, done, failed or skipped, so several machines split the
-data work without duplicates or gaps (Kevin 2026-12-21). Usage: docs/USAGE.md section 20. Std + serde only.
+data work without duplicates or gaps (the owner, 2026-12-21). Usage: docs/USAGE.md section 20. Std + serde only.
 
 ## Design
 

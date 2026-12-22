@@ -2308,7 +2308,7 @@ VAULT, limits).
 ## 20. Spot ledger
 
 The leaf-net data generators (`leafnet_data`, later `leafnet3_data`) make spot number `n` from its number alone. The
-**spot ledger** (crate `theta-ledger`, Kevin 2026-12-21) lets several workers on several machines (the Mac's CPU workers,
+**spot ledger** (crate `theta-ledger`, the owner, 2026-12-21) lets several workers on several machines (the Mac's CPU workers,
 a GPU worker, Runpod pods) split one number space without duplicates or gaps. Without it nothing changes: workers keep
 their fixed slices (`LEAFNET_WORKER(S)`, `LEAFNET_OFFSET`).
 
