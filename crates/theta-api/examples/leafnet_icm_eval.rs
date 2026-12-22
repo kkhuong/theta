@@ -11,7 +11,9 @@
 //! Errors, in % of the pot: per spot and player, the range-weighted mean error over the classes
 //! ("whole range", root mean square over spots and players) and the mean absolute error of a
 //! class ("single class", weighted by the class's combos on the board). Env: LEAFNET_OFFSET
-//! (first spot number, default 9,000,000), LEAFNET_TARGET / LEAFNET_MAXIT (the solves).
+//! (first spot number, default 9,000,000), LEAFNET_TARGET / LEAFNET_MAXIT (the solves), LEAFNET_SPR_MAX (15).
+//! Each truth line records the settings it was solved at; a run at other settings refuses to reuse it
+//! (LEAFNET_LEGACY_TRUTH=1 reuses lines from before the settings were recorded, checked on their SPR and stop target).
 
 use std::io::{BufRead, Write};
 use theta_preflop::hands::NUM_CLASSES;
@@ -20,7 +22,7 @@ use theta_preflop::realize::{aggregate, equity_vs, flops, solve_flops, FlopReque
 
 #[path = "leafnet_spots/mod.rs"]
 mod spots;
-use spots::{label_version, range, solve_icm, tournament, Rng};
+use spots::{label_version, range, solve_icm, tournament, truth_reusable, truth_settings, Rng};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -36,6 +38,9 @@ fn main() {
     let mut settings = Settings { flops: n_flops, ..Default::default() };
     settings.target_pct = envf("LEAFNET_TARGET", settings.target_pct);
     settings.max_iterations = envf("LEAFNET_MAXIT", settings.max_iterations as f64) as u32;
+    let spr_max = envf("LEAFNET_SPR_MAX", 15.0);
+    let want = truth_settings(n_flops, spr_max, &settings);
+    let legacy_ok = envf("LEAFNET_LEGACY_TRUTH", 0.0) > 0.0;
     let strength = equity_vs(&vec![1.0; NUM_CLASSES], theta_preflop::compat::mode());
     let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
     order.sort_by(|&a, &b| strength[b].total_cmp(&strength[a]));
@@ -68,7 +73,6 @@ fn main() {
         }
         let oop = range(&mut rng, &order, 0.4);
         let ip = range(&mut rng, &order, 0.15);
-        let spr_max = envf("LEAFNET_SPR_MAX", 15.0);
         let spr = (0.6f64.ln() + rng.next() * (spr_max.max(0.7).ln() - 0.6f64.ln())).exp();
         let pot = 10.0;
         rng.next(); // leafnet_data's flop draw
@@ -84,7 +88,12 @@ fn main() {
             frequency: 1.0,
         };
         let line = match truth.get(&n) {
-            Some(l) => l.clone(),
+            Some(l) => {
+                if let Err(e) = truth_reusable(l, spr, &want, legacy_ok) {
+                    panic!("{truth_path}: {e}");
+                }
+                l.clone()
+            }
             None => {
                 let t = std::time::Instant::now();
                 let solver = |r: &FlopRequest| solve_icm(r, &icm);
@@ -109,7 +118,7 @@ fn main() {
                 let l = serde_json::json!({"n": n, "spr": spr, "kind": kind, "delta": solved.delta, "weight": w,
                     "icm": {"features": icm_features(pot, icm.behind, &icm.others, &icm.payouts), "behind": icm.behind, "others": icm.others, "payouts": icm.payouts},
                     "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
-                    "label_version": label_version(theta_postflop::tree::rounding_name(), &settings)});
+                    "label_version": label_version(theta_postflop::tree::rounding_name(), &settings), "truth_settings": want.clone()});
                 writeln!(out, "{l}").expect("write");
                 out.flush().ok();
                 tally.written += 1;

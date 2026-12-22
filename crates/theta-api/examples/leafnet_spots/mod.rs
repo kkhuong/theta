@@ -245,6 +245,42 @@ pub fn label_version(rounding: &str, settings: &theta_preflop::realize::Settings
         "tree": settings.bets.name(), "engine_commit": option_env!("THETA_ENGINE_COMMIT").filter(|c| !c.is_empty())})
 }
 
+/// The settings an accuracy-test truth line was solved at (flops, stop target, iteration cap, SPR range, bet sizes,
+/// rounding): a truth file is reused across runs, and a line solved at other settings is another answer.
+#[allow(dead_code)]
+pub fn truth_settings(n_flops: usize, spr_max: f64, settings: &theta_preflop::realize::Settings) -> serde_json::Value {
+    serde_json::json!({"flops": n_flops, "spr_max": spr_max, "target_pct": settings.target_pct, "max_iterations": settings.max_iterations,
+        "tree": settings.bets.name(), "rounding": theta_postflop::tree::rounding_name()})
+}
+
+/// Whether a truth line may be reused for spot `spr` at `want` ([`truth_settings`]): its recorded settings must equal
+/// them. A line from before they were recorded is checked on what it carries (its SPR, which follows the SPR range, and
+/// its `label_version`); its flop count is unknown, so it is refused unless `legacy_ok` (LEAFNET_LEGACY_TRUTH=1).
+#[allow(dead_code)]
+pub fn truth_reusable(line: &serde_json::Value, spr: f64, want: &serde_json::Value, legacy_ok: bool) -> Result<(), String> {
+    let n = &line["n"];
+    if let Some(have) = line.get("truth_settings") {
+        return if have == want { Ok(()) } else { Err(format!("truth line {n} was solved at {have}, this run is {want}")) };
+    }
+    let line_spr = line["spr"].as_f64().unwrap_or(f64::NAN);
+    if (line_spr - spr).abs() > 1e-9 * spr.abs().max(1.0) {
+        return Err(format!("truth line {n} has SPR {line_spr}, this run draws {spr} (another LEAFNET_SPR_MAX)"));
+    }
+    let lv = &line["label_version"];
+    for k in ["target_pct", "max_iterations", "tree", "rounding"] {
+        if let Some(v) = lv.get(k) {
+            if v != &want[k] {
+                return Err(format!("truth line {n} was solved at {k} {v}, this run is {}", want[k]));
+            }
+        }
+    }
+    if legacy_ok {
+        Ok(())
+    } else {
+        Err(format!("truth line {n} does not record its settings (flop count unknown): set LEAFNET_LEGACY_TRUTH=1 to reuse it, or start a new truth file"))
+    }
+}
+
 /// A random preflop range: 169 weights.
 pub fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
     let width = 0.06 + rng.next() * 0.59;
