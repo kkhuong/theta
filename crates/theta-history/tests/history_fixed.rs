@@ -433,3 +433,18 @@ fn winning_legacy_all_in_for_less_is_a_call() {
     // Over a raise to 180 the same line is a raise, both ways.
     assert_eq!(short(&import(&text, Compat::Fixed).hands), (ActionKind::Raise, 42_900, true));
 }
+
+/// Cake's "is all in 240" is a street total, also for an all-in call for less (hand 7CF1C3A5E800000B: the small
+/// blind, 250 with a 10 ante, all in for 240 facing a raise to 300). HRC: a raise to 240; fixed: a call of 190.
+#[test]
+fn cake_all_in_for_less_is_a_call() {
+    let short = |hands: &[Hand]| -> (ActionKind, i64, bool) {
+        let a = actions(hand(hands, "7CF1C3A5E800000B"))[2];
+        (a.kind, a.amount, a.all_in)
+    };
+    assert_eq!(short(&import_hands("cake.txt", Compat::Fixed)), (ActionKind::Call, 19_000, true));
+    assert_eq!(short(&import_hands("cake.txt", Compat::Hrc)), (ActionKind::Raise, 24_000, true));
+    // An open shove stays a raise.
+    let shove = actions(hand(&import_hands("cake.txt", Compat::Fixed), "7CF1C3A5E800000C"))[0].kind;
+    assert_eq!(shove, ActionKind::Raise);
+}
