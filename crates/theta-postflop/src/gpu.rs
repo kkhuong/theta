@@ -38,7 +38,7 @@ use objc2_metal::{
 };
 
 use crate::arena::BlockRef;
-use crate::gpu_submit::{command_buffer, commit, Submitted};
+use crate::gpu_submit::{command_buffer, commit, CommandBuffer, Submitted};
 use crate::tree::Node;
 use crate::Game;
 
@@ -1315,12 +1315,15 @@ fn gpu_seconds(cb: &ProtocolObject<dyn MTLCommandBuffer>) -> f64 {
     end - start
 }
 
-/// One command buffer and its compute encoder, borrowing what it binds until the GPU is done with it.
+/// One command buffer and its compute encoder, borrowing what it binds until the GPU is done with it. Committed and
+/// waited for through `gpu_submit` (`cut`, `finish`), which reads the command's status: a failed command is an error.
 pub(crate) struct Pass<'a> {
     queue: &'a ProtocolObject<dyn MTLCommandQueue>,
-    cb: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    /// `None` once committed (after a failed `cut`, no new one).
+    cb: Option<CommandBuffer>,
     enc: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
-    /// The encoder still takes commands (Metal aborts the process when an open one is released).
+    /// The encoder still takes commands (Metal aborts the process when an open one is released, or one is used after
+    /// it ended).
     open: bool,
     /// The bound pipeline's largest threadgroup; `None`: nothing bound, no dispatch allowed.
     max_width: Option<usize>,
@@ -1332,10 +1335,10 @@ const PASS_BUFFERS: usize = 30;
 const PASS_PARAM_BYTES: usize = 4096;
 
 impl<'a> Pass<'a> {
-    pub(crate) fn new(queue: &'a ProtocolObject<dyn MTLCommandQueue>) -> Pass<'a> {
-        let cb = queue.commandBuffer().expect("Metal command buffer");
-        let enc = cb.computeCommandEncoder().expect("Metal encoder");
-        Pass { queue, cb, enc, open: true, max_width: None }
+    pub(crate) fn new(queue: &'a ProtocolObject<dyn MTLCommandQueue>) -> Result<Pass<'a>, String> {
+        let cb = command_buffer(queue)?;
+        let enc = cb.computeCommandEncoder().ok_or("Metal: no compute encoder (out of memory, or the device is gone)")?;
+        Ok(Pass { queue, cb: Some(cb), enc, open: true, max_width: None })
     }
 
     /// The next dispatches run `pipe` with `params` at index 0 and `bufs` from index 1.
@@ -1343,11 +1346,12 @@ impl<'a> Pass<'a> {
         let bytes = std::mem::size_of_val(params);
         assert!((1..=PASS_PARAM_BYTES).contains(&bytes), "{bytes} bytes of kernel parameters (1 to {PASS_PARAM_BYTES})");
         assert!(bufs.len() <= PASS_BUFFERS, "{} buffers bound, at most {PASS_BUFFERS}", bufs.len());
+        assert!(self.open, "a pass used after it was committed");
         self.enc.setComputePipelineState(pipe);
         self.max_width = Some(pipe.maxTotalThreadsPerThreadgroup());
         let at = NonNull::from(params).cast::<c_void>();
         // SAFETY: copies the live slice's own size into the command at once: 1 to 4096 bytes, asserted above, as
-        // `setBytes` requires, at slot 0.
+        // `setBytes` requires, at slot 0; the encoder is open (asserted).
         unsafe { self.enc.setBytes_length_atIndex(at, bytes, 0) };
         for (i, b) in bufs.iter().enumerate() {
             let BindRef(raw) = b.raw();
@@ -1359,6 +1363,7 @@ impl<'a> Pass<'a> {
 
     /// The threadgroup width to use: `width`, within what the bound pipeline allows.
     fn width(&self, width: usize) -> usize {
+        assert!(self.open, "a pass used after it was committed");
         let max = self.max_width.expect("a dispatch before any pipeline is bound");
         assert!(width > 0, "a threadgroup of no threads");
         width.min(max)
@@ -1385,23 +1390,27 @@ impl<'a> Pass<'a> {
         self.enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: count, height: 1, depth: 1 }, MTLSize { width, height: 1, depth: 1 });
     }
 
-    /// Run what was dispatched so far, wait, and go on in a new command buffer; the GPU seconds it took.
-    pub(crate) fn cut(&mut self) -> f64 {
-        self.run();
-        let took = gpu_seconds(&self.cb);
-        *self = Pass::new(self.queue);
-        took
+    /// Run what was dispatched so far, wait, and go on in a new command buffer; the GPU seconds it took. On an error
+    /// the pass takes no more commands.
+    pub(crate) fn cut(&mut self) -> Result<f64, String> {
+        let done = self.run()?;
+        let took = gpu_seconds(done.buffer());
+        *self = Pass::new(self.queue)?;
+        Ok(took)
     }
 
     /// Run what was dispatched and wait for it.
-    pub(crate) fn finish(mut self) {
-        self.run();
+    pub(crate) fn finish(mut self) -> Result<(), String> {
+        self.run().map(drop)
     }
 
-    fn run(&mut self) {
+    /// Commits the command buffer and waits for it (`Submitted::wait` reads its status and error).
+    fn run(&mut self) -> Result<Submitted, String> {
         self.close();
-        self.cb.commit();
-        self.cb.waitUntilCompleted();
+        let cb = self.cb.take().ok_or("a pass committed twice")?;
+        let mut done = commit(cb);
+        done.wait()?;
+        Ok(done)
     }
 
     fn close(&mut self) {
@@ -1411,7 +1420,7 @@ impl<'a> Pass<'a> {
     }
 }
 
-/// A pass dropped before `finish` (a panic while encoding) ends its encoder and commits nothing.
+/// A pass dropped before `finish` (a panic or an error while encoding) ends its encoder and commits nothing.
 impl Drop for Pass<'_> {
     fn drop(&mut self) {
         self.close();

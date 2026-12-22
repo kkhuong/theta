@@ -1184,7 +1184,9 @@ storage (16-bit games are solved in f32 on the GPU and written back in 16 bits),
 algorithms, 2 or 4 players, and spots over half the GPU's working memory solve on the CPU, with the reason in
 `run.device_note`. `"gpu_only"` is an error instead of that fallback, `"auto"` takes the GPU from the tree size where
 whole solves measured faster on that kind of GPU (without a measurement: the CPU), `"cpu"` and leaving it out use the CPU. With `device` given the answer has `run.device`, and
-`run.gpu_kernel` (`metal`) after a GPU solve. `THETA_GPU_KERNEL` applies as in section 9. `THETA_GPU3_DF=0` sums the
+`run.gpu_kernel` (`metal`) after a GPU solve. When the GPU fails during the solve (a device error, work it never
+wrote, values that are not numbers, or a final gain far above what it measured), the spot is built again and solved
+from the start on the CPU, with `run.gpu_failure` and the reason in `run.device_note`; under `gpu_only` it is an error. `THETA_GPU_KERNEL` applies as in section 9. `THETA_GPU3_DF=0` sums the
 showdowns in compensated f32 instead of double-float: faster, less exact, for experiments. Design, agreement with the
 CPU and timings: `results/gpu_3way_2026-12-21/README.md`.
 
