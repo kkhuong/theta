@@ -197,7 +197,7 @@ impl Engine {
         from.game(|f| self.game(|g| g.attach_from(f)))??
     }
 
-    fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
+    pub(super) fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
         self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
     }
 
