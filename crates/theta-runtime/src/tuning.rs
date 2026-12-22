@@ -244,13 +244,36 @@ pub fn number_from(name: &str, explicit: Option<usize>, default: usize) -> (usiz
     if let Some(n) = explicit.filter(|&n| n > 0) {
         return (n, Source::Argument);
     }
-    match value(name) {
-        Some((v, src)) => match v.as_u64().filter(|&n| n > 0) {
-            Some(n) => (n as usize, src),
-            None => (default.max(1), Source::Default),
-        },
+    let envs: Vec<(&str, Option<&String>)> = knob(name).map_or(Vec::new(), |k| k.env.iter().map(|&e| (e, env_values().get(e))).collect());
+    let over = overrides().read().unwrap().get(name).cloned();
+    match first_number(over.as_ref(), &envs, loaded().knobs.get(name)) {
+        Some((n, src)) => (n as usize, src),
         None => (default.max(1), Source::Default),
     }
+}
+
+/// The first positive number among a calibration override, the environment variables in order and the tuning
+/// file. A variable that is not a positive number is skipped with a warning: `THETA_THREADS_MC=x` used to hide
+/// `THETA_THREADS` and the tuned value and fall to the default (every core) without a word.
+fn first_number(over: Option<&Value>, envs: &[(&str, Option<&String>)], tuned: Option<&Value>) -> Option<(u64, Source)> {
+    if let Some(n) = over.and_then(Value::as_u64).filter(|&n| n > 0) {
+        return Some((n, Source::Calibration));
+    }
+    for (name, v) in envs {
+        let Some(v) = v else { continue };
+        match v.parse::<u64>() {
+            Ok(n) if n > 0 => return Some((n, Source::Environment)),
+            _ => {
+                static WARNED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+                let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
+                if !warned.iter().any(|w| w == name) {
+                    eprintln!("theta: {name}={v:?} is not a positive whole number; ignored");
+                    warned.push(name.to_string());
+                }
+            }
+        }
+    }
+    tuned.and_then(Value::as_u64).filter(|&n| n > 0).map(|n| (n, Source::Tuned))
 }
 
 /// Threads of `w` when no thread budget is set: `THETA_THREADS_<W>` / `THETA_THREADS`, the tuning
@@ -865,8 +888,7 @@ fn lock_at(lp: &std::path::Path, heartbeat: std::time::Duration) -> Option<Lock>
             }
             Err(_) => {
                 let old = std::fs::metadata(lp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-                if old.is_some_and(|age| age > LOCK_STALE) {
-                    let _ = std::fs::remove_file(lp);
+                if old.is_some_and(|age| age > LOCK_STALE) && take_over_stale(lp) {
                     continue;
                 }
                 return None;
@@ -874,6 +896,31 @@ fn lock_at(lp: &std::path::Path, heartbeat: std::time::Duration) -> Option<Lock>
         }
     }
     None
+}
+
+/// Removes a stale lock file, and only a stale one. The file is first renamed to a name of our own (atomic) and its
+/// age read there: two processes that both saw the old lock stale used to both remove `lp`, the second removing the
+/// fresh lock the first had just made, and both then calibrated. A fresh lock taken by mistake is put back (a hard
+/// link, which fails if another lock is there already). True when a stale lock is gone.
+fn take_over_stale(lp: &std::path::Path) -> bool {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let mut aside = lp.as_os_str().to_owned();
+    aside.push(format!(".stale-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
+    let aside = std::path::PathBuf::from(aside);
+    if std::fs::rename(lp, &aside).is_err() {
+        // Gone already (another process took it over): try to make the lock again.
+        return true;
+    }
+    let age = std::fs::metadata(&aside).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+    if age.is_some_and(|a| a > LOCK_STALE) {
+        let _ = std::fs::remove_file(&aside);
+        true
+    } else {
+        let _ = std::fs::hard_link(&aside, lp);
+        let _ = std::fs::remove_file(&aside);
+        false
+    }
 }
 
 /// The resource limits in force now (refactor phase 6): threads (`THETA_THREADS` or every core), theta's memory
@@ -1010,6 +1057,33 @@ mod tests {
         // Another machine's file is not merged.
         let m = observe_at(&p, &json!({"cpu": "other"}), "river/small/chipev|cpu", 4.0);
         assert_eq!(m.len(), 1);
+    }
+
+    #[test]
+    fn a_malformed_variable_does_not_hide_the_next_one() {
+        let (bad, good) = ("x".to_string(), "6".to_string());
+        let envs = [("THETA_THREADS_MC", Some(&bad)), ("THETA_THREADS", Some(&good))];
+        assert_eq!(first_number(None, &envs, Some(&Value::from(4))), Some((6, Source::Environment)));
+        let envs = [("THETA_THREADS_MC", Some(&bad)), ("THETA_THREADS", None)];
+        assert_eq!(first_number(None, &envs, Some(&Value::from(4))), Some((4, Source::Tuned)), "the tuned value");
+        assert_eq!(first_number(Some(&Value::from(3)), &envs, None), Some((3, Source::Calibration)));
+        assert_eq!(first_number(None, &envs, None), None);
+    }
+
+    /// The take-over of a lock seen stale: a fresh lock found in its place (another process took it over in
+    /// between) is left alone.
+    #[test]
+    fn a_fresh_lock_is_never_taken_over() {
+        let dir = crate::tempdir::TempDir::new("tunelock-race");
+        let lp = dir.join("tuning.json.lock");
+        std::fs::write(&lp, "123 4 5\n").unwrap();
+        assert!(!take_over_stale(&lp));
+        assert_eq!(std::fs::read_to_string(&lp).unwrap(), "123 4 5\n", "the fresh lock is back in place");
+        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 1, "nothing left aside");
+        let f = std::fs::OpenOptions::new().write(true).open(&lp).unwrap();
+        f.set_modified(std::time::SystemTime::now() - LOCK_STALE * 2).unwrap();
+        assert!(take_over_stale(&lp));
+        assert!(!lp.exists());
     }
 
     #[test]
