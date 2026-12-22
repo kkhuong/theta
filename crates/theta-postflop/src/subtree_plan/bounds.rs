@@ -8,7 +8,8 @@
 //! The WGSL kernel's `shader_bounds` (gpu_wgpu.rs, retired with that kernel) extended to what only CubeCL reads: the
 //! compact storage's 8-bit rows (`lo8` / `lt8`, the byte offsets), the 16-bit rows (one word per entry, both scales),
 //! exact bunching (the board matrices and strengths), node locks, the walk's levels (a subtree deeper than
-//! `Shape::levels` would be worth 0 without any out-of-range index: checked too, as a wrong answer is the same harm).
+//! `Shape::levels` would be worth 0 without any out-of-range index: checked too, as a wrong answer is the same harm),
+//! and a reduced tree's twin tables (`orb`, `perm`, `mir`; [`mirrors`], the WGSL kernel's `mirror_bounds`, 2026-12-22).
 //!
 //! What holds by the constants alone (`with_variant`): a thread's hands `lid + q * tg < tg * hpt`, workgroup arrays
 //! (`w` of `nb * sweep`, `t1` of `tg`, `g` of `ng`, `ctot` of `nct`, `flags` of 3, `red` of 4, `tn` / `cf` read only
@@ -70,10 +71,8 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
     if lens.vrow < plan.slots as usize * maxh || lens.ssum < if plan.li { 0 } else { plan.entries } || lens.regrets < plan.entries {
         return fail(format!("buffers {lens:?} for {} slots x {maxh}, {} entries", plan.slots, plan.entries));
     }
-    // A reduced (suit-isomorphic) tree's tables (`orb` / `perm` / `mir`) are not covered yet: such a plan runs checked.
-    if !plan.orb.is_empty() || !plan.mir.is_empty() {
-        return fail("a reduced tree (its mirror tables are not covered by this check yet)".into());
-    }
+    // A reduced (suit-isomorphic) tree's tables: `mirrors` below.
+    mirrors(plan)?;
     if s.r8 && s.r16 {
         return fail("8-bit and 16-bit rows in one tree".into());
     }
@@ -272,6 +271,49 @@ fn decision(plan: &Plan, s: &Limits, g: &GNode, na: usize, n: [usize; 2], lens: 
     }
     if g.kp & LOCK != 0 && (!s.locks || aux + np * (1 + na) > plan.lk.len()) {
         return Err(format!("lock entry {aux} + {np} x {} of {} (shape locks {})", 1 + na, plan.lk.len(), s.locks));
+    }
+    Ok(())
+}
+
+/// A reduced tree's twin reads (CubeCL's `Shape::mr`, the retired WGSL kernel's `MRSIZE > 1`; 2026-12-22): a decision
+/// whose orbit mask `lc & 63` != 0 reads `orb[(ct * 64 + mask) * maxh + h]` (ct < 2, h < maxh), each entry a workgroup
+/// row index < maxh; a chance node's list `lc & 0xFF_FFFF` != 0 reads `mir[ml - 1]` = count and `mir[ml .. ml + count]`,
+/// each entry's suit pair `(e >> 8) & 255` < 6 picks `perm[(ct * 6 + pair) * maxh + h]`, each entry < maxh, and its card
+/// `e >> 16` < 52. A full tree (no `orb`, no `mir`) reads none of them.
+fn mirrors(plan: &Plan) -> Result<(), String> {
+    if plan.orb.is_empty() && plan.mir.is_empty() {
+        return Ok(());
+    }
+    let maxh = plan.maxh;
+    let fail = |what: String| Err(format!("the CubeCL kernel's bounds: {what}"));
+    let perm_ok = plan.perm.len() >= 2 * 6 * maxh && plan.perm.iter().all(|&x| (x as usize) < maxh);
+    let orb_ok = plan.orb.len() >= 2 * 64 * maxh && plan.orb.iter().all(|&x| (x as usize) < maxh);
+    let tables: [(&str, &[GNode]); 2] = [("nodes", &plan.nodes), ("top", if plan.single { &[] } else { &plan.topt })];
+    for (name, t) in tables {
+        for (v, g) in t.iter().enumerate() {
+            if name == "top" && v > 0 && g.kp & UNIT_ROOT != 0 {
+                continue;
+            }
+            match g.kp & 15 {
+                ACTION if g.lc & 63 != 0 && !orb_ok => {
+                    return fail(format!("{name} node {v}: orbit mask {} with orb of {} entries for maxh {maxh}, or an entry >= maxh", g.lc & 63, plan.orb.len()));
+                }
+                CHANCE if g.lc & 0xFF_FFFF != 0 => {
+                    let ms = (g.lc & 0xFF_FFFF) as usize - 1;
+                    let Some(&mc) = plan.mir.get(ms) else { return fail(format!("{name} node {v}: mirror list {ms} of {}", plan.mir.len())) };
+                    let Some(list) = plan.mir.get(ms + 1..ms + 1 + mc as usize) else {
+                        return fail(format!("{name} node {v}: mirror list {ms} (+{mc}) of {}", plan.mir.len()));
+                    };
+                    if let Some(e) = list.iter().find(|&&e| (e >> 8) & 255 >= 6 || e >> 16 >= 52) {
+                        return fail(format!("{name} node {v}: mirror entry {e:#x} (suit pair >= 6 or card >= 52)"));
+                    }
+                    if !list.is_empty() && !perm_ok {
+                        return fail(format!("{name} node {v}: perm of {} entries for maxh {maxh}, or an entry >= maxh", plan.perm.len()));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
     Ok(())
 }

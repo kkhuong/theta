@@ -3,7 +3,7 @@
 //! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, or wgpu's Metal backend), WGSL,
 //! SPIR-V (Vulkan) or CUDA C++ at run time.
 //!
-//! The kernel is a line-for-line port of the hand-written WGSL kernel (`gpu_wgpu.wgsl`; the Metal original is
+//! The kernel is a line-for-line port of the hand-written WGSL kernel (`gpu_wgpu.wgsl`, retired 2026-12-22; the Metal original is
 //! `gpu_subtree.rs`) over the same host plan (`subtree_plan`) and the same table layout, so the arithmetic is the same
 //! operations in the same order: on one adapter, without fast math, it gives the WGSL kernel's bits. What differs:
 //! - WGSL's per-level `visit_D` functions (WGSL has no recursion) are one Rust function recursing on a comptime depth;
@@ -29,7 +29,7 @@ use crate::subtree_plan::bounds;
 
 /// The plan, the shape and `bounds::check` for a solver.
 mod setup;
-use setup::{check, lens_of, plan_of, shape_of};
+use setup::{check, lens_of, mirrored, plan_of, shape_of};
 
 const ACTION: u32 = 0;
 const CHANCE: u32 = 1;
@@ -1933,7 +1933,7 @@ fn table(plan: &Plan, strength: &[u32]) -> Vec<u32> {
     put(plan.lk.iter().map(|v| v.to_bits()).collect(), &mut tab);
     // Words 15-17: a reduced tree's left-out cards, the suit swaps' hand permutations and the orbits (`Shape::mr`;
     // empty for a full tree).
-    let mirrors = !plan.mir.is_empty();
+    let mirrors = mirrored(plan);
     put(plan.mir.clone(), &mut tab);
     put(if mirrors { plan.perm.clone() } else { vec![] }, &mut tab);
     put(if mirrors { plan.orb.clone() } else { vec![] }, &mut tab);
@@ -2042,7 +2042,8 @@ fn overlap(off: usize, len: usize, lo: usize, n: usize) -> Option<(usize, usize,
     (a < b).then(|| (a - off, a - lo, b - a))
 }
 
-/// The floats `[lo, lo + n)` of a buffer of `total` floats.
+/// The floats `[lo, lo + n)` of a buffer of `total` floats (its logical length: never `Handle::size()`, which can be
+/// the padded allocation and gave short reads, audit 2026-12-22).
 fn span(h: &Handle, lo: usize, n: usize, total: usize) -> Handle {
     h.clone().offset_start(4 * lo as u64).offset_end(4 * (total - lo - n) as u64)
 }

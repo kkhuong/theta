@@ -15,7 +15,9 @@ struct Built {
 }
 
 fn built(mut g: Game, units: Option<usize>, tg: usize) -> Built {
-    let li = subtree_plan::prepare_full(&mut g, true, true, false, true).unwrap();
+    // As `with_variant`: a suit-isomorphic tree stays reduced except with bunching or 16-bit rows.
+    let keep_reduced = g.bunching().is_none() && !g.is_compressed();
+    let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
     let order = subtree_plan::preorder(&g);
     let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li).unwrap();
     let hpt = plan.maxh.div_ceil(tg);
@@ -82,7 +84,37 @@ fn makes() -> Vec<(String, Box<dyn Fn() -> Game>)> {
         v.push((format!("{board} locked"), Box::new(move || locked(board))));
     }
     v.push(("wide river".into(), Box::new(|| game("Ks 7d 2c 5h 9s", &[50.0], 2, true))));
+    // Reduced (suit-isomorphic) trees, kept reduced (2026-12-22): orbits at decisions, left-out cards at chance nodes.
+    for board in ["Kh 9h 5d 2d", "7c 7d 7h", "Ks Kd 5h"] {
+        v.push((format!("{board} reduced"), Box::new(move || iso(board, false))));
+        v.push((format!("{board} reduced li"), Box::new(move || iso(board, true))));
+    }
     v
+}
+
+/// A suit-isomorphic game (`BuildOptions::isomorphic`): a turn with a bet per street, or a flop with no flop or turn
+/// bets (gpu_check's flop spot, small enough for host tests).
+pub(super) fn iso(board: &str, li: bool) -> Game {
+    let flop = parse_board(board).unwrap().len() == 3;
+    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+    for p in 0..2 {
+        for st in 0..3 {
+            cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+            cfg.sizes[p][st].raise = vec![100.0];
+            cfg.sizes[p][st].allin = true;
+        }
+    }
+    let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+    let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap();
+    let g = if li {
+        let mut g = crate::tree::build_without_sums(build);
+        g.set_kernel_options(LI);
+        g
+    } else {
+        build()
+    };
+    assert!(g.is_isomorphic(), "{board}: not a reduced tree");
+    g
 }
 
 #[test]
@@ -254,6 +286,60 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
     });
     refused("a lock on a shape without locks", &lk, &|b| {
         b.shape.locks = false;
+        true
+    });    // Reduced trees: the twins' tables (`bounds::mirrors`).
+    let reduced = || iso("Kh 9h 5d 2d", false);
+    let masked = |b: &Built| first(b, |g| g.kp & 15 == ACTION && g.lc & 63 != 0);
+    let listed = |b: &Built| first(b, |g| g.kp & 15 == subtree_plan::CHANCE && g.lc & 0xFF_FFFF != 0);
+    refused("an orbit entry past the row", &reduced, &|b| {
+        if masked(b).is_none() || b.plan.orb.is_empty() {
+            return false;
+        }
+        let i = b.plan.orb.len() - 1;
+        b.plan.orb[i] = b.plan.maxh as u32;
+        true
+    });
+    refused("an orbit table too short for a decision's mask", &reduced, &|b| {
+        if masked(b).is_none() {
+            return false;
+        }
+        b.plan.orb.truncate(64 * b.plan.maxh);
+        true
+    });
+    refused("a suit permutation entry past the row", &reduced, &|b| {
+        if listed(b).is_none() {
+            return false;
+        }
+        b.plan.perm[0] = b.plan.maxh as u32;
+        true
+    });
+    refused("a mirror list past the table", &reduced, &|b| {
+        let Some(v) = listed(b) else { return false };
+        b.plan.nodes[v].lc = (b.plan.nodes[v].lc & !0xFF_FFFF) | (b.plan.mir.len() as u32 + 1);
+        true
+    });
+    refused("a mirror list's count past the table", &reduced, &|b| {
+        let Some(v) = listed(b) else { return false };
+        let ms = (b.plan.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+        b.plan.mir[ms] = b.plan.mir.len() as u32;
+        true
+    });
+    refused("a mirror entry's suit pair", &reduced, &|b| {
+        let Some(v) = listed(b) else { return false };
+        let ms = (b.plan.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+        if b.plan.mir[ms] == 0 {
+            return false;
+        }
+        b.plan.mir[ms + 1] |= 6 << 8;
+        true
+    });
+    refused("a mirror entry's card", &reduced, &|b| {
+        let Some(v) = listed(b) else { return false };
+        let ms = (b.plan.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+        if b.plan.mir[ms] == 0 {
+            return false;
+        }
+        b.plan.mir[ms + 1] = (b.plan.mir[ms + 1] & 0xFFFF) | 52 << 16;
         true
     });
 }

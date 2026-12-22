@@ -48,8 +48,14 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         bx,
         r16: !plan.sc16.is_empty(),
         stoch: crate::tree::stochastic_mode() as u32,
-        mr: !plan.mir.is_empty(),
+        mr: mirrored(plan),
     }
+}
+
+/// Whether `plan` is a reduced tree's (`Shape::mr`): left-out cards at chance nodes (`mir`) or orbits at decisions
+/// (`orb`; a reduced tree without chance nodes still keeps its strategy symmetric through them).
+pub(super) fn mirrored(plan: &Plan) -> bool {
+    !plan.mir.is_empty() || !plan.orb.is_empty()
 }
 
 /// `bounds::check` for the CubeCL kernel's shape (and its sweep rows' length, which the shape derives from `maxh`).
