@@ -1,0 +1,24 @@
+{
+ "about": "nash: a 3bb splash pot, 3-handed 20bb push/fold chip EV, BB ante 1bb posted after the blind from the stack, 5% rake capped at 3bb (raked with the splash); then the hand config keeps the splash",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [20, 20, 20],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_blind_first",
+    "splash": 3,
+    "equity": {"model": "chip_ev", "rake": {"fraction": 0.05, "cap": 3, "type": "full"}},
+    "iterations": 50
+   }
+  },
+  {
+   "op": "hand_config",
+   "args": {
+    "nash": {"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_blind_first", "splash": 3}
+   }
+  }
+ ]
+}

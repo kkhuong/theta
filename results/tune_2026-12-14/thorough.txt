@@ -25,4 +25,4 @@ speed mc_estimate_scale: 1.087
 speed postflop_turn_seconds_per_iteration_1_thread: 0.026
 speed postflop_estimate_scale: 1.067
 
-saved to /Users/kkhuong/Library/Application Support/theta/tuning.json
+saved to ~/Library/Application Support/theta/tuning.json

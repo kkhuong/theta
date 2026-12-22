@@ -1,15 +1,15 @@
 # theta's own postflop memory layout, 2026-12-15 (stream W31 "layout", stage 1)
 
-Kevin's direction (2026-12-15): "We prioritize correctness and efficiency. Theta is a separate product and should not
-look like HRC or Pio, just that we need compatibility." theta's engine gets its own memory layout; Pio compatibility
+Our direction (2026-12-15): correctness and efficiency come first. Theta is a separate product and should not look like
+HRC or Pio; it only has to stay compatible with them. theta's engine gets its own memory layout; Pio compatibility
 translates at the edge. "We might run a lot of sims." Portable: x86_64 and aarch64, Linux, Windows, macOS.
 
 Stage 1 (this folder): the arena layout, the GPU on the same memory, and the Pio boundary. Stage 2 (moving the Pio
-walks out of the engine) was dropped from this stream by Kevin's scope change: it becomes part of the architecture
+walks out of the engine) was dropped from this stream by a scope change: it becomes part of the architecture
 refactor with a dedicated Pio compatibility crate (notes for it at the end).
 
 Branch `worktree-agent-ab7126468de875714`, from origin/main 61401b9. Machine: M3 Pro (5 P + 6 E cores), 18 GB, macOS,
-shared with other agents. Every timing ran under the benchmark lock (`/Users/kkhuong/Code/.bench_lock`) in a quiet
+shared with other agents. Every timing ran under the benchmark lock (`~/Code/.bench_lock`) in a quiet
 window (`quiet.sh`: no rustc, 1-minute load under 3), fresh processes, medians of 3, all 11 threads unless stated.
 Release builds (fat LTO). **No ante anywhere**: postflop trees, the pot is dead money at the root.
 
@@ -167,7 +167,7 @@ benchmark tree: 4.58 GiB estimated vs 4.40 GiB measured (its nodes are smaller: 
     results/layout_2026-12-15/quiet.sh
     results/layout_2026-12-15/bench.sh BIN_DIR LABEL k72r 3   # turn, river, river2k, report, save, play_turn, play_river
     results/layout_2026-12-15/concurrent.sh BIN_DIR LABEL 4 3
-    rmdir /Users/kkhuong/Code/.bench_lock
+    rmdir ~/Code/.bench_lock
     snake results/layout_2026-12-15/summary.py base arena3
     snake results/layout_2026-12-15/compare.py raw/base_k72r.fingerprint raw/arena3_k72r.fingerprint 1000
     BIN_DIR/pf_mem flop_srp20     # memory breakdown, arena blocks

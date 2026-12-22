@@ -1,6 +1,6 @@
 # Memory on every OS: Linux cgroup fixes, estimate vs real peak, available vs the OS (2026-12-19, slot d)
 
-Branch theta-mem-xplat. Kevin's rule: theta must be optimal and correct on every machine. Until today only the
+Branch theta-mem-xplat. Our rule: theta must be optimal and correct on every machine. Until today only the
 parsers of `theta_runtime::sysinfo` were tested off macOS, and nobody had compared the solver's memory estimate with
 the real peak memory anywhere but this Mac (results/compact_river_2026-12-19: e.g. flop_light compact 1390 MB
 estimated, 1404 MB peak).
