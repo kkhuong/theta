@@ -242,15 +242,20 @@ fn to_end_units(solver: &McSolver, spot: &Spot, solved: &mut Solved) {
 /// multiplies a table by the end's swing (what the winner gets over the loser: the pot minus its rake), while the solve
 /// gives shares of the whole pot; so the values are scaled by `pot / swing`.
 fn to_swing_units(solver: &McSolver, spot: &Spot, solved: &mut Solved) {
-    let NodeKind::End(end) = &solver.nodes[spot.node].kind else { return };
+    let k = swing_factor(solver, spot);
+    solved.delta.iter_mut().flatten().for_each(|x| *x *= k);
+}
+
+/// `pot / swing` of an end ([`to_swing_units`]); 1 when the end has no swing.
+fn swing_factor(solver: &McSolver, spot: &Spot) -> f64 {
+    let NodeKind::End(end) = &solver.nodes[spot.node].kind else { return 1.0 };
     let swing = crate::mc::realization::swing(end);
     if !(swing > 0.0) {
-        return;
+        return 1.0;
     }
     // The whole pot in the end's units (chip EV: chips).
     let pot = crate::equity::to_chips(&[(spot.pot * solver.setup.big_blind as f64).round() as i64])[0];
-    let k = pot / swing;
-    solved.delta.iter_mut().flatten().for_each(|x| *x *= k);
+    pot / swing
 }
 
 /// What the stacks after a heads-up end are worth under the solve's equity model, as a function
@@ -1261,6 +1266,18 @@ pub fn compute(
     }
     let any_prize = prize.iter().any(|&p| p);
     let any_raked = raked.iter().any(|&r| r);
+    // What the rake takes out of each raked solved end (the sum of its players' postflop minus check-down shares, in the
+    // units of its tables), and its frequency-weighted mean for the ends valued by kind means.
+    let rake_sum = |i: usize| -> f64 {
+        let s = &solved[i].as_ref().unwrap().0;
+        s.postflop.iter().zip(&s.checkdown).map(|(p, c)| p - c).sum::<f64>() * swing_factor(solver, &spots[i])
+    };
+    let (mut taken, mut taken_mass) = (0.0, 0.0);
+    for i in (0..spots.len()).filter(|&i| raked[i] && solved[i].is_some()) {
+        taken += rake_sum(i) * spots[i].frequency;
+        taken_mass += spots[i].frequency;
+    }
+    let mean_taken = if taken_mass > 0.0 { taken / taken_mass } else { 0.0 };
     let mut ends = Vec::new();
     let mut reports = Vec::new();
     let (mut flop_mass, mut solved_mass) = (0.0, 0.0);
@@ -1321,11 +1338,17 @@ pub fn compute(
         // Chip shares must add up to nothing: chips are only moved between the players. Prize units need not
         // (the ICM / tournament nets, `tournament` solves; kind means when the solved ends are in prize units):
         // forcing them to zero would hand back to both players the prize money postflop gambling costs them. Raked chip
-        // shares need not either: the rake leaves the table.
+        // shares add up to what the rake takes (the solve's own total, or the mean of the raked solves for a kind mean):
+        // the class tables' range means are not exactly the solve's totals, and nothing may be made.
         let in_prize = if solved[i].is_some() { prize[i] } else { any_prize };
         let rake_leaves = if solved[i].is_some() { raked[i] } else { any_raked };
-        if !in_prize && !rake_leaves {
-            let excess = mean.iter().sum::<f64>() / k as f64;
+        if !in_prize {
+            let target = match (rake_leaves, solved[i].is_some()) {
+                (false, _) => 0.0,
+                (true, true) => rake_sum(i),
+                (true, false) => mean_taken,
+            };
+            let excess = (mean.iter().sum::<f64>() - target) / k as f64;
             for m in &mut mean {
                 *m -= excess;
             }
@@ -1465,6 +1488,56 @@ mod tests {
         };
         let e = solve_heads_up(&s, &[("Kc9d5h".into(), 1.0)], &settings, &stub).err().expect("an error");
         assert!(e.contains("end toy flop Kc9d5h") && e.contains("not a number"), "{e}");
+    }
+
+    /// Under rake every raked end's players get, on every deal, together what the solve says the rake takes (the sum of
+    /// their postflop minus check-down shares): the class tables' range means need not add up to it, and until
+    /// 2026-12-22 (with the zero-sum step skipped under rake) the difference made chips. Here a stub whose class
+    /// values differ by hand class and whose totals pay 0.2 chips of rake.
+    #[test]
+    fn raked_ends_pay_exactly_the_rake() {
+        use crate::betting::{HandSetup, Rake, RakeType};
+        use crate::mc::{McSolver, Rng, Sampling};
+        use crate::nash::EquityModel;
+        use crate::tree::TreeRules;
+        let setup = HandSetup::new(vec![2_000; 2], 100, 50, 0);
+        let rake = Rake { fraction: 0.05, cap: 300, kind: RakeType::NoFlopNoDrop };
+        let rules = TreeRules::General(Default::default());
+        let solver = McSolver::new(setup, EquityModel::ChipEv { rake: Some(rake) }, 2, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
+        let stub = |r: &FlopRequest| -> Result<FlopEvs, String> {
+            assert_eq!(r.rake, Some((0.05, 3.0)));
+            let hands = |p: usize| -> Vec<(usize, f64, f64)> {
+                (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, r.pot * 0.45 + (c % 7) as f64 * 0.01 - 0.1, r.pot * 0.475)).collect()
+            };
+            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.01, iterations: 10 })
+        };
+        // Two ends solved, the others valued by the kind means of the two.
+        let settings = Settings { flops: 1, max_spots: 2, ..Default::default() };
+        let (table, report, _) = compute(&solver, &settings, 1, None, &Tables::new(), &stub, &mut |_| {}).unwrap();
+        let factor = |e: &EndReport| {
+            let spot = Spot { node: e.node, path: e.path.clone(), players: e.players.clone(), order: vec![0, 1], pot: e.pot, behind: vec![], reach: vec![], frequency: 0.0 };
+            swing_factor(&solver, &spot)
+        };
+        let taken = |e: &EndReport| factor(e) * e.postflop.iter().zip(&e.checkdown).map(|(p, c)| p - c).sum::<f64>();
+        let solved: Vec<&EndReport> = report.ends.iter().filter(|e| e.source == "solved").collect();
+        assert_eq!(solved.len(), 2);
+        let mean_taken = solved.iter().map(|e| taken(e) * e.frequency).sum::<f64>() / solved.iter().map(|e| e.frequency).sum::<f64>();
+        let mut kinds = 0;
+        for e in report.ends.iter().filter(|e| e.source == "solved" || e.source.starts_with("kind mean")) {
+            let NodeKind::End(end) = &solver.nodes[e.node].kind else { panic!("not an end") };
+            let swing = crate::mc::realization::swing(end);
+            let want = swing * if e.source == "solved" { taken(e) } else { mean_taken };
+            assert!(want < 0.0, "{}: the rake takes something ({want})", e.path);
+            for (a, b) in [(0, 0), (5, 100), (168, 13)] {
+                let mut classes = vec![0; 2];
+                classes[e.players[0]] = a;
+                classes[e.players[1]] = b;
+                let got: f64 = e.players.iter().map(|&p| table.adjust(e.node, p, &classes)).sum();
+                assert!((got - want).abs() < 1e-9, "{} ({}) classes {a} {b}: the players get {got} together, the rake takes {want}", e.path, e.source);
+            }
+            kinds += usize::from(e.source != "solved");
+        }
+        assert!(kinds > 0, "ends valued by kind means");
     }
 
     /// A heads-up end's tournament value curve agrees with the end's own values where the pot is
