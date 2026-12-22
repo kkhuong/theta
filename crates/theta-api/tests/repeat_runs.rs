@@ -172,7 +172,7 @@ fn cases() -> Vec<Case> {
         case("tables", vec![
             ("equity", json!({"hero": "AKs", "villain": "22+", "by_hand": true})), ("eval", json!({"cards": "AsKsQsJsTs2d3c"})),
             ("icm", json!({"stacks": [20, 15, 10, 5], "payouts": [50, 30, 20]})),
-            ("payout_ladder", json!({"payouts": [50, 30, 20], "stacks": [20, 15, 10]})),
+            ("payout_ladder", json!({"text": "1  $1,000\n2  $600\n3-4  $200"})),
             ("mtt_stacks", json!({"stacks": [30000, 20000, 15000], "average": 20000, "players": 12, "randomize": true, "seed": 5})),
             ("fgs_depth", json!({"players": 5})),
             ("bubble_factors", json!({"stacks": [20, 15, 10], "payouts": [50, 30]})),
@@ -286,7 +286,7 @@ fn plain(v: &Value, tmp: &Path, handle: &str) -> Value {
     let timing = |k: &str| {
         k.ends_with("_ms") || k.ends_with("_s") || k.contains("second") || k.starts_with("elapsed") || k.starts_with("time") || k.starts_with("est_") || k.starts_with("available")
             || k.starts_with("memory_limit") || k.starts_with("cpu") || k.contains("rss")
-            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to")
+            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to" | "created" | "updated")
     };
     match v {
         Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| !timing(k)).map(|(k, x)| (k.clone(), plain(x, tmp, handle))).collect::<Map<_, _>>()),
