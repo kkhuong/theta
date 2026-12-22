@@ -1412,7 +1412,6 @@ fn available_memory_mb(e: &mut Engine) -> Option<f64> {
 
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
     let started = Instant::now();
-    let iterations_before = spot.iterations;
     let run = match run_solver_loop(spot, limits, handle, memory.clone(), None) {
         Err(Stopped::GpuFailed(why)) => after_gpu_failure(spot, limits, handle, memory, started, why),
         Err(Stopped::Error(e)) => Err(e),
@@ -1421,7 +1420,8 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // The solve's threads (kept from chunk to chunk) go with the call, also on an error.
     spot.engine.release_pool();
     // Iterations after a nodelock change: the strategies are the nodelocked spot's again (averages restart with it).
-    if run.is_ok() && spot.iterations > iterations_before {
+    // The run's own count: the engine's iteration goes back (restart_averaging) after a nodelock change.
+    if run.as_ref().is_ok_and(|r| r["iterations"].as_u64().is_some_and(|n| n > limits.start_at)) {
         spot.nodelocks.stale = None;
     }
     run
