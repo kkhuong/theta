@@ -1,0 +1,12 @@
+info: downloading installer
+warn: it looks like you have an existing rustup settings file at:
+warn: /root/.rustup/settings.toml
+info: profile set to minimal
+info: default host tuple is x86_64-unknown-linux-gnu
+warn: Updating existing toolchain, profile choice will be ignored
+info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+info: default toolchain set to stable-x86_64-unknown-linux-gnu
+build_exit: 0
+all_spots_exit: 0 seconds: 305
+small_spots_exit: 0 seconds: 57
+JOB-DONE

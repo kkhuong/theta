@@ -1,0 +1,12 @@
+16:14:47 turn:30:plain:f32 swap 3802.38M load { 2.47 14.42 14.83 }
+16:14:48 turn:30:plain:li swap 3802.38M load { 2.47 14.42 14.83 }
+16:14:54 flop:8:plain:f32 swap 3802.38M load { 3.23 14.38 14.81 }
+16:15:01 flop:8:plain:li swap 3802.38M load { 3.21 14.19 14.74 }
+16:15:01 turn:30:plain:f32 swap 3802.38M load { 3.21 14.19 14.74 }
+16:15:02 turn:30:plain:li swap 3802.38M load { 3.04 13.97 14.66 }
+16:15:09 flop:8:plain:f32 swap 3802.38M load { 3.67 13.92 14.64 }
+16:15:15 flop:8:plain:li swap 3802.38M load { 4.74 13.97 14.65 }
+16:15:16 turn:30:plain:f32 swap 3802.38M load { 4.74 13.97 14.65 }
+16:15:17 turn:30:plain:li swap 3802.38M load { 4.36 13.74 14.57 }
+16:15:23 flop:8:plain:f32 swap 3802.38M load { 4.09 13.53 14.49 }
+16:15:30 flop:8:plain:li swap 3802.38M load { 3.84 13.32 14.41 }

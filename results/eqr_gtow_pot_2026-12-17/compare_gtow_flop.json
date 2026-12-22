@@ -1,0 +1,2284 @@
+[
+ {
+  "fixture": "postflop_lib_8max_40bb_btn_bb_6d5c4h.json",
+  "street": "flop",
+  "tree_same": false,
+  "tree_diff": [
+   "X (BTN): GTOW R1.2 1.2bb has no theta action",
+   "X (BTN): GTOW R2 2bb has no theta action",
+   "X (BTN): GTOW R5.05 5.05bb has no theta action",
+   "X (BTN): GTOW R7.6 7.6bb has no theta action",
+   "X-R3.35 (BB): GTOW R10.4 10.4bb has no theta action"
+  ],
+  "solve": {
+   "iterations": null,
+   "exploitability_pct": null,
+   "bets": {
+    "oop": {
+     "flop": {
+      "bet": "32.79,a",
+      "raise": "32.81,a",
+      "donk": "32.79,a"
+     },
+     "turn": {
+      "bet": "19.92,a",
+      "raise": "a",
+      "donk": ""
+     },
+     "river": {
+      "bet": "20.31,a",
+      "raise": "a",
+      "donk": ""
+     }
+    },
+    "ip": {
+     "flop": {
+      "bet": "54.92,a",
+      "raise": "a"
+     },
+     "turn": {
+      "bet": "19.92,a",
+      "raise": "a"
+     },
+     "river": {
+      "bet": "75,a",
+      "raise": "a"
+     }
+    }
+   },
+   "cap": 3
+  },
+  "nodes": {
+   "flop root": {
+    "combos": 694.14,
+    "off_path": false,
+    "gtow_freq": [
+     53.2949,
+     46.7051,
+     0
+    ],
+    "theta_freq": [
+     39.67777323741205,
+     60.31232102882148,
+     0.00990570190454119
+    ],
+    "class_strategy_gap_pts": 23.301053617410357,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 3.0419,
+       "eq": 0.5096,
+       "eqr": 0.9786
+      },
+      "theta": {
+       "ev": 3.0847246376931405,
+       "eq": 0.5095600274950323,
+       "eqr": 0.9924101897125017
+      },
+      "class_gaps": {
+       "ev_bb": 0.2925291366330303,
+       "eq_pts": 0.0023642897910147766,
+       "eqr_pts": 8.979557995258713
+      },
+      "combo_gaps": {
+       "ev_bb": 0.2939187946864001,
+       "eq_pts": 0.0023900415986260314,
+       "eqr_pts": 9.03349073012987,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.3810189712501697
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 3.0581,
+       "eq": 0.4904,
+       "eqr": 1.0222
+      },
+      "theta": {
+       "ev": 3.015275308608434,
+       "eq": 0.4904399726803368,
+       "eqr": 1.007885684642004
+      },
+      "class_gaps": {
+       "ev_bb": 0.2875884140883453,
+       "eq_pts": 0.0025945893388580007,
+       "eqr_pts": 8.334966996998595
+      },
+      "combo_gaps": {
+       "ev_bb": 0.28827617917178483,
+       "eq_pts": 0.0025298153803998535,
+       "eqr_pts": 8.356100316286385,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.43143153579961
+     }
+    }
+   },
+   "flop IP after check": {
+    "combos": 628.838,
+    "off_path": false,
+    "gtow_freq": [
+     52.2054,
+     0.9483,
+     9.7539,
+     17.5945,
+     17.5928,
+     1.905,
+     0
+    ],
+    "theta_freq": [
+     48.81582889744858,
+     null,
+     null,
+     50.10457827972282,
+     null,
+     null,
+     1.0795926665670086
+    ],
+    "class_strategy_gap_pts": 40.105704407883806,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 2.5193,
+       "eq": 0.4816,
+       "eqr": 0.8576
+      },
+      "theta": {
+       "ev": 2.2671954451658562,
+       "eq": 0.4532516481328524,
+       "eqr": 0.8200111041724852
+      },
+      "class_gaps": {
+       "ev_bb": 0.2771409499599455,
+       "eq_pts": 0.16220787743209036,
+       "eqr_pts": 8.919672686714396
+      },
+      "combo_gaps": {
+       "ev_bb": 0.26391300421491093,
+       "eq_pts": 0.0023455085223648277,
+       "eqr_pts": 8.674123062294294,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 3.758889582751479
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 3.5807,
+       "eq": 0.5184,
+       "eqr": 1.1323
+      },
+      "theta": {
+       "ev": 3.8328045063082796,
+       "eq": 0.5467483517146372,
+       "eqr": 1.1492098798671146
+      },
+      "class_gaps": {
+       "ev_bb": 0.529220653390964,
+       "eq_pts": 2.9814232564505927,
+       "eqr_pts": 13.224594920435866
+      },
+      "combo_gaps": {
+       "ev_bb": 0.5295202465891239,
+       "eq_pts": 2.981555072917083,
+       "eqr_pts": 13.274610691939348,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.6909879867114563
+     }
+    }
+   },
+   "flop OOP vs c-bet R3.35": {
+    "combos": 369.9413,
+    "off_path": false,
+    "gtow_freq": [
+     38.557,
+     46.5197,
+     9.1984,
+     0.2575,
+     5.4674
+    ],
+    "theta_freq": [
+     44.94691203611725,
+     38.50468038102923,
+     8.984313537625162,
+     null,
+     7.564093746317462
+    ],
+    "class_strategy_gap_pts": 19.25261831731697,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 9.45,
+      "gtow": {
+       "ev": 1.7101,
+       "eq": 0.4508,
+       "eqr": 0.6219
+      },
+      "theta": {
+       "ev": 1.732895526762872,
+       "eq": 0.4436966935088361,
+       "eqr": 0.6402599750045137
+      },
+      "class_gaps": {
+       "ev_bb": 0.30843599447943804,
+       "eq_pts": 1.177866980591331,
+       "eqr_pts": 9.37643566939404
+      },
+      "combo_gaps": {
+       "ev_bb": 0.2849625341680462,
+       "eq_pts": 1.1071568790427544,
+       "eqr_pts": 8.777852463359295,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.8359975004513696
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 9.45,
+       "gtow": 9.45
+      },
+      "whole_pot": 9.45,
+      "gtow": {
+       "ev": 7.74,
+       "eq": 0.5492,
+       "eqr": 1.4914
+      },
+      "theta": {
+       "ev": 7.717104441620281,
+       "eq": 0.5563033049389124,
+       "eqr": 1.4679488713926303
+      },
+      "class_gaps": {
+       "ev_bb": 0.5048879456400628,
+       "eq_pts": 2.149923792780627,
+       "eqr_pts": 7.306112871942793
+      },
+      "combo_gaps": {
+       "ev_bb": 0.5059276820296856,
+       "eq_pts": 2.127945793087585,
+       "eqr_pts": 7.333509923297221,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 2.3451128607369753
+     }
+    }
+   }
+  }
+ },
+ {
+  "fixture": "postflop_lib_8max_40bb_btn_bb_Ah9d4c.json",
+  "street": "flop",
+  "tree_same": false,
+  "tree_diff": [
+   "X (BTN): GTOW R2 2bb has no theta action",
+   "X (BTN): GTOW R3.35 3.35bb has no theta action",
+   "X (BTN): GTOW R5.05 5.05bb has no theta action",
+   "X (BTN): GTOW R7.6 7.6bb has no theta action",
+   "X-R1.2 (BB): GTOW R5.9 5.9bb has no theta action"
+  ],
+  "solve": {
+   "iterations": null,
+   "exploitability_pct": null,
+   "bets": {
+    "oop": {
+     "flop": {
+      "bet": "32.79,a",
+      "raise": "32.94,a",
+      "donk": "32.79,a"
+     },
+     "turn": {
+      "bet": "20,a",
+      "raise": "a",
+      "donk": ""
+     },
+     "river": {
+      "bet": "75.29,a",
+      "raise": "a",
+      "donk": ""
+     }
+    },
+    "ip": {
+     "flop": {
+      "bet": "19.67,a",
+      "raise": "a"
+     },
+     "turn": {
+      "bet": "20,a",
+      "raise": "a"
+     },
+     "river": {
+      "bet": "50.59,a",
+      "raise": "a"
+     }
+    }
+   },
+   "cap": 3
+  },
+  "nodes": {
+   "flop root": {
+    "combos": 703.322,
+    "off_path": false,
+    "gtow_freq": [
+     100,
+     0,
+     0
+    ],
+    "theta_freq": [
+     97.92464899719285,
+     2.0752593543249334,
+     0.00009148261451499777
+    ],
+    "class_strategy_gap_pts": 2.0753509152996763,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 1.4393,
+       "eq": 0.3797,
+       "eqr": 0.6214
+      },
+      "theta": {
+       "ev": 1.516718524721729,
+       "eq": 0.3797401804444629,
+       "eqr": 0.6547697449632587
+      },
+      "class_gaps": {
+       "ev_bb": 0.2969317135822367,
+       "eq_pts": 0.002621260333159487,
+       "eqr_pts": 8.648305741416348
+      },
+      "combo_gaps": {
+       "ev_bb": 0.2969353961417375,
+       "eq_pts": 0.0025025553058089377,
+       "eqr_pts": 8.61731338393781,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 3.336974496325873
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 4.6609,
+       "eq": 0.6203,
+       "eqr": 1.2319
+      },
+      "theta": {
+       "ev": 4.583281394603967,
+       "eq": 0.620259816556473,
+       "eqr": 1.2113594748796244
+      },
+      "class_gaps": {
+       "ev_bb": 0.19140850952763083,
+       "eq_pts": 0.0025414897946703773,
+       "eqr_pts": 5.333520627361192
+      },
+      "combo_gaps": {
+       "ev_bb": 0.19150284652145858,
+       "eq_pts": 0.0025559238958085904,
+       "eqr_pts": 5.3379932387615785,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 2.054052512037563
+     }
+    }
+   },
+   "flop IP after check": {
+    "combos": 584.718,
+    "off_path": false,
+    "gtow_freq": [
+     0.0164,
+     44.2686,
+     35.6044,
+     14.1052,
+     2.0062,
+     3.9993,
+     0
+    ],
+    "theta_freq": [
+     0.17839820757576755,
+     99.82138986969527,
+     null,
+     null,
+     null,
+     null,
+     0.0002111429796044665
+    ],
+    "class_strategy_gap_pts": 55.716162105817915,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 1.4393,
+       "eq": 0.3797,
+       "eqr": 0.6214
+      },
+      "theta": {
+       "ev": 1.4906310139592618,
+       "eq": 0.37746581576613775,
+       "eqr": 0.647385087037181
+      },
+      "class_gaps": {
+       "ev_bb": 0.29759073616551857,
+       "eq_pts": 0.008929401458161321,
+       "eqr_pts": 8.691094149058072
+      },
+      "combo_gaps": {
+       "ev_bb": 0.29773061628101594,
+       "eq_pts": 0.0025025553058089377,
+       "eqr_pts": 8.673140406019739,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 2.5985087037181054
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 4.6609,
+       "eq": 0.6203,
+       "eqr": 1.2319
+      },
+      "theta": {
+       "ev": 4.609368917225372,
+       "eq": 0.6225341836321129,
+       "eqr": 1.2138036249138948
+      },
+      "class_gaps": {
+       "ev_bb": 0.19605881087757723,
+       "eq_pts": 0.2178332162944689,
+       "eqr_pts": 5.121412037133831
+      },
+      "combo_gaps": {
+       "ev_bb": 0.19605531152056443,
+       "eq_pts": 0.2174465683718813,
+       "eqr_pts": 5.12503070373285,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.8096375086105176
+     }
+    }
+   },
+   "flop OOP vs c-bet R1.2": {
+    "combos": 703.322,
+    "off_path": false,
+    "gtow_freq": [
+     45.9587,
+     44.1726,
+     4.6364,
+     5.2323,
+     0
+    ],
+    "theta_freq": [
+     43.121842720136605,
+     42.10004589188503,
+     14.773618854084205,
+     null,
+     0.004492571454035572
+    ],
+    "class_strategy_gap_pts": 14.501495232006846,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 7.3,
+      "gtow": {
+       "ev": 1.5198,
+       "eq": 0.375,
+       "eqr": 0.6645
+      },
+      "theta": {
+       "ev": 1.4896942990985407,
+       "eq": 0.3774165523748602,
+       "eqr": 0.647062717952896
+      },
+      "class_gaps": {
+       "ev_bb": 0.18595816565883863,
+       "eq_pts": 1.3852421172564884,
+       "eqr_pts": 5.357488118007926
+      },
+      "combo_gaps": {
+       "ev_bb": 0.1861533095396372,
+       "eq_pts": 1.387609006918417,
+       "eqr_pts": 5.353467808357301,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.743728204710393
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 7.3,
+       "gtow": 7.3
+      },
+      "whole_pot": 7.3,
+      "gtow": {
+       "ev": 5.7801,
+       "eq": 0.625,
+       "eqr": 1.2668
+      },
+      "theta": {
+       "ev": 5.810305679844387,
+       "eq": 0.6225834476257538,
+       "eqr": 1.2784347029229717
+      },
+      "class_gaps": {
+       "ev_bb": 0.18073313024833326,
+       "eq_pts": 0.23424123785776696,
+       "eqr_pts": 3.8215714783247066
+      },
+      "combo_gaps": {
+       "ev_bb": 0.18086642401025527,
+       "eq_pts": 0.2335543310481941,
+       "eqr_pts": 3.8146727562033056,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.1634702922971751
+     }
+    }
+   }
+  }
+ },
+ {
+  "fixture": "postflop_lib_8max_40bb_btn_bb_Ks7d2c.json",
+  "street": "flop",
+  "tree_same": false,
+  "tree_diff": [
+   "X (BTN): GTOW R2 2bb has no theta action",
+   "X (BTN): GTOW R3.35 3.35bb has no theta action",
+   "X (BTN): GTOW R5.05 5.05bb has no theta action",
+   "X (BTN): GTOW R7.6 7.6bb has no theta action",
+   "X-R1.2 (BB): GTOW R5.9 5.9bb has no theta action"
+  ],
+  "solve": {
+   "iterations": null,
+   "exploitability_pct": null,
+   "bets": {
+    "oop": {
+     "flop": {
+      "bet": "32.79,a",
+      "raise": "32.94,a",
+      "donk": "32.79,a"
+     },
+     "turn": {
+      "bet": "20,a",
+      "raise": "a",
+      "donk": ""
+     },
+     "river": {
+      "bet": "20,a",
+      "raise": "a",
+      "donk": ""
+     }
+    },
+    "ip": {
+     "flop": {
+      "bet": "19.67,a",
+      "raise": "a"
+     },
+     "turn": {
+      "bet": "20,a",
+      "raise": "a"
+     },
+     "river": {
+      "bet": "50.59,a",
+      "raise": "a"
+     }
+    }
+   },
+   "cap": 3
+  },
+  "nodes": {
+   "flop root": {
+    "combos": 699.646,
+    "off_path": false,
+    "gtow_freq": [
+     99.9999,
+     0.0001,
+     0
+    ],
+    "theta_freq": [
+     95.39132540710314,
+     4.608474202313775,
+     0.00020030964662252546
+    ],
+    "class_strategy_gap_pts": 4.6085316282681905,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 2.0085,
+       "eq": 0.4265,
+       "eqr": 0.772
+      },
+      "theta": {
+       "ev": 2.0643935796151767,
+       "eq": 0.426537337044909,
+       "eqr": 0.7934245084632829
+      },
+      "class_gaps": {
+       "ev_bb": 0.3150927713197471,
+       "eq_pts": 0.0023351674503234096,
+       "eqr_pts": 9.622042763578325
+      },
+      "combo_gaps": {
+       "ev_bb": 0.3150948815297663,
+       "eq_pts": 0.002438478112135074,
+       "eqr_pts": 9.60417563784609,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 2.142450846328292
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 4.0915,
+       "eq": 0.5735,
+       "eqr": 1.1696
+      },
+      "theta": {
+       "ev": 4.035606387707721,
+       "eq": 0.5734626622784149,
+       "eqr": 1.1536493326845578
+      },
+      "class_gaps": {
+       "ev_bb": 0.3365768065203577,
+       "eq_pts": 0.0025250413278339666,
+       "eqr_pts": 7.863507585803061
+      },
+      "combo_gaps": {
+       "ev_bb": 0.33697639550212877,
+       "eq_pts": 0.0024822977740035445,
+       "eqr_pts": 7.893030669565691,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.5950667315442146
+     }
+    }
+   },
+   "flop IP after check": {
+    "combos": 608.136,
+    "off_path": false,
+    "gtow_freq": [
+     8.9859,
+     57.629,
+     32.2581,
+     0.9586,
+     0.1684,
+     0,
+     0
+    ],
+    "theta_freq": [
+     15.265284726902237,
+     84.73471521503322,
+     null,
+     null,
+     null,
+     null,
+     0
+    ],
+    "class_strategy_gap_pts": 35.52358117316494,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 2.0085,
+       "eq": 0.4265,
+       "eqr": 0.772
+      },
+      "theta": {
+       "ev": 2.015973275805072,
+       "eq": 0.4218037676066473,
+       "eqr": 0.7835098869276157
+      },
+      "class_gaps": {
+       "ev_bb": 0.3164452049153544,
+       "eq_pts": 0.012749573246790403,
+       "eqr_pts": 9.673427391265102
+      },
+      "combo_gaps": {
+       "ev_bb": 0.31663030314481344,
+       "eq_pts": 0.0024384775840079927,
+       "eqr_pts": 9.67750733852143,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.1509886927615676
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 4.0915,
+       "eq": 0.5735,
+       "eqr": 1.1696
+      },
+      "theta": {
+       "ev": 4.084026698183581,
+       "eq": 0.5781962317585712,
+       "eqr": 1.157933131864956
+      },
+      "class_gaps": {
+       "ev_bb": 0.40960813980927524,
+       "eq_pts": 0.4580062766064592,
+       "eqr_pts": 9.685689963147192
+      },
+      "combo_gaps": {
+       "ev_bb": 0.4096059633224362,
+       "eq_pts": 0.4578668670007134,
+       "eqr_pts": 9.700374925222713,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.1666868135044028
+     }
+    }
+   },
+   "flop OOP vs c-bet R1.2": {
+    "combos": 699.645,
+    "off_path": false,
+    "gtow_freq": [
+     31.8474,
+     43.4602,
+     17.6129,
+     7.0795,
+     0
+    ],
+    "theta_freq": [
+     34.16935038614498,
+     40.69376524967072,
+     25.135063149892932,
+     null,
+     0.0018212070171978137
+    ],
+    "class_strategy_gap_pts": 13.322125675688698,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 7.3,
+      "gtow": {
+       "ev": 1.9596,
+       "eq": 0.4206,
+       "eqr": 0.7637
+      },
+      "theta": {
+       "ev": 1.8701989135766977,
+       "eq": 0.4133591796524661,
+       "eqr": 0.741703585946761
+      },
+      "class_gaps": {
+       "ev_bb": 0.18655766859147596,
+       "eq_pts": 0.8836492685023033,
+       "eqr_pts": 4.883476242370882
+      },
+      "combo_gaps": {
+       "ev_bb": 0.18673171406277228,
+       "eq_pts": 0.8841719058818382,
+       "eqr_pts": 4.897907467830336,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 2.1996414053239044
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 7.3,
+       "gtow": 7.3
+      },
+      "whole_pot": 7.3,
+      "gtow": {
+       "ev": 5.3404,
+       "eq": 0.5794,
+       "eqr": 1.2627
+      },
+      "theta": {
+       "ev": 5.429801065684915,
+       "eq": 0.5866408194354411,
+       "eqr": 1.2679110292361304
+      },
+      "class_gaps": {
+       "ev_bb": 0.41033141779756693,
+       "eq_pts": 0.4718708491639235,
+       "eqr_pts": 7.6804801152971285
+      },
+      "combo_gaps": {
+       "ev_bb": 0.40892052597153306,
+       "eq_pts": 0.46377998646854685,
+       "eqr_pts": 7.677658064650935,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.5211029236130482
+     }
+    }
+   }
+  }
+ },
+ {
+  "fixture": "postflop_lib_8max_40bb_btn_bb_Qs8s3s.json",
+  "street": "flop",
+  "tree_same": false,
+  "tree_diff": [
+   "X (BTN): GTOW R2 2bb has no theta action",
+   "X (BTN): GTOW R3.35 3.35bb has no theta action",
+   "X (BTN): GTOW R5.05 5.05bb has no theta action",
+   "X (BTN): GTOW R7.6 7.6bb has no theta action",
+   "X-R1.2 (BB): GTOW R5.9 5.9bb has no theta action"
+  ],
+  "solve": {
+   "iterations": null,
+   "exploitability_pct": null,
+   "bets": {
+    "oop": {
+     "flop": {
+      "bet": "32.79,a",
+      "raise": "32.94,a",
+      "donk": "32.79,a"
+     },
+     "turn": {
+      "bet": "20,a",
+      "raise": "a",
+      "donk": ""
+     },
+     "river": {
+      "bet": "75.29,a",
+      "raise": "a",
+      "donk": ""
+     }
+    },
+    "ip": {
+     "flop": {
+      "bet": "19.67,a",
+      "raise": "a"
+     },
+     "turn": {
+      "bet": "20,a",
+      "raise": "a"
+     },
+     "river": {
+      "bet": "100,a",
+      "raise": "a"
+     }
+    }
+   },
+   "cap": 3
+  },
+  "nodes": {
+   "flop root": {
+    "combos": 698.1,
+    "off_path": false,
+    "gtow_freq": [
+     100,
+     0,
+     0
+    ],
+    "theta_freq": [
+     96.9615403044574,
+     3.0384589494017242,
+     0
+    ],
+    "class_strategy_gap_pts": 3.038459320609788,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 2.1949,
+       "eq": 0.4324,
+       "eqr": 0.8321
+      },
+      "theta": {
+       "ev": 2.170987809616103,
+       "eq": 0.4324237756970719,
+       "eqr": 0.8230343957081417
+      },
+      "class_gaps": {
+       "ev_bb": 0.23202741932890336,
+       "eq_pts": 0.0024511811851889937,
+       "eqr_pts": 8.681037370733069
+      },
+      "combo_gaps": {
+       "ev_bb": 0.2829074029037419,
+       "eq_pts": 0.0024559683405078734,
+       "eqr_pts": 8.900554341415129,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.9065604291858209
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 3.9051,
+       "eq": 0.5676,
+       "eqr": 1.1279
+      },
+      "theta": {
+       "ev": 3.92901213499337,
+       "eq": 0.5675762248264986,
+       "eqr": 1.1348261640025654
+      },
+      "class_gaps": {
+       "ev_bb": 0.13107583720618027,
+       "eq_pts": 0.0026476625241112625,
+       "eqr_pts": 3.642472678997047
+      },
+      "combo_gaps": {
+       "ev_bb": 0.22966555618425344,
+       "eq_pts": 0.0026622074058060045,
+       "eqr_pts": 6.732015685119627,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.6926164002565516
+     }
+    }
+   },
+   "flop IP after check": {
+    "combos": 602.68,
+    "off_path": false,
+    "gtow_freq": [
+     29.5504,
+     30.3289,
+     20.7643,
+     18.6098,
+     0.7467,
+     0,
+     0
+    ],
+    "theta_freq": [
+     21.7876945881941,
+     78.21230576838371,
+     null,
+     null,
+     null,
+     null,
+     0
+    ],
+    "class_strategy_gap_pts": 50.0541808452379,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 2.1949,
+       "eq": 0.4324,
+       "eqr": 0.8321
+      },
+      "theta": {
+       "ev": 2.1432623039238297,
+       "eq": 0.42911023996223924,
+       "eqr": 0.8187976965639534
+      },
+      "class_gaps": {
+       "ev_bb": 0.24681279322280172,
+       "eq_pts": 0.2605216087052011,
+       "eqr_pts": 9.021056679205085
+      },
+      "combo_gaps": {
+       "ev_bb": 0.2837291122252155,
+       "eq_pts": 0.0024559683405078734,
+       "eqr_pts": 8.937826101789035,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.3302303436046548
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 3.9051,
+       "eq": 0.5676,
+       "eqr": 1.1279
+      },
+      "theta": {
+       "ev": 3.9567376916247308,
+       "eq": 0.570889762630947,
+       "eqr": 1.1362010070523674
+      },
+      "class_gaps": {
+       "ev_bb": 0.1504980214186222,
+       "eq_pts": 0.31643483286261737,
+       "eqr_pts": 3.9878741385524923
+      },
+      "combo_gaps": {
+       "ev_bb": 0.26920652746259777,
+       "eq_pts": 0.3166296958081273,
+       "eqr_pts": 7.724219699936459,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.8301007052367471
+     }
+    }
+   },
+   "flop OOP vs c-bet R1.2": {
+    "combos": 698.1,
+    "off_path": false,
+    "gtow_freq": [
+     30.539,
+     54.2949,
+     13.2537,
+     1.9124,
+     0
+    ],
+    "theta_freq": [
+     33.698917061515616,
+     45.03049097436198,
+     21.265991410905542,
+     null,
+     0.004600413988733268
+    ],
+    "class_strategy_gap_pts": 12.38542842222437,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 7.3,
+      "gtow": {
+       "ev": 2.1851,
+       "eq": 0.4359,
+       "eqr": 0.8218
+      },
+      "theta": {
+       "ev": 2.024737454056723,
+       "eq": 0.42530997774795015,
+       "eqr": 0.7804288405217972
+      },
+      "class_gaps": {
+       "ev_bb": 0.15857250113103363,
+       "eq_pts": 0.9109164815643589,
+       "eqr_pts": 5.3680701197263225
+      },
+      "combo_gaps": {
+       "ev_bb": 0.14794593985829474,
+       "eq_pts": 0.7159966059826404,
+       "eqr_pts": 3.58372705601968,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 4.137115947820281
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 7.3,
+       "gtow": 7.3
+      },
+      "whole_pot": 7.3,
+      "gtow": {
+       "ev": 5.1153,
+       "eq": 0.5641,
+       "eqr": 1.2421
+      },
+      "theta": {
+       "ev": 5.275262522898361,
+       "eq": 0.5746900243245893,
+       "eqr": 1.2574408310222327
+      },
+      "class_gaps": {
+       "ev_bb": 0.2815347575247911,
+       "eq_pts": 1.4278179412372083,
+       "eqr_pts": 4.117898656241783
+      },
+      "combo_gaps": {
+       "ev_bb": 0.26957614567416843,
+       "eq_pts": 0.3144648597738552,
+       "eqr_pts": 6.218149547934858,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.5340831022232715
+     }
+    }
+   }
+  }
+ },
+ {
+  "fixture": "postflop_lib_8max_40bb_btn_bb_QsQd5c.json",
+  "street": "flop",
+  "tree_same": false,
+  "tree_diff": [
+   "X (BTN): GTOW R2 2bb has no theta action",
+   "X (BTN): GTOW R3.35 3.35bb has no theta action",
+   "X (BTN): GTOW R5.05 5.05bb has no theta action",
+   "X (BTN): GTOW R7.6 7.6bb has no theta action",
+   "X-R1.2 (BB): GTOW R5.9 5.9bb has no theta action"
+  ],
+  "solve": {
+   "iterations": null,
+   "exploitability_pct": null,
+   "bets": {
+    "oop": {
+     "flop": {
+      "bet": "32.79,a",
+      "raise": "32.94,a",
+      "donk": "32.79,a"
+     },
+     "turn": {
+      "bet": "20,a",
+      "raise": "a",
+      "donk": ""
+     },
+     "river": {
+      "bet": "20,a",
+      "raise": "a",
+      "donk": ""
+     }
+    },
+    "ip": {
+     "flop": {
+      "bet": "19.67,a",
+      "raise": "a"
+     },
+     "turn": {
+      "bet": "20,a",
+      "raise": "a"
+     },
+     "river": {
+      "bet": "100,a",
+      "raise": "a"
+     }
+    }
+   },
+   "cap": 3
+  },
+  "nodes": {
+   "flop root": {
+    "combos": 684.862,
+    "off_path": false,
+    "gtow_freq": [
+     100,
+     0,
+     0
+    ],
+    "theta_freq": [
+     95.61485727278072,
+     4.385142611745107,
+     0
+    ],
+    "class_strategy_gap_pts": 4.385142675668273,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 1.9583,
+       "eq": 0.4164,
+       "eqr": 0.771
+      },
+      "theta": {
+       "ev": 1.9529376732201684,
+       "eq": 0.4163913129584232,
+       "eqr": 0.7688770321519808
+      },
+      "class_gaps": {
+       "ev_bb": 0.560645426581006,
+       "eq_pts": 0.002436037971950794,
+       "eqr_pts": 15.988536125068421
+      },
+      "combo_gaps": {
+       "ev_bb": 0.5606450545352489,
+       "eq_pts": 0.0024640486676734794,
+       "eqr_pts": 15.978977484436884,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.21229678480192415
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 4.1418,
+       "eq": 0.5836,
+       "eqr": 1.1634
+      },
+      "theta": {
+       "ev": 4.147062279880916,
+       "eq": 0.5836086854769273,
+       "eqr": 1.1649008870297073
+      },
+      "class_gaps": {
+       "ev_bb": 0.30454789088597567,
+       "eq_pts": 0.002486836876663103,
+       "eqr_pts": 7.119690719184179
+      },
+      "combo_gaps": {
+       "ev_bb": 0.3046532611313399,
+       "eq_pts": 0.0023873637619334525,
+       "eqr_pts": 7.125690036535908,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.15008870297072985
+     }
+    }
+   },
+   "flop IP after check": {
+    "combos": 591.792,
+    "off_path": false,
+    "gtow_freq": [
+     0.2164,
+     77.9092,
+     21.2213,
+     0.6531,
+     0,
+     0,
+     0
+    ],
+    "theta_freq": [
+     15.91503537622549,
+     84.08496458244711,
+     null,
+     null,
+     null,
+     null,
+     0
+    ],
+    "class_strategy_gap_pts": 29.59227353167717,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 1.9583,
+       "eq": 0.4164,
+       "eqr": 0.771
+      },
+      "theta": {
+       "ev": 1.900272462138249,
+       "eq": 0.41096460564684417,
+       "eqr": 0.7580216677542018
+      },
+      "class_gaps": {
+       "ev_bb": 0.5619640409370155,
+       "eq_pts": 0.009578449457512387,
+       "eqr_pts": 16.03739979099646
+      },
+      "combo_gaps": {
+       "ev_bb": 0.5621077571736028,
+       "eq_pts": 0.0024640486676734794,
+       "eqr_pts": 16.040641800380666,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.2978332245798252
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 4.1418,
+       "eq": 0.5836,
+       "eqr": 1.1634
+      },
+      "theta": {
+       "ev": 4.199727499459795,
+       "eq": 0.5890353954567771,
+       "eqr": 1.168826055708139
+      },
+      "class_gaps": {
+       "ev_bb": 0.37447277085543246,
+       "eq_pts": 0.5285524546100621,
+       "eqr_pts": 8.277090071600407
+      },
+      "combo_gaps": {
+       "ev_bb": 0.3744742369110732,
+       "eq_pts": 0.5274746680171395,
+       "eqr_pts": 8.299778109248406,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.5426055708138922
+     }
+    }
+   },
+   "flop OOP vs c-bet R1.2": {
+    "combos": 684.862,
+    "off_path": false,
+    "gtow_freq": [
+     34.4876,
+     37.8576,
+     17.1262,
+     10.5287,
+     0
+    ],
+    "theta_freq": [
+     39.87059503090163,
+     29.55429049664215,
+     30.575114313954554,
+     null,
+     6.148904256827964e-8
+    ],
+    "class_strategy_gap_pts": 21.55207693839253,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 7.3,
+      "gtow": {
+       "ev": 1.9766,
+       "eq": 0.4141,
+       "eqr": 0.7825
+      },
+      "theta": {
+       "ev": 1.778689659160584,
+       "eq": 0.4067750727634937,
+       "eqr": 0.7168297377071201
+      },
+      "class_gaps": {
+       "ev_bb": 0.3013576833977753,
+       "eq_pts": 0.9524517073514569,
+       "eqr_pts": 7.009311053325388
+      },
+      "combo_gaps": {
+       "ev_bb": 0.3017129186222345,
+       "eq_pts": 0.9535068012663469,
+       "eqr_pts": 7.021821746639417,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 6.567026229287986
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 7.3,
+       "gtow": 7.3
+      },
+      "whole_pot": 7.3,
+      "gtow": {
+       "ev": 5.3235,
+       "eq": 0.5859,
+       "eqr": 1.2447
+      },
+      "theta": {
+       "ev": 5.521310306961939,
+       "eq": 0.593224925394701,
+       "eqr": 1.274969822218423
+      },
+      "class_gaps": {
+       "ev_bb": 0.3757583680375315,
+       "eq_pts": 0.5481217272695403,
+       "eqr_pts": 6.616063235364789
+      },
+      "combo_gaps": {
+       "ev_bb": 0.37309881943144424,
+       "eq_pts": 0.5395630278123834,
+       "eqr_pts": 6.595543487684349,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 3.0269822218423004
+     }
+    }
+   }
+  }
+ },
+ {
+  "fixture": "postflop_lib_8max_40bb_btn_bb_Th9h6c.json",
+  "street": "flop",
+  "tree_same": false,
+  "tree_diff": [
+   "X (BTN): GTOW R1.2 1.2bb has no theta action",
+   "X (BTN): GTOW R2 2bb has no theta action",
+   "X (BTN): GTOW R5.05 5.05bb has no theta action",
+   "X (BTN): GTOW R7.6 7.6bb has no theta action",
+   "X-R3.35 (BB): GTOW R10.4 10.4bb has no theta action"
+  ],
+  "solve": {
+   "iterations": null,
+   "exploitability_pct": null,
+   "bets": {
+    "oop": {
+     "flop": {
+      "bet": "32.79,a",
+      "raise": "32.81,a",
+      "donk": "32.79,a"
+     },
+     "turn": {
+      "bet": "19.92,a",
+      "raise": "a",
+      "donk": ""
+     },
+     "river": {
+      "bet": "20.31,a",
+      "raise": "a",
+      "donk": ""
+     }
+    },
+    "ip": {
+     "flop": {
+      "bet": "54.92,a",
+      "raise": "a"
+     },
+     "turn": {
+      "bet": "19.92,a",
+      "raise": "a"
+     },
+     "river": {
+      "bet": "75,a",
+      "raise": "a"
+     }
+    }
+   },
+   "cap": 3
+  },
+  "nodes": {
+   "flop root": {
+    "combos": 687.726,
+    "off_path": false,
+    "gtow_freq": [
+     99.5733,
+     0.4267,
+     0
+    ],
+    "theta_freq": [
+     77.22608723599568,
+     22.773481696928748,
+     0.0004308498017115429
+    ],
+    "class_strategy_gap_pts": 22.35755002066477,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 2.3145,
+       "eq": 0.4412,
+       "eqr": 0.86
+      },
+      "theta": {
+       "ev": 2.3327058995309478,
+       "eq": 0.4412134933268176,
+       "eqr": 0.8667250865751146
+      },
+      "class_gaps": {
+       "ev_bb": 0.1353492477509741,
+       "eq_pts": 0.002391848212319893,
+       "eqr_pts": 4.19080100185127
+      },
+      "combo_gaps": {
+       "ev_bb": 0.14325676446214375,
+       "eq_pts": 0.002425479627306895,
+       "eqr_pts": 4.3008000963828925,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.6725086575114614
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 3.7855,
+       "eq": 0.5588,
+       "eqr": 1.1106
+      },
+      "theta": {
+       "ev": 3.767294040308759,
+       "eq": 0.5587865054721541,
+       "eqr": 1.1052328230690216
+      },
+      "class_gaps": {
+       "ev_bb": 0.1046994585205551,
+       "eq_pts": 0.0025051005127671813,
+       "eqr_pts": 3.0236000593280545
+      },
+      "combo_gaps": {
+       "ev_bb": 0.11779589908360452,
+       "eq_pts": 0.0026149535760960994,
+       "eqr_pts": 3.3925935916890033,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 0.5367176930978435
+     }
+    }
+   },
+   "flop IP after check": {
+    "combos": 597.62,
+    "off_path": false,
+    "gtow_freq": [
+     46.4936,
+     12.8516,
+     13.2881,
+     20.9192,
+     5.2941,
+     1.1533,
+     0
+    ],
+    "theta_freq": [
+     49.67440697316102,
+     null,
+     null,
+     50.309763894942385,
+     null,
+     null,
+     0.015828952643499622
+    ],
+    "class_strategy_gap_pts": 36.91079308371622,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 2.3089,
+       "eq": 0.4408,
+       "eqr": 0.8587
+      },
+      "theta": {
+       "ev": 2.0492459142697608,
+       "eq": 0.4101173330839325,
+       "eqr": 0.8191361984942612
+      },
+      "class_gaps": {
+       "ev_bb": 0.2354025338343067,
+       "eq_pts": 0.6525910770961804,
+       "eqr_pts": 7.110825249823664
+      },
+      "combo_gaps": {
+       "ev_bb": 0.14498723333388722,
+       "eq_pts": 0.0024256821127826883,
+       "eqr_pts": 4.380671786572942,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 3.9563801505738794
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 6.1,
+      "gtow": {
+       "ev": 3.7911,
+       "eq": 0.5592,
+       "eqr": 1.1114
+      },
+      "theta": {
+       "ev": 4.050754039966609,
+       "eq": 0.5898826652435158,
+       "eqr": 1.1257459804563867
+      },
+      "class_gaps": {
+       "ev_bb": 0.3485146738406408,
+       "eq_pts": 2.9826414172230074,
+       "eqr_pts": 6.621461744600103
+      },
+      "combo_gaps": {
+       "ev_bb": 0.3825585273604,
+       "eq_pts": 2.982654100868132,
+       "eqr_pts": 8.755937945008766,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.4345980456386798
+     }
+    }
+   },
+   "flop OOP vs c-bet R3.35": {
+    "combos": 684.7916,
+    "off_path": false,
+    "gtow_freq": [
+     44.4924,
+     43.48,
+     3.3797,
+     7.9031,
+     0.7448
+    ],
+    "theta_freq": [
+     50.250650721056275,
+     37.82211645665618,
+     6.176239192879646,
+     null,
+     5.750993564143158
+    ],
+    "class_strategy_gap_pts": 15.766367808472433,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot": {
+       "theta": 6.1,
+       "gtow": 6.1
+      },
+      "whole_pot": 9.45,
+      "gtow": {
+       "ev": 1.6548,
+       "eq": 0.4102,
+       "eqr": 0.6613
+      },
+      "theta": {
+       "ev": 1.5187817160518111,
+       "eq": 0.3851751844798296,
+       "eqr": 0.6464087491125997
+      },
+      "class_gaps": {
+       "ev_bb": 0.3211500838836939,
+       "eq_pts": 0.8150220482164938,
+       "eqr_pts": 10.194932416914819
+      },
+      "combo_gaps": {
+       "ev_bb": 0.20581576983091587,
+       "eq_pts": 0.4694936608410121,
+       "eqr_pts": 6.135911619930428,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 1.4891250887400287
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot": {
+       "theta": 9.45,
+       "gtow": 9.45
+      },
+      "whole_pot": 9.45,
+      "gtow": {
+       "ev": 7.7953,
+       "eq": 0.5898,
+       "eqr": 1.3986
+      },
+      "theta": {
+       "ev": 7.931218266972866,
+       "eq": 0.6148248145436339,
+       "eqr": 1.3650756059942035
+      },
+      "class_gaps": {
+       "ev_bb": 0.39622971412901464,
+       "eq_pts": 2.78755495157028,
+       "eqr_pts": 4.581470773329812
+      },
+      "combo_gaps": {
+       "ev_bb": 0.3566255233361662,
+       "eq_pts": 2.5963988831802776,
+       "eqr_pts": 3.95814450056058,
+       "eq0_combos": 0
+      },
+      "range_eqr_gap_pts": 3.3524394005796543
+     }
+    }
+   }
+  }
+ },
+ {
+  "eqr_check": {
+   "failures": [],
+   "definition_checks": 26014,
+   "ranges": [
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_6d5c4h.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.9786,
+     "theta": 0.9924101897125017,
+     "gap_pts": 1.3810189712501697,
+     "eq_gap_pts": 0.0039972504967789035
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_6d5c4h.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.0222,
+     "theta": 1.007885684642004,
+     "gap_pts": 1.43143153579961,
+     "eq_gap_pts": 0.003997268033678614
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_6d5c4h.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.8576,
+     "theta": 0.8200111041724852,
+     "gap_pts": 3.758889582751479,
+     "eq_gap_pts": 2.834835186714757
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_6d5c4h.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1323,
+     "theta": 1.1492098798671146,
+     "gap_pts": 1.6909879867114563,
+     "eq_gap_pts": 2.834835171463723
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_6d5c4h.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R3.35",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 9.45,
+     "gtow": 0.6219,
+     "theta": 0.6402599750045137,
+     "gap_pts": 1.8359975004513696,
+     "eq_gap_pts": 0.7103306491163863
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_6d5c4h.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R3.35",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 9.45,
+     "Pg": 9.45,
+     "whole_pot": 9.45,
+     "gtow": 1.4914,
+     "theta": 1.4679488713926303,
+     "gap_pts": 2.3451128607369753,
+     "eq_gap_pts": 0.7103304938912425
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ah9d4c.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.6214,
+     "theta": 0.6547697449632587,
+     "gap_pts": 3.336974496325873,
+     "eq_gap_pts": 0.004018044446291169
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ah9d4c.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.2319,
+     "theta": 1.2113594748796244,
+     "gap_pts": 2.054052512037563,
+     "eq_gap_pts": 0.004018344352696435
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ah9d4c.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.6214,
+     "theta": 0.647385087037181,
+     "gap_pts": 2.5985087037181054,
+     "eq_gap_pts": 0.22341842338622353
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ah9d4c.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.2319,
+     "theta": 1.2138036249138948,
+     "gap_pts": 1.8096375086105176,
+     "eq_gap_pts": 0.22341836321129183
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ah9d4c.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R1.2",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 7.3,
+     "gtow": 0.6645,
+     "theta": 0.647062717952896,
+     "gap_pts": 1.743728204710393,
+     "eq_gap_pts": 0.24165523748602147
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ah9d4c.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R1.2",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 7.3,
+     "Pg": 7.3,
+     "whole_pot": 7.3,
+     "gtow": 1.2668,
+     "theta": 1.2784347029229717,
+     "gap_pts": 1.1634702922971751,
+     "eq_gap_pts": 0.24165523742462058
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ks7d2c.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.772,
+     "theta": 0.7934245084632829,
+     "gap_pts": 2.142450846328292,
+     "eq_gap_pts": 0.003733704490899159
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ks7d2c.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1696,
+     "theta": 1.1536493326845578,
+     "gap_pts": 1.5950667315442146,
+     "eq_gap_pts": 0.003733772158509563
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ks7d2c.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.772,
+     "theta": 0.7835098869276157,
+     "gap_pts": 1.1509886927615676,
+     "eq_gap_pts": 0.4696232393352706
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ks7d2c.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1696,
+     "theta": 1.157933131864956,
+     "gap_pts": 1.1666868135044028,
+     "eq_gap_pts": 0.46962317585711455
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ks7d2c.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R1.2",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 7.3,
+     "gtow": 0.7637,
+     "theta": 0.741703585946761,
+     "gap_pts": 2.1996414053239044,
+     "eq_gap_pts": 0.7240820347533872
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Ks7d2c.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R1.2",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 7.3,
+     "Pg": 7.3,
+     "whole_pot": 7.3,
+     "gtow": 1.2627,
+     "theta": 1.2679110292361304,
+     "gap_pts": 0.5211029236130482,
+     "eq_gap_pts": 0.7240819435441082
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Qs8s3s.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.8321,
+     "theta": 0.8230343957081417,
+     "gap_pts": 0.9065604291858209,
+     "eq_gap_pts": 0.0023775697071903856
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Qs8s3s.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1279,
+     "theta": 1.1348261640025654,
+     "gap_pts": 0.6926164002565516,
+     "eq_gap_pts": 0.0023775173501383584
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Qs8s3s.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.8321,
+     "theta": 0.8187976965639534,
+     "gap_pts": 1.3302303436046548,
+     "eq_gap_pts": 0.32897600377607694
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Qs8s3s.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1279,
+     "theta": 1.1362010070523674,
+     "gap_pts": 0.8301007052367471,
+     "eq_gap_pts": 0.3289762630947046
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Qs8s3s.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R1.2",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 7.3,
+     "gtow": 0.8218,
+     "theta": 0.7804288405217972,
+     "gap_pts": 4.137115947820281,
+     "eq_gap_pts": 1.0590022252049858
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Qs8s3s.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R1.2",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 7.3,
+     "Pg": 7.3,
+     "whole_pot": 7.3,
+     "gtow": 1.2421,
+     "theta": 1.2574408310222327,
+     "gap_pts": 1.5340831022232715,
+     "eq_gap_pts": 1.059002432458922
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_QsQd5c.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.771,
+     "theta": 0.7688770321519808,
+     "gap_pts": 0.21229678480192415,
+     "eq_gap_pts": 0.0008687041576804777
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_QsQd5c.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1634,
+     "theta": 1.1649008870297073,
+     "gap_pts": 0.15008870297072985,
+     "eq_gap_pts": 0.0008685476927339231
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_QsQd5c.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.771,
+     "theta": 0.7580216677542018,
+     "gap_pts": 1.2978332245798252,
+     "eq_gap_pts": 0.543539435315582
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_QsQd5c.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1634,
+     "theta": 1.168826055708139,
+     "gap_pts": 0.5426055708138922,
+     "eq_gap_pts": 0.543539545677707
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_QsQd5c.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R1.2",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 7.3,
+     "gtow": 0.7825,
+     "theta": 0.7168297377071201,
+     "gap_pts": 6.567026229287986,
+     "eq_gap_pts": 0.7324927236506351
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_QsQd5c.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R1.2",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 7.3,
+     "Pg": 7.3,
+     "whole_pot": 7.3,
+     "gtow": 1.2447,
+     "theta": 1.274969822218423,
+     "gap_pts": 3.0269822218423004,
+     "eq_gap_pts": 0.7324925394700976
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Th9h6c.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.86,
+     "theta": 0.8667250865751146,
+     "gap_pts": 0.6725086575114614,
+     "eq_gap_pts": 0.0013493326817604068
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Th9h6c.json",
+     "street": "flop",
+     "node": "flop root",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1106,
+     "theta": 1.1052328230690216,
+     "gap_pts": 0.5367176930978435,
+     "eq_gap_pts": 0.0013494527845825388
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Th9h6c.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 0.8587,
+     "theta": 0.8191361984942612,
+     "gap_pts": 3.9563801505738794,
+     "eq_gap_pts": 3.0682666916067527
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Th9h6c.json",
+     "street": "flop",
+     "node": "flop IP after check",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 6.1,
+     "gtow": 1.1114,
+     "theta": 1.1257459804563867,
+     "gap_pts": 1.4345980456386798,
+     "eq_gap_pts": 3.0682665243515816
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Th9h6c.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R3.35",
+     "pos": "BB",
+     "off_path": false,
+     "P": 6.1,
+     "Pg": 6.1,
+     "whole_pot": 9.45,
+     "gtow": 0.6613,
+     "theta": 0.6464087491125997,
+     "gap_pts": 1.4891250887400287,
+     "eq_gap_pts": 2.5024815520170387
+    },
+    {
+     "fixture": "postflop_lib_8max_40bb_btn_bb_Th9h6c.json",
+     "street": "flop",
+     "node": "flop OOP vs c-bet R3.35",
+     "pos": "BTN",
+     "off_path": false,
+     "P": 9.45,
+     "Pg": 9.45,
+     "whole_pot": 9.45,
+     "gtow": 1.3986,
+     "theta": 1.3650756059942035,
+     "gap_pts": 3.3524394005796543,
+     "eq_gap_pts": 2.502481454363392
+    }
+   ]
+  }
+ }
+]

@@ -1,0 +1,18 @@
+$ theta range --help
+exit: 0
+--- stdout
+Parse a range and show its size and canonical notation
+
+Usage: theta range [OPTIONS] <RANGE>
+
+Arguments:
+  <RANGE>  Range in HRC notation, e.g. "22+, A2s+, KTo+"
+
+Options:
+      --fill <FILL>        Bring the range to this share of all hands (0 to 1) by a ranking, as HRC's range editor does; `theta range "" --fill 0.15` is the top 15%
+      --json               Print a JSON object instead of text
+      --no-tune            Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --slider             With --fill: as HRC's slider, whole hand classes added to or removed from the given range
+      --ranking <RANKING>  With --fill: a JSON array of 169 values (null for none) to rank by instead of HRC's sklansky.range
+  -h, --help               Print help
+--- stderr

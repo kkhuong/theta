@@ -1,0 +1,32 @@
+# Diff a tree dump (pfcheck's TURN/RIVER lines: street, line, actor, actions in GTOW codes, amounts in bb) against
+# GTO Wizard's saved Ks7d2c4h turn street and 9s river (fixture tree). Amounts match within 0.06bb (GTOW rounds to
+# 0.05bb); an all-in matches RAI or the all-in amount.   snake treediff.sn TREE_DUMP
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+fx = json.load(open(os.path.join(here, '..', '..', 'fixtures', 'gtow', 'postflop_lib_8max_40bb_btn_bb_Ks7d2c.json')))
+def toks(s): return [t for t in s.split('-') if t and t != '|']
+def same(a, b):
+    if a == b: return True
+    if a in ('RAI', 'R36.5') and b in ('RAI', 'R36.5'): return True
+    if a[0] == 'R' and b[0] == 'R' and 'AI' not in a + b:
+        return abs(float(a[1:]) - float(b[1:])) <= 0.06
+    return False
+mine = []
+for l in open(sys.argv[1]):
+    st, k, actor, codes = l.rstrip('\n').split('\t')
+    mine.append((st, toks(k), actor, codes.split()))
+def find(st, key):
+    for m in mine:
+        if m[0] == st and len(m[1]) == len(key) and all(same(a, b) for a, b in zip(m[1], key)): return m
+n = bad = 0
+for key, v in fx['tree'].items():
+    if 'actions' not in v: continue
+    if key.startswith('Ks7d2c4h '): st, k = 'TURN', toks(key.split('|')[1])
+    elif key.startswith('Ks7d2c4h9s '): st, k = 'RIVER', ['X', 'X'] + toks(key.split('|')[2])
+    else: continue
+    g = ['RAI' if a['allin'] and a['code'][0] == 'R' else a['code'] for a in v['actions']]
+    m = find(st, k); n += 1
+    if m is None: print('MISSING', st, '-'.join(k), g); bad += 1; continue
+    ok = m[2] == v['actor'] and len(m[3]) == len(g) and all(any(same(a, b) for b in m[3]) for a in g)
+    if not ok: print('DIFF', st, '-'.join(k), v['actor'], 'GTOW', g, 'ours', m[2], m[3]); bad += 1
+print(f'compared {n} GTOW decisions (turn street + 9s river after turn X-X): {bad} differ')

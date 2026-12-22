@@ -1,0 +1,61 @@
+PokerStars Hand #600000000001: Tournament #4000000002, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:05:12 ET
+Table '4000000002 1' 9-max Seat #2 is the button
+Seat 1: alpha (1800 in chips)
+Seat 2: Hero (1500 in chips)
+Seat 3: charlie (1900 in chips)
+Seat 4: delta (1700 in chips)
+charlie: posts small blind 100
+delta: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [Ah Kd]
+alpha: raises 200 to 400
+Hero: raises 1100 to 1500 and is all-in
+charlie: folds
+delta: folds
+alpha: calls 1100
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 3300 | Rake 0
+Seat 1: alpha folded before Flop
+
+
+
+PokerStars Hand #600000000002: Tournament #4000000002, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:06:12 ET
+Table '4000000002 1' 9-max Seat #2 is the button
+Seat 1: alpha (1800 in chips)
+Seat 2: Hero (1500 in chips)
+Seat 3: charlie (1900 in chips)
+Seat 4: delta (1700 in chips)
+charlie: posts small blind 100
+delta: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [7h 2d]
+alpha: folds
+Hero: folds
+charlie: raises 1700 to 1900 and is all-in
+delta: folds
+*** SUMMARY ***
+Total pot 400 | Rake 0
+Seat 1: alpha folded before Flop
+
+
+
+PokerStars Hand #600000000003: Tournament #4000000002, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2021/03/14 19:07:12 ET
+Table '4000000002 1' 9-max Seat #2 is the button
+Seat 1: alpha (1800 in chips)
+Seat 2: bravo (1500 in chips)
+Seat 3: charlie (1900 in chips)
+Seat 4: Hero (1700 in chips)
+charlie: posts small blind 100
+Hero: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [7h 2d]
+alpha: folds
+bravo: folds
+charlie: folds
+*** SUMMARY ***
+Total pot 300 | Rake 0
+Seat 1: alpha folded before Flop

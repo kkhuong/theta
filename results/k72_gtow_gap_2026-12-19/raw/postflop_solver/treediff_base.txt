@@ -1,0 +1,9 @@
+DIFF TURN X-R2.8-R7.45 BTN GTOW ['F', 'C', 'R15.15', 'R20.3', 'RAI'] ours BTN ['F', 'C', 'R15.22', 'R20.38', 'RAI']
+DIFF TURN X-R4.7-R10.6 BTN GTOW ['F', 'C', 'R20.4', 'RAI'] ours BTN ['F', 'C', 'R20.47', 'RAI']
+MISSING TURN X-R2.8-R7.45-R15.15 ['F', 'C', 'RAI']
+MISSING TURN X-R2.8-R7.45-R20.3 ['F', 'C', 'RAI']
+MISSING TURN X-R4.7-R10.6-R20.4 ['F', 'C', 'RAI']
+MISSING TURN X-R2.8-R7.45-R15.15-RAI ['F', 'C']
+MISSING TURN X-R2.8-R7.45-R20.3-RAI ['F', 'C']
+MISSING TURN X-R4.7-R10.6-R20.4-RAI ['F', 'C']
+compared 75 GTOW decisions (turn street + 9s river after turn X-X): 8 differ

@@ -1,0 +1,15 @@
+# load at start: { 8.89 21.27 25.66 }
+## v2 new
+{"spot":"flop_aj6s","iterations":100,"line":"r:0","hands":417,"pieces":309,"new_s":3.4230}
+{"spot":"flop_aj6s","iterations":100,"line":"r:0:c","hands":309,"pieces":417,"new_s":2.6491}
+## v1 new
+{"spot":"flop_aj6s","iterations":100,"line":"r:0","hands":417,"pieces":309,"new_s":4.0556}
+{"spot":"flop_aj6s","iterations":100,"line":"r:0:c","hands":309,"pieces":417,"new_s":3.0994}
+## ref + v2 (both)
+{"spot":"flop_aj6s","iterations":100,"line":"r:0","hands":417,"pieces":309,"new_s":3.5136,"ref_s":16.8830,"speedup":4.81,"numbers_differing":0,"max_abs_diff":0.000e0}
+{"spot":"flop_aj6s","iterations":100,"line":"r:0:c","hands":309,"pieces":417,"new_s":2.7306,"ref_s":14.2801,"speedup":5.23,"numbers_differing":0,"max_abs_diff":0.000e0}
+{"spot":"turn_srp","iterations":200,"line":"r:0","hands":419,"pieces":325,"new_s":0.0636,"ref_s":0.3044,"speedup":4.78,"numbers_differing":0,"max_abs_diff":0.000e0}
+{"spot":"turn_srp","iterations":200,"line":"r:0:c","hands":325,"pieces":419,"new_s":0.0347,"ref_s":0.1703,"speedup":4.91,"numbers_differing":0,"max_abs_diff":0.000e0}
+{"spot":"river_srp","iterations":300,"line":"r:0","hands":391,"pieces":313,"new_s":0.0028,"ref_s":0.0032,"speedup":1.14,"numbers_differing":0,"max_abs_diff":0.000e0}
+{"spot":"river_srp","iterations":300,"line":"r:0:c","hands":313,"pieces":391,"new_s":0.0024,"ref_s":0.0027,"speedup":1.10,"numbers_differing":0,"max_abs_diff":0.000e0}
+# load at end: { 16.28 20.45 24.92 }

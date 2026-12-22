@@ -1,0 +1,27 @@
+# The names of theta's programs, in one place (Kevin 2026-12-17).
+#
+# A program's name is the prefix, a dash and its suffix (an empty suffix: the prefix alone). To rename them all
+# (say to "studio"): change `prefix` here and run `scripts/rename-programs.sh`. It rewrites every place that holds
+# a literal name (Cargo [[bin]] names, the generated constants in crates/theta-runtime/src/programs.rs, scripts,
+# CI, docs, golden files, the desktop app's config, comments and messages), re-records the golden files and lists
+# what it changed. `scripts/rename-programs.sh --check` (a group of scripts/check-arch.sh) fails when any program
+# name in the repo disagrees with this file.
+#
+# What a rename never touches (Kevin's rule): crate names (theta-api, theta-server, ...) and the paths
+# crates/theta-*, the `.theta` file format, THETA_* environment variables, data folders (~/.theta-release,
+# .theta-target-*), and the prose "Theta Solver".
+
+prefix = "theta"
+
+[programs]
+cli      = ""          # theta           the command line (crate theta-cli)
+website  = "website"   # theta-website   the HTTP / MCP server and the web app (crate theta-server; was theta-server)
+upi      = "upi"       # theta-upi       PioSOLVER's command language (crate theta-pio)
+desktop  = "desktop"   # theta-desktop   the desktop app (crate theta-desktop, built on its own)
+tracker  = "tracker"   # theta-tracker   the hand-tracker database tool (crate theta-tracker, built on its own)
+data     = "data"      # theta-data      the evaluator tables / data generator (crate theta-data)
+release  = "release"   # theta-release   the release tool (crate theta-update)
+check    = "check"     # theta-check     the cross-check against postflop-solver (crate theta-check)
+
+# Names a program had before (kept by scripts/rename-programs.sh): they must not appear as a program any more.
+retired = ["theta-server"]

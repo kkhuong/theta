@@ -1,0 +1,62 @@
+AcTc6d expl 1.400% pot, 40 its (36s)
+Kc9d5c expl 1.761% pot, 40 its (72s)
+Qc8d6c expl 1.655% pot, 40 its (109s)
+AcTd6h expl 0.981% pot, 60 its (205s)
+Kc9d5h expl 1.856% pot, 40 its (263s)
+Jc7c6d expl 1.795% pot, 40 its (303s)
+8c5c4d expl 1.723% pot, 40 its (343s)
+9c5c4d expl 1.487% pot, 40 its (380s)
+Qc8d6h expl 1.825% pot, 40 its (437s)
+Tc7c2d expl 1.590% pot, 40 its (473s)
+Jc7d6h expl 1.897% pot, 40 its (532s)
+9c5d5h expl 1.204% pot, 60 its (593s)
+9c5c5d expl 1.580% pot, 40 its (633s)
+8c5d4h expl 1.957% pot, 40 its (698s)
+9c5d4h expl 1.710% pot, 40 its (762s)
+Tc7d2h expl 1.754% pot, 40 its (821s)
+Ac5c4d expl 1.499% pot, 40 its (847s)
+AcKdKh expl 1.481% pot, 60 its (885s)
+AcKcKd expl 1.060% pot, 60 its (924s)
+Ac5d4h expl 1.563% pot, 40 its (968s)
+KcQdQh expl 1.038% pot, 60 its (1010s)
+KcQcQd expl 1.536% pot, 60 its (1064s)
+AcTc6c expl 1.895% pot, 40 its (1080s)
+QcJdJh expl 1.717% pot, 60 its (1118s)
+QcJcJd expl 1.614% pot, 40 its (1145s)
+Kc9c5c expl 1.799% pot, 40 its (1158s)
+JcTdTh expl 1.541% pot, 40 its (1187s)
+JcTcTd expl 1.470% pot, 40 its (1216s)
+Jc9c8d expl 1.548% pot, 40 its (1246s)
+KcJcTd expl 1.811% pot, 40 its (1275s)
+QcTc9d expl 1.762% pot, 40 its (1305s)
+Tc8c7d expl 1.441% pot, 40 its (1332s)
+Tc9d9h expl 1.136% pot, 60 its (1379s)
+Tc9c9d expl 1.376% pot, 40 its (1428s)
+Qc8c6c expl 1.764% pot, 40 its (1441s)
+Jc9d8h expl 1.538% pot, 40 its (1485s)
+KcJdTh expl 1.825% pot, 40 its (1527s)
+QcTd9h expl 1.673% pot, 40 its (1572s)
+Tc8d7h expl 1.448% pot, 40 its (1615s)
+Jc7c6c expl 1.822% pot, 40 its (1628s)
+8c5c4c expl 1.989% pot, 40 its (1642s)
+9c5c4c expl 1.866% pot, 40 its (1657s)
+Tc7c2c expl 1.774% pot, 40 its (1671s)
+5c5d5h expl 1.719% pot, 40 its (1687s)
+     1687.02 real      3561.87 user        21.09 sys
+          1196589056  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              592116  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   5  voluntary context switches
+             3560438  involuntary context switches
+      33395801952546  instructions retired
+       9410486087360  cycles elapsed
+          1209451744  peak memory footprint

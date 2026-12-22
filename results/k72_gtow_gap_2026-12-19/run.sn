@@ -1,0 +1,76 @@
+# Solves GTO Wizard's Ks7d2c4h turn root with theta (one variant per call) and compares it with GTOW's.
+# Spot: GTOW library MTTGeneral 8-max 40.125bb, ChipEV, ante 0.125bb from every player (taken from the stack, in the
+# pot), BTN opens 2.3bb, SB folds, BB calls; flop Ks7d2c X, BTN b20 (1.2bb), BB calls; turn 4h. Pot 8.5bb, 36.5bb
+# behind, 1bb = 100 chips, no rake. Request = results/compact_river_2026-12-19/spots.json "turn" (GTOW's turn-root
+# ranges, GTOW's turn street exactly, the saved 9s river's sizes on every river, cap 4, min-raise, allin_commit 0.65
+# on the turn), plus the variant's overrides.
+#   snake run.sn THETA_BIN NAME '{"accuracy": 0.02, ...overrides}'   -> raw/NAME.json, one line printed
+import json, os, sys, subprocess, tempfile, collections, time
+here = os.path.dirname(os.path.abspath(__file__))
+theta, name, over = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+fx = json.load(open(os.path.join(here, '..', '..', 'fixtures', 'gtow', 'postflop_lib_8max_40bb_btn_bb_Ks7d2c.json')))
+req = json.load(open(os.path.join(here, '..', 'compact_river_2026-12-19', 'spots.json')))['turn']
+for k, v in over.items():
+    if k == 'river_bets':  # {"oop": {...}, "ip": {...}}: replace the river menus
+        for p in ('oop', 'ip'):
+            if p in v:
+                req['bets'][p]['river'] = v[p]
+    elif v is None:
+        req.pop(k, None)
+    else:
+        req[k] = v
+req.setdefault('max_iterations', 20000)
+req['cache'] = False
+tmp = tempfile.mkdtemp(prefix='k72gap-')
+cfr = os.path.join(tmp, 'spot.theta')
+req['save'] = cfr
+env = dict(os.environ, THETA_TUNE='off', THETA_CACHE='off')
+def call(op, obj):
+    p = os.path.join(tmp, 'req.json')
+    json.dump(obj, open(p, 'w'))
+    out = subprocess.run([theta, '--json', 'call', op, '@' + p], capture_output=True, env=env)
+    if out.returncode:
+        raise SystemExit(out.stderr.decode()[-2000:])
+    return json.loads(out.stdout)
+t0 = time.time()
+r = call('postflop_solve', req)
+wall = time.time() - t0
+RANKS = '23456789TJQKA'
+def cls(h):
+    a, b = h[0:2], h[2:4]
+    ra, rb = sorted([a[0], b[0]], key=RANKS.index, reverse=True)
+    return ra + rb if ra == rb else ra + rb + ('s' if a[1] == b[1] else 'o')
+def node(line):
+    return call('postflop_node', {'file': cfr, 'line': line, 'hands': True})
+root = node('')
+g = fx['nodes']['turn root']
+gf = [a['freq'] for a in g['actions']]
+tf = [a['frequency'] * 100 for a in root['actions']]
+agg = collections.defaultdict(lambda: [0.0, None])
+for h in root['hands']:
+    s = agg[cls(h['hand'])]; w = h['weight']
+    s[1] = [x + w * y for x, y in zip(s[1] or [0.0] * len(h['strategy']), h['strategy'])]; s[0] += w
+classes = {}
+for k, (w, s) in agg.items():
+    if w <= 0:
+        continue
+    classes[k] = {'w': w, 'theta': [x / w * 100 for x in s], 'gtow': g['strategy'].get(k, {}).get('f')}
+after_check = node('c')
+river = node('c, c, 9s')
+rec = {'name': name, 'overrides': over, 'request': {k: v for k, v in req.items() if k not in ('oop_range', 'ip_range', 'save')},
+       'iterations': r['iterations'], 'exploitability_pct': r['exploitability_pct'], 'wall_s': wall,
+       'tree_nodes': r['tree']['nodes'], 'ev_bb': {'oop': r['game_value']['oop'] / 100, 'ip': r['game_value']['ip'] / 100},
+       'root': {'actions': [a['label'] for a in root['actions']], 'theta': tf, 'gtow': gf,
+                'action_ev_bb': [a.get('ev', 0) / 100 for a in root['actions']]},
+       'classes': classes,
+       'after_check': {'actions': [a['label'] for a in after_check['actions']], 'freq': [a['frequency'] * 100 for a in after_check['actions']]},
+       'river_9s_xx': {'players': {p: {'combos': v.get('combos'), 'ev_bb': v.get('ev', 0) / 100} for p, v in river['players'].items()},
+                       'actions': [a['label'] for a in river['actions']], 'freq': [a['frequency'] * 100 for a in river['actions']],
+                       'hands': [{'hand': h['hand'], 'weight': h['weight']} for h in river['hands']]}}
+os.makedirs(os.path.join(here, 'raw'), exist_ok=True)
+json.dump(rec, open(os.path.join(here, 'raw', name + '.json'), 'w'))
+os.remove(cfr)
+print(f"{name}: {r['iterations']} it, {r['exploitability_pct']:.3f}% pot, {wall:.0f}s | BB root " +
+      ' / '.join(f'{l} {x:.1f}' for l, x in zip(rec['root']['actions'], tf)) +
+      f" | EV BB {rec['ev_bb']['oop']:.3f} BTN {rec['ev_bb']['ip']:.3f} | BTN after X " +
+      ' / '.join(f'{l} {x:.1f}' for l, x in zip(rec['after_check']['actions'], rec['after_check']['freq'])), flush=True)

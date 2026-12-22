@@ -1,0 +1,48 @@
+lock taken 16:23:50
+quiet 16:26:50, load { 2.79 9.92 11.98 }
+new   k72r           rep 1  wall 135.27  cpu 1300.28  rss 5353930752  fp 3b976c2fcce0e77c
+base  k72r           rep 1  wall 124.51  cpu 1140.31  rss 4651057152  fp 3b976c2fcce0e77c
+base  k72r           rep 2  wall 115.34  cpu 1133.92  rss 4649074688  fp 3b976c2fcce0e77c
+new   k72r           rep 2  wall 134.98  cpu 1302.97  rss 5357666304  fp 3b976c2fcce0e77c
+new   k72r           rep 3  wall 147.57  cpu 1322.90  rss 5356306432  fp 3b976c2fcce0e77c
+base  k72r           rep 3  wall 127.63  cpu 1152.53  rss 4646453248  fp 3b976c2fcce0e77c
+new   turn           rep 1  wall 0.33  cpu 3.32  rss 40189952  fp 8c44dc1313a9a18c
+base  turn           rep 1  wall 0.29  cpu 2.82  rss 38125568  fp 8c44dc1313a9a18c
+base  turn           rep 2  wall 0.28  cpu 2.84  rss 37617664  fp 8c44dc1313a9a18c
+new   turn           rep 2  wall 0.32  cpu 3.20  rss 40206336  fp 8c44dc1313a9a18c
+new   turn           rep 3  wall 0.34  cpu 3.23  rss 39927808  fp 8c44dc1313a9a18c
+base  turn           rep 3  wall 0.33  cpu 2.92  rss 37879808  fp 8c44dc1313a9a18c
+base  river          rep 1  wall 0.00  cpu 0.00  rss 3112960  fp 7b9553a5f173c758
+new   river          rep 1  wall 0.00  cpu 0.00  rss 3080192  fp 7b9553a5f173c758
+new   river          rep 2  wall 0.00  cpu 0.00  rss 3080192  fp 7b9553a5f173c758
+base  river          rep 2  wall 0.00  cpu 0.00  rss 3145728  fp 7b9553a5f173c758
+base  river          rep 3  wall 0.00  cpu 0.00  rss 3112960  fp 7b9553a5f173c758
+new   river          rep 3  wall 0.00  cpu 0.00  rss 3096576  fp 7b9553a5f173c758
+base  treebuild      rep 1  wall 0.42  cpu 0.15  rss 201064448  fp 348bcefe5b2be4a7
+new   treebuild      rep 1  wall 2.42  cpu 1.74  rss 5267095552  fp 3baaff5220c3e92a
+new   treebuild      rep 2  wall 1.35  cpu 1.30  rss 5321129984  fp 3baaff5220c3e92a
+base  treebuild      rep 2  wall 0.14  cpu 0.13  rss 201048064  fp 348bcefe5b2be4a7
+base  treebuild      rep 3  wall 0.16  cpu 0.16  rss 201064448  fp 348bcefe5b2be4a7
+new   treebuild      rep 3  wall 1.33  cpu 1.30  rss 5321048064  fp 3baaff5220c3e92a
+base  tables_warm    rep 1  wall 0.21  cpu 0.06  rss 179945472  fp 2.957626244447e-7
+new   tables_warm    rep 1  wall 0.07  cpu 0.06  rss 356876288  fp 2.957626244447e-7
+new   tables_warm    rep 2  wall 0.07  cpu 0.05  rss 356876288  fp 2.957626244447e-7
+base  tables_warm    rep 2  wall 0.03  cpu 0.02  rss 179929088  fp 2.957626244447e-7
+base  tables_warm    rep 3  wall 0.03  cpu 0.02  rss 179929088  fp 2.957626244447e-7
+new   tables_warm    rep 3  wall 0.07  cpu 0.06  rss 356859904  fp 2.957626244447e-7
+base  fgs_ft6_1      rep 1  wall 0.06  cpu 0.36  rss 190939136  fp 4.445141683296e4
+new   fgs_ft6_1      rep 1  wall 0.16  cpu 0.49  rss 282427392  fp 4.445141683296e4
+new   fgs_ft6_1      rep 2  wall 0.11  cpu 0.41  rss 282312704  fp 4.445141683296e4
+base  fgs_ft6_1      rep 2  wall 0.07  cpu 0.37  rss 190152704  fp 4.445141683296e4
+base  fgs_ft6_1      rep 3  wall 0.06  cpu 0.36  rss 190021632  fp 4.445141683296e4
+new   fgs_ft6_1      rep 3  wall 0.11  cpu 0.41  rss 282050560  fp 4.445141683296e4
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r              124.510    135.270    +8.6%    4649.1    5356.3   +15.2%  TIME MEMORY  identical
+turn                0.290      0.330   +13.8%      37.9      40.2    +6.1%  TIME MEMORY  identical
+river               0.000      0.000    +0.0%       3.1       3.1    +0.0%  ok  identical
+treebuild           0.160      1.350  +743.8%     201.1    5321.0 +2545.9%  TIME MEMORY FINGERPRINT  (no raw outputs: fingerprints compared)
+tables_warm         0.030      0.070  +133.3%     179.9     356.9   +98.4%  TIME MEMORY  identical
+fgs_ft6_1           0.060      0.110   +83.3%     190.2     282.3   +48.4%  TIME MEMORY  identical
+
+5 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)
+rc=1

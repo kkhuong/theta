@@ -1,0 +1,17 @@
+$ theta cache --help
+exit: 0
+--- stdout
+The solve cache on disk (docs/USAGE.md, "Solve cache"): its size and place, or empty it
+
+Usage: theta cache [OPTIONS] <COMMAND>
+
+Commands:
+  stats  Entries, bytes, the size limit (THETA_CACHE_MB) and the directory (THETA_CACHE_DIR)
+  clear  Remove every entry
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+      --json     Print a JSON object instead of text
+      --no-tune  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help     Print help
+--- stderr

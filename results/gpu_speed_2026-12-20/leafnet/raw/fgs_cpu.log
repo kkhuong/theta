@@ -1,0 +1,21 @@
+0 examples in raw/fgs_cpu.jsonl; making 15 more (swap at start 4568 MB)
+disk 25.0 GB free (< 25 GB): waiting
+9900000: AcTc6d spr 0.90 154.2s 0.37% pot
+swap grew to 5146 MB: waiting
+9900001: Jc7c6c spr 2.13 57.5s 1.07% pot
+9900002: Kc9d5h spr 1.17 285.2s 1.66% pot
+swap grew to 5808 MB: waiting
+9900003: AcTc6d spr 3.95 382.5s 1.03% pot
+swap grew to 6374 MB: waiting
+theta tune is running: waiting
+9900004: Jc7d6h spr 0.62 140.5s 0.86% pot
+9900005: KcQdQh spr 4.53 312.5s 1.84% pot
+9900006: AcTc6d spr 6.01 128.2s 1.55% pot
+9900007: Kc9d5h spr 0.61 93.8s 1.03% pot
+9900008: 9c5c5d spr 0.68 30.8s 0.76% pot
+9900009: AcKcKd spr 11.99 318.5s 4.00% pot
+9900010: 8c5d4h spr 2.73 420.5s 0.91% pot
+9900011: Kc9d5c spr 13.74 169.8s 1.72% pot
+9900012: Kc9d5h spr 14.69 490.8s 3.37% pot
+9900013: 9c5d5h spr 3.22 122.7s 1.97% pot
+9900014: AcTc6d spr 0.99 114.8s 0.60% pot

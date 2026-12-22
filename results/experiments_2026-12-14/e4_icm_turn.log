@@ -1,0 +1,10 @@
+load at start { 13.42 13.00 14.38 }
+icm_turn dcfr rep 0: 1000 it, 38.23s, max rss 27 MB
+icm_turn dcfr-pf rep 0: 1000 it, 40.87s, max rss 27 MB
+icm_turn dcfr+ rep 0: 1000 it, 39.89s, max rss 27 MB
+icm_turn linear rep 0: 1000 it, 37.42s, max rss 27 MB
+icm_turn pcfr+ rep 0: 1000 it, 39.50s, max rss 38 MB
+icm_turn sapcfr+ rep 0: 1000 it, 34.66s, max rss 39 MB
+icm_turn sapdcfr+ rep 0: 1000 it, 34.63s, max rss 39 MB
+icm_turn apdcfr+ rep 0: 1000 it, 56.06s, max rss 47 MB
+load at end { 28.52 24.04 19.27 }

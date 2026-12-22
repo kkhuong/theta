@@ -1,0 +1,67 @@
+//! The calculator as a server: an MCP server over stdio ([`mcp`]) and an HTTP/JSON
+//! API that also serves the web GUI ([`http`]).
+//!
+//! Nothing is computed here. Both front ends list [`theta_api::operations`] and
+//! forward to [`theta_api::call`], so a new operation or argument appears in both
+//! without a change to this crate.
+
+pub mod files;
+pub mod http;
+pub mod live;
+pub mod mcp;
+pub mod shutdown;
+pub mod system;
+pub mod update;
+
+use serde_json::Value;
+
+/// Runs an operation, turning a panic in the engine into an error so one bad
+/// request cannot take the server down. `Err(Failure::Internal)` is a bug.
+pub(crate) fn run_operation(name: &str, args: &Value) -> Result<theta_api::Output, Failure> {
+    let args = files::confine_request(args.clone()).map_err(Failure::Rejected)?;
+    guarded(name, || theta_api::call(name, &args))
+}
+
+fn guarded(
+    name: &str,
+    operation: impl FnOnce() -> Result<theta_api::Output, String> + std::panic::UnwindSafe,
+) -> Result<theta_api::Output, Failure> {
+    match std::panic::catch_unwind(operation) {
+        Ok(Ok(output)) => Ok(output),
+        Ok(Err(message)) => Err(Failure::Rejected(message)),
+        Err(panic) => {
+            let detail = panic
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| panic.downcast_ref::<&str>().copied())
+                .unwrap_or("no message");
+            Err(Failure::Internal(format!("internal error in \"{name}\": {detail}")))
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) enum Failure {
+    /// The operation refused its arguments.
+    Rejected(String),
+    /// The operation panicked.
+    Internal(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panicking_operation_is_an_internal_failure() {
+        let failure = guarded("boom", || panic!("index {} out of range", 7)).unwrap_err();
+        assert!(
+            matches!(&failure, Failure::Internal(m) if m == "internal error in \"boom\": index 7 out of range"),
+            "{failure:?}"
+        );
+        let failure = guarded("boom", || panic!("plain message")).unwrap_err();
+        assert!(matches!(&failure, Failure::Internal(m) if m.ends_with("plain message")), "{failure:?}");
+        let failure = guarded("refuses", || Err("no".to_string())).unwrap_err();
+        assert!(matches!(&failure, Failure::Rejected(m) if m == "no"), "{failure:?}");
+    }
+}

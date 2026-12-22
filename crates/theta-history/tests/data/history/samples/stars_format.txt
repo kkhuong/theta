@@ -1,0 +1,70 @@
+Game #5550001: Tournament #777001, $5+$0.50 Hold'em No Limit (25/50) 2020/01/01 12:00:00 UTC
+Table 'T777001-1' 6-max Seat #2 is the button
+Seat 1: alpha (1500 in chips)
+Seat 2: Hero (1450 in chips)
+Seat 5: bravo (435 in chips)
+Seat 6: Charlie B (2615 in chips)
+alpha: posts the ante 5
+Hero: posts the ante 5
+bravo: posts the ante 5
+Charlie B: posts the ante 5
+bravo: posts small blind 25
+Charlie B: posts big blind 50
+*** HOLE CARDS ***
+Dealt to Hero [Ah Kd]
+alpha: folds
+Hero: raises 100 to 150
+bravo: calls 405 and is all-in
+Charlie B: calls 380
+Hero: calls 280
+*** FLOP *** [2c 7d 9h]
+Charlie B: checks
+Hero: bets 800
+Charlie B: folds
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+*** SUMMARY ***
+Total pot 1310 | Rake 0
+
+SomeSite Hand #5550002: Tournament #777001, $5+$0.50 Hold'em No Limit (25/50 ante 5) 2020/01/01 12:02:00 UTC
+Table 'T777001-1' 6-max Seat #6 is the button
+Seat 1: alpha (1495 in chips)
+Seat 2: Hero (2305 in chips)
+Seat 6: Charlie B (2200 in chips)
+Hero: posts big blind 50
+*** HOLE CARDS ***
+Dealt to Hero [7s 7c]
+Charlie B: raises 2150 to 2200 and is all-in
+alpha: folds
+Hero: calls 2150
+*** FLOP *** [7h 2d Kc]
+*** TURN *** [7h 2d Kc] [4s]
+*** RIVER *** [7h 2d Kc 4s] [4d]
+*** SUMMARY ***
+Total pot 4400 | Rake 0
+
+Home Game Hand #5550003: {Club #123} Tournament #777002, Freeroll  Hold'em No Limit (1000/2000) 2020/01/02 8:00:00 CET [2020/01/02 2:00:00 ET]
+Table '777002 1' 2-max Seat #1 is the button
+Seat 1: Hero (25500 in chips)
+Seat 2: zed (14500 in chips)
+Hero: posts small blind 1000
+zed: posts big blind 2000
+*** HOLE CARDS ***
+Dealt to Hero [Qs Jd]
+Hero: raises 23500 to 25500 and is all-in
+zed: folds
+*** SUMMARY ***
+Total pot 4000 | Rake 0
+
+Game #5550004: Tournament #777002, Freeroll  Hold'em No Limit (1000/2000) 2020/01/02
+Table '777002 1' 2-max Seat #2 is the button
+Seat 1: Hero (27500 in chips)
+Seat 2: zed (12500 in chips)
+zed: posts small blind 1000
+Hero: posts big blind 2000
+*** HOLE CARDS ***
+Dealt to Hero [2s 3d]
+zed: folds
+*** SUMMARY ***
+Total pot 4000 | Rake 0

@@ -1,0 +1,11 @@
+ok    bridge: ready
+ok    a file on the command line opens on its page
+ok    bridge: refuses what the page may not ask
+ok    Save As: theta sheet, then the system panel (answered), outside the root
+ok    Open (the system panel, answered): the saved tree opens
+ok    Save Report and open it again: one file
+ok    autosave into the Sims folder, listed as recent
+ok    the Start page lists the recent files
+ok    the unsaved-changes mark
+ok    a cancelled Save writes nothing
+10 of 10 steps passed; report OUT/root/desktop-files-report.json

@@ -1,0 +1,28 @@
+# Summarise exp_bench TSVs: iterations (and iterate seconds) to each target, per spot and config.
+#   snake summarize.sn FILE.tsv [targets...]
+import sys, csv, statistics
+from collections import defaultdict
+f = sys.argv[1]
+targets = [float(x) for x in sys.argv[2:]] or [0.5, 0.3, 0.1, 0.05]
+rows = [r for r in csv.DictReader(open(f), delimiter='\t') if r.get('iter', '').isdigit()]
+runs = defaultdict(list)
+for r in rows:
+    runs[(r['spot'], r['config'], r['rep'])].append(r)
+res = defaultdict(lambda: defaultdict(list))
+last = {}
+for (spot, cfg, rep), rs in runs.items():
+    for t in targets:
+        hit = next((r for r in rs if float(r['gap_pct']) <= t), None)
+        res[(spot, cfg)][t].append((int(hit['iter']), float(hit['secs'])) if hit else None)
+    last[(spot, cfg)] = (int(rs[-1]['iter']), float(rs[-1]['gap_pct']), float(rs[-1]['storage_mb']))
+print('spot\tconfig\t' + '\t'.join(f'it@{t}\ts@{t}' for t in targets) + '\tlast_it\tlast_gap\tstorage_mb')
+for (spot, cfg), d in sorted(res.items()):
+    cells = []
+    for t in targets:
+        h = d[t]
+        if any(x is None for x in h):
+            cells += ['-', '-']
+        else:
+            cells += [str(h[0][0]), f'{statistics.median(x[1] for x in h):.3f}']
+    li, lg, mb = last[(spot, cfg)]
+    print(f'{spot}\t{cfg}\t' + '\t'.join(cells) + f'\t{li}\t{lg:.4f}\t{mb}')

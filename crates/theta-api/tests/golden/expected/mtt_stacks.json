@@ -1,0 +1,218 @@
+{
+  "case": "mtt_stacks",
+  "about": "mtt_stacks: generate other tables' stacks, summary, warning",
+  "steps": [
+    {
+      "op": "mtt_stacks",
+      "json": {
+        "settings": {
+          "players": 38,
+          "total_chips": 600000.0,
+          "average": 15789.4737,
+          "shape": 0.632676561,
+          "auto_shape": true,
+          "randomize": false
+        },
+        "other_stacks": [
+          44264.742,
+          36042.744,
+          31498.1914,
+          28378.1713,
+          26010.509,
+          24105.3243,
+          22511.7123,
+          21141.3332,
+          19938.1057,
+          18864.2347,
+          17893.0432,
+          17004.9902,
+          16185.3137,
+          15422.564,
+          14707.6502,
+          14033.1981,
+          13393.1021,
+          12782.2028,
+          12196.0463,
+          11630.6979,
+          11082.5892,
+          10548.385,
+          10024.8561,
+          9508.74426,
+          8996.60107,
+          8484.57295,
+          7968.08261,
+          7441.3097,
+          6896.25809,
+          6320.88591,
+          5694.77723,
+          4976.73494,
+          4052.32642
+        ],
+        "summary": {
+          "other": {
+            "players": 33,
+            "chips": 520000.0,
+            "avg_chips": 15757.5758,
+            "avg_blinds": 15.7575758
+          },
+          "active": {
+            "players": 5,
+            "chips": 80000.0,
+            "avg_chips": 16000.0,
+            "avg_blinds": 16.0
+          },
+          "total": {
+            "players": 38,
+            "chips": 600000.0,
+            "avg_chips": 15789.4737,
+            "avg_blinds": 15.7894737
+          }
+        },
+        "warning": null,
+        "text": "44264.7420\n36042.7440\n31498.1914\n28378.1713\n26010.5090\n24105.3243\n22511.7123\n21141.3332\n19938.1057\n18864.2347\n17893.0432\n17004.9902\n16185.3137\n15422.5640\n14707.6502\n14033.1981\n13393.1021\n12782.2028\n12196.0463\n11630.6979\n11082.5892\n10548.3850\n10024.8561\n9508.7443\n8996.6011\n8484.5729\n7968.0826\n7441.3097\n6896.2581\n6320.8859\n5694.7772\n4976.7349\n4052.3264"
+      },
+      "text": [
+        "33 stacks at other tables, average 15757.58 (active table 16000.00, all 15789.47)"
+      ]
+    },
+    {
+      "op": "mtt_stacks",
+      "json": {
+        "settings": {
+          "players": 12,
+          "total_chips": 240000.0,
+          "average": 20000.0,
+          "shape": 0.5,
+          "auto_shape": false,
+          "randomize": false
+        },
+        "other_stacks": [
+          34277.6083,
+          27509.3833,
+          23474.5486,
+          20499.2867,
+          18060.3069,
+          15911.5138,
+          13894.8224,
+          11856.8519,
+          9515.67802
+        ],
+        "summary": {
+          "other": {
+            "players": 9,
+            "chips": 175000.0,
+            "avg_chips": 19444.4444,
+            "avg_blinds": null
+          },
+          "active": {
+            "players": 3,
+            "chips": 65000.0,
+            "avg_chips": 21666.6667,
+            "avg_blinds": null
+          },
+          "total": {
+            "players": 12,
+            "chips": 240000.0,
+            "avg_chips": 20000.0,
+            "avg_blinds": null
+          }
+        },
+        "warning": null,
+        "text": "34277.6083\n27509.3833\n23474.5486\n20499.2867\n18060.3069\n15911.5138\n13894.8224\n11856.8519\n9515.6780"
+      },
+      "text": [
+        "9 stacks at other tables, average 19444.44 (active table 21666.67, all 20000.00)"
+      ]
+    },
+    {
+      "op": "mtt_stacks",
+      "json": {
+        "settings": {
+          "players": 12,
+          "total_chips": 240000.0,
+          "average": 20000.0,
+          "shape": 0.287032477,
+          "auto_shape": true,
+          "randomize": true
+        },
+        "other_stacks": [
+          26046.5263,
+          24574.2141,
+          23423.72,
+          18870.1203,
+          17984.8134,
+          17807.0095,
+          15834.9924,
+          15505.8708,
+          14952.7332
+        ],
+        "summary": {
+          "other": {
+            "players": 9,
+            "chips": 175000.0,
+            "avg_chips": 19444.4444,
+            "avg_blinds": null,
+            "bounty_pool": 60.0,
+            "avg_bounty": 6.66666667
+          },
+          "active": {
+            "players": 3,
+            "chips": 65000.0,
+            "avg_chips": 21666.6667,
+            "avg_blinds": null,
+            "bounty_pool": 20.0,
+            "avg_bounty": 6.66666667
+          },
+          "total": {
+            "players": 12,
+            "chips": 240000.0,
+            "avg_chips": 20000.0,
+            "avg_blinds": null,
+            "bounty_pool": 80.0,
+            "avg_bounty": 6.66666667
+          }
+        },
+        "warning": null,
+        "text": "26046.5263\n24574.2141\n23423.7200\n18870.1203\n17984.8134\n17807.0095\n15834.9924\n15505.8708\n14952.7332"
+      },
+      "text": [
+        "9 stacks at other tables, average 19444.44 (active table 21666.67, all 20000.00)"
+      ]
+    },
+    {
+      "op": "mtt_stacks",
+      "json": {
+        "other_stacks": [
+          10000.0,
+          50000.0,
+          40000.0
+        ],
+        "summary": {
+          "other": {
+            "players": 3,
+            "chips": 100000.0,
+            "avg_chips": 33333.3333,
+            "avg_blinds": null
+          },
+          "active": {
+            "players": 2,
+            "chips": 50000.0,
+            "avg_chips": 25000.0,
+            "avg_blinds": null
+          },
+          "total": {
+            "players": 5,
+            "chips": 150000.0,
+            "avg_chips": 30000.0,
+            "avg_blinds": null
+          }
+        },
+        "warning": null,
+        "text": "10000.0000\n50000.0000\n40000.0000"
+      },
+      "text": [
+        "3 stacks at other tables, average 33333.33 (active table 25000.00, all 30000.00)"
+      ]
+    }
+  ]
+}

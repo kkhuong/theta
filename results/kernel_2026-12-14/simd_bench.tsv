@@ -1,0 +1,14 @@
+{ 12.99 18.60 19.90 }
+case	scalar_ns	fused_ns	simd_ns	simd/scalar
+regret_match 2x333	161	159	153	0.95
+regret_update 2x333	85	-	83	0.98
+strat_update 2x333	52	-	54	1.03
+regret_match 3x432	318	304	338	1.06
+regret_update 3x432	161	-	157	0.98
+strat_update 3x432	97	-	104	1.08
+regret_match 4x432	432	408	503	1.16
+regret_update 4x432	214	-	213	0.99
+strat_update 4x432	131	-	136	1.04
+regret_match 3x1081	819	781	838	1.02
+regret_update 3x1081	408	-	414	1.01
+strat_update 3x1081	243	-	253	1.04

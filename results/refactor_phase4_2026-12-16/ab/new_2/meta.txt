@@ -1,0 +1,10 @@
+date: 2026-12-16 21:24:43 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: f55b73a
+bin: /private/tmp/claude-501/-Users-USER-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/slot-c/new-bin
+reps: 3
+cases: turn report play_turn play_river save conc_turn4 play100
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from ~/code-wt-theta-c/theta/results/refactor_phase4_2026-12-16/ab/new_2/raw/warm (tables_cold: an empty directory)
+load at start: { 9.59 13.11 16.56 }
+load at end: { 24.98 18.44 17.85 }

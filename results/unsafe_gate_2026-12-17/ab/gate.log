@@ -1,0 +1,27 @@
+lock taken 15:45:11
+quiet 16:09:35, load { 2.89 4.86 9.45 }
+new   k72r           rep 1  wall 253.45  cpu 1599.32  rss 4648419328  fp 3b976c2fcce0e77c
+base  k72r           rep 1  wall 120.22  cpu 1133.01  rss 4649631744  fp 3b976c2fcce0e77c
+base  k72r           rep 2  wall 114.32  cpu 1134.67  rss 4653367296  fp 3b976c2fcce0e77c
+new   k72r           rep 2  wall 119.03  cpu 1138.34  rss 4649517056  fp 3b976c2fcce0e77c
+new   k72r           rep 3  wall 122.37  cpu 1137.33  rss 4646993920  fp 3b976c2fcce0e77c
+base  k72r           rep 3  wall 118.33  cpu 1132.82  rss 4649140224  fp 3b976c2fcce0e77c
+new   turn           rep 1  wall 0.30  cpu 2.91  rss 36978688  fp 8c44dc1313a9a18c
+base  turn           rep 1  wall 0.30  cpu 2.89  rss 38060032  fp 8c44dc1313a9a18c
+base  turn           rep 2  wall 0.31  cpu 2.91  rss 38158336  fp 8c44dc1313a9a18c
+new   turn           rep 2  wall 0.44  cpu 2.96  rss 37470208  fp 8c44dc1313a9a18c
+new   turn           rep 3  wall 0.31  cpu 2.90  rss 37797888  fp 8c44dc1313a9a18c
+base  turn           rep 3  wall 0.32  cpu 2.92  rss 38076416  fp 8c44dc1313a9a18c
+base  river          rep 1  wall 0.00  cpu 0.00  rss 3178496  fp 7b9553a5f173c758
+new   river          rep 1  wall 0.00  cpu 0.00  rss 3145728  fp 7b9553a5f173c758
+new   river          rep 2  wall 0.00  cpu 0.00  rss 3162112  fp 7b9553a5f173c758
+base  river          rep 2  wall 0.00  cpu 0.00  rss 3162112  fp 7b9553a5f173c758
+base  river          rep 3  wall 0.00  cpu 0.00  rss 3145728  fp 7b9553a5f173c758
+new   river          rep 3  wall 0.00  cpu 0.00  rss 3162112  fp 7b9553a5f173c758
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r              118.330    122.370    +3.4%    4649.6    4648.4    -0.0%  TIME  identical
+turn                0.310      0.310    +0.0%      38.1      37.5    -1.6%  ok  identical
+river               0.000      0.000    +0.0%       3.2       3.2    +0.0%  ok  identical
+
+1 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)
+rc=1

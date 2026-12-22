@@ -1,0 +1,841 @@
+# Mon Dec 21 00:50:28 PST 2026 Apple M3 Pro; load { 2.81 6.88 28.46 }; swap total = 5120.00M  used = 3739.81M  free = 1380.19M  (encrypted)
+== rep 1 river Kh7d2c5s9h small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1930 ms/iteration (build 152 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1545 ms/iteration (build 340 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5615; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1562 ms/iteration (build 21 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0036; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2383 ms/iteration (build 507 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0035; board Kh7d2c5s9h
+== rep 1 river Kh9h5d2d7c small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0788 ms/iteration (build 21 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0326 %; OOP EV CPU NaN, GPU 378.6012; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0633 ms/iteration (build 20 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0326 %; OOP EV CPU NaN, GPU 378.6012; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1130 ms/iteration (build 23 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0786 %; OOP EV CPU NaN, GPU 378.0078; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1428 ms/iteration (build 20 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.0786 %; OOP EV CPU NaN, GPU 378.0071; board Kh9h5d2d7c
+== rep 1 river Kh9h5h2c7d small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0914 ms/iteration (build 146 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0451 %; OOP EV CPU NaN, GPU 379.4350; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1606 ms/iteration (build 321 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0451 %; OOP EV CPU NaN, GPU 379.4350; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1574 ms/iteration (build 20 ms, 587 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0943 %; OOP EV CPU NaN, GPU 379.9032; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2224 ms/iteration (build 495 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 379.8916; board Kh9h5h2c7d
+== rep 1 river 7c7dAh2s9h small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1851 ms/iteration (build 146 ms, 159 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0705 %; OOP EV CPU NaN, GPU 464.1530; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 407 }, 384 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1574 ms/iteration (build 323 ms, 74 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0704 %; OOP EV CPU NaN, GPU 464.1530; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1544 ms/iteration (build 20 ms, 556 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1166 %; OOP EV CPU NaN, GPU 464.0354; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 407 }, 384 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1925 ms/iteration (build 522 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 464.0301; board 7c7dAh2s9h
+== rep 1 turn Kh7d2c5s small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.9694 ms/iteration (build 122 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4144 %; OOP EV CPU NaN, GPU 320.7678; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s small narrow plain f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9961 ms/iteration (build 524 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.4227 %; OOP EV CPU NaN, GPU 320.6854; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 11.6798 ms/iteration (build 41 ms, 184199 KB, 0 units); mean gain CPU NaN % pot, GPU 0.7102 %; OOP EV CPU NaN, GPU 321.4122; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s big narrow plain f32 subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 373 }, 448 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 20.1485 ms/iteration (build 841 ms, 5309 KB, 1150 units); mean gain CPU NaN % pot, GPU 0.7272 %; OOP EV CPU NaN, GPU 321.3551; board Kh7d2c5s
+== rep 1 turn Kh9h5d2d small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8058 ms/iteration (build 123 ms, 22140 KB, 0 units); mean gain CPU NaN % pot, GPU 0.2214 %; OOP EV CPU NaN, GPU 314.3224; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d small narrow plain f32 subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 342 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.7781 ms/iteration (build 178 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2222 %; OOP EV CPU NaN, GPU 314.3150; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.8456 ms/iteration (build 36 ms, 133019 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5737 %; OOP EV CPU NaN, GPU 314.8595; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d big narrow plain f32 subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 342 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 16.6729 ms/iteration (build 898 ms, 3648 KB, 579 units); mean gain CPU NaN % pot, GPU 0.5728 %; OOP EV CPU NaN, GPU 314.8359; board Kh9h5d2d
+== rep 1 turn Kh9h5h2c small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7932 ms/iteration (build 122 ms, 22197 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1825 %; OOP EV CPU NaN, GPU 338.4249; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c small narrow plain f32 subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 341 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.7127 ms/iteration (build 607 ms, 1559 KB, 185 units); mean gain CPU NaN % pot, GPU 0.1829 %; OOP EV CPU NaN, GPU 338.4267; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.9076 ms/iteration (build 36 ms, 133361 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5202 %; OOP EV CPU NaN, GPU 337.2897; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c big narrow plain f32 subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 341 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 16.3957 ms/iteration (build 898 ms, 3653 KB, 579 units); mean gain CPU NaN % pot, GPU 0.5761 %; OOP EV CPU NaN, GPU 337.2562; board Kh9h5h2c
+== rep 1 turn 7c7dAh2s small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7327 ms/iteration (build 155 ms, 21939 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5980 %; OOP EV CPU NaN, GPU 410.0917; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s small narrow plain f32 subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 355 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8930 ms/iteration (build 601 ms, 1543 KB, 190 units); mean gain CPU NaN % pot, GPU 0.6243 %; OOP EV CPU NaN, GPU 410.3504; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 10.0482 ms/iteration (build 36 ms, 131807 KB, 0 units); mean gain CPU NaN % pot, GPU 1.0414 %; OOP EV CPU NaN, GPU 409.6570; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s big narrow plain f32 subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 355 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 16.9711 ms/iteration (build 897 ms, 3661 KB, 594 units); mean gain CPU NaN % pot, GPU 0.9734 %; OOP EV CPU NaN, GPU 410.0642; board 7c7dAh2s
+== rep 1 river Kh7d2c5s9h small wide plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1011 ms/iteration (build 118 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h small wide plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2120 ms/iteration (build 468 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== rep 1 turn Kh7d2c5s small wide plain f32 levels
+turn plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 6.0201 ms/iteration (build 160 ms, 88243 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3709 %; OOP EV CPU NaN, GPU 459.3803; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s small wide plain f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 283 }, 576 threads
+turn plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 6.7389 ms/iteration (build 742 ms, 4628 KB, 250 units); mean gain CPU NaN % pot, GPU 1.3842 %; OOP EV CPU NaN, GPU 459.3449; board Kh7d2c5s
+== rep 1 river Kh7d2c5s9h small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0799 ms/iteration (build 22 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0477 %; OOP EV CPU NaN, GPU 378.6073; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1127 ms/iteration (build 304 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0496 %; OOP EV CPU NaN, GPU 378.6106; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1722 ms/iteration (build 21 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1210 %; OOP EV CPU NaN, GPU 377.9620; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2107 ms/iteration (build 474 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1225 %; OOP EV CPU NaN, GPU 377.9636; board Kh7d2c5s9h
+== rep 1 river Kh9h5d2d7c small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0792 ms/iteration (build 21 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0314 %; OOP EV CPU NaN, GPU 378.6351; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0604 ms/iteration (build 20 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0317 %; OOP EV CPU NaN, GPU 378.6349; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1129 ms/iteration (build 20 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1610 %; OOP EV CPU NaN, GPU 377.9823; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1363 ms/iteration (build 21 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1077 %; OOP EV CPU NaN, GPU 377.9505; board Kh9h5d2d7c
+== rep 1 river Kh9h5h2c7d small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0807 ms/iteration (build 20 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0412 %; OOP EV CPU NaN, GPU 379.5107; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1068 ms/iteration (build 306 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0425 %; OOP EV CPU NaN, GPU 379.5125; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1146 ms/iteration (build 25 ms, 588 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0981 %; OOP EV CPU NaN, GPU 379.7719; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2001 ms/iteration (build 482 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1122 %; OOP EV CPU NaN, GPU 379.8114; board Kh9h5h2c7d
+== rep 1 river 7c7dAh2s9h small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0788 ms/iteration (build 21 ms, 159 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0748 %; OOP EV CPU NaN, GPU 464.2511; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 407 }, 384 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1109 ms/iteration (build 317 ms, 74 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0745 %; OOP EV CPU NaN, GPU 464.2893; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1118 ms/iteration (build 21 ms, 557 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1461 %; OOP EV CPU NaN, GPU 464.1008; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 407 }, 384 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1968 ms/iteration (build 488 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1287 %; OOP EV CPU NaN, GPU 464.1018; board 7c7dAh2s9h
+== rep 1 turn Kh7d2c5s small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8189 ms/iteration (build 27 ms, 30688 KB, 0 units); mean gain CPU NaN % pot, GPU 1.5577 %; OOP EV CPU NaN, GPU 320.7630; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s small narrow plain li subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.7491 ms/iteration (build 504 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 1.2448 %; OOP EV CPU NaN, GPU 320.8953; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 10.7687 ms/iteration (build 41 ms, 184543 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2719 %; OOP EV CPU NaN, GPU 321.8057; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s big narrow plain li subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 373 }, 448 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.6664 ms/iteration (build 746 ms, 5309 KB, 1150 units); mean gain CPU NaN % pot, GPU 5.0452 %; OOP EV CPU NaN, GPU 320.0659; board Kh7d2c5s
+== rep 1 turn Kh9h5d2d small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6142 ms/iteration (build 26 ms, 22180 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4364 %; OOP EV CPU NaN, GPU 314.3610; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d small narrow plain li subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 342 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8373 ms/iteration (build 558 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.3754 %; OOP EV CPU NaN, GPU 314.5565; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.2331 ms/iteration (build 36 ms, 133270 KB, 0 units); mean gain CPU NaN % pot, GPU 13.4307 %; OOP EV CPU NaN, GPU 293.0962; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d big narrow plain li subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 342 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.5195 ms/iteration (build 822 ms, 3648 KB, 579 units); mean gain CPU NaN % pot, GPU 7.9932 %; OOP EV CPU NaN, GPU 304.7371; board Kh9h5d2d
+== rep 1 turn Kh9h5h2c small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.5835 ms/iteration (build 26 ms, 22237 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4376 %; OOP EV CPU NaN, GPU 338.5255; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c small narrow plain li subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 341 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.5357 ms/iteration (build 560 ms, 1559 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2218 %; OOP EV CPU NaN, GPU 338.6433; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.1915 ms/iteration (build 37 ms, 133612 KB, 0 units); mean gain CPU NaN % pot, GPU 1.4472 %; OOP EV CPU NaN, GPU 337.8902; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c big narrow plain li subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 341 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.3418 ms/iteration (build 823 ms, 3653 KB, 579 units); mean gain CPU NaN % pot, GPU 1.6721 %; OOP EV CPU NaN, GPU 337.8874; board Kh9h5h2c
+== rep 1 turn 7c7dAh2s small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6201 ms/iteration (build 26 ms, 21981 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1294 %; OOP EV CPU NaN, GPU 410.8020; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s small narrow plain li subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 355 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.6164 ms/iteration (build 558 ms, 1543 KB, 190 units); mean gain CPU NaN % pot, GPU 1.1760 %; OOP EV CPU NaN, GPU 411.0805; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.4347 ms/iteration (build 37 ms, 132066 KB, 0 units); mean gain CPU NaN % pot, GPU 3.0574 %; OOP EV CPU NaN, GPU 409.9589; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s big narrow plain li subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 355 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.7292 ms/iteration (build 828 ms, 3661 KB, 594 units); mean gain CPU NaN % pot, GPU 3.3611 %; OOP EV CPU NaN, GPU 409.8234; board 7c7dAh2s
+== rep 1 river Kh7d2c5s9h small wide plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1024 ms/iteration (build 21 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0636 %; OOP EV CPU NaN, GPU 467.8659; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h small wide plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2031 ms/iteration (build 465 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0635 %; OOP EV CPU NaN, GPU 467.8660; board Kh7d2c5s9h
+== rep 1 turn Kh7d2c5s small wide plain li levels
+turn plain li levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.5293 ms/iteration (build 40 ms, 88299 KB, 0 units); mean gain CPU NaN % pot, GPU 8.1392 %; OOP EV CPU NaN, GPU 453.1187; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s small wide plain li subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 283 }, 576 threads
+turn plain li subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.6069 ms/iteration (build 700 ms, 4628 KB, 250 units); mean gain CPU NaN % pot, GPU 16.0926 %; OOP EV CPU NaN, GPU 422.1962; board Kh7d2c5s
+== rep 1 river Kh7d2c5s9h small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1106 ms/iteration (build 21 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0473 %; OOP EV CPU NaN, GPU 378.6075; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1742 ms/iteration (build 440 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0624 %; OOP EV CPU NaN, GPU 378.5917; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2327 ms/iteration (build 23 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1241 %; OOP EV CPU NaN, GPU 377.9303; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2412 ms/iteration (build 759 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1093 %; OOP EV CPU NaN, GPU 377.9165; board Kh7d2c5s9h
+== rep 1 river Kh9h5d2d7c small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1103 ms/iteration (build 20 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0391 %; OOP EV CPU NaN, GPU 378.6311; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0749 ms/iteration (build 22 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0748 %; OOP EV CPU NaN, GPU 378.5942; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1604 ms/iteration (build 23 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1323 %; OOP EV CPU NaN, GPU 377.9936; board Kh9h5d2d7c
+== rep 1 river Kh9h5d2d7c big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1730 ms/iteration (build 22 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1076 %; OOP EV CPU NaN, GPU 377.9469; board Kh9h5d2d7c
+== rep 1 river Kh9h5h2c7d small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1109 ms/iteration (build 21 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0395 %; OOP EV CPU NaN, GPU 379.4978; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 389 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1604 ms/iteration (build 431 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0608 %; OOP EV CPU NaN, GPU 379.4933; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1575 ms/iteration (build 21 ms, 588 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1190 %; OOP EV CPU NaN, GPU 379.7784; board Kh9h5h2c7d
+== rep 1 river Kh9h5h2c7d big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 389 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2707 ms/iteration (build 735 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1296 %; OOP EV CPU NaN, GPU 379.7973; board Kh9h5h2c7d
+== rep 1 river 7c7dAh2s9h small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1092 ms/iteration (build 21 ms, 170 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1106 %; OOP EV CPU NaN, GPU 464.2609; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 405 }, 384 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1373 ms/iteration (build 450 ms, 85 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0985 %; OOP EV CPU NaN, GPU 464.2514; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1544 ms/iteration (build 21 ms, 557 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1952 %; OOP EV CPU NaN, GPU 464.1041; board 7c7dAh2s9h
+== rep 1 river 7c7dAh2s9h big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 405 }, 384 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2847 ms/iteration (build 780 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1985 %; OOP EV CPU NaN, GPU 464.1050; board 7c7dAh2s9h
+== rep 1 turn Kh7d2c5s small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0578 ms/iteration (build 27 ms, 30698 KB, 0 units); mean gain CPU NaN % pot, GPU 6.3784 %; OOP EV CPU NaN, GPU 313.4593; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s small narrow plain compact subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 371 }, 448 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0914 ms/iteration (build 781 ms, 1854 KB, 250 units); mean gain CPU NaN % pot, GPU 0.8859 %; OOP EV CPU NaN, GPU 320.9189; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 11.3216 ms/iteration (build 42 ms, 184603 KB, 0 units); mean gain CPU NaN % pot, GPU 3.6690 %; OOP EV CPU NaN, GPU 321.3628; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s big narrow plain compact subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 371 }, 448 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 23.4115 ms/iteration (build 1008 ms, 5429 KB, 1150 units); mean gain CPU NaN % pot, GPU 10.3983 %; OOP EV CPU NaN, GPU 314.6682; board Kh7d2c5s
+== rep 1 turn Kh9h5d2d small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7889 ms/iteration (build 26 ms, 22187 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5118 %; OOP EV CPU NaN, GPU 314.1259; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d small narrow plain compact subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 340 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9851 ms/iteration (build 843 ms, 1570 KB, 185 units); mean gain CPU NaN % pot, GPU 0.5871 %; OOP EV CPU NaN, GPU 314.0659; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.6501 ms/iteration (build 36 ms, 133314 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2350 %; OOP EV CPU NaN, GPU 314.0619; board Kh9h5d2d
+== rep 1 turn Kh9h5d2d big narrow plain compact subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 340 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.8406 ms/iteration (build 1086 ms, 3735 KB, 579 units); mean gain CPU NaN % pot, GPU 6.5653 %; OOP EV CPU NaN, GPU 308.5561; board Kh9h5d2d
+== rep 1 turn Kh9h5h2c small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7758 ms/iteration (build 26 ms, 22244 KB, 0 units); mean gain CPU NaN % pot, GPU 0.2200 %; OOP EV CPU NaN, GPU 338.6454; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c small narrow plain compact subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 339 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9250 ms/iteration (build 831 ms, 1573 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2835 %; OOP EV CPU NaN, GPU 338.6011; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.6054 ms/iteration (build 37 ms, 133656 KB, 0 units); mean gain CPU NaN % pot, GPU 2.0945 %; OOP EV CPU NaN, GPU 337.4725; board Kh9h5h2c
+== rep 1 turn Kh9h5h2c big narrow plain compact subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 339 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.5363 ms/iteration (build 31 ms, 3740 KB, 579 units); mean gain CPU NaN % pot, GPU 1.7102 %; OOP EV CPU NaN, GPU 337.7272; board Kh9h5h2c
+== rep 1 turn 7c7dAh2s small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8204 ms/iteration (build 26 ms, 21988 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3144 %; OOP EV CPU NaN, GPU 410.8165; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s small narrow plain compact subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 354 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0655 ms/iteration (build 850 ms, 1558 KB, 190 units); mean gain CPU NaN % pot, GPU 2.5322 %; OOP EV CPU NaN, GPU 410.1224; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 10.2009 ms/iteration (build 40 ms, 132111 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2004 %; OOP EV CPU NaN, GPU 410.1312; board 7c7dAh2s
+== rep 1 turn 7c7dAh2s big narrow plain compact subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 354 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 19.1068 ms/iteration (build 1126 ms, 3751 KB, 594 units); mean gain CPU NaN % pot, GPU 3.7946 %; OOP EV CPU NaN, GPU 410.4385; board 7c7dAh2s
+== rep 1 river Kh7d2c5s9h small wide plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1589 ms/iteration (build 23 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0661 %; OOP EV CPU NaN, GPU 467.8724; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h small wide plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 297 }, 544 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2384 ms/iteration (build 686 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0691 %; OOP EV CPU NaN, GPU 467.8866; board Kh7d2c5s9h
+== rep 1 turn Kh7d2c5s small wide plain compact levels
+turn plain compact levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.8076 ms/iteration (build 39 ms, 88308 KB, 0 units); mean gain CPU NaN % pot, GPU 11.8886 %; OOP EV CPU NaN, GPU 444.9061; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s small wide plain compact subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 282 }, 576 threads
+turn plain compact subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 6.8622 ms/iteration (build 1106 ms, 4648 KB, 250 units); mean gain CPU NaN % pot, GPU 13.8308 %; OOP EV CPU NaN, GPU 439.2089; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s small narrow icm f32 levels
+turn icm f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.9837 ms/iteration (build 27 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0013 %; OOP EV CPU NaN, GPU 34.5124; board Kh7d2c5s
+== rep 1 turn Kh7d2c5s small narrow icm f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn icm f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0089 ms/iteration (build 26 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.0011 %; OOP EV CPU NaN, GPU 34.5132; board Kh7d2c5s
+== rep 1 river Kh7d2c5s9h small narrow icm f32 levels
+river icm f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0773 ms/iteration (build 21 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0001 %; OOP EV CPU NaN, GPU 34.7865; board Kh7d2c5s9h
+== rep 1 river Kh7d2c5s9h small narrow icm f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river icm f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0635 ms/iteration (build 21 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0001 %; OOP EV CPU NaN, GPU 34.7865; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0633 ms/iteration (build 20 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5615; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0788 ms/iteration (build 20 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1437 ms/iteration (build 20 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0035; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1111 ms/iteration (build 20 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0036; board Kh7d2c5s9h
+== rep 2 river Kh9h5d2d7c small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0634 ms/iteration (build 20 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0326 %; OOP EV CPU NaN, GPU 378.6012; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0788 ms/iteration (build 20 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0326 %; OOP EV CPU NaN, GPU 378.6012; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1441 ms/iteration (build 20 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.0786 %; OOP EV CPU NaN, GPU 378.0071; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1114 ms/iteration (build 23 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0786 %; OOP EV CPU NaN, GPU 378.0078; board Kh9h5d2d7c
+== rep 2 river Kh9h5h2c7d small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0633 ms/iteration (build 20 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0451 %; OOP EV CPU NaN, GPU 379.4350; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0789 ms/iteration (build 21 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0451 %; OOP EV CPU NaN, GPU 379.4350; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1412 ms/iteration (build 20 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 379.8916; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1115 ms/iteration (build 21 ms, 587 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0943 %; OOP EV CPU NaN, GPU 379.9032; board Kh9h5h2c7d
+== rep 2 river 7c7dAh2s9h small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 407 }, 384 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0637 ms/iteration (build 20 ms, 74 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0704 %; OOP EV CPU NaN, GPU 464.1530; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0775 ms/iteration (build 20 ms, 159 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0705 %; OOP EV CPU NaN, GPU 464.1530; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 407 }, 384 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1419 ms/iteration (build 21 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 464.0301; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1086 ms/iteration (build 25 ms, 556 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1166 %; OOP EV CPU NaN, GPU 464.0354; board 7c7dAh2s9h
+== rep 2 turn Kh7d2c5s small narrow plain f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9694 ms/iteration (build 29 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.4227 %; OOP EV CPU NaN, GPU 320.6854; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.9806 ms/iteration (build 26 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4144 %; OOP EV CPU NaN, GPU 320.7678; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s big narrow plain f32 subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 373 }, 448 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 20.1277 ms/iteration (build 36 ms, 5309 KB, 1150 units); mean gain CPU NaN % pot, GPU 0.7272 %; OOP EV CPU NaN, GPU 321.3551; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 11.6542 ms/iteration (build 43 ms, 184199 KB, 0 units); mean gain CPU NaN % pot, GPU 0.7102 %; OOP EV CPU NaN, GPU 321.4122; board Kh7d2c5s
+== rep 2 turn Kh9h5d2d small narrow plain f32 subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 342 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.7979 ms/iteration (build 27 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2222 %; OOP EV CPU NaN, GPU 314.3150; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6974 ms/iteration (build 28 ms, 22140 KB, 0 units); mean gain CPU NaN % pot, GPU 0.2214 %; OOP EV CPU NaN, GPU 314.3224; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d big narrow plain f32 subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 342 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 16.6118 ms/iteration (build 30 ms, 3648 KB, 579 units); mean gain CPU NaN % pot, GPU 0.5728 %; OOP EV CPU NaN, GPU 314.8359; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.9254 ms/iteration (build 36 ms, 133019 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5737 %; OOP EV CPU NaN, GPU 314.8595; board Kh9h5d2d
+== rep 2 turn Kh9h5h2c small narrow plain f32 subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 341 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.6493 ms/iteration (build 31 ms, 1559 KB, 185 units); mean gain CPU NaN % pot, GPU 0.1829 %; OOP EV CPU NaN, GPU 338.4267; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7027 ms/iteration (build 26 ms, 22197 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1825 %; OOP EV CPU NaN, GPU 338.4249; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c big narrow plain f32 subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 341 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 16.3554 ms/iteration (build 31 ms, 3653 KB, 579 units); mean gain CPU NaN % pot, GPU 0.5761 %; OOP EV CPU NaN, GPU 337.2562; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.9506 ms/iteration (build 36 ms, 133361 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5202 %; OOP EV CPU NaN, GPU 337.2897; board Kh9h5h2c
+== rep 2 turn 7c7dAh2s small narrow plain f32 subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 355 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8095 ms/iteration (build 29 ms, 1543 KB, 190 units); mean gain CPU NaN % pot, GPU 0.6243 %; OOP EV CPU NaN, GPU 410.3504; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7320 ms/iteration (build 26 ms, 21939 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5980 %; OOP EV CPU NaN, GPU 410.0917; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s big narrow plain f32 subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 355 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 16.9665 ms/iteration (build 31 ms, 3661 KB, 594 units); mean gain CPU NaN % pot, GPU 0.9734 %; OOP EV CPU NaN, GPU 410.0642; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 10.0320 ms/iteration (build 35 ms, 131807 KB, 0 units); mean gain CPU NaN % pot, GPU 1.0414 %; OOP EV CPU NaN, GPU 409.6570; board 7c7dAh2s
+== rep 2 river Kh7d2c5s9h small wide plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1055 ms/iteration (build 27 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h small wide plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1033 ms/iteration (build 25 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== rep 2 turn Kh7d2c5s small wide plain f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 283 }, 576 threads
+turn plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 6.1862 ms/iteration (build 33 ms, 4628 KB, 250 units); mean gain CPU NaN % pot, GPU 1.3842 %; OOP EV CPU NaN, GPU 459.3449; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s small wide plain f32 levels
+turn plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.9611 ms/iteration (build 38 ms, 88243 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3709 %; OOP EV CPU NaN, GPU 459.3803; board Kh7d2c5s
+== rep 2 river Kh7d2c5s9h small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0603 ms/iteration (build 25 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0496 %; OOP EV CPU NaN, GPU 378.6106; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0822 ms/iteration (build 26 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0477 %; OOP EV CPU NaN, GPU 378.6073; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1347 ms/iteration (build 24 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1225 %; OOP EV CPU NaN, GPU 377.9636; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1168 ms/iteration (build 24 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1210 %; OOP EV CPU NaN, GPU 377.9620; board Kh7d2c5s9h
+== rep 2 river Kh9h5d2d7c small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0690 ms/iteration (build 21 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0317 %; OOP EV CPU NaN, GPU 378.6349; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1026 ms/iteration (build 24 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0314 %; OOP EV CPU NaN, GPU 378.6351; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1410 ms/iteration (build 24 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1077 %; OOP EV CPU NaN, GPU 377.9505; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1379 ms/iteration (build 24 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1610 %; OOP EV CPU NaN, GPU 377.9823; board Kh9h5d2d7c
+== rep 2 river Kh9h5h2c7d small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0761 ms/iteration (build 24 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0425 %; OOP EV CPU NaN, GPU 379.5125; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0822 ms/iteration (build 24 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0412 %; OOP EV CPU NaN, GPU 379.5107; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1468 ms/iteration (build 25 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1122 %; OOP EV CPU NaN, GPU 379.8114; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1281 ms/iteration (build 24 ms, 588 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0981 %; OOP EV CPU NaN, GPU 379.7719; board Kh9h5h2c7d
+== rep 2 river 7c7dAh2s9h small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 407 }, 384 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0767 ms/iteration (build 24 ms, 74 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0745 %; OOP EV CPU NaN, GPU 464.2893; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0889 ms/iteration (build 30 ms, 159 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0748 %; OOP EV CPU NaN, GPU 464.2511; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 407 }, 384 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1349 ms/iteration (build 24 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1287 %; OOP EV CPU NaN, GPU 464.1018; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1121 ms/iteration (build 24 ms, 557 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1461 %; OOP EV CPU NaN, GPU 464.1008; board 7c7dAh2s9h
+== rep 2 turn Kh7d2c5s small narrow plain li subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.5882 ms/iteration (build 29 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 1.2448 %; OOP EV CPU NaN, GPU 320.8953; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8206 ms/iteration (build 30 ms, 30688 KB, 0 units); mean gain CPU NaN % pot, GPU 1.5577 %; OOP EV CPU NaN, GPU 320.7630; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s big narrow plain li subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 373 }, 448 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.6511 ms/iteration (build 36 ms, 5309 KB, 1150 units); mean gain CPU NaN % pot, GPU 5.0452 %; OOP EV CPU NaN, GPU 320.0659; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 10.6884 ms/iteration (build 42 ms, 184543 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2719 %; OOP EV CPU NaN, GPU 321.8057; board Kh7d2c5s
+== rep 2 turn Kh9h5d2d small narrow plain li subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 342 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.4947 ms/iteration (build 33 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.3754 %; OOP EV CPU NaN, GPU 314.5565; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6241 ms/iteration (build 31 ms, 22180 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4364 %; OOP EV CPU NaN, GPU 314.3610; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d big narrow plain li subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 342 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.5641 ms/iteration (build 34 ms, 3648 KB, 579 units); mean gain CPU NaN % pot, GPU 7.9932 %; OOP EV CPU NaN, GPU 304.7371; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.1937 ms/iteration (build 37 ms, 133270 KB, 0 units); mean gain CPU NaN % pot, GPU 13.4307 %; OOP EV CPU NaN, GPU 293.0962; board Kh9h5d2d
+== rep 2 turn Kh9h5h2c small narrow plain li subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 341 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.4259 ms/iteration (build 27 ms, 1559 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2218 %; OOP EV CPU NaN, GPU 338.6433; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6062 ms/iteration (build 27 ms, 22237 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4376 %; OOP EV CPU NaN, GPU 338.5255; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c big narrow plain li subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 341 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.3833 ms/iteration (build 31 ms, 3653 KB, 579 units); mean gain CPU NaN % pot, GPU 1.6721 %; OOP EV CPU NaN, GPU 337.8874; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.1665 ms/iteration (build 36 ms, 133612 KB, 0 units); mean gain CPU NaN % pot, GPU 1.4472 %; OOP EV CPU NaN, GPU 337.8902; board Kh9h5h2c
+== rep 2 turn 7c7dAh2s small narrow plain li subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 355 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.5862 ms/iteration (build 28 ms, 1543 KB, 190 units); mean gain CPU NaN % pot, GPU 1.1760 %; OOP EV CPU NaN, GPU 411.0805; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6213 ms/iteration (build 26 ms, 21981 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1294 %; OOP EV CPU NaN, GPU 410.8020; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s big narrow plain li subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 355 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.7348 ms/iteration (build 32 ms, 3661 KB, 594 units); mean gain CPU NaN % pot, GPU 3.3611 %; OOP EV CPU NaN, GPU 409.8234; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.3320 ms/iteration (build 35 ms, 132066 KB, 0 units); mean gain CPU NaN % pot, GPU 3.0574 %; OOP EV CPU NaN, GPU 409.9589; board 7c7dAh2s
+== rep 2 river Kh7d2c5s9h small wide plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1092 ms/iteration (build 25 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0635 %; OOP EV CPU NaN, GPU 467.8660; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h small wide plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1163 ms/iteration (build 28 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0636 %; OOP EV CPU NaN, GPU 467.8659; board Kh7d2c5s9h
+== rep 2 turn Kh7d2c5s small wide plain li subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 283 }, 576 threads
+turn plain li subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.5981 ms/iteration (build 34 ms, 4628 KB, 250 units); mean gain CPU NaN % pot, GPU 16.0926 %; OOP EV CPU NaN, GPU 422.1962; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s small wide plain li levels
+turn plain li levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.5468 ms/iteration (build 39 ms, 88299 KB, 0 units); mean gain CPU NaN % pot, GPU 8.1392 %; OOP EV CPU NaN, GPU 453.1187; board Kh7d2c5s
+== rep 2 river Kh7d2c5s9h small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0769 ms/iteration (build 24 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0624 %; OOP EV CPU NaN, GPU 378.5917; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1193 ms/iteration (build 25 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0473 %; OOP EV CPU NaN, GPU 378.6075; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1835 ms/iteration (build 24 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1093 %; OOP EV CPU NaN, GPU 377.9165; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1834 ms/iteration (build 25 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1241 %; OOP EV CPU NaN, GPU 377.9303; board Kh7d2c5s9h
+== rep 2 river Kh9h5d2d7c small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0873 ms/iteration (build 24 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0748 %; OOP EV CPU NaN, GPU 378.5942; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1287 ms/iteration (build 24 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0391 %; OOP EV CPU NaN, GPU 378.6311; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1864 ms/iteration (build 24 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1076 %; OOP EV CPU NaN, GPU 377.9469; board Kh9h5d2d7c
+== rep 2 river Kh9h5d2d7c big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1736 ms/iteration (build 24 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1323 %; OOP EV CPU NaN, GPU 377.9936; board Kh9h5d2d7c
+== rep 2 river Kh9h5h2c7d small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 389 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0791 ms/iteration (build 25 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0608 %; OOP EV CPU NaN, GPU 379.4933; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1130 ms/iteration (build 25 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0395 %; OOP EV CPU NaN, GPU 379.4978; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 389 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1738 ms/iteration (build 24 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1296 %; OOP EV CPU NaN, GPU 379.7973; board Kh9h5h2c7d
+== rep 2 river Kh9h5h2c7d big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1609 ms/iteration (build 29 ms, 588 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1190 %; OOP EV CPU NaN, GPU 379.7784; board Kh9h5h2c7d
+== rep 2 river 7c7dAh2s9h small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 405 }, 384 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0759 ms/iteration (build 24 ms, 85 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0985 %; OOP EV CPU NaN, GPU 464.2514; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1211 ms/iteration (build 25 ms, 170 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1106 %; OOP EV CPU NaN, GPU 464.2609; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 405 }, 384 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1836 ms/iteration (build 26 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1985 %; OOP EV CPU NaN, GPU 464.1050; board 7c7dAh2s9h
+== rep 2 river 7c7dAh2s9h big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1738 ms/iteration (build 26 ms, 557 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1952 %; OOP EV CPU NaN, GPU 464.1041; board 7c7dAh2s9h
+== rep 2 turn Kh7d2c5s small narrow plain compact subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 371 }, 448 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0456 ms/iteration (build 29 ms, 1854 KB, 250 units); mean gain CPU NaN % pot, GPU 0.8859 %; OOP EV CPU NaN, GPU 320.9189; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0465 ms/iteration (build 28 ms, 30698 KB, 0 units); mean gain CPU NaN % pot, GPU 6.3784 %; OOP EV CPU NaN, GPU 313.4593; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s big narrow plain compact subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 371 }, 448 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 23.3482 ms/iteration (build 35 ms, 5429 KB, 1150 units); mean gain CPU NaN % pot, GPU 10.3983 %; OOP EV CPU NaN, GPU 314.6682; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 11.1857 ms/iteration (build 42 ms, 184603 KB, 0 units); mean gain CPU NaN % pot, GPU 3.6690 %; OOP EV CPU NaN, GPU 321.3628; board Kh7d2c5s
+== rep 2 turn Kh9h5d2d small narrow plain compact subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 340 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9499 ms/iteration (build 25 ms, 1570 KB, 185 units); mean gain CPU NaN % pot, GPU 0.5871 %; OOP EV CPU NaN, GPU 314.0659; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8090 ms/iteration (build 29 ms, 22187 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5118 %; OOP EV CPU NaN, GPU 314.1259; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d big narrow plain compact subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 340 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.8738 ms/iteration (build 32 ms, 3735 KB, 579 units); mean gain CPU NaN % pot, GPU 6.5653 %; OOP EV CPU NaN, GPU 308.5561; board Kh9h5d2d
+== rep 2 turn Kh9h5d2d big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.6429 ms/iteration (build 37 ms, 133314 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2350 %; OOP EV CPU NaN, GPU 314.0619; board Kh9h5d2d
+== rep 2 turn Kh9h5h2c small narrow plain compact subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 339 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8811 ms/iteration (build 26 ms, 1573 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2835 %; OOP EV CPU NaN, GPU 338.6011; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7823 ms/iteration (build 25 ms, 22244 KB, 0 units); mean gain CPU NaN % pot, GPU 0.2200 %; OOP EV CPU NaN, GPU 338.6454; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c big narrow plain compact subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 339 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.5309 ms/iteration (build 30 ms, 3740 KB, 579 units); mean gain CPU NaN % pot, GPU 1.7102 %; OOP EV CPU NaN, GPU 337.7272; board Kh9h5h2c
+== rep 2 turn Kh9h5h2c big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.6155 ms/iteration (build 37 ms, 133656 KB, 0 units); mean gain CPU NaN % pot, GPU 2.0945 %; OOP EV CPU NaN, GPU 337.4725; board Kh9h5h2c
+== rep 2 turn 7c7dAh2s small narrow plain compact subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 354 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0253 ms/iteration (build 28 ms, 1558 KB, 190 units); mean gain CPU NaN % pot, GPU 2.5322 %; OOP EV CPU NaN, GPU 410.1224; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8290 ms/iteration (build 32 ms, 21988 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3144 %; OOP EV CPU NaN, GPU 410.8165; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s big narrow plain compact subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 354 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 19.1579 ms/iteration (build 29 ms, 3751 KB, 594 units); mean gain CPU NaN % pot, GPU 3.7946 %; OOP EV CPU NaN, GPU 410.4385; board 7c7dAh2s
+== rep 2 turn 7c7dAh2s big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.8575 ms/iteration (build 38 ms, 132111 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2004 %; OOP EV CPU NaN, GPU 410.1312; board 7c7dAh2s
+== rep 2 river Kh7d2c5s9h small wide plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 297 }, 544 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1236 ms/iteration (build 26 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0691 %; OOP EV CPU NaN, GPU 467.8866; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h small wide plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1812 ms/iteration (build 22 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0661 %; OOP EV CPU NaN, GPU 467.8724; board Kh7d2c5s9h
+== rep 2 turn Kh7d2c5s small wide plain compact subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 282 }, 576 threads
+turn plain compact subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 6.7722 ms/iteration (build 32 ms, 4648 KB, 250 units); mean gain CPU NaN % pot, GPU 13.8308 %; OOP EV CPU NaN, GPU 439.2089; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s small wide plain compact levels
+turn plain compact levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.7769 ms/iteration (build 36 ms, 88308 KB, 0 units); mean gain CPU NaN % pot, GPU 11.8886 %; OOP EV CPU NaN, GPU 444.9061; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s small narrow icm f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn icm f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0153 ms/iteration (build 26 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.0011 %; OOP EV CPU NaN, GPU 34.5132; board Kh7d2c5s
+== rep 2 turn Kh7d2c5s small narrow icm f32 levels
+turn icm f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.9980 ms/iteration (build 27 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0013 %; OOP EV CPU NaN, GPU 34.5124; board Kh7d2c5s
+== rep 2 river Kh7d2c5s9h small narrow icm f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river icm f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0625 ms/iteration (build 22 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0001 %; OOP EV CPU NaN, GPU 34.7865; board Kh7d2c5s9h
+== rep 2 river Kh7d2c5s9h small narrow icm f32 levels
+river icm f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0930 ms/iteration (build 22 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0001 %; OOP EV CPU NaN, GPU 34.7865; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1034 ms/iteration (build 22 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0794 ms/iteration (build 26 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5615; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1267 ms/iteration (build 23 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0036; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1556 ms/iteration (build 24 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.0771 %; OOP EV CPU NaN, GPU 378.0035; board Kh7d2c5s9h
+== rep 3 river Kh9h5d2d7c small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0910 ms/iteration (build 24 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0326 %; OOP EV CPU NaN, GPU 378.6012; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0787 ms/iteration (build 24 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0326 %; OOP EV CPU NaN, GPU 378.6012; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1256 ms/iteration (build 23 ms, 585 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0786 %; OOP EV CPU NaN, GPU 378.0078; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1447 ms/iteration (build 24 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.0786 %; OOP EV CPU NaN, GPU 378.0071; board Kh9h5d2d7c
+== rep 3 river Kh9h5h2c7d small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0800 ms/iteration (build 25 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0451 %; OOP EV CPU NaN, GPU 379.4350; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0661 ms/iteration (build 23 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0451 %; OOP EV CPU NaN, GPU 379.4350; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1123 ms/iteration (build 21 ms, 587 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0943 %; OOP EV CPU NaN, GPU 379.9032; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1420 ms/iteration (build 23 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 379.8916; board Kh9h5h2c7d
+== rep 3 river 7c7dAh2s9h small narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0856 ms/iteration (build 21 ms, 159 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0705 %; OOP EV CPU NaN, GPU 464.1530; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h small narrow plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 407 }, 384 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0780 ms/iteration (build 21 ms, 74 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0704 %; OOP EV CPU NaN, GPU 464.1530; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h big narrow plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1296 ms/iteration (build 22 ms, 556 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1166 %; OOP EV CPU NaN, GPU 464.0354; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h big narrow plain f32 subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 407 }, 384 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1472 ms/iteration (build 22 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1112 %; OOP EV CPU NaN, GPU 464.0301; board 7c7dAh2s9h
+== rep 3 turn Kh7d2c5s small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.9744 ms/iteration (build 28 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4144 %; OOP EV CPU NaN, GPU 320.7678; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s small narrow plain f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9900 ms/iteration (build 28 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.4227 %; OOP EV CPU NaN, GPU 320.6854; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 11.7282 ms/iteration (build 44 ms, 184199 KB, 0 units); mean gain CPU NaN % pot, GPU 0.7102 %; OOP EV CPU NaN, GPU 321.4122; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s big narrow plain f32 subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 373 }, 448 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 20.2021 ms/iteration (build 40 ms, 5309 KB, 1150 units); mean gain CPU NaN % pot, GPU 0.7272 %; OOP EV CPU NaN, GPU 321.3551; board Kh7d2c5s
+== rep 3 turn Kh9h5d2d small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7108 ms/iteration (build 25 ms, 22140 KB, 0 units); mean gain CPU NaN % pot, GPU 0.2214 %; OOP EV CPU NaN, GPU 314.3224; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d small narrow plain f32 subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 342 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.7586 ms/iteration (build 25 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2222 %; OOP EV CPU NaN, GPU 314.3150; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.9389 ms/iteration (build 35 ms, 133019 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5737 %; OOP EV CPU NaN, GPU 314.8595; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d big narrow plain f32 subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 342 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 16.6837 ms/iteration (build 41 ms, 3648 KB, 579 units); mean gain CPU NaN % pot, GPU 0.5728 %; OOP EV CPU NaN, GPU 314.8359; board Kh9h5d2d
+== rep 3 turn Kh9h5h2c small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7230 ms/iteration (build 26 ms, 22197 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1825 %; OOP EV CPU NaN, GPU 338.4249; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c small narrow plain f32 subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 341 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.6535 ms/iteration (build 26 ms, 1559 KB, 185 units); mean gain CPU NaN % pot, GPU 0.1829 %; OOP EV CPU NaN, GPU 338.4267; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 10.8222 ms/iteration (build 44 ms, 133361 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5202 %; OOP EV CPU NaN, GPU 337.2897; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c big narrow plain f32 subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 341 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 16.5223 ms/iteration (build 40 ms, 3653 KB, 579 units); mean gain CPU NaN % pot, GPU 0.5761 %; OOP EV CPU NaN, GPU 337.2562; board Kh9h5h2c
+== rep 3 turn 7c7dAh2s small narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8007 ms/iteration (build 39 ms, 21939 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5980 %; OOP EV CPU NaN, GPU 410.0917; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s small narrow plain f32 subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 355 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8310 ms/iteration (build 28 ms, 1543 KB, 190 units); mean gain CPU NaN % pot, GPU 0.6243 %; OOP EV CPU NaN, GPU 410.3504; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s big narrow plain f32 levels
+turn plain f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 10.4985 ms/iteration (build 41 ms, 131807 KB, 0 units); mean gain CPU NaN % pot, GPU 1.0414 %; OOP EV CPU NaN, GPU 409.6570; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s big narrow plain f32 subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 355 }, 416 threads
+turn plain f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 17.0140 ms/iteration (build 36 ms, 3661 KB, 594 units); mean gain CPU NaN % pot, GPU 0.9734 %; OOP EV CPU NaN, GPU 410.0642; board 7c7dAh2s
+== rep 3 river Kh7d2c5s9h small wide plain f32 levels
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1073 ms/iteration (build 28 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h small wide plain f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1074 ms/iteration (build 26 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== rep 3 turn Kh7d2c5s small wide plain f32 levels
+turn plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 6.0976 ms/iteration (build 36 ms, 88243 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3709 %; OOP EV CPU NaN, GPU 459.3803; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s small wide plain f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 283 }, 576 threads
+turn plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 6.2711 ms/iteration (build 32 ms, 4628 KB, 250 units); mean gain CPU NaN % pot, GPU 1.3842 %; OOP EV CPU NaN, GPU 459.3449; board Kh7d2c5s
+== rep 3 river Kh7d2c5s9h small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0801 ms/iteration (build 21 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0477 %; OOP EV CPU NaN, GPU 378.6073; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0601 ms/iteration (build 20 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0496 %; OOP EV CPU NaN, GPU 378.6106; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1129 ms/iteration (build 21 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1210 %; OOP EV CPU NaN, GPU 377.9620; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1347 ms/iteration (build 25 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1225 %; OOP EV CPU NaN, GPU 377.9636; board Kh7d2c5s9h
+== rep 3 river Kh9h5d2d7c small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0802 ms/iteration (build 20 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0314 %; OOP EV CPU NaN, GPU 378.6351; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0598 ms/iteration (build 21 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0317 %; OOP EV CPU NaN, GPU 378.6349; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1130 ms/iteration (build 21 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1610 %; OOP EV CPU NaN, GPU 377.9823; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1345 ms/iteration (build 21 ms, 96 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1077 %; OOP EV CPU NaN, GPU 377.9505; board Kh9h5d2d7c
+== rep 3 river Kh9h5h2c7d small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0801 ms/iteration (build 21 ms, 168 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0412 %; OOP EV CPU NaN, GPU 379.5107; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0601 ms/iteration (build 22 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0425 %; OOP EV CPU NaN, GPU 379.5125; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1120 ms/iteration (build 21 ms, 588 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0981 %; OOP EV CPU NaN, GPU 379.7719; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 391 }, 416 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1346 ms/iteration (build 21 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1122 %; OOP EV CPU NaN, GPU 379.8114; board Kh9h5h2c7d
+== rep 3 river 7c7dAh2s9h small narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0794 ms/iteration (build 21 ms, 159 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0748 %; OOP EV CPU NaN, GPU 464.2511; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h small narrow plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 407 }, 384 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0607 ms/iteration (build 20 ms, 74 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0745 %; OOP EV CPU NaN, GPU 464.2893; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h big narrow plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1104 ms/iteration (build 21 ms, 557 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1461 %; OOP EV CPU NaN, GPU 464.1008; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h big narrow plain li subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 407 }, 384 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1352 ms/iteration (build 21 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1287 %; OOP EV CPU NaN, GPU 464.1018; board 7c7dAh2s9h
+== rep 3 turn Kh7d2c5s small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8912 ms/iteration (build 27 ms, 30688 KB, 0 units); mean gain CPU NaN % pot, GPU 1.5577 %; OOP EV CPU NaN, GPU 320.7630; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s small narrow plain li subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.6488 ms/iteration (build 26 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 1.2448 %; OOP EV CPU NaN, GPU 320.8953; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 11.2259 ms/iteration (build 44 ms, 184543 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2719 %; OOP EV CPU NaN, GPU 321.8057; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s big narrow plain li subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 373 }, 448 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.7379 ms/iteration (build 37 ms, 5309 KB, 1150 units); mean gain CPU NaN % pot, GPU 5.0452 %; OOP EV CPU NaN, GPU 320.0659; board Kh7d2c5s
+== rep 3 turn Kh9h5d2d small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6043 ms/iteration (build 25 ms, 22180 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4364 %; OOP EV CPU NaN, GPU 314.3610; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d small narrow plain li subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 342 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.4896 ms/iteration (build 23 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.3754 %; OOP EV CPU NaN, GPU 314.5565; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.2897 ms/iteration (build 38 ms, 133270 KB, 0 units); mean gain CPU NaN % pot, GPU 13.4307 %; OOP EV CPU NaN, GPU 293.0962; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d big narrow plain li subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 342 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.5429 ms/iteration (build 31 ms, 3648 KB, 579 units); mean gain CPU NaN % pot, GPU 7.9932 %; OOP EV CPU NaN, GPU 304.7371; board Kh9h5d2d
+== rep 3 turn Kh9h5h2c small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6158 ms/iteration (build 26 ms, 22237 KB, 0 units); mean gain CPU NaN % pot, GPU 0.4376 %; OOP EV CPU NaN, GPU 338.5255; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c small narrow plain li subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 341 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.4046 ms/iteration (build 24 ms, 1559 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2218 %; OOP EV CPU NaN, GPU 338.6433; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.3457 ms/iteration (build 36 ms, 133612 KB, 0 units); mean gain CPU NaN % pot, GPU 1.4472 %; OOP EV CPU NaN, GPU 337.8902; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c big narrow plain li subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 341 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.3965 ms/iteration (build 33 ms, 3653 KB, 579 units); mean gain CPU NaN % pot, GPU 1.6721 %; OOP EV CPU NaN, GPU 337.8874; board Kh9h5h2c
+== rep 3 turn 7c7dAh2s small narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6352 ms/iteration (build 26 ms, 21981 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1294 %; OOP EV CPU NaN, GPU 410.8020; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s small narrow plain li subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 355 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.5587 ms/iteration (build 27 ms, 1543 KB, 190 units); mean gain CPU NaN % pot, GPU 1.1760 %; OOP EV CPU NaN, GPU 411.0805; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s big narrow plain li levels
+turn plain li levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.4503 ms/iteration (build 37 ms, 132066 KB, 0 units); mean gain CPU NaN % pot, GPU 3.0574 %; OOP EV CPU NaN, GPU 409.9589; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s big narrow plain li subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 355 }, 416 threads
+turn plain li subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 15.7226 ms/iteration (build 31 ms, 3661 KB, 594 units); mean gain CPU NaN % pot, GPU 3.3611 %; OOP EV CPU NaN, GPU 409.8234; board 7c7dAh2s
+== rep 3 river Kh7d2c5s9h small wide plain li levels
+river plain li levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1040 ms/iteration (build 22 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0636 %; OOP EV CPU NaN, GPU 467.8659; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h small wide plain li subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river plain li subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1005 ms/iteration (build 21 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0635 %; OOP EV CPU NaN, GPU 467.8660; board Kh7d2c5s9h
+== rep 3 turn Kh7d2c5s small wide plain li levels
+turn plain li levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.5078 ms/iteration (build 36 ms, 88299 KB, 0 units); mean gain CPU NaN % pot, GPU 8.1392 %; OOP EV CPU NaN, GPU 453.1187; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s small wide plain li subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 283 }, 576 threads
+turn plain li subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.5922 ms/iteration (build 31 ms, 4628 KB, 250 units); mean gain CPU NaN % pot, GPU 16.0926 %; OOP EV CPU NaN, GPU 422.1962; board Kh7d2c5s
+== rep 3 river Kh7d2c5s9h small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1107 ms/iteration (build 20 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0473 %; OOP EV CPU NaN, GPU 378.6075; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0750 ms/iteration (build 20 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0624 %; OOP EV CPU NaN, GPU 378.5917; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1628 ms/iteration (build 21 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1241 %; OOP EV CPU NaN, GPU 377.9303; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1725 ms/iteration (build 22 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1093 %; OOP EV CPU NaN, GPU 377.9165; board Kh7d2c5s9h
+== rep 3 river Kh9h5d2d7c small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1108 ms/iteration (build 21 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0391 %; OOP EV CPU NaN, GPU 378.6311; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0752 ms/iteration (build 21 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0748 %; OOP EV CPU NaN, GPU 378.5942; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1593 ms/iteration (build 21 ms, 586 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1323 %; OOP EV CPU NaN, GPU 377.9936; board Kh9h5d2d7c
+== rep 3 river Kh9h5d2d7c big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 390 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1723 ms/iteration (build 20 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1076 %; OOP EV CPU NaN, GPU 377.9469; board Kh9h5d2d7c
+== rep 3 river Kh9h5h2c7d small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1111 ms/iteration (build 23 ms, 179 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0395 %; OOP EV CPU NaN, GPU 379.4978; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 389 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0755 ms/iteration (build 20 ms, 89 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0608 %; OOP EV CPU NaN, GPU 379.4933; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1587 ms/iteration (build 21 ms, 588 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1190 %; OOP EV CPU NaN, GPU 379.7784; board Kh9h5h2c7d
+== rep 3 river Kh9h5h2c7d big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 389 }, 416 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1736 ms/iteration (build 22 ms, 97 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1296 %; OOP EV CPU NaN, GPU 379.7973; board Kh9h5h2c7d
+== rep 3 river 7c7dAh2s9h small narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1091 ms/iteration (build 21 ms, 170 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1106 %; OOP EV CPU NaN, GPU 464.2609; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h small narrow plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 405 }, 384 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0756 ms/iteration (build 21 ms, 85 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0985 %; OOP EV CPU NaN, GPU 464.2514; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h big narrow plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1547 ms/iteration (build 21 ms, 557 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1952 %; OOP EV CPU NaN, GPU 464.1041; board 7c7dAh2s9h
+== rep 3 river 7c7dAh2s9h big narrow plain compact subtree
+cut Cut { nodes: 141, units: 15, top: 2, largest: 12, terminals: 93, cache: 405 }, 384 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1718 ms/iteration (build 20 ms, 92 KB, 15 units); mean gain CPU NaN % pot, GPU 0.1985 %; OOP EV CPU NaN, GPU 464.1050; board 7c7dAh2s9h
+== rep 3 turn Kh7d2c5s small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0594 ms/iteration (build 27 ms, 30698 KB, 0 units); mean gain CPU NaN % pot, GPU 6.3784 %; OOP EV CPU NaN, GPU 313.4593; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s small narrow plain compact subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 371 }, 448 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0584 ms/iteration (build 25 ms, 1854 KB, 250 units); mean gain CPU NaN % pot, GPU 0.8859 %; OOP EV CPU NaN, GPU 320.9189; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 11.2200 ms/iteration (build 43 ms, 184603 KB, 0 units); mean gain CPU NaN % pot, GPU 3.6690 %; OOP EV CPU NaN, GPU 321.3628; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s big narrow plain compact subtree
+cut Cut { nodes: 44061, units: 1150, top: 47, largest: 93, terminals: 28606, cache: 371 }, 448 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 23.3286 ms/iteration (build 41 ms, 5429 KB, 1150 units); mean gain CPU NaN % pot, GPU 10.3983 %; OOP EV CPU NaN, GPU 314.6682; board Kh7d2c5s
+== rep 3 turn Kh9h5d2d small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8042 ms/iteration (build 27 ms, 22187 KB, 0 units); mean gain CPU NaN % pot, GPU 0.5118 %; OOP EV CPU NaN, GPU 314.1259; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d small narrow plain compact subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 340 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9349 ms/iteration (build 23 ms, 1570 KB, 185 units); mean gain CPU NaN % pot, GPU 0.5871 %; OOP EV CPU NaN, GPU 314.0659; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.6572 ms/iteration (build 36 ms, 133314 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2350 %; OOP EV CPU NaN, GPU 314.0619; board Kh9h5d2d
+== rep 3 turn Kh9h5d2d big narrow plain compact subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 340 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.8657 ms/iteration (build 36 ms, 3735 KB, 579 units); mean gain CPU NaN % pot, GPU 6.5653 %; OOP EV CPU NaN, GPU 308.5561; board Kh9h5d2d
+== rep 3 turn Kh9h5h2c small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7845 ms/iteration (build 26 ms, 22244 KB, 0 units); mean gain CPU NaN % pot, GPU 0.2200 %; OOP EV CPU NaN, GPU 338.6454; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c small narrow plain compact subtree
+cut Cut { nodes: 5178, units: 185, top: 11, largest: 36, terminals: 3335, cache: 339 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8932 ms/iteration (build 24 ms, 1573 KB, 185 units); mean gain CPU NaN % pot, GPU 0.2835 %; OOP EV CPU NaN, GPU 338.6011; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.6866 ms/iteration (build 38 ms, 133656 KB, 0 units); mean gain CPU NaN % pot, GPU 2.0945 %; OOP EV CPU NaN, GPU 337.4725; board Kh9h5h2c
+== rep 3 turn Kh9h5h2c big narrow plain compact subtree
+cut Cut { nodes: 32166, units: 579, top: 39, largest: 175, terminals: 20871, cache: 339 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 18.5157 ms/iteration (build 31 ms, 3740 KB, 579 units); mean gain CPU NaN % pot, GPU 1.7102 %; OOP EV CPU NaN, GPU 337.7272; board Kh9h5h2c
+== rep 3 turn 7c7dAh2s small narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 1.8262 ms/iteration (build 26 ms, 21988 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3144 %; OOP EV CPU NaN, GPU 410.8165; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s small narrow plain compact subtree
+cut Cut { nodes: 5325, units: 190, top: 11, largest: 37, terminals: 3430, cache: 354 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0120 ms/iteration (build 25 ms, 1558 KB, 190 units); mean gain CPU NaN % pot, GPU 2.5322 %; OOP EV CPU NaN, GPU 410.1224; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s big narrow plain compact levels
+turn plain compact levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 9.8268 ms/iteration (build 36 ms, 132111 KB, 0 units); mean gain CPU NaN % pot, GPU 3.2004 %; OOP EV CPU NaN, GPU 410.1312; board 7c7dAh2s
+== rep 3 turn 7c7dAh2s big narrow plain compact subtree
+cut Cut { nodes: 33081, units: 594, top: 39, largest: 180, terminals: 21466, cache: 354 }, 416 threads
+turn plain compact subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 19.1356 ms/iteration (build 31 ms, 3751 KB, 594 units); mean gain CPU NaN % pot, GPU 3.7946 %; OOP EV CPU NaN, GPU 410.4385; board 7c7dAh2s
+== rep 3 river Kh7d2c5s9h small wide plain compact levels
+river plain compact levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1595 ms/iteration (build 23 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0661 %; OOP EV CPU NaN, GPU 467.8724; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h small wide plain compact subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 297 }, 544 threads
+river plain compact subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1249 ms/iteration (build 28 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0691 %; OOP EV CPU NaN, GPU 467.8866; board Kh7d2c5s9h
+== rep 3 turn Kh7d2c5s small wide plain compact levels
+turn plain compact levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 5.8713 ms/iteration (build 40 ms, 88308 KB, 0 units); mean gain CPU NaN % pot, GPU 11.8886 %; OOP EV CPU NaN, GPU 444.9061; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s small wide plain compact subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 282 }, 576 threads
+turn plain compact subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 6.8622 ms/iteration (build 32 ms, 4648 KB, 250 units); mean gain CPU NaN % pot, GPU 13.8308 %; OOP EV CPU NaN, GPU 439.2089; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s small narrow icm f32 levels
+turn icm f32 levels: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0367 ms/iteration (build 28 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0013 %; OOP EV CPU NaN, GPU 34.5124; board Kh7d2c5s
+== rep 3 turn Kh7d2c5s small narrow icm f32 subtree
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn icm f32 subtree: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0278 ms/iteration (build 28 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.0011 %; OOP EV CPU NaN, GPU 34.5132; board Kh7d2c5s
+== rep 3 river Kh7d2c5s9h small narrow icm f32 levels
+river icm f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0793 ms/iteration (build 23 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0001 %; OOP EV CPU NaN, GPU 34.7865; board Kh7d2c5s9h
+== rep 3 river Kh7d2c5s9h small narrow icm f32 subtree
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river icm f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0621 ms/iteration (build 22 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0001 %; OOP EV CPU NaN, GPU 34.7865; board Kh7d2c5s9h

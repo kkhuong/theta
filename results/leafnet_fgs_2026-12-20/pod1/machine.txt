@@ -1,0 +1,13 @@
+commit 3d9cc9342d1e462fcd13a44cb184d5a19966cafe + patch a7d5683edb3623a8
+32
+CPU(s):                                  96
+Model name:                              AMD EPYC 9654 96-Core Processor
+Thread(s) per core:                      1
+Core(s) per socket:                      96
+Socket(s):                               1
+CPU(s) scaling MHz:                      44%
+               total        used        free      shared  buff/cache   available
+Mem:             755          41         436           0         283         714
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build seconds 72
+run exit 0 seconds 459

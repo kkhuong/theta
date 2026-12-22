@@ -1,0 +1,9 @@
+{
+ "about": "Play vs theta: the tournament presets for the setup form (play_structures), blinds in the compact form",
+ "steps": [
+  {
+   "op": "play_structures",
+   "args": {}
+  }
+ ]
+}

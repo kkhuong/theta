@@ -1,0 +1,16 @@
+<!doctype html><html><body><script>
+const c = document.createElement('canvas').getContext('2d');
+const F = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+const out = {};
+function m(key, font, text) { c.font = font; const t = c.measureText(text); out[key] = { w: t.width, asc: t.actualBoundingBoxAscent, desc: t.actualBoundingBoxDescent, l: t.actualBoundingBoxLeft, r: t.actualBoundingBoxRight }; }
+m('Theta700', '700 100px ' + F, 'Theta');
+m('Poker400', '400 100px ' + F, 'Poker');
+m('Solver400', '400 100px ' + F, 'Solver');
+m('space700', '700 100px ' + F, ' ');
+m('space400', '400 100px ' + F, ' ');
+for (const ch of 'POKERSLV') m('cap600_' + ch, '600 100px ' + F, ch);
+for (const ch of 'Theta') m('ch700_' + ch, '700 100px ' + F, ch);
+m('capH600', '600 100px ' + F, 'H');
+m('capT700', '700 100px ' + F, 'T');
+document.body.textContent = 'MEASURE' + JSON.stringify(out) + 'END';
+</script></body></html>

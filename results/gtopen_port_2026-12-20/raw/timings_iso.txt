@@ -1,0 +1,93 @@
+waiting for the benchmark lock (bench.sh 79982 1797772963)
+waiting for the benchmark lock (bench.sh 79982 1797772963)
+lock taken 05:32:05
+quiet 05:52:26, load 2.99 15.61 17.73
+# Sun Dec 20 05:52:26 PST 2026 Apple M3 Pro; load { 2.99 15.61 17.73 }
+== rep 1 flop_paired levels ISO=0
+flop_paired plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 48.2736 ms/iteration (build 211 ms, 817394 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3588 %; OOP EV CPU NaN, GPU 435.1573
+== rep 1 flop_paired levels ISO=1
+flop_paired plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 36.1058 ms/iteration (build 132 ms, 515277 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3634 %; OOP EV CPU NaN, GPU 435.1692
+== rep 1 flop_paired subtree ISO=0
+flop_paired plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 123.2968 ms/iteration (build 1697 ms, 69162 KB, 21464 units); mean gain CPU NaN % pot, GPU 1.3709 %; OOP EV CPU NaN, GPU 435.1697
+== rep 1 flop_paired subtree ISO=1
+flop_paired plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 68.1571 ms/iteration (build 1241 ms, 31807 KB, 5483 units); mean gain CPU NaN % pot, GPU 1.3692 %; OOP EV CPU NaN, GPU 435.1605
+== rep 1 flop_trips levels ISO=0
+flop_trips plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 50.0119 ms/iteration (build 325 ms, 847191 KB, 0 units); mean gain CPU NaN % pot, GPU 1.2977 %; OOP EV CPU NaN, GPU 288.6368
+== rep 1 flop_trips levels ISO=1
+flop_trips plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 19.0305 ms/iteration (build 80 ms, 270893 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3056 %; OOP EV CPU NaN, GPU 288.6492
+== rep 1 flop_trips subtree ISO=0
+flop_trips plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 123.1174 ms/iteration (build 1663 ms, 70960 KB, 21464 units); mean gain CPU NaN % pot, GPU 1.2748 %; OOP EV CPU NaN, GPU 288.6658
+== rep 1 flop_trips subtree ISO=1
+flop_trips plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 31.1311 ms/iteration (build 835 ms, 13145 KB, 227 units); mean gain CPU NaN % pot, GPU 1.2921 %; OOP EV CPU NaN, GPU 288.6450
+== rep 1 turn_twotone levels ISO=0
+turn_twotone plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0098 ms/iteration (build 152 ms, 30293 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0602 %; OOP EV CPU NaN, GPU 314.7893
+== rep 1 turn_twotone levels ISO=1
+turn_twotone plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6965 ms/iteration (build 31 ms, 22140 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0593 %; OOP EV CPU NaN, GPU 314.7905
+== rep 1 turn_twotone subtree ISO=0
+turn_twotone plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8155 ms/iteration (build 33 ms, 1819 KB, 250 units); mean gain CPU NaN % pot, GPU 0.0614 %; OOP EV CPU NaN, GPU 314.7857
+== rep 1 turn_twotone subtree ISO=1
+turn_twotone plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.7114 ms/iteration (build 28 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.0614 %; OOP EV CPU NaN, GPU 314.7923
+== rep 2 flop_paired levels ISO=0
+flop_paired plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 48.9803 ms/iteration (build 183 ms, 817394 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3588 %; OOP EV CPU NaN, GPU 435.1573
+== rep 2 flop_paired levels ISO=1
+flop_paired plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 36.1332 ms/iteration (build 135 ms, 515277 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3634 %; OOP EV CPU NaN, GPU 435.1692
+== rep 2 flop_paired subtree ISO=0
+flop_paired plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 122.6322 ms/iteration (build 717 ms, 69162 KB, 21464 units); mean gain CPU NaN % pot, GPU 1.3709 %; OOP EV CPU NaN, GPU 435.1697
+== rep 2 flop_paired subtree ISO=1
+flop_paired plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 67.8825 ms/iteration (build 143 ms, 31807 KB, 5483 units); mean gain CPU NaN % pot, GPU 1.3692 %; OOP EV CPU NaN, GPU 435.1605
+== rep 2 flop_trips levels ISO=0
+flop_trips plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 50.8577 ms/iteration (build 181 ms, 847191 KB, 0 units); mean gain CPU NaN % pot, GPU 1.2977 %; OOP EV CPU NaN, GPU 288.6368
+== rep 2 flop_trips levels ISO=1
+flop_trips plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 19.0000 ms/iteration (build 82 ms, 270893 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3056 %; OOP EV CPU NaN, GPU 288.6492
+== rep 2 flop_trips subtree ISO=0
+flop_trips plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 123.1329 ms/iteration (build 715 ms, 70960 KB, 21464 units); mean gain CPU NaN % pot, GPU 1.2748 %; OOP EV CPU NaN, GPU 288.6658
+== rep 2 flop_trips subtree ISO=1
+flop_trips plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 31.2130 ms/iteration (build 64 ms, 13145 KB, 227 units); mean gain CPU NaN % pot, GPU 1.2921 %; OOP EV CPU NaN, GPU 288.6450
+== rep 2 turn_twotone levels ISO=0
+turn_twotone plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0202 ms/iteration (build 27 ms, 30293 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0602 %; OOP EV CPU NaN, GPU 314.7893
+== rep 2 turn_twotone levels ISO=1
+turn_twotone plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7030 ms/iteration (build 30 ms, 22140 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0593 %; OOP EV CPU NaN, GPU 314.7905
+== rep 2 turn_twotone subtree ISO=0
+turn_twotone plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8161 ms/iteration (build 31 ms, 1819 KB, 250 units); mean gain CPU NaN % pot, GPU 0.0614 %; OOP EV CPU NaN, GPU 314.7857
+== rep 2 turn_twotone subtree ISO=1
+turn_twotone plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.7049 ms/iteration (build 26 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.0614 %; OOP EV CPU NaN, GPU 314.7923
+== rep 3 flop_paired levels ISO=0
+flop_paired plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 49.1699 ms/iteration (build 185 ms, 817394 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3588 %; OOP EV CPU NaN, GPU 435.1573
+== rep 3 flop_paired levels ISO=1
+flop_paired plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 36.1807 ms/iteration (build 137 ms, 515277 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3634 %; OOP EV CPU NaN, GPU 435.1692
+== rep 3 flop_paired subtree ISO=0
+flop_paired plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 122.6450 ms/iteration (build 713 ms, 69162 KB, 21464 units); mean gain CPU NaN % pot, GPU 1.3709 %; OOP EV CPU NaN, GPU 435.1697
+== rep 3 flop_paired subtree ISO=1
+flop_paired plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 68.1764 ms/iteration (build 147 ms, 31807 KB, 5483 units); mean gain CPU NaN % pot, GPU 1.3692 %; OOP EV CPU NaN, GPU 435.1605
+== rep 3 flop_trips levels ISO=0
+flop_trips plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 50.7726 ms/iteration (build 181 ms, 847191 KB, 0 units); mean gain CPU NaN % pot, GPU 1.2977 %; OOP EV CPU NaN, GPU 288.6368
+== rep 3 flop_trips levels ISO=1
+flop_trips plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 19.0337 ms/iteration (build 81 ms, 270893 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3056 %; OOP EV CPU NaN, GPU 288.6492
+== rep 3 flop_trips subtree ISO=0
+flop_trips plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 123.2124 ms/iteration (build 720 ms, 70960 KB, 21464 units); mean gain CPU NaN % pot, GPU 1.2748 %; OOP EV CPU NaN, GPU 288.6658
+== rep 3 flop_trips subtree ISO=1
+flop_trips plain f32 subtree: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 31.0177 ms/iteration (build 65 ms, 13145 KB, 227 units); mean gain CPU NaN % pot, GPU 1.2921 %; OOP EV CPU NaN, GPU 288.6450
+== rep 3 turn_twotone levels ISO=0
+turn_twotone plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0293 ms/iteration (build 26 ms, 30293 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0602 %; OOP EV CPU NaN, GPU 314.7893
+== rep 3 turn_twotone levels ISO=1
+turn_twotone plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7035 ms/iteration (build 31 ms, 22140 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0593 %; OOP EV CPU NaN, GPU 314.7905
+== rep 3 turn_twotone subtree ISO=0
+turn_twotone plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.8161 ms/iteration (build 30 ms, 1819 KB, 250 units); mean gain CPU NaN % pot, GPU 0.0614 %; OOP EV CPU NaN, GPU 314.7857
+== rep 3 turn_twotone subtree ISO=1
+turn_twotone plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.7057 ms/iteration (build 25 ms, 1556 KB, 185 units); mean gain CPU NaN % pot, GPU 0.0614 %; OOP EV CPU NaN, GPU 314.7923
+== f32 flop_paired levels ISO=0
+flop_paired plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 48.9281 ms/iteration (build 183 ms, 817394 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3588 %; OOP EV CPU NaN, GPU 435.1573
+== f32 flop_paired levels ISO=1
+flop_paired plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 36.1708 ms/iteration (build 138 ms, 515277 KB, 0 units); mean gain CPU NaN % pot, GPU 1.3634 %; OOP EV CPU NaN, GPU 435.1692
+== f32 turn_twotone levels ISO=0
+turn_twotone plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 2.2278 ms/iteration (build 32 ms, 30293 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1929 %; OOP EV CPU NaN, GPU 311.0047
+== f32 turn_twotone levels ISO=1
+turn_twotone plain f32 levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 1.7604 ms/iteration (build 30 ms, 22140 KB, 0 units); mean gain CPU NaN % pot, GPU 1.1995 %; OOP EV CPU NaN, GPU 310.9908
+== li flop_paired levels ISO=0
+flop_paired plain li levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 44.5149 ms/iteration (build 296 ms, 818893 KB, 0 units); mean gain CPU NaN % pot, GPU 1.4630 %; OOP EV CPU NaN, GPU 436.2211
+== li flop_paired levels ISO=1
+flop_paired plain li levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 33.5208 ms/iteration (build 145 ms, 516219 KB, 0 units); mean gain CPU NaN % pot, GPU 1.5728 %; OOP EV CPU NaN, GPU 435.0181
+== li turn_twotone levels ISO=0
+turn_twotone plain li levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 2.2469 ms/iteration (build 32 ms, 30349 KB, 0 units); mean gain CPU NaN % pot, GPU 3.3686 %; OOP EV CPU NaN, GPU 309.5778
+== li turn_twotone levels ISO=1
+turn_twotone plain li levels: 40 iterations; CPU NaN ms/iteration (11 threads); GPU 1.6326 ms/iteration (build 30 ms, 22180 KB, 0 units); mean gain CPU NaN % pot, GPU 3.4239 %; OOP EV CPU NaN, GPU 309.4442
