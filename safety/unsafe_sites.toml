@@ -8,8 +8,8 @@
 #
 # Where the heavy checks run (docs/agents.md section 9): Miri, AddressSanitizer and Kani locally by
 # scripts/unsafe-checks.sh (integrate.sh runs --changed; the heavy Kani harnesses only with --kani-heavy) and in CI
-# (.github/workflows/ci.yml: jobs `unsafe-checks` and `kani`, on the public mirror after a release push). The Kani
-# harnesses are listed in scripts/unsafe-checks.sh (KANI_HARNESSES) and the CI matrix as well as in `kani` below.
+# (.github/workflows/ci.yml: job `unsafe-checks`; kani.yml, called by ci.yml's `kani`). The Kani harnesses are listed
+# in scripts/unsafe-checks.sh (KANI_HARNESSES, with their CI groups) as well as in `kani` below.
 #
 # Fields (all required; a list names tests: `fn NAME` must exist in the crate; a string "none: ..." is a written
 # reason, four words or more, why that check cannot apply):
@@ -28,13 +28,13 @@
 
 [[site]]
 file = "crates/theta-postflop/src/sweep.rs"
-item = ["showdown_into", "showdown_into::add", "showdown_into::minus_cards"]
+item = ["showdown_into", "add", "minus_cards", "values_into"]
 sites = 14
-safety = "Every index is in range by the asserts at the top of showdown_into (reach_o / out / same lengths, the sentinels of `theirs`) and by how Showdown::items is built: an item's index is below its player's hand count, its cards below 52 (card sums have 64 slots), `theirs` starts with strength 0 and ends with u32::MAX, which no real hand has; `wu` holds 2 * valid.len(). A debug_assert! checks every read in every test run (fast-test has debug assertions on)."
+safety = "Every index is in range by the asserts at the top of showdown_into (reach_o / out / same lengths, the sentinels of `theirs`) and by how Showdown::items is built (add, minus_cards and values_into are showdown_into's inlined parts, with these preconditions stated on each): an item's index is below its player's hand count, its cards below 52 (card sums have 64 slots), `theirs` starts with strength 0 and ends with u32::MAX, which no real hand has; `wu` holds 2 * valid.len(). A debug_assert! checks every read in every test run (fast-test has debug assertions on)."
 safe_variant = "sweep::showdown_into_checked (feature checked-kernels selects it in fast.rs): the same operations with checked indexing, the same bits"
 diff_test = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "showdown_keeps_tiny_and_balanced_masses"]
 miri = ["sweep_matches_checked_on_random_inputs", "showdown_keeps_tiny_and_balanced_masses", "a_small_river_tree_is_one_arena"]
-kani = "none: harnesses sweep_scans_stay_in_bounds and sweep_card_sums_stay_in_bounds exist (sweep.rs) but CBMC ran out of time on this Mac (over 50 minutes, no answer; results/unsafe_gate_2026-12-17); Miri, the differential test and the debug_assert on every read stand in"
+kani = ["sweep_add_stays_in_bounds", "sweep_minus_cards_stays_in_bounds", "sweep_scans_stay_in_bounds_1v1", "sweep_scans_stay_in_bounds_1v2", "sweep_scans_stay_in_bounds_1v3", "sweep_scans_stay_in_bounds_2v1", "sweep_scans_stay_in_bounds_2v2", "sweep_scans_stay_in_bounds_2v3", "sweep_scans_stay_in_bounds_3v1", "sweep_scans_stay_in_bounds_3v2", "sweep_scans_stay_in_bounds_3v3", "sweep_values_stay_in_bounds_1v1", "sweep_values_stay_in_bounds_1v2", "sweep_values_stay_in_bounds_1v3", "sweep_values_stay_in_bounds_2v1", "sweep_values_stay_in_bounds_2v2", "sweep_values_stay_in_bounds_2v3", "sweep_values_stay_in_bounds_3v1", "sweep_values_stay_in_bounds_3v2", "sweep_values_stay_in_bounds_3v3"]
 asan = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "a_small_river_tree_is_one_arena"]
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -144,7 +144,7 @@ safety = "A block / chunk is one allocation (an anonymous private mapping from 1
 safe_variant = "crate::arena_checked (feature checked-kernels makes it crate::arena): every row, body and list in a Vec / Box of its own, the same API and accounting, no unsafe"
 diff_test = ["arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
 miri = ["arenas_match_on_random_operations", "rows_are_disjoint_contiguous_and_outlive_the_arena", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena"]
-kani = "none: harnesses arena_rows_stay_in_their_block and node_places_are_aligned_and_in_their_chunk exist (arena.rs) but CBMC ran out of memory on this 18 GB Mac (Arc and Vec models; results/unsafe_gate_2026-12-17); Miri on the random-operation differential test stands in"
+kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spill_block_holds_its_row", "node_boxes_are_aligned_and_in_their_chunk", "node_seq_is_aligned_and_in_its_chunk"]
 asan = ["arenas_match_on_random_operations", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits", "a_small_river_tree_is_one_arena"]
 
 [[site]]
@@ -155,7 +155,7 @@ safety = "Each handle is the unique owner of its range (the bump allocators hand
 safe_variant = "crate::arena_checked (feature checked-kernels): Row = Box<[T]>, NodeBox = Box, Seq = Box<[T]>, the arena handles' sizes"
 diff_test = ["arenas_match_on_random_operations", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "an_arena_past_one_block_takes_the_rest_in_further_blocks"]
 miri = ["arenas_match_on_random_operations", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena", "an_arena_past_one_block_takes_the_rest_in_further_blocks"]
-kani = "none: harnesses arena_rows_stay_in_their_block and node_places_are_aligned_and_in_their_chunk exist (arena.rs) but CBMC ran out of memory on this 18 GB Mac (Arc and Vec models; results/unsafe_gate_2026-12-17); Miri on the random-operation differential test stands in"
+kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spill_block_holds_its_row", "node_boxes_are_aligned_and_in_their_chunk", "node_seq_is_aligned_and_in_its_chunk"]
 asan = ["arenas_match_on_random_operations", "node_lists_and_boxes_own_their_values", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits"]
 
 # ------------------------------------------------------------------------------------------------------------------
