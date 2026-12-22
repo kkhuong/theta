@@ -704,18 +704,20 @@ impl Engine {
 
     /// Which GPU kernel a run uses ("breadth_first" or "subtree") and why, for the answer's `run`.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
-    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
-        (gpu.kernel().name(), gpu.note().map(str::to_string))
+    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>, &'static str) {
+        (gpu.kernel().name(), gpu.note().map(str::to_string), gpu.sums())
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
-    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
+    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>, &'static str) {
         match *gpu {}
     }
 
-    /// Only after a GPU run: `run.gpu_kernel` ("breadth_first" or "subtree") with `run.gpu_kernel_note`, why that kernel.
-    pub(crate) fn gpu_kernel_json(run: &mut serde_json::Value, kernel: Option<(&'static str, Option<String>)>) {
-        if let Some((k, note)) = kernel {
+    /// Only after a GPU run: `run.gpu_kernel` ("breadth_first" or "subtree") with `run.gpu_kernel_note`, why that kernel,
+    /// and `run.gpu_sums`, the terminal sums it used ("split": double-float; "f32", the note says why).
+    pub(crate) fn gpu_kernel_json(run: &mut serde_json::Value, kernel: Option<(&'static str, Option<String>, &'static str)>) {
+        if let Some((k, note, sums)) = kernel {
             run["gpu_kernel"] = serde_json::json!(k);
+            run["gpu_sums"] = serde_json::json!(sums);
             if let Some(n) = note {
                 run["gpu_kernel_note"] = serde_json::json!(n);
             }
