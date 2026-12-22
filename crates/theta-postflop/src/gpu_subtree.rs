@@ -1889,7 +1889,7 @@ mod tests {
         if std::env::var("SUBTREE_OLD").is_ok() {
             let mut s = crate::gpu::GpuSolver::new(&mut g).unwrap();
             s.iterate(iters).unwrap();
-            s.finish(&mut g);
+            s.finish(&mut g).unwrap();
         } else {
             let mut s = SubtreeSolver::with_options(&mut g, true, Some(units)).unwrap();
             eprintln!("{:?}", s.cut());
