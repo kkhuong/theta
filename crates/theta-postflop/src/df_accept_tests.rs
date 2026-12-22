@@ -159,3 +159,35 @@ fn df_interior_tiny_compatible_mass() {
         );
     }
 }
+
+/// Split sums required (`THETA_GPU_SUMS=split`): the run reports its sums, and a kernel that would use f32 refuses (CubeCL on a 32 KB device
+/// with the wide river); Metal keeps split by choosing the breadth-first kernel when the subtree one cannot.
+#[test]
+fn split_required_refuses_f32() {
+    use crate::gpu_kernel::{Family, GpuRun};
+    crate::subtree_plan::REQUIRE_SPLIT.with(|r| r.set(true));
+    let families: Vec<Family> = vec![
+        #[cfg(all(feature = "gpu", target_os = "macos"))]
+        Family::Metal,
+        #[cfg(feature = "gpu-cubecl")]
+        Family::Cubecl,
+    ];
+    for f in families {
+        let mut g = make().0;
+        match GpuRun::start_with(&mut g, f) {
+            Ok(run) => {
+                eprintln!("{f:?}: {:?} kernel, sums {}", run.kernel(), run.sums());
+                assert_eq!(run.sums(), "split");
+            }
+            Err(e) => {
+                eprintln!("{f:?}: refused: {e}");
+                // No device, or a refusal for another reason: the same without the requirement.
+                crate::subtree_plan::REQUIRE_SPLIT.with(|r| r.set(false));
+                let free = GpuRun::start_with(&mut make().0, f).map(|r| r.sums());
+                crate::subtree_plan::REQUIRE_SPLIT.with(|r| r.set(true));
+                assert!(e.contains("split sums required") && free == Ok("f32") || free.is_err(), "{e} / {free:?}");
+            }
+        }
+    }
+    crate::subtree_plan::REQUIRE_SPLIT.with(|r| r.set(false));
+}

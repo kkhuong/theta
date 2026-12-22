@@ -1004,6 +1004,8 @@ pub(crate) type Pipeline = Retained<ProtocolObject<dyn MTLComputePipelineState>>
 
 /// A game flattened onto the GPU (see the module comment).
 pub struct GpuSolver {
+    /// Split (double-float) terminal sums; false: f32 (asked for, or exact bunching's `term_bx`).
+    split: bool,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     rm: Pipeline,
     down: Pipeline,
@@ -1441,6 +1443,11 @@ const FOLD: u32 = 2;
 const SHOW: u32 = 3;
 
 impl GpuSolver {
+    /// Whether the terminal sums are split (double-float) rather than f32.
+    pub fn split_sums(&self) -> bool {
+        self.split
+    }
+
     /// Whether this machine has a Metal device.
     pub fn available() -> bool {
         MTLCreateSystemDefaultDevice().is_some()
@@ -2002,6 +2009,7 @@ impl GpuSolver {
             }
         }
         Ok(GpuSolver {
+            split: crate::subtree_plan::split_sums() && game.bunching().is_none(),
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
             rm: pipe("rm")?,
             down: pipe("down")?,

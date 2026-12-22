@@ -1073,7 +1073,9 @@ breadth-first kernel's working rows would not fit in half the available memory; 
 (2026-12-21; the CPU's 16-bit rounding, results/gpu_cubecl_storage_2026-12-21). `run.gpu_kernel` says which ran
 (`breadth_first` or `subtree`) and `run.gpu_kernel_note` why; a CPU run has
 neither key. `auto` picks the GPU only where `theta tune` measured it faster on this machine (on an M3 Pro: exact
-bunching); a machine where the GPU is faster gets it from `auto`.
+bunching); a machine where the GPU is faster gets it from `auto`. `run.gpu_sums` is the terminal sums the kernel used: `split` (double-float) or `f32`, with the reason in
+`run.gpu_kernel_note` and on stderr. `THETA_GPU_SUMS=split` makes a kernel that would use f32 refuse the solve (the CPU
+solves it; `gpu_only` errors): use it for training labels. `THETA_GPU_SUMS=f32` forces the old sums (A/B only).
 
 **GPU kernel off the Mac: CubeCL** (decided 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:

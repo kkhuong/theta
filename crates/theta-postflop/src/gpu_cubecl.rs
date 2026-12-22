@@ -1353,7 +1353,7 @@ fn walk(
         // Tests: garbage in all of workgroup memory first (`Shape::poison`).
         let mut i = lid;
         while i < s.nb * s.sweep {
-            wg.w[i] = f32::new(1.0e30);
+            wg.w[i] = f32::new(1.0e30_f32);
             i += s.tg;
         }
         i = lid;
@@ -1363,23 +1363,23 @@ fn walk(
         }
         i = lid;
         while i < comptime!(max(s.ncap * 4, 1)) {
-            wg.cf[i] = f32::new(1.0e30);
+            wg.cf[i] = f32::new(1.0e30_f32);
             i += s.tg;
         }
         i = lid;
         // Both halves of the split sums' rows (`Shape::halves`).
         while i < comptime!(s.nct * s.halves()) {
-            wg.ctot[i] = f32::new(1.0e30);
+            wg.ctot[i] = f32::new(1.0e30_f32);
             i += s.tg;
         }
         i = lid;
         while i < comptime!(s.tg * s.halves()) {
-            wg.t1[i] = f32::new(1.0e30);
+            wg.t1[i] = f32::new(1.0e30_f32);
             i += s.tg;
         }
         i = lid;
         while i < comptime!(s.ng * s.halves()) {
-            wg.g[i] = f32::new(1.0e30);
+            wg.g[i] = f32::new(1.0e30_f32);
             i += s.tg;
         }
         sync_cube();
@@ -1864,6 +1864,11 @@ fn is_warp(client: &Client) -> bool {
 
 impl CubeclSolver {
     /// Why this solve's terminal sums are plain f32 (`None`: the split sums run).
+    /// Whether the terminal sums are split (double-float) rather than f32 (`sums_note` says why not).
+    pub fn split_sums(&self) -> bool {
+        self.sums_note.is_none()
+    }
+
     pub fn sums_note(&self) -> Option<&str> {
         self.sums_note.as_deref()
     }
