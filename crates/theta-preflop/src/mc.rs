@@ -810,6 +810,9 @@ pub struct Decision {
     /// Updates that [`Self::visits`] leaves out: those of warm-up rounds ([`McSolver::count_from_here`]).
     /// 32 bits, in what was padding: a warm-up past 4 billion updates of one decision would show the rest.
     warm_up: u32,
+    /// Each bucket's regrets and weight at the end of the warm-up: [`Self::action_values`] is what came after. Empty
+    /// without a warm-up. Shown values only: never saved, and not subtracted from what [`Self::values`] saves.
+    warm_values: Box<[f64]>,
 }
 
 /// The strategy of a node with locked actions (`NodeStrategyStore.a(double[],
@@ -1083,8 +1086,10 @@ impl Decision {
             store.visits.store(store.data[0].get().round() as u64, Ordering::Relaxed);
         }
         self.store = store;
-        // `values` left them out already.
+        // `values` left the count out already; the action values shown from here include the warm-up's (as a
+        // file read back does).
         self.warm_up = 0;
+        self.warm_values = Box::default();
     }
 
     pub fn unlock(&mut self, action: usize) {
@@ -1150,6 +1155,7 @@ impl Decision {
             self.store.data[0].set(0.0);
             self.store.visits.store(0, Ordering::Relaxed);
             self.warm_up = 0;
+            self.warm_values = Box::default();
         }
         if kind.sums_apart() {
             self.store.read_in();
@@ -1212,6 +1218,9 @@ impl Decision {
         // The count a file shows is that of the final sampling; a hand with warm-up rounds is not sampled on from it.
         let count = self.store.kind.prefix(self.children.len());
         values[count] = (values[count] - f64::from(self.warm_up)).max(0.0);
+        // The regrets and weights stay whole (`warm_values` is for the action values shown only): a file's weights
+        // against its sums tell whether the strategies were restarted (`strategies_restarted`), and a lock or a file
+        // sampled on goes on from what the solve learned.
         values
     }
 
@@ -2032,6 +2041,12 @@ impl McSolver {
         for node in &mut self.nodes {
             if let NodeKind::Decision(d) = &mut node.kind {
                 d.warm_up = u32::try_from(d.store.visits.load(Ordering::Relaxed)).unwrap_or(u32::MAX);
+                d.warm_values = if d.store.kind.weight() {
+                    let n = d.store.actions + 1;
+                    (0..d.buckets()).flat_map(|b| (0..n).map(move |a| (b, a))).map(|(b, a)| d.store.data[d.store.regrets(b) + a].get()).collect()
+                } else {
+                    Box::default()
+                };
             }
         }
     }
@@ -2291,6 +2306,7 @@ fn decision_node(pos: &Position, actions: usize, abstraction: &dyn Buckets, stor
     }
     Ok(Decision {
         warm_up: 0,
+        warm_values: Box::default(),
         actor,
         street,
         children: Vec::new(),
