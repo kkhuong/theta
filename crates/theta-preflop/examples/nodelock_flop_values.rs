@@ -4,7 +4,8 @@
 //!
 //!   cargo run --profile fast-test -p theta-preflop --example nodelock_flop_values -- SPOT CASE MODES SEEDS THREADS
 //!
-//! SPOT: hu60 (2 players, 60bb) | three20 (3 players, 20bb) | six25 (6-max, 25bb); SB 0.5, BB ante 1bb (blind first),
+//! SPOT: hu60 (2 players, 60bb) | three20 (3 players, 20bb) | six25 (6-max, 25bb); SB 0.5, BB ante 1bb from the big
+//! blind's stack (blind first),
 //! chip EV, general tree, at most 3 players in a pot.
 //! CASE: none | wide_btn | overfold_bb | tight_3bet (nodelocks, against or of the button's smallest open).
 //! MODES, comma-separated:
@@ -13,7 +14,7 @@
 //! - unsampled: rounds without deals (what a repeated run did until 2026-12-21);
 //! - fresh: as in_force, and the regrets too are forgotten before the final deals.
 //!
-//! `ev`: the final deals only; `ev_all`: every deal, as `nash` reported until 2026-12-21. `nodes`: action frequencies of
+//! `ev`: the final deals only (seat EVs in big blinds, stack included). `nodes`: action frequencies of
 //! every decision reached in 1 % of the deals or more. Env ROUND_DEALS (5,000,000), FINAL_DEALS (20,000,000).
 
 use std::sync::Arc;
@@ -145,14 +146,14 @@ fn main() {
                 s.set_realization(Some(Arc::new(table)));
                 forget(&mut s, mode == "fresh" && round == 2);
             }
+            // As theta-api's `realize::prepare`: the EVs, deals and visits count from the final sampling on.
+            s.count_from_here();
             if late {
                 nodelock(&mut s, &case);
             }
-            let (sum, deals) = (s.ev_sum().to_vec(), s.iterations);
             s.run_parallel(final_deals, threads, seed);
             let bb = s.setup.big_blind as f64;
-            let ev: Vec<f64> = s.ev_sum().iter().zip(&sum).map(|(a, b)| (a - b) / (s.iterations - deals) as f64 / bb).collect();
-            let ev_all: Vec<f64> = s.ev().iter().map(|v| v / bb).collect();
+            let ev: Vec<f64> = s.ev().iter().map(|v| v / bb).collect();
             let mut nodes = serde_json::Map::new();
             let mut stack = vec![(0usize, vec![vec![1.0f64; NUM_CLASSES]; n])];
             while let Some((i, reach)) = stack.pop() {
@@ -171,7 +172,7 @@ fn main() {
                 }
                 nodes.insert(s.nodes[i].path_string(), serde_json::json!({"seat": d.actor, "reached": reached, "actions": actions}));
             }
-            let line = serde_json::json!({"spot": spot, "case": case, "mode": mode, "seed": seed, "ev": ev, "ev_all": ev_all, "nodes": nodes,
+            let line = serde_json::json!({"spot": spot, "case": case, "mode": mode, "seed": seed, "ev": ev, "nodes": nodes,
                                           "round_deals": round_deals, "final_deals": final_deals});
             println!("{line}");
             eprintln!("{spot} {case} {mode} seed {seed}: {} nodes, {:.0} s", s.nodes.len(), started.elapsed().as_secs_f64());
