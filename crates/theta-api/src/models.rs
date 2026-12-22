@@ -52,7 +52,7 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "model_from_vault",
-            description: "Player models: build a profile from VAULT (Kevin's hand database, hand-vault; opened read-only, never \
+            description: "Player models: build a profile from VAULT (the owner's hand database, hand-vault; opened read-only, never \
                           written) for one player or a population (every opponent), optionally by site, format, tournament \
                           type, table size, stack depth and date: preflop frequencies by position and spot and postflop \
                           tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are \

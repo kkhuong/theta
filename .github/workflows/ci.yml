@@ -390,6 +390,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: The merge train's tier classifier (scripts/integrate.sh --self-test)
         run: bash scripts/integrate.sh --self-test
+      - name: The home-path check's cases (scripts/path-scan.sh --self-test)
+        run: bash scripts/path-scan.sh --self-test
       - name: The merge train's parking scenarios (scripts/test-integrate.sh, fake gates, about 90 s)
         run: bash scripts/test-integrate.sh
       - run: cargo fmt --all --check

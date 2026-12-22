@@ -132,7 +132,7 @@ of the worst case.
 
 ## E4. VAULT population models
 
-`model_from_vault` on Kevin's VAULT database (8,043 hands played 2026-10-20 to 2026-12-13; journal mode delete, opened with
+`model_from_vault` on our VAULT database (8,043 hands played 2026-10-20 to 2026-12-13; journal mode delete, opened with
 `immutable=1` because the sandbox could not create SQLite's lock files beside it). Every opponent, every stack depth
 (the all-in shares include short stacks; use `min_bb` / `max_bb` for a depth). `min_n` 20.
 
