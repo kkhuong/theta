@@ -811,7 +811,7 @@ pub struct Decision {
     /// 32 bits, in what was padding: a warm-up past 4 billion updates of one decision would show the rest.
     warm_up: u32,
     /// Each bucket's regrets and weight at the end of the warm-up: [`Self::action_values`] is what came after. Empty
-    /// without a warm-up.
+    /// without a warm-up. Shown values only: never saved, and not subtracted from what [`Self::values`] saves.
     warm_values: Box<[f64]>,
 }
 
@@ -1086,7 +1086,8 @@ impl Decision {
             store.visits.store(store.data[0].get().round() as u64, Ordering::Relaxed);
         }
         self.store = store;
-        // `values` left them out already.
+        // `values` left the count out already; the action values shown from here include the warm-up's (as a
+        // file read back does).
         self.warm_up = 0;
         self.warm_values = Box::default();
     }
@@ -1217,13 +1218,9 @@ impl Decision {
         // The count a file shows is that of the final sampling; a hand with warm-up rounds is not sampled on from it.
         let count = self.store.kind.prefix(self.children.len());
         values[count] = (values[count] - f64::from(self.warm_up)).max(0.0);
-        if !self.warm_values.is_empty() {
-            let n = self.store.actions + 1;
-            for (b, warm) in self.warm_values.chunks(n).enumerate() {
-                let at = count + self.store.regrets(b);
-                values[at..at + n].iter_mut().zip(warm).for_each(|(v, w)| *v -= w);
-            }
-        }
+        // The regrets and weights stay whole (`warm_values` is for the action values shown only): a file's weights
+        // against its sums tell whether the strategies were restarted (`strategies_restarted`), and a lock or a file
+        // sampled on goes on from what the solve learned.
         values
     }
 
