@@ -157,7 +157,7 @@ fn cases() -> Vec<Case> {
             ("postflop_load_multiway", json!({"file": "{TMP}/three.theta", "iterations": 30, "lines": ["x-x"]}))]),
         case("reports", vec![
             ("postflop_report", json!({"spot": report_spot(), "flops": ["Kh7d2c", "As8s3d"]})),
-            ("postflop_best_size", json!({"spot": report_spot(), "sizes": ["33", "75"], "flops": ["Kh7d2c"]}))]),
+            ("postflop_best_size", json!({"spot": report_spot(), "sizes": [33, 75], "flops": ["Kh7d2c"]}))]),
         case("turn cards", vec![
             ("postflop_solve", json!({"board": "9h8h4c", "pot": 10, "stack": 20, "oop_range": "AA,KK,99,AhKh,QhJh,T7s", "ip_range": "AA,QQ,TT,AK,76s", "threads": 3,
                 "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}}, "accuracy": 0, "max_iterations": 6, "handle": "h"})),
