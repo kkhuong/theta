@@ -1098,7 +1098,8 @@ fn with_lead_raise(bets: &mut Value, lead: &str) {
 }
 
 pub fn report(args: &Value) -> Result<Output, String> {
-    let a: ReportArgs = crate::parse(args)?;
+    // The files the spot names are read once, for every flop and for the key below.
+    let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
     let spot = report_spot(&a)?;
     let flops = flop_list(&a)?;
     let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why, "villain_model": a.villain_model})).unwrap_or_default();

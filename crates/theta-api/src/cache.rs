@@ -9,6 +9,9 @@
 //!   same question), whole numbers written one way (`20` = `20.0`), whitespace removed from
 //!   range strings (any key containing `range`), `null` = left out; without the fields that cannot change it
 //!   ([`IGNORED`]: threads, memory limits, progress, the save path, the session handle, ..);
+//! - a file named by the arguments counts by its content, not its name: it is read once and put into the arguments
+//!   (`theta_study::inputs::resolve`), and the key and the solve both use that reading. `postflop_solve_multiway`
+//!   with `load` (go on from a saved game) always solves;
 //! - for a preflop solve with `postflop: leafnet`, the contents of the nets in use (`THETA_LEAFNET*` can switch them
 //!   without another build);
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
@@ -79,7 +82,9 @@ const IGNORED: [&str; 12] = [
 const WRITES: [&str; 4] = ["save_viewer", "export", "json_export", "pio_export"];
 
 /// Entry layout; a change makes older entries misses.
-const FORMAT: u64 = 1;
+/// 2: the answer (`json`, `text`) is kept as one string (`body`) with its SHA-256 (`sum`): a damaged entry (a flipped
+/// digit is still JSON) is found and solved again, not served. The tree file's own SHA-256 is `artifact_sum`.
+const FORMAT: u64 = 2;
 
 const DEFAULT_MB: u64 = 2048;
 
@@ -284,9 +289,19 @@ impl Cache {
     fn lookup(&self, name: &str, key: &str, plan: &Plan) -> Option<Output> {
         let path = self.entry(key);
         let bytes = std::fs::read(&path).ok()?;
-        let entry: Value = match serde_json::from_slice(&bytes) {
-            Ok(v) => v,
-            Err(_) => {
+        let entry: Value = match serde_json::from_slice::<Value>(&bytes).ok().and_then(|mut e| {
+            // The answer, checked against its sum, put back where the rest of this function reads it.
+            let body = e["body"].as_str()?;
+            if e["sum"].as_str() != Some(sha256_hex(body.as_bytes()).as_str()) {
+                return None;
+            }
+            let body: Value = serde_json::from_str(body).ok()?;
+            e["json"] = body["json"].clone();
+            e["text"] = body["text"].clone();
+            Some(e)
+        }) {
+            Some(v) => v,
+            None => {
                 self.remove(key);
                 return None;
             }
@@ -303,7 +318,8 @@ impl Cache {
         }
         let artifact = entry["artifact"].as_str().map(|ext| self.artifact(key, ext));
         if let Some(a) = &artifact {
-            if !a.is_file() {
+            let whole = std::fs::read(a).ok().is_some_and(|b| entry["artifact_sum"].as_str() == Some(sha256_hex(&b).as_str()));
+            if !whole {
                 self.remove(key);
                 return None;
             }
@@ -370,6 +386,7 @@ impl Cache {
     ) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let mut ext_stored = Value::Null;
+        let mut artifact_sum = Value::Null;
         if let Some((from, ext, moved)) = artifact {
             let ext = if ext.is_empty() { "theta".to_string() } else { ext };
             let to = self.artifact(key, &ext);
@@ -386,12 +403,14 @@ impl Cache {
                 return Err("could not keep the solved tree".into());
             }
             ext_stored = json!(ext);
+            artifact_sum = std::fs::read(&to).map(|b| json!(sha256_hex(&b))).map_err(|e| e.to_string())?;
         }
+        let body = serde_json::to_string(&json!({"json": json, "text": text})).map_err(|e| e.to_string())?;
         let stored_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let entry = json!({
             "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_preflop::compat::name(),
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
-            "artifact": ext_stored, "json": json, "text": text,
+            "artifact": ext_stored, "artifact_sum": artifact_sum, "sum": sha256_hex(body.as_bytes()), "body": body,
         });
         let tmp = self.dir.join(format!("{key}.json.tmp"));
         std::fs::write(&tmp, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -540,6 +559,14 @@ impl Plan {
         if name == "nash" && WRITES.iter().any(|k| obj.get(*k).is_some_and(|v| !v.is_null())) {
             return None;
         }
+        // Goes on from a saved game, which the key would hold by name only (and the file is as large as the game).
+        if obj.get("load").is_some_and(|v| !v.is_null()) {
+            return None;
+        }
+        // The files the call names, read here once for the key and for the solve. One that cannot be read: not
+        // cached, and the solve says what is wrong.
+        crate::study_host::install();
+        let args = &theta_study::inputs::resolve(name, args).ok()?;
         let save = obj.get("save").and_then(Value::as_str).map(str::to_string);
         let save_ext = save
             .as_deref()
@@ -722,7 +749,9 @@ pub fn fingerprint_schema() -> Value {
 
 /// The arguments as the key sees them (see the module documentation).
 pub fn canonical(name: &str, args: &Value) -> Value {
-    let mut obj = args.as_object().cloned().unwrap_or_default();
+    // Files by their content (nothing is read when `args` went through `Plan::of`, which did it).
+    let resolved = theta_study::inputs::resolve(name, args);
+    let mut obj = resolved.as_ref().unwrap_or(args).as_object().cloned().unwrap_or_default();
     for k in IGNORED {
         obj.remove(k);
     }
@@ -965,4 +994,8 @@ mod tests {
         unseeded.as_object_mut().unwrap().remove("seed");
         assert_eq!(cache.key("nash", &mc(1)), cache.key("nash", &unseeded), "the default seed is 1");
     }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }

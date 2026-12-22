@@ -25,6 +25,7 @@ pub mod equity;
 pub mod flopsets;
 pub mod gtow;
 pub mod host;
+pub mod inputs;
 pub mod linestats;
 pub mod mode;
 pub mod models;
