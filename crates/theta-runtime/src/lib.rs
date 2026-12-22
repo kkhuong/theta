@@ -29,4 +29,5 @@ pub mod sysinfo;
 pub mod tempdir;
 pub mod tuning;
 pub mod device;
+pub mod workers;
 pub mod x86_level;
