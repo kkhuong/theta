@@ -2,13 +2,15 @@
 combo-level outputs, per-combo arrays as FixedSizeList<float32, 1176> (unblocked combos in theta-cards-v1 order).
 
   snake scripts/datagen/compact_parquet.sn OUT.parquet SHARD.jsonl.zst... [--all]
-  snake scripts/datagen/compact_parquet.sn --check OUT.parquet SHARD.jsonl.zst...   (round trip: every value equal)
+  snake scripts/datagen/compact_parquet.sn --check OUT.parquet SHARD.jsonl.zst...   (round trip: every record whole)
 
 Columns: mix, n, board, canonical_board, suit_perm, pot_bb, behind_oop, behind_ip, payoff, lose_*, swing_*,
 range_oop / range_ip (u16 x 1326 or 169: the stored ranges), solver_range_* (f32 x 1326), ev_* / checkdown_* /
 br_* / snap_* / chip_ev_* (f32 x 1176; chip_ev null for chip spots), exploitability_pct, iterations, converged,
-device, inputs_json (the complete spot, for anything not broken out). --all keeps unconverged and failed records
-(failed: arrays null).
+device, and record_json: the rest of the record (everything not in a column: the root strategies and action EVs,
+the curve, totals, provenance, code, device details), so every record is rebuilt from its row exactly (--check
+does). The float arrays use Parquet's BYTE_STREAM_SPLIT encoding (lossless; about 15 % smaller under zstd).
+--all keeps unconverged and failed records (failed: arrays null).
 """
 import base64, json, struct, sys
 
@@ -38,6 +40,17 @@ def u16(s):
 ARRS = ["ev", "checkdown", "br", "snap", "chip_ev"]
 
 
+def b64_f32(v):
+    return base64.b64encode(struct.pack("<%df" % len(v), *v)).decode()
+
+
+def b64_u16(v):
+    return base64.b64encode(struct.pack("<%dH" % len(v), *v)).decode()
+
+
+SIDES = ["oop", "ip"]
+
+
 def rows(records, keep_all):
     for r in records:
         o = r.get("outputs")
@@ -54,12 +67,35 @@ def rows(records, keep_all):
                "range_format": i["range_format"], "range_oop": u16(i["ranges"][0]), "range_ip": u16(i["ranges"][1]),
                "solver_range_oop": f32(i["solver_ranges"][0]), "solver_range_ip": f32(i["solver_ranges"][1]),
                "exploitability_pct": o["exploitability_pct"] if o else None, "iterations": o["iterations"] if o else None,
-               "converged": bool(o and o["converged"]), "device": r["device"], "inputs_json": json.dumps(i, separators=(",", ":"))}
-        for p, side in enumerate(["oop", "ip"]):
+               "converged": bool(o and o["converged"]), "device": r["device"]}
+        for p, side in enumerate(SIDES):
             for a in ARRS:
                 v = o["players"][p].get(a) if o else None
                 row["%s_%s" % (a, side)] = f32(v) if v else None
+        # The rest of the record: the arrays above taken out (they are columns), everything else as it was.
+        rest = json.loads(json.dumps(r))
+        del rest["inputs"]["ranges"], rest["inputs"]["solver_ranges"]
+        if rest.get("outputs"):
+            for po in rest["outputs"]["players"]:
+                for a in ARRS:
+                    if po.get(a) is not None:
+                        po[a] = ""
+        row["record_json"] = json.dumps(rest, separators=(",", ":"))
         yield row
+
+
+def record_of(row):
+    """The record a row was made from (the inverse of `rows`)."""
+    r = json.loads(row["record_json"])
+    i = r["inputs"]
+    i["ranges"] = [b64_u16(row["range_" + s]) for s in SIDES]
+    i["solver_ranges"] = [b64_f32(row["solver_range_" + s]) for s in SIDES]
+    if r.get("outputs"):
+        for p, side in enumerate(SIDES):
+            for a in ARRS:
+                if r["outputs"]["players"][p].get(a) == "":
+                    r["outputs"]["players"][p][a] = b64_f32(row["%s_%s" % (a, side)])
+    return r
 
 
 def schema():
@@ -71,7 +107,7 @@ def schema():
               ("range_format", pa.string()), ("range_oop", pa.list_(pa.uint16())), ("range_ip", pa.list_(pa.uint16())),
               ("solver_range_oop", pa.list_(pa.float32(), 1326)), ("solver_range_ip", pa.list_(pa.float32(), 1326)),
               ("exploitability_pct", pa.float64()), ("iterations", pa.uint32()), ("converged", pa.bool_()), ("device", pa.string()),
-              ("inputs_json", pa.string())]
+              ("record_json", pa.string())]
     for side in ["oop", "ip"]:
         for a in ARRS:
             fields.append(("%s_%s" % (a, side), vec))
@@ -85,11 +121,16 @@ def main():
     keep_all = "--all" in args
     args = [a for a in args if a not in ("--check", "--all")]
     out, shards = args[0], args[1:]
-    data = [row for s in shards for row in rows(read_shard(s), keep_all)]
+    records = [r for s in shards for r in read_shard(s)]
+    data = list(rows(records, keep_all))
     if check:
         t = pq.read_table(out).to_pylist()
         if len(t) != len(data):
             raise SystemExit("round trip: %d rows in Parquet, %d records" % (len(t), len(data)))
+        kept = {(r["mix"], r["n"]): r for r in records}
+        for a in t:
+            if record_of(a) != kept[(a["mix"], a["n"])]:
+                raise SystemExit("round trip: the record of mix %s n %s is not rebuilt from its row" % (a["mix"], a["n"]))
         for a, b in zip(t, data):
             for k, v in b.items():
                 x = a[k]

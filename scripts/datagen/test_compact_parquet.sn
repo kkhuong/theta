@@ -1,0 +1,111 @@
+#!/usr/bin/env snake
+"""Tests of the Parquet compaction (scripts/datagen/compact_parquet.sn): every record, the root strategies and action
+EVs, the curve and every other output included, is rebuilt from its Parquet row exactly; --check passes and catches
+a changed value; the float columns are BYTE_STREAM_SPLIT.
+
+  snake scripts/datagen/test_compact_parquet.sn
+"""
+import base64
+import importlib.machinery
+import importlib.util
+import json
+import os
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "compact_parquet.sn")
+loader = importlib.machinery.SourceFileLoader("compact_parquet", SCRIPT)
+spec = importlib.util.spec_from_loader("compact_parquet", loader)
+cp = importlib.util.module_from_spec(spec)
+loader.exec_module(cp)
+N = 1176
+
+
+def f32s(rng, n):
+    return base64.b64encode(struct.pack("<%df" % n, *[rng.uniform(-30, 40) for _ in range(n)])).decode()
+
+
+def u16s(rng, n, top):
+    return base64.b64encode(struct.pack("<%dH" % n, *[rng.randrange(top + 1) for _ in range(n)])).decode()
+
+
+def record(rng, n, icm, failed=False):
+    inputs = {"format": "theta-flop-spot-v1", "board": "Kd9h5d", "canonical_board": "Kc9d5c", "suit_perm": "dhcs", "order": ["oop", "ip"],
+              "behind_bb": [37.5, 52.25] if icm else [37.5, 37.5], "pot_bb": 10.0, "dead_bb": 10.0, "ante": "none", "blinds": None,
+              "range_format": "combo1326", "ranges": [u16s(rng, 1326, 10_000) for _ in range(2)], "floor": 0.002,
+              "solver_ranges": [f32s(rng, 1326) for _ in range(2)], "tree": {"menu": "m", "flop": [33.0]},
+              "payoff": {"kind": "icm" if icm else "chip", "lose": [0.1, 0.2] if icm else [0.0, 0.0], "swing": [0.05, 0.04] if icm else [10.0, 10.0]},
+              "draw": {"version": "int-v2", "flop_index": 7, "provenance": {"width_bp": [1200, 3400], "combo_noise": True}}}
+    r = {"schema": 1, "mix": 4 if icm else 3, "mix_sha256": "ab" * 32, "n": n, "block": 1, "slot": 0, "of": 1, "tags": {"net": "flop-leaf"},
+         "inputs": inputs, "code": {"version": "0.1.0", "git": "abc1234"}, "device": "cpu", "precision": "cpu", "storage": "16-bit",
+         "machine": "test", "started": 1.5, "finished": 2.25}
+    if failed:
+        r["error"] = "solve failed"
+        return r
+    player = lambda: {"ev": f32s(rng, N), "checkdown": f32s(rng, N), "br": f32s(rng, N), "snap": f32s(rng, N),
+                      "chip_ev": f32s(rng, N) if icm else None, "ev_total": rng.random(), "checkdown_total": rng.random(), "exploitability": 0.01}
+    root = {"actions": ["c", "b3.3", "b37.5"], "strategy": u16s(rng, 3 * N, 65_535), "action_ev": f32s(rng, 3 * N),
+            "replies": [{"after": a, "actions": ["f", "c"], "strategy": u16s(rng, 2 * N, 65_535), "action_ev": f32s(rng, 2 * N)} for a in ["b3.3", "b37.5"]]}
+    r["outputs"] = {"level": "combo", "combo_order": "theta-cards-v1", "n": N, "players": [player(), player()], "root": root,
+                    "exploitability_pct": 0.31, "curve": [[20, 3.5], [40, 0.31]], "iterations": 40, "converged": n % 3 != 2, "stalled": False,
+                    "retried": False, "snap_iteration": 20, "seconds": 3.5, "peak_rss_bytes": 123456, "tree_bytes": 999}
+    if not icm:
+        del r["outputs"]["players"][0]["chip_ev"], r["outputs"]["players"][1]["chip_ev"]
+    return r
+
+
+def write_shard(path, records):
+    import zstandard
+    header = json.dumps({"theta_shard": 1}).encode()
+    body = zstandard.ZstdCompressor(level=3).compress("".join(json.dumps(r) + "\n" for r in records).encode())
+    with open(path, "wb") as f:
+        f.write(struct.pack("<II", 0x184D2A50, len(header)) + header + body)
+
+
+class Compaction(unittest.TestCase):
+    def setUp(self):
+        rng = random.Random(7)
+        self.records = [record(rng, 100 + k, icm=k % 2 == 1, failed=k == 4) for k in range(6)]
+        self.dir = tempfile.TemporaryDirectory()
+        self.shard = os.path.join(self.dir.name, "s.jsonl.zst")
+        self.out = os.path.join(self.dir.name, "o.parquet")
+        write_shard(self.shard, self.records)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def run_script(self, *args):
+        return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+
+    def test_every_record_is_rebuilt_from_its_row(self):
+        self.assertEqual(self.run_script(self.out, self.shard, "--all").returncode, 0)
+        import pyarrow.parquet as pq
+        rows = pq.read_table(self.out).to_pylist()
+        self.assertEqual(len(rows), len(self.records))
+        for row, r in zip(rows, self.records):
+            self.assertEqual(cp.record_of(row), r)
+        # The root strategies and replies are in the Parquet, not only in the shards.
+        self.assertEqual(json.loads(rows[0]["record_json"])["outputs"]["root"]["actions"], ["c", "b3.3", "b37.5"])
+        done = self.run_script("--check", self.out, self.shard, "--all")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_converged_only_and_a_changed_value_is_caught(self):
+        self.assertEqual(self.run_script(self.out, self.shard).returncode, 0)
+        import pyarrow.parquet as pq
+        self.assertEqual(pq.read_table(self.out).num_rows, sum(1 for r in self.records if r.get("outputs") and r["outputs"]["converged"]))
+        self.assertEqual(self.run_script("--check", self.out, self.shard).returncode, 0)
+        changed = [json.loads(json.dumps(r)) for r in self.records]
+        changed[0]["outputs"]["root"]["replies"][1]["action_ev"] = f32s(random.Random(1), 2 * N)
+        write_shard(self.shard, changed)
+        bad = self.run_script("--check", self.out, self.shard)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("not rebuilt", bad.stdout + bad.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

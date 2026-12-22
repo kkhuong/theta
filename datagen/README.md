@@ -207,7 +207,8 @@ licence attribution in every shard header (`theta datagen shard-header`). Then v
 ## Parquet and the pilot
 
 `snake scripts/datagen/compact_parquet.sn OUT.parquet SHARDS...` writes training rows (zstd Parquet, per-combo
-arrays as FixedSizeList<float32, 1176>); `--check` reads it back and compares every value with the shards.
+arrays as FixedSizeList<float32, 1176>, the rest of each record in `record_json`); `--check` reads it back and
+rebuilds every record from its row exactly (`snake scripts/datagen/test_compact_parquet.sn`).
 `theta datagen pilot-targets --mix M --out F` is pilot step 1 (200 spots at 2 / 0.5 / 0.1 / 0.05 % against a 0.01 %
 reference: time, iterations, per-combo drift); `scripts/datagen/pilot_e2e.sh` is step 2 (1,000 spots end to end).
 Both are ready and not run; the pilot sets the targets of mixes 3 and 4 before they open.
