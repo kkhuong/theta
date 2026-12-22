@@ -601,42 +601,55 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 }
 
 /// One saved decision into a node's own rows (its arenas), so a loaded game keeps the built layout.
-fn install_one(a: &mut crate::tree::ActionNode, d: Decision) {
+fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision) {
     a.locked = d.locked;
-    a.set_strategy_lock(d.lock);
+    a.set_strategy_lock(d.lock.take());
+    let sixteen = a.packed.as_ref().is_some_and(|p| !p.is_fp8());
     // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
     match (d.regrets, d.strat_sum, d.packed) {
-        (Some(r), Some(s), _) => match a.packed.as_deref_mut() {
-            None => {
-                a.regrets.assign(&r);
-                a.strat_sum.assign(&s);
-            }
-            Some(pk) => pk.store(&r, &s),
-        },
-        (_, _, Some((rs, ss, r, s))) if a.packed.is_some() => {
+        // 16-bit rows of a 16-bit record: its codes as they are.
+        (_, _, Some((rs, ss, r, s))) if sixteen => {
             let pk = a.packed.as_deref_mut().expect("checked");
             pk.regrets.assign(&r);
             pk.strat.assign(&s);
             pk.regret_scale = rs;
             pk.strat_scale = ss;
         }
+        // A 16-bit record into f32 rows (or 8-bit rows with sums): decoded (`Packed::load_regrets` / `load_strat`).
+        (_, _, Some((rs, ss, r, s))) => {
+            let mut pk = crate::tree::Packed::new16(r.as_slice().into(), s.as_slice().into());
+            (pk.regret_scale, pk.strat_scale) = (rs, ss);
+            let (mut r, mut s) = (vec![0f32; r.len()], vec![0f32; s.len()]);
+            pk.load_regrets(&mut r);
+            pk.load_strat(&mut s);
+            store_numbers(a, &r, &s);
+        }
+        // An f32 record into 16-bit rows: the regrets encoded, and as the sums the average strategy (each hand's row
+        // sums to 1), since 16 bits of the row's largest raw sum lose the hands of small reach.
+        (Some(r), Some(_), _) if sixteen => store_numbers(a, &r, &d.strategy),
+        (Some(r), Some(s), _) => store_numbers(a, &r, &s),
         _ => {
-            // 16-bit strategies (or packed data into a plain game): the average strategy as sums, no regrets.
+            // 16-bit strategies: the average strategy as sums, no regrets.
             let zeros = vec![0f32; d.strategy.len()];
-            match a.packed.as_deref_mut() {
-                Some(pk) => pk.store(&zeros, &d.strategy),
-                None => {
-                    a.regrets.assign(&zeros);
-                    a.strat_sum.assign(&d.strategy);
-                }
-            }
+            store_numbers(a, &zeros, &d.strategy);
         }
     }
 }
 
+/// Regrets and sums into a decision with sums, in its storage.
+fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32]) {
+    match a.packed.as_deref_mut() {
+        None => {
+            a.regrets.assign(r);
+            a.strat_sum.assign(s);
+        }
+        Some(pk) => pk.store(r, s),
+    }
+}
+
 /// Puts a file's numbers into `game`, which the caller built from [`Index::settings`] (with the
-/// same isomorphism and compression). Fails, changing nothing, unless every decision has the
-/// file's shape (path, player, actions, hands).
+/// same isomorphism; another storage's numbers are converted, `install_one`). Fails, changing
+/// nothing, unless every decision has the file's shape (path, player, actions, hands).
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
     if index.meta["isomorphic"].as_bool() != Some(game.is_isomorphic()) {
@@ -661,9 +674,6 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
                 let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
                 if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
                     return Err(format!("the decision at {path} differs from the file's"));
-                }
-                if d.packed.is_some() != a.packed.as_ref().is_some_and(|p| !p.is_fp8()) && d.strategy.is_empty() {
-                    return Err(format!("{path}: compression differs from the file's"));
                 }
             }
         }
@@ -771,6 +781,47 @@ mod tests {
             let exact = average(&a.sums(), a.actions.len(), hands_of(a));
             assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
         }
+    }
+
+    /// A save opened into a game of the other compression (`storage: "auto"` decides again at the load, with another
+    /// memory limit): a 16-bit record's regrets were dropped and its average strategy put in as sums, so a solve
+    /// continued from zero regrets. Now the record is converted: decoded into f32 rows (the same numbers), encoded
+    /// into 16-bit ones.
+    #[test]
+    fn compression_mismatch_converts() {
+        let mut g = game(false);
+        g.set_compression(true);
+        g.iterate();
+        let mut file = std::io::Cursor::new(Vec::new());
+        save(&g, "{}", &mut file, Options::default()).unwrap();
+        file.set_position(0);
+        let mut h = game(false);
+        install(&mut h, &mut file).unwrap();
+        for ((path, x), (_, y)) in decisions(&g, &[]).iter().zip(&decisions(&h, &[])) {
+            let pk = x.packed.as_deref().unwrap();
+            let (mut r, mut s) = (vec![0f32; pk.entries()], vec![0f32; pk.entries()]);
+            pk.load_regrets(&mut r);
+            pk.load_strat(&mut s);
+            assert!(y.packed.is_none() && y.regrets[..] == r[..] && y.strat_sum[..] == s[..], "{path}");
+        }
+        // And the reverse: an f32 save into 16-bit rows, to their precision.
+        let mut f = game(false);
+        for _ in 0..20 {
+            f.iterate();
+        }
+        let mut file = std::io::Cursor::new(Vec::new());
+        save(&f, "{}", &mut file, Options::default()).unwrap();
+        file.set_position(0);
+        let mut c = game(false);
+        c.set_compression(true);
+        install(&mut c, &mut file).unwrap();
+        let (e, e16) = (f.exploitability_fast().0, c.exploitability_fast().0);
+        assert!((e - e16).abs() < 1e-3 * f.cfg.pot, "{e} -> {e16}");
+        // A 16-bit strategy file still installs into any storage.
+        let mut small = std::io::Cursor::new(Vec::new());
+        save(&g, "{}", &mut small, Options { precision: Precision::Strategy16, ..Options::default() }).unwrap();
+        small.set_position(0);
+        install(&mut game(false), &mut small).unwrap();
     }
 
     #[test]
