@@ -401,7 +401,9 @@ fn same(what: &str, want: &BTreeMap<String, Value>, got: &BTreeMap<String, Value
     want.iter()
         .filter_map(|(case, w)| {
             let g = got.get(&format!("{prefix}{case}")).unwrap_or_else(|| panic!("{what}: no {case}"));
-            first_diff(&answers(g), &answers(w), "").map(|d| format!("{what}: {case}: {d}"))
+            // A step that failed says why, not only that its answer is missing.
+            let errors: Vec<&str> = g.as_array().into_iter().flatten().filter_map(|s| s["error"].as_str()).collect();
+            first_diff(&answers(g), &answers(w), "").map(|d| format!("{what}: {case}: {d}{}", if errors.is_empty() { String::new() } else { format!(" (errors: {errors:?})") }))
         })
         .collect()
 }
