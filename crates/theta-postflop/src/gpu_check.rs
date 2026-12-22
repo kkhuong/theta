@@ -280,6 +280,6 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU")]
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
-        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit")]);
+        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
     }
 }

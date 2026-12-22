@@ -1888,6 +1888,12 @@ impl CubeclSolver {
     /// `with_options` with the kernel's variant chosen (tests, A/Bs); `Variant::default()` reads the environment.
     pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, String> {
         // The compact storage's 8-bit rows, exact bunching and the 16-bit storage too (2026-12-21); locks run elsewhere.
+        // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
+        // the CPU since the split sums' kernel changes (GPU CI 51074117589 and 51176964601), with or without the probe;
+        // f32 storage there, and 16-bit on Metal, lavapipe and wgpu on Metal, match. Refused until it is found.
+        if game.is_compressed() && is_warp(&client) {
+            return Err("CubeCL on WARP: 16-bit storage gives wrong values there (an open bug), the CPU solves it".to_string());
+        }
         let li = subtree_plan::prepare_full(game, true, true, false, true)?;
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
@@ -1923,9 +1929,8 @@ impl CubeclSolver {
         } else if wide > wg_limit {
             Some(format!("f32 terminal sums: the split ones need {wide} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"))
         } else if is_warp(&client) {
-            // WARP's compiler breaks the double-float products (its probe fails), and after the probe ran in a process,
-            // later 16-bit solves there went wrong (47 points off the CPU, GPU CI 51074117589; fine without it): the
-            // probe is not run on WARP at all.
+            // WARP's compiler breaks the double-float products (its probe fails there): not offered, and the probe's
+            // kernel not run on a software adapter with a history of miscompiles (the cache below).
             Some("f32 terminal sums: WARP (Windows' software D3D12 adapter) breaks double-float products".to_string())
         } else {
             crate::gpu_df_cube::df_refusal(&client).map(|why| format!("f32 terminal sums: {why}"))
