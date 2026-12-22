@@ -114,6 +114,8 @@ fn who(line: &str, names: &[&str], at_end: bool) -> Option<usize> {
 /// thousands mark), so the ending's chips are the hand's.
 fn amount(s: &str) -> Option<f64> {
     let t: String = s.trim().chars().take_while(|c| !c.is_alphabetic() || c.is_ascii_punctuation()).collect();
+    // A sentence's full stop ("won 10.00.") is not a decimal mark: drop marks after the last digit.
+    let t = t.trim_end_matches(|c: char| !c.is_ascii_digit()).to_string();
     if !t.chars().any(|c| c.is_ascii_digit()) {
         return None;
     }
@@ -163,6 +165,7 @@ mod tests {
             assert_eq!(amount(text), Some(want), "{text}");
             assert_eq!(amount(text), crate::jtext::amount(Some(text)).ok(), "{text}");
         }
+        assert_eq!(amount("10.00."), Some(10.0));
         let e = Ending::read_text("Hero collected €2,50 from pot\n", &NAMES).unwrap();
         assert_eq!(e.won[0], 2.5);
     }
