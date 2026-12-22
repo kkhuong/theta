@@ -71,16 +71,17 @@ the 4 flops (% of the pot). Check-down EVs were identical everywhere.
 | 0.5 % (400) | label ICM | 80-140 | 1.04 % | 0.20 % | 0.20 % |
 | 0.5 % (400) | realize ICM | 80-140 | 1.04 % | 0.48 % | 0.23 % |
 | 0.05 % (2000) | label ICM | 240-560 | **0.092 %** | **0.115 % (fails)** | 0.029 % |
-
-(The 0.05 % label chip-EV row is in `raw/gaps_target_0.05.txt` when that run ends.)
+| 0.05 % (2000) | label chip EV | 220-720 | **0.080 %** | **0.098 % (fails)** | 0.008 % |
 
 - At the rounds' 2 % and at 0.5 %, every GPU answer is well inside the CPU's own one-step spread.
-- **At 0.05 %, the GPU alone fails the rule for ICM labels** (0.115 % against a spread of 0.092 %). The GPU worker
+- **At 0.05 %, the GPU alone fails the rule for both label classes**: ICM 0.115 % against a spread of 0.092 %, and
+  chip EV 0.098 % against 0.080 %. The GPU also stops at a different iteration on some flops (640 against 500 on
+  Kh7d2c, 600 against 720). The GPU worker
   passed only because the flop it took happened to be close. tune therefore now judges a GPU choice on a batch with
   **every** flop on the GPU, so it cannot pass by which flops the worker took.
 - Flop classes carry their target (`+target=2`). A tune measurement at 2 % never puts 0.05 % labels on the GPU:
   they stay on the CPU until they are measured at their own target and pass.
-- In this run the GPU alone was much faster at 0.05 %: 270 s, against 634 s on the CPU and 429 s with the GPU
-  worker. These are one noisy run each. At high accuracy the GPU's per-iteration speed outweighs its fixed costs.
+- In this run the GPU alone was much faster at 0.05 %. ICM: 270 s, against 634 s on the CPU and 429 s with the GPU
+  worker. Chip EV: 200 s, against 435 s on the CPU and 207 s with the GPU worker. These are one noisy run each. At high accuracy the GPU's per-iteration speed outweighs its fixed costs.
   Whether f32 can meet the spread there is the open question; candidates are f32 accumulation fixes or more
   iterations on the GPU.
