@@ -13,7 +13,8 @@
 #                                              which needs the network): the phase-end run
 #   options: --miri-only, --asan-only, --kani-only, --no-kani, --kani-heavy, --kani-group G
 #
-# Kani (`cargo kani -p CRATE --harness NAME`, target folder $CARGO_TARGET_DIR/kani): one run per harness of the
+# Kani (`cargo kani -Z stubbing -p CRATE --harness NAME`, -Z stubbing for the sweep scans' `#[kani::stub]`s; target
+# folder $CARGO_TARGET_DIR/kani): one run per harness of the
 # KANI_HARNESSES table below whose file is among the files checked (--changed, FILE...) or all of them (--kani),
 # each under its own timeout (KANI_TIMEOUT minutes, default 20; the run counts as failed when it expires) and, on
 # this machine, under the shared benchmark lock (scripts/bench.sh lock) so it never overlaps a timing run (not in CI,
@@ -80,7 +81,7 @@ while [ $# -gt 0 ]; do
     --all) mode=all; kani=0 ;;
     --asan-suite) mode=suite; kani=0 ;;
     --changed) mode=changed; if [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; then base=$2; shift; fi ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) files+=("$1") ;;
   esac
   shift
@@ -118,7 +119,7 @@ kani_run() { # name crate
     my $st = $?; alarm 0;
     if ($to) { print STDERR "kani: timed out after ", $t / 60, " min\n"; exit 124; }
     exit($st >> 8);' $((KANI_TIMEOUT * 60)) \
-    env CARGO_TARGET_DIR="$TARGET/kani" cargo kani -p "$crate" --harness "$name"
+    env CARGO_TARGET_DIR="$TARGET/kani" cargo kani -Z stubbing -p "$crate" --harness "$name"
 }
 # Runs the harnesses of the KANI_HARNESSES table that match: all (mode kani) or those whose file is in "$@".
 kani_pass() {
