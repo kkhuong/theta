@@ -21,14 +21,14 @@ const LI: crate::kernel::KernelOptions =
 
 /// The storage a test game is built in.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Storage {
+pub(crate) enum Storage {
     F32,
     Iso,
     LowMemory,
     Compact,
 }
 
-fn game(board: &str, storage: Storage) -> Game {
+pub(crate) fn game(board: &str, storage: Storage) -> Game {
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
     for p in 0..2 {
         for st in 0..3 {
@@ -275,12 +275,11 @@ fn low_memory_locks_match_the_cpu() {
     });
 }
 
-/// The compact storage: a lock on a turn decision (f32 rows) solves on the Metal kernels (CubeCL has no 8-bit rows
-/// yet: refused with the reason); the river's 8-bit rows refuse locks on the CPU already (`lock_strategy`).
+/// The compact storage: a lock on a turn decision (f32 rows) solves on every kernel; the river's 8-bit rows refuse locks on the CPU already (`lock_strategy`).
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn compact_turn_locks_match_the_cpu() {
-    check("turn compact, lock at the turn root", "Ks 7d 2c 5h", Storage::Compact, 200, Some(("cubecl", "compact")), &|g| {
+    check("turn compact, lock at the turn root", "Ks 7d 2c 5h", Storage::Compact, 200, None, &|g| {
         let (_, st) = rows(g, "r:0", 7);
         g.lock_strategy("r:0", &st, None).unwrap();
     });
@@ -353,6 +352,7 @@ fn stress_river(tiny: f32, nudge: f32) -> Game {
 #[test]
 #[ignore = "measurement"]
 fn f32_sums_against_the_cpu_f64_sums() {
+    crate::subtree_plan::GUARD_OFF.with(|g| g.set(true));
     fn compat_share(g: &Game) -> Vec<f64> {
         let tot: f64 = g.t.weights[1].iter().map(|&w| w as f64).sum();
         g.t.hands[0]
@@ -437,6 +437,7 @@ fn f32_sums_against_the_cpu_f64_sums() {
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]
 fn gpu_readouts_are_the_cpus_f64_evaluation() {
+    crate::subtree_plan::GUARD_OFF.with(|g| g.set(true));
     for tiny in [1e-5f32, 1.0 / 67_108_864.0] {
         for (name, run) in runners() {
             let mut g = stress_river(tiny, 1.0);
@@ -455,5 +456,28 @@ fn gpu_readouts_are_the_cpus_f64_evaluation() {
                 eprintln!("{name}, tiny {tiny:e}, player {p}: readout vs f64 evaluation, largest relative gap {worst:.2e}");
             }
         }
+    }
+}
+
+/// The f32 terminal sums' guard (`subtree_plan::tiny_compatible_mass`, results/gpu_parity_2026-12-21): every kernel
+/// refuses the stress river where a hand keeps under 1e-3 of the opponent's range compatible (t = 1e-5, 2^-26), with
+/// the reason; the same river at t = 1e-3 and the ordinary test spots run.
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn the_gpu_refuses_tiny_compatible_masses() {
+    use crate::subtree_plan::tiny_compatible_mass;
+    assert!(tiny_compatible_mass(&stress_river(1e-5, 1.0)).is_some());
+    assert!(tiny_compatible_mass(&stress_river(1.0 / 67_108_864.0, 1.0)).is_some());
+    assert!(tiny_compatible_mass(&stress_river(1e-3, 1.0)).is_none());
+    for b in ["Ks 7d 2c 5h", "Ks 7d 2c 5h 9s", "Kh 9h 5d 2d"] {
+        assert!(tiny_compatible_mass(&game(b, Storage::F32)).is_none(), "{b}");
+    }
+    for (name, run) in runners() {
+        for tiny in [1e-5f32, 1.0 / 67_108_864.0] {
+            let e = run(&mut stress_river(tiny, 1.0), 2).expect_err(&format!("{name}: tiny {tiny:e} must be refused"));
+            assert!(e.contains("compatible"), "{name}: {e}");
+            eprintln!("{name}, tiny {tiny:e}: refused ({e})");
+        }
+        run(&mut stress_river(1e-3, 1.0), 2).unwrap_or_else(|e| panic!("{name}: tiny 1e-3 runs: {e}"));
     }
 }

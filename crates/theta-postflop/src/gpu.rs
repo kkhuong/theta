@@ -38,6 +38,7 @@ use objc2_metal::{
 };
 
 use crate::arena::BlockRef;
+use crate::gpu_submit::{command_buffer, commit, Submitted};
 use crate::tree::Node;
 use crate::Game;
 
@@ -1454,6 +1455,10 @@ impl GpuSolver {
     }
 
     fn build(game: &mut Game, share: bool, keep_reduced: bool) -> Result<GpuSolver, String> {
+        // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
+        if let Some(why) = crate::subtree_plan::tiny_compatible_mass(game) {
+            return Err(why);
+        }
         // Node locks need f32 rows, as on the CPU (kept apart from the storage refusal below).
         if game.is_compressed() && crate::subtree_plan::has_locks(game) {
             return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
@@ -1756,11 +1761,10 @@ impl GpuSolver {
         let reduced = game.is_isomorphic();
         let mut nmask = vec![0u32; nn];
         if reduced {
-            let sym = game.t.sym_pairs();
             for (v, &(node, par, ..)) in order.iter().enumerate() {
                 nmask[v] = match node {
-                    Node::Action(a) => crate::subtree_plan::board_sym_mask(&a.board, &sym),
-                    Node::Chance(c) => crate::subtree_plan::board_sym_mask(&c.board, &sym),
+                    Node::Action(a) => crate::subtree_plan::board_sym_mask(&a.board, &game.t),
+                    Node::Chance(c) => crate::subtree_plan::board_sym_mask(&c.board, &game.t),
                     _ => nmask[par as usize],
                 };
             }
@@ -2098,12 +2102,25 @@ impl GpuSolver {
             + self.b.ps_seg.length()
     }
 
-    /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode.
-    pub fn iterate(&mut self, count: u32) {
-        let mut cb = self.queue.commandBuffer().expect("Metal command buffer");
-        let mut enc = cb.computeCommandEncoder().expect("Metal encoder");
+    /// The root's value row (node 0's, our own buffer), which every pass ends by writing.
+    fn root_values(&mut self) -> &mut [f32] {
+        let len = self.n[1] as usize;
+        // SAFETY: `cfv` is our own shared buffer of a `maxh` row per node, node 0's first; `iterate` calls this before
+        // it commits and after it waited, so no command runs while the slice lives.
+        unsafe { slice(&mut self.b.cfv, len) }
+    }
+
+    /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode. An error (a
+    /// command failed, or left no trace of having run: `crate::gpu_fault`) leaves the rows unusable.
+    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+        if count == 0 {
+            return Ok(());
+        }
+        self.root_values().fill(crate::gpu_fault::UNWRITTEN);
+        let mut cb = command_buffer(&self.queue)?;
+        let mut enc = cb.computeCommandEncoder().ok_or("Metal: no command encoder")?;
         // Profiling (`set_profile`): each phase in a command buffer of its own, timed by the GPU.
-        let mut marks: Vec<(Retained<ProtocolObject<dyn MTLCommandBuffer>>, usize)> = vec![];
+        let mut marks: Vec<(Submitted, usize)> = vec![];
         let tgw = self.tg_width;
         macro_rules! set {
             ($i:expr, $b:expr) => {
@@ -2135,10 +2152,9 @@ impl GpuSolver {
             ($ph:expr) => {
                 if self.profile.is_some() {
                     enc.endEncoding();
-                    cb.commit();
-                    marks.push((cb, $ph));
-                    cb = self.queue.commandBuffer().expect("Metal command buffer");
-                    enc = cb.computeCommandEncoder().expect("Metal encoder");
+                    marks.push((commit(cb), $ph));
+                    cb = command_buffer(&self.queue)?;
+                    enc = cb.computeCommandEncoder().ok_or("Metal: no command encoder")?;
                 }
             };
         }
@@ -2353,14 +2369,14 @@ impl GpuSolver {
             }
         }
         enc.endEncoding();
-        cb.commit();
-        cb.waitUntilCompleted();
+        commit(cb).wait()?;
         if let Some(prof) = self.profile.as_mut() {
-            for (c, ph) in &marks {
-                c.waitUntilCompleted();
-                prof[*ph] += gpu_seconds(c);
+            for (c, ph) in &mut marks {
+                c.wait()?;
+                prof[*ph] += gpu_seconds(c.buffer());
             }
         }
+        crate::gpu_fault::written(self.root_values(), "the root's values")
     }
 
     /// Copy the GPU's regrets, strategy sums and iteration count back into `game` (the same
@@ -2373,11 +2389,12 @@ impl GpuSolver {
     /// matrices) are released first, then the regrets and strategy sums go back into the game, so
     /// the game's regrets come back in the room those buffers held (the peak stays at the
     /// solve's own).
-    pub fn finish(mut self, game: &mut Game) {
+    pub fn finish(mut self, game: &mut Game) -> Result<(), String> {
         for b in [&mut self.b.cfv, &mut self.b.reach, &mut self.b.strat, &mut self.b.scratch, &mut self.b.bmat] {
-            *b = zeros(&self.dev, 16).expect("Metal: buffer allocation failed");
+            *b = zeros(&self.dev, 16)?;
         }
         self.copy_back(game, true);
+        Ok(())
     }
 
     /// Only the strategy sums and the iteration count (what the CPU's readers use: average

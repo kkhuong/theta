@@ -458,6 +458,16 @@ impl LeafNet {
         c.to_bytes()
     }
 
+    /// A hash of everything a prediction uses: the layer sizes, the inputs' scales and every weight.
+    pub fn fingerprint(&self) -> String {
+        let mut bits = String::new();
+        let mut add = |v: &[f32]| v.iter().for_each(|x| bits.push_str(&format!("{:08x}", x.to_bits())));
+        add(&self.mean);
+        add(&self.std);
+        self.nets.iter().flat_map(|n| &n.params).for_each(|p| add(p));
+        super::key_of(&format!("{:?}|{bits}", self.nets.iter().map(|n| &n.sizes).collect::<Vec<_>>()))
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> Result<LeafNet, String> {
         let c = crate::native::Container::parse(bytes)?;
         if c.kind != KIND_LEAFNET {
@@ -466,8 +476,8 @@ impl LeafNet {
         let f32s = |v: &serde_json::Value| -> Vec<f32> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default() };
         let mean = f32s(&c.meta["mean"]);
         let std = f32s(&c.meta["std"]);
-        if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM || mean.len() == INPUTS_TOUR) || std.len() != mean.len() {
-            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips), {INPUTS_ICM} (ICM) or {INPUTS_TOUR} (tournament)", mean.len()));
+        if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM || mean.len() == INPUTS_TOUR || mean.len() == super::leafnet3::INPUTS3) || std.len() != mean.len() {
+            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips), {INPUTS_ICM} (ICM), {INPUTS_TOUR} (tournament) or {} (three players)", mean.len(), super::leafnet3::INPUTS3));
         }
         let s = c.section(b"WGTS")?;
         if s.codec != crate::native::CODEC_RAW {
@@ -490,6 +500,17 @@ impl LeafNet {
         net.flush_subnormals();
         Ok(net)
     }
+}
+
+/// The nets this process values flops with, by their contents (each net's weights and scales hashed): a part of every
+/// cache key whose answer a net made. The nets can change without the program changing (`THETA_LEAFNET`, `_ICM`, `_TOUR`).
+pub fn identity() -> String {
+    let name = |net: Result<Option<&LeafNet>, String>| match net {
+        Ok(Some(n)) => n.fingerprint(),
+        Ok(None) => "none".into(),
+        Err(e) => e,
+    };
+    format!("{}|{}|{}", name(shipped().map(Some)), name(shipped_icm().map(Some)), name(shipped_tour()))
 }
 
 /// The leaf net theta ships (`data/leafnet.tdat`), or the file named by `THETA_LEAFNET`.

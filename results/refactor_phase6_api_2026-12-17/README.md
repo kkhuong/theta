@@ -137,7 +137,7 @@ Counts, report mode:
     on its 30 s wait ("the queue did not finish"). It passes in the full run. It is a timing test under load, and the
     code it runs did not change.
 
-## Decisions for Kevin
+## Decisions for the owner
 
 1. **Where the session layer went.** It went into theta-study (`spots`), not into a new crate. ARCHITECTURE's layer 3
    has only theta-study and theta-play, and the sessions' users are the study services and theta-api. Play has its

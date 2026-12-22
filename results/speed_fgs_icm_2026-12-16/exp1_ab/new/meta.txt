@@ -2,9 +2,9 @@ date: 2026-12-16 19:50:21 PST
 host: Apple M3 Pro, 11 cpus, 18 GB
 os: 26.5.1
 git: ddecb19
-bin: /Users/kkhuong/Code/.theta-target-b/exp1-bin
+bin: ~/Code/.theta-target-b/exp1-bin
 reps: 5
 cases: fgs_ft6_1 fgs_ft9_1 fgs_ft8nl_1 fgs_ft6ko_1 fgs_ft6_2 fgs_ft9_2 fgs_ft8nl_2 fgs_ft6ko_2 fgs_ft6_3 nash6 conc_nash6_4
-env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /Users/kkhuong/code-wt-theta-b/theta/results/speed_fgs_icm_2026-12-16/exp1_ab/new/raw/warm (tables_cold: an empty directory)
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from ~/code-wt-theta-b/theta/results/speed_fgs_icm_2026-12-16/exp1_ab/new/raw/warm (tables_cold: an empty directory)
 load at start: { 2.71 11.00 20.84 }
 load at end: { 13.00 14.60 19.02 }

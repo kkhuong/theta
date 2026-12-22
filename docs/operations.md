@@ -163,6 +163,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `ante` | number |  | `0` |  |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  | `"regular"` | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. |
 | `straddle` | "off" \| "single" \| "double" \| "button" |  | `"off"` | single: the first seat posts 2 big blinds. double: the first seat posts 2 and the second 4. button: the button posts 2. |
+| `splash` | number |  |  | Splash pot in chips (left out: none): money the card room adds to the pot before the deal. Nobody pays it; whoever wins the main pot takes it (a walk included), it is raked with the pot and the flop pot includes it. Not with the continuation model. |
 | `skip_sb` | boolean |  | `false` | Dead small blind. |
 | `moving_button` | boolean |  | `false` | ICM: how the blinds move after a bust-out. false = dead button rule. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued. Default is chip EV without rake. |
@@ -409,6 +410,7 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `damping` | number |  | `0` | From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds. |
 | `smooth` | number |  | `0` | Shrinks each solved table toward a least-squares fit on hand features (equity against the opponent's range, pair, suited, ranks, gap): 0 keeps the raw per-class values, 1 only the fit. Removes the flop sample's per-class noise. |
 | `average` | boolean |  | `false` | Each round's table is the average of all rounds' so far, round r weighted r (fictitious play over the tables; overrides damping). Each round solves another draw of flops, so the average covers more of the 44. The output reports each round's change (convergence). |
+| `three_way` | boolean |  | `false` | Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the heads-up ends of their kind. Experimental (docs/reference/leafnet.md, "The three-player net"; THETA_LEAFNET3 names the net file). |
 | `tournament` | boolean |  | `false` | Under a tournament model (icm, mtt_icm, fgs, bounties): each flop solve pays its terminals what the model says the stacks after the hand are worth (for FGS: the value of the next hands from there), so the risk of busting or losing stacks postflop costs prize money. Off: chip solves, their pot shares applied as shares of the pot's prize-money swing. No effect under chip EV. |
 | `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default realize in theta's cache directory, THETA_CACHE_DIR or the system's cache folder; "" for none). |
 
@@ -422,6 +424,7 @@ As realization, but each heads-up pot that sees a flop with chips behind is valu
 | `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). |
 | `cache_dir` | string |  |  | Where round tables are cached ("" for none). |
 | `average` | boolean |  | `false` | Each round's table is the average of the rounds so far (round r weighted r). |
+| `three_way` | boolean |  | `false` | Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the heads-up ends of their kind. Experimental (docs/reference/leafnet.md, "The three-player net"; THETA_LEAFNET3 names the net file). |
 | `icm` | boolean |  | `false` | Under a tournament model (icm, mtt_icm, fgs, bounties): value the heads-up ends with the tournament leaf net, trained on exact flop solves under tournament payoffs and fed each end's payoff pressure read off the model's value of the stacks after the hand (what winning or losing the stacks behind adds or costs against a pot share), instead of the chip net's values taken as shares of the pot's prize-money swing. Without a tournament net (THETA_LEAFNET_TOUR or a shipped one): the ICM net, plain ICM only. Experimental (docs/reference/leafnet.md, "The tournament net"). |
 
 #### `locks` (each item): fields
@@ -935,6 +938,7 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `damping` | number |  | `0` | From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds. |
 | `smooth` | number |  | `0` | Shrinks each solved table toward a least-squares fit on hand features (equity against the opponent's range, pair, suited, ranks, gap): 0 keeps the raw per-class values, 1 only the fit. Removes the flop sample's per-class noise. |
 | `average` | boolean |  | `false` | Each round's table is the average of all rounds' so far, round r weighted r (fictitious play over the tables; overrides damping). Each round solves another draw of flops, so the average covers more of the 44. The output reports each round's change (convergence). |
+| `three_way` | boolean |  | `false` | Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the heads-up ends of their kind. Experimental (docs/reference/leafnet.md, "The three-player net"; THETA_LEAFNET3 names the net file). |
 | `tournament` | boolean |  | `false` | Under a tournament model (icm, mtt_icm, fgs, bounties): each flop solve pays its terminals what the model says the stacks after the hand are worth (for FGS: the value of the next hands from there), so the risk of busting or losing stacks postflop costs prize money. Off: chip solves, their pot shares applied as shares of the pot's prize-money swing. No effect under chip EV. |
 | `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default realize in theta's cache directory, THETA_CACHE_DIR or the system's cache folder; "" for none). |
 
@@ -948,6 +952,7 @@ As realization, but each heads-up pot that sees a flop with chips behind is valu
 | `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). |
 | `cache_dir` | string |  |  | Where round tables are cached ("" for none). |
 | `average` | boolean |  | `false` | Each round's table is the average of the rounds so far (round r weighted r). |
+| `three_way` | boolean |  | `false` | Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the heads-up ends of their kind. Experimental (docs/reference/leafnet.md, "The three-player net"; THETA_LEAFNET3 names the net file). |
 | `icm` | boolean |  | `false` | Under a tournament model (icm, mtt_icm, fgs, bounties): value the heads-up ends with the tournament leaf net, trained on exact flop solves under tournament payoffs and fed each end's payoff pressure read off the model's value of the stacks after the hand (what winning or losing the stacks behind adds or costs against a pot share), instead of the chip net's values taken as shares of the pot's prize-money swing. Without a tournament net (THETA_LEAFNET_TOUR or a shipped one): the ICM net, plain ICM only. Experimental (docs/reference/leafnet.md, "The tournament net"). |
 
 

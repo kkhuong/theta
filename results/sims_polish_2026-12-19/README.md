@@ -1,6 +1,6 @@
 # Sims polish: every device and platform (2026-12-19)
 
-Kevin: "UI should be top notch for every device and platform." The Sims pages (home, tournament setup, preflop / ICM
+The goal: a top-notch UI on every device and platform. The Sims pages (home, tournament setup, preflop / ICM
 and postflop on the Sims screen, the reports) after the redesign (`results/sims_redesign_2026-12-19/`), checked in
 three browser engines at every size below, the leftovers of its stage 5 fixed, and the check made repeatable.
 
@@ -126,7 +126,7 @@ installed Google Chrome (`channel: 'chrome'`).
 The whole-chip tree also rounds the bets: pot 6.1bb with b50 builds a bet of 3 (49%), a stack of 37.71bb an all-in
 of 37; the solve is of that tree, a hair off the spot asked (UPI's `set_eff_stack` and bet tokens take whole chips,
 as Pio's do; theta-pio). Postflop spots with fractions of a bb (the preflop handoff's 37.71bb, 6.1bb pots) would want
-the tree in finer units (chips x 100, as Pio users do by hand). A solver change, left for Kevin to decide.
+the tree in finer units (chips x 100, as Pio users do by hand). A solver change, left for the owner to decide.
 
 ## Tests
 

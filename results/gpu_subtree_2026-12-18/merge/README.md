@@ -1,6 +1,6 @@
 # Subtree kernel merged as the `device: "gpu"` kernel (2026-12-19, slot a, branch theta-gpu-subtree-merge)
 
-Kevin approved merging the subtree-major kernel (../README.md) as theta's `device: "gpu"` kernel, keeping `auto` as
+The owner approved merging the subtree-major kernel (../README.md) as theta's `device: "gpu"` kernel, keeping `auto` as
 measured. **Ante structure**: none; every spot starts postflop, the pot dead money at the root (1000 chips; river_polar
 100).
 
@@ -11,7 +11,7 @@ measured. **Ante structure**: none; every spot starts postflop, the pot dead mon
 - **Shared river subtrees (lever 2) and trimmed rows (lever 1)** exist only in the compact storage, which the subtree
   kernel refuses before it flattens anything (`is_compact()`), so it never meets them; the comment in `build` says so.
   Those trees go to the breadth-first kernel, which unshares them (`Game::unshare_rivers`) as before. Native support
-  is the follow-up "compact 8-bit rows / shared rivers" (Kevin 2026-12-19).
+  is the follow-up "compact 8-bit rows / shared rivers" (decided 2026-12-19).
 - The probe knobs of the Dec 18 work were removed from the engine (env reads `THETA_GPU_SUBTREE_NB`, `_NCAP`, `_UNITS`,
   `_REPS`, `_XB`, `_DUP` and their shader `#ifdef`s); the defaults they overrode are unchanged. A fixed unit target
   is `SubtreeSolver::with_options(game, share, Some(n))` (gpu_bench: `GPU_SUBTREE_UNITS=n`).

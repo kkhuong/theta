@@ -39,7 +39,7 @@ The review grid is measured on screen at every desktop size (top / bottom px): 1
 ## Tests
 
 - `crates/theta-server/tests/play_model.rs` + `play_model.mjs`: 81 checks of the model in node (blinds both ways,
-  CSV / compact / JSON import, levels table by time / hands / fixed, form problems, bNN / rNN incl. Kevin's r33 = 4bb
+  CSV / compact / JSON import, levels table by time / hands / fixed, form problems, bNN / rNN incl. the requested r33 = 4bb
   and r55 = 5.9bb example, chips order, bet-button labels, size field in bb and chips, review labels, unsettled,
   seat map heads-up and the design's 9-max phone coordinates, seat tags), then the form's play_new requests sent to
   theta-api (must be accepted) and the new view keys checked.
