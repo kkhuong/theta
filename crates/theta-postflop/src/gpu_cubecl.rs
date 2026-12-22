@@ -97,7 +97,7 @@ impl Shape {
 
 /// The terminal sweep.
 mod sweep;
-use sweep::sweep;
+use sweep::sweep as terminal_sweep;
 
 /// An 8-bit row's left-out hand (`Plan::lt8`) and a row that keeps every hand (`Plan::lo8`).
 const NONE32: u32 = 0xFFFF_FFFF;
@@ -1082,7 +1082,7 @@ fn visit(
                 let mat = nd(tab, c, wg, v, 2usize);
                 sweep_bx(tab, bmat, c, wg, v, lc, aux, mat, kind, ro, out, s);
             } else {
-                sweep(tab, c, wg, lays, v, lc, aux, kind, ro, out, s);
+                terminal_sweep(tab, c, wg, lays, v, lc, aux, kind, ro, out, s);
             }
         } else {
             let na = (kp >> 16) as usize;
@@ -1367,13 +1367,20 @@ fn walk(
             i += s.tg;
         }
         i = lid;
-        while i < s.nct {
+        // Both halves of the split sums' rows (`Shape::halves`).
+        while i < comptime!(s.nct * s.halves()) {
             wg.ctot[i] = f32::new(1.0e30);
             i += s.tg;
         }
-        wg.t1[lid] = f32::new(1.0e30);
-        if lid < s.ng {
-            wg.g[lid] = f32::new(1.0e30);
+        i = lid;
+        while i < comptime!(s.tg * s.halves()) {
+            wg.t1[i] = f32::new(1.0e30);
+            i += s.tg;
+        }
+        i = lid;
+        while i < comptime!(s.ng * s.halves()) {
+            wg.g[i] = f32::new(1.0e30);
+            i += s.tg;
         }
         sync_cube();
     }
@@ -1905,6 +1912,9 @@ impl CubeclSolver {
         let wide = workgroup_bytes(maxh, tg, 1, parts, true);
         let sums_note = if !subtree_plan::split_sums() || variant.f32_sums {
             Some("f32 terminal sums asked for".to_string())
+        } else if game.bunching().is_some() {
+            // Exact bunching's terminals (`sweep_bx`) do not use the split rows: they would only cost memory.
+            Some("f32 terminal sums: exact bunching's terminals have no split sums".to_string())
         } else if wide > wg_limit {
             Some(format!("f32 terminal sums: the split ones need {wide} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"))
         } else {

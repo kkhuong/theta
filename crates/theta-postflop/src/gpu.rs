@@ -2554,3 +2554,5 @@ pub(crate) use crate::subtree_plan::{last_iterate_mode, terminal_coefs};
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod df_accept_tests;

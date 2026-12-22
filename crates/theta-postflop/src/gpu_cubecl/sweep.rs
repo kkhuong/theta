@@ -10,6 +10,19 @@
 use super::*;
 use crate::gpu_df_cube::{df_add, df_from, df_mulf, df_two_sum, df_value, Df};
 
+/// A copy of `x` (CubeCL moves a struct passed by value, and assigns one only through its fields: `set`).
+#[cube]
+fn cp(x: &Df) -> Df {
+    Df { hi: x.hi, lo: x.lo }
+}
+
+/// `k = x`, field by field.
+#[cube]
+fn set(k: &mut Df, x: Df) {
+    k.hi = x.hi;
+    k.lo = x.lo;
+}
+
 /// The pair at `i`, its lo half `lo` floats after it.
 #[cube]
 fn get(a: &Shared<[f32]>, i: usize, #[comptime] lo: usize, #[comptime] split: bool) -> Df {
@@ -97,7 +110,9 @@ fn split_at(x: f32, sigma: f32, #[comptime] split: bool) -> Df {
 #[cube]
 pub(super) fn sigma_of(t: f32) -> f32 {
     let mut r = 0.0f32;
-    if t > 0.0 {
+    // Finite totals below 2^125 only: above, the exponent would carry into the sign bit (Metal's `ldexp` gives
+    // infinity there); 0 then, the f32 sum.
+    if t > 0.0 && (u32::reinterpret(t) >> 23u32) < 252u32 {
         r = f32::reinterpret(((u32::reinterpret(t) >> 23u32) + 2u32) << 23u32);
     }
     r
@@ -105,7 +120,7 @@ pub(super) fn sigma_of(t: f32) -> f32 {
 
 /// The barrier that publishes the terminal's rows and, with `split`, the terminal's splitting point from its total mass
 /// (`mine`: this thread's part). By planes: each plane's part in its slot of `g` (free on that path) before the
-/// barrier; else each thread's part in the sorted row's lo half (unused until the prefix sums; `t1` may still be read
+/// barrier (after one more: a slower plane may still be reading `g`); else each thread's part in the sorted row's lo half (unused until the prefix sums; `t1` may still be read
 /// by the terminal before, `Shape::nb`), then the groups' parts in `g`, one barrier more.
 #[cube]
 fn split_unit(c: &mut Ctx, wg: &mut Wg, sb: usize, mine: f32, #[comptime] s: Shape) -> f32 {
@@ -113,6 +128,9 @@ fn split_unit(c: &mut Ctx, wg: &mut Wg, sb: usize, mine: f32, #[comptime] s: Sha
     if comptime!(s.split) {
         if comptime!(s.plane) {
             let part = plane_sum(mine);
+            // `g` may still be read by a slower plane (the 8/16-bit encoders end reading it after their last
+            // barrier, and a terminal can follow with no barrier between): written only after one.
+            sync_cube();
             if c.lid % 32 == 0 {
                 wg.g[c.lid / 32] = part;
             }
@@ -164,10 +182,11 @@ fn prefix_s(wg: &mut Wg, sb: usize, i: usize, k1: usize, #[comptime] s: Shape) -
     let gi = ch / 32;
     let mut acc = df_from(0.0f32);
     for g in 0..gi {
-        acc = add(acc, get(&wg.g, g, s.ng, s.split), s.split);
+        let t = add(cp(&acc), get(&wg.g, g, s.ng, s.split), s.split);
+        set(&mut acc, t);
     }
     let x = add(get(&wg.w, sb + i, comptime!(s.lo_at()), s.split), get(&wg.t1, ch, s.tg, s.split), s.split);
-    add(x, acc, s.split)
+    add(x, cp(&acc), s.split)
 }
 
 /// A terminal's values for the traverser's hands (the WGSL kernel's `sweep`). The fold layout and the unit's showdown
@@ -260,17 +279,18 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
                 let i = b + ln;
                 let mut x = df_from(0.0f32);
                 if i < a1 {
-                    x = split_at(wg.w[sb + i], sigma, s.split);
+                    set(&mut x, split_at(wg.w[sb + i], sigma, s.split));
                 }
-                let ex = scan(x, s.split);
+                let ex = scan(cp(&x), s.split);
                 if i < a1 {
-                    put(&mut wg.w, sb + i, at, add(carry, ex, s.split), s.split);
+                    put(&mut wg.w, sb + i, at, add(cp(&carry), ex, s.split), s.split);
                 }
-                carry = add(carry, reduce(x, s.split), s.split);
+                let t = add(cp(&carry), reduce(cp(&x), s.split), s.split);
+                set(&mut carry, t);
                 b += 32;
             }
             if ln == 0 {
-                put(&mut wg.t1, sg, s.tg, carry, s.split);
+                put(&mut wg.t1, sg, s.tg, cp(&carry), s.split);
             }
         }
         #[unroll]
@@ -285,27 +305,28 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
                     let i = b + ln;
                     let mut y = df_from(0.0f32);
                     if i < c1 {
-                        y = split_at(wg.w[cb + i], sigma, s.split);
+                        set(&mut y, split_at(wg.w[cb + i], sigma, s.split));
                     }
-                    let ex = scan(y, s.split);
+                    let ex = scan(cp(&y), s.split);
                     if i < c1 {
-                        put(&mut wg.w, cb + i, at, add(carry, ex, s.split), s.split);
+                        put(&mut wg.w, cb + i, at, add(cp(&carry), ex, s.split), s.split);
                     }
-                    carry = add(carry, reduce(y, s.split), s.split);
+                    let t = add(cp(&carry), reduce(cp(&y), s.split), s.split);
+                    set(&mut carry, t);
                     b += 32;
                 }
                 if ln == 0 {
-                    put(&mut wg.w, cb + c1, at, carry, s.split);
+                    put(&mut wg.w, cb + c1, at, cp(&carry), s.split);
                 }
             }
         }
         sync_cube();
         let mut stv = df_from(0.0f32);
         if ln < s.nsg {
-            stv = get(&wg.t1, ln, s.tg, s.split);
+            set(&mut stv, get(&wg.t1, ln, s.tg, s.split));
         }
-        pre = scan(stv, s.split);
-        total = reduce(stv, s.split);
+        set(&mut pre, scan(cp(&stv), s.split));
+        set(&mut total, reduce(cp(&stv), s.split));
     } else {
         k1 = max((ns + s.tg - 1) / s.tg, 1usize);
         {
@@ -314,10 +335,11 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
             let mut carry = df_from(0.0f32);
             for i in a0..a1 {
                 let x = split_at(wg.w[sb + i], sigma, s.split);
-                put(&mut wg.w, sb + i, at, carry, s.split);
-                carry = add(carry, x, s.split);
+                put(&mut wg.w, sb + i, at, cp(&carry), s.split);
+                let t = add(cp(&carry), x, s.split);
+                set(&mut carry, t);
             }
-            put(&mut wg.t1, c.lid, s.tg, carry, s.split);
+            put(&mut wg.t1, c.lid, s.tg, cp(&carry), s.split);
         }
         let mut j = c.lid;
         while j < s.nct {
@@ -331,10 +353,11 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
             let mut carry = df_from(0.0f32);
             for i in a0..a1 {
                 let x = split_at(wg.w[cb + i], sigma, s.split);
-                put(&mut wg.w, cb + i, at, carry, s.split);
-                carry = add(carry, x, s.split);
+                put(&mut wg.w, cb + i, at, cp(&carry), s.split);
+                let t = add(cp(&carry), x, s.split);
+                set(&mut carry, t);
             }
-            put(&mut wg.ctot, j, s.nct, carry, s.split);
+            put(&mut wg.ctot, j, s.nct, cp(&carry), s.split);
             j += s.tg;
         }
         sync_cube();
@@ -344,10 +367,11 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
             let mut carry = df_from(0.0f32);
             for i in a0..a1 {
                 let x = get(&wg.t1, i, s.tg, s.split);
-                put(&mut wg.t1, i, s.tg, carry, s.split);
-                carry = add(carry, x, s.split);
+                put(&mut wg.t1, i, s.tg, cp(&carry), s.split);
+                let t = add(cp(&carry), x, s.split);
+                set(&mut carry, t);
             }
-            put(&mut wg.g, c.lid, s.ng, carry, s.split);
+            put(&mut wg.g, c.lid, s.ng, cp(&carry), s.split);
         }
         let mut j = c.lid;
         while j < s.nct {
@@ -360,23 +384,25 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
             let a1 = min(a0 + pl, c1);
             let mut off = df_from(0.0f32);
             for k in sg * s.parts..j {
-                off = add(off, get(&wg.ctot, k, s.nct, s.split), s.split);
+                let t = add(cp(&off), get(&wg.ctot, k, s.nct, s.split), s.split);
+                set(&mut off, t);
             }
             if part > 0 {
                 for i in a0..a1 {
                     let x = get(&wg.w, cb + i, at, s.split);
-                    put(&mut wg.w, cb + i, at, add(x, off, s.split), s.split);
+                    put(&mut wg.w, cb + i, at, add(x, cp(&off), s.split), s.split);
                 }
             }
             if part == s.parts - 1 {
                 let x = get(&wg.ctot, j, s.nct, s.split);
-                put(&mut wg.w, cb + c1, at, add(off, x, s.split), s.split);
+                put(&mut wg.w, cb + c1, at, add(cp(&off), x, s.split), s.split);
             }
             j += s.tg;
         }
         sync_cube();
         for g in 0..s.ng {
-            total = add(total, get(&wg.g, g, s.ng, s.split), s.split);
+            let t = add(cp(&total), get(&wg.g, g, s.ng, s.split), s.split);
+            set(&mut total, t);
         }
 
     }
@@ -413,7 +439,7 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
     for q in 0..s.hpt {
         let h = c.lid + q * s.tg;
         let mut v = 0.0f32;
-        if h < c.nt && value(total, s.split) != 0.0 {
+        if h < c.nt && value(cp(&total), s.split) != 0.0 {
             let t0 = tw(tab, lays, which, thb, h, q, 0usize);
             let t1 = tw(tab, lays, which, thb, h, q, 1usize);
             let t2 = tw(tab, lays, which, thb, h, q, 2usize);
@@ -427,19 +453,19 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
             if kind == FOLD || lo != NONE {
                 let mut back = df_from(0.0f32);
                 if same >= 0 {
-                    back = split_at(wg.w[rb + same as usize], sigma, s.split);
+                    set(&mut back, split_at(wg.w[rb + same as usize], sigma, s.split));
                 }
-                let all = sub2(total, get(&wg.w, cb + ena, at, s.split), get(&wg.w, cb + enb, at, s.split), s.split);
-                let matched = add(all, back, s.split);
+                let all = sub2(cp(&total), get(&wg.w, cb + ena, at, s.split), get(&wg.w, cb + enb, at, s.split), s.split);
+                let matched = add(all, cp(&back), s.split);
                 if kind == FOLD {
-                    v = cf0 * value(matched, s.split);
+                    v = cf0 * value(cp(&matched), s.split);
                 } else {
                     let lta = (t1 & 0xFFFF) as usize;
                     let lea = (t1 >> 16) as usize;
                     let ltb = (t2 >> 16) as usize;
                     let leb = (t3 & 0xFFFF) as usize;
-                    let mut wlo = total;
-                    let mut whi = total;
+                    let mut wlo = cp(&total);
+                    let mut whi = cp(&total);
                     if comptime!(s.plane) {
                         // (the shuffles run below, outside the hand's branch, in uniform control flow)
                         if (lo as usize) < ns {
@@ -447,27 +473,27 @@ pub(super) fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, 
                             if comptime!(s.split) {
                                 off.lo = plo_lo[q];
                             }
-                            wlo = add(get(&wg.w, sb + lo as usize, at, s.split), off, s.split);
+                            set(&mut wlo, add(get(&wg.w, sb + lo as usize, at, s.split), off, s.split));
                         }
                         if (hi as usize) < ns {
                             let mut off = df_from(phi[q]);
                             if comptime!(s.split) {
                                 off.lo = phi_lo[q];
                             }
-                            whi = add(get(&wg.w, sb + hi as usize, at, s.split), off, s.split);
+                            set(&mut whi, add(get(&wg.w, sb + hi as usize, at, s.split), off, s.split));
                         }
                     } else {
                         if (lo as usize) < ns {
-                            wlo = prefix_s(wg, sb, lo as usize, k1, s);
+                            set(&mut wlo, prefix_s(wg, sb, lo as usize, k1, s));
                         }
                         if (hi as usize) < ns {
-                            whi = prefix_s(wg, sb, hi as usize, k1, s);
+                            set(&mut whi, prefix_s(wg, sb, hi as usize, k1, s));
                         }
                     }
-                    let wv = sub2(wlo, get(&wg.w, cb + lta, at, s.split), get(&wg.w, cb + ltb, at, s.split), s.split);
-                    let below = sub2(whi, get(&wg.w, cb + lea, at, s.split), get(&wg.w, cb + leb, at, s.split), s.split);
-                    let upto = add(below, back, s.split);
-                    v = payoff(cf1, cf2, cf3, wv, sub(matched, upto, s.split), matched, s.split);
+                    let wv = sub2(cp(&wlo), get(&wg.w, cb + lta, at, s.split), get(&wg.w, cb + ltb, at, s.split), s.split);
+                    let below = sub2(cp(&whi), get(&wg.w, cb + lea, at, s.split), get(&wg.w, cb + leb, at, s.split), s.split);
+                    let upto = add(below, cp(&back), s.split);
+                    v = payoff(cf1, cf2, cf3, wv, sub(cp(&matched), upto, s.split), cp(&matched), s.split);
                 }
             }
         }
