@@ -625,6 +625,13 @@ pub fn solve_flops_raked(
             rake,
         };
         let evs = solver(&request)?;
+        // A value that is not a number never reaches the preflop solve as a flop value.
+        if let Some(h) = evs.hands.iter().flatten().find(|h| !(h.1.is_finite() && h.2.is_finite())) {
+            return Err(format!("end {} flop {flop}: the flop solve gave combo {} a value that is not a number ({}, check-down {})", spot.path, h.0, h.1, h.2));
+        }
+        if evs.exploitability.is_nan() {
+            return Err(format!("end {} flop {flop}: the flop solve's exploitability is not a number", spot.path));
+        }
         let mut out = FlopSolve {
             flop: flop.clone(),
             weight: [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]],
@@ -1219,6 +1226,14 @@ pub fn compute(
         cached.spots.insert(spot.path.clone(), Stored::new(&s, inputs, ranges));
         solved[i] = Some((s, false));
     }
+    // Nothing that is not a number reaches the preflop solve (a net or a solve that went wrong is an error, with its end).
+    for (i, s) in solved.iter().enumerate() {
+        if let Some((s, _)) = s {
+            if s.delta.iter().flatten().any(|x| !x.is_finite()) {
+                return Err(format!("end {}: a flop value that is not a number (from {})", spots[i].path, if net3[i] { "the three-player leaf net" } else if settings.leafnet { "the leaf net" } else { "the flop solves" }));
+            }
+        }
+    }
     if let Some(RoundFile { path, .. }) = cache.filter(|_| postflop_solves > 0) {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -1434,6 +1449,22 @@ mod tests {
         let mut three = s.clone();
         three.players.push(3);
         assert!(solve_heads_up(&three, &[("Kc9d5h".into(), 1.0)], &settings, &stub).is_err());
+    }
+
+    /// A flop solve that gives a value that is not a number is an error naming the end and the flop: it never reaches
+    /// the preflop solve as a flop value. (Until 2026-12-22 it went into the realization tables.)
+    #[test]
+    fn a_flop_value_that_is_not_a_number_is_an_error() {
+        let s = spot(&["AKs", "QJo"], &["T9s", "22"], 4.0, 10.0);
+        let settings = Settings { floor: 0.0, ..Default::default() };
+        let stub = |r: &FlopRequest| -> Result<FlopEvs, String> {
+            let hands = |p: usize| -> Vec<(usize, f64, f64)> {
+                (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, if p == 1 { f64::NAN } else { 2.0 }, 2.0)).collect()
+            };
+            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.04, iterations: 40 })
+        };
+        let e = solve_heads_up(&s, &[("Kc9d5h".into(), 1.0)], &settings, &stub).err().expect("an error");
+        assert!(e.contains("end toy flop Kc9d5h") && e.contains("not a number"), "{e}");
     }
 
     /// A heads-up end's tournament value curve agrees with the end's own values where the pot is
