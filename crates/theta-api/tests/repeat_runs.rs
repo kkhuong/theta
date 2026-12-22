@@ -115,6 +115,8 @@ const ICM: &str = r#"{"model": "icm", "payouts": [50, 30, 20]}"#;
 
 fn cases() -> Vec<Case> {
     let icm: Value = serde_json::from_str(ICM).unwrap();
+    // Per-hand-class EVs for filter_by_edge and ev_graph: 169 classes, a few without a value.
+    let class_evs: Vec<Option<f64>> = (0..169).map(|i| (i % 13 != 7).then(|| (i as f64 - 84.0) / 20.0)).collect();
     let case = |name, steps| Case { name, steps };
     let node = |line: &str| ("postflop_node", json!({"handle": "h", "line": line, "hands": true}));
     vec![
@@ -176,9 +178,9 @@ fn cases() -> Vec<Case> {
             ("mtt_stacks", json!({"stacks": [30000, 20000, 15000], "average": 20000, "players": 12, "randomize": true, "seed": 5})),
             ("fgs_depth", json!({"players": 5})),
             ("bubble_factors", json!({"stacks": [20, 15, 10], "big_blind": 1, "equity": icm.clone()})),
-            ("bunching", json!({"path": "{FIX}/selfplay_3way_pko.hrcz", "node": "1", "action": 0, "samples": 20000, "seed": 3, "threads": 1})),
-            ("filter_by_edge", json!({"path": "{FIX}/mc_hu_simple_tree.hrcz", "node": ""})),
-            ("ev_graph", json!({"path": "{FIX}/mc_hu_simple_tree.hrcz", "node": ""}))]),
+            ("bunching", json!({"path": "{FIX}/selfplay_3way_pko.hrcz", "node": "1", "action": 0, "samples": 20000, "rng_state": [1, 2, 3, 4]})),
+            ("filter_by_edge", json!({"ev": class_evs.clone(), "edge": 0.5})),
+            ("ev_graph", json!({"ev": class_evs.clone()}))]),
     ]
 }
 
