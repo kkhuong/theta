@@ -185,6 +185,9 @@ pub struct FlopTrace {
     pub memory: usize,
     /// (iteration, exploitability in the returned units, the solve's result had it stopped there).
     pub at: Vec<(u32, f64, FlopEvs)>,
+    /// Under ICM or a value curve: each player's best-response gain at the last check, in chips of its own pot-sized swing
+    /// (the units of its labels). The solve stops when the larger is within the target.
+    pub gaps: [f64; 2],
 }
 
 /// [`solve_flop_evs_curve`] recording a [`FlopTrace`].
@@ -274,7 +277,8 @@ impl Payoff<'_> {
 /// chips of a pot-sized swing: `pot * ($EV - $ if the player loses the pot) / swing`, so that
 /// (postflop - check-down) / pot is the player's gain as a share of what the pot is worth to him
 /// in prize money (the leaf net's ICM target, `theta_preflop::realize::leafnet`). The
-/// exploitability is scaled the same way (by the mean swing).
+/// exploitability is the larger of the two players' best-response gains, each in chips of its own pot-sized swing (the
+/// units of its labels); the solve stops when it is within `target_pct` of the pot.
 #[allow(clippy::too_many_arguments)]
 pub fn solve_flop_evs_icm(
     board: &str,
@@ -521,8 +525,23 @@ fn solve_flop_evs_raked_with(
             }
         }
         clock.mark(&mut trace, |t| &mut t.iterate);
-        let ((e, _), evs) = game.exploitability_fast_evs();
-        (expl, post) = (e, evs);
+        // Under ICM or a curve every player's labels are shares of its own swing: the stop rule holds each player's gain
+        // in those units to the target (the mean, in $ of the mean swing, let the smaller-swing player's labels be off by
+        // more). `expl` stays in the units of `target` ($ of the mean swing).
+        match (icm, game.exploitability_fast_gaps()) {
+            (Some(i), Some((gap, evs))) => {
+                let s = i.swing(pot);
+                let own = [0, 1].map(|p| gap[p] * pot / s[p]);
+                if let Some(t) = trace.as_deref_mut() {
+                    t.gaps = own;
+                }
+                (expl, post) = (if own.iter().any(|x| x.is_nan()) { f64::NAN } else { own[0].max(own[1]) * scale }, Some(evs));
+            }
+            _ => {
+                let ((e, _), evs) = game.exploitability_fast_evs();
+                (expl, post) = (e, evs);
+            }
+        }
         clock.mark(&mut trace, |t| &mut t.check);
         if let Some((down, to_chips)) = &early {
             let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)));
@@ -566,6 +585,43 @@ mod tests {
 
     fn bets() -> FlopBets {
         FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 }
+    }
+
+    /// Under ICM with very different swings (a short stack covered by a big one), the solve stops only when each
+    /// player's best-response gain, in chips of its own pot-sized swing (its labels' units), is within the target: until
+    /// 2026-12-22 the rule held the mean (in $ of the mean swing), and the smaller-swing player's labels could be off by
+    /// more than the target.
+    #[test]
+    fn icm_stops_on_each_players_own_swing() {
+        let ranges: Vec<f32> = (0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
+        let icm = FlopIcm { behind: [60.0, 6.0], others: vec![30.0, 4.0], payouts: vec![0.5, 0.3, 0.2] };
+        let s = icm.swing(4.0);
+        assert!(s[0] > 1.5 * s[1] || s[1] > 1.5 * s[0], "unequal swings {s:?}");
+        for board in ["AcQh5s", "Kh7d2c", "9s8s4d"] {
+            let mut trace = FlopTrace::default();
+            let r = solve_flop_evs_icm_traced(board, 4.0, 6.0, &bets(), [&ranges, &ranges], 2.0, 2000, &icm, &mut trace).unwrap();
+            let worst = trace.gaps[0].max(trace.gaps[1]);
+            assert!(r.iterations < 2000, "{board}: converges");
+            assert!(worst <= 0.02 * 4.0 + 1e-12, "{board}: gains {:?} in own-swing chips, target 0.08 ({} iterations)", trace.gaps, r.iterations);
+            assert!((r.exploitability - worst).abs() < 1e-9 * 4.0, "{board}: reported {} vs {worst}", r.exploitability);
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn measure_icm_stop_rule() {
+        let ranges: Vec<f32> = (0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
+        for (behind, others) in [([6.0, 60.0], vec![30.0, 4.0]), ([60.0, 6.0], vec![30.0, 4.0]), ([10.0, 25.0], vec![5.0, 40.0]), ([4.0, 30.0], vec![3.0, 3.0])] {
+            let icm = FlopIcm { behind, others, payouts: vec![0.5, 0.3, 0.2] };
+            let s = icm.swing(4.0);
+            for board in ["Kh7d2c", "9s8s4d", "AcQh5s", "7c6c5d"] {
+                for target in [0.5, 1.0, 2.0] {
+                    let mut trace = FlopTrace::default();
+                    let r = solve_flop_evs_icm_traced(board, 4.0, behind[0].min(behind[1]), &bets(), [&ranges, &ranges], target, 2000, &icm, &mut trace).unwrap();
+                    println!("MEASURE swings {s:?} {board} target {target}% of pot: reported {:.4}% own-swing gains {:.4}% {:.4}% iterations {}", 100.0 * r.exploitability / 4.0, 100.0 * trace.gaps[0] / 4.0, 100.0 * trace.gaps[1] / 4.0, r.iterations);
+                }
+            }
+        }
     }
 
     /// A curve read off the ICM formula at many points pays what `set_icm` pays: the two solves
