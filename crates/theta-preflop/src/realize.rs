@@ -238,6 +238,21 @@ fn to_end_units(solver: &McSolver, spot: &Spot, solved: &mut Solved) {
     }
 }
 
+/// A raked end's exact values in the units the Monte Carlo solver applies them in: [`crate::mc::realization`]
+/// multiplies a table by the end's swing (what the winner gets over the loser: the pot minus its rake), while the solve
+/// gives shares of the whole pot; so the values are scaled by `pot / swing`.
+fn to_swing_units(solver: &McSolver, spot: &Spot, solved: &mut Solved) {
+    let NodeKind::End(end) = &solver.nodes[spot.node].kind else { return };
+    let swing = crate::mc::realization::swing(end);
+    if !(swing > 0.0) {
+        return;
+    }
+    // The whole pot in the end's units (chip EV: chips).
+    let pot = crate::equity::to_chips(&[(spot.pot * solver.setup.big_blind as f64).round() as i64])[0];
+    let k = pot / swing;
+    solved.delta.iter_mut().flatten().for_each(|x| *x *= k);
+}
+
 /// What the stacks after a heads-up end are worth under the solve's equity model, as a function
 /// of the out-of-position player's stack (the in-position player holds the rest of the two
 /// players' chips; everyone else's stack as at the end): the payoffs of a flop solved with
@@ -511,6 +526,10 @@ pub struct FlopRequest {
     /// every EV in chips of a pot-sized swing per player (theta-postflop's `solve_flop_evs_curve`).
     /// `None`: chips.
     pub payoff: Option<std::sync::Arc<EndCurve>>,
+    /// A cash game's rake: (fraction, cap per hand in big blinds). Both the bet tree and the check-down pay it out of every
+    /// pot, fold or showdown (a pot that saw the flop is raked), as the preflop solve rakes a flop it checks down.
+    /// `None`: no rake. Only with chips (`payoff: None`).
+    pub rake: Option<(f64, f64)>,
 }
 
 /// A solved flop: per player, every hand's postflop EV and its check-down EV (the same game
@@ -575,6 +594,18 @@ pub fn solve_flops_with(
     solver: FlopSolver,
     payoff: Option<std::sync::Arc<EndCurve>>,
 ) -> Result<Vec<FlopSolve>, String> {
+    solve_flops_raked(spot, flops, settings, solver, payoff, None)
+}
+
+/// [`solve_flops_with`] and a cash game's rake ([`FlopRequest::rake`]).
+pub fn solve_flops_raked(
+    spot: &Spot,
+    flops: &[(String, f64)],
+    settings: &Settings,
+    solver: FlopSolver,
+    payoff: Option<std::sync::Arc<EndCurve>>,
+    rake: Option<(f64, f64)>,
+) -> Result<Vec<FlopSolve>, String> {
     if spot.players.len() != 2 {
         return Err("solve_heads_up needs two players".into());
     }
@@ -591,6 +622,7 @@ pub fn solve_flops_with(
             target_pct: settings.target_pct,
             max_iterations: settings.max_iterations,
             payoff: payoff.clone(),
+            rake,
         };
         let evs = solver(&request)?;
         let mut out = FlopSolve {
@@ -707,8 +739,20 @@ pub fn solve_heads_up_with(
     solver: FlopSolver,
     payoff: Option<std::sync::Arc<EndCurve>>,
 ) -> Result<Solved, String> {
+    solve_heads_up_raked(spot, flops, settings, solver, payoff, None)
+}
+
+/// [`solve_heads_up_with`] and a cash game's rake ([`FlopRequest::rake`]): the deltas stay shares of the pot (raked values).
+pub fn solve_heads_up_raked(
+    spot: &Spot,
+    flops: &[(String, f64)],
+    settings: &Settings,
+    solver: FlopSolver,
+    payoff: Option<std::sync::Arc<EndCurve>>,
+    rake: Option<(f64, f64)>,
+) -> Result<Solved, String> {
     let start = Instant::now();
-    let solves = solve_flops_with(spot, flops, settings, solver, payoff)?;
+    let solves = solve_flops_raked(spot, flops, settings, solver, payoff, rake)?;
     let weights: Vec<f64> = flops.iter().map(|f| f.1).collect();
     Ok(aggregate(spot, &solves, &weights, start.elapsed().as_secs_f64()))
 }
@@ -889,6 +933,9 @@ pub struct RoundReport {
     /// Frequency-weighted mean of the solved ends' `change` (all players): the rounds' convergence.
     #[serde(default)]
     pub change: Option<f64>,
+    /// What the round could not value as the hand is played (rake after the flop under a net trained without rake).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// The file of one round's exact flop solves ([`compute`]).
@@ -1017,6 +1064,20 @@ pub fn compute(
     // the table), so the zero-sum correction below is for chip shares only.
     let mut prize = vec![false; spots.len()];
     let chip_model = matches!(solver.valuation.model, crate::nash::EquityModel::ChipEv { .. });
+    // A cash game's rake (fraction, cap per hand in big blinds): a pot that saw the flop is raked, fold or showdown, so the
+    // exact flop solves pay it too, and their players' values add up to the pot minus the rake (not to the pot).
+    let rake = match &solver.valuation.model {
+        crate::nash::EquityModel::ChipEv { rake: Some(r) } if r.fraction > 0.0 && r.cap > 0 => Some((r.fraction, r.cap as f64 / solver.setup.big_blind as f64)),
+        _ => None,
+    };
+    // Ends whose tables are raked (exact solves under rake): their values do not add up to zero.
+    let mut raked = vec![false; spots.len()];
+    let mut warning = None;
+    if rake.is_some() && (settings.leafnet || settings.leafnet3) {
+        let w = "flop values from an unraked net: rake after the flop not counted (the leaf nets were trained without rake)";
+        progress(&format!("realization round {round}: WARNING: {w}"));
+        warning = Some(w.to_string());
+    }
     let mut postflop_solves = 0;
     // The most frequent heads-up ends first, at most `max_spots` of them.
     let mut wanted: Vec<usize> = (0..spots.len())
@@ -1126,11 +1187,17 @@ pub fn compute(
             if s.inputs == inputs && (!c.repeatable || s.ranges == ranges) {
                 solved[i] = Some((s.solved(), true));
                 prize[i] = curve.is_some();
+                raked[i] = rake.is_some() && curve.is_none();
                 continue;
             }
         }
         let tournament = curve.is_some();
-        let mut s = solve_heads_up_with(spot, &flop_set, settings, flop_solver, curve)?;
+        raked[i] = rake.is_some() && !tournament;
+        let mut s = solve_heads_up_raked(spot, &flop_set, settings, flop_solver, curve, if tournament { None } else { rake })?;
+        if rake.is_some() && !tournament {
+            // Shares of the pot the end pays its winner (the pot minus its rake): the units the solver applies them in.
+            to_swing_units(solver, spot, &mut s);
+        }
         if tournament {
             // Shares of each player's own swing, into the units the solver applies them in.
             to_end_units(solver, spot, &mut s);
@@ -1178,6 +1245,7 @@ pub fn compute(
         }
     }
     let any_prize = prize.iter().any(|&p| p);
+    let any_raked = raked.iter().any(|&r| r);
     let mut ends = Vec::new();
     let mut reports = Vec::new();
     let (mut flop_mass, mut solved_mass) = (0.0, 0.0);
@@ -1237,9 +1305,11 @@ pub fn compute(
         let mut mean: Vec<f64> = (0..k).map(|p| weighted_mean(&delta[p], &spot.reach[p])).collect();
         // Chip shares must add up to nothing: chips are only moved between the players. Prize units need not
         // (the ICM / tournament nets, `tournament` solves; kind means when the solved ends are in prize units):
-        // forcing them to zero would hand back to both players the prize money postflop gambling costs them.
+        // forcing them to zero would hand back to both players the prize money postflop gambling costs them. Raked chip
+        // shares need not either: the rake leaves the table.
         let in_prize = if solved[i].is_some() { prize[i] } else { any_prize };
-        if !in_prize {
+        let rake_leaves = if solved[i].is_some() { raked[i] } else { any_raked };
+        if !in_prize && !rake_leaves {
             let excess = mean.iter().sum::<f64>() / k as f64;
             for m in &mut mean {
                 *m -= excess;
@@ -1279,6 +1349,7 @@ pub fn compute(
             seconds: start.elapsed().as_secs_f64(),
             solved_share: if flop_mass > 0.0 { solved_mass / flop_mass } else { 0.0 },
             change: if change_mass > 0.0 { Some(change_sum / change_mass) } else { None },
+            warning,
         },
         tables,
     ))

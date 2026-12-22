@@ -234,6 +234,10 @@ FGS depth rules: `fgs_depth`. FGS's order of work and speed: §15 ("FGS and ICM,
   drop) and `wa-3-5-10`. Every value a preset sets can be overridden. Presets live in `crates/theta-api/src/cash.rs`.
 - Postflop: `postflop_solve` takes the same `rake`, `caps` and `cash` (`theta postflop solve ... --cash wa-1-3`,
   `--rake 0.1 --rake-cap 5`, `--max-raises 3`); section 9 says what the engine applies today.
+- Preflop with flop values (`postflop: realization`): the exact flop solves are raked (fraction and cap, every pot
+  that saw a flop), so their values add up to the pot minus the rake. The leaf nets were trained without rake:
+  `leafnet` (and `three_way`) under rake runs, with the warning "flop values from an unraked net: rake after the
+  flop not counted" in the round's text and in `realization.warning`.
 
 Reference: [solver reference](reference/solver.md), "Cash games with bet caps".
 

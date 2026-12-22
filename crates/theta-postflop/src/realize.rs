@@ -396,9 +396,60 @@ fn solve_flop_evs_with(
     target_pct: f64,
     max_iterations: u32,
     icm: Option<Payoff>,
-    mut trace: Option<&mut FlopTrace>,
+    trace: Option<&mut FlopTrace>,
     device: FlopDevice,
 ) -> Result<FlopEvs, String> {
+    solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, icm, trace, device, None)
+}
+
+/// Rake of a cash game's flop ([`solve_flop_evs_raked`]): a fraction of the whole pot, at most `cap` big blinds per hand
+/// (the hand's cap: the preflop pot is raked the same way when the flop is checked down).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlopRake {
+    pub fraction: f64,
+    pub cap: f64,
+}
+
+/// [`solve_flop_evs`] of a raked cash game: both games (the bet tree and the check-down) pay `rake` out of every pot, fold
+/// or showdown (a pot that saw the flop is raked), so the two players' values add up to the pot minus the rake.
+#[allow(clippy::too_many_arguments)]
+pub fn solve_flop_evs_raked(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    rake: FlopRake,
+) -> Result<FlopEvs, String> {
+    solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None, None, FlopDevice::Cpu, Some(rake))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_flop_evs_raked_with(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    icm: Option<Payoff>,
+    mut trace: Option<&mut FlopTrace>,
+    device: FlopDevice,
+    rake: Option<FlopRake>,
+) -> Result<FlopEvs, String> {
+    if rake.is_some() && (icm.is_some() || device != FlopDevice::Cpu) {
+        return Err("a raked flop is solved for chips on the CPU".into());
+    }
+    let set_rake = |g: &mut Game| {
+        if let Some(r) = rake {
+            g.rake_fraction = r.fraction;
+            g.rake_cap = r.cap;
+            g.rake_folds = true;
+        }
+    };
     let mut clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let board = crate::cards::parse_board(board)?;
@@ -410,6 +461,7 @@ fn solve_flop_evs_with(
     };
     let mut game = Game::with_options(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts)?;
     game.set_fast_isomorphism(true);
+    set_rake(&mut game);
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = match icm {
         Some(i) => {
@@ -429,6 +481,7 @@ fn solve_flop_evs_with(
     let checkdown = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], [(f64, f64); 2]), String> {
         let mut check = Game::with_options(base.clone(), [&ranges[0], &ranges[1]], SMALL)?;
         check.set_fast_isomorphism(true);
+        set_rake(&mut check);
         let mut to_chips = [(0.0, 1.0); 2];
         if let Some(i) = icm {
             i.set(&mut check)?;
