@@ -9,7 +9,7 @@ mkdir -p "$T/bin" "$T/home/.runpod" "$T/theta/scripts/gpu-cloud" "$T/theta/resul
 cp "$SRC"/*.sh "$SRC"/gpu_probe.c "$T/theta/scripts/gpu-cloud/"
 echo not-a-key > "$T/home/.runpod/key"
 G="$T/theta/results/gpu_cloud"; FAILS=0
-export STATE="$T/state"
+export STATE="$T/state" THETA_MACHINE_FILE="$T/state/machine"
 
 cat > "$T/bin/curl" <<'STUB'
 #!/bin/bash
@@ -20,6 +20,8 @@ code=200; body='{}'
 case "$method $url" in
   *"/logs?"*) sed 's/.*/data: {"line":"&"}/' "$STATE/log" 2>/dev/null; exit 0 ;;
   "DELETE "*) touch "$STATE/gone" ;;
+  *"/catalog/gpus"*) body='{"gpus":[{"id":"NVIDIA L4","secure":true,"price":{"secure":0.5}}]}' ;;
+  "POST "*graphql*) body='{"data":{"myself":{"clientBalance":29}}}' ;;
   "POST "*) code=500 ;;
   *"/billing/"*) ;;
   *"/pods/"*) if [ -f "$STATE/gone" ]; then code=404; elif [ -f "$STATE/ssh" ]; then body='{"status":"RUNNING","ssh":{"direct":{"port":1,"host":"pod"}}}'; else body='{"status":"RUNNING"}'; fi ;;
@@ -72,6 +74,19 @@ sleep 4; [ "$(cat "$G/pods/p1/a" 2>/dev/null)" = early ]; ok $? "the interval co
 rm "$G/.pod-p1"; sleep 3; ! kill -0 $L 2>/dev/null; ok $? "the interval copy ends with the pod's record"
 
 fresh ssh 1; echo lib > "$T/pod/a"; "$R" terminate p1 > "$T/out" 2>&1; gone && [ -f "$G/.private/p1/a" ] && [ ! -e "$G/pods/p1" ]; ok $? "--private results go to the git-ignored folder"
+
+fresh ssh; echo a > "$T/pod/a"
+printf '#!/bin/bash\necho rustc 9.9.9\n' > "$T/rustc"; chmod +x "$T/rustc"
+P="$G/pods/p1/pod_machine.txt"; "$R" fetch p1 > "$T/out" 2>&1; cp "$P" "$T/first" 2>/dev/null; rm -f "$T/pod/pod_machine.txt"
+mv "$T/rustc" "$T/bin/rustc"; "$R" fetch p1 >> "$T/out" 2>&1; rm "$T/bin/rustc"
+grep -q '^cpu_model: ' "$T/first" && grep -q '^cpu_threads: ' "$P" && grep -q '^gpu: ' "$P" && grep -q '^commit: ' "$P" && grep -q '^rustc' "$P" && [ ! -e "$P.1.old" ]; ok $? "the machine record comes with every copy, survives a cleared folder and gains the compiler"
+
+mkdir -p "$HOME/.ssh"; echo "ssh-ed25519 AAAA" > "$HOME/.ssh/id_ed25519.pub"
+THETA_GPU_DEPOSITED=30 "$R" launch --ssh --commit abc --results "$T/other" --dry-run --yes > "$T/out" 2>&1
+# The pod's own command, taken from the request: it parses, and its machine step runs (its /root paths moved here).
+sed -n '/"cmd": \[/{n;p;}' "$T/out" | jq -r . > "$T/cmd"
+grep -o 'echo [A-Za-z0-9+/=]* | base64 -d > /root/machine_info.sh; bash /root/machine_info.sh .* | sed s/^/THETA-MACHINE:/;' "$T/cmd" | sed "s#/root/machine_info.sh#$T/mi.sh#g; s#/THETA-MACHINE:/#'/THETA-MACHINE:/'#" > "$T/step"
+rm -f "$THETA_MACHINE_FILE"; mkdir -p "$STATE"; grep -q THETA_LAUNCHED_FROM "$T/out" && bash -n "$T/cmd" && bash "$T/step" > "$T/boot" 2>&1 && grep -q '^THETA-MACHINE:cpu_model' "$T/boot" && [ -s "$T/other/pod_machine.txt" ]; ok $? "a launch records the machine in the results folder before any job"
 
 fresh script; echo "just a log" > "$STATE/log"
 "$R" terminate p1 > "$T/out" 2>&1; rc=$?; [ $rc != 0 ] && ! gone && grep -q "just a log" "$G/pods/p1/pod.log"; ok $? "a script pod without a results block is refused, its log kept"

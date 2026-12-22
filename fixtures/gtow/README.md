@@ -1,7 +1,7 @@
 # GTO Wizard reference fixtures (collected 2026-12-17)
 
 Reference solutions read from GTO Wizard (GTOW) for testing theta now and later, the way the Octopi library was used
-(`results/octopi20_2026-12-14/`). **Library first** (Kevin, 2026-12-17): GTOW's own prebuilt library solutions,
+(`results/octopi20_2026-12-14/`). **Library first** (decided 2026-12-17): GTOW's own prebuilt library solutions,
 preflop and postflop; no custom solve was run. The only custom data are two existing custom trees (solved 2026-12-07/08)
 that are the only GTOW source for the BB-ante structure, which the library does not have. Comparison tool:
 `scripts/compare_gtow.js`; results: `results/gtow_reference_2026-12-17/`.
@@ -17,7 +17,7 @@ that are the only GTOW source for the BB-ante structure, which the library does 
 | `pushfold_lib_hu_5.125bb.json` | library `MTTHUGeneral` 5.125 (heads-up MTT ChipEV) | SB first in (fold / jam only), BB vs the jam | same |
 | `postflop_lib_8max_40bb_btn_bb_<flop>.json` (6) | library `MTTGeneral` 40.125, preflop `F-F-F-F-F-R2.3-F-C` (BTN opens 2.3, SB folds, BB calls) | flops Ks7d2c (dry high), Th9h6c (wet two-tone), QsQd5c (paired), 6d5c4h (low connected), Qs8s3s (monotone), Ah9d4c (ace high); nodes below | flop / turn / river roots: 1326 combos; every node: per class |
 
-GTO Wizard's per-runout trees (2026-12-19, `k72_exact/`; Kevin approved the reads): the Ks7d2c4h turn root of the
+GTO Wizard's per-runout trees (2026-12-19, `k72_exact/`; the owner approved the reads): the Ks7d2c4h turn root of the
 K72 file, read node by node from the library (`poker/solution` v1, no runs): the whole turn street (46 decisions), the
 river root and the BTN's node after a check for every river card on the 9 most played turn lines (X-X, R1.7-C,
 X-R10.6-C, R1.7-R8.25-C, X-R17-C, X-R7.05-C, X-R2.8-C, X-R4.7-C, X-R1.7-C), the same on 3 rivers (9s, Ah, 5c) for the
@@ -62,7 +62,7 @@ Every fixture's `meta.theta` states the structure in theta's terms (`ante`, `ant
   P = the street's starting pot + the player's own chips on this street, + those chips once more for the player
   facing the bet. Ks7d2c river, BB bets 1.7 into 8.5, BTN raises to 10.6 (pot 20.8): BB (to act) P = 8.5 + 2 x 1.7 =
   11.9, BTN P = 8.5 + 10.6 = 19.1; after BTN bets 4.3 into 8.5 (pot 12.8): BB P = 8.5, BTN P = 12.8. **theta uses
-  the same P since 2026-12-17** (Kevin's decision; `theta_postflop::eqr::eqr_pot`, `postflop_node`'s `eqr_pot`;
+  the same P since 2026-12-17** (our decision; `theta_postflop::eqr::eqr_pot`, `postflop_node`'s `eqr_pot`;
   before, it divided by the whole pot: BB facing the 4.3 bet read 47% instead of GTOW's 71%).
   `scripts/compare_gtow.js` compares theta's own EQR with GTOW's, no conversion, and its EQR check fails if the two
   P differ (`results/eqr_gtow_pot_2026-12-17/`). GTOW sends `hand_eqr` 0 for a combo with EQ 0; theta sends `null`.
@@ -144,7 +144,7 @@ Postflop library, 40bb BTN vs BB SRP (pot 6.1, 37.7 behind):
 
 ## Regenerate
 
-1. GTOW tab (Claude in Chrome, Kevin's session), Solutions page open once. Load `poker-coach/tools/gtow_ref.js`
+1. GTOW tab (Claude in Chrome, our session), Solutions page open once. Load `poker-coach/tools/gtow_ref.js`
    (file input + upload, as gw_inject.js), then (library mode: one read at a time, 1.5 s apart, 429 back-off):
    `GREF.preflop({lib:{gametype:'MTTGeneral', depth:20.125}}, label)` (and 40.125), `GREF.preflop({sol:'<id>'}, label)`
    for custom trees, `GREF.hu(5.125)` for the heads-up push/fold spot, `o = await GREF.flop(src,
@@ -156,7 +156,7 @@ Postflop library, 40bb BTN vs BB SRP (pot 6.1, 37.7 behind):
 
 ## The match suite's reads (2026-12-20, `suite/`)
 
-Planned (Kevin chose brainstorm ideas 1 and 2): the six textures at 20bb, a 40bb 3-bet pot, and GTO Wizard's
+Planned (the owner chose brainstorm ideas 1 and 2): the six textures at 20bb, a 40bb 3-bet pot, and GTO Wizard's
 per-runout turn and river menus on the five other 40bb flops, about 500 reads at one read per 2.5 s. GTO Wizard
 answered **HTTP 429 at the 5th read** (the account was still rate-limited from the K72 crawl of the night before), so
 the crawl stopped there, as the library-mode rule says. Kept in `suite/reads_2026-12-20.json` (`poker-coach/tools/gtow_ref.js`
