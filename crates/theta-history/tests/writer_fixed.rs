@@ -70,8 +70,8 @@ fn read_back(text: &str, setup: &HandSetup, actions: &[(usize, ActionKind, i64, 
     assert_eq!(import.hands.len(), 1, "{text}");
     let hand = &import.hands[0];
     assert_eq!(hand.stacks(), setup.stacks, "{text}");
-    // The reader takes whole antes only (HRC's pattern).
-    let ante = if setup.ante % 100 == 0 { setup.ante as f64 / 100.0 } else { 0.0 };
+    let ante = setup.ante as f64 / 100.0;
+    assert_eq!(hand.ante_type, setup.ante_type, "{text}");
     assert_eq!(hand.blind_chips, [setup.big_blind as f64 / 100.0, setup.small_blind as f64 / 100.0, ante]);
     let got: Vec<(usize, ActionKind, i64, bool)> = hand
         .events

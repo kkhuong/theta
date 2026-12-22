@@ -16,6 +16,11 @@ export function parseList(text, name) {
 
 export const CHIPS = 100;
 
+/** Blinds and antes of a hand in big blinds, to the solver's smallest amount (a hundredth of a chip at CHIPS a big blind): 25 at 150 is 0.1667. */
+export const toBb = (chips, bb) => Math.round(((chips || 0) / bb) * CHIPS * 100) / (CHIPS * 100);
+/** And back: chips at CHIPS a big blind, not whole ones (0.1667bb is 16.67, not 17). */
+export const postChips = (x) => Math.round((Number(x) || 0) * CHIPS * 100) / 100;
+
 /** Seat names counted back from the BB (tourney.js, the one copy). */
 export { seatLabels };
 
@@ -114,7 +119,7 @@ export function fgsDepthOf(form) {
   const nl = form.nextLevel;
   if (nl?.on) {
     if (!(nl.bb > 0) || !(nl.sb >= 0) || !(nl.at >= 1)) throw new Error('FGS, blinds go up: enter the depth and the new blinds.');
-    out.next_level = { at_depth: Math.round(nl.at), big_blind: Math.round(nl.bb * CHIPS), small_blind: Math.round(nl.sb * CHIPS), ante: Math.round((Number(nl.ante) || 0) * CHIPS) };
+    out.next_level = { at_depth: Math.round(nl.at), big_blind: postChips(nl.bb), small_blind: postChips(nl.sb), ante: postChips(nl.ante) };
   }
   return out;
 }
@@ -126,9 +131,9 @@ export async function argsOf(form) {
   if (form.stacks.length !== n) throw new Error('Every seat needs a stack.');
   form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Error(`${labels[i]}: enter a stack above 0.`); });
   const stacks = form.stacks.map((s) => Math.round(s * CHIPS));
-  const args = { stacks, big_blind: CHIPS, small_blind: Math.round(form.sb * CHIPS) };
+  const args = { stacks, big_blind: CHIPS, small_blind: postChips(form.sb) };
   if (form.anteMode !== 'none' && form.ante > 0) {
-    args.ante = Math.round(form.ante * CHIPS);
+    args.ante = postChips(form.ante);
     args.ante_type = form.anteMode === 'bb' ? (form.bbAnteOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular';
   }
   if (form.straddle && form.straddle !== 'off') args.straddle = form.straddle;
