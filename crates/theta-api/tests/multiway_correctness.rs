@@ -875,3 +875,28 @@ fn four_way_dispatch_matches_brute_force_rake_and_icm() {
         }
     }
 }
+
+/// 4-way river with rake and side pots (one short stack): the values add up to the pot minus what the rake takes, at
+/// most the cap, and the gains are small.
+#[test]
+fn four_way_river_with_rake() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "players": [
+            {"name": "SB", "stack": 100, "range": "KK,65s"},
+            {"name": "BB", "stack": 100, "range": "QQ,AK"},
+            {"name": "CO", "stack": 15, "range": "AA,T9s"},
+            {"name": "BTN", "stack": 100, "range": "77,KJs"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true},
+        "rake": {"fraction": 0.05, "cap": 3},
+        "iterations": 300, "check_every": 300,
+    });
+    let r = theta_api::postflop::multiway::solve(args).unwrap();
+    let ev: f64 = (0..4).map(|p| r["players"][p]["ev"].as_f64().unwrap()).sum();
+    assert!(ev < 40.0 - 1e-6 && ev >= 40.0 - 3.0 - 1e-6, "values add up to the pot minus the rake: {ev}");
+    for p in 0..4 {
+        let g = r["players"][p]["best_response_gain"].as_f64().unwrap();
+        assert!(g > -1e-3 && g < 2.0, "player {p} gain {g}");
+    }
+}
