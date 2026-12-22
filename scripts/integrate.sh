@@ -474,7 +474,8 @@ prune_tmp() {
 # ran, this adds secrets, home paths, script syntax). Refuses the push; PRE_CI_SKIP="reason" overrides it, logged.
 pre_ci_guard() {
   local out
-  out=$("$THETA/scripts/pre-ci.sh" --no-ops 2>&1) || { printf '%s\n' "$out" | tee -a "$LOG" >&2; note "FAIL  scripts/pre-ci.sh refused the push (nothing pushed; the merges stay on local main)"; return 1; }
+  [ -z "${INTEGRATE_FAKE_GATES:-}" ] || [ -n "${INTEGRATE_PRE_CI_CMD:-}" ] || return 0   # test-integrate.sh: no real tree to check
+  out=$(${INTEGRATE_PRE_CI_CMD:-"$THETA/scripts/pre-ci.sh" --no-ops} 2>&1) || { printf '%s\n' "$out" | tee -a "$LOG" >&2; note "FAIL  scripts/pre-ci.sh refused the push (nothing pushed)"; return 1; }
   printf '%s\n' "$out" >>"$LOG"
 }
 check_arch() {
@@ -489,6 +490,19 @@ check_arch() {
     out=$(scripts/path-scan.sh origin/main HEAD 2>&1) || { printf '%s\n' "$out" | tee -a "$LOG" >&2; gate_fail "path-scan (home paths, files above)"; return 1; }
   fi
   gate_pass "check-arch: ${arch:-see log}"
+}
+# pre_ci_train: the guard for a train that has merged. On a refusal local main goes back to where this run started
+# (git reset --keep $start), the merged branches are recorded as not merged, and nothing stays unverified on local main.
+pre_ci_train() {
+  pre_ci_guard && return 0
+  local b
+  git reset -q --keep "$start" >>"$LOG" 2>&1 || note "WARN  could not move local main back to ${start:0:7} (git reset --keep refused)"
+  for b in ${merged_ok[@]+"${merged_ok[@]}"} ${round[@]+"${round[@]}"}; do record "$b" "refused by pre-ci, not merged"; done
+  verified=$(git rev-parse origin/main); git merge-base --is-ancestor "$verified" HEAD || verified=$start   # train_exit then records no pending merge
+  merged_ok=(); note "FAIL  local main restored to ${start:0:7}; nothing from this run is left on it"
+  main_ci_note; printf '%s\n' ${summary[@]+"${summary[@]}"}
+  echo "branches:"; printf '  %s\n' ${outcome_lines[@]+"${outcome_lines[@]}"}; echo "log: $LOG" >&2
+  exit 1
 }
 # The programs the later gates run (theta for check-docs, theta-website for the app smoke, theta-check), built once
 # for the whole workspace so every later step runs these binaries instead of a `cargo run -p` / `cargo build -p`
@@ -921,7 +935,7 @@ if [ $push = 1 ] && ! parked_alive; then
 fi
 push_docs_round() { # pushes the docs-first round now and records it
   step "push (docs first)"
-  pre_ci_guard || exit 1
+  pre_ci_train
   if git push origin main >>"$LOG" 2>&1; then
     note "PASS  pushed $(git rev-parse --short HEAD) (the docs-only branches first: ${round[*]})"
     mirror_push
@@ -1040,7 +1054,7 @@ result=$(git rev-parse --short HEAD)
 pushed=
 if [ "$(git rev-parse HEAD)" != "$start" ] && [ $push = 1 ]; then
   step "push"
-  pre_ci_guard || exit 1
+  pre_ci_train
   if git push origin main >>"$LOG" 2>&1; then pushed=1; note "PASS  pushed $result"; mirror_push; else note "FAIL  push (the merges stay on local main)"; fi
 fi
 for b in ${merged_ok[@]+"${merged_ok[@]}"}; do
