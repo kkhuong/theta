@@ -1149,7 +1149,8 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
                 for h in 0..nh {
                     out[h] = match mode {
                         Mode::Avg => (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum(),
-                        Mode::Best => (0..na).map(|i| results[i][h]).fold(f32::NEG_INFINITY, f32::max),
+                        // A value that is not a number stays one (`f32::max` would skip it, and a broken solve read as converged).
+                        Mode::Best => (0..na).map(|i| results[i][h]).fold(f32::NEG_INFINITY, |m, x| if m.is_nan() || x.is_nan() { f32::NAN } else { m.max(x) }),
                     };
                 }
             } else {
@@ -1346,5 +1347,50 @@ fn chance_sum(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, res
                 *o += v[q as usize];
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod nan_tests {
+    use super::*;
+    use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
+    use crate::multiway::tree::{Caps, StreetMenu, TreeConfig};
+    use std::sync::Arc;
+
+    /// Chips, except an end where everyone else folded, which is worth nothing that is a number.
+    struct BrokenFolds;
+    impl EndValue for BrokenFolds {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+            Ok(end.stacks.iter().map(|&s| if end.contestants == 1 { f64::NAN } else { s as f64 }).collect())
+        }
+        fn chip_ev(&self) -> bool {
+            false
+        }
+    }
+
+    /// A best response whose branches hold a value that is not a number is not a number either: a solve gone wrong
+    /// never reads as a finite gain. (Until 2026-12-22 the per-hand maximum skipped it.)
+    #[test]
+    fn a_best_response_never_skips_a_value_that_is_not_a_number() {
+        let board = crate::cards::parse_board("Ks7d2c9h4s").unwrap();
+        let menu = StreetMenu { bet: vec![50.0], raise: vec![], allin: false };
+        let cfg = TreeConfig {
+            board,
+            pot: 1000,
+            stacks: vec![5000; 3],
+            menus: vec![[menu.clone(), menu.clone(), menu]; 3],
+            cap: 1,
+            allin_threshold: 0.0,
+            caps: Caps::default(),
+            round_to: 1,
+            sit_out: vec![false; 3],
+            iso_swaps: [false; 6],
+        };
+        let ranges: Vec<Vec<f32>> = (0..3).map(|p| (0..1326).map(|c| if c % 7 == p { 1.0 } else { 0.0 }).collect()).collect();
+        let pay = PayoffModel { value: Arc::new(BrokenFolds), seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, rake: None::<RakeRule>, baseline: vec![0.0; 3] };
+        let mut g = Game::new_with(cfg, &ranges, &pay, Kind::General, 1 << 30, Some(false)).unwrap();
+        g.iterate();
+        let br = g.best_response();
+        assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");
     }
 }
