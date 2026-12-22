@@ -6215,7 +6215,13 @@ impl Session {
         let deadline = seconds.map(|n| Instant::now() + Duration::from_secs(n as u64));
         let accuracy = self.accuracy;
         let fraction = self.accuracy_is_fraction;
-        let dead = self.built_dead;
+        // Pio scales a `fraction` accuracy by the dead-money word of its three-number `set_pot`. Words left over
+        // from an earlier `set_pot` (the tree was built after a one-number `set_pot`, which does not write them)
+        // describe another pot: a stale 1000 stopped a 100-chip solve at ten times the asked accuracy. Then the
+        // tree's own pot is the scale. Words of 0 (never written) keep Pio's target of 0: the solve runs on.
+        let tree_pot = self.game_lock().as_ref().map(|g| g.game.cfg.pot).unwrap_or(0.0);
+        let words: f64 = self.built_pot.iter().map(|&w| f64::from(w)).sum();
+        let dead = if words == 0.0 || words == tree_pot { f32::from(self.built_dead) } else { tree_pot as f32 };
         let threads = self.threads;
         // Pio reads the built node's flag, not the live `set_algorithm` id.
         // `auto` is stored as 0 and built as `v4_small`.
@@ -6288,7 +6294,7 @@ impl Session {
                         let (e1, m1) = g.player_results(1);
                         let gap = ((m0 + m1) - (e0 + e1)) * 0.5;
                         let hit = if fraction {
-                            let product = f32::from(dead) * accuracy;
+                            let product = dead * accuracy;
                             let gap32 = gap as f32;
                             gap32.is_finite() && product >= gap32
                         } else {

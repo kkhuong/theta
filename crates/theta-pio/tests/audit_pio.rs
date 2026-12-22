@@ -200,3 +200,23 @@ fn original_pio_solves_a_river() {
     assert!(e < 0.5, "original_pio: exploitable for {e} of a 100 pot");
 }
 
+/// `set_accuracy F fraction` stops at F times the pot. A one-number `set_pot` does not write Pio's pot words, so
+/// the words of an earlier three-number `set_pot` (1000 here) scaled the target: the 100-chip river stopped as
+/// soon as it was within 0.2 % of 1000 chips (2 chips), ten times the asked 0.2 chips.
+#[test]
+fn fraction_accuracy_scales_by_the_trees_pot() {
+    let mut s = Session::new();
+    assert_eq!(run(&mut s, "set_pot 0 0 1000"), "set_pot ok!\n");
+    river(&mut s); // set_pot 0 0 100: the words are 0 0 100 again
+    run(&mut s, "free_tree");
+    assert_eq!(run(&mut s, "set_pot 0 0 1000"), "set_pot ok!\n");
+    assert_eq!(run(&mut s, "set_pot 100"), "set_pot ok!\n");
+    assert_eq!(run(&mut s, "set_algorithm pio_cfr"), "set_algorithm ok!\n");
+    assert!(run(&mut s, "build_tree").starts_with("build_tree ok"));
+    assert_eq!(run(&mut s, "set_accuracy 0.002 fraction"), "set_accuracy ok!\n");
+    run(&mut s, "set_info_freq 10");
+    run(&mut s, "go 2000 steps");
+    run(&mut s, "wait_for_solver");
+    let e = exploitable(&mut s);
+    assert!(e <= 0.2 + 1e-6, "stopped at {e} chips, asked 0.2 (0.2 % of the 100-chip pot)");
+}
