@@ -1,8 +1,8 @@
 # BTN (open 2.3bb) and BB (call) preflop ranges of GTO Wizard's MTTGeneral 40.125 library as 1326 weights: the flop
 # root ranges of the six postflop fixtures (fixtures/gtow/postflop_lib_8max_40bb_btn_bb_*.json), each blocking its own
 # board, combined (a combo takes its weight from any fixture whose board does not block it).
-import json, sys, glob
-G = sys.argv[1] if len(sys.argv) > 1 else '/Users/kkhuong/Code/theta/fixtures/gtow'
+import os, json, sys, glob
+G = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../fixtures/gtow')
 out = {'IP': [None] * 1326, 'OOP': [None] * 1326}
 for f in sorted(glob.glob(G + '/postflop_lib_8max_40bb_btn_bb_*.json')):
     d = json.load(open(f))

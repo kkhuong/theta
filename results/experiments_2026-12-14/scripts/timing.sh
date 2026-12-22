@@ -4,7 +4,7 @@
 # (W23's leaf-net data generation paused with results/leafnet_2026-12-14/PAUSE).
 #   scripts/timing.sh OUT_DIR SPOT EVERY "config1 config2 ..."
 set -e
-B=/Users/kkhuong/Code/theta/target-exp/release/examples/exp_bench
+B=$(cd "$(dirname "$0")/../../.." && pwd)/target-exp/release/examples/exp_bench
 out=$1; spot=$2; every=$3; configs=$4
 mkdir -p "$out"
 f="$out/timing_$spot.tsv"
