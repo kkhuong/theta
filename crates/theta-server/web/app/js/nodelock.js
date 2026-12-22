@@ -1,0 +1,362 @@
+// theta app: the nodelock panel of a postflop decision (operations postflop_lock, postflop_locks, postflop_study).
+// MOCKUP for the owner's approval (branch theta-nodelock-parity; design: "Theta Poker redesign" Nodelock.dc.html).
+// Left: Set by (Whole range: one slider per action, pin one while the others rescale, hands chosen by EV / Paint
+// hands: a mix and presets), Which hands (All hands / Only painted hands), Earlier play (Re-solve the whole hand /
+// Keep earlier play fixed / Keep <player>'s earlier play fixed), Every runout (turn / river lines), Undo, Reset.
+// Centre: Range | Hand classes | Combos, the range's mix bar, the 13x13 grid with nodelock marks, Nodelock all /
+// Unlock all. Right: theory vs nodelocked frequencies, the sim's nodelocks (× removes one, Undo last, Unlock all),
+// Nodelock and re-solve.
+
+import { run } from './api.js';
+import { CLASS_NAMES, RANKS, cellClass } from './range.js';
+import { h, clear, fmt, button, icon, ICONS } from './ui.js';
+import { fillByEv } from './postflop.js';
+
+const SUIT_ORDER = 'shdc';
+
+/** "AhKh" -> "AKs", "AhKd" -> "AKo", "AhAd" -> "AA" (ranks high first). */
+export function classOf(hand) {
+  let [r1, s1, r2, s2] = hand;
+  if (RANKS.indexOf(r1) < RANKS.indexOf(r2)) [r1, s1, r2, s2] = [r2, s2, r1, s1];
+  if (r1 === r2) return r1 + r2;
+  return r1 + r2 + (s1 === s2 ? 's' : 'o');
+}
+
+const lockIcon = (size = 11) => icon(ICONS.lock, size);
+
+/** Every combo of a hand class ("A4s" -> As4s, Ah4h, Ad4d, Ac4c; "AA" -> 6; "A4o" -> 12), suits in SUIT_ORDER. */
+export function combosOf(name) {
+  const [r1, r2, t] = name;
+  const out = [];
+  for (const a of SUIT_ORDER) for (const b of SUIT_ORDER) {
+    if (r1 === r2 ? SUIT_ORDER.indexOf(b) <= SUIT_ORDER.indexOf(a) : (t === 's') !== (a === b)) continue;
+    out.push(r1 + a + r2 + b);
+  }
+  return out;
+}
+
+/** The board's cards ("Ks 9d 5c" or "Ks9d5c") as a set of "Ks", "9d", ... */
+export function boardSet(board) {
+  const b = String(board || '').replace(/\s+/g, '');
+  const out = new Set();
+  for (let i = 0; i + 1 < b.length; i += 2) out.add(b[i].toUpperCase() + b[i + 1].toLowerCase());
+  return out;
+}
+
+/** A combo in suit symbols: "As4s" -> "A♠4♠". */
+export const comboText = (c) => c.replace(/[shdc]/g, (x) => '♠♥♦♣'[SUIT_ORDER.indexOf(x)]);
+
+const STREETS = { 3: 'flop', 4: 'turn', 5: 'river' };
+
+/** An action's short name: Check, Call, Fold, All-in, bNN / rNN (% of the pot). */
+export function actName(a) {
+  if (a.allin) return 'All-in';
+  if (a.action === 'bet' || a.action === 'raise') return `${a.action === 'raise' ? 'r' : 'b'}${Math.round(a.pct_pot ?? 0)}`;
+  return a.action ? a.action[0].toUpperCase() + a.action.slice(1) : a.label;
+}
+
+/**
+ * Opens the panel. node: postflop_node with hands; deco: decorate(node.actions); runLock(args): runs postflop_lock as
+ * a job with the page's progress and resolves when solved; onDone(): after any change.
+ */
+export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, onDone }) {
+  const n = node.actions.length;
+  const who = node.player;
+  const live = (node.hands || []).filter((x) => x.weight > 0);
+  const total = live.reduce((s, x) => s + x.weight, 0) || 1;
+  const theory = deco.map((a) => a.frequency ?? 0);
+  const onBoard = boardSet(node.board);
+  const byHand = new Map();
+  for (const x of live) { byHand.set(x.hand, x); byHand.set(x.hand.slice(2) + x.hand.slice(0, 2), x); }
+  const dealt = path.split(':').slice(2).some((t) => /^[2-9TJQKA][shdc]$/.test(t));
+  const st = {
+    mode: 'range', tab: 'range', scope: 'all', earlier: 'none', runouts: false,
+    shares: theory.slice(), pin: null, moved: false,
+    paint: deco.map((a, i) => (i === deco.length - 1 ? 1 : 0)),
+    painted: new Map(), // key (class "AKs" or combo "AhKh") -> mix by action index
+    hist: [], hand: null, suits: 'all', study: null, locks: null, busy: false,
+  };
+
+  // ---------- the mix each combo would play ----------
+  let evFill = null;
+  function rangeFill() {
+    if (st.mode !== 'range' || !st.moved) return null;
+    if (!evFill) evFill = fillByEv(live, deco, st.shares);
+    return evFill;
+  }
+  function mixOf(x) {
+    const p = st.painted.get(x.hand) || st.painted.get(classOf(x.hand));
+    if (p) return p;
+    const f = rangeFill();
+    if (f && f[x.hand]) return f[x.hand];
+    return x.strategy || new Array(n).fill(0);
+  }
+  const isPainted = (x) => st.painted.has(x.hand) || st.painted.has(classOf(x.hand));
+  const mean = (xs) => {
+    const m = new Array(n).fill(0);
+    const w = xs.reduce((s, x) => s + x.weight, 0);
+    if (!w) return m;
+    for (const x of xs) mixOf(x).forEach((v, i) => { m[i] += (v * x.weight) / w; });
+    return m;
+  };
+  const byClass = new Map();
+  for (const x of live) {
+    const c = classOf(x.hand);
+    if (!byClass.has(c)) byClass.set(c, []);
+    byClass.get(c).push(x);
+  }
+
+  // ---------- edits ----------
+  const snapshot = () => ({ painted: new Map(st.painted), shares: st.shares.slice(), moved: st.moved });
+  const push = () => { st.hist.push(snapshot()); if (st.hist.length > 100) st.hist.shift(); };
+  function undo() {
+    const last = st.hist.pop();
+    if (!last) return;
+    Object.assign(st, last);
+    evFill = null;
+    draw();
+  }
+  function reset() { push(); st.painted.clear(); st.shares = theory.slice(); st.moved = false; st.pin = null; evFill = null; draw(); }
+  /** The paint mix by action index (st.paint is in deco order). */
+  function paintMix() { const m = new Array(n).fill(0); deco.forEach((a, i) => { m[a.index] = st.paint[i]; }); return m; }
+  function paintKeys(keys) { push(); for (const k of keys) st.painted.set(k, paintMix()); st.mode = 'hands'; draw(); }
+  function unpaintKeys(keys) { push(); for (const k of keys) st.painted.delete(k); draw(); }
+  /** Moves one action's share of the range; the others (but a pinned one) rescale to keep 100%. */
+  function setShare(i, v) {
+    push();
+    const s = st.shares.slice();
+    const fixed = st.pin != null && st.pin !== i ? st.pin : null;
+    const room = 1 - (fixed != null ? s[fixed] : 0);
+    v = Math.max(0, Math.min(room, v));
+    const others = deco.map((_, j) => j).filter((j) => j !== i && j !== fixed);
+    const was = others.reduce((t, j) => t + s[j], 0);
+    s[i] = v;
+    for (const j of others) s[j] = was > 1e-9 ? (s[j] / was) * (room - v) : (room - v) / others.length;
+    st.shares = s; st.moved = true; evFill = null;
+    draw();
+  }
+
+  // ---------- panel ----------
+  const dlg = h('dialog', { class: 'dlg nl-dlg', 'aria-label': `Nodelock ${who}` });
+  const left = h('section', { class: 'nl-col nl-left', 'aria-label': 'Nodelock settings' });
+  const centre = h('section', { class: 'nl-col nl-centre', 'aria-label': 'Range' });
+  const right = h('section', { class: 'nl-right', 'aria-label': 'Result' });
+  dlg.append(h('header', null, h('h2', null, `Nodelock ${who}`), h('span', { class: 'small muted' }, `${node.board} · pot ${fmt.bb(node.pot)} bb`),
+    h('span', { style: { flex: '1' } }), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close() }, icon(ICONS.close))),
+  h('div', { class: 'nl-body' }, left, centre, right));
+  document.body.append(dlg);
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  dlg.showModal();
+  function close() { dlg.close(); dlg.remove(); }
+
+  const swatch = (a) => h('span', { class: 'sw', style: { background: a.color } });
+  const bar = (m, cls = 'nl-bar') => h('span', { class: cls }, deco.map((a) => (m[a.index] > 0.0005 ? h('span', { style: { width: `${m[a.index] * 100}%`, background: a.color }, title: `${actName(a)} ${fmt.pct1(m[a.index])} of the time` }) : null)));
+  const radio = (on, t, sub, tip, go, disabled = false) => h('button', { type: 'button', class: `nl-opt${on ? ' on' : ''}`, title: tip, disabled, onclick: go },
+    h('span', { class: 'nl-dot' }), h('span', null, h('b', null, t), h('span', { class: 'small muted' }, sub)));
+  const label = (t) => h('div', { class: 'nl-label' }, t);
+
+  function drawLeft() {
+    const seg = h('div', { class: 'seg nl-seg', role: 'radiogroup', 'aria-label': 'Set by' },
+      [['range', 'Whole range', 'Set how often the whole range takes each action; Theta picks the hands by EV'], ['hands', 'Paint hands', 'Choose a mix, then click hands, classes or combos to give them that mix']]
+        .map(([v, t, tip]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(st.mode === v), title: tip, onclick: () => { st.mode = v; if (v === 'range') st.scope = 'all'; draw(); } }, t)));
+    let body;
+    if (st.mode === 'range') {
+      body = h('div', { class: 'nl-rows' }, deco.map((a, i) => {
+        const sl = h('input', { type: 'range', min: 0, max: 100, step: 0.5, value: st.shares[i] * 100, 'aria-label': `${a.label}, % of the time` });
+        sl.addEventListener('change', () => setShare(i, Number(sl.value) / 100));
+        const pinned = st.pin === i;
+        return h('div', { class: 'nl-row4' },
+          h('span', null, h('span', { class: 'nl-act' }, swatch(a), actName(a)), h('span', { class: 'small muted', title: a.label }, `theory ${fmt.pct1(theory[i])}`)),
+          sl, h('span', { class: 'num' }, fmt.pct1(st.shares[i])),
+          h('button', { type: 'button', class: `nl-pin${pinned ? ' on' : ''}`, 'aria-pressed': String(pinned), title: pinned ? `Unpin ${a.label}` : `Pin ${a.label} while the others move`, onclick: () => { st.pin = pinned ? null : i; draw(); } }, icon(pinned ? ICONS.lock : ICONS.unlock, 13)));
+      }));
+    } else {
+      const setPaint = (i, v) => {
+        const p = st.paint.slice();
+        const others = p.map((_, j) => j).filter((j) => j !== i);
+        const was = others.reduce((t, j) => t + p[j], 0);
+        p[i] = v;
+        for (const j of others) p[j] = was > 1e-9 ? (p[j] / was) * (1 - v) : (1 - v) / others.length;
+        st.paint = p; draw();
+      };
+      body = h('div', { class: 'nl-rows' }, bar(paintMix()),
+        deco.map((a, i) => {
+          const sl = h('input', { type: 'range', min: 0, max: 100, step: 5, value: st.paint[i] * 100, 'aria-label': `Paint ${a.label}, %` });
+          sl.addEventListener('change', () => setPaint(i, Number(sl.value) / 100));
+          return h('div', { class: 'nl-row3' }, h('span', { class: 'nl-act', title: a.label }, swatch(a), actName(a)), sl, h('span', { class: 'num' }, `${Math.round(st.paint[i] * 100)}%`));
+        }),
+        h('div', { class: 'row nl-presets' }, deco.map((a, i) => button(`Always ${actName(a)}`, () => { st.paint = deco.map((_, j) => (j === i ? 1 : 0)); draw(); }, { kind: 'sm' })),
+          n === 2 ? button('50 / 50', () => { st.paint = [0.5, 0.5]; draw(); }, { kind: 'sm' }) : null));
+    }
+    clear(left,
+      h('div', null, label('SET BY'), seg), body,
+      h('div', null, label('WHICH HANDS'),
+        radio(st.scope === 'all', 'All hands', 'unpainted hands keep their solved mix', 'The whole decision is nodelocked: hands you did not paint keep the mix they have now and do not adjust', () => { st.scope = 'all'; draw(); }),
+        radio(st.scope === 'painted', 'Only painted hands', 'other hands keep solving', 'Only the hands you painted are nodelocked; the rest of the range keeps solving (PioSOLVER\'s combo_lock_node)', () => { st.scope = 'painted'; draw(); }, st.mode === 'range')),
+      h('div', null, label('EARLIER PLAY'),
+        radio(st.earlier === 'none', 'Re-solve the whole hand', 'earlier streets adjust too', 'Every decision that is not nodelocked re-solves, before and after this one (PioSOLVER\'s default; GTO Wizard: Don\'t lock previous nodes)', () => { st.earlier = 'none'; draw(); }),
+        radio(st.earlier === 'line', 'Keep earlier play fixed', 'only later decisions adjust', 'Both players\' decisions on the way here stay as solved, so both ranges arrive here as now (GTO Wizard: Lock all previous nodes)', () => { st.earlier = 'line'; draw(); }),
+        radio(st.earlier === 'player', `Keep ${who}'s earlier play fixed`, `the other player's earlier play adjusts`, `Only ${who}'s decisions on the way here stay as solved (GTO Wizard: Lock this player's previous nodes)`, () => { st.earlier = 'player'; draw(); })),
+      dealt ? h('label', { class: 'chk small', title: 'The same nodelock at this line under every turn and river card, not only the cards shown (PioSOLVER\'s lock_line)' },
+        h('input', { type: 'checkbox', checked: st.runouts, onchange: (e) => { st.runouts = e.target.checked; draw(); } }), ' Every runout') : null,
+      h('div', { class: 'row' }, button('Undo', undo, { kind: 'sm', disabled: !st.hist.length, title: 'Undo the last change here' }), button('Reset to theory', reset, { kind: 'sm' })));
+  }
+
+  function drawCentre() {
+    const tabs = h('div', { class: 'seg nl-tabs', role: 'tablist' }, [['range', 'Range'], ['class', 'Hand classes'], ['combo', 'Combos']]
+      .map(([v, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === v), onclick: () => { st.tab = v; if (v === 'class') loadStudy(); draw(); } }, t)));
+    const paintedN = [...byClass.keys()].filter((c) => byClass.get(c).some(isPainted)).length;
+    const head = h('div', { class: 'row nl-head' }, tabs, h('span', { style: { flex: '1' } }),
+      paintedN ? h('span', { class: 'small muted' }, `${paintedN} of ${byClass.size} hands nodelocked`) : null,
+      button('Nodelock all', () => { push(); for (const x of live) st.painted.set(x.hand, mixOf(x).slice()); st.mode = 'hands'; draw(); }, { kind: 'sm', title: 'Nodelock every hand at the mix shown here' }),
+      button('Unlock all', () => { push(); st.painted.clear(); st.shares = theory.slice(); st.moved = false; evFill = null; draw(); }, { kind: 'sm', title: 'Remove every hand\'s nodelock here' }));
+    let body;
+    if (st.tab === 'range') body = grid();
+    else if (st.tab === 'class') body = classes();
+    else body = combos();
+    clear(centre, head, bar(mean(live), 'nl-bar nl-total'), body);
+  }
+
+  function grid() {
+    const g = h('div', { class: 'nl-grid' });
+    for (let i = 0; i < 13; i++) for (let j = 0; j < 13; j++) {
+      const name = CLASS_NAMES[cellClass(i, j)];
+      const xs = byClass.get(name) || [];
+      if (!xs.length) { g.append(h('span', { class: 'nl-cell out', title: `${name}: not in ${who}'s range` }, h('span', { class: 'nl-n' }, name))); continue; }
+      const m = mean(xs);
+      let x0 = 0;
+      const stops = [];
+      for (const a of deco) { const v = m[a.index] * 100; if (v <= 0.05) continue; stops.push(`${a.color} ${x0}%`, `${a.color} ${x0 + v}%`); x0 += v; }
+      const some = xs.filter(isPainted).length;
+      const locked = some === xs.length || (st.mode === 'range' && st.moved);
+      const partial = !locked && some > 0;
+      const c = h('button', { type: 'button', class: 'nl-cell', style: { background: `linear-gradient(to right, ${stops.join(', ')})` },
+        title: `${name}: ${deco.filter((a) => m[a.index] > 0.0005).map((a) => `${actName(a)} ${fmt.pct1(m[a.index])}`).join(', ')}` },
+      h('span', { class: 'nl-n' }, name), locked ? h('span', { class: 'nl-mark' }, lockIcon(10)) : null,
+      partial ? h('span', { class: 'nl-pdot', title: `${some} of ${xs.length} combos nodelocked` }) : null);
+      c.addEventListener('click', () => { st.hand = name; if (st.mode === 'hands') paintKeys([name]); else { st.tab = 'combo'; draw(); } });
+      g.append(c);
+    }
+    return g;
+  }
+
+  async function loadStudy() {
+    if (st.study) return;
+    st.study = 'loading';
+    try { st.study = await run('postflop_study', { handle, line: path }); } catch (e) { st.study = { error: e.message }; }
+    if (st.tab === 'class') draw();
+  }
+
+  function classes() {
+    const s = st.study;
+    if (!s || s === 'loading') return h('p', { class: 'small muted' }, 'Reading the hands…');
+    if (s.error) return h('p', { class: 'small err' }, s.error);
+    const curve = s.players?.[who === 'OOP' ? 'oop' : 'ip']?.curve || [];
+    const info = new Map(curve.map((p) => [p.hand, p]));
+    const look = (x) => info.get(x.hand) || info.get(x.hand.slice(2) + x.hand.slice(0, 2));
+    const suitOk = (x) => st.suits === 'all' || (st.suits === 'suited') === (x.hand[1] === x.hand[3]);
+    const groups = [];
+    const made = new Map(); const draws = new Map(); const buckets = new Map();
+    const BK = [['Best', 0.75, 1.01], ['Good', 0.5, 0.75], ['Weak', 0.25, 0.5], ['Trash', 0, 0.25]];
+    for (const x of live) {
+      const p = look(x);
+      if (!p) continue;
+      const add = (m, k) => { if (!m.has(k)) m.set(k, []); m.get(k).push(x); };
+      add(made, p.made || 'No made hand');
+      for (const d of (p.draws?.length ? p.draws : ['No draw'])) add(draws, d);
+      const b = BK.find(([, lo, hi]) => p.equity >= lo && p.equity < hi);
+      if (b) add(buckets, b[0]);
+    }
+    groups.push(['HANDS', [...made]], ['DRAWS', [...draws]], ['EQUITY', BK.map(([k]) => [k, buckets.get(k) || []]).filter(([, xs]) => xs.length)]);
+    const suits = h('div', { class: 'row' }, label('SUITS'), [['all', 'All suits'], ['suited', 'Suited only'], ['offsuit', 'Offsuit only']]
+      .map(([v, t]) => h('button', { type: 'button', class: `btn sm${st.suits === v ? ' on' : ''}`, 'aria-pressed': String(st.suits === v), onclick: () => { st.suits = v; draw(); } }, t)));
+    return h('div', { class: 'nl-classes' }, suits, groups.map(([t, rows]) => h('div', null, label(t), rows.map(([name, xs]) => {
+      const w = xs.reduce((a, x) => a + x.weight, 0);
+      const all = xs.length > 0 && xs.every(isPainted);
+      return h('div', { class: 'nl-crow' }, h('span', null, name), bar(mean(xs)), h('span', { class: 'num', title: `Share of ${who}'s range` }, fmt.pct1(w / total)),
+        h('button', { type: 'button', class: `nl-pin${all ? ' on' : ''}`, title: all ? `Unlock ${name}` : `Nodelock ${name} to the mix you are painting`, 'aria-label': all ? `Unlock ${name}` : `Nodelock ${name}`,
+          onclick: () => { const keys = xs.filter(suitOk).map((x) => x.hand); if (all) unpaintKeys(keys); else paintKeys(keys); } }, icon(all ? ICONS.lock : ICONS.unlock, 13)));
+    }))));
+  }
+
+  function combos() {
+    const name = st.hand || [...byClass.keys()][0];
+    const pick = h('div', { class: 'row' }, label('HAND'), h('b', null, name), h('span', { class: 'small muted' }, 'pick another in the Range tab'));
+    const suitCol = { s: '#1a1a1a', h: '#c0392b', d: '#2c5aa0', c: '#2e7d4f' };
+    const card = (t) => h('span', { style: { color: suitCol[t[1]] } }, comboText(t));
+    const row = (c) => {
+      const x = byHand.get(c);
+      const cards = h('td', { class: 'nl-combo' }, card(c.slice(0, 2)), card(c.slice(2)));
+      const dead = onBoard.has(c.slice(0, 2)) || onBoard.has(c.slice(2));
+      if (dead || !x) {
+        return h('tr', { class: 'nl-out', title: dead ? 'Shares a card with the board' : `Not in ${who}'s range here` }, cards,
+          h('td', { class: 'small muted' }, dead ? 'blocked by the board' : 'not in range'), h('td'), h('td'), h('td'), h('td'), h('td'));
+      }
+      const on = isPainted(x);
+      const toggle = () => (st.painted.has(x.hand) ? unpaintKeys([x.hand]) : paintKeys([x.hand]));
+      return h('tr', { class: on ? 'nl-on' : '' }, cards,
+        h('td', null, h('button', { type: 'button', class: 'nl-cbar', title: on ? `Unlock ${comboText(c)}` : `Nodelock ${comboText(c)} to the mix you are painting`, onclick: toggle }, bar(mixOf(x)))),
+        h('td', { class: 'num' }, fmt.num(x.weight, 2)), h('td', { class: 'num' }, fmt.num(x.ev, 2)), h('td', { class: 'num' }, fmt.pct1(x.equity)),
+        h('td', { class: 'num' }, x.eqr == null ? '–' : fmt.pct1(x.eqr)),
+        h('td', null, h('button', { type: 'button', class: `nl-pin${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': on ? `Unlock ${comboText(c)}` : `Nodelock ${comboText(c)}`, onclick: toggle }, icon(on ? ICONS.lock : ICONS.unlock, 13))));
+    };
+    return h('div', null, pick, h('table', { class: 'tbl nl-ctbl' },
+      h('thead', null, h('tr', null, h('th', null, 'Combo'), h('th', null, 'Strategy'), h('th', { class: 'num' }, 'Weight'), h('th', { class: 'num', title: 'Expected value, bb' }, 'EV'), h('th', { class: 'num', title: 'Equity' }, 'EQ'), h('th', { class: 'num', title: 'Equity realization' }, 'EQR'), h('th', null, ''))),
+      h('tbody', null, combosOf(name).map(row))));
+  }
+
+  async function loadLocks() {
+    try { st.locks = await run('postflop_locks', { handle }); } catch { st.locks = { details: [], held: [] }; }
+    drawRight();
+  }
+
+  /** postflop_lock's arguments for the panel as set. */
+  function lockArgs() {
+    const args = { handle, line: path, earlier: st.earlier, all_runouts: st.runouts || undefined };
+    if (st.mode === 'range' && st.moved) return { ...args, strategy: rangeFill() };
+    if (st.painted.size) return { ...args, strategy: Object.fromEntries(st.painted), partial: st.scope === 'painted' };
+    return args; // as solved
+  }
+
+  async function serverEdit(args, what) {
+    st.busy = true; drawRight();
+    try { await runLock({ handle, ...args }); await onDone?.(); await loadLocks(); } catch (e) { right.prepend(h('p', { class: 'small err' }, `${what}: ${e.message}`)); } finally { st.busy = false; drawRight(); }
+  }
+
+  /** "A♠4♠ · Check 100%", "6 hands · b75 40% · Check 60%", "all hands · Check 100%". */
+  function lockedText(d) {
+    const partial = d.kind === 'partial';
+    const mix = partial && d.locked_mix ? (d.actions || []).map((a, i) => ({ ...a, frequency: d.locked_mix[i] })) : d.actions || [];
+    const who = partial ? (d.hands ? d.hands.map(comboText).join(' ') : `${d.hands_locked} hands`) : 'all hands';
+    return [who, ...mix.filter((a) => a.frequency > 0.0005).map((a) => `${actName(a)} ${fmt.pct(a.frequency)}`)].join(' · ');
+  }
+
+  function drawRight() {
+    const now = mean(live);
+    const changed = st.painted.size > 0 || st.moved;
+    const cmp = h('div', { class: 'nl-card' }, h('h3', null, `${who} at this spot`),
+      deco.map((a) => h('div', { class: 'nl-cmp' }, h('span', { class: 'nl-act', title: a.label }, swatch(a), actName(a)), h('span', { class: 'muted' }, fmt.pct1(theory[deco.indexOf(a)])),
+        h('b', { class: changed && Math.abs(now[a.index] - theory[deco.indexOf(a)]) > 0.0005 ? 'nl-changed' : '' }, changed ? fmt.pct1(now[a.index]) : '–'))),
+      h('div', { class: 'nl-cmp small muted' }, h('span'), h('span', null, 'theory'), h('span', null, 'nodelocked')));
+    const L = st.locks;
+    const list = h('div', { class: 'nl-card' }, h('h3', null, 'Nodelocks in this sim'),
+      !L ? h('p', { class: 'small muted' }, 'Reading…') : null,
+      L && !(L.details || []).length && !(L.held || []).length ? h('p', { class: 'small muted' }, 'None yet') : null,
+      (L?.details || []).map((d) => h('div', { class: `nl-item${d.path === path ? ' here' : ''}` }, lockIcon(11),
+        h('span', { class: 'nl-item-t' }, h('b', { title: d.board }, `${d.player} ${STREETS[boardSet(d.board).size] || ''}`), h('span', { class: 'small muted' }, lockedText(d))),
+        h('button', { type: 'button', class: 'btn ghost icon-only', title: 'Remove this nodelock', 'aria-label': 'Remove this nodelock', disabled: st.busy, onclick: () => serverEdit({ line: d.path, unlock: true }, 'Unlock') }, '×'))),
+      L?.held?.length ? h('p', { class: 'small muted', title: L.held.join('\n') }, `${L.held.length} earlier decision${L.held.length === 1 ? '' : 's'} kept as solved`) : null,
+      L && (L.locked || []).length ? h('div', { class: 'row' }, button('Undo last', () => serverEdit({ undo: true }, 'Undo'), { kind: 'sm', disabled: st.busy || !L.edits, title: 'Undo the last nodelock change and re-solve' }),
+        button('Unlock all', () => serverEdit({ unlock_all: true }, 'Unlock all'), { kind: 'sm danger', disabled: st.busy, title: 'Remove every nodelock and re-solve' })) : null);
+    const apply = h('div', { class: 'nl-card' },
+      button(st.busy ? 'Re-solving…' : 'Nodelock and re-solve', async () => { await serverEdit(lockArgs(), 'Nodelock'); close(); }, { kind: 'primary nl-apply', disabled: st.busy }),
+      h('div', { class: 'row small muted', style: { justifyContent: 'space-between' } }, h('span', null, `to ${accuracyPct}% of the pot`)),
+      button('Cancel', () => close(), { kind: 'sm' }));
+    clear(right, cmp, list, apply);
+  }
+
+  function draw() { drawLeft(); drawCentre(); drawRight(); }
+  draw();
+  loadLocks();
+  return { close };
+}

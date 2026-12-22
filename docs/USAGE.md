@@ -601,7 +601,44 @@ at the node, before and after):
   2026-12-20); `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
 - `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
-  frequency there (the lock chips of the GUI), and `trust` when "trust the read" is on.
+  frequency there (the lock chips of the GUI), `kind` (`all` / `partial`) and `hands_locked`, with `combos: true`
+  each nodelock's 1326 hands (1 = nodelocked, Pio's `show_locked_combos`); `held` (decisions only kept as solved for
+  earlier play), `in_tree` (every nodelocked decision in the tree, whoever set it: postflop_lock, a player model, UPI
+  commands), `incentives`, `edits` (how many can be undone), and `trust` when "trust the read" is on.
+
+**Pio's nodelock commands in the operations** (2026-12-22, `crates/theta-api/tests/nodelock_parity.rs`):
+
+    theta --json call postflop_lock '{"handle":"pf1","line":"r:0:c:c:As","all_runouts":true}'          # lock_line
+    theta --json call postflop_lock '{"handle":"pf1","line":"r:0:c:c:As","earlier":"streets"}'        # + lock_up_to turn
+    theta --json call postflop_lock '{"handle":"pf1","line":"check","strategy":{"all":[0,1]},"earlier":"player"}'
+    theta --json call postflop_lock '{"handle":"pf1","undo":true}'                                      # undo the last edit
+    theta --json call postflop_lock '{"handle":"pf1","undo":true,"line":"check"}'                       # undo_edit <node>
+    theta --json call postflop_lock '{"handle":"pf1","undo_all":true}'                                  # undo_all_edits
+    theta --json call postflop_lock '{"handle":"pf1","unlock_all":true}'                                # unlock_all
+    theta --json call postflop_incentives '{"handle":"pf1","line":"check","incentives":{"bet 75":0.5}}'
+    theta --json call postflop_incentives '{"handle":"pf1","clear":true}'                               # clear_incentives
+
+- `earlier` (which earlier play stays as solved: nodelocked at its current strategy unless nodelocked already):
+  `none` (default) re-solves the whole hand, earlier decisions included (Pio's default; GTO Wizard's "Don't lock
+  previous nodes"); `line` every decision on the way to this one, both players (= `freeze_line`; GTO Wizard's "Lock
+  all previous nodes"); `player` this player's decisions on the way (GTO Wizard's "Lock this player's previous
+  nodes"); `streets` every decision of the tree on the earlier streets (Pio's `lock_up_to` the street before this
+  one). Those decisions are listed in `held`.
+- `all_runouts`: the same nodelock (or `unlock`) at this action line under every turn and river card, not only the
+  cards of the line (Pio's `lock_line` / `unlock_line`; every runout must have the line). Not with `fit: "exploit"`.
+- `unlock_all` removes every nodelock postflop_lock set (and, after `upi` commands on the spot, theirs); a player
+  model stays (postflop_as_model off removes it). `undo` takes back the last nodelock edit (a postflop_lock or
+  postflop_incentives call: every decision it changed, earlier play held included), `undo` with `line` that
+  decision's last edit only (Pio's `undo_edit`), `undo_all` every edit since the solve (Pio's `undo_all_edits`; the
+  last 200 edits are kept, theta's kernel only). Each solves again as postflop_lock does (`max_iterations: 0`: the
+  nodelocks change now; the averages keep the old nodelocked rows until the spot is solved further).
+- `postflop_incentives` (theta's kernel; Pio's `set_incentives_node`, `set_incentives_line` with `all_runouts`,
+  `show_incentives` without `line`, `clear_incentives` with `clear`): a bonus per action in the spot's units (as
+  postflop_node's EVs) per unit of the hand's matchup, added to the action's value while solving only (never in the
+  EVs reported); an array in action order or an object by action name. It sets them without solving.
+- Pio's `kill_branch` only flags a node (no effect on the solve in hiros' reading of Pio); theta's UPI does the same
+  and the operations have no counterpart. Saves: `.theta` keeps every nodelock (and `held`); `.cfr` keeps none, so
+  `dump_tree ... drop_locks` needs no counterpart.
 
 **Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in
 `crates/theta-study/src/spots/exploit.rs` (theta-api lists them), engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `why.rs`):
@@ -1670,6 +1707,12 @@ on to see how the other player adapted.
   bluff, equity denial, draw / block; hover a hand for its parts and the kind of bet). The WHY lines under the grid,
   one per kind of hand, show the gains (right) and costs (left) per betting combo; hover a line to see only those
   hands, click to keep them; with several sizes, pick the size to explain.
+- **Nodelock panel** (`N` or *Nodelock…* at a decision; `app/js/nodelock.js`): Set by *Whole range* (a slider per
+  action with its theory value; pin one while the others rescale; the hands are chosen by EV) or *Paint hands* (a mix
+  and presets; click cells, hand classes or combos); *Which hands* (All hands / Only painted hands); *Earlier play*
+  (Re-solve the whole hand / Keep earlier play fixed / Keep the player's earlier play fixed); *Every runout* on a turn
+  or river line; tabs Range, Hand classes (made hands, draws, equity buckets, suits) and Combos (EV, EQ, EQR); theory
+  vs nodelocked frequencies; the sim's nodelocks (× removes one, Undo last, Unlock all); *Nodelock and re-solve*.
 - **Locks bar** under the line: a chip per locked node (who, where, its mix; click to go there, × to remove), Undo /
   Redo of lock edits (`⌘/Ctrl+Z`, `⇧⌘/Ctrl+Z`). Lock options: *Solve after locking* (off: lock now, an amber line
   says the strategies are the older solve's until *Re-solve*) and *Freeze earlier decisions* (locks the line to this

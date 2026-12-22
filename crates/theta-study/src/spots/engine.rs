@@ -507,6 +507,83 @@ impl Engine {
         })?
     }
 
+    /// The `lock_strategy` nodelock at `path` as `fast_lock` takes it back: action-major rows in Pio's 1326-hand
+    /// order and the nodelocked hands (Pio's `show_locked_combos`); `None` when the decision has none. Below a card an
+    /// isomorphic build left out, the twin's lock read through the suit swap, so a restore gives the same lock.
+    pub fn lock_at(&self, path: &str) -> Result<Option<(Vec<Vec<f64>>, Vec<bool>)>, String> {
+        self.game_at(path, |g| {
+            let v = g.walk_path(path)?;
+            let tp::tree::Node::Action(a) = v.node else {
+                return Err(format!("{path} is not a decision"));
+            };
+            let Some(l) = a.strategy_lock() else { return Ok(None) };
+            let p = a.player;
+            let hands = &g.t.hands[p];
+            let n = hands.len();
+            let n_act = a.actions.len();
+            let mut rows = vec![vec![0.0f64; NUM_COMBOS]; n_act];
+            let mut mask = vec![false; NUM_COMBOS];
+            for (h, &(c1, c2)) in hands.iter().enumerate() {
+                if v.board.contains(&c1) || v.board.contains(&c2) {
+                    continue;
+                }
+                let t = v.perm.as_ref().map_or(h, |q| q[p][h] as usize);
+                let i = tp::cards::combo_index(c1, c2);
+                mask[i] = l.mask[t];
+                for (k, row) in rows.iter_mut().enumerate() {
+                    row[i] = l.strategy[k * n + t] as f64;
+                }
+            }
+            Ok(Some((rows, mask)))
+        })?
+    }
+
+    /// The per-action incentives at `path` (Pio's `show_incentives`), or none.
+    pub fn incentives_at(&self, path: &str) -> Result<Option<Vec<f32>>, String> {
+        self.game_at(path, |g| match g.walk_path(path)?.node {
+            tp::tree::Node::Action(a) => Ok(a.incentives().filter(|v| v.iter().any(|&x| x != 0.0)).map(<[f32]>::to_vec)),
+            _ => Err(format!("{path} is not a decision")),
+        })?
+    }
+
+    /// Every decision of the tree as built that is nodelocked in any way: a `lock_strategy` lock (postflop_lock), the
+    /// whole-node flag (UPI `lock_node` / `lock_line` / `lock_up_to`) or frozen hands (UPI `combo_lock_node`); paths in
+    /// tree order. One walk, a path string only grown and cut back; reads no rows.
+    pub fn locked_paths(&self) -> Result<Vec<String>, String> {
+        use tp::tree::Node;
+        fn walk(n: &Node, path: &mut String, out: &mut Vec<String>) {
+            match n {
+                Node::Action(a) => {
+                    if a.locked || a.strategy_lock().is_some() || a.frozen().is_some() {
+                        out.push(path.clone());
+                    }
+                    for c in &a.children {
+                        let len = path.len();
+                        path.push(':');
+                        path.push_str(&tp::tree::child_id(a.invested, c));
+                        walk(c, path, out);
+                        path.truncate(len);
+                    }
+                }
+                Node::Chance(c) => {
+                    for (ch, &card) in c.built_children().iter().zip(&c.cards) {
+                        let len = path.len();
+                        path.push(':');
+                        path.push_str(&tp::cards::card_str(card));
+                        walk(ch, path, out);
+                        path.truncate(len);
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.game(|g| {
+            let mut out = Vec::new();
+            walk(&g.root, &mut "r:0".to_string(), &mut out);
+            out
+        })
+    }
+
     /// Per-action incentives at `path` (theta-postflop `Game::set_incentives`), or none.
     pub fn set_incentives(&self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
         self.game_at(path, |g| g.set_incentives(path, incentives))?
