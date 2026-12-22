@@ -10,7 +10,8 @@
 #   runpod.sh status    [POD]                            theta-bench-* pods (or one)
 #   runpod.sh logs      POD [--follow]                   the container's log (v2 SSE stream)
 #   runpod.sh fetch     POD                              results from the pod's log into results/gpu_cloud_<date>_<gpu>/
-#   runpod.sh terminate POD [--dry-run]                  terminate (not stop) and record the cost in the ledger
+#   runpod.sh terminate POD [--dry-run]                  copy and verify the results, terminate (not stop), record the
+#                                                        cost; refuses without the results (--discard-results)
 #   runpod.sh cleanup   [--dry-run]                      terminate every pod named theta-bench-*
 #   runpod.sh run       [launch options] --yes           launch, follow, fetch, ALWAYS terminate (trap), report the cost
 #   runpod.sh fetch-from-text FILE                       decode a saved / pasted log (console) into results/
@@ -57,6 +58,9 @@ note() { echo "runpod.sh: $*" >&2; }
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
 COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=""; PATCH_FILE=""
+# Results (2026-12-21: paid results are never lost): an ssh box's job writes under RESULTS; it is copied to the Mac
+# every SYNC seconds and once more, by checksum, before terminate, which refuses without that copy.
+RESULTS=/root/out; SYNC=${THETA_SYNC_SECS:-120}; DISCARD=0; PRIVATE=0; NOJOB=0; FETCHED=""
 
 KEY=""
 load_key() {
@@ -215,13 +219,19 @@ code_command() {
   printf '%s' 'mkdir -p /opt/theta && cd /opt/theta && git init -q && git remote add origin https://github.com/kkhuong/theta && t0=$(date +%s%N) && git fetch -q --depth 1 origin $THETA_COMMIT && git checkout -q FETCH_HEAD || { echo THETA-NET SLOW fetch failed; exit 4; }; ms=$(( ($(date +%s%N) - t0) / 1000000 + 1 )); kb=$(du -sk .git | cut -f1); mbps=$(awk -v k=$kb -v ms=$ms '"'"'BEGIN { printf "%.1f", k / 1024 / (ms / 1000) }'"'"'); if awk -v m=$mbps -v t=${THETA_MIN_MBPS:-5} '"'"'BEGIN { exit !(m < t) }'"'"'; then echo THETA-NET SLOW $mbps MB/s for $kb KB; exit 4; fi; echo THETA-NET OK $mbps MB/s for $kb KB; if [ -n "${THETA_PATCH_B64:-}" ]; then echo $THETA_PATCH_B64 | base64 -d | gunzip | git apply --whitespace=nowarn || { echo THETA-PATCH-FAILED; exit 5; }; fi; echo THETA-POD-READY; cd /; '
 }
 
+# The machine record (2026-12-21: the CPU behind a published timing table was never saved): machine_info.sh, shipped
+# base64 as the probe is, writes RESULTS/pod_machine.txt before any job and prints it to the log.
+machine_command() {
+  printf '%s' "echo $(base64 < "$HERE/machine_info.sh" | tr -d '\n') | base64 -d > /root/machine_info.sh; bash /root/machine_info.sh $RESULTS | sed s/^/THETA-MACHINE:/; "
+}
+
 inner_command() {
   if [ "$SSH" = 1 ]; then
     # sshd with the public key from the environment, then wait for /root/stop or THETA_BENCH_MINUTES.
-    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl git >/dev/null && '"$(health_command)$(code_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
+    printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl git >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
     return
   fi
-  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
+  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
@@ -240,14 +250,15 @@ pod_body() { # name stop_at
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
     --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
-    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" '{
+    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" \
+    --arg from "$(git -C "$THETA" rev-parse HEAD 2>/dev/null || echo unknown)$([ -z "$(git -C "$THETA" status --porcelain -- . 2>/dev/null | head -1)" ] || echo ' (uncommitted changes)')" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
       cmd: [("timeout --kill-after=60 " + ((($minutes | tonumber) + 30) * 60 | tostring) + " bash -c " + ($inner | @sh))],
       ports: (if $pub != "" then ["22/tcp"] else [] end),
       env: ({NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
             THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick, THETA_BENCH_DEV: $dev,
-            THETA_BENCH_SKIP_MAIN: $skip, THETA_MIN_MBPS: $mbps} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)
+            THETA_BENCH_SKIP_MAIN: $skip, THETA_MIN_MBPS: $mbps, THETA_LAUNCHED_FROM: $from} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)
             + (if $patch != "" then {THETA_PATCH_B64: $patch} else {} end)),
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
@@ -322,19 +333,20 @@ cmd_launch() {
   LAUNCHED=$(echo "$resp" | jq -r '.id')
   [ -n "$LAUNCHED" ] && [ "$LAUNCHED" != null ] || die "create answered without an id: $resp"
   mkdir -p "$THETA/results/gpu_cloud"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LAUNCHED" "$(if [ -n "$CPU" ]; then echo "CPU $CPU x$VCPU"; else echo "$GPU"; fi)" "$CLOUD" "$r" "$MINUTES" "${COMMIT:--}" "$(date -u +%s)" > "$THETA/results/gpu_cloud/.pod-$LAUNCHED"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$LAUNCHED" "$(if [ -n "$CPU" ]; then echo "CPU $CPU x$VCPU"; else echo "$GPU"; fi)" "$CLOUD" "$r" "$MINUTES" "${COMMIT:--}" "$(date -u +%s)" "$([ "$SSH" = 1 ] && echo ssh || echo script)" "$RESULTS" "$PRIVATE" > "$THETA/results/gpu_cloud/.pod-$LAUNCHED"
   echo "launched pod $LAUNCHED ($name); Runpod stops it at $stop"
   start_watchdog "$LAUNCHED" $(((MINUTES + 30) * 60))
+  start_sync "$LAUNCHED"
   { [ -z "$CPU" ] && [ "${THETA_GPU_HEALTH:-1}" != 0 ]; } || [ -n "$COMMIT" ] || return 0
   local h=0
   wait_health "$LAUNCHED" || h=$?
   [ "$h" = 0 ] && [ -n "$PATCH_FILE" ] && { push_patch "$LAUNCHED" || h=2; }
   [ "$h" = 0 ] && return 0
-  [ "$h" = 2 ] && { POD_ARG=$LAUNCHED REASON="patch failed" cmd_terminate || true; die "the patch did not apply on the mirror commit: nothing to retry"; }
+  [ "$h" = 2 ] && { POD_ARG=$LAUNCHED NOJOB=1 REASON="patch failed" cmd_terminate || true; die "the patch did not apply on the mirror commit: nothing to retry"; }
   # Unhealthy: terminated (its cost in the ledger), the host marked bad, and another try (secure cloud after a
   # community host failed: another pool of machines).
   local bad=$LAUNCHED
-  POD_ARG=$bad REASON="unhealthy host (GPU or network)" cmd_terminate || note "TERMINATE FAILED for $bad: runpod.sh cleanup NOW"
+  POD_ARG=$bad NOJOB=1 REASON="unhealthy host (GPU or network)" cmd_terminate || note "TERMINATE FAILED for $bad: runpod.sh cleanup NOW"
   [ "$RETRIES" -gt 0 ] || die "the host was unhealthy (GPU or network) and no retries are left (--retries N)"
   RETRIES=$((RETRIES - 1))
   [ "$CLOUD" = community ] && { note "retrying on secure cloud"; CLOUD=secure; } || note "retrying"
@@ -454,6 +466,7 @@ logs_raw() { # pod follow
 cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
 
 cmd_fetch() {
+  if [ "$DRY" != 1 ] && [ "$(pod_field "$POD_ARG" 8)" = ssh ]; then pull_pod "$POD_ARG" final; return; fi
   local f="$THETA/results/gpu_cloud/.log-$POD_ARG.txt"
   mkdir -p "$(dirname "$f")"
   logs_raw "$POD_ARG" 0 > "$f"
@@ -498,9 +511,126 @@ fetch_from_text() { # file
   [ -f "$dest/${name%.tgz}/summary.txt" ] && cat "$dest/${name%.tgz}/summary.txt"
 }
 
+# --- Results kept on this Mac -----------------------------------------------------------------------------------------
+pod_field() { cut -f"$2" "$THETA/results/gpu_cloud/.pod-$1" 2>/dev/null || true; } # pod column of its launch record
+pod_dest() { # pod: where its files are kept; --private pods (library data) under a git-ignored folder
+  if [ "$(pod_field "$1" 10)" = 1 ]; then echo "$THETA/results/gpu_cloud/.private/$1"; else echo "$THETA/results/gpu_cloud/pods/$1"; fi
+}
+limit() { # seconds command...: stops waiting for the command after that long
+  local s=$1 p k rc=0; shift
+  "$@" & p=$!
+  (sleep "$s"; kill "$p") >/dev/null 2>&1 & k=$!
+  wait "$p" || rc=$?
+  kill "$k" 2>/dev/null || true
+  return "$rc"
+}
+
+# Moves every file under NEW into KEPT. A file that changed other than by growing at its end (a log) keeps its older
+# copy as NAME.N.old: a job that overwrites or restarts its output loses nothing. Files deleted in the pod stay here.
+keep_files() { # new kept
+  local f old n
+  (cd "$1" && find . -type f -print) | while IFS= read -r f; do
+    old="$2/$f"
+    mkdir -p "$(dirname "$old")"
+    if [ -f "$old" ] && ! head -c "$(wc -c < "$old" | tr -d ' ')" "$1/$f" | cmp -s - "$old"; then
+      n=1; while [ -e "$old.$n.old" ]; do n=$((n + 1)); done
+      mv "$old" "$old.$n.old" || return 1
+    fi
+    mv "$1/$f" "$old" || return 1
+  done
+}
+
+# Copies an ssh box's results folder here. `final`: every file compared with the pod's sha256 list (taken before the
+# copy), the folder must hold more than the machine record, and the list is saved as SHA256SUMS; up to 3 tries (a file still being written
+# does not match).
+pull_pod() { # pod [final]
+  local pod=$1 final=${2:-} dir dest tmp sshc try
+  dir=$(pod_field "$pod" 9); dir=${dir:-$RESULTS}
+  dest=$(pod_dest "$pod"); mkdir -p "$dest"
+  sshc=$(cmd_ssh_for "$pod")
+  [ -n "$sshc" ] || { note "no ssh to $pod: its results were not copied"; return 1; }
+  sshc="$sshc -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o BatchMode=yes -o LogLevel=ERROR"
+  $sshc "bash -s -- $dir" < "$HERE/machine_info.sh" >/dev/null 2>&1 || note "$pod: the machine record (pod_machine.txt) could not be written"
+  for try in 1 2 3; do
+    tmp=$(mktemp -d "$(dirname "$dest")/.pull-XXXXXX")
+    if $sshc "cd $dir && find . -type f -exec sha256sum {} +" < /dev/null > "$tmp/sums" 2>/dev/null \
+      && mkdir "$tmp/new" && $sshc "cd $dir && find . -type f -print0 | tar --null -czf - -T -" < /dev/null 2>/dev/null | tar -C "$tmp/new" -xzf - 2>/dev/null \
+      && { [ "$final" != final ] || { grep -qv ' ./pod_machine.txt$' "$tmp/sums" && (cd "$tmp/new" && shasum -a 256 -c "$tmp/sums" >/dev/null 2>&1); }; } \
+      && keep_files "$tmp/new" "$dest"; then
+      if [ "$final" = final ]; then
+        mv "$tmp/sums" "$dest/SHA256SUMS"
+        { echo "pod: $pod"; echo "machine: $(pod_field "$pod" 2) ($(pod_field "$pod" 3))"; echo "commit: $(pod_field "$pod" 6)"; echo "folder: $dir"; echo "fetched: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > "$dest/POD.txt"
+        note "results of $pod: $(wc -l < "$dest/SHA256SUMS" | tr -d ' ') files in $dest (checksums ok): commit them"
+      fi
+      rm -rf "$tmp"; return 0
+    fi
+    [ -s "$tmp/sums" ] || [ "$final" != final ] || note "try $try: nothing readable in $dir of $pod"
+    rm -rf "$tmp"
+    [ "$final" = final ] || return 1
+    [ "$try" = 3 ] || sleep "${THETA_PULL_RETRY:-5}"
+  done
+  note "the results of $pod could not be copied and verified"
+  return 1
+}
+
+save_pod_log() { # pod: a script pod's log so far
+  local dest tmp
+  dest=$(pod_dest "$1"); mkdir -p "$dest"
+  tmp=$(mktemp -d "$(dirname "$dest")/.pull-XXXXXX")
+  logs_raw "$1" 0 > "$tmp/pod.log" 2>/dev/null || true
+  if [ -s "$tmp/pod.log" ]; then keep_files "$tmp" "$dest"; fi
+  rm -rf "$tmp"
+}
+
+start_sync() { # pod
+  [ "$DRY" = 1 ] && return 0
+  local base="$THETA/results/gpu_cloud"
+  nohup "$HERE/runpod.sh" sync-loop "$1" > "$base/.sync-$1.log" 2>&1 < /dev/null &
+  echo $! > "$base/.sync-$1.pid"
+  note "results of $1 are copied here every $SYNC s"
+}
+stop_sync() { # pod: only the process start_sync made
+  local f="$THETA/results/gpu_cloud/.sync-$1.pid" p
+  p=$(cat "$f" 2>/dev/null || true)
+  if [ -n "$p" ] && ps -p "$p" -o command= 2>/dev/null | grep -q "sync-loop $1"; then kill "$p" 2>/dev/null || true; fi
+  rm -f "$f"
+}
+cmd_sync_loop() { # until the launch record is gone (terminate removes it)
+  local meta="$THETA/results/gpu_cloud/.pod-$POD_ARG"
+  while sleep "$SYNC"; [ -f "$meta" ]; do
+    if [ "$(pod_field "$POD_ARG" 8)" = ssh ]; then pull_pod "$POD_ARG" || true; else save_pod_log "$POD_ARG" || true; fi
+  done
+}
+
+# Before terminate: the results are here and verified, or terminate refuses. Exceptions: no job ran (NOJOB: an
+# unhealthy host, a failed patch, a pod that never started), --discard-results, a pod already gone, and the watchdog,
+# which tries for 3 minutes and then terminates whatever came of it (the cost cap wins).
+keep_results() { # pod
+  local pod=$1 how gone
+  if [ "$NOJOB" = 1 ]; then stop_sync "$pod"; return 0; fi
+  if [ "$DISCARD" = 1 ]; then stop_sync "$pod"; note "--discard-results: anything on $pod not copied yet is lost"; return 0; fi
+  gone=$(api GET "$V2/pods/$pod" 2>&1 >/dev/null || true)
+  case $gone in "HTTP 404"*) stop_sync "$pod"; note "$pod is already gone; what was copied is in $(pod_dest "$pod")"; return 0 ;; esac
+  how=$(pod_field "$pod" 8)
+  if [ -z "$how" ]; then if [ -n "$(cmd_ssh_for "$pod")" ]; then how=ssh; else how=script; fi; fi
+  stop_sync "$pod"
+  if [ "${REASON:-}" = watchdog ]; then
+    if [ "$how" = ssh ]; then limit 180 pull_pod "$pod" final || note "WATCHDOG: the last copy of $pod failed; terminating anyway"
+    else limit 180 save_pod_log "$pod" || true; fi
+    return 0
+  fi
+  [ "$FETCHED" = "$pod" ] && return 0
+  if [ "$how" = ssh ]; then pull_pod "$pod" final && return 0
+  else save_pod_log "$pod" || true; (POD_ARG=$pod; cmd_fetch) && return 0; fi
+  [ -f "$THETA/results/gpu_cloud/.pod-$pod" ] && start_sync "$pod"
+  note "NOT terminated: the final copy of $pod's results failed. It keeps costing money until the watchdog. Fix the copy (runpod.sh fetch $pod), or pass --discard-results if there is nothing to keep (results folder: --results, default /root/out)"
+  return 1
+}
+
 # Terminate (never only stop): v2 DELETE, the v1 DELETE as a fallback; then the cost into the ledger.
 cmd_terminate() { # uses POD_ARG
   local pod=$POD_ARG meta pod_json rate started mins cost src gpu cloud commit launched_at
+  [ "$DRY" = 1 ] || keep_results "$pod" || return 1
   pod_json=$(api GET "$V2/pods/$pod" 2>/dev/null || true)
   if [ "$DRY" = 1 ]; then api DELETE "$V2/pods/$pod"; echo "dry run: would terminate $pod (v1 DELETE $V1/pods/$pod as the fallback)"; return 0; fi
   if api DELETE "$V2/pods/$pod" > /dev/null; then
@@ -513,7 +643,7 @@ cmd_terminate() { # uses POD_ARG
   [ "$DRY" = 1 ] && return 0
   meta="$THETA/results/gpu_cloud/.pod-$pod"
   [ -f "$meta" ] || { note "no launch record for $pod; add its cost with ledger-add"; return 0; }
-  IFS=$'\t' read -r _ gpu cloud rate _ commit launched_at < "$meta"
+  IFS=$'\t' read -r _ gpu cloud rate _ commit launched_at _ < "$meta"
   # Billed time: from the pod's start (else the launch) until now, rounded up to a minute.
   started=$(echo "$pod_json" | jq -r '.startedAt // .createdAt // empty' 2>/dev/null || true)
   local t0=$launched_at
@@ -544,8 +674,10 @@ cmd_run() {
   cmd_launch
   [ "$DRY" = 1 ] && { note "dry run: would follow the log until the results block, fetch, then terminate"; return 0; }
   local pod=$LAUNCHED log="$THETA/results/gpu_cloud/.log-$LAUNCHED.txt" deadline status
-  # Whatever happens from here (error, Ctrl-C, results), the pod is terminated.
-  trap 'POD_ARG='"$pod"'; REASON=run; cmd_terminate || note "TERMINATE FAILED: runpod.sh cleanup NOW"' EXIT
+  # Whatever happens from here (error, Ctrl-C, results), the pod is terminated, once its results are on this Mac (or
+  # it never ran a job). Without them it is left to the watchdog, so they can still be fetched by hand.
+  NOJOB=1
+  trap 'POD_ARG='"$pod"'; REASON=run; cmd_terminate || note "NOT terminated (see above): fix it and runpod.sh terminate '"$pod"'; the watchdog ends it anyway"' EXIT
   trap 'exit 130' INT TERM
   deadline=$(( $(date +%s) + (MINUTES + 25) * 60 ))
   note "waiting for $pod to run"
@@ -555,6 +687,7 @@ cmd_run() {
     [ "$(date +%s)" -lt "$deadline" ] || die "pod never started"
     sleep 15
   done
+  NOJOB=0
   note "running; following the log into $log"
   : > "$log"
   while [ "$(date +%s)" -lt "$deadline" ]; do
@@ -573,9 +706,9 @@ cmd_run() {
     case $status in RUNNING) sleep 5 ;; *) note "pod is $status"; break ;; esac
   done
   if grep -q 'THETA-RESULTS-END' "$log"; then
-    fetch_from_text "$log" || note "decode failed; the log is in $log"
+    (fetch_from_text "$log") && FETCHED=$pod || note "decode failed; the log is in $log"
   else
-    fetch_exec "$pod" "$log.exec" && fetch_from_text "$log.exec" || note "no results (log in $log)"
+    fetch_exec "$pod" "$log.exec" && (fetch_from_text "$log.exec") && FETCHED=$pod || note "no results (log in $log)"
   fi
 }
 
@@ -587,7 +720,7 @@ cmd_ledger_add() {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-[ $# -ge 1 ] || { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 CMD=$1; shift
 REASON=""
 while [ $# -gt 0 ]; do
@@ -606,12 +739,15 @@ while [ $# -gt 0 ]; do
     --reason) REASON=$2; shift ;;
     --retries) RETRIES=$2; shift ;;
     --code) CODE=1 ;;
+    --results) RESULTS=$2; shift ;;
+    --private) PRIVATE=1 ;;
+    --discard-results) DISCARD=1 ;;
     --yes) YES=1 ;;
     --dry-run) DRY=1 ;;
     --quick) QUICK=1 ;;
     --follow) FOLLOW=1 ;;
     --all) ALL=1 ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) if [ "$CMD" = fetch-from-text ]; then FILE=$1; else POD_ARG=$1; fi ;;
   esac
@@ -621,6 +757,8 @@ case $CLOUD in secure|community) ;; *) die "--cloud secure or community" ;; esac
 case $SCRIPT in scripts/gpu-cloud/*.sh) ;; *) die "--script scripts/gpu-cloud/NAME.sh" ;; esac
 case $SCRIPT in *[!A-Za-z0-9_./-]*|*..*) die "--script: a plain path under scripts/gpu-cloud/" ;; esac
 [ -f "$THETA/$SCRIPT" ] || die "--script $SCRIPT: no such file in this checkout"
+case $RESULTS in /*) ;; *) die "--results: an absolute directory in the pod" ;; esac
+case $RESULTS in *[!A-Za-z0-9_./-]*|*..*) die "--results: a plain absolute path" ;; esac
 case $VCPU in ''|*[!0-9]*) die "--vcpu N (a power of two)" ;; esac
 case $MINUTES in ''|*[!0-9]*) die "--minutes N (whole minutes)" ;; esac
 case $RETRIES in ''|*[!0-9]*) die "--retries N (unhealthy GPU hosts tried again, default 2)" ;; esac
@@ -633,6 +771,7 @@ case $CMD in
   launch) cmd_launch ;;
   status) cmd_status ;;
   gone) cmd_gone ;;
+  sync-loop) [ -n "$POD_ARG" ] || die "sync-loop POD"; cmd_sync_loop ;;
   logs) [ -n "$POD_ARG" ] || die "logs POD"; cmd_logs ;;
   fetch) [ -n "$POD_ARG" ] || die "fetch POD"; cmd_fetch ;;
   terminate) [ -n "$POD_ARG" ] || die "terminate POD"; cmd_terminate ;;

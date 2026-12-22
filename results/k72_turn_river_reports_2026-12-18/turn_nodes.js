@@ -2,7 +2,7 @@
 // Usage: node report.js  -> out_C2/turn_bb.json, turn_btn.json, and river probes; log in out_C2/report_log.txt
 const { spawn } = require('child_process'); const fs = require('fs'); const path = require('path');
 const OUT = path.join(__dirname, 'out_C2');
-const SERVER = process.env.THETA_WEBSITE || '/Users/kkhuong/Code/theta/target/release/theta-website';
+const SERVER = process.env.THETA_WEBSITE || path.join(__dirname, '../../target/release/theta-website');
 const logf = path.join(OUT, 'report_log.txt');
 const log = (s) => { const l = `${new Date().toISOString().slice(11, 19)} ${s}`; console.log(l); fs.appendFileSync(logf, l + '\n'); };
 const srv = spawn(SERVER, ['mcp', '--root', OUT], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, THETA_MEMORY_MB: '6500' } });

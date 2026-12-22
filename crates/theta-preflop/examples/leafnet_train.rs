@@ -151,6 +151,26 @@ fn net_inputs(lines: &[serde_json::Value], tour: bool) -> Result<(bool, usize), 
     Ok((icm, if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS }))
 }
 
+/// The data files as the net's meta keeps them (it ships with theta): relative to the working folder, or the last
+/// folder and the file name for a file outside it; never a home folder.
+fn portable_paths(data: &str) -> String {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let one = |p: &str| {
+        let path = std::path::Path::new(p);
+        if path.is_relative() {
+            return p.to_string();
+        }
+        match path.strip_prefix(&cwd) {
+            Ok(inside) => inside.display().to_string(),
+            Err(_) => {
+                let parts: Vec<_> = path.iter().collect();
+                parts[parts.len().saturating_sub(2)..].iter().collect::<std::path::PathBuf>().display().to_string()
+            }
+        }
+    };
+    data.split(',').map(one).collect::<Vec<_>>().join(",")
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let data = &args[0];
@@ -378,7 +398,7 @@ fn main() {
         "description": if icm { "theta's ICM leaf net: per hand class, postflop minus check-down value (share of what the pot is worth to the player in prize money) of a heads-up flop under tournament payouts, from exact single-flop ICM solves of random spots (and chip spots, ICM features 0)" } else { "theta's leaf net: per hand class, postflop minus check-down value (share of the pot) of a heads-up flop, from theta-realize's exact single-flop solves of random spots" },
         "icm": icm,
         "tournament_features": tour,
-        "data": data, "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden,
+        "data": portable_paths(data), "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden,
         "solver": "theta-realize defaults: flop 33%, turn 75%, river check / all-in, all-in the only raise, cap 2, 2% pot or 60 iterations, 16-bit, floor 0.002",
         "split": split.report(),
         "holdout_rms": held, "training_rms": trained, "checkdown_rms": zero, "linear_rms": linear,

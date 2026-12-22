@@ -14,7 +14,7 @@
 // The solving is solve.js (a live session on the server, kept across reloads); node commands
 // (locks, edits, prunes) are nodecmds.js, on push/fold and full trees alike.
 
-import { handTree, joinPath as childPath } from './hand.js';
+import { handTree, joinPath as childPath, postflopPlace } from './hand.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
@@ -632,8 +632,7 @@ export function preflopPage() {
     const n = spot.args.stacks.length;
     const live = [...Array(n).keys()].filter((i) => !st.folded[i]);
     if (live.length !== 2 || live.some((i) => st.allIn?.[i] || !(st.stacks[i] > 0))) return null;
-    const order = (i) => (n === 2 ? (i === 1 ? 0 : 1) : i === n - 2 ? 0 : i === n - 1 ? 1 : i + 2);
-    const [oop, ip] = live.sort((x, y) => order(x) - order(y));
+    const [oop, ip] = live.sort((x, y) => postflopPlace(n, spot.args.skip_sb, x) - postflopPlace(n, spot.args.skip_sb, y));
     const steps = [...lineOf(last.nodes, last.root, path).slice(0, -1), { node, taken: a.index }];
     const { weights } = rangesAt(spot, steps);
     const bb = spot.args.big_blind;

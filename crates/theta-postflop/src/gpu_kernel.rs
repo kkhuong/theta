@@ -11,21 +11,26 @@
 //! `sync_strategy_sums`, `finish`):
 //! - the **breadth-first** kernel (`gpu::GpuSolver`): one dispatch per tree level, prefix-sum showdowns (`term_ps`)
 //!   since 2026-12-20 (results/gtopen_port_2026-12-20). The default wherever it measured faster (`subtree_slower`):
-//!   ranges under `MIN_SUBTREE_HANDS` hands, flop trees, and since 2026-12-20 rivers and turns in every storage
-//!   (results/gpu_speed_2026-12-20), and what the subtree kernel does not support yet (exact bunching).
+//!   ranges under `MIN_SUBTREE_HANDS` hands, flop trees, and since 2026-12-20 turns and river trees of
+//!   `MIN_BREADTH_FIRST_RIVER_NODES` nodes or more in every storage (results/gpu_speed_2026-12-20), and what the
+//!   subtree kernel does not support yet (exact bunching).
 //! - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): a depth-first walk per threadgroup, about 16x less
-//!   GPU working memory (results/gpu_subtree_2026-12-18). It runs where the breadth-first kernel's working rows
-//!   (`breadth_first_bytes`) would not fit half the available memory, saying so in `GpuRun::note`.
+//!   GPU working memory (results/gpu_subtree_2026-12-18). It runs small river trees (faster there), and where the
+//!   breadth-first kernel's working rows (`breadth_first_bytes`) would not fit half the available memory, saying so
+//!   in `GpuRun::note`.
 //!
-//! Neither runs 16-bit storage, separable or marginal bunching or the trust-the-read game; those solve on the
-//! CPU (node locks run on both since 2026-12-21, `subtree_plan::lock_entry`) (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
+//! 16-bit storage runs on the subtree kernel only (2026-12-21; without bunching or locks); node locks run on both
+//! (2026-12-21, `subtree_plan::lock_entry`). Neither runs separable or marginal bunching, compact storage with sums or
+//! the trust-the-read game; those solve on the CPU (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
 //! ran and why. The routing is host-side only.
 //!
 //! Elsewhere (Linux, Windows) the run is the same subtree walk written once in CubeCL (`gpu_cubecl::CubeclSolver`,
 //! `Kernel::Cubecl`: CUDA when built with `gpu-cubecl-cuda` and the driver starts, else CubeCL's wgpu runtime on
 //! Vulkan / DX12), or the hand-written WGSL kernel (`gpu_wgpu::WgpuSolver`, `Kernel::Wgpu`), with no GPU fallback:
-//! what they refuse (bunching, compact and 16-bit storage; locks on the WGSL kernel) solves on the CPU with the reason. Their steps return
-//! the device's error (a lost device, a driver's watchdog), which the Metal kernels never give.
+//! what they refuse solves on the CPU with the reason. CubeCL runs locks, compact and 16-bit storage and exact bunching
+//! (2026-12-21; not 16-bit with bunching or locks); the WGSL kernel has none of these. Their steps return
+//! the device's error (a lost device, a driver's watchdog), as the Metal kernels' do since 2026-12-21 (`gpu_fault`): the
+//! first error ends the run, the rows are not to be used, and the caller solves again from scratch on the CPU.
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu::GpuSolver;
@@ -167,6 +172,8 @@ macro_rules! each {
 pub struct GpuRun {
     inner: Inner,
     note: Option<String>,
+    /// Why a step failed (`crate::gpu_fault`): the rows are half updated, every later call returns this.
+    failed: Option<String>,
 }
 
 /// Why the subtree kernel cannot run `game` (bunching, the trust-the-read game), checked without building anything (its
@@ -186,8 +193,8 @@ pub fn subtree_unsupported(game: &Game) -> Option<String> {
 
 /// Where the breadth-first kernel measured faster than the subtree kernel alone: ranges under `MIN_SUBTREE_HANDS`
 /// hands, flop trees (the serial top walk; the CPU+GPU split walks the top tree on the CPU, so this does not apply
-/// to it), and since its prefix-sum showdowns (`term_ps`, results/gtopen_port_2026-12-20) rivers and turns too
-/// (results/gpu_speed_2026-12-20). The memory check comes on top (`GpuRun::start`): where the breadth-first kernel's
+/// to it), and since its prefix-sum showdowns (`term_ps`, results/gtopen_port_2026-12-20) turns and river trees of
+/// `MIN_BREADTH_FIRST_RIVER_NODES` nodes or more (results/gpu_speed_2026-12-20); None: the subtree kernel is faster. The memory check comes on top (`GpuRun::start`): where the breadth-first kernel's
 /// working rows would not fit, the subtree kernel runs anyway.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub fn subtree_slower(game: &Game) -> Option<String> {
@@ -199,9 +206,29 @@ pub fn subtree_slower(game: &Game) -> Option<String> {
         Some(format!("{maxh} hands: under {MIN_SUBTREE_HANDS} the breadth-first kernel is faster"))
     } else if game.cfg.board.len() < 4 {
         Some("a flop tree: the breadth-first kernel is faster (the subtree kernel walks its top tree in one threadgroup)".into())
+    } else if game.cfg.board.len() == 4 {
+        Some("a turn tree: the breadth-first kernel with prefix-sum showdowns is faster".into())
     } else {
-        let street = if game.cfg.board.len() == 4 { "turn" } else { "river" };
-        Some(format!("a {street} tree: the breadth-first kernel with prefix-sum showdowns is faster"))
+        // Rivers: the breadth-first kernel's dispatch per level pays on a big tree only (results/gpu_speed_2026-12-20:
+        // 141 nodes 1.0-1.28x faster, 33 nodes 0.68-0.97x).
+        let nodes = river_nodes(&game.root);
+        (nodes >= MIN_BREADTH_FIRST_RIVER_NODES).then(|| {
+            format!("a river tree of {nodes} nodes: the breadth-first kernel with prefix-sum showdowns is faster")
+        })
+    }
+}
+
+/// River trees from this many nodes run on the breadth-first kernel, smaller ones on the subtree kernel (both measured,
+/// results/gpu_speed_2026-12-20: 33-node trees 0.68-0.97x on the breadth-first kernel, 141-node ones 1.0-1.28x).
+pub const MIN_BREADTH_FIRST_RIVER_NODES: u64 = 64;
+
+/// The nodes of a river tree (decisions and terminals).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+fn river_nodes(n: &crate::tree::Node) -> u64 {
+    match n {
+        crate::tree::Node::Action(a) => 1 + a.children.iter().map(river_nodes).sum::<u64>(),
+        crate::tree::Node::Chance(c) => 1 + c.built_children().iter().map(river_nodes).sum::<u64>(),
+        _ => 1,
     }
 }
 
@@ -337,13 +364,13 @@ impl GpuRun {
                 let (client, info) = crate::gpu_cubecl::device()?;
                 let s = CubeclSolver::new(client, game)?;
                 let checks = if s.is_unchecked() { "unchecked" } else { "bounds-checked" };
-                Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())) })
+                Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())), failed: None })
             }
             #[cfg(feature = "gpu-wgpu")]
             Family::Wgsl => {
                 let s = WgpuSolver::new(game)?;
                 let note = format!("wgpu kernel on {} ({:?})", s.adapter().name, s.adapter().backend);
-                Ok(GpuRun { inner: Inner::Wgpu(Box::new(s)), note: Some(note) })
+                Ok(GpuRun { inner: Inner::Wgpu(Box::new(s)), note: Some(note), failed: None })
             }
             #[allow(unreachable_patterns)]
             f => Err(format!("this theta was built without the {} kernel", f.name())),
@@ -375,18 +402,18 @@ impl GpuRun {
         };
         let why = match refusal.clone() {
             None => match SubtreeSolver::new(game) {
-                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: note.take() }),
+                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: note.take(), failed: None }),
                 Err(e) => e,
             },
             Some(why) => why,
         };
         match GpuSolver::new(game) {
-            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")) }),
+            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")), failed: None }),
             Err(e) => {
                 // Preferred for speed but refused: the subtree kernel, when it takes the game and was not tried yet.
                 if refusal.is_some() && subtree_unsupported(game).is_none() {
                     if let Ok(s) = SubtreeSolver::new(game) {
-                        return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")) });
+                        return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")), failed: None });
                     }
                 }
                 Err(if e == why { e } else { format!("{e} (subtree kernel: {why})") })
@@ -414,23 +441,37 @@ impl GpuRun {
         self.note.as_deref()
     }
 
-    /// `count` iterations.
+    /// `count` iterations. An error (the device's, or no trace of the work: `crate::gpu_fault`) ends the run: the game's
+    /// rows may be half updated (they can be the GPU's own buffers), so start it again (`Game::restart_solve`).
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
-        each!(&mut self.inner, s => wrap(s.iterate(count)))
+        self.usable()?;
+        let done = each!(&mut self.inner, s => s.iterate(count));
+        self.failed = done.as_ref().err().cloned();
+        done
+    }
+
+    fn usable(&self) -> Result<(), String> {
+        self.failed.clone().map_or(Ok(()), Err)
     }
 
     /// The strategy sums (last-iterate mode: what stands in for them) into the game, for its readers.
     pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
+        self.usable()?;
+        crate::gpu_fault::copy_back()?;
         each!(&self.inner, s => wrap(s.sync_strategy_sums(game)))
     }
 
     /// The regrets and sums into the game (it can then iterate on the CPU, be locked or saved).
     pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
+        self.usable()?;
+        crate::gpu_fault::copy_back()?;
         each!(&self.inner, s => wrap(s.write_back(game)))
     }
 
     /// The end of the run: `write_back` and the iteration count into the game.
     pub fn finish(self, game: &mut Game) -> Result<(), String> {
+        self.usable()?;
+        crate::gpu_fault::copy_back()?;
         each!(self.inner, s => wrap(s.finish(game)))
     }
 
@@ -450,7 +491,7 @@ impl GpuRun {
     }
 }
 
-/// A step's result as `Result`: the Metal kernels' steps return `()`, the wgpu kernel's the device's error.
+/// A copy back into the game as `Result`: the Metal kernels read memory they share (`()`), the others ask the device.
 trait Step {
     fn into_result(self) -> Result<(), String>;
 }
@@ -480,18 +521,74 @@ mod tests {
     const IP: &str = "AA,KK,JJ,TT,77,AK,AQ,AJ,KQ,KJ,KT,QJ,JT,T9s,98s,87s,A4s,K9s";
 
     fn game(board: &str, oop: &str, ip: &str) -> Game {
-        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        game_menu(board, oop, ip, &[50.0], &[100.0], 2, 150.0)
+    }
+
+    /// A bigger menu: a river tree of `MIN_BREADTH_FIRST_RIVER_NODES` nodes or more.
+    fn big(board: &str, oop: &str, ip: &str) -> Game {
+        game_menu(board, oop, ip, &[25.0, 33.0, 75.0, 150.0], &[50.0, 100.0], 3, 1000.0)
+    }
+
+    fn game_menu(board: &str, oop: &str, ip: &str, bet: &[f64], raise: &[f64], cap: u32, stack: f64) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: stack, cap, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
-                cfg.sizes[p][st].bet = vec![50.0];
-                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].bet = bet.to_vec();
+                cfg.sizes[p][st].raise = raise.to_vec();
                 cfg.sizes[p][st].allin = true;
             }
         }
         Game::new(cfg, [&Range::parse(oop).unwrap(), &Range::parse(ip).unwrap()]).unwrap()
     }
 
-    /// The routing rules: the breadth-first kernel where it measured faster (rivers, turns, flops, small ranges) and
+    /// The GPU-CPU gap on the routing test's big river against the CPU's own rounding noise: exploitability (% of the
+    /// pot, both read by the CPU, f32 and f64) at 60 to 1,000 iterations of the CPU, the CPU with its root weights
+    /// moved by one f32 step (four ways) and both kernels. A measurement: run it by name with `--run-ignored all`.
+    #[test]
+    #[ignore = "a measurement, run by name"]
+    fn big_river_gap_against_cpu_rounding_noise() {
+        if !GpuRun::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let checks = [60u32, 120, 300, 1000];
+        let nudged = |how: usize| {
+            let mut g = big("Ks 7d 2c 5h 9s", OOP, IP);
+            for p in 0..2 {
+                for (i, w) in g.t.weights[p].iter_mut().enumerate() {
+                    if how == p + 1 || how == 3 || (how == 4 && i % 2 == 0) {
+                        *w = f32::from_bits(w.to_bits() + 1);
+                    }
+                }
+            }
+            g
+        };
+        let show = |name: &str, g: &Game| {
+            let pct = 100.0 / g.cfg.pot;
+            eprintln!("{name:24} {:5} its: f32 {:.5} f64 {:.5} EV {:?}", g.iteration, g.exploitability_fast().0 * pct, g.exploitability().0 * pct, g.ev_fast());
+        };
+        for (how, name) in ["CPU", "CPU, oop +1 step", "CPU, ip +1 step", "CPU, both +1 step", "CPU, every other hand"].iter().enumerate() {
+            let mut g = nudged(how);
+            for c in checks {
+                while g.iteration < c {
+                    g.iterate();
+                }
+                show(name, &g);
+            }
+        }
+        for (budget, how) in [(None, 0), (Some(0), 0), (None, 3), (Some(0), 3)] {
+            for c in checks {
+                let mut g = nudged(how);
+                let mut run = GpuRun::start_with_budget(&mut g, budget).unwrap();
+                let name = format!("{}{}", run.kernel().name(), if how == 0 { "" } else { ", both +1" });
+                run.iterate(c).unwrap();
+                run.finish(&mut g).unwrap();
+                show(&name, &g);
+            }
+        }
+    }
+
+    /// The routing rules: the breadth-first kernel where it measured faster (big rivers, turns, flops, small ranges) and
     /// its working rows fit, else the subtree kernel saying why; the breadth-first one for exact bunching (with the
     /// reason); an error with both reasons when neither accepts the game. Both kernels' answers agree with the CPU.
     #[test]
@@ -502,30 +599,44 @@ mod tests {
             return;
         }
         let board = "Ks 7d 2c 5h 9s";
-        let mut cpu = game(board, OOP, IP);
-        for _ in 0..60 {
+        let mut cpu = big(board, OOP, IP);
+        assert!(river_nodes(&cpu.root) >= MIN_BREADTH_FIRST_RIVER_NODES, "{}", river_nodes(&cpu.root));
+        for _ in 0..1000 {
             cpu.iterate();
         }
         let ec = cpu.exploitability_fast().0;
-        // Wide enough ranges, plain chip EV: the breadth-first kernel (faster on rivers and turns since its prefix-sum
-        // showdowns), saying why; with no memory for its working rows, the subtree kernel, saying why.
+        // Wide enough ranges, plain chip EV, a big river tree: the breadth-first kernel (faster on turns and big
+        // rivers since its prefix-sum showdowns), saying why; with no memory for its working rows, the subtree kernel,
+        // saying why.
         for (budget, kernel, says) in [(None, Kernel::BreadthFirst, "river tree"), (Some(0), Kernel::Subtree, "working rows")] {
-            let mut g = game(board, OOP, IP);
+            let mut g = big(board, OOP, IP);
             assert!(g.t.hands[0].len().min(g.t.hands[1].len()) >= MIN_SUBTREE_HANDS);
             let mut run = GpuRun::start_with_budget(&mut g, budget).unwrap();
             assert_eq!(run.kernel(), kernel);
             assert!(run.note().is_some_and(|n| n.contains(says)), "{:?}", run.note());
-            run.iterate(60).unwrap();
+            run.iterate(1000).unwrap();
             run.finish(&mut g).unwrap();
             let eg = g.exploitability_fast().0;
-            assert!((ec - eg).abs() <= 1e-3 * ec.abs().max(1e-3), "{kernel:?}: exploitability CPU {ec} vs GPU {eg}");
+            // Compared once converged: 0.005 % of the pot at 1,000 iterations (CPU 0.0151, breadth-first 0.0156, subtree
+            // 0.0158). Early iterates of this river amplify rounding, so they say nothing about a kernel: at 60
+            // iterations the CPU alone reads 1.99-2.29 % with its root weights moved by one f32 step, the kernels
+            // 2.17-2.55 %; at 1,000 those CPU runs span 0.0144-0.0161 (`big_river_gap_against_cpu_rounding_noise`).
+            assert!((ec - eg).abs() <= 5e-5 * cpu.cfg.pot, "{kernel:?}: exploitability CPU {ec} vs GPU {eg}");
         }
         // A budget the working rows fit: the breadth-first kernel.
-        let mut g = game(board, OOP, IP);
+        let mut g = big(board, OOP, IP);
         let need = breadth_first_bytes(&g);
         assert_eq!(GpuRun::start_with_budget(&mut g, Some(need)).unwrap().kernel(), Kernel::BreadthFirst);
-        let mut g = game(board, OOP, IP);
+        let mut g = big(board, OOP, IP);
         assert_eq!(GpuRun::start_with_budget(&mut g, Some(need - 1)).unwrap().kernel(), Kernel::Subtree);
+
+        // A small river tree: the subtree kernel (faster there), no note.
+        let mut g = game(board, OOP, IP);
+        assert!(river_nodes(&g.root) < MIN_BREADTH_FIRST_RIVER_NODES, "{}", river_nodes(&g.root));
+        let run = GpuRun::start_with_budget(&mut g, None).unwrap();
+        assert_eq!(run.kernel(), Kernel::Subtree);
+        assert!(run.note().is_none(), "{:?}", run.note());
+        run.finish(&mut g).unwrap();
 
         // A turn: the breadth-first kernel.
         let mut g = game("Ks 7d 2c 5h", OOP, IP);
@@ -564,9 +675,9 @@ mod tests {
         assert!(run.note().is_some_and(|n| n.contains("flop")), "{:?}", run.note());
         run.finish(&mut g).unwrap();
 
-        // The compact storage (8-bit river rows): breadth-first, or the subtree kernel when only it fits.
+        // The compact storage (8-bit river rows): breadth-first on a big river, or the subtree kernel when only it fits.
         for (budget, kernel) in [(None, Kernel::BreadthFirst), (Some(0), Kernel::Subtree)] {
-            let mut g = crate::tree::build_compact(|| game(board, OOP, IP));
+            let mut g = crate::tree::build_compact(|| big(board, OOP, IP));
             g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
             let run = GpuRun::start_with_budget(&mut g, budget).unwrap();
             assert_eq!(run.kernel(), kernel);
@@ -694,5 +805,11 @@ mod cubecl_tests {
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
         assert!(e.contains("bunching"), "{e}");
+        // 16-bit storage with exact bunching: each runs alone, the two together are untested, so refused.
+        let mut g = crate::tree::build_16bit(|| game(board));
+        assert!(g.is_compressed());
+        g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
+        let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
+        assert!(e.contains("16-bit storage with bunching"), "{e}");
     }
 }

@@ -947,4 +947,32 @@ mod tests {
         let bad = FlopCurve { stacks: vec![0.0, 0.0, 1.0], ..c.clone() };
         assert!(bad.validate().is_err());
     }
+
+    /// Data labels: the GPU failing at any step of a flop solve gives the CPU's label to the bit, with the reason; a
+    /// half-solved flop never becomes a label.
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal")]
+    fn a_gpu_failure_never_makes_a_label() {
+        use crate::gpu_fault::{inject, Fault};
+        if flop_gpu_ready().is_err() {
+            return;
+        }
+        let r = [Range::parse("AA-99,AK,AQ,KQ").unwrap(), Range::parse("JJ-66,AJ,KJ,QJ,JT").unwrap()];
+        let solve = |device| solve_flop_evs_on(device, "Ks 7d 2c", 10.0, 20.0, &bets(), [&r[0].0, &r[1].0], 0.0, 60, FlopPayoff::Chips).unwrap();
+        let bits = |s: &FlopSolved| -> Vec<(usize, u64, u64)> { s.evs.hands.iter().flatten().map(|&(c, a, b)| (c, a.to_bits(), b.to_bits())).collect() };
+        inject(None);
+        let good = solve(FlopDevice::Gpu);
+        assert!(good.device == FlopDevice::Gpu && good.gpu_refused.is_none(), "{:?}", good.gpu_refused);
+        let cpu = solve(FlopDevice::Cpu);
+        // 60 iterations: three steps of 20.
+        for (skip, fault) in [(0, Fault::Error), (1, Fault::LateError), (1, Fault::Silent), (2, Fault::Silent), (2, Fault::Error), (2, Fault::CopyBack)] {
+            inject(Some((skip, fault)));
+            let s = solve(FlopDevice::Gpu);
+            assert_eq!(inject(None), None, "{fault:?} after {skip} was never reached");
+            assert_eq!(s.device, FlopDevice::Cpu, "{fault:?} after {skip}");
+            assert!(s.gpu_refused.is_some(), "{fault:?} after {skip}");
+            assert_eq!((bits(&s), s.evs.iterations), (bits(&cpu), cpu.evs.iterations), "{fault:?} after {skip}");
+        }
+    }
 }

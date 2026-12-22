@@ -34,3 +34,10 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-21T09:26:41Z	rf52zv6s60qbls	cpu cpu3c-32	secure	0.96	33	0.528	estimate (rate x minutes)	8c907b235190e6923a6e61be93a9e47aa125fcab+leafnet-fgs patch	leaffast-1: git clone of the public mirror too slow (~8 MB/min), terminated before the build
 2026-12-21T10:58:23Z	7wk7q2ymr3c749	cpu cpu3c-32	secure	0.96	76	1.216	estimate (rate x minutes)	8c907b235190e6923a6e61be93a9e47aa125fcab+leafnet-fast patch	leaffast-2: warm-start bench (38 spots), 278 parents + 1266 turn subgames, 4 training arms
 2026-12-21T12:13:33Z	miq19zz8i0eta6	CPU cpu3c x32	secure	0.96	118	0.9366920860484242	runpod billing	8c907b235190e6923a6e61be93a9e47aa125fcab	teacher-label A/B (finished)
+2026-12-21T09:03:46Z	vxtikf4208i91w	NVIDIA GeForce RTX 4090	community	0.34	35	0.200	runpod billing	55fe55d, then 73503bc + 0559e70	GPU storage tests; host had no working CUDA (cuInit 999)
+2026-12-21T09:07:34Z	u186i78mfq7ox5	NVIDIA GeForce RTX 4090	community	0.34	4	0.018	runpod billing	-	same broken host: only diagnosed
+2026-12-21T09:42:34Z	vj68kz4r8xwkm4	NVIDIA GeForce RTX 4090	secure	0.89	35	0.522	runpod billing	d9ac6de, then 273a346	GPU storage tests, CUDA error 700 bisected and fixed
+2026-12-21T09:56:18Z	q9qzwdeg4ij52l	NVIDIA GeForce RTX 4090	secure	0.89	14	0.171	runpod billing	f305578	GPU storage timings after the fix
+2026-12-21T10:00:57Z	6mx8b4s8739s8l	NVIDIA GeForce RTX 4090	secure	0.89	2	0.020	runpod billing	41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9	launcher test (--code)
+2026-12-21T10:53:41Z	aobx0ruafsz4p7	NVIDIA GeForce RTX 4090	secure	0.89	26	0.386	estimate (rate x minutes)	41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9	compile and test check of a9d870b
+2026-12-21T11:22:58Z	j2heuosxki0zk3	CPU cpu3c x8	secure	0.24	15	0.060	estimate (rate x minutes)	652a823	CubeCL CI tests on lavapipe; first real use of the results copy

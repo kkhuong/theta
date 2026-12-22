@@ -18,6 +18,8 @@
 #   8 unsafe-gate every `unsafe` site listed in safety/unsafe_sites.toml with its SAFETY note, safe variant,
 #                 differential test, Miri / Kani proof or reason and AddressSanitizer coverage, or still on the
 #                 burn-down list (safety/burndown.txt, which may only shrink): scripts/check_unsafe.py
+#   9 gpu-wait    a Metal command buffer committed or waited for outside theta-postflop's gpu_submit.rs, which reads its
+#                 status and error (`waitUntilCompleted` returns for a failed command too)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -30,7 +32,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -357,8 +359,21 @@ fi
 say "  count: $N_GATE"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE)"
+# ---------------------------------------------------------------------------------------------
+say "== 9 gpu-wait: Metal command buffers committed or waited for outside gpu_submit.rs (the failure check, 2026-12-21) =="
+: > "$TMPL"
+grep -rnE 'waitUntilCompleted|waitUntilScheduled|addCompletedHandler|\.commit\(\)|\.commandBuffer(WithUnretainedReferences)?\(\)' crates --include='*.rs' 2>/dev/null |
+  grep -v '^crates/theta-postflop/src/gpu_submit\.rs:' | grep -vE '^[^:]+:[0-9]+:\s*//' |
+  while IFS=: read -r f n _; do
+    echo "  [ ] $f:$n: go through gpu_submit (command_buffer, commit, Submitted::wait), so a failed command is an error" >> "$TMPL"
+  done
+N_WAIT=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_WAIT"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

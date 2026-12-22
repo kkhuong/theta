@@ -1,7 +1,7 @@
 #!/bin/bash
 # The timings of results/gtopen_port_2026-12-20 (run under scripts/bench.sh lock --quiet). BIN: the release examples.
 set -u
-BIN=${BIN:-/Users/kkhuong/Code/.theta-target-b/release/examples}
+BIN=${BIN:-$HOME/Code/.theta-target-b/release/examples}
 OUT=${OUT:-$(dirname "$0")/raw}
 mkdir -p "$OUT"
 {

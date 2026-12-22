@@ -41,8 +41,16 @@ Exploitability is in chips. Action frequencies are within 0.004 points of the CP
 
 Test runs: the Mac's first run passed 39 of 41 (raw/mac/tests_postflop.txt). The two failures were a routing test that
 expected CubeCL to refuse bunching, and a bit-equality test that was too strict (next section). Both were fixed, and the
-11 affected tests pass on the merged tip (raw/mac/tests_merged_tip.txt). On the pod: CUDA 6/6, Vulkan 7/7, `gpu_check`
+11 affected tests pass on the merged tip (raw/mac/tests_merged_tip.txt). After the test file was split, a full Mac run
+was stopped on purpose at 28 of 58 tests, all 28 passed (raw/mac/tests_after_split_partial.txt); the other 30 did not run
+there. On the pod: CUDA 6/6, Vulkan 7/7, `gpu_check`
 and the lock tests 9/9.
+
+**Software Vulkan (lavapipe, Mesa 25.2.8, as in CI):** the CI step's tests pass on a CPU pod, 20 of 20, in 305 s, and in
+57 s with rivers only (`THETA_GPU_TEST_SPOTS=small`): results/gpu_cloud/pods/j2heuosxki0zk3, tree 652a823. The earlier CI
+runs had panicked in the 16-bit solve's set-up. 16-bit exploitability: river 0.07106 (CPU 0.07101), turn 0.08962 (CPU
+0.08989). Compact on the small river has the widest gap: 0.1319 there, 0.103 on the other devices, 0.0917 on the CPU, and
+the test allows up to 0.1435. The fixed 16-bit solve and the node-lock tests have not run on WARP yet.
 
 ### CubeCL-Metal and native Metal: different multiply-add contraction (confirmed)
 
@@ -75,10 +83,12 @@ the sanitizer reports 0 errors on the compact and 16-bit solve tests. The CUDA n
 
 Milliseconds per iteration, lower is better.
 
-**RTX 4090 pod**, mean of 3 runs (raw/pod_rtx4090/raw/runs.jsonl). The CPU is the pod's own. "Vulkan" is CubeCL's wgpu
-runtime with no optional features.
+**RTX 4090 pod**, mean of 3 runs (raw/pod_rtx4090/raw/runs.jsonl). "Vulkan" is CubeCL's wgpu runtime with no optional
+features. **CPU model and thread count not recorded**: the last column compares the card with that one rented machine's
+CPU. It is not a general GPU speed-up, and another CPU would give other ratios. The CUDA and Vulkan times, and their
+ratio to each other, do not depend on it as much, but the machine's CPU still feeds the GPU.
 
-| spot | storage | CPU | CUDA | Vulkan | CUDA speedup |
+| spot | storage | CPU (model not recorded) | CUDA | Vulkan | that CPU / CUDA |
 |---|---|---|---|---|---|
 | river | f32 | 0.039 | 0.052 | 0.074 | 0.8x |
 | river | 16-bit | 0.089 | 0.059 | 0.118 | 1.5x |
@@ -112,15 +122,39 @@ slows the CPU side in particular, so the GPU's lead is probably overstated.
 
 No default changes. `theta tune` has 16-bit classes (`chipev-16bit`, `payoffs-16bit`), and `auto` sends a 16-bit solve
 to the GPU only for a class measured faster on that machine. No machine has been tuned for them yet, so **`auto` sends no
-16-bit class to the GPU today**; `device: "gpu"` does. Going by the tables, turns should move to the GPU on both
-machines, big rivers on the RTX 4090, and small rivers are close enough to need the measurement.
+16-bit class to the GPU today**; `device: "gpu"` does. Which classes
+move depends on each machine's CPU as well as its GPU, so the tables above do not predict it: `theta tune` does.
 
 ## Pods
 
-Six RTX 4090 pods, all confirmed gone (404). Runpod billed $0.91 for the first four; the last two were not on its bill
-yet, and the ledger estimates $0.42 for them (rate x minutes, results/gpu_cloud/ledger.tsv): about $1.33 in all. The
-first two landed on a host whose `/dev/nvidia-uvm` was broken (cuInit error 999). `runpod.sh` now checks every pod's GPU
-and network (scripts/gpu-cloud/README.md).
+Six RTX 4090 pods, all confirmed gone (404), about $1.32: $0.93 billed for five, and $0.39 estimated for the last, which
+Runpod had not billed yet (results/gpu_cloud/ledger.tsv).
+
+| pod | theta commit | cost | used for | raw output |
+|---|---|---|---|---|
+| 1 vxtikf4208i91w | 55fe55d, then 73503bc + 0559e70 | $0.200 | tests; the host's CUDA did not work (cuInit error 999) | raw/pod1_vxtikf_no_cuda, raw/recovered/1_* |
+| 2 u186i78mfq7ox5 | none (no code sent) | $0.018 | same broken host, diagnosed and stopped | raw/recovered/2_* |
+| 3 vj68kz4r8xwkm4 | d9ac6de, then 273a346 | $0.522 | tests, the error 700 hunt, tests after the fix | raw/pod_rtx4090 (tests), raw/recovered/3_* |
+| 4 q9qzwdeg4ij52l | f305578 | $0.171 | the timings above | raw/pod_rtx4090/raw/runs.jsonl, raw/recovered/4_* |
+| 5 6mx8b4s8739s8l | 5d03a17 | $0.020 | test of the launcher's one-commit download | raw/recovered/5_* |
+| 6 aobx0ruafsz4p7 | a9d870b, then its fixes up to 6ec5acd | $0.386 (estimate) | compile check, goldens, CUDA tests | raw/pod6_aobx_verify, raw/recovered/6_* |
+
+raw/recovered holds what the session printed from each pod, with addresses and local paths removed. It is a record of
+commands and (often shortened) output, not the original files.
+
+**Never copied off a pod, or lost afterwards:**
+
+- Pod 3: the full compute-sanitizer logs. The error counts and first errors are in raw/recovered/3_*.
+- Pod 3: the logs of the test run before the fix. The panics and per-test exit codes are in raw/recovered/3_*.
+- Pod 3: the per-run lines of the timings made with a binary from before the fix. They were copied, then deleted on the
+  Mac when the good timings replaced them. The averages are in raw/recovered/3_vj68_timings_before_fix.txt.
+- Pods 3 and 4: the machine record (CPU model, thread count, compiler, nvidia-smi). **So the CPU
+  model and thread count behind the RTX 4090 table's CPU column are not recorded.**
+- Pod 1: the output of its first, interrupted run (before the locks merge), and the setup and build logs of pods 1, 3
+  and 4.
+
+No figure in the tables above depends on a lost file. `runpod.sh` now copies results during the run and refuses to
+terminate a pod without a verified copy (scripts/gpu-cloud/README.md, "Results are never lost").
 
 Rerun: `scripts/gpu-cloud/storage_session.sh` in a pod. On the Mac: `cargo nextest run --cargo-profile fast-test -p
 theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib`, and the `cubecl_bench` example.

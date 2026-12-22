@@ -9,6 +9,8 @@
 //!   same question), whole numbers written one way (`20` = `20.0`), whitespace removed from
 //!   range strings (any key containing `range`), `null` = left out; without the fields that cannot change it
 //!   ([`IGNORED`]: threads, memory limits, progress, the save path, the session handle, ..);
+//! - for a preflop solve with `postflop: leafnet`, the contents of the nets in use (`THETA_LEAFNET*` can switch them
+//!   without another build);
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
 //!   program never answers from an older one's results) and the compat mode (`THETA_COMPAT`).
 //!
@@ -104,7 +106,7 @@ pub fn disabled_by_env() -> bool {
 }
 
 /// The running program: its size and modification time (nanoseconds), once per process.
-fn build_stamp() -> String {
+pub(crate) fn build_stamp() -> String {
     static STAMP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     STAMP
         .get_or_init(|| {
@@ -140,12 +142,15 @@ impl Cache {
     /// The key of a call: hex SHA-256 of the identity and the normalised arguments.
     pub fn key(&self, name: &str, args: &Value) -> String {
         let canon = canonical(name, args);
+        let post = &canon["postflop"];
+        let leafnet = name == "nash" && (post["type"] == "leafnet" || post == "leafnet");
         let text = format!(
-            "theta solve cache {FORMAT}\n{}\n{}\n{}\n{name}\n{}",
+            "theta solve cache {FORMAT}\n{}\n{}\n{}\n{name}\n{}{}",
             self.version,
             self.build,
             theta_preflop::compat::name(),
-            serde_json::to_string(&canon).unwrap_or_default()
+            serde_json::to_string(&canon).unwrap_or_default(),
+            if leafnet { format!("\n{}", theta_preflop::realize::leafnet::identity()) } else { String::new() }
         );
         let digest = Sha256::digest(text.as_bytes());
         digest.iter().map(|b| format!("{b:02x}")).collect()

@@ -124,18 +124,22 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>VAD-CFR</b> · 2026-12-21 · In progress</summary>
+<summary><b>VAD-CFR</b> · 2026-12-21 · Dropped</summary>
 
 **Question:** Does this 2026 update rule beat DCFR on real poker spots?
 
 **What we found**
-- Nothing to report yet: an opt-in version is being measured.
+- [Theta] With the paper's settings, no. It averages only from iteration 500, so it reaches no target before 501; DCFR reaches 0.3 % of the pot in 60–165 iterations on six river and turn spots.
+- [Theta] Tuned on those same spots it only matches DCFR: 0.93x the iterations to 0.3 % of the pot, 0.99x to 0.05 %.
+- [Theta] On two leaf-net training spots the tuned version needs 55 and 55 iterations to 2 % of the pot, DCFR 50 and 40.
+- [Theta] Its main idea, adapting to how much the regrets swing, changed little when we switched it off.
+- Time per iteration was not measured.
 
-**Verdict:** Undecided.
+**Verdict:** Tested, no gain on rivers, turns and leaf-net spots; flops pending. The code is archived on a branch, not merged.
 
-**Our take (opinion):** It has to pass the same real-spot test the other update rules failed.
+**Our take (opinion):** Another rule that doesn't carry over from small research games. An option with no gain isn't worth testing in every combination.
 
-**Sources:** paper [2602.16928](https://arxiv.org/abs/2602.16928).
+**Sources:** [results](results/vad_cfr_2026-12-21/README.md); paper [2602.16928](https://arxiv.org/abs/2602.16928).
 
 </details>
 

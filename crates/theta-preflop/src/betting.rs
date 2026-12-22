@@ -103,6 +103,16 @@ impl HandSetup {
         }
     }
 
+    /// The seat that acts first after the flop when nobody has folded ([`first_after_flop`]).
+    pub fn first_after_flop(&self) -> usize {
+        first_after_flop(self.players(), self.skip_sb)
+    }
+
+    /// `seat`'s place in the order of play after the flop: 0 acts first, the button last ([`postflop_place`]).
+    pub fn postflop_place(&self, seat: usize) -> usize {
+        postflop_place(self.players(), self.skip_sb, seat)
+    }
+
     /// The largest blind bet, which sets the minimum raise (`ky.a()`).
     pub fn top_blind(&self) -> i64 {
         match self.straddle {
@@ -121,6 +131,22 @@ impl HandSetup {
             Straddle::Button => self.button() + 1,
         }
     }
+}
+
+/// The seat that acts first after the flop at a table of `n` (seats in preflop order, the big blind last): the first
+/// one left of the button. The small blind; the big blind heads-up (the small blind is the button) and with a dead
+/// small blind. The one place this rule is written: everything that needs who is out of position asks here.
+pub fn first_after_flop(n: usize, skip_sb: bool) -> usize {
+    if n == 2 || skip_sb {
+        n - 1
+    } else {
+        n - 2
+    }
+}
+
+/// `seat`'s place in the order of play after the flop: 0 acts first, `n - 1` (the button) last.
+pub fn postflop_place(n: usize, skip_sb: bool, seat: usize) -> usize {
+    (seat + n - first_after_flop(n, skip_sb)) % n
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -373,9 +399,7 @@ impl<'a> Position<'a> {
         let first = match here.last() {
             Some(a) => a.player as usize + 1,
             None if state.street == 0 => setup.first_to_act(),
-            // After the flop the first seat left of the button starts; heads-up that is the big blind.
-            None if n == 2 => 1,
-            None => n - if setup.skip_sb { 1 } else { 2 },
+            None => setup.first_after_flop(),
         };
         let mut actor = None;
         for seat in (first..first + n).map(|s| s % n) {

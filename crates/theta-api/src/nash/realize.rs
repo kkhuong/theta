@@ -55,24 +55,57 @@ fn realize_tables_dir(given: &Option<String>) -> Option<PathBuf> {
     }
 }
 
-/// What identifies a calculation's tables: the hand, the tree, the equity model and the settings.
+/// What identifies a calculation's flop solves. Derived from the whole settings: the hand and the equity model go in
+/// as they are, and the options are taken apart field by field without a `..`, so a new option does not compile until
+/// it is put in the key or named here as one that cannot change a round. The build is in it too: solves made by an
+/// older theta (another flop solver, a bug since fixed) are not read.
 fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
-    let s = &solver.setup;
+    let RealizeOptions {
+        settings,
+        rounds: _, // each round has its own file: a run with more rounds goes on from the earlier ones
+        round_iterations,
+        cache_dir: _,
+    } = r;
+    let McOptions {
+        iterations,
+        threads,
+        sampling,
+        runouts,
+        rng_state,
+        seed,
+        max_active,
+        check,
+        // The nodelocks go on after the rounds (`sample_monte_carlo`): the rounds are the unlocked game's.
+        locks: _,
+        frequency_locks: _,
+        lock_after: _,
+        reset: _,
+        // Sampling after the rounds.
+        more: _,
+        // Nothing is bucketed without betting after the flop, and a subtree has no realization.
+        abstraction: _,
+        subtree: _,
+        // Limits, files and what is shown.
+        memory_mb: _,
+        full: _,
+        save: _,
+        export: _,
+        estimate_only: _,
+        view: _,
+        realize: _,
+    } = a;
     let mut text = format!(
-        "v1|{:?}|{}|{}|{}|{:?}|{:?}|{}|{}|{:?}|{}|",
-        s.stacks,
-        s.big_blind,
-        s.small_blind,
-        s.ante,
-        s.ante_type,
+        "v2|{}|{}|{:?}|{:?}|{settings:?}|{}|{}|{sampling:?}|{}|{rng_state:?}|{seed}|{max_active:?}|{check:?}|",
+        env!("CARGO_PKG_VERSION"),
+        crate::cache::build_stamp(),
+        solver.setup,
         solver.valuation.model,
-        serde_json::to_string(&r.settings).unwrap_or_default(),
-        r.round_iterations.unwrap_or(a.iterations),
-        a.threads == 1,
-        a.seed,
+        round_iterations.unwrap_or(*iterations),
+        *threads == 1,
+        runouts.unwrap_or(super::DEFAULT_RUNOUTS),
     );
-    if s.splash != 0 {
-        text.push_str(&format!("splash {}|", s.splash));
+    if solver.setup.splash != 0 {
+        text.push_str(&format!("splash {}|", solver.setup.splash));
     }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
@@ -85,11 +118,44 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     theta_preflop::realize::key_of(&text)
 }
 
+/// What the settings of a save say of the flop values (`engine.flopvalues`).
+pub(super) fn saved_model(r: &RealizeOptions) -> Value {
+    json!({"type": if r.settings.leafnet { "leafnet" } else { "realization" }, "rounds": r.rounds, "settings": r.settings})
+}
+
+/// Refuses to sample a saved hand on when its flops were not valued as checked down: the file does not hold the flop
+/// values, and the sampling would go on without them (until 2026-12-21 it did, without a word). `settings`: the
+/// file's. A new save names its model (`off`, `leafnet` or `realization`). A save from before then does not; its
+/// strategies tell whether there were rounds.
+pub(super) fn refuse_without_flop_values(settings: &Value, solver: &McSolver) -> Result<(), String> {
+    let again = "solve the hand again with more iterations";
+    if let Some(kind) = settings["engine"]["flopvalues"]["type"].as_str() {
+        if kind == "off" {
+            return Ok(());
+        }
+        return Err(format!(
+            "this hand was solved with postflop {kind}, and its flop values are not in the file: sampled on, every flop \
+             would be checked down. To go further, {again}"
+        ));
+    }
+    let checked_down = solver.subtree().is_none() && solver.nodes.iter().filter_map(|n| n.decision()).all(|d| d.street == 0);
+    if checked_down && solver.strategies_restarted() {
+        return Err(format!(
+            "this file does not say how its flops were valued, and its strategies were restarted during the solve: by \
+             postflop leafnet or realization, whose flop values the file would be missing, or by a strategy reset. The two \
+             cannot be told apart, so it is not sampled on. To go further, {again}, or start over from this file with reset \
+             all (flops checked down)"
+        ));
+    }
+    Ok(())
+}
+
 /// Runs the rounds that set `solver`'s realization; the caller then samples the final round.
 /// Returns the report of every round.
 pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Value, String> {
     let deals = r.round_iterations.unwrap_or(a.iterations);
-    let dir = realize_tables_dir(&r.cache_dir);
+    // The leaf net solves no flop: there is nothing to keep.
+    let dir = realize_tables_dir(&r.cache_dir).filter(|_| !r.settings.leafnet);
     let key = cache_key(solver, r, a);
     let threads = match a.threads {
         0 => std::thread::available_parallelism().map_or(1, |t| t.get()),
@@ -103,11 +169,10 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
     for round in 1..=r.rounds {
         let started = std::time::Instant::now();
         let cache = dir.as_ref().map(|d| theta_preflop::realize::cache_path(d, &key, round));
-        // A round whose solves are cached needs no sampling, unless the tables also use the ranges
-        // (smoothing weights them, averaged rounds go on from them): then the sampling is redone.
-        let cached = cache.as_ref().is_some_and(|c| c.exists());
-        let uses_ranges = r.settings.smooth > 0.0 || r.settings.average;
-        if (!cached || uses_ranges) && deals > 0 {
+        // Always sampled, also when the round's file exists: the tables depend on the ranges (which ends are
+        // solved, the means, everything of the leaf net), and so do the next rounds. Until 2026-12-21 a round with
+        // a file was not sampled, and its ranges were every hand playing every action equally often.
+        if deals > 0 {
             if threads == 1 {
                 solver.run(deals);
             } else {
@@ -116,9 +181,12 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         }
         let sampled = started.elapsed().as_secs_f64();
         let mut progress = |line: &str| eprintln!("{line}");
+        let file = cache.as_deref().map(|path| theta_preflop::realize::RoundFile { path, repeatable: threads == 1 });
         let (table, report, tables) =
-            theta_preflop::realize::compute(solver, &r.settings, round, cache.as_deref(), &previous, &solve_flop, &mut progress)?;
+            theta_preflop::realize::compute(solver, &r.settings, round, file, &previous, &solve_flop, &mut progress)?;
         previous = tables;
+        // Every solve of the round came from its file.
+        let cached = report.postflop_solves == 0 && report.ends.iter().any(|e| e.source == "cached");
         let moved: Option<f64> = (!last_freq.is_empty()).then(|| {
             report.ends.iter().map(|e| (e.frequency - last_freq.get(&e.path).copied().unwrap_or(0.0)).abs()).sum::<f64>()
         });
@@ -152,10 +220,81 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         value["frequency_moved"] = json!(moved);
         rounds.push(value);
     }
+    // The seats' EVs, the deals and the visits shown are those of the final sampling: the rounds were played at other
+    // flop values (the first at check-down) and without the nodelocks.
+    solver.count_from_here();
     Ok(json!({
         "settings": r.settings,
         "rounds": rounds,
         "cache": dir.map(|d| theta_preflop::realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
         "text": text,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use theta_preflop::betting::{AnteType, HandSetup};
+    use theta_preflop::mc::{Rng, Sampling};
+    use theta_preflop::nash::EquityModel;
+    use theta_preflop::tree::TreeRules;
+
+    const DEALS: u64 = 400_000;
+
+    /// Two players at 60bb, the leaf net, `rounds` rounds and the final sampling, as `nash` runs them.
+    fn solved(rounds: usize) -> McSolver {
+        let load: super::super::LoadArgs = serde_json::from_value(json!({"path": "", "iterations": DEALS, "threads": 1, "seed": 5})).unwrap();
+        let mut load = load;
+        let mut a = load.options(Vec::new()).unwrap();
+        let settings = theta_preflop::realize::Settings { leafnet: true, ..Default::default() };
+        let r = RealizeOptions { settings, rounds, round_iterations: None, cache_dir: Some(String::new()) };
+        a.realize = Some(r.clone());
+        let mut setup = HandSetup::new(vec![600_000; 2], 10_000, 5_000, 10_000);
+        setup.ante_type = AnteType::BigBlindBlindFirst;
+        let rules = TreeRules::General(Default::default());
+        let mut solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &rules, Sampling::Pruned, Rng::for_worker(5, 0)).unwrap();
+        solver.set_runouts(8);
+        prepare(&a, &r, &mut solver).unwrap();
+        super::super::montecarlo::sample_monte_carlo(&a, &mut solver, &Value::Null).unwrap();
+        solver
+    }
+
+    /// The EV of the final strategies at the final flop values, played out on new deals: every action held at its
+    /// average frequency, nothing learnt. Mean and standard error (big blinds, first seat) from 16 blocks.
+    fn played_out(mut solver: McSolver) -> (f64, f64) {
+        for node in &mut solver.nodes {
+            if let NodeKind::Decision(d) = &mut node.kind {
+                let average: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
+                for action in 0..d.children.len() {
+                    d.lock(action, &average.iter().map(|x| x[action]).collect::<Vec<f64>>()).unwrap();
+                }
+            }
+        }
+        solver.set_rng(Rng::for_worker(99, 0));
+        let blocks: Vec<f64> = (0..16)
+            .map(|_| {
+                solver.restart_count();
+                solver.run(DEALS / 16);
+                solver.ev()[0] / solver.setup.big_blind as f64
+            })
+            .collect();
+        let mean = blocks.iter().sum::<f64>() / 16.0;
+        (mean, (blocks.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / 15.0 / 16.0).sqrt())
+    }
+
+    /// The EV and the deals reported are the final sampling's, however many rounds came before it.
+    #[test]
+    fn the_reported_ev_is_that_of_the_final_sampling() {
+        for rounds in [1, 2, 4] {
+            let solver = solved(rounds);
+            let root = solver.nodes[0].decision().unwrap();
+            assert_eq!((solver.iterations, root.visits()), (DEALS, DEALS), "{rounds} rounds: the deals of the final sampling");
+            assert_eq!(root.values()[0], DEALS as f64, "the count in a save");
+            let reported = solver.ev()[0] / solver.setup.big_blind as f64;
+            let (ev, error) = played_out(solver);
+            eprintln!("{rounds} rounds: reported {reported:.4}, played out {ev:.4} +- {error:.4}");
+            // Both are samples of the same size.
+            assert!((reported - ev).abs() < 4.0 * 2f64.sqrt() * error, "{rounds} rounds: reported {reported}, the final strategies make {ev} +- {error}");
+        }
+    }
 }

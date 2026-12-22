@@ -573,8 +573,9 @@ section 9):
   and its `merge/`; routing re-measured 2026-12-20, `results/gpu_speed_2026-12-20/README.md`). `device: "gpu"` runs
   `theta_postflop::gpu_kernel::GpuRun`, which picks:
   - the **breadth-first** kernel (`gpu::GpuSolver`, the design above) wherever it measured faster
-    (`gpu_kernel::subtree_slower`): since its prefix-sum showdowns (`term_ps`) rivers and turns in f32, low_memory and
-    compact storage, as well as flop trees (the subtree kernel's top tree is walked by one threadgroup) and ranges
+    (`gpu_kernel::subtree_slower`): since its prefix-sum showdowns (`term_ps`) turns and river trees of
+    `MIN_BREADTH_FIRST_RIVER_NODES` = 64 nodes or more in f32, low_memory and compact storage (smaller river trees run
+    on the subtree kernel, faster there), as well as flop trees (the subtree kernel's top tree is walked by one threadgroup) and ranges
     under 64 hands; and for what the subtree kernel does not take yet (exact bunching);
   - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): the tree cut into units of about equal work, one
     threadgroup walking each unit depth-first with the terminal sweep fused in, then one threadgroup over the nodes
@@ -599,7 +600,8 @@ section 9):
   `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target), `GPU_PS=0`
   the breadth-first kernel's terminals before `term_ps`, `GPU_BUILDS=N` times N set-ups in a row. Since `term_ps` the
   breadth-first kernel measured faster than the subtree one on river_srp (0.097 vs 0.156 ms) and turn_srp (1.98 vs
-  2.97 ms) at ~16x the GPU memory; the routing follows since 2026-12-20 (results/gpu_speed_2026-12-20). `BOARD=`,
+  2.97 ms) at ~16x the GPU memory; the routing follows since 2026-12-20 (results/gpu_speed_2026-12-20: turns 1.0-2.1x,
+  141-node rivers 1.0-1.28x on the breadth-first kernel; 33-node rivers 0.68-0.97x, so those stay on the subtree kernel). `BOARD=`,
   `MENU=big` and `RANGES=wide` run gpu_bench's trees on other boards, menus and ranges. Keeping the GPU
   set-up between flops (GTOpen 1.55.1) gains nothing measurable on Metal: Metal caches compiled shaders itself, and a
   flop's set-up is the CPU's table building (same README).

@@ -433,7 +433,7 @@ pub(super) enum EngineArg {
     MonteCarlo,
 }
 
-#[derive(Deserialize, Default, Clone, Copy)]
+#[derive(Deserialize, Default, Clone, Copy, Debug)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum SamplingArg {
     Plain,

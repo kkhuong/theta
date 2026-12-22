@@ -30,6 +30,13 @@ pub mod realize3;
 pub mod rivers;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu;
+/// Commits Metal command buffers and waits for them, their status and error checked (the only place that does).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub(crate) mod gpu_submit;
+/// A failed GPU step never passes for one that ran: the proof-of-work marks, and injected failures for the tests.
+/// Built with every kernel family: Metal, CubeCL, and the WGSL kernel CI still compiles (`gpu-wgpu`).
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl", feature = "gpu-wgpu"))]
+pub mod gpu_fault;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
@@ -59,6 +66,9 @@ mod gpu_lock_tests;
 /// Tests: the shared GPU-vs-CPU comparison (every kernel against a CPU solve, gaps per class; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_check;
+/// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu_fault_tests;
 pub mod kernel;
 /// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod ladder;

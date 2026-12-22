@@ -1,0 +1,301 @@
+   Compiling rquickjs-core v0.14.0
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1633:32
+     |
+1633 |             wg.w[i] = f32::new(1.0e30);
+     |                                ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+     = note: `#[warn(float_literal_f32_fallback)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1643:33
+     |
+1643 |             wg.cf[i] = f32::new(1.0e30);
+     |                                 ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1648:35
+     |
+1648 |             wg.ctot[i] = f32::new(1.0e30);
+     |                                   ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1651:31
+     |
+1651 |         wg.t1[lid] = f32::new(1.0e30);
+     |                               ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1653:34
+     |
+1653 |             wg.g[lid] = f32::new(1.0e30);
+     |                                  ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:326:17
+    |
+326 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+330 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:450:17
+    |
+450 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+454 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:552:17
+    |
+552 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+558 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:566:17
+    |
+566 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+572 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:580:17
+    |
+580 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+589 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:581:17
+    |
+581 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+590 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `ns` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:610:18
+    |
+610 |     let mut ns = 0usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+620 |         ns = tab[sgb + 53] as usize;
+    |         --------------------------- `ns` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:622:19
+    |
+622 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+634 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:623:19
+    |
+623 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+635 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:624:19
+    |
+624 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+636 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:625:19
+    |
+625 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+637 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: value assigned to `k1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:662:18
+    |
+662 |     let mut k1 = 1usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+726 |         k1 = max((ns + s.tg - 1) / s.tg, 1usize);
+    |         ---------------------------------------- `k1` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1026:17
+     |
+1026 |     let mut x = 0.0f32;
+     |                 ^^^^^^ this value is reassigned later and never used
+...
+1034 |         x = regrets[roff + k * np + h];
+     |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1193:19
+     |
+1193 |     let mut cf0 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1205 |         cf0 = f32::reinterpret(tab[ci]);
+     |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1194:19
+     |
+1194 |     let mut cf1 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1206 |         cf1 = f32::reinterpret(tab[ci + 1]);
+     |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1195:19
+     |
+1195 |     let mut cf2 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1207 |         cf2 = f32::reinterpret(tab[ci + 2]);
+     |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1196:19
+     |
+1196 |     let mut cf3 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1208 |         cf3 = f32::reinterpret(tab[ci + 3]);
+     |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib) generated 26 warnings (run `cargo fix --lib -p theta-postflop` to apply 5 suggestions)
+   Compiling theta-play v0.1.0 (/opt/theta/crates/theta-play)
+   Compiling rquickjs v0.14.0
+   Compiling theta-script v0.1.0 (/opt/theta/crates/theta-script)
+   Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
+    Finished `fast-test` profile [optimized] target(s) in 39.07s
+  Executable unittests src/lib.rs (/root/tgt/fast-test/build/theta-api/b1f111e499e72f90/out/theta_api-b1f111e499e72f90)
+  Executable tests/branch.rs (/root/tgt/fast-test/build/theta-api/ea8eaa3990970636/out/branch-ea8eaa3990970636)
+  Executable tests/branch_frequency_lock_fixed.rs (/root/tgt/fast-test/build/theta-api/a8583d4cbb9d33cf/out/branch_frequency_lock_fixed-a8583d4cbb9d33cf)
+  Executable tests/bunching.rs (/root/tgt/fast-test/build/theta-api/f90a30a4294eb0be/out/bunching-f90a30a4294eb0be)
+  Executable tests/bunching_fixed.rs (/root/tgt/fast-test/build/theta-api/d293a0590f15cc0c/out/bunching_fixed-d293a0590f15cc0c)
+  Executable tests/cancel.rs (/root/tgt/fast-test/build/theta-api/d8a42b7d4f5d68d9/out/cancel-d8a42b7d4f5d68d9)
+  Executable tests/cash_presets.rs (/root/tgt/fast-test/build/theta-api/342df168be936098/out/cash_presets-342df168be936098)
+  Executable tests/continuation.rs (/root/tgt/fast-test/build/theta-api/0942a42717f048dd/out/continuation-0942a42717f048dd)
+  Executable tests/device.rs (/root/tgt/fast-test/build/theta-api/93c3525805027d74/out/device-93c3525805027d74)
+  Executable tests/eq_eqr.rs (/root/tgt/fast-test/build/theta-api/4a00c35d5f61ef07/out/eq_eqr-4a00c35d5f61ef07)
+  Executable tests/exploit.rs (/root/tgt/fast-test/build/theta-api/ce2b71e4017001d5/out/exploit-ce2b71e4017001d5)
+  Executable tests/fast_mode.rs (/root/tgt/fast-test/build/theta-api/cdf3be6bc7b445ff/out/fast_mode-cdf3be6bc7b445ff)
+  Executable tests/fast_pack.rs (/root/tgt/fast-test/build/theta-api/654d41dce370760b/out/fast_pack-654d41dce370760b)
+  Executable tests/fgs_depth.rs (/root/tgt/fast-test/build/theta-api/410d4503e7e4a018/out/fgs_depth-410d4503e7e4a018)
+  Executable tests/fixed_river_suits.rs (/root/tgt/fast-test/build/theta-api/b5810ef689b59590/out/fixed_river_suits-b5810ef689b59590)
+  Executable tests/golden_api.rs (/root/tgt/fast-test/build/theta-api/542baa36d098de9f/out/golden_api-542baa36d098de9f)
+  Executable tests/golden_formats.rs (/root/tgt/fast-test/build/theta-api/7d6ec938233c9c15/out/golden_formats-7d6ec938233c9c15)
+  Executable tests/golden_ranges.rs (/root/tgt/fast-test/build/theta-api/128c81cbf2a88943/out/golden_ranges-128c81cbf2a88943)
+  Executable tests/gpu.rs (/root/tgt/fast-test/build/theta-api/ff3bfe568a3f2a8d/out/gpu-ff3bfe568a3f2a8d)
+  Executable tests/json_export.rs (/root/tgt/fast-test/build/theta-api/8844409ac5b17a99/out/json_export-8844409ac5b17a99)
+  Executable tests/json_export_fixed.rs (/root/tgt/fast-test/build/theta-api/5f9884321fc50f27/out/json_export_fixed-5f9884321fc50f27)
+  Executable tests/ladder.rs (/root/tgt/fast-test/build/theta-api/b1fb5d9ea8a6c1a3/out/ladder-b1fb5d9ea8a6c1a3)
+  Executable tests/linestats.rs (/root/tgt/fast-test/build/theta-api/c8cab590ec6e28b1/out/linestats-c8cab590ec6e28b1)
+  Executable tests/lock_after_reduced_solve.rs (/root/tgt/fast-test/build/theta-api/3d686d1b43e005de/out/lock_after_reduced_solve-3d686d1b43e005de)
+  Executable tests/mc_export.rs (/root/tgt/fast-test/build/theta-api/49c292e95f3af536/out/mc_export-49c292e95f3af536)
+  Executable tests/models_ops.rs (/root/tgt/fast-test/build/theta-api/0c39d295ffe920d6/out/models_ops-0c39d295ffe920d6)
+  Executable tests/multiway_bunching.rs (/root/tgt/fast-test/build/theta-api/6c020168e1eb3b02/out/multiway_bunching-6c020168e1eb3b02)
+  Executable tests/multiway_correctness.rs (/root/tgt/fast-test/build/theta-api/b30bdee658b34d40/out/multiway_correctness-b30bdee658b34d40)
+  Executable tests/multiway_save.rs (/root/tgt/fast-test/build/theta-api/42217093f26fc8fb/out/multiway_save-42217093f26fc8fb)
+  Executable tests/multiway_variants.rs (/root/tgt/fast-test/build/theta-api/e37af4c6a3ca419d/out/multiway_variants-e37af4c6a3ca419d)
+  Executable tests/my_hands.rs (/root/tgt/fast-test/build/theta-api/ab8d07cd9d204775/out/my_hands-ab8d07cd9d204775)
+  Executable tests/native_saves.rs (/root/tgt/fast-test/build/theta-api/c06c61d67367d773/out/native_saves-c06c61d67367d773)
+  Executable tests/pio.rs (/root/tgt/fast-test/build/theta-api/a28f77536c5b0589/out/pio-a28f77536c5b0589)
+  Executable tests/play_api.rs (/root/tgt/fast-test/build/theta-api/104f6d7f22ecc445/out/play_api-104f6d7f22ecc445)
+  Executable tests/postflop_bunching.rs (/root/tgt/fast-test/build/theta-api/a0f12a41888d46d1/out/postflop_bunching-a0f12a41888d46d1)
+  Executable tests/postflop_calc_locks.rs (/root/tgt/fast-test/build/theta-api/072104d5b726fbeb/out/postflop_calc_locks-072104d5b726fbeb)
+  Executable tests/postflop_export.rs (/root/tgt/fast-test/build/theta-api/bb651e55e7b00d72/out/postflop_export-bb651e55e7b00d72)
+  Executable tests/postflop_locks.rs (/root/tgt/fast-test/build/theta-api/a236ce50fe899d97/out/postflop_locks-a236ce50fe899d97)
+  Executable tests/postflop_solver.rs (/root/tgt/fast-test/build/theta-api/73130dcfe032baea/out/postflop_solver-73130dcfe032baea)
+  Executable tests/progress.rs (/root/tgt/fast-test/build/theta-api/886857046159b567/out/progress-886857046159b567)
+  Executable tests/range_warnings.rs (/root/tgt/fast-test/build/theta-api/70fbe7415bdbd02a/out/range_warnings-70fbe7415bdbd02a)
+  Executable tests/realize.rs (/root/tgt/fast-test/build/theta-api/5b8b8fa8bd445f8a/out/realize-5b8b8fa8bd445f8a)
+  Executable tests/reference.rs (/root/tgt/fast-test/build/theta-api/bbbfd80f6977a123/out/reference-bbbfd80f6977a123)
+  Executable tests/reference_packs.rs (/root/tgt/fast-test/build/theta-api/ee8c022e81404508/out/reference_packs-ee8c022e81404508)
+  Executable tests/reports.rs (/root/tgt/fast-test/build/theta-api/01a5eadd1d6c1b79/out/reports-01a5eadd1d6c1b79)
+  Executable tests/satellite.rs (/root/tgt/fast-test/build/theta-api/5cb760fa309a0069/out/satellite-5cb760fa309a0069)
+  Executable tests/selfplay.rs (/root/tgt/fast-test/build/theta-api/65d86e6b57ef031e/out/selfplay-65d86e6b57ef031e)
+  Executable tests/selfplay_fixed.rs (/root/tgt/fast-test/build/theta-api/2ddbb4dd67be04a0/out/selfplay_fixed-2ddbb4dd67be04a0)
+  Executable tests/settled_root.rs (/root/tgt/fast-test/build/theta-api/11cfb4414d92be26/out/settled_root-11cfb4414d92be26)
+  Executable tests/soak.rs (/root/tgt/fast-test/build/theta-api/fd8a1e5f89381f45/out/soak-fd8a1e5f89381f45)
+  Executable tests/spike_guard.rs (/root/tgt/fast-test/build/theta-api/72a59217061a2c3b/out/spike_guard-72a59217061a2c3b)
+  Executable tests/spill.rs (/root/tgt/fast-test/build/theta-api/942b6bc4a77827db/out/spill-942b6bc4a77827db)
+  Executable tests/storage_auto.rs (/root/tgt/fast-test/build/theta-api/8654d04c0b5a83e2/out/storage_auto-8654d04c0b5a83e2)
+  Executable tests/study_postflop.rs (/root/tgt/fast-test/build/theta-api/d72878e016ced8c8/out/study_postflop-d72878e016ced8c8)
+  Executable tests/study_report_queue.rs (/root/tgt/fast-test/build/theta-api/b3a235f20e4fe266/out/study_report_queue-b3a235f20e4fe266)
+  Executable tests/study_turn_cards.rs (/root/tgt/fast-test/build/theta-api/55a2dae8eda6c67e/out/study_turn_cards-55a2dae8eda6c67e)
+  Executable tests/threads.rs (/root/tgt/fast-test/build/theta-api/58ff0bc1015c0c14/out/threads-58ff0bc1015c0c14)
+  Executable tests/tracker.rs (/root/tgt/fast-test/build/theta-api/37b99988f79571d7/out/tracker-37b99988f79571d7)
+  Executable tests/tracker_blank_fixed.rs (/root/tgt/fast-test/build/theta-api/d759277cd1a515a5/out/tracker_blank_fixed-d759277cd1a515a5)
+  Executable tests/tuning.rs (/root/tgt/fast-test/build/theta-api/1fcb7ee4b59e150f/out/tuning-1fcb7ee4b59e150f)
+  Executable tests/viewer.rs (/root/tgt/fast-test/build/theta-api/be6c26c6a3abef9d/out/viewer-be6c26c6a3abef9d)

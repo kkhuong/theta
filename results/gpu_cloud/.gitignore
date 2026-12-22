@@ -3,3 +3,7 @@
 .log-*
 .watchdog-*
 .bad_hosts.tsv
+.sync-*
+.private/
+.pull-*
+pods/.pull-*

@@ -991,6 +991,16 @@ impl Packed {
         self.regret_scale = scale;
     }
 
+    /// Every regret and sum 0, as a new body's (an 8-bit body stays one: its marker is in `strat_scale`).
+    pub(crate) fn zero(&mut self) {
+        self.regrets.fill(0);
+        self.strat.fill(0);
+        self.regret_scale = 0.0;
+        if !self.is_fp8() {
+            self.strat_scale = 0.0;
+        }
+    }
+
     /// Encode `regrets` and `strat` into this node's rows (in place when the lengths agree). An 8-bit body keeps the
     /// regrets only: `regrets`, or `strat` when the regrets are all 0 (a saved strategy: the last iterate is the
     /// normalised regrets, so the strategy stands for them).
@@ -1371,22 +1381,40 @@ pub fn swap_suits(c: Card, (s1, s2): (u8, u8)) -> Card {
     (c & !3) | t
 }
 
-/// For each of `cards` (dealt to `board`): `Some((index in cards of its representative, suit
-/// pair))` when it is the image of a lower-suited card under a swap of two suits that fixes the
-/// board (same ranks in both suits) and both ranges (`sym[pair]`), else `None` (postflop-solver's
-/// isomorphism). The representative is always a `None` card.
-pub fn iso_mirrors(board: &[Card], cards: &[Card], sym: &[bool; 6]) -> Vec<Option<(usize, u8)>> {
+/// The pairs of `sym` whose swap leaves the starting board as it is (the same ranks in both suits; the board is one
+/// set of cards, nobody has acted on part of it).
+pub fn board_pairs(root: &[Card], sym: &[bool; 6]) -> [bool; 6] {
     let mut ranks = [0u16; 4];
-    for &c in board {
+    for &c in root {
         ranks[(c & 3) as usize] |= 1 << (c >> 2);
     }
+    std::array::from_fn(|k| sym[k] && ranks[SUIT_PAIRS[k].0 as usize] == ranks[SUIT_PAIRS[k].1 as usize])
+}
+
+/// The one rule for which suits are interchangeable at a node of the tree, heads-up and multiway, CPU and GPU: `sym`
+/// holds the swaps under which the whole starting problem maps onto itself (`board_pairs`, the ranges, the menus);
+/// a turn or river card dealt since breaks every pair with its suit. The board alone is not enough. When the turn
+/// pairs a flop card (2c on Ks7s2d) the two suits hold the same board ranks, but on the flop one of them had a
+/// backdoor flush draw with the 2d and the other did not, so they come to the turn with different frequencies, and
+/// the 5c and 5d rivers are different games. Until 2026-12-21 both trees took such twins: heads-up only when neither
+/// range held a hand with the paired rank at any weight above zero (hands with a board card are dropped before the
+/// ranges are compared, so 22 or A2s told clubs from diamonds), 3-way with any suit-symmetric ranges (compared whole).
+pub fn live_pairs(dealt: &[Card], sym: &[bool; 6]) -> [bool; 6] {
+    std::array::from_fn(|k| sym[k] && dealt.iter().all(|&c| c & 3 != SUIT_PAIRS[k].0 && c & 3 != SUIT_PAIRS[k].1))
+}
+
+/// For each of `cards`, dealt after `dealt` (the turn, or nothing): `Some((index in cards of its representative,
+/// suit pair))` when it is the image of a lower-suited card under a swap `live_pairs` allows, else `None`. The
+/// representative is always a `None` card.
+pub fn iso_mirrors(dealt: &[Card], cards: &[Card], sym: &[bool; 6]) -> Vec<Option<(usize, u8)>> {
+    let live = live_pairs(dealt, sym);
     cards
         .iter()
         .map(|&c| {
             let s = c & 3;
             for low in 0..s {
                 let pair = SUIT_PAIRS.iter().position(|&x| x == (low, s)).unwrap();
-                if ranks[low as usize] == ranks[s as usize] && sym[pair] {
+                if live[pair] {
                     let twin = (c & !3) | low;
                     if let Some(j) = cards.iter().position(|&x| x == twin) {
                         return Some((j, pair as u8));
@@ -1630,7 +1658,7 @@ impl<'a> Builder<'a> {
     /// `sym[pair]` says both ranges are symmetric under the swap of `SUIT_PAIRS[pair]`. `None`
     /// (the default) builds every card. Applies to `count` too.
     pub fn isomorphic(mut self, sym: Option<[bool; 6]>) -> Self {
-        self.iso = sym.filter(|s| s.iter().any(|&x| x));
+        self.iso = sym.map(|s| board_pairs(&self.cfg.board, &s)).filter(|s| s.iter().any(|&x| x));
         self
     }
 
@@ -1641,7 +1669,7 @@ impl<'a> Builder<'a> {
         let Some(sym) = &self.iso else {
             return (all, vec![]);
         };
-        let mut reps = iso_mirrors(board, &all, sym);
+        let mut reps = iso_mirrors(&board[self.cfg.board.len()..], &all, sym);
         if self.runout.is_some() {
             // Runout rules: a card whose menus differ from its representative's (under the swap) is built itself.
             for i in 0..reps.len() {

@@ -43,6 +43,11 @@ pub(crate) struct Gap {
     pub ref_freq: Option<f64>,
 }
 
+/// `THETA_GPU_TEST_SPOTS=small` (CI's WARP, which compiles a deep tree's kernel for many minutes): rivers only.
+pub(crate) fn small_spots() -> bool {
+    std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small")
+}
+
 /// Every GPU kernel this build has and this machine runs (none: the checks are skipped with a note; with
 /// `THETA_GPU_TEST=1` a missing CubeCL device fails instead).
 pub(crate) fn kernels() -> Vec<Kernel> {
@@ -52,13 +57,12 @@ pub(crate) fn kernels() -> Vec<Kernel> {
     if crate::gpu::GpuSolver::available() {
         v.push(("metal breadth-first", |g, n| {
             let mut s = crate::gpu::GpuSolver::new(g)?;
-            s.iterate(n);
-            s.finish(g);
-            Ok(())
+            s.iterate(n)?;
+            s.finish(g)
         }));
         v.push(("metal subtree", |g, n| {
             let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
-            s.iterate(n);
+            s.iterate(n)?;
             s.finish(g);
             Ok(())
         }));
