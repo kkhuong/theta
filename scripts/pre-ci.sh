@@ -3,11 +3,12 @@
 # here costs seconds). Run it before any CI push or merge request; scripts/ci-branch.sh and scripts/integrate.sh run it
 # themselves and refuse to push when it fails.
 #
-#   scripts/pre-ci.sh [--ref REF] [--base BASE] [--no-ops] [--bin THETA_BINARY]
+#   scripts/pre-ci.sh [--ref REF] [--base BASE] [--no-ops] [--no-clippy] [--bin THETA_BINARY]
 #
 #   --ref REF    the commit to check (default HEAD; another commit is extracted to a temporary folder)
 #   --base BASE  what the push adds to (default origin/main)
 #   --no-ops     skip the docs/operations.md freshness check
+#   --no-clippy  skip the clippy check (it builds the changed crates)
 #   --bin FILE   the theta binary for that check (default: $THETA_BIN, else $CARGO_TARGET_DIR/{fast-test,release}/theta
 #                or target/{fast-test,release}/theta; skipped with a notice when none exists)
 #
@@ -19,10 +20,12 @@
 #   syntax   bash -n on the changed shell scripts (ci-branch.sh / integrate.sh run them in the lint job)
 #   ops      docs/operations.md equals `theta ops --markdown` (check-docs / the golden tests read it); needs a binary
 #            built from REF, so a stale binary can fail it: rebuild first
-#   fmt      WARN only: rustfmt --check on the changed .rs files (CI runs `cargo fmt --all --check` as
-#            continue-on-error: "the merged crates are not formatted alike yet")
+#   fmt      rustfmt --check on the changed .rs files (CI's `cargo fmt --all --check` is still continue-on-error until
+#            the theta-warnings-zero cleanup lands: until then touching an unformatted file fails here; run rustfmt on it)
+#   clippy   cargo clippy -p <changed crates> --all-targets through gate.sh; fails on any warning or error on a line
+#            this change adds (default features; gpu features: add them by hand). Needs a build: --no-clippy skips it
 #   goldens  WARN only: golden / expected files a changed source likely affects and this change did not touch
-# Not here (they need a build or the full tests): clippy, the suite, doctests, check-docs against a fresh binary.
+# Not here (they need the full build or tests): the suite, doctests, clippy on unchanged crates, check-docs against a fresh binary.
 #
 # Exit 0: no FAIL. Exit 1: a FAIL (listed at the end). Exit 2: usage.
 # Emergency override: PRE_CI_SKIP="reason" makes failures non-blocking (exit 0) and appends the reason, the commit and
@@ -30,12 +33,13 @@
 set -uo pipefail
 THETA=$(cd "$(dirname "$0")/.." && pwd)
 CODE=$(git -C "$THETA" rev-parse --show-toplevel)
-ref=HEAD; base=; ops=1; bin=${THETA_BIN:-}
+ref=HEAD; base=; ops=1; clippy=1; bin=${THETA_BIN:-}
 while [ $# -gt 0 ]; do
   case $1 in
     --ref) ref=$2; shift ;;
     --base) base=$2; shift ;;
     --no-ops) ops=0 ;;
+    --no-clippy) clippy=0 ;;
     --bin) bin=$2; shift ;;
     *) sed -n '2,/^set /p' "$0" | grep '^#'; exit 2 ;;
   esac
@@ -89,13 +93,39 @@ c_ops() {
     || { echo "docs/operations.md differs from \`$b ops --markdown\` (regenerate: $b ops --markdown > docs/operations.md; if the binary is older than REF, rebuild it first)"; return 1; }
   echo "ok ($b)"
 }
-c_fmt() {
-  local f files=() rc=0
+c_fmt() { # blocking (the owner's rule: no warnings tolerated): every changed .rs file is rustfmt-clean
+  local f files=() bad
   for f in $(printf '%s\n' "$changed" | grep '\.rs$'); do [ -f "$tree/$f" ] && files+=("$tree/$f"); done
   [ ${#files[@]} -gt 0 ] || { echo "no changed .rs files"; return 0; }
   command -v rustfmt >/dev/null || { echo "SKIP no rustfmt"; return 99; }
-  rustfmt --check --edition 2021 --config skip_children=true "${files[@]}" 2>&1 | grep '^Diff in' | sed 's/ at line.*//; s/^Diff in //; s#.*/theta/##' | sort -u | sed 's/^/not rustfmt-clean: /'
-  return 0
+  # rustfmt also walks `mod` children: keep only the changed files
+  bad=$(rustfmt --check --color never --edition 2021 "${files[@]}" 2>/dev/null | sed -n 's/^Diff in \(.*\):[0-9]*:$/\1/p' | sort -u \
+        | while read -r f; do printf '%s\n' "$changed" | grep -qxF "${f#$tree/}" && echo "${f#$tree/}"; done)
+  [ -z "$bad" ] || { printf '%s\n' "$bad" | sed 's/^/not rustfmt-clean (cargo fmt -p CRATE, or rustfmt --edition 2021 FILE): /'; return 1; }
+  echo "ok"
+}
+# clippy on the crates a change touches, blocking for what the change adds: compiler and clippy warnings whose line is
+# an added line of a changed file (older warnings elsewhere are the cleanup branch's job). Builds through gate.sh (the
+# Mac's build slots; GATE_SLOTS from the environment), CARGO_TARGET_DIR from the environment (default theta/target).
+# Reads the working tree, so it only runs for REF = HEAD.
+c_clippy() {
+  [ "$clippy" = 1 ] || { echo "SKIP (--no-clippy)"; return 99; }
+  [ "$tree" = "$THETA" ] || { echo "SKIP (REF is not HEAD: clippy reads the working tree)"; return 99; }
+  local crates c gate=${GATE_SH:-$HOME/Code/handoff/theta-2026-12-21/scripts/gate.sh} args=() out
+  crates=$(printf '%s\n' "$changed" | sed -n 's#^crates/\([^/]*\)/.*\.rs$#\1#p' | sort -u)
+  [ -n "$crates" ] || { echo "no changed Rust crates"; return 0; }
+  for c in $crates; do args+=(-p "$c"); done
+  [ -x "$gate" ] || gate=
+  out=$(cd "$THETA" && ${gate:+bash "$gate"} cargo clippy --locked "${args[@]}" --all-targets --message-format=short 2>&1) \
+    || { printf '%s\n' "$out" | grep -E '^(error|warning)|: error' | head -20; echo "cargo clippy failed to build"; return 1; }
+  # added lines per file: "FILE LINE" pairs from the zero-context diff
+  git -C "$CODE" diff -U0 "$base...$sha" -- theta | awk '
+    /^\+\+\+ b\// { f = substr($0, 7); sub(/^theta\//, "", f); next }
+    /^@@ / { split($3, a, ","); s = substr(a[1], 2) + 0; n = (a[2] == "" ? 1 : a[2] + 0); for (i = 0; i < n; i++) print f, s + i }' | sort -u >"$W/added.txt"
+  printf '%s\n' "$out" | sed -n 's#^\(crates/[^:]*\):\([0-9][0-9]*\):[0-9]*: \(warning\|error\)\(.*\)#\1 \2 \3\4#p; s#^'"$THETA"'/\(crates/[^:]*\):\([0-9][0-9]*\):[0-9]*: \(warning\|error\)\(.*\)#\1 \2 \3\4#p' \
+    | awk 'NR == FNR { add[$1 " " $2] = 1; next } ($1 " " $2) in add' "$W/added.txt" - | sort -u >"$W/clippy.txt"
+  [ ! -s "$W/clippy.txt" ] || { sed 's/^/clippy: /' "$W/clippy.txt" | head -30; return 1; }
+  echo "ok ($(printf '%s\n' "$crates" | wc -l | tr -d ' ') crates)"
 }
 c_goldens() {
   local f d seen=
@@ -114,14 +144,14 @@ c_goldens() {
   warn '^programs.toml' crates/theta-cli/tests/golden 'program names appear in help_* goldens'
   return 0
 }
-run arch c_arch; run paths c_paths; run secrets c_secrets; run syntax c_syntax; run ops c_ops; run fmt c_fmt; run goldens c_goldens
+run arch c_arch; run paths c_paths; run secrets c_secrets; run syntax c_syntax; run ops c_ops; run fmt c_fmt; run clippy c_clippy; run goldens c_goldens
 wait
 
 fails=()
-for n in arch paths secrets syntax ops fmt goldens; do
+for n in arch paths secrets syntax ops fmt clippy goldens; do
   rc=$(cat "$W/$n.rc" 2>/dev/null || echo 1); out=$(sed 's/^/      /' "$W/$n.out")
   case $n in
-    fmt|goldens)
+    goldens)
       if [ -n "$(grep -v '^ *\(no changed\|SKIP\)' <<<"$out" | grep -v '^ *$')" ] && ! grep -q 'no changed' <<<"$out"; then echo "WARN  $n"; printf '%s\n' "$out" | head -20; else echo "ok    $n"; fi ;;
     *)
       case $rc in
