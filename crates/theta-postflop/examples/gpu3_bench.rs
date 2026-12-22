@@ -76,14 +76,14 @@ fn main() {
         live[g.ctx.folded[p.tpay[i as usize] as usize].iter().filter(|f| !**f).count()] += 1;
     }
     println!("gpu: terminals with 1 / 2 / 3 hands live: {} / {} / {}; {} MB of strength ranks", live[1], live[2], live[3], p.rank.len() >> 19);
-    s.iterate(1); // warm-up (shader compile, first touches)
+    s.iterate(1).unwrap(); // warm-up (shader compile, first touches)
     let t = Instant::now();
-    s.iterate(gpu_iters);
+    s.iterate(gpu_iters).unwrap();
     let gpu_s = t.elapsed().as_secs_f64() / gpu_iters as f64;
     println!("gpu: {:.4} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, env("THETA_GPU3_DF").as_deref() != Some("0"));
     if env("PROFILE").as_deref() == Some("1") {
         s.set_profile(true);
-        s.iterate(1);
+        s.iterate(1).unwrap();
         let pr = s.profile().unwrap();
         let tot = pr.rm + pr.down + pr.term + pr.up;
         println!(
@@ -93,7 +93,7 @@ fn main() {
     }
     let t = Instant::now();
     let norm: Vec<Vec<f64>> = (0..3).map(|q| g.norm(q)).collect();
-    let (_, gain) = s.exploitability(&g, &norm);
+    let (_, gain) = s.exploitability(&g, &norm).unwrap();
     println!("gpu: exploitability check {:.3} s (largest gain {:.4} chips)", t.elapsed().as_secs_f64(), gain.iter().cloned().fold(0.0, f64::max));
     if env("CPU").as_deref() == Some("0") {
         return;

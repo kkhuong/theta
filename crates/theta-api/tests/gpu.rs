@@ -289,6 +289,48 @@ fn multiway_device() {
     assert!(theta_api::call("postflop_solve_multiway", &spot("fast")).is_err());
 }
 
+/// The 3-way GPU failing at its first step, midway, at an exploitability check or when its rows are copied back: device
+/// gpu gives the CPU's own answer to the bit (the game built again, solved from the start) and says so; gpu_only is an
+/// error.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn multiway_gpu_failure_is_solved_again_on_the_cpu() {
+    use theta_postflop::gpu_fault::{inject, Fault::*};
+    if !theta_postflop::gpu_multiway::GpuMultiway::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let spot = |device: &str| {
+        json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": 20, "check_every": 10, "target_exploitability": 0, "threads": 2, "device": device,
+            "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ,QJ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44,A8s"},
+                {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s,JT"}],
+            "bets": {"bet": [50], "raise": [100], "allin": true}})
+    };
+    let cpu = call("postflop_solve_multiway", spot("cpu"));
+    // Steps: one command buffer an iteration; a check is six (EV and best response, a pass per traverser).
+    for (skip, fault) in [(0, Error), (0, Silent), (5, LateError), (5, Silent), (10, Error), (12, Silent), (0, CopyBack)] {
+        let what = format!("{fault:?} after {skip}");
+        inject(Some((skip, fault)));
+        let r = call("postflop_solve_multiway", spot("gpu"));
+        assert_eq!(inject(None), None, "{what}: the failure was never reached");
+        let run = &r["run"];
+        assert_eq!((&run["device"], &run["gpu_failure"]["device"]), (&json!("cpu"), &json!("gpu")), "{what}: {run}");
+        assert!(run["device_note"].as_str().is_some_and(|n| n.contains("the GPU failed during the solve") && n.contains("solved again from the start")), "{what}: {run}");
+        for k in ["players", "iterations", "convergence"] {
+            if k == "convergence" {
+                let it = |v: &Value| v.as_array().unwrap().iter().map(|c| (c["iteration"].clone(), c["max_gain"].clone())).collect::<Vec<_>>();
+                assert_eq!(it(&r[k]), it(&cpu[k]), "{what}: {k}");
+            } else {
+                assert_eq!(r[k], cpu[k], "{what}: {k}");
+            }
+        }
+    }
+    inject(Some((3, Silent)));
+    let e = theta_api::call("postflop_solve_multiway", &spot("gpu_only")).unwrap_err().to_string();
+    inject(None);
+    assert!(e.contains("gpu_only refused: the GPU failed during the solve") && e.contains("never written"), "{e}");
+}
+
 /// The device's note and the spike guard's warning are separate fields: a 3-way solve the GPU refuses that also stops
 /// on a spike reports both. (The last iterate of a small river checked every iteration spikes within a few tries.)
 #[test]

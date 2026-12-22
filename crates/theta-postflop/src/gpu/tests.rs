@@ -1030,17 +1030,17 @@ fn pass_guards() {
     let pipe = dev.newComputePipelineStateWithFunction_error(&lib.newFunctionWithName(&NSString::from_str("one")).unwrap()).unwrap();
     let queue = dev.newCommandQueue().unwrap();
     let mut out = Shared::<f32>::zeros(&dev, 8).unwrap();
-    let fails = |f: &dyn Fn(&mut Pass)| catch_unwind(AssertUnwindSafe(|| f(&mut Pass::new(&queue)))).is_err();
+    let fails = |f: &dyn Fn(&mut Pass)| catch_unwind(AssertUnwindSafe(|| f(&mut Pass::new(&queue).unwrap()))).is_err();
     assert!(fails(&|p| p.threads(8, 1, 8)), "no pipeline");
     assert!(fails(&|p| p.bind(&pipe, &[], &[])), "no parameters");
     assert!(fails(&|p| p.bind(&pipe, &[0; 1025], &[])), "over 4096 bytes of parameters");
     {
-        let many: Vec<&dyn Bind> = vec![&out; 31];
-        let r = catch_unwind(AssertUnwindSafe(|| Pass::new(&queue).bind(&pipe, &[7], &many)));
+        let many: Vec<&dyn Bind> = (0..31).map(|_| &out as &dyn Bind).collect();
+        let r = catch_unwind(AssertUnwindSafe(|| Pass::new(&queue).unwrap().bind(&pipe, &[7], &many)));
         assert!(r.is_err(), "31 buffers");
         // Encoded, then a panic: nothing runs.
         let r = catch_unwind(AssertUnwindSafe(|| {
-            let mut p = Pass::new(&queue);
+            let mut p = Pass::new(&queue).unwrap();
             p.bind(&pipe, &[7], &[&out]);
             p.threads(8, 1, 8);
             panic!("while encoding");
@@ -1048,10 +1048,30 @@ fn pass_guards() {
         assert!(r.is_err());
     }
     assert_eq!(out.view(), [0.0; 8]);
-    let mut p = Pass::new(&queue);
+    // A command the device fails is an error (gpu_submit reads its status), from `finish` and from `cut`.
+    use crate::gpu_fault::{inject, Fault};
+    for fault in [Fault::Error, Fault::LateError] {
+        inject(Some((0, fault)));
+        let mut p = Pass::new(&queue).unwrap();
+        p.bind(&pipe, &[5], &[&out]);
+        p.threads(8, 1, 8);
+        assert!(p.finish().unwrap_err().contains("injected"), "{fault:?}");
+        inject(Some((0, fault)));
+        let mut p = Pass::new(&queue).unwrap();
+        p.bind(&pipe, &[5], &[&out]);
+        p.threads(8, 1, 8);
+        assert!(p.cut().unwrap_err().contains("injected"), "{fault:?}");
+        assert!(catch_unwind(AssertUnwindSafe(|| p.threads(8, 1, 8))).is_err(), "a pass whose cut failed takes no commands");
+    }
+    assert_eq!(inject(None), None);
+    out.view().fill(0.0);
+    let mut p = Pass::new(&queue).unwrap();
     p.bind(&pipe, &[7], &[&out]);
     p.threads(8, 1, 1 << 20);
     p.threads(0, 1, 8);
-    p.finish();
+    assert!(p.cut().unwrap() >= 0.0);
+    p.bind(&pipe, &[7], &[&out]);
+    p.threads(8, 1, 8);
+    p.finish().unwrap();
     assert_eq!(out.view(), [7.0; 8]);
 }
