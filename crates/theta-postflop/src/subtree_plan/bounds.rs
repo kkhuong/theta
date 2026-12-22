@@ -10,6 +10,9 @@
 //! exact bunching (the board matrices and strengths), node locks, the walk's levels (a subtree deeper than
 //! `Shape::levels` would be worth 0 without any out-of-range index: checked too, as a wrong answer is the same harm),
 //! and a reduced tree's twin tables (`orb`, `perm`, `mir`; [`mirrors`], the WGSL kernel's `mirror_bounds`, 2026-12-22).
+//! The native Metal kernel (gpu_subtree) runs the same check (`Limits::metal_layout`) before it makes any buffer, for
+//! every plan, reduced trees included since 2026-12-22 (it had skipped plans with `orb` / `mir` entries); a plan that
+//! fails is not run there (Metal has no checked launch).
 //!
 //! What holds by the constants alone (`with_variant`): a thread's hands `lid + q * tg < tg * hpt`, workgroup arrays
 //! (`w` of `nb * sweep`, `t1` of `tg`, `g` of `ng`, `ctot` of `nct`, `flags` of 3, `red` of 4, `tn` / `cf` read only
@@ -57,7 +60,7 @@ pub(crate) struct Lens {
 /// Every index the kernel computes from `plan` (with `bun`, the shape `s`, the buffers `lens`) is in range: the
 /// condition of the unchecked launch. The error names the first violation.
 pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens: Lens) -> Result<(), String> {
-    let fail = |what: String| Err(format!("the CubeCL kernel's bounds: {what}"));
+    let fail = |what: String| Err(format!("the subtree kernel's bounds: {what}"));
     let maxh = plan.maxh;
     let n = [plan.n[0] as usize, plan.n[1] as usize];
     let cl = 2 * maxh + 52;
@@ -113,7 +116,7 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
             match kind {
                 ACTION | CHANCE => {
                     if kind == ACTION {
-                        decision(plan, s, g, na, n, lens).map_err(|e| format!("the CubeCL kernel's bounds: {}: {e}", at()))?;
+                        decision(plan, s, g, na, n, lens).map_err(|e| format!("the subtree kernel's bounds: {}: {e}", at()))?;
                     }
                     let end = v + g.size as usize;
                     let mut ch = v + 1;
@@ -285,7 +288,7 @@ fn mirrors(plan: &Plan) -> Result<(), String> {
         return Ok(());
     }
     let maxh = plan.maxh;
-    let fail = |what: String| Err(format!("the CubeCL kernel's bounds: {what}"));
+    let fail = |what: String| Err(format!("the subtree kernel's bounds: {what}"));
     let perm_ok = plan.perm.len() >= 2 * 6 * maxh && plan.perm.iter().all(|&x| (x as usize) < maxh);
     let orb_ok = plan.orb.len() >= 2 * 64 * maxh && plan.orb.iter().all(|&x| (x as usize) < maxh);
     let tables: [(&str, &[GNode]); 2] = [("nodes", &plan.nodes), ("top", if plan.single { &[] } else { &plan.topt })];
