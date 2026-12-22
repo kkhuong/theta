@@ -1,0 +1,209 @@
+{
+  "action_nodes": 850260,
+  "algorithm": "dcfr",
+  "build_seconds": 1.279385209,
+  "convergence": [
+    {
+      "cpu_seconds": 961.159758,
+      "iteration": 20,
+      "max_gain": 0.5910868211318405,
+      "max_gain_pct_pot": 6.567631345909339,
+      "seconds": 189.267454125
+    },
+    {
+      "cpu_seconds": 2172.705289,
+      "iteration": 40,
+      "max_gain": 0.17217985598512442,
+      "max_gain_pct_pot": 1.913109510945827,
+      "seconds": 488.5413165
+    }
+  ],
+  "cpu_seconds": 2172.8257439999998,
+  "evaluator": "fast",
+  "iterations": 40,
+  "memory_mb": 851.0528030395508,
+  "nodes": [
+    {
+      "actions": [
+        "x",
+        "b4.5"
+      ],
+      "path": "",
+      "player": "BB",
+      "pot": "9",
+      "range_frequencies": [
+        0.16625169441103935,
+        0.8337483082498823
+      ]
+    },
+    {
+      "actions": [
+        "x",
+        "b4.5"
+      ],
+      "path": "x",
+      "player": "CO",
+      "pot": "9",
+      "range_frequencies": [
+        0.6611337482929229,
+        0.3388662507964505
+      ]
+    },
+    {
+      "actions": [
+        "x",
+        "b4.5"
+      ],
+      "path": "x-x",
+      "player": "BTN",
+      "pot": "9",
+      "range_frequencies": [
+        0.6257123324919391,
+        0.37428766690395976
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "x-x-b4.5",
+      "player": "BB",
+      "pot": "13.5",
+      "range_frequencies": [
+        0.41232129885964763,
+        0.5876787061403904
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "x-x-b4.5-f",
+      "player": "CO",
+      "pot": "13.5",
+      "range_frequencies": [
+        0.3519782971047486,
+        0.6480217023080008
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "x-x-b4.5-c",
+      "player": "CO",
+      "pot": "18",
+      "range_frequencies": [
+        0.8770934310780528,
+        0.12290656919584661
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "x-b4.5",
+      "player": "BTN",
+      "pot": "13.5",
+      "range_frequencies": [
+        0.507178306799835,
+        0.49282169439912477
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "x-b4.5-f",
+      "player": "BB",
+      "pot": "13.5",
+      "range_frequencies": [
+        0.4350926409695863,
+        0.5649073548082795
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "x-b4.5-c",
+      "player": "BB",
+      "pot": "18",
+      "range_frequencies": [
+        0.5269938050220454,
+        0.47300619783678227
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "b4.5",
+      "player": "CO",
+      "pot": "13.5",
+      "range_frequencies": [
+        0.6007710218578318,
+        0.39922898126500916
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "b4.5-f",
+      "player": "BTN",
+      "pot": "13.5",
+      "range_frequencies": [
+        0.356271430295483,
+        0.6437285758729558
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "path": "b4.5-c",
+      "player": "BTN",
+      "pot": "18",
+      "range_frequencies": [
+        0.7530806415094491,
+        0.2469193569979964
+      ]
+    }
+  ],
+  "players": [
+    {
+      "best_response_gain": 0.17217985598512442,
+      "best_response_gain_pct_pot": 1.913109510945827,
+      "combos": 35.0,
+      "ev": 5.036874132051893,
+      "name": "BB"
+    },
+    {
+      "best_response_gain": 0.16851877691023165,
+      "best_response_gain_pct_pot": 1.8724308545581296,
+      "combos": 45.0,
+      "ev": 1.856452785104535,
+      "name": "CO"
+    },
+    {
+      "best_response_gain": 0.13466038479539977,
+      "best_response_gain_pct_pot": 1.4962264977266642,
+      "combos": 37.0,
+      "ev": 2.106673072300054,
+      "name": "BTN"
+    }
+  ],
+  "seconds": 488.661651709,
+  "terminals": 984315,
+  "units": "chips (net: final stack - stack at the flop; sum = pot - rake)"
+}

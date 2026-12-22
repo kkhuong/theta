@@ -1,0 +1,403 @@
+{
+ "accuracy_pct": 0.05,
+ "free": {
+  "ev_bb": {
+   "oop": 3.580978309939867,
+   "ip": 4.9190217366639635
+  },
+  "exploitability_pct": 0.046964961319725475,
+  "iterations": 633
+ },
+ "gtow_root": {
+  "before": {
+   "game_value": {
+    "oop": 358.0978309939867,
+    "ip": 491.9021736663964
+   },
+   "best_response": {
+    "oop": 358.49943806333886,
+    "ip": 492.29896627909653
+   },
+   "exploitability": 0.39920217121766655,
+   "exploitability_pct": 0.046964961319725475,
+   "gain": {
+    "oop": 0.40160706935216695,
+    "ip": 0.3967926127001533
+   },
+   "units": "chips",
+   "pot_value": 850.0,
+   "algorithm": "theta",
+   "iterations": 633,
+   "isomorphic": false
+  },
+  "after": {
+   "game_value": {
+    "oop": 357.6142213674862,
+    "ip": 492.38577322989863
+   },
+   "best_response": {
+    "oop": 357.95464896042154,
+    "ip": 492.86346301046046
+   },
+   "exploitability": 0.4090559854410003,
+   "exploitability_pct": 0.048124233581294154,
+   "gain": {
+    "oop": 0.34042759293532754,
+    "ip": 0.47768978056183187
+   },
+   "units": "chips",
+   "pot_value": 850.0,
+   "algorithm": "theta",
+   "iterations": 343,
+   "isomorphic": false
+  },
+  "compare": {
+   "game_value": {
+    "oop": {
+     "before": 358.0978309939867,
+     "after": 357.6142213674862,
+     "change": -0.4836096265004812
+    },
+    "ip": {
+     "before": 491.9021736663964,
+     "after": 492.38577322989863,
+     "change": 0.48359956350225275
+    }
+   },
+   "node_ev": {
+    "oop": {
+     "before": 358.0978322644784,
+     "after": 357.6142222948366
+    },
+    "ip": {
+     "before": 491.90217971428933,
+     "after": 492.3857743282416
+    }
+   },
+   "actions": [
+    {
+     "label": "Check",
+     "frequency": {
+      "before": 0.7499374503650825,
+      "after": 0.8266765837881009,
+      "change": 0.07673913342301841
+     },
+     "ev": {
+      "before": 330.45338293397896,
+      "after": 341.63572765197017,
+      "change": 11.182344717991214
+     }
+    },
+    {
+     "label": "Bet 170 (20%)",
+     "frequency": {
+      "before": 0.2499838654519138,
+      "after": 0.17332341429237805,
+      "change": -0.07666045115953576
+     },
+     "ev": {
+      "before": 430.4969598021329,
+      "after": 418.90359852052495,
+      "change": -11.59336128160794
+     }
+    },
+    {
+     "label": "Bet 425 (50%)",
+     "frequency": {
+      "before": 7.847364365387775e-05,
+      "after": 0.0,
+      "change": -7.847364365387775e-05
+     },
+     "ev": {
+      "before": 447.1881369415614,
+      "after": null,
+      "change": null
+     }
+    },
+    {
+     "label": "All-in 3650",
+     "frequency": {
+      "before": 2.0897228006045249e-07,
+      "after": 0.0,
+      "change": -2.0897228006045249e-07
+     },
+     "ev": {
+      "before": 33.772650928015736,
+      "after": null,
+      "change": null
+     }
+    }
+   ]
+  },
+  "run": {
+   "iterations": 333,
+   "total_iterations": 343,
+   "elapsed_ms": 34776,
+   "target_exploitability_pct": 0.05,
+   "converged": true,
+   "cancelled": false,
+   "estimate": null,
+   "device": "cpu",
+   "device_note": null,
+   "checks": [
+    {
+     "iteration": 10,
+     "exploitability_pct": 1.122689207314131
+    },
+    {
+     "iteration": 20,
+     "exploitability_pct": 0.6699900918638645
+    },
+    {
+     "iteration": 30,
+     "exploitability_pct": 1.3101105084749634
+    },
+    {
+     "iteration": 40,
+     "exploitability_pct": 1.055599056887144
+    },
+    {
+     "iteration": 50,
+     "exploitability_pct": 0.7797322315649421
+    },
+    {
+     "iteration": 62,
+     "exploitability_pct": 0.5694060376761038
+    },
+    {
+     "iteration": 77,
+     "exploitability_pct": 0.40789752160260245
+    },
+    {
+     "iteration": 96,
+     "exploitability_pct": 0.2749554904347165
+    },
+    {
+     "iteration": 120,
+     "exploitability_pct": 0.19138082026124184
+    },
+    {
+     "iteration": 150,
+     "exploitability_pct": 0.14045434537304655
+    },
+    {
+     "iteration": 187,
+     "exploitability_pct": 0.10410121775621117
+    },
+    {
+     "iteration": 233,
+     "exploitability_pct": 0.07758690998506984
+    },
+    {
+     "iteration": 283,
+     "exploitability_pct": 0.060110235665607595
+    },
+    {
+     "iteration": 333,
+     "exploitability_pct": 0.048124233581294154
+    }
+   ]
+  },
+  "locked": [
+   "r:0"
+  ]
+ },
+ "theta_root": {
+  "before": {
+   "game_value": {
+    "oop": 358.0978309939867,
+    "ip": 491.9021736663964
+   },
+   "best_response": {
+    "oop": 358.49943806333886,
+    "ip": 492.29896627909653
+   },
+   "exploitability": 0.39920217121766655,
+   "exploitability_pct": 0.046964961319725475,
+   "gain": {
+    "oop": 0.40160706935216695,
+    "ip": 0.3967926127001533
+   },
+   "units": "chips",
+   "pot_value": 850.0,
+   "algorithm": "theta",
+   "iterations": 633,
+   "isomorphic": false
+  },
+  "after": {
+   "game_value": {
+    "oop": 358.13179751764886,
+    "ip": 491.8682092389525
+   },
+   "best_response": {
+    "oop": 358.4666380502558,
+    "ip": 492.32692860050855
+   },
+   "exploitability": 0.3967833253822164,
+   "exploitability_pct": 0.046680391221437224,
+   "gain": {
+    "oop": 0.334840532606961,
+    "ip": 0.45871936155606363
+   },
+   "units": "chips",
+   "pot_value": 850.0,
+   "algorithm": "theta",
+   "iterations": 393,
+   "isomorphic": false
+  },
+  "compare": {
+   "game_value": {
+    "oop": {
+     "before": 358.0978309939867,
+     "after": 358.13179751764886,
+     "change": 0.033966523662172676
+    },
+    "ip": {
+     "before": 491.9021736663964,
+     "after": 491.8682092389525,
+     "change": -0.033964427443891054
+    }
+   },
+   "node_ev": {
+    "oop": {
+     "before": 358.0978322644784,
+     "after": 358.1317971946808
+    },
+    "ip": {
+     "before": 491.90217971428933,
+     "after": 491.86820564420225
+    }
+   },
+   "actions": [
+    {
+     "label": "Check",
+     "frequency": {
+      "before": 0.7499374503650825,
+      "after": 0.7499374558644919,
+      "change": 5.49940937233373e-09
+     },
+     "ev": {
+      "before": 330.45338293397896,
+      "after": 330.52648821544176,
+      "change": 0.07310528146280149
+     }
+    },
+    {
+     "label": "Bet 170 (20%)",
+     "frequency": {
+      "before": 0.2499838654519138,
+      "after": 0.24998386759482358,
+      "change": 2.1429097663006047e-09
+     },
+     "ev": {
+      "before": 430.4969598021329,
+      "after": 430.4030090653139,
+      "change": -0.09395073681901067
+     }
+    },
+    {
+     "label": "Bet 425 (50%)",
+     "frequency": {
+      "before": 7.847364365387775e-05,
+      "after": 7.847364412599483e-05,
+      "change": 4.721170828413113e-13
+     },
+     "ev": {
+      "before": 447.1881369415614,
+      "after": 454.54486420859655,
+      "change": 7.356727267035126
+     }
+    },
+    {
+     "label": "All-in 3650",
+     "frequency": {
+      "before": 2.0897228006045249e-07,
+      "after": 2.089722811508975e-07,
+      "change": 1.0904450170650054e-15
+     },
+     "ev": {
+      "before": 33.772650928015736,
+      "after": 33.73594120829665,
+      "change": -0.03670971971908443
+     }
+    }
+   ]
+  },
+  "run": {
+   "iterations": 383,
+   "total_iterations": 393,
+   "elapsed_ms": 33591,
+   "target_exploitability_pct": 0.05,
+   "converged": true,
+   "cancelled": false,
+   "estimate": null,
+   "device": "cpu",
+   "device_note": null,
+   "checks": [
+    {
+     "iteration": 10,
+     "exploitability_pct": 0.4512943997290489
+    },
+    {
+     "iteration": 20,
+     "exploitability_pct": 0.44306449315763524
+    },
+    {
+     "iteration": 30,
+     "exploitability_pct": 0.4306192498812005
+    },
+    {
+     "iteration": 40,
+     "exploitability_pct": 0.4264285047941699
+    },
+    {
+     "iteration": 50,
+     "exploitability_pct": 0.42191278403415444
+    },
+    {
+     "iteration": 62,
+     "exploitability_pct": 0.41859373036667125
+    },
+    {
+     "iteration": 77,
+     "exploitability_pct": 0.8848844875463944
+    },
+    {
+     "iteration": 96,
+     "exploitability_pct": 0.679632798996288
+    },
+    {
+     "iteration": 120,
+     "exploitability_pct": 0.4179716684481237
+    },
+    {
+     "iteration": 150,
+     "exploitability_pct": 0.2484028644822662
+    },
+    {
+     "iteration": 187,
+     "exploitability_pct": 0.15451732400557
+    },
+    {
+     "iteration": 233,
+     "exploitability_pct": 0.10301059062052284
+    },
+    {
+     "iteration": 283,
+     "exploitability_pct": 0.074536890675571
+    },
+    {
+     "iteration": 333,
+     "exploitability_pct": 0.057598045585056004
+    },
+    {
+     "iteration": 383,
+     "exploitability_pct": 0.046680391221437224
+    }
+   ]
+  },
+  "locked": [
+   "r:0"
+  ]
+ }
+}

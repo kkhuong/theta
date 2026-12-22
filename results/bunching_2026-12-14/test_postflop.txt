@@ -1,0 +1,137 @@
+   Compiling theta-postflop v0.1.0 (crates/theta-postflop)
+    Finished `release` profile [optimized] target(s) in 40.36s
+     Running unittests src/lib.rs (target-bunching/release/deps/theta_postflop-14feb3a7ae4813db)
+
+running 114 tests
+test avx_approx::tests::measured_rcp_and_rsqrt_samples ... ok
+test avx_approx::tests::newton_step_matches_the_scalar_order ... ok
+test avx_approx::tests::rcp_newton_matches_the_fused_step ... ok
+test bunching::tests::counts_match_brute_force ... ok
+test bunching::tests::default_table_btn_vs_bb ... ok
+test bunching::tests::checkdown_ev_matches_the_definition ... ok
+test bunching::tests::random_folds_are_the_identity ... ok
+test bunching::tests::ranks_round_trip ... ok
+test bunching::tests::sampled_counting_matches_the_exact_count ... ok
+test bunching::tests::separable_tracks_exact ... ok
+test cards::tests::board ... ok
+test cards::tests::order ... ok
+test bunching::tests::random_folding_ranges_change_nothing ... ok
+test equity::tests::river_tie_and_nuts ... ok
+test equity::tests::turn_does_not_double ... ok
+test estimate::tests::count_matches_the_built_tree ... ok
+test estimate::tests::isomorphic_count_matches_the_built_tree ... ok
+test eval::tests::five_card_census ... ok
+test eval::tests::ordering ... ok
+test eval::tests::river_partition_orders_equal_keys ... ok
+test eval::tests::river_published_order_drops_a_zero_weight ... ok
+test eval::tests::river_removal_counts_the_shared_king ... ok
+test iso::tests::monotone_river_merges_the_three_off_suits ... ok
+test iso::tests::paired_aces_merge_hearts_and_diamonds ... ok
+test iso::tests::rainbow_river_has_no_table ... ok
+test iso::tests::selectors_are_the_six_suit_pairs ... ok
+test iso::tests::two_tone_club_collapses_to_spades ... ok
+test payoff::tests::icm_busted_player_takes_last_place ... ok
+test payoff::tests::icm_three_players_known_value ... ok
+test payoff::tests::icm_two_players_is_chip_share ... ok
+test pio_mem::tests::flags ... ok
+test pio_mem::tests::locked_sizes ... ok
+test range::tests::counts ... ok
+test range::tests::grid ... ok
+test range::tests::weights_list ... ok
+test equity::tests::flop_doubles_both_buffers ... ok
+test save::tests::strategy16_is_close_and_smaller ... ok
+test solver::fast::tests::a_lock_set_mid_solve_reconverges_fast ... ok
+test save::tests::round_trip_is_exact ... ok
+test solver::fast::tests::fast_exploitability_matches ... ok
+test solver::fast::tests::fast_isomorphism_matches_the_full_walk ... ok
+test solver::fast::tests::fast_iterations_track_the_reference ... ok
+test solver::fast::tests::fractional_chip_sizes ... ok
+test solver::fast::tests::icm_bubble_makes_the_caller_tighter ... ok
+test solver::fast::tests::icm_winner_take_all_heads_up_equals_chip_ev ... ok
+test solver::fast::tests::compressed_storage_converges_like_f32 ... ok
+test solver::fast::tests::isomorphic_build_with_rake_icm_and_asymmetric_ranges ... ok
+test solver::fast::tests::locked_always_check_gives_ip_the_showdown_value ... ok
+test solver::fast::tests::node_evs_in_payoff_units ... ok
+test solver::fast::tests::partial_lock_leaves_the_rest_converging ... ok
+test solver::fast::tests::pio_combo_lock_freezes_only_those_combos ... ok
+test solver::fast::tests::isomorphic_build_matches_the_full_tree ... ok
+test solver::fast::tests::results_do_not_depend_on_the_thread_count ... ok
+test solver::fast::tests::terminal_values_in_chips_equal_chip_ev ... ok
+test solver::fast::tests::terminals_match_the_f64_helpers ... ok
+test solver::tests::four_action_scalar_floor_matches_the_loaded_constant ... ok
+test solver::tests::halfword_round_trip_of_the_even_row ... ok
+test solver::tests::incentive_scalar_newton_matches_the_inline_body ... ok
+test solver::tests::lock_freezes_the_acting_node ... ok
+test solver::tests::original_pio_equal_tree_stores_uniform_on_flop ... ok
+test solver::tests::original_pio_facing_incentive_moves_the_call ... ok
+test solver::tests::original_pio_flop_step_follows_the_lead_arm ... ok
+test solver::tests::original_pio_hand_blends_toward_the_better_action ... ok
+test solver::tests::original_pio_inits_uniform_then_blends ... ok
+test solver::tests::original_pio_river_init_uses_the_mask ... ok
+test solver::tests::original_pio_small_strats_packs_the_stored_row ... ok
+test solver::tests::original_pio_stays_put_on_a_tie ... ok
+test solver::tests::pio_cfr_bets_the_nuts_and_folds ... ok
+test solver::tests::pio_cfr_equal_tree_small_strats_packs_the_front ... ok
+test solver::tests::pio_cfr_equal_tree_stores_uniform_on_flop ... ok
+test solver::tests::pio_cfr_facing_incentive_moves_the_call ... ok
+test solver::tests::pio_cfr_hand_matches_the_cap_and_the_alt ... ok
+test solver::tests::pio_cfr_river_init_uses_the_mask ... ok
+test solver::tests::pio_cfr_small_strats_packs_the_stored_row ... ok
+test solver::tests::pio_cfr_suit_iso_averages_a_monotone_flop ... ok
+test solver::tests::rake_comes_out_of_the_winner ... ok
+test solver::tests::river_mask_blend_counts_the_shared_king ... ok
+test solver::tests::river_mask_byte_uses_the_published_index ... ok
+test solver::fast::tests::raked_fast_walk_matches_the_reference ... ok
+test solver::tests::suit_class_average_divides_by_the_full_class ... ok
+test solver::tests::v4_action0_class_lanes_reads_the_expanded_row ... ok
+test solver::tests::v4_build_packs_the_even_row ... ok
+test solver::tests::v4_equal_tree_stores_the_even_row ... ok
+test solver::tests::v4_flop_turn_line_quotient_dots_the_masked_planes ... ok
+test solver::tests::v4_large_bets_the_nuts_and_folds ... ok
+test solver::tests::v4_large_eight_actions_snap_the_anchor_at_iteration_30 ... ok
+test solver::tests::v4_large_five_actions_prefer_the_largest_bet ... ok
+test solver::tests::v4_large_four_actions_prefer_the_largest_bet ... ok
+test solver::tests::v4_large_incentive_shifts_the_first_bet ... ok
+test solver::tests::v4_large_partial_lock_free_hand_uses_the_inline_body ... ok
+test solver::tests::v4_large_partial_lock_keeps_the_frozen_combo ... ok
+test solver::tests::v4_large_seventeen_stores_the_first_twelve_fronts ... ok
+test solver::tests::v4_large_three_actions_prefer_the_pot_bet ... ok
+test solver::tests::v4_large_turn_ev_sums_to_the_pot ... ok
+test solver::tests::v4_large_unequal_ranges_still_bet ... ok
+test solver::tests::v4_river_line_quotient_dots_the_gathered_planes ... ok
+test solver::tests::v4_set_strategy_hand_round_trip ... ok
+test solver::tests::v4_small_bets_the_nuts_and_folds ... ok
+test solver::tests::v4_small_check_incentive_moves_off_the_bet ... ok
+test solver::tests::v4_small_prefers_the_larger_bet ... ok
+test solver::tests::v4_small_prefers_the_largest_bet ... ok
+test solver::tests::v4_small_prefers_the_largest_of_eight ... ok
+test solver::tests::v4_small_prefers_the_largest_of_five ... ok
+test solver::tests::v4_small_sixteen_actions_use_the_tail_newton ... ok
+test solver::tests::v4_small_turn_bets_and_ev_sums_to_the_pot ... ok
+test solver::tests::v4_small_wide_range_uses_the_eight_hand_chunk ... ok
+test solver::tests::v4_suit_iso_averages_a_monotone_flop ... ok
+test solver::tests::v4l_equal_tree_fills_front_and_anchor ... ok
+test solver::tests::v4l_over_store_mask_matches_the_unrolled_tail ... ok
+test solver::tests::v4l_wide_tail_splits_like_the_remainder ... ok
+test tree::cap_tests::short_stack_all_in_within_the_cap_stays_exact ... ok
+test tree::cap_tests::total_cap_stops_raises ... ok
+test tree::cap_tests::washington_caps_limit_wagers ... ok
+test solver::tests::showdown_and_fold_match_brute_force ... ok
+
+test result: ok. 114 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 113.10s
+
+     Running tests/solve.rs (target-bunching/release/deps/solve-790e071e4dfef5f4)
+
+running 2 tests
+test river_clairvoyance ... ok
+test turn_converges ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+   Doc-tests theta_postflop
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0

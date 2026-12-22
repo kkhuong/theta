@@ -1,0 +1,46 @@
+== river Kh7d2c5s9h: BB (OOP) vs BTN, pot 1000, stack 2000, bets 33/75 % + all-in
+  theta no bunching          60 iters  prep   0.00s  solve    0.01s  expl 0.282%  OOP value 37.914%  root: Check 97.7%, Bet(330.0) 2.1%, Bet(750.0) 0.2%, Bet(2000.0) 0.0%
+  pf no bunching             60 iters  prep   0.00s  solve    0.01s  expl 0.277%  OOP value 37.984%  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+ -- 1 folded player(s)
+  postflop-solver            60 iters  prep   0.49s  solve    0.20s  expl 0.270%  OOP value 37.943%  root: Check 97.9%, Bet(330) 1.9%, Bet(750) 0.1%, AllIn(2000) 0.0%
+    theta Exact: tables 61 MB, game weights 0 MB
+  theta Exact                70 iters  prep   0.32s  solve    0.58s  expl 0.239%  OOP value 37.883%  root: Check 97.6%, Bet(330.0) 2.2%, Bet(750.0) 0.2%, Bet(2000.0) 0.0%
+    vs postflop-solver: value diff 0.060% (allowed 0.609) PASS; per-hand EV |diff| OOP 0.542% IP 0.150%; bunching effect on the value: theta -0.030% pf -0.040%
+    theta Separable: tables 0 MB, game weights 0 MB
+  theta Separable            70 iters  prep   0.00s  solve    0.05s  expl 0.235%  OOP value 37.883%  root: Check 97.6%, Bet(330.0) 2.2%, Bet(750.0) 0.2%, Bet(2000.0) 0.0%
+    vs postflop-solver: value diff 0.060% (allowed 0.605) PASS; per-hand EV |diff| OOP 0.549% IP 0.146%; bunching effect on the value: theta -0.030% pf -0.040%
+ -- 2 folded player(s)
+  postflop-solver            60 iters  prep   1.08s  solve    0.21s  expl 0.250%  OOP value 37.884%  root: Check 99.1%, Bet(330) 0.8%, Bet(750) 0.0%, AllIn(2000) 0.0%
+    theta Exact: tables 63 MB, game weights 0 MB
+  theta Exact                70 iters  prep   0.72s  solve    0.60s  expl 0.236%  OOP value 37.827%  root: Check 98.4%, Bet(330.0) 1.5%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+    vs postflop-solver: value diff 0.057% (allowed 0.586) PASS; per-hand EV |diff| OOP 0.475% IP 0.259%; bunching effect on the value: theta -0.087% pf -0.099%
+    theta Separable: tables 1 MB, game weights 0 MB
+  theta Separable            70 iters  prep   0.01s  solve    0.07s  expl 0.226%  OOP value 37.821%  root: Check 98.5%, Bet(330.0) 1.4%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+    vs postflop-solver: value diff 0.063% (allowed 0.575) PASS; per-hand EV |diff| OOP 0.478% IP 0.276%; bunching effect on the value: theta -0.093% pf -0.099%
+ -- 3 folded player(s)
+  postflop-solver            60 iters  prep   6.37s  solve    0.22s  expl 0.266%  OOP value 37.822%  root: Check 98.8%, Bet(330) 1.1%, Bet(750) 0.1%, AllIn(2000) 0.0%
+    theta Exact: tables 63 MB, game weights 0 MB
+  theta Exact                60 iters  prep   0.99s  solve    0.49s  expl 0.279%  OOP value 37.744%  root: Check 98.0%, Bet(330.0) 1.9%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+    vs postflop-solver: value diff 0.079% (allowed 0.645) PASS; per-hand EV |diff| OOP 1.161% IP 0.253%; bunching effect on the value: theta -0.170% pf -0.161%
+    theta Separable: tables 1 MB, game weights 0 MB
+  theta Separable            60 iters  prep   0.32s  solve    0.04s  expl 0.279%  OOP value 37.744%  root: Check 98.0%, Bet(330.0) 1.9%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+    vs postflop-solver: value diff 0.079% (allowed 0.645) PASS; per-hand EV |diff| OOP 1.156% IP 0.252%; bunching effect on the value: theta -0.170% pf -0.161%
+       13.11 real        53.90 user         0.59 sys
+           205324288  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               13941  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              110147  involuntary context switches
+        439787790048  instructions retired
+        143314888652  cycles elapsed
+           203719136  peak memory footprint
+done

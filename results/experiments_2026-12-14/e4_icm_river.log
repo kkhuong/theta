@@ -1,0 +1,10 @@
+load at start { 12.63 12.83 14.34 }
+icm_river dcfr rep 0: 3000 it, 0.73s, max rss 2 MB
+icm_river dcfr-pf rep 0: 3000 it, 0.98s, max rss 2 MB
+icm_river dcfr+ rep 0: 3000 it, 0.67s, max rss 2 MB
+icm_river linear rep 0: 3000 it, 0.64s, max rss 2 MB
+icm_river pcfr+ rep 0: 3000 it, 0.81s, max rss 2 MB
+icm_river sapcfr+ rep 0: 3000 it, 0.73s, max rss 2 MB
+icm_river sapdcfr+ rep 0: 3000 it, 0.75s, max rss 2 MB
+icm_river apdcfr+ rep 0: 3000 it, 1.02s, max rss 3 MB
+load at end { 13.42 13.00 14.38 }

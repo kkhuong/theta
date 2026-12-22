@@ -1,0 +1,13 @@
+RED 2026-12-14 05:01 gui: theta app (web/app/: Start, Preflop with locks, Postflop with locks/save/open, Range editor) works end to end (jsdom smoke tests vs theta-server, results/gui_2026-12-14/smoke.mjs); theta-server tests: all pass except http::tests::every_web_file_is_embedded, which needs these ASSETS lines in crates/theta-server/src/http.rs (api agent / main session; GUI may not edit http.rs):
+    // theta app, the default interface (web/app/): preflop and postflop study, range editor.
+    asset!("app/index.html", "text/html; charset=utf-8"),
+    asset!("app/app.css", "text/css; charset=utf-8"),
+    asset!("app/js/actions.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/editor.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/home.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/main.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/preflop.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/range.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/rangeviewer.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/ui.js", "text/javascript; charset=utf-8"),

@@ -1,0 +1,10 @@
+date: 2026-12-20 12:13:32 UTC
+host: AMD EPYC 7B12 64-Core Processor, 128 cpus, 125 GB
+os: Linux 7.0.0-43-generic
+git: 3d9cc93 (crates modified)
+bin: /root/t-new/release
+reps: 5
+cases: turn river2k play_turn save nash6 mc6_det
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /root/out/ab_branch/new/raw/warm (tables_cold: an empty directory)
+load at start: 2.40 5.21 7.91
+load at end: 4.26 5.41 7.71

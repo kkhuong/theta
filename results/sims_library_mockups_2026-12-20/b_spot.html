@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>theta</title><link rel="stylesheet" href="../../crates/theta-server/web/app/app.css"><link rel="stylesheet" href="lib.css"><script src="lib.js"></script></head><body><script>
+// Option B, a library spot opened: the Sims screen with a Library spot panel at the top of the side column.
+const main = shell(['Sims', 'Library', 'BTN vs BB · 25bb']);
+const { page, grid } = spotScreen(byId('bvb25'), 'panel');
+main.append(page);
+requestAnimationFrame(() => fitGrid(grid, 600, 40));
+</script></body></html>

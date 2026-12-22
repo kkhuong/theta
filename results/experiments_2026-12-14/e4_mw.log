@@ -1,0 +1,13 @@
+dcfr done {'cpu_seconds': 61.811577, 'iteration': 2000, 'max_gain': 0.0005134489736136061, 'seconds': 90.730170541}
+dcfr-pf done {'cpu_seconds': 62.214077, 'iteration': 2000, 'max_gain': 0.0001723021999353591, 'seconds': 92.608367708}
+cfr+ done {'cpu_seconds': 64.031584, 'iteration': 2000, 'max_gain': 0.0005805959039903996, 'seconds': 114.960718667}
+dcfr+ done {'cpu_seconds': 61.459581, 'iteration': 2000, 'max_gain': 0.0004894755309070575, 'seconds': 98.630582875}
+pcfr+ done {'cpu_seconds': 71.488168, 'iteration': 2000, 'max_gain': 0.0002995743542921758, 'seconds': 114.445262125}
+sapcfr+ done {'cpu_seconds': 66.29051, 'iteration': 2000, 'max_gain': 0.00015425611642250203, 'seconds': 95.667507958}
+apdcfr+ done {'cpu_seconds': 62.389389, 'iteration': 2000, 'max_gain': 0.0005520790042030654, 'seconds': 87.471235916}
+dcfr+/li done {'cpu_seconds': 60.578996, 'iteration': 2000, 'max_gain': 0.00041533244309377437, 'seconds': 78.217926791}
+dcfr done {'cpu_seconds': 61.178699, 'iteration': 2000, 'max_gain': 0.0035313666926177767, 'max_gain_pct_pot': 0.039237407695753075, 'seconds': 90.113487416}
+cfr+ done {'cpu_seconds': 60.570424, 'iteration': 2000, 'max_gain': 0.01227268176557006, 'max_gain_pct_pot': 0.13636313072855621, 'seconds': 65.919377667}
+pcfr+ done {'cpu_seconds': 64.218564, 'iteration': 2000, 'max_gain': 0.0026755822524759942, 'max_gain_pct_pot': 0.029728691694177713, 'seconds': 61.607940208}
+sapcfr+ done {'cpu_seconds': 62.375213, 'iteration': 2000, 'max_gain': 0.006588412280257305, 'max_gain_pct_pot': 0.07320458089174783, 'seconds': 57.34332275}
+dcfr+ done {'cpu_seconds': 60.974161, 'iteration': 2000, 'max_gain': 0.00382398047008925, 'max_gain_pct_pot': 0.04248867188988056, 'seconds': 64.061001708}

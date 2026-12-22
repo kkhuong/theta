@@ -1,0 +1,2846 @@
+{
+  "format": 2,
+  "fingerprint": {
+    "cpu": "Apple M3 Pro",
+    "cores": 11,
+    "performance_cores": 5,
+    "memory_gb": 18,
+    "os": "macos",
+    "arch": "aarch64",
+    "theta_version": "0.1.0 release 7",
+    "knobs": "c4e3ab515707a466",
+    "features": [
+      "gpu"
+    ],
+    "gpu_adapter": "Metal: Apple M3 Pro (Apple M3 Pro, 14 cores); macOS 26.5.1",
+    "gpu": "Apple M3 Pro, 14 cores",
+    "build": "113004496 bytes, modified 1797752274",
+    "gpu_path": true
+  },
+  "tuned_at": 1797752812,
+  "profile": "default",
+  "seconds": 536.4,
+  "margin": 0.03,
+  "confidence": "low",
+  "device_holdout": {
+    "spots": [
+      {
+        "board": "Qh9c4d2s7h",
+        "class": "river/small/chipev",
+        "table_choice": "cpu",
+        "fastest": "cpu",
+        "regret": 0.0,
+        "paths": {
+          "cpu": {
+            "median_ms": 11.5,
+            "runs_ms": [
+              11.7,
+              11.5,
+              11.4
+            ],
+            "noise": 0.0109,
+            "win_vs_cpu": 0.0,
+            "margin_needed": null,
+            "converged": true,
+            "iterations": [
+              77,
+              77,
+              77
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "cpu",
+              "kernel": null,
+              "gpu_share": null,
+              "note": null,
+              "loop_s": 0.007
+            },
+            "memory_est_mb": 15.0,
+            "peak_rss_mb_after": 687
+          },
+          "gpu": {
+            "median_ms": 29.1,
+            "runs_ms": [
+              25.2,
+              29.3,
+              29.1
+            ],
+            "noise": 0.0703,
+            "win_vs_cpu": -1.5342,
+            "margin_needed": 0.1405,
+            "converged": true,
+            "iterations": [
+              77,
+              77,
+              77
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "gpu",
+              "kernel": "subtree",
+              "gpu_share": null,
+              "note": null,
+              "loop_s": 0.29
+            },
+            "memory_est_mb": 23.0,
+            "peak_rss_mb_after": 687
+          },
+          "both:0.3": {
+            "median_ms": 58.2,
+            "runs_ms": [
+              50.3,
+              58.3,
+              58.2
+            ],
+            "noise": 0.0693,
+            "win_vs_cpu": -4.0684,
+            "margin_needed": 0.1386,
+            "converged": true,
+            "iterations": [
+              77,
+              77,
+              77
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "both",
+              "kernel": null,
+              "gpu_share": 0.3,
+              "note": null,
+              "loop_s": 0.044
+            },
+            "memory_est_mb": 23.0,
+            "peak_rss_mb_after": 687
+          },
+          "both:0.5": {
+            "median_ms": 57.4,
+            "runs_ms": [
+              57.4,
+              57.6,
+              55.0
+            ],
+            "noise": 0.0232,
+            "win_vs_cpu": -3.9989,
+            "margin_needed": 0.05,
+            "converged": true,
+            "iterations": [
+              77,
+              77,
+              77
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "both",
+              "kernel": null,
+              "gpu_share": 0.5,
+              "note": null,
+              "loop_s": 0.053
+            },
+            "memory_est_mb": 23.0,
+            "peak_rss_mb_after": 687
+          }
+        }
+      },
+      {
+        "board": "As8d5c3h",
+        "class": "turn/small/chipev",
+        "table_choice": "cpu",
+        "fastest": "both:0.3",
+        "regret": 0.032,
+        "paths": {
+          "cpu": {
+            "median_ms": 273.5,
+            "runs_ms": [
+              270.5,
+              273.5,
+              275.3
+            ],
+            "noise": 0.0087,
+            "win_vs_cpu": 0.0,
+            "margin_needed": null,
+            "converged": true,
+            "iterations": [
+              120,
+              120,
+              120
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "cpu",
+              "kernel": null,
+              "gpu_share": null,
+              "note": null,
+              "loop_s": 0.258
+            },
+            "memory_est_mb": 53.0,
+            "peak_rss_mb_after": 687
+          },
+          "gpu": {
+            "median_ms": 409.6,
+            "runs_ms": [
+              413.6,
+              399.9,
+              409.6
+            ],
+            "noise": 0.0167,
+            "win_vs_cpu": -0.4974,
+            "margin_needed": 0.05,
+            "converged": true,
+            "iterations": [
+              120,
+              120,
+              120
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "gpu",
+              "kernel": "subtree",
+              "gpu_share": null,
+              "note": null,
+              "loop_s": 0.857
+            },
+            "memory_est_mb": 79.0,
+            "peak_rss_mb_after": 687
+          },
+          "both:0.3": {
+            "median_ms": 265.1,
+            "runs_ms": [
+              259.3,
+              265.1,
+              543.3
+            ],
+            "noise": 0.5358,
+            "win_vs_cpu": 0.031,
+            "margin_needed": 1.0715,
+            "converged": true,
+            "iterations": [
+              120,
+              120,
+              120
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "both",
+              "kernel": null,
+              "gpu_share": 0.3,
+              "note": null,
+              "loop_s": 0.245
+            },
+            "memory_est_mb": 79.0,
+            "peak_rss_mb_after": 687
+          },
+          "both:0.5": {
+            "median_ms": 286.6,
+            "runs_ms": [
+              286.2,
+              286.6,
+              518.4
+            ],
+            "noise": 0.4051,
+            "win_vs_cpu": -0.0477,
+            "margin_needed": 0.8102,
+            "converged": true,
+            "iterations": [
+              120,
+              120,
+              120
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "both",
+              "kernel": null,
+              "gpu_share": 0.5,
+              "note": null,
+              "loop_s": 0.269
+            },
+            "memory_est_mb": 79.0,
+            "peak_rss_mb_after": 687
+          }
+        }
+      },
+      {
+        "board": "Jc8s5d3h2c",
+        "class": "river/small/exact",
+        "table_choice": "gpu",
+        "fastest": "gpu",
+        "regret": 0.0,
+        "paths": {
+          "cpu": {
+            "median_ms": 340.4,
+            "runs_ms": [
+              340.4,
+              339.8,
+              341.9
+            ],
+            "noise": 0.003,
+            "win_vs_cpu": 0.0,
+            "margin_needed": null,
+            "converged": true,
+            "iterations": [
+              62,
+              62,
+              62
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "cpu",
+              "kernel": null,
+              "gpu_share": null,
+              "note": null,
+              "loop_s": 0.331
+            },
+            "memory_est_mb": 15.0,
+            "peak_rss_mb_after": 851
+          },
+          "gpu": {
+            "median_ms": 140.4,
+            "runs_ms": [
+              140.4,
+              138.4,
+              143.6
+            ],
+            "noise": 0.0186,
+            "win_vs_cpu": 0.5876,
+            "margin_needed": 0.05,
+            "converged": true,
+            "iterations": [
+              62,
+              62,
+              62
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "gpu",
+              "kernel": "breadth_first",
+              "gpu_share": null,
+              "note": null,
+              "loop_s": 0.139
+            },
+            "memory_est_mb": 22.0,
+            "peak_rss_mb_after": 851
+          }
+        }
+      },
+      {
+        "board": "Td6h3c2s",
+        "class": "turn/small/payoffs",
+        "table_choice": "cpu",
+        "fastest": "both:0.3",
+        "regret": 0.0482,
+        "paths": {
+          "cpu": {
+            "median_ms": 396.2,
+            "runs_ms": [
+              399.1,
+              396.2,
+              393.1
+            ],
+            "noise": 0.0076,
+            "win_vs_cpu": 0.0,
+            "margin_needed": null,
+            "converged": true,
+            "iterations": [
+              120,
+              120,
+              120
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "cpu",
+              "kernel": null,
+              "gpu_share": null,
+              "note": null,
+              "loop_s": 0.385
+            },
+            "memory_est_mb": 55.0,
+            "peak_rss_mb_after": 885
+          },
+          "gpu": {
+            "median_ms": 547.7,
+            "runs_ms": [
+              547.7,
+              561.9,
+              528.2
+            ],
+            "noise": 0.0307,
+            "win_vs_cpu": -0.3825,
+            "margin_needed": 0.0615,
+            "converged": true,
+            "iterations": [
+              120,
+              120,
+              120
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "gpu",
+              "kernel": "subtree",
+              "gpu_share": null,
+              "note": null,
+              "loop_s": 0.981
+            },
+            "memory_est_mb": 83.0,
+            "peak_rss_mb_after": 885
+          },
+          "both:0.3": {
+            "median_ms": 377.9,
+            "runs_ms": [
+              377.9,
+              373.4,
+              699.8
+            ],
+            "noise": 0.4318,
+            "win_vs_cpu": 0.046,
+            "margin_needed": 0.8637,
+            "converged": true,
+            "iterations": [
+              120,
+              120,
+              120
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "both",
+              "kernel": null,
+              "gpu_share": 0.3,
+              "note": null,
+              "loop_s": 0.357
+            },
+            "memory_est_mb": 83.0,
+            "peak_rss_mb_after": 885
+          },
+          "both:0.5": {
+            "median_ms": 423.9,
+            "runs_ms": [
+              423.4,
+              423.9,
+              708.8
+            ],
+            "noise": 0.3366,
+            "win_vs_cpu": -0.0701,
+            "margin_needed": 0.6733,
+            "converged": true,
+            "iterations": [
+              120,
+              120,
+              120
+            ],
+            "agrees": true,
+            "disagreement": null,
+            "error": null,
+            "ran": {
+              "device": "both",
+              "kernel": null,
+              "gpu_share": 0.5,
+              "note": null,
+              "loop_s": 0.421
+            },
+            "memory_est_mb": 83.0,
+            "peak_rss_mb_after": 885
+          }
+        }
+      }
+    ],
+    "max_regret": 0.0482,
+    "mean_regret": 0.02
+  },
+  "knobs": {
+    "threads.mc": {
+      "value": 11,
+      "default": 11,
+      "workload": "nash monte_carlo, 6 players 10 bb push/fold",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "11": {
+          "median_ms": 346.7,
+          "runs_ms": [
+            327.4,
+            346.7,
+            351.3
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "5": {
+          "median_ms": 459.0,
+          "runs_ms": [
+            361.5,
+            459.0,
+            460.6
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "8": {
+          "median_ms": 372.6,
+          "runs_ms": [
+            372.3,
+            372.6,
+            372.9
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 3.8
+    },
+    "mc.deal_batch": {
+      "value": 256,
+      "default": 1024,
+      "workload": "nash monte_carlo, 6 players 10 bb push/fold",
+      "repeats": 3,
+      "speedup": 1.083,
+      "candidates": {
+        "1024": {
+          "median_ms": 301.1,
+          "runs_ms": [
+            299.3,
+            301.1,
+            301.2
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "256": {
+          "median_ms": 278.0,
+          "runs_ms": [
+            277.9,
+            278.0,
+            279.6
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "4096": {
+          "median_ms": 457.8,
+          "runs_ms": [
+            453.9,
+            457.8,
+            461.8
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 3.4
+    },
+    "threads.nash": {
+      "value": 11,
+      "default": 11,
+      "workload": "nash enumerated, ICM, 6-player final table push/fold",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "11": {
+          "median_ms": 525.4,
+          "runs_ms": [
+            523.1,
+            525.4,
+            551.4
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "5": {
+          "median_ms": 520.6,
+          "runs_ms": [
+            518.2,
+            520.6,
+            523.7
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "8": {
+          "median_ms": 533.6,
+          "runs_ms": [
+            520.9,
+            533.6,
+            583.3
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 5.5
+    },
+    "icm.lanes": {
+      "value": 8,
+      "default": 8,
+      "workload": "nash enumerated, ICM, 6-player final table push/fold",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "8": {
+          "median_ms": 523.7,
+          "runs_ms": [
+            518.7,
+            523.7,
+            523.8
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "4": {
+          "median_ms": 522.2,
+          "runs_ms": [
+            522.1,
+            522.2,
+            539.1
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "16": {
+          "median_ms": 523.8,
+          "runs_ms": [
+            522.5,
+            523.8,
+            549.6
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 5.3
+    },
+    "threads.fgs": {
+      "value": 11,
+      "default": 11,
+      "workload": "nash FGS depth 1, 6-player final table",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "11": {
+          "median_ms": 235.7,
+          "runs_ms": [
+            235.0,
+            235.7,
+            236.3
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "5": {
+          "median_ms": 248.8,
+          "runs_ms": [
+            247.2,
+            248.8,
+            251.6
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "8": {
+          "median_ms": 240.1,
+          "runs_ms": [
+            238.2,
+            240.1,
+            240.4
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 2.5
+    },
+    "fgs.chunk": {
+      "value": 64,
+      "default": 64,
+      "workload": "nash FGS depth 1, 6-player final table",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "64": {
+          "median_ms": 234.5,
+          "runs_ms": [
+            234.4,
+            234.5,
+            235.3
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "16": {
+          "median_ms": 235.2,
+          "runs_ms": [
+            234.8,
+            235.2,
+            236.0
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "256": {
+          "median_ms": 235.4,
+          "runs_ms": [
+            233.4,
+            235.4,
+            235.5
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 2.4
+    },
+    "threads.icm": {
+      "value": 11,
+      "default": 11,
+      "workload": "nash MTT ICM (DE-ICM), 6 at the table, 1000 at other tables",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "11": {
+          "median_ms": 92.0,
+          "runs_ms": [
+            91.8,
+            92.0,
+            93.0
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "5": {
+          "median_ms": 98.1,
+          "runs_ms": [
+            94.8,
+            98.1,
+            118.9
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "8": {
+          "median_ms": 93.0,
+          "runs_ms": [
+            91.9,
+            93.0,
+            116.2
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 1.0
+    },
+    "deicm.lanes": {
+      "value": 4,
+      "default": 4,
+      "workload": "nash MTT ICM (DE-ICM), 6 at the table, 1000 at other tables",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "4": {
+          "median_ms": 95.3,
+          "runs_ms": [
+            92.6,
+            95.3,
+            96.3
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "2": {
+          "median_ms": 96.2,
+          "runs_ms": [
+            91.4,
+            96.2,
+            96.4
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "8": {
+          "median_ms": 97.5,
+          "runs_ms": [
+            96.4,
+            97.5,
+            97.5
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 1.0
+    },
+    "threads.postflop": {
+      "value": 11,
+      "default": 11,
+      "workload": "postflop_solve turn_srp (Kh7d2c5s) on the CPU",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "11": {
+          "median_ms": 142.0,
+          "runs_ms": [
+            141.2,
+            142.0,
+            142.1
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "5": {
+          "median_ms": 211.2,
+          "runs_ms": [
+            210.4,
+            211.2,
+            212.9
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "8": {
+          "median_ms": 164.2,
+          "runs_ms": [
+            164.0,
+            164.2,
+            164.8
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 1.7
+    },
+    "postflop.split": {
+      "value": 5,
+      "default": 5,
+      "workload": "postflop_solve turn_srp (Kh7d2c5s) on the CPU",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "5": {
+          "median_ms": 143.4,
+          "runs_ms": [
+            141.7,
+            143.4,
+            169.8
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "4": {
+          "median_ms": 203.9,
+          "runs_ms": [
+            200.1,
+            203.9,
+            203.9
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "6": {
+          "median_ms": 153.9,
+          "runs_ms": [
+            144.8,
+            153.9,
+            154.6
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 1.7
+    },
+    "threads.pio": {
+      "value": 11,
+      "default": 11,
+      "workload": "postflop_solve algorithm pio_cfr, turn_srp",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "11": {
+          "median_ms": 286.5,
+          "runs_ms": [
+            286.4,
+            286.5,
+            289.7
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "5": {
+          "median_ms": 340.5,
+          "runs_ms": [
+            338.0,
+            340.5,
+            348.7
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "8": {
+          "median_ms": 310.5,
+          "runs_ms": [
+            310.5,
+            310.5,
+            310.8
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 3.2
+    },
+    "threads.multiway": {
+      "value": 11,
+      "default": 11,
+      "workload": "postflop_solve_multiway, 3 players, turn Kc Qd 7h 4s",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "11": {
+          "median_ms": 246.2,
+          "runs_ms": [
+            244.9,
+            246.2,
+            246.6
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "5": {
+          "median_ms": 384.9,
+          "runs_ms": [
+            384.6,
+            384.9,
+            386.7
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "8": {
+          "median_ms": 295.5,
+          "runs_ms": [
+            294.9,
+            295.5,
+            298.5
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 3.0
+    },
+    "threads.realize": {
+      "value": null,
+      "measured": null,
+      "note": "not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right"
+    },
+    "postflop.device": {
+      "value": {
+        "river/small/chipev": "cpu",
+        "river/small/payoffs": "cpu",
+        "river/small/exact": "gpu",
+        "turn/small/chipev": "cpu",
+        "turn/small/payoffs": "cpu",
+        "turn/small/exact": "gpu",
+        "river/small/chipev-lowmem": "cpu",
+        "river/small/exact-lowmem": "gpu",
+        "turn/small/chipev-lowmem": "cpu",
+        "turn/small/exact-lowmem": "gpu",
+        "river/small/chipev-compact": "cpu",
+        "river/small/exact-compact": "gpu",
+        "turn/small/chipev-compact": "cpu",
+        "turn/small/exact-compact": "gpu"
+      },
+      "default": "the GPU only with exact bunching (no tuning file); an unmeasured class: the CPU",
+      "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small with --thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact; 16-bit runs on the CPU only",
+      "candidates": "cpu, gpu (the engine's kernel), both at the GPU's share 0.3 and 0.5; never a software GPU",
+      "rule": "medians of at least 3 runs after a warm-up; a path other than the CPU needs to agree, reach the target, and beat the CPU by max(5 %, twice the noise)",
+      "gpu": {
+        "name": "Metal: Apple M3 Pro (Apple M3 Pro, 14 cores); macOS 26.5.1",
+        "software": false
+      },
+      "low_confidence": true,
+      "costs": {
+        "river/small/chipev": {
+          "cpu": 0.005435,
+          "gpu": 0.013045,
+          "both:0.3": 0.035873,
+          "both:0.5": 0.036961
+        },
+        "river/small/payoffs": {
+          "cpu": 0.007878,
+          "gpu": 0.022758,
+          "both:0.3": 0.044641,
+          "both:0.5": 0.044641
+        },
+        "river/small/exact": {
+          "cpu": 0.335906,
+          "gpu": 0.13371
+        },
+        "turn/small/chipev": {
+          "cpu": 0.042511,
+          "gpu": 0.064334,
+          "both:0.3": 0.039411,
+          "both:0.5": 0.043708
+        },
+        "turn/small/payoffs": {
+          "cpu": 0.058011,
+          "gpu": 0.080418,
+          "both:0.3": 0.055863,
+          "both:0.5": 0.072898
+        },
+        "turn/small/exact": {
+          "cpu": 2.196714,
+          "gpu": 1.024614
+        },
+        "river/small/chipev-lowmem": {
+          "cpu": 0.007002,
+          "gpu": 0.021007,
+          "both:0.3": 0.042396,
+          "both:0.5": 0.042015
+        },
+        "river/small/exact-lowmem": {
+          "cpu": 0.343733,
+          "gpu": 0.136145
+        },
+        "turn/small/chipev-lowmem": {
+          "cpu": 0.04284,
+          "gpu": 0.055741,
+          "both:0.3": 0.039492,
+          "both:0.5": 0.039098
+        },
+        "turn/small/exact-lowmem": {
+          "cpu": 2.123548,
+          "gpu": 0.859425
+        },
+        "river/small/chipev-compact": {
+          "cpu": 0.009784,
+          "gpu": 0.01488,
+          "both:0.3": 0.043483,
+          "both:0.5": 0.045831
+        },
+        "river/small/exact-compact": {
+          "cpu": 0.339167,
+          "gpu": 0.137493
+        },
+        "turn/small/chipev-compact": {
+          "cpu": 0.058794,
+          "gpu": 0.063232,
+          "both:0.3": 0.05062,
+          "both:0.5": 0.075044
+        },
+        "turn/small/exact-compact": {
+          "cpu": 2.116949,
+          "gpu": 0.860193
+        }
+      },
+      "classes": {
+        "river/small/chipev": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 9.7,
+              "runs_ms": [
+                9.9,
+                9.7,
+                9.7
+              ],
+              "noise": 0.011,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.005
+              },
+              "memory_est_mb": 15.0,
+              "peak_rss_mb_after": 321
+            },
+            "gpu": {
+              "median_ms": 17.3,
+              "runs_ms": [
+                17.3,
+                14.6,
+                23.9
+              ],
+              "noise": 0.2662,
+              "win_vs_cpu": -0.7864,
+              "margin_needed": 0.5324,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "subtree",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.025
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 321
+            },
+            "both:0.3": {
+              "median_ms": 37.8,
+              "runs_ms": [
+                35.6,
+                37.8,
+                41.7
+              ],
+              "noise": 0.0804,
+              "win_vs_cpu": -2.8883,
+              "margin_needed": 0.1607,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.3,
+                "note": null,
+                "loop_s": 0.033
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 321
+            },
+            "both:0.5": {
+              "median_ms": 38.7,
+              "runs_ms": [
+                37.0,
+                38.7,
+                43.3
+              ],
+              "noise": 0.0806,
+              "win_vs_cpu": -2.9873,
+              "margin_needed": 0.1612,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.5,
+                "note": null,
+                "loop_s": 0.039
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 321
+            }
+          },
+          "skipped": {},
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 14837090,
+          "busy": false,
+          "throttled": false,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu",
+            "both:0.3",
+            "both:0.5"
+          ],
+          "costs": {
+            "cpu": 0.005435,
+            "gpu": 0.013045,
+            "both:0.3": 0.035873,
+            "both:0.5": 0.036961
+          },
+          "cpu_ms": 9.7,
+          "gpu_ms": 17.3,
+          "gpu_speedup": 0.561,
+          "agrees": true
+        },
+        "river/small/payoffs": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 13.5,
+              "runs_ms": [
+                13.5,
+                13.5,
+                13.6
+              ],
+              "noise": 0.0046,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.009
+              },
+              "memory_est_mb": 15.0,
+              "peak_rss_mb_after": 321
+            },
+            "gpu": {
+              "median_ms": 31.3,
+              "runs_ms": [
+                31.4,
+                31.3,
+                30.7
+              ],
+              "noise": 0.0106,
+              "win_vs_cpu": -1.3187,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "subtree",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.026
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 321
+            },
+            "both:0.3": {
+              "median_ms": 55.9,
+              "runs_ms": [
+                55.7,
+                55.9,
+                56.5
+              ],
+              "noise": 0.0074,
+              "win_vs_cpu": -3.1417,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.3,
+                "note": null,
+                "loop_s": 0.05
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 321
+            },
+            "both:0.5": {
+              "median_ms": 55.6,
+              "runs_ms": [
+                55.9,
+                55.6,
+                55.0
+              ],
+              "noise": 0.0082,
+              "win_vs_cpu": -3.1136,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.5,
+                "note": null,
+                "loop_s": 0.051
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 321
+            }
+          },
+          "skipped": {},
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 14837090,
+          "busy": false,
+          "throttled": false,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu",
+            "both:0.3",
+            "both:0.5"
+          ],
+          "costs": {
+            "cpu": 0.007878,
+            "gpu": 0.022758,
+            "both:0.3": 0.044641,
+            "both:0.5": 0.044641
+          },
+          "cpu_ms": 13.5,
+          "gpu_ms": 31.3,
+          "gpu_speedup": 0.431,
+          "agrees": true
+        },
+        "river/small/exact": {
+          "choice": "gpu",
+          "margin": 0.5882,
+          "paths": {
+            "cpu": {
+              "median_ms": 317.6,
+              "runs_ms": [
+                317.6,
+                315.9,
+                318.5
+              ],
+              "noise": 0.0042,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.309
+              },
+              "memory_est_mb": 15.0,
+              "peak_rss_mb_after": 552
+            },
+            "gpu": {
+              "median_ms": 130.8,
+              "runs_ms": [
+                130.8,
+                128.5,
+                143.1
+              ],
+              "noise": 0.056,
+              "win_vs_cpu": 0.5882,
+              "margin_needed": 0.112,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "breadth_first",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.124
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 552
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)",
+            "both:0.5": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)"
+          },
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 14837090,
+          "busy": false,
+          "throttled": false,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.335906,
+            "gpu": 0.13371
+          },
+          "cpu_ms": 317.6,
+          "gpu_ms": 130.8,
+          "gpu_speedup": 2.428,
+          "agrees": true
+        },
+        "turn/small/chipev": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 294.0,
+              "runs_ms": [
+                294.8,
+                292.2,
+                294.0
+              ],
+              "noise": 0.0044,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.344
+              },
+              "memory_est_mb": 54.0,
+              "peak_rss_mb_after": 597
+            },
+            "gpu": {
+              "median_ms": 541.6,
+              "runs_ms": [
+                548.2,
+                534.7,
+                541.6
+              ],
+              "noise": 0.0124,
+              "win_vs_cpu": -0.8423,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                150,
+                150,
+                150
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "subtree",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.528
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 597
+            },
+            "both:0.3": {
+              "median_ms": 338.0,
+              "runs_ms": [
+                333.9,
+                338.0,
+                743.5
+              ],
+              "noise": 0.606,
+              "win_vs_cpu": -0.1496,
+              "margin_needed": 1.2121,
+              "converged": true,
+              "iterations": [
+                150,
+                150,
+                150
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.3,
+                "note": null,
+                "loop_s": 0.318
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 597
+            },
+            "both:0.5": {
+              "median_ms": 373.0,
+              "runs_ms": [
+                371.5,
+                373.0,
+                746.7
+              ],
+              "noise": 0.503,
+              "win_vs_cpu": -0.2687,
+              "margin_needed": 1.006,
+              "converged": true,
+              "iterations": [
+                150,
+                150,
+                150
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.5,
+                "note": null,
+                "loop_s": 0.359
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 597
+            }
+          },
+          "skipped": {},
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 54299842,
+          "busy": false,
+          "throttled": false,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu",
+            "both:0.3",
+            "both:0.5"
+          ],
+          "costs": {
+            "cpu": 0.042511,
+            "gpu": 0.064334,
+            "both:0.3": 0.039411,
+            "both:0.5": 0.043708
+          },
+          "cpu_ms": 294.0,
+          "gpu_ms": 541.6,
+          "gpu_speedup": 0.543,
+          "agrees": true
+        },
+        "turn/small/payoffs": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 397.2,
+              "runs_ms": [
+                394.3,
+                397.2,
+                399.7
+              ],
+              "noise": 0.0068,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.377
+              },
+              "memory_est_mb": 54.0,
+              "peak_rss_mb_after": 601
+            },
+            "gpu": {
+              "median_ms": 542.3,
+              "runs_ms": [
+                542.3,
+                573.3,
+                540.0
+              ],
+              "noise": 0.0307,
+              "win_vs_cpu": -0.3651,
+              "margin_needed": 0.0615,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "subtree",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.521
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 601
+            },
+            "both:0.3": {
+              "median_ms": 382.7,
+              "runs_ms": [
+                378.6,
+                382.7,
+                560.0
+              ],
+              "noise": 0.237,
+              "win_vs_cpu": 0.0367,
+              "margin_needed": 0.474,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.3,
+                "note": null,
+                "loop_s": 0.357
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 601
+            },
+            "both:0.5": {
+              "median_ms": 493.6,
+              "runs_ms": [
+                445.4,
+                493.6,
+                799.6
+              ],
+              "noise": 0.3587,
+              "win_vs_cpu": -0.2426,
+              "margin_needed": 0.7175,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.5,
+                "note": null,
+                "loop_s": 0.402
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 601
+            }
+          },
+          "skipped": {},
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 54299842,
+          "busy": false,
+          "throttled": false,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu",
+            "both:0.3",
+            "both:0.5"
+          ],
+          "costs": {
+            "cpu": 0.058011,
+            "gpu": 0.080418,
+            "both:0.3": 0.055863,
+            "both:0.5": 0.072898
+          },
+          "cpu_ms": 397.2,
+          "gpu_ms": 542.3,
+          "gpu_speedup": 0.732,
+          "agrees": true
+        },
+        "turn/small/exact": {
+          "choice": "gpu",
+          "margin": 0.6243,
+          "paths": {
+            "cpu": {
+              "median_ms": 11482.0,
+              "runs_ms": [
+                11482.0,
+                11432.3,
+                11721.4
+              ],
+              "noise": 0.0126,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                96,
+                96,
+                96
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 11.452
+              },
+              "memory_est_mb": 54.0,
+              "peak_rss_mb_after": 677
+            },
+            "gpu": {
+              "median_ms": 4314.3,
+              "runs_ms": [
+                4312.6,
+                4314.3,
+                4329.2
+              ],
+              "noise": 0.0019,
+              "win_vs_cpu": 0.6243,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "breadth_first",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 4.267
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 678
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)",
+            "both:0.5": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 54299842,
+          "busy": false,
+          "throttled": false,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 2.196714,
+            "gpu": 1.024614
+          },
+          "cpu_ms": 11482.0,
+          "gpu_ms": 4314.3,
+          "gpu_speedup": 2.661,
+          "agrees": true
+        },
+        "river/small/chipev-lowmem": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 12.8,
+              "runs_ms": [
+                12.6,
+                12.9,
+                12.8
+              ],
+              "noise": 0.0118,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.008
+              },
+              "memory_est_mb": 15.0,
+              "peak_rss_mb_after": 678
+            },
+            "gpu": {
+              "median_ms": 29.0,
+              "runs_ms": [
+                23.1,
+                29.0,
+                29.2
+              ],
+              "noise": 0.1064,
+              "win_vs_cpu": -1.2672,
+              "margin_needed": 0.2127,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "subtree",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.026
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 678
+            },
+            "both:0.3": {
+              "median_ms": 44.2,
+              "runs_ms": [
+                39.2,
+                47.2,
+                44.2
+              ],
+              "noise": 0.0902,
+              "win_vs_cpu": -2.4496,
+              "margin_needed": 0.1804,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.3,
+                "note": null,
+                "loop_s": 0.033
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 678
+            },
+            "both:0.5": {
+              "median_ms": 53.3,
+              "runs_ms": [
+                53.3,
+                52.6,
+                54.2
+              ],
+              "noise": 0.0157,
+              "win_vs_cpu": -3.164,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.5,
+                "note": null,
+                "loop_s": 0.049
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 678
+            }
+          },
+          "skipped": {},
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 14837090,
+          "busy": true,
+          "throttled": false,
+          "low_confidence": true,
+          "measured": [
+            "cpu",
+            "gpu",
+            "both:0.3",
+            "both:0.5"
+          ],
+          "costs": {
+            "cpu": 0.007002,
+            "gpu": 0.021007,
+            "both:0.3": 0.042396,
+            "both:0.5": 0.042015
+          },
+          "cpu_ms": 12.8,
+          "gpu_ms": 29.0,
+          "gpu_speedup": 0.442,
+          "agrees": true
+        },
+        "river/small/exact-lowmem": {
+          "choice": "gpu",
+          "margin": 0.5848,
+          "paths": {
+            "cpu": {
+              "median_ms": 262.2,
+              "runs_ms": [
+                262.2,
+                261.8,
+                262.3
+              ],
+              "noise": 0.0011,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.255
+              },
+              "memory_est_mb": 15.0,
+              "peak_rss_mb_after": 678
+            },
+            "gpu": {
+              "median_ms": 108.9,
+              "runs_ms": [
+                108.9,
+                107.7,
+                110.0
+              ],
+              "noise": 0.0107,
+              "win_vs_cpu": 0.5848,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "breadth_first",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.103
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 678
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)",
+            "both:0.5": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 14837090,
+          "busy": true,
+          "throttled": false,
+          "low_confidence": true,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.343733,
+            "gpu": 0.136145
+          },
+          "cpu_ms": 262.2,
+          "gpu_ms": 108.9,
+          "gpu_speedup": 2.408,
+          "agrees": true
+        },
+        "turn/small/chipev-lowmem": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 451.7,
+              "runs_ms": [
+                454.8,
+                448.7,
+                451.7
+              ],
+              "noise": 0.0068,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                187,
+                187,
+                187
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.449
+              },
+              "memory_est_mb": 45.0,
+              "peak_rss_mb_after": 678
+            },
+            "gpu": {
+              "median_ms": 582.0,
+              "runs_ms": [
+                578.2,
+                584.7,
+                582.0
+              ],
+              "noise": 0.0056,
+              "win_vs_cpu": -0.2882,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                187,
+                187,
+                187
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "subtree",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.562
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 678
+            },
+            "both:0.3": {
+              "median_ms": 417.0,
+              "runs_ms": [
+                417.0,
+                413.8,
+                852.0
+              ],
+              "noise": 0.5256,
+              "win_vs_cpu": 0.077,
+              "margin_needed": 1.0511,
+              "converged": true,
+              "iterations": [
+                187,
+                187,
+                187
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.3,
+                "note": null,
+                "loop_s": 0.397
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 678
+            },
+            "both:0.5": {
+              "median_ms": 413.0,
+              "runs_ms": [
+                413.0,
+                405.1,
+                1151.1
+              ],
+              "noise": 0.9031,
+              "win_vs_cpu": 0.0858,
+              "margin_needed": 1.8063,
+              "converged": true,
+              "iterations": [
+                187,
+                187,
+                187
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.5,
+                "note": null,
+                "loop_s": 0.404
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 678
+            }
+          },
+          "skipped": {},
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 54299842,
+          "busy": true,
+          "throttled": false,
+          "low_confidence": true,
+          "measured": [
+            "cpu",
+            "gpu",
+            "both:0.3",
+            "both:0.5"
+          ],
+          "costs": {
+            "cpu": 0.04284,
+            "gpu": 0.055741,
+            "both:0.3": 0.039492,
+            "both:0.5": 0.039098
+          },
+          "cpu_ms": 451.7,
+          "gpu_ms": 582.0,
+          "gpu_speedup": 0.776,
+          "agrees": true
+        },
+        "turn/small/exact-lowmem": {
+          "choice": "gpu",
+          "margin": 0.5941,
+          "paths": {
+            "cpu": {
+              "median_ms": 13867.0,
+              "runs_ms": [
+                13947.6,
+                13867.0,
+                13697.2
+              ],
+              "noise": 0.009,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 13.793
+              },
+              "memory_est_mb": 45.0,
+              "peak_rss_mb_after": 686
+            },
+            "gpu": {
+              "median_ms": 5628.5,
+              "runs_ms": [
+                5652.4,
+                5627.7,
+                5628.5
+              ],
+              "noise": 0.0022,
+              "win_vs_cpu": 0.5941,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "breadth_first",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 5.549
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 687
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)",
+            "both:0.5": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 54299842,
+          "busy": true,
+          "throttled": false,
+          "low_confidence": true,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 2.123548,
+            "gpu": 0.859425
+          },
+          "cpu_ms": 13867.0,
+          "gpu_ms": 5628.5,
+          "gpu_speedup": 2.464,
+          "agrees": true
+        },
+        "river/small/chipev-compact": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 13.9,
+              "runs_ms": [
+                13.8,
+                14.1,
+                13.9
+              ],
+              "noise": 0.009,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.009
+              },
+              "memory_est_mb": 15.0,
+              "peak_rss_mb_after": 687
+            },
+            "gpu": {
+              "median_ms": 22.2,
+              "runs_ms": [
+                21.9,
+                22.2,
+                35.0
+              ],
+              "noise": 0.2945,
+              "win_vs_cpu": -0.6004,
+              "margin_needed": 0.5889,
+              "converged": true,
+              "iterations": [
+                77,
+                77,
+                77
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "subtree",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.168
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 687
+            },
+            "both:0.3": {
+              "median_ms": 44.8,
+              "runs_ms": [
+                41.7,
+                44.8,
+                50.4
+              ],
+              "noise": 0.097,
+              "win_vs_cpu": -2.2256,
+              "margin_needed": 0.194,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.3,
+                "note": null,
+                "loop_s": 0.033
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 687
+            },
+            "both:0.5": {
+              "median_ms": 39.0,
+              "runs_ms": [
+                36.1,
+                39.0,
+                41.7
+              ],
+              "noise": 0.071,
+              "win_vs_cpu": -1.808,
+              "margin_needed": 0.1421,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.5,
+                "note": null,
+                "loop_s": 0.037
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 687
+            }
+          },
+          "skipped": {},
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 14837090,
+          "busy": true,
+          "throttled": false,
+          "low_confidence": true,
+          "measured": [
+            "cpu",
+            "gpu",
+            "both:0.3",
+            "both:0.5"
+          ],
+          "costs": {
+            "cpu": 0.009784,
+            "gpu": 0.01488,
+            "both:0.3": 0.043483,
+            "both:0.5": 0.045831
+          },
+          "cpu_ms": 13.9,
+          "gpu_ms": 22.2,
+          "gpu_speedup": 0.626,
+          "agrees": true
+        },
+        "river/small/exact-compact": {
+          "choice": "gpu",
+          "margin": 0.6579,
+          "paths": {
+            "cpu": {
+              "median_ms": 319.5,
+              "runs_ms": [
+                319.5,
+                319.4,
+                320.2
+              ],
+              "noise": 0.0011,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                62,
+                62,
+                62
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.312
+              },
+              "memory_est_mb": 15.0,
+              "peak_rss_mb_after": 687
+            },
+            "gpu": {
+              "median_ms": 109.3,
+              "runs_ms": [
+                109.3,
+                108.5,
+                113.0
+              ],
+              "noise": 0.0205,
+              "win_vs_cpu": 0.6579,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "breadth_first",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.108
+              },
+              "memory_est_mb": 22.0,
+              "peak_rss_mb_after": 687
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)",
+            "both:0.5": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 14837090,
+          "busy": true,
+          "throttled": false,
+          "low_confidence": true,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.339167,
+            "gpu": 0.137493
+          },
+          "cpu_ms": 319.5,
+          "gpu_ms": 109.3,
+          "gpu_speedup": 2.924,
+          "agrees": true
+        },
+        "turn/small/chipev-compact": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 613.6,
+              "runs_ms": [
+                609.6,
+                640.3,
+                613.6
+              ],
+              "noise": 0.025,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                187,
+                187,
+                187
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.61
+              },
+              "memory_est_mb": 37.0,
+              "peak_rss_mb_after": 687
+            },
+            "gpu": {
+              "median_ms": 815.9,
+              "runs_ms": [
+                814.5,
+                815.9,
+                820.6
+              ],
+              "noise": 0.0037,
+              "win_vs_cpu": -0.3298,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                233,
+                233,
+                233
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "subtree",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.926
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 687
+            },
+            "both:0.3": {
+              "median_ms": 530.4,
+              "runs_ms": [
+                528.4,
+                530.4,
+                944.4
+              ],
+              "noise": 0.3921,
+              "win_vs_cpu": 0.1356,
+              "margin_needed": 0.7842,
+              "converged": true,
+              "iterations": [
+                187,
+                187,
+                187
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.3,
+                "note": null,
+                "loop_s": 0.514
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 687
+            },
+            "both:0.5": {
+              "median_ms": 782.1,
+              "runs_ms": [
+                600.2,
+                782.1,
+                1334.1
+              ],
+              "noise": 0.4691,
+              "win_vs_cpu": -0.2747,
+              "margin_needed": 0.9383,
+              "converged": true,
+              "iterations": [
+                187,
+                187,
+                187
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "both",
+                "kernel": null,
+                "gpu_share": 0.5,
+                "note": null,
+                "loop_s": 0.606
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 687
+            }
+          },
+          "skipped": {},
+          "target_pct": 0.3,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 54299842,
+          "busy": true,
+          "throttled": false,
+          "low_confidence": true,
+          "measured": [
+            "cpu",
+            "gpu",
+            "both:0.3",
+            "both:0.5"
+          ],
+          "costs": {
+            "cpu": 0.058794,
+            "gpu": 0.063232,
+            "both:0.3": 0.05062,
+            "both:0.5": 0.075044
+          },
+          "cpu_ms": 613.6,
+          "gpu_ms": 815.9,
+          "gpu_speedup": 0.752,
+          "agrees": true
+        },
+        "turn/small/exact-compact": {
+          "choice": "gpu",
+          "margin": 0.5924,
+          "paths": {
+            "cpu": {
+              "median_ms": 13823.4,
+              "runs_ms": [
+                13804.9,
+                13823.4,
+                14042.0
+              ],
+              "noise": 0.0086,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 13.812
+              },
+              "memory_est_mb": 37.0,
+              "peak_rss_mb_after": 687
+            },
+            "gpu": {
+              "median_ms": 5634.8,
+              "runs_ms": [
+                5639.6,
+                5618.1,
+                5634.8
+              ],
+              "noise": 0.0019,
+              "win_vs_cpu": 0.5924,
+              "margin_needed": 0.05,
+              "converged": true,
+              "iterations": [
+                120,
+                120,
+                120
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "breadth_first",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 5.591
+              },
+              "memory_est_mb": 81.0,
+              "peak_rss_mb_after": 687
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)",
+            "both:0.5": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); CPU while the GPU is being measured (first run on this machine; theta tune to do it now)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 54299842,
+          "busy": true,
+          "throttled": false,
+          "low_confidence": true,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 2.116949,
+            "gpu": 0.860193
+          },
+          "cpu_ms": 13823.4,
+          "gpu_ms": 5634.8,
+          "gpu_speedup": 2.453,
+          "agrees": true
+        }
+      }
+    },
+    "batch.device": {
+      "value": {
+        "flop": "cpu"
+      },
+      "default": "CPU workers only",
+      "workload": "postflop_report of 4 flops (flop_small's tree: one 75 % bet per street, stack 3500) to 1.5 % of the pot, CPU worker alone vs a GPU worker beside it",
+      "cpu_ms": 20237.6,
+      "both_ms": 19895.3,
+      "speedup": 1.017,
+      "margin": 0.0169,
+      "margin_needed": 0.05,
+      "busy": true,
+      "throttled": false,
+      "agrees": true,
+      "disagreement": null,
+      "gpu_flops_per_report": 1.0,
+      "workers": {
+        "cpu": {
+          "threads": 9,
+          "memory_mb": 1664.0
+        },
+        "gpu": {
+          "threads": 2,
+          "memory_mb": 2072.0
+        }
+      },
+      "cpu_runs_ms": [
+        20237.6,
+        20277.3,
+        20082.8
+      ],
+      "both_runs_ms": [
+        19887.0,
+        19895.3,
+        20065.6
+      ]
+    }
+  },
+  "speeds": {
+    "mc_seconds_200k_deals_1_thread": 0.3069295,
+    "mc_estimate_scale": 0.9900951612903227,
+    "postflop_turn_seconds_per_iteration_1_thread": 0.01845,
+    "postflop_estimate_scale": 0.753061224489796
+  },
+  "machine": {
+    "cores": 11,
+    "load_1m": 2.19,
+    "load_1m_end": 11.12,
+    "busy": false,
+    "available_memory_mb": 5509,
+    "memory_limit_mb": 5509,
+    "calibration_memory_mb": 2754,
+    "time_limit_s": 112.5
+  },
+  "excluded": [
+    {
+      "setting": "cfr_variant",
+      "why": "another CFR variant converges along another path (different strategies at the same iteration)"
+    },
+    {
+      "setting": "prune",
+      "why": "regret pruning changes the iterates (and convergence at deep targets)"
+    },
+    {
+      "setting": "runouts",
+      "why": "Monte Carlo runouts change the sampling (variance) of the answer"
+    },
+    {
+      "setting": "iterations / accuracy / seed",
+      "why": "how far a solve goes and which sample it draws"
+    },
+    {
+      "setting": "bunching method",
+      "why": "exact, separable and marginal bunching are different models"
+    },
+    {
+      "setting": "16-bit storage, save precision",
+      "why": "16-bit regrets and strategies change the numbers (kernel_2026-12-14: exploitability 0.344 vs 0.282 % pot)"
+    },
+    {
+      "setting": "abstraction (buckets)",
+      "why": "a coarser card abstraction is a different game"
+    },
+    {
+      "setting": "THETA_COMPAT",
+      "why": "HRC's quirks or the fixed behaviour"
+    },
+    {
+      "setting": "isomorphic",
+      "why": "the same results, but a memory setting (and the GPU needs the full tree): kept as the user's choice, on by default"
+    },
+    {
+      "setting": "memory_mb",
+      "why": "a resource limit, not a speed: it decides what may run"
+    },
+    {
+      "setting": "solve cache",
+      "why": "on unless THETA_CACHE=off; a cache hit is not a speed option to measure"
+    },
+    {
+      "setting": "THETA_FGS / THETA_ICM / THETA_ENDS = classic",
+      "why": "comparison switches (the same bits); batched measured 1.75-3.7x faster everywhere (results/batch_2026-12-14.md)"
+    },
+    {
+      "setting": "allocator",
+      "why": "mimalloc is compiled into the programs; it has no run-time setting"
+    }
+  ]
+}

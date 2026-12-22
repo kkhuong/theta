@@ -1,0 +1,1759 @@
+{
+"a1_day3_seatdraw_202": {
+"source": "https://www.pokernews.com/.../chips.795614.htm",
+"rows": [
+{
+"table": 101,
+"seat": 1,
+"name": "Bogdan Jontulovic",
+"country": "Serbia",
+"chips": 2900000
+},
+{
+"table": 101,
+"seat": 2,
+"name": "Felix Rabas",
+"country": "Austria",
+"chips": 4800000
+},
+{
+"table": 101,
+"seat": 3,
+"name": "Belarmino De Souza",
+"country": "Brazil",
+"chips": 3275000
+},
+{
+"table": 101,
+"seat": 4,
+"name": "Dennys  Ramos",
+"country": "Brazil",
+"chips": 8250000
+},
+{
+"table": 101,
+"seat": 5,
+"name": "Jean-Noel Thorel",
+"country": "France",
+"chips": 20950000
+},
+{
+"table": 101,
+"seat": 6,
+"name": "Tomas Jozonis",
+"country": "Lithuania",
+"chips": 13100000
+},
+{
+"table": 101,
+"seat": 7,
+"name": "Adi Rajkovic",
+"country": "Austria",
+"chips": 3325000
+},
+{
+"table": 101,
+"seat": 8,
+"name": "Rokas Asipauskas",
+"country": "Lithuania",
+"chips": 9650000
+},
+{
+"table": 111,
+"seat": 1,
+"name": "Pedro Marques",
+"country": "Portugal",
+"chips": 9900000
+},
+{
+"table": 111,
+"seat": 2,
+"name": "Thomas Muehloecker",
+"country": "Austria",
+"chips": 2150000
+},
+{
+"table": 111,
+"seat": 3,
+"name": "Eelis Jaakko Eino Paerssinen",
+"country": "Finland",
+"chips": 8375000
+},
+{
+"table": 111,
+"seat": 4,
+"name": "Leonard Herrmann",
+"country": "Germany",
+"chips": 14500000
+},
+{
+"table": 111,
+"seat": 5,
+"name": "Teun Mulder",
+"country": "Netherlands",
+"chips": 7000000
+},
+{
+"table": 111,
+"seat": 6,
+"name": "Justin Vaysman",
+"country": "United States",
+"chips": 5725000
+},
+{
+"table": 111,
+"seat": 7,
+"name": "Luiz Carnasciali",
+"country": "Brazil",
+"chips": 5450000
+},
+{
+"table": 111,
+"seat": 8,
+"name": "Tomas Kubaliak",
+"country": "Slovakia",
+"chips": 19100000
+},
+{
+"table": 112,
+"seat": 1,
+"name": "Marcello Del Grosso",
+"country": "Canada",
+"chips": 9215000
+},
+{
+"table": 112,
+"seat": 2,
+"name": "Xuan Liu",
+"country": "Canada",
+"chips": 2475000
+},
+{
+"table": 112,
+"seat": 4,
+"name": "Mauricio Pais",
+"country": "Germany",
+"chips": 1575000
+},
+{
+"table": 112,
+"seat": 5,
+"name": "Alejandro Lococo",
+"country": "Italy",
+"chips": 4375000
+},
+{
+"table": 112,
+"seat": 6,
+"name": "Sameh Elamawy",
+"country": "Egypt",
+"chips": 5750000
+},
+{
+"table": 112,
+"seat": 7,
+"name": "Chanracy Khun",
+"country": "Canada",
+"chips": 14550000
+},
+{
+"table": 112,
+"seat": 8,
+"name": "Michael Macchia",
+"country": "United States",
+"chips": 5100000
+},
+{
+"table": 113,
+"seat": 1,
+"name": "Terrance Reid",
+"country": "United States",
+"chips": 3600000
+},
+{
+"table": 113,
+"seat": 3,
+"name": "Gerardo Rodriguez",
+"country": "Peru",
+"chips": 2175000
+},
+{
+"table": 113,
+"seat": 4,
+"name": "Kayhan Mokri",
+"country": "Norway",
+"chips": 5000000
+},
+{
+"table": 113,
+"seat": 5,
+"name": "Iuri Ribeiro",
+"country": "Brazil",
+"chips": 4350000
+},
+{
+"table": 113,
+"seat": 6,
+"name": "Arturs Daugis",
+"country": "Latvia",
+"chips": 8275000
+},
+{
+"table": 113,
+"seat": 7,
+"name": "Anatoly Zlotnikov",
+"country": "Russia",
+"chips": 4205000
+},
+{
+"table": 113,
+"seat": 8,
+"name": "Michael Moncek",
+"country": "United States",
+"chips": 13550000
+},
+{
+"table": 114,
+"seat": 2,
+"name": "Erik Eisen",
+"country": "Austria",
+"chips": 14125000
+},
+{
+"table": 114,
+"seat": 3,
+"name": "Jose Serralheiro",
+"country": "Portugal",
+"chips": 9275000
+},
+{
+"table": 114,
+"seat": 4,
+"name": "Miguel Capriles",
+"country": "United States",
+"chips": 4050000
+},
+{
+"table": 114,
+"seat": 5,
+"name": "Netanel Stern",
+"country": "Israel",
+"chips": 13150000
+},
+{
+"table": 114,
+"seat": 6,
+"name": "Orpen Kisacikoglu",
+"country": "Turkey",
+"chips": 14625000
+},
+{
+"table": 114,
+"seat": 7,
+"name": "Mark Darner",
+"country": "United States",
+"chips": 9625000
+},
+{
+"table": 114,
+"seat": 8,
+"name": "Arie Miller",
+"country": "Czech Republic",
+"chips": 6950000
+},
+{
+"table": 115,
+"seat": 1,
+"name": "Pascal LeFrancois",
+"country": "Canada",
+"chips": 9750000
+},
+{
+"table": 115,
+"seat": 2,
+"name": "Gustavo Campos",
+"country": "Brazil",
+"chips": 11900000
+},
+{
+"table": 115,
+"seat": 3,
+"name": "Jonathan Jaffe",
+"country": "United States",
+"chips": 5975000
+},
+{
+"table": 115,
+"seat": 4,
+"name": "Andrew Hedley",
+"country": "Ireland",
+"chips": 4200000
+},
+{
+"table": 115,
+"seat": 5,
+"name": "Nima Saken Shaft",
+"country": "Germany",
+"chips": 6650000
+},
+{
+"table": 115,
+"seat": 6,
+"name": "Ravid Garbi",
+"country": "Israel",
+"chips": 15025000
+},
+{
+"table": 115,
+"seat": 7,
+"name": "Felipe Manzure",
+"country": "Argentina",
+"chips": 6150000
+},
+{
+"table": 115,
+"seat": 8,
+"name": "Rania Nasreddine",
+"country": "United States",
+"chips": 10500000
+},
+{
+"table": 116,
+"seat": 2,
+"name": "Jean-Robert Bellande",
+"country": "United States",
+"chips": 6325000
+},
+{
+"table": 116,
+"seat": 3,
+"name": "Wai Kiat Lee",
+"country": "Malaysia",
+"chips": 12850000
+},
+{
+"table": 116,
+"seat": 4,
+"name": "Taylor Black",
+"country": "United States",
+"chips": 7250000
+},
+{
+"table": 116,
+"seat": 5,
+"name": "HyungSun Jung",
+"country": "South Korea",
+"chips": 9500000
+},
+{
+"table": 116,
+"seat": 6,
+"name": "Oscar Bayo",
+"country": "Spain",
+"chips": 10475000
+},
+{
+"table": 116,
+"seat": 7,
+"name": "Martin Kabrhel",
+"country": "Czech Republic",
+"chips": 22675000
+},
+{
+"table": 116,
+"seat": 8,
+"name": "Stefan Lehner",
+"country": "Austria",
+"chips": 5200000
+},
+{
+"table": 117,
+"seat": 1,
+"name": "Daniel Jackson",
+"country": "United Kingdom",
+"chips": 7000000
+},
+{
+"table": 117,
+"seat": 2,
+"name": "Leonardo Song-Carrillo",
+"country": "Canada",
+"chips": 16300000
+},
+{
+"table": 117,
+"seat": 3,
+"name": "Mark Hammond",
+"country": "United Kingdom",
+"chips": 4525000
+},
+{
+"table": 117,
+"seat": 4,
+"name": "Stan Sinclair",
+"country": "United States",
+"chips": 2975000
+},
+{
+"table": 117,
+"seat": 5,
+"name": "Charles Hook",
+"country": "United States",
+"chips": 11200000
+},
+{
+"table": 117,
+"seat": 6,
+"name": "Curtis Knight",
+"country": "Canada",
+"chips": 3700000
+},
+{
+"table": 117,
+"seat": 7,
+"name": "Leon Sturm",
+"country": "Germany",
+"chips": 12500000
+},
+{
+"table": 117,
+"seat": 8,
+"name": "Koray Aldemir",
+"country": "Germany",
+"chips": 6000000
+},
+{
+"table": 121,
+"seat": 1,
+"name": "Daniel Thaller",
+"country": "Austria",
+"chips": 8325000
+},
+{
+"table": 121,
+"seat": 2,
+"name": "Ryan Wolfson",
+"country": "United States",
+"chips": 7300000
+},
+{
+"table": 121,
+"seat": 3,
+"name": "Poseidon Ho",
+"country": "Taiwan",
+"chips": 625000
+},
+{
+"table": 121,
+"seat": 4,
+"name": "Andrew Wilson",
+"country": "United Kingdom",
+"chips": 8025000
+},
+{
+"table": 121,
+"seat": 5,
+"name": "Nicholas Verderamo",
+"country": "United States",
+"chips": 7300000
+},
+{
+"table": 121,
+"seat": 6,
+"name": "Byron Kaverman",
+"country": "United States",
+"chips": 950000
+},
+{
+"table": 121,
+"seat": 7,
+"name": "Lucas Greenwood",
+"country": "Canada",
+"chips": 10250000
+},
+{
+"table": 121,
+"seat": 8,
+"name": "Max Neugebauer",
+"country": "Austria",
+"chips": 3500000
+},
+{
+"table": 122,
+"seat": 1,
+"name": "Baurzhan Akimov",
+"country": "United States",
+"chips": 9950000
+},
+{
+"table": 122,
+"seat": 2,
+"name": "Matthias Lipp",
+"country": "Austria",
+"chips": 8475000
+},
+{
+"table": 122,
+"seat": 3,
+"name": "Mykola Kostyrko",
+"country": "Ukraine",
+"chips": 1875000
+},
+{
+"table": 122,
+"seat": 4,
+"name": "Gregory Jensen",
+"country": "United States",
+"chips": 7125000
+},
+{
+"table": 122,
+"seat": 5,
+"name": "Daniel Charlton",
+"country": "United Kingdom",
+"chips": 4825000
+},
+{
+"table": 122,
+"seat": 6,
+"name": "Victor Ponciano De Oliveira Lima",
+"country": "Brazil",
+"chips": 2550000
+},
+{
+"table": 122,
+"seat": 7,
+"name": "Manuel Fischer",
+"country": "Germany",
+"chips": 5550000
+},
+{
+"table": 122,
+"seat": 8,
+"name": "Joni Jouhkimainen",
+"country": "Finland",
+"chips": 1325000
+},
+{
+"table": 123,
+"seat": 1,
+"name": "Tommy Nguyen",
+"country": "Canada",
+"chips": 3175000
+},
+{
+"table": 123,
+"seat": 2,
+"name": "Daniel Klinger",
+"country": "Australia",
+"chips": 8725000
+},
+{
+"table": 123,
+"seat": 3,
+"name": "Rainer Kempe",
+"country": "Germany",
+"chips": 4325000
+},
+{
+"table": 123,
+"seat": 4,
+"name": "Ebony Kenney",
+"country": "United States",
+"chips": 1175000
+},
+{
+"table": 123,
+"seat": 5,
+"name": "Stanislav Zegal",
+"country": "Germany",
+"chips": 2335000
+},
+{
+"table": 123,
+"seat": 6,
+"name": "Rayan Chamas",
+"country": "Canada",
+"chips": 6375000
+},
+{
+"table": 123,
+"seat": 7,
+"name": "Jose Rodriguez",
+"country": "Mexico",
+"chips": 2205000
+},
+{
+"table": 123,
+"seat": 8,
+"name": "Laszlo Bujtas",
+"country": "Hungary",
+"chips": 6650000
+},
+{
+"table": 124,
+"seat": 1,
+"name": "Mathew Frankland",
+"country": "United Kingdom",
+"chips": 7025000
+},
+{
+"table": 124,
+"seat": 2,
+"name": "Nacho Barbero",
+"country": "Argentina",
+"chips": 7300000
+},
+{
+"table": 124,
+"seat": 3,
+"name": "Anthony Zinno",
+"country": "United States",
+"chips": 7650000
+},
+{
+"table": 124,
+"seat": 4,
+"name": "Noah Schwartz",
+"country": "United States",
+"chips": 3975000
+},
+{
+"table": 124,
+"seat": 5,
+"name": "Anton Mamaev",
+"country": "Russia",
+"chips": 1900000
+},
+{
+"table": 124,
+"seat": 6,
+"name": "Daniel Rezaei",
+"country": "Austria",
+"chips": 13850000
+},
+{
+"table": 124,
+"seat": 7,
+"name": "Mihai-Cristian Tabac",
+"country": "Romania",
+"chips": 4675000
+},
+{
+"table": 124,
+"seat": 8,
+"name": "Kane Kalas",
+"country": "United States",
+"chips": 5725000
+},
+{
+"table": 125,
+"seat": 2,
+"name": "Andreas Staschewski",
+"country": "Austria",
+"chips": 3275000
+},
+{
+"table": 125,
+"seat": 3,
+"name": "Faraz Jaka",
+"country": "United States",
+"chips": 17100000
+},
+{
+"table": 125,
+"seat": 4,
+"name": "Andreas Putz",
+"country": "Austria",
+"chips": 3350000
+},
+{
+"table": 125,
+"seat": 5,
+"name": "Martin Zamani",
+"country": "United States",
+"chips": 7530000
+},
+{
+"table": 125,
+"seat": 6,
+"name": "Ivan Alin Constantin",
+"country": "Romania",
+"chips": 8475000
+},
+{
+"table": 125,
+"seat": 7,
+"name": "Scott Baumstein",
+"country": "United States",
+"chips": 11005000
+},
+{
+"table": 125,
+"seat": 8,
+"name": "David Coleman",
+"country": "United States",
+"chips": 11450000
+},
+{
+"table": 126,
+"seat": 1,
+"name": "Jesse Lonis",
+"country": "United States",
+"chips": 16800000
+},
+{
+"table": 126,
+"seat": 2,
+"name": "Josef Schusteritsch",
+"country": "Austria",
+"chips": 2600000
+},
+{
+"table": 126,
+"seat": 3,
+"name": "Franco Spitale",
+"country": "Argentina",
+"chips": 5175000
+},
+{
+"table": 126,
+"seat": 4,
+"name": "Ryuta Nakai",
+"country": "Japan",
+"chips": 13775000
+},
+{
+"table": 126,
+"seat": 5,
+"name": "Amirpasha Emami",
+"country": "Canada",
+"chips": 15000000
+},
+{
+"table": 126,
+"seat": 6,
+"name": "Chris Moneymaker",
+"country": "United States",
+"chips": 5550000
+},
+{
+"table": 126,
+"seat": 7,
+"name": "Francois Billard",
+"country": "Canada",
+"chips": 1875000
+},
+{
+"table": 126,
+"seat": 8,
+"name": "Felipe Ramos",
+"country": "Brazil",
+"chips": 4850000
+},
+{
+"table": 127,
+"seat": 1,
+"name": "Jun Obara",
+"country": "Japan",
+"chips": 5025000
+},
+{
+"table": 127,
+"seat": 2,
+"name": "Alex Kulev",
+"country": "Bulgaria",
+"chips": 4250000
+},
+{
+"table": 127,
+"seat": 3,
+"name": "Igor Picone",
+"country": "Belgium",
+"chips": 5500000
+},
+{
+"table": 127,
+"seat": 4,
+"name": "Sinan Unlu",
+"country": "Turkey",
+"chips": 7450000
+},
+{
+"table": 127,
+"seat": 5,
+"name": "Anthony Hughes",
+"country": "Canada",
+"chips": 8300000
+},
+{
+"table": 127,
+"seat": 6,
+"name": "Leonard Maue",
+"country": "Germany",
+"chips": 13900000
+},
+{
+"table": 127,
+"seat": 7,
+"name": "Guillaume Nolet",
+"country": "Canada",
+"chips": 7000000
+},
+{
+"table": 127,
+"seat": 8,
+"name": "Alex Keating",
+"country": "United States",
+"chips": 2500000
+},
+{
+"table": 131,
+"seat": 1,
+"name": "Chad Eveslage",
+"country": "United States",
+"chips": 16725000
+},
+{
+"table": 131,
+"seat": 2,
+"name": "Bernhard Binder",
+"country": "Austria",
+"chips": 2825000
+},
+{
+"table": 131,
+"seat": 3,
+"name": "Sebastian Gaehl",
+"country": "Germany",
+"chips": 4225000
+},
+{
+"table": 131,
+"seat": 4,
+"name": "Paul Esau",
+"country": "Germany",
+"chips": 11325000
+},
+{
+"table": 131,
+"seat": 5,
+"name": "Hossein Ensan",
+"country": "Germany",
+"chips": 8500000
+},
+{
+"table": 131,
+"seat": 6,
+"name": "Natasha Mercier",
+"country": "United States",
+"chips": 11200000
+},
+{
+"table": 131,
+"seat": 7,
+"name": "Eliot Hudon",
+"country": "Canada",
+"chips": 8450000
+},
+{
+"table": 131,
+"seat": 8,
+"name": "Ali Abdulzahra",
+"country": "United Kingdom",
+"chips": 17675000
+},
+{
+"table": 132,
+"seat": 1,
+"name": "Aaron Kupin",
+"country": "United States",
+"chips": 4850000
+},
+{
+"table": 132,
+"seat": 2,
+"name": "William Blais",
+"country": "Canada",
+"chips": 11450000
+},
+{
+"table": 132,
+"seat": 3,
+"name": "Yang Wang",
+"country": "United States",
+"chips": 7500000
+},
+{
+"table": 132,
+"seat": 4,
+"name": "Dawid Smolka",
+"country": "Poland",
+"chips": 2300000
+},
+{
+"table": 132,
+"seat": 5,
+"name": "Affif Prado",
+"country": "Brazil",
+"chips": 6575000
+},
+{
+"table": 132,
+"seat": 6,
+"name": "David Benyamine",
+"country": "United States",
+"chips": 5025000
+},
+{
+"table": 132,
+"seat": 7,
+"name": "Jamil Wakil",
+"country": "Canada",
+"chips": 10025000
+},
+{
+"table": 132,
+"seat": 8,
+"name": "Khoi Le Nguyen",
+"country": "Vietnam",
+"chips": 9750000
+},
+{
+"table": 133,
+"seat": 1,
+"name": "Paulius Vaitiekunas",
+"country": "Lithuania",
+"chips": 9625000
+},
+{
+"table": 133,
+"seat": 2,
+"name": "Leo Jokura",
+"country": "Brazil",
+"chips": 1425000
+},
+{
+"table": 133,
+"seat": 3,
+"name": "Lautaro Guerra",
+"country": "Spain",
+"chips": 1350000
+},
+{
+"table": 133,
+"seat": 4,
+"name": "Eric Wasserson",
+"country": "United States",
+"chips": 5500000
+},
+{
+"table": 133,
+"seat": 5,
+"name": "Jovan Kenjic",
+"country": "Serbia",
+"chips": 2575000
+},
+{
+"table": 133,
+"seat": 6,
+"name": "Taran Parmar",
+"country": "Canada",
+"chips": 6375000
+},
+{
+"table": 133,
+"seat": 7,
+"name": "Alexandros Kolonias",
+"country": "Greece",
+"chips": 5475000
+},
+{
+"table": 133,
+"seat": 8,
+"name": "Ivan Stokes",
+"country": "United Kingdom",
+"chips": 5650000
+},
+{
+"table": 134,
+"seat": 1,
+"name": "Ari Engel",
+"country": "United States",
+"chips": 4025000
+},
+{
+"table": 134,
+"seat": 2,
+"name": "Danilo Velasevic",
+"country": "Serbia",
+"chips": 8950000
+},
+{
+"table": 134,
+"seat": 3,
+"name": "Santhosh Suvarna",
+"country": "India",
+"chips": 11650000
+},
+{
+"table": 134,
+"seat": 4,
+"name": "Armin Rezaei",
+"country": "Austria",
+"chips": 2150000
+},
+{
+"table": 134,
+"seat": 5,
+"name": "Kanishka Reddy",
+"country": "United States",
+"chips": 3125000
+},
+{
+"table": 134,
+"seat": 6,
+"name": "Alex Foxen",
+"country": "United States",
+"chips": 10425000
+},
+{
+"table": 134,
+"seat": 7,
+"name": "Julian Pineda Lozano",
+"country": "Colombia",
+"chips": 16125000
+},
+{
+"table": 134,
+"seat": 8,
+"name": "Roeland Peeks",
+"country": "Netherlands",
+"chips": 8000000
+},
+{
+"table": 135,
+"seat": 1,
+"name": "Murilo Fidelis",
+"country": "Brazil",
+"chips": 3675000
+},
+{
+"table": 135,
+"seat": 2,
+"name": "Daniel Reijmer",
+"country": "Netherlands",
+"chips": 5350000
+},
+{
+"table": 135,
+"seat": 3,
+"name": "Gabriel Andrade",
+"country": "Ecuador",
+"chips": 11175000
+},
+{
+"table": 135,
+"seat": 4,
+"name": "Vladas Tamasauskas",
+"country": "Lithuania",
+"chips": 6725000
+},
+{
+"table": 135,
+"seat": 5,
+"name": "Anatoly Filatov",
+"country": "Russia",
+"chips": 1000000
+},
+{
+"table": 135,
+"seat": 6,
+"name": "Lexy Gavin-Mather",
+"country": "United States",
+"chips": 5200000
+},
+{
+"table": 135,
+"seat": 7,
+"name": "Punnat Punsri",
+"country": "Thailand",
+"chips": 10600000
+},
+{
+"table": 135,
+"seat": 8,
+"name": "Nick Maimone",
+"country": "United States",
+"chips": 4900000
+},
+{
+"table": 136,
+"seat": 1,
+"name": "Lukas Rutkauskas",
+"country": "Lithuania",
+"chips": 2900000
+},
+{
+"table": 136,
+"seat": 2,
+"name": "Johan Guilbert",
+"country": "France",
+"chips": 8650000
+},
+{
+"table": 136,
+"seat": 3,
+"name": "Pedro Cassar",
+"country": "Brazil",
+"chips": 7900000
+},
+{
+"table": 136,
+"seat": 4,
+"name": "Alejandro Ganivet",
+"country": "Spain",
+"chips": 3275000
+},
+{
+"table": 136,
+"seat": 5,
+"name": "Manuel Carreras",
+"country": "Paraguay",
+"chips": 1750000
+},
+{
+"table": 136,
+"seat": 6,
+"name": "Tom Middleton",
+"country": "United Kingdom",
+"chips": 3150000
+},
+{
+"table": 136,
+"seat": 7,
+"name": "Brian Luo",
+"country": "United States",
+"chips": 500000
+},
+{
+"table": 136,
+"seat": 8,
+"name": "Sam Soverel",
+"country": "United States",
+"chips": 1100000
+},
+{
+"table": 137,
+"seat": 1,
+"name": "Nick Petrangelo",
+"country": "United States",
+"chips": 6125000
+},
+{
+"table": 137,
+"seat": 2,
+"name": "Evgenii Akimov",
+"country": "Russia",
+"chips": 18450000
+},
+{
+"table": 137,
+"seat": 3,
+"name": "Santiago Plante",
+"country": "Canada",
+"chips": 6275000
+},
+{
+"table": 137,
+"seat": 4,
+"name": "Michael Wang",
+"country": "United States",
+"chips": 9025000
+},
+{
+"table": 137,
+"seat": 5,
+"name": "Sergio Aido",
+"country": "Spain",
+"chips": 7125000
+},
+{
+"table": 137,
+"seat": 6,
+"name": "Ivanildo Limeira",
+"country": "Brazil",
+"chips": 11075000
+},
+{
+"table": 137,
+"seat": 7,
+"name": "Luke Martinelli",
+"country": "Australia",
+"chips": 10325000
+},
+{
+"table": 137,
+"seat": 8,
+"name": "Alexander Tkatschew",
+"country": "Germany",
+"chips": 12500000
+},
+{
+"table": 142,
+"seat": 1,
+"name": "Cesar Del Pino",
+"country": "Spain",
+"chips": 1675000
+},
+{
+"table": 142,
+"seat": 2,
+"name": "Andreas Mavromoustakis",
+"country": "Cyprus",
+"chips": 7125000
+},
+{
+"table": 142,
+"seat": 3,
+"name": "Benny Glaser",
+"country": "United Kingdom",
+"chips": 3400000
+},
+{
+"table": 142,
+"seat": 4,
+"name": "Andrei-Lucian Boghean",
+"country": "Romania",
+"chips": 3800000
+},
+{
+"table": 142,
+"seat": 5,
+"name": "Isaiah Goldman",
+"country": "United States",
+"chips": 9500000
+},
+{
+"table": 142,
+"seat": 6,
+"name": "Antal Mezei",
+"country": "United States",
+"chips": 3250000
+},
+{
+"table": 142,
+"seat": 7,
+"name": "Alisson Piekazewicz",
+"country": "Brazil",
+"chips": 6925000
+},
+{
+"table": 142,
+"seat": 8,
+"name": "Yinan Zhou",
+"country": "China",
+"chips": 11500000
+},
+{
+"table": 143,
+"seat": 1,
+"name": "Rafael Navas",
+"country": "Spain",
+"chips": 2000000
+},
+{
+"table": 143,
+"seat": 2,
+"name": "Vanush Mnatsakanian",
+"country": "Russia",
+"chips": 4700000
+},
+{
+"table": 143,
+"seat": 4,
+"name": "Alexandros Theologis",
+"country": "Greece",
+"chips": 15800000
+},
+{
+"table": 143,
+"seat": 5,
+"name": "Frank Lagodich",
+"country": "United States",
+"chips": 6350000
+},
+{
+"table": 143,
+"seat": 6,
+"name": "Gergo Nagy",
+"country": "Hungary",
+"chips": 3575000
+},
+{
+"table": 143,
+"seat": 7,
+"name": "Dejan Kaladjurdjevic",
+"country": "Montenegro",
+"chips": 6500000
+},
+{
+"table": 143,
+"seat": 8,
+"name": "Toby Joyce",
+"country": "Ireland",
+"chips": 4475000
+},
+{
+"table": 144,
+"seat": 1,
+"name": "Juan Pardo",
+"country": "Spain",
+"chips": 5650000
+},
+{
+"table": 144,
+"seat": 2,
+"name": "Alberto Speranzoni",
+"country": "Italy",
+"chips": 3900000
+},
+{
+"table": 144,
+"seat": 3,
+"name": "Adrian Mateos",
+"country": "Spain",
+"chips": 8225000
+},
+{
+"table": 144,
+"seat": 4,
+"name": "Peter Chien",
+"country": "Canada",
+"chips": 11900000
+},
+{
+"table": 144,
+"seat": 5,
+"name": "Rodrigo Selouan",
+"country": "Brazil",
+"chips": 11550000
+},
+{
+"table": 144,
+"seat": 6,
+"name": "Igor Ribeiro",
+"country": "Brazil",
+"chips": 2050000
+},
+{
+"table": 144,
+"seat": 7,
+"name": "Ranno Sootla",
+"country": "Estonia",
+"chips": 6250000
+},
+{
+"table": 144,
+"seat": 8,
+"name": "Erik Friberg",
+"country": "Sweden",
+"chips": 5175000
+},
+{
+"table": 145,
+"seat": 1,
+"name": "Joe Cada",
+"country": "United States",
+"chips": 7550000
+},
+{
+"table": 145,
+"seat": 2,
+"name": "Gabriel Moura",
+"country": "United States",
+"chips": 3650000
+},
+{
+"table": 145,
+"seat": 3,
+"name": "Ren Lin",
+"country": "China",
+"chips": 8675000
+},
+{
+"table": 145,
+"seat": 4,
+"name": "Lou Garza",
+"country": "United States",
+"chips": 3925000
+},
+{
+"table": 145,
+"seat": 5,
+"name": "Neville Costa",
+"country": "Brazil",
+"chips": 9425000
+},
+{
+"table": 145,
+"seat": 6,
+"name": "Nick Schulman",
+"country": "United States",
+"chips": 4075000
+},
+{
+"table": 145,
+"seat": 7,
+"name": "Jan Strazisar",
+"country": "Slovenia",
+"chips": 3425000
+},
+{
+"table": 145,
+"seat": 8,
+"name": "Brock Wilson",
+"country": "United States",
+"chips": 6475000
+}
+]
+},
+"a1_day4_seatdraw_24": {
+"source": "https://www.pokernews.com/.../chips.795990.htm",
+"rows": [
+{
+"table": 133,
+"seat": 1,
+"name": "Franco Spitale",
+"country": "Argentina",
+"chips": 16500000
+},
+{
+"table": 133,
+"seat": 2,
+"name": "Terrance Reid",
+"country": "United States",
+"chips": 32500000
+},
+{
+"table": 133,
+"seat": 3,
+"name": "Natasha Mercier",
+"country": "Lebanon",
+"chips": 88000000
+},
+{
+"table": 133,
+"seat": 4,
+"name": "Leonard Maue",
+"country": "Germany",
+"chips": 70000000
+},
+{
+"table": 133,
+"seat": 5,
+"name": "Benny Glaser",
+"country": "United Kingdom",
+"chips": 62600000
+},
+{
+"table": 133,
+"seat": 6,
+"name": "Daniel Reijmer",
+"country": "Netherlands",
+"chips": 115400000
+},
+{
+"table": 133,
+"seat": 7,
+"name": "Faraz Jaka",
+"country": "United States",
+"chips": 63300000
+},
+{
+"table": 133,
+"seat": 8,
+"name": "Lukas Rutkauskas",
+"country": "Lithuania",
+"chips": 33200000
+},
+{
+"table": 134,
+"seat": 1,
+"name": "Isaiah Goldman",
+"country": "United States",
+"chips": 32000000
+},
+{
+"table": 134,
+"seat": 2,
+"name": "Eric Wasserson",
+"country": "United States",
+"chips": 57500000
+},
+{
+"table": 134,
+"seat": 3,
+"name": "Felipe Ramos",
+"country": "Brazil",
+"chips": 16000000
+},
+{
+"table": 134,
+"seat": 4,
+"name": "Taran Parmar",
+"country": "Canada",
+"chips": 9300000
+},
+{
+"table": 134,
+"seat": 5,
+"name": "Julian Pineda Lozano",
+"country": "Panama",
+"chips": 36600000
+},
+{
+"table": 134,
+"seat": 6,
+"name": "Peter Chien",
+"country": "Canada",
+"chips": 14800000
+},
+{
+"table": 134,
+"seat": 7,
+"name": "Pascal LeFrancois",
+"country": "Canada",
+"chips": 126400000
+},
+{
+"table": 134,
+"seat": 8,
+"name": "Iuri Ribeiro",
+"country": "Brazil",
+"chips": 53400000
+},
+{
+"table": 135,
+"seat": 1,
+"name": "William Blais",
+"country": "Canada",
+"chips": 123300000
+},
+{
+"table": 135,
+"seat": 2,
+"name": "Luke Martinelli",
+"country": "Australia",
+"chips": 51500000
+},
+{
+"table": 135,
+"seat": 3,
+"name": "Tomas Jozonis",
+"country": "Lithuania",
+"chips": 43500000
+},
+{
+"table": 135,
+"seat": 4,
+"name": "Ravid Garbi",
+"country": "Israel",
+"chips": 26100000
+},
+{
+"table": 135,
+"seat": 5,
+"name": "Jean-Noel Thorel",
+"country": "France",
+"chips": 101200000
+},
+{
+"table": 135,
+"seat": 6,
+"name": "Charles Hook",
+"country": "United States",
+"chips": 94200000
+},
+{
+"table": 135,
+"seat": 7,
+"name": "Belarmino De Souza",
+"country": "Brazil",
+"chips": 86500000
+},
+{
+"table": 135,
+"seat": 8,
+"name": "Bernhard Binder",
+"country": "Austria",
+"chips": 89500000
+}
+]
+},
+"a1_ft9_redraw": {
+"source": "https://www.pokernews.com/.../chips.796101.htm",
+"rows": [
+{
+"seat": 1,
+"name": "Peter Chien",
+"country": "Canada",
+"chips": 96000000
+},
+{
+"seat": 2,
+"name": "Leonard Maue",
+"country": "Germany",
+"chips": 147500000
+},
+{
+"seat": 3,
+"name": "Natasha Mercier",
+"country": "United States",
+"chips": 67500000
+},
+{
+"seat": 4,
+"name": "Jean-Noel Thorel",
+"country": "France",
+"chips": 367500000
+},
+{
+"seat": 5,
+"name": "Belarmino De Souza",
+"country": "Brazil",
+"chips": 17000000
+},
+{
+"seat": 6,
+"name": "Eric Wasserson",
+"country": "United States",
+"chips": 198500000
+},
+{
+"seat": 7,
+"name": "Franco Spitale",
+"country": "Argentina",
+"chips": 53000000
+},
+{
+"seat": 8,
+"name": "Terrance Reid",
+"country": "United States",
+"chips": 134500000
+},
+{
+"seat": 9,
+"name": "Bernhard Binder",
+"country": "Austria",
+"chips": 365500000
+}
+]
+},
+"a1_ft8_seatdraw": {
+"source": "https://www.pokernews.com/.../chips.796120.htm",
+"rows": [
+{
+"seat": 1,
+"name": "Bernhard Binder",
+"country": "Austria",
+"chips": 211000000
+},
+{
+"seat": 2,
+"name": "Peter Chien",
+"country": "Canada",
+"chips": 76000000
+},
+{
+"seat": 3,
+"name": "Natasha Mercier",
+"country": "United States",
+"chips": 165000000
+},
+{
+"seat": 4,
+"name": "Jean-Noel Thorel",
+"country": "France",
+"chips": 567000000
+},
+{
+"seat": 5,
+"name": "Belarmino De Souza",
+"country": "Brazil",
+"chips": 150000000
+},
+{
+"seat": 6,
+"name": "Eric Wasserson",
+"country": "United States",
+"chips": 130500000
+},
+{
+"seat": 7,
+"name": "Franco Spitale",
+"country": "Argentina",
+"chips": 33000000
+},
+{
+"seat": 8,
+"name": "Terrance Reid",
+"country": "United States",
+"chips": 114500000
+}
+]
+},
+"a2_ft8_seatdraw": {
+"source": "https://www.pokernews.com/.../chips.879911.htm",
+"rows": [
+{
+"seat": 1,
+"name": "Lewe Thiesen",
+"country": "Germany",
+"chips": 20275000
+},
+{
+"seat": 2,
+"name": "Alex Anton",
+"country": "United States",
+"chips": 11875000
+},
+{
+"seat": 3,
+"name": "Felix Rabas",
+"country": "Austria",
+"chips": 24700000
+},
+{
+"seat": 4,
+"name": "Jake Greenbaum",
+"country": "United States",
+"chips": 4250000
+},
+{
+"seat": 5,
+"name": "David Coleman",
+"country": "United States",
+"chips": 23675000
+},
+{
+"seat": 6,
+"name": "Thomas Muehloecker",
+"country": "Austria",
+"chips": 3625000
+},
+{
+"seat": 7,
+"name": "Paulius Vaitiekunas",
+"country": "Lithuania",
+"chips": 36525000
+},
+{
+"seat": 8,
+"name": "Ignacio Moron",
+"country": "Spain",
+"chips": 61500000
+}
+]
+}
+}

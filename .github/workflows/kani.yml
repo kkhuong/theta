@@ -1,0 +1,67 @@
+# Kani (CBMC) proof harnesses of theta's unsafe code: the `#[kani::proof]` functions of theta-postflop (arena.rs,
+# sweep.rs), listed with their groups in scripts/unsafe-checks.sh (KANI_HARNESSES) and named in the `kani` fields of
+# safety/unsafe_sites.toml. One job per group; each harness runs under its own 15-minute limit (each proves in well
+# under that: results/unsafe_gate_2026-12-17/README.md, "Kani"). Called by ci.yml (weekly, on demand, and on a pull
+# request that touches a file with unsafe sites), and runs on its own for a push to kani/**
+# (`scripts/ci-branch.sh REF --prefix kani`), which runs nothing else. GitHub's ubuntu-24.04 runner for a public
+# repository has 4 CPUs and 16 GB.
+name: kani
+
+on:
+  push:
+    branches: ["kani/**"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  kani:
+    name: kani ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # A heavy group may fail without failing the workflow; the others must pass. None is heavy since the split of
+    # 2026-12-22. A group whose harnesses cannot prove in a few minutes on this runner is split again or marked heavy
+    # (then it runs with --kani-heavy here and continue-on-error).
+    continue-on-error: ${{ matrix.heavy }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: arena, heavy: false }
+          - { group: node-arena, heavy: false }
+          - { group: sweep-reads, heavy: false }
+          - { group: sweep-scans, heavy: false }
+          - { group: sweep-values, heavy: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache Kani (cargo install and ~/.kani, a 1.5 GB bundle with its own nightly)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+            ~/.kani
+          key: kani-0.68.0-${{ runner.os }}
+      - name: Install Kani 0.68.0
+        run: |
+          if ! command -v cargo-kani > /dev/null; then cargo install --locked kani-verifier --version 0.68.0; fi
+          cargo kani setup
+          cargo kani --version
+      - name: Prove group ${{ matrix.group }}
+        env:
+          KANI_TIMEOUT: "15"
+          HEAVY: ${{ matrix.heavy && '--kani-heavy' || '' }}
+        run: |
+          set -o pipefail
+          bash scripts/unsafe-checks.sh --kani-group ${{ matrix.group }} $HEAVY 2>&1 | tee kani.log
+          rc=${PIPESTATUS[0]}
+          { echo "### kani ${{ matrix.group }}"; echo '```'; grep -E '^(PASS|FAIL)  ' kani.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc

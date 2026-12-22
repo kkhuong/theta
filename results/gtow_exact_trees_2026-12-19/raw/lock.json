@@ -1,0 +1,3551 @@
+{
+ "accuracy_pct": 0.02,
+ "free": {
+  "ev_bb": {
+   "oop": 3.6092198120388215,
+   "ip": 4.890780303599486
+  },
+  "exploitability_pct": 0.019020015541534173,
+  "iterations": 1033
+ },
+ "gtow_root": {
+  "before": {
+   "game_value": {
+    "oop": 360.9219812038821,
+    "ip": 489.0780303599486
+   },
+   "best_response": {
+    "oop": 361.0834363696915,
+    "ip": 489.23990389451455
+   },
+   "exploitability": 0.1616701321030405,
+   "exploitability_pct": 0.019020015541534173,
+   "gain": {
+    "oop": 0.16145516580940011,
+    "ip": 0.16187353456592746
+   },
+   "units": "chips",
+   "pot_value": 850.0,
+   "algorithm": "theta",
+   "iterations": 1033,
+   "isomorphic": false
+  },
+  "after": {
+   "game_value": {
+    "oop": 360.80448845541264,
+    "ip": 489.1955113327333
+   },
+   "best_response": {
+    "oop": 365.5250310269239,
+    "ip": 489.19745193648083
+   },
+   "exploitability": 2.3612414817023364,
+   "exploitability_pct": 0.2777931154943925,
+   "gain": {
+    "oop": 4.72054257151126,
+    "ip": 0.0019406037475278026
+   },
+   "units": "chips",
+   "pot_value": 850.0,
+   "algorithm": "theta",
+   "iterations": 20010,
+   "isomorphic": false
+  },
+  "compare": {
+   "game_value": {
+    "oop": {
+     "before": 360.9219812038821,
+     "after": 360.80448845541264,
+     "change": -0.11749274846948765
+    },
+    "ip": {
+     "before": 489.0780303599486,
+     "after": 489.1955113327333,
+     "change": 0.1174809727846764
+    }
+   },
+   "node_ev": {
+    "oop": {
+     "before": 360.9219804755161,
+     "after": 360.80448460914846
+    },
+    "ip": {
+     "before": 489.0780344921625,
+     "after": 489.19550605898576
+    }
+   },
+   "actions": [
+    {
+     "label": "Check",
+     "frequency": {
+      "before": 0.808410197789845,
+      "after": 0.8266765837881009,
+      "change": 0.01826638599825592
+     },
+     "ev": {
+      "before": 343.69853612580874,
+      "after": 344.5861430728257,
+      "change": 0.8876069470169341
+     }
+    },
+    {
+     "label": "Bet 170 (20%)",
+     "frequency": {
+      "before": 0.191583863605363,
+      "after": 0.17332341429237805,
+      "change": -0.018260449312984955
+     },
+     "ev": {
+      "before": 419.9668212825994,
+      "after": 423.2016355339767,
+      "change": 3.2348142513772586
+     }
+    },
+    {
+     "label": "Bet 425 (50%)",
+     "frequency": {
+      "before": 5.904074650944682e-06,
+      "after": 0.0,
+      "change": -5.904074650944682e-06
+     },
+     "ev": {
+      "before": 454.5199996392467,
+      "after": null,
+      "change": null
+     }
+    },
+    {
+     "label": "All-in 3650",
+     "frequency": {
+      "before": 4.105629732050921e-08,
+      "after": 0.0,
+      "change": -4.105629732050921e-08
+     },
+     "ev": {
+      "before": 68.71610139954004,
+      "after": null,
+      "change": null
+     }
+    }
+   ]
+  },
+  "run": {
+   "iterations": 20000,
+   "total_iterations": 20010,
+   "elapsed_ms": 1141463,
+   "target_exploitability_pct": 0.02,
+   "converged": false,
+   "cancelled": false,
+   "estimate": null,
+   "device": "cpu",
+   "device_note": null,
+   "checks": [
+    {
+     "iteration": 10,
+     "exploitability_pct": 0.6564989329500243
+    },
+    {
+     "iteration": 20,
+     "exploitability_pct": 0.5706167234316126
+    },
+    {
+     "iteration": 30,
+     "exploitability_pct": 2.364135775139456
+    },
+    {
+     "iteration": 40,
+     "exploitability_pct": 1.7935476076175239
+    },
+    {
+     "iteration": 50,
+     "exploitability_pct": 1.4924853059966647
+    },
+    {
+     "iteration": 62,
+     "exploitability_pct": 1.0691412795802213
+    },
+    {
+     "iteration": 77,
+     "exploitability_pct": 0.8177576419623032
+    },
+    {
+     "iteration": 96,
+     "exploitability_pct": 0.6204936990272792
+    },
+    {
+     "iteration": 120,
+     "exploitability_pct": 0.49831445515996403
+    },
+    {
+     "iteration": 150,
+     "exploitability_pct": 0.4388487633077201
+    },
+    {
+     "iteration": 187,
+     "exploitability_pct": 0.40982929746049945
+    },
+    {
+     "iteration": 233,
+     "exploitability_pct": 0.3828196198274006
+    },
+    {
+     "iteration": 283,
+     "exploitability_pct": 0.35947229340223097
+    },
+    {
+     "iteration": 333,
+     "exploitability_pct": 0.34280073723678417
+    },
+    {
+     "iteration": 383,
+     "exploitability_pct": 0.33141475811929494
+    },
+    {
+     "iteration": 433,
+     "exploitability_pct": 0.3232844979520049
+    },
+    {
+     "iteration": 483,
+     "exploitability_pct": 0.31704413753400595
+    },
+    {
+     "iteration": 533,
+     "exploitability_pct": 0.31231684726027625
+    },
+    {
+     "iteration": 583,
+     "exploitability_pct": 0.30845977626435184
+    },
+    {
+     "iteration": 633,
+     "exploitability_pct": 0.30506040511343546
+    },
+    {
+     "iteration": 683,
+     "exploitability_pct": 0.3020980216523747
+    },
+    {
+     "iteration": 733,
+     "exploitability_pct": 0.29991869450031355
+    },
+    {
+     "iteration": 783,
+     "exploitability_pct": 0.2981903277073022
+    },
+    {
+     "iteration": 833,
+     "exploitability_pct": 0.29891001890738317
+    },
+    {
+     "iteration": 883,
+     "exploitability_pct": 0.31105599005002205
+    },
+    {
+     "iteration": 933,
+     "exploitability_pct": 0.3075181547027676
+    },
+    {
+     "iteration": 983,
+     "exploitability_pct": 0.30411589942978295
+    },
+    {
+     "iteration": 1033,
+     "exploitability_pct": 0.3013426078433868
+    },
+    {
+     "iteration": 1083,
+     "exploitability_pct": 0.29896687093580165
+    },
+    {
+     "iteration": 1133,
+     "exploitability_pct": 0.2970331435600763
+    },
+    {
+     "iteration": 1183,
+     "exploitability_pct": 0.295446419968317
+    },
+    {
+     "iteration": 1233,
+     "exploitability_pct": 0.29410983262548196
+    },
+    {
+     "iteration": 1283,
+     "exploitability_pct": 0.2929977263422977
+    },
+    {
+     "iteration": 1333,
+     "exploitability_pct": 0.292023658818781
+    },
+    {
+     "iteration": 1383,
+     "exploitability_pct": 0.2911500552252164
+    },
+    {
+     "iteration": 1433,
+     "exploitability_pct": 0.2903513932262339
+    },
+    {
+     "iteration": 1483,
+     "exploitability_pct": 0.28963934897765686
+    },
+    {
+     "iteration": 1533,
+     "exploitability_pct": 0.28898201125363865
+    },
+    {
+     "iteration": 1583,
+     "exploitability_pct": 0.28836870856591357
+    },
+    {
+     "iteration": 1633,
+     "exploitability_pct": 0.2878346064111183
+    },
+    {
+     "iteration": 1683,
+     "exploitability_pct": 0.2873580567572577
+    },
+    {
+     "iteration": 1733,
+     "exploitability_pct": 0.28689954892046016
+    },
+    {
+     "iteration": 1783,
+     "exploitability_pct": 0.2864885122650495
+    },
+    {
+     "iteration": 1833,
+     "exploitability_pct": 0.28612299353215026
+    },
+    {
+     "iteration": 1883,
+     "exploitability_pct": 0.285797337675637
+    },
+    {
+     "iteration": 1933,
+     "exploitability_pct": 0.2854974562615499
+    },
+    {
+     "iteration": 1983,
+     "exploitability_pct": 0.2852170141832443
+    },
+    {
+     "iteration": 2033,
+     "exploitability_pct": 0.28495235225920407
+    },
+    {
+     "iteration": 2083,
+     "exploitability_pct": 0.2846958862877968
+    },
+    {
+     "iteration": 2133,
+     "exploitability_pct": 0.28446144752960584
+    },
+    {
+     "iteration": 2183,
+     "exploitability_pct": 0.2842396689688672
+    },
+    {
+     "iteration": 2233,
+     "exploitability_pct": 0.28402611615073214
+    },
+    {
+     "iteration": 2283,
+     "exploitability_pct": 0.2838181103692049
+    },
+    {
+     "iteration": 2333,
+     "exploitability_pct": 0.2836185132556131
+    },
+    {
+     "iteration": 2383,
+     "exploitability_pct": 0.28343241523347223
+    },
+    {
+     "iteration": 2433,
+     "exploitability_pct": 0.28325037006407805
+    },
+    {
+     "iteration": 2483,
+     "exploitability_pct": 0.28308007306465216
+    },
+    {
+     "iteration": 2533,
+     "exploitability_pct": 0.28292563203299054
+    },
+    {
+     "iteration": 2583,
+     "exploitability_pct": 0.28278307602737884
+    },
+    {
+     "iteration": 2633,
+     "exploitability_pct": 0.28264862991783746
+    },
+    {
+     "iteration": 2683,
+     "exploitability_pct": 0.28251412940399484
+    },
+    {
+     "iteration": 2733,
+     "exploitability_pct": 0.28238052854108525
+    },
+    {
+     "iteration": 2783,
+     "exploitability_pct": 0.28224744348476766
+    },
+    {
+     "iteration": 2833,
+     "exploitability_pct": 0.28211163868434813
+    },
+    {
+     "iteration": 2883,
+     "exploitability_pct": 0.2819829542509738
+    },
+    {
+     "iteration": 2933,
+     "exploitability_pct": 0.2818601051053252
+    },
+    {
+     "iteration": 2983,
+     "exploitability_pct": 0.281747339371604
+    },
+    {
+     "iteration": 3033,
+     "exploitability_pct": 0.28164189328363004
+    },
+    {
+     "iteration": 3083,
+     "exploitability_pct": 0.2815362193644513
+    },
+    {
+     "iteration": 3133,
+     "exploitability_pct": 0.28143896995767564
+    },
+    {
+     "iteration": 3183,
+     "exploitability_pct": 0.2813453235648454
+    },
+    {
+     "iteration": 3233,
+     "exploitability_pct": 0.28125100133117004
+    },
+    {
+     "iteration": 3283,
+     "exploitability_pct": 0.28115440555949833
+    },
+    {
+     "iteration": 3333,
+     "exploitability_pct": 0.2810604181123274
+    },
+    {
+     "iteration": 3383,
+     "exploitability_pct": 0.28096911542095715
+    },
+    {
+     "iteration": 3433,
+     "exploitability_pct": 0.2808776777501006
+    },
+    {
+     "iteration": 3483,
+     "exploitability_pct": 0.2807872709740543
+    },
+    {
+     "iteration": 3533,
+     "exploitability_pct": 0.2807034919872703
+    },
+    {
+     "iteration": 3583,
+     "exploitability_pct": 0.28062576510982956
+    },
+    {
+     "iteration": 3633,
+     "exploitability_pct": 0.280552483767625
+    },
+    {
+     "iteration": 3683,
+     "exploitability_pct": 0.28048636622608736
+    },
+    {
+     "iteration": 3733,
+     "exploitability_pct": 0.28042283888687375
+    },
+    {
+     "iteration": 3783,
+     "exploitability_pct": 0.2803647792266287
+    },
+    {
+     "iteration": 3833,
+     "exploitability_pct": 0.28030831773309517
+    },
+    {
+     "iteration": 3883,
+     "exploitability_pct": 0.2802542246256775
+    },
+    {
+     "iteration": 3933,
+     "exploitability_pct": 0.2802051382489226
+    },
+    {
+     "iteration": 3983,
+     "exploitability_pct": 0.28015868114090714
+    },
+    {
+     "iteration": 4033,
+     "exploitability_pct": 0.2801155372052402
+    },
+    {
+     "iteration": 4083,
+     "exploitability_pct": 0.28007059401840495
+    },
+    {
+     "iteration": 4133,
+     "exploitability_pct": 0.28002625058768577
+    },
+    {
+     "iteration": 4183,
+     "exploitability_pct": 0.2799781892188428
+    },
+    {
+     "iteration": 4233,
+     "exploitability_pct": 0.27993100204297233
+    },
+    {
+     "iteration": 4283,
+     "exploitability_pct": 0.2798832987648171
+    },
+    {
+     "iteration": 4333,
+     "exploitability_pct": 0.279838389009917
+    },
+    {
+     "iteration": 4383,
+     "exploitability_pct": 0.2797947750898937
+    },
+    {
+     "iteration": 4433,
+     "exploitability_pct": 0.2797520462319265
+    },
+    {
+     "iteration": 4483,
+     "exploitability_pct": 0.2797097620760483
+    },
+    {
+     "iteration": 4533,
+     "exploitability_pct": 0.2796680467403054
+    },
+    {
+     "iteration": 4583,
+     "exploitability_pct": 0.2796285668627915
+    },
+    {
+     "iteration": 4633,
+     "exploitability_pct": 0.27959219002533536
+    },
+    {
+     "iteration": 4683,
+     "exploitability_pct": 0.2795585093291493
+    },
+    {
+     "iteration": 4733,
+     "exploitability_pct": 0.27952657950509896
+    },
+    {
+     "iteration": 4783,
+     "exploitability_pct": 0.2794971269369371
+    },
+    {
+     "iteration": 4833,
+     "exploitability_pct": 0.27946802787441277
+    },
+    {
+     "iteration": 4883,
+     "exploitability_pct": 0.2794419441596574
+    },
+    {
+     "iteration": 4933,
+     "exploitability_pct": 0.2794164376040606
+    },
+    {
+     "iteration": 4983,
+     "exploitability_pct": 0.2793915834668844
+    },
+    {
+     "iteration": 5033,
+     "exploitability_pct": 0.2793698751683999
+    },
+    {
+     "iteration": 5083,
+     "exploitability_pct": 0.2793478965163291
+    },
+    {
+     "iteration": 5133,
+     "exploitability_pct": 0.2793245568510188
+    },
+    {
+     "iteration": 5183,
+     "exploitability_pct": 0.2792986582800334
+    },
+    {
+     "iteration": 5233,
+     "exploitability_pct": 0.2792731855116833
+    },
+    {
+     "iteration": 5283,
+     "exploitability_pct": 0.27925168050791505
+    },
+    {
+     "iteration": 5333,
+     "exploitability_pct": 0.2792338412900656
+    },
+    {
+     "iteration": 5383,
+     "exploitability_pct": 0.27921709002600226
+    },
+    {
+     "iteration": 5433,
+     "exploitability_pct": 0.2792025364278208
+    },
+    {
+     "iteration": 5483,
+     "exploitability_pct": 0.27918974398995916
+    },
+    {
+     "iteration": 5533,
+     "exploitability_pct": 0.2791770091396302
+    },
+    {
+     "iteration": 5583,
+     "exploitability_pct": 0.27916441858206675
+    },
+    {
+     "iteration": 5633,
+     "exploitability_pct": 0.2791524865067592
+    },
+    {
+     "iteration": 5683,
+     "exploitability_pct": 0.2791420075485776
+    },
+    {
+     "iteration": 5733,
+     "exploitability_pct": 0.2791327672750801
+    },
+    {
+     "iteration": 5783,
+     "exploitability_pct": 0.27912468272213975
+    },
+    {
+     "iteration": 5833,
+     "exploitability_pct": 0.27911632233002925
+    },
+    {
+     "iteration": 5883,
+     "exploitability_pct": 0.27910818524576503
+    },
+    {
+     "iteration": 5933,
+     "exploitability_pct": 0.2791005294107516
+    },
+    {
+     "iteration": 5983,
+     "exploitability_pct": 0.2790919625214402
+    },
+    {
+     "iteration": 6033,
+     "exploitability_pct": 0.27908451842574106
+    },
+    {
+     "iteration": 6083,
+     "exploitability_pct": 0.27907771858136743
+    },
+    {
+     "iteration": 6133,
+     "exploitability_pct": 0.2790729744786551
+    },
+    {
+     "iteration": 6183,
+     "exploitability_pct": 0.2790702532069899
+    },
+    {
+     "iteration": 6233,
+     "exploitability_pct": 0.2790687895528061
+    },
+    {
+     "iteration": 6283,
+     "exploitability_pct": 0.2790674482174007
+    },
+    {
+     "iteration": 6333,
+     "exploitability_pct": 0.27906393904751947
+    },
+    {
+     "iteration": 6383,
+     "exploitability_pct": 0.2790588811318524
+    },
+    {
+     "iteration": 6433,
+     "exploitability_pct": 0.2790547977481444
+    },
+    {
+     "iteration": 6483,
+     "exploitability_pct": 0.27905081686380717
+    },
+    {
+     "iteration": 6533,
+     "exploitability_pct": 0.27904706505420807
+    },
+    {
+     "iteration": 6583,
+     "exploitability_pct": 0.2790427888186888
+    },
+    {
+     "iteration": 6633,
+     "exploitability_pct": 0.27903795716792285
+    },
+    {
+     "iteration": 6683,
+     "exploitability_pct": 0.27903168876424816
+    },
+    {
+     "iteration": 6733,
+     "exploitability_pct": 0.27902521387530965
+    },
+    {
+     "iteration": 6783,
+     "exploitability_pct": 0.27901722241896254
+    },
+    {
+     "iteration": 6833,
+     "exploitability_pct": 0.27900915725347336
+    },
+    {
+     "iteration": 6883,
+     "exploitability_pct": 0.279000455944162
+    },
+    {
+     "iteration": 6933,
+     "exploitability_pct": 0.2789923156233138
+    },
+    {
+     "iteration": 6983,
+     "exploitability_pct": 0.27898419527201335
+    },
+    {
+     "iteration": 7033,
+     "exploitability_pct": 0.2789765712459752
+    },
+    {
+     "iteration": 7083,
+     "exploitability_pct": 0.2789692111822767
+    },
+    {
+     "iteration": 7133,
+     "exploitability_pct": 0.27896109757744747
+    },
+    {
+     "iteration": 7183,
+     "exploitability_pct": 0.2789523171223423
+    },
+    {
+     "iteration": 7233,
+     "exploitability_pct": 0.2789433120859645
+    },
+    {
+     "iteration": 7283,
+     "exploitability_pct": 0.27893545310260326
+    },
+    {
+     "iteration": 7333,
+     "exploitability_pct": 0.278927558688184
+    },
+    {
+     "iteration": 7383,
+     "exploitability_pct": 0.27891919785746294
+    },
+    {
+     "iteration": 7433,
+     "exploitability_pct": 0.27891059075077734
+    },
+    {
+     "iteration": 7483,
+     "exploitability_pct": 0.27890081749585
+    },
+    {
+     "iteration": 7533,
+     "exploitability_pct": 0.27889066541100044
+    },
+    {
+     "iteration": 7583,
+     "exploitability_pct": 0.2788797906306199
+    },
+    {
+     "iteration": 7633,
+     "exploitability_pct": 0.278869164201711
+    },
+    {
+     "iteration": 7683,
+     "exploitability_pct": 0.27885905198644756
+    },
+    {
+     "iteration": 7733,
+     "exploitability_pct": 0.27884898423189286
+    },
+    {
+     "iteration": 7783,
+     "exploitability_pct": 0.2788399176106328
+    },
+    {
+     "iteration": 7833,
+     "exploitability_pct": 0.27883057740061357
+    },
+    {
+     "iteration": 7883,
+     "exploitability_pct": 0.27882090297208273
+    },
+    {
+     "iteration": 7933,
+     "exploitability_pct": 0.2788116525280737
+    },
+    {
+     "iteration": 7983,
+     "exploitability_pct": 0.2788016845298604
+    },
+    {
+     "iteration": 8033,
+     "exploitability_pct": 0.278791726159772
+    },
+    {
+     "iteration": 8083,
+     "exploitability_pct": 0.2787829981653779
+    },
+    {
+     "iteration": 8133,
+     "exploitability_pct": 0.27877459775314656
+    },
+    {
+     "iteration": 8183,
+     "exploitability_pct": 0.2787669276136338
+    },
+    {
+     "iteration": 8233,
+     "exploitability_pct": 0.2787592246752812
+    },
+    {
+     "iteration": 8283,
+     "exploitability_pct": 0.27875139869495474
+    },
+    {
+     "iteration": 8333,
+     "exploitability_pct": 0.2787438630514584
+    },
+    {
+     "iteration": 8383,
+     "exploitability_pct": 0.27873612239026146
+    },
+    {
+     "iteration": 8433,
+     "exploitability_pct": 0.2787285566265542
+    },
+    {
+     "iteration": 8483,
+     "exploitability_pct": 0.2787221243833675
+    },
+    {
+     "iteration": 8533,
+     "exploitability_pct": 0.2787152862365006
+    },
+    {
+     "iteration": 8583,
+     "exploitability_pct": 0.2787094984475904
+    },
+    {
+     "iteration": 8633,
+     "exploitability_pct": 0.2787038205761238
+    },
+    {
+     "iteration": 8683,
+     "exploitability_pct": 0.27869738172955083
+    },
+    {
+     "iteration": 8733,
+     "exploitability_pct": 0.27868952491516047
+    },
+    {
+     "iteration": 8783,
+     "exploitability_pct": 0.27868160498899347
+    },
+    {
+     "iteration": 8833,
+     "exploitability_pct": 0.27867404604081886
+    },
+    {
+     "iteration": 8883,
+     "exploitability_pct": 0.2786671254114828
+    },
+    {
+     "iteration": 8933,
+     "exploitability_pct": 0.27866110025540286
+    },
+    {
+     "iteration": 8983,
+     "exploitability_pct": 0.2786545103006253
+    },
+    {
+     "iteration": 9033,
+     "exploitability_pct": 0.27864773056527986
+    },
+    {
+     "iteration": 9083,
+     "exploitability_pct": 0.27864071170215005
+    },
+    {
+     "iteration": 9133,
+     "exploitability_pct": 0.27863404263446095
+    },
+    {
+     "iteration": 9183,
+     "exploitability_pct": 0.27862743225864506
+    },
+    {
+     "iteration": 9233,
+     "exploitability_pct": 0.2786211080406247
+    },
+    {
+     "iteration": 9283,
+     "exploitability_pct": 0.27861576513505365
+    },
+    {
+     "iteration": 9333,
+     "exploitability_pct": 0.27861074834039057
+    },
+    {
+     "iteration": 9383,
+     "exploitability_pct": 0.2786059076574862
+    },
+    {
+     "iteration": 9433,
+     "exploitability_pct": 0.27860125605258523
+    },
+    {
+     "iteration": 9483,
+     "exploitability_pct": 0.27859682430494104
+    },
+    {
+     "iteration": 9533,
+     "exploitability_pct": 0.27859299573850316
+    },
+    {
+     "iteration": 9583,
+     "exploitability_pct": 0.2785890754579374
+    },
+    {
+     "iteration": 9633,
+     "exploitability_pct": 0.2785849761080499
+    },
+    {
+     "iteration": 9683,
+     "exploitability_pct": 0.27858078134818914
+    },
+    {
+     "iteration": 9733,
+     "exploitability_pct": 0.2785766459535553
+    },
+    {
+     "iteration": 9783,
+     "exploitability_pct": 0.27857267457484874
+    },
+    {
+     "iteration": 9833,
+     "exploitability_pct": 0.27856871955514984
+    },
+    {
+     "iteration": 9883,
+     "exploitability_pct": 0.2785643298933631
+    },
+    {
+     "iteration": 9933,
+     "exploitability_pct": 0.27856027723147664
+    },
+    {
+     "iteration": 9983,
+     "exploitability_pct": 0.27855612570766985
+    },
+    {
+     "iteration": 10033,
+     "exploitability_pct": 0.27855233928674833
+    },
+    {
+     "iteration": 10083,
+     "exploitability_pct": 0.2785488909340021
+    },
+    {
+     "iteration": 10133,
+     "exploitability_pct": 0.2785455408988569
+    },
+    {
+     "iteration": 10183,
+     "exploitability_pct": 0.27854228764014055
+    },
+    {
+     "iteration": 10233,
+     "exploitability_pct": 0.27853952739661403
+    },
+    {
+     "iteration": 10283,
+     "exploitability_pct": 0.2785367025942512
+    },
+    {
+     "iteration": 10333,
+     "exploitability_pct": 0.27853345122690265
+    },
+    {
+     "iteration": 10383,
+     "exploitability_pct": 0.278530533942892
+    },
+    {
+     "iteration": 10433,
+     "exploitability_pct": 0.27852675294629053
+    },
+    {
+     "iteration": 10483,
+     "exploitability_pct": 0.278523216233118
+    },
+    {
+     "iteration": 10533,
+     "exploitability_pct": 0.27851995063419693
+    },
+    {
+     "iteration": 10583,
+     "exploitability_pct": 0.27851705568429336
+    },
+    {
+     "iteration": 10633,
+     "exploitability_pct": 0.27851448683638996
+    },
+    {
+     "iteration": 10683,
+     "exploitability_pct": 0.27851190820077215
+    },
+    {
+     "iteration": 10733,
+     "exploitability_pct": 0.27850896770572114
+    },
+    {
+     "iteration": 10783,
+     "exploitability_pct": 0.2785065692207809
+    },
+    {
+     "iteration": 10833,
+     "exploitability_pct": 0.2785044298345035
+    },
+    {
+     "iteration": 10883,
+     "exploitability_pct": 0.27850186289801704
+    },
+    {
+     "iteration": 10933,
+     "exploitability_pct": 0.278499156808801
+    },
+    {
+     "iteration": 10983,
+     "exploitability_pct": 0.2784968390875453
+    },
+    {
+     "iteration": 11033,
+     "exploitability_pct": 0.27849445103609416
+    },
+    {
+     "iteration": 11083,
+     "exploitability_pct": 0.2784927147825208
+    },
+    {
+     "iteration": 11133,
+     "exploitability_pct": 0.27849071729261754
+    },
+    {
+     "iteration": 11183,
+     "exploitability_pct": 0.2784886550539274
+    },
+    {
+     "iteration": 11233,
+     "exploitability_pct": 0.2784870253163343
+    },
+    {
+     "iteration": 11283,
+     "exploitability_pct": 0.27848503354633014
+    },
+    {
+     "iteration": 11333,
+     "exploitability_pct": 0.2784831770911082
+    },
+    {
+     "iteration": 11383,
+     "exploitability_pct": 0.27848116896475134
+    },
+    {
+     "iteration": 11433,
+     "exploitability_pct": 0.27847952393106906
+    },
+    {
+     "iteration": 11483,
+     "exploitability_pct": 0.27847741545027765
+    },
+    {
+     "iteration": 11533,
+     "exploitability_pct": 0.27847578187530575
+    },
+    {
+     "iteration": 11583,
+     "exploitability_pct": 0.2784738929379487
+    },
+    {
+     "iteration": 11633,
+     "exploitability_pct": 0.27847147204386813
+    },
+    {
+     "iteration": 11683,
+     "exploitability_pct": 0.2784697363271976
+    },
+    {
+     "iteration": 11733,
+     "exploitability_pct": 0.27846832348748596
+    },
+    {
+     "iteration": 11783,
+     "exploitability_pct": 0.2784668065951337
+    },
+    {
+     "iteration": 11833,
+     "exploitability_pct": 0.27846526232141355
+    },
+    {
+     "iteration": 11883,
+     "exploitability_pct": 0.2784634267319929
+    },
+    {
+     "iteration": 11933,
+     "exploitability_pct": 0.27846091055708067
+    },
+    {
+     "iteration": 11983,
+     "exploitability_pct": 0.27845859143522994
+    },
+    {
+     "iteration": 12033,
+     "exploitability_pct": 0.2784560957215142
+    },
+    {
+     "iteration": 12083,
+     "exploitability_pct": 0.2784537658932255
+    },
+    {
+     "iteration": 12133,
+     "exploitability_pct": 0.27845163224694985
+    },
+    {
+     "iteration": 12183,
+     "exploitability_pct": 0.27844974610757967
+    },
+    {
+     "iteration": 12233,
+     "exploitability_pct": 0.278448218923051
+    },
+    {
+     "iteration": 12283,
+     "exploitability_pct": 0.27844592863012246
+    },
+    {
+     "iteration": 12333,
+     "exploitability_pct": 0.27844354404893534
+    },
+    {
+     "iteration": 12383,
+     "exploitability_pct": 0.2784418615955982
+    },
+    {
+     "iteration": 12433,
+     "exploitability_pct": 0.27843977468697123
+    },
+    {
+     "iteration": 12483,
+     "exploitability_pct": 0.27843763148892137
+    },
+    {
+     "iteration": 12533,
+     "exploitability_pct": 0.27843504465637553
+    },
+    {
+     "iteration": 12583,
+     "exploitability_pct": 0.27843288390945153
+    },
+    {
+     "iteration": 12633,
+     "exploitability_pct": 0.27843072240116
+    },
+    {
+     "iteration": 12683,
+     "exploitability_pct": 0.278428038000069
+    },
+    {
+     "iteration": 12733,
+     "exploitability_pct": 0.27842586629914395
+    },
+    {
+     "iteration": 12783,
+     "exploitability_pct": 0.27842332411389364
+    },
+    {
+     "iteration": 12833,
+     "exploitability_pct": 0.2784206423081193
+    },
+    {
+     "iteration": 12883,
+     "exploitability_pct": 0.2784175649356471
+    },
+    {
+     "iteration": 12933,
+     "exploitability_pct": 0.27841396317369477
+    },
+    {
+     "iteration": 12983,
+     "exploitability_pct": 0.27841035501811506
+    },
+    {
+     "iteration": 13033,
+     "exploitability_pct": 0.27840676801488773
+    },
+    {
+     "iteration": 13083,
+     "exploitability_pct": 0.2784031243963909
+    },
+    {
+     "iteration": 13133,
+     "exploitability_pct": 0.27839964938163364
+    },
+    {
+     "iteration": 13183,
+     "exploitability_pct": 0.2783959250728003
+    },
+    {
+     "iteration": 13233,
+     "exploitability_pct": 0.27839257885362073
+    },
+    {
+     "iteration": 13283,
+     "exploitability_pct": 0.27838862426225364
+    },
+    {
+     "iteration": 13333,
+     "exploitability_pct": 0.2783854190722784
+    },
+    {
+     "iteration": 13383,
+     "exploitability_pct": 0.27838194850416104
+    },
+    {
+     "iteration": 13433,
+     "exploitability_pct": 0.2783785338769897
+    },
+    {
+     "iteration": 13483,
+     "exploitability_pct": 0.2783749874421681
+    },
+    {
+     "iteration": 13533,
+     "exploitability_pct": 0.27837175436134737
+    },
+    {
+     "iteration": 13583,
+     "exploitability_pct": 0.27836795294594113
+    },
+    {
+     "iteration": 13633,
+     "exploitability_pct": 0.2783641548249253
+    },
+    {
+     "iteration": 13683,
+     "exploitability_pct": 0.27836022365945345
+    },
+    {
+     "iteration": 13733,
+     "exploitability_pct": 0.2783559127157305
+    },
+    {
+     "iteration": 13783,
+     "exploitability_pct": 0.27835166832746566
+    },
+    {
+     "iteration": 13833,
+     "exploitability_pct": 0.27834712575828663
+    },
+    {
+     "iteration": 13883,
+     "exploitability_pct": 0.2783424530065638
+    },
+    {
+     "iteration": 13933,
+     "exploitability_pct": 0.2783376333554369
+    },
+    {
+     "iteration": 13983,
+     "exploitability_pct": 0.2783326782960638
+    },
+    {
+     "iteration": 14033,
+     "exploitability_pct": 0.27832842000359104
+    },
+    {
+     "iteration": 14083,
+     "exploitability_pct": 0.2783234952388311
+    },
+    {
+     "iteration": 14133,
+     "exploitability_pct": 0.2783180644442328
+    },
+    {
+     "iteration": 14183,
+     "exploitability_pct": 0.278312984244033
+    },
+    {
+     "iteration": 14233,
+     "exploitability_pct": 0.27830761729755443
+    },
+    {
+     "iteration": 14283,
+     "exploitability_pct": 0.27830221594772675
+    },
+    {
+     "iteration": 14333,
+     "exploitability_pct": 0.27829696854504454
+    },
+    {
+     "iteration": 14383,
+     "exploitability_pct": 0.2782916185713154
+    },
+    {
+     "iteration": 14433,
+     "exploitability_pct": 0.2782864939425669
+    },
+    {
+     "iteration": 14483,
+     "exploitability_pct": 0.27828108395072054
+    },
+    {
+     "iteration": 14533,
+     "exploitability_pct": 0.27827553437949815
+    },
+    {
+     "iteration": 14583,
+     "exploitability_pct": 0.2782706354164341
+    },
+    {
+     "iteration": 14633,
+     "exploitability_pct": 0.2782650268401111
+    },
+    {
+     "iteration": 14683,
+     "exploitability_pct": 0.2782595618765727
+    },
+    {
+     "iteration": 14733,
+     "exploitability_pct": 0.27825379775968295
+    },
+    {
+     "iteration": 14783,
+     "exploitability_pct": 0.27824820679870754
+    },
+    {
+     "iteration": 14833,
+     "exploitability_pct": 0.2782418842220576
+    },
+    {
+     "iteration": 14883,
+     "exploitability_pct": 0.2782359109386134
+    },
+    {
+     "iteration": 14933,
+     "exploitability_pct": 0.27822947075434756
+    },
+    {
+     "iteration": 14983,
+     "exploitability_pct": 0.27822347737074943
+    },
+    {
+     "iteration": 15033,
+     "exploitability_pct": 0.27821760677803764
+    },
+    {
+     "iteration": 15083,
+     "exploitability_pct": 0.278211430454121
+    },
+    {
+     "iteration": 15133,
+     "exploitability_pct": 0.2782052452080948
+    },
+    {
+     "iteration": 15183,
+     "exploitability_pct": 0.27819918956466233
+    },
+    {
+     "iteration": 15233,
+     "exploitability_pct": 0.2781930598044737
+    },
+    {
+     "iteration": 15283,
+     "exploitability_pct": 0.2781877632138369
+    },
+    {
+     "iteration": 15333,
+     "exploitability_pct": 0.27818213005142456
+    },
+    {
+     "iteration": 15383,
+     "exploitability_pct": 0.2781762457389585
+    },
+    {
+     "iteration": 15433,
+     "exploitability_pct": 0.27817052018377475
+    },
+    {
+     "iteration": 15483,
+     "exploitability_pct": 0.2781643600115946
+    },
+    {
+     "iteration": 15533,
+     "exploitability_pct": 0.27815856284135354
+    },
+    {
+     "iteration": 15583,
+     "exploitability_pct": 0.27815244801804373
+    },
+    {
+     "iteration": 15633,
+     "exploitability_pct": 0.27814652691916525
+    },
+    {
+     "iteration": 15683,
+     "exploitability_pct": 0.2781403866328861
+    },
+    {
+     "iteration": 15733,
+     "exploitability_pct": 0.2781347181988849
+    },
+    {
+     "iteration": 15783,
+     "exploitability_pct": 0.27812880321182415
+    },
+    {
+     "iteration": 15833,
+     "exploitability_pct": 0.27812369920350727
+    },
+    {
+     "iteration": 15883,
+     "exploitability_pct": 0.27811865081574016
+    },
+    {
+     "iteration": 15933,
+     "exploitability_pct": 0.2781136107899877
+    },
+    {
+     "iteration": 15983,
+     "exploitability_pct": 0.2781088695538689
+    },
+    {
+     "iteration": 16033,
+     "exploitability_pct": 0.27810375738875553
+    },
+    {
+     "iteration": 16083,
+     "exploitability_pct": 0.2780989276479752
+    },
+    {
+     "iteration": 16133,
+     "exploitability_pct": 0.27809439084090654
+    },
+    {
+     "iteration": 16183,
+     "exploitability_pct": 0.27808955937969
+    },
+    {
+     "iteration": 16233,
+     "exploitability_pct": 0.2780845298051284
+    },
+    {
+     "iteration": 16283,
+     "exploitability_pct": 0.2780801162216181
+    },
+    {
+     "iteration": 16333,
+     "exploitability_pct": 0.27807530724375923
+    },
+    {
+     "iteration": 16383,
+     "exploitability_pct": 0.27807053304728496
+    },
+    {
+     "iteration": 16433,
+     "exploitability_pct": 0.2780653582557039
+    },
+    {
+     "iteration": 16483,
+     "exploitability_pct": 0.278060462735405
+    },
+    {
+     "iteration": 16533,
+     "exploitability_pct": 0.27805561412650176
+    },
+    {
+     "iteration": 16583,
+     "exploitability_pct": 0.2780509189176428
+    },
+    {
+     "iteration": 16633,
+     "exploitability_pct": 0.2780460144550783
+    },
+    {
+     "iteration": 16683,
+     "exploitability_pct": 0.2780407223977042
+    },
+    {
+     "iteration": 16733,
+     "exploitability_pct": 0.2780360105687925
+    },
+    {
+     "iteration": 16783,
+     "exploitability_pct": 0.2780311311973679
+    },
+    {
+     "iteration": 16833,
+     "exploitability_pct": 0.2780263321232108
+    },
+    {
+     "iteration": 16883,
+     "exploitability_pct": 0.27802140145707416
+    },
+    {
+     "iteration": 16933,
+     "exploitability_pct": 0.27801679990471606
+    },
+    {
+     "iteration": 16983,
+     "exploitability_pct": 0.27801189628431694
+    },
+    {
+     "iteration": 17033,
+     "exploitability_pct": 0.2780072414087994
+    },
+    {
+     "iteration": 17083,
+     "exploitability_pct": 0.27800318055049983
+    },
+    {
+     "iteration": 17133,
+     "exploitability_pct": 0.27799877151024327
+    },
+    {
+     "iteration": 17183,
+     "exploitability_pct": 0.27799446356898977
+    },
+    {
+     "iteration": 17233,
+     "exploitability_pct": 0.27799029437749273
+    },
+    {
+     "iteration": 17283,
+     "exploitability_pct": 0.2779860197670868
+    },
+    {
+     "iteration": 17333,
+     "exploitability_pct": 0.27798198742865515
+    },
+    {
+     "iteration": 17383,
+     "exploitability_pct": 0.27797792824537065
+    },
+    {
+     "iteration": 17433,
+     "exploitability_pct": 0.27797365281392505
+    },
+    {
+     "iteration": 17483,
+     "exploitability_pct": 0.27797011600321586
+    },
+    {
+     "iteration": 17533,
+     "exploitability_pct": 0.2779658837502719
+    },
+    {
+     "iteration": 17583,
+     "exploitability_pct": 0.2779618217867357
+    },
+    {
+     "iteration": 17633,
+     "exploitability_pct": 0.27795760343213477
+    },
+    {
+     "iteration": 17683,
+     "exploitability_pct": 0.2779537788194375
+    },
+    {
+     "iteration": 17733,
+     "exploitability_pct": 0.27794951796985357
+    },
+    {
+     "iteration": 17783,
+     "exploitability_pct": 0.27794549592926937
+    },
+    {
+     "iteration": 17833,
+     "exploitability_pct": 0.27794176809489357
+    },
+    {
+     "iteration": 17883,
+     "exploitability_pct": 0.27793744122486846
+    },
+    {
+     "iteration": 17933,
+     "exploitability_pct": 0.2779333378928788
+    },
+    {
+     "iteration": 17983,
+     "exploitability_pct": 0.2779293131474039
+    },
+    {
+     "iteration": 18033,
+     "exploitability_pct": 0.2779251244370471
+    },
+    {
+     "iteration": 18083,
+     "exploitability_pct": 0.2779212695247144
+    },
+    {
+     "iteration": 18133,
+     "exploitability_pct": 0.2779171187058797
+    },
+    {
+     "iteration": 18183,
+     "exploitability_pct": 0.2779132472830149
+    },
+    {
+     "iteration": 18233,
+     "exploitability_pct": 0.27790884882953754
+    },
+    {
+     "iteration": 18283,
+     "exploitability_pct": 0.2779046327418655
+    },
+    {
+     "iteration": 18333,
+     "exploitability_pct": 0.2779006609424574
+    },
+    {
+     "iteration": 18383,
+     "exploitability_pct": 0.27789696304842654
+    },
+    {
+     "iteration": 18433,
+     "exploitability_pct": 0.27789346281687194
+    },
+    {
+     "iteration": 18483,
+     "exploitability_pct": 0.27788971333137286
+    },
+    {
+     "iteration": 18533,
+     "exploitability_pct": 0.27788596559043177
+    },
+    {
+     "iteration": 18583,
+     "exploitability_pct": 0.2778828286704324
+    },
+    {
+     "iteration": 18633,
+     "exploitability_pct": 0.2778795196424573
+    },
+    {
+     "iteration": 18683,
+     "exploitability_pct": 0.27787622532434186
+    },
+    {
+     "iteration": 18733,
+     "exploitability_pct": 0.2778725961780792
+    },
+    {
+     "iteration": 18783,
+     "exploitability_pct": 0.27786974780075097
+    },
+    {
+     "iteration": 18833,
+     "exploitability_pct": 0.2778664455116166
+    },
+    {
+     "iteration": 18883,
+     "exploitability_pct": 0.2778634958966008
+    },
+    {
+     "iteration": 18933,
+     "exploitability_pct": 0.27786048235110256
+    },
+    {
+     "iteration": 18983,
+     "exploitability_pct": 0.27785740475591786
+    },
+    {
+     "iteration": 19033,
+     "exploitability_pct": 0.27785448206604463
+    },
+    {
+     "iteration": 19083,
+     "exploitability_pct": 0.2778514758359934
+    },
+    {
+     "iteration": 19133,
+     "exploitability_pct": 0.2778487007006547
+    },
+    {
+     "iteration": 19183,
+     "exploitability_pct": 0.2778461218350886
+    },
+    {
+     "iteration": 19233,
+     "exploitability_pct": 0.2778430181665499
+    },
+    {
+     "iteration": 19283,
+     "exploitability_pct": 0.27784039221434315
+    },
+    {
+     "iteration": 19333,
+     "exploitability_pct": 0.2778370242619584
+    },
+    {
+     "iteration": 19383,
+     "exploitability_pct": 0.2778342385556163
+    },
+    {
+     "iteration": 19433,
+     "exploitability_pct": 0.27783096122782486
+    },
+    {
+     "iteration": 19483,
+     "exploitability_pct": 0.277827673848405
+    },
+    {
+     "iteration": 19533,
+     "exploitability_pct": 0.277824499205976
+    },
+    {
+     "iteration": 19583,
+     "exploitability_pct": 0.27782141001678023
+    },
+    {
+     "iteration": 19633,
+     "exploitability_pct": 0.2778176052814241
+    },
+    {
+     "iteration": 19683,
+     "exploitability_pct": 0.27781431525346195
+    },
+    {
+     "iteration": 19733,
+     "exploitability_pct": 0.2778112526760945
+    },
+    {
+     "iteration": 19783,
+     "exploitability_pct": 0.2778079127910975
+    },
+    {
+     "iteration": 19833,
+     "exploitability_pct": 0.27780440007700236
+    },
+    {
+     "iteration": 19883,
+     "exploitability_pct": 0.277800865222322
+    },
+    {
+     "iteration": 19933,
+     "exploitability_pct": 0.2777977055696765
+    },
+    {
+     "iteration": 19983,
+     "exploitability_pct": 0.2777941093556552
+    },
+    {
+     "iteration": 20000,
+     "exploitability_pct": 0.2777931154943925
+    }
+   ]
+  },
+  "locked": [
+   "r:0"
+  ]
+ },
+ "theta_root": {
+  "before": {
+   "game_value": {
+    "oop": 360.9219812038821,
+    "ip": 489.0780303599486
+   },
+   "best_response": {
+    "oop": 361.0834363696915,
+    "ip": 489.23990389451455
+   },
+   "exploitability": 0.1616701321030405,
+   "exploitability_pct": 0.019020015541534173,
+   "gain": {
+    "oop": 0.16145516580940011,
+    "ip": 0.16187353456592746
+   },
+   "units": "chips",
+   "pot_value": 850.0,
+   "algorithm": "theta",
+   "iterations": 1033,
+   "isomorphic": false
+  },
+  "after": {
+   "game_value": {
+    "oop": 360.91263881005676,
+    "ip": 489.08737196569234
+   },
+   "best_response": {
+    "oop": 366.2916943747841,
+    "ip": 489.0969700391663
+   },
+   "exploitability": 2.6943322069752185,
+   "exploitability_pct": 0.31698025964414334,
+   "gain": {
+    "oop": 5.3790555647273095,
+    "ip": 0.009598073473966906
+   },
+   "units": "chips",
+   "pot_value": 850.0,
+   "algorithm": "theta",
+   "iterations": 20010,
+   "isomorphic": false
+  },
+  "compare": {
+   "game_value": {
+    "oop": {
+     "before": 360.9219812038821,
+     "after": 360.91263881005676,
+     "change": -0.009342393825363615
+    },
+    "ip": {
+     "before": 489.0780303599486,
+     "after": 489.08737196569234,
+     "change": 0.009341605743713899
+    }
+   },
+   "node_ev": {
+    "oop": {
+     "before": 360.9219804755161,
+     "after": 360.91263144670137
+    },
+    "ip": {
+     "before": 489.0780344921625,
+     "after": 489.0873700804314
+    }
+   },
+   "actions": [
+    {
+     "label": "Check",
+     "frequency": {
+      "before": 0.808410197789845,
+      "after": 0.8084101971227706,
+      "change": -6.670743957215564e-10
+     },
+     "ev": {
+      "before": 343.69853612580874,
+      "after": 343.6989906071243,
+      "change": 0.00045448131555758664
+     }
+    },
+    {
+     "label": "Bet 170 (20%)",
+     "frequency": {
+      "before": 0.191583863605363,
+      "after": 0.19158386498870827,
+      "change": 1.3833452716660588e-09
+     },
+     "ev": {
+      "before": 419.9668212825994,
+      "after": 419.90490780820477,
+      "change": -0.06191347439465744
+     }
+    },
+    {
+     "label": "Bet 425 (50%)",
+     "frequency": {
+      "before": 5.904074650944682e-06,
+      "after": 5.90407467352904e-06,
+      "change": 2.2584357310445526e-14
+     },
+     "ev": {
+      "before": 454.5199996392467,
+      "after": 460.5777291761586,
+      "change": 6.057729536911893
+     }
+    },
+    {
+     "label": "All-in 3650",
+     "frequency": {
+      "before": 4.105629732050921e-08,
+      "after": 4.105629770106323e-08,
+      "change": 3.805540162477913e-16
+     },
+     "ev": {
+      "before": 68.71610139954004,
+      "after": 68.30493069062673,
+      "change": -0.41117070891330343
+     }
+    }
+   ]
+  },
+  "run": {
+   "iterations": 20000,
+   "total_iterations": 20010,
+   "elapsed_ms": 1149557,
+   "target_exploitability_pct": 0.02,
+   "converged": false,
+   "cancelled": false,
+   "estimate": null,
+   "device": "cpu",
+   "device_note": null,
+   "checks": [
+    {
+     "iteration": 10,
+     "exploitability_pct": 4.529087689608639
+    },
+    {
+     "iteration": 20,
+     "exploitability_pct": 4.5242390179655425
+    },
+    {
+     "iteration": 30,
+     "exploitability_pct": 5.313989312907044
+    },
+    {
+     "iteration": 40,
+     "exploitability_pct": 6.249654014255391
+    },
+    {
+     "iteration": 50,
+     "exploitability_pct": 1.5898587533174844
+    },
+    {
+     "iteration": 62,
+     "exploitability_pct": 1.2088839035526928
+    },
+    {
+     "iteration": 77,
+     "exploitability_pct": 0.9181975103541817
+    },
+    {
+     "iteration": 96,
+     "exploitability_pct": 0.7038761099552175
+    },
+    {
+     "iteration": 120,
+     "exploitability_pct": 0.5718536720780374
+    },
+    {
+     "iteration": 150,
+     "exploitability_pct": 0.517402938501819
+    },
+    {
+     "iteration": 187,
+     "exploitability_pct": 0.4731106091967109
+    },
+    {
+     "iteration": 233,
+     "exploitability_pct": 0.43705120231451844
+    },
+    {
+     "iteration": 283,
+     "exploitability_pct": 0.41160005896504387
+    },
+    {
+     "iteration": 333,
+     "exploitability_pct": 0.394615009624431
+    },
+    {
+     "iteration": 383,
+     "exploitability_pct": 0.3816426564717671
+    },
+    {
+     "iteration": 433,
+     "exploitability_pct": 0.37250801677339496
+    },
+    {
+     "iteration": 483,
+     "exploitability_pct": 0.36530903371653145
+    },
+    {
+     "iteration": 533,
+     "exploitability_pct": 0.35950978141992146
+    },
+    {
+     "iteration": 583,
+     "exploitability_pct": 0.3550374566870741
+    },
+    {
+     "iteration": 633,
+     "exploitability_pct": 0.35135910980014773
+    },
+    {
+     "iteration": 683,
+     "exploitability_pct": 0.3482606814457888
+    },
+    {
+     "iteration": 733,
+     "exploitability_pct": 0.3455501607594777
+    },
+    {
+     "iteration": 783,
+     "exploitability_pct": 0.34320821128667106
+    },
+    {
+     "iteration": 833,
+     "exploitability_pct": 0.3411716293355499
+    },
+    {
+     "iteration": 883,
+     "exploitability_pct": 0.33938316268781554
+    },
+    {
+     "iteration": 933,
+     "exploitability_pct": 0.33775338205560623
+    },
+    {
+     "iteration": 983,
+     "exploitability_pct": 0.3363083673386347
+    },
+    {
+     "iteration": 1033,
+     "exploitability_pct": 0.33501669822013513
+    },
+    {
+     "iteration": 1083,
+     "exploitability_pct": 0.3338328068833388
+    },
+    {
+     "iteration": 1133,
+     "exploitability_pct": 0.3327056053839415
+    },
+    {
+     "iteration": 1183,
+     "exploitability_pct": 0.33176654644216125
+    },
+    {
+     "iteration": 1233,
+     "exploitability_pct": 0.3309254416152766
+    },
+    {
+     "iteration": 1283,
+     "exploitability_pct": 0.3301558678595698
+    },
+    {
+     "iteration": 1333,
+     "exploitability_pct": 0.32939013186499805
+    },
+    {
+     "iteration": 1383,
+     "exploitability_pct": 0.3286435975424959
+    },
+    {
+     "iteration": 1433,
+     "exploitability_pct": 0.3279481671243783
+    },
+    {
+     "iteration": 1483,
+     "exploitability_pct": 0.3273212512843282
+    },
+    {
+     "iteration": 1533,
+     "exploitability_pct": 0.32677529780591263
+    },
+    {
+     "iteration": 1583,
+     "exploitability_pct": 0.3262776007940214
+    },
+    {
+     "iteration": 1633,
+     "exploitability_pct": 0.32581883898885333
+    },
+    {
+     "iteration": 1683,
+     "exploitability_pct": 0.32538778443544664
+    },
+    {
+     "iteration": 1733,
+     "exploitability_pct": 0.3249901457247822
+    },
+    {
+     "iteration": 1783,
+     "exploitability_pct": 0.32460856283975154
+    },
+    {
+     "iteration": 1833,
+     "exploitability_pct": 0.3242483122191636
+    },
+    {
+     "iteration": 1883,
+     "exploitability_pct": 0.32390611853324625
+    },
+    {
+     "iteration": 1933,
+     "exploitability_pct": 0.3235921155585134
+    },
+    {
+     "iteration": 1983,
+     "exploitability_pct": 0.3232973258439629
+    },
+    {
+     "iteration": 2033,
+     "exploitability_pct": 0.3230219393047478
+    },
+    {
+     "iteration": 2083,
+     "exploitability_pct": 0.3227632625878414
+    },
+    {
+     "iteration": 2133,
+     "exploitability_pct": 0.32251730071604523
+    },
+    {
+     "iteration": 2183,
+     "exploitability_pct": 0.3222827943596873
+    },
+    {
+     "iteration": 2233,
+     "exploitability_pct": 0.3220545060641384
+    },
+    {
+     "iteration": 2283,
+     "exploitability_pct": 0.32183130333621246
+    },
+    {
+     "iteration": 2333,
+     "exploitability_pct": 0.32161844881007334
+    },
+    {
+     "iteration": 2383,
+     "exploitability_pct": 0.32140787288049333
+    },
+    {
+     "iteration": 2433,
+     "exploitability_pct": 0.3212020175616785
+    },
+    {
+     "iteration": 2483,
+     "exploitability_pct": 0.32100998427009636
+    },
+    {
+     "iteration": 2533,
+     "exploitability_pct": 0.3208406922275545
+    },
+    {
+     "iteration": 2583,
+     "exploitability_pct": 0.3206825470652562
+    },
+    {
+     "iteration": 2633,
+     "exploitability_pct": 0.32053622335335524
+    },
+    {
+     "iteration": 2683,
+     "exploitability_pct": 0.3203987117267321
+    },
+    {
+     "iteration": 2733,
+     "exploitability_pct": 0.3202731014864171
+    },
+    {
+     "iteration": 2783,
+     "exploitability_pct": 0.32016237326725416
+    },
+    {
+     "iteration": 2833,
+     "exploitability_pct": 0.32005646461910225
+    },
+    {
+     "iteration": 2883,
+     "exploitability_pct": 0.31995196895154016
+    },
+    {
+     "iteration": 2933,
+     "exploitability_pct": 0.31985116757240417
+    },
+    {
+     "iteration": 2983,
+     "exploitability_pct": 0.31975331468777984
+    },
+    {
+     "iteration": 3033,
+     "exploitability_pct": 0.3196657367325315
+    },
+    {
+     "iteration": 3083,
+     "exploitability_pct": 0.31957821254611507
+    },
+    {
+     "iteration": 3133,
+     "exploitability_pct": 0.3194978588324388
+    },
+    {
+     "iteration": 3183,
+     "exploitability_pct": 0.3194238437703836
+    },
+    {
+     "iteration": 3233,
+     "exploitability_pct": 0.31934891480860267
+    },
+    {
+     "iteration": 3283,
+     "exploitability_pct": 0.3192720455701406
+    },
+    {
+     "iteration": 3333,
+     "exploitability_pct": 0.3191968037912081
+    },
+    {
+     "iteration": 3383,
+     "exploitability_pct": 0.31912408440598483
+    },
+    {
+     "iteration": 3433,
+     "exploitability_pct": 0.31905331719392105
+    },
+    {
+     "iteration": 3483,
+     "exploitability_pct": 0.3189871134493922
+    },
+    {
+     "iteration": 3533,
+     "exploitability_pct": 0.3189243832701536
+    },
+    {
+     "iteration": 3583,
+     "exploitability_pct": 0.3188628210020584
+    },
+    {
+     "iteration": 3633,
+     "exploitability_pct": 0.31880813640561745
+    },
+    {
+     "iteration": 3683,
+     "exploitability_pct": 0.31876029779895737
+    },
+    {
+     "iteration": 3733,
+     "exploitability_pct": 0.3187138229212344
+    },
+    {
+     "iteration": 3783,
+     "exploitability_pct": 0.3186650878564759
+    },
+    {
+     "iteration": 3833,
+     "exploitability_pct": 0.3186150179179843
+    },
+    {
+     "iteration": 3883,
+     "exploitability_pct": 0.3185683289213076
+    },
+    {
+     "iteration": 3933,
+     "exploitability_pct": 0.3185231728087354
+    },
+    {
+     "iteration": 3983,
+     "exploitability_pct": 0.3184796043964699
+    },
+    {
+     "iteration": 4033,
+     "exploitability_pct": 0.31843580679143246
+    },
+    {
+     "iteration": 4083,
+     "exploitability_pct": 0.31839235005157424
+    },
+    {
+     "iteration": 4133,
+     "exploitability_pct": 0.3183507257633932
+    },
+    {
+     "iteration": 4183,
+     "exploitability_pct": 0.31831039295387015
+    },
+    {
+     "iteration": 4233,
+     "exploitability_pct": 0.3182735183639874
+    },
+    {
+     "iteration": 4283,
+     "exploitability_pct": 0.31824221768786576
+    },
+    {
+     "iteration": 4333,
+     "exploitability_pct": 0.31821426931409247
+    },
+    {
+     "iteration": 4383,
+     "exploitability_pct": 0.3181861914740025
+    },
+    {
+     "iteration": 4433,
+     "exploitability_pct": 0.3181566457376448
+    },
+    {
+     "iteration": 4483,
+     "exploitability_pct": 0.3181268609218665
+    },
+    {
+     "iteration": 4533,
+     "exploitability_pct": 0.3180942230898087
+    },
+    {
+     "iteration": 4583,
+     "exploitability_pct": 0.31806153486240873
+    },
+    {
+     "iteration": 4633,
+     "exploitability_pct": 0.3180288711571393
+    },
+    {
+     "iteration": 4683,
+     "exploitability_pct": 0.31799746551610714
+    },
+    {
+     "iteration": 4733,
+     "exploitability_pct": 0.31796618422127076
+    },
+    {
+     "iteration": 4783,
+     "exploitability_pct": 0.3179378637284157
+    },
+    {
+     "iteration": 4833,
+     "exploitability_pct": 0.31791222471445857
+    },
+    {
+     "iteration": 4883,
+     "exploitability_pct": 0.3178890169582206
+    },
+    {
+     "iteration": 4933,
+     "exploitability_pct": 0.3178675393656463
+    },
+    {
+     "iteration": 4983,
+     "exploitability_pct": 0.3178472875294293
+    },
+    {
+     "iteration": 5033,
+     "exploitability_pct": 0.31782883581952853
+    },
+    {
+     "iteration": 5083,
+     "exploitability_pct": 0.31781303063998806
+    },
+    {
+     "iteration": 5133,
+     "exploitability_pct": 0.31779911534656147
+    },
+    {
+     "iteration": 5183,
+     "exploitability_pct": 0.31778818473737697
+    },
+    {
+     "iteration": 5233,
+     "exploitability_pct": 0.31777773119848224
+    },
+    {
+     "iteration": 5283,
+     "exploitability_pct": 0.3177668220702317
+    },
+    {
+     "iteration": 5333,
+     "exploitability_pct": 0.3177569612809534
+    },
+    {
+     "iteration": 5383,
+     "exploitability_pct": 0.3177500870952252
+    },
+    {
+     "iteration": 5433,
+     "exploitability_pct": 0.3177436410642793
+    },
+    {
+     "iteration": 5483,
+     "exploitability_pct": 0.31773604102168335
+    },
+    {
+     "iteration": 5533,
+     "exploitability_pct": 0.3177262053023456
+    },
+    {
+     "iteration": 5583,
+     "exploitability_pct": 0.3177162015631505
+    },
+    {
+     "iteration": 5633,
+     "exploitability_pct": 0.31770578896624313
+    },
+    {
+     "iteration": 5683,
+     "exploitability_pct": 0.3176961927411492
+    },
+    {
+     "iteration": 5733,
+     "exploitability_pct": 0.3176888699086529
+    },
+    {
+     "iteration": 5783,
+     "exploitability_pct": 0.31768167296761746
+    },
+    {
+     "iteration": 5833,
+     "exploitability_pct": 0.31767304145078284
+    },
+    {
+     "iteration": 5883,
+     "exploitability_pct": 0.31766490509600026
+    },
+    {
+     "iteration": 5933,
+     "exploitability_pct": 0.31765737928687676
+    },
+    {
+     "iteration": 5983,
+     "exploitability_pct": 0.3176485366965982
+    },
+    {
+     "iteration": 6033,
+     "exploitability_pct": 0.31763822927172547
+    },
+    {
+     "iteration": 6083,
+     "exploitability_pct": 0.3176287684025818
+    },
+    {
+     "iteration": 6133,
+     "exploitability_pct": 0.31761931331231397
+    },
+    {
+     "iteration": 6183,
+     "exploitability_pct": 0.3176086764806849
+    },
+    {
+     "iteration": 6233,
+     "exploitability_pct": 0.3175968577956931
+    },
+    {
+     "iteration": 6283,
+     "exploitability_pct": 0.31758390600804004
+    },
+    {
+     "iteration": 6333,
+     "exploitability_pct": 0.3175701765498803
+    },
+    {
+     "iteration": 6383,
+     "exploitability_pct": 0.31755725486189423
+    },
+    {
+     "iteration": 6433,
+     "exploitability_pct": 0.31754402382358315
+    },
+    {
+     "iteration": 6483,
+     "exploitability_pct": 0.31753023432449534
+    },
+    {
+     "iteration": 6533,
+     "exploitability_pct": 0.3175156190041247
+    },
+    {
+     "iteration": 6583,
+     "exploitability_pct": 0.317500161033101
+    },
+    {
+     "iteration": 6633,
+     "exploitability_pct": 0.3174839674901611
+    },
+    {
+     "iteration": 6683,
+     "exploitability_pct": 0.317467200705457
+    },
+    {
+     "iteration": 6733,
+     "exploitability_pct": 0.3174505819858148
+    },
+    {
+     "iteration": 6783,
+     "exploitability_pct": 0.31743399619238194
+    },
+    {
+     "iteration": 6833,
+     "exploitability_pct": 0.317417879610342
+    },
+    {
+     "iteration": 6883,
+     "exploitability_pct": 0.3174014132050883
+    },
+    {
+     "iteration": 6933,
+     "exploitability_pct": 0.3173860075409105
+    },
+    {
+     "iteration": 6983,
+     "exploitability_pct": 0.31737096281766325
+    },
+    {
+     "iteration": 7033,
+     "exploitability_pct": 0.31735695622502563
+    },
+    {
+     "iteration": 7083,
+     "exploitability_pct": 0.31734402914405696
+    },
+    {
+     "iteration": 7133,
+     "exploitability_pct": 0.3173314326417085
+    },
+    {
+     "iteration": 7183,
+     "exploitability_pct": 0.31731919794670455
+    },
+    {
+     "iteration": 7233,
+     "exploitability_pct": 0.3173073532994241
+    },
+    {
+     "iteration": 7283,
+     "exploitability_pct": 0.3172956701463965
+    },
+    {
+     "iteration": 7333,
+     "exploitability_pct": 0.31728479179877705
+    },
+    {
+     "iteration": 7383,
+     "exploitability_pct": 0.3172745982812143
+    },
+    {
+     "iteration": 7433,
+     "exploitability_pct": 0.31726553928662243
+    },
+    {
+     "iteration": 7483,
+     "exploitability_pct": 0.3172565358021837
+    },
+    {
+     "iteration": 7533,
+     "exploitability_pct": 0.317247593666299
+    },
+    {
+     "iteration": 7583,
+     "exploitability_pct": 0.31723889545875916
+    },
+    {
+     "iteration": 7633,
+     "exploitability_pct": 0.3172305191785854
+    },
+    {
+     "iteration": 7683,
+     "exploitability_pct": 0.31722424803841504
+    },
+    {
+     "iteration": 7733,
+     "exploitability_pct": 0.31721830748498336
+    },
+    {
+     "iteration": 7783,
+     "exploitability_pct": 0.31721228884678376
+    },
+    {
+     "iteration": 7833,
+     "exploitability_pct": 0.3172065808378728
+    },
+    {
+     "iteration": 7883,
+     "exploitability_pct": 0.31720171151366283
+    },
+    {
+     "iteration": 7933,
+     "exploitability_pct": 0.3171959447030839
+    },
+    {
+     "iteration": 7983,
+     "exploitability_pct": 0.31719047249316645
+    },
+    {
+     "iteration": 8033,
+     "exploitability_pct": 0.3171856291104605
+    },
+    {
+     "iteration": 8083,
+     "exploitability_pct": 0.31718116376307937
+    },
+    {
+     "iteration": 8133,
+     "exploitability_pct": 0.3171771459079563
+    },
+    {
+     "iteration": 8183,
+     "exploitability_pct": 0.3171736107654945
+    },
+    {
+     "iteration": 8233,
+     "exploitability_pct": 0.31717079221606154
+    },
+    {
+     "iteration": 8283,
+     "exploitability_pct": 0.3171687644421046
+    },
+    {
+     "iteration": 8333,
+     "exploitability_pct": 0.31716688705326385
+    },
+    {
+     "iteration": 8383,
+     "exploitability_pct": 0.3171649316723166
+    },
+    {
+     "iteration": 8433,
+     "exploitability_pct": 0.31716312967490895
+    },
+    {
+     "iteration": 8483,
+     "exploitability_pct": 0.3171618826885312
+    },
+    {
+     "iteration": 8533,
+     "exploitability_pct": 0.3171601636062579
+    },
+    {
+     "iteration": 8583,
+     "exploitability_pct": 0.3171579818877169
+    },
+    {
+     "iteration": 8633,
+     "exploitability_pct": 0.3171556914246661
+    },
+    {
+     "iteration": 8683,
+     "exploitability_pct": 0.3171529826160943
+    },
+    {
+     "iteration": 8733,
+     "exploitability_pct": 0.3171497341163826
+    },
+    {
+     "iteration": 8783,
+     "exploitability_pct": 0.3171459524951254
+    },
+    {
+     "iteration": 8833,
+     "exploitability_pct": 0.31714056054699863
+    },
+    {
+     "iteration": 8883,
+     "exploitability_pct": 0.31713601858128265
+    },
+    {
+     "iteration": 8933,
+     "exploitability_pct": 0.3171323408508028
+    },
+    {
+     "iteration": 8983,
+     "exploitability_pct": 0.31712847076912165
+    },
+    {
+     "iteration": 9033,
+     "exploitability_pct": 0.31712502169770074
+    },
+    {
+     "iteration": 9083,
+     "exploitability_pct": 0.31712119557559004
+    },
+    {
+     "iteration": 9133,
+     "exploitability_pct": 0.31711743239404366
+    },
+    {
+     "iteration": 9183,
+     "exploitability_pct": 0.3171146352827918
+    },
+    {
+     "iteration": 9233,
+     "exploitability_pct": 0.31711165433546284
+    },
+    {
+     "iteration": 9283,
+     "exploitability_pct": 0.3171093708461967
+    },
+    {
+     "iteration": 9333,
+     "exploitability_pct": 0.3171073838539956
+    },
+    {
+     "iteration": 9383,
+     "exploitability_pct": 0.3171052358877258
+    },
+    {
+     "iteration": 9433,
+     "exploitability_pct": 0.31710363483871196
+    },
+    {
+     "iteration": 9483,
+     "exploitability_pct": 0.3171020985139421
+    },
+    {
+     "iteration": 9533,
+     "exploitability_pct": 0.31710006376136546
+    },
+    {
+     "iteration": 9583,
+     "exploitability_pct": 0.3170981071684764
+    },
+    {
+     "iteration": 9633,
+     "exploitability_pct": 0.3170957079652761
+    },
+    {
+     "iteration": 9683,
+     "exploitability_pct": 0.3170930236548135
+    },
+    {
+     "iteration": 9733,
+     "exploitability_pct": 0.317090473971515
+    },
+    {
+     "iteration": 9783,
+     "exploitability_pct": 0.31708794480588204
+    },
+    {
+     "iteration": 9833,
+     "exploitability_pct": 0.3170862110829643
+    },
+    {
+     "iteration": 9883,
+     "exploitability_pct": 0.31708410715119795
+    },
+    {
+     "iteration": 9933,
+     "exploitability_pct": 0.317081726930222
+    },
+    {
+     "iteration": 9983,
+     "exploitability_pct": 0.317079748676339
+    },
+    {
+     "iteration": 10033,
+     "exploitability_pct": 0.31707811849061246
+    },
+    {
+     "iteration": 10083,
+     "exploitability_pct": 0.3170764979847049
+    },
+    {
+     "iteration": 10133,
+     "exploitability_pct": 0.3170746069145627
+    },
+    {
+     "iteration": 10183,
+     "exploitability_pct": 0.31707267395392374
+    },
+    {
+     "iteration": 10233,
+     "exploitability_pct": 0.31707100576671327
+    },
+    {
+     "iteration": 10283,
+     "exploitability_pct": 0.317069460130463
+    },
+    {
+     "iteration": 10333,
+     "exploitability_pct": 0.3170684163756986
+    },
+    {
+     "iteration": 10383,
+     "exploitability_pct": 0.3170677180587451
+    },
+    {
+     "iteration": 10433,
+     "exploitability_pct": 0.3170674119199462
+    },
+    {
+     "iteration": 10483,
+     "exploitability_pct": 0.3170675857061537
+    },
+    {
+     "iteration": 10533,
+     "exploitability_pct": 0.31706771136446954
+    },
+    {
+     "iteration": 10583,
+     "exploitability_pct": 0.31706772629089597
+    },
+    {
+     "iteration": 10633,
+     "exploitability_pct": 0.31706768770892696
+    },
+    {
+     "iteration": 10683,
+     "exploitability_pct": 0.3170670938382848
+    },
+    {
+     "iteration": 10733,
+     "exploitability_pct": 0.31706674953731556
+    },
+    {
+     "iteration": 10783,
+     "exploitability_pct": 0.317066846486836
+    },
+    {
+     "iteration": 10833,
+     "exploitability_pct": 0.31706666689800544
+    },
+    {
+     "iteration": 10883,
+     "exploitability_pct": 0.3170674380683134
+    },
+    {
+     "iteration": 10933,
+     "exploitability_pct": 0.31706839651617963
+    },
+    {
+     "iteration": 10983,
+     "exploitability_pct": 0.31706852029423555
+    },
+    {
+     "iteration": 11033,
+     "exploitability_pct": 0.3170690836863327
+    },
+    {
+     "iteration": 11083,
+     "exploitability_pct": 0.31706923661501124
+    },
+    {
+     "iteration": 11133,
+     "exploitability_pct": 0.3170696820016688
+    },
+    {
+     "iteration": 11183,
+     "exploitability_pct": 0.31707024552763546
+    },
+    {
+     "iteration": 11233,
+     "exploitability_pct": 0.31707042095845017
+    },
+    {
+     "iteration": 11283,
+     "exploitability_pct": 0.3170709405021492
+    },
+    {
+     "iteration": 11333,
+     "exploitability_pct": 0.31707258449936865
+    },
+    {
+     "iteration": 11383,
+     "exploitability_pct": 0.31707308013278634
+    },
+    {
+     "iteration": 11433,
+     "exploitability_pct": 0.31707345114082675
+    },
+    {
+     "iteration": 11483,
+     "exploitability_pct": 0.3170733294187103
+    },
+    {
+     "iteration": 11533,
+     "exploitability_pct": 0.31707304519134405
+    },
+    {
+     "iteration": 11583,
+     "exploitability_pct": 0.3170729805121937
+    },
+    {
+     "iteration": 11633,
+     "exploitability_pct": 0.3170735736388023
+    },
+    {
+     "iteration": 11683,
+     "exploitability_pct": 0.31707380639798377
+    },
+    {
+     "iteration": 11733,
+     "exploitability_pct": 0.3170743066764116
+    },
+    {
+     "iteration": 11783,
+     "exploitability_pct": 0.31707576871273807
+    },
+    {
+     "iteration": 11833,
+     "exploitability_pct": 0.31707691369836216
+    },
+    {
+     "iteration": 11883,
+     "exploitability_pct": 0.31707696541497277
+    },
+    {
+     "iteration": 11933,
+     "exploitability_pct": 0.31707827823965196
+    },
+    {
+     "iteration": 11983,
+     "exploitability_pct": 0.31707875010291736
+    },
+    {
+     "iteration": 12033,
+     "exploitability_pct": 0.31707877601868806
+    },
+    {
+     "iteration": 12083,
+     "exploitability_pct": 0.31707913987170017
+    },
+    {
+     "iteration": 12133,
+     "exploitability_pct": 0.3170790197532102
+    },
+    {
+     "iteration": 12183,
+     "exploitability_pct": 0.3170798645484517
+    },
+    {
+     "iteration": 12233,
+     "exploitability_pct": 0.31708050997168785
+    },
+    {
+     "iteration": 12283,
+     "exploitability_pct": 0.31708018745946315
+    },
+    {
+     "iteration": 12333,
+     "exploitability_pct": 0.317079859241831
+    },
+    {
+     "iteration": 12383,
+     "exploitability_pct": 0.31707906985752743
+    },
+    {
+     "iteration": 12433,
+     "exploitability_pct": 0.3170787923828517
+    },
+    {
+     "iteration": 12483,
+     "exploitability_pct": 0.3170782255269173
+    },
+    {
+     "iteration": 12533,
+     "exploitability_pct": 0.3170779167802694
+    },
+    {
+     "iteration": 12583,
+     "exploitability_pct": 0.3170787390843022
+    },
+    {
+     "iteration": 12633,
+     "exploitability_pct": 0.3170781533599438
+    },
+    {
+     "iteration": 12683,
+     "exploitability_pct": 0.3170799651311828
+    },
+    {
+     "iteration": 12733,
+     "exploitability_pct": 0.3170798896853338
+    },
+    {
+     "iteration": 12783,
+     "exploitability_pct": 0.31708198348158423
+    },
+    {
+     "iteration": 12833,
+     "exploitability_pct": 0.31708397735902133
+    },
+    {
+     "iteration": 12883,
+     "exploitability_pct": 0.3170825647957559
+    },
+    {
+     "iteration": 12933,
+     "exploitability_pct": 0.31708251841608026
+    },
+    {
+     "iteration": 12983,
+     "exploitability_pct": 0.3170834647692653
+    },
+    {
+     "iteration": 13033,
+     "exploitability_pct": 0.31708437099787795
+    },
+    {
+     "iteration": 13083,
+     "exploitability_pct": 0.3170844336770963
+    },
+    {
+     "iteration": 13133,
+     "exploitability_pct": 0.31708538800729213
+    },
+    {
+     "iteration": 13183,
+     "exploitability_pct": 0.3170861560893841
+    },
+    {
+     "iteration": 13233,
+     "exploitability_pct": 0.3170871142159111
+    },
+    {
+     "iteration": 13283,
+     "exploitability_pct": 0.3170880427110339
+    },
+    {
+     "iteration": 13333,
+     "exploitability_pct": 0.31708872058100845
+    },
+    {
+     "iteration": 13383,
+     "exploitability_pct": 0.3170868763464328
+    },
+    {
+     "iteration": 13433,
+     "exploitability_pct": 0.31708637123069017
+    },
+    {
+     "iteration": 13483,
+     "exploitability_pct": 0.3170871889253971
+    },
+    {
+     "iteration": 13533,
+     "exploitability_pct": 0.3170883874852413
+    },
+    {
+     "iteration": 13583,
+     "exploitability_pct": 0.3170894033661598
+    },
+    {
+     "iteration": 13633,
+     "exploitability_pct": 0.31708896750040044
+    },
+    {
+     "iteration": 13683,
+     "exploitability_pct": 0.3170888235130847
+    },
+    {
+     "iteration": 13733,
+     "exploitability_pct": 0.3170893355482964
+    },
+    {
+     "iteration": 13783,
+     "exploitability_pct": 0.3170893106671295
+    },
+    {
+     "iteration": 13833,
+     "exploitability_pct": 0.3170904799781056
+    },
+    {
+     "iteration": 13883,
+     "exploitability_pct": 0.3170926959806847
+    },
+    {
+     "iteration": 13933,
+     "exploitability_pct": 0.3170941202736966
+    },
+    {
+     "iteration": 13983,
+     "exploitability_pct": 0.31709651717566806
+    },
+    {
+     "iteration": 14033,
+     "exploitability_pct": 0.3170989077268988
+    },
+    {
+     "iteration": 14083,
+     "exploitability_pct": 0.3171005800537949
+    },
+    {
+     "iteration": 14133,
+     "exploitability_pct": 0.31710026660780116
+    },
+    {
+     "iteration": 14183,
+     "exploitability_pct": 0.31710082641592074
+    },
+    {
+     "iteration": 14233,
+     "exploitability_pct": 0.3171010839043835
+    },
+    {
+     "iteration": 14283,
+     "exploitability_pct": 0.31710299012246757
+    },
+    {
+     "iteration": 14333,
+     "exploitability_pct": 0.3171031307318464
+    },
+    {
+     "iteration": 14383,
+     "exploitability_pct": 0.3171045292150505
+    },
+    {
+     "iteration": 14433,
+     "exploitability_pct": 0.31710581320482883
+    },
+    {
+     "iteration": 14483,
+     "exploitability_pct": 0.31710780575746655
+    },
+    {
+     "iteration": 14533,
+     "exploitability_pct": 0.31710988887315955
+    },
+    {
+     "iteration": 14583,
+     "exploitability_pct": 0.3171116982094672
+    },
+    {
+     "iteration": 14633,
+     "exploitability_pct": 0.3171132048778485
+    },
+    {
+     "iteration": 14683,
+     "exploitability_pct": 0.3171153721647817
+    },
+    {
+     "iteration": 14733,
+     "exploitability_pct": 0.317117289815796
+    },
+    {
+     "iteration": 14783,
+     "exploitability_pct": 0.3171189300167712
+    },
+    {
+     "iteration": 14833,
+     "exploitability_pct": 0.31712045986193305
+    },
+    {
+     "iteration": 14883,
+     "exploitability_pct": 0.3171204450856401
+    },
+    {
+     "iteration": 14933,
+     "exploitability_pct": 0.3171197048474342
+    },
+    {
+     "iteration": 14983,
+     "exploitability_pct": 0.31712059358812894
+    },
+    {
+     "iteration": 15033,
+     "exploitability_pct": 0.3171213005450748
+    },
+    {
+     "iteration": 15083,
+     "exploitability_pct": 0.3171222619553325
+    },
+    {
+     "iteration": 15133,
+     "exploitability_pct": 0.3171220456602053
+    },
+    {
+     "iteration": 15183,
+     "exploitability_pct": 0.31712014411823475
+    },
+    {
+     "iteration": 15233,
+     "exploitability_pct": 0.3171182826402481
+    },
+    {
+     "iteration": 15283,
+     "exploitability_pct": 0.31711707912488823
+    },
+    {
+     "iteration": 15333,
+     "exploitability_pct": 0.31711697243297426
+    },
+    {
+     "iteration": 15383,
+     "exploitability_pct": 0.31711639819175563
+    },
+    {
+     "iteration": 15433,
+     "exploitability_pct": 0.31711513213960696
+    },
+    {
+     "iteration": 15483,
+     "exploitability_pct": 0.3171134843247568
+    },
+    {
+     "iteration": 15533,
+     "exploitability_pct": 0.31711135378455924
+    },
+    {
+     "iteration": 15583,
+     "exploitability_pct": 0.31710999163213754
+    },
+    {
+     "iteration": 15633,
+     "exploitability_pct": 0.31710888236862983
+    },
+    {
+     "iteration": 15683,
+     "exploitability_pct": 0.3171081951767559
+    },
+    {
+     "iteration": 15733,
+     "exploitability_pct": 0.31710645065012455
+    },
+    {
+     "iteration": 15783,
+     "exploitability_pct": 0.31710459269771385
+    },
+    {
+     "iteration": 15833,
+     "exploitability_pct": 0.31710442425599145
+    },
+    {
+     "iteration": 15883,
+     "exploitability_pct": 0.31710256130521186
+    },
+    {
+     "iteration": 15933,
+     "exploitability_pct": 0.31710151024514527
+    },
+    {
+     "iteration": 15983,
+     "exploitability_pct": 0.3170999616260601
+    },
+    {
+     "iteration": 16033,
+     "exploitability_pct": 0.3170990551922761
+    },
+    {
+     "iteration": 16083,
+     "exploitability_pct": 0.31709731712993183
+    },
+    {
+     "iteration": 16133,
+     "exploitability_pct": 0.31709619302407244
+    },
+    {
+     "iteration": 16183,
+     "exploitability_pct": 0.3170947675996692
+    },
+    {
+     "iteration": 16233,
+     "exploitability_pct": 0.31709487828455246
+    },
+    {
+     "iteration": 16283,
+     "exploitability_pct": 0.317094741775276
+    },
+    {
+     "iteration": 16333,
+     "exploitability_pct": 0.31709465287214217
+    },
+    {
+     "iteration": 16383,
+     "exploitability_pct": 0.3170937511041596
+    },
+    {
+     "iteration": 16433,
+     "exploitability_pct": 0.31709290577368715
+    },
+    {
+     "iteration": 16483,
+     "exploitability_pct": 0.31709312836630277
+    },
+    {
+     "iteration": 16533,
+     "exploitability_pct": 0.31709337938805754
+    },
+    {
+     "iteration": 16583,
+     "exploitability_pct": 0.317094333668706
+    },
+    {
+     "iteration": 16633,
+     "exploitability_pct": 0.3170935462613162
+    },
+    {
+     "iteration": 16683,
+     "exploitability_pct": 0.3170919772855059
+    },
+    {
+     "iteration": 16733,
+     "exploitability_pct": 0.31709112225775354
+    },
+    {
+     "iteration": 16783,
+     "exploitability_pct": 0.31708987976102276
+    },
+    {
+     "iteration": 16833,
+     "exploitability_pct": 0.3170896787451658
+    },
+    {
+     "iteration": 16883,
+     "exploitability_pct": 0.3170901796670344
+    },
+    {
+     "iteration": 16933,
+     "exploitability_pct": 0.31708887817956777
+    },
+    {
+     "iteration": 16983,
+     "exploitability_pct": 0.317087779455064
+    },
+    {
+     "iteration": 17033,
+     "exploitability_pct": 0.3170872071838109
+    },
+    {
+     "iteration": 17083,
+     "exploitability_pct": 0.31708687129480495
+    },
+    {
+     "iteration": 17133,
+     "exploitability_pct": 0.3170854317085928
+    },
+    {
+     "iteration": 17183,
+     "exploitability_pct": 0.31708514272421484
+    },
+    {
+     "iteration": 17233,
+     "exploitability_pct": 0.3170835581445116
+    },
+    {
+     "iteration": 17283,
+     "exploitability_pct": 0.3170820165880206
+    },
+    {
+     "iteration": 17333,
+     "exploitability_pct": 0.31708083409727594
+    },
+    {
+     "iteration": 17383,
+     "exploitability_pct": 0.3170801559496848
+    },
+    {
+     "iteration": 17433,
+     "exploitability_pct": 0.31707879449479204
+    },
+    {
+     "iteration": 17483,
+     "exploitability_pct": 0.31707768324376423
+    },
+    {
+     "iteration": 17533,
+     "exploitability_pct": 0.31707620238147255
+    },
+    {
+     "iteration": 17583,
+     "exploitability_pct": 0.31707478194627636
+    },
+    {
+     "iteration": 17633,
+     "exploitability_pct": 0.3170742031989261
+    },
+    {
+     "iteration": 17683,
+     "exploitability_pct": 0.31707426233717395
+    },
+    {
+     "iteration": 17733,
+     "exploitability_pct": 0.3170742507086957
+    },
+    {
+     "iteration": 17783,
+     "exploitability_pct": 0.3170728814954453
+    },
+    {
+     "iteration": 17833,
+     "exploitability_pct": 0.31707305238787475
+    },
+    {
+     "iteration": 17883,
+     "exploitability_pct": 0.3170722850146536
+    },
+    {
+     "iteration": 17933,
+     "exploitability_pct": 0.3170718966012654
+    },
+    {
+     "iteration": 17983,
+     "exploitability_pct": 0.3170709872210329
+    },
+    {
+     "iteration": 18033,
+     "exploitability_pct": 0.317070565941696
+    },
+    {
+     "iteration": 18083,
+     "exploitability_pct": 0.3170700578914955
+    },
+    {
+     "iteration": 18133,
+     "exploitability_pct": 0.3170695009404466
+    },
+    {
+     "iteration": 18183,
+     "exploitability_pct": 0.31706854567585196
+    },
+    {
+     "iteration": 18233,
+     "exploitability_pct": 0.3170675568546879
+    },
+    {
+     "iteration": 18283,
+     "exploitability_pct": 0.3170663337889972
+    },
+    {
+     "iteration": 18333,
+     "exploitability_pct": 0.31706440348406273
+    },
+    {
+     "iteration": 18383,
+     "exploitability_pct": 0.3170630226362886
+    },
+    {
+     "iteration": 18433,
+     "exploitability_pct": 0.3170607232129562
+    },
+    {
+     "iteration": 18483,
+     "exploitability_pct": 0.3170587675649318
+    },
+    {
+     "iteration": 18533,
+     "exploitability_pct": 0.3170572594365774
+    },
+    {
+     "iteration": 18583,
+     "exploitability_pct": 0.31705547424220476
+    },
+    {
+     "iteration": 18633,
+     "exploitability_pct": 0.3170527880751225
+    },
+    {
+     "iteration": 18683,
+     "exploitability_pct": 0.3170506021918982
+    },
+    {
+     "iteration": 18733,
+     "exploitability_pct": 0.31704882155134545
+    },
+    {
+     "iteration": 18783,
+     "exploitability_pct": 0.3170471774101984
+    },
+    {
+     "iteration": 18833,
+     "exploitability_pct": 0.31704482202881346
+    },
+    {
+     "iteration": 18883,
+     "exploitability_pct": 0.3170421168193062
+    },
+    {
+     "iteration": 18933,
+     "exploitability_pct": 0.3170394584037427
+    },
+    {
+     "iteration": 18983,
+     "exploitability_pct": 0.3170367525828142
+    },
+    {
+     "iteration": 19033,
+     "exploitability_pct": 0.3170349278337145
+    },
+    {
+     "iteration": 19083,
+     "exploitability_pct": 0.3170327242652186
+    },
+    {
+     "iteration": 19133,
+     "exploitability_pct": 0.3170300655696511
+    },
+    {
+     "iteration": 19183,
+     "exploitability_pct": 0.31702668267575973
+    },
+    {
+     "iteration": 19233,
+     "exploitability_pct": 0.3170230654970831
+    },
+    {
+     "iteration": 19283,
+     "exploitability_pct": 0.31702047263312955
+    },
+    {
+     "iteration": 19333,
+     "exploitability_pct": 0.31701794398568783
+    },
+    {
+     "iteration": 19383,
+     "exploitability_pct": 0.3170149249862842
+    },
+    {
+     "iteration": 19433,
+     "exploitability_pct": 0.3170117498272823
+    },
+    {
+     "iteration": 19483,
+     "exploitability_pct": 0.3170091728771722
+    },
+    {
+     "iteration": 19533,
+     "exploitability_pct": 0.31700690410617854
+    },
+    {
+     "iteration": 19583,
+     "exploitability_pct": 0.3170043673156429
+    },
+    {
+     "iteration": 19633,
+     "exploitability_pct": 0.3170014800635486
+    },
+    {
+     "iteration": 19683,
+     "exploitability_pct": 0.3169979677456387
+    },
+    {
+     "iteration": 19733,
+     "exploitability_pct": 0.31699479761394234
+    },
+    {
+     "iteration": 19783,
+     "exploitability_pct": 0.3169925140456371
+    },
+    {
+     "iteration": 19833,
+     "exploitability_pct": 0.3169885606668071
+    },
+    {
+     "iteration": 19883,
+     "exploitability_pct": 0.3169859371442686
+    },
+    {
+     "iteration": 19933,
+     "exploitability_pct": 0.3169834402827505
+    },
+    {
+     "iteration": 19983,
+     "exploitability_pct": 0.316980817037307
+    },
+    {
+     "iteration": 20000,
+     "exploitability_pct": 0.31698025964414334
+    }
+   ]
+  },
+  "locked": [
+   "r:0"
+  ]
+ }
+}

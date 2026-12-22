@@ -1,0 +1,10 @@
+date: 2026-12-17 01:25:35 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: 906d56a (crates modified)
+bin: ~/Code/scratchpad/slot-b/ab_base
+reps: 3
+cases: k72r
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from ~/Code/scratchpad/slot-b/ab_k72r/base/raw/warm (tables_cold: an empty directory)
+load at start: { 2.56 12.72 33.17 }
+load at end: { 20.65 18.03 23.97 }

@@ -1,0 +1,1 @@
+theta: first run on this machine: measuring speed settings in the background (quick profile, saved to /root/.config/theta/tuning.json); until then the built-in defaults (postflop on the CPU while the GPU is being measured)

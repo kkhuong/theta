@@ -1,0 +1,11 @@
+    0s     0s  [setup] system: Linux x86_64 (Ubuntu 24.04.5 LTS), packages: apt-get, in a container
+    0s    14s  [setup] build: gpu-wgpu (the portable kernel (Vulkan))
+   14s     2s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+   16s    25s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends build-essential pkg-config
+   41s     4s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libvulkan1 vulkan-tools
+   45s    17s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libglvnd0 libegl1
+   62s     1s  [setup] NVIDIA: the 580.196.07 Vulkan libraries and the ICD are present
+   63s     0s  [setup] vulkan: NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
+   63s     8s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3
+   71s   272s  [setup] building: cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu
+  343s   321s  [setup] building the copy tuned for this processor: THETA_FEATURES=theta-cli/gpu-wgpu,theta-server/gpu-wgpu scripts/build-native.sh

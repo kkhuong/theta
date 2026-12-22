@@ -1,0 +1,25 @@
+$ theta json-export --help
+exit: 0
+--- stdout
+HRC's "Export to JSON" of a saved Monte Carlo hand or a viewer save: settings, equity and one file per decision
+
+Usage: theta json-export [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  An .hrcz file (`theta nash --engine mc .. --save`, or HRC's own) or a viewer save (.hrcv)
+
+Options:
+      --json                   Print a JSON object instead of text
+      --out <OUT>              Write the archive (a zip; with --format text, the text) here instead of printing the contents
+      --no-tune                Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --scope <SCOPE>          all, depth (at most --depth actions deep), through (lines through --node), selected (exactly --nodes) [default: all] [possible values: all, depth, through, selected]
+      --depth <DEPTH>          With --scope depth or through; 0 is no limit [default: 0]
+      --node <NODE>            With --scope through: a decision, by path or position among the decisions
+      --nodes <NODES>          With --scope selected: decisions, by path or position; repeat the option
+      --threshold <THRESHOLD>  HRC's node filter in percent: lines are cut at an action played with less than this share of hands [default: 0.1]
+      --pretty                 Pretty-print the JSON
+      --board <BOARD>          Board cards, for decisions after the flop
+      --format <FORMAT>        json: the archive; text: HRC's plain-text list of the preflop ranges [default: json] [possible values: json, text]
+      --display <DISPLAY>      The unit of the EVs of a tournament hand (HRC mode: always table equity) [default: table_equity] [possible values: table_equity, regular_prizes]
+  -h, --help                   Print help
+--- stderr

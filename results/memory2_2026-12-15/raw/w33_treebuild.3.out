@@ -1,0 +1,10 @@
+flop_srp20: 558024 decisions, 3000 chance, 1020876 terminals; size_of ActionNode 168 B, ChanceNode 88 B, Node 40 B
+  node bodies  requested     89.7 MB, held outside the node arena      0.0 MB
+  children     requested     60.3 MB, held outside the node arena      0.0 MB
+  actions      requested     21.9 MB, held outside the node arena      0.0 MB
+  chance cards requested      0.1 MB, held outside the node arena      0.0 MB
+  regrets      requested   2098.1 MB, held outside the node arena   2098.1 MB
+  strat_sum    requested   2098.1 MB, held outside the node arena   2098.1 MB
+  node arena: 1 chunk(s), 172.1 MB held for 172.1 MB of node metadata (+0.0 %)
+  arena blocks: regrets 1, strategy sums 1
+  total held 4368.2 MB, of which regrets + strategy sums 4196.1 MB, node metadata 172.1 MB

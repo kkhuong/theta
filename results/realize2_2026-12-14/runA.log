@@ -1,0 +1,54 @@
+realization round 1: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.1152: R 0.997/0.999 (145.8s, 1.24% pot)
+realization round 1: spot 2/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0465: R 1.127/0.762 (165.3s, 1.68% pot)
+realization round 1: spot 3/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0394: R 1.138/0.731 (167.9s, 1.72% pot)
+realization round 1: spot 4/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0352: R 1.144/0.706 (156.9s, 1.68% pot)
+realization round 1: spot 5/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0350: R 1.137/0.725 (206.0s, 1.66% pot)
+realization round 1: spot 6/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0331: R 1.145/0.697 (361.1s, 1.57% pot)
+realization round 1: spot 7/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0170: R 1.120/0.782 (186.5s, 1.18% pot)
+realization round 1: spot 8/8 [F, F, F, F, F, F, C0.5, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0134: R 0.697/1.148 (81.4s, 1.47% pot)
+realization round 1: 8 heads-up ends solved exactly (59.2% of the flops seen), 64 postflop solves, sampling 16.7 s, tables 1471.0 s
+realization round 2: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0683: R 0.954/1.050 (109.8s, 1.20% pot)
+realization round 2: spot 2/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0435: R 1.176/0.661 (124.7s, 1.47% pot)
+realization round 2: spot 3/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0370: R 1.177/0.646 (104.3s, 1.52% pot)
+realization round 2: spot 4/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0337: R 1.175/0.640 (118.4s, 1.46% pot)
+realization round 2: spot 5/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0314: R 1.180/0.630 (168.7s, 1.48% pot)
+realization round 2: spot 6/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0306: R 1.183/0.620 (132.8s, 1.59% pot)
+realization round 2: spot 7/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0296: R 1.202/0.668 (124.5s, 1.53% pot)
+realization round 2: spot 8/8 [F, F, F, F, F, F, C0.5, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0218: R 0.816/1.183 (80.1s, 1.34% pot)
+realization round 2: 8 heads-up ends solved exactly (55.7% of the flops seen), 64 postflop solves, sampling 18.2 s, tables 963.3 s, tables moved 0.0937 of the pot (rms), flop-end frequencies moved 34.15% of deals
+realization round 3: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0479: R 0.986/1.018 (157.7s, 1.09% pot)
+realization round 3: spot 2/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0432: R 1.187/0.750 (156.5s, 1.51% pot)
+realization round 3: spot 3/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0425: R 1.200/0.692 (148.6s, 1.61% pot)
+realization round 3: spot 4/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0345: R 1.202/0.653 (163.5s, 1.66% pot)
+realization round 3: spot 5/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0306: R 1.205/0.645 (149.5s, 1.63% pot)
+realization round 3: spot 6/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0273: R 1.198/0.647 (166.3s, 1.58% pot)
+realization round 3: spot 7/8 [F, F, F, F, F, F, C0.5, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0270: R 0.983/1.029 (105.7s, 1.28% pot)
+realization round 3: spot 8/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0255: R 1.199/0.644 (162.7s, 1.65% pot)
+realization round 3: 8 heads-up ends solved exactly (55.7% of the flops seen), 64 postflop solves, sampling 20.0 s, tables 1210.4 s, tables moved 0.0740 of the pot (rms), flop-end frequencies moved 15.11% of deals
+realization round 4: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0575: R 0.956/1.053 (160.6s, 1.36% pot)
+realization round 4: spot 2/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0441: R 1.182/0.740 (205.7s, 1.44% pot)
+realization round 4: spot 3/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0387: R 1.171/0.746 (130.4s, 1.53% pot)
+realization round 4: spot 4/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0322: R 1.154/0.761 (190.2s, 1.57% pot)
+realization round 4: spot 5/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0310: R 1.151/0.763 (170.9s, 1.58% pot)
+realization round 4: spot 6/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0273: R 1.138/0.788 (113.6s, 1.67% pot)
+realization round 4: spot 7/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0271: R 1.117/0.820 (126.8s, 1.52% pot)
+realization round 4: spot 8/8 [F, F, F, F, F, F, C0.5, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0156: R 0.826/1.150 (73.3s, 1.34% pot)
+realization round 4: 8 heads-up ends solved exactly (56.5% of the flops seen), 64 postflop solves, sampling 21.2 s, tables 1171.6 s, tables moved 0.0953 of the pot (rms), flop-end frequencies moved 6.21% of deals
+     4947.62 real     32907.92 user       349.48 sys
+          4441784320  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+            28882995  page reclaims
+                  85  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                1785  voluntary context switches
+            32100846  involuntary context switches
+     296484826594476  instructions retired
+      87414421219563  cycles elapsed
+          4476243592  peak memory footprint

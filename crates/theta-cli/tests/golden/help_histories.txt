@@ -1,0 +1,29 @@
+$ theta histories --help
+exit: 0
+--- stdout
+Play hands from a solved Monte Carlo hand and write them as PokerStars hand histories
+
+Usage: theta histories [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  An .hrcz file (`theta nash --engine mc .. --save`, or HRC's own)
+
+Options:
+      --hands <HANDS>            Number of hands [default: 100]
+      --json                     Print a JSON object instead of text
+      --batch <BATCH>            Hands per text file of the archive [default: 5000]
+      --no-tune                  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --format <FORMAT>          Default: cash for a raked chip-EV hand, else tournament [possible values: tournament, cash]
+      --prefix <PREFIX>          Put before every position name to make the player names [default: HRC|]
+      --postfix <POSTFIX>        Put after every position name [default: ""]
+      --out <OUT>                Write a zip archive (1.txt, 2.txt, ..) here instead of printing the hands
+      --seed <SEED>              [default: 1]
+      --rng-state <RNG_STATE>    Exact generator state for the first file, four integers
+      --threads <THREADS>        Threads that play and write whole files; 0 = THETA_THREADS, else all cores. The output does not depend on it [default: 0]
+      --first-hand <FIRST_HAND>  Number of the first hand (default: from the clock, as HRC)
+      --tournament <TOURNAMENT>  Tournament number base (default: the time in milliseconds, as HRC)
+      --date <DATE>              Time for the headers, like "2026/01/02 03:04:05 UTC" (default: now)
+      --from <FROM>              Only hands that get to this decision (its path, or its position among the decisions) [default: ""]
+      --board <BOARD>            Board cards every hand gets: three to five cards, like As9c7h
+  -h, --help                     Print help
+--- stderr

@@ -1,0 +1,15 @@
+   Compiling theta-api v0.1.0 (~/code-wt-theta-gpustore/theta/crates/theta-api)
+    Finished `fast-test` profile [optimized] target(s) in 51.09s
+────────────
+ Nextest run ID a74b1bd9-9bae-475d-baa4-24f15db5412c with nextest profile: default
+    Starting 8 tests across 1 binary
+        PASS [   0.752s] (1/8) theta-api::gpu a_lock_after_a_gpu_solve_runs_on_the_gpu
+        PASS [   4.064s] (2/8) theta-api::gpu exact_bunching_goes_to_the_gpu_and_agrees
+        PASS [   0.179s] (3/8) theta-api::gpu gpu_and_cpu_agree_on_a_river
+        PASS [   1.871s] (4/8) theta-api::gpu gpu_and_cpu_agree_on_a_turn
+        PASS [   1.728s] (5/8) theta-api::gpu icm_on_the_gpu_agrees_with_the_cpu
+        PASS [   5.027s] (6/8) theta-api::gpu last_iterate_auto_and_fallbacks
+        PASS [   6.448s] (7/8) theta-api::gpu low_memory_and_compact_on_the_gpu_agree_with_the_cpu
+        PASS [   2.563s] (8/8) theta-api::gpu unsupported_settings_fall_back_to_the_cpu
+────────────
+     Summary [  22.634s] 8 tests run: 8 passed, 0 skipped
