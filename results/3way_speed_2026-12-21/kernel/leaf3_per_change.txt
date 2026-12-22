@@ -1,0 +1,120 @@
+== base round 1 load { 37.00 44.84 47.21 }
+| fold (one left) | 596 | 35.02 | 9.97 | 3.51x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 56.72 | 29.10 | 1.95x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 58.69 | 19.84 | 2.96x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 35.35 | 10.23 | 3.45x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.201 s | 0.074 s | 2.73x | | |
+== new round 1 load { 36.20 44.55 47.09 }
+| fold (one left) | 596 | 31.96 | 9.10 | 3.51x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 51.89 | 25.74 | 2.02x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 54.86 | 19.53 | 2.81x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 31.83 | 9.30 | 3.42x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.186 s | 0.069 s | 2.68x | | |
+== new2 round 1 load { 34.90 44.14 46.93 }
+| fold (one left) | 596 | 34.13 | 9.69 | 3.52x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 57.50 | 28.63 | 2.01x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 58.25 | 20.58 | 2.83x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 35.69 | 10.17 | 3.51x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.201 s | 0.074 s | 2.69x | | |
+== new3 round 1 load { 33.63 43.72 46.76 }
+| fold (one left) | 596 | 37.43 | 10.21 | 3.67x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 65.71 | 29.30 | 2.24x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 62.47 | 21.04 | 2.97x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 41.04 | 10.95 | 3.75x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.221 s | 0.077 s | 2.88x | | |
+== new4 round 1 load { 32.62 43.35 46.61 }
+| fold (one left) | 596 | 31.69 | 8.30 | 3.82x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 53.72 | 26.42 | 2.03x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 53.86 | 18.54 | 2.91x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 32.39 | 8.72 | 3.72x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.186 s | 0.067 s | 2.77x | | |
+== new4 round 2 load { 33.77 43.41 46.61 }
+| fold (one left) | 596 | 28.06 | 7.57 | 3.70x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 48.28 | 23.40 | 2.06x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 48.49 | 16.68 | 2.91x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 28.84 | 7.94 | 3.63x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.166 s | 0.060 s | 2.77x | | |
+== new3 round 2 load { 33.31 43.15 46.50 }
+| fold (one left) | 596 | 28.35 | 8.23 | 3.45x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 50.25 | 23.10 | 2.17x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 50.32 | 17.47 | 2.88x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 29.17 | 8.74 | 3.34x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.172 s | 0.062 s | 2.76x | | |
+== new2 round 2 load { 34.08 43.15 46.48 }
+| fold (one left) | 596 | 27.97 | 8.29 | 3.37x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 48.78 | 24.38 | 2.00x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 48.53 | 17.51 | 2.77x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 29.07 | 8.84 | 3.29x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.167 s | 0.064 s | 2.63x | | |
+== new round 2 load { 32.79 42.73 46.32 }
+| fold (one left) | 596 | 31.15 | 9.30 | 3.35x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 53.59 | 26.20 | 2.05x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 54.17 | 19.57 | 2.77x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 31.52 | 9.61 | 3.28x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.185 s | 0.070 s | 2.65x | | |
+== base round 2 load { 32.17 42.44 46.19 }
+| fold (one left) | 596 | 30.50 | 9.05 | 3.37x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 52.40 | 27.69 | 1.89x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 54.23 | 18.81 | 2.88x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 30.90 | 9.29 | 3.32x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.183 s | 0.069 s | 2.64x | | |
+== base round 3 load { 30.55 41.93 45.99 }
+| fold (one left) | 596 | 29.44 | 8.76 | 3.36x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 49.45 | 27.01 | 1.83x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 50.40 | 18.14 | 2.78x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 29.96 | 8.98 | 3.34x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.173 s | 0.067 s | 2.57x | | |
+== new round 3 load { 28.67 41.35 45.76 }
+| fold (one left) | 596 | 30.41 | 8.98 | 3.39x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 51.99 | 25.79 | 2.02x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 51.13 | 18.22 | 2.81x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 31.81 | 9.45 | 3.36x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.178 s | 0.067 s | 2.66x | | |
+== new2 round 3 load { 26.77 40.75 45.52 }
+| fold (one left) | 596 | 33.90 | 9.18 | 3.69x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 53.13 | 26.40 | 2.01x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 54.59 | 19.37 | 2.82x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 32.25 | 9.46 | 3.41x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.188 s | 0.070 s | 2.70x | | |
+== new3 round 3 load { 26.77 40.75 45.52 }
+| fold (one left) | 596 | 36.53 | 9.99 | 3.66x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 62.65 | 28.36 | 2.21x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 61.21 | 21.03 | 2.91x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 36.40 | 10.33 | 3.52x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.212 s | 0.075 s | 2.82x | | |
+== new4 round 3 load { 27.03 40.57 45.43 }
+| fold (one left) | 596 | 33.79 | 8.95 | 3.78x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 61.66 | 30.72 | 2.01x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 60.57 | 20.90 | 2.90x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 36.12 | 9.89 | 3.65x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.208 s | 0.076 s | 2.74x | | |
+== new4 round 4 load { 27.19 40.38 45.34 }
+| fold (one left) | 596 | 33.36 | 8.64 | 3.86x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 54.80 | 26.48 | 2.07x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 57.46 | 19.60 | 2.93x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 34.49 | 8.98 | 3.84x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.196 s | 0.069 s | 2.82x | | |
+== new3 round 4 load { 27.73 40.27 45.27 }
+| fold (one left) | 596 | 36.09 | 10.28 | 3.51x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 59.51 | 27.15 | 2.19x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 60.59 | 20.66 | 2.93x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 36.94 | 10.40 | 3.55x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.209 s | 0.074 s | 2.82x | | |
+== new2 round 4 load { 28.40 40.20 45.21 }
+| fold (one left) | 596 | 37.11 | 10.20 | 3.64x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 57.49 | 28.15 | 2.04x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 60.63 | 21.44 | 2.83x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 36.87 | 10.26 | 3.59x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.208 s | 0.076 s | 2.73x | | |
+== new round 4 load { 29.96 40.33 45.23 }
+| fold (one left) | 596 | 32.37 | 9.57 | 3.38x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 56.70 | 28.73 | 1.97x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 57.00 | 20.47 | 2.78x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 32.88 | 9.72 | 3.38x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.194 s | 0.074 s | 2.63x | | |
+== base round 4 load { 30.61 40.29 45.19 }
+| fold (one left) | 596 | 31.02 | 8.98 | 3.46x | 4.619e-14 | 2.817e-17 |
+| showdown, all in | 825 | 51.93 | 28.01 | 1.85x | 1.377e-13 | 3.314e-17 |
+| showdown, opponent folded | 1808 | 52.84 | 19.54 | 2.70x | 5.773e-14 | 8.678e-17 |
+| showdown, traverser folded | 771 | 30.31 | 9.09 | 3.33x | 1.998e-15 | 4.811e-17 |
+| all | 4000 | 0.180 s | 0.071 s | 2.55x | | |

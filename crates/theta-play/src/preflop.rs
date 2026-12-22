@@ -123,7 +123,8 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
             exploitability: ex,
             strategies: (0..tree.nodes.len()).map(|i| if tree.nodes[i].player.is_some() { game.average(i) } else { vec![] }).collect(),
         };
-        if let Some(f) = &file {
+        // A solve that broke down (a NaN) is never kept on disk.
+        if let Some(f) = file.as_ref().filter(|_| ex.is_finite()) {
             if let Some(d) = f.parent() {
                 let _ = std::fs::create_dir_all(d);
             }

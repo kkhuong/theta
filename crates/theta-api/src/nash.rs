@@ -129,11 +129,8 @@ pub(crate) struct Watch {
 
 /// HRC's "Max. Exploit": the largest exploitability of a player, in the display unit.
 pub(crate) fn max_exploit(solver: &Solver, factor: f64) -> Result<f64, String> {
-    let mut worst = 0f64;
-    for p in 0..solver.setup.players() {
-        worst = worst.max(solver.exploitability(p)?);
-    }
-    Ok(worst * factor)
+    let gains = (0..solver.setup.players()).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+    Ok(theta_runtime::gains::worst_gain(&gains)? * factor)
 }
 
 /// The progress of a run of the enumerated engine, as a job and a live session report it.
@@ -454,6 +451,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     let seats = seat_names(n, solver.setup.skip_sb);
     let mut ev = (0..n).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
     let mut exploit = (0..n).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+    theta_runtime::gains::worst_gain(&exploit)?;
     let mut start = solver.start_equity()?;
     let detail = view.detail_of(&solver.valuation.model, solver.setup.big_blind, &start)?;
     for values in [&mut ev, &mut exploit, &mut start] {

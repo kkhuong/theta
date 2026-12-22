@@ -197,13 +197,13 @@ pub fn accuracy_text(pct: f64) -> String {
 /// worth); `nash` (enumerated) from the largest exploitability of a player as a share of the pot before the
 /// first action, in the result's unit (chips, bb or the tournament unit of `start_equity`); Monte Carlo has no
 /// exploitability and says so.
-pub fn describe(operation: &str, mode: Mode, source: Source, args: &Value, json: &mut Value, text: &mut String) {
-    let Some(out) = json.as_object_mut() else { return };
+pub fn describe(operation: &str, mode: Mode, source: Source, args: &Value, json: &mut Value, text: &mut String) -> Result<(), String> {
+    let Some(out) = json.as_object_mut() else { return Ok(()) };
     let shown_mode = if source == Source::DefaultFromCache { Mode::Default } else { mode };
     let acc = match operation {
         "postflop_solve" => postflop_accuracy(out),
-        "nash" => nash_accuracy(out, nash_pot_value(args, out)),
-        _ => return,
+        "nash" => nash_accuracy(out, nash_pot_value(args, out))?,
+        _ => return Ok(()),
     };
     let mut acc = acc;
     acc.insert("default_from_cache".into(), json!(source == Source::DefaultFromCache));
@@ -218,6 +218,7 @@ pub fn describe(operation: &str, mode: Mode, source: Source, args: &Value, json:
         (Mode::Default, _) => format!("Default mode: {sentence}"),
     };
     *text = format!("{head}\n{text}");
+    Ok(())
 }
 
 fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
@@ -287,10 +288,14 @@ fn nash_pot_value(args: &Value, out: &Map<String, Value>) -> Option<f64> {
     (chips > 0.0 && total > 0.0 && start > 0.0).then(|| chips * start / total)
 }
 
-fn nash_accuracy(out: &Map<String, Value>, pot: Option<f64>) -> Map<String, Value> {
+fn nash_accuracy(out: &Map<String, Value>, pot: Option<f64>) -> Result<Map<String, Value>, String> {
     let mut m = Map::new();
     let iterations = out.get("iterations").cloned().unwrap_or(Value::Null);
-    let worst = out.get("exploitability").and_then(Value::as_array).map(|v| v.iter().filter_map(Value::as_f64).fold(0.0f64, f64::max));
+    let worst = out.get("exploitability").and_then(Value::as_array).map(|v| {
+        // JSON writes a NaN as null: read as NaN again, so it is an error here and not a player left out.
+        theta_runtime::gains::worst_gain(&v.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect::<Vec<f64>>())
+    });
+    let worst = worst.transpose()?;
     m.insert("iterations".into(), iterations.clone());
     m.insert("pot_value".into(), json!(pot));
     match worst {
@@ -314,7 +319,7 @@ fn nash_accuracy(out: &Map<String, Value>, pot: Option<f64>) -> Map<String, Valu
     m.insert("target_pct".into(), Value::Null);
     m.insert("reached".into(), Value::Null);
     m.insert("stopped_by".into(), json!("iterations"));
-    m
+    Ok(m)
 }
 
 fn finite(x: f64) -> Value {
@@ -505,5 +510,22 @@ mod tests {
         assert_eq!(b, json!({"river": {"bet": "33", "raise": "60"}}));
         assert_eq!(accuracy_text(1.43), "accurate to 1.4 % of the pot");
         assert_eq!(accuracy_text(0.456), "accurate to 0.46 % of the pot");
+    }
+
+    /// JSON has no NaN (it is null): a player's exploitability that is null is an error, not a player left out.
+    #[test]
+    fn an_exploitability_that_is_not_a_number_is_an_error() {
+        let run = |gains: Value| {
+            let mut out = json!({"exploitability": gains, "iterations": 100});
+            describe("nash", Mode::Fast, Source::Asked, &json!({}), &mut out, &mut String::new()).map(|()| out["accuracy"]["max_exploitability"].clone())
+        };
+        assert_eq!(run(json!([0.5, 2.0])), Ok(json!(2.0)));
+        for bad in [json!([null, null]), json!([null, 0.5]), json!([0.5, f64::NAN])] {
+            assert!(run(bad.clone()).is_err(), "{bad}");
+        }
+        // Monte Carlo has no exploitability: still a result.
+        let mut out = json!({"iterations": 100});
+        describe("nash", Mode::Fast, Source::Asked, &json!({}), &mut out, &mut String::new()).unwrap();
+        assert_eq!(out["accuracy"]["max_exploitability"], Value::Null);
     }
 }

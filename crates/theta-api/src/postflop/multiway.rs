@@ -466,7 +466,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             unlock_at,
             guard,
         };
-        let run::Outcome { ev, gain, guard } = run::run(&mut g, &plan, &mut |c| {
+        let run::Outcome { ev, gain, guard, root_values } = run::run(&mut g, &plan, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
@@ -498,7 +498,11 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
                     o["best_response_gain_pct_pot"] = json!(100.0 * gain[p] / pot);
                 }
                 if args.get("hand_evs").and_then(Value::as_bool).unwrap_or(false) {
-                    let evs = g.hand_evs(p);
+                    // The last check's root values (the game has not changed since): no extra walk.
+                    let evs = match root_values.get(p) {
+                        Some(v) => g.hand_evs_from(p, v),
+                        None => g.hand_evs(p),
+                    };
                     let m: Map<String, Value> = g.ctx.hands[p]
                         .iter()
                         .zip(evs)
