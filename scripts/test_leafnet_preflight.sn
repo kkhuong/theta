@@ -1,0 +1,146 @@
+"""Tests of scripts/leafnet_preflight.sn: each would have caught one of the leaf-net data bugs found by the audit of
+2026-12-22 at data-generation time.   snake scripts/test_leafnet_preflight.sn"""
+
+import importlib.util
+import json
+import math
+import os
+import pathlib
+import tempfile
+import unittest
+from importlib.machinery import SourceFileLoader
+
+HERE = pathlib.Path(__file__).resolve().parent
+_loader = SourceFileLoader("leafnet_preflight", str(HERE / "leafnet_preflight.sn"))
+_spec = importlib.util.spec_from_loader("leafnet_preflight", _loader)
+pf = importlib.util.module_from_spec(_spec)
+_loader.exec_module(pf)
+
+C = 169
+
+
+def hu(n, kind="icm", delta=0.1, e=1.0, target=2.0, version=True):
+    line = {"n": n, "spr": 2.0, "flop": "AsKd2c", "delta": [[delta] * C, [-delta] * C], "weight": [[1.0] * C, [1.0] * C],
+            "exploitability_pct": e}
+    if kind == "icm":
+        line["icm"] = {"features": [0.5, 0.5]}
+    if kind == "fgs":
+        line["tour"] = {"features": [[0, 0, 0, 0], [0, 0, 0, 0]]}
+    if version:
+        line["label_version"] = {"target_pct": target, "max_iterations": 60, "tree": "f33_t75_r-_jam_cap2", "rounding": "nearest"}
+    return line
+
+
+class Files:
+    def __init__(self, test):
+        self.dir = tempfile.TemporaryDirectory()
+        test.addCleanup(self.dir.cleanup)
+
+    def write(self, name, lines):
+        p = os.path.join(self.dir.name, name)
+        with open(p, "w") as f:
+            for l in lines:
+                # As serde_json writes a non-finite number: null.
+                f.write(json.dumps(l, allow_nan=True).replace("NaN", "null") + "\n")
+        return p
+
+
+class Plan(unittest.TestCase):
+    def test_gpu_fgs_workers_at_the_test_spots(self):
+        # mac_data.sh's GPU FGS workers started at 9,000,000: the accuracy test spots (fixed: 9,200,000).
+        fails, _ = pf.check_plan(["fgs 9000000 0 1 100000 gpu_fgs.jsonl"])
+        self.assertTrue(any("accuracy test spots" in f for f in fails), fails)
+        fails, _ = pf.check_plan(["fgs 9200000 0 1 100000 gpu_fgs.jsonl", "icm 9500000 0 1 100000 gpu_icm.jsonl"])
+        self.assertEqual(fails, [])
+
+    def test_a_workers_override_into_the_test_spots(self):
+        # max mode with WORKERS=12: 6 ICM workers from 8,500,000 reach 9,099,999.
+        fails, _ = pf.check_plan([f"icm 8500000 {k} 6 100000 icm_w{k}.jsonl" for k in range(6)])
+        self.assertTrue(fails)
+        fails, _ = pf.check_plan([f"icm 8500000 {k} 5 100000 icm_w{k}.jsonl" for k in range(5)])
+        self.assertEqual(fails, [])
+
+    def test_two_modes_make_the_same_spots(self):
+        # night with WORKERS=12 (6 FGS workers from 6,000,000) runs into day's FGS numbers (6,500,000).
+        night = [f"fgs 6000000 {k} 6 100000 night_w{k}.jsonl" for k in range(6)]
+        day = [f"fgs 6500000 {k} 2 100000 day_w{k}.jsonl" for k in range(2)]
+        fails, _ = pf.check_plan(night + day)
+        self.assertTrue(any("same fgs spots" in f for f in fails), fails)
+        # ICM and FGS of one number are not the same label.
+        fails, _ = pf.check_plan(["fgs 6000000 0 1 1000 a.jsonl", "icm 6000000 0 1 1000 b.jsonl"])
+        self.assertEqual(fails, [])
+
+
+class Data(unittest.TestCase):
+    def setUp(self):
+        self.files = Files(self)
+
+    def test_a_label_that_is_not_a_number(self):
+        # NaN labels were written as null and trained as 0.
+        p = self.files.write("d.jsonl", [hu(1), hu(2, delta=math.nan)])
+        fails, _ = pf.check_labels([p], 2)
+        self.assertTrue(any("spot 2" in f and "not a number" in f for f in fails), fails)
+
+    def test_a_test_spot_and_a_repeat_in_the_data(self):
+        p = self.files.write("d.jsonl", [hu(9_000_001), hu(5), hu(5)])
+        fails, _ = pf.check_labels([p], 2)
+        self.assertTrue(any("accuracy test spot" in f for f in fails), fails)
+        self.assertTrue(any("spot 5 again" in f for f in fails), fails)
+
+    def test_fgs_lines_in_an_icm_file_and_changed_settings(self):
+        p = self.files.write("data_icm.jsonl", [hu(1), hu(2, kind="fgs")])
+        fails, _ = pf.check_labels([p], 2)
+        self.assertTrue(any("kinds" in f for f in fails), fails)
+        p = self.files.write("data_icm2.jsonl", [hu(1), hu(2, target=0.5)])
+        fails, _ = pf.check_labels([p], 2)
+        self.assertTrue(any("label versions" in f for f in fails), fails)
+
+    def test_labels_above_their_stop_target(self):
+        # A quarter of the tournament labels stopped above their 2 % target unseen (LEAFNET_MAXIT too low).
+        many = [hu(n, e=3.0 if n % 2 else 1.0) for n in range(40)]
+        fails, _ = pf.check_labels([self.files.write("over.jsonl", many)], 2)
+        self.assertTrue(any("above their stop target" in f for f in fails), fails)
+        few = [hu(n, e=3.0 if n % 10 == 0 else 1.0) for n in range(40)]
+        fails, notes = pf.check_labels([self.files.write("ok.jsonl", few)], 2)
+        self.assertEqual(fails, [])
+        self.assertTrue(any("4 of 40 labels above" in n for n in notes), notes)
+        # A line without a recorded target is not judged against a guess (the 2026-12-14 data was solved at 3 %).
+        old = [hu(n, e=2.5, version=False) for n in range(40)]
+        fails, _ = pf.check_labels([self.files.write("old.jsonl", old)], 2)
+        self.assertEqual(fails, [])
+
+    def test_a_three_way_label_that_is_not_a_number_and_a_failed_estimate(self):
+        def three(n, d=0.1):
+            return {"n": n, "kind": "squeeze", "delta": [[d] * C] * 3, "weight": [[1.0] * C] * 3, "exploitability_pct": 1.0,
+                    "label_version": {"target_pct": 3.0}}
+        p = self.files.write("d3.jsonl", [three(1), three(2, math.nan), {"n": 3, "skipped": "estimate failed: bad board"},
+                                          {"n": 4, "skipped": "3000 MB over LEAF3_MAX_MB 2500"}])
+        f1, _ = pf.check_labels([p], 3)
+        self.assertTrue(any("spot 2" in f for f in f1), f1)
+        f2, notes = pf.check_skips([p])
+        self.assertTrue(any("estimate failed" in f for f in f2), f2)
+        self.assertTrue(any("over LEAF3_MAX_MB: 1 of 4" in n for n in notes), notes)
+
+
+class Train(unittest.TestCase):
+    def test_fgs_lines_need_the_tournament_net(self):
+        # leafnet_train trained FGS lines as the ICM net unless LEAFNET_TOUR=1.
+        files = Files(self)
+        p = [files.write("icm.jsonl", [hu(1)]), files.write("fgs.jsonl", [hu(2, kind="fgs")])]
+        self.assertTrue(pf.check_train(p, tour=False)[0])
+        self.assertEqual(pf.check_train(p, tour=True)[0], [])
+
+
+class Truth(unittest.TestCase):
+    def test_truth_lines_solved_at_other_settings(self):
+        # leafnet_icm_eval reused truth lines whatever flops, target and SPR range they were solved at.
+        files = Files(self)
+        s8 = {"flops": 8, "spr_max": 15.0, "target_pct": 2.0}
+        s4 = dict(s8, flops=4)
+        self.assertEqual(pf.check_truth([files.write("t.jsonl", [{"n": 1, "truth_settings": s8}, {"n": 2, "truth_settings": s8}])])[0], [])
+        self.assertTrue(pf.check_truth([files.write("t2.jsonl", [{"n": 1, "truth_settings": s8}, {"n": 2, "truth_settings": s4}])])[0])
+        self.assertTrue(pf.check_truth([files.write("t3.jsonl", [{"n": 1}])])[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
