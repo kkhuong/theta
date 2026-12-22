@@ -1143,6 +1143,7 @@ fn metal_df_products_are_exact() {
         let o = split_probe("df_products", &[y; 32], &[[0.0; 10]; 32]);
         Ok(crate::gpu_df_check::Products { mul: (o[0], o[1]), mulf: (o[2], o[3]), sum_of_product: (o[4], o[5]) })
     });
+}
 
 /// The safe layer's guards: a pass dropped by a panic while encoding neither aborts the process nor runs anything,
 /// and a dispatch without a pipeline, too many buffers or empty parameters panic before they reach Metal.
