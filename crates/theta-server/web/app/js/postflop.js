@@ -37,6 +37,7 @@ import { playAsModelSection } from './models.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
+import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs } from './postflopform.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -47,23 +48,12 @@ const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
 /** Bet-size presets (% of the pot; "a" all-in). One or two sizes keep trees small. */
 const SIZE_PRESETS = {
   // Memory on Kh7d2c, 6 bb pot, 97 bb behind, the default ranges (about 60% of hands each).
-  srp: { title: 'Single-raised pot', text: 'Flop 33%, turn 66%, river 75% or all-in; raises all-in; bet + 1 raise. ≈ 0.75 GB at 100 bb.', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 },
+  srp: { title: 'Single-raised pot', text: 'Flop 33%, turn 66%, river 75% or all-in; raises all-in; bet + 1 raise. ≈ 0.75 GB at 100 bb.', ...SRP_SIZES },
   srpRaise: { title: 'SRP, flop raise 60%', text: 'As single-raised pot with a 60% flop raise. ≈ 1.3 GB at 100 bb.', bets: { flop: ['33', '60'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 },
   srp2: { title: 'SRP, two flop sizes', text: 'Flop 33% and 75%. ≈ 1.3 GB at 100 bb.', bets: { flop: ['33,75', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 },
   threebet: { title: '3-bet pot', text: 'Low SPR: flop 25%, turn 50%, river all-in; raises all-in.', bets: { flop: ['25', 'a'], turn: ['50', 'a'], river: ['a', 'a'] }, cap: 2 },
   simple: { title: 'Simple', text: 'One size a street, raises all-in: the smallest tree (≈ 0.3 GB at 100 bb).', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['a', 'a'] }, cap: 2 },
 };
-
-const DEFAULT_FORM = {
-  board: 'Kh7d2c', pot: 6, stack: 97, preset: 'srp',
-  oop: 'AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo',
-  ip: 'QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo',
-  bets: SIZE_PRESETS.srp.bets, cap: 2, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '',
-  accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '',
-  oopPos: 'BB', ipPos: 'BTN',
-};
-/** Our position names, counted back from the BB (the Sims screen names the players by them). */
-const POSITIONS = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'];
 
 export function postflopPage() {
   const savedForm = store.get('postflop.form', {});
@@ -79,12 +69,9 @@ export function postflopPage() {
   const fromPreflop = handoff.postflop;
   handoff.postflop = null;
   if (fromPreflop) {
-    f = { ...f, pot: Math.round(fromPreflop.pot * 100) / 100, stack: Math.round(fromPreflop.stack * 100) / 100, oop: fromPreflop.oop || f.oop, ip: fromPreflop.ip || f.ip };
-    if (POSITIONS.includes(fromPreflop.oopSeat)) f.oopPos = fromPreflop.oopSeat;
-    if (POSITIONS.includes(fromPreflop.ipSeat)) f.ipPos = fromPreflop.ipSeat;
-    if (fromPreflop.rake) { f.rake = Math.round(fromPreflop.rake.fraction * 1000) / 10; f.rakeCap = ''; }
+    f = spotForm(f, fromPreflop.fields);
     store.set('postflop.form', f);
-    setTimeout(() => toast(`Ranges of ${fromPreflop.oopSeat} (OOP) and ${fromPreflop.ipSeat} (IP) after ${fromPreflop.where}. Pick a flop.`), 50);
+    setTimeout(() => toast(`Ranges of ${fromPreflop.oopSeat} (OOP) and ${fromPreflop.ipSeat} (IP) after ${fromPreflop.where}. ${fromPreflop.note ? `Set up in ${fromPreflop.note}. ` : ''}Pick a flop.`), 50);
   }
   // The accuracy a solve asks for: the form's, else the street's default.
   const accuracyOf = () => Number(f.accuracy) || defaultAccuracyPct(f.board);
@@ -224,6 +211,8 @@ export function postflopPage() {
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), presets, h('div', { class: 'sizes' }, rows),
       h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, onInput: (v) => { f.cap = v; save(); } })),
         field('Max bet (bb)', num(f.maxBet, { min: 0, step: 1, onInput: (v) => { f.maxBet = v ?? ''; save(); } }), 'live cap; blank: none'),
+        field('Bet step (bb)', num(f.increment, { min: 0, step: 0.5, onInput: (v) => { f.increment = v ?? ''; save(); } }), 'blank: any size'),
+        field('Min bet (bb)', num(f.minBet, { min: 0, step: 1, onInput: (v) => { f.minBet = v ?? ''; save(); } }), 'blank: none'),
         field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
@@ -245,7 +234,7 @@ export function postflopPage() {
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
         h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
         model,
-        f.model === 'icm' ? [field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : null),
+        f.model === 'icm' ? [field('Both players\' stacks (bb)', text(f.behind, { mono: true, placeholder: 'the effective stack each', onInput: (v) => { f.behind = v; save(); } }), 'out of position first'), field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : null),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
@@ -267,20 +256,8 @@ export function postflopPage() {
     // Fast: the server picks the accuracy (and says what it reached).
     if (args.mode === 'fast') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
-    if (f.cash) args.cash = f.cash;
-    const caps = {};
-    if (f.maxBet !== '' && f.maxBet != null && Number(f.maxBet) > 0) caps.max_bet = Number(f.maxBet);
-    if (f.maxRaises !== '' && f.maxRaises != null && Number(f.maxRaises) >= 0) caps.max_raises_per_street = Math.round(Number(f.maxRaises));
-    if (Object.keys(caps).length) args.caps = caps;
-    if (f.rake !== '' && f.rake != null && Number(f.rake) > 0) args.rake = { fraction: Number(f.rake) / 100, ...(Number(f.rakeCap) > 0 ? { cap: Number(f.rakeCap) } : {}) };
-    if (f.model === 'icm') {
-      const payouts = String(f.payouts).split(/[,\s]+/).filter(Boolean).map(Number);
-      if (!payouts.length || payouts.some((x) => !(x >= 0))) throw new Error('ICM: enter the payouts.');
-      args.equity = { model: 'icm', payouts };
-      const others = String(f.others).split(/[,\s]+/).filter(Boolean).map(Number);
-      args.table = { other_stacks: others };
-    }
-    return args;
+    // Rake, bet limits and ICM, all in big blinds (a cash game's dollars converted; postflopform.js).
+    return Object.assign(args, limitArgs(f));
   }
 
   // ---------- memory: shown live, asked before a big tree ----------
@@ -518,10 +495,8 @@ export function postflopPage() {
 
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
   function openPackSpot(a) {
-    f = { ...f, board: a.board, pot: a.pot, stack: a.stack, oop: typeof a.oop_range === 'string' ? a.oop_range : f.oop, ip: typeof a.ip_range === 'string' ? a.ip_range : f.ip, cap: a.cap || f.cap, preset: '',
-      // The pack's question exactly: no rake, caps or tournament model unless the pack has them.
-      rake: '', rakeCap: '', cash: '', model: 'chip', maxBet: '', maxRaises: '' };
-    if (a.bets) f.bets = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(a.bets[st]?.bet ?? f.bets[st]?.[0] ?? ''), String(a.bets[st]?.raise ?? f.bets[st]?.[1] ?? '')]]));
+    // The pack's question exactly: nothing of the form's last spot stays (postflopform.js).
+    f = spotForm(f, solveSpotFields(a).fields);
     if (a.accuracy) f.accuracy = a.accuracy;
     store.set('postflop.form', f);
     drawForm();
@@ -1333,7 +1308,7 @@ export function postflopPage() {
       solveInfo = r;
       store.set('postflop.handle', handle);
       store.set('postflop.solvedArgs', null);
-      store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: 'chip', file: path });
+      store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', file: path });
       stale.clear();
       solveTick++;
       locks.reset();
@@ -1342,7 +1317,7 @@ export function postflopPage() {
       treeFile = /\.theta$/i.test(path) ? path : null;
       treeAuto = null;
       markTree(false);
-      if (r.spot) { f = { ...f, board: r.spot.board ?? f.board, pot: r.spot.pot ?? f.pot, stack: r.spot.stack ?? f.stack }; store.set('postflop.form', f); drawForm(); }
+      if (r.spot) { f = spotForm(f, solveSpotFields(r.spot).fields); store.set('postflop.form', f); drawForm(); }
       history.length = 0;
       await go('r:0');
       if (simOn) showSims('r:0');

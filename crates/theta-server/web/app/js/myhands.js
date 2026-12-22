@@ -22,6 +22,7 @@ import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
+import { POSITIONS, spotForm, solveSpotFields } from './postflopform.js';
 import { REASONS, COSTS } from './exploit.js';
 
 /** A call explained against the fold: the call's parts in its own words (GTOpen 1.52.0's). */
@@ -460,7 +461,6 @@ export function myHandsPage() {
   async function openPostflop(d, r) {
     const s = d.open.spot;
     const bb = r.big_blind || 1;
-    const base = store.get('postflop.form', {});
     const own = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(s.bets?.[st]?.bet ?? ''), String(s.bets?.[st]?.raise ?? '')]]));
     let bets = own;
     let note = 'the review\'s own sizes (no room for more)';
@@ -478,8 +478,9 @@ export function myHandsPage() {
         }
       }
     } catch { /* no estimate: the review's own sizes */ }
-    const form = { ...base, board: s.board, pot: Math.round((s.pot / bb) * 100) / 100, stack: Math.round((s.stack / bb) * 100) / 100, oop: s.oop_range, ip: s.ip_range, bets, cap: Math.max(2, s.cap || 2), preset: null };
-    store.set('postflop.form', form);
+    const pos = (i) => (i != null && POSITIONS.includes(r.positions?.[i]) ? r.positions[i] : null);
+    const { fields } = solveSpotFields(s, bb);
+    store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2), oopPos: pos(d.open.oop), ipPos: pos(d.open.ip) }));
     handoff.postflop = null;
     toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}). Solve it to study it.`);
     location.hash = '#/postflop';

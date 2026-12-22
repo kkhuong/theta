@@ -244,14 +244,15 @@ pub fn stats(s: &Session) -> Value {
     let aiev: Vec<f64> = done.iter().filter_map(|h| h.result.as_ref().map(|r| r.allin_ev_bb)).collect();
     let (m, ci) = mean_ci(&net);
     let (ma, cia) = mean_ci(&aiev);
-    let decisions: Vec<&session::Decision> = s.hands.iter().chain(s.current.iter()).flat_map(|h| h.human.iter()).collect();
+    let all: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).collect();
+    let decisions: Vec<&session::Decision> = all.iter().flat_map(|h| h.human.iter()).collect();
     let loss: f64 = decisions.iter().map(|d| d.counted_loss_bb).sum();
+    let loss_chips: f64 = all.iter().map(|h| h.human.iter().map(|d| d.counted_loss_bb).sum::<f64>() * h.big_blind() as f64).sum();
     let mut worst: Vec<&&session::Decision> = decisions.iter().filter(|d| d.counted_loss_bb > 0.0).collect();
     worst.sort_by(|a, b| b.counted_loss_bb.total_cmp(&a.counted_loss_bb));
     // theta's thinking: per street, every re-solve (the time a decision waits when a solve is
     // needed) and every answer to a move of the human (re-solves, theta's own moves, dealing).
     let mut lat = json!({});
-    let all: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).collect();
     for (i, name) in ["preflop", "flop", "turn", "river"].iter().enumerate() {
         let mut v: Vec<u64> = all.iter().flat_map(|h| h.solve_ms.iter()).filter(|x| x.0 == i).map(|x| x.1).collect();
         let mut w: Vec<u64> = all.iter().flat_map(|h| h.wait_ms.iter()).filter(|x| x.0 == i).map(|x| x.1).collect();
@@ -266,6 +267,8 @@ pub fn stats(s: &Session) -> Value {
     json!({
         "hands": hands,
         "net_bb": net.iter().sum::<f64>(),
+        // Chips are summed hand by hand: a tournament's big blind changes, so chips are not net_bb x one big blind.
+        "net_chips": done.iter().map(|h| h.table.net[HUMAN]).sum::<i64>(),
         "bb_per_100": m * 100.0,
         "bb_per_100_ci95": ci * 100.0,
         "allin_ev_bb": aiev.iter().sum::<f64>(),
@@ -275,6 +278,7 @@ pub fn stats(s: &Session) -> Value {
         // Reviewed against a solve whose first decisions had not settled (theta_postflop::settle): not graded.
         "unsettled_decisions": decisions.iter().filter(|d| !d.settled).count(),
         "ev_loss_bb": loss,
+        "ev_loss_chips": loss_chips,
         "ev_loss_bb_per_100": if hands > 0 { loss / hands as f64 * 100.0 } else { 0.0 },
         "biggest_mistakes": worst.iter().take(5).map(|d| json!({
             "hand": d.hand, "street": d.street, "combo": d.combo, "line": d.line,
@@ -568,6 +572,8 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
             "hand": n,
             "ante": if s.tournament.is_some() { format!("level {}: {}", h.level + 1, session::level_text(&h.table.structure)) } else { s.settings.ante_text() },
             "level": h.level + 1,
+            // The chips of a big blind when this hand was played: what every *_bb of the hand is counted in.
+            "big_blind": h.big_blind(),
             "finished": h.finished,
             "your_cards": cards(&h.table.hole[HUMAN]),
             "theta_cards": if h.finished { json!(cards(&h.table.hole[THETA])) } else { Value::Null },
@@ -605,7 +611,7 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
         None => s.settings.ante_text(),
     };
     let v = json!({"session": s.id, "ante": ante, "stats": st, "hands": all.iter().filter(|h| h.finished).map(|h| json!({
-        "hand": h.number, "net_bb": h.result.as_ref().map(|r| r.net_bb), "allin_ev_bb": h.result.as_ref().map(|r| r.allin_ev_bb),
+        "hand": h.number, "big_blind": h.big_blind(), "net_bb": h.result.as_ref().map(|r| r.net_bb), "allin_ev_bb": h.result.as_ref().map(|r| r.allin_ev_bb),
         "ev_loss_bb": h.human.iter().map(|d| d.counted_loss_bb).sum::<f64>(), "your_cards": cards(&h.table.hole[HUMAN])})).collect::<Vec<_>>(),
         "history": hist});
     let t = format!("{}\n{}", serde_json::to_string_pretty(&st).unwrap(), "");
