@@ -98,6 +98,13 @@ pub(super) struct Book {
     /// Decisions given incentives by postflop_incentives.
     incentives: Vec<String>,
     edits: Vec<Edit>,
+    /// Why the strategies shown are not yet those of the spot as it is nodelocked now: set when nodelocks change and
+    /// no iteration follows (`max_iterations` 0; a nodelock writes its rows into the strategy sums and an undo cannot
+    /// take them back out), cleared by the next solve that iterates (`run_solver_with`). Reported as `stale` in every
+    /// answer that shows strategies or results, so an old answer is never shown as current.
+    pub(super) stale: Option<String>,
+    /// Edits dropped by the caps (MAX_EDITS, MAX_EDIT_BYTES): undo_all then goes back only as far as the oldest kept.
+    dropped: usize,
 }
 
 impl Book {
@@ -109,6 +116,10 @@ impl Book {
 
 /// At most this many edits are kept for undo (the oldest go first).
 const MAX_EDITS: usize = 200;
+/// And at most this many bytes of them: an edit keeps each nodelocked decision's rows (actions x 1326 f64, 32 KB for
+/// three actions), so 200 `unlock_all` or `all_runouts` edits over hundreds of nodelocked rivers would otherwise hold
+/// gigabytes. The newest edit is always kept.
+const MAX_EDIT_BYTES: usize = 64 << 20;
 
 /// One postflop_lock / postflop_incentives call: what each decision it changed had before.
 struct Edit {
@@ -148,11 +159,28 @@ impl Edit {
     fn commit(self, spot: &mut Spot) {
         if !self.nodes.is_empty() {
             let edits = &mut spot.nodelocks.edits;
-            if edits.len() == MAX_EDITS {
-                edits.remove(0);
-            }
             edits.push(self);
+            // The oldest go first, by count and by bytes (the newest stays even alone over the byte cap).
+            let mut bytes: usize = edits.iter().map(Edit::bytes).sum();
+            let mut drop = 0;
+            while edits.len() - drop > 1 && (edits.len() - drop > MAX_EDITS || bytes > MAX_EDIT_BYTES) {
+                bytes -= edits[drop].bytes();
+                drop += 1;
+            }
+            edits.drain(..drop);
+            spot.nodelocks.dropped += drop;
         }
+    }
+
+    /// The memory the edit keeps (its rows, masks, incentives and paths).
+    fn bytes(&self) -> usize {
+        self.nodes
+            .iter()
+            .map(|p| {
+                let rows = p.lock.as_ref().map_or(0, |(r, m)| r.iter().map(|x| x.len() * 8).sum::<usize>() + m.len());
+                p.path.len() + rows + p.incentives.as_ref().map_or(0, |x| x.len() * 4) + std::mem::size_of::<Prior>()
+            })
+            .sum()
     }
 }
 
@@ -358,6 +386,11 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
                 return Err(format!("strategy: \"{key}\" is not \"all\", a hand class or a hand"));
             }
             if level == 2 && blocked(&spot.hands[matches[0]], &board) {
+                // With all_runouts, a combo the turn or river card blocks is not in the hand on that runout: nothing to
+                // set there (it is set on every other). A card of the spot's own board is a mistake on any runout.
+                if a.all_runouts && !blocked(&spot.hands[matches[0]], &spot.board) {
+                    continue;
+                }
                 return Err(format!("strategy: {key} shares a card with the board {board}"));
             }
             for i in matches {
@@ -481,49 +514,67 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let mut frozen = Vec::new();
     let mut kind = "all";
     let mut edit = Edit::new();
-    for t in &targets {
-        edit.remember(&spot, t)?;
-        if a.unlock {
+    // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
+    // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
+    let applied = (|| -> Result<(), String> {
+        for t in &targets {
+            edit.remember(&spot, t)?;
+            if a.unlock {
+                if spot.fast {
+                    spot.engine.fast_unlock(t)?;
+                } else {
+                    spot.engine.cmd(&format!("unlock_node {t}"))?;
+                }
+                set_listed(&mut spot.locked, t, false);
+                set_listed(&mut spot.nodelocks.held, t, false);
+                continue;
+            }
+            let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
+                exploit::least_exploitable(&mut spot, t, &a, &labels)?
+            } else {
+                lock_rows(&mut spot, t, &a, &labels)?
+            };
+            if a.partial && !named.iter().any(|x| *x) {
+                // Every hand named is blocked by this runout's card (all_runouts): nothing to nodelock here.
+                if a.all_runouts && targets.len() > 1 {
+                    continue;
+                }
+                return Err("partial: name the hands to lock (strategy or ranges)".into());
+            }
+            frozen.extend(hold_earlier(&mut spot, t, earlier, &mut edit)?);
             if spot.fast {
-                spot.engine.fast_unlock(t)?;
+                spot.engine.fast_lock(t, &strat, if a.partial { Some(&named) } else { None })?;
             } else {
-                spot.engine.cmd(&format!("unlock_node {t}"))?;
+                let numbers: Vec<String> = strat.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
+                spot.engine.cmd(&format!("set_strategy {t} {}", numbers.join(" ")))?;
+                if a.partial {
+                    let mask: Vec<&str> = named.iter().map(|x| if *x { "1" } else { "0" }).collect();
+                    spot.engine.cmd(&format!("combo_lock_node {t} {}", mask.join(" ")))?;
+                } else {
+                    spot.engine.cmd(&format!("lock_node {t}"))?;
+                }
             }
-            set_listed(&mut spot.locked, t, false);
-            set_listed(&mut spot.nodelocks.held, t, false);
-            continue;
-        }
-        let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
-            exploit::least_exploitable(&mut spot, t, &a, &labels)?
-        } else {
-            lock_rows(&mut spot, t, &a, &labels)?
-        };
-        if a.partial && !named.iter().any(|x| *x) {
-            return Err("partial: name the hands to lock (strategy or ranges)".into());
-        }
-        frozen.extend(hold_earlier(&mut spot, t, earlier, &mut edit)?);
-        if spot.fast {
-            spot.engine.fast_lock(t, &strat, if a.partial { Some(&named) } else { None })?;
-        } else {
-            let numbers: Vec<String> = strat.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
-            spot.engine.cmd(&format!("set_strategy {t} {}", numbers.join(" ")))?;
             if a.partial {
-                let mask: Vec<&str> = named.iter().map(|x| if *x { "1" } else { "0" }).collect();
-                spot.engine.cmd(&format!("combo_lock_node {t} {}", mask.join(" ")))?;
-            } else {
-                spot.engine.cmd(&format!("lock_node {t}"))?;
+                kind = "partial";
             }
+            set_listed(&mut spot.locked, t, true);
+            // Set on purpose now: no longer only earlier play kept as solved.
+            set_listed(&mut spot.nodelocks.held, t, false);
         }
-        if a.partial {
-            kind = "partial";
+        Ok(())
+    })();
+    if let Err(e) = applied {
+        for prior in edit.nodes.iter().rev() {
+            let _ = restore(&mut spot, prior);
         }
-        set_listed(&mut spot.locked, t, true);
-        // Set on purpose now: no longer only earlier play kept as solved.
-        set_listed(&mut spot.nodelocks.held, t, false);
+        return Err(e);
     }
     edit.commit(&mut spot);
     let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
     let run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))?;
+    if max_iterations == 0 {
+        spot.nodelocks.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
+    }
     let node = node_report(&mut spot, &path, labels, a.hands)?;
     let after = results_json(&spot);
     let compare = compare_nodes(&node_before, &node, &before, &after);
@@ -613,13 +664,24 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     }
     let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
     let run = if changed.is_empty() { Value::Null } else { run_solver(spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))? };
+    if !changed.is_empty() && max_iterations == 0 {
+        // The strategy sums still hold what the undone nodelocks wrote: the shown strategies are the old ones.
+        spot.nodelocks.stale = Some(format!("{} without a solve (max_iterations 0): the strategies shown are from before; solve again", if a.unlock_all { "unlocked" } else { "nodelock edit undone" }));
+    }
     let after = results_json(spot);
     let what = if a.unlock_all { "unlocked all" } else if a.undo_all { "undid every nodelock edit" } else { "undid the nodelock edit" };
-    Ok(Output {
-        text: format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.locked.len()),
-        json: json!({"handle": a.handle, "changed": changed, "locked": spot.locked, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
-                     "before": before, "after": after, "run": run}),
-    })
+    let mut text = format!("{what}: {} decision(s); {} nodelocked now", changed.len(), spot.locked.len());
+    let mut json = json!({"handle": a.handle, "changed": changed, "locked": spot.locked, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
+                          "before": before, "after": after, "run": run});
+    if a.undo_all && spot.nodelocks.dropped > 0 {
+        // The oldest edits were not kept (the caps): the nodelocks are as they were after them, not as solved.
+        text.push_str(&format!("; {} older edit(s) were not kept, so their nodelocks stay (unlock_all clears every nodelock)", spot.nodelocks.dropped));
+        json["edits_dropped"] = json!(spot.nodelocks.dropped);
+    }
+    if let Some(why) = &spot.nodelocks.stale {
+        text.push_str(&format!("\nnot solved since: {why}"));
+    }
+    Ok(Output { text, json })
 }
 
 /// `earlier`: nodelock the earlier play of `path` at its current strategy (decisions nodelocked already stay as they
@@ -880,6 +942,10 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
             }
         }
         (None, Some(_), _) => return Err("incentives: give the line of the decision".into()),
+    }
+    if !edit.nodes.is_empty() {
+        // Set without a solve: the strategies shown are those before the incentives until the spot is solved on.
+        spot.nodelocks.stale = Some("incentives changed without a solve: solve again (postflop_resolve)".into());
     }
     edit.commit(&mut spot);
     let list = incentive_list(&spot);
