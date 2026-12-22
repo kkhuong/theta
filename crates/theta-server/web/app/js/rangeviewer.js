@@ -22,10 +22,16 @@
 //       unit:    'bb' | '$' | 'chips' | '%' (EV unit label)
 //       evModes: optional [{ id, label, value(cell) -> number | null, note }]: more displays drawn as
 //                diverging EV heat (the preflop page's EV vs fold / EV vs best)
+//       evUnits: optional [{ id, label, symbol, title, native, value(cell or combo) -> number | null, map(ev) -> number }]:
+//                the EV units of the view (under ICM: chip EV bb, CSTE, CSTE % of pot, $EV, TEQ; postflop.js); a select
+//                next to the display picks one (kept in the store), the first is the default. A unit converts every EV
+//                the viewer shows: cells and combos by `value`, action EVs by `map` (none: left out); `native` keeps
+//                the data's own EVs. One unit or none: no select.
 //       continuation: true adds the Continuation display (every action but the fold, how often and how)
 //       aevBest per cell (optional): EV of each action minus the best other action ("vs best" column)
 //   rv.setRange(weights169, { label }) a plain range (one colour), e.g. a player's range at a node
 //   rv.isolated()    the action indexes shown alone (legend / 1-9); onIsolate(indexes) on a change
+//   onUnit(unit) after the EV unit select changes (the unit now shown)
 //   onContextMenu(classIndex, event) right-click or Shift+F10 / the menu key on a hand
 //
 // Keyboard (grid focused): arrows move, Enter selects, Esc clears, 1-9 isolate an action, 0 shows all,
@@ -44,7 +50,7 @@ function cssVar(el, name) {
   return getComputedStyle(el).getPropertyValue(name).trim();
 }
 
-export function createRangeViewer({ title = '', compact = false, onSelect, onHover, onImport, showDetail = true, onContextMenu, onIsolate } = {}) {
+export function createRangeViewer({ title = '', compact = false, onSelect, onHover, onImport, showDetail = true, onContextMenu, onIsolate, onUnit } = {}) {
   let hoverCb = onHover;
   const canvas = h('canvas', { class: 'rv-canvas', tabindex: 0, role: 'img', 'aria-roledescription': 'hand grid' });
   const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
@@ -73,7 +79,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
 
   // ---------- tools ----------
   const displaySel = h('select', { class: 'rv-display', 'aria-label': 'Grid shows' });
-  displaySel.addEventListener('change', () => { display = displaySel.value; draw(); });
+  displaySel.addEventListener('change', () => { display = displaySel.value; fillUnits(); draw(); });
   const HEIGHT_LABEL = { range: 'Weight', normalized: 'Normalized', full: 'Full' };
   const heightBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Cell height (H): the hand\'s weight in the range, its weight relative to the heaviest hand, or full', 'aria-pressed': String(heightByWeight) }, HEIGHT_LABEL[heightMode] || 'Weight');
   heightBtn.addEventListener('click', () => toggleHeight());
@@ -81,11 +87,28 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   copyBtn.addEventListener('click', () => copyMenu(copyBtn));
   const evBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Each hand\'s EV in the corner of its cell (E); shown when the cells are big enough', 'aria-pressed': String(evInCells) }, 'EV in cells');
   evBtn.addEventListener('click', () => toggleEvCells());
-  tools.append(displaySel, heightBtn, evBtn, copyBtn);
+  // EV unit (data.evUnits): kept across views; the data as given to set(), before the conversion.
+  let evUnitId = store.get('rv.evunit', null);
+  let given = null;
+  let shownUnit = null; // the unit the view shows (one of data.evUnits), null without units
+  const unitSel = h('select', { class: 'rv-display', 'aria-label': 'EV unit' });
+  unitSel.hidden = true;
+  unitSel.addEventListener('change', () => {
+    // Off (Strategy display only): no EV in the cells, as the E key does.
+    const off = unitSel.value === 'off';
+    if (evInCells === off) toggleEvCells();
+    if (off) return;
+    evUnitId = unitSel.value;
+    store.set('rv.evunit', evUnitId);
+    if (given) set(given);
+    onUnit?.(shownUnit);
+  });
+  tools.append(displaySel, unitSel, heightBtn, evBtn, copyBtn);
   function toggleEvCells() {
     evInCells = !evInCells;
     store.set('rv.evcells', evInCells);
     evBtn.setAttribute('aria-pressed', String(evInCells));
+    fillUnits();
     draw();
   }
   if (onImport) {
@@ -125,11 +148,42 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     clear(displaySel, opts.map(([v, t]) => h('option', { value: v, selected: v === display }, t)));
     displaySel.hidden = opts.length < 2;
     evBtn.hidden = compact || !hasEv || !!data.plain;
+    fillUnits();
+  }
+
+  /** The EV unit select (data.evUnits): the units, after Off on the Strategy display (the EV in the cells'
+   *  corners, which the EV in cells button toggles in views without units). */
+  function fillUnits() {
+    const us = (given?.evUnits || []).filter(Boolean);
+    if (us.length < 2 || !shownUnit || data.plain) { unitSel.hidden = true; return; }
+    const strat = display === 'strategy';
+    const opts = (strat ? [{ id: 'off', label: 'Off', title: 'No EV in the cells' }] : []).concat(us);
+    const cur = strat && !evInCells ? 'off' : shownUnit.id;
+    clear(unitSel, opts.map((x) => h('option', { value: x.id, selected: x.id === cur, title: x.title || '' }, x.label)));
+    unitSel.title = opts.find((x) => x.id === cur)?.title || '';
+    unitSel.hidden = false;
+    evBtn.hidden = true;
   }
 
   // ---------- data ----------
+  /** `d` in the chosen EV unit (data.evUnits); the unit select is filled here. */
+  function inUnit(d) {
+    const us = (d.evUnits || []).filter(Boolean);
+    shownUnit = null;
+    if (us.length < 2) return d;
+    const u = us.find((x) => x.id === evUnitId) || us[0];
+    shownUnit = u;
+    if (u.native) return { ...d, unit: u.symbol ?? d.unit };
+    const num = (x) => (x != null && Number.isFinite(x) ? x : null);
+    const map = (x) => (u.map && num(x) != null ? u.map(x) : null);
+    const conv = (c) => (c ? { ...c, ev: num(u.value(c)), aev: c.aev && u.map ? c.aev.map(map) : undefined, aevBest: undefined } : c);
+    const combos = d.combos ? new Map([...d.combos].map(([k, list]) => [k, list.map(conv)])) : d.combos;
+    return { ...d, unit: u.symbol, cells: d.cells.map(conv), combos, actions: d.actions.map((a) => ({ ...a, ev: map(a.ev) ?? undefined })) };
+  }
+
   function set(next) {
-    data = { actions: [], cells: new Array(169).fill(null), combos: null, unit: 'bb', ...next };
+    given = next;
+    data = inUnit({ actions: [], cells: new Array(169).fill(null), combos: null, unit: 'bb', ...next });
     data.plain = false;
     // Keep isolation only if the actions are the same.
     const sig = data.actions.map((a) => a.label).join('|');
@@ -146,6 +200,9 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     const a = { ...RANGE_ACTION, label, index: 0, color: color || RANGE_ACTION.color };
     const cells = Array.from({ length: 169 }, (_, k) => (weights[k] > 0 ? { w: weights[k], s: [1] } : null));
     data = { actions: [a], cells, combos: null, unit: 'bb', plain: true };
+    given = null;
+    shownUnit = null;
+    unitSel.hidden = true;
     isolated = new Set();
     updateDisplayOptions();
     legend();
@@ -703,6 +760,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
 
   return {
     el, detailEl, set, setRange, select,
+    /** The EV unit shown (one of set()'s evUnits), or null. */
+    evUnit: () => shownUnit,
     get selected() { return selected; },
     /** Hover a hand from outside (a grid shown beside this one); null clears. Does not call onHover. */
     setCursor(k) { if (k === cursor) return; cursor = k; draw(); detail(); },

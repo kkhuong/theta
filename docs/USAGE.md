@@ -571,6 +571,16 @@ A player's `ev` and `equity` (also in `values`) are means over his hands weighte
   the chip EV of the same strategies; the reply gives that chip EV beside it (`chip_ev`, in chips) and says so in
   `eqr_note`. Without a chip EV EQR does not exist (`null`). EQR is defined at decisions only (a chance node has no
   pot of its own in the reply).
+- **ICM EV units** (GTO Wizard's; `ev_units: "payout"` with a ladder: icm, mtt_icm, fgs, continuation): each
+  decision of `postflop_node` has `icm_units` with the basis (`chips_in_play`: every stack behind of every player
+  left plus the pot; `prizes_left`: the ladder's places 1 to the players left, bounties not included; `pot`;
+  `table_ev`: OOP's + IP's EV here), each player's `fold_value` (his EV if he folded now) and `per_payout` (one
+  payout unit in each unit), and every grid cell, hand and class value carries `icm_units`: `usd` (EV − fold value),
+  `cste` (`usd` × chips in play ÷ prizes left, in bb), `cste_pot` (CSTE ÷ pot, 1 = 100%) and `teq` (`usd` ÷ table EV).
+  One function computes them (`theta_payout::evunits::ev_units`). GTO Wizard's own chip count can differ (its
+  K♠7♦2♣ example implies 366.2bb where 9 × its average stack is 353.75bb), so its CSTE can differ by a few % while
+  the ratios match. The app's range viewer offers these units in an EV unit select (chip EV in bb stays the default;
+  none under chip EV).
 - **Where the app shows EQR:** only where it exists. A node, grid or table where EQR is not defined at all (ICM
   without a chip EV; preflop by default, below) has no EQR column, value or legend; inside a node that has EQR, a
   hand with EQ 0 shows "–" (GTO Wizard sends 0 there). The API keeps returning `null` where EQR is undefined.
