@@ -102,3 +102,118 @@ fn load_tree_uses_the_files_ranges() {
     assert_eq!(run(&mut other, "calc_ev OOP r:0"), want_ev);
     assert_eq!(run(&mut other, "show_range OOP r:0"), run(&mut same, "show_range OOP r:0"));
 }
+
+/// The 1326 combo names in Pio's order (`show_hand_order`).
+fn hand_order(s: &mut Session) -> Vec<String> {
+    run(s, "show_hand_order").split_whitespace().map(String::from).collect()
+}
+
+/// A river solved by hand: OOP holds one bluff catcher (AcQh), IP one nut hand (KhKs, a set) and one air hand
+/// (6c5d), pot 100, IP may bet the pot, OOP may only check, call or fold. At the equilibrium IP bets the set
+/// always and the air half the time (one bluff per two value bets), OOP calls half the time; EVs (share of the
+/// pot, Pio's convention): OOP 25, IP 75; per combo the set 150, the air 0. Checked on `pio_cfr`, the walk
+/// that converges here (the others: `walks_converge_on_a_river`); this guards the output side: which row is
+/// which action, which column which combo, EV units.
+#[test]
+fn polar_river_matches_the_hand_solution() {
+    for alg in ["pio_cfr"] {
+        let mut s = polar(alg);
+        let res = run(&mut s, "calc_results");
+        let val = |key: &str| -> f64 {
+            res.lines().find(|l| l.starts_with(key)).unwrap().rsplit(':').next().unwrap().trim().parse().unwrap()
+        };
+        assert!((val("EV OOP") - 25.0).abs() < 1.0, "{alg}: {res}");
+        assert!((val("EV IP") - 75.0).abs() < 1.0, "{alg}: {res}");
+        let names = hand_order(&mut s);
+        let at = |n: &str| names.iter().position(|x| x == n).unwrap_or_else(|| panic!("{n} not in hand order"));
+        assert_eq!(run(&mut s, "show_children r:0:c").trim(), "r:0:c:c\nr:0:c:b100", "{alg}");
+        let strat = nums(&run(&mut s, "show_strategy r:0:c"));
+        assert_eq!(strat.len(), 2, "{alg}");
+        let (kk, air, aq) = (at("KsKh"), at("6c5d"), at("AcQh"));
+        assert!(strat[1][kk] > 0.97, "{alg}: the set bets {}", strat[1][kk]);
+        assert!((strat[1][air] - 0.5).abs() < 0.05, "{alg}: the air bluffs {}", strat[1][air]);
+        let call = nums(&run(&mut s, "show_strategy r:0:c:b100"));
+        assert_eq!(run(&mut s, "show_children r:0:c:b100").trim(), "r:0:c:b100:f\nr:0:c:b100:c", "{alg}");
+        assert!((call[1][aq] - 0.5).abs() < 0.05, "{alg}: OOP calls {}; {res}", call[1][aq]);
+        let ev_ip = nums(&run(&mut s, "calc_ev IP r:0:c"));
+        assert!((ev_ip[0][kk] - 150.0).abs() < 3.0, "{alg}: the set's EV {}", ev_ip[0][kk]);
+        assert!(ev_ip[0][air].abs() < 3.0, "{alg}: the air's EV {}", ev_ip[0][air]);
+        let ev_oop = nums(&run(&mut s, "calc_ev OOP r:0"));
+        assert!((ev_oop[0][aq] - 25.0).abs() < 1.5, "{alg}: AcQh's EV {}", ev_oop[0][aq]);
+    }
+}
+
+fn polar(alg: &str) -> Session {
+    let mut s = Session::new();
+    for l in [
+        "set_threads 2",
+        "set_range OOP AcQh",
+        "set_range IP KhKs,6c5d",
+        "set_board KcQd7h4s2c",
+        "set_pot 0 0 100",
+        "set_eff_stack 100",
+        "set_bet_sizes oop,river,bet,",
+        "set_bet_sizes ip,river,bet,100",
+        "set_bet_sizes oop,river,raise,",
+        "set_bet_sizes ip,river,raise,",
+        &format!("set_algorithm {alg}"),
+    ] {
+        assert!(run(&mut s, l).contains("ok"), "{alg} {l}");
+    }
+    let r = run(&mut s, "build_tree");
+    assert!(r.starts_with("build_tree ok"), "{alg} {r}");
+    run(&mut s, "go 3000 steps");
+    run(&mut s, "wait_for_solver");
+    s
+}
+
+fn exploitable(s: &mut Session) -> f64 {
+    let res = run(s, "calc_results");
+    res.lines().find(|l| l.starts_with("Exploitable for")).unwrap().rsplit(':').next().unwrap().trim().parse().unwrap()
+}
+
+/// Every Pio walk should drive a 2-combo river to equilibrium. Measured 2026-12-22 on origin/main (3000
+/// iterations; pot 100): pio_cfr 0.000, auto / v4_small 2.13, v4_large 2.47, original_pio 25.0 (and on the
+/// golden river spot after 5000: auto 0.66, v4_large 0.79, original_pio 23.2, pio_cfr 0.001). Ignored until the
+/// walks are fixed: see ~/Code/handoff/theta-2026-12-22/audit-pio.md.
+#[test]
+#[ignore = "BUG (audit-pio): v4_small, v4_large and original_pio stall above the equilibrium"]
+fn walks_converge_on_a_river() {
+    let mut bad = vec![];
+    for alg in ["auto", "v4_small", "v4_large", "pio_cfr", "original_pio"] {
+        let mut s = polar(alg);
+        let e = exploitable(&mut s);
+        if e > 0.1 {
+            bad.push(format!("{alg}: exploitable for {e} of a 100 pot"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+#[ignore]
+fn probe_original_pio_steps() {
+    let mut s = Session::new();
+    for l in [
+        "set_threads 1", "set_range OOP AcQh", "set_range IP KhKs,6c5d", "set_board KcQd7h4s2c",
+        "set_pot 0 0 100", "set_eff_stack 100", "set_bet_sizes oop,river,bet,", "set_bet_sizes ip,river,bet,100",
+        "set_bet_sizes oop,river,raise,", "set_bet_sizes ip,river,raise,", "set_algorithm original_pio",
+    ] {
+        run(&mut s, l);
+    }
+    run(&mut s, "build_tree");
+    let names = hand_order(&mut s);
+    let at = |n: &str| names.iter().position(|x| x == n).unwrap();
+    let (kk, air, aq) = (at("KsKh"), at("6c5d"), at("AcQh"));
+    for i in 0..8 {
+        let ip = nums(&run(&mut s, "show_strategy r:0:c"));
+        let oop = nums(&run(&mut s, "show_strategy r:0:c:b100"));
+        let ev = nums(&run(&mut s, "calc_ev IP r:0:c"));
+        println!(
+            "STEP {i}: IP kk check/bet {:.4}/{:.4} air {:.4}/{:.4} | OOP fold/call {:.4}/{:.4} | ev kk {:.2} air {:.2}",
+            ip[0][kk], ip[1][kk], ip[0][air], ip[1][air], oop[0][aq], oop[1][aq], ev[0][kk], ev[0][air]
+        );
+        run(&mut s, "go 1 steps");
+        run(&mut s, "wait_for_solver");
+    }
+}
