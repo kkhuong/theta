@@ -433,7 +433,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
 /// (% of the 1,326 combos, by tens), payoff.
 pub fn region(rec: &Record) -> String {
     let i = &rec.inputs;
-    let spr = i.behind_bb.iter().cloned().fold(f64::INFINITY, f64::min) / i.pot_bb;
+    let spr = i.eff_stack_bb() / i.pot_bb;
     let b = [0.0, 1.0, 2.0, 4.0, 8.0, f64::INFINITY];
     let k = b.windows(2).position(|w| spr >= w[0] && spr < w[1]).unwrap_or(4);
     let width = i.solver_weights().ok().map(|w| w.iter().map(|r| r.iter().map(|&x| x as f64).sum::<f64>()).fold(0.0, f64::max) / 1326.0 * 100.0).unwrap_or(f64::NAN);

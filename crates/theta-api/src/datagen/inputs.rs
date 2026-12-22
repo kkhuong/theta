@@ -28,7 +28,8 @@ pub struct Inputs {
     pub suit_perm: String,
     /// Position names in action order (first to act first).
     pub order: Vec<String>,
-    /// Chips behind of each player at the flop, big blinds, in `order`.
+    /// Chips behind of each player at the flop, big blinds, in `order` (each player's own stack: under ICM one may
+    /// cover the other; the solve plays for the smaller, `eff_stack_bb`).
     pub behind_bb: Vec<f64>,
     /// The pot at the flop and the dead money in it (all of it: postflop the pot is dead money), big blinds.
     pub pot_bb: f64,
@@ -188,7 +189,13 @@ impl Inputs {
             return Err("the spot's tournament does not match the mix".into());
         }
         let pot = spot.pot_bb as f64;
-        let behind = spot.spr() * pot;
+        // Each player's own chips behind: a tournament's two stacks (one covers the other), else the effective
+        // stack for both; one division of the drawn hundredths, so the solver's effective stack is the smaller
+        // tournament stack to the bit.
+        let behind_bb = match &spot.tour {
+            Some(t) => t.behind_centi.iter().map(|&c| c as f64 / 100.0).collect(),
+            None => vec![(spot.spr_centi * spot.pot_bb) as f64 / 100.0; 2],
+        };
         let payoff = match (&icm, &spot.tour) {
             (Some(t), Some(tour)) => {
                 let mut stacks = vec![t.behind[0], t.behind[1]];
@@ -213,7 +220,7 @@ impl Inputs {
             canonical_board: spot.canonical.clone(),
             suit_perm: spot.suit_perm.clone(),
             order: vec!["oop".into(), "ip".into()],
-            behind_bb: vec![behind, behind],
+            behind_bb,
             pot_bb: pot,
             dead_bb: pot,
             ante: mix.tags.ante.clone(),
@@ -287,7 +294,13 @@ impl Inputs {
         Ok(())
     }
 
-    /// Whether the flop solver of this build can solve it (two players, equal stacks, no rake or bounties).
+    /// The effective stack: the smallest chips behind of the players (what the flop solver plays for).
+    pub fn eff_stack_bb(&self) -> f64 {
+        self.behind_bb.iter().cloned().fold(f64::INFINITY, f64::min)
+    }
+
+    /// Whether the flop solver of this build can solve it (two players, no rake or bounties; under chips equal
+    /// stacks, under ICM the stacks are the tournament's own).
     pub fn solvable(&self) -> Result<(), String> {
         self.check()?;
         if self.players() != 2 {
@@ -296,8 +309,13 @@ impl Inputs {
         if self.rake.is_some() || self.payoff.bounties.is_some() {
             return Err("rake and bounties are not solved by this build yet".into());
         }
-        if self.behind_bb[0] != self.behind_bb[1] {
-            return Err("unequal chips behind: the flop solver takes one effective stack".into());
+        if self.payoff.kind == "chip" && self.behind_bb[0] != self.behind_bb[1] {
+            return Err("unequal chips behind in a chip game: the flop solver takes one effective stack".into());
+        }
+        if let Some(st) = &self.payoff.stacks_bb {
+            if st.len() < 2 || st[..2] != self.behind_bb[..] {
+                return Err("payoff.stacks_bb must start with the players' chips behind (behind_bb)".into());
+            }
         }
         Ok(())
     }

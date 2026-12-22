@@ -505,7 +505,7 @@ fn fake_solved(i: &Inputs, value: f64, converged: bool) -> Solved {
 }
 
 fn spr_centi(i: &Inputs) -> u64 {
-    (i.behind_bb[0] / i.pot_bb * 100.0).round() as u64
+    (i.eff_stack_bb() / i.pot_bb * 100.0).round() as u64
 }
 
 fn fake_solve(i: &Inputs) -> Result<Solved, String> {
@@ -1152,6 +1152,30 @@ fn records_carry_their_complete_spot() {
             assert_eq!(i.payoff.swing, vec![i.pot_bb; 2]);
         }
     }
+}
+
+/// Each player's own chips behind: under ICM the tournament's two stacks (one covers the other), the same numbers
+/// as payoff.stacks_bb and the solver's ICM; the effective stack is the drawn SPR x pot to the bit.
+#[test]
+fn records_carry_each_players_own_stack() {
+    let mut covered = 0;
+    for m in [1, 2, 3, 4] {
+        for n in 16_777_216..16_777_216 + 40 {
+            let spot = draw(m, n);
+            let i = Inputs::new(mix(m), &spot).unwrap();
+            assert!(i.solvable().is_ok());
+            assert_eq!(i.behind_bb.iter().cloned().fold(f64::INFINITY, f64::min), (spot.spr_centi * spot.pot_bb) as f64 / 100.0, "mix {m} spot {n}");
+            if let Some(t) = &spot.tour {
+                let own: Vec<f64> = t.behind_centi.iter().map(|&c| c as f64 / 100.0).collect();
+                assert_eq!(i.behind_bb, own, "mix {m} spot {n}");
+                assert_eq!(i.payoff.stacks_bb.as_ref().unwrap()[..2], own[..]);
+                covered += usize::from(own[0] != own[1]);
+            } else {
+                assert_eq!(i.behind_bb[0], i.behind_bb[1]);
+            }
+        }
+    }
+    assert!(covered > 20, "{covered} ICM spots where one stack covers the other");
 }
 
 /// The hard rule: a record made by the real solver, read back as JSON, solved again from its `inputs` alone (no

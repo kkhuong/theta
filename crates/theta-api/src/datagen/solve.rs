@@ -201,7 +201,7 @@ pub fn solve_inputs_at(inputs: &Inputs, device: FlopDevice, target_pct: f64) -> 
         None => FlopPayoff::Chips,
     };
     let b = bets(inputs);
-    let run = |iters: u32| theta_postflop::realize::solve_flop_full(device, &inputs.board, inputs.pot_bb, inputs.behind_bb[0], &b, [&w[0], &w[1]], target_pct, iters, payoff);
+    let run = |iters: u32| theta_postflop::realize::solve_flop_full(device, &inputs.board, inputs.pot_bb, inputs.eff_stack_bb(), &b, [&w[0], &w[1]], target_pct, iters, payoff);
     let mut f = run(inputs.solver.max_iterations)?;
     let mut retried = false;
     if !f.converged && inputs.solver.retry_max_iterations > inputs.solver.max_iterations {

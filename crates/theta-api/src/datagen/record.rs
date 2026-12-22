@@ -319,7 +319,8 @@ pub fn check_outputs(i: &Inputs, o: &Outputs, import: bool) -> Result<(), Refusa
     }
     let icm = i.payoff.kind != "chip";
     for (p, po) in o.players.iter().enumerate() {
-        let behind = i.behind_bb[p];
+        // The most a combo can win or lose beyond the pot: the effective stack.
+        let behind = i.eff_stack_bb();
         let ev = arr(&po.ev, n, "ev")?;
         let cd = arr(&po.checkdown, n, "checkdown")?;
         let br = arr(po.br.as_ref().ok_or_else(|| Refusal::Schema("br missing".into()))?, n, "br")?;
