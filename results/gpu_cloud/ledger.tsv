@@ -32,3 +32,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-21T10:00:57Z	6mx8b4s8739s8l	NVIDIA GeForce RTX 4090	secure	0.89	2	0.020	runpod billing	41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9	launcher test (--code)
 2026-12-21T10:53:41Z	aobx0ruafsz4p7	NVIDIA GeForce RTX 4090	secure	0.89	26	0.386	estimate (rate x minutes)	41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9	compile and test check of a9d870b
 2026-12-21T11:22:58Z	j2heuosxki0zk3	CPU cpu3c x8	secure	0.24	15	0.060	estimate (rate x minutes)	652a823	CubeCL CI tests on lavapipe; first real use of the results copy
+2026-12-22T13:58:37Z	jg3mpv6deycf1r	CPU cpu3c x16	secure	0.48	29	0.232	estimate (rate x minutes)	-	
