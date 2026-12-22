@@ -424,12 +424,18 @@ fn cold_again_warm_and_in_a_new_process() {
     let nothing = json!({});
     let (mut first, back) = (lane("1 ", &nothing, false), lane("2 ", &nothing, true));
     first.as_array_mut().unwrap().extend(back.as_array().unwrap().clone());
-    let got = repeatable(p.run(json!([first])));
+    let cold = p.run(json!([first]));
+    let got = repeatable(cold.clone());
     let fresh = repeatable(want.clone());
+    // The warm cache answers what this place's own cold run solved: a 3-thread Monte Carlo run is compared with that.
+    let mut warm_want = want.clone();
+    for (k, v) in cold.iter().filter(|(k, _)| k.starts_with("1 ") && !repeatable(BTreeMap::from([(k.to_string(), Value::Null)])).contains_key(*k)) {
+        warm_want.insert(k["1 ".len()..].to_string(), v.clone());
+    }
     let mut bad = same("cold", &fresh, &got, "1 ");
     bad.extend(same("again, the other way round", &fresh, &got, "2 "));
     let new = p.all(nothing);
-    bad.extend(same("a new process, warm cache", &want, &new, ""));
+    bad.extend(same("a new process, warm cache", &warm_want, &new, ""));
     for case in want.keys().filter(|c| cached_case(c)) {
         if hits(&new[case]) == 0 {
             bad.push(format!("{case}: the warm cache answered nothing, so this proves nothing"));
