@@ -108,6 +108,22 @@ them; with the nodelock in force the key must include them, or a cached round fr
 
 Nothing in docs/USAGE.md or the leaf-net docs tells a user that flop values ignore a preflop nodelock today.
 
+## The setting, and the morning switch
+
+**Decided 2026-12-22 (owner): nodelocks re-solve the whole hand, so "in force" is the default.** The behaviour is a
+setting: `postflop.nodelocks_in_rounds` (`postflop: leafnet` or `realization`), **default on**; `false` gives the old
+behaviour. On, the call's `locks` / `frequency_locks` go on before the first
+round (after `lock_after` deals, then `reset`), and the realization round files' key names them (off, or without a
+nodelock, the key is unchanged, so existing round files stay valid). Tests: `crates/theta-api/tests/nodelocks_in_rounds.rs`.
+
+The default is one line in `crates/theta-api/src/nash/realize.rs` (the argument default and both schemas read it):
+
+    pub(crate) const NODELOCKS_IN_ROUNDS_DEFAULT: bool = true;
+
+plus the "Preflop nodelocks and the flop values" bullet in docs/USAGE.md. No golden holds a nodelocked
+leafnet/realization solve (none was re-recorded), and `tests/realize_cache.rs`'s nodelocked case passes
+`nodelocks_in_rounds: false` explicitly (it tests the off path).
+
 ## Older runs
 
 `results/preflop_audit_2026-12-21/raw/` holds the first runs (on b2e8a4b, before the realization fixes of

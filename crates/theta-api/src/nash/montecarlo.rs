@@ -269,8 +269,13 @@ pub(super) fn run_monte_carlo(
     crate::control::building_done();
     // The realization rounds sample with the run's runouts too.
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
+    // `nodelocks_in_rounds`: the nodelocks go on before the first round, and not again after the rounds.
+    let nodelocked = r.nodelocked_rounds(a);
+    if nodelocked {
+        apply_nodelocks(a, &mut solver)?;
+    }
     let report = realize::prepare(a, r, &mut solver)?;
-    let mut out = finish_monte_carlo(a, solver, settings, None, None)?;
+    let mut out = finish_after_locks(a, solver, settings, None, None, nodelocked)?;
     out.text = format!("{}{}", report["text"].as_str().unwrap_or(""), out.text);
     out.json["realization"] = report;
     Ok(out)
@@ -691,9 +696,21 @@ pub(super) fn finish_monte_carlo(
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
 ) -> Result<Output, String> {
+    finish_after_locks(a, solver, settings, earlier_ev, view, false)
+}
+
+/// [`finish_monte_carlo`]; `nodelocks_on`: the nodelocks are already on (put on before the realization rounds).
+fn finish_after_locks(
+    a: &McOptions,
+    mut solver: theta_preflop::mc::McSolver,
+    settings: Value,
+    earlier_ev: Option<Vec<f64>>,
+    view: Option<&SubtreeView>,
+    nodelocks_on: bool,
+) -> Result<Output, String> {
     crate::control::building_done();
     let iterations_before = solver.iterations;
-    let sampled = sample_monte_carlo(a, &mut solver, &settings)?;
+    let sampled = sample_after_locks(a, &mut solver, &settings, nodelocks_on)?;
     report_monte_carlo(a, &solver, &settings, earlier_ev, view, iterations_before, sampled)
 }
 
@@ -720,30 +737,50 @@ impl McOptions {
 /// (`results/mc_cache_2026-12-14.md`); HRC mode always plays one.
 pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
 
-pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
-    use theta_preflop::mc::NodeKind as McNode;
-    solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
-    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| match a.threads {
+/// Deals `deals` hands as the call's sampling does (its threads and seed).
+fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) {
+    match a.threads {
         _ if deals == 0 => {}
         1 => solver.run(deals),
         t => solver.run_parallel(deals, theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t), a.seed),
-    };
-    if !a.locks.is_empty() || !a.frequency_locks.is_empty() {
-        sample(&mut *solver, a.lock_after);
-        for lock in &a.frequency_locks {
-            apply_frequency_lock(&mut *solver, lock)?;
-        }
-        for lock in &a.locks {
-            apply_mc_lock(&mut *solver, lock)?;
-        }
-        if a.reset != ResetArg::None {
-            let compat = solver.setup.compat;
-            for node in &mut solver.nodes {
-                if let McNode::Decision(decision) = &mut node.kind {
-                    decision.reset(a.reset == ResetArg::All, compat);
-                }
+    }
+}
+
+/// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
+/// nodelock.
+pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
+    use theta_preflop::mc::NodeKind as McNode;
+    if a.locks.is_empty() && a.frequency_locks.is_empty() {
+        return Ok(());
+    }
+    mc_sample(a, solver, a.lock_after);
+    for lock in &a.frequency_locks {
+        apply_frequency_lock(solver, lock)?;
+    }
+    for lock in &a.locks {
+        apply_mc_lock(solver, lock)?;
+    }
+    if a.reset != ResetArg::None {
+        let compat = solver.setup.compat;
+        for node in &mut solver.nodes {
+            if let McNode::Decision(decision) = &mut node.kind {
+                decision.reset(a.reset == ResetArg::All, compat);
             }
         }
+    }
+    Ok(())
+}
+
+pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
+    sample_after_locks(a, solver, settings, false)
+}
+
+/// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again.
+fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool) -> Result<Sampled, String> {
+    solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
+    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
+    if !nodelocks_on {
+        apply_nodelocks(a, &mut *solver)?;
     }
     let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;

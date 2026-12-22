@@ -42,6 +42,23 @@ pub(crate) struct RealizeOptions {
     pub round_iterations: Option<u64>,
     /// Where tables are cached; default `realize` in theta's cache directory, `""` for none.
     pub cache_dir: Option<String>,
+    /// `postflop.nodelocks_in_rounds`: the preflop nodelocks (`locks`, `frequency_locks`, after `lock_after` deals,
+    /// then `reset`) go on before the first round, so the flop values are those of the nodelocked game. Off: the
+    /// rounds play the game without the nodelocks, which go on for the final sampling only
+    /// (results/nodelock_flops_2026-12-22).
+    pub nodelocks_in_rounds: bool,
+}
+
+/// The default of `postflop.nodelocks_in_rounds`: on (the owner's decision of 2026-12-22, a nodelock re-solves the
+/// whole hand; results/nodelock_flops_2026-12-22).
+pub(crate) const NODELOCKS_IN_ROUNDS_DEFAULT: bool = true;
+
+impl RealizeOptions {
+    /// Whether the rounds play with nodelocks: the setting is on and the call has some. Without nodelocks the rounds
+    /// are the same either way (and share their files).
+    pub(crate) fn nodelocked_rounds(&self, a: &McOptions) -> bool {
+        self.nodelocks_in_rounds && (!a.locks.is_empty() || !a.frequency_locks.is_empty())
+    }
 }
 
 /// The realization tables' directory: `cache_dir` as given, else `realize` in theta's cache directory
@@ -65,6 +82,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         rounds: _, // each round has its own file: a run with more rounds goes on from the earlier ones
         round_iterations,
         cache_dir: _,
+        nodelocks_in_rounds: _, // through `nodelocked_rounds` below
     } = r;
     let McOptions {
         iterations,
@@ -75,11 +93,12 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         seed,
         max_active,
         check,
-        // The nodelocks go on after the rounds (`sample_monte_carlo`): the rounds are the unlocked game's.
-        locks: _,
-        frequency_locks: _,
-        lock_after: _,
-        reset: _,
+        // Without `nodelocks_in_rounds` the nodelocks go on after the rounds (`sample_monte_carlo`): the rounds are
+        // the unlocked game's, and these four cannot change them. With it they are in the key (below).
+        locks,
+        frequency_locks,
+        lock_after,
+        reset,
         // Sampling after the rounds.
         more: _,
         // Nothing is bucketed without betting after the flop, and a subtree has no realization.
@@ -106,6 +125,16 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     );
     if solver.setup.splash != 0 {
         text.push_str(&format!("splash {}|", solver.setup.splash));
+    }
+    if r.nodelocked_rounds(a) {
+        // In the order `apply_nodelocks` puts them on. Every field by name, so a new one does not compile until it is here.
+        text.push_str(&format!("nodelocks {lock_after} {}|", *reset as u8));
+        for super::FrequencyLockArgs { node, targets, edge } in frequency_locks {
+            text.push_str(&format!("frequency {node:?} {targets:?} {edge:?}|"));
+        }
+        for super::LockArgs { node, action, range, board, buckets } in locks {
+            text.push_str(&format!("lock {node:?} {action:?} {range:?} {board:?} {buckets:?}|"));
+        }
     }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
@@ -221,10 +250,11 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         rounds.push(value);
     }
     // The seats' EVs, the deals and the visits shown are those of the final sampling: the rounds were played at other
-    // flop values (the first at check-down) and without the nodelocks.
+    // flop values (the first at check-down), and without the nodelocks unless `nodelocks_in_rounds`.
     solver.count_from_here();
     Ok(json!({
         "settings": r.settings,
+        "nodelocks_in_rounds": r.nodelocked_rounds(a),
         "rounds": rounds,
         "cache": dir.map(|d| theta_preflop::realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
         "text": text,
@@ -247,7 +277,7 @@ mod tests {
         let mut load = load;
         let mut a = load.options(Vec::new()).unwrap();
         let settings = theta_preflop::realize::Settings { leafnet: true, ..Default::default() };
-        let r = RealizeOptions { settings, rounds, round_iterations: None, cache_dir: Some(String::new()) };
+        let r = RealizeOptions { settings, rounds, round_iterations: None, cache_dir: Some(String::new()), nodelocks_in_rounds: false };
         a.realize = Some(r.clone());
         let mut setup = HandSetup::new(vec![600_000; 2], 10_000, 5_000, 10_000);
         setup.ante_type = AnteType::BigBlindBlindFirst;
