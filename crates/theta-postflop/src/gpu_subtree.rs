@@ -826,6 +826,8 @@ const TG_MEMORY: usize = 32 << 10;
 
 /// The subtree-major solver (see the module comment). Same interface as `crate::gpu::GpuSolver`.
 pub struct SubtreeSolver {
+    /// The split (double-float) terminal sums, or f32 (`subtree_plan::split_sums`, the range's width).
+    split: bool,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     walk: Pipeline,
     tg: usize,
@@ -892,6 +894,11 @@ pub struct SubtreeSolver {
 }
 
 impl SubtreeSolver {
+    /// Whether the terminal sums are split (double-float) rather than f32.
+    pub fn split_sums(&self) -> bool {
+        self.split
+    }
+
     pub fn available() -> bool {
         MTLCreateSystemDefaultDevice().is_some()
     }
@@ -1037,6 +1044,7 @@ impl SubtreeSolver {
             _ => zeros(&dev, entries * 4)?,
         };
         let mut s = SubtreeSolver {
+            split,
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
             walk,
             tg,

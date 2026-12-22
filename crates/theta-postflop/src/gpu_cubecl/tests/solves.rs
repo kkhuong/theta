@@ -176,7 +176,14 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         if native {
             let mut g = make();
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut g, false, None).unwrap();
-            m.iterate(20);
+            // The same bits only from the same sums: a range the split sums fit on Metal (32 KB) but not beside
+            // CubeCL's rows keeps f32 there (theta-gpu-df).
+            let cube_split = CubeclSolver::with_variant(client::<R>(), &mut make(), None, Variant { plane: Some(true), cache: Some(true), ..Default::default() }).map(|s| s.sums_note().is_none()).unwrap_or(false);
+            if m.split_sums() != cube_split {
+                eprintln!("{what}: native Metal split sums {}, CubeCL {cube_split}: bits not compared", m.split_sums());
+                continue;
+            }
+            m.iterate(20).unwrap();
             m.finish(&mut g);
             let mut b = vec![];
             bits(&g.root, &mut b);
