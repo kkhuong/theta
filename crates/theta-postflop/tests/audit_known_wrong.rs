@@ -81,7 +81,6 @@ fn a_river_nodelock_that_tells_suits_apart_builds_the_full_tree() {
 /// S13: a file saved from f32 storage opened into a game of another storage (what `storage: "auto"` builds when the
 /// memory limit is lower at the load than at the solve): the strategies shown, or a refusal.
 #[test]
-#[ignore = "wrong on main (S13), not fixed"]
 fn a_file_opened_in_another_storage_shows_the_saved_strategies_or_is_refused() {
     let mut g = game(cfg("Ks7s2d5s"), true);
     for _ in 0..60 {

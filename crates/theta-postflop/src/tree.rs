@@ -1022,8 +1022,9 @@ impl Packed {
     }
 
     /// Encode `regrets` and `strat` into this node's rows (in place when the lengths agree). An 8-bit body keeps the
-    /// regrets only: `regrets`, or `strat` when the regrets are all 0 (a saved strategy: the last iterate is the
-    /// normalised regrets, so the strategy stands for them).
+    /// regrets: `regrets`, or `strat` when the regrets are all 0 (a saved strategy: the last iterate is the
+    /// normalised regrets, so the strategy stands for them); one with sums (`has_sums8`, storage compact_avg) keeps
+    /// `strat` as its sums too (encoded again: to one step of the row's largest sum).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
         if self.is_fp8() {
             let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() { regrets } else { strat };
@@ -1033,6 +1034,9 @@ impl Packed {
                     Some((codes, scale)) => self.set_fp8_codes(&codes, scale),
                     None => self.store_regrets(src, 0),
                 }
+            }
+            if self.has_sums8() && strat.len() == self.entries() {
+                self.store_strat(strat);
             }
             return;
         }

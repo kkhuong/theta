@@ -858,7 +858,7 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
                 } else {
                     rows(&ps.regrets, &mut pd.regrets, perm, n);
                 }
-                rows(&ps.strat, &mut pd.strat, perm, n);
+                permute_packed_sums(ps, pd, perm, n);
                 pd.regret_scale = ps.regret_scale;
                 pd.strat_scale = ps.strat_scale;
             }
@@ -883,6 +883,23 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
         }
         _ => {}
     }
+}
+
+/// A packed body's strategy sums into `pd` with the hands permuted (`perm`, rows of `n`). An 8-bit body's sums
+/// (`Packed::has_sums8`, storage compact_avg) end in two words of scale, copied as they are; a body without them (a
+/// full tree built for `expand`) gets the rows first, so the copy is not dropped and the copied nodes read their
+/// average, not their last iterate.
+fn permute_packed_sums(ps: &crate::tree::Packed, pd: &mut crate::tree::Packed, perm: &[u32], n: usize) {
+    if pd.strat.len() != ps.strat.len() {
+        pd.strat = crate::arena::Row::zeros(ps.strat.len());
+    }
+    let body = ps.entries().min(ps.strat.len());
+    for (frow, trow) in ps.strat[..body].chunks_exact(n).zip(pd.strat[..body].chunks_exact_mut(n)) {
+        for (t, &q) in trow.iter_mut().zip(perm) {
+            *t = frow[q as usize];
+        }
+    }
+    pd.strat[body..].copy_from_slice(&ps.strat[body..]);
 }
 
 /// `Game::sync_isomorphic`.
@@ -944,11 +961,7 @@ fn copy_swapped(g: &Tables, src: &Node, dst: &mut Node, pair: usize) {
                         }
                     }
                 }
-                for (frow, trow) in ps.strat.chunks_exact(n).zip(pd.strat.chunks_exact_mut(n)) {
-                    for (t, &q) in trow.iter_mut().zip(perm) {
-                        *t = frow[q as usize];
-                    }
-                }
+                permute_packed_sums(ps, pd, perm, n);
                 pd.regret_scale = ps.regret_scale;
                 pd.strat_scale = ps.strat_scale;
             }
@@ -1775,6 +1788,89 @@ mod tests {
         let after = g.exploitability_fast().0;
         assert!((after - e).abs() < 1e-3 * g.cfg.pot, "{e} -> {after}");
         println!("compact isomorphic {e} at {ig} iterations, expanded {after}; full tree {ifull} iterations (pot {})", g.cfg.pot);
+    }
+
+    /// Storage compact_avg on a suit-isomorphic tree: expanding it copies the mirrored river cards' 8-bit sums with
+    /// their scale (two words after the sums). They were dropped: the full tree built for the copy has no sums rows,
+    /// so the mirrored rivers read their last iterate (exploitability 0.49 -> 2.31 % of the pot here).
+    #[test]
+    fn compact_sums_survive_isomorphic_expansion() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let iso = Some(crate::solver::BuildOptions { compressed: false, isomorphic: true });
+        let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7h 2h 5d", iso));
+        g.enable_compact_sums().unwrap();
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+        assert!(g.is_isomorphic() && g.has_compact_sums());
+        for _ in 0..150 {
+            g.iterate();
+        }
+        let (e, ev) = (g.exploitability_fast().0, g.ev_fast());
+        g.expand_isomorphic();
+        let (e2, ev2) = (g.exploitability_fast().0, g.ev_fast());
+        let pot = g.cfg.pot;
+        assert!((e - e2).abs() < 1e-3 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-3 * pot), "{e} {ev:?} -> {e2} {ev2:?}");
+    }
+
+    /// Storage compact_avg saved and installed into a new compact_avg game: the 8-bit rows' sums are saved (they were
+    /// replaced by the regrets, and the loaded river sums stayed 0: exploitability 0.065 -> 46 % of the pot here).
+    #[test]
+    fn compact_sums_save_and_load() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mk = || {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7d 2c 5s", None));
+            g.enable_compact_sums().unwrap();
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+            g
+        };
+        let mut g = mk();
+        for _ in 0..150 {
+            g.iterate();
+        }
+        let (e, ev) = (g.exploitability_fast().0, g.ev_fast());
+        let mut buf = vec![];
+        crate::save::save(&g, "{}", std::io::Cursor::new(&mut buf), Default::default()).unwrap();
+        let mut h = mk();
+        crate::save::install(&mut h, &mut std::io::Cursor::new(&buf)).unwrap();
+        let (e2, ev2) = (h.exploitability_fast().0, h.ev_fast());
+        let pot = g.cfg.pot;
+        // The sums are encoded again on install (to one step of 65535 of each row's largest).
+        assert!((e - e2).abs() < 1e-4 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-4 * pot), "{e} {ev:?} -> {e2} {ev2:?}");
+    }
+
+    /// Storage compact_avg, then a lock mid-solve (the averages start again): `restart_averaging` sized an 8-bit row's
+    /// sums by `strat.len()`, which holds two scale words more (`has_sums8`), so a two-action river row got a row of
+    /// the wrong length (a debug assertion in `store_strat`; release builds encoded the wrong number of entries).
+    #[test]
+    fn compact_sums_restart_averaging() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7d 2c 5s", None));
+        g.enable_compact_sums().unwrap();
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+        for _ in 0..30 {
+            g.iterate();
+        }
+        let (player, st) = g.strategy_at("r:0").unwrap();
+        g.lock_strategy("r:0", &st, None).unwrap();
+        assert_eq!(player, 0);
+        g.restart_averaging(10);
+        fn sums_zero(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => {
+                    a.packed.as_deref().is_none_or(|p| {
+                        let mut v = vec![1.0f32; p.entries()];
+                        p.load_strat(&mut v);
+                        !p.has_sums8() || v.iter().all(|&x| x == 0.0)
+                    }) && a.children.iter().all(sums_zero)
+                }
+                Node::Chance(c) => c.children().iter().all(sums_zero),
+                _ => true,
+            }
+        }
+        assert!(sums_zero(&g.root));
+        for _ in 0..30 {
+            g.iterate();
+        }
+        assert!(g.exploitability_fast().0.is_finite());
     }
 
     #[test]
