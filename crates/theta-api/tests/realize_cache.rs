@@ -85,10 +85,12 @@ fn a_repeated_realization_solve_gives_the_same_answer_and_solves_no_flop_again()
     let solves = |r: &Value| -> Vec<u64> { r["realization"]["rounds"].as_array().unwrap().iter().map(|x| x["postflop_solves"].as_u64().unwrap()).collect() };
     assert_eq!((solves(&runs[1]), solves(&runs[2])), (vec![1, 1], vec![0, 0]));
     assert_eq!(runs[2]["realization"]["rounds"][1]["cached"], true);
-    // The nodelocks go on after the rounds: a nodelocked solve reads the same files, and answers as without files.
+    // Without nodelocks_in_rounds the nodelocks go on after the rounds: a nodelocked solve reads the same files, and
+    // answers as without files (with it: tests/nodelocks_in_rounds.rs).
     let locked = |cache_dir: &str| {
         let mut p = realization();
         p["cache_dir"] = json!(cache_dir);
+        p["nodelocks_in_rounds"] = json!(false);
         solve(&spot(p, json!({"locks": serde_json::from_str::<Value>(NODELOCK).unwrap()})))
     };
     let (without, with) = (locked(""), locked(dir.path().to_str().unwrap()));
