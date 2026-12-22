@@ -348,3 +348,42 @@ Seat 2: theta (big blind) folded on the Flop
     let hrc = import(play, Compat::Hrc).hands;
     assert_eq!(hrc[0].hero_seat().map(|s| s.name.as_str()), Some("theta"));
 }
+
+/// PartyPoker's "Trny:" format with a dead small blind (only "posts big blind"): HRC orders from the button, so the
+/// player after the button (the real big blind) is taken for the small blind and the next player for the big blind.
+/// Fixed, as the PokerStars reader: the small blind is skipped and the big blind acts last.
+#[test]
+fn party_dead_small_blind() {
+    let text = "\
+#Game No : 5584423800
+***** Hand History for Game 5584423800 *****
+NL Texas Hold'em $20 USD Buy-in Trny:28523841 Level:6 Blinds-Antes(200/400 -50) - Sunday, July 01, 14:55:30 EDT 2007
+Table Speed #1250233 (Real Money)
+Seat 1 is the button
+Total number of players : 4
+Seat 1: alpha ( 5,000 )
+Seat 3: bravo_x ( 6,000 )
+Seat 5: Hero ( 7,000 )
+Seat 8: delta ( 8,000 )
+Trny:28523841 Level:6
+Blinds-Antes(200/400 -50)
+alpha posts ante [50]
+bravo_x posts ante [50]
+Hero posts ante [50]
+delta posts ante [50]
+bravo_x posts big blind [400].
+** Dealing down cards **
+Dealt to Hero [  9s 9c ]
+Hero raises [1,000]
+delta folds
+alpha folds
+bravo_x folds
+";
+    let fixed = import(text, Compat::Fixed).hands;
+    let h = &fixed[0];
+    assert!(h.skip_sb);
+    assert_eq!(names(h), ["Hero", "delta", "alpha", "bravo_x"]);
+    let hrc = import(text, Compat::Hrc).hands;
+    assert!(!hrc[0].skip_sb);
+    assert_eq!(names(&hrc[0]).last(), Some(&"Hero"));
+}
