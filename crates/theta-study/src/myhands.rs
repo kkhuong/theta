@@ -515,7 +515,7 @@ fn postflop_review(
     if icm {
         let others: Vec<f64> = (0..n)
             .filter(|&i| i != oop && i != ip)
-            .map(|i| (h["players"][i]["stack"].as_f64().unwrap_or(0.0) - ante.min(h["players"][i]["stack"].as_f64().unwrap_or(0.0)) - pf.invested[i]).max(0.0))
+            .map(|i| (h["players"][i]["stack"].as_f64().unwrap_or(0.0) - antes[i] - pf.invested[i]).max(0.0))
             .filter(|&s| s > 0.0)
             .collect();
         spot["equity"] = json!({"model": "icm", "payouts": a.payouts.clone().unwrap_or_default()});
