@@ -712,6 +712,11 @@ range: node rows inside `entries`, layouts inside their tables, value slots insi
 sweep rows) before an unchecked launch; a plan that fails runs checked (a debug build panics). The checked path stays
 in the tests: each CubeCL suite runs checked and unchecked and compares the bits (`THETA_CUBECL_CHECKED=1` forces
 checked anywhere, `THETA_CUBECL_UNCHECKED=1` unchecked anywhere, for A/Bs).
+The native Metal subtree kernel (gpu_subtree) has no checked launch: it runs the same check (`subtree_plan::bounds`,
+Metal's buffer layout) on every plan before it makes a buffer and refuses a plan that fails. Reduced (suit-isomorphic)
+trees are checked too since 2026-12-22 (their orbit, permutation and mirror tables; before, such plans launched
+unchecked); tests `gpu_subtree::tests::reduced_plans_with_bad_mirror_tables_are_refused_before_launch` and
+`checked_reduced_runs_give_the_same_bits`.
 
 **Feature parity: what the WGSL kernel lacked and native Metal has, in order** (estimates are working days of one
 agent; each item lands as its own small branch with the CPU bars, the differential tests and a Mac A/B):
