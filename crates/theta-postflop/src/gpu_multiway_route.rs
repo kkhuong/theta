@@ -37,6 +37,16 @@ impl Device {
             _ => Err(format!("device {s:?}: auto, cpu, gpu or gpu_only")),
         }
     }
+
+    /// The name `parse` reads.
+    pub fn name(self) -> &'static str {
+        match self {
+            Device::Cpu => "cpu",
+            Device::Gpu => "gpu",
+            Device::GpuOnly => "gpu_only",
+            Device::Auto => "auto",
+        }
+    }
 }
 
 /// How a routed solve ran.
@@ -46,6 +56,8 @@ pub struct Routed {
     pub backend: &'static str,
     /// Why a GPU was asked for (or `auto` considered it) and not used; `None` when it ran where asked.
     pub note: Option<String>,
+    /// The GPU's error when it failed during the solve (the game was then built again and solved on the CPU).
+    pub gpu_failure: Option<String>,
 }
 
 /// Why `auto` keeps a tree of `decisions` on the CPU rather than on `backend` (`None`: it measured faster there).
@@ -107,8 +119,19 @@ pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
 
 /// Run `game` per `plan` on the device asked for: the CPU (`multiway::run::run`) for `Cpu`, for anything the GPU
 /// refuses, for timed unlocks and (`Auto`) for spot classes not measured faster on the GPU, with the reason in `note`.
-/// A GPU failure after the start is an error (the game may hold part of a GPU solve).
-pub fn solve(game: &mut Game, plan: &Plan, device: Device, on_check: &mut dyn FnMut(&Check)) -> Result<Routed, String> {
+///
+/// When the GPU fails during the solve (the device's error, work it never wrote, values that are not numbers, or a
+/// final gain the CPU measures far above the GPU's: `gpu_multiway_plan::run`), the game may hold part of a GPU solve,
+/// so `restart` builds it again from the start (the caller's construction: arguments, setup, save) and the CPU solves
+/// that, with the reason in `note` and `gpu_failure`; under `GpuOnly` the failure is an error. As heads-up solves do
+/// (theta-study `after_gpu_failure`).
+pub fn solve(
+    game: &mut Game,
+    plan: &Plan,
+    device: Device,
+    restart: &mut dyn FnMut() -> Result<Game, String>,
+    on_check: &mut dyn FnMut(&Check),
+) -> Result<Routed, String> {
     let asked = match device {
         Device::Cpu => Err(None),
         _ if !plan.unlock_at.is_empty() => Err(Some("timed unlocks run on the CPU".to_string())),
@@ -123,11 +146,20 @@ pub fn solve(game: &mut Game, plan: &Plan, device: Device, on_check: &mut dyn Fn
         Ok((backend, mut s)) => {
             // The answer's EVs and gains are the CPU's, from the written-back strategy: a failed GPU command cannot pass
             // for a solved spot.
-            let outcome = crate::gpu_multiway_plan::run(s.as_mut(), game, plan, true, on_check)?;
-            Ok(Routed { outcome, backend, note: None })
+            let failed = match crate::gpu_multiway_plan::run(s.as_mut(), game, plan, true, on_check) {
+                Ok(outcome) => return Ok(Routed { outcome, backend, note: None, gpu_failure: None }),
+                Err(why) => why,
+            };
+            drop(s);
+            if device == Device::GpuOnly {
+                return Err(format!("device gpu_only refused: the GPU failed during the solve: {failed}"));
+            }
+            *game = restart().map_err(|e| format!("the GPU failed during the solve ({failed}); {e}"))?;
+            let note = format!("the GPU failed during the solve ({failed}); solved again from the start on the CPU");
+            Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note: Some(note), gpu_failure: Some(failed) })
         }
         Err(Some(why)) if device == Device::GpuOnly => Err(format!("device gpu_only refused: {why}")),
-        Err(note) => Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note }),
+        Err(note) => Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note, gpu_failure: None }),
     }
 }
 

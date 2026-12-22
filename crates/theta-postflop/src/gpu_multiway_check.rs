@@ -624,10 +624,10 @@ mod metal {
         }
         let mut g = turn_small().game(false);
         let mut s = GpuMultiway::new(&g).unwrap();
-        s.iterate(30);
+        s.iterate(30).unwrap();
         let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
-        let (ev_g, gain_g) = s.exploitability(&g, &norm);
-        s.write_back(&mut g);
+        let (ev_g, gain_g) = s.exploitability(&g, &norm).unwrap();
+        s.write_back(&mut g).unwrap();
         let (ev_c, gain_c) = g.exploitability();
         let pot = g.ctx.cfg.pot as f64 / UNIT as f64;
         for p in 0..3 {
@@ -635,10 +635,10 @@ mod metal {
             assert!((gain_g[p] - gain_c[p]).abs() * 100.0 / pot <= 0.01, "gain {p}: {} vs {}", gain_g[p], gain_c[p]);
         }
         // Iterating on after the measurement continues as if it had not happened.
-        s.iterate(5);
+        s.iterate(5).unwrap();
         let mut h = turn_small().game(false);
         solve_to(&mut h, 35).unwrap();
-        s.write_back(&mut g);
+        s.write_back(&mut g).unwrap();
         assert!(state_bits(&g) == state_bits(&h), "a measurement changed the solve");
     }
 
