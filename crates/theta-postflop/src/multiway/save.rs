@@ -28,6 +28,7 @@
 //! and a mask of `hands` bits.
 
 use crate::multiway::solver::Game;
+use crate::arena::Row;
 use crate::multiway::tree::{ActionNode, Lock, Node};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -172,21 +173,34 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
     put(out, actions as u32);
     put(out, hands as u32);
     put(out, u32::from(a.lock.is_some()) << 1 | u32::from(pred) << 2);
+    // Low-memory mode (`Game::set_last_iterate`) keeps no strategy sums: the answer, the current strategy (the regret
+    // match, without the lock), stands in for them so that every record keeps its full size.
+    let (regrets, sums) = a.state();
+    let current = || {
+        let mut s = vec![0f32; regrets.len()];
+        crate::multiway::solver::regret_match(&regrets, actions, hands, &mut s);
+        s
+    };
+    let no_sums = sums.is_empty() && !regrets.is_empty();
     match kind {
         KIND_F32 => {
             put_f32s(out, &a.regrets);
-            put_f32s(out, &a.strat_sum);
+            put_f32s(out, if no_sums { std::borrow::Cow::Owned(current()) } else { sums }.as_ref());
         }
         KIND_PACKED => {
             let p = a.packed.as_ref().unwrap();
-            put_f32s(out, &[p.rscale, p.sscale]);
+            put_f32s(out, &[p.rscale, if no_sums { 1.0 / 65535.0 } else { p.sscale }]);
             put_u16s(out, p.regrets.iter().map(|&r| r as u16));
-            put_u16s(out, p.strat.iter().copied());
+            if no_sums {
+                put_u16s(out, current().iter().map(|&x| (x * 65535.0).round() as u16));
+            } else {
+                put_u16s(out, p.strat.iter().copied());
+            }
         }
         _ => {
             // The average strategy without the lock (the lock is stored on its own).
-            let (_, sums) = a.state();
-            put_u16s(out, quantize(&crate::multiway::solver::average(&sums, actions, hands), actions, hands));
+            let strategy = if no_sums { current() } else { crate::multiway::solver::average(&sums, actions, hands) };
+            put_u16s(out, quantize(&strategy, actions, hands));
         }
     }
     if pred {
@@ -521,6 +535,8 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if let Some(i) = (0..paths.len()).find(|&i| paths[i] != index.paths[i]) {
         return Err(format!("decision {i} is '{}' in the file and '{}' in the tree", index.paths[i], paths[i]));
     }
+    // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
+    let no_sums = game.last_iterate;
     let mut next = records.into_iter().zip(paths);
     for_each_decision(&mut game.root, &mut |a| {
         let (d, path) = next.next().ok_or("more decisions than the file")?;
@@ -537,6 +553,13 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
             ));
         }
         let m = d.actions * d.hands;
+        // 16-bit strategies only (for viewing): they are the answer, kept as the sums the viewer reads.
+        let viewing = d.strategy.is_some();
+        if let (true, Some(p)) = (viewing, a.packed.as_mut()) {
+            if p.strat.len() != m {
+                p.strat = Row::from(&vec![0u16; m][..]);
+            }
+        }
         match (&mut a.packed, d.packed, d.regrets, d.strat_sum, d.strategy) {
             // Same storage: bit for bit.
             (Some(p), Some((rs, ss, r, s)), ..) => {
@@ -563,6 +586,12 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
                 }
             },
             _ => return Err(format!("decision '{path}': an incomplete record")),
+        }
+        if no_sums && !viewing {
+            a.strat_sum = Row::new();
+            if let Some(p) = a.packed.as_mut() {
+                p.strat = Row::new();
+            }
         }
         if let Some(pred) = d.pred {
             a.pred = pred;
