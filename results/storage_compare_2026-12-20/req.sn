@@ -1,0 +1,28 @@
+# One postflop_solve request for the storage comparison (results/storage_compare_2026-12-20):
+#   snake req.sn SPOT STORAGE OUT.json [EXTRA_JSON]
+# STORAGE: f32 (DCFR, average) | f32_dcfrp (DCFR+ with the f32 average) | low_memory (DCFR+ last iterate, f32 regrets)
+#          | 16bit (postflop-solver's i16 regrets + u16 sums, DCFR average) | 16bit_sr (the same with the sums rounded
+#          stochastically: run_one.sh sets THETA_STOCHASTIC_ROUNDING=strategy) | compact (DCFR+ last iterate, 8-bit river)
+#          | compact_avg (compact + u16 river sums and f32 sums elsewhere, DCFR+ average; this branch's prototype)
+# accuracy 0.1 % of the pot (the solve stops at the first check at or under it), checks every 10 iterations, max 2500
+# iterations, threads 0 (every core), cache off, memory_mb 12000 (never decides here).
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+spot, storage, out = sys.argv[1], sys.argv[2], sys.argv[3]
+extra = json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
+req = dict(json.load(open(os.path.join(here, 'spots.json')))[spot])
+req.update(accuracy=0.1, max_iterations=2500, check_every=10, cache=False, memory_mb=12000)
+if storage == 'low_memory':
+    req.update(storage='f32', low_memory=True)
+elif storage == 'f32_dcfrp':
+    req.update(storage='f32', cfr_variant='dcfr+')
+elif storage == '16bit':
+    # Its default (round-to-nearest sums) stalls above 0.1 % (the first pass: 0.65 % and 0.30 % after 4000 turn
+    # iterations), so it is capped at 1000 to keep the night's budget.
+    req.update(storage='16bit', max_iterations=1000)
+elif storage == '16bit_sr':
+    req['storage'] = '16bit'
+else:
+    req['storage'] = storage
+req.update(extra)
+json.dump(req, open(out, 'w'))

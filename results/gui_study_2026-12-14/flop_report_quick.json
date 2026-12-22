@@ -1,0 +1,1145 @@
+{
+ "args": {
+  "spot": {
+   "pot": 6,
+   "stack": 97,
+   "oop_range": "AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo",
+   "ip_range": "QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo",
+   "bets": {
+    "flop": {
+     "bet": "33,75",
+     "raise": ""
+    },
+    "turn": {
+     "bet": "75",
+     "raise": ""
+    },
+    "river": {
+     "bet": "75",
+     "raise": ""
+    }
+   },
+   "cap": 2,
+   "accuracy": 2,
+   "max_iterations": 150
+  },
+  "flops": "quick"
+ },
+ "result": {
+  "oop_actions": [
+   {
+    "key": "check",
+    "label": "Check"
+   },
+   {
+    "key": "bet 33",
+    "label": "Bet 33%"
+   },
+   {
+    "key": "bet 75",
+    "label": "Bet 75%"
+   }
+  ],
+  "ip_actions": [
+   {
+    "key": "check",
+    "label": "Check"
+   },
+   {
+    "key": "bet 33",
+    "label": "Bet 33%"
+   },
+   {
+    "key": "bet 75",
+    "label": "Bet 75%"
+   }
+  ],
+  "overall": {
+   "flops": 13,
+   "weight": 10168.0,
+   "oop_equity": 0.5133,
+   "ip_equity": 0.4867,
+   "oop": [
+    0.2257,
+    0.5433,
+    0.231
+   ],
+   "ip_after_check": [
+    0.2601,
+    0.5315,
+    0.2084
+   ]
+  },
+  "groups": [
+   {
+    "by": "high",
+    "value": "A",
+    "summary": {
+     "flops": 4,
+     "weight": 3816.0,
+     "oop_equity": 0.5113,
+     "ip_equity": 0.4887,
+     "oop": [
+      0.2044,
+      0.5385,
+      0.2571
+     ],
+     "ip_after_check": [
+      0.2624,
+      0.5218,
+      0.2158
+     ]
+    }
+   },
+   {
+    "by": "high",
+    "value": "K",
+    "summary": {
+     "flops": 3,
+     "weight": 1540.0,
+     "oop_equity": 0.5221,
+     "ip_equity": 0.4779,
+     "oop": [
+      0.1736,
+      0.5497,
+      0.2768
+     ],
+     "ip_after_check": [
+      0.3734,
+      0.4278,
+      0.1988
+     ]
+    }
+   },
+   {
+    "by": "high",
+    "value": "Q",
+    "summary": {
+     "flops": 1,
+     "weight": 1404.0,
+     "oop_equity": 0.5198,
+     "ip_equity": 0.4802,
+     "oop": [
+      0.3061,
+      0.5386,
+      0.1554
+     ],
+     "ip_after_check": [
+      0.2788,
+      0.5706,
+      0.1506
+     ]
+    }
+   },
+   {
+    "by": "high",
+    "value": "J",
+    "summary": {
+     "flops": 1,
+     "weight": 720.0,
+     "oop_equity": 0.5225,
+     "ip_equity": 0.4775,
+     "oop": [
+      0.1778,
+      0.6073,
+      0.215
+     ],
+     "ip_after_check": [
+      0.2769,
+      0.4785,
+      0.2446
+     ]
+    }
+   },
+   {
+    "by": "high",
+    "value": "T",
+    "summary": {
+     "flops": 2,
+     "weight": 1008.0,
+     "oop_equity": 0.4981,
+     "ip_equity": 0.5019,
+     "oop": [
+      0.3388,
+      0.5095,
+      0.1519
+     ],
+     "ip_after_check": [
+      0.1609,
+      0.6535,
+      0.1855
+     ]
+    }
+   },
+   {
+    "by": "high",
+    "value": "9 or lower",
+    "summary": {
+     "flops": 2,
+     "weight": 1680.0,
+     "oop_equity": 0.5095,
+     "ip_equity": 0.4905,
+     "oop": [
+      0.2075,
+      0.5451,
+      0.2474
+     ],
+     "ip_after_check": [
+      0.1875,
+      0.5653,
+      0.2472
+     ]
+    }
+   },
+   {
+    "by": "pairing",
+    "value": "unpaired",
+    "summary": {
+     "flops": 11,
+     "weight": 9208.0,
+     "oop_equity": 0.5135,
+     "ip_equity": 0.4865,
+     "oop": [
+      0.2343,
+      0.5516,
+      0.2142
+     ],
+     "ip_after_check": [
+      0.2589,
+      0.5462,
+      0.1949
+     ]
+    }
+   },
+   {
+    "by": "pairing",
+    "value": "paired",
+    "summary": {
+     "flops": 2,
+     "weight": 960.0,
+     "oop_equity": 0.5117,
+     "ip_equity": 0.4883,
+     "oop": [
+      0.1437,
+      0.4639,
+      0.3924
+     ],
+     "ip_after_check": [
+      0.2707,
+      0.3907,
+      0.3387
+     ]
+    }
+   },
+   {
+    "by": "suits",
+    "value": "rainbow",
+    "summary": {
+     "flops": 7,
+     "weight": 4584.0,
+     "oop_equity": 0.5167,
+     "ip_equity": 0.4833,
+     "oop": [
+      0.1648,
+      0.5468,
+      0.2884
+     ],
+     "ip_after_check": [
+      0.278,
+      0.4892,
+      0.2328
+     ]
+    }
+   },
+   {
+    "by": "suits",
+    "value": "two-tone",
+    "summary": {
+     "flops": 5,
+     "weight": 5364.0,
+     "oop_equity": 0.5103,
+     "ip_equity": 0.4897,
+     "oop": [
+      0.2707,
+      0.5429,
+      0.1864
+     ],
+     "ip_after_check": [
+      0.2384,
+      0.5699,
+      0.1916
+     ]
+    }
+   },
+   {
+    "by": "suits",
+    "value": "monotone",
+    "summary": {
+     "flops": 1,
+     "weight": 220.0,
+     "oop_equity": 0.5158,
+     "ip_equity": 0.4842,
+     "oop": [
+      0.3989,
+      0.4784,
+      0.1227
+     ],
+     "ip_after_check": [
+      0.413,
+      0.4746,
+      0.1124
+     ]
+    }
+   },
+   {
+    "by": "connected",
+    "value": "connected",
+    "summary": {
+     "flops": 4,
+     "weight": 1656.0,
+     "oop_equity": 0.5073,
+     "ip_equity": 0.4927,
+     "oop": [
+      0.3047,
+      0.5632,
+      0.132
+     ],
+     "ip_after_check": [
+      0.2176,
+      0.6266,
+      0.1559
+     ]
+    }
+   },
+   {
+    "by": "connected",
+    "value": "disconnected",
+    "summary": {
+     "flops": 7,
+     "weight": 7552.0,
+     "oop_equity": 0.5148,
+     "ip_equity": 0.4852,
+     "oop": [
+      0.2188,
+      0.549,
+      0.2322
+     ],
+     "ip_after_check": [
+      0.268,
+      0.5285,
+      0.2034
+     ]
+    }
+   }
+  ],
+  "flops": [
+   {
+    "flop": "AcTd6h",
+    "weight": 1296.0,
+    "texture": {
+     "high": "A",
+     "pairing": "unpaired",
+     "suits": "rainbow",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.5119612148840054,
+     "ev": 2.9320348611183613,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.1715,
+       "ev": 1.772
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5664,
+       "ev": 2.74
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.2621,
+       "ev": 4.396
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.48803878357877667,
+     "ev": 3.0679650433642878,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.1784,
+       "ev": 3.785
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.638,
+       "ev": 4.404
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1836,
+       "ev": 4.759
+      }
+     ]
+    },
+    "exploitability_pct": 1.704968543512882,
+    "iterations": 40
+   },
+   {
+    "flop": "AcTc6d",
+    "weight": 1944.0,
+    "texture": {
+     "high": "A",
+     "pairing": "unpaired",
+     "suits": "two-tone",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.5117068475575052,
+     "ev": 2.913206546857022,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.2038,
+       "ev": 1.849
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5373,
+       "ev": 2.756
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.2588,
+       "ev": 4.316
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.4882931500820695,
+     "ev": 3.086793330011777,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.2936,
+       "ev": 3.78
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4493,
+       "ev": 4.348
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.257,
+       "ev": 4.646
+      }
+     ]
+    },
+    "exploitability_pct": 1.5483623059136122,
+    "iterations": 40
+   },
+   {
+    "flop": "Kc9d5h",
+    "weight": 1176.0,
+    "texture": {
+     "high": "K",
+     "pairing": "unpaired",
+     "suits": "rainbow",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.5234483929619517,
+     "ev": 3.294309382046968,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.1146,
+       "ev": 1.933
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5599,
+       "ev": 3.032
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.3256,
+       "ev": 4.249
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.4765516067476917,
+     "ev": 2.7056904764299072,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.3685,
+       "ev": 3.469
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4102,
+       "ev": 4.111
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.2214,
+       "ev": 4.604
+      }
+     ]
+    },
+    "exploitability_pct": 1.5602496563301185,
+    "iterations": 40
+   },
+   {
+    "flop": "Qc8d6c",
+    "weight": 1404.0,
+    "texture": {
+     "high": "Q",
+     "pairing": "unpaired",
+     "suits": "two-tone",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.5197624673088163,
+     "ev": 2.8593161354409298,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.3061,
+       "ev": 2.15
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5386,
+       "ev": 2.957
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1554,
+       "ev": 4.004
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.4802375334527032,
+     "ev": 3.140683731379698,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.2788,
+       "ev": 3.242
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5706,
+       "ev": 3.965
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1506,
+       "ev": 4.42
+      }
+     ]
+    },
+    "exploitability_pct": 1.3172762675656369,
+    "iterations": 40
+   },
+   {
+    "flop": "Jc7d6h",
+    "weight": 720.0,
+    "texture": {
+     "high": "J",
+     "pairing": "unpaired",
+     "suits": "rainbow",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.5224846306842044,
+     "ev": 2.925905643987986,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.1778,
+       "ev": 1.892
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.6073,
+       "ev": 2.862
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.215,
+       "ev": 3.992
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.4775153696630085,
+     "ev": 3.074094244850569,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.2769,
+       "ev": 3.555
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4785,
+       "ev": 4.148
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.2446,
+       "ev": 4.521
+      }
+     ]
+    },
+    "exploitability_pct": 1.4417991064926694,
+    "iterations": 40
+   },
+   {
+    "flop": "Tc7c2d",
+    "weight": 792.0,
+    "texture": {
+     "high": "T",
+     "pairing": "unpaired",
+     "suits": "two-tone",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.49837468033431603,
+     "ev": 2.7100291521995383,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.3203,
+       "ev": 1.918
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5182,
+       "ev": 2.884
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1616,
+       "ev": 3.705
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.5016253209107286,
+     "ev": 3.2899706792222085,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.1353,
+       "ev": 3.352
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.7056,
+       "ev": 4.093
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1591,
+       "ev": 4.36
+      }
+     ]
+    },
+    "exploitability_pct": 1.347753983514277,
+    "iterations": 40
+   },
+   {
+    "flop": "8c5c4d",
+    "weight": 1008.0,
+    "texture": {
+     "high": "9 or lower",
+     "pairing": "unpaired",
+     "suits": "two-tone",
+     "connected": true
+    },
+    "oop": {
+     "equity": 0.5065786579876841,
+     "ev": 2.718118784533209,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.2822,
+       "ev": 1.94
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5933,
+       "ev": 2.811
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1245,
+       "ev": 3.669
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.49342134588893133,
+     "ev": 3.281881106590713,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.1532,
+       "ev": 3.249
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.7181,
+       "ev": 3.999
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1287,
+       "ev": 4.304
+      }
+     ]
+    },
+    "exploitability_pct": 1.3471426069426715,
+    "iterations": 40
+   },
+   {
+    "flop": "9c5d5h",
+    "weight": 672.0,
+    "texture": {
+     "high": "9 or lower",
+     "pairing": "paired",
+     "suits": "rainbow",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.5138730929781192,
+     "ev": 3.106716377490023,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.0955,
+       "ev": 1.698
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4728,
+       "ev": 2.56
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.4317,
+       "ev": 4.002
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.4861269087362606,
+     "ev": 2.8932836299544675,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.239,
+       "ev": 3.656
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.3361,
+       "ev": 4.306
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.4249,
+       "ev": 4.521
+      }
+     ]
+    },
+    "exploitability_pct": 1.3024402573833007,
+    "iterations": 50
+   },
+   {
+    "flop": "AcKdKh",
+    "weight": 288.0,
+    "texture": {
+     "high": "A",
+     "pairing": "paired",
+     "suits": "rainbow",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.5064755200220549,
+     "ev": 3.172393351910349,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.2563,
+       "ev": 2.086
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.443,
+       "ev": 2.832
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.3008,
+       "ev": 4.98
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.4935244809887681,
+     "ev": 2.8276066073230046,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.3445,
+       "ev": 3.682
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.518,
+       "ev": 4.188
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1375,
+       "ev": 4.482
+      }
+     ]
+    },
+    "exploitability_pct": 1.6189310171460007,
+    "iterations": 50
+   },
+   {
+    "flop": "Kc9c5c",
+    "weight": 220.0,
+    "texture": {
+     "high": "K",
+     "pairing": "unpaired",
+     "suits": "monotone",
+     "connected": false
+    },
+    "oop": {
+     "equity": 0.5158446848416576,
+     "ev": 2.9272695881814315,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.3989,
+       "ev": 2.385
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4784,
+       "ev": 3.053
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1227,
+       "ev": 4.293
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.48415531227262404,
+     "ev": 3.072730300269548,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.413,
+       "ev": 3.013
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4746,
+       "ev": 3.798
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1124,
+       "ev": 4.432
+      }
+     ]
+    },
+    "exploitability_pct": 1.5746958305343857,
+    "iterations": 40
+   },
+   {
+    "flop": "KcJdTh",
+    "weight": 144.0,
+    "texture": {
+     "high": "K",
+     "pairing": "unpaired",
+     "suits": "rainbow",
+     "connected": true
+    },
+    "oop": {
+     "equity": 0.5202494869726099,
+     "ev": 2.8848485043487013,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.3113,
+       "ev": 2.31
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5753,
+       "ev": 3.1
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1134,
+       "ev": 4.066
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.47975051482046105,
+     "ev": 3.1151513594502247,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.3529,
+       "ev": 3.36
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5005,
+       "ev": 3.92
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1467,
+       "ev": 4.553
+      }
+     ]
+    },
+    "exploitability_pct": 1.621785072675097,
+    "iterations": 40
+   },
+   {
+    "flop": "Tc8c7d",
+    "weight": 216.0,
+    "texture": {
+     "high": "T",
+     "pairing": "unpaired",
+     "suits": "two-tone",
+     "connected": true
+    },
+    "oop": {
+     "equity": 0.4970516632704648,
+     "ev": 2.634409349044032,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.4064,
+       "ev": 2.024
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4774,
+       "ev": 2.884
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1162,
+       "ev": 3.68
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.5029483372354218,
+     "ev": 3.3655905521170912,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.2549,
+       "ev": 3.318
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4626,
+       "ev": 4.043
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.2825,
+       "ev": 4.323
+      }
+     ]
+    },
+    "exploitability_pct": 1.416776706075599,
+    "iterations": 40
+   },
+   {
+    "flop": "Ac5d4h",
+    "weight": 288.0,
+    "texture": {
+     "high": "A",
+     "pairing": "unpaired",
+     "suits": "rainbow",
+     "connected": true
+    },
+    "oop": {
+     "equity": 0.5108494354429371,
+     "ev": 2.9301966649941114,
+     "actions": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.304,
+       "ev": 2.07
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.5164,
+       "ev": 2.884
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1796,
+       "ev": 4.707
+      }
+     ]
+    },
+    "ip": {
+     "equity": 0.4891505668841992,
+     "ev": 3.069803194362643,
+     "actions_after_check": [
+      {
+       "key": "check",
+       "label": "Check",
+       "frequency": 0.3471,
+       "ev": 3.494
+      },
+      {
+       "key": "bet 33",
+       "label": "Bet 33%",
+       "frequency": 0.4922,
+       "ev": 3.975
+      },
+      {
+       "key": "bet 75",
+       "label": "Bet 75%",
+       "frequency": 0.1607,
+       "ev": 4.822
+      }
+     ]
+    },
+    "exploitability_pct": 1.6935371168774822,
+    "iterations": 40
+   }
+  ],
+  "spot": {
+   "pot": 6,
+   "stack": 97,
+   "oop_range": "AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo",
+   "ip_range": "QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo",
+   "bets": {
+    "flop": {
+     "bet": "33,75",
+     "raise": ""
+    },
+    "turn": {
+     "bet": "75",
+     "raise": ""
+    },
+    "river": {
+     "bet": "75",
+     "raise": ""
+    }
+   },
+   "cap": 2,
+   "accuracy": 2,
+   "max_iterations": 150
+  },
+  "flops_asked": 13,
+  "seconds": 120.3,
+  "cancelled": false,
+  "cached": true
+ }
+}

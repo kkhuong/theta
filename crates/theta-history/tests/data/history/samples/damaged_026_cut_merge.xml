@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<description type="Holdem" stakes="No Limit ($25/$50)"/>
+<game id="12345678-1" starttime="20120101120000" numholecards="2" gametype="2" seats="6" realmoney="true" data="20120101|$5 Sit and Go ($5)|987654|12345678-1|false">
+<players dealer="1">
+<player seat="0" nickname="alpha" balance="$1,500" dealtin="true" />
+<player seat="1" nickname="Hero" balance="$1,450" dealtin="true" />
+<player seat="2" nickname="bravo" balance="$435" dealtin="true" />
+<player seat="5" nickname="Charlie B" balance="$2,615" dealtin="true" />
+</players>
+<round id="BLINDS" sequence="1">
+<event sequence="1" type="

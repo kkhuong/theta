@@ -1,0 +1,2527 @@
+{
+  "case": "models_crud",
+  "about": "model_list / get / save (v1 and v2 profiles) / copy / delete in a temporary models folder",
+  "steps": [
+    {
+      "op": "model_list",
+      "json": {
+        "dir": "{ENV}/models",
+        "models": [
+          {
+            "name": "station",
+            "kind": "preset",
+            "description": "Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 35,
+              "measured_samples": 0
+            },
+            "positions": [
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "nit",
+            "kind": "preset",
+            "description": "Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 50,
+              "measured_samples": 0
+            },
+            "positions": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "maniac",
+            "kind": "preset",
+            "description": "Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 32,
+              "measured_samples": 0
+            },
+            "positions": [
+              "any"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "reg",
+            "kind": "preset",
+            "description": "Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 53,
+              "measured_samples": 0
+            },
+            "positions": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          }
+        ],
+        "unreadable": []
+      },
+      "text": [
+        "station              preset  0 measured, 35 estimated  Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+        "nit                  preset  0 measured, 50 estimated  Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+        "maniac               preset  0 measured, 32 estimated  Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.",
+        "reg                  preset  0 measured, 53 estimated  Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop."
+      ]
+    },
+    {
+      "op": "model_get",
+      "json": {
+        "profile": {
+          "name": "nit",
+          "description": "Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+          "kind": "preset",
+          "preflop": {
+            "EP": {
+              "rfi": {
+                "fold": {
+                  "value": 0.92,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.08,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "LJ": {
+              "rfi": {
+                "fold": {
+                  "value": 0.9,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.1,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "HJ": {
+              "rfi": {
+                "fold": {
+                  "value": 0.88,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.12,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "CO": {
+              "rfi": {
+                "fold": {
+                  "value": 0.85,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.15,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "BTN": {
+              "rfi": {
+                "fold": {
+                  "value": 0.8,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.2,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "SB": {
+              "rfi": {
+                "fold": {
+                  "value": 0.84,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.04,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.12,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "any": {
+              "vs_limp": {
+                "fold": {
+                  "value": 0.8,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.08,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.12,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_open": {
+                "fold": {
+                  "value": 0.92,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.05,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.03,
+                  "evidence": "estimated"
+                }
+              },
+              "cold_vs_3bet": {
+                "fold": {
+                  "value": 0.97,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.01,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.02,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_3bet": {
+                "fold": {
+                  "value": 0.55,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.3,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.15,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_4bet": {
+                "fold": {
+                  "value": 0.4,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.25,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.35,
+                  "evidence": "estimated"
+                }
+              },
+              "limp_vs_raise": {
+                "fold": {
+                  "value": 0.58,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.32,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.1,
+                  "evidence": "estimated"
+                }
+              },
+              "call_vs_raise": {
+                "fold": {
+                  "value": 0.7,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.22,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.08,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "BB": {
+              "vs_open": {
+                "fold": {
+                  "value": 0.75,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.21,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.04,
+                  "evidence": "estimated"
+                }
+              }
+            }
+          },
+          "postflop": {
+            "any": {
+              "cbet": {
+                "value": 0.7,
+                "evidence": "estimated"
+              },
+              "lead": {
+                "value": 0.05,
+                "evidence": "estimated"
+              },
+              "stab": {
+                "value": 0.25,
+                "evidence": "estimated"
+              },
+              "fold_to_bet": {
+                "value": 0.7,
+                "evidence": "estimated"
+              },
+              "raise_vs_bet": {
+                "value": 0.04,
+                "evidence": "estimated"
+              },
+              "fold_to_raise": {
+                "value": 0.8,
+                "evidence": "estimated"
+              },
+              "reraise": {
+                "value": 0.05,
+                "evidence": "estimated"
+              },
+              "bet_size_pct": {
+                "value": 60.0,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "source": {
+            "preset": "estimated, typical values; not measured"
+          }
+        },
+        "evidence": {
+          "measured": 0,
+          "estimated": 50,
+          "measured_samples": 0
+        },
+        "corrections": null,
+        "vocabulary": {
+          "positions": [
+            "EP",
+            "LJ",
+            "HJ",
+            "CO",
+            "BTN",
+            "SB",
+            "BB",
+            "any"
+          ],
+          "spots": [
+            {
+              "key": "rfi",
+              "meaning": "first in: everyone before folded"
+            },
+            {
+              "key": "vs_limp",
+              "meaning": "first action, facing limpers and no raise (the big blind's check option too)"
+            },
+            {
+              "key": "vs_open",
+              "meaning": "first action, facing one raise"
+            },
+            {
+              "key": "cold_vs_3bet",
+              "meaning": "first action, facing two or more raises"
+            },
+            {
+              "key": "vs_3bet",
+              "meaning": "made the first raise, facing a re-raise"
+            },
+            {
+              "key": "vs_4bet",
+              "meaning": "made a later raise (3-bet or more), facing a re-raise"
+            },
+            {
+              "key": "limp_vs_raise",
+              "meaning": "limped (or completed), facing a raise"
+            },
+            {
+              "key": "call_vs_raise",
+              "meaning": "called a raise, facing another raise"
+            },
+            {
+              "key": "any",
+              "meaning": "fallback for every spot (rarely useful)"
+            }
+          ],
+          "actions": [
+            "fold",
+            "call",
+            "raise",
+            "allin"
+          ],
+          "sizes": [
+            {
+              "key": "raise_to_bb",
+              "meaning": "a first raise's size in big blinds"
+            },
+            {
+              "key": "raise_x",
+              "meaning": "a re-raise as a multiple of the raise it faces"
+            }
+          ],
+          "streets": [
+            "flop",
+            "turn",
+            "river",
+            "any"
+          ],
+          "stats": [
+            {
+              "key": "cbet",
+              "meaning": "bets when he made the last raise of the street before and nobody has bet yet"
+            },
+            {
+              "key": "lead",
+              "meaning": "bets first into the player who made the last raise of the street before (donk bet)"
+            },
+            {
+              "key": "stab",
+              "meaning": "bets when checked to, or first with no aggressor, as the non-aggressor"
+            },
+            {
+              "key": "fold_to_bet",
+              "meaning": "folds facing a bet"
+            },
+            {
+              "key": "raise_vs_bet",
+              "meaning": "raises facing a bet"
+            },
+            {
+              "key": "fold_to_raise",
+              "meaning": "folds facing a raise"
+            },
+            {
+              "key": "reraise",
+              "meaning": "re-raises facing a raise"
+            },
+            {
+              "key": "bet_size_pct",
+              "meaning": "usual bet size, % of the pot (bets go to the nearest size of the tree)"
+            },
+            {
+              "key": "raise_size_pct",
+              "meaning": "usual raise size, % of the pot after calling (default: bet_size_pct)"
+            }
+          ],
+          "evidence": {
+            "measured": "counted in hand histories (n = how many times the decision was seen)",
+            "estimated": "typed in, a preset, or worked out from other numbers",
+            "equilibrium": "no number: the seat plays theta's equilibrium there"
+          },
+          "corrections": {
+            "spots": [
+              "vs_open",
+              "cold_vs_3bet",
+              "vs_3bet",
+              "vs_4bet",
+              "limp_vs_raise",
+              "call_vs_raise"
+            ],
+            "raiser": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "size": [
+              "<10%",
+              "10-20%",
+              "20-35%",
+              "35-60%",
+              "60%+"
+            ],
+            "stack": [
+              "<12bb",
+              "12-20bb",
+              "20-35bb",
+              "35-60bb",
+              "60bb+"
+            ],
+            "hands": [
+              {
+                "key": "pair",
+                "meaning": "pocket pairs"
+              },
+              {
+                "key": "suited_ace",
+                "meaning": "Axs"
+              },
+              {
+                "key": "offsuit_ace",
+                "meaning": "Axo"
+              },
+              {
+                "key": "suited_broadway",
+                "meaning": "two cards T or higher, suited (no ace)"
+              },
+              {
+                "key": "offsuit_broadway",
+                "meaning": "two cards T or higher, offsuit (no ace)"
+              },
+              {
+                "key": "suited_connector",
+                "meaning": "other suited hands with a gap of at most one (54s, 64s ... T9s)"
+              },
+              {
+                "key": "suited_other",
+                "meaning": "other suited hands"
+              },
+              {
+                "key": "offsuit_other",
+                "meaning": "other offsuit hands"
+              }
+            ],
+            "lookup": [
+              "raiser size stack",
+              "size stack",
+              "raiser size",
+              "size",
+              "raiser stack",
+              "stack",
+              "raiser"
+            ],
+            "meaning": "raise corrections (profile version 2): per position and spot facing a raise, shares by the raiser's position, the raise faced as % of the effective stack and the effective stack (bb); the most specific cell is used; each action is multiplied by cell / base"
+          }
+        }
+      },
+      "text": [
+        "nit (preset): Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+        "  EP   rfi            fold 92.0% (est.), call 0.0% (est.), raise 8.0% (est.)",
+        "  LJ   rfi            fold 90.0% (est.), call 0.0% (est.), raise 10.0% (est.)",
+        "  HJ   rfi            fold 88.0% (est.), call 0.0% (est.), raise 12.0% (est.)",
+        "  CO   rfi            fold 85.0% (est.), call 0.0% (est.), raise 15.0% (est.)",
+        "  BTN  rfi            fold 80.0% (est.), call 0.0% (est.), raise 20.0% (est.)",
+        "  SB   rfi            fold 84.0% (est.), call 4.0% (est.), raise 12.0% (est.)",
+        "  any  vs_limp        fold 80.0% (est.), call 8.0% (est.), raise 12.0% (est.)",
+        "  any  vs_open        fold 92.0% (est.), call 5.0% (est.), raise 3.0% (est.)",
+        "  any  cold_vs_3bet   fold 97.0% (est.), call 1.0% (est.), raise 2.0% (est.)",
+        "  any  vs_3bet        fold 55.0% (est.), call 30.0% (est.), raise 15.0% (est.)",
+        "  any  vs_4bet        fold 40.0% (est.), call 25.0% (est.), raise 35.0% (est.)",
+        "  any  limp_vs_raise  fold 58.0% (est.), call 32.0% (est.), raise 10.0% (est.)",
+        "  any  call_vs_raise  fold 70.0% (est.), call 22.0% (est.), raise 8.0% (est.)",
+        "  BB   vs_open        fold 75.0% (est.), call 21.0% (est.), raise 4.0% (est.)",
+        "  any   cbet 70.0% (est.), lead 5.0% (est.), stab 25.0% (est.), fold_to_bet 70.0% (est.), raise_vs_bet 4.0% (est.), fold_to_raise 80.0% (est.), reraise 5.0% (est.), bet_size_pct 60"
+      ]
+    },
+    {
+      "op": "model_get",
+      "json": {
+        "profile": {
+          "name": "station",
+          "description": "Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+          "kind": "preset",
+          "preflop": {
+            "any": {
+              "rfi": {
+                "fold": {
+                  "value": 0.7,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.18,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.12,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_limp": {
+                "fold": {
+                  "value": 0.45,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.45,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.1,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_open": {
+                "fold": {
+                  "value": 0.55,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.4,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.05,
+                  "evidence": "estimated"
+                }
+              },
+              "cold_vs_3bet": {
+                "fold": {
+                  "value": 0.8,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.17,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.03,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_3bet": {
+                "fold": {
+                  "value": 0.35,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.57,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.08,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_4bet": {
+                "fold": {
+                  "value": 0.3,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.6,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.1,
+                  "evidence": "estimated"
+                }
+              },
+              "limp_vs_raise": {
+                "fold": {
+                  "value": 0.35,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.6,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.05,
+                  "evidence": "estimated"
+                }
+              },
+              "call_vs_raise": {
+                "fold": {
+                  "value": 0.4,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.55,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.05,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "BB": {
+              "vs_open": {
+                "fold": {
+                  "value": 0.35,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.6,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.05,
+                  "evidence": "estimated"
+                }
+              }
+            }
+          },
+          "postflop": {
+            "any": {
+              "cbet": {
+                "value": 0.55,
+                "evidence": "estimated"
+              },
+              "lead": {
+                "value": 0.15,
+                "evidence": "estimated"
+              },
+              "stab": {
+                "value": 0.35,
+                "evidence": "estimated"
+              },
+              "fold_to_bet": {
+                "value": 0.33,
+                "evidence": "estimated"
+              },
+              "raise_vs_bet": {
+                "value": 0.05,
+                "evidence": "estimated"
+              },
+              "fold_to_raise": {
+                "value": 0.3,
+                "evidence": "estimated"
+              },
+              "reraise": {
+                "value": 0.02,
+                "evidence": "estimated"
+              },
+              "bet_size_pct": {
+                "value": 50.0,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "source": {
+            "preset": "estimated, typical values; not measured"
+          }
+        },
+        "evidence": {
+          "measured": 0,
+          "estimated": 35,
+          "measured_samples": 0
+        },
+        "corrections": null,
+        "vocabulary": {
+          "positions": [
+            "EP",
+            "LJ",
+            "HJ",
+            "CO",
+            "BTN",
+            "SB",
+            "BB",
+            "any"
+          ],
+          "spots": [
+            {
+              "key": "rfi",
+              "meaning": "first in: everyone before folded"
+            },
+            {
+              "key": "vs_limp",
+              "meaning": "first action, facing limpers and no raise (the big blind's check option too)"
+            },
+            {
+              "key": "vs_open",
+              "meaning": "first action, facing one raise"
+            },
+            {
+              "key": "cold_vs_3bet",
+              "meaning": "first action, facing two or more raises"
+            },
+            {
+              "key": "vs_3bet",
+              "meaning": "made the first raise, facing a re-raise"
+            },
+            {
+              "key": "vs_4bet",
+              "meaning": "made a later raise (3-bet or more), facing a re-raise"
+            },
+            {
+              "key": "limp_vs_raise",
+              "meaning": "limped (or completed), facing a raise"
+            },
+            {
+              "key": "call_vs_raise",
+              "meaning": "called a raise, facing another raise"
+            },
+            {
+              "key": "any",
+              "meaning": "fallback for every spot (rarely useful)"
+            }
+          ],
+          "actions": [
+            "fold",
+            "call",
+            "raise",
+            "allin"
+          ],
+          "sizes": [
+            {
+              "key": "raise_to_bb",
+              "meaning": "a first raise's size in big blinds"
+            },
+            {
+              "key": "raise_x",
+              "meaning": "a re-raise as a multiple of the raise it faces"
+            }
+          ],
+          "streets": [
+            "flop",
+            "turn",
+            "river",
+            "any"
+          ],
+          "stats": [
+            {
+              "key": "cbet",
+              "meaning": "bets when he made the last raise of the street before and nobody has bet yet"
+            },
+            {
+              "key": "lead",
+              "meaning": "bets first into the player who made the last raise of the street before (donk bet)"
+            },
+            {
+              "key": "stab",
+              "meaning": "bets when checked to, or first with no aggressor, as the non-aggressor"
+            },
+            {
+              "key": "fold_to_bet",
+              "meaning": "folds facing a bet"
+            },
+            {
+              "key": "raise_vs_bet",
+              "meaning": "raises facing a bet"
+            },
+            {
+              "key": "fold_to_raise",
+              "meaning": "folds facing a raise"
+            },
+            {
+              "key": "reraise",
+              "meaning": "re-raises facing a raise"
+            },
+            {
+              "key": "bet_size_pct",
+              "meaning": "usual bet size, % of the pot (bets go to the nearest size of the tree)"
+            },
+            {
+              "key": "raise_size_pct",
+              "meaning": "usual raise size, % of the pot after calling (default: bet_size_pct)"
+            }
+          ],
+          "evidence": {
+            "measured": "counted in hand histories (n = how many times the decision was seen)",
+            "estimated": "typed in, a preset, or worked out from other numbers",
+            "equilibrium": "no number: the seat plays theta's equilibrium there"
+          },
+          "corrections": {
+            "spots": [
+              "vs_open",
+              "cold_vs_3bet",
+              "vs_3bet",
+              "vs_4bet",
+              "limp_vs_raise",
+              "call_vs_raise"
+            ],
+            "raiser": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "size": [
+              "<10%",
+              "10-20%",
+              "20-35%",
+              "35-60%",
+              "60%+"
+            ],
+            "stack": [
+              "<12bb",
+              "12-20bb",
+              "20-35bb",
+              "35-60bb",
+              "60bb+"
+            ],
+            "hands": [
+              {
+                "key": "pair",
+                "meaning": "pocket pairs"
+              },
+              {
+                "key": "suited_ace",
+                "meaning": "Axs"
+              },
+              {
+                "key": "offsuit_ace",
+                "meaning": "Axo"
+              },
+              {
+                "key": "suited_broadway",
+                "meaning": "two cards T or higher, suited (no ace)"
+              },
+              {
+                "key": "offsuit_broadway",
+                "meaning": "two cards T or higher, offsuit (no ace)"
+              },
+              {
+                "key": "suited_connector",
+                "meaning": "other suited hands with a gap of at most one (54s, 64s ... T9s)"
+              },
+              {
+                "key": "suited_other",
+                "meaning": "other suited hands"
+              },
+              {
+                "key": "offsuit_other",
+                "meaning": "other offsuit hands"
+              }
+            ],
+            "lookup": [
+              "raiser size stack",
+              "size stack",
+              "raiser size",
+              "size",
+              "raiser stack",
+              "stack",
+              "raiser"
+            ],
+            "meaning": "raise corrections (profile version 2): per position and spot facing a raise, shares by the raiser's position, the raise faced as % of the effective stack and the effective stack (bb); the most specific cell is used; each action is multiplied by cell / base"
+          }
+        }
+      },
+      "text": [
+        "station (preset): Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+        "  any  rfi            fold 70.0% (est.), call 18.0% (est.), raise 12.0% (est.)",
+        "  any  vs_limp        fold 45.0% (est.), call 45.0% (est.), raise 10.0% (est.)",
+        "  any  vs_open        fold 55.0% (est.), call 40.0% (est.), raise 5.0% (est.)",
+        "  any  cold_vs_3bet   fold 80.0% (est.), call 17.0% (est.), raise 3.0% (est.)",
+        "  any  vs_3bet        fold 35.0% (est.), call 57.0% (est.), raise 8.0% (est.)",
+        "  any  vs_4bet        fold 30.0% (est.), call 60.0% (est.), raise 10.0% (est.)",
+        "  any  limp_vs_raise  fold 35.0% (est.), call 60.0% (est.), raise 5.0% (est.)",
+        "  any  call_vs_raise  fold 40.0% (est.), call 55.0% (est.), raise 5.0% (est.)",
+        "  BB   vs_open        fold 35.0% (est.), call 60.0% (est.), raise 5.0% (est.)",
+        "  any   cbet 55.0% (est.), lead 15.0% (est.), stab 35.0% (est.), fold_to_bet 33.0% (est.), raise_vs_bet 5.0% (est.), fold_to_raise 30.0% (est.), reraise 2.0% (est.), bet_size_pct 50"
+      ]
+    },
+    {
+      "op": "model_save",
+      "json": {
+        "saved": "g1",
+        "path": "<masked>",
+        "profile": {
+          "name": "g1",
+          "description": "golden v1",
+          "kind": "custom",
+          "preflop": {
+            "SB": {
+              "rfi": {
+                "raise": {
+                  "value": 0.3,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.2,
+                  "evidence": "estimated"
+                },
+                "fold": {
+                  "value": 0.5,
+                  "evidence": "estimated"
+                }
+              }
+            }
+          },
+          "postflop": {
+            "any": {
+              "stab": {
+                "value": 0.6,
+                "evidence": "estimated"
+              },
+              "fold_to_bet": {
+                "value": 0.5,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "created": "<masked>",
+          "updated": "<masked>"
+        },
+        "evidence": {
+          "measured": 0,
+          "estimated": 5,
+          "measured_samples": 0
+        }
+      },
+      "text": [
+        "saved g1 (0 measured, 5 estimated numbers) to {ENV}/models/g1.json"
+      ]
+    },
+    {
+      "op": "model_save",
+      "json": {
+        "saved": "g2",
+        "path": "<masked>",
+        "profile": {
+          "name": "g2",
+          "description": "golden v2",
+          "kind": "custom",
+          "preflop": {
+            "BB": {
+              "vs_open": {
+                "fold": {
+                  "value": 0.6,
+                  "evidence": "measured",
+                  "n": 30
+                },
+                "call": {
+                  "value": 0.4,
+                  "evidence": "measured",
+                  "n": 30
+                }
+              }
+            },
+            "BTN": {
+              "rfi": {
+                "raise": {
+                  "value": 0.5,
+                  "evidence": "measured",
+                  "n": 30
+                },
+                "fold": {
+                  "value": 0.5,
+                  "evidence": "measured",
+                  "n": 30
+                }
+              }
+            }
+          },
+          "postflop": {
+            "flop": {
+              "cbet": {
+                "value": 0.7,
+                "evidence": "measured",
+                "n": 30
+              },
+              "fold_to_bet": {
+                "value": 0.4,
+                "evidence": "estimated"
+              },
+              "bet_size_pct": {
+                "value": 50.0,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "version": 2,
+          "corrections": {
+            "BB": {
+              "vs_open": {
+                "base": {
+                  "fold": {
+                    "value": 0.6,
+                    "evidence": "measured",
+                    "n": 30
+                  },
+                  "call": {
+                    "value": 0.4,
+                    "evidence": "measured",
+                    "n": 30
+                  }
+                },
+                "cells": [
+                  {
+                    "fold": {
+                      "value": 0.5,
+                      "evidence": "measured",
+                      "n": 30
+                    },
+                    "call": {
+                      "value": 0.5,
+                      "evidence": "measured",
+                      "n": 30
+                    },
+                    "raiser": "BTN",
+                    "size": "*",
+                    "stack": "*"
+                  }
+                ]
+              }
+            }
+          },
+          "created": "<masked>",
+          "updated": "<masked>"
+        },
+        "evidence": {
+          "measured": 5,
+          "estimated": 2,
+          "measured_samples": 150
+        }
+      },
+      "text": [
+        "saved g2 (5 measured, 2 estimated numbers) to {ENV}/models/g2.json"
+      ]
+    },
+    {
+      "op": "model_save",
+      "error": "a model \"g2\" exists: overwrite true to replace it"
+    },
+    {
+      "op": "model_save",
+      "json": {
+        "saved": "g2",
+        "path": "<masked>",
+        "profile": {
+          "name": "g2",
+          "description": "edited",
+          "kind": "custom",
+          "preflop": {
+            "BB": {
+              "vs_open": {
+                "fold": {
+                  "value": 0.6,
+                  "evidence": "measured",
+                  "n": 30
+                },
+                "call": {
+                  "value": 0.4,
+                  "evidence": "measured",
+                  "n": 30
+                }
+              }
+            },
+            "BTN": {
+              "rfi": {
+                "raise": {
+                  "value": 0.5,
+                  "evidence": "measured",
+                  "n": 30
+                },
+                "fold": {
+                  "value": 0.5,
+                  "evidence": "measured",
+                  "n": 30
+                }
+              }
+            }
+          },
+          "postflop": {
+            "flop": {
+              "cbet": {
+                "value": 0.7,
+                "evidence": "measured",
+                "n": 30
+              },
+              "fold_to_bet": {
+                "value": 0.4,
+                "evidence": "estimated"
+              },
+              "bet_size_pct": {
+                "value": 50.0,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "version": 2,
+          "corrections": {
+            "BB": {
+              "vs_open": {
+                "base": {
+                  "fold": {
+                    "value": 0.6,
+                    "evidence": "measured",
+                    "n": 30
+                  },
+                  "call": {
+                    "value": 0.4,
+                    "evidence": "measured",
+                    "n": 30
+                  }
+                },
+                "cells": [
+                  {
+                    "fold": {
+                      "value": 0.5,
+                      "evidence": "measured",
+                      "n": 30
+                    },
+                    "call": {
+                      "value": 0.5,
+                      "evidence": "measured",
+                      "n": 30
+                    },
+                    "raiser": "BTN",
+                    "size": "*",
+                    "stack": "*"
+                  }
+                ]
+              }
+            }
+          },
+          "created": "<masked>",
+          "updated": "<masked>"
+        },
+        "evidence": {
+          "measured": 5,
+          "estimated": 2,
+          "measured_samples": 150
+        }
+      },
+      "text": [
+        "saved g2 (5 measured, 2 estimated numbers) to {ENV}/models/g2.json"
+      ]
+    },
+    {
+      "op": "model_save",
+      "error": "profile: version 3 was written by a newer theta (this one reads up to 2)"
+    },
+    {
+      "op": "model_get",
+      "json": {
+        "profile": {
+          "name": "g1",
+          "description": "golden v1",
+          "kind": "custom",
+          "preflop": {
+            "SB": {
+              "rfi": {
+                "raise": {
+                  "value": 0.3,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.2,
+                  "evidence": "estimated"
+                },
+                "fold": {
+                  "value": 0.5,
+                  "evidence": "estimated"
+                }
+              }
+            }
+          },
+          "postflop": {
+            "any": {
+              "stab": {
+                "value": 0.6,
+                "evidence": "estimated"
+              },
+              "fold_to_bet": {
+                "value": 0.5,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "created": "<masked>",
+          "updated": "<masked>"
+        },
+        "evidence": {
+          "measured": 0,
+          "estimated": 5,
+          "measured_samples": 0
+        },
+        "corrections": null,
+        "vocabulary": {
+          "positions": [
+            "EP",
+            "LJ",
+            "HJ",
+            "CO",
+            "BTN",
+            "SB",
+            "BB",
+            "any"
+          ],
+          "spots": [
+            {
+              "key": "rfi",
+              "meaning": "first in: everyone before folded"
+            },
+            {
+              "key": "vs_limp",
+              "meaning": "first action, facing limpers and no raise (the big blind's check option too)"
+            },
+            {
+              "key": "vs_open",
+              "meaning": "first action, facing one raise"
+            },
+            {
+              "key": "cold_vs_3bet",
+              "meaning": "first action, facing two or more raises"
+            },
+            {
+              "key": "vs_3bet",
+              "meaning": "made the first raise, facing a re-raise"
+            },
+            {
+              "key": "vs_4bet",
+              "meaning": "made a later raise (3-bet or more), facing a re-raise"
+            },
+            {
+              "key": "limp_vs_raise",
+              "meaning": "limped (or completed), facing a raise"
+            },
+            {
+              "key": "call_vs_raise",
+              "meaning": "called a raise, facing another raise"
+            },
+            {
+              "key": "any",
+              "meaning": "fallback for every spot (rarely useful)"
+            }
+          ],
+          "actions": [
+            "fold",
+            "call",
+            "raise",
+            "allin"
+          ],
+          "sizes": [
+            {
+              "key": "raise_to_bb",
+              "meaning": "a first raise's size in big blinds"
+            },
+            {
+              "key": "raise_x",
+              "meaning": "a re-raise as a multiple of the raise it faces"
+            }
+          ],
+          "streets": [
+            "flop",
+            "turn",
+            "river",
+            "any"
+          ],
+          "stats": [
+            {
+              "key": "cbet",
+              "meaning": "bets when he made the last raise of the street before and nobody has bet yet"
+            },
+            {
+              "key": "lead",
+              "meaning": "bets first into the player who made the last raise of the street before (donk bet)"
+            },
+            {
+              "key": "stab",
+              "meaning": "bets when checked to, or first with no aggressor, as the non-aggressor"
+            },
+            {
+              "key": "fold_to_bet",
+              "meaning": "folds facing a bet"
+            },
+            {
+              "key": "raise_vs_bet",
+              "meaning": "raises facing a bet"
+            },
+            {
+              "key": "fold_to_raise",
+              "meaning": "folds facing a raise"
+            },
+            {
+              "key": "reraise",
+              "meaning": "re-raises facing a raise"
+            },
+            {
+              "key": "bet_size_pct",
+              "meaning": "usual bet size, % of the pot (bets go to the nearest size of the tree)"
+            },
+            {
+              "key": "raise_size_pct",
+              "meaning": "usual raise size, % of the pot after calling (default: bet_size_pct)"
+            }
+          ],
+          "evidence": {
+            "measured": "counted in hand histories (n = how many times the decision was seen)",
+            "estimated": "typed in, a preset, or worked out from other numbers",
+            "equilibrium": "no number: the seat plays theta's equilibrium there"
+          },
+          "corrections": {
+            "spots": [
+              "vs_open",
+              "cold_vs_3bet",
+              "vs_3bet",
+              "vs_4bet",
+              "limp_vs_raise",
+              "call_vs_raise"
+            ],
+            "raiser": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "size": [
+              "<10%",
+              "10-20%",
+              "20-35%",
+              "35-60%",
+              "60%+"
+            ],
+            "stack": [
+              "<12bb",
+              "12-20bb",
+              "20-35bb",
+              "35-60bb",
+              "60bb+"
+            ],
+            "hands": [
+              {
+                "key": "pair",
+                "meaning": "pocket pairs"
+              },
+              {
+                "key": "suited_ace",
+                "meaning": "Axs"
+              },
+              {
+                "key": "offsuit_ace",
+                "meaning": "Axo"
+              },
+              {
+                "key": "suited_broadway",
+                "meaning": "two cards T or higher, suited (no ace)"
+              },
+              {
+                "key": "offsuit_broadway",
+                "meaning": "two cards T or higher, offsuit (no ace)"
+              },
+              {
+                "key": "suited_connector",
+                "meaning": "other suited hands with a gap of at most one (54s, 64s ... T9s)"
+              },
+              {
+                "key": "suited_other",
+                "meaning": "other suited hands"
+              },
+              {
+                "key": "offsuit_other",
+                "meaning": "other offsuit hands"
+              }
+            ],
+            "lookup": [
+              "raiser size stack",
+              "size stack",
+              "raiser size",
+              "size",
+              "raiser stack",
+              "stack",
+              "raiser"
+            ],
+            "meaning": "raise corrections (profile version 2): per position and spot facing a raise, shares by the raiser's position, the raise faced as % of the effective stack and the effective stack (bb); the most specific cell is used; each action is multiplied by cell / base"
+          }
+        }
+      },
+      "text": [
+        "g1 (custom): golden v1",
+        "  SB   rfi            raise 30.0% (est.), call 20.0% (est.), fold 50.0% (est.)",
+        "  any   stab 60.0% (est.), fold_to_bet 50.0% (est.)"
+      ]
+    },
+    {
+      "op": "model_get",
+      "json": {
+        "profile": {
+          "name": "g2",
+          "description": "edited",
+          "kind": "custom",
+          "preflop": {
+            "BB": {
+              "vs_open": {
+                "fold": {
+                  "value": 0.6,
+                  "evidence": "measured",
+                  "n": 30
+                },
+                "call": {
+                  "value": 0.4,
+                  "evidence": "measured",
+                  "n": 30
+                }
+              }
+            },
+            "BTN": {
+              "rfi": {
+                "raise": {
+                  "value": 0.5,
+                  "evidence": "measured",
+                  "n": 30
+                },
+                "fold": {
+                  "value": 0.5,
+                  "evidence": "measured",
+                  "n": 30
+                }
+              }
+            }
+          },
+          "postflop": {
+            "flop": {
+              "cbet": {
+                "value": 0.7,
+                "evidence": "measured",
+                "n": 30
+              },
+              "fold_to_bet": {
+                "value": 0.4,
+                "evidence": "estimated"
+              },
+              "bet_size_pct": {
+                "value": 50.0,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "created": "<masked>",
+          "updated": "<masked>",
+          "version": 2,
+          "corrections": {
+            "BB": {
+              "vs_open": {
+                "base": {
+                  "fold": {
+                    "value": 0.6,
+                    "evidence": "measured",
+                    "n": 30
+                  },
+                  "call": {
+                    "value": 0.4,
+                    "evidence": "measured",
+                    "n": 30
+                  }
+                },
+                "cells": [
+                  {
+                    "fold": {
+                      "value": 0.5,
+                      "evidence": "measured",
+                      "n": 30
+                    },
+                    "call": {
+                      "value": 0.5,
+                      "evidence": "measured",
+                      "n": 30
+                    },
+                    "raiser": "BTN",
+                    "size": "*",
+                    "stack": "*"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "evidence": {
+          "measured": 5,
+          "estimated": 2,
+          "measured_samples": 150
+        },
+        "corrections": {
+          "tables": 1,
+          "cells": 1,
+          "measured_cells": 1,
+          "hand_rows": 0,
+          "measured_samples": 30
+        },
+        "vocabulary": {
+          "positions": [
+            "EP",
+            "LJ",
+            "HJ",
+            "CO",
+            "BTN",
+            "SB",
+            "BB",
+            "any"
+          ],
+          "spots": [
+            {
+              "key": "rfi",
+              "meaning": "first in: everyone before folded"
+            },
+            {
+              "key": "vs_limp",
+              "meaning": "first action, facing limpers and no raise (the big blind's check option too)"
+            },
+            {
+              "key": "vs_open",
+              "meaning": "first action, facing one raise"
+            },
+            {
+              "key": "cold_vs_3bet",
+              "meaning": "first action, facing two or more raises"
+            },
+            {
+              "key": "vs_3bet",
+              "meaning": "made the first raise, facing a re-raise"
+            },
+            {
+              "key": "vs_4bet",
+              "meaning": "made a later raise (3-bet or more), facing a re-raise"
+            },
+            {
+              "key": "limp_vs_raise",
+              "meaning": "limped (or completed), facing a raise"
+            },
+            {
+              "key": "call_vs_raise",
+              "meaning": "called a raise, facing another raise"
+            },
+            {
+              "key": "any",
+              "meaning": "fallback for every spot (rarely useful)"
+            }
+          ],
+          "actions": [
+            "fold",
+            "call",
+            "raise",
+            "allin"
+          ],
+          "sizes": [
+            {
+              "key": "raise_to_bb",
+              "meaning": "a first raise's size in big blinds"
+            },
+            {
+              "key": "raise_x",
+              "meaning": "a re-raise as a multiple of the raise it faces"
+            }
+          ],
+          "streets": [
+            "flop",
+            "turn",
+            "river",
+            "any"
+          ],
+          "stats": [
+            {
+              "key": "cbet",
+              "meaning": "bets when he made the last raise of the street before and nobody has bet yet"
+            },
+            {
+              "key": "lead",
+              "meaning": "bets first into the player who made the last raise of the street before (donk bet)"
+            },
+            {
+              "key": "stab",
+              "meaning": "bets when checked to, or first with no aggressor, as the non-aggressor"
+            },
+            {
+              "key": "fold_to_bet",
+              "meaning": "folds facing a bet"
+            },
+            {
+              "key": "raise_vs_bet",
+              "meaning": "raises facing a bet"
+            },
+            {
+              "key": "fold_to_raise",
+              "meaning": "folds facing a raise"
+            },
+            {
+              "key": "reraise",
+              "meaning": "re-raises facing a raise"
+            },
+            {
+              "key": "bet_size_pct",
+              "meaning": "usual bet size, % of the pot (bets go to the nearest size of the tree)"
+            },
+            {
+              "key": "raise_size_pct",
+              "meaning": "usual raise size, % of the pot after calling (default: bet_size_pct)"
+            }
+          ],
+          "evidence": {
+            "measured": "counted in hand histories (n = how many times the decision was seen)",
+            "estimated": "typed in, a preset, or worked out from other numbers",
+            "equilibrium": "no number: the seat plays theta's equilibrium there"
+          },
+          "corrections": {
+            "spots": [
+              "vs_open",
+              "cold_vs_3bet",
+              "vs_3bet",
+              "vs_4bet",
+              "limp_vs_raise",
+              "call_vs_raise"
+            ],
+            "raiser": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "size": [
+              "<10%",
+              "10-20%",
+              "20-35%",
+              "35-60%",
+              "60%+"
+            ],
+            "stack": [
+              "<12bb",
+              "12-20bb",
+              "20-35bb",
+              "35-60bb",
+              "60bb+"
+            ],
+            "hands": [
+              {
+                "key": "pair",
+                "meaning": "pocket pairs"
+              },
+              {
+                "key": "suited_ace",
+                "meaning": "Axs"
+              },
+              {
+                "key": "offsuit_ace",
+                "meaning": "Axo"
+              },
+              {
+                "key": "suited_broadway",
+                "meaning": "two cards T or higher, suited (no ace)"
+              },
+              {
+                "key": "offsuit_broadway",
+                "meaning": "two cards T or higher, offsuit (no ace)"
+              },
+              {
+                "key": "suited_connector",
+                "meaning": "other suited hands with a gap of at most one (54s, 64s ... T9s)"
+              },
+              {
+                "key": "suited_other",
+                "meaning": "other suited hands"
+              },
+              {
+                "key": "offsuit_other",
+                "meaning": "other offsuit hands"
+              }
+            ],
+            "lookup": [
+              "raiser size stack",
+              "size stack",
+              "raiser size",
+              "size",
+              "raiser stack",
+              "stack",
+              "raiser"
+            ],
+            "meaning": "raise corrections (profile version 2): per position and spot facing a raise, shares by the raiser's position, the raise faced as % of the effective stack and the effective stack (bb); the most specific cell is used; each action is multiplied by cell / base"
+          }
+        }
+      },
+      "text": [
+        "g2 (custom): edited",
+        "  BB   vs_open        fold 60.0% (n=30), call 40.0% (n=30)",
+        "  BTN  rfi            raise 50.0% (n=30), fold 50.0% (n=30)",
+        "  flop  cbet 70.0% (n=30), fold_to_bet 40.0% (est.), bet_size_pct 50",
+        "  raise corrections: 1 situations, 1 cells (1 measured), 0 hand rows"
+      ]
+    },
+    {
+      "op": "model_copy",
+      "json": {
+        "saved": "myreg",
+        "path": "<masked>",
+        "profile": {
+          "name": "myreg",
+          "description": "Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.",
+          "kind": "custom",
+          "preflop": {
+            "EP": {
+              "rfi": {
+                "fold": {
+                  "value": 0.85,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.15,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "LJ": {
+              "rfi": {
+                "fold": {
+                  "value": 0.82,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.18,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "HJ": {
+              "rfi": {
+                "fold": {
+                  "value": 0.78,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.22,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "CO": {
+              "rfi": {
+                "fold": {
+                  "value": 0.72,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.28,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "BTN": {
+              "rfi": {
+                "fold": {
+                  "value": 0.55,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.45,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "SB": {
+              "rfi": {
+                "fold": {
+                  "value": 0.55,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.1,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.35,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "any": {
+              "vs_limp": {
+                "fold": {
+                  "value": 0.7,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.08,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.22,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_open": {
+                "fold": {
+                  "value": 0.82,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.1,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.08,
+                  "evidence": "estimated"
+                }
+              },
+              "cold_vs_3bet": {
+                "fold": {
+                  "value": 0.94,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.02,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.04,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_3bet": {
+                "fold": {
+                  "value": 0.55,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.3,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.15,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_4bet": {
+                "fold": {
+                  "value": 0.45,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.25,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.3,
+                  "evidence": "estimated"
+                }
+              },
+              "limp_vs_raise": {
+                "fold": {
+                  "value": 0.55,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.35,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.1,
+                  "evidence": "estimated"
+                }
+              },
+              "call_vs_raise": {
+                "fold": {
+                  "value": 0.65,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.27,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.08,
+                  "evidence": "estimated"
+                }
+              }
+            },
+            "BB": {
+              "vs_open": {
+                "fold": {
+                  "value": 0.5,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.4,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.1,
+                  "evidence": "estimated"
+                }
+              },
+              "vs_limp": {
+                "fold": {
+                  "value": 0.0,
+                  "evidence": "estimated"
+                },
+                "call": {
+                  "value": 0.75,
+                  "evidence": "estimated"
+                },
+                "raise": {
+                  "value": 0.25,
+                  "evidence": "estimated"
+                }
+              }
+            }
+          },
+          "postflop": {
+            "any": {
+              "cbet": {
+                "value": 0.6,
+                "evidence": "estimated"
+              },
+              "lead": {
+                "value": 0.08,
+                "evidence": "estimated"
+              },
+              "stab": {
+                "value": 0.4,
+                "evidence": "estimated"
+              },
+              "fold_to_bet": {
+                "value": 0.48,
+                "evidence": "estimated"
+              },
+              "raise_vs_bet": {
+                "value": 0.09,
+                "evidence": "estimated"
+              },
+              "fold_to_raise": {
+                "value": 0.55,
+                "evidence": "estimated"
+              },
+              "reraise": {
+                "value": 0.06,
+                "evidence": "estimated"
+              },
+              "bet_size_pct": {
+                "value": 55.0,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "source": {
+            "copied_from": "reg",
+            "preset": "estimated, typical values; not measured"
+          },
+          "created": "<masked>",
+          "updated": "<masked>"
+        }
+      },
+      "text": [
+        "copied reg to myreg ({ENV}/models/myreg.json)"
+      ]
+    },
+    {
+      "op": "model_copy",
+      "json": {
+        "saved": "g2b",
+        "path": "<masked>",
+        "profile": {
+          "name": "g2b",
+          "description": "edited",
+          "kind": "custom",
+          "preflop": {
+            "BB": {
+              "vs_open": {
+                "fold": {
+                  "value": 0.6,
+                  "evidence": "measured",
+                  "n": 30
+                },
+                "call": {
+                  "value": 0.4,
+                  "evidence": "measured",
+                  "n": 30
+                }
+              }
+            },
+            "BTN": {
+              "rfi": {
+                "raise": {
+                  "value": 0.5,
+                  "evidence": "measured",
+                  "n": 30
+                },
+                "fold": {
+                  "value": 0.5,
+                  "evidence": "measured",
+                  "n": 30
+                }
+              }
+            }
+          },
+          "postflop": {
+            "flop": {
+              "cbet": {
+                "value": 0.7,
+                "evidence": "measured",
+                "n": 30
+              },
+              "fold_to_bet": {
+                "value": 0.4,
+                "evidence": "estimated"
+              },
+              "bet_size_pct": {
+                "value": 50.0,
+                "evidence": "estimated"
+              }
+            }
+          },
+          "updated": "<masked>",
+          "version": 2,
+          "corrections": {
+            "BB": {
+              "vs_open": {
+                "base": {
+                  "fold": {
+                    "value": 0.6,
+                    "evidence": "measured",
+                    "n": 30
+                  },
+                  "call": {
+                    "value": 0.4,
+                    "evidence": "measured",
+                    "n": 30
+                  }
+                },
+                "cells": [
+                  {
+                    "fold": {
+                      "value": 0.5,
+                      "evidence": "measured",
+                      "n": 30
+                    },
+                    "call": {
+                      "value": 0.5,
+                      "evidence": "measured",
+                      "n": 30
+                    },
+                    "raiser": "BTN",
+                    "size": "*",
+                    "stack": "*"
+                  }
+                ]
+              }
+            }
+          },
+          "created": "<masked>"
+        }
+      },
+      "text": [
+        "copied g2 to g2b ({ENV}/models/g2b.json)"
+      ]
+    },
+    {
+      "op": "model_list",
+      "json": {
+        "dir": "{ENV}/models",
+        "models": [
+          {
+            "name": "station",
+            "kind": "preset",
+            "description": "Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 35,
+              "measured_samples": 0
+            },
+            "positions": [
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "nit",
+            "kind": "preset",
+            "description": "Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 50,
+              "measured_samples": 0
+            },
+            "positions": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "maniac",
+            "kind": "preset",
+            "description": "Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 32,
+              "measured_samples": 0
+            },
+            "positions": [
+              "any"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "reg",
+            "kind": "preset",
+            "description": "Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 53,
+              "measured_samples": 0
+            },
+            "positions": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "g1",
+            "kind": "custom",
+            "description": "golden v1",
+            "evidence": {
+              "measured": 0,
+              "estimated": 5,
+              "measured_samples": 0
+            },
+            "positions": [
+              "SB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": null,
+            "corrections": null
+          },
+          {
+            "name": "g2",
+            "kind": "custom",
+            "description": "edited",
+            "evidence": {
+              "measured": 5,
+              "estimated": 2,
+              "measured_samples": 150
+            },
+            "positions": [
+              "BB",
+              "BTN"
+            ],
+            "streets": [
+              "flop"
+            ],
+            "source": null,
+            "corrections": {
+              "tables": 1,
+              "cells": 1,
+              "measured_cells": 1,
+              "hand_rows": 0,
+              "measured_samples": 30
+            }
+          },
+          {
+            "name": "g2b",
+            "kind": "custom",
+            "description": "edited",
+            "evidence": {
+              "measured": 5,
+              "estimated": 2,
+              "measured_samples": 150
+            },
+            "positions": [
+              "BB",
+              "BTN"
+            ],
+            "streets": [
+              "flop"
+            ],
+            "source": null,
+            "corrections": {
+              "tables": 1,
+              "cells": 1,
+              "measured_cells": 1,
+              "hand_rows": 0,
+              "measured_samples": 30
+            }
+          },
+          {
+            "name": "myreg",
+            "kind": "custom",
+            "description": "Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 53,
+              "measured_samples": 0
+            },
+            "positions": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "copied_from": "reg",
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          }
+        ],
+        "unreadable": []
+      },
+      "text": [
+        "station              preset  0 measured, 35 estimated  Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+        "nit                  preset  0 measured, 50 estimated  Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+        "maniac               preset  0 measured, 32 estimated  Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.",
+        "reg                  preset  0 measured, 53 estimated  Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.",
+        "g1                   custom  0 measured, 5 estimated  golden v1",
+        "g2                   custom  5 measured, 2 estimated  edited",
+        "g2b                  custom  5 measured, 2 estimated  edited",
+        "myreg                custom  0 measured, 53 estimated  Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop."
+      ]
+    },
+    {
+      "op": "model_delete",
+      "json": {
+        "deleted": "g2b",
+        "path": "<masked>"
+      },
+      "text": [
+        "deleted g2b"
+      ]
+    },
+    {
+      "op": "model_delete",
+      "error": "\"nit\" is a preset and cannot be deleted"
+    },
+    {
+      "op": "model_list",
+      "json": {
+        "dir": "{TMP}/elsewhere",
+        "models": [
+          {
+            "name": "station",
+            "kind": "preset",
+            "description": "Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 35,
+              "measured_samples": 0
+            },
+            "positions": [
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "nit",
+            "kind": "preset",
+            "description": "Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 50,
+              "measured_samples": 0
+            },
+            "positions": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "maniac",
+            "kind": "preset",
+            "description": "Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 32,
+              "measured_samples": 0
+            },
+            "positions": [
+              "any"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          },
+          {
+            "name": "reg",
+            "kind": "preset",
+            "description": "Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.",
+            "evidence": {
+              "measured": 0,
+              "estimated": 53,
+              "measured_samples": 0
+            },
+            "positions": [
+              "EP",
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "any",
+              "BB"
+            ],
+            "streets": [
+              "any"
+            ],
+            "source": {
+              "preset": "estimated, typical values; not measured"
+            },
+            "corrections": null
+          }
+        ],
+        "unreadable": []
+      },
+      "text": [
+        "station              preset  0 measured, 35 estimated  Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+        "nit                  preset  0 measured, 50 estimated  Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+        "maniac               preset  0 measured, 32 estimated  Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.",
+        "reg                  preset  0 measured, 53 estimated  Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop."
+      ]
+    }
+  ]
+}

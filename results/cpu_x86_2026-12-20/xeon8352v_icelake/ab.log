@@ -1,0 +1,427 @@
+== building both (scripts/build-x86-v3.sh --bench)
+  Downloaded crypto-common v0.1.7
+  Downloaded aes v0.8.4
+  Downloaded alloc-stdlib v0.3.0
+  Downloaded alloc-no-stdlib v3.0.0
+  Downloaded aead v0.5.2
+  Downloaded cexpr v0.6.0
+  Downloaded rquickjs v0.14.0
+  Downloaded convert_case v0.12.0
+  Downloaded ghash v0.5.1
+  Downloaded cpufeatures v0.2.17
+  Downloaded colorchoice v1.0.6
+  Downloaded cfg-if v1.0.5
+  Downloaded zeroize_derive v1.5.0
+  Downloaded strsim v0.11.1
+  Downloaded opaque-debug v0.3.1
+  Downloaded inout v0.1.4
+  Downloaded is_terminal_polyfill v1.70.2
+  Downloaded proc-macro-crate v3.5.0
+  Downloaded block-buffer v0.10.4
+  Downloaded version_check v0.9.5
+  Downloaded anstyle-query v1.1.6
+  Downloaded heck v0.5.0
+  Downloaded utf8parse v0.2.2
+  Downloaded rustc-hash v2.1.3
+  Downloaded equivalent v1.0.3
+  Downloaded generic-array v0.14.7
+  Downloaded universal-hash v0.5.1
+  Downloaded subtle v2.6.1
+  Downloaded mimalloc v0.1.52
+  Downloaded clap_lex v1.1.2
+  Downloaded foldhash v0.2.0
+  Downloaded glob v0.3.4
+  Downloaded libloading v0.8.9
+  Downloaded constant_time_eq v0.6.2
+  Downloaded simd-adler32 v0.3.10
+  Downloaded anstyle-parse v1.0.1
+  Downloaded proc-macro2 v1.0.107
+  Downloaded shlex v1.3.0
+  Downloaded rustversion v1.0.23
+  Downloaded sha2 v0.10.9
+  Downloaded digest v0.10.7
+  Downloaded anstream v1.0.1
+  Downloaded zeroize v1.9.2
+  Downloaded cipher v0.4.4
+  Downloaded anstyle v1.0.15
+  Downloaded ctr v0.9.2
+  Downloaded toml_datetime v1.1.3+spec-1.1.0
+  Downloaded clang-sys v1.9.1
+  Downloaded clap_derive v4.6.9
+  Downloaded quote v1.0.47
+  Downloaded unicode-ident v1.0.27
+  Downloaded relative-path v2.1.0
+  Downloaded zopfli v0.8.4
+  Downloaded memmap2 v0.9.11
+  Downloaded polyval v0.6.2
+  Downloaded rquickjs-macro v0.14.0
+  Downloaded bitflags v2.13.2
+  Downloaded serde_derive v1.0.230
+  Downloaded allocator-api2 v0.2.22
+  Downloaded minimal-lexical v0.2.1
+  Downloaded toml_parser v1.1.7+spec-1.1.0
+  Downloaded getrandom v0.4.4
+  Downloaded clap v4.6.10
+  Downloaded bumpalo v3.20.4
+  Downloaded prettyplease v0.2.37
+  Downloaded crc32fast v1.5.6
+  Downloaded toml_edit v0.25.21+spec-1.1.0
+  Downloaded log v0.4.35
+  Downloaded serde v1.0.230
+  Downloaded aes-gcm v0.10.3
+  Downloaded typenum v1.20.1
+  Downloaded unicode-segmentation v1.13.3
+  Downloaded flate2 v1.1.11
+  Downloaded indexmap v2.15.0
+  Downloaded nom v7.1.3
+  Downloaded itertools v0.13.0
+  Downloaded typed-path v0.13.0
+  Downloaded rquickjs-core v0.14.0
+  Downloaded aho-corasick v1.1.5
+  Downloaded hashbrown v0.17.2
+  Downloaded clap_builder v4.6.10
+  Downloaded regex v1.13.2
+  Downloaded winnow v1.0.5
+  Downloaded zip v9.9.0
+  Downloaded zlib-rs v0.6.9
+  Downloaded bindgen v0.72.1
+  Downloaded brotli-decompressor v6.4.2
+  Downloaded syn v2.0.119
+  Downloaded regex-syntax v0.8.12
+  Downloaded syn v3.0.10
+  Downloaded libmimalloc-sys v0.1.49
+  Downloaded regex-automata v0.4.19
+  Downloaded rquickjs-sys v0.14.0
+   Compiling libc v0.2.191
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling version_check v0.9.5
+   Compiling typenum v1.20.1
+   Compiling equivalent v1.0.3
+   Compiling allocator-api2 v0.2.22
+   Compiling foldhash v0.2.0
+   Compiling memchr v2.8.4
+   Compiling serde_core v1.0.230
+   Compiling zmij v1.0.23
+   Compiling crossbeam-utils v0.8.23
+   Compiling proc-macro2 v1.0.107
+   Compiling pkg-config v0.3.34
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde_json v1.0.157
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling itoa v1.0.19
+   Compiling crossbeam-deque v0.8.8
+   Compiling libm v0.2.16
+   Compiling rayon-core v1.13.0
+   Compiling zstd-safe v6.0.6
+   Compiling theta-cards v0.1.0 (/root/theta/crates/theta-cards)
+   Compiling either v1.19.0
+   Compiling cpufeatures v0.2.17
+   Compiling generic-array v0.14.7
+   Compiling crc32fast v1.5.6
+   Compiling serde v1.0.230
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling theta-preflop v0.1.0 (/root/theta/crates/theta-preflop)
+   Compiling alloc-stdlib v0.3.0
+   Compiling rustversion v1.0.23
+   Compiling hashbrown v0.17.2
+   Compiling brotli-decompressor v6.4.2
+   Compiling getrandom v0.4.4
+   Compiling log v0.4.35
+   Compiling zlib-rs v0.6.9
+   Compiling simd-adler32 v0.3.10
+   Compiling bumpalo v3.20.4
+   Compiling regex-syntax v0.8.12
+   Compiling aho-corasick v1.1.5
+   Compiling zopfli v0.8.4
+   Compiling typed-path v0.13.0
+   Compiling syn v3.0.10
+   Compiling constant_time_eq v0.6.2
+   Compiling indexmap v2.15.0
+   Compiling syn v2.0.119
+   Compiling subtle v2.6.1
+   Compiling jobserver v0.1.35
+   Compiling memmap2 v0.9.11
+   Compiling opaque-debug v0.3.1
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v1.0.1
+   Compiling anstyle-query v1.1.6
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling cc v1.14.0
+   Compiling colorchoice v1.0.6
+   Compiling anstyle v1.0.15
+   Compiling heck v0.5.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling inout v0.1.4
+   Compiling universal-hash v0.5.1
+   Compiling rayon v1.12.0
+   Compiling digest v0.10.7
+   Compiling cipher v0.4.4
+   Compiling polyval v0.6.2
+   Compiling ghash v0.5.1
+   Compiling sha2 v0.10.9
+   Compiling aead v0.5.2
+   Compiling anstream v1.0.1
+   Compiling ctr v0.9.2
+   Compiling aes v0.8.4
+   Compiling strsim v0.11.1
+   Compiling clap_lex v1.1.2
+   Compiling clap_builder v4.6.10
+   Compiling aes-gcm v0.10.3
+   Compiling flate2 v1.1.11
+   Compiling regex-automata v0.4.19
+   Compiling serde_derive v1.0.230
+   Compiling clap_derive v4.6.9
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling libmimalloc-sys v0.1.49
+   Compiling rquickjs-sys v0.14.0
+   Compiling theta-runtime v0.1.0 (/root/theta/crates/theta-runtime)
+   Compiling theta-update v0.1.0 (/root/theta/crates/theta-update)
+   Compiling clap v4.6.10
+   Compiling theta-payout v0.1.0 (/root/theta/crates/theta-payout)
+   Compiling zeroize_derive v1.5.0
+   Compiling zeroize v1.9.2
+   Compiling regex v1.13.2
+   Compiling mimalloc v0.1.52
+   Compiling zip v9.9.0
+   Compiling zstd v0.12.4
+   Compiling theta-postflop v0.1.0 (/root/theta/crates/theta-postflop)
+    --> crates/theta-postflop/src/solver.rs:1508:19
+     |
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+    --> crates/theta-postflop/src/solver.rs:1518:19
+     |
+     | --------------- associated items in this implementation
+     |                   ^^^
+     |                   ^^^^
+    --> crates/theta-postflop/src/solver.rs:1552:15
+     |
+     |               ^^^^^^^^^^^^^^
+   --> crates/theta-postflop/src/variants.rs:264:15
+    |
+    |               ^^^^^^^^^^^^^^^^^
+   Compiling theta-pio v0.1.0 (/root/theta/crates/theta-pio)
+   Compiling theta-save v0.1.0 (/root/theta/crates/theta-save)
+   Compiling theta-history v0.1.0 (/root/theta/crates/theta-history)
+   Compiling theta-play v0.1.0 (/root/theta/crates/theta-play)
+   Compiling theta-hrc v0.1.0 (/root/theta/crates/theta-hrc)
+   Compiling theta-library v0.1.0 (/root/theta/crates/theta-library)
+   Compiling theta-study v0.1.0 (/root/theta/crates/theta-study)
+   Compiling theta-data v0.1.0 (/root/theta/crates/theta-data)
+   Compiling rquickjs-core v0.14.0
+   Compiling rquickjs v0.14.0
+   Compiling theta-script v0.1.0 (/root/theta/crates/theta-script)
+   Compiling theta-api v0.1.0 (/root/theta/crates/theta-api)
+   Compiling theta-server v0.1.0 (/root/theta/crates/theta-server)
+   Compiling theta-cli v0.1.0 (/root/theta/crates/theta-cli)
+    Finished `release` profile [optimized] target(s) in 2m 55s
+   Compiling libc v0.2.191
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling version_check v0.9.5
+   Compiling equivalent v1.0.3
+   Compiling allocator-api2 v0.2.22
+   Compiling foldhash v0.2.0
+   Compiling typenum v1.20.1
+   Compiling memchr v2.8.4
+   Compiling serde_core v1.0.230
+   Compiling zmij v1.0.23
+   Compiling crossbeam-utils v0.8.23
+   Compiling proc-macro2 v1.0.107
+   Compiling serde_json v1.0.157
+   Compiling quote v1.0.47
+   Compiling pkg-config v0.3.34
+   Compiling unicode-ident v1.0.27
+   Compiling crossbeam-epoch v0.9.21
+   Compiling itoa v1.0.19
+   Compiling crossbeam-deque v0.8.8
+   Compiling libm v0.2.16
+   Compiling cfg-if v1.0.5
+   Compiling rayon-core v1.13.0
+   Compiling zstd-safe v6.0.6
+   Compiling either v1.19.0
+   Compiling theta-cards v0.1.0 (/root/theta/crates/theta-cards)
+   Compiling generic-array v0.14.7
+   Compiling cpufeatures v0.2.17
+   Compiling crc32fast v1.5.6
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling serde v1.0.230
+   Compiling theta-preflop v0.1.0 (/root/theta/crates/theta-preflop)
+   Compiling alloc-stdlib v0.3.0
+   Compiling rustversion v1.0.23
+   Compiling hashbrown v0.17.2
+   Compiling brotli-decompressor v6.4.2
+   Compiling getrandom v0.4.4
+   Compiling aho-corasick v1.1.5
+   Compiling simd-adler32 v0.3.10
+   Compiling bumpalo v3.20.4
+   Compiling regex-syntax v0.8.12
+   Compiling zlib-rs v0.6.9
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling log v0.4.35
+   Compiling subtle v2.6.1
+   Compiling constant_time_eq v0.6.2
+   Compiling zopfli v0.8.4
+   Compiling typed-path v0.13.0
+   Compiling opaque-debug v0.3.1
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v1.0.1
+   Compiling anstyle-query v1.1.6
+   Compiling jobserver v0.1.35
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling colorchoice v1.0.6
+   Compiling anstyle v1.0.15
+   Compiling indexmap v2.15.0
+   Compiling heck v0.5.0
+   Compiling cc v1.14.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling memmap2 v0.9.11
+   Compiling inout v0.1.4
+   Compiling digest v0.10.7
+   Compiling rayon v1.12.0
+   Compiling cipher v0.4.4
+   Compiling universal-hash v0.5.1
+   Compiling sha2 v0.10.9
+   Compiling polyval v0.6.2
+   Compiling ghash v0.5.1
+   Compiling ctr v0.9.2
+   Compiling aes v0.8.4
+   Compiling aead v0.5.2
+   Compiling anstream v1.0.1
+   Compiling strsim v0.11.1
+   Compiling clap_lex v1.1.2
+   Compiling regex-automata v0.4.19
+   Compiling clap_builder v4.6.10
+   Compiling aes-gcm v0.10.3
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling libmimalloc-sys v0.1.49
+   Compiling rquickjs-sys v0.14.0
+   Compiling theta-runtime v0.1.0 (/root/theta/crates/theta-runtime)
+   Compiling flate2 v1.1.11
+   Compiling regex v1.13.2
+   Compiling theta-update v0.1.0 (/root/theta/crates/theta-update)
+   Compiling serde_derive v1.0.230
+   Compiling clap_derive v4.6.9
+   Compiling theta-payout v0.1.0 (/root/theta/crates/theta-payout)
+   Compiling zeroize_derive v1.5.0
+   Compiling mimalloc v0.1.52
+   Compiling clap v4.6.10
+   Compiling zeroize v1.9.2
+   Compiling zip v9.9.0
+   Compiling zstd v0.12.4
+   Compiling theta-postflop v0.1.0 (/root/theta/crates/theta-postflop)
+    --> crates/theta-postflop/src/solver.rs:1508:19
+     |
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+    --> crates/theta-postflop/src/solver.rs:1518:19
+     |
+     | --------------- associated items in this implementation
+     |                   ^^^
+     |                   ^^^^
+    --> crates/theta-postflop/src/solver.rs:1552:15
+     |
+     |               ^^^^^^^^^^^^^^
+   --> crates/theta-postflop/src/variants.rs:264:15
+    |
+    |               ^^^^^^^^^^^^^^^^^
+   Compiling theta-pio v0.1.0 (/root/theta/crates/theta-pio)
+   Compiling theta-save v0.1.0 (/root/theta/crates/theta-save)
+   Compiling theta-history v0.1.0 (/root/theta/crates/theta-history)
+   Compiling theta-play v0.1.0 (/root/theta/crates/theta-play)
+   Compiling theta-hrc v0.1.0 (/root/theta/crates/theta-hrc)
+   Compiling theta-library v0.1.0 (/root/theta/crates/theta-library)
+   Compiling theta-study v0.1.0 (/root/theta/crates/theta-study)
+   Compiling theta-data v0.1.0 (/root/theta/crates/theta-data)
+   Compiling rquickjs-core v0.14.0
+   Compiling rquickjs v0.14.0
+   Compiling theta-script v0.1.0 (/root/theta/crates/theta-script)
+   Compiling theta-api v0.1.0 (/root/theta/crates/theta-api)
+   Compiling theta-server v0.1.0 (/root/theta/crates/theta-server)
+   Compiling theta-cli v0.1.0 (/root/theta/crates/theta-cli)
+    Finished `release` profile [optimized] target(s) in 2m 58s
+same-bits: A=/root/theta/target/x86_64-unknown-linux-gnu/release
+           B=/root/theta/target-x86-64-v3/x86_64-unknown-linux-gnu/release
+  nash_cev: same
+  nash_fgs: same
+  nash_icm: same
+  nash_mtt_de: same
+  nash_mtt_hrc: same
+  postflop_flop_f32: same
+  postflop_river_icm: same
+  postflop_turn_16bit: same
+  postflop_turn_compact: same
+  postflop_turn_f32: same
+  upi_turn_auto: same
+  upi_turn_v4_large: same
+  upi_turn_v4_small: same
+  upi_turn_pio_cfr: same
+  upi_turn_original_pio: same
+  upi_river_auto: same
+  upi_river_v4_large: same
+  upi_river_v4_small: same
+  upi_river_pio_cfr: same
+  upi_river_original_pio: same
+same-bits: every answer is the same
+== timing: scripts/bench.sh ab (base = baseline, new = x86-64-v3)
+lock taken 11:37:39
+new   k72r           rep 1  wall 66.34  cpu 1108.47  rss 4566437888  fp 3b976c2fcce0e77c
+base  k72r           rep 1  wall 72.83  cpu 1220.29  rss 4568793088  fp 3b976c2fcce0e77c
+base  k72r           rep 2  wall 72.83  cpu 1219.64  rss 4569960448  fp 3b976c2fcce0e77c
+new   k72r           rep 2  wall 66.48  cpu 1113.14  rss 4567650304  fp 3b976c2fcce0e77c
+new   k72r           rep 3  wall 68.49  cpu 1146.02  rss 4567658496  fp 3b976c2fcce0e77c
+base  k72r           rep 3  wall 76.04  cpu 1275.61  rss 4566425600  fp 3b976c2fcce0e77c
+new   turn           rep 1  wall 0.19  cpu 2.99  rss 23605248  fp 8c44dc1313a9a18c
+base  turn           rep 1  wall 0.22  cpu 3.40  rss 23605248  fp 8c44dc1313a9a18c
+base  turn           rep 2  wall 0.23  cpu 3.61  rss 23597056  fp 8c44dc1313a9a18c
+new   turn           rep 2  wall 0.19  cpu 3.01  rss 23621632  fp 8c44dc1313a9a18c
+new   turn           rep 3  wall 0.19  cpu 3.02  rss 22446080  fp 8c44dc1313a9a18c
+base  turn           rep 3  wall 0.21  cpu 3.24  rss 23609344  fp 8c44dc1313a9a18c
+base  river2k        rep 1  wall 0.23  cpu 0.23  rss 2359296  fp 9cc2ce90ade7931d
+new   river2k        rep 1  wall 0.13  cpu 0.13  rss 2387968  fp 9cc2ce90ade7931d
+new   river2k        rep 2  wall 0.2  cpu 0.20  rss 2375680  fp 9cc2ce90ade7931d
+base  river2k        rep 2  wall 0.14  cpu 0.14  rss 2375680  fp 9cc2ce90ade7931d
+base  river2k        rep 3  wall 0.15  cpu 0.14  rss 2359296  fp 9cc2ce90ade7931d
+new   river2k        rep 3  wall 0.2  cpu 0.20  rss 2371584  fp 9cc2ce90ade7931d
+base  play_turn      rep 1  wall 0.7  cpu 11.36  rss 43655168  fp 25eb77450c5a94c0
+new   play_turn      rep 1  wall 0.64  cpu 10.42  rss 44838912  fp 25eb77450c5a94c0
+new   play_turn      rep 2  wall 0.65  cpu 10.59  rss 43651072  fp 25eb77450c5a94c0
+base  play_turn      rep 2  wall 0.71  cpu 11.56  rss 43663360  fp 25eb77450c5a94c0
+base  play_turn      rep 3  wall 0.71  cpu 11.53  rss 43651072  fp 25eb77450c5a94c0
+new   play_turn      rep 3  wall 0.66  cpu 10.80  rss 44826624  fp 25eb77450c5a94c0
+new   save           rep 1  wall 0.37  cpu 2.83  rss 112099328  fp 8f832d1fc49bdf89
+base  save           rep 1  wall 0.38  cpu 3.10  rss 110940160  fp 8f832d1fc49bdf89
+base  save           rep 2  wall 0.36  cpu 2.99  rss 107184128  fp 8f832d1fc49bdf89
+new   save           rep 2  wall 0.36  cpu 2.71  rss 108228608  fp 8f832d1fc49bdf89
+new   save           rep 3  wall 0.37  cpu 2.76  rss 110399488  fp 8f832d1fc49bdf89
+base  save           rep 3  wall 0.39  cpu 3.24  rss 112107520  fp 8f832d1fc49bdf89
+base  nash6          rep 1  wall 2.57  cpu 15.34  rss 147828736  fp 1a82beadd319c8f4
+new   nash6          rep 1  wall 2.43  cpu 14.74  rss 147808256  fp 1a82beadd319c8f4
+new   nash6          rep 2  wall 2.35  cpu 14.73  rss 152961024  fp 1a82beadd319c8f4
+base  nash6          rep 2  wall 2.62  cpu 15.62  rss 154161152  fp 1a82beadd319c8f4
+base  nash6          rep 3  wall 2.44  cpu 15.49  rss 147812352  fp 1a82beadd319c8f4
+new   nash6          rep 3  wall 2.55  cpu 15.34  rss 147861504  fp 1a82beadd319c8f4
+base  mc6_det        rep 1  wall 4.59  cpu 4.59  rss 18747392  fp 9216b87716810406
+new   mc6_det        rep 1  wall 5.18  cpu 5.18  rss 18755584  fp 9216b87716810406
+new   mc6_det        rep 2  wall 6.21  cpu 6.21  rss 18784256  fp 9216b87716810406
+base  mc6_det        rep 2  wall 4.65  cpu 4.64  rss 18739200  fp 9216b87716810406
+base  mc6_det        rep 3  wall 4.69  cpu 4.68  rss 18771968  fp 9216b87716810406
+new   mc6_det        rep 3  wall 4.35  cpu 4.35  rss 18735104  fp 9216b87716810406
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r               72.830     66.480    -8.7%    4568.8    4567.7    -0.0%  ok  identical
+turn                0.220      0.190   -13.6%      23.6      23.6    +0.0%  ok  identical
+river2k             0.150      0.200   +33.3%       2.4       2.4    +0.0%  TIME  identical
+play_turn           0.710      0.650    -8.5%      43.7      44.8    +2.5%  MEMORY  identical
+save                0.380      0.370    -2.6%     110.9     110.4    -0.5%  ok  identical
+nash6               2.570      2.430    -5.4%     147.8     147.9    +0.1%  ok  identical
+mc6_det             4.650      5.180   +11.4%      18.7      18.8    +0.5%  TIME  identical
+
+3 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

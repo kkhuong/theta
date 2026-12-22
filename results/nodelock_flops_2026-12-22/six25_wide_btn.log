@@ -1,0 +1,13 @@
+gate: waiting (all slots busy) 00:26:53
+range 80%: 80.0 % of hands
+six25 wide_btn today seed 1: 1033 nodes, 64 s
+range 80%: 80.0 % of hands
+six25 wide_btn in_force seed 1: 1033 nodes, 47 s
+range 80%: 80.0 % of hands
+six25 wide_btn today seed 2: 1033 nodes, 66 s
+range 80%: 80.0 % of hands
+six25 wide_btn in_force seed 2: 1033 nodes, 72 s
+range 80%: 80.0 % of hands
+six25 wide_btn today seed 3: 1033 nodes, 65 s
+range 80%: 80.0 % of hands
+six25 wide_btn in_force seed 3: 1033 nodes, 65 s

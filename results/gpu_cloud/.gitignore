@@ -1,0 +1,9 @@
+# runpod.sh working files: launch records, followed logs, watchdog logs
+.pod-*
+.log-*
+.watchdog-*
+.bad_hosts.tsv
+.sync-*
+.private/
+.pull-*
+pods/.pull-*

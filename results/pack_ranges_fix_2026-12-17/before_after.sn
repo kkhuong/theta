@@ -1,0 +1,60 @@
+#!/usr/bin/env snake
+# Before / after of the study summary's data (bug 2) and the spot fingerprint (bug 4), through the HTTP API of two
+# builds of theta-website: BEFORE (main's build) and AFTER (this branch's).
+#   snake results/pack_ranges_fix_2026-12-17/before_after.sn BEFORE_BIN AFTER_BIN
+# Each server runs on a free port with a scratch root and THETA_CACHE=off; the spots are small (seconds).
+import json, os, re, subprocess, sys, tempfile, time, urllib.request
+
+
+def server(binary):
+    root = tempfile.mkdtemp(prefix="theta-ba-")
+    env = dict(os.environ, THETA_CACHE="off", THETA_TUNE="off")
+    p = subprocess.Popen([binary, "http", "--addr", "127.0.0.1:0", "--root", root], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, text=True)
+    for _ in range(200):
+        line = p.stdout.readline()
+        m = re.search(r"127\.0\.0\.1:(\d+)", line or "")
+        if m:
+            return p, f"http://127.0.0.1:{m.group(1)}"
+        time.sleep(0.05)
+    p.kill()
+    raise SystemExit(f"{binary}: no port")
+
+
+def call(base, op, args):
+    req = urllib.request.Request(f"{base}/api/{op}", data=json.dumps(args).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=600) as r:
+            return json.load(r)["result"]
+    except urllib.error.HTTPError as e:
+        return {"error": json.load(e).get("error")}
+
+
+def values(v):
+    return None if v is None else {k: (round(x, 3) if isinstance(x, float) else x) for k, x in v.items() if k in ("ev", "eq", "eqr")}
+
+
+TURN = {"board": "KcQd7h4s", "pot": 100, "stack": 150, "oop_range": "KK,77,AK,65s,J9s", "ip_range": "AQ,KJ,QJs,T9s",
+        "bets": {"turn": {"bet": "50", "raise": ""}, "river": {"bet": "100", "raise": ""}}, "accuracy": 0.5, "max_iterations": 500, "threads": 4}
+RIVER = {"board": "KcQd7h4s2c", "pot": 100, "stack": 150, "oop_range": "KK,77,65s,J9s,T9s", "ip_range": "AQ,KJ,QJs,QT",
+         "bets": {"river": {"bet": "100", "raise": "a"}}, "accuracy": 0.2, "max_iterations": 1000, "threads": 4}
+
+for tag, binary in (("BEFORE", sys.argv[1]), ("AFTER", sys.argv[2])):
+    p, base = server(binary)
+    try:
+        print(f"== {tag} ({binary})")
+        h = call(base, "postflop_solve", TURN)["handle"]
+        for line in ("", "check, check"):
+            s = call(base, "postflop_study", {"handle": h, "line": line, "curve": False})
+            n = call(base, "postflop_node", {"handle": h, "line": line})
+            print(f"  turn spot, {line or 'turn root'!r} ({s['type']}):")
+            for who in ("oop", "ip"):
+                print(f"    {who}: study values {values(s['players'][who].get('values'))}  |  node values {values(n['players'][who].get('values'))}")
+        h2 = call(base, "postflop_solve", RIVER)["handle"]
+        s = call(base, "postflop_study", {"handle": h2, "line": "bet 100", "curve": False})
+        print("  river, IP facing the pot-size bet: " + ", ".join(f"{a['label']} {100 * a['frequency']:.1f}%" for a in s["actions"]))
+        for line in s["summary"]:
+            print(f"    - {line}")
+        fp = call(base, "spot_fingerprint", {"operation": "postflop_solve", "args": RIVER})
+        print(f"  spot_fingerprint: {fp}")
+    finally:
+        p.kill()

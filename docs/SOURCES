@@ -1,0 +1,60 @@
+Copied 2026-12-14 from the ~/Code monorepo at commit a9bbbdc (git archive HEAD: committed files only).
+pie-rs/crates/* -> crates/theta-* ; hiros-rs/crates/hiros-core -> crates/theta-postflop ; hiros-rs/crates/hiros-cli -> crates/theta-upi ; hiros-rs/re/harness -> tools/upi-harness
+Not taken: uncommitted hiros-rs edits (session.rs, solver.rs, NOTES.md) by another agent at that time.
+Proprietary data: crates/theta-core/data/ (copied locally from pie-rs, git-ignored).
+
+Update 2026-12-14 ~03:40: hiros-rs uncommitted working-tree changes (another agent's work; it built) ported as diffs vs a9bbbdc:
+results/hiros_port_2026-12-14/engine.patch (theta-postflop eval.rs, solver.rs) and upi.patch (theta-upi session.rs). Pio pf_tables*.dat copied to re/bin/.
+
+Update 2026-12-14 ~18:50 (stream W16, hiros-port): hiros-rs uncommitted working tree ported as 3-way merges
+(git merge-file: theta current / hiros as last ported, renamed / hiros new, renamed; renames hiros_core -> theta_postflop,
+hiros_cli -> theta_upi, HIROS_ -> THETA_). All merged without conflicts.
+Consistent snapshot: hiros-rs/crates copied at 2026-12-14 18:54:02 PST (scratch hport/hiros_snap5); theta now matches
+that snapshot for every hiros file (base: hiros as last ported, hport/at_upi3 = hport/hiros_base_upi3). The two patch
+sets below were taken from it in two steps (session.rs moved between 18:09 and 18:43; no other file changed after 16:26).
+- hiros working tree 18:06-18:09 (session.rs 18:06, street0.rs 16:26, solver.rs 15:32, avx_approx.rs 16:24, lib.rs 16:22),
+  diffed against hiros as of upi3 (13:48): results/hiros_port_2026-12-14/upi4.patch (theta-upi session.rs),
+  street0_4.patch (theta-upi street0.rs), solver4.patch (theta-postflop solver.rs), avx4.patch (theta-postflop
+  avx_approx.rs `rcp_unfused_scale`, lib.rs re-export).
+- hiros session.rs at 18:43 (snapshot 18:47), diffed against the 18:06 state: upi5.patch (count-0 root paths for
+  lock_line / set_incentives_line / calc_ev / calc_ev_pp / calc_mes, calc_*_freq tests renamed).
+- theta-side fixes: the new solver.rs tests build `ActionNode` / `Tables` with theta's extra fields (`packed`, `lock`;
+  `suit_perm`, `fast_iso`, `bunching`) and theta's boxed `v4` / `v4_large` payloads.
+- Not ported: hiros re/NOTES.md (read-only reference; theta keeps results/hiros_port_2026-12-14/NOTES_hiros_snapshot.md
+  from 03:25), hiros eval.rs/tree.rs (unchanged since the last port).
+- Tests failing upstream too at this hiros state (same assertions in hiros-rs): calc_eq_preflop_prints_kk_against_qq,
+  calc_eq_node_prints_the_root_equity (the street-0 class mean now uses Pio's rcp_unfused_scale, re/NOTES.md
+  `0x1400b77a0`, but the tests still expect the exact divide's 0.819348097), solve_partial_v4_large_river_runs_to_the_cap
+  (500 iterations, test expects 2500). Marked #[ignore] in theta with that reason; re-port when hiros fixes them.
+- small_strats_is_fixed_at_build (fails in hiros too) fixed in theta's test: KK vs QQ only ever stores 0, 1/2, 1, which
+  Pio's 16-bit small_strats store keeps exactly; the test now uses OOP KK,65s so the packed line differs.
+
+Update 2026-12-15 (hiros-port): hiros-rs origin commits b2522ec .. ae95663 (11 commits, 2026-12-14 21:08 to 23:29) ported
+as 3-way merges (git merge-file: theta current / hiros snapshot 2026-12-14 18:54, renamed / hiros ae95663, renamed; same
+renames as above). 0 textual conflicts. Patches: results/hiros_port_2026-12-15/upi.patch (theta-upi session.rs, 61 hunks),
+street0.patch (theta-upi street0.rs, 3 hunks), solver.patch (theta-postflop solver.rs, 6 hunks: new helper functions
+only, no change to the CFR loops). theta's deviations from the merge: results/hiros_port_2026-12-15/theta_differences.patch.
+- Ported: the street-0 lock walk (a decision with children no longer stops on bit 7); print_all_strats, show_diff_mult,
+  calc_global_freq / calc_line_freq / calc_matchups_line, show_strategy_pp, calc_card_probs, solve_all_splits,
+  eliminate_path and round_up_to on original_pio / pio_cfr trees (their strategy loads: original_pio's stored front,
+  pio_cfr's regret share) and on v4_large trees with a strategy plane; count-0 root paths.
+- Not taken (Pio's bugs, not copied; theta answers with a clear error instead):
+  - a v4_large tree with no strategy plane yet (built, not solved): Pio faults at the first node load; theta's
+    print_all_strats, show_diff_mult, calc_*_freq, calc_matchups_line, calc_card_probs and solve_all_splits reply
+    "this v4_large tree has no strategy yet: run go (or set_equal_strats) first";
+  - frequencies with no reach (0 / 0: ranges that block each other, a zero strategy front, a one-child root on a
+    v4_large tree): Pio prints nan; theta's calc_global_freq / calc_line_freq reply "the frequency is undefined here";
+  - show_all_freqs on a preflop (street-0) tree: Pio prints nan on every line (global) or faults (local, pp); theta
+    replies "a preflop (street-0) tree has no postflop frequencies to show";
+  - add_schematic_tree on a matching street-0 preflop end: Pio's attach is not reproduced; theta replies "attaching
+    postflop lines to a preflop tree is not supported in theta yet" (the argument and pot checks are ported).
+  - go clearing lock_node locks on decisions directly under a turn or river chance (hiros `clear_chance_locks`,
+    kept in theta-postflop but not called): it would silently drop locks theta-api's postflop_lock sets, and the
+    cited instruction (`andq $-3`) keeps bit 0, so it is not clearly Pio's behaviour.
+  - hiros tests that assert a Pio fault or nan (18 tests, listed in the port report) were not ported; three hiros
+    tests that assert nan were changed to assert theta's error. Faults that theta already reproduced before this
+    port (other unported Pio paths) are unchanged: theta-upi and theta-api turn them into an error and reset.
+- Still failing upstream at ae95663 and still #[ignore]d: calc_eq_preflop_prints_kk_against_qq,
+  calc_eq_node_prints_the_root_equity, solve_partial_v4_large_river_runs_to_the_cap.
+- Not ported: re/NOTES.md and re/names.tsv (read-only reference); avx_approx.rs, eval.rs, lib.rs, tree.rs had no change
+  after the 18:54 snapshot.

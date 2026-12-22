@@ -1,0 +1,20 @@
+AcTc6c theta tree a: 1.18 GB of regrets and strategy sums
+theta octopi 22 AcTc6c 160 iters 0.288% pot 601s
+      602.87 real       516.97 user         7.58 sys
+          2656649216  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1048734  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   6  voluntary context switches
+              662350  involuntary context switches
+       4797903317194  instructions retired
+       1378951850925  cycles elapsed
+          3346173096  peak memory footprint

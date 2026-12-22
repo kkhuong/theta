@@ -1,0 +1,28 @@
+{
+ "about": "equity: two and three ranges, by hand",
+ "steps": [
+  {
+   "op": "equity",
+   "args": {
+    "hero": "AKs,QQ+",
+    "villain": "22+,A2s+,KTo+"
+   }
+  },
+  {
+   "op": "equity",
+   "args": {
+    "hero": "AA",
+    "villain": "KK,QQ",
+    "by_hand": true
+   }
+  },
+  {
+   "op": "equity",
+   "args": {
+    "hero": "JJ+,AK",
+    "villain": "22+",
+    "third": "A2+"
+   }
+  }
+ ]
+}

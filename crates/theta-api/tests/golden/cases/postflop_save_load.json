@@ -1,0 +1,108 @@
+{
+ "about": "postflop_save (.theta exact, strategy16, .cfr) and postflop_load; resolve from settings",
+ "steps": [
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks7s2h5h",
+    "pot": 100,
+    "stack": 200,
+    "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55",
+    "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
+    "bets": {
+     "turn": {
+      "bet": [
+       50
+      ]
+     },
+     "river": {
+      "bet": [
+       75
+      ]
+     }
+    },
+    "max_iterations": 80,
+    "accuracy": 0,
+    "handle": "g-save"
+   }
+  },
+  {
+   "op": "postflop_save",
+   "args": {
+    "handle": "g-save",
+    "save": "{TMP}/turn.theta"
+   }
+  },
+  {
+   "op": "postflop_load",
+   "args": {
+    "file": "{TMP}/turn.theta",
+    "handle": "g-loaded"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-loaded",
+    "line": "bet 50"
+   }
+  },
+  {
+   "op": "postflop_save",
+   "args": {
+    "handle": "g-save",
+    "save": "{TMP}/turn16.theta",
+    "precision": "strategy16"
+   }
+  },
+  {
+   "op": "postflop_load",
+   "args": {
+    "file": "{TMP}/turn16.theta",
+    "handle": "g-small"
+   }
+  },
+  {
+   "op": "postflop_save",
+   "args": {
+    "handle": "g-save",
+    "save": "{TMP}/turn.cfr"
+   }
+  },
+  {
+   "op": "postflop_load",
+   "args": {
+    "file": "{TMP}/turn.cfr",
+    "handle": "g-cfr"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-cfr",
+    "line": "check"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "file": "{TMP}/turn.cfr",
+    "line": ""
+   }
+  },
+  {
+   "op": "postflop_load",
+   "args": {
+    "file": "{TMP}/turn.cfr",
+    "handle": "g-res",
+    "resolve": true
+   }
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "all"
+   }
+  }
+ ]
+}

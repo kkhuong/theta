@@ -1,0 +1,57 @@
+# River: two sizes and a raise, every walk the algorithm picks ({ALG}).
+set_end_string END
+set_threads 4
+set_range OOP KK,QQ,AK,AQ,65s,76s,T9s
+set_range IP QQ,JJ,AQ,KQ,KJ,98s
+set_board KcQd7h4s2c
+set_pot 0 0 100
+set_eff_stack 200
+set_bet_sizes oop,river,bet,50,100
+set_bet_sizes ip,river,bet,50,100
+set_bet_sizes oop,river,raise,100
+set_bet_sizes ip,river,raise,100
+set_algorithm {ALG}
+estimate_tree
+build_tree
+show_tree_memory
+node_count
+go 40 steps
+wait_for_solver
+calc_results
+show_iters
+show_children r:0
+show_node r:0
+show_strategy r:0
+show_regrets r:0
+show_strategy r:0:b50
+show_strategy r:0:c
+show_regrets r:0:c:b100
+calc_ev OOP r:0
+calc_ev IP r:0
+calc_ev IP r:0:b50
+calc_ev OOP r:0:c:b100
+calc_eq OOP
+calc_eq_node OOP r:0:b50
+show_range OOP r:0:c
+print_all_strats
+lock_node r:0:b50
+go 20 steps
+wait_for_solver
+show_strategy r:0:b50
+show_strategy r:0
+calc_results
+show_locked_combos r:0:b50
+unlock_node r:0:b50
+dump_tree {TMP}/river.cfr
+dump_tree {TMP}/river_full.cfr full
+free_tree
+load_tree {TMP}/river.cfr
+show_strategy r:0
+calc_ev OOP r:0
+calc_results
+load_tree {TMP}/river_full.cfr
+show_regrets r:0
+go 10 steps
+wait_for_solver
+calc_results
+show_strategy r:0

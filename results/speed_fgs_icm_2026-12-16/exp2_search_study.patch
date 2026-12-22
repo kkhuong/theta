@@ -1,0 +1,240 @@
+--- a/theta/crates/theta-preflop/src/fgs.rs	2026-12-16 15:52:59
++++ b/theta/crates/theta-preflop/src/fgs.rs	2026-12-16 15:52:59
+@@ -966,9 +966,11 @@
+         let mut best = original;
+         let mut best_value = f32::from_bits(1) as f64; // Float.MIN_VALUE
+         let anchor = |best: i32| if follow { best } else { original };
++        let mut evals = 0usize;
+         let mut t = original;
+         while t >= (anchor(best) - window).max(0) {
+             set(self, t);
++            evals += 1;
+             let v = evaluate(self);
+             if v > best_value {
+                 best_value = v;
+@@ -979,6 +981,7 @@
+         let mut t = original + 1;
+         while t < (anchor(best) + window).min(169) {
+             set(self, t);
++            evals += 1;
+             let v = evaluate(self);
+             if v > best_value {
+                 best_value = v;
+@@ -987,7 +990,101 @@
+             t += 1;
+         }
+         set(self, original);
++        #[cfg(not(test))]
++        let _ = evals;
++        #[cfg(test)]
++        if search_study::active() {
++            let value = |s: &mut Self, t: i32| {
++                set(s, t);
++                let v = evaluate(s);
++                set(s, original);
++                v
++            };
++            let sweep_value = value(self, best);
++            let (local, local_evals) = self.search_local(window, follow, &get, &set, &evaluate);
++            let local_value = value(self, local);
++            search_study::record(evals, local_evals, best, local, sweep_value, local_value);
++        }
+         best
++    }
++
++    /// A bracketed local search for the best threshold (experiment 2 of
++    /// results/speed_fgs_icm_2026-12-16): from the current threshold, climb towards the better
++    /// neighbour with doubling steps until the value falls, then narrow the bracket (ternary search
++    /// on the integers). Finds a local maximum; equal to [`Self::search`]'s when the value is
++    /// unimodal in the window. Returns the threshold and the number of evaluations.
++    #[cfg(test)]
++    fn search_local(
++        &mut self,
++        window: i32,
++        follow: bool,
++        get: &impl Fn(&Self) -> i32,
++        set: &impl Fn(&mut Self, i32),
++        evaluate: &impl Fn(&Self) -> f64,
++    ) -> (i32, usize) {
++        let original = get(self);
++        let (lo, hi) = if follow { (0, 168) } else { ((original - window).max(0), (original + window - 1).min(168)) };
++        let mut seen: std::collections::HashMap<i32, f64> = std::collections::HashMap::new();
++        let mut v = |s: &mut Self, t: i32| -> f64 {
++            if let Some(&x) = seen.get(&t) {
++                return x;
++            }
++            set(s, t);
++            let x = evaluate(s);
++            seen.insert(t, x);
++            x
++        };
++        let v0 = v(self, original);
++        let down = if original > lo { v(self, original - 1) } else { f64::NEG_INFINITY };
++        let up = if original < hi { v(self, original + 1) } else { f64::NEG_INFINITY };
++        let result = if v0 >= down && v0 >= up {
++            original
++        } else {
++            let d = if down > up { -1 } else { 1 };
++            // Climb: a = last point below the best so far, b = best, c = first point past it that is lower.
++            let (mut a, mut b) = (original, original + d);
++            let mut vb = if d < 0 { down } else { up };
++            let mut step = 2;
++            let c = loop {
++                let t = (b + d * step).clamp(lo, hi);
++                if t == b {
++                    break b;
++                }
++                let vt = v(self, t);
++                if vt > vb {
++                    a = b;
++                    b = t;
++                    vb = vt;
++                    step *= 2;
++                } else {
++                    break t;
++                }
++            };
++            // Ternary search on [min(a, c), max(a, c)] around b.
++            let (mut l, mut r) = (a.min(c), a.max(c));
++            while r - l > 2 {
++                let m1 = l + (r - l) / 3;
++                let m2 = r - (r - l) / 3;
++                if v(self, m1) < v(self, m2) {
++                    l = m1 + 1;
++                } else {
++                    r = m2 - 1;
++                }
++            }
++            let mut best = l;
++            for t in l..=r {
++                if v(self, t) > v(self, best) {
++                    best = t;
++                }
++            }
++            if v(self, b) > v(self, best) {
++                b
++            } else {
++                best
++            }
++        };
++        set(self, original);
++        (result, seen.len())
+     }
+ 
+     /// One round of best responses, each averaged into the running thresholds (`qI.a()`).
+@@ -1566,7 +1663,62 @@
+     })
+ }
+ 
++/// Statistics of experiment 2 (bracketed threshold searches against the sweeps), test builds only.
+ #[cfg(test)]
++pub(crate) mod search_study {
++    use std::sync::Mutex;
++
++    #[derive(Default, Debug, Clone)]
++    pub struct Stats {
++        pub searches: usize,
++        pub sweep_evals: usize,
++        pub local_evals: usize,
++        pub same: usize,
++        /// Different threshold, values within 1e-9.
++        pub tie: usize,
++        /// Different threshold, the local search's value lower by more than 1e-9.
++        pub worse: usize,
++        pub worst_gap: f64,
++        pub gaps: Vec<f64>,
++    }
++
++    static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++    pub static STATS: Mutex<Option<Stats>> = Mutex::new(None);
++
++    pub fn active() -> bool {
++        ON.load(std::sync::atomic::Ordering::Relaxed)
++    }
++
++    pub fn start() {
++        *STATS.lock().unwrap() = Some(Stats::default());
++        ON.store(true, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    pub fn stop() -> Stats {
++        ON.store(false, std::sync::atomic::Ordering::Relaxed);
++        STATS.lock().unwrap().take().unwrap_or_default()
++    }
++
++    pub fn record(sweep_evals: usize, local_evals: usize, sweep: i32, local: i32, sweep_value: f64, local_value: f64) {
++        if let Some(s) = STATS.lock().unwrap().as_mut() {
++            s.searches += 1;
++            s.sweep_evals += sweep_evals;
++            s.local_evals += local_evals;
++            let gap = sweep_value - local_value;
++            if sweep == local {
++                s.same += 1;
++            } else if gap.abs() <= 1e-9 {
++                s.tie += 1;
++            } else {
++                s.worse += 1;
++                s.worst_gap = s.worst_gap.max(gap);
++                s.gaps.push(gap);
++            }
++        }
++    }
++}
++
++#[cfg(test)]
+ mod tests {
+     use super::*;
+ 
+@@ -1698,7 +1850,52 @@
+         assert!(free.value(&[140000, 160000, 150000], false, 1, None).is_ok());
+     }
+ 
++    /// Experiment 2 (results/speed_fgs_icm_2026-12-16): every threshold search of FGS solves (ft6:
++    /// six players, BB ante 1bb posted first from the stack; ft9 at depth 1) is also done by the
++    /// bracketed local search; prints how often the two thresholds agree. Run by hand:
++    /// `cargo test -p theta-preflop --lib fgs::tests::search_study -- --ignored --nocapture`.
+     #[test]
++    #[ignore]
++    fn search_study() {
++        if tables().is_err() {
++            eprintln!("3wh.dat not available; skipping");
++            return;
++        }
++        let bb = 200_000i64;
++        let payouts = [50.0, 32.0, 22.0, 16.0, 12.5, 10.0, 8.0, 6.5, 5.0];
++        for (name, bbs, depth) in [
++            ("ft6", vec![18.0, 12.5, 25.0, 14.0, 21.0, 16.5], 1usize),
++            ("ft6", vec![18.0, 12.5, 25.0, 14.0, 21.0, 16.5], 2),
++            ("ft9", vec![18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0, 23.0], 1),
++            ("hu3", vec![30.0, 8.0, 14.0], 2),
++        ] {
++            let stacks: Vec<i64> = bbs.iter().map(|b| (b * bb as f64) as i64).collect();
++            let mut setup = HandSetup::new(stacks.clone(), bb, bb / 2, bb);
++            setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
++            let calculator = Calculator::new(&setup, payouts[..stacks.len()].to_vec(), depth, 1, None).unwrap();
++            search_study::start();
++            let _ = calculator.value(&stacks, false, 1, None).unwrap();
++            let st = search_study::stop();
++            let mut gaps = st.gaps.clone();
++            gaps.sort_by(|a, b| b.partial_cmp(a).unwrap());
++            eprintln!(
++                "{name} depth {depth}: {} searches, evaluations sweep {} local {} ({:.2}x fewer); same {} ({:.2}%), tie {} , worse {} ({:.3}%), worst gap {:.3e}, top gaps {:?}",
++                st.searches,
++                st.sweep_evals,
++                st.local_evals,
++                st.sweep_evals as f64 / st.local_evals.max(1) as f64,
++                st.same,
++                100.0 * st.same as f64 / st.searches.max(1) as f64,
++                st.tie,
++                st.worse,
++                100.0 * st.worse as f64 / st.searches.max(1) as f64,
++                st.worst_gap,
++                &gaps[..gaps.len().min(5)]
++            );
++        }
++    }
++
++    #[test]
+     fn rounding() {
+         assert_eq!(round_half_up(0.49999997), 0);
+         assert_eq!(round_half_up(0.5), 1);

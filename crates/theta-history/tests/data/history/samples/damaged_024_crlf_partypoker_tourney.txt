@@ -1,0 +1,113 @@
+***** Hand History For Game 3482497249 *****
+150/300 Tourney Texas Holdem Game Table (NL) (Tournament 12345678) (Buyin $10 + $1) - Sat Jun 28 19:21:31 EDT 2008
+Table Table  12345 (Real Money) -- Seat 3 is the button
+Total number of players : 4
+Seat 1: alpha (2850)
+Seat 3: Hero (1250)
+Seat 5: bravo_x (4100)
+Seat 8: Mr. Charlie (1800)
+alpha posts ante (25)
+Hero posts ante (25)
+bravo_x posts ante (25)
+Mr. Charlie posts ante (25)
+bravo_x posts small blind (150)
+Mr. Charlie posts big blind (300)
+** Dealing down cards **
+Dealt to Hero [ Ah, Kd ]
+alpha folds
+Hero raises 1225 to 1225
+bravo_x folds
+Mr. Charlie calls (925)
+** Dealing Flop ** :  [ 2c, 7d, 9h ]
+** Dealing Turn ** :  [ Ks ]
+** Dealing River ** :  [ 3s ]
+** Summary **
+Main Pot: 2700
+Board: [ 2c 7d 9h Ks 3s ]
+alpha balance 2825, lost 25 (folded)
+Hero balance 2700, bet 1250, collected 2700, net +1450 [ Ah Kd ] [ a pair of kings ]
+
+***** Hand History For Game 3482497300 *****
+150/300 Tourney Texas Holdem Game Table (NL) (Tournament 12345678) (Buyin $10 + $1) - Sat Jun 28 19:23:00 EDT 2008
+Table Table  12345 (Real Money) -- Seat 5 is the button
+Total number of players : 4
+Seat 1: alpha (2825)
+Seat 3: Hero (2700)
+Seat 5: bravo_x (3925)
+Seat 8: Mr. Charlie (550)
+Mr. Charlie posts small blind (150)
+alpha posts big blind (300)
+** Dealing down cards **
+Dealt to Hero [ 9s, 9c ]
+Hero raises 900 to 900
+bravo_x calls (900)
+Mr. Charlie folds
+alpha folds
+** Dealing Flop ** :  [ 2c, 7d, 4h ]
+Hero bets 1200
+bravo_x raises 3025 to 3025
+Hero calls (600)
+** Dealing Turn ** :  [ Ks ]
+** Dealing River ** :  [ 3s ]
+** Summary **
+Main Pot: 5850
+
+***** Hand History For Game 3482497411 *****
+200/400 Tourney Texas Holdem Game Table (NL) (Tournament 12345678) (Buyin $10 + $1) - Sat Jun 28 19:25:10 EDT 2008
+Table Table  12345 (Real Money) -- Seat 8 is the button
+Total number of players : 3
+Seat 1: alpha (2525)
+Seat 5: bravo_x (6925)
+Seat 8: Mr. Charlie (550)
+bravo_x posts big blind (400)
+** Dealing down cards **
+Mr. Charlie raises 550 to 550
+alpha folds
+bravo_x calls (150)
+** Dealing Flop ** :  [ 2c, 7d, 4h ]
+** Dealing Turn ** :  [ Ks ]
+** Dealing River ** :  [ 3s ]
+** Summary **
+Main Pot: 1100
+
+***** Hand history for Game 3482497500 *****
+1,000/2,000 Tourney Texas Holdem Game Table (NL) (Freeroll 777) (Buyin 0) - Mon Jun 30 08:00:00 UTC 2008
+Table Final (Real Money) -- Seat 1 is the button
+Total number of players : 2
+Seat 1: Hero (25,500)
+Seat 2: zed (14,500)
+Hero posts small blind (1,000)
+zed posts big blind (2,000)
+** Dealing down cards **
+Dealt to Hero [ 2h, 3d ]
+Hero folds
+** Summary **
+Main Pot: 3,000
+
+***** Hand history for Game 3482497600 *****
+1,000/2,000 Tourney Texas Holdem Game Table (NL) (Freeroll 777) (Buyin 0) - Sun Jun 30 08:01:00 UTC 2008
+Table Final (Real Money) -- Seat 2 is the button
+Total number of players : 2
+Seat 1: Hero (24,500)
+Seat 2: zed (15,500)
+zed posts small blind (1,000)
+Hero posts big blind (2,000)
+** Dealing down cards **
+Dealt to Hero [ 2h, 3d ]
+zed folds
+** Summary **
+Main Pot: 3,000
+
+***** Hand history for Game 3482497700 *****
+1,000/2,000 Tourney Texas Holdem Game Table (NL) (Freeroll 777) (Buyin 0) - Mon Jun 30 08:02:00 XYZ 2008
+Table Final (Real Money) -- Seat 1 is the button
+Total number of players : 2
+Seat 1: Hero (26,500)
+Seat 2: zed (13,500)
+Hero posts small blind (1,000)
+zed posts big blind (2,000)
+** Dealing down cards **
+Dealt to Hero [ 2h, 3d ]
+Hero folds
+** Summary **
+Main Pot: 3,000

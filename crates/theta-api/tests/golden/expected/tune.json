@@ -1,0 +1,219 @@
+{
+  "case": "tune",
+  "about": "tune: show (the knobs and their sources, tuning file in a temporary folder) and reset; nothing measured",
+  "steps": [
+    {
+      "op": "tune",
+      "json": {
+        "file": "{ENV}/tuning.json",
+        "state": "off (THETA_TUNE=off or no place)",
+        "tuned_at": null,
+        "profile": null,
+        "seconds": "<masked>",
+        "fingerprint": "<masked>",
+        "speeds": null,
+        "knobs": {
+          "threads.mc": {
+            "value": 4,
+            "source": "environment",
+            "default": "every core",
+            "what": "threads of Monte Carlo preflop sampling (nash engine mc)",
+            "neutral": "multi-thread Monte Carlo is timing-dependent at any thread count (one thread is repeatable and stays the user's choice: threads 1)"
+          },
+          "threads.nash": {
+            "value": 4,
+            "source": "environment",
+            "default": "every core",
+            "what": "threads of the enumerated nash solver's end valuation and tasks",
+            "neutral": "each piece of work is a pure function of its inputs, written to its own slot and combined in a fixed order: the same bits on any number of threads"
+          },
+          "threads.fgs": {
+            "value": 4,
+            "source": "environment",
+            "default": "every core",
+            "what": "threads of Future Game Simulation (breadth-first batches, end equities)",
+            "neutral": "each piece of work is a pure function of its inputs, written to its own slot and combined in a fixed order: the same bits on any number of threads"
+          },
+          "threads.icm": {
+            "value": 4,
+            "source": "environment",
+            "default": "every core",
+            "what": "threads of DE-ICM (MTT ICM) fields",
+            "neutral": "each piece of work is a pure function of its inputs, written to its own slot and combined in a fixed order: the same bits on any number of threads"
+          },
+          "threads.postflop": {
+            "value": 4,
+            "source": "environment",
+            "default": "every core",
+            "what": "rayon threads of theta's postflop DCFR kernel (postflop_solve, postflop_report)",
+            "neutral": "the kernel writes each child into its own row and sums in order: the same bits on any number of threads"
+          },
+          "threads.pio": {
+            "value": 4,
+            "source": "environment",
+            "default": "every core",
+            "what": "threads of postflop_solve with Pio's algorithms (UPI set_threads)",
+            "neutral": "each piece of work is a pure function of its inputs, written to its own slot and combined in a fixed order: the same bits on any number of threads"
+          },
+          "threads.multiway": {
+            "value": 4,
+            "source": "environment",
+            "default": "every core",
+            "what": "rayon threads of the 3-way postflop solver",
+            "neutral": "each piece of work is a pure function of its inputs, written to its own slot and combined in a fixed order: the same bits on any number of threads"
+          },
+          "threads.realize": {
+            "value": 4,
+            "source": "environment",
+            "default": "every core",
+            "what": "threads of the flop solves of equity realization",
+            "neutral": "each flop is solved on its own and collected in order"
+          },
+          "mc.deal_batch": {
+            "value": "1024",
+            "source": "default",
+            "default": "1024",
+            "what": "deals a Monte Carlo thread takes from the shared counter at a time",
+            "neutral": "one thread deals the same sequence whatever the batch; with several threads the order was never fixed"
+          },
+          "fgs.chunk": {
+            "value": "64",
+            "source": "default",
+            "default": "64",
+            "what": "most FGS hands a thread takes from the shared counter at a time",
+            "neutral": "each hand is valued by the same code and stored by its index"
+          },
+          "icm.lanes": {
+            "value": "8",
+            "source": "default",
+            "default": "8",
+            "what": "ICM states valued side by side (4, 8 or 16 vector lanes)",
+            "neutral": "each lane does the operations of the one-at-a-time ICM in the same order: the same bits"
+          },
+          "deicm.lanes": {
+            "value": "4",
+            "source": "default",
+            "default": "4",
+            "what": "DE-ICM tables and field nodes worked on side by side (2, 4 or 8 lanes)",
+            "neutral": "each lane does the scalar operations in the same order: the same bits"
+          },
+          "postflop.split": "<masked>",
+          "postflop.device": {
+            "value": "the GPU only with exact bunching",
+            "source": "default",
+            "default": "the GPU only with exact bunching",
+            "what": "postflop_solve device auto: CPU, GPU or both (the CPU and the GPU on one solve, with the GPU's share) per tree class (street x size x chip EV / payoffs / exact bunching)",
+            "neutral": "the GPU runs the same DCFR in f32; agreement tests vs the CPU kernel (exploitability, values, per-hand EVs)"
+          },
+          "batch.device": {
+            "value": "CPU workers only",
+            "source": "default",
+            "default": "CPU workers only",
+            "what": "postflop_report device auto: the flops on the CPU only, or a GPU worker taking whole flops beside the CPU worker (both)",
+            "neutral": "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order"
+          },
+          "device": {
+            "value": "the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off)",
+            "source": "default",
+            "default": "the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off)",
+            "what": "every path's device auto, per class path/players/street/size/payoff/bunching/storage (format 3; theta_runtime::device): cpu, gpu, a GPU kernel, both (with the GPU's share), or GPU workers beside the CPU workers of a batch",
+            "neutral": "each path's GPU route has agreement tests vs the CPU (each_device); the CPU stays the referee of final readouts"
+          }
+        },
+        "limits": "<masked>",
+        "excluded": [
+          {
+            "setting": "cfr_variant",
+            "why": "another CFR variant converges along another path (different strategies at the same iteration)"
+          },
+          {
+            "setting": "prune",
+            "why": "regret pruning changes the iterates (and convergence at deep targets)"
+          },
+          {
+            "setting": "runouts",
+            "why": "Monte Carlo runouts change the sampling (variance) of the answer"
+          },
+          {
+            "setting": "iterations / accuracy / seed",
+            "why": "how far a solve goes and which sample it draws"
+          },
+          {
+            "setting": "bunching method",
+            "why": "exact, separable and marginal bunching are different models"
+          },
+          {
+            "setting": "16-bit storage, save precision",
+            "why": "16-bit regrets and strategies change the numbers (kernel_2026-12-14: exploitability 0.344 vs 0.282 % pot)"
+          },
+          {
+            "setting": "abstraction (buckets)",
+            "why": "a coarser card abstraction is a different game"
+          },
+          {
+            "setting": "THETA_COMPAT",
+            "why": "HRC's quirks or the fixed behaviour"
+          },
+          {
+            "setting": "isomorphic",
+            "why": "the same results, but a memory setting (and the GPU needs the full tree): kept as the user's choice, on by default"
+          },
+          {
+            "setting": "memory_mb",
+            "why": "a resource limit, not a speed: it decides what may run"
+          },
+          {
+            "setting": "solve cache",
+            "why": "on unless THETA_CACHE=off; a cache hit is not a speed option to measure"
+          },
+          {
+            "setting": "THETA_FGS / THETA_ICM / THETA_ENDS = classic",
+            "why": "comparison switches (the same bits); batched measured 1.75-3.7x faster everywhere (results/batch_2026-12-14.md)"
+          },
+          {
+            "setting": "allocator",
+            "why": "mimalloc is compiled into the programs; it has no run-time setting"
+          }
+        ],
+        "gpu": "<masked>"
+      },
+      "text": [
+        "tuning file: {ENV}/tuning.json (off (THETA_TUNE=off or no place))",
+        "<masked line>",
+        "threads.mc         4 (environment)",
+        "threads.nash       4 (environment)",
+        "threads.fgs        4 (environment)",
+        "threads.icm        4 (environment)",
+        "threads.postflop   4 (environment)",
+        "threads.pio        4 (environment)",
+        "threads.multiway   4 (environment)",
+        "threads.realize    4 (environment)",
+        "mc.deal_batch      1024 (default)",
+        "fgs.chunk          64 (default)",
+        "icm.lanes          8 (default)",
+        "deicm.lanes        4 (default)",
+        "<masked line>",
+        "postflop.device    the GPU only with exact bunching (default)",
+        "batch.device       CPU workers only (default)",
+        "device             the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off) (default)",
+        "<masked line>",
+        "<masked line>",
+        "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"
+      ]
+    },
+    {
+      "op": "tune",
+      "json": {
+        "removed": false,
+        "file": "{ENV}/tuning.json"
+      },
+      "text": [
+        "no tuning file at {ENV}/tuning.json"
+      ]
+    },
+    {
+      "op": "tune",
+      "error": "missing field `profile` (quick, default or thorough), or `show` / `reset`"
+    }
+  ]
+}

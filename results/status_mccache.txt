@@ -1,0 +1,1 @@
+GREEN 2026-12-14 Monte Carlo runouts (variance reduction; default 8 outside HRC mode, HRC mode bit-identical; 8-max Octopi 1.45-1.9x fewer deals / 1.2-1.5x less time for the same distance) and the solve cache (theta-api cache.rs hooked in call; theta cache stats|clear; LRU, capped at 10% of free disk); tests pass, check-docs passes

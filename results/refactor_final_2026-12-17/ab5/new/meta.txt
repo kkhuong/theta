@@ -1,0 +1,10 @@
+date: 2026-12-17 08:30:27 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: a835828
+bin: /private/tmp/claude-501/-Users-USER-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/bins/final
+reps: 5
+cases: river river2k play_river save conc_turn4 fgs_ft8nl_3
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from results/refactor_final_2026-12-17/ab5/new/raw/warm (tables_cold: an empty directory)
+load at start: { 2.95 8.29 12.03 }
+load at end: { 15.63 15.89 16.30 }

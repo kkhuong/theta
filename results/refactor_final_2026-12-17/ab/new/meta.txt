@@ -1,0 +1,10 @@
+date: 2026-12-17 06:27:46 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: 0831b47
+bin: /private/tmp/claude-501/-Users-USER-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/bins/final
+reps: 3
+cases: k72r turn river river2k report play_turn play_river save conc_turn4 treebuild tables_cold tables_warm fgs_ft6_1 fgs_ft9_1 fgs_ft8nl_1 fgs_ft6ko_1 fgs_ft6_2 fgs_ft9_2 fgs_ft8nl_2 fgs_ft6ko_2 fgs_ft6_3 fgs_ft9_3 fgs_ft8nl_3 fgs_ft6ko_3 mtt150 mtt1000 nash6 mc6 mc6_det play100 conc_fgs4 conc_nash6_4
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from results/refactor_final_2026-12-17/ab/new/raw/warm (tables_cold: an empty directory)
+load at start: { 2.73 6.68 12.92 }
+load at end: { 10.62 11.12 13.40 }

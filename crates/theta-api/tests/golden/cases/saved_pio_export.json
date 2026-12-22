@@ -1,0 +1,33 @@
+{
+ "about": "pio_export of saved hands",
+ "steps": [
+  {
+   "op": "pio_export",
+   "args": {
+    "path": "{DATA}/pio/hu_raked.hrcz",
+    "node": "C50, X"
+   }
+  },
+  {
+   "op": "pio_export",
+   "args": {
+    "path": "{DATA}/pio/hu_raked.hrcz",
+    "node": "C50"
+   }
+  },
+  {
+   "op": "pio_export",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcz",
+    "all": true
+   }
+  },
+  {
+   "op": "pio_export",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcv",
+    "all": true
+   }
+  }
+ ]
+}

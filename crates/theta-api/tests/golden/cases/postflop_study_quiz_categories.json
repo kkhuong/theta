@@ -1,0 +1,95 @@
+{
+ "about": "hand_categories, postflop_study, postflop_quiz (seeded and graded)",
+ "steps": [
+  {
+   "op": "hand_categories",
+   "args": {
+    "board": "Kh7d2c",
+    "range": "KK,AK,QQ,87s",
+    "combos": true
+   }
+  },
+  {
+   "op": "hand_categories",
+   "args": {
+    "board": "9h8h4c5d"
+   }
+  },
+  {
+   "op": "hand_categories",
+   "args": {
+    "board": "Kh7d"
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks9d5c2h2d",
+    "pot": 20,
+    "stack": 40,
+    "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
+    "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+    "bets": {
+     "river": {
+      "bet": "50,100",
+      "raise": "100"
+     }
+    },
+    "accuracy": 0.2,
+    "max_iterations": 400,
+    "handle": "g-study"
+   }
+  },
+  {
+   "op": "postflop_study",
+   "args": {
+    "handle": "g-study",
+    "line": ""
+   }
+  },
+  {
+   "op": "postflop_study",
+   "args": {
+    "handle": "g-study",
+    "line": "check",
+    "buckets": [
+     0.8,
+     0.2
+    ]
+   }
+  },
+  {
+   "op": "postflop_quiz",
+   "args": {
+    "handle": "g-study",
+    "line": "",
+    "seed": 42
+   }
+  },
+  {
+   "op": "postflop_quiz",
+   "args": {
+    "handle": "g-study",
+    "line": "",
+    "hand": "KdKh",
+    "action": 0
+   }
+  },
+  {
+   "op": "postflop_quiz",
+   "args": {
+    "handle": "g-study",
+    "line": "",
+    "hand": "2h3h"
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "all"
+   }
+  }
+ ]
+}

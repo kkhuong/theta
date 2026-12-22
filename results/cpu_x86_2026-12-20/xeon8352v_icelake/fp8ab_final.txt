@@ -1,0 +1,13 @@
+700 base-v3 unguarded 1.298 guarded 1.939 pack 0.028 encode 2.122 ns/entry, decode 0.240 ns/entry (277123550) 
+700 new4-v3 unguarded 1.296 guarded 1.852 pack 0.804 encode 2.053 ns/entry, decode 0.243 ns/entry (277123550) 
+1081 base-v3 unguarded 1.297 guarded 1.933 pack 0.028 encode 2.124 ns/entry, decode 0.239 ns/entry (277123550) 
+1081 new4-v3 unguarded 1.281 guarded 1.632 pack 0.833 encode 1.833 ns/entry, decode 0.244 ns/entry (276482780) 
+700 base-v3 unguarded 1.297 guarded 1.926 pack 0.028 encode 2.114 ns/entry, decode 0.239 ns/entry (277123550) 
+700 new4-v3 unguarded 1.296 guarded 1.856 pack 0.831 encode 2.063 ns/entry, decode 0.243 ns/entry (277123550) 
+1081 base-v3 unguarded 0.802 guarded 1.204 pack 0.017 encode 1.777 ns/entry, decode 0.144 ns/entry (277123550) 
+1081 new4-v3 unguarded 0.791 guarded 1.008 pack 0.488 encode 1.496 ns/entry, decode 0.147 ns/entry (276482780) 
+700 base-v3 unguarded 0.802 guarded 1.204 pack 0.017 encode 1.445 ns/entry, decode 0.144 ns/entry (277123550) 
+700 new4-v3 unguarded 0.801 guarded 1.142 pack 0.500 encode 1.271 ns/entry, decode 0.146 ns/entry (277123550) 
+1081 base-v3 unguarded 0.802 guarded 1.206 pack 0.017 encode 1.307 ns/entry, decode 0.144 ns/entry (277123550) 
+1081 new4-v3 unguarded 0.791 guarded 1.007 pack 0.486 encode 1.134 ns/entry, decode 0.147 ns/entry (276482780) 
+

@@ -1,0 +1,10 @@
+date: 2026-12-17 16:26:50 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: d2a5a76 (crates modified)
+bin: ~/Code/.theta-target-c-base/bins/new
+reps: 3
+cases: k72r turn river treebuild tables_warm fgs_ft6_1
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from ~/code-wt-theta-c/theta/results/unsafe_gate_2026-12-17/ab/checked/base/raw/warm (tables_cold: an empty directory)
+load at start: { 2.79 9.92 11.98 }
+load at end: { 14.85 16.34 14.88 }

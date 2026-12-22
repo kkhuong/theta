@@ -1,0 +1,136 @@
+# Solves GTO Wizard's Ks7d2c4h turn root with theta on GTOW's own per-runout river tree and compares it node by node.
+# Spot: GTOW library MTTGeneral 8-max 40.125bb, ChipEV, no rake; ante 0.125bb from every player, taken from the stack
+# (1bb dead in the pot); UTG-CO fold, BTN opens to 2.3bb, SB folds, BB calls; flop Ks7d2c: BB checks, BTN b20 (1.2bb),
+# BB calls; turn 4h: pot 8.5bb, 36.5bb behind, BB (OOP) to act. 1bb = 100 chips.
+# Request = results/compact_river_2026-12-19/spots.json "turn" (GTOW's turn-root ranges and turn street, cap 4,
+# min-raise, allin_commit 0.65 on the turn; its river menu = the 9s river's) + runout_bets from
+# fixtures/gtow/k72_exact/runout_bets_turn.json (scripts/gtow_runout_spot.sn) unless the variant drops them.
+#   snake run.sn THETA_WEBSITE_BIN NAME '{"accuracy": 0.02, "runout": true|false|"uniform", ...overrides}'
+# "gtow_rounding": false keeps the spot's fitted turn raise % and whole chips.
+# "bb75" / "btn33": spot.sn variant() (fallback sensitivity). -> raw/NAME.json and one summary line. "uniform": every rule gives the spot's own river menus (a differential
+# check: must solve bit for bit like "runout": false).
+import json, os, sys, time, collections
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, here)
+from mcp import Theta
+from spot import request
+FX = os.path.join(here, '..', '..', 'fixtures', 'gtow')
+website, name, over = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+fx = json.load(open(os.path.join(FX, 'postflop_lib_8max_40bb_btn_bb_Ks7d2c.json')))
+crawl = json.load(open(os.path.join(FX, 'k72_exact', 'raw_crawl_2026-12-19.json')))
+mode = over.pop('runout', True)
+# GTOW's raises are 33 % / 55 % of the pot after calling, rounded to the nearest 0.05bb (X-R2.8: 2.8 + 0.33 x 14.1 =
+# 7.453 -> 7.45): exact raise sizes with 5-chip rounding (spot.sn) reproduce every turn amount (the spot's fitted
+# 33.19 / 55.04 missed 8 by up to 0.07bb).
+req = request(mode, over.pop('gtow_rounding', True))
+for k, v in over.items():
+    if v is None:
+        req.pop(k, None)
+    else:
+        req[k] = v
+req.setdefault('max_iterations', 20000)
+req.update({'cache': False, 'handle': 'k72'})
+t = Theta(website)
+t0 = time.time()
+r = t.call('postflop_solve', req)
+wall = time.time() - t0
+node = lambda line: t.call('postflop_node', {'handle': 'k72', 'line': line})
+
+# ---- GTOW line -> theta line. Turn amounts are raise-to on the turn = chips since the root; a river amount adds
+# the turn's final bet (both players put it in).
+def theta_line(turn, card=None, river=''):
+    toks, last = [], 0
+    for c in [x for x in turn.split('-') if x]:
+        toks.append({'X': 'x', 'C': 'c', 'F': 'f'}.get(c) or ('allin' if c == 'RAI' else 'b%d' % round(float(c[1:]) * 100)))
+        if c[0] == 'R' and c != 'RAI':
+            last = float(c[1:])
+    if card:
+        toks.append(card)
+        for c in [x for x in river.split('-') if x]:
+            toks.append({'X': 'x', 'C': 'c', 'F': 'f'}.get(c) or ('allin' if c == 'RAI' else 'b%d' % round((last + float(c[1:])) * 100)))
+    return ', '.join(toks), last
+
+def menu_diff(g, n, base_bb):
+    """GTOW node g vs theta node n: same actions? amounts within 0.06bb (GTOW rounds to 0.05bb); all-in by flag."""
+    def gt(a):
+        return 'F' if a['type'] == 'FOLD' else 'C' if a['type'] in ('CALL', 'CHECK') else 'AI' if a['allin'] else round(a['bb'], 2)
+    def th(a):
+        lab = a['label']
+        if lab.startswith(('Fold',)):
+            return 'F'
+        if lab.startswith(('Check', 'Call')):
+            return 'C'
+        if lab.startswith('All-in'):
+            return 'AI'
+        return round(a['to'] / 100 - base_bb, 2)
+    G, T = [gt(a) for a in g['actions']], [th(a) for a in n['actions']]
+    ok = len(G) == len(T) and all(x == y or (isinstance(x, float) and isinstance(y, float) and abs(x - y) <= 0.06) for x, y in zip(G, T))
+    return ok, G, T
+
+# ---- the turn root, by class
+RANKS = '23456789TJQKA'
+def cls(h):
+    a, b = h[0:2], h[2:4]
+    ra, rb = sorted([a[0], b[0]], key=RANKS.index, reverse=True)
+    return ra + rb if ra == rb else ra + rb + ('s' if a[1] == b[1] else 'o')
+root = t.call('postflop_node', {'handle': 'k72', 'line': '', 'hands': True})
+g = fx['nodes']['turn root']
+agg = collections.defaultdict(lambda: [0.0, None])
+for h in root['hands']:
+    s = agg[cls(h['hand'])]; w = h['weight']
+    s[1] = [x + w * y for x, y in zip(s[1] or [0.0] * len(h['strategy']), h['strategy'])]; s[0] += w
+classes = {k: {'w': w, 'theta': [x / w * 100 for x in s], 'gtow': g['strategy'].get(k, {}).get('f')} for k, (w, s) in agg.items() if w > 0}
+
+# ---- every GTOW node read (turn street and rivers): menus and frequencies
+diffs, gaps, n_cmp = [], [], 0
+for key, gn in crawl['nodes'].items():
+    if not gn:
+        continue
+    B, F, T, R = key.split('|')
+    if len(B) == 8:
+        line, last = theta_line(T)
+        base = 0.0
+    else:
+        line, last = theta_line(T, B[8:], R)
+        base = last
+    if any(x == 'allin' for x in line.split(', ')):
+        continue
+    try:
+        n = node(line)
+    except RuntimeError as e:
+        diffs.append({'node': key, 'theta_line': line, 'error': str(e)[:200]})
+        continue
+    if 'actions' not in n:
+        diffs.append({'node': key, 'theta_line': line, 'error': 'not a decision in theta'})
+        continue
+    n_cmp += 1
+    ok, G, Tm = menu_diff(gn, n, base)
+    if not ok:
+        diffs.append({'node': key, 'theta_line': line, 'gtow': G, 'theta': Tm})
+        continue
+    gf = [a['freq'] for a in gn['actions']]
+    tf = [a['frequency'] * 100 for a in n['actions']]
+    rec = {'node': key, 'gap': max(abs(x - y) for x, y in zip(gf, tf)), 'gtow': gf, 'theta': [round(x, 2) for x in tf]}
+    if len(B) == 10 and not R and T == 'X-X':  # river roots after turn X-X: ranges and EVs (pot-share EV = EV, nobody invested)
+        pl = {p[0]: p for p in gn['pl']}
+        rec['players'] = {p: {'theta_combos': v.get('combos'), 'theta_ev_bb': v.get('ev', 0) / 100,
+                              'gtow_combos': pl[{'oop': 'BB', 'ip': 'BTN'}[p]][4], 'gtow_ev_bb': pl[{'oop': 'BB', 'ip': 'BTN'}[p]][1]}
+                          for p, v in n['players'].items()}
+    gaps.append(rec)
+t.close()
+
+tf = [a['frequency'] * 100 for a in root['actions']]
+out = {'name': name, 'overrides': over, 'runout': mode,
+       'request': {k: v for k, v in req.items() if k not in ('oop_range', 'ip_range', 'runout_bets')},
+       'rules': len(req.get('runout_bets', [])), 'iterations': r['iterations'], 'exploitability_pct': r['exploitability_pct'],
+       'wall_s': wall, 'tree': r['tree'], 'ev_bb': {'oop': r['game_value']['oop'] / 100, 'ip': r['game_value']['ip'] / 100},
+       'root': {'actions': [a['label'] for a in root['actions']], 'theta': tf, 'gtow': [a['freq'] for a in g['actions']],
+                'action_ev_bb': [a.get('ev', 0) / 100 for a in root['actions']]},
+       'classes': classes, 'compared': n_cmp, 'menu_diffs': diffs, 'nodes': gaps}
+os.makedirs(os.path.join(here, 'raw'), exist_ok=True)
+json.dump(out, open(os.path.join(here, 'raw', name + '.json'), 'w'))
+w = sum(c['w'] for c in classes.values() if c['gtow'])
+mean = sum(c['w'] * sum(abs(x - y) for x, y in zip(c['theta'], c['gtow'])) / 2 for c in classes.values() if c['gtow']) / w
+print(f"{name}: {r['iterations']} it, {r['exploitability_pct']:.3f}% pot, {wall:.0f}s, {r['tree']['nodes']:.0f} nodes {r['tree']['memory_mb']} MB | BB root " +
+      ' / '.join(f'{l} {x:.1f}' for l, x in zip(out['root']['actions'], tf)) +
+      f" | EV BB {out['ev_bb']['oop']:.3f} BTN {out['ev_bb']['ip']:.3f} | class gap {mean:.1f} | {n_cmp} GTOW nodes compared, {len(diffs)} menu diffs", flush=True)

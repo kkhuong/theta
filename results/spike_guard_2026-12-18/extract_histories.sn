@@ -1,0 +1,23 @@
+# Extracts the exploitability check histories of earlier runs into the spike guard's test fixture
+# (crates/theta-postflop/tests/data/check_histories.tsv): source, series, iteration, exploitability % of the pot.
+# Sources: speed_pass/X = results/speed_pass_2026-12-17/compact/X.tsv (a column per series, checks every 10
+# iterations); e3/SPOT = results/experiments_2026-12-14/iters_SPOT.tsv (repeat 0; checks every 5 or 10).
+# Usage (from theta/): snake results/spike_guard_2026-12-18/extract_histories.sn
+import csv, collections, os
+R = 'results/'
+out = [('source', 'series', 'iteration', 'pct')]
+for f in ['speed_pass_2026-12-17/compact/flop_small_dcfr_li_compact.tsv', 'speed_pass_2026-12-17/compact/formats_turn_srp.tsv']:
+    rows = list(csv.reader(open(R + f), delimiter='\t'))
+    for i, h in enumerate(rows[0][1:], 1):
+        for r in rows[1:]:
+            out.append(('speed_pass/' + f.split('/')[-1][:-4], h, r[0], r[i]))
+for spot in ['turn_srp', 'river_srp', 'river_polar', 'icm_turn', 'icm_river', 'flop_small']:
+    f = f'experiments_2026-12-14/iters_{spot}.tsv'
+    for r in csv.DictReader(open(R + f), delimiter='\t'):
+        if r['rep'] == '0' and r['config'] in ('dcfr', 'dcfr+/li', 'dcfr/li'):
+            out.append(('e3/' + spot, r['config'], r['iter'], r['gap_pct']))
+os.makedirs('crates/theta-postflop/tests/data', exist_ok=True)
+with open('crates/theta-postflop/tests/data/check_histories.tsv', 'w') as fh:
+    for row in out:
+        fh.write('\t'.join(row) + '\n')
+print(len(out) - 1, 'checks')

@@ -1,0 +1,29 @@
+# Medians (min-max) of runs.tsv lines from ab_levers.sh / ab3.sh: solve seconds, peak RSS, exploitability, iterations,
+# per spot and configuration, with the change against the first configuration named (BASE, default "base").
+#   snake levers_table.sn RUNS.tsv [BASE]
+import statistics, sys
+from collections import defaultdict
+path = sys.argv[1]; base = sys.argv[2] if len(sys.argv) > 2 else 'base'
+rows = defaultdict(list)
+order, spots = [], []
+for line in open(path):
+    f = line.rstrip('\n').split('\t')
+    if len(f) < 12 or f[5] == 'ERROR':
+        continue
+    rep, label, spot, st, it, est, nodes, rss, fp, wall, solve, expl = f[:12]
+    if label not in order: order.append(label)
+    spot = spot if st == "compact" else f"{spot} ({st})"
+    if spot not in spots: spots.append(spot)
+    rows[(spot, label)].append((float(solve), int(rss) / 1e6, float(expl), int(it), int(est) / 1e6))
+print('| spot | config | solve s median (min-max) | vs ' + base + ' | iterations | peak RSS MB | estimate MB | exploitability % |')
+print('|---|---|---|---|---|---|---|---|')
+for spot in spots:
+    b = rows.get((spot, base))
+    bm = statistics.median(x[0] for x in b) if b else None
+    for label in order:
+        r = rows.get((spot, label))
+        if not r: continue
+        t = [x[0] for x in r]; m = statistics.median(t)
+        d = f'{100 * (m / bm - 1):+.1f} %' if bm and label != base else ''
+        print(f'| {spot} | {label} | {m:.3f} ({min(t):.3f}-{max(t):.3f}) | {d} | {statistics.median(x[3] for x in r):.0f} | '
+              f'{statistics.median(x[1] for x in r):.1f} | {statistics.median(x[4] for x in r):.1f} | {statistics.median(x[2] for x in r):.4f} |')

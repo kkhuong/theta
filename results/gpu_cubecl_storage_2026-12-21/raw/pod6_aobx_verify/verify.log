@@ -1,0 +1,12 @@
+debconf: delaying package configuration, since apt-utils is not installed
+48
+rustc 1.100.1 (20ddd0171 2026-11-25)
+STEP cuda exit 0
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 157 filtered out; finished in 75.31s
+STEP check exit 0
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 150 filtered out; finished in 14.97s
+STEP golden exit 101
+error[E0308]: mismatched types
+error: could not compile `theta-study` (lib) due to 1 previous error
+STEP wgpu_compile exit 0
+ALL-DONE

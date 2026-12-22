@@ -1,0 +1,12 @@
+theta ranges, 44 flops: R CO 1.166 (cd 0.608 pf 0.710), R BB 0.741 (cd 0.392 pf 0.291), expl 1.60% pot
+BB calls that lose (true equity + table): K2o 100% -0.02bb (R 0.47), K3o 100% -0.00bb (R 0.48)
+BB: calling beats folding for 75.1% of hands; the range calls 57.1%
+BB R by class: AA 2.07, AKo 1.16, KQo 0.87, A5s 0.84, T9s 0.88, 76s 1.23, 54s 1.14, K5o 0.80, Q8o 0.71, J7o 0.68, T6s 0.92, 72o 0.55
+player 0 (CO): fit of the truth itself, rms 0.0295
+player 1 (BB): fit of the truth itself, rms 0.0456
+8 flops, player CO: rms error vs 44 flops s=0: 0.0681  s=0.5: 0.0520  s=0.75: 0.0494  s=1: 0.0514  EBx0.5: 0.0533  EBx1: 0.0504  EBx1.5: 0.0514
+8 flops, player BB: rms error vs 44 flops s=0: 0.0888  s=0.5: 0.0683  s=0.75: 0.0664  s=1: 0.0709  EBx0.5: 0.0700  EBx1: 0.0678  EBx1.5: 0.0697
+16 flops, player CO: rms error vs 44 flops s=0: 0.0480  s=0.5: 0.0393  s=0.75: 0.0399  s=1: 0.0438  EBx0.5: 0.0395  EBx1: 0.0418  EBx1.5: 0.0436
+16 flops, player BB: rms error vs 44 flops s=0: 0.0608  s=0.5: 0.0511  s=0.75: 0.0537  s=1: 0.0607  EBx0.5: 0.0508  EBx1: 0.0557  EBx1.5: 0.0589
+25 flops, player CO: rms error vs 44 flops s=0: 0.0351  s=0.5: 0.0302  s=0.75: 0.0324  s=1: 0.0373  EBx0.5: 0.0300  EBx1: 0.0354  EBx1.5: 0.0372
+25 flops, player BB: rms error vs 44 flops s=0: 0.0452  s=0.5: 0.0408  s=0.75: 0.0457  s=1: 0.0541  EBx0.5: 0.0399  EBx1: 0.0492  EBx1.5: 0.0526

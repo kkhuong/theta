@@ -1,0 +1,5 @@
+lock taken 19:32:36, load { 10.13 16.87 24.11 }
+run1 exit 0
+run2 exit 101
+nospill exit 101
+done 19:43:22
