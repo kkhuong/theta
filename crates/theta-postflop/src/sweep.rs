@@ -268,7 +268,7 @@ pub(super) fn showdown_into_checked(g: &Tables, t: &Showdown, trav: usize, reach
 /// The proof is split by function so each part stays small for CBMC (the end-to-end harnesses of 2026-12-17, with
 /// symbolic hand counts, vectors and floats, ran past 60 minutes on CI's runner). Together:
 /// - `sweep_add_stays_in_bounds`, `sweep_minus_cards_stays_in_bounds`: [`add`] and [`minus_cards`] stay in bounds for
-///   any reach, sums and card sums, given their precondition (index below `reach_o.len()`, cards below 64), for any
+///   any finite reach, sums and card sums (Kani's NaN checks need finite inputs), given their precondition (index below `reach_o.len()`, cards below 64), for any
 ///   opponent hand count up to 4 (the index bound is what matters; the count only sizes the slice).
 /// - `sweep_scans_stay_in_bounds_MvT`: [`showdown_into`] itself (the two scans over the opponent's items, `wu`'s
 ///   writes, the tail loop and every call's precondition, which the `debug_assert!`s at the top of `add` and
@@ -368,6 +368,8 @@ mod proofs {
         kani::assume((it.index as usize) < len && it.cards[0] < 64 && it.cards[1] < 64);
         let mut cum: f64 = kani::any();
         let mut card: [f64; 64] = kani::any();
+        // Finite numbers (real reaches and their sums are): Kani also checks that no NaN comes out (inf - inf).
+        kani::assume(reach.iter().all(|r| r.is_finite()) && cum.is_finite() && card.iter().all(|c| c.is_finite()));
         add(&reach[..len], &it, &mut cum, &mut card);
     }
 
@@ -376,7 +378,9 @@ mod proofs {
         let it = ShowItem { strength: kani::any(), index: kani::any(), cards: kani::any() };
         kani::assume(it.cards[0] < 64 && it.cards[1] < 64);
         let card: [f64; 64] = kani::any();
-        let _ = minus_cards(kani::any(), &card, &it);
+        let cum: f64 = kani::any();
+        kani::assume(cum.is_finite() && card.iter().all(|c| c.is_finite()));
+        let _ = minus_cards(cum, &card, &it);
     }
 
     // The scans, M of our hands vs T of theirs (unwind: the longest loop runs T + 1 times).
