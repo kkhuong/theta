@@ -377,6 +377,7 @@ impl GpuRun {
         let why = match &run.inner {
             #[cfg(feature = "gpu-cubecl")]
             Inner::Cubecl(s) => s.sums_note().map(str::to_string),
+            #[allow(unreachable_patterns)]
             _ => None,
         };
         if sums == "f32" {

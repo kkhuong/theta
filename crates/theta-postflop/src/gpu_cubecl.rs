@@ -1922,6 +1922,11 @@ impl CubeclSolver {
             Some("f32 terminal sums: exact bunching's terminals have no split sums".to_string())
         } else if wide > wg_limit {
             Some(format!("f32 terminal sums: the split ones need {wide} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"))
+        } else if is_warp(&client) {
+            // WARP's compiler breaks the double-float products (its probe fails), and after the probe ran in a process,
+            // later 16-bit solves there went wrong (47 points off the CPU, GPU CI 51074117589; fine without it): the
+            // probe is not run on WARP at all.
+            Some("f32 terminal sums: WARP (Windows' software D3D12 adapter) breaks double-float products".to_string())
         } else {
             crate::gpu_df_cube::df_refusal(&client).map(|why| format!("f32 terminal sums: {why}"))
         };
