@@ -218,8 +218,8 @@ kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared b
 asan = ["metal_16bit_rounding_is_the_cpus_bits"]
 
 [[site]]
-file = "crates/theta-postflop/src/gpu_cubecl.rs"
-item = ["tests::cubecl_encode", "tests::encoder16_bits"]
+file = "crates/theta-postflop/src/gpu_cubecl/tests/mod.rs"
+item = ["cubecl_encode", "encoder16_bits"]
 sites = 2
 safety = "Test launches: `BufferArg::from_raw_parts` states each handle's element count, and every handle is made in the same function from a vector of exactly that length (the rows, their descriptors, the output words, the scales); CubeCL's checked `launch` bounds-checks the kernel's indexing."
 safe_variant = "none: a GPU buffer's contents have no safe view; `fp8::encode_words` and `Packed::store_regrets` / `store_strat` (the CPU) are the references the tests compare with"
