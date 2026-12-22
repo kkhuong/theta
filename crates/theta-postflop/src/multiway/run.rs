@@ -68,7 +68,7 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
         if g.algorithm == Algorithm::Mccfr {
             // One "iteration" = `mccfr_samples` sampled deals per player.
             let done = g.iterations;
-            g.mccfr(plan.mccfr_samples, &mut rng);
+            g.mccfr(plan.mccfr_samples, &mut rng)?;
             g.iterations = done + 1;
         } else {
             g.iterate();

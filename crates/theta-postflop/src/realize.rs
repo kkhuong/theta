@@ -185,6 +185,9 @@ pub struct FlopTrace {
     pub memory: usize,
     /// (iteration, exploitability in the returned units, the solve's result had it stopped there).
     pub at: Vec<(u32, f64, FlopEvs)>,
+    /// Under ICM or a value curve: each player's best-response gain at the last check, in chips of its own pot-sized swing
+    /// (the units of its labels). The solve stops when the larger is within the target.
+    pub gaps: [f64; 2],
 }
 
 /// [`solve_flop_evs_curve`] recording a [`FlopTrace`].
@@ -274,7 +277,8 @@ impl Payoff<'_> {
 /// chips of a pot-sized swing: `pot * ($EV - $ if the player loses the pot) / swing`, so that
 /// (postflop - check-down) / pot is the player's gain as a share of what the pot is worth to him
 /// in prize money (the leaf net's ICM target, `theta_preflop::realize::leafnet`). The
-/// exploitability is scaled the same way (by the mean swing).
+/// exploitability is the larger of the two players' best-response gains, each in chips of its own pot-sized swing (the
+/// units of its labels); the solve stops when it is within `target_pct` of the pot.
 #[allow(clippy::too_many_arguments)]
 pub fn solve_flop_evs_icm(
     board: &str,
@@ -352,6 +356,12 @@ pub fn solve_flop_evs_on(
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests: the next exploitability check of this thread reads NaN (a broken solve).
+    static POISON_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The GPU run of a [`FlopDevice::Gpu`] solve (never constructed without the feature).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 type FlopGpu = crate::gpu_kernel::GpuRun;
@@ -396,9 +406,60 @@ fn solve_flop_evs_with(
     target_pct: f64,
     max_iterations: u32,
     icm: Option<Payoff>,
-    mut trace: Option<&mut FlopTrace>,
+    trace: Option<&mut FlopTrace>,
     device: FlopDevice,
 ) -> Result<FlopEvs, String> {
+    solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, icm, trace, device, None)
+}
+
+/// Rake of a cash game's flop ([`solve_flop_evs_raked`]): a fraction of the whole pot, at most `cap` big blinds per hand
+/// (the hand's cap: the preflop pot is raked the same way when the flop is checked down).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlopRake {
+    pub fraction: f64,
+    pub cap: f64,
+}
+
+/// [`solve_flop_evs`] of a raked cash game: both games (the bet tree and the check-down) pay `rake` out of every pot, fold
+/// or showdown (a pot that saw the flop is raked), so the two players' values add up to the pot minus the rake.
+#[allow(clippy::too_many_arguments)]
+pub fn solve_flop_evs_raked(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    rake: FlopRake,
+) -> Result<FlopEvs, String> {
+    solve_flop_evs_raked_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None, None, FlopDevice::Cpu, Some(rake))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_flop_evs_raked_with(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    icm: Option<Payoff>,
+    mut trace: Option<&mut FlopTrace>,
+    device: FlopDevice,
+    rake: Option<FlopRake>,
+) -> Result<FlopEvs, String> {
+    if rake.is_some() && (icm.is_some() || device != FlopDevice::Cpu) {
+        return Err("a raked flop is solved for chips on the CPU".into());
+    }
+    let set_rake = |g: &mut Game| {
+        if let Some(r) = rake {
+            g.rake_fraction = r.fraction;
+            g.rake_cap = r.cap;
+            g.rake_folds = true;
+        }
+    };
     let mut clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let board = crate::cards::parse_board(board)?;
@@ -410,6 +471,7 @@ fn solve_flop_evs_with(
     };
     let mut game = Game::with_options(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts)?;
     game.set_fast_isomorphism(true);
+    set_rake(&mut game);
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = match icm {
         Some(i) => {
@@ -429,6 +491,7 @@ fn solve_flop_evs_with(
     let checkdown = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], [(f64, f64); 2]), String> {
         let mut check = Game::with_options(base.clone(), [&ranges[0], &ranges[1]], SMALL)?;
         check.set_fast_isomorphism(true);
+        set_rake(&mut check);
         let mut to_chips = [(0.0, 1.0); 2];
         if let Some(i) = icm {
             i.set(&mut check)?;
@@ -468,10 +531,34 @@ fn solve_flop_evs_with(
             }
         }
         clock.mark(&mut trace, |t| &mut t.iterate);
-        let ((e, _), evs) = game.exploitability_fast_evs();
-        theta_runtime::gains::all_finite("the exploitability", &[e])?;
-        (expl, post) = (e, evs);
+        // Under ICM or a curve every player's labels are shares of its own swing: the stop rule holds each player's gain
+        // in those units to the target (the mean, in $ of the mean swing, let the smaller-swing player's labels be off by
+        // more). `expl` stays in the units of `target` ($ of the mean swing).
+        match (icm, game.exploitability_fast_gaps()) {
+            (Some(i), Some((gap, evs))) => {
+                let s = i.swing(pot);
+                let own = [0, 1].map(|p| gap[p] * pot / s[p]);
+                if let Some(t) = trace.as_deref_mut() {
+                    t.gaps = own;
+                }
+                (expl, post) = (if own.iter().any(|x| x.is_nan()) { f64::NAN } else { own[0].max(own[1]) * scale }, Some(evs));
+            }
+            _ => {
+                let ((e, _), evs) = game.exploitability_fast_evs();
+                (expl, post) = (e, evs);
+            }
+        }
         clock.mark(&mut trace, |t| &mut t.check);
+        #[cfg(test)]
+        if POISON_CHECK.with(|n| n.replace(false)) {
+            expl = f64::NAN;
+        }
+        // A gain that is not a number (a broken GPU step, NaN regrets) never passes the stop rule silently nor makes a
+        // label: the solve is refused with the reason (a GPU solve then runs on the CPU, `solve_flop_evs_on`).
+        if !expl.is_finite() {
+            let on = if gpu.is_some() { "GPU" } else { "CPU" };
+            return Err(format!("the {on} flop solve's exploitability at iteration {} is not a number ({expl})", game.iteration));
+        }
         if let Some((down, to_chips)) = &early {
             let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)));
             let hands = read(&game, &evs, down, to_chips);
@@ -514,6 +601,43 @@ mod tests {
 
     fn bets() -> FlopBets {
         FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 }
+    }
+
+    /// Under ICM with very different swings (a short stack covered by a big one), the solve stops only when each
+    /// player's best-response gain, in chips of its own pot-sized swing (its labels' units), is within the target: until
+    /// 2026-12-22 the rule held the mean (in $ of the mean swing), and the smaller-swing player's labels could be off by
+    /// more than the target.
+    #[test]
+    fn icm_stops_on_each_players_own_swing() {
+        let ranges: Vec<f32> = (0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
+        let icm = FlopIcm { behind: [60.0, 6.0], others: vec![30.0, 4.0], payouts: vec![0.5, 0.3, 0.2] };
+        let s = icm.swing(4.0);
+        assert!(s[0] > 1.5 * s[1] || s[1] > 1.5 * s[0], "unequal swings {s:?}");
+        for board in ["AcQh5s", "Kh7d2c", "9s8s4d"] {
+            let mut trace = FlopTrace::default();
+            let r = solve_flop_evs_icm_traced(board, 4.0, 6.0, &bets(), [&ranges, &ranges], 2.0, 2000, &icm, &mut trace).unwrap();
+            let worst = trace.gaps[0].max(trace.gaps[1]);
+            assert!(r.iterations < 2000, "{board}: converges");
+            assert!(worst <= 0.02 * 4.0 + 1e-12, "{board}: gains {:?} in own-swing chips, target 0.08 ({} iterations)", trace.gaps, r.iterations);
+            assert!((r.exploitability - worst).abs() < 1e-9 * 4.0, "{board}: reported {} vs {worst}", r.exploitability);
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn measure_icm_stop_rule() {
+        let ranges: Vec<f32> = (0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
+        for (behind, others) in [([6.0, 60.0], vec![30.0, 4.0]), ([60.0, 6.0], vec![30.0, 4.0]), ([10.0, 25.0], vec![5.0, 40.0]), ([4.0, 30.0], vec![3.0, 3.0])] {
+            let icm = FlopIcm { behind, others, payouts: vec![0.5, 0.3, 0.2] };
+            let s = icm.swing(4.0);
+            for board in ["Kh7d2c", "9s8s4d", "AcQh5s", "7c6c5d"] {
+                for target in [0.5, 1.0, 2.0] {
+                    let mut trace = FlopTrace::default();
+                    let r = solve_flop_evs_icm_traced(board, 4.0, behind[0].min(behind[1]), &bets(), [&ranges, &ranges], target, 2000, &icm, &mut trace).unwrap();
+                    println!("MEASURE swings {s:?} {board} target {target}% of pot: reported {:.4}% own-swing gains {:.4}% {:.4}% iterations {}", 100.0 * r.exploitability / 4.0, 100.0 * trace.gaps[0] / 4.0, 100.0 * trace.gaps[1] / 4.0, r.iterations);
+                }
+            }
+        }
     }
 
     /// A curve read off the ICM formula at many points pays what `set_icm` pays: the two solves
@@ -618,6 +742,27 @@ mod tests {
         assert_eq!(c.value_at(1, 25.0), 0.0);
         let bad = FlopCurve { stacks: vec![0.0, 0.0, 1.0], ..c.clone() };
         assert!(bad.validate().is_err());
+    }
+
+    /// An exploitability check that reads NaN refuses the flop solve with the reason (no label), on the CPU; a GPU
+    /// solve whose check reads NaN falls back to the CPU's label, with the reason.
+    #[test]
+    fn a_flop_solve_whose_gain_is_not_a_number_makes_no_label() {
+        let r = [Range::parse("AA-99,AK,AQ,KQ").unwrap(), Range::parse("JJ-66,AJ,KJ,QJ,JT").unwrap()];
+        let solve = |device| solve_flop_evs_on(device, "Ks 7d 2c", 10.0, 20.0, &bets(), [&r[0].0, &r[1].0], 0.0, 60, FlopPayoff::Chips);
+        POISON_CHECK.with(|n| n.set(true));
+        let why = solve(FlopDevice::Cpu).err().expect("refused");
+        assert!(why.contains("not a number"), "{why}");
+        let cpu = solve(FlopDevice::Cpu).unwrap();
+        assert!(cpu.evs.exploitability.is_finite());
+        if flop_gpu_ready().is_ok() {
+            POISON_CHECK.with(|n| n.set(true));
+            let g = solve(FlopDevice::Gpu).unwrap();
+            assert_eq!(g.device, FlopDevice::Cpu);
+            assert!(g.gpu_refused.as_deref().is_some_and(|w| w.contains("GPU") && w.contains("not a number")), "{:?}", g.gpu_refused);
+            let bits = |s: &FlopSolved| -> Vec<(usize, u64, u64)> { s.evs.hands.iter().flatten().map(|&(c, a, b)| (c, a.to_bits(), b.to_bits())).collect() };
+            assert_eq!(bits(&g), bits(&cpu));
+        }
     }
 
     /// Data labels: the GPU failing at any step of a flop solve gives the CPU's label to the bit, with the reason; a

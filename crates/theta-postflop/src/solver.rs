@@ -780,6 +780,16 @@ impl Game {
         (((br[0] + br[1] - base) / 2.0, br), None)
     }
 
+    /// In a game with a utility (`set_utility` / `set_icm`): each player's best-response gain in its own utility units and
+    /// the per-hand EVs, from the walks of [`Self::exploitability_fast_evs`] (4 per check). None in a chip game.
+    pub fn exploitability_fast_gaps(&self) -> Option<([f64; 2], [Vec<f64>; 2])> {
+        self.payoff.as_ref()?;
+        let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
+        let values = [0, 1].map(|p| self.fast_values(p, false));
+        let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
+        Some((gap, [0, 1].map(|p| self.hand_evs_of(p, &values[p]))))
+    }
+
     /// Each player's best-response gain over the average strategies (own units: chips, or the
     /// utility of `set_utility` / `set_icm`). Zero for both at a Nash equilibrium.
     pub fn exploitability_per_player(&self) -> [f64; 2] {

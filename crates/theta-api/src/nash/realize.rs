@@ -25,6 +25,11 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
     };
     let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
     let e = match &r.payoff {
+        None if r.rake.is_some() => {
+            let (fraction, cap) = r.rake.unwrap();
+            let rake = theta_postflop::realize::FlopRake { fraction, cap };
+            theta_postflop::realize::solve_flop_evs_raked(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, rake)?
+        }
         None => theta_postflop::realize::solve_flop_evs(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations)?,
         Some(c) => {
             let curve = theta_postflop::realize::FlopCurve { behind: c.behind, stacks: c.stacks.clone(), values: c.values.clone() };
@@ -195,6 +200,7 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
     // Each end's share of the deals in the previous round: how far the preflop ranges still move.
     let mut last_freq: std::collections::BTreeMap<String, f64> = Default::default();
     let mut text = String::new();
+    let mut warning: Option<String> = None;
     for round in 1..=r.rounds {
         let started = std::time::Instant::now();
         let cache = dir.as_ref().map(|d| theta_preflop::realize::cache_path(d, &key, round));
@@ -246,6 +252,10 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         let mut value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
         value["sampling_seconds"] = json!(sampled);
         value["cached"] = json!(cached);
+        if let (Some(w), None) = (&report.warning, &warning) {
+            text.push_str(&format!("WARNING: {w}\n"));
+            warning = Some(w.clone());
+        }
         value["frequency_moved"] = json!(moved);
         rounds.push(value);
     }
@@ -261,6 +271,9 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
     // Named only when the rounds had nodelocks, so outputs without them stay as they were.
     if r.nodelocked_rounds(a) {
         out["nodelocks_in_rounds"] = json!(true);
+    }
+    if let Some(w) = warning {
+        out["warning"] = json!(w);
     }
     Ok(out)
 }

@@ -160,6 +160,21 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
         hands.push(h);
         init.push(w);
     }
+    // At least one deal without shared cards (else every value is 0 / 0 and MCCFR finds no deal to sample).
+    fn deal(hands: &[Vec<u16>], used: u64, steps: &mut u32) -> bool {
+        let Some((first, rest)) = hands.split_first() else { return true };
+        let cc = combo_cards_table();
+        first.iter().any(|&c| {
+            *steps += 1;
+            let (a, b) = cc[c as usize];
+            let m = 1u64 << a | 1u64 << b;
+            // Past a million steps: taken as dealable (only ranges of a few combos each can have no deal).
+            *steps > 1_000_000 || (used & m == 0 && deal(rest, used | m, steps))
+        })
+    }
+    if !deal(&hands, board_mask, &mut 0) {
+        return Err("no deal: the players' ranges share all their cards (no hands for every player at once)".into());
+    }
     let mut cfg = cfg.clone();
     cfg.iso_swaps = range_swaps(&cfg, ranges);
     let built = build(&cfg, 50_000_000)?;
@@ -540,9 +555,14 @@ impl Game {
 
     /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
     /// cards sampled, every action of the traverser explored). Single-threaded.
-    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) {
-        assert!(self.ctx.bunching.is_none(), "MCCFR does not model bunching (use iterate)");
-        assert!(!self.ctx.cfg.iso_swaps.iter().any(|&x| x), "MCCFR needs a tree without suit isomorphism");
+    /// An error when the ranges leave (almost) no deal without shared cards: no deal in a million tries.
+    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) -> Result<(), String> {
+        if self.ctx.bunching.is_some() {
+            return Err("MCCFR does not model bunching: use a full-width algorithm (dcfr)".into());
+        }
+        if self.ctx.cfg.iso_swaps.iter().any(|&x| x) {
+            return Err("MCCFR needs a tree without suit isomorphism".into());
+        }
         let n = self.ctx.n;
         let cc = combo_cards_table();
         let cum: Vec<Vec<f32>> = self.ctx.init.iter().map(|w| w.iter().scan(0f32, |a, &x| { *a += x; Some(*a) }).collect()).collect();
@@ -555,8 +575,14 @@ impl Game {
         for _ in 0..samples {
             self.iterations += 1;
             for trav in 0..n {
-                // Deal: each player's hand from its range, without shared cards (rejection).
+                // Deal: each player's hand from its range, without shared cards (rejection; never forever: ranges that
+                // share their only cards have no deal).
+                let mut tries = 0u32;
                 let deal = loop {
+                    tries += 1;
+                    if tries > 1_000_000 {
+                        return Err("MCCFR: no deal of the players' ranges without shared cards in a million tries (do the ranges hold only the same cards?)".into());
+                    }
                     let mut used = self.ctx.board_mask;
                     let mut d = [0usize; 4];
                     let mut ok = true;
@@ -580,6 +606,7 @@ impl Game {
                 es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, &mut next);
             }
         }
+        Ok(())
     }
 
     /// Low-memory mode (experiment E3, results/experiments_2026-12-14.md): free every strategy
@@ -1229,7 +1256,8 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
                 for h in 0..nh {
                     out[h] = match mode {
                         Mode::Avg => (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum(),
-                        Mode::Best => (0..na).map(|i| results[i][h]).fold(f32::NEG_INFINITY, f32::max),
+                        // A value that is not a number stays one (`f32::max` would skip it, and a broken solve read as converged).
+                        Mode::Best => (0..na).map(|i| results[i][h]).fold(f32::NEG_INFINITY, |m, x| if m.is_nan() || x.is_nan() { f32::NAN } else { m.max(x) }),
                     };
                 }
             } else {
@@ -1511,5 +1539,50 @@ fn chance_sum(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, res
                 *o += v[q as usize];
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod nan_tests {
+    use super::*;
+    use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
+    use crate::multiway::tree::{Caps, StreetMenu, TreeConfig};
+    use std::sync::Arc;
+
+    /// Chips, except an end where everyone else folded, which is worth nothing that is a number.
+    struct BrokenFolds;
+    impl EndValue for BrokenFolds {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+            Ok(end.stacks.iter().map(|&s| if end.contestants == 1 { f64::NAN } else { s as f64 }).collect())
+        }
+        fn chip_ev(&self) -> bool {
+            false
+        }
+    }
+
+    /// A best response whose branches hold a value that is not a number is not a number either: a solve gone wrong
+    /// never reads as a finite gain. (Until 2026-12-22 the per-hand maximum skipped it.)
+    #[test]
+    fn a_best_response_never_skips_a_value_that_is_not_a_number() {
+        let board = crate::cards::parse_board("Ks7d2c9h4s").unwrap();
+        let menu = StreetMenu { bet: vec![50.0], raise: vec![], allin: false };
+        let cfg = TreeConfig {
+            board,
+            pot: 1000,
+            stacks: vec![5000; 3],
+            menus: vec![[menu.clone(), menu.clone(), menu]; 3],
+            cap: 1,
+            allin_threshold: 0.0,
+            caps: Caps::default(),
+            round_to: 1,
+            sit_out: vec![false; 3],
+            iso_swaps: [false; 6],
+        };
+        let ranges: Vec<Vec<f32>> = (0..3).map(|p| (0..1326).map(|c| if c % 7 == p { 1.0 } else { 0.0 }).collect()).collect();
+        let pay = PayoffModel { value: Arc::new(BrokenFolds), seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, rake: None::<RakeRule>, baseline: vec![0.0; 3] };
+        let mut g = Game::new_with(cfg, &ranges, &pay, Kind::General, 1 << 30, Some(false)).unwrap();
+        g.iterate();
+        let br = g.best_response();
+        assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");
     }
 }

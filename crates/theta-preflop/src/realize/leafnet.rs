@@ -503,14 +503,21 @@ impl LeafNet {
 }
 
 /// The nets this process values flops with, by their contents (each net's weights and scales hashed): a part of every
-/// cache key whose answer a net made. The nets can change without the program changing (`THETA_LEAFNET`, `_ICM`, `_TOUR`).
+/// cache key whose answer a net made. The nets can change without the program changing (`THETA_LEAFNET`, `_ICM`, `_TOUR`,
+/// `THETA_LEAFNET3`; the three-player net also reads the chip net, for its heads-up prior).
 pub fn identity() -> String {
     let name = |net: Result<Option<&LeafNet>, String>| match net {
         Ok(Some(n)) => n.fingerprint(),
         Ok(None) => "none".into(),
         Err(e) => e,
     };
-    format!("{}|{}|{}", name(shipped().map(Some)), name(shipped_icm().map(Some)), name(shipped_tour()))
+    format!(
+        "{}|{}|{}|{}",
+        name(shipped().map(Some)),
+        name(shipped_icm().map(Some)),
+        name(shipped_tour()),
+        name(super::leafnet3::shipped3().map(Some))
+    )
 }
 
 /// The leaf net theta ships (`data/leafnet.tdat`), or the file named by `THETA_LEAFNET`.
