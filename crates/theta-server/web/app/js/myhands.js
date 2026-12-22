@@ -30,6 +30,7 @@ const CALL_WORDS = {
   draw: { label: 'Catches up', tip: 'Hands ahead of you now that the call still gains against by the river' },
   pays: { label: 'Loses', tip: 'Hands ahead of you that stay ahead: the call pays them' },
   bloat: { label: 'Loses later', tip: 'Hands you beat now that win by the river' },
+  split: { label: 'Chops', tip: 'The same hand: the call splits the pot with it' },
 };
 
 /** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */

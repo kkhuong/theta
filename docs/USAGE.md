@@ -635,11 +635,14 @@ at the node, before and after):
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain
   split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
   gain over the fold falls in `value` (ahead now), `draw` (behind now, catches up), `pays` (behind, loses) and `bloat`
-  (ahead now, loses later), and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
+  (ahead now, loses later), plus `split` against the same hand, and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
   call to improve). The parts of a bet: `value` (called by worse), `bluff` (folds
   out better; a river raise-back too), `denial` (folds out worse that had equity), `draw` (called by better and still
-  ahead of the check: a draw's bigger pot or a made hand's cheaper showdown, a block bet), and the costs `pays`
-  (called by better), `bloat`, `raised`, `lost` (folds out hands that would have paid). Exact: the opponent's range is
+  ahead of the check: a draw's bigger pot or a made hand's cheaper showdown, a block bet), and the costs `pays` (called by better), `bloat`,
+  `raised`, `lost` (folds out hands that would have paid). The same hand (an opponent holding that splits the pot on
+  most runouts with neither side 5 points ahead, AK against AK; GTOpen 1.56.1) is neither better nor worse: it is the
+  kind `the same hand` in `who` / `from`, a fold of it is `denial`, a call of it that gains is the ninth part `split`,
+  one that costs `bloat`. Exact: the opponent's range is
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
   parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
