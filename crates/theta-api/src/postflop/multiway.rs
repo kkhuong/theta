@@ -193,6 +193,9 @@ pub struct Parsed {
 pub fn parse(args: &Value) -> Result<Parsed, String> {
     let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)?;
     let pot = num(args, "pot")?.ok_or("'pot' is required (chips)")?;
+    if pot < 0.0 {
+        return Err("the pot can't be negative".into());
+    }
     let players = args.get("players").and_then(Value::as_array).ok_or("'players' is required (action order)")?;
     let n = players.len();
     if !(2..=4).contains(&n) {
@@ -217,7 +220,11 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         ranges.push(Range::parse(r)?.0);
         player_menus.push(menus(p.get("bets"), &default_menus)?);
         sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
-        invested.push(units(num(p, "invested")?.unwrap_or(0.0)));
+        let put_in = num(p, "invested")?.unwrap_or(0.0);
+        if put_in < 0.0 {
+            return Err("'invested' can't be negative".into());
+        }
+        invested.push(units(put_in));
         seats.push(num(p, "seat")?.map(|s| s as usize));
     }
     let caps_v = args.get("caps").cloned().unwrap_or(json!({}));
@@ -294,6 +301,9 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let bb = units(num(&blinds, "big_blind")?.unwrap_or(1.0));
     let sb = units(num(&blinds, "small_blind")?.unwrap_or(bb as f64 / 2.0 / UNIT as f64));
     let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
+    if bb <= 0 || sb < 0 || ante < 0 {
+        return Err("blinds: a big blind above 0, a small blind and an ante of at least 0".into());
+    }
     let setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
     let valuation = Valuation::new(model, &setup)?;
     let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };

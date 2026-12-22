@@ -377,6 +377,28 @@ fn fgs_needs_the_seating() {
     assert_ne!(value([0, 1, 2]), value([2, 3, 4]), "fgs does not depend on the seating");
 }
 
+/// A negative pot, blind or `invested` was taken as given (a pot the winner pays into, blinds that pay the players).
+#[test]
+fn negative_amounts_are_refused() {
+    let base = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
+    let mut bad = vec![];
+    let mut a = base.clone();
+    a["pot"] = json!(-30);
+    bad.push(a);
+    let mut a = base.clone();
+    a["players"][0]["invested"] = json!(-5);
+    bad.push(a);
+    for blinds in [json!({"big_blind": -1}), json!({"big_blind": 0}), json!({"big_blind": 2, "small_blind": -1}), json!({"big_blind": 2, "ante": -0.5})] {
+        let mut a = base.clone();
+        a["blinds"] = blinds;
+        bad.push(a);
+    }
+    for args in bad {
+        assert!(parse(&args).is_err(), "{args}");
+    }
+    assert!(parse(&base).is_ok());
+}
+
 /// (d) ICM values add up to the prize pool at every end; with bounties, prize pool + bounties.
 #[test]
 fn icm_sums_to_prize_pool() {
