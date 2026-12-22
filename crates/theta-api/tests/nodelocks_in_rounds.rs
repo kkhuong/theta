@@ -168,3 +168,27 @@ fn a_save_says_its_flop_values_were_nodelocked() {
         assert!(model.get("nodelocks_in_rounds").is_none(), "{name}: {model}");
     }
 }
+
+/// The seats' EVs and the deal count are those of the final game only: not the deals before the nodelocks, and not the
+/// realization rounds (played at other flop values), with the nodelocks in the rounds or not. A small blind nodelocked
+/// to fold every hand gets exactly 9.5 big blinds (as audit_preflop_icm's check without rounds).
+#[test]
+fn the_evs_count_only_the_final_game_with_or_without_nodelocks_in_rounds() {
+    for on in [true, false] {
+        for lock_after in [0, 5000] {
+            let args = json!({
+                "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo",
+                "iterations": 20000, "lock_after": lock_after, "seed": 3, "threads": 1, "cache": false,
+                "equity": {"model": "chip_ev"},
+                "postflop": {"type": "leafnet", "cache_dir": "", "nodelocks_in_rounds": on},
+                "locks": [{"node": 0, "action": 0, "range": "100.0%"}],
+            });
+            let v = solve(&args);
+            let ev: Vec<f64> = v["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+            assert!(
+                (ev[0] - 9.5).abs() < 1e-9 && (ev[1] - 10.5).abs() < 1e-9,
+                "nodelocks_in_rounds {on}, lock_after {lock_after}: ev {ev:?}, want [9.5, 10.5]"
+            );
+        }
+    }
+}
