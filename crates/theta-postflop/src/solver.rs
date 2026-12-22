@@ -1230,7 +1230,9 @@ impl Game {
         fn walk(n: &mut Node) {
             match n {
                 Node::Action(a) => {
-                    let nh = if a.actions.is_empty() { 0 } else { a.strat_sum.len().max(a.packed.as_ref().map_or(0, |p| p.strat.len())) / a.actions.len() };
+                    // A packed body's sums hold `entries()` numbers (an 8-bit body's, `has_sums8`, two scale words
+                    // more; one without sums none, and `store_strat` then stores nothing).
+                    let nh = if a.actions.is_empty() { 0 } else { a.strat_sum.len().max(a.packed.as_ref().map_or(0, |p| p.entries())) / a.actions.len() };
                     let mut fresh = vec![0.0f32; a.actions.len() * nh];
                     if let Some(l) = crate::tree::lock_of(&a.extra) {
                         for (i, row) in fresh.chunks_exact_mut(nh.max(1)).enumerate() {

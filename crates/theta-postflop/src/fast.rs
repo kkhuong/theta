@@ -1795,6 +1795,42 @@ mod tests {
         assert!((e - e2).abs() < 1e-4 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-4 * pot), "{e} {ev:?} -> {e2} {ev2:?}");
     }
 
+    /// Storage compact_avg, then a lock mid-solve (the averages start again): `restart_averaging` sized an 8-bit row's
+    /// sums by `strat.len()`, which holds two scale words more (`has_sums8`), so a two-action river row got a row of
+    /// the wrong length (a debug assertion in `store_strat`; release builds encoded the wrong number of entries).
+    #[test]
+    fn compact_sums_restart_averaging() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7d 2c 5s", None));
+        g.enable_compact_sums().unwrap();
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+        for _ in 0..30 {
+            g.iterate();
+        }
+        let (player, st) = g.strategy_at("r:0").unwrap();
+        g.lock_strategy("r:0", &st, None).unwrap();
+        assert_eq!(player, 0);
+        g.restart_averaging(10);
+        fn sums_zero(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => {
+                    a.packed.as_deref().is_none_or(|p| {
+                        let mut v = vec![1.0f32; p.entries()];
+                        p.load_strat(&mut v);
+                        !p.has_sums8() || v.iter().all(|&x| x == 0.0)
+                    }) && a.children.iter().all(sums_zero)
+                }
+                Node::Chance(c) => c.children().iter().all(sums_zero),
+                _ => true,
+            }
+        }
+        assert!(sums_zero(&g.root));
+        for _ in 0..30 {
+            g.iterate();
+        }
+        assert!(g.exploitability_fast().0.is_finite());
+    }
+
     #[test]
     fn isomorphic_build_matches_the_full_tree() {
         use crate::solver::BuildOptions;
