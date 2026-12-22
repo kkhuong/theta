@@ -177,7 +177,10 @@ fn every_sites_wording() {
             assert_ne!(one.ante_type, AnteType::Regular, "{name}\n{alone}");
             assert_eq!(one.blind_chips, h.blind_chips, "{name}");
             let v = view::hand_json(one, false);
-            assert_eq!(v["nash"]["ante_type"], v["ante_type"], "{name}");
+            // A hand shown but not solvable (h.unsolvable) has no nash arguments to agree with.
+            if !v["nash"].is_null() {
+                assert_eq!(v["nash"]["ante_type"], v["ante_type"], "{name}");
+            }
             assert!(v["ante_type"].as_str().is_some_and(|k| k.starts_with("bb_")), "{name}: {v}");
             sites += 1;
         }
