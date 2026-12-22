@@ -1,0 +1,17 @@
+--- src/metal/device.rs.orig	2026-12-20 01:48:35
++++ src/metal/device.rs	2026-12-20 01:48:35
+@@ -172,6 +172,14 @@
+     // https://developer.apple.com/documentation/metal/mtlcompileoptions/preserveinvariance
+     if available!(macos = 11.0, ios = 13.0, tvos = 14.0, visionos = 1.0) {
+         options.setPreserveInvariance(true);
++    }
++
++    // theta prototype (results/gpu_wgpu_vs_metal_2026-12-20): THETA_WGPU_MATH=safe|relaxed|nofast.
++    match std::env::var("THETA_WGPU_MATH").as_deref() {
++        Ok("safe") => options.setMathMode(objc2_metal::MTLMathMode::Safe),
++        Ok("relaxed") => options.setMathMode(objc2_metal::MTLMathMode::Relaxed),
++        Ok("nofast") => options.setFastMathEnabled(false),
++        _ => {}
+     }
+ 
+     // Shader logging (`debugPrintf`) is only wanted for user shaders.

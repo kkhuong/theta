@@ -1,0 +1,92 @@
+== after setup.sh
+cargo       /root/.cargo/bin/cargo
+rustc       /root/.cargo/bin/rustc
+cc          /usr/bin/cc
+vulkaninfo  /usr/bin/vulkaninfo
+== ICD files
+ls: cannot access '/usr/share/vulkan/icd.d': No such file or directory
+/etc/vulkan/icd.d:
+total 4
+-rw-r--r-- 1 nobody nogroup 140 Oct  7 18:57 nvidia_icd.json
+== vulkaninfo --summary (loader errors shown)
+'DISPLAY' environment variable not set... skipping surface info
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+==========
+VULKANINFO
+==========
+
+Vulkan Instance Version: 1.3.275
+
+
+Instance Extensions: count = 23
+-------------------------------
+VK_EXT_acquire_drm_display             : extension revision 1
+VK_EXT_acquire_xlib_display            : extension revision 1
+VK_EXT_debug_report                    : extension revision 10
+VK_EXT_debug_utils                     : extension revision 2
+VK_EXT_direct_mode_display             : extension revision 1
+VK_EXT_display_surface_counter         : extension revision 1
+VK_EXT_surface_maintenance1            : extension revision 1
+VK_EXT_swapchain_colorspace            : extension revision 5
+VK_KHR_device_group_creation           : extension revision 1
+VK_KHR_display                         : extension revision 23
+VK_KHR_external_fence_capabilities     : extension revision 1
+VK_KHR_external_memory_capabilities    : extension revision 1
+VK_KHR_external_semaphore_capabilities : extension revision 1
+VK_KHR_get_display_properties2         : extension revision 1
+VK_KHR_get_physical_device_properties2 : extension revision 2
+VK_KHR_get_surface_capabilities2       : extension revision 1
+VK_KHR_portability_enumeration         : extension revision 1
+VK_KHR_surface                         : extension revision 25
+VK_KHR_surface_protected_capabilities  : extension revision 1
+VK_KHR_wayland_surface                 : extension revision 6
+VK_KHR_xcb_surface                     : extension revision 6
+VK_KHR_xlib_surface                    : extension revision 6
+VK_LUNARG_direct_driver_loading        : extension revision 1
+
+Instance Layers: count = 2
+--------------------------
+VK_LAYER_NV_optimus NVIDIA Optimus layer 1.4.312  version 1
+VK_LAYER_NV_present NVIDIA GR2608 layer  1.4.312  version 1
+
+Devices:
+========
+GPU0:
+	apiVersion         = 1.4.312
+	driverVersion      = 580.196.7.0
+	vendorID           = 0x10de
+	deviceID           = 0x2684
+	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+	deviceName         = NVIDIA GeForce RTX 4090
+	driverID           = DRIVER_ID_NVIDIA_PROPRIETARY
+	driverName         = NVIDIA
+	driverInfo         = 580.196.07
+	conformanceVersion = 1.4.1.3
+	deviceUUID         = 66be4c31-22c3-5823-ee93-3e549af639c5
+	driverUUID         = 75d4e284-3c58-509f-9ec3-29f8fc7eb00a
+== libGLX_nvidia's links
+	linux-vdso.so.1 (0x00007ffc2bf37000)
+	libnvidia-glsi.so.580.196.07 => /lib/x86_64-linux-gnu/libnvidia-glsi.so.580.196.07 (0x00007bf4726c3000)
+	libnvidia-tls.so.580.196.07 => /lib/x86_64-linux-gnu/libnvidia-tls.so.580.196.07 (0x00007bf4726bd000)
+	libnvidia-glcore.so.580.196.07 => /lib/x86_64-linux-gnu/libnvidia-glcore.so.580.196.07 (0x00007bf470200000)
+	libX11.so.6 => /lib/x86_64-linux-gnu/libX11.so.6 (0x00007bf47257f000)
+	libXext.so.6 => /lib/x86_64-linux-gnu/libXext.so.6 (0x00007bf4701ec000)
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007bf46ffda000)
+	libdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2 (0x00007bf46ffd5000)
+	libpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0 (0x00007bf46ffd0000)
+	librt.so.1 => /lib/x86_64-linux-gnu/librt.so.1 (0x00007bf46ffcb000)
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007bf46fee2000)
+	libnvidia-gpucomp.so.580.196.07 => /lib/x86_64-linux-gnu/libnvidia-gpucomp.so.580.196.07 (0x00007bf46b800000)
+	libxcb.so.1 => /lib/x86_64-linux-gnu/libxcb.so.1 (0x00007bf46feb9000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007bf472890000)
+	libXau.so.6 => /lib/x86_64-linux-gnu/libXau.so.6 (0x00007bf46feb3000)
+	libXdmcp.so.6 => /lib/x86_64-linux-gnu/libXdmcp.so.6 (0x00007bf46feab000)
+	libbsd.so.0 => /lib/x86_64-linux-gnu/libbsd.so.0 (0x00007bf46fe95000)
+	libmd.so.0 => /lib/x86_64-linux-gnu/libmd.so.0 (0x00007bf46fe86000)
+== disk
+Filesystem      Size  Used Avail Use% Mounted on
+overlay          40G  4.4G   36G  11% /
+1.2G	/opt/theta/target
+1.2G	/opt/theta/target-native
+162M	/root/.cargo
+600M	/root/.rustup

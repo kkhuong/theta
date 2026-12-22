@@ -1,0 +1,56 @@
+# Compact accuracy sweep driver: solves each spot of spots.json in each storage on a running theta-website http server
+# and saves the solve and the nodes near the root (per-combo strategies, range values) as JSON.
+#   snake sweep.sn URL OUT_DIR [--spots a,b] [--configs f32,low_memory,compact] [--accuracy 0.2] [--threads N]
+import json, sys, time, urllib.request, os
+url, out = sys.argv[1], sys.argv[2]
+def opt(k, d=None):
+    return sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
+spots = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spots.json')))
+only = opt('--spots')
+configs = opt('--configs', 'f32,low_memory,compact').split(',')
+acc = float(opt('--accuracy', '0.2'))
+threads = int(opt('--threads', '0'))
+os.makedirs(out, exist_ok=True)
+CFG = {'f32': {'storage': 'f32', 'memory_mb': 6000}, 'low_memory': {'low_memory': True, 'storage': 'f32', 'memory_mb': 6000}, 'compact': {'storage': 'compact', 'memory_mb': 6000}}
+
+def call(op, args):
+    req = urllib.request.Request(f'{url}/api/{op}', data=json.dumps(args).encode(), headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=24 * 3600) as r:
+        return json.load(r)['result']
+
+for name, spot in spots.items():
+    if only and name not in only.split(','):
+        continue
+    for c in configs:
+        path = os.path.join(out, f'{name}__{c}.json')
+        if os.path.exists(path):
+            print('have', path); continue
+        args = dict(spot, accuracy=acc, max_iterations=4000, handle=f'{name}-{c}', cache=False, **CFG[c])
+        if threads:
+            args['threads'] = threads
+        t0 = time.time()
+        r = call('postflop_solve', args)
+        wall = time.time() - t0
+        rec = {'spot': name, 'config': c, 'args': {k: v for k, v in args.items() if k not in ('oop_range', 'ip_range')},
+               'wall_s': wall, 'iterations': r['iterations'], 'exploitability_pct': r['exploitability_pct'],
+               'game_value': r['game_value'], 'tree': r.get('tree'), 'run': {k: v for k, v in r['run'].items() if k != 'estimate'},
+               'estimate': r['run'].get('estimate'), 'accuracy_warning': r.get('accuracy_warning'), 'nodes': {}}
+        # The root, each decision one action below it, and the reply to the other player's most used bet there.
+        def node(line):
+            n = call('postflop_node', {'handle': args['handle'], 'line': line, 'hands': True})
+            rec['nodes'][line] = n
+            return n
+        root = node('')
+        for a in root.get('actions', []):
+            if a['action'] in ('fold', 'call'):
+                continue
+            child = node(a['token'])
+            if child.get('type') != 'decision':
+                continue
+            bets = [b for b in child.get('actions', []) if b['action'] in ('bet', 'raise')]
+            if bets:
+                top = max(bets, key=lambda b: b['frequency'])
+                node(f"{a['token']}, {top['token']}")
+        call('postflop_close', {'handle': args['handle']})
+        json.dump(rec, open(path, 'w'))
+        print(f"{name} {c}: {r['iterations']} it, {r['exploitability_pct']:.3f}% pot, {wall:.1f} s, EV OOP {r['game_value']['oop']:.1f} IP {r['game_value']['ip']:.1f}", flush=True)

@@ -1,0 +1,26 @@
+# BTN vs BB single-raised pot, 100bb, turn version flop benchmark.
+set_end_string END
+set_range OOP 22-99,A2s-A9s,K2s-K9s,Q5s-Q9s,J7s-J9s,T7s-T9s,96s+,86s+,75s+,64s+,53s+,43s,A2o-A9o,K7o-K9o,Q8o+,J8o+,T8o+,98o,87o,76o
+set_range IP 22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo
+set_board Kh7d2c5s
+set_pot 0 0 55
+set_eff_stack 975
+set_bet_sizes oop,flop,bet,33
+set_bet_sizes oop,flop,raise,60
+set_bet_sizes ip,flop,bet,33,75
+set_bet_sizes ip,flop,raise,60
+set_bet_sizes oop,turn,bet,66
+set_bet_sizes oop,turn,raise,60
+set_bet_sizes ip,turn,bet,66
+set_bet_sizes ip,turn,raise,60
+set_bet_sizes oop,river,bet,75
+set_bet_sizes oop,river,raise,60
+set_bet_sizes ip,river,bet,75
+set_bet_sizes ip,river,raise,60
+set_cap 3
+set_allin_threshold 0.15
+estimate_tree
+build_tree
+go 4 steps
+wait_for_solver
+calc_results

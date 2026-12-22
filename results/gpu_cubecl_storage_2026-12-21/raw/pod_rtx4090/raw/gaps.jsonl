@@ -1,0 +1,2 @@
+{"class":"river-f32","kernel":"cubecl","exploit_cpu":0.035546,"exploit_gpu":0.035546,"ev_gap":0.000000,"freq_gap":0.0000,"ref_freq_gap":null,"ok":true}
+{"class":"river-16bit","kernel":"cubecl","exploit_cpu":0.035506,"exploit_gpu":0.035527,"ev_gap":0.000053,"freq_gap":0.0004,"ref_freq_gap":0.0005,"ok":true}

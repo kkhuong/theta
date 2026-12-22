@@ -1,0 +1,9 @@
+pf1: Kh7d2c pot 1000 stack 3500
+EV OOP 269.405  IP 730.595 chips  exploitable for 97.2723 chips (9.727% of the pot) after 20 iterations
+
+r:0
+OOP to act on Kh7d2c, pot 1000, to call 0
+  Check                  80.0%   EV 238.523
+  Bet 750 (75%)          19.4%   EV 386.945
+  All-in 3500             0.5%   EV 92.251
+OOP 432.0 combos, EV 269.405, equity 0.400   IP 333.0 combos, EV 730.595, equity 0.600

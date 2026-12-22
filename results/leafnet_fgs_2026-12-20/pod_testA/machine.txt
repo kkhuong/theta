@@ -1,0 +1,13 @@
+commit dbcbd6782acaa5d8f03117238e05f6c42922357b + patch 88207592e47e1b04
+32
+CPU(s):                                  256
+Model name:                              AMD EPYC 9754 128-Core Processor
+Thread(s) per core:                      2
+Core(s) per socket:                      128
+Socket(s):                               1
+CPU(s) scaling MHz:                      52%
+               total        used        free      shared  buff/cache   available
+Mem:             755          74         151          11         546         680
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build seconds 91
+run exit 0 seconds 2305

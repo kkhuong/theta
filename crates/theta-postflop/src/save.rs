@@ -1,0 +1,768 @@
+//! theta's native save of a solved postflop game (`.theta`, kind "postflop"): the settings the
+//! caller describes the game with (JSON text: tree config, board, ranges, payoff/ICM, rake,
+//! bunching, isomorphism; whatever rebuilds the same `Game`), then every decision's numbers,
+//! zstd-compressed in chunks with an index, so a large tree opens by reading only the decisions
+//! looked at. The same container as theta-save's preflop `.theta` (theta_save::native), with
+//! header flag 1 ("postflop").
+//!
+//! ```text
+//! header (32 bytes): magic "THETASAV" | version u16 = 1 | flags u16 = 1 | 0 u32 | directory offset u64 | length u64
+//! chunks: zstd frames (byte planes of 32-bit words) from byte 32
+//! directory (zstd): meta length u32 | meta JSON | per chunk: offset u64, stored u32, raw u32
+//!                   | per decision: chunk u32, offset u32, length u32, path length u16, path (UTF-8)
+//! ```
+//!
+//! Decisions are numbered in depth-first order of the built tree (chance children in the order
+//! the tree has them). An isomorphic tree (`BuildOptions::isomorphic`) stores only the cards it
+//! built; the mirrored ones are not in the file and come back by the same suit swaps on load,
+//! so a file saved from an isomorphic game installs only into an isomorphic game of the same
+//! settings (the meta says which, and the shape of every decision is checked).
+//!
+//! A decision's record, in 32-bit words: kind, player, actions, hands, flags (bit 0: the whole
+//! node is locked, bit 1: a strategy lock follows), then by kind
+//! * 1 (`F32`): regrets and strategy sums, `actions x hands` floats each: exact, solvable further;
+//! * 2 (packed, a game with `set_compression(true)`): the two scales, then the 16-bit regrets
+//!   and strategy sums two per word: exact for that storage;
+//! * 3 (`Strategy16`): the average strategy as 16-bit fractions of 65535, two per word: for
+//!   viewing; installing it sets the strategy sums to it and the regrets to zero;
+//!
+//! and with flag bit 1 the lock: `actions x hands` floats and a mask of `hands` bits.
+
+use crate::solver::Game;
+use crate::tree::{Node, NodeLock};
+use std::io::{Read, Seek, SeekFrom, Write};
+
+pub const MAGIC: &[u8; 8] = b"THETASAV";
+pub const VERSION: u16 = 1;
+/// Header flag of a postflop save.
+pub const FLAG_POSTFLOP: u16 = 1;
+const HEADER: usize = 32;
+const KIND_F32: u32 = 1;
+const KIND_PACKED: u32 = 2;
+const KIND_STRATEGY16: u32 = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Precision {
+    /// Everything the solver keeps: lossless.
+    F32,
+    /// The average strategies in 16 bits: for viewing.
+    Strategy16,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Options {
+    pub precision: Precision,
+    pub level: i32,
+    pub chunk_bytes: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { precision: Precision::F32, level: 3, chunk_bytes: 1 << 20 }
+    }
+}
+
+/// Every shared river card's subtree (the compact storage's `crate::rivers`) built as its own nodes, in tree order:
+/// `decisions` reads a shared deal's decisions from these (a save of a game with shared rivers holds them while it
+/// writes: the river's node metadata once more).
+fn instances(game: &Game) -> Vec<Node> {
+    fn walk(n: &Node, out: &mut Vec<Node>) {
+        match n {
+            Node::Action(a) => a.children.iter().for_each(|c| walk(c, out)),
+            Node::Chance(c) => match c.instances() {
+                Some(v) => out.extend(v),
+                None => c.children().iter().for_each(|c| walk(c, out)),
+            },
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(&game.root, &mut out);
+    out
+}
+
+/// The decisions of a game in file order, with their paths (actions and cards as the solver
+/// names them, e.g. `r:0:c:b30:c:Kd`); a shared river deal's from `inst` (`instances`).
+fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tree::ActionNode)> {
+    fn walk<'a>(node: &'a Node, path: &str, inst: &'a [Node], next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
+        match node {
+            Node::Action(a) => {
+                out.push((path.to_string(), a));
+                for (action, child) in a.actions.iter().zip(&a.children) {
+                    walk(child, &format!("{path}:{}", action.token()), inst, next, out);
+                }
+            }
+            Node::Chance(c) if c.is_shared() => {
+                for &card in c.cards.iter() {
+                    let child = &inst[*next];
+                    *next += 1;
+                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, next, out);
+                }
+            }
+            Node::Chance(c) => {
+                for (&card, child) in c.cards.iter().zip(c.children().iter()) {
+                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, next, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    let mut next = 0;
+    walk(&game.root, "r:0", inst, &mut next, &mut out);
+    debug_assert_eq!(next, inst.len());
+    out
+}
+
+/// Calls `f` on every decision in file order.
+fn for_each_decision(game: &mut Game, f: &mut impl FnMut(&mut crate::tree::ActionNode)) {
+    fn walk(node: &mut Node, f: &mut impl FnMut(&mut crate::tree::ActionNode)) {
+        match node {
+            Node::Action(a) => {
+                f(a);
+                for child in a.children.iter_mut() {
+                    walk(child, f);
+                }
+            }
+            // Shared river subtrees (compact storage): each card's as an instance, its rows copied back.
+            Node::Chance(c) => {
+                for (_, child) in c.children_iter_mut() {
+                    child.with(|child| walk(child, f));
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(&mut game.root, f);
+}
+
+fn hands_of(a: &crate::tree::ActionNode) -> usize {
+    let n = a.actions.len().max(1);
+    let len = match &a.packed {
+        Some(p) => p.entries(),
+        // Low-memory mode, parked (`Game::park_last_iterate`): the regrets are in `strat_sum`.
+        None => a.regrets.len().max(a.strat_sum.len()),
+    };
+    len / n
+}
+
+fn put(out: &mut Vec<u8>, w: u32) {
+    out.extend(w.to_le_bytes());
+}
+
+fn put_f32s(out: &mut Vec<u8>, v: &[f32]) {
+    for x in v {
+        out.extend(x.to_le_bytes());
+    }
+}
+
+fn put_u16s(out: &mut Vec<u8>, v: impl IntoIterator<Item = u16>) {
+    let mut pending: Option<u16> = None;
+    for x in v {
+        match pending.take() {
+            None => pending = Some(x),
+            Some(lo) => put(out, u32::from(lo) | u32::from(x) << 16),
+        }
+    }
+    if let Some(lo) = pending {
+        put(out, u32::from(lo));
+    }
+}
+
+/// The average strategy (`actions x hands`, action-major) from strategy sums.
+fn average(sums: &[f32], actions: usize, hands: usize) -> Vec<f32> {
+    let mut out = vec![0f32; actions * hands];
+    for h in 0..hands {
+        let total: f32 = (0..actions).map(|a| sums[a * hands + h].max(0.0)).sum();
+        for a in 0..actions {
+            out[a * hands + h] = if total > 0.0 { sums[a * hands + h].max(0.0) / total } else { 1.0 / actions as f32 };
+        }
+    }
+    out
+}
+
+fn quantize(strategy: &[f32], actions: usize, hands: usize) -> Vec<u16> {
+    let mut q = vec![0u16; actions * hands];
+    for h in 0..hands {
+        let mut left = 65535i64;
+        for a in 0..actions {
+            let v = if a + 1 == actions { left } else { ((strategy[a * hands + h] as f64 * 65535.0).round() as i64).clamp(0, left) };
+            left -= v;
+            q[a * hands + h] = v as u16;
+        }
+    }
+    q
+}
+
+fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) {
+    let (actions, hands) = (a.actions.len(), hands_of(a));
+    let kind = match (&a.packed, precision) {
+        (_, Precision::Strategy16) => KIND_STRATEGY16,
+        // The compact storage's 8-bit rows are saved as f32 (exact: every code is an f32); installed into a compact
+        // game they encode back to the same codes.
+        (Some(p), _) if p.is_fp8() => KIND_F32,
+        (Some(_), _) => KIND_PACKED,
+        (None, _) => KIND_F32,
+    };
+    put(out, kind);
+    put(out, a.player as u32);
+    put(out, actions as u32);
+    put(out, hands as u32);
+    put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1);
+    match kind {
+        KIND_F32 if a.packed.is_some() => {
+            // 8-bit: the decoded regrets are both the regrets and the sums of the last iterate.
+            let pk = a.packed.as_ref().unwrap();
+            let mut r = vec![0.0f32; pk.entries()];
+            pk.load_regrets(&mut r);
+            put_f32s(out, &r);
+            put_f32s(out, &r);
+        }
+        KIND_F32 => {
+            // Low memory: one array is held (the regrets, or parked in `strat_sum`); it is both
+            // the regrets and the sums of its last iterate. A normal save of that.
+            let r = if a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
+            let clipped: Vec<f32>;
+            let s = if a.strat_sum.is_empty() {
+                clipped = a.regrets.iter().map(|x| x.max(0.0)).collect();
+                &clipped
+            } else {
+                &a.strat_sum[..]
+            };
+            put_f32s(out, r);
+            put_f32s(out, s);
+        }
+        KIND_PACKED => {
+            let p = a.packed.as_ref().unwrap();
+            put_f32s(out, &[p.regret_scale, p.strat_scale]);
+            put_u16s(out, p.regrets.iter().map(|&r| r as u16));
+            put_u16s(out, p.strat.iter().copied());
+        }
+        _ => {
+            let sums: Vec<f32> = match &a.packed {
+                Some(p) if p.is_fp8() => a.sums().into_owned(),
+                Some(p) => p.strat.iter().map(|&s| f32::from(s)).collect(),
+                None => a.strat_sum.to_vec(),
+            };
+            put_u16s(out, quantize(&average(&sums, actions, hands), actions, hands));
+        }
+    }
+    if let Some(lock) = a.strategy_lock() {
+        put_f32s(out, &lock.strategy);
+        let mut words = vec![0u32; hands.div_ceil(32)];
+        for (h, &m) in lock.mask.iter().enumerate() {
+            if m {
+                words[h / 32] |= 1 << (h % 32);
+            }
+        }
+        for w in words {
+            put(out, w);
+        }
+    }
+}
+
+fn planes(words: &[u8]) -> Vec<u8> {
+    let n = words.len() / 4;
+    let mut out = vec![0u8; words.len()];
+    for (i, w) in words.chunks_exact(4).enumerate() {
+        for b in 0..4 {
+            out[b * n + i] = w[b];
+        }
+    }
+    out
+}
+
+fn unplanes(p: &[u8]) -> Vec<u8> {
+    let n = p.len() / 4;
+    let mut out = vec![0u8; p.len()];
+    for i in 0..n {
+        for b in 0..4 {
+            out[4 * i + b] = p[b * n + i];
+        }
+    }
+    out
+}
+
+/// Writes `game` with `settings` (JSON text the caller rebuilds the game from).
+pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Options) -> Result<(), String> {
+    use rayon::prelude::*;
+    let settings: serde_json::Value = serde_json::from_str(settings).map_err(|e| format!("settings: {e}"))?;
+    let inst = instances(game);
+    let list = decisions(game, &inst);
+    let mut groups = Vec::new();
+    let (mut start, mut size) = (0usize, 0usize);
+    for (i, (_, a)) in list.iter().enumerate() {
+        size += 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.entries())) + 32;
+        if size >= options.chunk_bytes {
+            groups.push((start, i + 1));
+            start = i + 1;
+            size = 0;
+        }
+    }
+    if start < list.len() {
+        groups.push((start, list.len()));
+    }
+    let compress = |&(a, b): &(usize, usize)| -> Result<(Vec<u8>, Vec<(u32, u32)>, u32), String> {
+        let mut raw = Vec::new();
+        let mut places = Vec::new();
+        for (_, node) in &list[a..b] {
+            let at = raw.len();
+            record(node, options.precision, &mut raw);
+            places.push((at as u32, (raw.len() - at) as u32));
+        }
+        let stored = zstd::bulk::compress(&planes(&raw), options.level).map_err(|e| format!("zstd: {e}"))?;
+        Ok((stored, places, raw.len() as u32))
+    };
+    let io = |e: std::io::Error| e.to_string();
+    w.write_all(&[0u8; HEADER]).map_err(io)?;
+    let mut offset = HEADER as u64;
+    let mut table = Vec::new();
+    let mut index = Vec::new();
+    let mut paths = list.iter().map(|(p, _)| p);
+    // Compressed in parallel a batch at a time and written in order, so memory holds one batch of chunks, not the
+    // whole file (a 14.5 M-node flop tree's file did not fit in memory; the bytes written are the same).
+    let batch = 4 * rayon::current_num_threads().max(1);
+    let mut c = 0usize;
+    for group in groups.chunks(batch) {
+        let chunks: Vec<Result<(Vec<u8>, Vec<(u32, u32)>, u32), String>> = group.par_iter().map(compress).collect();
+        for chunk in chunks {
+            let (stored, places, raw_len) = chunk?;
+            w.write_all(&stored).map_err(io)?;
+            table.extend(offset.to_le_bytes());
+            table.extend((stored.len() as u32).to_le_bytes());
+            table.extend(raw_len.to_le_bytes());
+            offset += stored.len() as u64;
+            for (at, len) in places {
+                let path = paths.next().unwrap();
+                index.extend((c as u32).to_le_bytes());
+                index.extend(at.to_le_bytes());
+                index.extend(len.to_le_bytes());
+                index.extend((path.len() as u16).to_le_bytes());
+                index.extend(path.as_bytes());
+            }
+            c += 1;
+        }
+    }
+    let meta = serde_json::json!({
+        "format": "theta-save", "version": VERSION, "kind": "postflop",
+        "precision": if options.precision == Precision::F32 { "f32" } else { "strategy16" },
+        "decisions": list.len(), "chunks": groups.len(), "planes": true,
+        "isomorphic": game.is_isomorphic(), "compressed": game.is_compressed(), "iteration": game.iteration,
+        "writer": concat!("theta-postflop ", env!("CARGO_PKG_VERSION")),
+        "settings": settings,
+    });
+    let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
+    let mut dir = Vec::new();
+    dir.extend((meta.len() as u32).to_le_bytes());
+    dir.extend(&meta);
+    dir.extend(&table);
+    dir.extend(&index);
+    let dir = zstd::bulk::compress(&dir, 9).map_err(|e| format!("zstd: {e}"))?;
+    w.write_all(&dir).map_err(io)?;
+    let mut header = Vec::with_capacity(HEADER);
+    header.extend(MAGIC);
+    header.extend(VERSION.to_le_bytes());
+    header.extend(FLAG_POSTFLOP.to_le_bytes());
+    header.extend(0u32.to_le_bytes());
+    header.extend(offset.to_le_bytes());
+    header.extend((dir.len() as u64).to_le_bytes());
+    w.seek(SeekFrom::Start(0)).map_err(io)?;
+    w.write_all(&header).map_err(io)?;
+    w.flush().map_err(io)
+}
+
+/// A postflop save's directory; [`Index::decision`] reads one decision's chunk.
+pub struct Index {
+    /// The meta, with `settings` (what the game is rebuilt from), `isomorphic`, `compressed`,
+    /// `iteration`, `precision`.
+    pub meta: serde_json::Value,
+    /// Decision paths in file order.
+    pub paths: Vec<String>,
+    chunks: Vec<(u64, u32, u32)>,
+    places: Vec<(u32, u32, u32)>,
+    cache: Option<(u32, Vec<u8>)>,
+}
+
+/// One decision as stored.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decision {
+    pub player: usize,
+    pub actions: usize,
+    pub hands: usize,
+    pub locked: bool,
+    /// Regrets and strategy sums (`F32`), or `None` for the other kinds.
+    pub regrets: Option<Vec<f32>>,
+    pub strat_sum: Option<Vec<f32>>,
+    /// Packed storage: scales, regrets, sums.
+    pub packed: Option<(f32, f32, Vec<i16>, Vec<u16>)>,
+    /// The average strategy (`actions x hands`), for every kind.
+    pub strategy: Vec<f32>,
+    pub lock: Option<NodeLock>,
+}
+
+impl Index {
+    pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
+        let io = |e: std::io::Error| format!("the file ends early: {e}");
+        let mut header = [0u8; HEADER];
+        r.seek(SeekFrom::Start(0)).map_err(io)?;
+        r.read_exact(&mut header).map_err(io)?;
+        if &header[..8] != MAGIC {
+            return Err("not a .theta file".into());
+        }
+        if u16::from_le_bytes([header[8], header[9]]) != VERSION {
+            return Err("a .theta file of another version".into());
+        }
+        if u16::from_le_bytes([header[10], header[11]]) != FLAG_POSTFLOP {
+            return Err("a .theta file of a hand solved from before the flop, not a postflop game".into());
+        }
+        let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
+        let len = u64::from_le_bytes(header[24..32].try_into().unwrap()) as usize;
+        let mut stored = vec![0u8; len];
+        r.seek(SeekFrom::Start(at)).map_err(io)?;
+        r.read_exact(&mut stored).map_err(io)?;
+        let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or("the directory has no size")?;
+        let dir = zstd::bulk::decompress(&stored, size as usize).map_err(|e| format!("the directory: {e}"))?;
+        let mut c = &dir[..];
+        let mut take = |n: usize| -> Result<&[u8], String> {
+            let (h, t) = c.split_at_checked(n).ok_or("the directory ends early")?;
+            c = t;
+            Ok(h)
+        };
+        let meta_len = u32::from_le_bytes(take(4)?.try_into().unwrap()) as usize;
+        let meta: serde_json::Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
+        let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
+        let m = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
+        let mut chunks = Vec::with_capacity(m);
+        for _ in 0..m {
+            let e = take(16)?;
+            chunks.push((
+                u64::from_le_bytes(e[..8].try_into().unwrap()),
+                u32::from_le_bytes(e[8..12].try_into().unwrap()),
+                u32::from_le_bytes(e[12..16].try_into().unwrap()),
+            ));
+        }
+        let mut places = Vec::with_capacity(n);
+        let mut paths = Vec::with_capacity(n);
+        for _ in 0..n {
+            let e = take(14)?;
+            let word = |i: usize| u32::from_le_bytes(e[i..i + 4].try_into().unwrap());
+            places.push((word(0), word(4), word(8)));
+            let plen = u16::from_le_bytes([e[12], e[13]]) as usize;
+            paths.push(String::from_utf8(take(plen)?.to_vec()).map_err(|_| "a path is not UTF-8")?);
+        }
+        Ok(Index { meta, paths, chunks, places, cache: None })
+    }
+
+    /// The settings the game was saved with (the caller rebuilds the game from them).
+    pub fn settings(&self) -> &serde_json::Value {
+        &self.meta["settings"]
+    }
+
+    /// The decision at a path, or `None` when the file has none there.
+    pub fn find(&self, path: &str) -> Option<usize> {
+        self.paths.iter().position(|p| p == path)
+    }
+
+    /// Decision `i` in file order, reading (and keeping) its chunk.
+    pub fn decision<R: Read + Seek>(&mut self, r: &mut R, i: usize) -> Result<Decision, String> {
+        let &(chunk, at, len) = self.places.get(i).ok_or_else(|| format!("the file has {} decisions", self.places.len()))?;
+        if self.cache.as_ref().is_none_or(|(c, _)| *c != chunk) {
+            let &(offset, stored_len, raw_len) = self.chunks.get(chunk as usize).ok_or("a decision points to a missing chunk")?;
+            let mut stored = vec![0u8; stored_len as usize];
+            r.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+            r.read_exact(&mut stored).map_err(|e| format!("the file ends early: {e}"))?;
+            self.cache = Some((chunk, decode_chunk(&stored, raw_len)?));
+        }
+        let raw = &self.cache.as_ref().unwrap().1;
+        parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)
+    }
+
+    /// How many chunks [`Self::batch`] decompresses side by side.
+    fn batch_chunks() -> usize {
+        4 * rayon::current_num_threads().max(1)
+    }
+
+    /// Number of batches of [`Self::batch`].
+    pub fn batches(&self) -> usize {
+        self.chunks.len().div_ceil(Self::batch_chunks())
+    }
+
+    /// The decisions of batch `b` (its chunks decompressed side by side), in file order, and the file index of the
+    /// first. Reading the batches in turn reads every decision with memory for one batch, not the file
+    /// (`install` of a 14.5 M-node tree read every decision into memory first).
+    pub fn batch<R: Read + Seek>(&self, r: &mut R, b: usize) -> Result<(usize, Vec<Decision>), String> {
+        use rayon::prelude::*;
+        let k = Self::batch_chunks();
+        let (lo, hi) = (b * k, ((b + 1) * k).min(self.chunks.len()));
+        let mut stored = Vec::with_capacity(hi.saturating_sub(lo));
+        for &(offset, len, _) in &self.chunks[lo.min(hi)..hi] {
+            let mut buf = vec![0u8; len as usize];
+            r.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+            r.read_exact(&mut buf).map_err(|e| format!("the file ends early: {e}"))?;
+            stored.push(buf);
+        }
+        let raws: Vec<Result<Vec<u8>, String>> =
+            stored.par_iter().zip(self.chunks[lo.min(hi)..hi].par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
+        let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
+        // Decisions are written chunk by chunk: those of this batch are contiguous.
+        let first = self.places.partition_point(|&(c, _, _)| (c as usize) < lo);
+        let mut out = Vec::new();
+        for &(c, at, len) in self.places[first..].iter().take_while(|&&(c, _, _)| (c as usize) < hi) {
+            let raw = &raws[c as usize - lo];
+            out.push(parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)?);
+        }
+        Ok((first, out))
+    }
+
+    /// Every decision, chunks decompressed side by side.
+    pub fn all<R: Read + Seek>(&self, r: &mut R) -> Result<Vec<Decision>, String> {
+        use rayon::prelude::*;
+        let mut stored = Vec::with_capacity(self.chunks.len());
+        for &(offset, len, _) in &self.chunks {
+            let mut b = vec![0u8; len as usize];
+            r.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+            r.read_exact(&mut b).map_err(|e| format!("the file ends early: {e}"))?;
+            stored.push(b);
+        }
+        let raws: Vec<Result<Vec<u8>, String>> =
+            stored.par_iter().zip(self.chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
+        let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
+        self.places
+            .iter()
+            .map(|&(c, at, len)| {
+                let raw = raws.get(c as usize).ok_or("a decision points to a missing chunk")?;
+                parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)
+            })
+            .collect()
+    }
+}
+
+fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
+    let raw = zstd::bulk::decompress(stored, raw_len as usize).map_err(|e| format!("zstd: {e}"))?;
+    if raw.len() != raw_len as usize {
+        return Err("a chunk has the wrong length".into());
+    }
+    Ok(unplanes(&raw))
+}
+
+fn parse(rec: &[u8]) -> Result<Decision, String> {
+    let mut c = rec;
+    let mut word = || -> Result<u32, String> {
+        let (h, t) = c.split_at_checked(4).ok_or("a decision record ends early")?;
+        c = t;
+        Ok(u32::from_le_bytes(h.try_into().unwrap()))
+    };
+    let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
+    let n = actions * hands;
+    let mut floats = |k: usize| -> Result<Vec<f32>, String> { (0..k).map(|_| word().map(f32::from_bits)).collect() };
+    let mut d = Decision { player, actions, hands, locked: flags & 1 != 0, regrets: None, strat_sum: None, packed: None, strategy: Vec::new(), lock: None };
+    let halves = |words: Vec<f32>, k: usize| -> Vec<u16> {
+        words.iter().flat_map(|w| {
+            let b = w.to_bits();
+            [b as u16, (b >> 16) as u16]
+        }).take(k).collect()
+    };
+    match kind {
+        KIND_F32 => {
+            let r = floats(n)?;
+            let s = floats(n)?;
+            d.strategy = average(&s, actions, hands);
+            d.regrets = Some(r);
+            d.strat_sum = Some(s);
+        }
+        KIND_PACKED => {
+            let scales = floats(2)?;
+            let r: Vec<i16> = halves(floats(n.div_ceil(2))?, n).into_iter().map(|v| v as i16).collect();
+            let s = halves(floats(n.div_ceil(2))?, n);
+            d.strategy = average(&s.iter().map(|&v| f32::from(v)).collect::<Vec<_>>(), actions, hands);
+            d.packed = Some((scales[0], scales[1], r, s));
+        }
+        KIND_STRATEGY16 => {
+            let q = halves(floats(n.div_ceil(2))?, n);
+            d.strategy = q.iter().map(|&v| f32::from(v) / 65535.0).collect();
+        }
+        k => return Err(format!("a decision record of unknown kind {k}")),
+    }
+    if flags & 2 != 0 {
+        let strategy = floats(n)?;
+        let words = floats(hands.div_ceil(32))?;
+        let mask = (0..hands).map(|h| words[h / 32].to_bits() >> (h % 32) & 1 == 1).collect();
+        d.lock = Some(NodeLock { strategy, mask });
+    }
+    Ok(d)
+}
+
+/// One saved decision into a node's own rows (its arenas), so a loaded game keeps the built layout.
+fn install_one(a: &mut crate::tree::ActionNode, d: Decision) {
+    a.locked = d.locked;
+    a.set_strategy_lock(d.lock);
+    // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
+    match (d.regrets, d.strat_sum, d.packed) {
+        (Some(r), Some(s), _) => match a.packed.as_deref_mut() {
+            None => {
+                a.regrets.assign(&r);
+                a.strat_sum.assign(&s);
+            }
+            Some(pk) => pk.store(&r, &s),
+        },
+        (_, _, Some((rs, ss, r, s))) if a.packed.is_some() => {
+            let pk = a.packed.as_deref_mut().expect("checked");
+            pk.regrets.assign(&r);
+            pk.strat.assign(&s);
+            pk.regret_scale = rs;
+            pk.strat_scale = ss;
+        }
+        _ => {
+            // 16-bit strategies (or packed data into a plain game): the average strategy as sums, no regrets.
+            let zeros = vec![0f32; d.strategy.len()];
+            match a.packed.as_deref_mut() {
+                Some(pk) => pk.store(&zeros, &d.strategy),
+                None => {
+                    a.regrets.assign(&zeros);
+                    a.strat_sum.assign(&d.strategy);
+                }
+            }
+        }
+    }
+}
+
+/// Puts a file's numbers into `game`, which the caller built from [`Index::settings`] (with the
+/// same isomorphism and compression). Fails, changing nothing, unless every decision has the
+/// file's shape (path, player, actions, hands).
+pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
+    let index = Index::read(r)?;
+    if index.meta["isomorphic"].as_bool() != Some(game.is_isomorphic()) {
+        return Err("the file was saved from a game with the other isomorphism setting".into());
+    }
+
+    // Two passes over the file, a batch of chunks at a time: check every decision's shape (nothing is changed
+    // unless all match), then install. Memory holds one batch of decisions, not the file.
+    if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
+        return Err("the decisions are not in chunk order".into());
+    }
+    {
+        // One list of the tree's decisions (paths and nodes) for both checks.
+        let inst = instances(game);
+        let nodes = decisions(game, &inst);
+        if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
+            return Err(format!(
+                "the file's tree ({} decisions) is not this game's ({}): another game, or a flop solve saved before 2026-12-21, when theta \
+                 left out river cards it should not have; solve it again",
+                index.paths.len(), nodes.len()
+            ));
+        }
+        for b in 0..index.batches() {
+            let (first, batch) = index.batch(r, b)?;
+            for (k, d) in batch.iter().enumerate() {
+                let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
+                if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
+                    return Err(format!("the decision at {path} differs from the file's"));
+                }
+                if d.packed.is_some() != a.packed.as_ref().is_some_and(|p| !p.is_fp8()) && d.strategy.is_empty() {
+                    return Err(format!("{path}: compression differs from the file's"));
+                }
+            }
+        }
+    }
+    if let Some(iteration) = index.meta["iteration"].as_u64() {
+        game.iteration = iteration as u32;
+    }
+    let mut pending: std::collections::VecDeque<Decision> = Default::default();
+    let mut next_batch = 0usize;
+    let mut failed: Option<String> = None;
+    for_each_decision(game, &mut |a| {
+        if failed.is_some() {
+            return;
+        }
+        if pending.is_empty() {
+            match index.batch(r, next_batch) {
+                Ok((_, b)) => pending.extend(b),
+                Err(e) => {
+                    failed = Some(e);
+                    return;
+                }
+            }
+            next_batch += 1;
+        }
+        let d = pending.pop_front().expect("as many decisions as checked");
+        install_one(a, d);
+    });
+    if let Some(e) = failed {
+        return Err(e);
+    }
+    // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
+    game.expand_if_asymmetric();
+    Ok(index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::range::Range;
+    use crate::tree::{StreetSizes, TreeConfig};
+
+    fn game(iso: bool) -> Game {
+        // A monotone turn: three suits are interchangeable, so the isomorphic tree leaves cards out.
+        let mut cfg = TreeConfig { board: crate::cards::parse_board("Qh Jh 2h 8h").unwrap(), pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![100.0], reraise: vec![], donk: None, allin: true };
+            }
+        }
+        let r = Range::parse("AA,KK,QQ,AK,AQ,KQ,JT,T9s,22").unwrap();
+        let opts = crate::solver::BuildOptions { isomorphic: iso, ..Default::default() };
+        let mut g = Game::with_options(cfg, [&r, &r], opts).unwrap();
+        for _ in 0..20 {
+            g.iterate();
+        }
+        g
+    }
+
+    #[test]
+    fn round_trip_is_exact() {
+        for iso in [false, true] {
+            let g = game(iso);
+            let mut file = std::io::Cursor::new(Vec::new());
+            save(&g, r#"{"test": true}"#, &mut file, Options { chunk_bytes: 4096, ..Options::default() }).unwrap();
+            let mut fresh = game(iso);
+            // Change the fresh game so the install is seen.
+            for_each_decision(&mut fresh, &mut |a| {
+                a.regrets.iter_mut().for_each(|v| *v = 0.0);
+                a.strat_sum.iter_mut().for_each(|v| *v = 0.0);
+            });
+            file.set_position(0);
+            let index = install(&mut fresh, &mut file).unwrap();
+            assert_eq!(index.settings()["test"], true);
+            assert_eq!(index.meta["isomorphic"], iso);
+            for ((p, a), (_, b)) in decisions(&g, &instances(&g)).into_iter().zip(decisions(&fresh, &instances(&fresh))) {
+                assert_eq!(a.regrets, b.regrets, "{p}");
+                assert_eq!(a.strat_sum, b.strat_sum, "{p}");
+            }
+            assert_eq!(g.ev(), fresh.ev());
+            // One decision at a time, by path.
+            let mut index = Index::read(&mut file).unwrap();
+            let last = index.paths.len() - 1;
+            let d = index.decision(&mut file, last).unwrap();
+            let (_, a) = &decisions(&g, &[])[last];
+            assert_eq!(d.strategy, average(&a.strat_sum, a.actions.len(), hands_of(a)));
+            // A game of the other isomorphism does not take the file.
+            file.set_position(0);
+            assert!(install(&mut game(!iso), &mut file).is_err());
+        }
+    }
+
+    #[test]
+    fn strategy16_is_close_and_smaller() {
+        let g = game(true);
+        let (mut full, mut small) = (std::io::Cursor::new(Vec::new()), std::io::Cursor::new(Vec::new()));
+        save(&g, "{}", &mut full, Options::default()).unwrap();
+        save(&g, "{}", &mut small, Options { precision: Precision::Strategy16, ..Options::default() }).unwrap();
+        assert!(small.get_ref().len() < full.get_ref().len());
+        let mut index = Index::read(&mut small).unwrap();
+        for (i, (_, a)) in decisions(&g, &[]).iter().enumerate() {
+            let d = index.decision(&mut small, i).unwrap();
+            let exact = average(&a.strat_sum, a.actions.len(), hands_of(a));
+            assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
+        }
+    }
+}

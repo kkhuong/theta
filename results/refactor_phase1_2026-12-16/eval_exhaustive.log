@@ -1,0 +1,27 @@
+  Executable tests/eval_exhaustive.rs (target-p1/release/deps/eval_exhaustive-14e2723622903ee6)
+
+running 2 tests
+test old_evaluators_agree_on_every_hand ... hands 5/6/7: 2598960/20358520/133784560; strengths seen: theta-data 4824, hand_value 7462, pio 5/6/7 [7462, 6075, 4824]; 13.2 s on 11 threads
+ok
+test speed_of_each_evaluator ... 7 cards  theta-cards evaluate (CardSet)             6.44 ns
+7 cards  old theta-core evaluate (CardSet)          5.11 ns
+7 cards  old theta-data Evaluator (suit masks)     30.38 ns
+7 cards  theta-cards evaluate_n (CardSet)           4.98 ns
+7 cards  theta-cards eval (slice, packed)          11.88 ns
+7 cards  old theta-postflop eval (slice)           53.27 ns
+7 cards  old categories::hand_value (slice)       208.13 ns
+7 cards  old pio_cats eval5/6/7 (lanes)            48.34 ns
+6 cards  theta-cards evaluate_n (CardSet)           6.04 ns
+6 cards  theta-cards eval (slice, packed)           9.32 ns
+6 cards  old theta-postflop eval (slice)           75.19 ns
+6 cards  old categories::hand_value (slice)       234.79 ns
+6 cards  old pio_cats eval5/6/7 (lanes)            46.52 ns
+5 cards  theta-cards evaluate_n (CardSet)           8.51 ns
+5 cards  theta-cards eval (slice, packed)          12.06 ns
+5 cards  old theta-postflop eval (slice)           54.84 ns
+5 cards  old categories::hand_value (slice)       199.37 ns
+5 cards  old pio_cats eval5/6/7 (lanes)            33.20 ns
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 17.57s
+

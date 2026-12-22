@@ -1,0 +1,33 @@
+# The measured spots of the warm start (README): writes OUT/requests/SPOT.json (cold) and SPOT.warm.json.
+#   snake spots.sn OUT
+# Turns: GTO Wizard's turn roots (turn_requests.json, exact GTOW ranges and menus), to 0.2 % of the pot.
+# Flops: the GTO Wizard 40bb BTN vs BB flop ranges (results/compact_accuracy_2026-12-18/ranges_40bb_btn_bb.json) on a
+# multi-size menu (the warm_bench example's flop_mono), to 0.3 %: Qs8s3s with a 2600 MB memory limit (storage auto ->
+# 16bit), Th9h6c with 2000 MB (auto -> compact). Ante structure: GTO Wizard MTTGeneral 40.125, 8-max, 0.125bb from
+# every player taken from the stack, already in the pot; postflop no ante. Chips: 1bb = 100.
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+out = os.path.join(sys.argv[1], "requests")
+os.makedirs(out, exist_ok=True)
+spots = {}
+for name, r in json.load(open(os.path.join(here, "turn_requests.json")))["requests"].items():
+    r = dict(r)
+    r.pop("cache", None)
+    r["accuracy"] = 0.2
+    r["max_iterations"] = 3000
+    spots[name] = r
+ranges = json.load(open(os.path.join(here, "..", "compact_accuracy_2026-12-18", "ranges_40bb_btn_bb.json")))
+menus = {
+    "oop": {"flop": {"bet": "33,a", "raise": "a", "donk": "33,a"}, "turn": {"bet": "33,66,125,a", "raise": "a", "donk": "a"},
+            "river": {"bet": "33,75,150,a", "raise": "a", "donk": "a"}},
+    "ip": {"flop": {"bet": "20,33,75,125,a", "raise": "a"}, "turn": {"bet": "33,66,125,a", "raise": "a"},
+           "river": {"bet": "33,75,150,a", "raise": "a"}},
+}
+for board, mb in [("Qs8s3s", 2600), ("Th9h6c", 2000)]:
+    spots["flop_" + board] = {"board": board, "pot": 610, "stack": 3770, "oop_range": {"combos": ranges["oop_bb"]},
+                              "ip_range": {"combos": ranges["ip_btn"]}, "bets": menus, "cap": 3, "accuracy": 0.3,
+                              "max_iterations": 3000, "memory_mb": mb}
+for name, r in spots.items():
+    json.dump(r, open(os.path.join(out, name + ".json"), "w"))
+    json.dump(dict(r, warm_start=True), open(os.path.join(out, name + ".warm.json"), "w"))
+    print(name)

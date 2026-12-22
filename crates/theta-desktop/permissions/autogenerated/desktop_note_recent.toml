@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-note-recent"
+description = "Enables the desktop_note_recent command without any pre-configured scope."
+commands.allow = ["desktop_note_recent"]
+
+[[permission]]
+identifier = "deny-desktop-note-recent"
+description = "Denies the desktop_note_recent command without any pre-configured scope."
+commands.deny = ["desktop_note_recent"]

@@ -1,0 +1,259 @@
+[
+ {
+  "fixture": "postflop_lib_8max_40bb_btn_bb_Ks7d2c.json",
+  "street": "turn",
+  "tree_same": false,
+  "tree_diff": [
+   "X-R17 (BB): theta has an extra action Raise 3111 (33%)",
+   "X-R10.6 (BB): GTOW R21.2 = 21.2bb vs theta b2046 = 20.46bb",
+   "X-R10.6 (BB): theta has an extra action Raise 2695 (55%)",
+   "X-R4.7-R10.6 (BTN): theta has an extra action Raise 2233 (55%)",
+   "X-R2.8-R10.55 (BTN): theta has an extra action Raise 2406 (55%)",
+   "X-R4.7-R14.55 (BTN): theta has an extra action Raise 2233 (33%)",
+   "X-R4.7-R14.55 (BTN): theta has an extra action Raise 3055 (55%)",
+   "X-R7.05-R14.5 (BTN): theta has an extra action Raise 1998 (33%)",
+   "X-R7.05-R14.5 (BTN): theta has an extra action Raise 2820 (55%)",
+   "X-R7.05-R19.5 (BTN): theta has an extra action Raise 2820 (33%)",
+   "R1.7-R8.25-R16.5 (BTN): theta has an extra action Raise 2211 (33%)",
+   "X-R1.7-R5.65-R12.2 (BB): theta has an extra action Raise 1750 (33%)",
+   "X-R1.7-R5.65-R12.2 (BB): theta has an extra action Raise 2470 (55%)",
+   "X-R1.7-R8.25-R16.5 (BB): theta has an extra action Raise 2211 (33%)",
+   "X-R1.7-R5.65-R16.55 (BB): theta has an extra action Raise 2471 (33%)",
+   "X-R2.8-R7.45-R15.15 (BB): theta has an extra action Raise 2075 (33%)"
+  ],
+  "solve": {
+   "iterations": 233,
+   "exploitability_pct": 0.17869272036326786,
+   "bets": {
+    "oop": {
+     "turn": {
+      "bet": "20,50,a",
+      "raise": "33.19,55.04,a",
+      "donk": "20,50,a"
+     },
+     "river": {
+      "bet": "20,a",
+      "raise": "32.75,a",
+      "donk": "20,a"
+     }
+    },
+    "ip": {
+     "turn": {
+      "bet": "20,32.94,55.29,82.94,124.71,200,a",
+      "raise": "33.19,55.04,a"
+     },
+     "river": {
+      "bet": "50.59,a",
+      "raise": "74.79,a"
+     }
+    }
+   },
+   "cap": 4
+  },
+  "nodes": {
+   "turn root": {
+    "combos": 297.1218,
+    "off_path": false,
+    "gtow_freq": [
+     82.6677,
+     17.3323,
+     0,
+     0
+    ],
+    "theta_freq": [
+     74.40858070332223,
+     25.573617052871423,
+     0.017802166543238962,
+     3.4374063089836894e-8
+    ],
+    "class_strategy_gap_pts": 10.616058965150774,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot_gtow": 8.5,
+      "eqr_pot_theta": 8.5,
+      "gtow": {
+       "ev": 3.6282,
+       "eq": 0.5109,
+       "eqr": 0.8355
+      },
+      "theta": {
+       "ev": 3.5809479356635694,
+       "eq": 0.5108965155885631,
+       "eqr": 0.8246053350856697,
+       "eqr_gtow_def": 0.8246053350856698
+      },
+      "class_gaps": {
+       "ev_bb": 0.050777252722878016,
+       "eq_pts": 0.0027141928874535107,
+       "eqr_pts": 1.27392629992871
+      },
+      "combo_gaps": {
+       "ev_bb": 0.05095256763639018,
+       "eq_pts": 0.0024823747263260816,
+       "eqr_pts": 1.2782510095932829
+      }
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot_gtow": 8.5,
+      "eqr_pot_theta": 8.5,
+      "gtow": {
+       "ev": 4.8719,
+       "eq": 0.4891,
+       "eqr": 1.1719
+      },
+      "theta": {
+       "ev": 4.919051963755976,
+       "eq": 0.489103482325634,
+       "eqr": 1.1832097227856249,
+       "eqr_gtow_def": 1.1832097227856249
+      },
+      "class_gaps": {
+       "ev_bb": 0.06862666638517412,
+       "eq_pts": 0.002405451922320265,
+       "eqr_pts": 1.5643080521970043
+      },
+      "combo_gaps": {
+       "ev_bb": 0.06886835819234137,
+       "eq_pts": 0.002445457729452124,
+       "eqr_pts": 1.5702603999346465
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "fixture": "postflop_lib_8max_40bb_btn_bb_Qs8s3s.json",
+  "street": "turn",
+  "tree_same": false,
+  "tree_diff": [
+   "X-R17 (BB): theta has an extra action Raise 3111 (33%)",
+   "X-R10.6 (BB): GTOW R21.2 = 21.2bb vs theta b2046 = 20.46bb",
+   "X-R10.6 (BB): theta has an extra action Raise 2695 (55%)",
+   "R4.25-R9.85 (BB): theta has an extra action Raise 2121 (55%)",
+   "R4.25-R13.6 (BB): theta has an extra action Raise 2122 (33%)",
+   "R4.25-R13.6 (BB): theta has an extra action Raise 2902 (55%)",
+   "X-R4.7-R10.6 (BTN): theta has an extra action Raise 2233 (55%)",
+   "X-R2.8-R10.55 (BTN): theta has an extra action Raise 2406 (55%)",
+   "X-R4.7-R14.55 (BTN): theta has an extra action Raise 2233 (33%)",
+   "X-R4.7-R14.55 (BTN): theta has an extra action Raise 3055 (55%)",
+   "X-R7.05-R14.5 (BTN): theta has an extra action Raise 1998 (33%)",
+   "X-R7.05-R14.5 (BTN): theta has an extra action Raise 2820 (55%)",
+   "X-R7.05-R19.5 (BTN): theta has an extra action Raise 2820 (33%)",
+   "R1.7-R5.65-R12.2 (BTN): theta has an extra action Raise 1750 (33%)",
+   "R1.7-R5.65-R12.2 (BTN): theta has an extra action Raise 2470 (55%)",
+   "R1.7-R8.25-R16.5 (BTN): theta has an extra action Raise 2211 (33%)",
+   "R1.7-R5.65-R16.55 (BTN): theta has an extra action Raise 2471 (33%)",
+   "R4.25-R9.85-R19.15 (BTN): theta has an extra action Raise 2501 (33%)",
+   "X-R1.7-R5.65-R12.2 (BB): theta has an extra action Raise 1750 (33%)",
+   "X-R1.7-R5.65-R12.2 (BB): theta has an extra action Raise 2470 (55%)",
+   "X-R1.7-R8.25-R16.5 (BB): theta has an extra action Raise 2211 (33%)",
+   "X-R1.7-R5.65-R16.55 (BB): theta has an extra action Raise 2471 (33%)",
+   "X-R2.8-R7.45-R15.15 (BB): theta has an extra action Raise 2075 (33%)"
+  ],
+  "solve": {
+   "iterations": 333,
+   "exploitability_pct": 0.1567035229292929,
+   "bets": {
+    "oop": {
+     "turn": {
+      "bet": "20,50,a",
+      "raise": "33.19,55.04,a",
+      "donk": "20,50,a"
+     },
+     "river": {
+      "bet": "75.29,a",
+      "raise": "33.33,a",
+      "donk": "75.29,a"
+     }
+    },
+    "ip": {
+     "turn": {
+      "bet": "20,32.94,55.29,82.94,124.71,200,a",
+      "raise": "33.19,55.04,a"
+     },
+     "river": {
+      "bet": "100,a",
+      "raise": "75.12,a"
+     }
+    }
+   },
+   "cap": 4
+  },
+  "nodes": {
+   "turn root": {
+    "combos": 375.9859,
+    "off_path": false,
+    "gtow_freq": [
+     96.9778,
+     2.2126,
+     0.8096,
+     0
+    ],
+    "theta_freq": [
+     92.50151510657929,
+     6.616036917359345,
+     0.8820717420343109,
+     0.000376239253600357
+    ],
+    "class_strategy_gap_pts": 4.932071921417698,
+    "players": {
+     "oop": {
+      "pos": "BB",
+      "eqr_pot_gtow": 8.5,
+      "eqr_pot_theta": 8.5,
+      "gtow": {
+       "ev": 3.9895,
+       "eq": 0.5366,
+       "eqr": 0.8747
+      },
+      "theta": {
+       "ev": 3.960089385506023,
+       "eq": 0.5365893420996823,
+       "eqr": 0.8682484580480402,
+       "eqr_gtow_def": 0.8682484580480402
+      },
+      "class_gaps": {
+       "ev_bb": 0.060630323762364505,
+       "eq_pts": 0.0026534395773579766,
+       "eqr_pts": 1.6931021923958647
+      },
+      "combo_gaps": {
+       "ev_bb": 0.06558682117533456,
+       "eq_pts": 0.0024603851595043423,
+       "eqr_pts": 1.8689851077392738
+      }
+     },
+     "ip": {
+      "pos": "BTN",
+      "eqr_pot_gtow": 8.5,
+      "eqr_pot_theta": 8.5,
+      "gtow": {
+       "ev": 4.5109,
+       "eq": 0.4634,
+       "eqr": 1.1452
+      },
+      "theta": {
+       "ev": 4.539910547762677,
+       "eq": 0.46341065809367366,
+       "eqr": 1.15255683903203,
+       "eqr_gtow_def": 1.15255683903203
+      },
+      "class_gaps": {
+       "ev_bb": 0.03431066473486317,
+       "eq_pts": 0.0026494622273446366,
+       "eqr_pts": 1.0029689592463318
+      },
+      "combo_gaps": {
+       "ev_bb": 0.036875173665194994,
+       "eq_pts": 0.0024592136456850393,
+       "eqr_pts": 1.3613918591857148
+      }
+     }
+    }
+   }
+  }
+ }
+]

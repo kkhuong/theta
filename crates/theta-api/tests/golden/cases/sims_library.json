@@ -1,0 +1,100 @@
+{
+ "about": "Sims Library on synthetic data: a Theta library index and a heads-up Range Library-format pack (made-up numbers): list, search, one spot (resolve with locks), a decision along the line, favourite",
+ "steps": [
+  {
+   "op": "$write",
+   "args": {
+    "path": "{TMP}/synthetic_hu_20bb.json",
+    "text": "{\"src\": \"synthetic\", \"depth\": 20, \"model\": \"chip EV\", \"ante\": \"no ante\", \"anteEach\": 0, \"anteBB\": 0, \"note\": \"synthetic golden fixture\", \"seats\": [\"SB\", \"BB\"], \"nodes\": [[\"\", 0, [[\"R20\", 10.0, 1, 20], [\"R2\", 40.0, 0, 2], [\"F\", 50.0, 0, 0]], [\"DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ\", \"07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6\", \"\"], \"\"], [\"R2\", 1, [[\"R20\", 8.0, 1, 20], [\"C\", 52.0, 0, 2], [\"F\", 40.0, 0, 0]], [\"DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ\", \"07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6\", \"\"], \"DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ07EL29GN4BIP6DK18FM3AHO5CJ\"]]}"
+   }
+  },
+  {
+   "op": "$write",
+   "args": {
+    "path": "{TMP}/index.json",
+    "text": "{\"format\": \"theta-library/1\", \"name\": \"Golden\", \"entries\": [{\"id\": \"hu-20bb-first\", \"file\": \"hu_20bb.json\", \"format\": \"chipev\", \"players\": 2, \"depth\": 20, \"line\": \"\", \"exploitability_pct\": 0.05, \"ante\": {\"type\": \"bb\", \"bb\": 1, \"on_top\": false}, \"tree\": \"Open 2bb \\u00b7 all-in\", \"version\": \"theta golden\", \"state\": \"downloaded\", \"grid\": {\"actions\": [{\"code\": \"R2\", \"freq\": 60.0, \"allin\": false, \"size\": 2, \"shares\": [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6]}, {\"code\": \"F\", \"freq\": 40.0, \"allin\": false, \"size\": 0, \"shares\": [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4]}]}}]}"
+   }
+  },
+  {
+   "op": "library_spots",
+   "args": {
+    "library": "{TMP}",
+    "reference": [
+     {
+      "path": "{TMP}"
+     }
+    ]
+   }
+  },
+  {
+   "op": "library_spots",
+   "args": {
+    "library": "{TMP}",
+    "reference": [
+     {
+      "path": "{TMP}"
+     }
+    ],
+    "query": "SB vs BB 20bb",
+    "charts": true
+   }
+  },
+  {
+   "op": "library_spot",
+   "args": {
+    "library": "{TMP}",
+    "reference": [
+     {
+      "path": "{TMP}"
+     }
+    ],
+    "id": "ref:synthetic_hu_20bb.json#R2"
+   }
+  },
+  {
+   "op": "library_spot",
+   "args": {
+    "library": "{TMP}",
+    "reference": [
+     {
+      "path": "{TMP}"
+     }
+    ],
+    "id": "ref:synthetic_hu_20bb.json#R2",
+    "line": ""
+   }
+  },
+  {
+   "op": "library_spot",
+   "args": {
+    "library": "{TMP}",
+    "reference": [
+     {
+      "path": "{TMP}"
+     }
+    ],
+    "id": "theta:hu-20bb-first"
+   }
+  },
+  {
+   "op": "library_mark",
+   "args": {
+    "library": "{TMP}",
+    "id": "ref:synthetic_hu_20bb.json#R2",
+    "favourite": true
+   }
+  },
+  {
+   "op": "library_spots",
+   "args": {
+    "library": "{TMP}",
+    "reference": [
+     {
+      "path": "{TMP}"
+     }
+    ],
+    "favourites_only": true
+   }
+  }
+ ]
+}

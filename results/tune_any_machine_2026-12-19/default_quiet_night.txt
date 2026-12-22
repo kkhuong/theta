@@ -1,0 +1,46 @@
+lock taken 23:37:54
+quiet 23:37:54, load 2.11 6.15 12.37
+measuring the speed settings (default profile)...
+theta: GPU not used, solved on the CPU: device both refused: exact bunching is not on the split engine (device gpu runs it)
+theta tune (default profile, 536.4 s) on Apple M3 Pro (11 cores, 5 performance), Apple M3 Pro, 14 cores
+threads.mc         11     x1.0 [11: 346.7 ms, 5: 459.0 ms, 8: 372.6 ms]
+mc.deal_batch      256    x1.083 [1024: 301.1 ms, 256: 278.0 ms, 4096: 457.8 ms]
+threads.nash       11     x1.0 [11: 525.4 ms, 5: 520.6 ms, 8: 533.6 ms]
+icm.lanes          8      x1.0 [8: 523.7 ms, 4: 522.2 ms, 16: 523.8 ms]
+threads.fgs        11     x1.0 [11: 235.7 ms, 5: 248.8 ms, 8: 240.1 ms]
+fgs.chunk          64     x1.0 [64: 234.5 ms, 16: 235.2 ms, 256: 235.4 ms]
+threads.icm        11     x1.0 [11: 92.0 ms, 5: 98.1 ms, 8: 93.0 ms]
+deicm.lanes        4      x1.0 [4: 95.3 ms, 2: 96.2 ms, 8: 97.5 ms]
+threads.postflop   11     x1.0 [11: 142.0 ms, 5: 211.2 ms, 8: 164.2 ms]
+postflop.split     5      x1.0 [5: 143.4 ms, 4: 203.9 ms, 6: 153.9 ms]
+threads.pio        11     x1.0 [11: 286.5 ms, 5: 340.5 ms, 8: 310.5 ms]
+threads.multiway   11     x1.0 [11: 246.2 ms, 5: 384.9 ms, 8: 295.5 ms]
+threads.realize    default (not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right)
+postflop.device:
+  river/small/chipev         cpu      margin  +0.0%  [cpu 9.7 ms ±1%, gpu 17.3 ms ±27%, both:0.3 37.8 ms ±8%, both:0.5 38.7 ms ±8%]
+  river/small/payoffs        cpu      margin  +0.0%  [cpu 13.5 ms ±0%, gpu 31.3 ms ±1%, both:0.3 55.9 ms ±1%, both:0.5 55.6 ms ±1%]
+  river/small/exact          gpu      margin +58.8%  [cpu 317.6 ms ±0%, gpu 130.8 ms ±6%]
+  turn/small/chipev          cpu      margin  +0.0%  [cpu 294.0 ms ±0%, gpu 541.6 ms ±1%, both:0.3 338.0 ms ±61%, both:0.5 373.0 ms ±50%]
+  turn/small/payoffs         cpu      margin  +0.0%  [cpu 397.2 ms ±1%, gpu 542.3 ms ±3%, both:0.3 382.7 ms ±24%, both:0.5 493.6 ms ±36%]
+  turn/small/exact           gpu      margin +62.4%  [cpu 11482.0 ms ±1%, gpu 4314.3 ms ±0%]
+  river/small/chipev-lowmem  cpu      margin  +0.0% (low confidence)  [cpu 12.8 ms ±1%, gpu 29.0 ms ±11%, both:0.3 44.2 ms ±9%, both:0.5 53.3 ms ±2%]
+  river/small/exact-lowmem   gpu      margin +58.5% (low confidence)  [cpu 262.2 ms ±0%, gpu 108.9 ms ±1%]
+  turn/small/chipev-lowmem   cpu      margin  +0.0% (low confidence)  [cpu 451.7 ms ±1%, gpu 582.0 ms ±1%, both:0.3 417.0 ms ±53%, both:0.5 413.0 ms ±90%]
+  turn/small/exact-lowmem    gpu      margin +59.4% (low confidence)  [cpu 13867.0 ms ±1%, gpu 5628.5 ms ±0%]
+  river/small/chipev-compact cpu      margin  +0.0% (low confidence)  [cpu 13.9 ms ±1%, gpu 22.2 ms ±29%, both:0.3 44.8 ms ±10%, both:0.5 39.0 ms ±7%]
+  river/small/exact-compact  gpu      margin +65.8% (low confidence)  [cpu 319.5 ms ±0%, gpu 109.3 ms ±2%]
+  turn/small/chipev-compact  cpu      margin  +0.0% (low confidence)  [cpu 613.6 ms ±2%, gpu 815.9 ms ±0%, both:0.3 530.4 ms ±39%, both:0.5 782.1 ms ±47%]
+  turn/small/exact-compact   gpu      margin +59.2% (low confidence)  [cpu 13823.4 ms ±1%, gpu 5634.8 ms ±0%]
+batch.device       flop cpu (CPU worker alone 20237.6 ms, with a GPU worker 19895.3 ms, x1.017)
+device holdout: max regret 4.8%, mean 2.0%
+  Qh9c4d2s7h   river/small/chipev         table cpu      fastest cpu      regret 0.0%
+  As8d5c3h     turn/small/chipev          table cpu      fastest both:0.3 regret 3.2%
+  Jc8s5d3h2c   river/small/exact          table gpu      fastest gpu      regret 0.0%
+  Td6h3c2s     turn/small/payoffs         table cpu      fastest both:0.3 regret 4.8%
+confidence: low (measured on a busy or throttled machine; theta tune on a quiet one measures again)
+speed mc_seconds_200k_deals_1_thread: 0.307
+speed mc_estimate_scale: 0.990
+speed postflop_turn_seconds_per_iteration_1_thread: 0.018
+speed postflop_estimate_scale: 0.753
+
+saved to ~/code-wt-theta-c/theta/results/device_both_2026-12-19/raw/tune2/tuning.json

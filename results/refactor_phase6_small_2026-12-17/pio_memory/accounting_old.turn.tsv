@@ -1,0 +1,7 @@
+command	live_bytes	live_blocks	peak_bytes	allocations
+estimate_tree	14890	27	21479	629
+build_tree	14212286	18209	14213902	31025
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+wait_for_solver	14261174	18234	16478130	200799
+calc_results	14347014	18390	17762930	258183

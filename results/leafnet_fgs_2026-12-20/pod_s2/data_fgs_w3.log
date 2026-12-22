@@ -1,0 +1,13 @@
+0 examples in /opt/out/data_fgs_w3.jsonl; making 12 more (swap at start 0 MB)
+3000003: 9c5c4d spr 13.12 23.8s 2.99% pot
+3000007: AcTc6d spr 6.64 16.6s 1.47% pot
+3000011: start stacks [8.1093, 7.7655] must be at least the effective stack 7.765543071643752
+3000015: start stacks [181.2271, 118.1545] must be at least the effective stack 118.15453982726592
+3000019: start stacks [7.4426, 8.3965] must be at least the effective stack 7.442636873835936
+3000023: 9c5c4d spr 6.79 22.9s 1.13% pot
+3000027: start stacks [20.2719, 37.017] must be at least the effective stack 20.271904312311054
+3000031: start stacks [27.4403, 22.9994] must be at least the effective stack 22.999421440396617
+3000035: start stacks [205.2658, 106.6179] must be at least the effective stack 106.61792752443029
+3000039: start stacks [21.3396, 36.0443] must be at least the effective stack 21.339609901363193
+3000043: start stacks [10.5396, 15.9664] must be at least the effective stack 10.53964241209849
+3000047: Tc7d2h spr 5.96 37.3s 1.88% pot

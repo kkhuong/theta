@@ -1,0 +1,34 @@
+quiet, lock taken 20:01:31, load { 2.94 10.02 16.53 }
+new   mtt150         rep 1  wall 0.07  cpu 0.19  rss 209158144  fp 2.635973527160e6
+base  mtt150         rep 1  wall 0.08  cpu 0.31  rss 209125376  fp 2.635973527160e6
+base  mtt150         rep 2  wall 0.07  cpu 0.31  rss 209207296  fp 2.635973527160e6
+new   mtt150         rep 2  wall 0.06  cpu 0.18  rss 208977920  fp 2.635973527160e6
+new   mtt150         rep 3  wall 0.06  cpu 0.18  rss 208912384  fp 2.635973527160e6
+base  mtt150         rep 3  wall 0.07  cpu 0.31  rss 209256448  fp 2.635973527160e6
+base  mtt150         rep 4  wall 0.07  cpu 0.31  rss 209141760  fp 2.635973527160e6
+new   mtt150         rep 4  wall 0.05  cpu 0.17  rss 209076224  fp 2.635973527160e6
+new   mtt150         rep 5  wall 0.06  cpu 0.18  rss 209240064  fp 2.635973527160e6
+base  mtt150         rep 5  wall 0.07  cpu 0.31  rss 209207296  fp 2.635973527160e6
+base  mtt150         rep 6  wall 0.07  cpu 0.31  rss 209321984  fp 2.635973527160e6
+new   mtt150         rep 6  wall 0.06  cpu 0.18  rss 209289216  fp 2.635973527160e6
+new   mtt150         rep 7  wall 0.06  cpu 0.18  rss 209321984  fp 2.635973527160e6
+base  mtt150         rep 7  wall 0.08  cpu 0.32  rss 209387520  fp 2.635973527160e6
+base  mtt1000        rep 1  wall 0.19  cpu 1.43  rss 211189760  fp 4.072039503427e5
+new   mtt1000        rep 1  wall 0.12  cpu 0.77  rss 210354176  fp 4.072039503427e5
+new   mtt1000        rep 2  wall 0.12  cpu 0.78  rss 210288640  fp 4.072039503427e5
+base  mtt1000        rep 2  wall 0.19  cpu 1.44  rss 210993152  fp 4.072039503427e5
+base  mtt1000        rep 3  wall 0.20  cpu 1.44  rss 211058688  fp 4.072039503427e5
+new   mtt1000        rep 3  wall 0.11  cpu 0.76  rss 210305024  fp 4.072039503427e5
+new   mtt1000        rep 4  wall 0.12  cpu 0.75  rss 210386944  fp 4.072039503427e5
+base  mtt1000        rep 4  wall 0.18  cpu 1.44  rss 211025920  fp 4.072039503427e5
+base  mtt1000        rep 5  wall 0.18  cpu 1.43  rss 210845696  fp 4.072039503427e5
+new   mtt1000        rep 5  wall 0.11  cpu 0.75  rss 210370560  fp 4.072039503427e5
+new   mtt1000        rep 6  wall 0.12  cpu 0.78  rss 210010112  fp 4.072039503427e5
+base  mtt1000        rep 6  wall 0.17  cpu 1.44  rss 210632704  fp 4.072039503427e5
+base  mtt1000        rep 7  wall 0.18  cpu 1.43  rss 210829312  fp 4.072039503427e5
+new   mtt1000        rep 7  wall 0.11  cpu 0.75  rss 210092032  fp 4.072039503427e5
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+mtt150              0.070      0.060   -14.3%     209.2     209.2    +0.0%  ok  identical
+mtt1000             0.180      0.120   -33.3%     211.0     210.3    -0.3%  ok  identical
+
+0 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

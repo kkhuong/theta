@@ -1,0 +1,880 @@
+######## 2026-12-21T10:29:36Z Start verification on the pod; check its tree is HEAD
+$ SP=SCRATCH; cd ~/code-wt-theta-gpustore/theta; A=$(scripts/gpu-cloud/runpod.sh ssh aobx0ruafsz4p7 2>/dev/null | grep root@); echo "$A" > $SP/pod_ssh
+$A -o ConnectTimeout=20 'cat > /root/verify.sh' < $SP/verify_pod.sh 2>/dev/null
+$A -o ConnectTimeout=20 'nohup bash /root/verify.sh >/dev/null 2>&1 < /dev/null & sleep 1; cd /opt/theta; git add -A >/dev/null 2>&1; git ls-files -s | awk "{print \$1,\$2,\$4}" | grep -v "results/gpu_cloud/" | LC_ALL=C sort | sha256sum' 2>/dev/null
+git ls-tree -r --full-tree HEAD:theta | awk '{print $1,$3,$4}' | grep -v "results/gpu_cloud/" | LC_ALL=C sort | shasum -a 256; git log --oneline -1
+--->
+280ae4d0f72bf8c16804c6957e41ae8e5ad2943fa1e832f864dbf6122e865c77  -
+280ae4d0f72bf8c16804c6957e41ae8e5ad2943fa1e832f864dbf6122e865c77  -
+a9d870b Merge branch 'theta-gpu-parity' into theta-gpu-cubecl-storage
+
+######## 2026-12-21T10:29:39Z Wait for the pod's verification results
+$ SP=SCRATCH; sleep 20; A=$(cat $SP/pod_ssh); for i in $(seq 1 100); do O=$($A -o ConnectTimeout=20 'cat /root/out/verify.log' 2>/dev/null); echo "$O" | /usr/bin/grep -q ALL-DONE && break; sleep 20; done; echo "$O"; $A 'cd /root/out && tar cz .' 2>/dev/null > $SP/verify_out.tgz; ls -la $SP/verify_out.tgz
+--->
+Command running in background with ID: bo9ebv5qy. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bo9ebv5qy.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+[the finished command]
+debconf: delaying package configuration, since apt-utils is not installed
+48
+rustc 1.100.1 (20ddd0171 2026-11-25)
+STEP cuda exit 0
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 157 filtered out; finished in 75.31s
+STEP check exit 0
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 150 filtered out; finished in 14.97s
+STEP golden exit 101
+error[E0308]: mismatched types
+error: could not compile `theta-study` (lib) due to 1 previous error
+STEP wgpu_compile exit 0
+ALL-DONE
+-rw-r--r--@ 1 user  wheel  11644 Dec 21 02:34 SCRATCH/verify_out.tgz
+
+[exited with code 0]
+
+
+######## 2026-12-21T10:34:55Z Apply fix on pod; run goldens, study tests, docs gate
+$ SP=SCRATCH; A=$(cat $SP/pod_ssh); cd ~/code-wt-theta-gpustore/theta
+git diff --relative -- crates/theta-study | $A 'cd /opt/theta && git apply && git diff --stat' 2>/dev/null
+cat > $SP/verify2.sh <<'EOF'
+#!/bin/bash
+export CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/tgt; . /root/.cargo/env; cd /opt/theta; exec > /root/out/verify2.log 2>&1
+F="--profile fast-test --locked"
+step() { local n=$1; shift; "$@" > /root/out/$n.txt 2>&1; echo "STEP $n exit $?"; grep -E "^test result|^error|^test .*FAILED|panicked" /root/out/$n.txt | head -14; }
+step golden cargo test $F -p theta-api -p theta-cli --no-fail-fast --test reference --test golden_api --test golden_cli
+step study cargo test $F -p theta-study --no-fail-fast
+step study_cubecl_build cargo test $F -p theta-study --features gpu-cubecl --no-run
+step api_cubecl_build cargo test $F -p theta-api --features gpu-cubecl --no-run
+step release cargo build --release --locked
+export CARGO_TARGET_DIR=/root/tgt; ln -sfn /root/tgt target
+step docs scripts/check-docs.sh
+tail -5 /root/out/docs.txt
+echo ALL-DONE
+EOF
+$A 'cat > /root/verify2.sh; nohup bash /root/verify2.sh >/dev/null 2>&1 < /dev/null &' < $SP/verify2.sh 2>/dev/null; sleep 5; $A 'cat /root/verify2.sh | head -3; pgrep -f verify2.sh' 2>/dev/null; grep -n "gpu-cubecl\|^gpu" crates/theta-{study,api}/Cargo.toml
+--->
+ crates/theta-study/src/spots.rs | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+#!/bin/bash
+export CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/tgt; . /root/.cargo/env; cd /opt/theta; exec > /root/out/verify2.log 2>&1
+F="--profile fast-test --locked"
+15001
+crates/theta-study/Cargo.toml:28:gpu = ["theta-postflop/gpu"]
+crates/theta-study/Cargo.toml:31:gpu-wgpu = ["theta-postflop/gpu-wgpu"]
+crates/theta-study/Cargo.toml:32:# The CubeCL kernel (theta-postflop `gpu-cubecl`): the GPU path off macOS since 2026-12-20 (CUDA with `gpu-cubecl-cuda`,
+crates/theta-study/Cargo.toml:34:gpu-cubecl = ["theta-postflop/gpu-cubecl"]
+crates/theta-study/Cargo.toml:35:gpu-cubecl-cuda = ["gpu-cubecl", "theta-postflop/gpu-cubecl-cuda"]
+crates/theta-study/Cargo.toml:36:gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal"]
+crates/theta-api/Cargo.toml:44:gpu = ["theta-postflop/gpu", "theta-study/gpu"]
+crates/theta-api/Cargo.toml:46:gpu-wgpu = ["theta-postflop/gpu-wgpu", "theta-study/gpu-wgpu"]
+crates/theta-api/Cargo.toml:47:# postflop_solve on the CubeCL kernel: the GPU path off macOS (NVIDIA, AMD, Intel; 2026-12-20). `gpu-cubecl`:
+crates/theta-api/Cargo.toml:48:# Vulkan / DX12 through CubeCL's wgpu runtime; `gpu-cubecl-cuda` adds CUDA (NVIDIA; bundled LLVM, a bigger build), tried
+crates/theta-api/Cargo.toml:49:# first; `gpu-cubecl-metal`: CubeCL's native Metal runtime, for THETA_GPU_KERNEL=cubecl on a Mac (comparison only).
+crates/theta-api/Cargo.toml:50:gpu-cubecl = ["theta-postflop/gpu-cubecl", "theta-study/gpu-cubecl"]
+crates/theta-api/Cargo.toml:51:gpu-cubecl-cuda = ["gpu-cubecl", "theta-postflop/gpu-cubecl-cuda", "theta-study/gpu-cubecl-cuda"]
+crates/theta-api/Cargo.toml:52:gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal", "theta-study/gpu-cubecl-metal"]
+
+######## 2026-12-21T10:35:16Z Wait for the pod's second verification
+$ SP=SCRATCH; A=$(cat $SP/pod_ssh); for i in $(seq 1 90); do O=$($A -o ConnectTimeout=20 'cat /root/out/verify2.log' 2>/dev/null); echo "$O" | /usr/bin/grep -q ALL-DONE && break; sleep 20; done; echo "$O"; $A 'cd /root/out && tar cz .' 2>/dev/null > $SP/verify_out.tgz
+--->
+Command running in background with ID: bso81na47. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bso81na47.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+[the finished command]
+STEP golden exit 101
+test api_golden ... FAILED
+thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:389:22:
+thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:585:9:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.59s
+error: test failed, to rerun pass `-p theta-api --test golden_api`
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test cli_golden ... FAILED
+thread 'cli_golden' (17434) panicked at crates/theta-cli/tests/golden_cli.rs:230:5:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+error: test failed, to rerun pass `-p theta-cli --test golden_cli`
+error: 2 targets failed:
+STEP study exit 0
+test result: ok. 57 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.93s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.37s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.42s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+STEP study_cubecl_build exit 0
+STEP api_cubecl_build exit 0
+STEP release exit 0
+STEP docs exit 0
+docs cover every operation and command
+ALL-DONE
+
+[exited with code 0]
+
+
+######## 2026-12-21T10:35:28Z Pod progress; read the existing test and warning code
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; cd ~/code-wt-theta-gpustore/theta; cat $SP/tasks/bso81na47.output; $(cat $SP/scratchpad/pod_ssh) 'cat /root/out/verify2.log' 2>/dev/null; /usr/bin/grep -rn "auto_keeps_a_locked_solve_on_the_cpu\|accuracy_warning" crates --include=*.rs | cut -c1-190; F=$(/usr/bin/grep -rl "fn auto_keeps_a_locked_solve_on_the_cpu" crates); n=$(/usr/bin/grep -n "fn auto_keeps_a_locked_solve_on_the_cpu" $F | cut -d: -f1); echo $F; sed -n "$((n-12)),$((n+50))p" $F; sed -n 1535,1550p crates/theta-study/src/spots.rs; /usr/bin/grep -n "fn warning_json" -B3 -A16 crates/theta-study/src/spike_guard.rs
+--->
+crates/theta-study/src/spike_guard.rs:12:           "description": "Spike guard (default: on for the last-iterate modes, low_memory and storage compact, off otherwise). Without strategy sums
+crates/theta-study/src/spike_guard.rs:54:/// The `accuracy_warning` object.
+crates/theta-study/src/spike_guard.rs:71:    if let Some(w) = run.get("accuracy_warning").filter(|w| w.is_object()) {
+crates/theta-study/src/spike_guard.rs:123:        let text = run_text(&json!({"accuracy_warning": j, "spike_guard": x})).unwrap();
+crates/theta-study/src/spots.rs:1452:                m["accuracy_warning"] = w;
+crates/theta-study/src/spots.rs:1588:        run["accuracy_warning"] = w;
+crates/theta-study/src/spots.rs:1714:    if let Some(w) = info["run"].get("accuracy_warning").filter(|w| w.is_object()) {
+crates/theta-study/src/spots.rs:1715:        m.insert("accuracy_warning".into(), w.clone());
+crates/theta-study/src/mode.rs:248:    let unstable = run.get("accuracy_warning").is_some_and(Value::is_object);
+crates/theta-api/tests/spike_guard.rs:64:            assert!(off["run"].get("spike_guard").is_none() && off.get("accuracy_warning").is_none());
+crates/theta-api/tests/spike_guard.rs:89:            match on.get("accuracy_warning") {
+crates/theta-api/tests/spike_guard.rs:91:                    assert_eq!(w, &on["run"]["accuracy_warning"]);
+crates/theta-api/tests/spike_guard.rs:116:    assert!(r["run"].get("spike_guard").is_none() && r.get("accuracy_warning").is_none());
+crates/theta-api/tests/spike_guard.rs:138:    assert_eq!(last.get("accuracy_warning"), out.json.get("accuracy_warning"));
+crates/theta-api/tests/gpu.rs:142:fn auto_keeps_a_locked_solve_on_the_cpu() {
+crates/theta-api/tests/gpu.rs:183:        assert_eq!(gpu.get("accuracy_warning").is_some(), cpu.get("accuracy_warning").is_some(), "{key}");
+crates/theta-api/src/postflop/multiway.rs:555:            out["accuracy_warning"] = theta_study::spike_guard::warning_json(w);
+crates/theta-api/src/postflop/multiway.rs:764:            "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain s
+crates/theta-api/tests/gpu.rs
+    let bound = ec + eg + 0.002 * 100.0;
+    for p in ["oop", "ip"] {
+        let (a, b) = (f(&ac["game_value"][p]), f(&ag["game_value"][p]));
+        assert!((a - b).abs() <= bound, "{p}: cpu {a} gpu {b}, bound {bound}");
+    }
+}
+
+/// Auto keeps a locked solve on the CPU, with the reason, until locked solves are measured on the GPU; the same spot
+/// unlocked is back on auto's device. Exact bunching: the class auto sends to the GPU without a tuning file
+/// (THETA_TUNE=off, the test suite's setting).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn auto_keeps_a_locked_solve_on_the_cpu() {
+    let mut s = spot("Ks 7d 2c 5h 9s", "auto", 20);
+    s["bunching"] = json!({"folded": ["22+,A2s+,KTs+,QTs+,ATo+,KJo+"], "method": "exact"});
+    let solved = call("postflop_solve", s);
+    assert_eq!(solved["run"]["device"], "gpu", "{}", solved["run"]);
+    let h = solved["handle"].as_str().unwrap();
+    let locked = call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 20}));
+    assert_eq!(locked["run"]["device"], "cpu", "{}", locked["run"]);
+    assert!(locked["run"]["device_note"].as_str().unwrap().contains("node locks"), "{}", locked["run"]);
+    let unlocked = call("postflop_lock", json!({"handle": h, "line": "", "unlock": true, "max_iterations": 20}));
+    assert_eq!(unlocked["run"]["device"], "gpu", "{}", unlocked["run"]);
+    assert_eq!(unlocked["run"]["device_note"], solved["run"]["device_note"]);
+}
+
+/// low_memory and storage compact (DCFR+, the last iterate, no strategy sums) on the GPU: the solve runs there, with
+/// the spike guard's checks at the same iterations as the CPU's, and agrees with the CPU: game values within the sum
+/// of the two exploitabilities (each answer is an epsilon-equilibrium), exploitability within a quarter of the larger
+/// plus 0.2 % of the pot (the last iterate oscillates; theta-postflop's `gpu::tests` compare closer, against the
+/// CPU's own rounding noise).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn low_memory_and_compact_on_the_gpu_agree_with_the_cpu() {
+    for (key, value) in [("low_memory", json!(true)), ("storage", json!("compact"))] {
+        let solve = |device: &str| {
+            let mut s = spot("Ks 7d 2c 5h", device, 120);
+            s[key] = value.clone();
+            s["check_every"] = json!(20);
+            call("postflop_solve", s)
+        };
+        let (cpu, gpu) = (solve("cpu"), solve("gpu"));
+        assert_eq!(cpu["run"]["device"], "cpu");
+        assert_eq!(gpu["run"]["device"], "gpu", "{key}: {}", gpu["run"]);
+        // low_memory (f32 rows) and compact (8-bit river rows) on the breadth-first kernel (results/gpu_speed_2026-12-20).
+        assert_eq!(gpu["run"]["gpu_kernel"], "breadth_first", "{key}: {}", gpu["run"]);
+        assert_eq!(gpu["run"]["estimate"]["low_memory"], true, "{key}");
+        if key == "storage" {
+            assert_eq!(gpu["run"]["estimate"]["storage"], "compact");
+        }
+        let checks = |r: &Value| r["run"]["checks"].as_array().unwrap().iter().map(|c| c["iteration"].as_u64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(checks(&gpu), checks(&cpu), "{key}: the guard's checks");
+        assert_eq!(checks(&gpu), vec![20, 40, 60, 80, 100, 120], "{key}");
+        assert_eq!(gpu.get("accuracy_warning").is_some(), cpu.get("accuracy_warning").is_some(), "{key}");
+        let (ec, eg) = (f(&cpu["exploitability"]), f(&gpu["exploitability"]));
+        let bound = ec + eg + 0.002 * 100.0;
+        for p in ["oop", "ip"] {
+            let (a, b) = (f(&cpu["game_value"][p]), f(&gpu["game_value"][p]));
+            assert!((a - b).abs() <= bound, "{key} {p}: cpu {a} gpu {b}, bound {bound}");
+        }
+        assert!((ec - eg).abs() <= 0.002 * 100.0 + 0.25 * ec.max(eg), "{key}: exploitability cpu {ec} gpu {eg}");
+    }
+}
+    if let Some(g) = gpu.take() {
+        spot.engine.gpu_finish(g)?;
+    }
+    // Both: the share it ran at and why it calibrated or clamped, before the run is handed back.
+    let both_info = both.as_ref().map(device::both_info);
+    if let Some(b) = both.take() {
+        spot.engine.both_finish(b)?;
+    }
+    let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
+    let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
+    report(done, cap, &results, true, cancelled, &est, &guard, &settle, warning.clone());
+    spot.results = results;
+    spot.iterations = spot.engine.iteration().unwrap_or(spot.iterations + done - start_at);
+    let mut run = json!({
+        "iterations": done,
+        "total_iterations": spot.iterations,
+52-}
+53-
+54-/// The `accuracy_warning` object.
+55:pub fn warning_json(w: &AccuracyWarning) -> Value {
+56-    json!({
+57-        "kind": w.kind,
+58-        "exploitability_pct": w.final_pct,
+59-        "best_exploitability_pct": w.best_pct,
+60-        "best_iteration": w.best_iteration,
+61-        "limit": w.limit.name(),
+62-        "grace_iterations": w.grace_iterations,
+63-        "grace_seconds": w.grace_secs,
+64-    })
+65-}
+66-
+67-/// The line a text answer adds for a run (`run` of a solve's JSON): the accuracy warning, or what the guard did
+68-/// past a limit; None when it did nothing.
+69-pub fn run_text(run: &Value) -> Option<String> {
+70-    let f = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
+71-    if let Some(w) = run.get("accuracy_warning").filter(|w| w.is_object()) {
+
+######## 2026-12-21T10:35:51Z Read the device-warning test and GPU detection
+$ cd ~/code-wt-theta-gpustore/theta; sed -n 1,30p crates/theta-api/tests/device.rs; sed -n 190,222p crates/theta-api/tests/device.rs; /usr/bin/grep -n "fn gpu_present" -B4 -A25 crates/theta-study/src/spots/device.rs; /usr/bin/grep -n "spike_grace" -r crates/theta-study/src | cut -c1-260 | head -6; $(cat SCRATCH/pod_ssh) 'cat /root/out/verify2.log' 2>/dev/null
+--->
+//! The `device` option (cpu | gpu | both | auto) of postflop_solve and postflop_report: what is refused and why, what
+//! the answer says ran, and the report's GPU worker (device both on a batch of flops: rows in flop order, each with
+//! the device that solved it; the CPU's rows the same bits as a CPU-only report, the GPU's within the agreement
+//! bound). Without the `gpu` feature, both and gpu fall back with the reason. No ante: every spot starts postflop
+//! (the pot is dead money at the root).
+
+#![cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
+
+use serde_json::{json, Value};
+
+fn call(op: &str, args: Value) -> Value {
+    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+}
+
+fn f(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
+}
+
+const R: &str = "AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s";
+
+fn river(device: &str) -> Value {
+    json!({"board": "Ks7d2c5h9s", "pot": 100, "stack": 150, "oop_range": R, "ip_range": R,
+           "bets": {"river": {"bet": "50,a", "raise": "a"}}, "cap": 2, "accuracy": 0, "max_iterations": 30,
+           "check_every": 30, "threads": 2, "device": device, "cache": false})
+}
+
+/// A small flop report spot: one 75 % bet per street, raises all-in, cap 1, a fixed number of iterations.
+fn report_spot() -> Value {
+    json!({"pot": 100, "stack": 100, "oop_range": "AA,KK,QQ,JJ,AK,AQ,KQ,QJ,JT,T9s,98s", "ip_range": "AA,KK,TT,99,AK,AJ,KJ,QJ,J9s,87s",
+           "bets": {"flop": {"bet": "75", "raise": "a"}, "turn": {"bet": "75", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
+        let e = theta_api::call("postflop_solve", &river("gpu_only")).unwrap_err();
+        assert!(e.contains(theta_study::spots::DEVICE_REFUSED), "{e}");
+    }
+}
+
+/// A GPU in the machine and a solve on the CPU for a reason other than auto's measurement: run.device_warning and the
+/// answer's warnings say so (off in the test suite by default, THETA_DEVICE_WARNINGS=off; turned on here). Without
+/// GPU hardware there is nothing to warn about.
+#[test]
+fn a_gpu_left_unused_is_loud() {
+    let gpu_here = theta_study::spots::gpu_ready() || !theta_runtime::sysinfo::gpu_hardware().is_empty();
+    let mut a = river("gpu");
+    a["algorithm"] = json!("pio_cfr");
+    a.as_object_mut().unwrap().remove("cache");
+    let quiet = theta_study::spots::solve(&a).unwrap().json;
+    assert!(quiet["run"].get("device_warning").is_none(), "off in tests: {}", quiet["run"]);
+    let loud = theta_study::spots::with_device_warnings(|| theta_study::spots::solve(&a)).unwrap().json;
+    assert_eq!(loud["run"]["device"], "cpu");
+    if gpu_here {
+        let w = loud["run"]["device_warning"].as_str().unwrap_or_else(|| panic!("a warning: {}", loud["run"]));
+        assert!(w.starts_with("GPU not used"), "{w}");
+        assert!(loud["warnings"].as_array().unwrap().iter().any(|x| x == w), "{}", loud["warnings"]);
+    } else {
+        assert!(loud["run"].get("device_warning").is_none());
+    }
+    // An explicit CPU solve is never a warning.
+    let cpu = theta_study::spots::with_device_warnings(|| theta_api::call("postflop_solve", &river("cpu"))).unwrap().json;
+    assert!(cpu["run"].get("device_warning").is_none());
+}
+
+/// The GPU probe runs once per process: asked hundreds of times (as a theta tune does) it gives the same answer at
+/// once (an NVIDIA container's wgpu probe failed after many fresh instances; results/gpu_cloud_2026-12-20_*). And the
+/// CPU side's thread count is the cgroup quota's (available_parallelism), as rayon's own default.
+69-pub const DEVICE_REFUSED: &str = "device refused: ";
+70-
+71-/// Whether this machine has a GPU worth telling the user about: one this build can use, or GPU hardware found
+72-/// without a GPU API (theta_runtime::sysinfo::gpu_hardware; cached).
+73:pub(super) fn gpu_present() -> bool {
+74-    static P: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+75-    *P.get_or_init(|| (gpu_ready() && !gpu_identity().is_some_and(|g| g.software)) || !theta_runtime::sysinfo::gpu_hardware().is_empty())
+76-}
+77-
+78-thread_local! {
+79-    static FORCE_WARNINGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+80-}
+81-
+82-/// Runs `f` with the device warnings on whatever `THETA_DEVICE_WARNINGS` says (tests of the warnings).
+83-pub fn with_device_warnings<R>(f: impl FnOnce() -> R) -> R {
+84-    struct Restore(bool);
+85-    impl Drop for Restore {
+86-        fn drop(&mut self) {
+87-            FORCE_WARNINGS.with(|r| r.set(self.0));
+88-        }
+89-    }
+90-    let _r = Restore(FORCE_WARNINGS.with(|r| r.replace(true)));
+91-    f()
+92-}
+93-
+94-/// The loud form of a reason the GPU was not used: Some only when a GPU is there (and `THETA_DEVICE_WARNINGS` is not
+95-/// `off`: the test suite's setting, `.cargo/config.toml`, so the goldens do not depend on the machine's GPU).
+96-pub(super) fn loud(why: &str) -> Option<String> {
+97-    gpu_worth_telling().then(|| format!("GPU not used, solved on the CPU: {why}"))
+98-}
+crates/theta-study/src/spike_guard.rs:12:           "description": "Spike guard (default: on for the last-iterate modes, low_memory and storage compact, off otherwise). Without strategy sums the answer is the last iterate, which can spike for a few checks; whe
+crates/theta-study/src/spike_guard.rs:15:/// Schema of the `spike_grace` argument.
+crates/theta-study/src/spike_guard.rs:21:/// The guard's settings from a call's `spike_guard` / `spike_grace` (absent: the mode's default).
+crates/theta-study/src/spike_guard.rs:26:/// `spike_guard` / `spike_grace` of a JSON object of arguments (a spot's settings).
+crates/theta-study/src/spike_guard.rs:28:    (v.get("spike_guard").and_then(Value::as_bool), v.get("spike_grace").and_then(Value::as_f64))
+crates/theta-study/src/spike_guard.rs:128:        assert_eq!(args_of(&json!({"spike_guard": false, "spike_grace": 0.5})), (Some(false), Some(0.5)));
+
+######## 2026-12-21T10:36:11Z Add the regression test and send it to the pod
+$ SP=SCRATCH; cd ~/code-wt-theta-gpustore/theta; /usr/bin/grep -rhn '"prune"' crates/theta-api/tests/*.rs crates/theta-study/src/*.rs | cut -c1-200 | head -5
+snake - <<'EOF'
+p='crates/theta-api/tests/spike_guard.rs'
+s=open(p).read()
+a="/// As a job: the progress has the checks so far"
+assert s.count(a)==1
+t='''/// The device's message and the guard's flag stay apart: a solve asked for the GPU that falls back to the CPU (`prune`
+/// is CPU only) says so in run.device_warning alone, and accuracy_warning is the guard's, the same as the CPU solve's;
+/// absent when the solve did not spike. (The device's message needs a GPU in the machine; the rest holds anywhere.)
+#[test]
+fn a_device_message_is_never_the_accuracy_warning() {
+    let gpu_here = theta_study::spots::gpu_ready() || !theta_runtime::sysinfo::gpu_hardware().is_empty();
+    let (mut flagged, mut clean) = (0, 0);
+    for cap in (60..=300).step_by(20) {
+        // Grace 0: a spike at the cap is flagged at once.
+        let on = |device: &str| solve(toy(json!({"low_memory": true, "prune": true, "spike_grace": 0, "max_iterations": cap, "device": device}))).0;
+        let (cpu, fell_back) = theta_study::spots::with_device_warnings(|| (on("cpu"), on("gpu")));
+        assert_eq!(fell_back["run"]["device"], "cpu", "{}", fell_back["run"]);
+        assert!(cpu["run"].get("device_warning").is_none(), "{}", cpu["run"]);
+        match fell_back["run"].get("device_warning") {
+            Some(w) => assert!(gpu_here && w.as_str().unwrap().starts_with("GPU not used"), "{w}"),
+            None => assert!(!gpu_here, "a GPU left unused: {}", fell_back["run"]),
+        }
+        assert_eq!(fell_back["run"].get("accuracy_warning"), cpu["run"].get("accuracy_warning"), "cap {cap}");
+        assert_eq!(fell_back.get("accuracy_warning"), cpu.get("accuracy_warning"), "cap {cap}");
+        match fell_back["run"].get("accuracy_warning") {
+            Some(w) => {
+                assert_eq!(w["kind"], "spike", "{w}");
+                flagged += 1;
+            }
+            None => clean += 1,
+        }
+    }
+    println!("GPU here: {gpu_here}; {flagged} caps flagged, {clean} clean");
+    assert!(flagged > 0 && clean > 0, "both cases must occur: {flagged} flagged, {clean} clean");
+}
+
+'''
+s=s.replace(a,t+a)
+open(p,'w').write(s)
+EOF
+A=$(cat $SP/pod_ssh); git diff --relative -- crates/theta-api/tests/spike_guard.rs | $A 'cd /opt/theta && git apply && echo applied' 2>/dev/null; $A 'cat /root/out/verify2.log' 2>/dev/null
+--->
+647:            let r = base(json!({"cfr_variant": v, "prune": prune}));
+654:        "bets": {"river": {"bet": "100", "raise": ""}}, "algorithm": "auto", "prune": true}));
+807:            "prune": {"type": "boolean", "default": false,
+1273:    opt(m, "prune", json!(a.prune));
+applied
+
+######## 2026-12-21T10:36:17Z Run the new test, and prove it catches the bug
+$ SP=SCRATCH; cat > $SP/verify3.sh <<'EOF'
+#!/bin/bash
+export CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/tgt; . /root/.cargo/env; cd /opt/theta
+while pgrep -f /root/verify2.sh >/dev/null; do sleep 3; done
+cargo test --profile fast-test --locked -p theta-api --test spike_guard --test device -- --nocapture > /root/out/warn.txt 2>&1; echo "STEP warn exit $?" > /root/out/verify3.log
+# the bug put back (the compiler's own suggestion): the new test must fail
+cp crates/theta-study/src/spots.rs /tmp/spots.rs
+sed -i 's/let device_warning = spot.device.lock_note/let warning = spot.device.lock_note/; s/= device_warning.as_ref().filter/= warning.as_ref().filter/; s/run\["accuracy_warning"\] = w;/run["accuracy_warning"] = json!(w);/' crates/theta-study/src/spots.rs
+cargo test --profile fast-test --locked -p theta-api --test spike_guard a_device_message > /root/out/mutant.txt 2>&1; echo "STEP mutant exit $? (want non-zero)" >> /root/out/verify3.log
+cp /tmp/spots.rs crates/theta-study/src/spots.rs; echo ALL-DONE >> /root/out/verify3.log
+EOF
+A=$(cat $SP/pod_ssh); $A 'cat > /root/verify3.sh; nohup bash /root/verify3.sh >/dev/null 2>&1 < /dev/null &' < $SP/verify3.sh 2>/dev/null
+for i in $(seq 1 90); do O=$($A -o ConnectTimeout=20 'cat /root/out/verify2.log /root/out/verify3.log' 2>/dev/null); [ "$(echo "$O" | /usr/bin/grep -c ALL-DONE)" = 2 ] && break; sleep 20; done; echo "$O"; $A 'cd /root/out; grep -E "^test |GPU here|test result|^error" warn.txt; echo -- mutant; grep -E "^test |panicked|test result|^error|left|right" -A1 mutant.txt | cut -c1-300 | head -20' 2>/dev/null
+--->
+Command running in background with ID: bjinl18u4. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bjinl18u4.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+[the finished command]
+STEP golden exit 101
+test api_golden ... FAILED
+thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:389:22:
+thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:585:9:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.59s
+error: test failed, to rerun pass `-p theta-api --test golden_api`
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test cli_golden ... FAILED
+thread 'cli_golden' (17434) panicked at crates/theta-cli/tests/golden_cli.rs:230:5:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+error: test failed, to rerun pass `-p theta-cli --test golden_cli`
+error: 2 targets failed:
+STEP study exit 0
+test result: ok. 57 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.93s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.37s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.42s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+STEP study_cubecl_build exit 0
+STEP api_cubecl_build exit 0
+STEP release exit 0
+STEP docs exit 0
+docs cover every operation and command
+ALL-DONE
+STEP warn exit 101
+STEP mutant exit 101 (want non-zero)
+ALL-DONE
+test the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota ... ok
+test unknown_devices_and_shares_are_refused ... ok
+test gpu_only_refuses_instead_of_falling_back ... ok
+test a_required_device_is_an_error ... ok
+test both_falls_back_with_the_reason ... ok
+test a_gpu_left_unused_is_loud ... ok
+test report_both_without_a_gpu ... ok
+test report_on_the_cpu ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.49s
+test progress_has_the_checks ... ok
+test the_default_solve_reports_its_checks_and_takes_the_guard_on_request ... ok
+test a_device_message_is_never_the_accuracy_warning ... FAILED
+test last_iterate_solves_never_end_mid_spike_unflagged ... ok
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.32s
+error: test failed, to rerun pass `-p theta-api --test spike_guard`
+-- mutant
+test a_device_message_is_never_the_accuracy_warning ... FAILED
+
+--
+thread 'a_device_message_is_never_the_accuracy_warning' (26301) panicked at crates/theta-api/tests/spike_guard.rs:141:9:
+assertion `left == right` failed: cap 60
+  left: Some(String("GPU not used, solved on the CPU: NVIDIA GeForce RTX 4090 (driver 595.112.13) found, but this theta was built without the GPU (cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)); solving on the CPU"))
+ right: None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.52s
+
+error: test failed, to rerun pass `-p theta-api --test spike_guard`
+
+[exited with code 0]
+
+
+######## 2026-12-21T10:43:37Z Read the golden failures
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; cd $SP/scratchpad/vo2; /usr/bin/grep -nE -A25 "golden_api.rs:389|golden_api.rs:585|golden_cli.rs:230" golden.txt | cut -c1-420 | head -90; cd ~/code-wt-theta-gpustore/theta; sed -n 375,392p crates/theta-api/tests/golden_api.rs; $(cat $SP/scratchpad/pod_ssh) 'cat /root/out/verify3.log' 2>/dev/null
+--->
+Exit code 1
+52:thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:389:22:
+53-the sqlite3 program: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+54-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+55-  slow step: my_hands step 0 (my_hands) 17.6 s
+56-  slow step: my_hands_icm step 0 (my_hands) 17.5 s
+57-  slow step: my_hands_icm step 1 (my_hands) 13.0 s
+58-realization round 1: 7 heads-up ends valued by the leaf net (ranges 0.00 s, net 0.05 s on 1 threads)
+59-realization round 1: 7 heads-up ends valued by the leaf net (96.0% of the flops seen), 0 postflop solves, sampling 0.0 s, tables 0.0 s
+60-realization round 1: 7 heads-up ends valued by the leaf net (ranges 0.00 s, net 0.05 s on 1 threads)
+61-realization round 1: 7 heads-up ends valued by the leaf net (97.4% of the flops seen), 0 postflop solves, sampling 0.0 s, tables 0.1 s
+62-  slow step: play_tournament step 4 (play_act) 2.1 s
+63-  slow step: postflop_report step 0 (postflop_report) 3.8 s
+64-  slow step: postflop_report step 1 (postflop_report) 2.7 s
+65-  slow step: postflop_report step 2 (postflop_report) 6.2 s
+66-  slow step: postflop_report step 3 (postflop_report) 2.6 s
+67-  slow step: postflop_report step 5 (postflop_best_size) 3.7 s
+68-  slow step: postflop_report step 6 (postflop_best_size) 5.8 s
+69-  slow step: postflop_report_queue step 3 (report_queue) 4.0 s
+70-  slow step: postflop_report_settle_off step 0 (postflop_report) 3.6 s
+71-SOLVER: started
+72-SOLVER: stopped (required number of steps done)
+73-api golden: 63 cases in 103.6 s; slowest:
+74-    30.47 s  my_hands_icm
+75-    24.96 s  postflop_report
+76-    17.63 s  my_hands
+77-     3.97 s  postflop_report_queue
+--
+83:thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:585:9:
+84-operations without a golden case: ["model_from_vault"]
+85-
+86-
+87-failures:
+88-    api_golden
+89-
+90-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.59s
+91-
+92-error: test failed, to rerun pass `-p theta-api --test golden_api`
+93-     Running tests/reference.rs (/root/tgt/fast-test/build/theta-api/1482a048c566bb9c/out/reference-1482a048c566bb9c)
+94-
+95-running 2 tests
+96-test operations_md_is_up_to_date ... ok
+97-test every_operation_has_a_section ... ok
+98-
+99-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+100-
+101-     Running tests/golden_cli.rs (/root/tgt/fast-test/build/theta-cli/f564153f67f892d0/out/golden_cli-f564153f67f892d0)
+102-
+103-running 1 test
+104-test cli_golden ... FAILED
+105-
+106-failures:
+107-
+108----- cli_golden stdout ----
+--
+110:thread 'cli_golden' (17434) panicked at crates/theta-cli/tests/golden_cli.rs:230:5:
+111-1 CLI golden case(s) differ:
+112-ops_json: differs at line Some(4) (output in /tmp/theta_golden_cli_ops_json.got.txt)
+113-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+114-
+115-
+116-failures:
+117-    cli_golden
+118-
+119-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+120-
+121-error: test failed, to rerun pass `-p theta-cli --test golden_cli`
+122-error: 2 targets failed:
+123-    `-p theta-api --test golden_api`
+124-    `-p theta-cli --test golden_cli`
+            "$copy" => {
+                std::fs::copy(a("from"), a("to")).unwrap_or_else(|e| panic!("{name}: $copy: {e}"));
+                continue;
+            }
+            "$write" => {
+                std::fs::write(a("path"), a("text")).unwrap();
+                continue;
+            }
+            "$sqlite" => {
+                use std::io::Write;
+                let mut child = std::process::Command::new("sqlite3")
+                    .arg(a("db"))
+                    .stdin(std::process::Stdio::piped())
+                    .spawn()
+                    .expect("the sqlite3 program");
+                child.stdin.take().unwrap().write_all(a("sql").as_bytes()).unwrap();
+                assert!(child.wait().unwrap().success(), "{name}: sqlite3 failed");
+                continue;
+
+######## 2026-12-21T10:43:47Z Diff the ops_json golden; install sqlite3 on the pod
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; A=$(cat $SP/scratchpad/pod_ssh); cd ~/code-wt-theta-gpustore/theta; G=$(ls crates/theta-cli/tests/golden -R | /usr/bin/grep ops_json); echo "$G"; F=$(find crates/theta-cli/tests/golden -name "ops_json*" | head -1); $A 'cat /tmp/theta_golden_cli_ops_json.got.txt' > $SP/scratchpad/ops.got 2>/dev/null; wc $F $SP/scratchpad/ops.got; snake - $F $SP/scratchpad/ops.got <<'EOF'
+import sys,difflib
+a,b=[open(p).read() for p in sys.argv[1:]]
+A,B=a.split('\n'),b.split('\n')
+for i,(x,y) in enumerate(zip(A,B)):
+    if x!=y:
+        s=difflib.SequenceMatcher(None,x,y,autojunk=False) if len(x)<20000 else None
+        if s:
+            for t,i1,i2,j1,j2 in s.get_opcodes():
+                if t!='equal': print(i,t,repr(x[max(0,i1-60):i2+20])[:400],'->',repr(y[max(0,j1-60):j2+20])[:500])
+        else:
+            k=next(n for n,(p,q) in enumerate(zip(x,y)) if p!=q); print(i,len(x),len(y),x[k-200:k+300],'\n->\n',y[k-200:k+300])
+print(len(A),len(B))
+EOF
+/usr/bin/grep -rn "GOLDEN" crates/theta-cli/tests/golden_cli.rs | head -5; git log --oneline -3 -- $F; $A 'apt-get install -y -qq sqlite3 >/dev/null 2>&1; which sqlite3; cat /root/out/verify3.log' 2>/dev/null
+--->
+Exit code 1
+ls: -R: No such file or directory
+ops_json.txt
+       5   40401  379707 crates/theta-cli/tests/golden/ops_json.txt
+       5   40422  379829 SCRATCH/ops.got
+      10   80823  759536 total
+3 379654 379776  kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal, cubecl or wgsl where several are built; node locks on Metal and CubeCL, not on wgsl or both) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it on Metal and WGSL; the full tree on CubeCL, with bunching or on device both; about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (compact on Metal on 
+->
+  kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal, cubecl or wgsl where several are built; node locks on Metal and CubeCL, not on wgsl or both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it on Metal and WGSL; the full tree on CubeCL, with bunching or on device both; about 3x its memory), in f32 storage (dcfr), storage 16bit (dcfr on 
+6 6
+crates/theta-cli/tests/golden_cli.rs:7://! Record: GOLDEN_UPDATE=1 cargo test --release -p theta-cli --test golden_cli
+crates/theta-cli/tests/golden_cli.rs:200:    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+crates/theta-cli/tests/golden_cli.rs:201:    let filter = std::env::var("GOLDEN_FILTER").ok();
+ad42969 theta: postflop_solve device text (node locks on Metal and CubeCL) in the ops golden and operations.md; stale lock comments
+22a07dc theta: CLI goldens (ops_json, call_unknown) re-recorded after theta-library-ui
+556623a theta: postflop_lock, postflop_ladder and postflop_play_as_model take the street's default max_iterations
+/usr/bin/sqlite3
+
+######## 2026-12-21T10:44:02Z Confirm the text-only change, re-record, rerun goldens on the pod
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; A=$(cat $SP/scratchpad/pod_ssh); cd ~/code-wt-theta-gpustore/theta; F=crates/theta-cli/tests/golden/ops_json.txt
+diff <(tr ' ' '\n' < $F) <(tr ' ' '\n' < $SP/scratchpad/ops.got)
+cp $SP/scratchpad/ops.got $F; git diff --relative --stat -- $F
+$A 'cat > /opt/theta/crates/theta-cli/tests/golden/ops_json.txt' < $F 2>/dev/null
+cat > $SP/scratchpad/verify4.sh <<'EOF'
+export CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/tgt; . /root/.cargo/env; cd /opt/theta
+while pgrep -f /root/verify3.sh >/dev/null; do sleep 3; done
+cargo test --profile fast-test --locked -p theta-api -p theta-cli --no-fail-fast --test reference --test golden_api --test golden_cli > /root/out/golden2.txt 2>&1; echo "STEP golden2 exit $?" > /root/out/verify4.log
+sha256sum crates/theta-study/src/spots.rs crates/theta-api/tests/spike_guard.rs crates/theta-cli/tests/golden/ops_json.txt >> /root/out/verify4.log; echo ALL-DONE >> /root/out/verify4.log
+EOF
+$A 'cat > /root/verify4.sh; nohup bash /root/verify4.sh >/dev/null 2>&1 < /dev/null &' < $SP/scratchpad/verify4.sh 2>/dev/null; cat $SP/tasks/bjinl18u4.output; $A 'cat /root/out/verify3.log; tail -2 /root/out/warn.txt' 2>/dev/null; tail -2 results/gpu_cloud/.watchdog-aobx0ruafsz4p7.log; date -u
+--->
+30558c30558,30563
+< both)
+---
+> both,
+> and
+> not
+> with
+> storage
+> 16bit)
+30602c30607,30623
+< (dcfr)
+---
+> (dcfr),
+> storage
+> 16bit
+> (dcfr
+> on
+> the
+> subtree
+> kernels:
+> Metal
+> and
+> CubeCL;
+> not
+> with
+> bunching
+> nor
+> device
+> both)
+30608,30611c30629,30631
+< (compact
+< on
+< Metal
+< only;
+---
+> (Metal
+> and
+> CubeCL;
+30634,30635c30654
+< (16bit,
+< another
+---
+> (another
+30708c30727,30729
+< compact;
+---
+> compact
+> /
+> 16bit;
+ crates/theta-cli/tests/golden/ops_json.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+{"storage":"compact"} cap 80: off 0.308%; on 80 it 0.308% null
+{"storage":"compact"} cap 100: off 0.157%; on 100 it 0.157% null
+Mon Dec 21 10:44:14 UTC 2026
+
+######## 2026-12-21T10:44:05Z Wait for warning test, mutant and golden rerun
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; A=$(cat $SP/scratchpad/pod_ssh); for i in $(seq 1 60); do O=$($A -o ConnectTimeout=20 'cat /root/out/verify3.log /root/out/verify4.log' 2>/dev/null); [ "$(echo "$O" | /usr/bin/grep -c ALL-DONE)" = 2 ] && break; sleep 15; done; echo "$O"; $A 'cd /root/out; grep -E "^test (a_dev|last|the_|progress|api_|cli_|oper|every|a_gpu)|^test result|panicked|^error" warn.txt golden2.txt mutant.txt; grep "GPU here" warn.txt; grep -A4 panicked mutant.txt | cut -c1-400' 2>/dev/null; cd ~/code-wt-theta-gpustore/theta; shasum -a 256 crates/theta-study/src/spots.rs crates/theta-api/tests/spike_guard.rs crates/theta-cli/tests/golden/ops_json.txt
+--->
+Command running in background with ID: big3prop6. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/big3prop6.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.
+Session cwd remains ~/Code/theta; directory changes made by the backgrounded command do not apply to subsequent commands.
+[the finished command]
+STEP warn exit 101
+STEP mutant exit 101 (want non-zero)
+ALL-DONE
+STEP golden2 exit 0
+da561efb761e4e1a1ae539cd5266962530e931c89a3e196e30b78285a2ae087b  crates/theta-study/src/spots.rs
+d6393c3bfd5dd48559a47defc01ffdd4df0e36455b78c95002c904908de09553  crates/theta-api/tests/spike_guard.rs
+8625d606d239d897d9ef95f80ccfcb305aa5d8427b2c6817380798f32fd4cfe6  crates/theta-cli/tests/golden/ops_json.txt
+ALL-DONE
+warn.txt:test the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota ... ok
+warn.txt:test a_gpu_left_unused_is_loud ... ok
+warn.txt:test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.49s
+warn.txt:test progress_has_the_checks ... ok
+warn.txt:test the_default_solve_reports_its_checks_and_takes_the_guard_on_request ... ok
+warn.txt:thread 'a_device_message_is_never_the_accuracy_warning' (25921) panicked at crates/theta-api/tests/spike_guard.rs:141:9:
+warn.txt:test a_device_message_is_never_the_accuracy_warning ... FAILED
+warn.txt:test last_iterate_solves_never_end_mid_spike_unflagged ... ok
+warn.txt:test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.32s
+warn.txt:error: test failed, to rerun pass `-p theta-api --test spike_guard`
+golden2.txt:test api_golden has been running for over 60 seconds
+golden2.txt:test api_golden ... ok
+golden2.txt:test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 103.85s
+golden2.txt:test operations_md_is_up_to_date ... ok
+golden2.txt:test every_operation_has_a_section ... ok
+golden2.txt:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+golden2.txt:test cli_golden ... ok
+golden2.txt:test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s
+mutant.txt:test a_device_message_is_never_the_accuracy_warning ... FAILED
+mutant.txt:thread 'a_device_message_is_never_the_accuracy_warning' (26301) panicked at crates/theta-api/tests/spike_guard.rs:141:9:
+mutant.txt:test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.52s
+mutant.txt:error: test failed, to rerun pass `-p theta-api --test spike_guard`
+thread 'a_device_message_is_never_the_accuracy_warning' (26301) panicked at crates/theta-api/tests/spike_guard.rs:141:9:
+assertion `left == right` failed: cap 60
+  left: Some(String("GPU not used, solved on the CPU: NVIDIA GeForce RTX 4090 (driver 595.112.13) found, but this theta was built without the GPU (cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)); solving on the CPU"))
+ right: None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+da561efb761e4e1a1ae539cd5266962530e931c89a3e196e30b78285a2ae087b  crates/theta-study/src/spots.rs
+d6393c3bfd5dd48559a47defc01ffdd4df0e36455b78c95002c904908de09553  crates/theta-api/tests/spike_guard.rs
+8625d606d239d897d9ef95f80ccfcb305aa5d8427b2c6817380798f32fd4cfe6  crates/theta-cli/tests/golden/ops_json.txt
+
+[exited with code 0]
+
+
+######## 2026-12-21T10:45:05Z See why the new test fails with the fix
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; $(cat $SP/scratchpad/pod_ssh) 'grep -A5 "panicked" /root/out/warn.txt | cut -c1-900; grep "GPU here" /root/out/warn.txt; cat /root/out/verify4.log' 2>/dev/null
+--->
+Exit code 1
+thread 'a_device_message_is_never_the_accuracy_warning' (25921) panicked at crates/theta-api/tests/spike_guard.rs:141:9:
+assertion `left == right` failed: cap 160
+  left: Some(Object {"kind": String("spike"), "exploitability_pct": Number(1.7697585092600152), "best_exploitability_pct": Number(0.12302943085838793), "best_iteration": Number(120), "limit": String("iterations"), "grace_iterations": Number(0), "grace_seconds": Number(1.1299999999603294e-6)})
+ right: Some(Object {"kind": String("spike"), "exploitability_pct": Number(1.7697585092600152), "best_exploitability_pct": Number(0.12302943085838793), "best_iteration": Number(120), "limit": String("iterations"), "grace_iterations": Number(0), "grace_seconds": Number(5.000000000143778e-7)})
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_device_message_is_never_the_accuracy_warning ... FAILED
+
+######## 2026-12-21T10:45:17Z Fix the test; rerun with the fix and with the bug
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; A=$(cat $SP/scratchpad/pod_ssh); cd ~/code-wt-theta-gpustore/theta
+snake - <<'EOF'
+p='crates/theta-api/tests/spike_guard.rs'
+s=open(p).read()
+def r(a,b):
+    global s
+    assert s.count(a)==1,a
+    s=s.replace(a,b)
+r('''    let (mut flagged, mut clean) = (0, 0);
+''','''    // Without the wall-clock field, which differs from run to run.
+    let flag = |v: &Value| {
+        let mut w = v.get("accuracy_warning").cloned();
+        if let Some(m) = w.as_mut().and_then(Value::as_object_mut) {
+            assert!(m.remove("grace_seconds").is_some());
+        }
+        w
+    };
+    let (mut flagged, mut clean) = (0, 0);
+''')
+r('''        assert_eq!(fell_back["run"].get("accuracy_warning"), cpu["run"].get("accuracy_warning"), "cap {cap}");
+        assert_eq!(fell_back.get("accuracy_warning"), cpu.get("accuracy_warning"), "cap {cap}");
+''','''        assert_eq!(flag(&fell_back["run"]), flag(&cpu["run"]), "cap {cap}");
+        assert_eq!(flag(&fell_back), flag(&cpu), "cap {cap}");
+''')
+open(p,'w').write(s)
+EOF
+$A 'cat > /opt/theta/crates/theta-api/tests/spike_guard.rs' < crates/theta-api/tests/spike_guard.rs 2>/dev/null
+$A 'while pgrep -f /root/verify4.sh >/dev/null; do sleep 2; done; export CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/tgt; . /root/.cargo/env; cd /opt/theta
+T="cargo test --profile fast-test --locked -p theta-api --test spike_guard"
+$T -- --nocapture > /root/out/warn2.txt 2>&1; echo "fixed: exit $?"; grep -E "^test |GPU here|test result|panicked" /root/out/warn2.txt
+cp crates/theta-study/src/spots.rs /tmp/spots.rs
+sed -i "s/let device_warning = spot.device.lock_note/let warning = spot.device.lock_note/; s/= device_warning.as_ref().filter/= warning.as_ref().filter/; s/run\[\"accuracy_warning\"\] = w;/run[\"accuracy_warning\"] = json!(w);/" crates/theta-study/src/spots.rs; diff /tmp/spots.rs crates/theta-study/src/spots.rs | grep -c "^>"
+$T a_device_message > /root/out/mutant.txt 2>&1; echo "bug put back: exit $? (want non-zero)"; grep -E "^test |panicked|^error\[" /root/out/mutant.txt
+cp /tmp/spots.rs crates/theta-study/src/spots.rs; cat /root/out/verify4.log; grep -E "^test (api|cli|oper|every)|panicked" /root/out/golden2.txt' 2>/dev/null
+--->
+Command was moved to the background (ID: bdb0xes45) after running for 180s. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bdb0xes45.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output, use Read on that file path.
+Session cwd remains ~/Code/theta; directory changes made by the backgrounded command do not apply to subsequent commands.
+[the finished command]
+
+[killed]
+
+
+######## 2026-12-21T10:51:26Z Rerun the warning test with the fix and with the bug
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; A=$(cat $SP/scratchpad/pod_ssh); cd ~/code-wt-theta-gpustore/theta
+cat > $SP/scratchpad/verify5.sh <<'EOF'
+export CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/tgt; . /root/.cargo/env; cd /opt/theta
+T="cargo test --profile fast-test --locked -p theta-api --test spike_guard"
+S=crates/theta-study/src/spots.rs
+sha256sum $S crates/theta-api/tests/spike_guard.rs
+$T -- --nocapture > /root/out/warn2.txt 2>&1; echo "fixed: exit $?"; grep -E "^test |GPU here|test result|panicked" /root/out/warn2.txt
+cp $S /tmp/spots.rs
+sed -i 's/let device_warning = spot.device.lock_note/let warning = spot.device.lock_note/; s/= device_warning.as_ref().filter/= warning.as_ref().filter/; s/run\["accuracy_warning"\] = w;/run["accuracy_warning"] = json!(w);/' $S
+$T a_device_message > /root/out/mutant.txt 2>&1; echo "bug put back: exit $? (want non-zero)"; grep -E "^test |panicked|^error\[" -A2 /root/out/mutant.txt | cut -c1-200
+cp /tmp/spots.rs $S
+EOF
+$A 'pkill -f verify4.sh; cat > /root/verify5.sh; timeout 160 bash /root/verify5.sh' < $SP/scratchpad/verify5.sh 2>/dev/null; shasum -a 256 crates/theta-api/tests/spike_guard.rs
+--->
+<tool_use_error>This call has not run, because a message for you came first. Read it below, and make the call again if it still fits.</tool_use_error>
+
+######## 2026-12-21T10:51:53Z Rerun the warning test with the fix and with the bug
+$ SP=/private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce; A=$(cat $SP/scratchpad/pod_ssh); cd ~/code-wt-theta-gpustore/theta
+cat > $SP/scratchpad/verify5.sh <<'EOF'
+export CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/tgt; . /root/.cargo/env; cd /opt/theta
+T="cargo test --profile fast-test --locked -p theta-api --test spike_guard"
+S=crates/theta-study/src/spots.rs
+sha256sum $S crates/theta-api/tests/spike_guard.rs
+$T -- --nocapture > /root/out/warn2.txt 2>&1; echo "fixed: exit $?"; grep -E "^test |GPU here|test result|panicked" /root/out/warn2.txt
+cp $S /tmp/spots.rs
+sed -i 's/let device_warning = spot.device.lock_note/let warning = spot.device.lock_note/; s/= device_warning.as_ref().filter/= warning.as_ref().filter/; s/run\["accuracy_warning"\] = w;/run["accuracy_warning"] = json!(w);/' $S
+$T a_device_message > /root/out/mutant.txt 2>&1; echo "bug put back: exit $? (want non-zero)"; grep -E "^test |panicked|^error\[" -A2 /root/out/mutant.txt | cut -c1-200
+cp /tmp/spots.rs $S
+EOF
+$A 'pkill -f verify4.sh; cat > /root/verify5.sh; timeout 160 bash /root/verify5.sh' < $SP/scratchpad/verify5.sh 2>/dev/null; shasum -a 256 crates/theta-study/src/spots.rs crates/theta-api/tests/spike_guard.rs
+--->
+da561efb761e4e1a1ae539cd5266962530e931c89a3e196e30b78285a2ae087b  crates/theta-study/src/spots.rs
+d6393c3bfd5dd48559a47defc01ffdd4df0e36455b78c95002c904908de09553  crates/theta-api/tests/spike_guard.rs
+
+######## 2026-12-21T10:52:06Z Run the warning test with the fix and with the bug
+$ SP=SCRATCH; A=$(cat $SP/pod_ssh); $A 'cat > /root/verify5.sh; timeout 165 bash /root/verify5.sh' < $SP/verify5.sh 2>&1 | /usr/bin/grep -v "known hosts"
+--->
+<tool_use_error>This call has not run, because a message for you came first. Read it below, and make the call again if it still fits.</tool_use_error>
+
+######## 2026-12-21T10:52:15Z Run the warning test with the fix and with the bug
+$ SP=SCRATCH; A=$(cat $SP/pod_ssh); $A 'cat > /root/verify5.sh; timeout 165 bash /root/verify5.sh' < $SP/verify5.sh 2>&1 | /usr/bin/grep -v "known hosts"
+--->
+da561efb761e4e1a1ae539cd5266962530e931c89a3e196e30b78285a2ae087b  crates/theta-study/src/spots.rs
+d6393c3bfd5dd48559a47defc01ffdd4df0e36455b78c95002c904908de09553  crates/theta-api/tests/spike_guard.rs
+fixed: exit 0
+test progress_has_the_checks ... ok
+test the_default_solve_reports_its_checks_and_takes_the_guard_on_request ... ok
+GPU here: true; 3 caps flagged, 10 clean
+test a_device_message_is_never_the_accuracy_warning ... ok
+test last_iterate_solves_never_end_mid_spike_unflagged ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.27s
+bug put back: exit 101 (want non-zero)
+test a_device_message_is_never_the_accuracy_warning ... FAILED
+
+failures:
+--
+thread 'a_device_message_is_never_the_accuracy_warning' (29908) panicked at crates/theta-api/tests/spike_guard.rs:149:9:
+assertion `left == right` failed: cap 60
+  left: Some(String("GPU not used, solved on the CPU: NVIDIA GeForce RTX 4090 (driver 595.112.13) found, but this theta was built without the GPU (cargo build --release --features gpu-cubecl (NVIDIA w
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.52s
+
+error: test failed, to rerun pass `-p theta-api --test spike_guard`
+
+######## 2026-12-21T10:53:33Z Commit the test; terminate the pod; find billing calls
+$ SP=SCRATCH; cd ~/code-wt-theta-gpustore; git add theta/crates/theta-api/tests/spike_guard.rs && git commit -q -m 'theta: test: a device message never lands in accuracy_warning, and the spike guard flag still does' && git log --oneline -1
+$(cat $SP/pod_ssh) 'cd /root/out && tar cz .' 2>/dev/null > $SP/verify_final.tgz; tar tzf $SP/verify_final.tgz | wc -l
+cd theta; scripts/gpu-cloud/runpod.sh terminate aobx0ruafsz4p7 2>&1 | tail -3; kill 77139 2>/dev/null
+/usr/bin/grep -nE "^cmd_[a-z_]+\(\)|^api\(\)|billing" scripts/gpu-cloud/runpod.sh; sed -n '/^api()/,/^}/p' scripts/gpu-cloud/runpod.sh; /usr/bin/grep -n '^V[12]=\|^V2\|rest.runpod\|graphql' scripts/gpu-cloud/runpod.sh | head
+--->
+unsafe gate: 193 sites in 103 items; listed 193, burn-down 0; problems 0
+6ec5acd theta: test: a device message never lands in accuracy_warning, and the spike guard flag still does
+      18
+terminated aobx0ruafsz4p7 (v2)
+runpod.sh: ledger: aobx0ruafsz4p7 NVIDIA GeForce RTX 4090 26 min $0.386 (estimate (rate x minutes)); this checkout's ledger now $10.30 (the budget is checked on the account: runpod.sh balance)
+cost of aobx0ruafsz4p7: $0.386 (estimate (rate x minutes), 26 min at $0.89/h)
+31:# API: Runpod REST v2 (https://api.runpod.io/v2: create, logs, exec, terminate, billing), with the REST v1
+69:api() {
+124:# Spent on the account: DEPOSITED - balance, never below the ledger's total (a floor in case billing lags).
+158:cmd_price() {
+182:cmd_balance() {
+184:  [ "$DRY" = 1 ] || api GET "$V2/billing/balance" | jq -r '"v2: balance $\(.balanceAmount) (\(.billingMode))"'
+287:cmd_launch() {
+356:cmd_ssh_for() { # pod: its direct ssh command, or nothing
+416:cmd_ssh() {
+420:cmd_status() {
+439:cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
+441:cmd_fetch() {
+487:cmd_terminate() { # uses POD_ARG
+511:  # Runpod's own figure when billing has it (it lags by up to an hour; `balance` shows the account's).
+513:  billed=$(api GET "$V2/billing/pods?podId=$pod&bucketSize=day&lastN=2" 2>/dev/null | jq -r '.metadata.totals.totalAmount // empty' 2>/dev/null || true)
+514:  if [ -n "$billed" ] && awk -v b="$billed" 'BEGIN { exit !(b > 0) }'; then cost=$billed; src="runpod billing"; fi
+520:cmd_cleanup() {
+527:cmd_run() {
+567:cmd_ledger_add() {
+api() {
+  local method=$1 url=$2 body=${3:-} out code
+  if [ "$DRY" = 1 ]; then
+    {
+      echo "--- dry run: $method $url"
+      echo "Authorization: Bearer <redacted>"
+      [ -n "$body" ] && { echo "Content-Type: application/json"; echo "$body" | jq .; }
+    } >&2
+    return 0
+  fi
+  load_key
+  out=$(mktemp)
+  # The key reaches curl as a config file on a file descriptor: not in argv (ps), not in the environment.
+  if [ -n "$body" ]; then
+    code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
+      -H 'Content-Type: application/json' --data-binary "$body" "$url") || { rm -f "$out"; return 1; }
+  else
+    code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
+      "$url") || { rm -f "$out"; return 1; }
+  fi
+  if [ "${code:0:1}" != 2 ]; then
+    echo "HTTP $code from $method $url: $(head -c 600 "$out")" >&2
+    rm -f "$out"
+    return 1
+  fi
+  cat "$out"; rm -f "$out"
+}
+32:# (https://rest.runpod.io/v1) delete as a fallback for terminate; GraphQL (read only) for balance and prices.
+45:V2=https://api.runpod.io/v2
+46:V1=https://rest.runpod.io/v1
+47:GQL=https://api.runpod.io/graphql
+

@@ -1,0 +1,3 @@
+{"spot":"flop_srp20","build_s":0.127,"solve_s":109.041,"total_s":109.168,"iterations":230,"exploitability_pct":0.28590,"oop_ev_pct":26.08300,"storage_mb":4196,"root":[0.739, 0.2594, 0.0016, 0.0]} wall=110.36 user=1135.00 sys=4.20 rss=4652580864
+{"spot":"flop_srp20","build_s":0.121,"solve_s":108.586,"total_s":108.707,"iterations":230,"exploitability_pct":0.28590,"oop_ev_pct":26.08300,"storage_mb":4196,"root":[0.739, 0.2594, 0.0016, 0.0]} wall=109.81 user=1128.26 sys=4.32 rss=4652662784
+{"spot":"flop_srp20","build_s":0.122,"solve_s":108.352,"total_s":108.474,"iterations":230,"exploitability_pct":0.28590,"oop_ev_pct":26.08300,"storage_mb":4196,"root":[0.739, 0.2594, 0.0016, 0.0]} wall=109.59 user=1127.73 sys=4.29 rss=4651565056

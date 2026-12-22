@@ -1,0 +1,31 @@
+quiet, lock taken 21:03:27, load { 5.87 17.97 30.97 }
+turn           rep 1  wall 0.64  cpu 3.00  rss 37683200  fp 8c44dc1313a9a18c
+turn           rep 2  wall 0.31  cpu 2.85  rss 37879808  fp 8c44dc1313a9a18c
+turn           rep 3  wall 0.36  cpu 2.82  rss 37994496  fp 8c44dc1313a9a18c
+report         rep 1  wall 77.41  cpu 554.61  rss 1111670784  fp d073ab9253983e1b
+report         rep 2  wall 69.60  cpu 552.63  rss 1125892096  fp d073ab9253983e1b
+report         rep 3  wall 71.68  cpu 553.78  rss 1135640576  fp d073ab9253983e1b
+play_turn      rep 1  wall 1.62  cpu 11.20  rss 65077248  fp 25eb77450c5a94c0
+play_turn      rep 2  wall 1.25  cpu 11.05  rss 63979520  fp 25eb77450c5a94c0
+play_turn      rep 3  wall 1.21  cpu 11.06  rss 64569344  fp 25eb77450c5a94c0
+play_river     rep 1  wall 0.04  cpu 0.03  rss 3014656  fp da3007b9c6cfffaa
+play_river     rep 2  wall 0.04  cpu 0.04  rss 3014656  fp da3007b9c6cfffaa
+play_river     rep 3  wall 0.04  cpu 0.03  rss 2998272  fp da3007b9c6cfffaa
+save           rep 1  wall 0.30  cpu 2.40  rss 146325504  fp 8f832d1fc49bdf89
+save           rep 2  wall 0.30  cpu 2.40  rss 146489344  fp 8f832d1fc49bdf89
+save           rep 3  wall 0.32  cpu 2.44  rss 146440192  fp 8f832d1fc49bdf89
+conc_turn4     rep 1  round wall 1.366  cpu 10.37  rss sum 107626496 max 27000832  fp 8c44dc1313a9a18c
+conc_turn4     rep 2  round wall 1.410  cpu 10.41  rss sum 107642880 max 26968064  fp 8c44dc1313a9a18c
+conc_turn4     rep 3  round wall 1.410  cpu 10.45  rss sum 108052480 max 27082752  fp 8c44dc1313a9a18c
+play100        rep 1  wall 0.10  cpu 0.09  rss 7553024  fp 8cbc942bf1caf611
+play100        rep 2  wall 0.10  cpu 0.09  rss 7569408  fp 8cbc942bf1caf611
+play100        rep 3  wall 0.10  cpu 0.09  rss 7553024  fp 8cbc942bf1caf611
+| case | n | wall s | CPU s | peak RSS MB | footprint MB | fingerprint | stable |
+|---|---|---|---|---|---|---|---|
+| turn | 3 | 0.360 | 2.85 | 37.9 | 36.4 | 8c44dc1313a9a18c | yes |
+| report | 3 | 71.680 | 553.78 | 1125.9 | 1091.6 | d073ab9253983e1b | yes |
+| play_turn | 3 | 1.250 | 11.06 | 64.6 | 63.3 | 25eb77450c5a94c0 | yes |
+| play_river | 3 | 0.040 | 0.03 | 3.0 | 1.9 | da3007b9c6cfffaa | yes |
+| save | 3 | 0.300 | 2.40 | 146.4 | 139.6 | 8f832d1fc49bdf89 | yes |
+| conc_turn4 | 3 | 1.410 | 10.41 | 107.6 | 101.5 | 8c44dc1313a9a18c | yes |
+| play100 | 3 | 0.100 | 0.09 | 7.6 | 4.3 | 8cbc942bf1caf611 | yes |

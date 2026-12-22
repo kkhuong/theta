@@ -1,0 +1,23 @@
+STEP golden exit 101
+test api_golden ... FAILED
+thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:389:22:
+thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:585:9:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.59s
+error: test failed, to rerun pass `-p theta-api --test golden_api`
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test cli_golden ... FAILED
+thread 'cli_golden' (17434) panicked at crates/theta-cli/tests/golden_cli.rs:230:5:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+error: test failed, to rerun pass `-p theta-cli --test golden_cli`
+error: 2 targets failed:
+STEP study exit 0
+test result: ok. 57 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.93s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.37s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.42s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+STEP study_cubecl_build exit 0
+STEP api_cubecl_build exit 0
+STEP release exit 0
+STEP docs exit 0
+docs cover every operation and command
+ALL-DONE

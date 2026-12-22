@@ -1,0 +1,16 @@
+$ theta ranges --help
+exit: 0
+--- stdout
+List the ranges of a ranges library file (HRC's rangesdata/custom.json); --add saves one
+
+Usage: theta ranges [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  
+
+Options:
+      --add <NAME> <RANGE>  Name and range to add, e.g. --add "6max/UTG open" "22+, ATs+"
+      --json                Print a JSON object instead of text
+      --no-tune             Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help                Print help
+--- stderr

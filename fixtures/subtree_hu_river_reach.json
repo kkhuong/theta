@@ -1,0 +1,1 @@
+{"input":{"load":"subtree_hu_river.hrcz","iterations":0,"seed":[1,2,3,4],"compact":true,"reach":{"node":4,"board":"Qh7d2c9s2s","round":3}},"reach":["6d5d:0.093, 8s7s:0.007, JcTc:0.003, QdQc:0.250, KsKd:0.808, AdAc:0.292, AhKh:0.089","KcQc:0.007, AdQd:0.001"],"reach_start":"[C50, X, X, X, X, X]"}

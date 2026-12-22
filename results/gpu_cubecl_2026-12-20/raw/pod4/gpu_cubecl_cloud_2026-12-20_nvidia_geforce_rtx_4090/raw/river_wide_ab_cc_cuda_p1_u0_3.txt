@@ -1,0 +1,1 @@
+RESULT {"spot":"river_wide","payoff":"plain","storage":"f32","path":"cc_cuda","iterations":300,"build_cold_ms":187.590259,"build_warm_ms":0.792262,"first_iter_ms":825.820671,"ms_per_iter":0.122183,"sync_ms":0.287931,"units":7,"gain_pct":0.031460,"ev_oop":467.865520,"ev_ip":532.134475,"bits":"24364c2e43dcc674","error":""}

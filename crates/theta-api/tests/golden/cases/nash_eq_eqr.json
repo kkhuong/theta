@@ -1,0 +1,60 @@
+{
+ "about": "nash with detail eq (EQ / EQR of preflop decisions, theta_preflop::eqr) as the GUI asks: heads-up push/fold chip EV, 3-handed chip EV (EQ against two ranges), 3-handed ICM (EQ only, EQR not defined), a small Monte Carlo tree",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [10, 10],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 50,
+    "detail": ["evs", "reach", "locks", "eq"],
+    "display": "table_equity",
+    "nodes": {"open": [], "depth": 1}
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [15, 12, 9],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_ante_first",
+    "iterations": 60,
+    "detail": ["evs", "reach", "eq"],
+    "nodes": {"open": [], "depth": 2}
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [15, 12, 5],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_ante_first",
+    "equity": {"model": "icm", "payouts": [50, 30, 20]},
+    "iterations": 60,
+    "detail": ["evs", "reach", "eq"],
+    "display": "table_equity",
+    "nodes": {"open": [], "depth": 1}
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [20, 20],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "engine": "monte_carlo",
+    "iterations": 20000,
+    "seed": 7,
+    "threads": 1,
+    "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"]},
+    "detail": ["evs", "reach", "eq"],
+    "nodes": {"open": [], "depth": 1}
+   }
+  }
+ ]
+}

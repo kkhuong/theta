@@ -1,0 +1,17 @@
+import sys,csv
+def load(p):
+    d={}
+    for r in csv.DictReader(open(p),delimiter='\t'): d[r['case']]=r
+    return d
+D=sys.argv[1]
+b=load(D+'/base/summary.tsv'); n=load(D+'/new/summary.tsv')
+def pct(x,y):
+    x=float(x);y=float(y)
+    if x==0: return '0' if y==0 else 'n/a'
+    return f"{(y-x)/x*100:+.1f} %"
+print("| case | wall s base | final | change | CPU s base | final | change | footprint MB base | final | change | peak RSS MB base | final | answers |")
+print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+for c in b:
+    x=b[c];y=n[c]
+    ans='same' if x['fingerprint']==y['fingerprint'] else ('not compared' if c=='mc6' else 'differs')
+    print(f"| {c} | {x['wall_s']} | {y['wall_s']} | {pct(x['wall_s'],y['wall_s'])} | {x['cpu_s']} | {y['cpu_s']} | {pct(x['cpu_s'],y['cpu_s'])} | {x['footprint_mb']} | {y['footprint_mb']} | {pct(x['footprint_mb'],y['footprint_mb'])} | {x['rss_mb']} | {y['rss_mb']} | {ans} |")

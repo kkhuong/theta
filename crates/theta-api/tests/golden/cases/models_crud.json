@@ -1,0 +1,378 @@
+{
+ "about": "model_list / get / save (v1 and v2 profiles) / copy / delete in a temporary models folder",
+ "steps": [
+  {
+   "op": "model_list",
+   "args": {}
+  },
+  {
+   "op": "model_get",
+   "args": {
+    "name": "nit"
+   }
+  },
+  {
+   "op": "model_get",
+   "args": {
+    "name": "station"
+   }
+  },
+  {
+   "op": "model_save",
+   "args": {
+    "name": "g1",
+    "profile": {
+     "description": "golden v1",
+     "preflop": {
+      "SB": {
+       "rfi": {
+        "raise": 0.3,
+        "call": 0.2,
+        "fold": 0.5
+       }
+      }
+     },
+     "postflop": {
+      "any": {
+       "stab": 0.6,
+       "fold_to_bet": 0.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "model_save",
+   "args": {
+    "name": "g2",
+    "profile": {
+     "version": 2,
+     "description": "golden v2",
+     "preflop": {
+      "BB": {
+       "vs_open": {
+        "fold": {
+         "value": 0.6,
+         "evidence": "measured",
+         "n": 30
+        },
+        "call": {
+         "value": 0.4,
+         "evidence": "measured",
+         "n": 30
+        }
+       }
+      },
+      "BTN": {
+       "rfi": {
+        "raise": {
+         "value": 0.5,
+         "evidence": "measured",
+         "n": 30
+        },
+        "fold": {
+         "value": 0.5,
+         "evidence": "measured",
+         "n": 30
+        }
+       }
+      }
+     },
+     "postflop": {
+      "flop": {
+       "cbet": {
+        "value": 0.7,
+        "evidence": "measured",
+        "n": 30
+       },
+       "fold_to_bet": 0.4,
+       "bet_size_pct": 50
+      }
+     },
+     "corrections": {
+      "BB": {
+       "vs_open": {
+        "base": {
+         "fold": {
+          "value": 0.6,
+          "evidence": "measured",
+          "n": 30
+         },
+         "call": {
+          "value": 0.4,
+          "evidence": "measured",
+          "n": 30
+         }
+        },
+        "cells": [
+         {
+          "raiser": "BTN",
+          "fold": {
+           "value": 0.5,
+           "evidence": "measured",
+           "n": 30
+          },
+          "call": {
+           "value": 0.5,
+           "evidence": "measured",
+           "n": 30
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "model_save",
+   "args": {
+    "name": "g2",
+    "profile": {
+     "description": "golden v1",
+     "preflop": {
+      "SB": {
+       "rfi": {
+        "raise": 0.3,
+        "call": 0.2,
+        "fold": 0.5
+       }
+      }
+     },
+     "postflop": {
+      "any": {
+       "stab": 0.6,
+       "fold_to_bet": 0.5
+      }
+     }
+    }
+   },
+   "error": true
+  },
+  {
+   "op": "model_save",
+   "args": {
+    "name": "g2",
+    "profile": {
+     "version": 2,
+     "description": "edited",
+     "preflop": {
+      "BB": {
+       "vs_open": {
+        "fold": {
+         "value": 0.6,
+         "evidence": "measured",
+         "n": 30
+        },
+        "call": {
+         "value": 0.4,
+         "evidence": "measured",
+         "n": 30
+        }
+       }
+      },
+      "BTN": {
+       "rfi": {
+        "raise": {
+         "value": 0.5,
+         "evidence": "measured",
+         "n": 30
+        },
+        "fold": {
+         "value": 0.5,
+         "evidence": "measured",
+         "n": 30
+        }
+       }
+      }
+     },
+     "postflop": {
+      "flop": {
+       "cbet": {
+        "value": 0.7,
+        "evidence": "measured",
+        "n": 30
+       },
+       "fold_to_bet": 0.4,
+       "bet_size_pct": 50
+      }
+     },
+     "corrections": {
+      "BB": {
+       "vs_open": {
+        "base": {
+         "fold": {
+          "value": 0.6,
+          "evidence": "measured",
+          "n": 30
+         },
+         "call": {
+          "value": 0.4,
+          "evidence": "measured",
+          "n": 30
+         }
+        },
+        "cells": [
+         {
+          "raiser": "BTN",
+          "fold": {
+           "value": 0.5,
+           "evidence": "measured",
+           "n": 30
+          },
+          "call": {
+           "value": 0.5,
+           "evidence": "measured",
+           "n": 30
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    "overwrite": true
+   }
+  },
+  {
+   "op": "model_save",
+   "args": {
+    "name": "g3",
+    "profile": {
+     "version": 3,
+     "description": "golden v2",
+     "preflop": {
+      "BB": {
+       "vs_open": {
+        "fold": {
+         "value": 0.6,
+         "evidence": "measured",
+         "n": 30
+        },
+        "call": {
+         "value": 0.4,
+         "evidence": "measured",
+         "n": 30
+        }
+       }
+      },
+      "BTN": {
+       "rfi": {
+        "raise": {
+         "value": 0.5,
+         "evidence": "measured",
+         "n": 30
+        },
+        "fold": {
+         "value": 0.5,
+         "evidence": "measured",
+         "n": 30
+        }
+       }
+      }
+     },
+     "postflop": {
+      "flop": {
+       "cbet": {
+        "value": 0.7,
+        "evidence": "measured",
+        "n": 30
+       },
+       "fold_to_bet": 0.4,
+       "bet_size_pct": 50
+      }
+     },
+     "corrections": {
+      "BB": {
+       "vs_open": {
+        "base": {
+         "fold": {
+          "value": 0.6,
+          "evidence": "measured",
+          "n": 30
+         },
+         "call": {
+          "value": 0.4,
+          "evidence": "measured",
+          "n": 30
+         }
+        },
+        "cells": [
+         {
+          "raiser": "BTN",
+          "fold": {
+           "value": 0.5,
+           "evidence": "measured",
+           "n": 30
+          },
+          "call": {
+           "value": 0.5,
+           "evidence": "measured",
+           "n": 30
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "error": true
+  },
+  {
+   "op": "model_get",
+   "args": {
+    "name": "g1"
+   }
+  },
+  {
+   "op": "model_get",
+   "args": {
+    "name": "g2"
+   }
+  },
+  {
+   "op": "model_copy",
+   "args": {
+    "from": "reg",
+    "to": "myreg"
+   }
+  },
+  {
+   "op": "model_copy",
+   "args": {
+    "from": "g2",
+    "to": "g2b"
+   }
+  },
+  {
+   "op": "model_list",
+   "args": {}
+  },
+  {
+   "op": "model_delete",
+   "args": {
+    "name": "g2b"
+   }
+  },
+  {
+   "op": "model_delete",
+   "args": {
+    "name": "nit"
+   },
+   "error": true
+  },
+  {
+   "op": "model_list",
+   "args": {
+    "dir": "{TMP}/elsewhere"
+   }
+  }
+ ],
+ "mask": [
+  "created",
+  "updated",
+  "path"
+ ]
+}
