@@ -41,8 +41,19 @@ impl Game {
         if self.is_compressed() {
             return Err("turn compression off before locking".into());
         }
+        if self.t.fast_iso {
+            self.sync_isomorphic();
+        }
         // Locks are kept on the nodes: shared river subtrees (compact storage) are built for good first.
         self.unshare_rivers();
+        // A decision of the reduced tree stands for its suit twins, whose paths the walk never names: a `skip` that
+        // leaves out one twin and not another (the user's nodelock on the 5h turn, not the 5d) needs the full tree.
+        if self.reduced {
+            let perms = suit_perms(&self.t.sym);
+            if !perms.is_empty() && skip_splits_twins(&self.root, player, &mut vec![("r:0".to_string(), None)], &perms, skip) {
+                self.expand_isomorphic();
+            }
+        }
         let hands = self.t.hands[player].clone();
         let weights = self.t.weights[player].clone();
         let mut locked = Vec::new();
@@ -50,6 +61,7 @@ impl Game {
         walk(&mut self.root, player, &hands, weights, "r:0".to_string(), &mut line, skip, f, &mut locked)?;
         if !locked.is_empty() {
             self.t.fast_iso = false;
+            self.expand_if_asymmetric();
             if self.iteration > 0 {
                 self.restart_pending = true;
             }
@@ -161,4 +173,64 @@ fn walk(
         _ => {}
     }
     Ok(())
+}
+
+/// Every suit permutation but the identity made of the swaps in `sym` (`tree::SUIT_PAIRS`): the twins of a path.
+fn suit_perms(sym: &[bool; 6]) -> Vec<[u8; 4]> {
+    let mut all = vec![[0u8, 1, 2, 3]];
+    let mut i = 0;
+    while i < all.len() {
+        for (k, &(a, b)) in crate::tree::SUIT_PAIRS.iter().enumerate() {
+            if sym[k] {
+                let mut q = all[i];
+                q.swap(a as usize, b as usize);
+                if !all.contains(&q) {
+                    all.push(q);
+                }
+            }
+        }
+        i += 1;
+    }
+    all.split_off(1)
+}
+
+/// Whether `skip` tells apart two suit twins (`perms`) of a decision of `player`. `parts` is the path so far, each
+/// part with its card when it is a deal.
+fn skip_splits_twins(n: &Node, player: usize, parts: &mut Vec<(String, Option<u8>)>, perms: &[[u8; 4]], skip: &dyn Fn(&str) -> bool) -> bool {
+    let join = |perm: Option<&[u8; 4]>, parts: &[(String, Option<u8>)]| {
+        let mut s = String::new();
+        for (i, (text, card)) in parts.iter().enumerate() {
+            if i > 0 {
+                s.push(':');
+            }
+            match (perm, card) {
+                (Some(q), Some(c)) => s.push_str(&crate::cards::card_str((c & !3) | q[(c & 3) as usize])),
+                _ => s.push_str(text),
+            }
+        }
+        s
+    };
+    match n {
+        Node::Action(a) => {
+            if a.player == player && a.actions.len() >= 2 && parts.iter().any(|p| p.1.is_some()) {
+                let here = skip(&join(None, parts));
+                if perms.iter().any(|q| skip(&join(Some(q), parts)) != here) {
+                    return true;
+                }
+            }
+            a.children.iter().any(|c| {
+                parts.push((child_id(a.invested, c), None));
+                let split = skip_splits_twins(c, player, parts, perms, skip);
+                parts.pop();
+                split
+            })
+        }
+        Node::Chance(c) => c.cards.iter().zip(c.built_children().iter()).any(|(&card, child)| {
+            parts.push((crate::cards::card_str(card), Some(card)));
+            let split = skip_splits_twins(child, player, parts, perms, skip);
+            parts.pop();
+            split
+        }),
+        _ => false,
+    }
 }

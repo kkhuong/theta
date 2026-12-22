@@ -635,9 +635,13 @@ pub(super) fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32])
             let mut ss = Buf::new(out.len());
             pk.load_strat(&mut ss);
             average_into(&ss, n, out);
+            a.play_locked(out);
         }
         // Low-memory mode (`KernelOptions::last_iterate`): no sums, the current strategy.
-        None if a.strat_sum.is_empty() && !a.regrets.is_empty() => regret_match_into(&a.regrets, n, out),
+        None if a.strat_sum.is_empty() && !a.regrets.is_empty() => {
+            regret_match_into(&a.regrets, n, out);
+            a.play_locked(out);
+        }
         None => average_into(&a.strat_sum, n, out),
     }
 }
@@ -796,7 +800,8 @@ pub(super) fn expand(g: &Tables, src: &mut Node, dst: &mut Node) {
                 }
                 _ => d.packed = s.packed.take(),
             }
-            d.set_strategy_lock(s.take_strategy_lock());
+            d.locked = s.locked;
+            d.extra = s.extra.take();
             s.children.par_iter_mut().zip(d.children.par_iter_mut()).for_each(|(sc, dc)| expand(g, sc, dc));
         }
         (Node::Chance(s), Node::Chance(d)) => {
@@ -857,6 +862,8 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
                 pd.regret_scale = ps.regret_scale;
                 pd.strat_scale = ps.strat_scale;
             }
+            d.locked = s.locked;
+            d.extra = s.extra.as_deref().map(|e| Box::new(super::symmetry::in_frame(e, perm)));
             for (sc, dc) in s.children.iter().zip(d.children.iter_mut()) {
                 copy_framed(g, sc, dc, f);
             }
