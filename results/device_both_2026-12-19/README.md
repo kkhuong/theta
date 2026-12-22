@@ -1,7 +1,7 @@
 # Device both: the CPU and the GPU together (2026-12-19, slot c)
 
-Kevin 2026-12-19: "Add a both mode: use both the GPU and CPU. When tuning, auto could be CPU only, GPU only, or both,
-depending on which is most efficient." theta must never be slower: auto picks only measured winners.
+Decided 2026-12-19: add a `both` mode that uses the GPU and the CPU together; after tuning, `auto` can be CPU only, GPU
+only or both, whichever is most efficient. theta must never be slower: auto picks only measured winners.
 
 **Ante structure**: none; every spot starts postflop, the pot dead money at the root.
 

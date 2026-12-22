@@ -1,6 +1,6 @@
 # EQR with GTO Wizard's pot, and EQR hidden where it does not exist (2026-12-17, slot c)
 
-Kevin's decision (2026-12-17): theta's EQR where a bet is outstanding uses GTO Wizard's pot, and the app shows no EQR
+Our decision (2026-12-17): theta's EQR where a bet is outstanding uses GTO Wizard's pot, and the app shows no EQR
 where GTO Wizard has none. EV and EQ are unchanged. Branch `theta-eqr-gtow-pot` (from main fdd2d81, the merge of
 `theta-gtow-reference`). Data: `fixtures/gtow/` (GTOW's library, 40.125bb 8-max MTT ChipEV, regular 0.125bb ante from
 the stack: theta `ante 0.125, ante_type regular, on_top false`; the river spots are solved heads-up BTN vs BB from
@@ -21,7 +21,7 @@ EQR = pot-share EV / (EQ x P), where (`theta_postflop::eqr::eqr_pot`, `postflop_
   Ks7d2c river R1.7-R10.6-R36.5, GTOW's BB range EQR uses P = 8.5 + 36.5 + 1.7 = 46.7, the first rule 45.0.
   `check_pot_rule.js` (this folder) replays every turn and river node of the six fixtures: the general form matches
   GTOW's range totals on **148 of 148** player-nodes (within 0.03bb), the first rule on 128 (all 20 misses are
-  re-raisers). Every case Kevin's request names gives the same P under both.
+  re-raisers). Every case the request names gives the same P under both.
 
 Worked examples (Ks7d2c river, starting pot 8.5):
 
@@ -144,7 +144,7 @@ EQ gap in points):
 | Th9h6c | river X-R9.6-R34.35 | BB | 47.15 | 56.8 | 151.0 | 150.7 | 0.4 |
 | Th9h6c | river X-R9.6-R34.35 | BTN | 32.00 | 56.8 | 37.4 | 35.7 | 0.4 |
 
-## The flop (Kevin, 2026-12-17: compare the flop too)
+## The flop (decided 2026-12-17: compare the flop too)
 
 `compare_gtow.js --flop` solves each fixture's flop root (pot 6.1bb, 37.7bb behind, 40.125bb 8-max library, regular
 0.125bb ante from the stack, BTN opens 2.3 and BB calls) from GTOW's two ranges at the flop root and compares the flop

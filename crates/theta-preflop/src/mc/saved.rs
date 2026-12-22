@@ -21,6 +21,7 @@ impl Decision {
         let store_kind = StoreKind::from_code(kind).ok_or_else(|| format!("the saved node has data of the unsupported type {kind}"))?;
         let buckets = buckets_of(kind, actions, values.len()).filter(|&b| b > 0).ok_or("the saved node has no buckets")?;
         let mut decision = Decision {
+            warm_up: 0,
             actor,
             street,
             children,

@@ -1,6 +1,6 @@
 # GTOW ICM reference spots: sources and derivation (2026-12-17)
 
-Kevin approved 2026-12-17: GTO Wizard (GTOW) ICM reference spots from real tournaments, with realistic stacks and
+Approved 2026-12-17: GTO Wizard (GTOW) ICM reference spots from real tournaments, with realistic stacks and
 average stacks at each stage, for later comparison with theta. Phase 1 (this folder + `fixtures/gtow/icm/`): spot
 definitions from public chip counts. Phase 2: the GTOW custom ICM solves of the same inputs (added to each spot's
 `gtow` block; see the end of this file). theta was not built or run.
@@ -15,7 +15,7 @@ Files here:
   (312 stacks, 467,200,055 with one count printed 5,500,055 = 5,500,000) seat-draw counts, descending: the combined
   field used for the bubble spot.
 
-**Multi-flight events (A1, A2)** (Kevin's rule 2026-12-17). A Day 1 flight spot would be its own tournament
+**Multi-flight events (A1, A2)** (our rule, 2026-12-17). A Day 1 flight spot would be its own tournament
 (`field: "flight"`: that flight's entries, players left and real stacks, and a standard payout ladder of the prize
 pool that flight collected, paying the share of the flight that makes Day 2 or is paid on Day 1; the ladder and its
 scaling recorded in the spot). This holds even when making Day 2 is not a cash (e.g. the WPT World Championship): the flight is still
@@ -24,7 +24,7 @@ players left = the combined count, field stacks = the union of the flights' bagg
 combined prize pool and payout ladder (whose bubble may come later, on Day 2 or 3). Every spot here is Day 2 or later, so a1/a2 spots are `"combined"` (none is a
 `"flight"` spot); b is one field (`"single"`).
 
-**Real money bubble, per event** (Kevin: it can fall on Day 1 or later; taken from each event's results, never
+**Real money bubble, per event** (it can fall on Day 1 or later; taken from each event's results, never
 assumed): A1 bubbled on **Day 2**, each Day 2 flight on its own (Day 2a at 234 left in L17, Day 2b at 204 left in
 L18); A2 bubbled on **Day 1**, each of the five flights at the end of its own Day 1 (~15% paid per flight); B (online,
 one field) bubbled at 112 left on its only day. Each spot records `vs_real_bubble` (before / at / after the real
@@ -74,8 +74,8 @@ never happened as such), every other spot is after the real bubble, in the money
   The earlier note "0.167bb" is this ratio. Levels about 8 minutes (screen timers).
 - **No public data**: CoinPoker's pages refuse automated reads (HTTP 403), no results or structure page exists, and
   the event is only in the client lobby. The first build (phase 1) could not open VAULT and estimated B. **Second
-  build (2026-12-17, Kevin's approval to read VAULT read-only): B is now taken from three real VAULT hands of
-  tournament 2568953** (Kevin played to the end of this event, 384 hands saved, down to heads-up):
+  build (2026-12-17, the owner's approval to read VAULT read-only): B is now taken from three real VAULT hands of
+  tournament 2568953** (the hero played to the end of this event, 384 hands saved, down to heads-up):
   `sqlite3 'file:<hand-vault.db>?immutable=1'` (`hands.data` JSON: level, players left, every seat's stack before
   posting, names, button). Real levels seen: L24 17.5K/35K (5,850), L27 30K/60K (10K), L36 150K/300K (50K, 8 and 6
   left), L43 500K/1M (167.5K, 3 left). Chips in play 72,504,000 at 6 left vs 717 x 100,000 = 71.7M in VAULT's
@@ -89,16 +89,16 @@ never published, so the button is put on the highest seat (SB = seat 1, BB = sea
 
 | Spot | Real data used | Estimated / constructed |
 |---|---|---|
-| `a1_bubble_441` | Payouts; L17 = the level the Day 2a bubble burst in; the union of both flights' real Day 2 seat-draw counts (Day 2a 420 stacks `chips.794678` + `chips.794675`, Day 2b 312 stacks `chips.795446`, all at L11) | **Combined field** (Day 2 on, Kevin's rule): the bubble = paid + 5 = 441 of the combined field. The flights really bubbled separately (Day 2a at 234 left, Day 2b at 204) with no published count, so the 441 stacks are the 732 real flight stacks resampled at 441 quantiles and scaled to 1,445,500,000 chips (41.0bb average); table = 8 of them at evenly spaced ranks, others = the remaining 433 |
+| `a1_bubble_441` | Payouts; L17 = the level the Day 2a bubble burst in; the union of both flights' real Day 2 seat-draw counts (Day 2a 420 stacks `chips.794678` + `chips.794675`, Day 2b 312 stacks `chips.795446`, all at L11) | **Combined field** (Day 2 on, our rule): the bubble = paid + 5 = 441 of the combined field. The flights really bubbled separately (Day 2a at 234 left, Day 2b at 204) with no published count, so the 441 stacks are the 732 real flight stacks resampled at 441 quantiles and scaled to 1,445,500,000 chips (41.0bb average); table = 8 of them at evenly spaced ranks, others = the remaining 433 |
 | `a1_itm_202` | Day 3 seat draw (`chips.795614`, 202 left, all in the money, fresh L21 100k/200k/200k): table T101 and the other 194 real stacks | none (published total 1,451,870,000, used as is) |
 | `a1_ladder_24` | Day 4 seat draw (`chips.795990`, 24 left, L31 1M/2M/2M): table T133, others T134 + T135 | none |
 | `a1_ftbubble_9` | 9-handed unofficial FT redraw (`chips.796101`, L34 2M/4M/4M) | none |
 | `a1_ft_8` | Official FT seat draw (`chips.796120`, L34) | none |
 | `a2_mid_137` | 137-left count after dinner on Day 2 (`chips.879559`, L20 20k/40k/40k, total 186,152,000) | No seat lists at that point: table = 8 mid-quantile stacks of the real 137, others = the remaining 129 real stacks |
 | `a2_ft_8` | FT seat draw (`chips.879911`, L31 250k/500k/500k, total 186,425,000) | none |
-| `b_mid_40` | VAULT hand cp-1794796206 (02:30:06 UTC, **39 left**: no hand was dealt at exactly 40; 41 left = a 4-handed table, 39 = the first full 5-max table), L27 30K/60K, ante 10K from each, button seat 3: SB Kevin (gtofinance) 3,985,600 / BB berylsteinbach 849,400 / HJ DeeBlade 1,579,000 / CO Patrik10 1,046,200 / BTN BobRossDad 1,009,600 | The 34 other stacks (shape of A2's real 137-left counts scaled to the remaining 64.03M chips) |
-| `b_ft_6` | VAULT hand cp-1794801634 (04:00:34 UTC, **6 left**, the first 6-handed hand), L36 150K/300K, ante 50K, button seat 3: LJ FlaustreJulia 17,399,000 / HJ PRPirate420 6,839,000 / CO pokertrader 14,549,000 / BTN ls16 20,930,000 / SB fickle820933677 6,335,000 / BB Kevin 6,452,000 | none |
-| `b_3h` | VAULT hand cp-1794805462 (05:04:22 UTC, **3 left**, the first 3-handed hand), L43 500K/1M, ante 167.5K, button seat 1: BTN pokertrader 41,697,500 / SB Kevin 10,417,500 / BB FlaustreJulia 20,387,500 | none |
+| `b_mid_40` | VAULT hand cp-1794796206 (02:30:06 UTC, **39 left**: no hand was dealt at exactly 40; 41 left = a 4-handed table, 39 = the first full 5-max table), L27 30K/60K, ante 10K from each, button seat 3: SB the hero (gtofinance) 3,985,600 / BB berylsteinbach 849,400 / HJ DeeBlade 1,579,000 / CO Patrik10 1,046,200 / BTN BobRossDad 1,009,600 | The 34 other stacks (shape of A2's real 137-left counts scaled to the remaining 64.03M chips) |
+| `b_ft_6` | VAULT hand cp-1794801634 (04:00:34 UTC, **6 left**, the first 6-handed hand), L36 150K/300K, ante 50K, button seat 3: LJ FlaustreJulia 17,399,000 / HJ PRPirate420 6,839,000 / CO pokertrader 14,549,000 / BTN ls16 20,930,000 / SB fickle820933677 6,335,000 / BB the hero 6,452,000 | none |
+| `b_3h` | VAULT hand cp-1794805462 (05:04:22 UTC, **3 left**, the first 3-handed hand), L43 500K/1M, ante 167.5K, button seat 1: BTN pokertrader 41,697,500 / SB the hero 10,417,500 / BB FlaustreJulia 20,387,500 | none |
 
 Spot table (bb, action order):
 
@@ -111,9 +111,9 @@ Spot table (bb, action order):
 | a1_ft_8 | 8 | 2M/4M + 4M | 45.2 | U8 41.2 U7 141.8 LJ 37.5 HJ 32.6 CO 8.2 BTN 28.6 SB 52.8 BB 19.0 |
 | a2_mid_137 | 137 | 20k/40k + 40k | 34.0 | U8 72.5 U7 10.2 LJ 33.1 HJ 15.5 CO 52.9 BTN 25.5 SB 41.8 BB 20.0 |
 | a2_ft_8 | 8 | 250k/500k + 500k | 46.6 | U8 49.4 U7 8.5 LJ 47.4 HJ 7.2 CO 73.0 BTN 123.0 SB 40.5 BB 23.8 |
-| b_mid_40 | 39 | 30K/60K, 10K each | 31.0 | HJ 26.3 CO 17.4 BTN 16.8 SB 66.4 (Kevin) BB 14.2 |
-| b_ft_6 | 6 | 150K/300K, 50K each | 40.3 | LJ 58.0 HJ 22.8 CO 48.5 BTN 69.8 SB 21.1 BB 21.5 (Kevin) |
-| b_3h | 3 | 500K/1M, 167.5K each | 24.2 | BTN 41.7 SB 10.4 (Kevin) BB 20.4 |
+| b_mid_40 | 39 | 30K/60K, 10K each | 31.0 | HJ 26.3 CO 17.4 BTN 16.8 SB 66.4 (hero) BB 14.2 |
+| b_ft_6 | 6 | 150K/300K, 50K each | 40.3 | LJ 58.0 HJ 22.8 CO 48.5 BTN 69.8 SB 21.1 BB 21.5 (hero) |
+| b_3h | 3 | 500K/1M, 167.5K each | 24.2 | BTN 41.7 SB 10.4 (hero) BB 20.4 |
 
 Earlier (estimated) B rows, replaced 2026-12-17: b_mid_40 40 left 17.5K/35K (5.85K) avg 51.2bb LJ 30.1 HJ 69.6 CO 64.3
 BTN 20.4 SB 5.0 BB 107.2; b_ft_6 110K/220K (36,667) avg 54.3bb LJ 52.7 HJ 107.7 CO 79.0 BTN 41.6 SB 23.6 BB 21.3;
@@ -140,19 +140,19 @@ Sources (all fetched 2026-12-17):
 
 ## GTOW limits
 
-- ICM field: at most 4,096 entrants (Kevin, 2026-12-17); every spot here is under it (largest 2,891).
+- ICM field: at most 4,096 entrants (decided 2026-12-17); every spot here is under it (largest 2,891).
 
 ## Payout ladders used
 
 Every spot uses the event's **real published ladder** (`payout_ladder_used` in each spot): A1 PokerNews 436 places,
-A2 PokerNews 281 places, B the CoinPoker lobby ladder (via VAULT). Kevin's default when a real ladder is missing
+A2 PokerNews 281 places, B the CoinPoker lobby ladder (via VAULT). Our default when a real ladder is missing
 (Day 1 flight spots, events without results): a standard ladder paying 12.5% of the field (15% for WSOP events); not
 needed here. `inputs_exact` in each spot says whether entries and players left are exact (all entries are; players
 left are real counts for every A1/A2 spot except the modelled `a1_bubble_441`; B's are chosen stages).
 
 ## Phase 2: GTOW custom ICM solves (collected 2026-12-17)
 
-One GTOW tab (Claude in Chrome, Kevin's session, GW 2.36), closed at the end. **17 GTOW runs** in all (11 preflop
+One GTOW tab (Claude in Chrome, our session, GW 2.36), closed at the end. **17 GTOW runs** in all (11 preflop
 trees: the 10 spots + a first test of `b_3h`; 3 postflop trees + 3 flop solves), far under the 260/hour cap; reads in
 library mode, no HTTP 429.
 
@@ -207,7 +207,7 @@ library mode, no HTTP 429.
 
 ### GTOW limits met
 
-- ICM field: at most 4,096 entrants (Kevin); the largest here is 2,891, so no field was cut.
+- ICM field: at most 4,096 entrants (our rule); the largest here is 2,891, so no field was cut.
 - No other limit was hit: a 441-left field with 433 explicit other stacks and a 436-place ladder solved in ~1 min;
   the 3-handed tree with a per-player ante (0.5bb of antes) solved; a 9-handed tree with a 4.2bb stack solved.
 - GW.build sends a payout level only for places that pay, so at 441 left GTOW got 436 levels with 441 players.

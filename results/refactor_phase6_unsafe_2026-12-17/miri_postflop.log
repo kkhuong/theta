@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.08s
-     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-postflop/87cfe176c618ed1b/out/theta_postflop-87cfe176c618ed1b)
+     Running unittests src/lib.rs (~/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-postflop/87cfe176c618ed1b/out/theta_postflop-87cfe176c618ed1b)
 
 running 14 tests
 test arena::tests::a_built_tree_is_one_arena_in_depth_first_order ... ignored, builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)

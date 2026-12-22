@@ -1,8 +1,26 @@
-# 3-player postflop on the GPU: design note (2026-12-21, draft)
+# 3-player postflop on the GPU: design note (2026-12-21; the Metal version is built)
 
-Kevin approved on 2026-12-21, after GPU locks: native Metal first, then CubeCL (no wgpu). **Tuning is part of done**:
+## As built (Metal)
+
+The rest of this note is the plan as approved. What the code does differently, and why:
+
+- **Terminals** use per-card exclusive prefix sums in GPU memory, not psi / phi tables in threadgroup memory (staging in
+  threadgroup memory measured slower). Two kernels: `term` for two or fewer hands live, where the sum over 52 cards
+  shrinks to the folded range's hands touching the traverser's, and `term3` for three. A static table gives each
+  strength group's place in every card segment, in place of binary searches.
+- **One dispatch per depth and kernel**, not one for the whole tree: value rows of depths two apart share memory, so a
+  terminal must be valued in its own depth's turn.
+- **Double-float** is the default for the terminal sums; compensated f32 (`THETA_GPU3_DF=0`) is for experiments.
+- **Suit isomorphism** is kept (no expansion to the full tree); 16-bit games are decoded to f32 on the GPU.
+- **Not built**: nodelocking, tournament payoffs, 16-bit rows on the GPU. They solve on the CPU with the reason.
+
+Results and the list of what is left: `results/gpu_3way_2026-12-21/README.md`.
+
+## The plan
+
+Approved on 2026-12-21, after GPU nodelocking: native Metal first, then CubeCL (no wgpu). **Tuning is part of done**:
 the job ends when the tuned GPU version beats the tuned 3-way CPU engine (branch theta-3way-speed) on every class
-`auto` sends to the GPU. No kernel code before the locks branch (theta-gpu-parity) is merged. The CPU 3-way engine
+`auto` sends to the GPU. No kernel code before the nodelocking branch (theta-gpu-parity) is merged. The CPU 3-way engine
 (`theta_postflop::multiway`) is being tuned bit-identically on theta-3way-speed: this work reads it, never edits it.
 
 ## Why, and the bar
@@ -31,7 +49,7 @@ the reach/value passes are heads-up's with a third reach row.
 1. **Host plan**: `subtree_plan`'s flattening (pre-order, levels, node tables) with a player count. Each node carries
    its acting player (0-2). The down pass carries three reach rows. Alternating updates: one up/down per traverser,
    three per iteration, as the CPU.
-2. **Decisions**: heads-up's `rm` / `up` with the player index generalised. Locks use the same lock table
+2. **Decisions**: heads-up's `rm` / `up` with the player index generalised. Nodelocking uses the same lock table
    (`subtree_plan::lock_entry`).
 3. **Chance**: card removal for three players (per-card hand lists), the chance factor, the sum over children.
 4. **Terminals**: one threadgroup per terminal and traverser (each player's ~400 hands fit threadgroup memory: why
@@ -71,7 +89,7 @@ the reach/value passes are heads-up's with a third reach row.
 - Solves:
   - the tiny 3-way river and turn of `tests/correctness.rs`, river_srp3 and turn_srp3;
   - gains and EVs against the CPU after the same iterations;
-  - f32 and low_memory, with and without a lock.
+  - f32 and low_memory, with and without nodelocking.
 - One leaf-net label spot end to end: class deltas against the CPU label within label noise.
 
 ## Tuning (part of done)

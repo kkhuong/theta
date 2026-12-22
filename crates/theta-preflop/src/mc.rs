@@ -278,6 +278,23 @@ impl Cell {
         self.0.store(value.to_bits(), Ordering::Relaxed);
     }
 
+    /// `add` for a cell no other thread writes meanwhile ([`Worker::shared`] false): a plain
+    /// load and store, the bits the first `compare_exchange` of [`Self::add`] would store.
+    #[inline(always)]
+    fn add_owned(&self, delta: f64) {
+        self.set(self.get() + delta);
+    }
+
+    /// `add`, or [`Self::add_owned`] when `shared` is false.
+    #[inline(always)]
+    fn add_in(&self, delta: f64, shared: bool) {
+        if shared {
+            self.add(delta)
+        } else {
+            self.add_owned(delta)
+        }
+    }
+
     fn add(&self, delta: f64) {
         let mut current = self.0.load(Ordering::Relaxed);
         loop {
@@ -507,7 +524,7 @@ impl Store {
     /// time; the edge of each action with a target moves by the distance of
     /// the strategy played from the target, scaled by the spread of the
     /// values seen and shrinking as the node is visited more.
-    fn update_target(&self, target: &Target, rng: &mut Rng, buffer: &[f64], at: usize, bucket: usize, weight: f64, reach: f64) {
+    fn update_target(&self, target: &Target, rng: &mut Rng, buffer: &[f64], at: usize, bucket: usize, weight: f64, reach: f64, shared: bool) {
         let n = self.actions;
         let (strategy, evs) = (&buffer[at..at + n], &buffer[at + n..at + 2 * n]);
         let mut ev = 0.0;
@@ -517,17 +534,17 @@ impl Store {
             }
         }
         let base = self.regrets(bucket);
-        let visits = self.visits.fetch_add(1, Ordering::Relaxed) + 1;
+        let visits = self.count_visit(shared);
         let mut time = 1.0 + self.data[0].get();
         if rng.next_int() as i32 % (time.sqrt().floor() as i32) == 0 {
             time = visits as f64;
             self.data[0].set(time);
         }
         for a in 0..n {
-            self.data[base + a].add(weight * (evs[a] - ev));
-            self.data[base + n + 1 + a].add(time * strategy[a]);
+            self.data[base + a].add_in(weight * (evs[a] - ev), shared);
+            self.data[base + n + 1 + a].add_in(time * strategy[a], shared);
         }
-        self.data[base + n].add(weight);
+        self.data[base + n].add_in(weight, shared);
         if reach > 0.0 {
             let copy = rng.next_int() as i32 % (time.sqrt().sqrt().floor() as i32) == 0;
             let step = reach / crate::jmath::pow(time, 1.0 / 2f64.sqrt());
@@ -542,7 +559,7 @@ impl Store {
             let spread = (target.high.get() - target.low.get()).max(0.0);
             for a in 0..n {
                 if !target.wanted[a].is_nan() {
-                    target.edge[a].add(spread * step * (target.wanted[a] - strategy[a]));
+                    target.edge[a].add_in(spread * step * (target.wanted[a] - strategy[a]), shared);
                     if copy {
                         target.edge_played[a].set(target.edge[a].get());
                     }
@@ -550,8 +567,21 @@ impl Store {
             }
             let reach = reach * time;
             for a in 0..n {
-                self.data[1 + a].add(reach * strategy[a]);
+                self.data[1 + a].add_in(reach * strategy[a], shared);
             }
+        }
+    }
+
+    /// Counts one update and returns the count: an atomic add, or with `shared` false (no other
+    /// thread updates this store meanwhile) a plain load and store of the same value.
+    #[inline(always)]
+    fn count_visit(&self, shared: bool) -> u64 {
+        if shared {
+            self.visits.fetch_add(1, Ordering::Relaxed) + 1
+        } else {
+            let visits = self.visits.load(Ordering::Relaxed) + 1;
+            self.visits.store(visits, Ordering::Relaxed);
+            visits
         }
     }
 
@@ -585,12 +615,12 @@ impl Store {
     /// Regrets are weighted by `weight` and the node's strategy sums by
     /// `reach`, the updating player's probability of getting here; both
     /// also by the number of updates so far.
-    fn update(&self, rng: &mut Rng, buffer: &[f64], at: usize, bucket: usize, weight: f64, reach: f64) {
+    fn update(&self, rng: &mut Rng, buffer: &[f64], at: usize, bucket: usize, weight: f64, reach: f64, shared: bool) {
         if weight <= 0.0 {
             return;
         }
         if let Some(target) = &self.target {
-            return self.update_target(target, rng, buffer, at, bucket, weight, reach);
+            return self.update_target(target, rng, buffer, at, bucket, weight, reach, shared);
         }
         let n = self.actions;
         let (strategy, evs) = (&buffer[at..at + n], &buffer[at + n..at + 2 * n]);
@@ -601,10 +631,10 @@ impl Store {
             }
         }
         let base = self.regrets(bucket);
-        let visits = self.visits.fetch_add(1, Ordering::Relaxed) + 1;
+        let visits = self.count_visit(shared);
         let mut time = 1.0 + self.data[0].get();
         if self.kind == StoreKind::NodeSums {
-            self.data[0].add(1.0);
+            self.data[0].add_in(1.0, shared);
         } else if rng.next_int() as i32 % (time.sqrt().floor() as i32) == 0 {
             // The counter is only read exactly now and then.
             time = visits as f64;
@@ -612,20 +642,20 @@ impl Store {
         }
         let weight = weight * time;
         for a in 0..n {
-            self.data[base + a].add(weight * (evs[a] - ev));
+            self.data[base + a].add_in(weight * (evs[a] - ev), shared);
         }
         if self.kind.weight() {
-            self.data[base + n].add(weight);
+            self.data[base + n].add_in(weight, shared);
         }
         if let Some(sums) = self.sums(bucket) {
             for a in 0..n {
-                self.data[sums + a].add(time * strategy[a]);
+                self.data[sums + a].add_in(time * strategy[a], shared);
             }
         }
         if self.kind.node_sums() && reach > 0.0 {
             let reach = reach * time;
             for a in 0..n {
-                self.data[1 + a].add(reach * strategy[a]);
+                self.data[1 + a].add_in(reach * strategy[a], shared);
             }
         }
     }
@@ -777,6 +807,9 @@ pub struct Decision {
     check_continues: bool,
     /// Actions fixed to a frequency per bucket (`my`); `None` for the rest.
     locks: Vec<Option<Vec<f64>>>,
+    /// Updates that [`Self::visits`] leaves out: those of warm-up rounds ([`McSolver::count_from_here`]).
+    /// 32 bits, in what was padding: a warm-up past 4 billion updates of one decision would show the rest.
+    warm_up: u32,
 }
 
 /// The strategy of a node with locked actions (`NodeStrategyStore.a(double[],
@@ -1050,6 +1083,8 @@ impl Decision {
             store.visits.store(store.data[0].get().round() as u64, Ordering::Relaxed);
         }
         self.store = store;
+        // `values` left them out already.
+        self.warm_up = 0;
     }
 
     pub fn unlock(&mut self, action: usize) {
@@ -1114,6 +1149,7 @@ impl Decision {
         if regrets {
             self.store.data[0].set(0.0);
             self.store.visits.store(0, Ordering::Relaxed);
+            self.warm_up = 0;
         }
         if kind.sums_apart() {
             self.store.read_in();
@@ -1125,9 +1161,9 @@ impl Decision {
         self.store.buckets()
     }
 
-    /// Number of regret updates at this node.
+    /// Number of regret updates at this node, without those of warm-up rounds ([`McSolver::count_from_here`]).
     pub fn visits(&self) -> u64 {
-        self.store.visits.load(Ordering::Relaxed)
+        self.store.visits.load(Ordering::Relaxed).saturating_sub(self.warm_up.into())
     }
 
     /// HRC's code for the layout of [`Self::values`] (`NodeStrategyStore.c()`).
@@ -1173,6 +1209,9 @@ impl Decision {
             values.push(f64::from(f32::from_bits(target.origin)));
         }
         values.extend(self.store.data.iter().map(Cell::get));
+        // The count a file shows is that of the final sampling; a hand with warm-up rounds is not sampled on from it.
+        let count = self.store.kind.prefix(self.children.len());
+        values[count] = (values[count] - f64::from(self.warm_up)).max(0.0);
         values
     }
 
@@ -1290,6 +1329,9 @@ impl End {
     }
 }
 
+/// A strength not evaluated yet ([`Deal::strength`]); real strengths are 1..=7462.
+const STRENGTH_UNKNOWN: i16 = i16::MIN;
+
 /// One sampled deal (`lV`).
 struct Deal {
     hands: Vec<usize>,
@@ -1298,8 +1340,9 @@ struct Deal {
     /// Bucket of each player on each street, filled in when first needed;
     /// preflop it is the hand class.
     buckets: [Option<Vec<usize>>; 4],
-    /// Seven-card strength of each player, computed when a showdown needs it.
-    strength: Option<Vec<i16>>,
+    /// Seven-card strength of each player, computed when a showdown first needs that player's
+    /// ([`STRENGTH_UNKNOWN`] until then; empty: none computed yet in this deal).
+    strength: Vec<i16>,
     /// Extra boards for showdowns ([`McSolver::set_runouts`]); `None` plays the dealt board only.
     runouts: Option<Box<runouts::Runouts>>,
 }
@@ -1310,19 +1353,39 @@ impl Deal {
         self.buckets[street].get_or_insert_with(|| abstraction.of(street, hands, boards))[player]
     }
 
-    fn strength(&mut self) -> &[i16] {
-        let (hands, board) = (&self.hands, self.boards[3]);
-        self.strength.get_or_insert_with(|| hands.iter().map(|&h| evaluate(board | combos().cards[h])).collect())
+    /// The outcome of the showdown at `end` on the dealt board (0 with one player left). Only the
+    /// strengths of the players in the pot are evaluated, once per deal each.
+    #[inline]
+    fn outcome(&mut self, end: &End) -> usize {
+        if end.players.len() < 2 {
+            return 0;
+        }
+        if self.strength.is_empty() {
+            self.strength.resize(self.hands.len(), STRENGTH_UNKNOWN);
+        }
+        let (cards, board) = (&combos().cards, self.boards[3]);
+        for &p in &end.players {
+            if self.strength[p] == STRENGTH_UNKNOWN {
+                self.strength[p] = evaluate(board | cards[self.hands[p]]);
+            }
+        }
+        end.outcome(&self.strength)
     }
 }
 
 /// Per-thread state: the generator and the scratch space of the traversal (`ma`).
 struct Worker {
     rng: Rng,
+    /// Other threads update the same stores meanwhile ([`McSolver::run_parallel`] with more than
+    /// one thread): regret and counter updates are atomic. Off for a worker that has the tree to
+    /// itself, whose updates are plain loads and stores of the same values (the same bits).
+    shared: bool,
     buffer: Vec<f64>,
     hands: Vec<usize>,
     /// Kept between deals: the generator and scratch space of the extra runouts.
     runouts: Option<Box<runouts::Runouts>>,
+    /// The last deal of [`McSolver::iterate`], whose vectors the next one reuses.
+    spare: Option<Deal>,
 }
 
 pub struct McSolver {
@@ -1335,6 +1398,9 @@ pub struct McSolver {
     /// Sum over all deals of each player's sampled EV.
     ev_sum: Vec<f64>,
     pub iterations: u64,
+    /// Deals before [`Self::count_from_here`]: `iterations` leaves them out, but the boards of the showdowns go on from
+    /// them (a run's boards are drawn from the count of deals before it).
+    warm_up: u64,
     rng: Rng,
     /// Set for a calculation that starts after the flop: hands come from
     /// ranges and part of the board is given.
@@ -1405,7 +1471,7 @@ impl McSolver {
             return Err("nobody has a decision in this hand".into());
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
+            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
         Ok((solver, map))
     }
 
@@ -1557,7 +1623,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err("nobody has a decision in this hand".into());
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
+        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
     }
 
     /// Runs `iterations` sampled deals on the calling thread. With the same
@@ -1565,7 +1631,7 @@ impl McSolver {
     pub fn run(&mut self, iterations: u64) {
         let n = self.setup.players();
         self.prepare_runouts();
-        let mut worker = Worker { rng: self.rng.clone(), buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None };
+        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
         worker.runouts = self.runouts_for(&worker.rng);
         let mut sums = vec![0.0; n];
         {
@@ -1600,13 +1666,14 @@ impl McSolver {
         let index = index.as_ref();
         let next = AtomicU64::new(0);
         let next = &next;
+        let shared = threads > 1;
         let sums: Vec<Vec<f64>> = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..threads)
                 .map(|t| {
                     scope.spawn(move || {
                         let rng = Rng::for_worker(seed, t);
                         let runouts = this.runouts_for(&rng);
-                        let mut worker = Worker { rng, buffer: vec![0.0; 1024], hands: vec![0; n], runouts };
+                        let mut worker = Worker { rng, shared, buffer: vec![0.0; 1024], hands: vec![0; n], runouts, spare: None };
                         let mut sums = vec![0.0; n];
                         loop {
                             let start = next.fetch_add(batch, Ordering::Relaxed);
@@ -1638,12 +1705,28 @@ impl McSolver {
             Some(dealer) => dealer.deal(&mut worker.rng, &mut worker.hands),
             None => Self::deal(worker),
         };
-        let classes = worker.hands.iter().map(|&h| table.class[h] as usize).collect();
         let mut runouts = worker.runouts.take();
         if let Some(r) = runouts.as_deref_mut() {
             r.clear();
         }
-        let mut deal = Deal { buckets: [Some(classes), None, None, None], hands: worker.hands.clone(), boards, strength: None, runouts };
+        // The last deal's vectors, refilled: no allocation per deal.
+        let mut deal = worker.spare.take().unwrap_or_else(|| Deal {
+            buckets: [Some(Vec::new()), None, None, None],
+            hands: Vec::new(),
+            boards,
+            strength: Vec::new(),
+            runouts: None,
+        });
+        deal.hands.clone_from(&worker.hands);
+        let classes = deal.buckets[0].get_or_insert_with(Vec::new);
+        classes.clear();
+        classes.extend(worker.hands.iter().map(|&h| table.class[h] as usize));
+        deal.buckets[1] = None;
+        deal.buckets[2] = None;
+        deal.buckets[3] = None;
+        deal.boards = boards;
+        deal.strength.clear();
+        deal.runouts = runouts;
         let reached = match index {
             Some(ix) => self.walk_all_ix(ix, worker, &mut deal, 0, 0),
             None => self.walk_all(worker, &mut deal, 0, 0),
@@ -1652,6 +1735,7 @@ impl McSolver {
             *sum += self.equity_at(reached, player, &mut deal);
         }
         worker.runouts = deal.runouts.take();
+        worker.spare = Some(deal);
     }
 
     // ---- equity realization hook (`crate::realize`, `mc::realization`) ----
@@ -1744,7 +1828,7 @@ impl McSolver {
     fn walk_all(&self, worker: &mut Worker, deal: &mut Deal, index: usize, at: usize) -> (usize, usize) {
         let d = match &self.nodes[index].kind {
             NodeKind::End(end) => {
-                let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
+                let outcome = deal.outcome(end);
                 return (index, outcome);
             }
             NodeKind::Decision(d) => d,
@@ -1766,7 +1850,7 @@ impl McSolver {
             };
             worker.buffer[at + n + a] = value;
         }
-        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, 1.0);
+        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, 1.0, worker.shared);
         reached
     }
 
@@ -1792,7 +1876,7 @@ impl McSolver {
     ) -> f64 {
         let d = match &self.nodes[index].kind {
             NodeKind::End(end) => {
-                let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
+                let outcome = deal.outcome(end);
                 return self.showdown(index, end, outcome, player, deal) + self.realized(index, player, deal);
             }
             NodeKind::Decision(d) => d,
@@ -1809,7 +1893,7 @@ impl McSolver {
                     let reach = if a == sampled { reach } else { 0.0 };
                     worker.buffer[at + n + a] = self.walk_one(worker, deal, d.children[a], player, own_decisions, reach, below);
                 }
-                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach);
+                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
                 return worker.buffer[at + n + sampled];
             }
         }
@@ -1845,7 +1929,7 @@ impl McSolver {
         let h = ix.hot[index];
         if h.flags & HOT_DECISION == 0 {
             let NodeKind::End(end) = &self.nodes[index].kind else { unreachable!() };
-            let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
+            let outcome = deal.outcome(end);
             return (index, outcome);
         }
         let (n, actor) = (h.actions as usize, h.actor as usize);
@@ -1866,7 +1950,7 @@ impl McSolver {
             };
             worker.buffer[at + n + a] = value;
         }
-        self.decision_at(index).store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, 1.0);
+        self.decision_at(index).store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, 1.0, worker.shared);
         reached
     }
 
@@ -1886,7 +1970,7 @@ impl McSolver {
         let h = ix.hot[index];
         if h.flags & HOT_DECISION == 0 {
             let NodeKind::End(end) = &self.nodes[index].kind else { unreachable!() };
-            let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
+            let outcome = deal.outcome(end);
             return self.showdown(index, end, outcome, player, deal) + self.realized(index, player, deal);
         }
         let (n, actor) = (h.actions as usize, h.actor as usize);
@@ -1903,7 +1987,7 @@ impl McSolver {
                     worker.buffer[at + n + a] =
                         self.walk_one_ix(ix, worker, deal, kids[a] as usize, player, own_decisions, reach, below);
                 }
-                self.decision_at(index).store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach);
+                self.decision_at(index).store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
                 return worker.buffer[at + n + sampled];
             }
         }
@@ -1938,6 +2022,34 @@ impl McSolver {
     pub fn restart_count(&mut self) {
         self.iterations = 0;
         self.ev_sum.iter_mut().for_each(|s| *s = 0.0);
+    }
+
+    /// The deals so far were a warm-up, played at other values than the hand's (the rounds of the realization): the
+    /// EVs, the deals and each decision's updates count from here on. What was learnt, and how it is weighted, stays.
+    pub fn count_from_here(&mut self) {
+        self.warm_up += self.iterations;
+        self.restart_count();
+        for node in &mut self.nodes {
+            if let NodeKind::Decision(d) = &mut node.kind {
+                d.warm_up = u32::try_from(d.store.visits.load(Ordering::Relaxed)).unwrap_or(u32::MAX);
+            }
+        }
+    }
+
+    /// Whether the average strategies left out deals the regrets kept: a "reset strategies", or the rounds of a
+    /// realization or leaf-net solve. An update adds the same weight to a hand class's strategy sums and to the
+    /// weight beside its regrets, so without either the two totals are equal.
+    pub fn strategies_restarted(&self) -> bool {
+        let (mut sums, mut weights) = (0.0, 0.0);
+        for d in self.nodes.iter().filter_map(Node::decision).filter(|d| d.store.kind == StoreKind::BucketSums) {
+            let (n, data) = (d.store.actions, &d.store.data);
+            for bucket in 0..d.buckets() {
+                let at = d.store.sums(bucket).expect("strategy sums per bucket");
+                sums += (at..at + n).map(|i| data[i].get()).sum::<f64>();
+                weights += data[d.store.regrets(bucket) + n].get();
+            }
+        }
+        sums < 0.999 * weights
     }
 
     /// What the tree's builder says of each decision's actions, as a tree read from a file has
@@ -2178,6 +2290,7 @@ fn decision_node(pos: &Position, actions: usize, abstraction: &dyn Buckets, stor
         return Err(format!("the abstraction has no buckets for player {actor} on street {street}"));
     }
     Ok(Decision {
+        warm_up: 0,
         actor,
         street,
         children: Vec::new(),

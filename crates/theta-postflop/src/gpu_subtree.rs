@@ -48,6 +48,7 @@ use objc2_metal::{
 };
 
 use crate::arena::BlockRef;
+use crate::gpu_submit::{command_buffer, commit, Submitted};
 use crate::gpu::{buffer, shareable, slice, wrap, zeros, Buffer, Pipeline};
 use crate::subtree_plan::{self, Plan, PlanOptions, GNode, FOLD};
 pub use crate::subtree_plan::Cut;
@@ -1223,9 +1224,53 @@ impl SubtreeSolver {
         }
     }
 
-    /// `count` iterations in one command buffer.
-    pub fn iterate(&mut self, count: u32) {
-        let cb = self.queue.commandBuffer().expect("Metal command buffer");
+    /// The value slots the last pass of a step must write: the first `units` units' roots in the dispatch order and
+    /// (`top`) the tree's root.
+    fn must_write(&self, units: usize, top: bool) -> Vec<usize> {
+        let roots = self.unit_roots[..units].iter().map(|&u| self.node_vslot[u as usize] as usize);
+        roots.chain((top && !self.single).then(|| self.node_vslot[0] as usize)).collect()
+    }
+
+    /// Marks those slots before a step (`crate::gpu_fault`).
+    fn mark_unwritten(&mut self, units: usize, top: bool) {
+        let (slots, maxh, len) = (self.must_write(units, top), self.maxh, self.vrow.length() / 4);
+        // SAFETY: `vrow` is our own shared buffer (never an arena), viewed at its whole length; called before a step is
+        // committed and after the one before it was waited for, so no command runs while the slice lives.
+        let rows: &mut [f32] = unsafe { slice(&mut self.vrow, len) };
+        for s in slots {
+            rows[s * maxh..(s + 1) * maxh].fill(crate::gpu_fault::UNWRITTEN);
+        }
+    }
+
+    /// Checks them after it, for the traverser `trav` of its last pass.
+    fn check_written(&self, units: usize, top: bool, trav: usize) -> Result<(), String> {
+        let rows = self.value_slots();
+        self.must_write(units, top).into_iter().try_for_each(|s| {
+            crate::gpu_fault::written(&rows[s * self.maxh..][..self.n[trav] as usize], "the subtrees' values")
+        })
+    }
+
+    /// Seconds one step's marks and check take (the timing test's figure).
+    #[cfg(test)]
+    pub(crate) fn mark_seconds(&mut self) -> f64 {
+        let t = std::time::Instant::now();
+        self.mark_unwritten(self.cut.units, true);
+        let _ = std::hint::black_box(self.check_written(self.cut.units, true, 1));
+        // The check stops at the first mark: read every slot, as a good step's check does.
+        let rows = self.value_slots();
+        let n: usize = self.must_write(self.cut.units, true).iter().map(|&s| rows[s * self.maxh..][..self.maxh].iter().filter(|x| x.is_finite()).count()).sum();
+        std::hint::black_box(n);
+        t.elapsed().as_secs_f64()
+    }
+
+    /// `count` iterations in one command buffer. An error (a command failed, or left no trace of having run:
+    /// `crate::gpu_fault`) leaves the rows unusable.
+    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+        if count == 0 {
+            return Ok(());
+        }
+        self.mark_unwritten(self.cut.units, true);
+        let cb = command_buffer(&self.queue)?;
         let enc = self.encoder(&cb);
         for _ in 0..count {
             self.iteration += 1;
@@ -1234,8 +1279,8 @@ impl SubtreeSolver {
             }
         }
         enc.endEncoding();
-        cb.commit();
-        cb.waitUntilCompleted();
+        commit(cb).wait()?;
+        self.check_written(self.cut.units, true, 1)
     }
 
     // ------------------------------------------------------------------ the GPU split's hooks (crate::gpu_split)
@@ -1265,18 +1310,19 @@ impl SubtreeSolver {
 
     /// Starts traverser `trav`'s pass of iteration `t` over the first `units` units of the dispatch order (committed,
     /// not waited for, no top walk); the caller walks the others and the top tree on the CPU (`crate::gpu_split`).
-    pub(crate) fn split_units_start(&self, t: u32, trav: u32, units: usize) -> Retained<ProtocolObject<dyn MTLCommandBuffer>> {
-        let cb = self.queue.commandBuffer().expect("Metal command buffer");
+    pub(crate) fn split_units_start(&mut self, t: u32, trav: u32, units: usize) -> Result<Submitted, String> {
+        self.mark_unwritten(units, false);
+        let cb = command_buffer(&self.queue)?;
         let enc = self.encoder(&cb);
         self.encode_pass(&enc, t, trav, units, false);
         enc.endEncoding();
-        cb.commit();
-        cb
+        Ok(commit(cb))
     }
 
-    /// Waits for a pass `split_units_start` committed.
-    pub(crate) fn split_wait(&self, units_cb: &ProtocolObject<dyn MTLCommandBuffer>) {
-        units_cb.waitUntilCompleted();
+    /// Waits for a pass `split_units_start` committed, and checks that it ran.
+    pub(crate) fn split_wait(&self, mut pass: Submitted, trav: u32, units: usize) -> Result<(), String> {
+        pass.wait()?;
+        self.check_written(units, false, trav as usize)
     }
 
     /// Hands of player `p`, and the most hands of either (a value row's stride).
@@ -1549,7 +1595,7 @@ mod tests {
                         cpu_red.iterate();
                         cpu_full.iterate();
                     }
-                    t.iterate(40);
+                    t.iterate(40).unwrap();
                     None
                 };
                 t.finish(&mut full);
@@ -1563,7 +1609,7 @@ mod tests {
                     if let Some((cb, cl)) = cpu_best {
                         // The last iterate: the best of the checkpoints (`crate::li_best`).
                         let (gb, gl) = crate::li_best(&mut g, |g, n| {
-                            s.iterate(n);
+                            s.iterate(n).unwrap();
                             s.sync_strategy_sums(g);
                             g.park_last_iterate();
                         });
@@ -1574,7 +1620,7 @@ mod tests {
                         assert!((0..2).all(|p| (vg[p] - vc[p]).abs() <= gl + cl), "{board} units {units:?}: EV {vg:?} vs {vc:?}");
                         continue;
                     }
-                    s.iterate(40);
+                    s.iterate(40).unwrap();
                     s.finish(&mut g);
                     for (name, x) in [("CPU reduced", &cpu_red), ("CPU full", &cpu_full), ("GPU full", &full)] {
                         match crate::gpu_answer_agrees(&g, x) {
@@ -1650,8 +1696,8 @@ mod tests {
         let mut s = SubtreeSolver::with_options(&mut g, share, units).unwrap();
         let cut = s.cut().clone();
         assert!(share || !s.is_shared(), "{what}");
-        s.iterate(25);
-        s.iterate(35);
+        s.iterate(25).unwrap();
+        s.iterate(35).unwrap();
         s.finish(&mut g);
         assert_eq!(g.iteration, 60);
         let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
@@ -1666,8 +1712,8 @@ mod tests {
         } else {
             let mut old = make();
             let mut o = crate::gpu::GpuSolver::new(&mut old).unwrap();
-            o.iterate(60);
-            o.finish(&mut old);
+            o.iterate(60).unwrap();
+            o.finish(&mut old).unwrap();
             let (ow, om) = strategy_gaps(&cpu, &old);
             eprintln!("  breadth-first GPU: strategy gap largest {ow:.2e} mean {om:.2e}");
             assert!(mean < om + 1e-3, "{what}: mean strategy gap {mean} (breadth-first GPU {om})");
@@ -1703,7 +1749,7 @@ mod tests {
                 for _ in 0..2 {
                     let mut g = game(board, &bets, cap, wide);
                     let mut s = SubtreeSolver::with_options(&mut g, true, Some(units)).unwrap();
-                    s.iterate(iters);
+                    s.iterate(iters).unwrap();
                     s.finish(&mut g);
                     let mut b = vec![];
                     bits(&g.root, &mut b);
@@ -1739,11 +1785,11 @@ mod tests {
                 cpu.iterate();
             }
             let mut s = SubtreeSolver::new(&mut g).unwrap();
-            s.iterate(ITERS / 2);
+            s.iterate(ITERS / 2).unwrap();
             s.sync_strategy_sums(&mut g);
             let mid = g.exploitability_per_player();
             assert!(mid[0].is_finite() && mid[1].is_finite());
-            s.iterate(ITERS / 2);
+            s.iterate(ITERS / 2).unwrap();
             s.finish(&mut g);
             let (gc, gg) = (cpu.exploitability_per_player(), g.exploitability_per_player());
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
@@ -1789,10 +1835,10 @@ mod tests {
             let mut s = SubtreeSolver::new(&mut g).unwrap();
             // (The river's arena is under a 16 KB page: copies.)
             assert!(s.is_last_iterate() && (s.is_shared() || board.len() > 12), "{board}: the f32 regret arena is shared");
-            s.iterate(ITERS / 2);
+            s.iterate(ITERS / 2).unwrap();
             s.sync_strategy_sums(&mut g);
             assert!(g.exploitability_fast().0.is_finite());
-            s.iterate(ITERS / 2);
+            s.iterate(ITERS / 2).unwrap();
             s.finish(&mut g);
             assert_eq!(g.iteration, ITERS);
             fn rows(n: &Node, out: &mut Vec<f32>) {
@@ -1834,12 +1880,12 @@ mod tests {
         }
         if std::env::var("SUBTREE_OLD").is_ok() {
             let mut s = crate::gpu::GpuSolver::new(&mut g).unwrap();
-            s.iterate(iters);
+            s.iterate(iters).unwrap();
             s.finish(&mut g);
         } else {
             let mut s = SubtreeSolver::with_options(&mut g, true, Some(units)).unwrap();
             eprintln!("{:?}", s.cut());
-            s.iterate(iters);
+            s.iterate(iters).unwrap();
             s.finish(&mut g);
         }
         fn rows(n: &Node, d: usize, path: String, out: &mut Vec<(String, usize, Vec<f32>, Vec<f32>)>) {
@@ -1929,10 +1975,10 @@ mod tests {
                 }
                 let mut s = SubtreeSolver::new(&mut g).unwrap();
                 assert!(s.is_last_iterate() && s.rows8 > 0, "{board}");
-                s.iterate(ITERS / 2);
+                s.iterate(ITERS / 2).unwrap();
                 s.sync_strategy_sums(&mut g);
                 assert!(g.exploitability_fast().0.is_finite());
-                s.iterate(ITERS / 2);
+                s.iterate(ITERS / 2).unwrap();
                 s.finish(&mut g);
                 assert_eq!(g.iteration, ITERS);
                 let (rg, rows8) = regrets_of(&g);
@@ -1985,7 +2031,7 @@ mod tests {
                 for share in [true, false] {
                     let mut g = li_game(board, true);
                     let mut s = SubtreeSolver::with_options(&mut g, share, Some(units)).unwrap();
-                    s.iterate(iters);
+                    s.iterate(iters).unwrap();
                     s.finish(&mut g);
                     let mut b = vec![];
                     bits(&g.root, &mut b);
@@ -2008,7 +2054,7 @@ mod tests16 {
     use crate::cards::parse_board;
     use crate::range::Range;
     use crate::tree::{Packed, TreeConfig};
-    use objc2_metal::{MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLComputeCommandEncoder, MTLCreateSystemDefaultDevice};
+    use objc2_metal::{MTLCommandBuffer, MTLCommandEncoder, MTLComputeCommandEncoder, MTLCreateSystemDefaultDevice};
 
     /// One thread per row: the row's scales (the largest |regret|, the largest sum), then every entry through
     /// `code16r` / `code16s` with the seeds `encode16` takes. `desc`: (first entry, entries) per row; `flags` bit 0:
@@ -2052,7 +2098,7 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
         let (sb, db, fb) = (buffer(&dev, &flat).unwrap(), buffer(&dev, &desc).unwrap(), buffer(&dev, &[flags]).unwrap());
         let (mut rb, mut wb, mut cb8) = (zeros(&dev, n * 2).unwrap(), zeros(&dev, n * 2).unwrap(), zeros(&dev, rows.len() * 8).unwrap());
         let queue = dev.newCommandQueue().unwrap();
-        let cb = queue.commandBuffer().unwrap();
+        let cb = command_buffer(&queue).unwrap();
         let enc = cb.computeCommandEncoder().unwrap();
         enc.setComputePipelineState(&pipe);
         for (i, b) in [&sb, &db, &rb, &wb, &cb8, &fb].into_iter().enumerate() {
@@ -2065,8 +2111,7 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
             MTLSize { width: 32, height: 1, depth: 1 },
         );
         enc.endEncoding();
-        cb.commit();
-        cb.waitUntilCompleted();
+        commit(cb).wait().unwrap();
         // SAFETY: our own buffers of `n` i16s / u16s and `2 * rows` floats; the command buffer has finished.
         let r = unsafe { slice::<i16>(&mut rb, n) }.to_vec();
         // SAFETY: as above.
@@ -2217,10 +2262,10 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
                 let mut g = game16(board, false);
                 let mut s = SubtreeSolver::with_options(&mut g, false, units).unwrap();
                 assert!(!s.is_last_iterate() && s.rows16 > 0, "{board}");
-                s.iterate(ITERS / 2);
+                s.iterate(ITERS / 2).unwrap();
                 s.sync_strategy_sums(&mut g);
                 assert!(g.exploitability_fast().0.is_finite());
-                s.iterate(ITERS / 2);
+                s.iterate(ITERS / 2).unwrap();
                 s.finish(&mut g);
                 assert_eq!(g.iteration, ITERS);
                 let (mut c, mut o) = (game16(board, false), game16(board, true));
@@ -2274,7 +2319,7 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
                 for _ in 0..2 {
                     let mut g = game16(board, false);
                     let mut s = SubtreeSolver::with_options(&mut g, false, Some(units)).unwrap();
-                    s.iterate(iters);
+                    s.iterate(iters).unwrap();
                     s.finish(&mut g);
                     let mut b = vec![];
                     bits(&g.root, &mut b);

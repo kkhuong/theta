@@ -1,0 +1,9 @@
+# old: the order of 2026-12-20 and before (AUDIT_OLD, a scratch switch in postflop_place); new: this fix. Seed 7 ran first, one program per side.
+RES seed 8 old 20bb SB ev +0.369; F, X      14.9%  92o; C0.5      48.0%  44+
+RES seed 8 old 60bb SB ev +0.294; F, X      10.2%  A7o; C0.5      52.6%  AA,
+RES seed 8 new 20bb SB ev +0.402; F, X      12.6%  92o; C0.5      61.2%  55+
+RES seed 8 new 60bb SB ev +0.530; F, X       4.4%  72o; C0.5      49.8%  AA:
+RES seed 9 old 20bb SB ev +0.364; F, X      13.5%  83o; C0.5      48.7%  44+
+RES seed 9 old 60bb SB ev +0.307; F, X       9.3%  A6o; C0.5      50.8%  AA,
+RES seed 9 new 20bb SB ev +0.400; F, X      13.1%  92o; C0.5      62.4%  55+
+RES seed 9 new 60bb SB ev +0.524; F, X       3.5%  62o; C0.5      56.9%  AA,

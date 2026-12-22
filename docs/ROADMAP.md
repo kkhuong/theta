@@ -1,13 +1,19 @@
 # Theta Solver roadmap
 
-Planned and possible work, in order where an order is decided. Moved from the README on 2026-12-17 (Kevin: the README is for poker players).
+Planned and possible work, in order where an order is decided. Moved from the README on 2026-12-17 (the README is for poker players).
 
 **Done: the December 2026 refactor** (complete 2026-12-17): all phases 0-6 merged, check-arch strict at 0
 violations, final benchmark against the phase 0 baseline in
 [results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)
 ([REFACTOR_2026-12.md](REFACTOR_2026-12.md)).
 
-**Done: raise sizes by raise level in postflop trees** (2026-12-17; Kevin approved): per player and street, the first
+**Done: splash pots in preflop** (2026-12-20; approved; a GTOpen feature): `splash` (chips) is dead money the
+house adds before the deal, in every preflop engine (enumerated FP / CFR+, Monte Carlo, ICM, MTT ICM, FGS: this hand
+only), raked with the pot and in the flop pot; the API, `theta nash --splash`, saves and the app's spot and cash forms
+take it. Default 0 is the old game bit for bit; a splash of S is the BB-ante-of-S game to the bit
+(`crates/theta-preflop/tests/splash.rs`; USAGE section 5, "Splash pots").
+
+**Done: raise sizes by raise level in postflop trees** (2026-12-17; approved): per player and street, the first
 raise, the re-raise and later raises can have their own sizes (`"raise": "33,55 | a"`, UPI `raise2`...), so GTO
 Wizard's library turn trees are built exactly; existing trees unchanged
 ([results/raise_levels_2026-12-17](../results/raise_levels_2026-12-17/README.md)). The 3-player mode still has one
@@ -17,7 +23,7 @@ raise list.
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md)). **Next:** the code-quality items and the
 order after the refactor.
 
-**Queued: desktop-native saving and opening (Kevin, 2026-12-18), after the engine items.** theta is a desktop app now
+**Queued: desktop-native saving and opening (decided 2026-12-18), after the engine items.** theta is a desktop app now
 (a web app may come later), and sims are expensive, so they are saved once and opened, never solved twice. The shell
 (`crates/theta-desktop`) today shows the web page as it is: Open is an in-page folder browser, a saved copy goes to
 Downloads, there is no native menu, no file association and no drop. Build: a native File menu (New Sim, Open… ⌘O,
@@ -32,7 +38,7 @@ Design: the redesign canvas, boards "Desktop app: File menu" and "Desktop app: S
 Format and Precision come in a small sheet before the system's panel (the panels take no extra controls), and on
 Windows / Linux a double-clicked file starts a second window (no single-instance hand-off yet).
 
-**Next: cross-platform efficiency (Kevin, 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
+**Next: cross-platform efficiency (decided 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
 and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big
 Linux servers items below. Found on 2026-12-18: theta's CI has never run (`.github/workflows/ci.yml` triggers only in a
 theta mirror, which does not exist), and x86_64 builds use the SSE2 baseline, so the loops LLVM vectorises run at half
@@ -53,7 +59,7 @@ the AVX2 width (Apple silicon has no such gap).
    `gpu-wgpu`), the Mac's subtree kernel in WGSL through wgpu (Vulkan, DX12; NVIDIA, AMD, Intel) over the shared host
    plan `subtree_plan`; opt-in `device: "gpu"`, tested against the CPU on every CI run (Mesa lavapipe, WARP). wgpu over
    CUDA / HIP (`gpu-rt`) because only it is testable on GPU-less CI and covers every vendor with one kernel.
-   **Next: the speed measurement on a real GPU** (not done; Kevin's AWS budget, $15 in all, cost shown before the
+   **Next: the speed measurement on a real GPU** (not done; AWS budget $15 in all, cost shown before the
    run, auto-terminating): one `g6.xlarge` (NVIDIA L4, about $0.80/h) for at most an hour, optionally a `g4ad.xlarge`
    (AMD V520, about $0.38/h): the kernel's tests with `THETA_GPU_TEST=1`, then CPU vs wgpu on river_polar, river_srp,
    river_big, river_wide and turn (chip EV, ICM, low_memory), medians of 3, the unchecked-shader and two-sweep-set
@@ -74,8 +80,8 @@ Not scheduled yet:
   `gpu-wgpu`; cross-platform item 3 above); its speed on real hardware is the open measurement.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
-- **Study speed: Fast mode and Default mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
-  home he can wait for exact ones.
+- **Study speed: Fast mode and Default mode (decided 2026-12-17).** On a tournament break a player needs answers in seconds; at
+  home exact ones are worth the wait.
   1. **Done (2026-12-17): Fast mode / Default mode** in the app, CLI and API (`mode`; docs/USAGE.md §15): Fast stops at
      1.5 % of the pot or 60 s, simplifies the tree when theta's estimate says the full one would not make it, runs
      150 preflop iterations (Monte Carlo 250,000 deals), always shows the accuracy reached, and Exact continues the
@@ -87,7 +93,7 @@ Not scheduled yet:
      flops each, 8-max push/fold). Next: packs generated from a tournament's structure, payouts and stack ranges
      (push/fold, reshoves, ICM), and answers for suit-equivalent boards (a pack answers only the exact board text).
   3. Later layers make both modes faster: warm-start nets, then value nets as an instant mode.
-  4. **Direction (Kevin, 2026-12-17): Fast mode becomes inexact solving.** Today's Fast mode stays (off by default)
+  4. **Direction (decided 2026-12-17): Fast mode becomes inexact solving.** Today's Fast mode stays (off by default)
      but is only modestly faster (1.4–2x where Default is already quick) and gets big speedups only by cutting bet
      sizes, which changes the strategy. Its future: fast answers from nets (value / warm-start), learned or cached
      subgames and other approximations, on the tree the user built; accuracy still matters and is always measured
@@ -96,24 +102,24 @@ Not scheduled yet:
   - **CI clippy is red on main (found 2026-12-17):** `-D correctness` fails on theta-pio's `eq_op` lint in
     `walk/v4_large.rs`, `walk/v4_small.rs` and `street0.rs` (a value compared with itself). Fix first, with the
     clippy gate below.
-  - **Code quality (Kevin, 2026-12-16):** `cargo clippy` as a merge gate (`-D warnings` in `scripts/integrate.sh`);
+  - **Code quality (decided 2026-12-16):** `cargo clippy` as a merge gate (`-D warnings` in `scripts/integrate.sh`);
     named settings structs for the 36 functions with too many arguments; one coverage measurement (`cargo llvm-cov`)
     and tests where engine code is uncovered; `// @ts-check` type checks in the app's JavaScript.
   - **Split theta-pio's big files later:** `session.rs` (21k lines) and `street0.rs` into modules by command group.
-    Not in the refactor (Kevin, 2026-12-16): compatibility code that rarely changes, with a documented size exception
+    Not in the refactor (decided 2026-12-16): compatibility code that rarely changes, with a documented size exception
     in `scripts/check-arch.sh` until then.
-  - **EQ / EQR later (Kevin, 2026-12-17):** preflop EQ against three or more opponents, and EQ / EQR for multiway
+  - **EQ / EQR later (decided 2026-12-17):** preflop EQ against three or more opponents, and EQ / EQR for multiway
     postflop solves (`postflop_solve_multiway`) and hands opened in the preflop viewer.
   - **UI review pass:** every page against what GTO Wizard users expect, after EV / EQ / EQR and the light-only,
     no-scroll range changes.
-  - **Order after the refactor (Kevin, 2026-12-17):**
+  - **Order after the refactor (decided 2026-12-17):**
     1. **Safety layer and tooling, first:** debug assertions on in tests; an AddressSanitizer run of the suite;
        differential tests of every fast kernel against a safe reference (random boards, ranges, trees); index types
        that can only hold valid card / combo / class indices; compile-time-checked layouts where possible; Kani
        (model checking of `unsafe` blocks) and clippy's unsafe lints (`undocumented_unsafe_blocks`,
        `multiple_unsafe_ops_per_block`) evaluated; a `checked-kernels` build switch. Applied to every existing
        `unsafe` module.
-       **Unsafe gate (Kevin, 2026-12-17):** every `unsafe` site is listed in `safety/unsafe_sites.toml` with its
+       **Unsafe gate (decided 2026-12-17):** every `unsafe` site is listed in `safety/unsafe_sites.toml` with its
        `SAFETY:` notes, safe variant (`checked-kernels`), random-input differential test, Kani proof or Miri test,
        and AddressSanitizer coverage (memory-mapped files: validation at load); an impossible check needs a written
        reason. A static check on every commit / push, the heavy checks in `integrate.sh` when a merge touches an
@@ -131,7 +137,7 @@ Not scheduled yet:
     2. **Micro-optimisation of the engines, profile-driven,** each change A/B-measured and behind the safety layer:
        the range-table layout below; the 3-way showdown kernels (256-entry tables / index masks, then explicit SIMD as
        an experiment); unchecked reads only where the A/B shows ~2 %+; then the rest of the hot paths by profile.
-       **Down to the micro level, over the whole merged codebase (Kevin, 2026-12-17):** profile every benchmark
+       **Down to the micro level, over the whole merged codebase (decided 2026-12-17):** profile every benchmark
        (preflop Nash, FGS / ICM, MC, postflop river / turn / flop, 3-way, Pio import); read each hot function down to
        its assembly (bounds checks left in, loops that do not vectorise, divisions, branches, f64 where f32 is
        enough); sweep the rest for cheap wins (allocations and clones in loops, hashing, `Vec<Vec<_>>` → flat arrays,
@@ -141,11 +147,11 @@ Not scheduled yet:
        postflop `storage: "compact"` (8-bit river regrets, no sums: the GTO Wizard-exact Ks7d2c flop tree 80.1 GB ->
        14.0 GB estimated); GTOpen sampling gate 0 failed (2 runouts take 0.92 of 8's time: stopped). Saves are written and
        installed a batch of chunks at a time. Smaller node metadata for compact trees: done 2026-12-18 (item 3 below).
-       **Spike guard** (Kevin 2026-12-18; done 2026-12-18, [results/spike_guard_2026-12-18](results/spike_guard_2026-12-18/README.md)):
+       **Spike guard** (decided 2026-12-18; done 2026-12-18, [results/spike_guard_2026-12-18](results/spike_guard_2026-12-18/README.md)):
        the last-iterate modes (low_memory, compact) classify every exploitability check (robust: Theil–Sen trend, MAD,
        modified z-score, relative and absolute rises); a limit that arrives in a spike gets a grace (+25 %, checks
        twice as close) and an answer still spiking is flagged (`accuracy_warning`, the app's Unstable badge).
-       **Settled-root check** (Kevin 2026-12-18; done 2026-12-18,
+       **Settled-root check** (decided 2026-12-18; done 2026-12-18,
        [results/settled_root_2026-12-18](results/settled_root_2026-12-18/README.md)): a solve with `settle` stops at its
        target only once the root's and IP's after-check range-weighted frequencies moved under 5 points over the last
        half of the solve (100 iterations at least; smoothed in the last-iterate modes; spikes left out), else at its
@@ -173,7 +179,7 @@ Not scheduled yet:
        each check both ways. Off must give the same bits. Gate 0 first: `mc6` with 2 vs 8 runouts must differ by more
        than 20 %. The prediction is that it will not pay
        ([docs/research/gtopen_sampling_2026-12-17.md](research/gtopen_sampling_2026-12-17.md)).
-       **Next three, queued by Kevin 2026-12-18, in this order, after the spike guard merges** (all three touch
+       **Next three, queued 2026-12-18, in this order, after the spike guard merges** (all three touch
        theta-postflop's storage and solve loop; each A/B-measured in the night window, answers certified by the
        exploitability check as always):
        1. ~~**GPU for `low_memory` and `storage: "compact"`.**~~ Done 2026-12-18
@@ -182,7 +188,7 @@ Not scheduled yet:
           differential tests against the CPU at its own rounding noise. Faster only with exact bunching (4.7-7.6x per
           iteration), so `auto` takes it there; chip EV and ICM stay on the CPU (0.5-0.97x). Open: a subtree-major
           GPU kernel (a river subtree per threadgroup, rows on chip), which would beat the CPU on chip EV and bound
-          the GPU's memory by a batch (today its working rows make compact save nothing there). **Queued by Kevin
+          the GPU's memory by a batch (today its working rows make compact save nothing there). **Queued
           2026-12-18 as item 4, after item 3** (its depth-first rows are the layout it reads): build and evaluate it,
           river first (stop there if it does not beat the CPU on chip EV), and keep and merge it only if it measures
           faster; otherwise record the measurements and leave it out.
@@ -193,10 +199,10 @@ Not scheduled yet:
           its thread's registers; CPU agreement at f32 noise, bit-identical across cuts and repeats. Night medians:
           theta-check's river_srp a tie with the CPU (0.0614 vs 0.0615 ms), river_polar a loss (1.2 us on the CPU),
           bigger rivers 1.9x faster, the turn 0.77x; 1.3-3.2x faster than today's breadth-first GPU path and 16x less
-          GPU working memory on the turn. **Merged 2026-12-19 as the `device: "gpu"` kernel** (Kevin's OK;
+          GPU working memory on the turn. **Merged 2026-12-19 as the `device: "gpu"` kernel** (the owner's OK;
           `theta_postflop::gpu_kernel`, results/gpu_subtree_2026-12-18/merge): the breadth-first kernel remains the
           fallback for exact bunching, compact storage and ranges under 64 hands; `run.gpu_kernel` names the kernel;
-          `auto` unchanged on this Mac. Next (Kevin 2026-12-19, "build the right supports", one branch each, so the
+          `auto` unchanged on this Mac. Next (decided 2026-12-19: build the missing supports, one branch each, so the
           fallback can go): ~~compact 8-bit rows and trimmed rows~~ (done 2026-12-19, results/gpu_subtree_compact_2026-12-19:
           compact rivers / turns 1.4-2.5x the CPU; flop trees measured slower on the subtree kernel, so they route to
           breadth-first until its top walk is parallel; since 2026-12-20 the breadth-first kernel's terminals are
@@ -204,13 +210,13 @@ Not scheduled yet:
           subtree kernel on river_srp and turn_srp at 16x the memory: re-measure the routing, results/
           gtopen_port_2026-12-20), shared rivers natively, locks, 16-bit storage, exact
           bunching (kept on whichever kernel is faster), small ranges; then a measurement on a discrete GPU
-          (slot b's CUDA / HIP port, branch theta-gpu-xplat). **CPU and GPU together** (device `both`, Kevin
+          (slot b's CUDA / HIP port, branch theta-gpu-xplat). **CPU and GPU together** (device `both`, decided
           2026-12-19): engine `theta_postflop::gpu_split` (the subtree kernel's units split between the GPU and the CPU
           each pass, the top tree on the CPU; results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU on this
           Mac, f32 a tie; the `device` value, tune's three-way choice and batch-level both are slot c's
           (theta-device-both). Compact runs in the split too (1.13-1.34x over the CPU on this Mac).
-       5. **Device both: the CPU and the GPU together** (Kevin 2026-12-19: "use both the GPU and CPU; auto picks CPU
-          only, GPU only or both by what is most efficient"; theta must never be slower). Slot c (theta-device-both):
+       5. **Device both: the CPU and the GPU together** (decided 2026-12-19: use both the GPU and the CPU; auto picks CPU
+          only, GPU only or both by what is most efficient; theta must never be slower). Slot c (theta-device-both):
           `device` cpu | gpu | both | auto on postflop_solve, postflop_report (and so report_queue, the Sims screen and
           the report cache), the CLI's `postflop solve --device`; refusals fall back with the reason; tuning file
           format 2 (cpu / gpu / `{"both": share}` per class, the devices measured listed; format 1 is measured again);
@@ -247,17 +253,17 @@ Not scheduled yet:
           list: hands a turn or river card blocks, one river subtree shape per runout, fewer bits). The first two
           done 2026-12-19 ([results/compact_river_2026-12-19](results/compact_river_2026-12-19/README.md)): 11.33 ->
           9.17 GB estimated; still over 8 GB, so the full run waits for the third (6-bit river codes: an accuracy
-          question for Kevin). Since 2026-12-19 (later) the two levers apply only when the compact tree does not fit
+          question for the owner). Since 2026-12-19 (later) the two levers apply only when the compact tree does not fit
           the memory limit without them (they cost 3-10 % per flop iteration in a quiet A/B; a tree that fits runs the
           base speed path: `compact_levers` in the estimate, same README "Levers on demand").
     3. Multiway leaf net, then warm-start nets (below).
-  - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
+  - **First in the speed queue (decided 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the
     same additions in the same order (bit-identical answers), measured with `scripts/bench.sh ab`. Free summation
     order (the same goal by reordering sums) gave only 3-8 % and moved fictitious-play results past the
     iterative-solver bar, so it stays dropped unless SIMD on top of the new layout makes it worth 20 %+
     ([results/speed_fgs_icm_2026-12-16/README.md](results/speed_fgs_icm_2026-12-16/README.md)).
-  - **GTO Wizard-style ICM setup (Kevin, 2026-12-17), queued after today's jobs, beside the speed pass (~2 days):**
+  - **GTO Wizard-style ICM setup (decided 2026-12-17), queued after today's jobs, beside the speed pass (~2 days):**
     1. ~~A quick tournament form: payouts, players left, total entrants, average stack and the table's stacks, then
        one Solve (MTT ICM over the generated field, preflop and postflop).~~ **Done 2026-12-17:** Preflop's
        **Quick MTT** (players left / places paid up front, the field by average or listed, the table by position in
@@ -268,8 +274,8 @@ Not scheduled yet:
        tournament) and pasted lobby tables in any common format; a real ladder always wins. USAGE §4.
     3. theta vs GTO Wizard on 5–10 identical ICM spots (same payouts and field, preflop and postflop), every gap
        explained, in `results/`. Later the same form describes the spots for final-table net training data
-       (Kevin prefers FT solves as net training data over a big FT presolve library).
-  - **Edit the tree after a solve, GTO Wizard style (Kevin, 2026-12-17), queued:** pick any postflop decision of a
+       (we prefer FT solves as net training data over a big FT presolve library).
+  - **Edit the tree after a solve, GTO Wizard style (decided 2026-12-17), queued:** pick any postflop decision of a
     solved tree, add or remove a bet / raise size or a whole action there, and solve again, the rest of the tree
     warm-starting from the old solve. Today sizes are set before solving (`bets`, per-level raises, `allin_commit`,
     live caps; Pio's `add_line` / `remove_line` in theta-pio), and solved preflop / MTT trees can only prune. Node
@@ -277,7 +283,7 @@ Not scheduled yet:
     line step (add size, remove action, lock, solve again). The mapping exists (theta-postflop `warm::transfer`,
     2026-12-18), but expect little: a turn solved to 0.3 % with one size added starts at 3.3 % of the pot and needs
     200 of a cold solve's 240 iterations (results/warm_start_2026-12-18).
-  - **Next (Kevin approved, 2026-12-16), after the range-table layout:**
+  - **Next (approved 2026-12-16), after the range-table layout:**
     1. **Multiway leaf net:** EQR for pots that see a flop three-way (open + flat + BB, called squeezes). Today those
        ends use averages ("kind means"); train on exact 3-way flop solves from theta-postflop's 3-player mode (now
        2-4.5x faster), check against held-out exact solves and the 3-way benchmark spots.
@@ -290,9 +296,35 @@ Not scheduled yet:
   - A value net for ICM spots: a first ICM leaf net exists (`postflop: leafnet` with `icm: true`, experimental, 100
     training spots; error vs exact ICM flop solves 5.9 % of the pot's prize swing against 16.6 % for the chip net).
     Next: a full data run (about 80 spots an hour on the whole Mac: 1,000 spots ~12 h, 5,000 ~2.6 days; training
-    ~15 min) and a preflop check against reference charts. Skipped for now (Kevin, 2026-12-16); details in
+    ~15 min) and a preflop check against reference charts. Skipped for now (decided 2026-12-16); details in
     [results/gtopen2_2026-12-16/README.md](results/gtopen2_2026-12-16/README.md).
-  - **Leaf-net training tree (Kevin, 2026-12-20), before the next big leaf-net data run:** the data so far uses
+  - **GPU parity (decided 2026-12-20); targets native Metal on the Mac + CubeCL elsewhere.** The
+    hand-written wgpu/WGSL kernel gets no new features and is retired if the NVIDIA check shows CubeCL as good. A GPU
+    path ships only where measured faster than the CPU (`auto` / `theta tune` per tree class).
+    1. Node locks on the GPU (postflop_lock, ladders, as_model; today they re-solve on the CPU). Branch theta-gpu-parity.
+    2. Compact storage and exact bunching on CubeCL (Metal has them). Branch theta-gpu-cubecl-storage.
+    3. 16-bit storage on the GPU, native Metal first, then CubeCL: the default storage, so today default solves never
+       reach the GPU. The CPU's format and stochastic rounding, bit for bit where the runtime allows. Same branch.
+    4. 3-player postflop on the GPU: the most expensive solves, and 3-way leaf-net data costs ~10 CPU-minutes a spot
+       (results/leafnet3_2026-12-20), so a GPU version speeds that data run most. After 1-3.
+    Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio / HRC compatibility modes (exact
+    bits), non-DCFR algorithms, and preflop (Future work, below). Native CUDA: only if CubeCL is more than ~1.3x
+    slower than GTOpen's CUDA on the same spot (Runpod check after 2026-12-21's merge).
+    **Faster leaf-net data (decided 2026-12-21; target Tue 2026-12-22 EOD):**
+    1. 3-way postflop on the GPU, Metal (branch theta-gpu-3way) and CubeCL (theta-gpu-3way-cubecl) in parallel,
+       tuned until it beats the tuned 3-way CPU engine on the classes it routes.
+    2. Batched GPU solves for small heads-up label spots (step 0: time split and process scaling; no
+       less-frequent accuracy checks).
+    3. Several training samples per solve (turn subgames, kept only at the label bar, parent and children kept
+       together in train/validation splits).
+    4. Warm starts to the same accuracy target (branch theta-leafnet-fast).
+    5. 3-way CPU engine tuning, bit-identical (branch theta-3way-speed).
+
+    **Speed-path risk to ~0 (decided 2026-12-21; after GPU parity):** random-input differential tests against each
+    fast path's reference, an off switch per fast path, forced-fallback tests (tiny GPU memory, refused features), a
+    nightly GPU-vs-CPU run on the Mac when idle (`crate::gpu_check` logs to `$THETA_GPU_GAP_LOG`), type-level guards
+    where free (e.g. Monte Carlo's single-owner path).
+  - **Leaf-net training tree (decided 2026-12-20), before the next big leaf-net data run:** the data so far uses
     realization's default postflop tree (flop b33 / turn b75 / river check or all-in, raises all-in only, 2 bets or
     raises per street; 2 % of the pot or 60 iterations), so the net matches what it replaces but likely undervalues
     thin value and pot control at deep SPR (40bb+). First test whether a richer tree (two flop sizes, a river b75)
@@ -382,3 +414,21 @@ Not scheduled yet:
   - Value nets for depth-limited and multiway solving, checked with LBR.
   - Learned hand clustering for abstraction.
   - Opponent nets built on the VAULT player models.
+
+## Future work (backburner)
+
+- **Preflop on the GPU (decided 2026-12-21: backburner, may revisit).** Written assessment, nothing built
+  (results/preflop_speed_2026-12-20/README.md):
+  - FGS / ICM and enumerated FP / CFR+ need f64 to meet ARCHITECTURE principle 8's bars. Apple GPUs have no f64
+    (paired-f32 emulation costs ~10-20x per operation); consumer NVIDIA cards run f64 at 1/64 rate; only data-centre
+    cards (A100 / H100) are fast at it.
+  - Monte Carlo sampled CFR uses f64 atomic adds (none in Metal) and a walk that branches differently per deal: a GPU
+    version is a new algorithm, a research item.
+  - Preflop solves already take seconds (9-handed FGS 11.6 s, enumerated nash6 1.5 s after the 2026-12-20 speed work).
+  - Effort if revisited: enumerated on A100/H100 via CubeCL ~2-3 days; FGS ~3-5 days; Mac paired-f32 versions +2-3
+    days each with unknown gain; Monte Carlo 1-2 weeks; plus tests and upkeep for every later preflop feature.
+  - Cheapest first step: a half-day probe (one enumerated kernel on an A100 and one paired-f32 kernel on Metal, timed
+    against the CPU on the 9-handed case, ~$2 of Runpod).
+  - Meanwhile, large preflop batches run on rented many-core CPU pods: the same code, no port.
+  - Reusable piece to take now if postflop needs it: paired-f32 sums on Metal, if the GPU's showdown or
+    exploitability sums lose precision against the CPU's f64.

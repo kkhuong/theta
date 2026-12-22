@@ -75,6 +75,14 @@ pub struct Params {
     pub mode: u32,
 }
 
+impl Params {
+    /// The fields as the shader's 32-bit words, in order. (Every field is named, so a new one cannot be left out.)
+    pub fn words(&self) -> [u32; 16] {
+        let Params { lo, count, trav, only, maxn, n0, n1, n2, pos, neg, gamma, plus, sums, snap, tabg, mode } = *self;
+        [lo, count, trav, only, maxn, n0, n1, n2, pos.to_bits(), neg.to_bits(), gamma.to_bits(), plus, sums, snap.to_bits(), tabg, mode]
+    }
+}
+
 /// The default `Params::snap` (f32 noise of the terminal sums; results/gpu_3way_2026-12-21).
 pub const SNAP: f32 = 2e-7;
 
@@ -114,6 +122,9 @@ pub struct Plan3 {
     pub down_q: [Vec<(u32, u32)>; 3],
     pub up: Vec<(u32, u32)>,
     pub term: Vec<(u32, u32)>,
+    /// Per depth, the first list index of its terminals with three hands live (`term`'s range holds the folds and the
+    /// two-hand showdowns first).
+    pub term3: Vec<u32>,
     /// Decisions: all, and by player (ranges into `list`).
     pub act_all: (u32, u32),
     pub act_q: [(u32, u32); 3],
@@ -126,6 +137,12 @@ pub struct Plan3 {
     pub hg: Vec<u16>,
     pub seg: Vec<u32>,
     pub sego: Vec<u32>,
+    /// Per context (`cx`), traverser `i` and opponent `o`, from `rofs[cx * 9 + i * 3 + o]`: for each strength group g
+    /// of i and card y < 52 (`g * 52 + y`), where i's strength falls among o's hands holding y (positions in that card
+    /// segment): the first hand at it or above | the first above it << 8. Static, so a terminal looks its classes up
+    /// instead of searching.
+    pub rank: Vec<u16>,
+    pub rofs: Vec<u32>,
     pub cstr: Vec<u16>,
     /// Every player's hands' combos (player q's from `hoff(q)`), each combo's hand index per player (`[q * 1326 +
     /// combo]`, NO16: none), each combo's cards (`lo | hi << 8`).
@@ -201,7 +218,8 @@ impl Plan3 {
         let rows = (self.reach_len + self.value_len) * f;
         let nodes = self.nodes as u64 * 4 * 18 + self.list.len() as u64 * 12;
         let tables = (self.seg.len() + self.sego.len() + self.ctxs.len() * 4) as u64 * 4
-            + (self.gstr.len() + self.hg.len() + self.cstr.len()) as u64 * 2
+            + (self.gstr.len() + self.hg.len() + self.cstr.len() + self.rank.len()) as u64 * 2
+            + self.rofs.len() as u64 * 4
             + self.perm.len() as u64 * 4;
         let scratch = slots as u64 * (self.term_table_floats() + self.total_floats()) as u64 * f;
         state + rows + nodes + tables + scratch
@@ -472,7 +490,11 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
             p.down_q[q as usize].push(r);
         }
         p.up.push(range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] != TERM)));
-        p.term.push(range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] == TERM)));
+        let live3 = |i: u32| ctx.folded[tinfo[i as usize].0 as usize].iter().all(|f| !f);
+        let few = range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] == TERM && !live3(i)));
+        let all = range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] == TERM && live3(i)));
+        p.term.push((few.0, all.1));
+        p.term3.push(all.0);
     }
     p.act_all = range(&mut list, p.decisions.iter().copied());
     for q in 0..3u32 {
@@ -544,6 +566,39 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
             p.tabg = p.tabg.max(p.seg.len() as u32 - p.sego[segoff as usize]);
             p.ctxs.push(CtxEntry { goff, ng, hgoff, segoff });
         }
+    }
+    // Where each traverser strength group falls in each opponent card segment.
+    for cx in 0..nctx {
+        for i in 0..3 {
+            let ci = p.ctxs[cx * 3 + i];
+            for o in 0..3 {
+                p.rofs.push(p.rank.len() as u32);
+                if o == i {
+                    continue;
+                }
+                let so = p.ctxs[cx * 3 + o].segoff as usize;
+                let base = p.rank.len();
+                p.rank.resize(base + ci.ng as usize * 52, 0);
+                for y in 0..52 {
+                    let seg = &p.seg[p.sego[so + y] as usize..p.sego[so + y + 1] as usize];
+                    let (mut lo, mut hi) = (0usize, 0usize);
+                    for g in 0..ci.ng as usize {
+                        let s = p.gstr[ci.goff as usize + g] as u32;
+                        while lo < seg.len() && seg[lo] >> 16 < s {
+                            lo += 1;
+                        }
+                        hi = hi.max(lo);
+                        while hi < seg.len() && seg[hi] >> 16 == s {
+                            hi += 1;
+                        }
+                        p.rank[base + g * 52 + y] = lo as u16 | (hi as u16) << 8;
+                    }
+                }
+            }
+        }
+    }
+    if p.rank.len() > u32::MAX as usize {
+        return Err(too_big("strength ranks"));
     }
     p.init = ctx.init.clone();
     Ok(p)
@@ -631,6 +686,11 @@ pub trait Dispatch {
     fn down(&mut self, p: &Params);
     /// Terminal values of one depth (one threadgroup per terminal).
     fn term(&mut self, p: &Params);
+    /// The same for terminals with three hands live only (`term` is then called with the others: at most two hands
+    /// live, whose payoff depends on at most one opponent's class). Default: one kernel takes both.
+    fn term3(&mut self, p: &Params) {
+        self.term(p)
+    }
     /// Values (and with mode 0 the updates) of one depth's decisions and chance nodes (one thread per node and hand).
     fn up(&mut self, p: &Params);
 }
@@ -666,12 +726,18 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
     }
     let slots = d.slots().max(1);
     for depth in (0..plan.levels.len()).rev() {
-        let (lo, hi) = plan.term[depth];
-        let mut at = lo;
-        while at < hi {
-            let c = (hi - at).min(slots);
-            d.term(&with(base, (at, at + c)));
-            at += c;
+        let ((lo, hi), mid) = (plan.term[depth], plan.term3[depth]);
+        for (full, mut at, end) in [(false, lo, mid), (true, mid, hi)] {
+            while at < end {
+                let c = (end - at).min(slots);
+                let p = with(base, (at, at + c));
+                if full {
+                    d.term3(&p)
+                } else {
+                    d.term(&p)
+                }
+                at += c;
+            }
         }
         let r = plan.up[depth];
         if r.1 > r.0 {
@@ -734,11 +800,38 @@ pub fn solve_to<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, iterations: u32
     s.write_back(game)
 }
 
+/// The largest gain; an error when an EV or a gain is not a finite number (`f64::max` would skip a NaN and read 0).
+pub fn largest_gain(ev: &[f64], gain: &[f64]) -> Result<f64, String> {
+    if gain.is_empty() || !ev.iter().chain(gain).all(|x| x.is_finite()) {
+        return Err(format!("the 3-way GPU solve returned values that are not numbers (EVs {ev:?}, gains {gain:?})"));
+    }
+    Ok(gain.iter().cloned().fold(0.0, f64::max))
+}
+
+/// The backend's largest gain against the CPU's of the same strategies: f32 sums and 16-bit write-back move it a
+/// little, a failed GPU command by any amount. More than twice the backend's plus 0.5 % of the pot is an error.
+fn agree(gpu: f64, cpu: f64, pot: f64, iteration: u32) -> Result<(), String> {
+    if cpu <= 2.0 * gpu + 0.005 * pot {
+        return Ok(());
+    }
+    let pct = |x: f64| 100.0 * x / pot;
+    Err(format!(
+        "the 3-way GPU solve is wrong at iteration {iteration}: it measured a largest gain of {:.3} % of the pot, the CPU {:.3} %",
+        pct(gpu),
+        pct(cpu)
+    ))
+}
+
 /// The solve loop of `multiway::run::run` on a GPU backend: iterate, measure every player's gain every `plan.every`
 /// iterations from the backend's own values, stop at the target or the count, with the spike guard; then write the
 /// state back. `cpu_final`: the returned EVs and gains are measured again by the CPU from the written-back game (f64
 /// terminal sums; costs about two CPU iterations), else the last GPU measurement. Timed unlocks are the CPU's (the
-/// caller refuses them; `unsupported` refuses locks).
+/// caller refuses them; `unsupported` refuses nodelocking).
+///
+/// A backend whose commands failed may return zeros, stale values or NaN, so its own word is not enough to call a
+/// spot solved: gains that are not finite are an error, a largest gain of exactly 0 (a failed evaluation, or a tree
+/// without decisions) counts only once the CPU measures the same, and with `cpu_final` a final gain far above the
+/// backend's is an error too.
 pub fn run<S: Solver3 + ?Sized>(
     s: &mut S,
     game: &mut Game,
@@ -767,7 +860,13 @@ pub fn run<S: Solver3 + ?Sized>(
         };
         if check {
             (ev, gain) = s.exploitability(game, &norm)?;
-            let worst = gain.iter().cloned().fold(0.0, f64::max);
+            let mut worst = largest_gain(&ev, &gain)?;
+            if worst == 0.0 {
+                s.write_back(game)?;
+                (ev, gain) = game.exploitability();
+                worst = largest_gain(&ev, &gain)?;
+                agree(0.0, worst, plan.pot, it)?;
+            }
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: it, max_gain: worst, max_gain_pct_pot: pct });
             guard.record(it as u64, pct);
@@ -787,7 +886,63 @@ pub fn run<S: Solver3 + ?Sized>(
     }
     s.write_back(game)?;
     if cpu_final || ev.is_empty() {
+        let measured = if ev.is_empty() { None } else { Some(largest_gain(&ev, &gain)?) };
         (ev, gain) = game.exploitability();
+        let worst = largest_gain(&ev, &gain)?;
+        if let Some(gpu) = measured {
+            agree(gpu, worst, plan.pot, s.iteration())?;
+        }
     }
     Ok(Outcome { ev, gain, guard: guard.finish(s.iteration() as u64, t0.elapsed().as_secs_f64(), false) })
+}
+
+/// The solve loop against backends that fail without saying so (no GPU needed).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod tests {
+    use super::*;
+    use crate::multiway::run::Plan;
+
+    /// "Iterates" without touching the strategy and reports `says` as every EV and gain.
+    struct Broken {
+        done: u32,
+        says: f64,
+    }
+
+    impl Solver3 for Broken {
+        fn iteration(&self) -> u32 {
+            self.done
+        }
+        fn iterate(&mut self, count: u32) -> Result<(), String> {
+            self.done += count;
+            Ok(())
+        }
+        fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+            Ok((vec![self.says; 3], vec![self.says; 3]))
+        }
+        fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+            game.iterations = self.done;
+            Ok(())
+        }
+    }
+
+    fn solve(says: f64, stop: bool) -> Result<crate::multiway::run::Outcome, String> {
+        let mut g = crate::gpu_multiway_check::river_growing().game(false);
+        let guard = crate::convergence::GuardConfig::for_last_iterate(false);
+        let plan = Plan { iterations: 20, every: 10, target_pct: 0.3, stop_at_target: stop, pot: 9.0, mccfr_samples: 0, unlock_at: vec![], guard };
+        run(&mut Broken { done: 0, says }, &mut g, &plan, true, &mut |_| {})
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "solves a river: too slow under Miri")]
+    fn gpu3_a_failed_backend_is_an_error_not_a_solved_spot() {
+        for stop in [true, false] {
+            let zero = solve(0.0, stop).map(|o| o.gain).unwrap_err();
+            assert!(zero.contains("is wrong at iteration 10"), "{zero}");
+            let nan = solve(f64::NAN, stop).map(|o| o.gain).unwrap_err();
+            assert!(nan.contains("not numbers"), "{nan}");
+            // Stale values that look solved: the CPU's final evaluation.
+            let stale = solve(0.01, stop).map(|o| o.gain).unwrap_err();
+            assert!(stale.contains("is wrong at iteration"), "{stale}");
+        }
+    }
 }

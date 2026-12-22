@@ -93,6 +93,8 @@ pub struct SplitRun {
     /// The nodes whose rows the CPU updates (pre-order): the top tree and the CPU's units. Their 8-bit rows' scales
     /// live in the nodes; the GPU's scale buffer has the others' (`SubtreeSolver::write_back_keeping`).
     cpu_owned: Vec<bool>,
+    /// Why a step failed (`crate::gpu_fault`): the rows are half updated and nothing may use them.
+    failed: Option<String>,
 }
 
 impl SplitRun {
@@ -141,6 +143,7 @@ impl SplitRun {
             passes: 0,
             place: HashMap::new(),
             cpu_owned: vec![],
+            failed: None,
         };
         s.resplit()?;
         Ok(s)
@@ -165,9 +168,11 @@ impl SplitRun {
                 c.push(i);
             }
         }
-        self.gpu_units = g.len();
+        let gpu_units = g.len();
         g.extend(c);
+        // The new split only once the GPU has its order.
         self.gpu.set_unit_order(&g)?;
+        self.gpu_units = gpu_units;
         self.place = self.gpu.split_units().0.iter().enumerate().map(|(k, &v)| (v, k)).collect();
         let (roots, _) = self.gpu.split_units();
         let (size, top, _) = self.gpu.split_tree();
@@ -212,8 +217,22 @@ impl SplitRun {
         self.gpu.is_last_iterate()
     }
 
-    /// `count` iterations: each pass, the GPU's units and the CPU's side by side, then the top walk on the GPU.
-    pub fn iterate(&mut self, game: &mut Game, count: u32) {
+    /// `count` iterations: each pass, the GPU's units and the CPU's side by side, then the top walk on the CPU. An error
+    /// (the GPU's pass failed: `crate::gpu_fault`) comes before the top walk reads the GPU's values; the rows are then
+    /// half updated, and every later call returns the error.
+    pub fn iterate(&mut self, game: &mut Game, count: u32) -> Result<(), String> {
+        self.usable()?;
+        let done = self.run_passes(game, count);
+        self.failed = done.as_ref().err().cloned();
+        done
+    }
+
+    /// The error of the step that failed, if one did.
+    fn usable(&self) -> Result<(), String> {
+        self.failed.clone().map_or(Ok(()), Err)
+    }
+
+    fn run_passes(&mut self, game: &mut Game, count: u32) -> Result<(), String> {
         // A parked last-iterate game (the solve loop parks it between chunks) has its regrets where the CPU's walk
         // expects them again (parking moves rows, not numbers; the GPU's buffers wrap the same arena).
         game.unpark_last_iterate();
@@ -221,15 +240,15 @@ impl SplitRun {
             self.iteration += 1;
             let t = self.iteration;
             if self.calibrating {
-                self.calibrate(game, t);
+                self.calibrate(game, t)?;
             }
             self.gpu_first = true;
             for trav in 0..2u32 {
-                let cb = self.gpu.split_units_start(t, trav, self.gpu_units);
+                let pass = self.gpu.split_units_start(t, trav, self.gpu_units)?;
                 let c0 = Instant::now();
                 let cpu_rows = self.cpu_pass(game, trav as usize, t);
                 let c1 = Instant::now();
-                self.gpu.split_wait(&cb);
+                self.gpu.split_wait(pass, trav, self.gpu_units)?;
                 let c2 = Instant::now();
                 // The GPU had room when the wait after the CPU's units is only the completion's own latency (the
                 // command buffer's status lags its end by up to a few hundred microseconds, so it is not the signal).
@@ -250,13 +269,14 @@ impl SplitRun {
             }
         }
         game.iteration = self.iteration;
+        Ok(())
     }
 
     /// Before iteration `t` of a calibrated run: iterations 2 to 1 + `STEPS` take the middle of the share's range
     /// (narrowed after each by which side finished first); then the middle of what is left is kept.
-    fn calibrate(&mut self, game: &mut Game, t: u32) {
+    fn calibrate(&mut self, game: &mut Game, t: u32) -> Result<(), String> {
         if t < 2 {
-            return;
+            return Ok(());
         }
         self.share = (self.range.0 + self.range.1) / 2.0;
         if t > 1 + STEPS {
@@ -268,11 +288,11 @@ impl SplitRun {
             ));
         }
         // Units change sides: the GPU's 8-bit scales into their nodes first (the CPU's stay), then every node's scale
-        // into the GPU's buffer for the new split. A failed re-split keeps the last order (the buffers are only
-        // replaced on success).
+        // into the GPU's buffer for the new split. A failed re-split (no memory for two small buffers) ends the run.
         self.gpu.write_back_keeping(game, Some(&self.cpu_owned));
-        let _ = self.resplit();
+        self.resplit()?;
         self.gpu.load_from_game(game, None);
+        Ok(())
     }
 
     /// The CPU's units of one pass (`walk_cpu_units`, in the CPU's thread pool): their value rows, by place in the
@@ -364,19 +384,22 @@ impl SplitRun {
     }
 
     /// The regrets, sums and iteration count into `game` (shared rows are the game's already).
-    pub fn write_back(&mut self, game: &mut Game) {
+    pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+        self.usable()?;
+        crate::gpu_fault::copy_back()?;
         self.gpu.write_back_keeping(game, Some(&self.cpu_owned));
         game.iteration = self.iteration;
+        Ok(())
     }
 
     /// During a run: the same as `write_back`.
-    pub fn sync_strategy_sums(&mut self, game: &mut Game) {
-        self.write_back(game);
+    pub fn sync_strategy_sums(&mut self, game: &mut Game) -> Result<(), String> {
+        self.write_back(game)
     }
 
     /// The end of a run.
-    pub fn finish(mut self, game: &mut Game) {
-        self.write_back(game);
+    pub fn finish(mut self, game: &mut Game) -> Result<(), String> {
+        self.write_back(game)
     }
 }
 
@@ -754,7 +777,7 @@ mod tests {
                 }
                 let mut g = turn_in(storage);
                 let mut s = SubtreeSolver::new(&mut g).unwrap();
-                s.iterate(iters);
+                s.iterate(iters).unwrap();
                 s.finish(&mut g);
                 let (mut rc, mut rg) = (vec![], vec![]);
                 rows(&cpu.root, &mut rc);
@@ -763,8 +786,8 @@ mod tests {
                 for share in [0.25f32, 0.5, 0.75] {
                     let mut g = turn_in(storage);
                     let mut s = SplitRun::new(&mut g, Some(share), 4).unwrap();
-                    s.iterate(&mut g, iters);
-                    s.finish(&mut g);
+                    s.iterate(&mut g, iters).unwrap();
+                    s.finish(&mut g).unwrap();
                     let mut rs = vec![];
                     rows(&g.root, &mut rs);
                     assert_eq!(rs.len(), rc.len());
@@ -836,13 +859,13 @@ mod tests {
                 assert!(s.units().0 > 0 && s.units().0 < s.units().1, "both sides have units: {:?}", s.units());
                 let mut done = 0;
                 let (eg, (egl, vg)) = best(&mut |c| {
-                    s.iterate(&mut g, c - done);
+                    s.iterate(&mut g, c - done).unwrap();
                     done = c;
-                    s.sync_strategy_sums(&mut g);
+                    s.sync_strategy_sums(&mut g).unwrap();
                     answer(&g)
                 });
                 let used = s.share();
-                s.finish(&mut g);
+                s.finish(&mut g).unwrap();
                 assert_eq!(g.iteration, iters);
                 eprintln!("{storage}, share {share:?} (used {used:.2}): exploitability CPU {ec:.5} (rounding noise {noise:.5}) split {eg:.5}; EV {vc:?} vs {vg:?}");
                 let ok = if li { eg <= 1.5 * ec + 2.0 * noise + 0.01 } else { (ec - eg).abs() <= 2.0 * noise + 0.25 * ec + 0.02 };
@@ -869,8 +892,8 @@ mod tests {
                 for threads in [1, 4, 4] {
                     let mut g = turn_in(storage);
                     let mut s = SplitRun::new(&mut g, Some(share), threads).unwrap();
-                    s.iterate(&mut g, 12);
-                    s.finish(&mut g);
+                    s.iterate(&mut g, 12).unwrap();
+                    s.finish(&mut g).unwrap();
                     let mut b = vec![];
                     bits(&g.root, &mut b);
                     match &first {
@@ -925,8 +948,8 @@ mod tests {
             cpu.iterate();
         }
         let mut s = SplitRun::new(&mut g, Some(0.5), 0).unwrap();
-        s.iterate(&mut g, 200);
-        s.finish(&mut g);
+        s.iterate(&mut g, 200).unwrap();
+        s.finish(&mut g).unwrap();
         let (ec, eg) = (answer(&cpu).0, answer(&g).0);
         assert!((ec - eg).abs() <= 0.25 * ec + 0.02, "river with copied rows: exploitability CPU {ec} split {eg}");
     }

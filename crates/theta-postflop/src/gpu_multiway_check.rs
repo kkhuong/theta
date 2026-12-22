@@ -139,6 +139,13 @@ pub(crate) fn river_wide() -> Spot {
     }
 }
 
+/// `river_wide` with the ranges growing in seat order: every traverser's second opponent has the larger range. The
+/// terminal kernel walks the smaller range of two opponents, which with three hands live would need the payoffs
+/// transposed; a version that swapped without it (2026-12-21, never committed) passed every spot whose ranges shrink.
+pub(crate) fn river_growing() -> Spot {
+    Spot { ranges: [range(1, 0.2, false), range(2, 0.25, false), range(3, 0.35, false)], ..river_wide() }
+}
+
 /// A river whose ranges are a few heavy combos over near-zero weights (`range_stress`).
 pub(crate) fn river_stress() -> Spot {
     Spot {
@@ -230,6 +237,14 @@ pub(crate) fn check_terminals(game: &Game, be: &mut dyn TermEval, seed: u64, tol
             t.eval(Kind::Fast, &mut cpu);
             let gpu = be.eval(at, trav, [&reach[0], &reach[1], &reach[2]]);
             let scale = cpu.iter().map(|x| x.abs() as f64).fold(1e-30, f64::max);
+            // What failed, by hand, with the payoffs: one kernel path covers each pattern of live hands.
+            let bad: Vec<usize> = (0..n).filter(|&h| (gpu[h] as f64 - cpu[h] as f64).abs() / scale > tol).collect();
+            if !bad.is_empty() {
+                eprintln!("terminal {at} trav {trav}: folded {:?} payoffs {:?}; hands wrong {} of {n}", ctx.folded[pay as usize], be.plan().utab.iter().skip(pay as usize * 30).take(30).collect::<Vec<_>>(), bad.len());
+                for &h in bad.iter().take(6) {
+                    eprintln!("  hand {h} {:?} strength {}: gpu {} cpu {}", ctx.hands[trav as usize][h], t.strength[ctx.hands[trav as usize][h] as usize], gpu[h], cpu[h]);
+                }
+            }
             for h in 0..n {
                 let e = (gpu[h] as f64 - cpu[h] as f64).abs() / scale;
                 assert!(e <= tol, "terminal {at} (payoff {pay}, context {cx}) trav {trav} hand {h}: gpu {} vs cpu {} (scale {scale})", gpu[h], cpu[h]);
@@ -310,7 +325,14 @@ pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: 
     let (fc, fg) = (root_freqs(&cpu, 6), root_freqs(&gpu, 6));
     let gap = Gap3 { ev_pct: pct(&ev_c, &ev_g), gain_pct: pct(&gain_c, &gain_g), freq: fq(&fc, &fg) };
     eprintln!("gpu3-vs-cpu {name}: {gap:?}");
+    // The heads-up comparison's line and `THETA_GPU_GAP_LOG` record (chips; the largest gain as the exploitability).
+    let log = |ok: bool| {
+        let top = |g: &[f64]| g.iter().cloned().fold(0.0, f64::max);
+        let g = crate::gpu_check::Gap { exploit_cpu: top(&gain_c), exploit_gpu: top(&gain_g), ev: gap.ev_pct * pot / 100.0, freq: gap.freq, ref_freq: None };
+        crate::gpu_check::report(&format!("3way-{name}"), if name.contains("cubecl") { "cubecl" } else { "metal" }, &g, ok);
+    };
     if gap.ev_pct <= bar_pct && gap.gain_pct <= bar_pct && gap.freq <= 2.0 {
+        log(true);
         return gap;
     }
     // Apart by more than the plain bar: principle 8's iterative-solver contract (docs/ARCHITECTURE.md). 3-way CFR
@@ -351,10 +373,42 @@ pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: 
         10 * iters,
         gap.freq
     );
+    log(gpu_ev <= band_ev * 1.25 + 0.01 && gpu_gain <= band_gain * 1.25 + 0.01 && gap.freq <= band_freq + 2.0);
     assert!(gpu_ev <= band_ev * 1.25 + 0.01, "{name}: EVs {gpu_ev:.4} % pot from the reference, the CPU band {band_ev:.4}");
     assert!(gpu_gain <= band_gain * 1.25 + 0.01, "{name}: largest gain {gpu_gain:.4} % pot, the CPU band {band_gain:.4}");
     assert!(gap.freq <= band_freq + 2.0, "{name}: frequencies {:.3} points from the CPU, the band {band_freq:.3}", gap.freq);
     gap
+}
+
+/// One iteration from the same state, along a low-memory solve (`gpu` runs the game to an iteration count). On this
+/// river a whole solve cannot be compared: its last iterate at 60 iterations ends 0.07 to 2.9 % of the pot from the
+/// converged EVs on the CPU alone when the starting weights move by 1e-6 (`gpu3_low_memory_spread`), so it is compared
+/// step by step.
+pub(crate) fn check_low_memory_steps(gpu: &dyn Fn(&mut Game, u32)) {
+    for at in [0u32, 1, 5, 20, 45, 59] {
+        let state = |on_gpu: bool| {
+            let mut g = river_wide().game(false);
+            g.set_last_iterate();
+            for _ in 0..at {
+                g.iterate();
+            }
+            if on_gpu { gpu(&mut g, at + 1) } else { g.iterate() }
+            let p = plan::build(&g).unwrap();
+            let mut r = vec![0f32; p.state_len as usize];
+            plan::gather_state(&g, &p, &mut r, &mut []);
+            (r, p)
+        };
+        let ((c, p), (m, _)) = (state(false), state(true));
+        let (mut worst, mut flips) = (0f64, 0usize);
+        for &v in &p.decisions {
+            let (o, len) = (p.soff[v as usize] as usize, p.nch[v as usize] as usize * p.n[p.player[v as usize] as usize] as usize);
+            let scale = c[o..o + len].iter().fold(1e-30f64, |a, &x| a.max(x.abs() as f64));
+            flips += c[o..o + len].iter().zip(&m[o..o + len]).filter(|(a, b)| (**a > 0.0) != (**b > 0.0)).count();
+            worst = c[o..o + len].iter().zip(&m[o..o + len]).fold(worst, |w, (&a, &b)| w.max((a as f64 - b as f64).abs() / scale));
+        }
+        eprintln!("low-memory step {at}: regrets within {worst:.2e} of the decision's largest, {flips} of {} change sign", c.len());
+        assert!(worst < 1e-6 && flips == 0, "step {at}: {worst:.2e}, {flips} signs");
+    }
 }
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -394,6 +448,21 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_terminals_match_the_cpu_river() {
         terminals(river_wide(), 0x9e3779b97f4a7c15);
+    }
+
+    /// Two and three hands live, with the second opponent's range the larger one for every traverser.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_terminals_match_the_cpu_second_opponent_wider() {
+        let g = river_growing().game(false);
+        let n: Vec<usize> = g.ctx.hands.iter().map(|h| h.len()).collect();
+        assert!(n[0] < n[1] && n[1] < n[2], "{n:?}");
+        let p = plan::build(&g).unwrap();
+        for live in [2, 3] {
+            let has = p.term.iter().flat_map(|&(a, b)| a..b).any(|i| g.ctx.folded[p.tpay[i as usize] as usize].iter().filter(|f| !**f).count() == live);
+            assert!(has, "no terminal with {live} hands live");
+        }
+        terminals(river_growing(), 0x6a09_e667_f3bc_c909);
     }
 
     #[test]
@@ -454,7 +523,72 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_low_memory_matches_the_cpu() {
         if gpu() {
-            check_solve("river_wide_low_memory", &|| river_wide().game(false), 60, true, &solve_to, 0.5);
+            check_solve("turn_small_low_memory", &|| turn_small().game(false), 60, true, &solve_to, 0.2);
+        }
+    }
+
+    /// See `check_low_memory_steps`.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_low_memory_steps_match_the_cpu() {
+        if gpu() {
+            check_low_memory_steps(&|g, it| solve_to(g, it).unwrap());
+        }
+    }
+
+    /// `river_wide`'s (EVs, gains) after `iters` iterations, the starting weights moved by a relative 1e-6 (`seed` 0:
+    /// not moved); `low`: the last iterate.
+    fn moved(on_gpu: bool, low: bool, seed: u64, iters: u32) -> (Vec<f64>, Vec<f64>) {
+        let mut g = river_wide().game(false);
+        if low {
+            g.set_last_iterate();
+        }
+        let mut rng = Rng(seed);
+        if seed != 0 {
+            for x in g.ctx.init.iter_mut().flat_map(|r| r.iter_mut()) {
+                *x *= 1.0 + 1e-6 * (rng.next() - 0.5);
+            }
+        }
+        if on_gpu { solve_to(&mut g, iters).unwrap() } else { (0..iters).for_each(|_| g.iterate()) }
+        g.exploitability()
+    }
+
+    fn quantiles(v: &mut [f64]) -> String {
+        v.sort_by(f64::total_cmp);
+        [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0].map(|f| format!("{:.2}", v[(f * (v.len() - 1) as f64).round() as usize])).join(" ")
+    }
+
+    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
+
+    /// Why `gpu3_low_memory_matches_the_cpu` does not compare a whole solve of `river_wide`: 96 runs per engine,
+    /// starting weights moved by 1e-6, 60 iterations. Measured 2026-12-21, % of the pot, min p10 p25 p50 p75 p90 max:
+    ///   EV distance to a 600-iteration solve   CPU 0.07 0.16 0.25 0.49 0.97 1.46 2.86   GPU 0.06 0.16 0.21 0.33 0.63 1.15 3.42
+    ///   largest gain                           CPU 1.37 2.75 4.76 7.94 11.9 14.8 21.2   GPU 1.36 2.42 4.05 6.81 10.2 13.1 25.7
+    /// The contract's bar came from three CPU runs (EV 1.00, gain 13.4); 29 of these 96 CPU runs miss it and 16 of the
+    /// GPU's, so a run passing or failing it says nothing about the kernel. An earlier set of 24 seeds leaned the other
+    /// way (mean EV distance CPU 0.56, GPU 0.92): no consistent bias. The kernel is held to
+    /// `gpu3_low_memory_steps_match_the_cpu` on this spot instead.
+    #[test]
+    #[ignore = "a measurement (5 minutes), not a check"]
+    fn gpu3_low_memory_spread() {
+        let (reference, _) = moved(false, true, 0, 600);
+        for on_gpu in [false, true] {
+            let runs: Vec<_> = (100..196u64).map(|s| moved(on_gpu, true, s * SEED, 60)).collect();
+            let mut ev: Vec<f64> = runs.iter().map(|(e, _)| e.iter().zip(&reference).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) * 100.0 / 9.0).collect();
+            let mut gain: Vec<f64> = runs.iter().map(|(_, g)| g.iter().cloned().fold(0.0, f64::max) * 100.0 / 9.0).collect();
+            eprintln!("spread gpu={on_gpu}, 60 iterations, % pot: EV distance {}; largest gain {}", quantiles(&mut ev), quantiles(&mut gain));
+        }
+    }
+
+    /// The same at a usual length, CPU, the last iterate against the average strategy: what `low_memory` costs.
+    #[test]
+    #[ignore = "a measurement (minutes), not a check"]
+    fn gpu3_low_memory_spread_long() {
+        for iters in [200u32, 600] {
+            for low in [true, false] {
+                let mut gain: Vec<f64> = (1..=16u64).map(|s| moved(false, low, s * SEED, iters).1.iter().cloned().fold(0.0, f64::max) * 100.0 / 9.0).collect();
+                eprintln!("spread long, {iters} iterations, {}: largest gain % pot {}", if low { "last iterate" } else { "average" }, quantiles(&mut gain));
+            }
         }
     }
 
@@ -495,10 +629,10 @@ mod metal {
         }
         let mut g = turn_small().game(false);
         let mut s = GpuMultiway::new(&g).unwrap();
-        s.iterate(30);
+        s.iterate(30).unwrap();
         let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
-        let (ev_g, gain_g) = s.exploitability(&g, &norm);
-        s.write_back(&mut g);
+        let (ev_g, gain_g) = s.exploitability(&g, &norm).unwrap();
+        s.write_back(&mut g).unwrap();
         let (ev_c, gain_c) = g.exploitability();
         let pot = g.ctx.cfg.pot as f64 / UNIT as f64;
         for p in 0..3 {
@@ -506,10 +640,10 @@ mod metal {
             assert!((gain_g[p] - gain_c[p]).abs() * 100.0 / pot <= 0.01, "gain {p}: {} vs {}", gain_g[p], gain_c[p]);
         }
         // Iterating on after the measurement continues as if it had not happened.
-        s.iterate(5);
+        s.iterate(5).unwrap();
         let mut h = turn_small().game(false);
         solve_to(&mut h, 35).unwrap();
-        s.write_back(&mut g);
+        s.write_back(&mut g).unwrap();
         assert!(state_bits(&g) == state_bits(&h), "a measurement changed the solve");
     }
 
@@ -546,5 +680,32 @@ mod gpu_df_tests {
             return;
         }
         super::check_df_canary(crate::gpu_multiway::df_canary);
+    }
+
+    /// Products keep their error term: a compiler that fuses `hi = p + e` into the product counts it twice (~6e-8).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu_df_products_metal() {
+        if !crate::gpu_multiway::GpuMultiway::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let mut rng = super::Rng(0x1234_5678_9abc_def1);
+        let mut xs = vec![];
+        for _ in 0..4000 {
+            for _ in 0..2 {
+                let hi = (rng.next() + 0.001) * (rng.next() * 40.0 - 20.0).exp2();
+                xs.extend([hi, hi * (rng.next() - 0.5) * (-24f32).exp2()]);
+            }
+        }
+        let r = crate::gpu_multiway::df_products(&xs).unwrap();
+        let (mut full, mut single) = (0f64, 0f64);
+        for (x, r) in xs.chunks_exact(4).zip(r.chunks_exact(4)) {
+            let (a, b, bh) = (x[0] as f64 + x[1] as f64, x[2] as f64 + x[3] as f64, x[2] as f64);
+            full = full.max(((r[0] as f64 + r[1] as f64) / (a * b) - 1.0).abs());
+            single = single.max(((r[2] as f64 + r[3] as f64) / (a * bh) - 1.0).abs());
+        }
+        eprintln!("df products, worst relative error: R x R {full:.2e}, R x f32 {single:.2e}");
+        assert!(full < 1e-13 && single < 1e-13, "R x R {full:.2e}, R x f32 {single:.2e}");
     }
 }
