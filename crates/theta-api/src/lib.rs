@@ -462,6 +462,22 @@ fn postflop_study_operations() -> Vec<Operation> {
             input_schema: theta_study::best_size::schema(),
         },
         Operation {
+            name: "postflop_patterns",
+            description: "Study patterns of one spot family for agents: how c-bet (and lead) frequency and size, EV, EQ and EQR \
+                          change by flop texture, then by turn card and river card. level flop (default): a postflop_report \
+                          over a flop set (flops44, quick, subsetN, flops1755 or a list; cached) grouped into texture \
+                          classes (A-high .. low, paired, rainbow / two-tone / monotone, connected, and pairs of them such as \
+                          \"A-high rainbow\" or \"low connected\"): per class OOP's first action and IP's after OOP checks \
+                          (share of each bNN size, check, all-in, and bet total) and both players' EV, EQ, EQR; pattern rows \
+                          (\"IP (after OOP checks) bets b33 62% of the time on A-high rainbow flops (41% on all flops)\"). \
+                          level turn with flop_class (and line, default check / IP's most used bet / call): the class's \
+                          flops solved (solve cache) and every turn card grouped (overcard, pairs_top, pairs_lower, flush, \
+                          straight, blank); level river with turn_class (and turn_line): every river card after those turn \
+                          cards. Compact JSON (classes, patterns, overall, next) plus a text table. Small trees and low \
+                          accuracy keep it quick; run it as a job.",
+            input_schema: theta_study::patterns::schema(),
+        },
+        Operation {
             name: "report_queue",
             description: "Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself \
                           when the ones before it are done), remove takes a waiting one out, stop stops the running one only \
@@ -642,6 +658,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "practice_grade" => theta_study::practice::grade(args).map(Output::from),
         "practice_score" => theta_study::practice::score(args).map(Output::from),
         "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
+        "postflop_patterns" => theta_study::patterns::run(args).map(Output::from),
         "report_queue" => theta_study::report_queue::run(args).map(Output::from),
         "postflop_report_save" => theta_study::report_file::save(args).map(Output::from),
         "postflop_report_load" => theta_study::report_file::load(args).map(Output::from),

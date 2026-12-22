@@ -6,7 +6,8 @@
 //!
 //! - [`postflop`]: hand categories, the node study, the quiz and flop reports (sets, by class, compare,
 //!   standard sizes, villain model); [`report_summary`] (In short), [`flopsets`] (the flop subsets),
-//!   [`best_size`], [`turn_cards`], [`report_queue`] (the queue runner);
+//!   [`best_size`], [`turn_cards`], [`report_queue`] (the queue runner), [`patterns`] (study patterns by texture,
+//!   turn and river card);
 //! - [`myhands`]: My Hands, the review of the hero's imported hands; [`practice`]: Practice, its decisions dealt again;
 //! - [`linestats`]: line stats of a saved Monte Carlo hand (the sampling, its sessions and text);
 //! - [`models`]: player models (profiles, presets, raise corrections, the VAULT builder, models on preflop
@@ -31,6 +32,8 @@ pub mod mode;
 pub mod models;
 pub mod myhands;
 pub mod packs;
+/// `postflop_patterns`: study patterns by flop texture, then turn and river card (agents' sweep over a spot family).
+pub mod patterns;
 pub mod plots;
 /// Report files (postflop_report_save / _load) and file kinds (file_kind).
 pub mod report_file;

@@ -209,6 +209,15 @@ after lock edits made with `max_iterations: 0`); `postflop_lock` takes `fit` (`e
 stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
 `postflop_best_size`. docs/USAGE.md §9 "Exploit tools", §13.
 
+**Study patterns (theta's core use for agents).** `postflop_patterns` sweeps one spot family over a flop set and
+answers "how does the play change with the board": `level: "flop"` gives texture classes (`A-high rainbow`, `low
+connected`, `paired`, `monotone`, ...) with OOP's first action and IP's after a check (each bNN size's share, the
+check, all bets), EV, EQ and EQR per player, and `patterns` (sentences such as "IP (after OOP checks) bets b33 62% of
+the time on A-high rainbow flops"); then `level: "turn"` with a `flop_class` (turn cards by class: overcard, pairs
+the top card, flush, straight, blank ...) and `level: "river"` with a `turn_class`. Read `patterns` first, then
+`classes`; `next` says what to ask next. Everything is cached (report, solves, answers). docs/USAGE.md §9 "Study
+patterns".
+
 **Play vs theta.** `play_new` starts a heads-up game against theta (study and sparring only), `play_act` makes the
 human's move (`action`, `to` / `to_bb`; `deal` for the next hand) and returns the table after theta's answers,
 `play_review` grades the human's decisions (theta's frequency and EV per action for the combo held, EV loss) or the

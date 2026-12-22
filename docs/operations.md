@@ -72,6 +72,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`practice_grade`](#practice_grade) | Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table. |
 | [`practice_score`](#practice_score) | Practice: a round's score from its practice_grade answers (the first answer of each hand): hands played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses to deal again. |
 | [`postflop_best_size`](#postflop_best_size) | Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. |
+| [`postflop_patterns`](#postflop_patterns) | Study patterns of one spot family for agents: how c-bet (and lead) frequency and size, EV, EQ and EQR change by flop texture, then by turn card and river card. level flop (default): a postflop_report over a flop set (flops44, quick, subsetN, flops1755 or a list; cached) grouped into texture classes (A-high .. low, paired, rainbow / two-tone / monotone, connected, and pairs of them such as "A-high rainbow" or "low connected"): per class OOP's first action and IP's after OOP checks (share of each bNN size, check, all-in, and bet total) and both players' EV, EQ, EQR; pattern rows ("IP (after OOP checks) bets b33 62% of the time on A-high rainbow flops (41% on all flops)"). level turn with flop_class (and line, default check / IP's most used bet / call): the class's flops solved (solve cache) and every turn card grouped (overcard, pairs_top, pairs_lower, flush, straight, blank); level river with turn_class (and turn_line): every river card after those turn cards. |
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
 | [`postflop_report_save`](#postflop_report_save) | Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again. |
 | [`postflop_report_load`](#postflop_report_load) | Open a report file written by postflop_report_save: the flop report as postflop_report returned it, the turn and river reports, the arguments it was run with, its title and when it was saved. |
@@ -2164,6 +2165,35 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 | `size_menu` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone. |
 
 
+## postflop_patterns
+
+Study patterns of one spot family for agents: how c-bet (and lead) frequency and size, EV, EQ and EQR change by flop texture, then by turn card and river card. level flop (default): a postflop_report over a flop set (flops44, quick, subsetN, flops1755 or a list; cached) grouped into texture classes (A-high .. low, paired, rainbow / two-tone / monotone, connected, and pairs of them such as "A-high rainbow" or "low connected"): per class OOP's first action and IP's after OOP checks (share of each bNN size, check, all-in, and bet total) and both players' EV, EQ, EQR; pattern rows ("IP (after OOP checks) bets b33 62% of the time on A-high rainbow flops (41% on all flops)"). level turn with flop_class (and line, default check / IP's most used bet / call): the class's flops solved (solve cache) and every turn card grouped (overcard, pairs_top, pairs_lower, flush, straight, blank); level river with turn_class (and turn_line): every river card after those turn cards. Compact JSON (classes, patterns, overall, next) plus a text table. Small trees and low accuracy keep it quick; run it as a job.
+
+`theta --json call postflop_patterns '{..}'` · `POST /api/postflop_patterns` · MCP tool `postflop_patterns`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `spot` | object | yes |  | The spot family: postflop_solve's arguments without board (pot, stack, oop_range, ip_range, bets, accuracy, equity, rake ...), as postflop_report takes them (defaults accuracy 1.5, settle true, flop b33/b75, turn and river b75). |
+| `flops` | any |  |  | The flops: "flops44" (default, 44 weighted flops standing for all 22100), "quick" (13), "subsetN" (e.g. "subset95": N of the 1,755 strategically different flops in proportion to weight), "flops1755" (all of them), or a list ["Kh7d2c", ...] or [[flop, weight], ...]. As postflop_report. |
+| `limit` | integer |  |  | Only the first N flops. |
+| `sizes` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The bet menu, as postflop_report's sizes. |
+| `standard_sizes` | boolean |  | `false` | As sizes "standard". |
+| `lead_raise` | string |  |  | As postflop_report's lead_raise (default "55"; "" keeps the spot's tree). |
+| `device` | "auto" \| "cpu" \| "gpu" \| "both" |  | `"auto"` | Where the flops are solved, as postflop_report's device (drill-down solves: cpu, gpu, else each solve's auto). |
+| `threads` | integer |  |  | Threads for each solve (0 = all). |
+| `refresh` | boolean |  | `false` | Solve again instead of answering from the report and solve caches. |
+| `level` | "flop" \| "turn" \| "river" |  | `"flop"` | flop: the flops by texture class. turn: the turn cards of one flop class (flop_class) by turn card class. river: the river cards after one turn card class (turn_class) of one flop class. |
+| `flop_class` | string |  |  | turn and river: a class of the flop level's classes[].class, e.g. "A-high rainbow", "low connected", "paired", "monotone". |
+| `line` | string |  |  | turn and river: the flop actions up to the turn card, as postflop_node's line ("check, bet 33, call", "check, check") or a Pio path ("r:0:c:b2:c"). Default: OOP checks, IP bets the size it uses most on the class's flops after a check, OOP calls ("check, check" when IP never bets). |
+| `turn_class` | "overcard" \| "pairs_top" \| "pairs_lower" \| "flush" \| "straight" \| "blank" |  |  | river: the turn cards to follow (as postflop_turn_cards' groups). |
+| `turn_line` | string |  |  | river: the turn actions after the turn card up to the river card. Default: OOP checks, IP bets the size it uses most on those turn cards after a check, OOP calls (the turn level answers it, from the cache). |
+| `max_flops` | integer |  | `12` | turn and river: the class's flops solved, the heaviest first. |
+| `max_turn_cards` | integer |  |  | river: at most this many turn cards of the class per flop (spread over the class's cards); default all. |
+| `min_flops` | integer |  | `2` | A class needs this many flops for pattern rows and the text table (fewer flops than this in all: all of them). |
+| `flop_rows` | boolean |  |  | flop: every flop's own row (default true up to 200 flops). |
+| `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
+
+
 ## report_queue
 
 Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. The waiting reports and the paces are kept in report_queue.json in the solve cache's directory.
@@ -2239,7 +2269,7 @@ The spot a solving call's arguments describe, as a fingerprint (16 hex digits): 
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `operation` | string | yes |  | The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report (any operation). |
+| `operation` | string | yes |  | The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report, postflop_patterns (any operation). |
 | `args` | object | yes |  | Its arguments, as a solve call or the spot form sends them. |
 | `result` | string |  |  | The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale). |
 

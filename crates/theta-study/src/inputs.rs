@@ -16,7 +16,7 @@ use crate::spots::{bunching, runout};
 use serde_json::{json, Value};
 
 /// Operations whose arguments are a postflop spot (or hold one under `spot`).
-const SPOTS: [&str; 3] = ["postflop_solve", "postflop_solve_multiway", "postflop_report"];
+const SPOTS: [&str; 4] = ["postflop_solve", "postflop_solve_multiway", "postflop_report", "postflop_patterns"];
 
 /// The arguments with every file they name replaced by its content; as given where there is none (then nothing is
 /// read or copied but the arguments). An error names the file that cannot be read.
@@ -25,7 +25,7 @@ pub fn resolve(name: &str, args: &Value) -> Result<Value, String> {
     if !SPOTS.contains(&name) {
         return Ok(a);
     }
-    if name == "postflop_report" {
+    if name == "postflop_report" || name == "postflop_patterns" {
         if let Some(spot) = a.get_mut("spot").filter(|s| s.is_object()) {
             resolve_spot(spot)?;
         }
