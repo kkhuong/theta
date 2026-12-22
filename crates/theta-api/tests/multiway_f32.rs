@@ -40,3 +40,50 @@ fn measure_f32_vs_16bit() {
         println!("MEASURE compress {compress}: {:?}", gains(&r));
     }
 }
+
+/// The algorithm matrix on the multiway benchmark spots (results/multiway_2026-12-14): env SPOTS (file stems, comma
+/// separated), ITERS, ALGS (default dcfr,cfr+,pcfr+), ROUNDS (default 1,0.01), THREADS (default 3). One TSV line per
+/// check: spot, algorithm, rounding, storage, iteration, seconds, largest gain % of the pot (ICM: a MATRIX$ line, the
+/// largest gain in $ of the prize pool).
+#[test]
+#[ignore = "a measurement"]
+fn measure_algorithm_matrix() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../results/multiway_2026-12-14");
+    let env = |k: &str, d: &str| std::env::var(k).unwrap_or(d.into());
+    let iters: u32 = env("ITERS", "400").parse().unwrap();
+    let threads: u32 = env("THREADS", "3").parse().unwrap();
+    for stem in env("SPOTS", "river_srp3").split(',') {
+        let base: Value = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/{stem}.json")).unwrap()).unwrap();
+        for alg in env("ALGS", "dcfr,cfr+,pcfr+").split(',') {
+            for round in env("ROUNDS", "1,0.01").split(',') {
+                for compress in [false, true] {
+                    let mut a = base.clone();
+                    for k in ["note", "save", "load", "locks"] {
+                        a.as_object_mut().unwrap().remove(k);
+                    }
+                    a["algorithm"] = json!(alg);
+                    a["round_to"] = json!(round.parse::<f64>().unwrap());
+                    a["compress"] = json!(compress);
+                    a["iterations"] = json!(iters);
+                    a["check_every"] = json!((iters / 10).max(1));
+                    a["target_exploitability"] = json!(0.0);
+                    a["threads"] = json!(threads);
+                    let r = theta_api::postflop::multiway::solve(a).unwrap();
+                    for e in r["convergence"].as_array().unwrap() {
+                        println!(
+                            "MATRIX\t{stem}\t{alg}\t{round}\t{}\t{}\t{:.3}\t{:.5}",
+                            if compress { "16bit" } else { "f32" },
+                            e["iteration"],
+                            e["seconds"].as_f64().unwrap(),
+                            // Under ICM the log has the gain in $ only (`max_gain`): printed as such, with a $ mark.
+                            e["max_gain_pct_pot"].as_f64().unwrap_or(f64::NAN)
+                        );
+                        if e["max_gain_pct_pot"].is_null() {
+                            println!("MATRIX$\t{stem}\t{alg}\t{round}\t{}\t{}\t{:.3}\t{:.6}", if compress { "16bit" } else { "f32" }, e["iteration"], e["seconds"].as_f64().unwrap(), e["max_gain"].as_f64().unwrap_or(f64::NAN));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
