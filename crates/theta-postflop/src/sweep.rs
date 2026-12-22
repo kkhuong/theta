@@ -271,8 +271,9 @@ pub(super) fn showdown_into_checked(g: &Tables, t: &Showdown, trav: usize, reach
 ///   any finite reach, sums and card sums (Kani's NaN checks need finite inputs), given their precondition (index below `reach_o.len()`, cards below 64), for any
 ///   opponent hand count up to 4 (the index bound is what matters; the count only sizes the slice).
 /// - `sweep_scans_stay_in_bounds_MvT`: [`showdown_into`] itself (the two scans over the opponent's items, `wu`'s
-///   writes, the tail loop) for exactly M of our hands and T of theirs (M, T in 1..=3), both seats, symbolic strengths
-///   (ties included), indices and cards, with `add`, `minus_cards` and `values_into` stubbed (`#[kani::stub]`) by
+///   writes, the tail loop) for exactly M of our hands and T of theirs (M, T in 1..=3), both seats, symbolic
+///   opponent strengths against every tie pattern of ours (see `scans`), symbolic indices and cards, with `add`,
+///   `minus_cards` and `values_into` stubbed (`#[kani::stub]`) by
 ///   functions that assert the precondition each is proved under and do no float work: so every call's precondition
 ///   holds, on every path (the stub of `add` leaves `cum` 0 or not, so both the early return and `values_into` are
 ///   reached). Kani runs these with `-Z stubbing`.
@@ -284,17 +285,23 @@ mod proofs {
     use super::*;
     use crate::solver::Tables;
 
-    /// One player's `Showdown::items` for exactly `n` hands: the sentinels around `n` symbolic real items, strengths
-    /// ascending in 1..=6 (ties allowed; see below), indices below `n`, cards below 52.
-    fn side(n: usize) -> Vec<ShowItem> {
+    /// One player's `Showdown::items`: the sentinels around one real item per entry of `strengths` (`None`: a
+    /// symbolic strength in 1..=7, ascending after the previous one, ties allowed), indices below the item count,
+    /// cards below 52, both symbolic.
+    fn side(strengths: &[Option<u32>]) -> Vec<ShowItem> {
+        let n = strengths.len();
         let mut v = Vec::with_capacity(n + 2);
         v.push(ShowItem { strength: 0, index: 0, cards: [0, 0] });
         let mut prev = 1u32;
-        for _ in 0..n {
-            let s: u32 = kani::any();
-            // Strengths 1..=6: the sweep only compares strengths, so what matters is their order with ties, and 6
-            // values give every such order of the at most 6 real items of a harness.
-            kani::assume(s >= prev && s <= 6);
+        for &fixed in strengths {
+            let s = match fixed {
+                Some(s) => s,
+                None => {
+                    let s: u32 = kani::any();
+                    kani::assume(s >= prev && s <= 7);
+                    s
+                }
+            };
             prev = s;
             let index: u16 = kani::any();
             kani::assume((index as usize) < n);
@@ -320,25 +327,39 @@ mod proofs {
         }
     }
 
-    /// `showdown_into` with `mine` of our hands and `theirs` of the opponent's, traverser `trav`, no opponent reach.
-    fn scans(mine: usize, theirs: usize, trav: usize) {
+    /// `showdown_into` with our hands at the fixed strengths `mine` and `theirs` opponent hands at symbolic strengths,
+    /// traverser `trav`. Our strengths are fixed (even numbers 2, 4, 6, one tie pattern per call) and the opponent's
+    /// range over 1..=7: the sweep only compares strengths, so every order of the opponent's hands relative to ours
+    /// (below, tied, between, above) is covered, while our groups of equal strength, and so the sweep's indices into
+    /// our list, are concrete for CBMC (with symbolic strengths on both sides 2v1 ran past 15 minutes).
+    fn scans(mine: &[u32], theirs: usize, trav: usize) {
+        let m = mine.len();
         let mut n = [0; 2];
-        n[trav] = mine;
+        n[trav] = m;
         n[1 - trav] = theirs;
         let g = tables(n);
-        let items = [side(n[0]), side(n[1])];
+        let ours: Vec<Option<u32>> = mine.iter().map(|&s| Some(s)).collect();
+        let opp = vec![None; theirs];
+        let items = if trav == 0 { [side(&ours), side(&opp)] } else { [side(&opp), side(&ours)] };
         let t = Showdown { strength: [vec![], vec![]], order: [vec![], vec![]], items };
         // Reaches are never read for their value here (the stubs): zeros.
         let zeros = [0.0f32; 3];
         let reach_o = &zeros[..theirs];
-        let mut out = vec![0.0f32; mine];
+        let mut out = vec![0.0f32; m];
         showdown_into(&g, &t, trav, reach_o, 1.0, -1.0, 0.5, &mut out, None);
     }
 
-    /// Both seats.
-    fn scans_both(mine: usize, theirs: usize) {
-        scans(mine, theirs, 0);
-        scans(mine, theirs, 1);
+    /// Every tie pattern of `m` of our hands (1-3), both seats.
+    fn scans_both(m: usize, theirs: usize) {
+        let patterns: &[&[u32]] = match m {
+            1 => &[&[2]],
+            2 => &[&[2, 4], &[2, 2]],
+            _ => &[&[2, 4, 6], &[2, 2, 4], &[2, 4, 4], &[2, 2, 2]],
+        };
+        for mine in patterns {
+            scans(mine, theirs, 0);
+            scans(mine, theirs, 1);
+        }
     }
 
     // Stubs for the scan harnesses (`#[kani::stub]`, `-Z stubbing`): each checks the precondition the real function
