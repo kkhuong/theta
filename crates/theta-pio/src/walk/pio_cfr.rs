@@ -608,10 +608,12 @@ pub(crate) fn pio_cfr_hand(
 
 /// `pio_cfr` walk. Acting children share both reaches. A non-acting node
 /// multiplies the opponent reach by the played strategy and sums the child
-/// values. One action is a pass-through. A locked node is still updated.
+/// values. One action is a pass-through. A locked node is played and not updated (the reading of Pio
+/// this was ported from updated it, so a nodelock drifted to the unlocked answer: audit 2026-12-22).
 pub(crate) fn pio_cfr_walk(
     g: &Tables,
     node: &mut Node,
+    dead: &DeadActions,
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
@@ -659,7 +661,7 @@ pub(crate) fn pio_cfr_walk(
             let child_par = par && ch.board.len() == 3;
             let one = |(child, &c): (&mut Node, &Card)| {
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                let mut v = pio_cfr_walk(g, child, trav, &rt, &ro, t, rake, child_par, small, iso);
+                let mut v = pio_cfr_walk(g, child, dead, trav, &rt, &ro, t, rake, child_par, small, iso);
                 for &h in &g.card_hands[trav][c as usize] {
                     v[h as usize] = 0.0;
                 }
@@ -689,18 +691,22 @@ pub(crate) fn pio_cfr_walk(
                     return vec![0.0; g.hands[trav].len()];
                 }
                 return pio_cfr_walk(
-                    g, &mut a.children[0], trav, reach_t, reach_o, t, rake, par, small, iso,
+                    g, &mut a.children[0], dead, trav, reach_t, reach_o, t, rake, par, small, iso,
                 );
             }
             let p = a.player;
             let n = g.hands[p].len();
-            let strat = pio_cfr_played(&a.strat_sum, n_act, n, small);
+            let dmask = dead_mask(dead, a.id, n_act);
+            let mut strat = pio_cfr_played(&a.strat_sum, n_act, n, small);
+            if let Some(m) = dmask {
+                mask_dead_rows(&mut strat, m, n);
+            }
             if p == trav {
                 let mut vals: Vec<Vec<f64>> = a
                     .children
                     .iter_mut()
                     .map(|child| {
-                        pio_cfr_walk(g, child, trav, reach_t, reach_o, t, rake, par, small, iso)
+                        pio_cfr_walk(g, child, dead, trav, reach_t, reach_o, t, rake, par, small, iso)
                     })
                     .collect();
                 let mut mass = fold_values(g, trav, reach_o, 1.0);
@@ -731,6 +737,12 @@ pub(crate) fn pio_cfr_walk(
                     for h in 0..n {
                         v[h] += f64::from(strat[i * n + h]) * va[h];
                     }
+                }
+                if a.locked {
+                    return v;
+                }
+                if let Some(m) = dmask {
+                    penalise_dead(&mut vals, m);
                 }
                 let pot = a.pot as f32;
                 let width = hand_width(&a.board) as usize;
@@ -764,6 +776,9 @@ pub(crate) fn pio_cfr_walk(
                         a.strat_sum[i * n + h] = ss[i];
                     }
                 }
+                if let Some(m) = dmask {
+                    mask_dead_rows(&mut a.strat_sum, m, n);
+                }
                 v
             } else {
                 let nt = g.hands[trav].len();
@@ -772,7 +787,7 @@ pub(crate) fn pio_cfr_walk(
                     .enumerate()
                     .map(|(i, child)| {
                         let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                        pio_cfr_walk(g, child, trav, reach_t, &r, t, rake, par, small, iso)
+                        pio_cfr_walk(g, child, dead, trav, reach_t, &r, t, rake, par, small, iso)
                     })
                     .fold(vec![0.0; nt], add)
             }

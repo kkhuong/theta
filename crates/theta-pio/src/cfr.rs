@@ -101,6 +101,9 @@ pub struct SavedNode {
     /// Front-row floats rebuilt from the packed words: `(actions - 1) * width`.
     /// Empty when the record has no strategy blob.
     strategy: Vec<f32>,
+    /// The root (type 4) only: the two `set_range` planes the tree was built with, OOP then IP,
+    /// 1326 floats each. Empty on every other record.
+    ranges: Vec<f32>,
     children: Vec<SavedNode>,
 }
 
@@ -689,11 +692,14 @@ fn read_node(input: &mut &[u8], depth: u32) -> Result<SavedNode, u8> {
         return Err(0x12);
     }
     let mut strategy = Vec::new();
+    let mut ranges = Vec::new();
     if has_strat != 0 {
         let n = strategy_span(kind, nchildren, width)?;
         let bytes = take(input, n)?;
         if kind < 2 {
             strategy = decode_decision_rows(bytes, nchildren, width)?;
+        } else if kind == 4 {
+            ranges = bytes.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
         }
     }
     if has_pay != 0 {
@@ -728,6 +734,7 @@ fn read_node(input: &mut &[u8], depth: u32) -> Result<SavedNode, u8> {
         board,
         invested,
         strategy,
+        ranges,
         children,
     })
 }
@@ -861,6 +868,16 @@ pub fn load_error(code: u8) -> &'static str {
         0x11 => "The save is damaged (cut off, or its data doesn't decompress).",
         _ => "The save doesn't read correctly (damaged, or a format variant this version doesn't know).",
     }
+}
+
+/// The ranges the saved tree was built with (OOP, IP; 1326 weights each), as the root stores them.
+/// `None` when the root has no range planes or a weight is negative or not finite (`set_range` refuses those).
+pub fn file_ranges(saved: &SavedNode) -> Option<[Vec<f32>; 2]> {
+    if saved.ranges.len() != 2 * NUM_COMBOS || saved.ranges.iter().any(|w| !w.is_finite() || *w < 0.0) {
+        return None;
+    }
+    let (oop, ip) = saved.ranges.split_at(NUM_COMBOS);
+    Some([oop.to_vec(), ip.to_vec()])
 }
 
 pub fn file_board(saved: &SavedNode) -> &[Card] {
