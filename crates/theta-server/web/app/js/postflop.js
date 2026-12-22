@@ -1226,6 +1226,7 @@ export function postflopPage() {
     if (!handle || node.type !== 'decision') return;
     const lockedPath = path;
     openNodelock({
+      names: (() => { const n = ladderNames(); return { OOP: n.oop, IP: n.ip }; })(),
       handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
       runLock: async (args) => {
         pb.el.hidden = false;

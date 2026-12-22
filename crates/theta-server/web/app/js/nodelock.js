@@ -59,9 +59,12 @@ export function actName(a) {
  * Opens the panel. node: postflop_node with hands; deco: decorate(node.actions); runLock(args): runs postflop_lock as
  * a job with the page's progress and resolves when solved; onDone(): after any change.
  */
-export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, onDone }) {
+export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, onDone, names = {} }) {
   const n = node.actions.length;
-  const who = node.player;
+  /** A player by position (BB, BTN, ...) when the spot has them, else OOP / IP. */
+  const seat = (p) => names[p] || p;
+  const side = node.player;
+  const who = seat(side);
   const live = (node.hands || []).filter((x) => x.weight > 0);
   const total = live.reduce((s, x) => s + x.weight, 0) || 1;
   const theory = deco.map((a) => a.frequency ?? 0);
@@ -251,7 +254,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     const s = st.study;
     if (!s || s === 'loading') return h('p', { class: 'small muted' }, 'Reading the hands…');
     if (s.error) return h('p', { class: 'small err' }, s.error);
-    const curve = s.players?.[who === 'OOP' ? 'oop' : 'ip']?.curve || [];
+    const curve = s.players?.[side === 'OOP' ? 'oop' : 'ip']?.curve || [];
     const info = new Map(curve.map((p) => [p.hand, p]));
     const look = (x) => info.get(x.hand) || info.get(x.hand.slice(2) + x.hand.slice(0, 2));
     const suitOk = (x) => st.suits === 'all' || (st.suits === 'suited') === (x.hand[1] === x.hand[3]);
@@ -327,8 +330,8 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   function lockedText(d) {
     const partial = d.kind === 'partial';
     const mix = partial && d.locked_mix ? (d.actions || []).map((a, i) => ({ ...a, frequency: d.locked_mix[i] })) : d.actions || [];
-    const who = partial ? (d.hands ? d.hands.map(comboText).join(' ') : `${d.hands_locked} hands`) : 'all hands';
-    return [who, ...mix.filter((a) => a.frequency > 0.0005).map((a) => `${actName(a)} ${fmt.pct(a.frequency)}`)].join(' · ');
+    const hands = partial ? (d.hands ? d.hands.map(comboText).join(' ') : `${d.hands_locked} hands`) : 'all hands';
+    return [hands, ...mix.filter((a) => a.frequency > 0.0005).map((a) => `${actName(a)} ${fmt.pct(a.frequency)}`)].join(' · ');
   }
 
   function drawRight() {
@@ -343,7 +346,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
       !L ? h('p', { class: 'small muted' }, 'Reading…') : null,
       L && !(L.details || []).length && !(L.held || []).length ? h('p', { class: 'small muted' }, 'None yet') : null,
       (L?.details || []).map((d) => h('div', { class: `nl-item${d.path === path ? ' here' : ''}` }, lockIcon(11),
-        h('span', { class: 'nl-item-t' }, h('b', { title: d.board }, `${d.player} ${STREETS[boardSet(d.board).size] || ''}`), h('span', { class: 'small muted' }, lockedText(d))),
+        h('span', { class: 'nl-item-t' }, h('b', { title: d.board }, `${seat(d.player)} ${STREETS[boardSet(d.board).size] || ''}`), h('span', { class: 'small muted' }, lockedText(d))),
         h('button', { type: 'button', class: 'btn ghost icon-only', title: 'Remove this nodelock', 'aria-label': 'Remove this nodelock', disabled: st.busy, onclick: () => serverEdit({ line: d.path, unlock: true }, 'Unlock') }, '×'))),
       L?.held?.length ? h('p', { class: 'small muted', title: L.held.join('\n') }, `${L.held.length} earlier decision${L.held.length === 1 ? '' : 's'} kept as solved`) : null,
       L && (L.locked || []).length ? h('div', { class: 'row' }, button('Undo last', () => serverEdit({ undo: true }, 'Undo'), { kind: 'sm', disabled: st.busy || !L.edits, title: 'Undo the last nodelock change and re-solve' }),
