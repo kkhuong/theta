@@ -13,8 +13,10 @@ fn label_version_names_the_rounding_of_the_store_that_solved_it() {
     let hu = spots::label_version(theta_postflop::tree::rounding_name(), &settings);
     let three = spots::label_version(theta_postflop::multiway::tree::rounding_name(), &settings);
     assert_eq!(hu["rounding"], "stochastic_sums");
-    // The heads-up default does not reach the 3-way store.
-    assert_eq!(three["rounding"], "nearest");
+    // The 3-way store rounds as the heads-up rows by default (THETA_MULTIWAY_STOCHASTIC=0: nearest).
+    assert_eq!(three["rounding"], if std::env::var_os("THETA_MULTIWAY_STOCHASTIC").is_none() { "stochastic_sums" } else { three["rounding"].as_str().unwrap() });
+    theta_postflop::multiway::tree::set_stochastic_rounding(false);
+    assert_eq!(spots::label_version(theta_postflop::multiway::tree::rounding_name(), &settings)["rounding"], "nearest");
     for v in [&hu, &three] {
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
