@@ -106,6 +106,14 @@ class Compaction(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("not rebuilt", bad.stdout + bad.stderr)
 
+    def test_float_columns_are_byte_stream_split(self):
+        self.assertEqual(self.run_script(self.out, self.shard, "--all").returncode, 0)
+        import pyarrow.parquet as pq
+        meta = pq.ParquetFile(self.out).metadata.row_group(0)
+        enc = {meta.column(c).path_in_schema: meta.column(c).encodings for c in range(meta.num_columns)}
+        ev = [v for k, v in enc.items() if k.startswith("ev_oop")][0]
+        self.assertIn("BYTE_STREAM_SPLIT", ev)
+
 
 if __name__ == "__main__":
     unittest.main()

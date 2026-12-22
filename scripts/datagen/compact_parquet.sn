@@ -142,7 +142,9 @@ def main():
         print("round trip ok: %d rows" % len(t))
         return
     table = pa.Table.from_pylist(data, schema=schema())
-    pq.write_table(table, out, compression="zstd")
+    # Leaf paths of the float32 list columns (pyarrow names nested columns by their leaf).
+    floats = [f.name + ".list.element" for f in table.schema if f.name.startswith("solver_range_") or f.name.split("_")[0] in ("ev", "checkdown", "br", "snap", "chip")]
+    pq.write_table(table, out, compression="zstd", use_dictionary=False, use_byte_stream_split=floats)
     print("%s: %d rows" % (out, len(data)))
 
 
