@@ -1210,6 +1210,25 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
     }
 }
 
+/// The same rule for the per-combo draws: an ICM spot of mix 4 with the suit-dependent combo noise, read back from
+/// JSON, solves again from its inputs alone to every output (all but time and memory). The iteration cap is cut so
+/// the test stays short; it is part of the inputs, so the rule still holds.
+#[test]
+fn a_noisy_icm_record_is_solved_again_from_its_own_fields_and_matches() {
+    use theta_postflop::realize::FlopDevice;
+    let n = (16_777_216..16_777_216 + 200).find(|&n| draw(4, n).provenance.combo_noise).expect("a noisy spot");
+    let mut i = Inputs::new(mix(4), &draw(4, n)).unwrap();
+    assert_eq!((i.payoff.kind.as_str(), i.range_format.as_str()), ("icm", COMBO1326));
+    (i.solver.max_iterations, i.solver.retry_max_iterations) = (40, 0);
+    let first = theta_api::datagen::solve::solve_inputs(&i, FlopDevice::Cpu).unwrap().outputs;
+    let back: Inputs = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
+    assert_eq!(back, i);
+    let mut again = theta_api::datagen::solve::solve_inputs(&back, FlopDevice::Cpu).unwrap().outputs;
+    (again.seconds, again.peak_rss_bytes) = (first.seconds, first.peak_rss_bytes);
+    assert!(first.players.iter().all(|p| p.chip_ev.is_some() && p.snap.is_some()));
+    assert_eq!(again, first);
+}
+
 #[test]
 fn range_formats_class169_for_class_draws_combo1326_otherwise() {
     let i = Inputs::new(mix(1), &draw(1, 16_777_216 + 11)).unwrap();
