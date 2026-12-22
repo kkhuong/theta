@@ -1,0 +1,10 @@
+date: 2026-12-20 23:39:07 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: 2b2daf4
+bin: ~/Code/.theta-target-preflop/bins/final
+reps: 3
+cases: fgs_ft6_2 fgs_ft9_2 fgs_ft8nl_2 fgs_ft6ko_2 fgs_ft6_3 mtt1000 nash6 mc6 mc6_det play100
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from ~/code-wt-theta-preflopspeed/theta/results/preflop_speed_2026-12-20/ab/new/raw/warm (tables_cold: an empty directory)
+load at start: 2.72 9.65 25.92
+load at end: 11.60 11.92 23.07

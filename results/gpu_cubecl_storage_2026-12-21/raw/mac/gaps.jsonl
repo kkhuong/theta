@@ -1,0 +1,5 @@
+{"class":"river-f32","kernel":"metal breadth-first","exploit_cpu":0.035546,"exploit_gpu":0.035545,"ev_gap":0.000000,"freq_gap":0.0000,"ref_freq_gap":null,"ok":true}
+{"class":"river-f32","kernel":"metal subtree","exploit_cpu":0.035546,"exploit_gpu":0.035546,"ev_gap":0.000000,"freq_gap":0.0000,"ref_freq_gap":null,"ok":true}
+{"class":"river-f32","kernel":"cubecl","exploit_cpu":0.035546,"exploit_gpu":0.035546,"ev_gap":0.000000,"freq_gap":0.0000,"ref_freq_gap":null,"ok":true}
+{"class":"river-16bit","kernel":"metal subtree","exploit_cpu":0.035506,"exploit_gpu":0.035550,"ev_gap":0.000044,"freq_gap":0.0003,"ref_freq_gap":0.0005,"ok":true}
+{"class":"river-16bit","kernel":"cubecl","exploit_cpu":0.035506,"exploit_gpu":0.035527,"ev_gap":0.000053,"freq_gap":0.0004,"ref_freq_gap":0.0005,"ok":true}

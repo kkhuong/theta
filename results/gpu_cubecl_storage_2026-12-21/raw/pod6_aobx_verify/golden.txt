@@ -1,0 +1,124 @@
+   Compiling rquickjs-sys v0.14.0
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib) generated 4 warnings
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+   Compiling rquickjs-core v0.14.0
+   Compiling rquickjs v0.14.0
+   Compiling theta-script v0.1.0 (/opt/theta/crates/theta-script)
+   Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
+   Compiling theta-cli v0.1.0 (/opt/theta/crates/theta-cli)
+    Finished `fast-test` profile [optimized] target(s) in 23.86s
+     Running tests/golden_api.rs (/root/tgt/fast-test/build/theta-api/6b4b07141d7581c9/out/golden_api-6b4b07141d7581c9)
+
+running 1 test
+test api_golden has been running for over 60 seconds
+test api_golden ... FAILED
+
+failures:
+
+---- api_golden stdout ----
+
+thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:389:22:
+the sqlite3 program: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+  slow step: my_hands step 0 (my_hands) 17.6 s
+  slow step: my_hands_icm step 0 (my_hands) 17.5 s
+  slow step: my_hands_icm step 1 (my_hands) 13.0 s
+realization round 1: 7 heads-up ends valued by the leaf net (ranges 0.00 s, net 0.05 s on 1 threads)
+realization round 1: 7 heads-up ends valued by the leaf net (96.0% of the flops seen), 0 postflop solves, sampling 0.0 s, tables 0.0 s
+realization round 1: 7 heads-up ends valued by the leaf net (ranges 0.00 s, net 0.05 s on 1 threads)
+realization round 1: 7 heads-up ends valued by the leaf net (97.4% of the flops seen), 0 postflop solves, sampling 0.0 s, tables 0.1 s
+  slow step: play_tournament step 4 (play_act) 2.1 s
+  slow step: postflop_report step 0 (postflop_report) 3.8 s
+  slow step: postflop_report step 1 (postflop_report) 2.7 s
+  slow step: postflop_report step 2 (postflop_report) 6.2 s
+  slow step: postflop_report step 3 (postflop_report) 2.6 s
+  slow step: postflop_report step 5 (postflop_best_size) 3.7 s
+  slow step: postflop_report step 6 (postflop_best_size) 5.8 s
+  slow step: postflop_report_queue step 3 (report_queue) 4.0 s
+  slow step: postflop_report_settle_off step 0 (postflop_report) 3.6 s
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+api golden: 63 cases in 103.6 s; slowest:
+    30.47 s  my_hands_icm
+    24.96 s  postflop_report
+    17.63 s  my_hands
+     3.97 s  postflop_report_queue
+     3.72 s  play_session
+     3.64 s  postflop_report_settle_off
+     3.49 s  postflop_turn_cards
+     2.36 s  play_tournament
+
+thread 'api_golden' (15308) panicked at crates/theta-api/tests/golden_api.rs:585:9:
+operations without a golden case: ["model_from_vault"]
+
+
+failures:
+    api_golden
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.59s
+
+error: test failed, to rerun pass `-p theta-api --test golden_api`
+     Running tests/reference.rs (/root/tgt/fast-test/build/theta-api/1482a048c566bb9c/out/reference-1482a048c566bb9c)
+
+running 2 tests
+test operations_md_is_up_to_date ... ok
+test every_operation_has_a_section ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/golden_cli.rs (/root/tgt/fast-test/build/theta-cli/f564153f67f892d0/out/golden_cli-f564153f67f892d0)
+
+running 1 test
+test cli_golden ... FAILED
+
+failures:
+
+---- cli_golden stdout ----
+
+thread 'cli_golden' (17434) panicked at crates/theta-cli/tests/golden_cli.rs:230:5:
+1 CLI golden case(s) differ:
+ops_json: differs at line Some(4) (output in /tmp/theta_golden_cli_ops_json.got.txt)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cli_golden
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+
+error: test failed, to rerun pass `-p theta-cli --test golden_cli`
+error: 2 targets failed:
+    `-p theta-api --test golden_api`
+    `-p theta-cli --test golden_cli`

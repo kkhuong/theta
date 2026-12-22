@@ -1,6 +1,6 @@
 # EV, EQ and EQR in the app (2026-12-16, slot a)
 
-Kevin's request: show EV, EQ and EQR the way GTO Wizard users expect, computed by the server (theta-postflop,
+The request: show EV, EQ and EQR the way GTO Wizard users expect, computed by the server (theta-postflop,
 theta-preflop) and only displayed by the app.
 
 ## Definitions (as implemented)
@@ -57,7 +57,7 @@ reach and are multiplied by it again), and the grid cells' `ev` / `equity` by re
 two ranges' EVs at any node must add up to the starting pot (theta's EV counts every chip put in since the root as
 spent). Golden `postflop_solve_node` (pot 20): after OOP bets 10 and IP shoves, old `ev` −1.721 + 28.036 = 26.32,
 new `values.ev` −2.879 + 22.879 = 20.00; after OOP checks, old 8.396 + 11.267 = 19.66, new 8.733 + 11.267 = 20.00.
-Fixing the old fields would move existing numbers (goldens), so it is left for Kevin to decide. The new `values` use reach x matchups (at the root its EV is the game value,
+Fixing the old fields would move existing numbers (goldens), so it is left for the owner to decide. The new `values` use reach x matchups (at the root its EV is the game value,
 tested). The app's "Ranges here" now shows `values`.
 
 ## Code

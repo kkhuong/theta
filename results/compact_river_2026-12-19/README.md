@@ -2,7 +2,7 @@
 
 Branch theta-compact-river. The two levers results/arena_storage_2026-12-18 named for the GTO Wizard-exact Ks7d2c
 flop in compact (estimate 11.33 GB: regret rows 9.73 GB, 9.47 of it the 8-bit river; node metadata 1.51 GB), built
-in that order, each measured. The third lever there (6-bit river codes) is not built: an accuracy question Kevin has
+in that order, each measured. The third lever there (6-bit river codes) is not built: an accuracy question the owner has
 not approved.
 
 **Ante structure and spots**: as results/arena_storage_2026-12-18 (`spots.json`, copied here): GTO Wizard MTTGeneral
@@ -158,7 +158,7 @@ codes, about -2.2 GB on the kept entries: 6.9-7.0 GB) or a quieter machine with 
 
 ## Levers on demand (2026-12-19, slot d, branch theta-compact-levers-auto)
 
-Kevin's rule: theta is never slower on any machine than it was; memory savers are for fitting, not a default tax. A
+Our rule: theta is never slower on any machine than it was; memory savers are for fitting, not a default tax. A
 quiet-machine A/B of the merge (`ab3.sh` under `scripts/bench.sh lock --quiet`, load 2.7 at the start, 3 reps in a
 rotating order; base = a33df35 before the levers, main = 945353c with both; `raw/ab_quiet/runs.tsv`) showed main
 slower in compact storage:

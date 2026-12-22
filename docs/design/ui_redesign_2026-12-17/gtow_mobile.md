@@ -1,6 +1,6 @@
 # GTO Wizard on a phone: where it is weak, and how theta should beat it
 
-Read-only study, 2026-12-17. Signed in to app.gtowizard.com (Kevin's account). We looked at patterns only and copied nothing.
+Read-only study, 2026-12-17. Signed in to app.gtowizard.com (our account). We looked at patterns only and copied nothing.
 Screenshots are in this folder. File names start with a step number; the ones without `_430` are 390 px wide.
 
 ## Method (read first)
@@ -13,13 +13,13 @@ Screenshots are in this folder. File names start with a step number; the ones wi
   paths aren't exercised, and there's no iOS Safari toolbar or safe area. A UA-sniffed "get the app" prompt can't be
   ruled out, though none appeared.
 - Measurements came from the DOM (`getBoundingClientRect` / computed `font-size`), not from eyeballing pixels.
-- The Trainer was opened but not played, because a played hand would be saved to his stats. No solve was run.
+- The Trainer was opened but not played, because a played hand would be saved to our stats. No solve was run.
   "AI Solve" and "Create Solution" were never pressed, and nothing was saved.
 - UI state that changed: the grid-view mode got cycled. It has been put back to **Strategy**, which was checked on
   the desktop layout. Some state may not be exactly as it was:
   - the phone layout's lower-panel tab was "Compare EV" and is now "Summary";
   - the flop-report view was switched from chart to list in the phone layout;
-  - the loaded Study spot is back on his custom 6-handed ICM spot.
+  - the loaded Study spot is back on our custom 6-handed ICM spot.
 
 ## Does app.gtowizard.com have a phone layout?
 

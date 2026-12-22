@@ -4,13 +4,14 @@
 //!
 //! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-msl,gpu-cubecl-metal,gpu-cubecl-cuda,gpu,gpu-wgpu]
 //!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
-//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn. PAYOFF: plain | icm. STORAGE: f32 |
-//! li. PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) | wgpu (hand-written WGSL, feature gpu-wgpu) |
+//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn. PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
+//! li | compact (the compact storage, DCFR+ last iterate) | 16 (the 16-bit storage, DCFR with sums; 2026-12-21). PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) | wgpu (hand-written WGSL, feature gpu-wgpu) |
 //! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_min (CubeCL's wgpu runtime on a device Theta requests with no optional
 //! features) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
 //! gpu-cubecl-msl, SPIR-V on Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime) | cc_cuda.
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
+//! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`).
 //! No ante: the spots start postflop with the dead money in the pot (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -45,16 +46,53 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
     let build = || Game::new(cfg.clone(), [&Range::parse(ranges[0]).unwrap(), &Range::parse(ranges[1]).unwrap()]).unwrap();
     let mut g = match storage {
         "li" => theta_postflop::tree::build_without_sums(build),
+        "compact" => theta_postflop::tree::build_compact_with(theta_postflop::tree::CompactLevers::ON, build),
         _ => build(),
     };
-    if storage != "f32" {
+    if storage == "li" || storage == "compact" {
         use theta_postflop::kernel::{CfrVariant, KernelOptions};
         g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
     }
     if payoff == "icm" {
         g.set_icm([pot + stack, pot + stack], &[2000.0], &[50.0, 30.0, 20.0]).unwrap();
     }
+    if payoff == "exact" {
+        // gpu_bench's exact bunching: two folded players (U8 and U7 opens of an 8-max 20bb table, roughly).
+        use theta_postflop::bunching::{Bunching, BunchingMethod};
+        let folds: Vec<Range> = ["22+,A2s+,K8s+,Q9s+,J9s+,T9s,98s,87s,76s,65s,A8o+,KTo+,QJo", "22+,A2s+,K9s+,Q9s+,J9s+,T9s,98s,87s,A9o+,KJo+"]
+            .iter()
+            .map(|r| Range::parse(r).unwrap())
+            .collect();
+        let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
+        g.set_bunching(&b).unwrap();
+    }
+    apply_locks(&mut g);
+    if storage == "16" {
+        g.set_compression(true);
+    }
     g
+}
+
+/// `LOCKS=1`: node locks as `postflop_lock` sets them (results/gpu_parity_2026-12-21): OOP's first decision checks 30 %
+/// (every hand, the rest spread evenly over the other actions) and IP's decision after the check bets nothing (every
+/// hand checks), the same rows for every hand (a suit-symmetric lock keeps a reduced tree reduced). `LOCKS=combo`:
+/// OOP's root locked for every other hand only (per combo: the tree is expanded where it was reduced).
+fn apply_locks(g: &mut Game) {
+    let Ok(mode) = std::env::var("LOCKS") else { return };
+    if mode.is_empty() || mode == "0" {
+        return;
+    }
+    let row = |g: &Game, path: &str, first: f32| -> (usize, Vec<f32>) {
+        let Ok(theta_postflop::tree::Node::Action(a)) = theta_postflop::tree::find(&g.root, path) else { panic!("{path}: not a decision") };
+        let (na, n) = (a.actions.len(), g.t.hands[a.player].len());
+        let rest = (1.0 - first) / (na - 1).max(1) as f32;
+        (n, (0..na * n).map(|e| if e / n == 0 { first } else { rest }).collect())
+    };
+    let (n, st) = row(g, "r:0", 0.3);
+    let mask: Option<Vec<bool>> = (mode == "combo").then(|| (0..n).map(|h| h % 2 == 0).collect());
+    g.lock_strategy("r:0", &st, mask.as_deref()).unwrap();
+    let (_, st) = row(g, "r:0:c", 1.0);
+    g.lock_strategy("r:0:c", &st, None).unwrap();
 }
 
 /// FNV-1a over every regret and strategy sum's bits, in pre-order.
@@ -67,9 +105,15 @@ fn bits(g: &Game) -> u64 {
                         *h = (*h ^ b as u64).wrapping_mul(0x100000001b3);
                     }
                 }
+                if let Some((r, s, rs, ss)) = a.packed_words() {
+                    let words = r.iter().map(|&w| w as u16).chain(s.iter().copied());
+                    for b in words.flat_map(u16::to_le_bytes).chain(rs.to_bits().to_le_bytes()).chain(ss.to_bits().to_le_bytes()) {
+                        *h = (*h ^ b as u64).wrapping_mul(0x100000001b3);
+                    }
+                }
                 a.children.iter().for_each(|c| walk(c, h));
             }
-            Node::Chance(c) => c.children().iter().for_each(|c| walk(c, h)),
+            Node::Chance(c) => c.children_iter().for_each(|(_, ch)| ch.with(|x| walk(x, h))),
             _ => {}
         }
     }
@@ -103,7 +147,7 @@ impl Path for theta_postflop::gpu_cubecl::CubeclSolver {
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
     fn iterate(&mut self, n: u32) {
-        theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n)
+        theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n).unwrap()
     }
     fn sync(&self, g: &mut Game) {
         self.sync_strategy_sums(g)
@@ -208,7 +252,11 @@ fn main() {
             }
         }
     }
-    let (e, v, h) = if err.is_empty() { (gain(&g), g.ev_fast(), bits(&g)) } else { (f64::NAN, [f64::NAN; 2], 0) };
+    let h = if err.is_empty() { bits(&g) } else { 0 };
+    if g.is_compressed() {
+        g.set_compression(false);
+    }
+    let (e, v) = if err.is_empty() { (gain(&g), g.ev_fast()) } else { (f64::NAN, [f64::NAN; 2]) };
     println!(
         "RESULT {{\"spot\":\"{spot}\",\"payoff\":\"{payoff}\",\"storage\":\"{storage}\",\"path\":\"{path}\",\"iterations\":{iters},\
          \"build_cold_ms\":{},\"build_warm_ms\":{},\"first_iter_ms\":{},\"ms_per_iter\":{},\"sync_ms\":{},\"units\":{units},\
