@@ -1,0 +1,674 @@
+[
+ {
+  "name": "home_available_phone_390x844",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 53
+  },
+  "main": {
+   "top": 97,
+   "h": 747
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_restart_phone_390x844",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 61
+  },
+  "up": {
+   "top": 105,
+   "h": 53
+  },
+  "main": {
+   "top": 158,
+   "h": 686
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_updating_phone_390x844",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 774
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "home_failed_phone_390x844",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 53
+  },
+  "main": {
+   "top": 97,
+   "h": 747
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update failed · Version 8 was downloaded, but it didn't build: cargo exited with status 101 Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_available_phone_390x844",
+  "bar": null,
+  "note": null,
+  "up": {
+   "top": 0,
+   "h": 53
+  },
+  "main": {
+   "top": 53,
+   "h": 791
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_restart_phone_390x844",
+  "bar": null,
+  "note": {
+   "top": 0,
+   "h": 61
+  },
+  "up": {
+   "top": 61,
+   "h": 53
+  },
+  "main": {
+   "top": 114,
+   "h": 730
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_updating_phone_390x844",
+  "bar": null,
+  "note": null,
+  "up": {
+   "top": 0,
+   "h": 26
+  },
+  "main": {
+   "top": 26,
+   "h": 818
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "solve_failed_phone_390x844",
+  "bar": null,
+  "note": null,
+  "up": {
+   "top": 0,
+   "h": 53
+  },
+  "main": {
+   "top": 53,
+   "h": 791
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update failed · Version 8 was downloaded, but it didn't build: cargo exited with status 101 Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "home_available_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 53
+  },
+  "main": {
+   "top": 97,
+   "h": 1097
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_restart_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 53
+  },
+  "up": {
+   "top": 97,
+   "h": 53
+  },
+  "main": {
+   "top": 150,
+   "h": 1044
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_updating_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 1124
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "home_failed_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 53
+  },
+  "main": {
+   "top": 97,
+   "h": 1097
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update failed · Version 8 was downloaded, but it didn't build: cargo exited with status 101 Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_available_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 53
+  },
+  "main": {
+   "top": 97,
+   "h": 1097
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_restart_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 53
+  },
+  "up": {
+   "top": 97,
+   "h": 53
+  },
+  "main": {
+   "top": 150,
+   "h": 1044
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_updating_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 1124
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "solve_failed_tablet_834x1194",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 53
+  },
+  "main": {
+   "top": 97,
+   "h": 1097
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update failed · Version 8 was downloaded, but it didn't build: cargo exited with status 101 Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "home_available_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 643
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_restart_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 33
+  },
+  "up": {
+   "top": 77,
+   "h": 33
+  },
+  "main": {
+   "top": 110,
+   "h": 610
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_updating_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 650
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "home_failed_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 643
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update failed · Version 8 was downloaded, but it didn't build: cargo exited with status 101 Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_available_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 643
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_restart_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 33
+  },
+  "up": {
+   "top": 77,
+   "h": 33
+  },
+  "main": {
+   "top": 110,
+   "h": 610
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_updating_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 650
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "solve_failed_laptop_1280x720",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 643
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update failed · Version 8 was downloaded, but it didn't build: cargo exited with status 101 Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "home_available_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 1003
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_restart_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 33
+  },
+  "up": {
+   "top": 77,
+   "h": 33
+  },
+  "main": {
+   "top": 110,
+   "h": 970
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "home_updating_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 1010
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "home_failed_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 1003
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update failed · Version 8 was downloaded, but it didn't build: cargo exited with status 101 Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_available_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 1003
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_restart_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": {
+   "top": 44,
+   "h": 33
+  },
+  "up": {
+   "top": 77,
+   "h": 33
+  },
+  "main": {
+   "top": 110,
+   "h": 970
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ },
+ {
+  "name": "solve_updating_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 26
+  },
+  "main": {
+   "top": 70,
+   "h": 1010
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Updating theta · Building… theta-postflop v0.1.0",
+  "fails": []
+ },
+ {
+  "name": "solve_failed_desktop_1920x1080",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 1003
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Update failed · Version 8 was downloaded, but it didn't build: cargo exited with status 101 Try again Hide",
+  "fails": []
+ },
+ {
+  "name": "home_available_1568x773",
+  "bar": {
+   "top": 0,
+   "h": 44
+  },
+  "note": null,
+  "up": {
+   "top": 44,
+   "h": 33
+  },
+  "main": {
+   "top": 77,
+   "h": 696
+  },
+  "overlap": 0,
+  "over": 0,
+  "text": "Version 8 · you have 7 · Faster turn solves Update now Hide",
+  "fails": []
+ }
+]

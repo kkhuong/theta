@@ -1,0 +1,20 @@
+# Summary table of raw/*.json (run.sn) against GTO Wizard's Ks7d2c4h turn root.   snake table.sn
+import json, glob, os
+here = os.path.dirname(os.path.abspath(__file__))
+G = {'check': 82.6677, 'b20': 17.3323, 'ev_bb': 3.6271, 'ev_btn': 4.8719}
+fx = json.load(open(os.path.join(here, '..', '..', 'fixtures', 'gtow', 'postflop_lib_8max_40bb_btn_bb_Ks7d2c.json')))
+G['ev_bb'] = [p for p in fx['nodes']['turn root']['range'] if p['pos'] == 'BB'][0]['ev']
+print('| run | river menus (BB bet / BTN bet) | algorithm | exploitability % | BB check / b20 / b50, % of the time | EV BB / BTN bb | mean class gap (pts, BB combos) | max class gap (pts, classes >= 1 combo) |')
+print('|---|---|---|---|---|---|---|---|')
+print(f"| GTOW library | per runout | GTOW | 0.3 (library target) | 82.7 / 17.3 / 0.0 | {G['ev_bb']:.3f} / {G['ev_btn']:.3f} | - | - |")
+order = ['base_f32_002', 'pio_cfr_005', 'riv_btn75', 'riv_btn100', 'riv_bb75', 'riv_bb75_btn100', 'riv_rich']
+for n in order:
+    f = os.path.join(here, 'raw', n + '.json')
+    if not os.path.exists(f): continue
+    r = json.load(open(f)); b = r['request']['bets']
+    rv = f"{b['oop']['river']['bet']} / {b['ip']['river']['bet']}"
+    w = sum(c['w'] for c in r['classes'].values() if c['gtow'])
+    mean = sum(c['w'] * sum(abs(x - y) for x, y in zip(c['theta'], c['gtow'])) / 2 for c in r['classes'].values() if c['gtow']) / w
+    mx = max(max(abs(x - y) for x, y in zip(c['theta'], c['gtow'])) for c in r['classes'].values() if c['gtow'] and c['w'] >= 1)
+    t = r['root']['theta']
+    print(f"| {n} | {rv} | {r['request'].get('algorithm', 'theta (dcfr)')} | {r['exploitability_pct']:.3f} | {t[0]:.1f} / {t[1]:.1f} / {t[2]:.1f} | {r['ev_bb']['oop']:.3f} / {r['ev_bb']['ip']:.3f} | {mean:.1f} | {mx:.1f} |")

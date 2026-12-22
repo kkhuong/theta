@@ -1,0 +1,9 @@
+# postflop_solve's estimate.available_memory at the same moment (2026-12-18 ~12:00), base (theta-pio show_memory:
+# kern.memorystatus_level x RAM) vs new (free + purgeable + file-backed above vm.vm_page_filecache_min), alternating:
+base 13915652096
+new  2671771648
+base 13915652096
+new  2639265792
+# vm_stat then: free 100110 + speculative 35135, inactive 337941, purgeable 4098, file-backed 332916 pages (16 KiB);
+# vm.vm_page_filecache_min 308454; swap 3.49 GB used. New = (135245 + 4098 + (332916 - 308454)) x 16384 = 2.68 GB.
+# Earlier in the day the new figure read 3.69 GB (theta-runtime's this_machine test, 10:3x) and 4.9 GB (estimates, 11:1x).

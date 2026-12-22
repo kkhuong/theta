@@ -1,0 +1,54 @@
+{
+ "board": "Ks7d2c",
+ "pot": 610,
+ "stack": 3770,
+ "oop_range": "(fixture flop root BB range, 1326)",
+ "ip_range": "(fixture flop root BTN range, 1326)",
+ "bets": {
+  "oop": {
+   "flop": {
+    "bet": "",
+    "donk": "",
+    "raise": "32.941176,55.294118 | a"
+   },
+   "turn": {
+    "bet": "50",
+    "donk": "",
+    "raise": "a"
+   },
+   "river": {
+    "bet": "75",
+    "donk": "",
+    "raise": "a"
+   }
+  },
+  "ip": {
+   "flop": {
+    "bet": "19.672131,32.786885",
+    "raise": "a"
+   },
+   "turn": {
+    "bet": "55",
+    "raise": "a"
+   },
+   "river": {
+    "bet": "75",
+    "raise": "a"
+   }
+  }
+ },
+ "cap": 4,
+ "caps": {
+  "min_bet": 1
+ },
+ "allin_commit": {
+  "flop": 0.65,
+  "turn": 0.65
+ },
+ "accuracy": 0.5,
+ "max_iterations": 3000,
+ "cache": false,
+ "handle": "k72",
+ "memory_mb": 6500,
+ "save": "k72_C2.theta"
+}

@@ -1,0 +1,33 @@
+# Medians of run.sh's runs.tsv per spot and mode, warm against cold, and the exploitability checks' iterations to
+# 0.5 / 0.3 / 0.2 % of the pot (from the first repeat's raw result; iterations are the same bits in every repeat).
+#   snake summary.sn OUT > OUT/summary.md
+import csv, json, os, statistics, sys
+out = sys.argv[1]
+rows = list(csv.DictReader(open(os.path.join(out, "runs.tsv")), delimiter="\t"))
+spots = []
+for r in rows:
+    if r["spot"] not in spots:
+        spots.append(r["spot"])
+med = lambda xs: statistics.median(xs) if xs else float("nan")
+def at(spot, mode, pct):
+    d = json.load(open(os.path.join(out, "raw", f"{spot}.{mode}.1.json")))
+    for c in d["run"]["checks"]:
+        if c["exploitability_pct"] <= pct:
+            return c["iteration"]
+    return None
+print("| spot | storage (coarse) | reps | iterations cold / warm (coarse) | to 0.5 / 0.3 / 0.2 %: cold vs warm | wall s cold / warm (median) | time warm / cold | peak RSS MB cold / warm | exploitability % cold / warm |")
+print("|---|---|---|---|---|---|---|---|---|")
+ratios = []
+for s in spots:
+    c = [r for r in rows if r["spot"] == s and r["mode"] == "cold"]
+    w = [r for r in rows if r["spot"] == s and r["mode"] == "warm"]
+    if not c or not w:
+        continue
+    wc, ww = med([float(r["wall_s"]) for r in c]), med([float(r["wall_s"]) for r in w])
+    mc, mw = med([float(r["peak_rss_mb"]) for r in c]), med([float(r["peak_rss_mb"]) for r in w])
+    targets = " / ".join(f"{at(s, 'cold', p)} vs {at(s, 'warm', p)}" for p in (0.5, 0.3, 0.2))
+    ratios.append((s, ww / wc))
+    print(f"| {s} | {c[0]['storage']} ({w[0]['coarse_storage']}) | {len(c)} | {c[0]['iterations']} / {w[0]['iterations']} ({w[0]['coarse_iterations']}) | {targets} | "
+          f"{wc:.2f} / {ww:.2f} | {ww / wc:.2f}x | {mc:.0f} / {mw:.0f} | {c[0]['exploitability_pct']} / {w[0]['exploitability_pct']} |")
+print()
+print("Wall time warm / cold per spot: " + ", ".join(f"{s} {x:.2f}" for s, x in ratios) + f"; median {med([x for _, x in ratios]):.2f}")

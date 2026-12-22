@@ -1,0 +1,129 @@
+Sat Dec 19 2026 19:39:59 GMT-0800 (Pacific Standard Time) ==========
+Sat Dec 19 2026 19:39:59 GMT-0800 (Pacific Standard Time) == CUDA ==
+Sat Dec 19 2026 19:39:59 GMT-0800 (Pacific Standard Time) ==========
+Sat Dec 19 2026 19:40:00 GMT-0800 (Pacific Standard Time) CUDA Version 13.2.0
+Sat Dec 19 2026 19:40:00 GMT-0800 (Pacific Standard Time) Container image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+Sat Dec 19 2026 19:40:00 GMT-0800 (Pacific Standard Time) This container image and its contents are governed by the NVIDIA Deep Learning Container License.
+Sat Dec 19 2026 19:40:00 GMT-0800 (Pacific Standard Time) By pulling and using the container, you accept the terms and conditions of this license:
+Sat Dec 19 2026 19:40:00 GMT-0800 (Pacific Standard Time) https://developer.nvidia.com/ngc/nvidia-deep-learning-container-license
+Sat Dec 19 2026 19:40:00 GMT-0800 (Pacific Standard Time) A copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.
+Sat Dec 19 2026 19:40:00 GMT-0800 (Pacific Standard Time) === THETA PHASE0 START 2026-12-20T03:40:00Z
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) Sun Dec 20 03:40:05 2026       
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) +-----------------------------------------------------------------------------------------+
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) | NVIDIA-SMI 595.112.13             Driver Version: 595.112.13     CUDA Version: 13.2     |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) +-----------------------------------------+------------------------+----------------------+
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) | GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) | Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) |                                         |                        |               MIG M. |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) |=========================================+========================+======================|
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) |   0  NVIDIA L4                      On  |   00000000:02:00.0 Off |                    0 |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) | N/A   32C    P8             16W /   72W |       0MiB /  23034MiB |      0%      Default |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) |                                         |                        |                  N/A |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) +-----------------------------------------+------------------------+----------------------+
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) +-----------------------------------------------------------------------------------------+
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) | Processes:                                                                              |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) |  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) |        ID   ID                                                               Usage      |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) |=========================================================================================|
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) |  No running processes found                                                             |
+Sat Dec 19 2026 19:40:05 GMT-0800 (Pacific Standard Time) +-----------------------------------------------------------------------------------------+
+Sat Dec 19 2026 19:41:42 GMT-0800 (Pacific Standard Time) THETA_GPU_TEST=1 and no GPU adapter (wgpu found none: no Vulkan, Metal or DX12 driver)
+Sat Dec 19 2026 19:41:42 GMT-0800 (Pacific Standard Time) FAILED
+Sat Dec 19 2026 19:41:42 GMT-0800 (Pacific Standard Time) test result: FAILED. 3 passed; 4 failed; 1 ignored; 0 measured; 121 filtered out; finished in 0.13s
+Sat Dec 19 2026 19:41:42 GMT-0800 (Pacific Standard Time) error: test failed, to rerun pass `-p theta-postflop --lib`
+Sat Dec 19 2026 19:41:42 GMT-0800 (Pacific Standard Time) === BUILD CLI
+Sat Dec 19 2026 19:44:25 GMT-0800 (Pacific Standard Time) warning: `theta-postflop` (lib) generated 4 warnings
+Sat Dec 19 2026 19:44:25 GMT-0800 (Pacific Standard Time)    Compiling theta-cli v0.1.0 (/root/theta/crates/theta-cli)
+Sat Dec 19 2026 19:44:25 GMT-0800 (Pacific Standard Time)     Finished `release` profile [optimized] target(s) in 2m 42s
+Sat Dec 19 2026 19:44:32 GMT-0800 (Pacific Standard Time) RESULT spot=river storage=f32 device=cpu wall_s 6.70 maxrss_kb 323860 {"dev":"cpu","kernel":null,"note":null,"it":1000,"expl":0.005401952132707777,"ev":{"oop":47.798115773848934,"ip":52.20188561442501},"ms":null}
+Sat Dec 19 2026 19:44:32 GMT-0800 (Pacific Standard Time) RESULT spot=river storage=f32 device=gpu wall_s 0.19 maxrss_kb 37824 {"dev":"cpu","kernel":null,"note":"solved on the CPU: no GPU adapter (Vulkan or DX12)","it":1000,"expl":0.005401952132707777,"ev":{"oop":47.798115773848934,"ip":52.20188561442501},"ms":null}
+Sat Dec 19 2026 19:44:32 GMT-0800 (Pacific Standard Time) RESULT spot=river storage=f32 device=cpu wall_s 0.14 maxrss_kb 20408 {"dev":"cpu","kernel":null,"note":null,"it":1000,"expl":0.005401952132707777,"ev":{"oop":47.798115773848934,"ip":52.20188561442501},"ms":null}
+Sat Dec 19 2026 19:44:32 GMT-0800 (Pacific Standard Time) RESULT spot=river storage=f32 device=gpu wall_s 0.19 maxrss_kb 39880 {"dev":"cpu","kernel":null,"note":"solved on the CPU: no GPU adapter (Vulkan or DX12)","it":1000,"expl":0.005401952132707777,"ev":{"oop":47.798115773848934,"ip":52.20188561442501},"ms":null}
+Sat Dec 19 2026 19:44:33 GMT-0800 (Pacific Standard Time) RESULT spot=river storage=compact device=cpu wall_s 0.21 maxrss_kb 26812 {"dev":"cpu","kernel":null,"note":null,"it":1000,"expl":0.04372683207460426,"ev":{"oop":47.798084062911435,"ip":52.20191613927764},"ms":null}
+Sat Dec 19 2026 19:44:33 GMT-0800 (Pacific Standard Time) RESULT spot=river storage=compact device=gpu wall_s 0.26 maxrss_kb 44332 {"dev":"cpu","kernel":null,"note":"solved on the CPU: no GPU adapter (Vulkan or DX12)","it":1000,"expl":0.04372683207460426,"ev":{"oop":47.798084062911435,"ip":52.20191613927764},"ms":null}
+Sat Dec 19 2026 19:44:33 GMT-0800 (Pacific Standard Time) RESULT spot=river storage=compact device=cpu wall_s 0.21 maxrss_kb 24512 {"dev":"cpu","kernel":null,"note":null,"it":1000,"expl":0.04372683207460426,"ev":{"oop":47.798084062911435,"ip":52.20191613927764},"ms":null}
+Sat Dec 19 2026 19:44:33 GMT-0800 (Pacific Standard Time) RESULT spot=river storage=compact device=gpu wall_s 0.25 maxrss_kb 44248 {"dev":"cpu","kernel":null,"note":"solved on the CPU: no GPU adapter (Vulkan or DX12)","it":1000,"expl":0.04372683207460426,"ev":{"oop":47.798084062911435,"ip":52.20191613927764},"ms":null}
+Sat Dec 19 2026 19:44:34 GMT-0800 (Pacific Standard Time) RESULT spot=turn storage=f32 device=cpu wall_s 0.66 maxrss_kb 112244 {"dev":"cpu","kernel":null,"note":null,"it":200,"expl":0.20976733659333746,"ev":{"oop":43.01781804233192,"ip":56.98218237477213},"ms":null}
+Sat Dec 19 2026 19:44:35 GMT-0800 (Pacific Standard Time) RESULT spot=turn storage=f32 device=gpu wall_s 0.71 maxrss_kb 124092 {"dev":"cpu","kernel":null,"note":"solved on the CPU: no GPU adapter (Vulkan or DX12)","it":200,"expl":0.20976733659333746,"ev":{"oop":43.01781804233192,"ip":56.98218237477213},"ms":null}
+Sat Dec 19 2026 19:44:36 GMT-0800 (Pacific Standard Time) RESULT spot=turn storage=f32 device=cpu wall_s 0.67 maxrss_kb 106972 {"dev":"cpu","kernel":null,"note":null,"it":200,"expl":0.20976733659333746,"ev":{"oop":43.01781804233192,"ip":56.98218237477213},"ms":null}
+Sat Dec 19 2026 19:44:36 GMT-0800 (Pacific Standard Time) RESULT spot=turn storage=f32 device=gpu wall_s 0.72 maxrss_kb 126648 {"dev":"cpu","kernel":null,"note":"solved on the CPU: no GPU adapter (Vulkan or DX12)","it":200,"expl":0.20976733659333746,"ev":{"oop":43.01781804233192,"ip":56.98218237477213},"ms":null}
+Sat Dec 19 2026 19:44:37 GMT-0800 (Pacific Standard Time) RESULT spot=turn storage=compact device=cpu wall_s 0.72 maxrss_kb 79592 {"dev":"cpu","kernel":null,"note":null,"it":200,"expl":0.36222849359090503,"ev":{"oop":43.04038092281149,"ip":56.95961932286738},"ms":null}
+Sat Dec 19 2026 19:44:38 GMT-0800 (Pacific Standard Time) RESULT spot=turn storage=compact device=gpu wall_s 0.79 maxrss_kb 102480 {"dev":"cpu","kernel":null,"note":"solved on the CPU: no GPU adapter (Vulkan or DX12)","it":200,"expl":0.36222849359090503,"ev":{"oop":43.04038092281149,"ip":56.95961932286738},"ms":null}
+Sat Dec 19 2026 19:44:39 GMT-0800 (Pacific Standard Time) RESULT spot=turn storage=compact device=cpu wall_s 0.74 maxrss_kb 80460 {"dev":"cpu","kernel":null,"note":null,"it":200,"expl":0.36222849359090503,"ev":{"oop":43.04038092281149,"ip":56.95961932286738},"ms":null}
+Sat Dec 19 2026 19:44:39 GMT-0800 (Pacific Standard Time) RESULT spot=turn storage=compact device=gpu wall_s 0.76 maxrss_kb 97544 {"dev":"cpu","kernel":null,"note":"solved on the CPU: no GPU adapter (Vulkan or DX12)","it":200,"expl":0.36222849359090503,"ev":{"oop":43.04038092281149,"ip":56.95961932286738},"ms":null}
+Sat Dec 19 2026 19:44:39 GMT-0800 (Pacific Standard Time) === TUNE
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) measuring the speed settings (thorough profile)...
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: started
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) SOLVER: stopped (required number of steps done)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) theta tune (thorough profile, 217.0 s) on AMD EPYC 9554 64-Core Processor (15 cores), no GPU path
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) threads.mc         15     x1.0 [15: 1304.3 ms, 7: 2047.0 ms, 11: 1560.5 ms, 3: 3638.8 ms, 14: 1301.6 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) mc.deal_batch      256    x1.121 [1024: 1306.7 ms, 256: 1166.0 ms, 4096: 2246.2 ms, 16384: 4953.9 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) threads.nash       15     x1.0 [15: 917.3 ms, 7: 1061.5 ms, 11: 951.1 ms, 3: 1753.0 ms, 14: 911.1 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) icm.lanes          8      x1.0 [8: 896.3 ms, 4: 898.7 ms, 16: 896.4 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) threads.fgs        15     x1.0 [15: 400.2 ms, 7: 660.9 ms, 11: 483.1 ms, 3: 1333.3 ms, 14: 419.7 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) fgs.chunk          64     x1.0 [64: 374.1 ms, 16: 399.3 ms, 256: 399.2 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) threads.icm        15     x1.0 [15: 114.0 ms, 7: 115.0 ms, 11: 114.1 ms, 3: 116.8 ms, 14: 114.0 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) deicm.lanes        4      x1.0 [4: 114.2 ms, 2: 115.4 ms, 8: 116.6 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) threads.postflop   15     x1.0 [15: 221.6 ms, 7: 381.4 ms, 11: 268.8 ms, 3: 704.7 ms, 14: 236.8 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) postflop.split     5      x1.0 [5: 225.2 ms, 4: 306.3 ms, 6: 233.4 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) threads.pio        15     x1.0 [15: 409.9 ms, 7: 552.3 ms, 11: 462.4 ms, 3: 925.3 ms, 14: 429.0 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) threads.multiway   15     x1.0 [15: 320.4 ms, 7: 623.1 ms, 11: 407.7 ms, 3: 1321.6 ms, 14: 335.0 ms]
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) threads.realize    default (not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) postflop.device    default (no GPU path in this build or machine (cargo build --release --features gpu, macOS): the CPU)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) batch.device       default (no GPU path in this build or machine: the CPU worker alone)
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) speed mc_seconds_200k_deals_1_thread: 0.412
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) speed mc_estimate_scale: 1.330
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) speed postflop_turn_seconds_per_iteration_1_thread: 0.018
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) speed postflop_estimate_scale: 0.735
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) === THETA PHASE0 DONE 2026-12-20T03:48:17Z
+Sat Dec 19 2026 19:48:17 GMT-0800 (Pacific Standard Time) === PHASE0 EXIT

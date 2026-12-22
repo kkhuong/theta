@@ -1,0 +1,400 @@
+{"input":{"op":"comborange","text":"Jh6d7s:-, TT:1, 3dTc:1.0000000000000002"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"8h 3d Sd"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"zzzzAc5c:0.5.5, 9d2d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"5c 7d 2c"},"hrc":{"boards":["0","2101249"]}}
+{"input":{"op":"comborange","text":"2cJs:0,8dQc:d,Kc2h,4hKc5d:1.0000000000000002,7c7c:0,5"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"d\""}}
+{"input":{"op":"board","text":"8c As Jh 7d 2c"},"hrc":{"boards":["0","2252074708369408","2252074710466560","2252074710466561"]}}
+{"input":{"op":"comborange","text":"9h7c:+!!!!"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Kd, Ad, 5s, Jc"},"hrc":{"boards":["0","598134325542912","598203045019648"]}}
+{"input":{"op":"comborange","text":" 5cAs\r\nTh 4h:+0.75\r\n3d2c:0.5.5\r\n6cAh: 0.125\r\n4cKh:0,5\r\n4sJd:d\r\nJs7c:5.\r\n4c4d:50%\r\n9s3d: 0.125\r\nTcQc:1e3\r\nThTc:0.5 \r\n3d # a comment that is long enough to matter"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"Ks, 5c, Jc, Jc"},"hrc":{"boards":["0","140806207836160","140806207836160"]}}
+{"input":{"op":"comborange","text":"3c5c:0, 2hJs:0.3333333333333333, Ac7c:0,5, Jd8s:, AKs:0x10"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"5c,7s,Qc\u00e93d"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"2s6c:1e3"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"5h Qc 2s"},"hrc":{"boards":["0","1099511644168"]}}
+{"input":{"op":"comborange","text":"2d7s,,6c2h:x"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":"3d, 6d, 6s, 9d"},"hrc":{"boards":["0","655392","537526304"]}}
+{"input":{"op":"comborange","text":"8d7s:x\r\nTc5d\r\n4c7s:0.5f"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":"3c,2d,Qh,Ts,8h"},"hrc":{"boards":["0","4398046511122","4432406249490","4432473358354"]}}
+{"input":{"op":"comborange","text":"Tc9c:0, 5c7c:0.3333333333333333, 3sQs:Infinity, 4h7h, JdAd:1 2"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"Ac 3d 6d 6h 4d Td"},"hrc":{"boards":["0","281474976841760","281474977103904","281474977104416","281483567039008"]}}
+{"input":{"op":"comborange","text":"7dKh: 0.125, "},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"9D, 4C, 7D, 5D, KS, TH"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"tdqs:1"},"hrc":{"range":null}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"QdTc,3h6d,4cQh\u00e9"},"hrc":{"range":[[852,1.0]]}}
+{"input":{"op":"board","text":"Qh, 7d, 6h, Kd, 4cA"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"2h 7c 4s 4d"},"hrc":{"boards":["0","1050628","1051140"]}}
+{"input":{"op":"comborange","text":"QsAd:0.5.5, 4h8s, QcTs:d, AhTc, Qs6c:0,5, Kc6h:1 2, Qs6h:-, 4c4d: 0.125, Ks7h, 3cKs, 2dJd, 7dQh:1e3"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"6h, 8s, As"},"hrc":{"boards":["0","2251799948165120"]}}
+{"input":{"op":"comborange","text":"Ac2h , 5s6h:0.1:0.2 , 8d3c , 8s2h:-0.5 , Js4c , TcJc , 8hKd:+ , Qh4s:50% , 6sAh:Infinity , 9cJs:12345678901234567890 , Xx3s:50% , 3cKh:Infinity"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"+\""}}
+{"input":{"op":"board","text":"7s Th "},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"zzzz7h7s\r\nKh3h:0.5.5\r\nAs3h:NaN\r\n8sTc:1 2\r\n3c3c\r\n6c9h:+0.75\r\nAd:0.3333333333333333\r\nKd9d\r\n6s5s:5.\r\nKdAc:0,5\r\n9cJc:-\r\n7d5h:-,"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"Qd5hQs9c"},"hrc":{"boards":["0","10995116294144","10995384729600"]}}
+{"input":{"op":"comborange","text":"Ac,8c2d,2dJc:1e3,khjs:.25,Qd4s:\u0663,3hqc,TdTh:+0.75,QhQc,5cAs,2cKd,6c8d:0,3c5h"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"ShTs6dAdKs"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"3dAh, Ad4c:0.3333333333333333, QhKcQs:1.0000000000000002, JsJs: 0.125, 9c:+0.75, 7sJc:NaN, TT, 8d6s:x, 7d5c, 7cAs:, AKs, 9d2h"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"6h5c,8d2h:-,TcQs,2h5d7s,7s9d:0.5.5"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"3c"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"9d8d:.\n7h4c:0,5"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".\""}}
+{"input":{"op":"board","text":"4hQdJh2d6c"},"hrc":{"boards":["0","2473901163520","2473901163522","2473901229058"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"QhZd8d"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"\n"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"5h4s7s6dAc"},"hrc":{"boards":["0","8407040","8538112","281474985248768"]}}
+{"input":{"op":"comborange","text":"6cQc:0.5 ,,5cAs"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"ThQcTcKc"},"hrc":{"boards":["0","1120986464256","18713172508672"]}}
+{"input":{"op":"comborange","text":"2cah:1, QdQc, JhKc:-0.5, 9cAc, 9h8c:0.5"},"hrc":{"range":[[459,0.5],[860,1.0]]}}
+{"input":{"op":"board","text":"8c Ks 3c 2d Js Jh 3s"},"hrc":{"boards":["0","140737505132560","140737505132562","141287260946450","141562138853394","141562138853522"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"5d, 2h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"2dTh:50%,8hKc:1 2,7d6d:+,7d4c:-,3sAc"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"50%\""}}
+{"input":{"op":"board","text":"xd"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"6hjd,2c9s:\u0663,QsTh,TdAs,4s2c"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"5h, 4d, Ah, 6d, Th, Td, 2c"},"hrc":{"boards":["0","1125899906859520","1125899906990592","1125917086859776","1125925676794368","1125925676794369"]}}
+{"input":{"op":"comborange","text":"AsKs:KdAs:0x10"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"0x10\""}}
+{"input":{"op":"board","text":"AsKd3h5c7d"},"hrc":{"boards":["0","2286984185774144","2286984185778240","2286984187875392"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"3h, 6s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"2c7c, 5d8d"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Tc, Js, Ks, Ts"},"hrc":{"boards":["0","141291539136512","141325898874880"]}}
+{"input":{"op":"comborange","text":"KdJh\r\n8d9h:+0.75\r\nJh7c:0,5\r\nQc8d:12345678901234567890\r\nAd"},"hrc":{"range":[[805,1.2345678901234567e+19],[1028,1.0]]}}
+{"input":{"op":"board","text":"8s, 8d, Qc, 9s, Jh"},"hrc":{"boards":["0","1099679399936","1101826883584","1376704790528"]}}
+{"input":{"op":"comborange","text":" 9cTh:1, 3sQd:1 2, As"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"1 2\""}}
+{"input":{"op":"board","text":"Qh"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"QsJd:0.5; Qs3c:; 6d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"; 6d\""}}
+{"input":{"op":"board","text":"7d Qd 3c 3d"},"hrc":{"boards":["0","2199025352720","2199025352752"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Jc"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"8sQc"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Sh"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"Kh8c , 6sTs:+0.75 , Kd3h , 9cJc:. , tc2s:0.5d , Qc2h:. , JdAc , 8s5d , 6c6c:- , TdKh:0,5 , 6d4c , Xx2c:0.3333333333333333"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".\""}}
+{"input":{"op":"board","text":"3s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"6dJs9c:12345678901234567890\r\n7s6s:+0.75\r\n8d6d\r\nAdKs:.25\r\n7dQh\r\n4d9h:12345678901234567890\r\n6hTc:0,5\r\n8s7d\r\n2s8h:-\r\n9h4d:0.5\r\n3cas\r\n5h7d:0.5f"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"3d 7c 4h 8d Th 4s"},"hrc":{"boards":["0","1049632","34604064","17214473248","17214475296"]}}
+{"input":{"op":"comborange","text":"7hQh:12345678901234567890"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Ad, Tc"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"JC,AD,JD,4H,5C"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Qd4d5h"},"hrc":{"boards":["0","2199023272448"]}}
+{"input":{"op":"comborange","text":"actc:d , 3c6d:0.5 !!!!"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Jh"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"7s5c, 9cKh:0x10, AhKs, KhKh:1e3, Kd5s"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"0x10\""}}
+{"input":{"op":"board","text":"ThAh3sKh2s"},"hrc":{"boards":["0","1125917086711936","1196285830889600","1196285830889608"]}}
+{"input":{"op":"comborange","text":"3dad\n6c4h\n6sTd:-0.5\n9sKd:+\n2d4s:NaN, "},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"+\""}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"9hTd:0.5, Th 8h: 0.125, 7dqs:x, Qh5h:0.5 , 2d9d, Js8c:0.1:0.2, AcTd:.25, 7hJh, 2s2s, AsAs:0.3333333333333333, TsKs, 7dAs:."},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":" "},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"KdAs:d\n4d 4h:0.5f"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"d\""}}
+{"input":{"op":"board","text":"Td, 4h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"7c,9d,9h"},"hrc":{"boards":["0","1611661312"]}}
+{"input":{"op":"comborange","text":"Qh3h6c; 4d5c; Qh3c:0.5.5; KhAs; Xx2h:0.5.5; 4d9h:-; 7d7h:0.5; KdTs:0.3333333333333333; Ac8s; kcqd; 2dJs; 3s7c # a comment that is long enough to matter"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"0.3333333333333333; Ac8s; cd; 2dJs; 3s7c   co h s o oh o\""}}
+{"input":{"op":"board","text":"4c,Qh"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"2sKh , Ac , 5hjd:0.3333333333333333 , Ad:x , 7c9s:. , JcTh , Ah , 8s9h:50% , 7cQs:0 , TcAd:50% , 6sTh , Ts8s:0x10"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":"js3hah"},"hrc":{"boards":["0","1126449662656576"]}}
+{"input":{"op":"comborange","text":"9h7c:0.5 ,4cQc:12345678901234567890"},"hrc":{"range":[[455,0.5]]}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"AdKh\r\nTdQd\r\n3cJd:0\r\n9sKs:\r\n6h9c:-0.5\r\nTsAs:.25\r\n6c2s\r\n7d6c:0.5\r\n8s3s:5.\r\n5s 6s\r\nQs3h\r\nTsQh"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"3sKs6h8d4s"},"hrc":{"boards":["0","140737488617600","140737522172032","140737522174080"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"3s, Qs, Kd, 8s, Ts"},"hrc":{"boards":["0","43980465111168","43980599328896","44014959067264"]}}
+{"input":{"op":"comborange","text":"QcJs:1,2s7c,2s2s"},"hrc":{"range":[[819,1.0]]}}
+{"input":{"op":"board","text":"6d9d"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"2d Ad Th"},"hrc":{"boards":["0","562967133290498"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"4h, 2c, 6h"},"hrc":{"boards":["0","263169"]}}
+{"input":{"op":"comborange","text":"5d9s:0.3333333333333333; JhTs:0.5.5; 3h4c:+; Ac7d; 8h5c:0; Qd 4c; Th3h:1; 4s6s; 5c6h; Ah8s:0.5f; 6sAs:.; QcAd"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".; QcAd\""}}
+{"input":{"op":"board","text":"7h 5s 6d"},"hrc":{"boards":["0","4358144"]}}
+{"input":{"op":"comborange","text":"td3c , JdAc:\u0663 , 2h2c:1.0000000000000002 , 9h8s:0,5 , tc3s"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"7dKd4d3d"},"hrc":{"boards":["0","35184374186496","35184374186528"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"5s, 6h, Qc, 6s"},"hrc":{"boards":["0","1099511922688","1099512446976"]}}
+{"input":{"op":"comborange","text":"2sAs:+0.75,,ThKc,,7cQs"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"8s, 8c, 2d, Ac, 4d"},"hrc":{"boards":["0","150994946","281475127705602","281475127706114"]}}
+{"input":{"op":"comborange","text":"\u00e9"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Th, As, 2h"},"hrc":{"boards":["0","2251816993554436"]}}
+{"input":{"op":"comborange","text":"4s7s:5.\n8c6c:\u0663 # a comment that is long enough to matter"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"TH, KD"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"9dAc\nThQc:0.1:0.2\nadah:.25"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Tc, 2c, 3d, 4h, Ks"},"hrc":{"boards":["0","4294967329","4294968353","140741783323681"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"AC,8C,JC"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"Ac , QsAs:\u0663"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"Qh 5s Ks Jh Td 9c 3s"},"hrc":{"boards":["0","145135534899200","145410412806144","145419002740736","145419271176192","145419271176320"]}}
+{"input":{"op":"comborange","text":"9s5d\n4hQd:0.5f"},"hrc":{"range":[[478,1.0]]}}
+{"input":{"op":"board","text":"Qh,Tc,9h,Kc"},"hrc":{"boards":["0","4403415220224","21995601264640"]}}
+{"input":{"op":"comborange","text":"Qc6s"},"hrc":{"range":[[799,1.0]]}}
+{"input":{"op":"board","text":"3s, Ad, Jd, Ts, Js"},"hrc":{"boards":["0","563087392374912","563121752113280","563671507927168"]}}
+{"input":{"op":"comborange","text":"Ah4c:+0.75, 3c2d:0.3333333333333333, 3c5c, 2s4h:+0.75, Xx6c, 7d9s:0, 7h5c, AKs:12345678901234567890, Jh4s:1 2, ThKd:5., QcKh:x, Kc7d:0.5 "},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"1 2\""}}
+{"input":{"op":"board","text":"JC"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"TT:.25"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"TS5C9C"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"9hQd:0.5f,,8sTs:1.0000000000000002,,7h2h:d,,AhJc:+0.75,,4sTd,,Qh3h:1 2,,7cJc:0.5f,,4cKh:,,6h5s:0.5 ,,7sad:0.1:0.2,,KcKd,,KhQc:1\u00e9"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"d\""}}
+{"input":{"op":"board","text":"Ax Ac Tc"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"2c9d; 4c3d:\u0663; 8cQh:5.; 6hJc:.; TdTh\n"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".; TdTh\""}}
+{"input":{"op":"board","text":"JC KS 8D TS 6D"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"7s3h:.25\u00e9"},"hrc":{"range":[[259,0.25]]}}
+{"input":{"op":"board","text":"Qc, 8d, Ac"},"hrc":{"boards":["0","282574521892864"]}}
+{"input":{"op":"comborange","text":"Qs5c:0.3333333333333333, "},"hrc":{"range":[[915,0.3333333333333333]]}}
+{"input":{"op":"board","text":"5s 4c Qc 3c Ks"},"hrc":{"boards":["0","1099511660800","1099511660816","141837000016144"]}}
+{"input":{"op":"comborange","text":"6c9d,2sAc: 0.125,TT,4hTc:1,TsTd:d,3c7s:0,5,Jc9s,9s 8h,4s3h:0.5.5,4sQs:0x10,3d7h:NaN,7h4h:NaN"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"d\""}}
+{"input":{"op":"board","text":"4c, 5d, 4s, 3h, 6d"},"hrc":{"boards":["0","10496","10560","141632"]}}
+{"input":{"op":"comborange","text":"js4c:12345678901234567890 , 3d7s , Tc5d:1 2 , Kh4d:0.5.5 , KhJd:0,5 , Ah6c:0.3333333333333333 , 4sAc:0.3333333333333333 , JdAc , AhKd:1 2 , 4h4d , 6cKs:+0.75 , 7d8c:0x10"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"1 2\""}}
+{"input":{"op":"board","text":"Jh5sJs"},"hrc":{"boards":["0","824633753600"]}}
+{"input":{"op":"comborange","text":"Qc 9h , 6sah:.25"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"6s, Qs, Th"},"hrc":{"boards":["0","8813273415680"]}}
+{"input":{"op":"comborange","text":"kc5s:0,,8h7h,,8c8h:1,,kc9d,,4d 5s:"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"4c qh 8h"},"hrc":{"boards":["0","4398113620224"]}}
+{"input":{"op":"comborange","text":"QcQc:5. , Qc2c , Ac4c:\u0663"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"Jc4s8c"},"hrc":{"boards":["0","68736256000"]}}
+{"input":{"op":"comborange","text":"3c7s,2d4h:.25,TdKs:50%"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"50%\""}}
+{"input":{"op":"board","text":"9d Qh 8h"},"hrc":{"boards":["0","4398650490880"]}}
+{"input":{"op":"comborange","text":"9hQh"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Js,8h,9c,Ah,3d"},"hrc":{"boards":["0","550091358208","1126449998200832","1126449998200864"]}}
+{"input":{"op":"comborange","text":"kcad; As; TT; 5h8s; JhQs:Infinity, "},"hrc":{"range":null}}
+{"input":{"op":"board","text":"7h,7s,4c"},"hrc":{"boards":["0","12583168"]}}
+{"input":{"op":"comborange","text":"Jd7h, 2sac:1 2, 7c2s, 2sTs:5., Ks6h:-0.5, qhkh:0.1:0.2, JdJs, KsKc:NaN, 8hAs:0.5 , AsJs, 9c2s, 4sKc:0.3333333333333333"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"1 2\""}}
+{"input":{"op":"board","text":"Kd,6d,2h,3s,9h"},"hrc":{"boards":["0","35184372219908","35184372220036","35185445961860"]}}
+{"input":{"op":"comborange","text":"2dKh,Ks3s,Ac:0.5d,AKs:0.5.5,5cAh:Infinity,4h7d:0.1:0.2,2sTs:12345678901234567890,2cQh:+0.75,ahad:1,8s4s8d:5.,7d7s:1,6d3c:1e3"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"5h,7d,7c,7d,Tc"},"hrc":{"boards":["0","3162112","3162112","4298129408"]}}
+{"input":{"op":"comborange","text":"Ad2s,Kh8s"},"hrc":{"range":[[1062,1.0],[1179,1.0]]}}
+{"input":{"op":"board","text":"5d,6c,4h"},"hrc":{"boards":["0","74752"]}}
+{"input":{"op":"comborange","text":"Th6s\r\n6sTs:-0.5"},"hrc":{"range":[[580,1.0]]}}
+{"input":{"op":"board","text":"8d, 9d, qs, 6h, 7h"},"hrc":{"boards":["0","8796663447552","8796663709696","8796667904000"]}}
+{"input":{"op":"comborange","text":"Tc 9d:0x10; 3c9s\n"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"0x10; 3c9s\""}}
+{"input":{"op":"board","text":"9h 4h 6d"},"hrc":{"boards":["0","1073873920"]}}
+{"input":{"op":"comborange","text":"5cKs:1e3\r\n5d8s:0.5f\r\nJsKs:x\r\nKs4c\r\n7c5h"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":"8D9CASQH3S"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"XxJc:0.5d; Jc9s:.; 9s5d:0.5; 2d6h:1 2; 9dJd"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"1 2; 9dJd\""}}
+{"input":{"op":"board","text":"8s 5c 3h 8d Ah"},"hrc":{"boards":["0","134221888","167776320","1125900074618944"]}}
+{"input":{"op":"comborange","text":"7c6h,TT:0.5,Kc7d:+,8c6h,As8c"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"+\""}}
+{"input":{"op":"board","text":"ks,kc,3s,th,5s,9c"},"hrc":{"boards":["0","158329674399872","158346854269056","158346854301824","158347122737280"]}}
+{"input":{"op":"comborange","text":"Kd3c:.\nKs9h: 0.125\n4h7d:1 2"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".\""}}
+{"input":{"op":"board","text":"6d, 4d, Qh"},"hrc":{"boards":["0","4398046642688"]}}
+{"input":{"op":"comborange","text":"Xx2h:0.5\r\n6cAs\r\n3s8c:50%\r\n5d9d\r\n6ctc:1 2\r\n3hAs:+\r\n2hJc:\r\n2h5h:0.3333333333333333\r\nkh3c: 0.125\r\n5hKh\r\nQc2h\r\n5sQs:x"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"50%\""}}
+{"input":{"op":"board","text":"Jh, Ah"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"9sAh:x , 7d5d , 3s7d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":"4h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"3c,jd,5s,5d,js,7d,2h"},"hrc":{"boards":["0","137438986256","137438994448","687194808336","687196905488","687196905492"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"Td4d\n5d5s:Infinity"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Sh 4s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"6dKs:50%,,Qc5c,,TsKs:1e3,,2hAh,,4h5d:1"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"50%\""}}
+{"input":{"op":"board","text":"9sAsJd4sAdJh5c"},"hrc":{"boards":["0","2251939400122368","2251939400124416","2814889353545728","2815164231452672","2815164231456768"]}}
+{"input":{"op":"comborange","text":"5c7s, 9hKs:1 2, 9h2h:0,5, 9cKh:., Ah9c:1.0000000000000002"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"1 2\""}}
+{"input":{"op":"board","text":"JcZh7s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"9cKh:0.5 , Ac5s:0.5d , Ah:."},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".\""}}
+{"input":{"op":"board","text":"Jc,7h,5h,2d,6h,5c"},"hrc":{"boards":["0","68723687424","68723687426","68723949570","68723953666"]}}
+{"input":{"op":"comborange","text":"3s:-0.5,,8d4d,,6s5c: 0.125"},"hrc":{"range":[[183,0.125],[309,1.0]]}}
+{"input":{"op":"board","text":"6s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"5dts"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Ad, Qh, Qd, Js, 6d"},"hrc":{"boards":["0","569547023187968","570096779001856","570096779132928"]}}
+{"input":{"op":"comborange","text":"2h2s:d , 5dkd:-0.5"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"d\""}}
+{"input":{"op":"board","text":"7h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"4dTh"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":" s, As, 5c"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"3h 5c:12345678901234567890,Ac:-,4s7h:50%,5s2c,Th7d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"5h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"3h6s:0,,TT,,Ks4d,,9c3d,,AcKc:Infinity"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Ah 9s 9d"},"hrc":{"boards":["0","1125902591197184"]}}
+{"input":{"op":"comborange","text":"Qh9d, 3hQsKd:d, 3c2h, 9h7s:0,5, 5h7d, 3s8c, 9d9s, 2d2d:0.3333333333333333, 5d9d:0.1:0.2, 3sKh, jdac:., 5h3d:d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"d\""}}
+{"input":{"op":"board","text":"3C,6D,TC,8D,6C,AH,8H"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"TT:0.5.5"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"4h 7s 7s"},"hrc":{"boards":["0","8389632"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"8H, 4C, 2C, 4D"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"2d,Tc,Qh,3h,4s,5c,Th"},"hrc":{"boards":["0","4402341478402","4402341478466","4402341480514","4402341484610","4419521353794"]}}
+{"input":{"op":"comborange","text":"Ac2d:"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"8D 6H 2H KD 6C"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"5s8h:+0.75\r\n7d3c:.25\r\n6h4c:NaN\r\nQsTh:50%\r\n7dks:\u0663\r\n6sqh\r\n8c2c:0x10\r\nTd9d:+0.75\r\n5s2d:0.5d\r\n8hah:Infinity\r\nTc6h:.\r\n8d7h:0.5.5"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"7c6h:.25,,3cKd:0.5,,4dQd, "},"hrc":{"range":[[208,0.25]]}}
+{"input":{"op":"board","text":"Th 8h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"5s7d\r\n7cKh"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Jd"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"6s9d , 8h5c , 2sKs:+0.75, "},"hrc":{"range":[[337,1.0]]}}
+{"input":{"op":"board","text":"Ad,4s,Ts,Tc,4c,5s"},"hrc":{"boards":["0","562984313161728","562988608129024","562988608129280","562988608162048"]}}
+{"input":{"op":"comborange","text":"9sTd\nkdtd:0.5d\n3s2c\nAh\nKs3h:1 # a comment that is long enough to matter"},"hrc":{"range":null}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"JhKc:0.5"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"9s 6h 3h 9h 9d"},"hrc":{"boards":["0","2147745856","3221487680","3758358592"]}}
+{"input":{"op":"comborange","text":"zzzz4dad"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Ks Jd 7c Qd"},"hrc":{"boards":["0","140874928357376","143073951612928"]}}
+{"input":{"op":"comborange","text":"3dKc\n7sTh:12345678901234567890\n8dJd:NaN\nQh9s:d\nac3h"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"9h,5c,Th,Qh,Ah"},"hrc":{"boards":["0","18253615104","4416300126208","1130316206968832"]}}
+{"input":{"op":"comborange","text":"Kc8d:50%"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"50%\""}}
+{"input":{"op":"board","text":"Jd2d5s8s"},"hrc":{"boards":["0","137438986242","137573203970"]}}
+{"input":{"op":"comborange","text":"AsQd,,Ah6s,,8d9s,,tc2c:1 2,,3s6c"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"1 2\""}}
+{"input":{"op":"board","text":"6d,Qs,Jc,6h,Js"},"hrc":{"boards":["0","8864812630016","8864812892160","9414568706048"]}}
+{"input":{"op":"comborange","text":"2h5s"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"8d, Ad, 2d, 7s, Jh"},"hrc":{"boards":["0","562949986975746","562949995364354","563224873271298"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"TdAc:+; JhTh:0.5"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"7h,Td,Kh"},"hrc":{"boards":["0","70377338306560"]}}
+{"input":{"op":"comborange","text":"JcKh,3h3c:\u0663,Qd9d: 0.125"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"5S 9D 6D AH 8S JS"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"JsKc, 4s8d:0.5, 7c4c\n"},"hrc":{"range":[[198,1.0]]}}
+{"input":{"op":"board","text":"9h, Jh, 9s, Tc, 4c, Js, Jc"},"hrc":{"boards":["0","278099132416","282394099712","282394099968","832149913856","900869390592"]}}
+{"input":{"op":"comborange","text":"5sKc:- , Qs7s , 2c5s , 3s4d:1 2 , QdKs:-0.5"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"2d,Jh,8s"},"hrc":{"boards":["0","275012124674"]}}
+{"input":{"op":"comborange","text":"ksts"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"As Th 4s Kh"},"hrc":{"boards":["0","2251816993556480","2322185737734144"]}}
+{"input":{"op":"comborange","text":"\n"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"9h,Jh,Js,7c,4c"},"hrc":{"boards":["0","825707462656","825708511232","825708511488"]}}
+{"input":{"op":"comborange","text":"Jc8s,,5dJc:5.,,7c3s:1e3,,5sQs: 0.125,,JcTc"},"hrc":{"range":[[197,13.0],[657,1.0],[662,1.0]]}}
+{"input":{"op":"board","text":"6c,7h,2d,8c,2h,Jd,Jh"},"hrc":{"boards":["0","4259842","21037058","21037062","137459990534","412337897478"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"5c Jd 9c 2s"},"hrc":{"boards":["0","137707393024","137707393032"]}}
+{"input":{"op":"comborange","text":"TT:.25\njhks\n2d7s\n4c7c\n9c3d\n6c6c:1\n8hQs:-\n8d9d:+0.75\nAdQs:5.\nKd5h:d\n3h2h:1\nXx2d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"4s, 2d, 7s, Jc, Kc, 6s, Jd"},"hrc":{"boards":["0","8390658","68727867394","17660913911810","17660914436098","17798353389570"]}}
+{"input":{"op":"comborange","text":"7d 9s:0,5, 8cQh:-0.5"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"8d6d,4d5s:NaN!!!!"},"hrc":{"range":null}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"6d8c , Xx6d:0.5f , 9d6d:0,5 , KsAh:0x10 , 6d4h:Infinity , 2h8h:Infinity , 7h6h , 9sJh:0.5  , qctc , QsQc:0.3333333333333333 , 6h6s , Kc2d:+0.75"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"0x10\""}}
+{"input":{"op":"board","text":"3Z"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"7h8c, "},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"3d Jd 2s Js 2c"},"hrc":{"boards":["0","137438953512","687194767400","687194767401"]}}
+{"input":{"op":"comborange","text":"7dtc, "},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"8s, 5s, 8h, 6h, Jc"},"hrc":{"boards":["0","201359360","201621504","68921098240"]}}
+{"input":{"op":"comborange","text":"3sKc:x , 3d6s , AKs:0.5  , 7cJs:+0.75 , QhKs\u00e9"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":"Jd,4s,Ad,7h"},"hrc":{"boards":["0","563087392376832","563087396571136"]}}
+{"input":{"op":"comborange","text":"TcTh:. , 3h6s\n"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".\""}}
+{"input":{"op":"board","text":"Kh, Tc, 6c"},"hrc":{"boards":["0","70373039210496"]}}
+{"input":{"op":"comborange","text":"Ah2h, th7h, AKs, 6sKs, 5h7c:x"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":"Jd, 3d, Ad, 8d, Ks, 6c"},"hrc":{"boards":["0","563087392374816","563087425929248","703824914284576","703824914350112"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":","},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"4sKc:.25"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Jh, 7h, Kh, Jd"},"hrc":{"boards":["0","70643626278912","70781065232384"]}}
+{"input":{"op":"comborange","text":"3hKc"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"QS,JD,9S"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"XxKc:NaN"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"8s3sTc6c"},"hrc":{"boards":["0","4429185152","4429250688"]}}
+{"input":{"op":"comborange","text":"Ah,5c Kc:-"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"3d, 9d, Kh, 4s, 5d"},"hrc":{"boards":["0","70369281048608","70369281050656","70369281058848"]}}
+{"input":{"op":"comborange","text":"7s9c:x\r\nJhJd:1.0000000000000002\r\nTdQc\r\n7c3s:0\r\nJc5d:12345678901234567890\r\n4c9s\r\n9dtd\r\n3s8h\r\n7s4s\r\n2hJs\r\n5d7c\r\n6s8s!!!!"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"x\""}}
+{"input":{"op":"board","text":"6d,6s,2c"},"hrc":{"boards":["0","655361"]}}
+{"input":{"op":"comborange","text":"As4d:\nah4h:0\nAs\nTsTc:+0.75\n2c3c\n8hJd\nQh8s\n8c5d\n5h7d\n7d4c\n7h4h\nXx8s"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"7D,KH,5D,JD,4D"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"5hKh:- , 9s3d , Ad6h:0.5.5 , 7c8s , KcTs:+0.75 , 6c9c , Qh2s , 2d7d:0x10 , Ac , 6s8h:1.0000000000000002 , Xx4c:1 , 3dqc"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"2d, 2d"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"8h Ah"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"8c4d: 0.125 , Ac5s , AsJc , AKs: 0.125 , 9dQc"},"hrc":{"range":[[285,0.125],[1143,1.0],[1311,1.0]]}}
+{"input":{"op":"board","text":"7h5s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"7c4c6hKc4d\u00e9s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"Xx5h:-0.5"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"5h,Jh"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"QhTh:1.0000000000000002 , Xx3c"},"hrc":{"range":[[895,1.0000000000000002]]}}
+{"input":{"op":"board","text":"9d,7h,6s,Js,2c,8c"},"hrc":{"boards":["0","541589504","550297403392","550297403393","550314180609"]}}
+{"input":{"op":"comborange","text":"3sJd: 0.125\r\n7d3d:d\r\nQhTh"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"d\""}}
+{"input":{"op":"board","text":"Kd Td"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"8s8s , Kc8h:0.5.5 , Js2c:0,5 , 5h2d , 8s7s"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"2d"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"\u00e9"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Jh 6c Th 8h"},"hrc":{"boards":["0","292057841664","292124950528"]}}
+{"input":{"op":"comborange","text":"4d9c: 0.125\r\n9h5s\r\n4d8h\r\n6s9c\r\nAs5s:-0.5"},"hrc":{"range":[[450,1.0],[1290,-0.5]]}}
+{"input":{"op":"board","text":"3h Ks Qh 5h 8h 7h Td"},"hrc":{"boards":["0","145135534866496","145135534882880","145135601991744","145135606186048","145144196120640"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"KD,6H,6D,8C,7H,8H"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"TT; 2c8c"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"6c5s:Infinity,,TcQs,,8s9s:1.0000000000000002,,Kh7d:5.,,KcTs\n"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"5d"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"4h4s:\u0663"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"5s,3c"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"6d8c:0.5.5, 7d6c"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"Qd Ks Qh Ad 9d Js"},"hrc":{"boards":["0","147334558121984","710284511543296","710285048414208","710834804228096"]}}
+{"input":{"op":"comborange","text":"6d2d; 6d6c:12345678901234567890; AKs"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"12345678901234567890; AKs\""}}
+{"input":{"op":"board","text":"Kd, Th, Qh"},"hrc":{"boards":["0","39599598469120"]}}
+{"input":{"op":"comborange","text":"qc5c:1 2,,Ad7h:1e3,,3cJd:+"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"1 2\""}}
+{"input":{"op":"board","text":"Js, 4s, Jd, 7h"},"hrc":{"boards":["0","687194769408","687198963712"]}}
+{"input":{"op":"comborange","text":"Qh6h"},"hrc":{"range":[[879,1.0]]}}
+{"input":{"op":"board","text":"Qc2h9h6hJhQh9s"},"hrc":{"boards":["0","1100585369604","1100585631748","1375463538692","5773510049796","5775657533444"]}}
+{"input":{"op":"comborange","text":"9s3h:\r\n3dqc: 0.125"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"6d Ad Kc 7d,"},"hrc":{"boards":["0","580542139596800","580542141693952"]}}
+{"input":{"op":"comborange","text":"Td3c:0,5, as8s"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"2s, 9h, 5h, 2c, 4d"},"hrc":{"boards":["0","1073758216","1073758217","1073758729"]}}
+{"input":{"op":"comborange","text":"QdJh , Ac4c:- , QcKh:0 , 5h3s:x , Js8c:0.1:0.2"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":"9d Qd Qc 5s"},"hrc":{"boards":["0","3299071754240","3299071787008"]}}
+{"input":{"op":"comborange","text":"Th4s , js5h , 3h 8h:- , 9c3s , Ts9c:0.5d , Qd6d:0.3333333333333333 , Kh5d:1 , Jc As:50% , 7c2c:. , ThKh:1e3 , 2hTc:0x10 , Qs3d:0.5d\n"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"5dJh:.25"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"Q  Ad 8c"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"3d7d; 4d8c:0.1:0.2; js8s"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"0.2; s8s\""}}
+{"input":{"op":"board","text":"2s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"Qd9s; 4cJd; Jc9c"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"6c 6c:\u0663,,KsQs,,7d5d,,9c6d:0x10,,Js 4d:,,2d3c:50%,,3c:d,,Qd5c,,Tc7c:.25,,Xx8d,,Ad5h,,2h5d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"7d,Ac"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"9hKd:.25, 9s:12345678901234567890"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"9h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"9s8h , 5sQc , KhQh:0x10 , 4c7c:0x10 , Js9h , 4c3d:0.5.5 , JhKc , 9s4c:1.0000000000000002 , 9hTd:. , Kc As:x , 9d2s , 3h8c"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"0x10\""}}
+{"input":{"op":"board","text":"2cThs"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"6cKs:- , Qh3d: , 3d3s"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"-\""}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"JdQc , Js7s:0.5.5 , AsJc"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"4h5cTd6s6h"},"hrc":{"boards":["0","8589939712","8590464000","8590726144"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Qs 9h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"4d9s:12345678901234567890 , 8cJc , 4d6d:0.1:0.2 , 2h2c:12345678901234567890 , 7c2d:5."},"hrc":{"range":[[1,1.2345678901234567e+19],[191,5.0]]}}
+{"input":{"op":"board","text":"3d5s9s9dAs"},"hrc":{"boards":["0","2147516448","2684387360","2251802498072608"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"As,4c5d,9d,Qd,7s"},"hrc":{"boards":["0","2251799813693696","2251800350564608","2253999373820160","2253999382208768"]}}
+{"input":{"op":"comborange","text":"Jc6d:0.5  , 8cQd , 5d7h , JhAh , 4d9d:0,5"},"hrc":{"range":[[647,0.5]]}}
+{"input":{"op":"board","text":"3dJsAcAc"},"hrc":{"boards":["0","282024732524576","282024732524576"]}}
+{"input":{"op":"comborange","text":"Qh4d\n"},"hrc":{"range":[[870,1.0]]}}
+{"input":{"op":"board","text":"ah, 5d, 3h"},"hrc":{"boards":["0","1125899906850880"]}}
+{"input":{"op":"comborange","text":"8c3s , Ah4d:Infinity , 3hQd:0x10 , 4d2s , 4h4d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"6h kc 3c 7c"},"hrc":{"boards":["0","17592186306576","17592187355152"]}}
+{"input":{"op":"comborange","text":"3d9c:1.0000000000000002"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":"6h, 6s, 6d, Td "},"hrc":{"boards":["0","917504","8590852096"]}}
+{"input":{"op":"comborange","text":"JcKs"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"3s8d:.25,JsAh:0,3s9h:NaN"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"9d, 6s, 2s, 8c"},"hrc":{"boards":["0","537395208","554172424"]}}
+{"input":{"op":"comborange","text":"tcjh:0.1:0.2"},"hrc":{"range":[]}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"7s"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"3h"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":""},"hrc":{"range":null}}
+{"input":{"op":"board","text":"6s, 5h, 8c, Jd"},"hrc":{"boards":["0","17317888","137456271360"]}}
+{"input":{"op":"comborange","text":"4c,5s7s,5dJh:0.5,5d6d7c,AsTc:0.3333333333333333,3dAs,Kc6d,9c Ac:.25,2s2c:.,9s6s:x,9dAd,8d6s:1.0000000000000002"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".\""}}
+{"input":{"op":"board","text":"Jc9h2s5c"},"hrc":{"boards":["0","69793218568","69793222664"]}}
+{"input":{"op":"comborange","text":"3hTh:0.5,QhQh:0,5,4h9s:-0.5,AsJs,Ad4d:,asqc:+0.75,Kh8c,5c7d:50%,Kc8s,Qc3h,ThJs:0,5,Jh3c"},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"2h,3h,7c,2d,Ah"},"hrc":{"boards":["0","1048644","1048646","1125899907891270"]}}
+{"input":{"op":"comborange","text":"QhJh:1.0000000000000002\n"},"hrc":{"range":[[899,1.0000000000000002]]}}
+{"input":{"op":"board","text":"8h5dTs4dSc"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"6d3c, 5h2d:+, 8dAc:\u0663, Ah:0x10, 2s9d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"+\""}}
+{"input":{"op":"board","text":"3s,9s,Kc,3h,Ah"},"hrc":{"boards":["0","17594333528192","17594333528256","1143494240370880"]}}
+{"input":{"op":"comborange","text":"8d4c:+, 2s9s:1 2, JcAc:d, 4d3c:0.5f, Qs3d, 5d7h:+, 4h5d:d, Qc9s, 3hjc, 9d Jh, 2hAd:0.3333333333333333, Xx2s:0.5 "},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \"+\""}}
+{"input":{"op":"board","text":""},"hrc":{"boards":["0"]}}
+{"input":{"op":"comborange","text":"Jd2c:\r\nTdQd:5."},"hrc":{"error":"ERR:java.lang.NumberFormatException: empty String"}}
+{"input":{"op":"board","text":"Kd7c5s"},"hrc":{"boards":["0","35184373170176"]}}
+{"input":{"op":"comborange","text":"2sAs:0.5.5\r\n2h7d:1.0000000000000002\r\nKd5s:.25\r\n6cAh:0.3333333333333333\r\n5s3h:d"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"Zc Td 4h Tc"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"Kd6h:0.5d,AKs:5.,7cAs:0"},"hrc":{"range":[[1008,0.5]]}}
+{"input":{"op":"board","text":"4s 6c 6d 5\u00e9 Kd"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"Qc9h:12345678901234567890\nTd7d\njc8s:0.5f\n"},"hrc":{"range":[[549,1.0],[810,1.2345678901234567e+19]]}}
+{"input":{"op":"board","text":"5c,2s,3s,Td,Jc"},"hrc":{"boards":["0","4232","8589938824","77309415560"]}}
+{"input":{"op":"comborange","text":"XxKh\u00e9"},"hrc":{"range":null}}
+{"input":{"op":"board","text":"Ks"},"hrc":{"boards":null}}
+{"input":{"op":"comborange","text":"5hJc: 0.125\nAdQs:.\n2d4h:0.5f\n4d7s:12345678901234567890\n6s6c:+0.75\nAhKc\nTdAh\n7sah\n6h2d:+\nJcJh:0.5f\n8h2c:.25\n3h7h: 0.125"},"hrc":{"error":"ERR:java.lang.NumberFormatException: For input string: \".\""}}
+{"input":{"op":"board","text":"3s,9s,4s,Qd,Th"},"hrc":{"boards":["0","2147485824","2201170741376","2218350610560"]}}
+{"input":{"op":"comborange","text":"Th8s:0.5.5 , TT:-"},"hrc":{"error":"ERR:java.lang.NumberFormatException: multiple points"}}
+{"input":{"op":"board","text":"ac jd 3h"},"hrc":{"boards":["0","281612415664192"]}}

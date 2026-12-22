@@ -1,0 +1,1194 @@
+{
+"flop_Qs8s3s.cold": {
+"iterations": 533,
+"total_iterations": 533,
+"exploitability_pct": 0.29460472311444336,
+"game_value": {
+"oop": 211.3980509591757,
+"ip": 398.60195770409405
+},
+"storage": "16bit",
+"storage_reason": "auto: f32 needs 3355 MB over the 2600 MB memory limit; 16bit 1785 MB fits",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 43.95341963237356
+},
+{
+"iteration": 20,
+"exploitability_pct": 16.217604407566316
+},
+{
+"iteration": 30,
+"exploitability_pct": 7.755599739577322
+},
+{
+"iteration": 40,
+"exploitability_pct": 4.6433160249843555
+},
+{
+"iteration": 50,
+"exploitability_pct": 3.2905573531087104
+},
+{
+"iteration": 62,
+"exploitability_pct": 2.432110625699758
+},
+{
+"iteration": 77,
+"exploitability_pct": 3.0329975199178634
+},
+{
+"iteration": 96,
+"exploitability_pct": 2.0733317900441284
+},
+{
+"iteration": 120,
+"exploitability_pct": 1.4138952141794483
+},
+{
+"iteration": 150,
+"exploitability_pct": 1.018438994266206
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.8372375398546671
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.6710142656279421
+},
+{
+"iteration": 283,
+"exploitability_pct": 0.527659366400703
+},
+{
+"iteration": 333,
+"exploitability_pct": 0.4140747592041724
+},
+{
+"iteration": 383,
+"exploitability_pct": 0.34904617448788844
+},
+{
+"iteration": 433,
+"exploitability_pct": 0.33278741813351037
+},
+{
+"iteration": 483,
+"exploitability_pct": 0.3093797551305476
+},
+{
+"iteration": 533,
+"exploitability_pct": 0.29460472311444336
+}
+],
+"warm_start": null
+},
+"flop_Qs8s3s.warm": {
+"iterations": 433,
+"total_iterations": 452,
+"exploitability_pct": 0.2808468771452207,
+"game_value": {
+"oop": 211.4414094337478,
+"ip": 398.55859083553935
+},
+"storage": "16bit",
+"storage_reason": "auto: f32 needs 3355 MB over the 2600 MB memory limit; 16bit 1785 MB fits",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 24.886410942478374
+},
+{
+"iteration": 20,
+"exploitability_pct": 11.091525896124066
+},
+{
+"iteration": 30,
+"exploitability_pct": 6.14224324222559
+},
+{
+"iteration": 40,
+"exploitability_pct": 4.018734587262094
+},
+{
+"iteration": 50,
+"exploitability_pct": 2.887501750992082
+},
+{
+"iteration": 62,
+"exploitability_pct": 2.095382120440591
+},
+{
+"iteration": 77,
+"exploitability_pct": 1.5256267564586032
+},
+{
+"iteration": 96,
+"exploitability_pct": 1.1563917884182624
+},
+{
+"iteration": 120,
+"exploitability_pct": 1.011723644065442
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.7953891359732954
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.5783611777434783
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.4226386558843469
+},
+{
+"iteration": 283,
+"exploitability_pct": 0.35771199826511246
+},
+{
+"iteration": 333,
+"exploitability_pct": 0.36192001558201364
+},
+{
+"iteration": 383,
+"exploitability_pct": 0.31410157593496313
+},
+{
+"iteration": 433,
+"exploitability_pct": 0.2808468771452207
+}
+],
+"warm_start": {
+"applied": true,
+"coarse": {
+"bets": {
+"oop": {
+"flop": {
+"bet": "33,a",
+"raise": "a",
+"donk": "33,a"
+},
+"turn": {
+"bet": "66,a",
+"raise": "a",
+"donk": "a"
+},
+"river": {
+"bet": "75,a",
+"raise": "a",
+"donk": "a"
+}
+},
+"ip": {
+"flop": {
+"bet": "33,a",
+"raise": "a"
+},
+"turn": {
+"bet": "66,a",
+"raise": "a"
+},
+"river": {
+"bet": "75,a",
+"raise": "a"
+}
+}
+},
+"accuracy": 2.0,
+"iterations": 62,
+"exploitability_pct": 1.7357539490549208,
+"elapsed_ms": 6219,
+"nodes": 112799.0,
+"memory_mb": 566.0,
+"storage": "f32",
+"device": "cpu",
+"cancelled": false
+},
+"method": "regrets",
+"weight": 0.3,
+"map_ms": 532,
+"map": {
+"decisions": 209570,
+"mapped": 209570,
+"actions_same": 505608,
+"actions_near": 41546,
+"actions_cold": 0,
+"entries": 398601689
+},
+"clock": 19
+}
+},
+"flop_Th9h6c.cold": {
+"iterations": 483,
+"total_iterations": 483,
+"exploitability_pct": 0.26965809170754435,
+"game_value": {
+"oop": 225.56521324164027,
+"ip": 384.43481566454653
+},
+"storage": "compact",
+"storage_reason": "auto: f32 needs 6995 MB, 16bit needs 3718 MB over the 2000 MB memory limit; compact 1213 MB fits",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 43.50896527169682
+},
+{
+"iteration": 20,
+"exploitability_pct": 26.8210992293335
+},
+{
+"iteration": 30,
+"exploitability_pct": 20.485080201023475
+},
+{
+"iteration": 40,
+"exploitability_pct": 11.901682073698282
+},
+{
+"iteration": 50,
+"exploitability_pct": 10.013606659504074
+},
+{
+"iteration": 62,
+"exploitability_pct": 10.359347984203618
+},
+{
+"iteration": 77,
+"exploitability_pct": 5.7306704078111155
+},
+{
+"iteration": 96,
+"exploitability_pct": 4.949687601299464
+},
+{
+"iteration": 120,
+"exploitability_pct": 11.97191780183012
+},
+{
+"iteration": 150,
+"exploitability_pct": 1.7106699260172578
+},
+{
+"iteration": 187,
+"exploitability_pct": 2.1583400084103523
+},
+{
+"iteration": 233,
+"exploitability_pct": 1.3683396525404856
+},
+{
+"iteration": 283,
+"exploitability_pct": 1.2151205443944946
+},
+{
+"iteration": 333,
+"exploitability_pct": 1.2464215409589137
+},
+{
+"iteration": 383,
+"exploitability_pct": 1.0752695594699608
+},
+{
+"iteration": 433,
+"exploitability_pct": 0.31641927558517696
+},
+{
+"iteration": 483,
+"exploitability_pct": 0.26965809170754435
+}
+],
+"warm_start": null
+},
+"flop_Th9h6c.warm": {
+"iterations": 583,
+"total_iterations": 628,
+"exploitability_pct": 0.24691032472288335,
+"game_value": {
+"oop": 225.65153960668235,
+"ip": 384.3485664041942
+},
+"storage": "compact",
+"storage_reason": "auto: f32 needs 6995 MB, 16bit needs 3718 MB over the 2000 MB memory limit; compact 1213 MB fits",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 31.32918541057905
+},
+{
+"iteration": 20,
+"exploitability_pct": 14.363375151644773
+},
+{
+"iteration": 30,
+"exploitability_pct": 8.123254431270205
+},
+{
+"iteration": 40,
+"exploitability_pct": 5.401887814005115
+},
+{
+"iteration": 50,
+"exploitability_pct": 4.3567422383095815
+},
+{
+"iteration": 62,
+"exploitability_pct": 3.694265737847404
+},
+{
+"iteration": 77,
+"exploitability_pct": 3.2921117529515485
+},
+{
+"iteration": 96,
+"exploitability_pct": 3.637799482587404
+},
+{
+"iteration": 120,
+"exploitability_pct": 4.5873409401371354
+},
+{
+"iteration": 150,
+"exploitability_pct": 2.116938314982589
+},
+{
+"iteration": 187,
+"exploitability_pct": 1.3382981138417962
+},
+{
+"iteration": 233,
+"exploitability_pct": 2.0249114753696484
+},
+{
+"iteration": 283,
+"exploitability_pct": 0.6320779297172641
+},
+{
+"iteration": 333,
+"exploitability_pct": 0.6947541019283723
+},
+{
+"iteration": 383,
+"exploitability_pct": 1.0496982856299657
+},
+{
+"iteration": 433,
+"exploitability_pct": 0.6965224409558682
+},
+{
+"iteration": 483,
+"exploitability_pct": 1.3247592502120806
+},
+{
+"iteration": 533,
+"exploitability_pct": 1.5131552183113195
+},
+{
+"iteration": 583,
+"exploitability_pct": 0.24691032472288335
+}
+],
+"warm_start": {
+"applied": true,
+"coarse": {
+"bets": {
+"oop": {
+"flop": {
+"bet": "33,a",
+"raise": "a",
+"donk": "33,a"
+},
+"turn": {
+"bet": "66,a",
+"raise": "a",
+"donk": "a"
+},
+"river": {
+"bet": "75,a",
+"raise": "a",
+"donk": "a"
+}
+},
+"ip": {
+"flop": {
+"bet": "33,a",
+"raise": "a"
+},
+"turn": {
+"bet": "66,a",
+"raise": "a"
+},
+"river": {
+"bet": "75,a",
+"raise": "a"
+}
+}
+},
+"accuracy": 2.0,
+"iterations": 150,
+"exploitability_pct": 0.7165848841379713,
+"elapsed_ms": 25113,
+"nodes": 238002.0,
+"memory_mb": 1179.3,
+"storage": "f32",
+"device": "cpu",
+"cancelled": false
+},
+"method": "regrets",
+"weight": 0.3,
+"map_ms": 473,
+"map": {
+"decisions": 442738,
+"mapped": 442738,
+"actions_same": 1068118,
+"actions_near": 87748,
+"actions_cold": 0,
+"entries": 831645587
+},
+"clock": 45
+}
+},
+"turn_Ah9d4cJs.cold": {
+"iterations": 187,
+"total_iterations": 187,
+"exploitability_pct": 0.17694188282028817,
+"game_value": {
+"oop": 305.26754402083753,
+"ip": 544.732455807554
+},
+"storage": "f32",
+"storage_reason": "auto: 137 MB fits the 1673 MB memory limit",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 25.577530294209655
+},
+{
+"iteration": 20,
+"exploitability_pct": 11.130759222092339
+},
+{
+"iteration": 30,
+"exploitability_pct": 6.166174317666044
+},
+{
+"iteration": 40,
+"exploitability_pct": 3.536949982394256
+},
+{
+"iteration": 50,
+"exploitability_pct": 2.3083650968703884
+},
+{
+"iteration": 62,
+"exploitability_pct": 1.6213929563880625
+},
+{
+"iteration": 77,
+"exploitability_pct": 1.0305026205995973
+},
+{
+"iteration": 96,
+"exploitability_pct": 0.646641011049884
+},
+{
+"iteration": 120,
+"exploitability_pct": 0.41392951476771433
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.26821649457297897
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.17694188282028817
+}
+],
+"warm_start": null
+},
+"turn_Ah9d4cJs.warm": {
+"iterations": 233,
+"total_iterations": 248,
+"exploitability_pct": 0.13660619090927972,
+"game_value": {
+"oop": 305.4224825683156,
+"ip": 544.5775188093529
+},
+"storage": "f32",
+"storage_reason": "auto: 137 MB fits the 1666 MB memory limit",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 15.85417916789086
+},
+{
+"iteration": 20,
+"exploitability_pct": 8.42081093119485
+},
+{
+"iteration": 30,
+"exploitability_pct": 4.862689149269045
+},
+{
+"iteration": 40,
+"exploitability_pct": 3.1558337932719414
+},
+{
+"iteration": 50,
+"exploitability_pct": 2.181563156454585
+},
+{
+"iteration": 62,
+"exploitability_pct": 1.4814157061489368
+},
+{
+"iteration": 77,
+"exploitability_pct": 1.0076522470302975
+},
+{
+"iteration": 96,
+"exploitability_pct": 0.6739381713382433
+},
+{
+"iteration": 120,
+"exploitability_pct": 0.4595299229061793
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.3030777534474028
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.20370149848669342
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.13660619090927972
+}
+],
+"warm_start": {
+"applied": true,
+"coarse": {
+"bets": {
+"oop": {
+"turn": {
+"bet": "20,a",
+"raise": "33.19,a | 33.19,a | a",
+"donk": "20,a"
+},
+"river": {
+"bet": "75.29,a",
+"raise": "32.75,a | a",
+"donk": "75.29,a"
+}
+},
+"ip": {
+"turn": {
+"bet": "55.29,a",
+"raise": "33.19,a | 33,a"
+},
+"river": {
+"bet": "50.59,a",
+"raise": "75.12,a | 74.91,a"
+}
+}
+},
+"accuracy": 2.0,
+"iterations": 50,
+"exploitability_pct": 1.518881633431286,
+"elapsed_ms": 229,
+"nodes": 9072.0,
+"memory_mb": 34.3,
+"storage": "f32",
+"device": "cpu",
+"cancelled": false
+},
+"method": "regrets",
+"weight": 0.3,
+"map_ms": 10,
+"map": {
+"decisions": 11977,
+"mapped": 11737,
+"actions_same": 28037,
+"actions_near": 258,
+"actions_cold": 240,
+"entries": 14716785
+},
+"clock": 15
+}
+},
+"turn_Ks7d2c4h.cold": {
+"iterations": 333,
+"total_iterations": 333,
+"exploitability_pct": 0.16854437482371556,
+"game_value": {
+"oop": 358.15339926052286,
+"ip": 491.84659652783887
+},
+"storage": "f32",
+"storage_reason": "auto: 195 MB fits the 1792 MB memory limit",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 25.027950285707064
+},
+{
+"iteration": 20,
+"exploitability_pct": 10.6062970370629
+},
+{
+"iteration": 30,
+"exploitability_pct": 5.845573760238695
+},
+{
+"iteration": 40,
+"exploitability_pct": 3.5363766414918834
+},
+{
+"iteration": 50,
+"exploitability_pct": 2.345592087633376
+},
+{
+"iteration": 62,
+"exploitability_pct": 1.580331588380405
+},
+{
+"iteration": 77,
+"exploitability_pct": 1.0934062265343114
+},
+{
+"iteration": 96,
+"exploitability_pct": 0.7337501665522201
+},
+{
+"iteration": 120,
+"exploitability_pct": 0.48547475847655785
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.3247716397254675
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.2777652433247126
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.37601057375899044
+},
+{
+"iteration": 283,
+"exploitability_pct": 0.23881363719159013
+},
+{
+"iteration": 333,
+"exploitability_pct": 0.16854437482371556
+}
+],
+"warm_start": null
+},
+"turn_Ks7d2c4h.warm": {
+"iterations": 233,
+"total_iterations": 248,
+"exploitability_pct": 0.14986194499327693,
+"game_value": {
+"oop": 358.21176583348114,
+"ip": 491.7882303889643
+},
+"storage": "f32",
+"storage_reason": "auto: 195 MB fits the 1746 MB memory limit",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 14.062595080867247
+},
+{
+"iteration": 20,
+"exploitability_pct": 6.817170961582192
+},
+{
+"iteration": 30,
+"exploitability_pct": 4.185008655978315
+},
+{
+"iteration": 40,
+"exploitability_pct": 2.6964033718274267
+},
+{
+"iteration": 50,
+"exploitability_pct": 1.9431188323856745
+},
+{
+"iteration": 62,
+"exploitability_pct": 1.3521701059001663
+},
+{
+"iteration": 77,
+"exploitability_pct": 0.9357073288167478
+},
+{
+"iteration": 96,
+"exploitability_pct": 0.6383081174413104
+},
+{
+"iteration": 120,
+"exploitability_pct": 0.43775541328983203
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.3060735458068728
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.2128945594779385
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.14986194499327693
+}
+],
+"warm_start": {
+"applied": true,
+"coarse": {
+"bets": {
+"oop": {
+"turn": {
+"bet": "20,a",
+"raise": "33.19,a | 33.08,a | a",
+"donk": "20,a"
+},
+"river": {
+"bet": "20,a",
+"raise": "32.75,a | 75.08,a | a",
+"donk": "20,a"
+}
+},
+"ip": {
+"turn": {
+"bet": "55.29,a",
+"raise": "33.19,a | 33,a | a"
+},
+"river": {
+"bet": "50.59,a",
+"raise": "74.79,a | 74.91,a | a"
+}
+}
+},
+"accuracy": 2.0,
+"iterations": 50,
+"exploitability_pct": 1.6819712704906151,
+"elapsed_ms": 316,
+"nodes": 10077.0,
+"memory_mb": 45.7,
+"storage": "f32",
+"device": "cpu",
+"cancelled": false
+},
+"method": "regrets",
+"weight": 0.3,
+"map_ms": 11,
+"map": {
+"decisions": 14280,
+"mapped": 14040,
+"actions_same": 35138,
+"actions_near": 258,
+"actions_cold": 240,
+"entries": 21772252
+},
+"clock": 15
+}
+},
+"turn_Qs8s3s2d.cold": {
+"iterations": 433,
+"total_iterations": 433,
+"exploitability_pct": 0.15353948091336966,
+"game_value": {
+"oop": 396.1843557232476,
+"ip": 453.8156360553423
+},
+"storage": "f32",
+"storage_reason": "auto: 131 MB fits the 1677 MB memory limit",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 21.53226344485636
+},
+{
+"iteration": 20,
+"exploitability_pct": 9.349620981006398
+},
+{
+"iteration": 30,
+"exploitability_pct": 5.4961048961391255
+},
+{
+"iteration": 40,
+"exploitability_pct": 3.4288351112450073
+},
+{
+"iteration": 50,
+"exploitability_pct": 2.4913193242039613
+},
+{
+"iteration": 62,
+"exploitability_pct": 1.8201623120923667
+},
+{
+"iteration": 77,
+"exploitability_pct": 1.4132474659400902
+},
+{
+"iteration": 96,
+"exploitability_pct": 0.9787325147435627
+},
+{
+"iteration": 120,
+"exploitability_pct": 0.6641569485023758
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.45419609933024085
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.31140761032139275
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.5261725822581478
+},
+{
+"iteration": 283,
+"exploitability_pct": 0.3842882329556955
+},
+{
+"iteration": 333,
+"exploitability_pct": 0.2731514240658993
+},
+{
+"iteration": 383,
+"exploitability_pct": 0.20118660237196362
+},
+{
+"iteration": 433,
+"exploitability_pct": 0.15353948091336966
+}
+],
+"warm_start": null
+},
+"turn_Qs8s3s2d.warm": {
+"iterations": 283,
+"total_iterations": 298,
+"exploitability_pct": 0.1571023772104822,
+"game_value": {
+"oop": 396.15193300279867,
+"ip": 453.84806678092053
+},
+"storage": "f32",
+"storage_reason": "auto: 131 MB fits the 1680 MB memory limit",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 12.42708945514231
+},
+{
+"iteration": 20,
+"exploitability_pct": 6.423428523114781
+},
+{
+"iteration": 30,
+"exploitability_pct": 3.9923216937764625
+},
+{
+"iteration": 40,
+"exploitability_pct": 2.638340580615169
+},
+{
+"iteration": 50,
+"exploitability_pct": 1.8972315657605148
+},
+{
+"iteration": 62,
+"exploitability_pct": 1.3589887052393057
+},
+{
+"iteration": 77,
+"exploitability_pct": 0.959969483673336
+},
+{
+"iteration": 96,
+"exploitability_pct": 0.7210468916790994
+},
+{
+"iteration": 120,
+"exploitability_pct": 0.5868418352750081
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.5293524898282506
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.3494001803473619
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.2296546512219292
+},
+{
+"iteration": 283,
+"exploitability_pct": 0.1571023772104822
+}
+],
+"warm_start": {
+"applied": true,
+"coarse": {
+"bets": {
+"oop": {
+"turn": {
+"bet": "20,a",
+"raise": "33.19,a | 33,a | a",
+"donk": "20,a"
+},
+"river": {
+"bet": "75.29,a",
+"raise": "33.33,a | a",
+"donk": "75.29,a"
+}
+},
+"ip": {
+"turn": {
+"bet": "55.29,a",
+"raise": "33.19,a | 33,a | a"
+},
+"river": {
+"bet": "100,a",
+"raise": "75.12,a | a"
+}
+}
+},
+"accuracy": 2.0,
+"iterations": 50,
+"exploitability_pct": 1.6708714633850832,
+"elapsed_ms": 288,
+"nodes": 7197.0,
+"memory_mb": 31.5,
+"storage": "f32",
+"device": "cpu",
+"cancelled": false
+},
+"method": "regrets",
+"weight": 0.3,
+"map_ms": 8,
+"map": {
+"decisions": 10152,
+"mapped": 9864,
+"actions_same": 22562,
+"actions_near": 306,
+"actions_cold": 288,
+"entries": 14062758
+},
+"clock": 15
+}
+},
+"turn_Th9h6c2d.cold": {
+"iterations": 283,
+"total_iterations": 283,
+"exploitability_pct": 0.1814577880514534,
+"game_value": {
+"oop": 486.4361923778482,
+"ip": 793.5638062736505
+},
+"storage": "f32",
+"storage_reason": "auto: 91 MB fits the 1594 MB memory limit",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 17.13517113609259
+},
+{
+"iteration": 20,
+"exploitability_pct": 6.703342442363916
+},
+{
+"iteration": 30,
+"exploitability_pct": 3.499043535180899
+},
+{
+"iteration": 40,
+"exploitability_pct": 1.9862303438583064
+},
+{
+"iteration": 50,
+"exploitability_pct": 1.3037433824630007
+},
+{
+"iteration": 62,
+"exploitability_pct": 0.8358568920445907
+},
+{
+"iteration": 77,
+"exploitability_pct": 0.5219898236678588
+},
+{
+"iteration": 96,
+"exploitability_pct": 0.3200842834393747
+},
+{
+"iteration": 120,
+"exploitability_pct": 0.947445294667144
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.8878893082549855
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.5167362440853474
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.30011193287279525
+},
+{
+"iteration": 283,
+"exploitability_pct": 0.1814577880514534
+}
+],
+"warm_start": null
+},
+"turn_Th9h6c2d.warm": {
+"iterations": 333,
+"total_iterations": 345,
+"exploitability_pct": 0.1377424399190197,
+"game_value": {
+"oop": 486.3924613149856,
+"ip": 793.6075366765623
+},
+"storage": "f32",
+"storage_reason": "auto: 91 MB fits the 1596 MB memory limit",
+"device": "cpu",
+"checks": [
+{
+"iteration": 10,
+"exploitability_pct": 10.117778020994308
+},
+{
+"iteration": 20,
+"exploitability_pct": 4.668014985844966
+},
+{
+"iteration": 30,
+"exploitability_pct": 2.6427349786625243
+},
+{
+"iteration": 40,
+"exploitability_pct": 1.7275990742489356
+},
+{
+"iteration": 50,
+"exploitability_pct": 1.23293833468205
+},
+{
+"iteration": 62,
+"exploitability_pct": 0.874120584153868
+},
+{
+"iteration": 77,
+"exploitability_pct": 0.6038581888783057
+},
+{
+"iteration": 96,
+"exploitability_pct": 0.4043010252201995
+},
+{
+"iteration": 120,
+"exploitability_pct": 0.26414672900279434
+},
+{
+"iteration": 150,
+"exploitability_pct": 0.5550095302267266
+},
+{
+"iteration": 187,
+"exploitability_pct": 0.5575818946031852
+},
+{
+"iteration": 233,
+"exploitability_pct": 0.3334288419592557
+},
+{
+"iteration": 283,
+"exploitability_pct": 0.20785309725411594
+},
+{
+"iteration": 333,
+"exploitability_pct": 0.1377424399190197
+}
+],
+"warm_start": {
+"applied": true,
+"coarse": {
+"bets": {
+"oop": {
+"turn": {
+"bet": "19.92,a",
+"raise": "33.02,a | 33,a | a",
+"donk": "19.92,a"
+},
+"river": {
+"bet": "20.31,a",
+"raise": "33.13,a | a",
+"donk": "20.31,a"
+}
+},
+"ip": {
+"turn": {
+"bet": "55.08,a",
+"raise": "33.01,a | 33,a | a"
+},
+"river": {
+"bet": "75,a",
+"raise": "75,a | a"
+}
+}
+},
+"accuracy": 2.0,
+"iterations": 40,
+"exploitability_pct": 1.914328743471936,
+"elapsed_ms": 164,
+"nodes": 6999.0,
+"memory_mb": 25.9,
+"storage": "f32",
+"device": "cpu",
+"cancelled": false
+},
+"method": "regrets",
+"weight": 0.3,
+"map_ms": 5,
+"map": {
+"decisions": 7726,
+"mapped": 7052,
+"actions_same": 17108,
+"actions_near": 204,
+"actions_cold": 194,
+"entries": 8888375
+},
+"clock": 12
+}
+}
+}

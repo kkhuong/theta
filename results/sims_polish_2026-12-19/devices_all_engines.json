@@ -1,0 +1,9355 @@
+{
+ "notes": [
+  "chromium: Playwright's own Chromium is not installed; used Google Chrome"
+ ],
+ "results": [
+  {
+   "state": "home",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 322,
+     "h": 322,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 225,
+     "h": 225,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 422,
+     "h": 422,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 311,
+     "h": 311,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 205,
+     "h": 205,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 434,
+     "h": 434,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 311,
+     "h": 311,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 15,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 205,
+     "h": 205,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 434,
+     "h": 434,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 15,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "after the solve",
+   "kind": "touch",
+   "audit": {
+    "shift": {
+     "moved": 0
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 396,
+     "h": 396,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 408,
+     "h": 408,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 408,
+     "h": 408,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "tournament",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 303,
+     "h": 303,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "postflop",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 281,
+     "h": 281,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "turn",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 281,
+     "h": 281,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "report",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "chromium 159.0.8154.108"
+  },
+  {
+   "state": "home",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 322,
+     "h": 322,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 228,
+     "h": 228,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 425,
+     "h": 425,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 315,
+     "h": 315,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 206,
+     "h": 206,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 436,
+     "h": 436,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 315,
+     "h": 315,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 15,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 206,
+     "h": 206,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 436,
+     "h": 436,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 15,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "after the solve",
+   "kind": "touch",
+   "audit": {
+    "shift": {
+     "moved": 0
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 400,
+     "h": 400,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 411,
+     "h": 411,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 411,
+     "h": 411,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "tournament",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 305,
+     "h": 305,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "postflop",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 283,
+     "h": 283,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "turn",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 283,
+     "h": 283,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "report",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "webkit 18.2"
+  },
+  {
+   "state": "home",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 322,
+     "h": 322,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 225,
+     "h": 225,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 422,
+     "h": 422,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 7,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 311,
+     "h": 311,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 9,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 205,
+     "h": 205,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 434,
+     "h": 434,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 10,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 311,
+     "h": 311,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 352,
+     "h": 352,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 392,
+     "h": 392,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 15,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 205,
+     "h": 205,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 434,
+     "h": 434,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 760,
+     "h": 760,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 664,
+     "h": 664,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "phone 360x780",
+   "kind": "touch",
+   "audit": {
+    "W": 360,
+    "H": 780,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "phone 390x844",
+   "kind": "touch",
+   "audit": {
+    "W": 390,
+    "H": 844,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "large phone 430x932",
+   "kind": "touch",
+   "audit": {
+    "W": 430,
+    "H": 932,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 14,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "phone landscape 844x390",
+   "kind": "touch",
+   "audit": {
+    "W": 844,
+    "H": 390,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 15,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "tablet 834x1194",
+   "kind": "touch",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1194x834",
+   "kind": "touch",
+   "audit": {
+    "W": 1194,
+    "H": 834,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1024x1366",
+   "kind": "touch",
+   "audit": {
+    "W": 1024,
+    "H": 1366,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "tablet 1366x1024",
+   "kind": "touch",
+   "audit": {
+    "W": 1366,
+    "H": 1024,
+    "coarse": true,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 18,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "after the solve",
+   "kind": "touch",
+   "audit": {
+    "shift": {
+     "moved": 0
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 396,
+     "h": 396,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 408,
+     "h": 408,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 408,
+     "h": 408,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 547,
+     "h": 547,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 756,
+     "h": 756,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "laptop 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 1280,
+    "H": 720,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "laptop 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 1440,
+    "H": 900,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "desktop 1920x1080",
+   "kind": "mouse",
+   "audit": {
+    "W": 1920,
+    "H": 1080,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "wide 2560x1440",
+   "kind": "mouse",
+   "audit": {
+    "W": 2560,
+    "H": 1440,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "window 834x1194",
+   "kind": "mouse",
+   "audit": {
+    "W": 834,
+    "H": 1194,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 8px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 240,
+     "h": 240,
+     "square": true,
+     "inside": false,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "nav.sm-actbar pb 10px"
+     ]
+    },
+    "known": "grid 240px under a 360px window (the phone layout)"
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "zoom 200% of 1280x720",
+   "kind": "mouse",
+   "audit": {
+    "W": 640,
+    "H": 360,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "home",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "tournament",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": [
+      "div.ts-bar pb 12px"
+     ]
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 303,
+     "h": 303,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "preflop",
+   "size": "keyboard focus",
+   "kind": "mouse",
+   "audit": {
+    "stops": 30,
+    "missing": []
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "postflop",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 281,
+     "h": 281,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "turn",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": {
+     "w": 281,
+     "h": 281,
+     "square": true,
+     "inside": true,
+     "scrolled": 0
+    },
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  },
+  {
+   "state": "report",
+   "size": "zoom 200% of 1440x900",
+   "kind": "mouse",
+   "audit": {
+    "W": 720,
+    "H": 450,
+    "coarse": false,
+    "over": 0,
+    "nsmall": 0,
+    "small": [],
+    "stripSmall": 0,
+    "scrollers": [
+     "nav.sm-strip"
+    ],
+    "overlap": [],
+    "clipped": [],
+    "contrast": [],
+    "grid": null,
+    "fonts": {
+     "status": "loaded",
+     "family": "\"Helvetica Neue\"",
+     "present": true
+    },
+    "safe": {
+     "cover": true,
+     "bars": []
+    }
+   },
+   "fails": [],
+   "engine": "firefox 132.0"
+  }
+ ]
+}

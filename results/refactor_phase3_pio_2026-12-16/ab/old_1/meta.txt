@@ -1,0 +1,10 @@
+date: 2026-12-16 16:41:33 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: 8245139 (crates modified)
+bin: ~/Code/.theta-target-a/base-bin
+reps: 2
+cases: k72r turn river river2k report play_turn play_river save conc_turn4 treebuild
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from ~/code-wt-theta-a/theta/results/refactor_phase3_pio_2026-12-16/ab/old_1/raw/warm (tables_cold: an empty directory)
+load at start: { 16.27 20.26 20.09 }
+load at end: { 16.62 20.25 21.04 }

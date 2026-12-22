@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>theta</title><link rel="stylesheet" href="../../crates/theta-server/web/app/app.css"><link rel="stylesheet" href="lib.css"><script src="lib.js"></script></head><body><script>
+// Option C, Sims home: the Library entry is a search field with recent searches; New sim beside.
+const main = shell(['Sims']);
+const recentQ = ['BTN vs BB 25bb ICM bubble', 'SB vs BB 15bb', 'HU 20bb ChipEV', 'Cash 6-max 3-bet pots', 'CO vs BTN 3-bet bounty'];
+const lib = h('section', { class: 'lb-entry' },
+  h('div', { class: 'lb-entry-h' }, h('span', { class: 'lb-entry-t' }, 'Library'), h('a', { class: 'lb-link', href: '#' }, 'Browse all 1,284')),
+  h('div', { class: 'lb-search big' }, lens(18), h('input', { placeholder: 'Seat, stack, format: BTN vs BB 25bb ICM bubble' }), h('kbd', {}, '/')),
+  h('div', { class: 'lc-sugg' }, recentQ.map((q) => h('a', { class: 'lb-chipbtn', href: '#', style: { height: '28px', fontSize: '12.5px' }, title: 'Recent search' }, lens(12), q))),
+  h('div', { class: 'lb-entry-row', style: { marginTop: 'auto', paddingTop: '10px', borderTop: '1px solid #EFEFEF' } },
+    [['Cash', 212], ['MTT ChipEV', 304], ['MTT ICM', 618], ['Bounty', 150], ['★ Favourites', 6], ['Downloaded', 418]].map(([t, n]) => h('a', { class: 'lb-chipbtn', href: '#' }, h('b', {}, t), h('span', {}, n)))));
+const ns = h('section', { class: 'lb-entry' },
+  h('div', { class: 'lb-entry-h' }, h('span', { class: 'lb-entry-t' }, 'New sim')),
+  h('div', { class: 'lb-rows' },
+    [['Tournament spot', 'Payouts, players left, stacks', 'P'], ['Postflop spot', 'Board, stacks, sizes', 'F'], ['Cash game', 'Rake, straddles, live presets', ''], ['Open a file', 'theta, HRC, PioSOLVER', '⌘O']].map(([t, s, k]) =>
+      h('a', { class: 'lb-row', href: '#', style: { minHeight: '40px', padding: '7px 4px' } }, h('span', { class: 'lb-row-main' }, h('span', { class: 'lb-row-t', style: { fontWeight: 600 } }, t), h('span', { class: 'lb-row-s' }, s)), k ? h('span', { class: 'lb-row-r lb-kbd' }, h('kbd', { style: { border: '1px solid #DCDCDC', borderRadius: '4px', padding: '2px 5px', fontSize: '11px' } }, k)) : null))));
+const favRow = (e) => h('a', { class: 'lb-row', href: '#' },
+  h('span', { class: 'lb-row-main' }, h('span', { class: 'lb-row-t' }, `${e.title} · ${e.depth}bb`), h('span', { class: 'lb-row-s' }, `${fmtLabel(e)} · ${playersLabel(e.players)}`)),
+  h('span', { class: 'lb-row-r' }, srcBadge(e), stateEl(e)));
+const favs = h('section', { class: 'lb-panel' }, h('div', { class: 'lb-ph' }, h('h2', {}, 'Favourites'), h('a', { class: 'lb-link', href: '#' }, 'All 6')),
+  h('div', { class: 'lb-rows' }, ['bvb25', 'sb25', 'cash1', 'hu15', 'ft20'].map((id) => favRow(byId(id)))));
+const cont = h('section', { class: 'lb-panel lb-wide' }, h('div', { class: 'lb-ph' }, h('h2', {}, 'Continue'), h('a', { class: 'lb-link', href: '#' }, 'Sims folder')),
+  h('div', { class: 'lb-rows' }, CONTINUE.map(contRow)));
+main.append(h('div', { class: 'lb-page' }, h('div', { class: 'lb-wrap' },
+  h('h1', {}, 'Sims'),
+  h('div', { class: 'lb-entries lbb-entries' }, lib, ns),
+  h('div', { class: 'lb-cols' }, cont, h('div', { class: 'lb-narrow lb-stack' }, favs, tournamentsPanel())),
+  about())));
+</script></body></html>

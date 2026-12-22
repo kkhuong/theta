@@ -1,0 +1,106 @@
+$ theta --json models list
+exit: 0
+--- stdout
+{
+  "dir": "{BASE}/models",
+  "models": [
+    {
+      "name": "station",
+      "kind": "preset",
+      "description": "Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.",
+      "evidence": {
+        "measured": 0,
+        "estimated": 35,
+        "measured_samples": 0
+      },
+      "positions": [
+        "any",
+        "BB"
+      ],
+      "streets": [
+        "any"
+      ],
+      "source": {
+        "preset": "estimated, typical values; not measured"
+      },
+      "corrections": null
+    },
+    {
+      "name": "nit",
+      "kind": "preset",
+      "description": "Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.",
+      "evidence": {
+        "measured": 0,
+        "estimated": 50,
+        "measured_samples": 0
+      },
+      "positions": [
+        "EP",
+        "LJ",
+        "HJ",
+        "CO",
+        "BTN",
+        "SB",
+        "any",
+        "BB"
+      ],
+      "streets": [
+        "any"
+      ],
+      "source": {
+        "preset": "estimated, typical values; not measured"
+      },
+      "corrections": null
+    },
+    {
+      "name": "maniac",
+      "kind": "preset",
+      "description": "Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.",
+      "evidence": {
+        "measured": 0,
+        "estimated": 32,
+        "measured_samples": 0
+      },
+      "positions": [
+        "any"
+      ],
+      "streets": [
+        "any"
+      ],
+      "source": {
+        "preset": "estimated, typical values; not measured"
+      },
+      "corrections": null
+    },
+    {
+      "name": "reg",
+      "kind": "preset",
+      "description": "Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.",
+      "evidence": {
+        "measured": 0,
+        "estimated": 53,
+        "measured_samples": 0
+      },
+      "positions": [
+        "EP",
+        "LJ",
+        "HJ",
+        "CO",
+        "BTN",
+        "SB",
+        "any",
+        "BB"
+      ],
+      "streets": [
+        "any"
+      ],
+      "source": {
+        "preset": "estimated, typical values; not measured"
+      },
+      "corrections": null
+    }
+  ],
+  "unreadable": []
+}
+--- stderr
+

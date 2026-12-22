@@ -1,0 +1,28 @@
+# Run theta-multiway spots with several algorithms; print the gain log.
+import json, subprocess, sys, os
+base = sys.argv[1]; algos = sys.argv[2].split(','); out = sys.argv[3]; iters = int(sys.argv[4]); every = int(sys.argv[5])
+spot = json.load(open(base))
+spot.pop('note', None)
+rows = []
+for a in algos:
+    s = dict(spot)
+    name, *opts = a.split('/')
+    s['algorithm'] = name
+    s['iterations'] = iters
+    s['check_every'] = every
+    s['target_exploitability'] = 0.0
+    s['compress'] = 'c16' in opts
+    if 'li' in opts:
+        s['low_memory'] = True
+    r = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../target-exp/release/examples/solve'), json.dumps(s)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(a, 'ERROR', r.stderr[-500:], file=sys.stderr); continue
+    v = json.loads(r.stdout)
+    log = v.get('convergence') or []
+    for e in log:
+        rows.append((os.path.basename(base).replace('.json',''), a, e['iteration'], e.get('seconds'), e['max_gain'], e.get('max_gain_pct_pot'), e.get('cpu_seconds')))
+    print(a, 'done', log[-1] if log else v.keys(), file=sys.stderr)
+with open(out, 'w') as f:
+    f.write('spot\tconfig\titer\tsecs\tmax_gain\tgap_pct\tcpu_s\n')
+    for r in rows:
+        f.write('\t'.join(str(x) for x in r) + '\n')

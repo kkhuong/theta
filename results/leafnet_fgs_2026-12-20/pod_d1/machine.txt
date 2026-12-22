@@ -1,0 +1,13 @@
+commit e23ad2a0e97c0906b78f98bcc01ab79e11ac937d + patch a10b9d9c1ce1cdb5
+32
+CPU(s):                                  256
+Model name:                              AMD EPYC 7713 64-Core Processor
+Thread(s) per core:                      2
+Core(s) per socket:                      64
+Socket(s):                               2
+CPU(s) scaling MHz:                      54%
+               total        used        free      shared  buff/cache   available
+Mem:            1007         104         560          27         376         902
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build seconds 151
+run exit 0 seconds 3806

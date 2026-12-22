@@ -1,0 +1,26 @@
+   Compiling theta-api v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-api)
+warning: unused variable: `c`
+   --> crates/theta-api/tests/play.rs:312:9
+    |
+312 |     let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
+    |         ^ help: if this is intentional, prefix it with an underscore: `_c`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `theta-api` (test "play") generated 1 warning (run `cargo fix --test "play" -p theta-api` to apply 1 suggestion)
+   Compiling theta-save v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-save)
+   Compiling theta-upi v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-upi)
+   Compiling theta-script v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-script)
+   Compiling theta-library v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-library)
+   Compiling theta-preflop v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-preflop)
+   Compiling theta-data v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-data)
+   Compiling theta-postflop v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-postflop)
+   Compiling theta-cards v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-payout)
+   Compiling theta-runtime v0.1.0 (~/Code/.claude/worktrees/agent-afbecfe5b2956c7f0/theta/crates/theta-runtime)
+    Finished `fast-test` profile [optimized] target(s) in 10m 09s
+────────────
+ Nextest run ID c90b6543-3a3d-4d47-97f9-a3f76e0a0c20 with nextest profile: fast-test
+    Starting 1107 tests across 124 binaries (14 tests skipped)
+────────────
+     Summary [ 488.754s] 1107 tests run: 1107 passed (1 slow), 14 skipped

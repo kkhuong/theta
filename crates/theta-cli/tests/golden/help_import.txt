@@ -1,0 +1,16 @@
+$ theta import --help
+exit: 0
+--- stdout
+Read a hand-history file: the hands with stacks in action order, blinds and the hero's cards
+
+Usage: theta import [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  Hand-history file of any supported site ("-" reads standard input)
+
+Options:
+      --json       Print a JSON object instead of text
+      --with-text  With --json: include the text of every hand
+      --no-tune    Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help       Print help
+--- stderr

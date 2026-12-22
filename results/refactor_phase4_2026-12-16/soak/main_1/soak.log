@@ -1,0 +1,40 @@
+
+running 1 test
+soak: round 25 / 300, 8 s, rss 280 MB
+soak: round 50 / 300, 12 s, rss 486 MB
+soak: round 75 / 300, 18 s, rss 451 MB
+soak: round 100 / 300, 21 s, rss 488 MB
+soak: round 125 / 300, 27 s, rss 540 MB
+soak: round 150 / 300, 31 s, rss 643 MB
+soak: round 175 / 300, 37 s, rss 583 MB
+soak: round 200 / 300, 41 s, rss 631 MB
+soak: round 225 / 300, 47 s, rss 596 MB
+soak: round 250 / 300, 51 s, rss 658 MB
+soak: round 275 / 300, 56 s, rss 682 MB
+test soak_memory_growth has been running for over 60 seconds
+soak: round 300 / 300, 60 s, rss 734 MB
+soak: 300 rounds in 61 s (THETA_THREADS=4)
+rss after round 1: 15.7 MB
+rss after round 50 (reference: every kind of work has run, one-time loads in): 485.5 MB
+rss after round 300: 733.6 MB (+248.1 MB over the reference, 0.99 MB per round; +718.0 MB over round 1)
+peak rss: 733.6 MB
+open postflop solves at the end: 300 (budget THETA_OPEN_SOLVES_MB=32; 10 read back from disk or memory)
+rss after postflop_close all: 569.5 MB (+83.9 MB against the reference)
+held (physical footprint after the allocator gave its free pages back): reference 458.3 MB, round 300 706.5 MB, after closing 513.9 MB (+55.6 MB against the reference)
+verdict: GROWS: memory stays above the reference (unbounded registries; phase 4 must bring it back)
+resource manager at the end, before closing:
+  (no resource manager before phase 4)
+
+
+thread 'soak_memory_growth' (80868047) panicked at crates/theta-api/tests/soak.rs:215:9:
+memory 55.6 MB above the reference after closing (held, limit 0 MB)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test soak_memory_growth ... FAILED
+
+failures:
+
+failures:
+    soak_memory_growth
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 60.96s
+

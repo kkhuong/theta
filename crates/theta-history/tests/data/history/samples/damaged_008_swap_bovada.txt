@@ -1,0 +1,103 @@
+Bovada Hand #3012345678: HOLDEM Tournament #12345678 TBL#1, Normal- Level 3 (25/50) - 2016-03-01 20:15:30
+Table Info: Jackpot Sit & Go, Buyin:$5+$0.50, 3 players
+Seat 1: UTG (1500 in chips)
+Small Blind : Folds
+Seat 3: Small Blind (1550 in chips)
+Seat 4: Big Blind (1500 in chips)
+Dealer [ME] : Set dealer [2]
+UTG : Ante chip 5
+Dealer [ME] : Ante chip 5
+Small Blind : Ante chip 5
+Big Blind : Ante chip 5
+Small Blind : Small Blind 25
+Big Blind : Big blind 50
+*** HOLE CARDS ***
+UTG : Card dealt to a spot [Qs 8d]
+Dealer [ME] : Card dealt to a spot [Ah Kd]
+Small Blind : Card dealt to a spot [Qc Qd]
+Big Blind : Card dealt to a spot [2h 7c]
+UTG : Folds
+Dealer [ME] : Raises 100 to 100
+Small Blind : All-in(raise) 1545 to 1545
+Big Blind : Folds
+Dealer [ME] : All-in 1345
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+Dealer [ME] : Showdown [Ah Kd 9h Ks 7d] (One pair)
+Small Blind : Showdown [Qc Qd 9h Ks 7d] (One pair)
+Dealer [ME] : Hand result 2960
+*** SUMMARY ***
+Total Pot(2960)
+Board [2c 7d 9h Ks 3s]
+Seat+2: Dealer 2960 [Does not show]
+
+Bovada Hand #3012345700: HOLDEM Tournament #12345678 TBL#1, Normal- Level 3 (25/50) - 2016-03-01 20:17:00
+Seat 1: Small Blind (1495 in chips)
+Seat 2: Big Blind [ME] (2960 in chips)
+Seat 4: Dealer (1445 in chips)
+Dealer : Set dealer [4]
+Small Blind : Small Blind 25
+Big Blind [ME] : Big blind 50
+*** HOLE CARDS ***
+Small Blind : Card dealt to a spot [Qs 8d]
+Big Blind [ME] : Card dealt to a spot [7s 7c]
+Dealer : Card dealt to a spot [Ac Td]
+Dealer : Raises 150 to 150
+Small Blind : Folds (timeout)
+Big Blind [ME] : Call 100
+*** FLOP *** [7h 2d Kc]
+Big Blind [ME] : Checks
+Dealer : Bets 200
+Big Blind [ME] : Raises 600 to 600
+Dealer : All-in 1095
+Big Blind [ME] : Call 695
+*** TURN *** [7h 2d Kc] [4s]
+*** RIVER *** [7h 2d Kc 4s] [4d]
+*** SUMMARY ***
+Total Pot(2915)
+
+Ignition Hand #3012345800: HOLDEM Tournament #99887766 TBL#12, Turbo- Level 10 (400/800) - 2019-11-20 02:00:59
+Seat 5: Dealer [ME] (12,400 in chips)
+Seat 8: Big Blind (9,600 in chips)
+Dealer [ME] : Set dealer [5]
+Dealer [ME] : Ante chip 80
+Big Blind : Ante chip 80
+Dealer [ME] : Small Blind 400
+Big Blind : Big blind 800
+*** HOLE CARDS ***
+Dealer [ME] : Card dealt to a spot [Qs Jd]
+Big Blind : Card dealt to a spot [2h 7c]
+Dealer [ME] : All-in(raise) 12320 to 12320
+Big Blind : Folds
+Dealer [ME] : Return uncalled portion of bet 11520
+Dealer [ME] : Does not show [Qs Jd] (High Card)
+Dealer [ME] : Hand result 1760
+*** SUMMARY ***
+Total Pot(1760)
+
+Bodog.com Hand #3012345900: HOLDEM Tournament #99887766 TBL#12, Turbo- Level 10 (400/800) - 2019-11-20 02:02:10
+Seat 5: Big Blind [ME] (13,280 in chips)
+Seat 8: Dealer (8,720 in chips)
+Dealer : Set dealer [8]
+Big Blind [ME] : Big blind 800
+*** HOLE CARDS ***
+Big Blind [ME] : Card dealt to a spot [2s 3d]
+Dealer : Card dealt to a spot [Ah 7c]
+Dealer : All-in 8720
+Big Blind [ME] : Folds
+*** SUMMARY ***
+Total Pot(1600)
+
+Bovada Hand #3012346000: HOLDEM Tournament #12345678 TBL#1, Normal- Level 3 (25/50) - 2016-03-01 20:20:00
+Seat 1: Small Blind (1495 in chips)
+Seat 2: Big Blind (2960 in chips)
+Small Blind : Small Blind 25
+Big Blind : Big blind 50
+*** HOLE CARDS ***
+Small Blind : Card dealt to a spot [Qs 8d]
+Big Blind : Card dealt to a spot [7s 7c]
+Seat 2: Dealer [ME] (1450 in chips)
+Unknown Player : Folds
+*** SUMMARY ***
+Total Pot(75)

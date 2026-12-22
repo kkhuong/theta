@@ -1,0 +1,20 @@
+[package]
+name = "theta-script"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+theta-preflop = { path = "../theta-preflop" }
+# QuickJS, compiled from C by the build script (needs a C compiler, no other tools).
+# No default features: the engine gets no module loader and no file access.
+rquickjs = { version = "0.14", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+# rquickjs-sys ships pre-generated bindings for Linux, macOS, Windows and wasm only. Elsewhere (FreeBSD,
+# OpenBSD, NetBSD, illumos ...) they are generated at build time, which needs libclang (FreeBSD:
+# `pkg install llvm`).
+[target.'cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows", target_family = "wasm")))'.dependencies]
+rquickjs = { version = "0.14", default-features = false, features = ["std", "bindgen"] }

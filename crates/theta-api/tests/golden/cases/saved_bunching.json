@@ -1,0 +1,54 @@
+{
+ "about": "bunching on a saved hand (HRC's Bunching tab), fixed seeds, one thread",
+ "steps": [
+  {
+   "op": "bunching",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcz",
+    "node": "0",
+    "samples": 500,
+    "rng_state": [
+     391403011482720724,
+     3853058494717379384,
+     3394062507269754949,
+     3088586315459470080
+    ],
+    "threads": 1,
+    "action": 0
+   },
+   "error": false
+  },
+  {
+   "op": "bunching",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcz",
+    "node": "4",
+    "samples": 20000,
+    "rng_state": [
+     730412036888340086,
+     1986113158228316726,
+     1814845176765668240,
+     3334304705860683732
+    ],
+    "threads": 1
+   },
+   "error": false
+  },
+  {
+   "op": "bunching",
+   "args": {
+    "path": "{DATA}/pio/odd_chips.hrcz",
+    "node": "3",
+    "samples": 500,
+    "rng_state": [
+     1237042061912800112,
+     165671705819581928,
+     126567059252053067,
+     2143944493432310970
+    ],
+    "threads": 1
+   },
+   "error": false
+  }
+ ]
+}

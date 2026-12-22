@@ -1,0 +1,7 @@
+label	os	arch	cores	spot	storage	status	iterations	threads	estimate_bytes	peak_bytes	peak_over_estimate	estimate_only_peak_bytes	peak_anon_bytes	peak_file_bytes	wall_s	solve_s	exploitability_pct	theta_total_bytes	theta_available_bytes	os_available_bytes	os_available_source	os_available_after_bytes
+windows-msvc-t1	Windows	AMD64	4	river	compact	ok	100	1	13832694	12849152	0.9289	9449472	NA	NA	0.054	0.031	0.3095	17174360064	14590492672	14532845568	Win32_OperatingSystem FreePhysicalMemory	14529769472
+windows-msvc-t1	Windows	AMD64	4	river	f32	ok	100	1	14010874	12824576	0.9153	9449472	NA	NA	0.044	0.022	0.3324	17174360064	14586486784	14527901696	Win32_OperatingSystem FreePhysicalMemory	14532210688
+windows-msvc-t1	Windows	AMD64	4	turn	compact	ok	20	1	53099066	44982272	0.8471	9457664	NA	NA	6.516	6.239	27.0305	17174360064	14584852480	14526058496	Win32_OperatingSystem FreePhysicalMemory	14530064384
+windows-msvc-t1	Windows	AMD64	4	turn	f32	ok	20	1	206491146	197840896	0.9581	9465856	NA	NA	4.886	4.579	10.6063	17174360064	14585360384	14526427136	Win32_OperatingSystem FreePhysicalMemory	14527918080
+windows-msvc-t1	Windows	AMD64	4	flop_small	compact	ok	4	1	421713216	416804864	0.9884	9367552	NA	NA	29.733	24.334	104.1377	17174360064	14585892864	14527434752	Win32_OperatingSystem FreePhysicalMemory	14528049152
+windows-msvc-t1	Windows	AMD64	4	flop_small	f32	ok	4	1	2576586752	2572288000	0.9983	9351168	NA	NA	28.167	22.038	124.5757	17174360064	14232076288	14188863488	Win32_OperatingSystem FreePhysicalMemory	14163251200

@@ -1,0 +1,7 @@
+chip 0.1: ensemble of 3: held-out 0.2670, training 0.2628 (check-down 0.2983, linear 0.2921)
+chip 0.25: ensemble of 3: held-out 0.2642, training 0.2625 (check-down 0.2983, linear 0.2693)
+chip 0.5: ensemble of 3: held-out 0.2633, training 0.2646 (check-down 0.2983, linear 0.2692)
+chip 1.0: ensemble of 3: held-out 0.2627, training 0.2637 (check-down 0.2983, linear 0.2690)
+icm 0.25: held-out ICM spots (3380 rows): ICM net 0.2182, chip net 0.2492, check-down 0.2643 | 
+icm 0.5: held-out ICM spots (3380 rows): ICM net 0.2061, chip net 0.2492, check-down 0.2643 | 
+icm 1.0: held-out ICM spots (3380 rows): ICM net 0.2018, chip net 0.2492, check-down 0.2643 | 

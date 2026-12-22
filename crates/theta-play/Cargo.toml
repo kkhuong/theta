@@ -1,0 +1,18 @@
+[package]
+name = "theta-play"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "Play vs theta: rules, sessions, the bot (blueprint, safe re-solving), tournaments, hand grading. A service (layer 3): engines and theta-runtime only, no theta-api"
+
+[dependencies]
+theta-preflop = { path = "../theta-preflop" }
+theta-postflop = { path = "../theta-postflop" }
+# The resource manager (registries of sessions' locks, blueprints, solves) and the cache directory.
+theta-runtime = { path = "../theta-runtime" }
+serde = { version = "1", features = ["derive"] }
+# preserve_order: the views keep the order they are written in (the API's JSON).
+serde_json = { version = "1", features = ["preserve_order"] }
+rayon = "1"
+# The blueprint file names (preflop.rs).
+sha2 = "0.10"
