@@ -135,8 +135,15 @@ fn pokerstars_dead_small_blind() {
     assert!(!h.skip_sb);
     assert_eq!(names(h), ["alpha", "Hero", "delta"]);
     // Hands with a small blind are as before.
+    // Fixed mode lists each seat's ante and refuses a hand where a seat posted none; HRC mode does neither, as HRC's
+    // import: compared without them.
+    assert_eq!(hand(&fixed, "200000000001").antes, [15.0, 15.0, 15.0, 15.0]);
+    assert!(hand(&fixed, "200000000002").unsolvable.as_deref().is_some_and(|w| w.contains("posted an ante of 0")));
     for id in ["200000000001", "200000000002", "200000000004"] {
-        assert_eq!(hand(&fixed, id), hand(&hrc, id), "{id}");
+        let (mut f, mut h) = (hand(&fixed, id).clone(), hand(&hrc, id).clone());
+        (f.antes, h.antes) = (Vec::new(), Vec::new());
+        (f.unsolvable, h.unsolvable) = (None, None);
+        assert_eq!(f, h, "{id}");
     }
 
     // "Hero: posts big blind 50" only: Charlie B, alpha, Hero act in that order.
