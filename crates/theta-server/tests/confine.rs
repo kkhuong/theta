@@ -84,10 +84,11 @@ fn every_file_of_the_server_is_inside_its_root() {
     let (status, answer) = post(addr, "/api/hand_config", &json!({"nash": spot, "save": root.join("spot.json")}));
     assert_eq!(status, 200, "{answer}");
     assert!(root.join("spot.json").exists());
-    assert_eq!(post(addr, "/api/jobs/hand_config", &json!({"nash": spot, "save": outside.join("job.json")})).0, 403);
+    assert_eq!(post(addr, "/api/jobs/hand_config", &json!({"nash": spot, "save": outside.join("job.json")})).0, 400);
     assert_eq!(post(addr, "/api/import_hands", &json!({"path": outside.join("secret.txt")})).0, 400);
     let (status, _) = post(addr, "/api/live", &json!({"stacks": [1000, 1000], "big_blind": 100, "engine": "monte_carlo", "work": outside.join("w.hrcz")}));
-    assert_eq!(status, 403);
+    // The same refusal as the operation's (it was 403 for jobs and live sessions, 400 for operations).
+    assert_eq!(status, 400);
     // Files under other names were not confined: a models folder (written), a hand to convert, a VAULT database,
     // a fast pack, a realization cache folder, the files a library imports.
     let profile = json!({"description": "x", "preflop": {}});

@@ -780,7 +780,8 @@ fn jobs(request: &Request, rest: &str) -> Reply {
     };
     let args = match crate::files::confine_operation(first, args) {
         Ok(args) => args,
-        Err(message) => return Reply::error(403, message),
+        // 400, as the same check gives the operation answered at once (`POST /api/<operation>`).
+        Err(message) => return Reply::error(400, message),
     };
     match theta_api::control::start(first, args) {
         Ok(id) => {
