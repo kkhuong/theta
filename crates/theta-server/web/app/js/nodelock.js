@@ -48,6 +48,14 @@ export const comboText = (c) => c.replace(/[shdc]/g, (x) => '♠♥♦♣'[SUIT_
 
 const STREETS = { 3: 'flop', 4: 'turn', 5: 'river' };
 
+// Theory: each decision's frequencies (deco order) from the last solve with no nodelock in the sim, by handle and line,
+// so that after a nodelocked re-solve the panel still compares with the solve before it.
+const THEORY_KEY = 'theta.nodelock.theory';
+const theoryOf = (key) => { try { return JSON.parse(sessionStorage.getItem(THEORY_KEY) || '{}')[key] || null; } catch { return null; } };
+function keepTheory(key, freqs) {
+  try { const all = JSON.parse(sessionStorage.getItem(THEORY_KEY) || '{}'); all[key] = freqs; sessionStorage.setItem(THEORY_KEY, JSON.stringify(all)); } catch { /* refused */ }
+}
+
 // Hand classes as theta-cards' categories.rs names them (MADE / DRAWS, best first) and their labels.
 const MADE = [['straight_flush', 'Straight flush'], ['quads', 'Quads'], ['full_house', 'Full house'], ['flush', 'Flush'], ['straight', 'Straight'],
   ['set', 'Set'], ['trips', 'Trips'], ['two_pair', 'Two pair'], ['overpair', 'Overpair'], ['top_pair_top_kicker', 'Top pair, top kicker'],
@@ -79,14 +87,18 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const who = seat(side);
   const live = (node.hands || []).filter((x) => x.weight > 0);
   const total = live.reduce((s, x) => s + x.weight, 0) || 1;
-  const theory = deco.map((a) => a.frequency ?? 0);
+  const current = deco.map((a) => a.frequency ?? 0); // as solved now (with the sim's nodelocks, if any)
+  const tkey = `${handle}|${path}`;
+  let theory = theoryOf(tkey) || current;
+  /** Theory as text: unknown when the sim was nodelocked before this page saw it solved without. */
+  const theoryText = (i) => (theoryOf(tkey) || !st.simLocked ? fmt.pct1(theory[i]) : '–');
   const onBoard = boardSet(node.board);
   const byHand = new Map();
   for (const x of live) { byHand.set(x.hand, x); byHand.set(x.hand.slice(2) + x.hand.slice(0, 2), x); }
   const dealt = path.split(':').slice(2).some((t) => /^[2-9TJQKA][shdc]$/.test(t));
   const st = {
     mode: 'range', tab: 'range', scope: 'all', earlier: 'none', runouts: false,
-    shares: theory.slice(), pin: null, moved: false,
+    simLocked: false, shares: current.slice(), pin: null, moved: false,
     paint: deco.map((a, i) => (i === deco.length - 1 ? 1 : 0)),
     painted: new Map(), // key (class "AKs" or combo "AhKh") -> mix by action index
     inSim: new Set(), // combos the sim already holds nodelocked here (postflop_locks)
@@ -134,7 +146,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     evFill = null;
     draw();
   }
-  function reset() { push(); st.painted.clear(); st.shares = theory.slice(); st.moved = false; st.pin = null; evFill = null; draw(); }
+  function reset() { push(); st.painted.clear(); st.shares = current.slice(); st.moved = false; st.pin = null; evFill = null; draw(); }
   /** The paint mix by action index (st.paint is in deco order). */
   function paintMix() { const m = new Array(n).fill(0); deco.forEach((a, i) => { m[a.index] = st.paint[i]; }); return m; }
   function paintKeys(keys) { push(); for (const k of keys) st.painted.set(k, paintMix()); st.mode = 'hands'; draw(); }
@@ -184,7 +196,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
         sl.addEventListener('change', () => setShare(i, Number(sl.value) / 100));
         const pinned = st.pin === i;
         return h('div', { class: 'nl-row4' },
-          h('span', null, h('span', { class: 'nl-act' }, swatch(a), actName(a)), h('span', { class: 'small muted', title: a.label }, `theory ${fmt.pct1(theory[i])}`)),
+          h('span', null, h('span', { class: 'nl-act' }, swatch(a), actName(a)), h('span', { class: 'small muted', title: a.label }, `theory ${theoryText(i)}`)),
           sl, h('span', { class: 'num' }, fmt.pct1(st.shares[i])),
           h('button', { type: 'button', class: `nl-pin${pinned ? ' on' : ''}`, 'aria-pressed': String(pinned), title: pinned ? `Unpin ${a.label}` : `Pin ${a.label} while the others move`, onclick: () => { st.pin = pinned ? null : i; draw(); } }, icon(pinned ? ICONS.lock : ICONS.unlock, 13)));
       }));
@@ -217,7 +229,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
         radio(st.earlier === 'player', `Keep ${who}'s earlier play fixed`, `the other player's earlier play adjusts`, `Only ${who}'s decisions on the way here stay as solved (GTO Wizard: Lock this player's previous nodes)`, () => { st.earlier = 'player'; draw(); })),
       dealt ? h('label', { class: 'chk small', title: 'The same nodelock at this line under every turn and river card, not only the cards shown (PioSOLVER\'s lock_line)' },
         h('input', { type: 'checkbox', checked: st.runouts, onchange: (e) => { st.runouts = e.target.checked; draw(); } }), ' Every runout') : null,
-      h('div', { class: 'row' }, button('Undo', undo, { kind: 'sm', disabled: !st.hist.length, title: 'Undo the last change here' }), button('Reset to theory', reset, { kind: 'sm' })));
+      h('div', { class: 'row' }, button('Undo', undo, { kind: 'sm', disabled: !st.hist.length, title: 'Undo the last change here' }), button('Reset', reset, { kind: 'sm', title: 'Back to the strategy as solved now' })));
   }
 
   function drawCentre() {
@@ -227,7 +239,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     const head = h('div', { class: 'row nl-head' }, tabs, h('span', { style: { flex: '1' } }),
       paintedN ? h('span', { class: 'small muted' }, `${paintedN} of ${byClass.size} hands nodelocked`) : null,
       button('Nodelock all', () => { push(); for (const x of live) st.painted.set(x.hand, mixOf(x).slice()); st.mode = 'hands'; draw(); }, { kind: 'sm', title: 'Nodelock every hand at the mix shown here' }),
-      button('Unlock all', () => { push(); st.painted.clear(); st.shares = theory.slice(); st.moved = false; evFill = null; draw(); }, { kind: 'sm', title: 'Remove every hand\'s nodelock here' }));
+      button('Unlock all', () => { push(); st.painted.clear(); st.shares = current.slice(); st.moved = false; evFill = null; draw(); }, { kind: 'sm', title: 'Remove every hand\'s nodelock here' }));
     let body;
     if (st.tab === 'range') body = grid();
     else if (st.tab === 'class') body = classes();
@@ -326,6 +338,8 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
 
   async function loadLocks() {
     try { st.locks = await run('postflop_locks', { handle }); } catch { st.locks = { details: [], held: [] }; }
+    st.simLocked = (st.locks.locked || []).length > 0;
+    if (!st.simLocked) { theory = current; keepTheory(tkey, current); }
     const here = (st.locks.details || []).find((d) => d.path === path);
     st.inSim = new Set(!here ? [] : here.kind === 'all' ? live.map((x) => x.hand) : (here.hands || []).flatMap((c) => [c, c.slice(2) + c.slice(0, 2)]));
     drawCentre();
@@ -356,9 +370,11 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   function drawRight() {
     const now = mean(live);
     const changed = st.painted.size > 0 || st.moved;
+    // Nodelocked: the mix being set here, else (the sim already has nodelocks) this decision as re-solved with them.
+    const nl = changed ? (a) => now[a.index] : st.simLocked ? (a) => current[deco.indexOf(a)] : null;
     const cmp = h('div', { class: 'nl-card' }, h('h3', null, `${who} at this spot`),
-      deco.map((a) => h('div', { class: 'nl-cmp' }, h('span', { class: 'nl-act', title: a.label }, swatch(a), actName(a)), h('span', { class: 'muted' }, fmt.pct1(theory[deco.indexOf(a)])),
-        h('b', { class: changed && Math.abs(now[a.index] - theory[deco.indexOf(a)]) > 0.0005 ? 'nl-changed' : '' }, changed ? fmt.pct1(now[a.index]) : '–'))),
+      deco.map((a) => h('div', { class: 'nl-cmp' }, h('span', { class: 'nl-act', title: a.label }, swatch(a), actName(a)), h('span', { class: 'muted', title: 'The solve before any nodelock' }, theoryText(deco.indexOf(a))),
+        h('b', { class: nl && Math.abs(nl(a) - theory[deco.indexOf(a)]) > 0.0005 ? 'nl-changed' : '' }, nl ? fmt.pct1(nl(a)) : '–'))),
       h('div', { class: 'nl-cmp small muted' }, h('span'), h('span', null, 'theory'), h('span', null, 'nodelocked')));
     const L = st.locks;
     const list = h('div', { class: 'nl-card' }, h('h3', null, 'Nodelocks in this sim'),
