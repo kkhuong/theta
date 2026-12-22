@@ -1658,6 +1658,12 @@ impl McSolver {
     /// exactly the sequence it dealt before the batches.
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
+        // A later run on the same hand (after locks, a branch, a step) draws new numbers: the deals so far are mixed
+        // into the seed. Until 2026-12-22 every call started the threads' generators from the same seed again, so the
+        // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run
+        // keeps its seed.
+        let done = self.warm_up + self.iterations;
+        let seed = if done == 0 { seed } else { seed ^ Rng::for_worker(done, u64::MAX).next_long() };
         self.prepare_runouts();
         let batch = deal_batch();
         let threads = (threads.max(1) as u64).min(iterations.div_ceil(batch).max(1));
