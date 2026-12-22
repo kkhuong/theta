@@ -247,7 +247,8 @@ pub fn stats(s: &Session) -> Value {
     let all: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).collect();
     let decisions: Vec<&session::Decision> = all.iter().flat_map(|h| h.human.iter()).collect();
     let loss: f64 = decisions.iter().map(|d| d.counted_loss_bb).sum();
-    let loss_chips: f64 = all.iter().map(|h| h.human.iter().map(|d| d.counted_loss_bb).sum::<f64>() * h.big_blind() as f64).sum();
+    // `+ 0.0`: a sum of nothing (or of -0.0 terms) is -0.0, which JSON would show as "-0.0".
+    let loss_chips: f64 = all.iter().map(|h| h.human.iter().map(|d| d.counted_loss_bb).sum::<f64>() * h.big_blind() as f64).sum::<f64>() + 0.0;
     let mut worst: Vec<&&session::Decision> = decisions.iter().filter(|d| d.counted_loss_bb > 0.0).collect();
     worst.sort_by(|a, b| b.counted_loss_bb.total_cmp(&a.counted_loss_bb));
     // theta's thinking: per street, every re-solve (the time a decision waits when a solve is
