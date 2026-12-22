@@ -425,3 +425,60 @@ fn every_metal_kernel_refuses_indices_past_32_bits() {
         }
     }
 }
+
+/// Measurement (`--ignored`): the f32 terminal sums where the compatible opponent mass turns tiny inside the tree
+/// (the root guard `tiny_compatible_mass` sees only the root ranges). OOP's root is locked: hands holding As bet,
+/// every other hand bets 1e-5; IP's hands holding As then meet a bet range whose compatible mass is about 2e-4 of its
+/// total. One iteration from the same state; per IP hand at the node facing the bet, the gap relative to that hand's
+/// own largest regret (regret matching is scale-free, so this is what moves its strategy).
+#[test]
+#[ignore = "measurement"]
+fn interior_tiny_compatible_mass() {
+    if !crate::gpu::GpuSolver::available() {
+        return;
+    }
+    let make = || {
+        let mut g = Game::new(cfg("Ks 7d 2c 5h 9s", 150.0), [&Range::parse(WIDE).unwrap(), &Range::parse(WIDE).unwrap()]).unwrap();
+        let Ok(Node::Action(a)) = crate::tree::find(&g.root, "r:0") else { panic!() };
+        let (na, n) = (a.actions.len(), g.t.hands[0].len());
+        let as_card = parse_board("As").unwrap()[0];
+        let mut st = vec![0f32; na * n];
+        for (h, &(c1, c2)) in g.t.hands[0].iter().enumerate() {
+            let bet = if c1 == as_card || c2 == as_card { 1.0 } else { 1e-5 };
+            st[n + h] = bet;
+            st[h] = 1.0 - bet;
+        }
+        g.lock_strategy("r:0", &st, None).unwrap();
+        (g, as_card)
+    };
+    let node = {
+        let (g, _) = make();
+        crate::tree::find(&g.root, "r:0:b50").map(|_| "r:0:b50").unwrap_or("r:0:b")
+    };
+    let row = |g: &Game| -> (usize, Vec<f32>) {
+        let Ok(Node::Action(a)) = crate::tree::find(&g.root, node) else { panic!("{node}") };
+        (a.actions.len(), a.regrets.to_vec())
+    };
+    let (mut cpu, as_card) = make();
+    cpu.iterate();
+    let (na, rc) = row(&cpu);
+    let n = cpu.t.hands[1].len();
+    for (k, run) in kernels() {
+        let (mut g, _) = make();
+        if let Err(e) = run(&mut g, 1) {
+            eprintln!("{k}: refused ({e})");
+            continue;
+        }
+        let (_, rg) = row(&g);
+        let (mut worst_as, mut worst_other) = (0f32, 0f32);
+        for (h, &(c1, c2)) in cpu.t.hands[1].iter().enumerate() {
+            let own = (0..na).map(|i| rc[i * n + h].abs()).fold(0f32, f32::max);
+            if own == 0.0 {
+                continue;
+            }
+            let gap = (0..na).map(|i| (rc[i * n + h] - rg[i * n + h]).abs()).fold(0f32, f32::max) / own;
+            if c1 == as_card || c2 == as_card { worst_as = worst_as.max(gap) } else { worst_other = worst_other.max(gap) }
+        }
+        eprintln!("INTERIOR | {k} at {node}: IP hands holding As: worst gap {worst_as:.2e} of the hand's own row; other hands {worst_other:.2e}");
+    }
+}
