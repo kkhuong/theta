@@ -248,6 +248,27 @@ pub(crate) enum Prepared {
     Enumerated(Box<EnumeratedHand>),
 }
 
+/// A straddle is posted by seats that are not blinds: one seat besides the blinds for a single or a button straddle
+/// (heads-up the button is the small blind), two for a double. Until 2026-12-22 a short table was solved with a blind
+/// posting the straddle, and a double straddle heads-up made a seat that is not there act first.
+pub(crate) fn check_straddle(setup: &HandSetup) -> Result<(), String> {
+    let blinds = if setup.skip_sb { 1 } else { 2 };
+    let others = setup.players().saturating_sub(blinds);
+    let (needed, kind) = match setup.straddle {
+        Straddle::Off => return Ok(()),
+        Straddle::Single => (1, "single"),
+        Straddle::Button => (1, "button"),
+        Straddle::Double => (2, "double"),
+    };
+    if others < needed {
+        return Err(format!(
+            "straddle: a {kind} straddle needs {needed} seat{} besides the blinds; this table has {others}",
+            if needed == 1 { "" } else { "s" }
+        ));
+    }
+    Ok(())
+}
+
 /// `nash` up to the first iteration of the enumerated engine.
 pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
@@ -272,6 +293,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         StraddleKind::Double => Straddle::Double,
         StraddleKind::Button => Straddle::Button,
     };
+    check_straddle(&setup)?;
     setup.splash = units(a.splash);
     setup.caps = caps::of_arguments(&a.tree, &a.postflop)?;
     let auto_depth = fgsdepth::of_arguments(&a.equity, a.stacks.len())?;

@@ -76,3 +76,30 @@ fn mc_locks_without_more_deals_keep_the_evs() {
     let ev: Vec<f64> = out["ev"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
     assert!((ev[0] + ev[1] - 20.0).abs() < 1e-9 && ev[0] > 9.0, "ev {ev:?}");
 }
+
+/// A straddle is posted by a seat that is not a blind: tables too short for one are refused with a message, not
+/// solved with a blind posting the straddle (or a panic: a double straddle heads-up made seat 2 act first).
+#[test]
+fn straddles_need_seats_besides_the_blinds() {
+    for (players, skip_sb, straddle, ok) in [
+        (2, false, "single", false),
+        (2, false, "double", false),
+        (2, false, "button", false),
+        (3, false, "single", true),
+        (3, false, "double", false),
+        (3, false, "button", true),
+        (4, false, "double", true),
+        (2, true, "single", true),
+        (2, true, "double", false),
+        (3, true, "double", true),
+    ] {
+        fixed();
+        let args = json!({"stacks": vec![20; players], "big_blind": 1, "small_blind": 0.5, "skip_sb": skip_sb,
+                          "straddle": straddle, "iterations": 0});
+        let got = std::panic::catch_unwind(|| theta_api::call("nash", &args));
+        match got {
+            Err(_) => panic!("{players} players, skip_sb {skip_sb}, {straddle}: panicked"),
+            Ok(r) => assert_eq!(r.is_ok(), ok, "{players} players, skip_sb {skip_sb}, {straddle}: {:?}", r.err()),
+        }
+    }
+}
