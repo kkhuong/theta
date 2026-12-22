@@ -278,6 +278,15 @@ pub fn put_f32(src: &[f32], dst: &mut [f32], at: u32, n: u32) {
     }
 }
 
+/// `dst[i] = src[at + i]` for `i < n`: one value row out of `val`, so that a read copies the row, not the buffer.
+#[cube(launch)]
+pub fn get_f32(src: &[f32], dst: &mut [f32], at: u32, n: u32) {
+    let i = ABSOLUTE_POS_X;
+    if i < n {
+        dst[i as usize] = src[(at + i) as usize];
+    }
+}
+
 #[cube(launch)]
 pub fn put_u32(src: &[u32], dst: &mut [u32], at: u32, n: u32) {
     let i = ABSOLUTE_POS_X;
@@ -1335,6 +1344,10 @@ struct Bufs {
     regrets: Buf,
     ssum: Buf,
     strat: Buf,
+    /// One value row (the largest range's hands): what `row` reads back; `marks` the proof-of-work marks
+    /// (`gpu_fault::UNWRITTEN`) put on the root's row before a run.
+    row: Buf,
+    marks: Buf,
 }
 
 /// Per river context and player, for every strength any player holds there (a row) and card y (52: all), where that
@@ -1513,6 +1526,7 @@ impl GpuMultiwayCubecl {
         let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
         let len = p.state_len as usize;
+        let maxn = p.n.iter().map(|&x| x as usize).max().unwrap_or(1).max(1);
         let mut regrets = vec![0f32; len];
         let mut sums = vec![0f32; if p.sums { len } else { 0 }];
         plan::gather_state(game, &p, &mut regrets, &mut sums);
@@ -1561,6 +1575,8 @@ impl GpuMultiwayCubecl {
             regrets: up_f32(c, &regrets),
             ssum: up_f32(c, &sums),
             strat: zeros(c, len),
+            row: zeros(c, maxn),
+            marks: up_f32(c, &vec![crate::gpu_fault::UNWRITTEN; maxn]),
         };
         Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [256, 128, 64], split: true, profile: None })
     }
@@ -1616,14 +1632,23 @@ impl GpuMultiwayCubecl {
     /// checked); they are marked unwritten first and checked after (`gpu_fault`), so a launch that never ran or broke is
     /// an error even when the runtime reports nothing, as are the runtime's own errors and panics. One step of
     /// `gpu_fault::inject`.
-    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
-        use crate::gpu_fault::{next, written, Fault, INJECTED, UNWRITTEN};
+    /// `n` values of `val` from `at`, through the one-row buffer: the read copies `n` floats, not the whole value
+    /// buffer (every depth's rows; read whole once per iteration before 2026-12-22).
+    fn row(&self, at: u32, n: u32) -> Result<Vec<f32>, String> {
+        assert!(n as usize <= self.b.row.len(), "a value row of {n} hands, the row buffer holds {}", self.b.row.len());
+        get_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&self.b.val), arg(&self.b.row), at, n);
+        read_f32(&self.client, &self.b.row, n as usize)
+    }
+
+    /// `f`'s passes, waited for; with `last` (a traverser) the root's value row is marked unwritten first and returned,
+    /// checked to be written, after.
+    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<Vec<f32>, String> {
+        use crate::gpu_fault::{next, written, Fault, INJECTED};
         let fault = next();
         let root = last.map(|t| (self.plan.vs[0], self.plan.n[t as usize]));
         no_panic(|| {
             if let Some((at, n)) = root {
-                let marks = up_f32(&self.client, &vec![UNWRITTEN; n as usize]);
-                put_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&marks), arg(&self.b.val), at, n);
+                put_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&self.b.marks), arg(&self.b.val), at, n);
             }
             if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
                 let mut e = Enc {
@@ -1647,10 +1672,11 @@ impl GpuMultiwayCubecl {
             }
             match root {
                 Some((at, n)) => {
-                    let (at, n) = (at as usize, n as usize);
-                    written(&read_f32(&self.client, &self.b.val, at + n)?[at..], "the root's values")
+                    let v = self.row(at, n)?;
+                    written(&v, "the root's values")?;
+                    Ok(v)
                 }
-                None => Ok(()),
+                None => Ok(vec![]),
             }
         })
     }
@@ -1667,6 +1693,7 @@ impl GpuMultiwayCubecl {
                 plan::iterate(p, d, s);
             }
         })
+        .map(drop)
     }
 
     /// Each player's EV under the average strategies and best-response gain against the others' (the CPU's
@@ -1683,11 +1710,9 @@ impl GpuMultiwayCubecl {
     /// The root value rows of every traverser under `mode` (1 average strategy, 2 best response).
     pub fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], String> {
         let mut out: [Vec<f32>; 3] = Default::default();
-        let vs0 = self.plan.vs[0] as usize;
         for trav in 0..3u32 {
-            self.run(Some(trav), |p, d, s| plan::values_one(p, d, s, mode, trav))?;
-            let n = self.plan.n[trav as usize] as usize;
-            out[trav as usize] = read_f32(&self.client, &self.b.val, vs0 + n)?[vs0..].to_vec();
+            // `run` returns the root's row, checked written.
+            out[trav as usize] = self.run(Some(trav), |p, d, s| plan::values_one(p, d, s, mode, trav))?;
         }
         Ok(out)
     }
@@ -1710,9 +1735,7 @@ impl GpuMultiwayCubecl {
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
         let full = self.plan.term.iter().zip(&self.plan.term3).any(|(r, &m)| m <= at && at < r.1);
         self.run(None, |_, d, _| if full { d.term3(&base) } else { d.term(&base) })?;
-        let n = self.plan.n[trav as usize] as usize;
-        let o = self.plan.vs[v] as usize;
-        Ok(read_f32(&self.client, &self.b.val, o + n)?[o..].to_vec())
+        self.row(self.plan.vs[v], self.plan.n[trav as usize])
     }
 
     /// Copy the device's regrets, strategy sums and iteration count back into `game` (the game it was built from).
@@ -2144,6 +2167,16 @@ mod tests {
     fn gpu3_cubecl_low_memory_steps_match_the_cpu() {
         for (_, c) in solver_clients() {
             check_low_memory_steps(&|g, it| solve_to(c.clone(), g, it).unwrap());
+        }
+    }
+
+    /// Suit twins keep one strategy and the reduced solve matches the full tree (`check_twins`, as on Metal).
+    #[test]
+    fn gpu3_cubecl_suit_twins_keep_one_strategy() {
+        for (rt, c) in solver_clients() {
+            let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
+            check_twins(&format!("turn_iso cubecl-{rt}"), turn_iso, 40, false, &f, 1e-4, 0.2);
+            check_twins(&format!("turn_iso_low_memory cubecl-{rt}"), turn_iso, 40, true, &f, 1e-4, 0.2);
         }
     }
 

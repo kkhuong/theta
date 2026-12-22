@@ -137,10 +137,10 @@ jobs:
         timeout-minutes: 30
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check --nocapture --test-threads 1
       # 3-way on CubeCL (2026-12-22): the double-float probe, the failure checks, the router and the small spots (rivers,
-      # the stress tree, low-memory steps); a runtime whose double-float the probe refuses is skipped with the reason.
+      # the stress tree, low-memory steps, suit twins); a runtime whose double-float the probe refuses is skipped with the reason.
       - name: 3-way on the CubeCL kernel against the CPU
         timeout-minutes: 30
-        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_df gpu3_router gpu3_cubecl_failed gpu3_cubecl_terminals_match_the_cpu_river gpu3_cubecl_terminals_match_the_cpu_stress gpu3_cubecl_matches_the_cpu_river gpu3_cubecl_matches_the_cpu_stress gpu3_cubecl_low_memory_steps --nocapture --test-threads 1
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_df gpu3_router gpu3_cubecl_failed gpu3_cubecl_terminals_match_the_cpu_river gpu3_cubecl_terminals_match_the_cpu_stress gpu3_cubecl_matches_the_cpu_river gpu3_cubecl_matches_the_cpu_stress gpu3_cubecl_low_memory_steps gpu3_cubecl_suit_twins --nocapture --test-threads 1
       - name: theta postflop_solve with device gpu runs the CubeCL kernel and agrees with the CPU (Linux)
         if: runner.os == 'Linux'
         shell: bash
