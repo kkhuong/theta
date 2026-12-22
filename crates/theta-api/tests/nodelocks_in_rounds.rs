@@ -143,3 +143,26 @@ fn nodelocked_round_files_are_read_back_only_by_the_same_nodelock() {
     assert_eq!(solves(&off), vec![1, 1], "off: the nodelocked rounds' files are not read");
     assert!(strip(&off) != strip(&first));
 }
+
+/// A save names nodelocked flop values (`engine.flopvalues.nodelocks_in_rounds`); a file without nodelocks in its
+/// rounds is written as before, without the field.
+#[test]
+fn a_save_says_its_flop_values_were_nodelocked() {
+    let dir = TempDir::new("nodelocks-in-rounds-save");
+    let saved = |on: bool, locks: Value, name: &str| {
+        let path = dir.path().join(name).to_str().unwrap().to_string();
+        let leafnet = json!({"type": "leafnet", "cache_dir": "", "nodelocks_in_rounds": on});
+        let mut extra = json!({"save": path, "iterations": 2000});
+        if !locks.is_null() {
+            extra["locks"] = locks;
+        }
+        solve(&spot(leafnet, extra));
+        theta_save::Save::read_file(&path).unwrap().settings["engine"]["flopvalues"].clone()
+    };
+    assert_eq!(saved(true, btn_opens_wide(), "on.hrcz")["nodelocks_in_rounds"], true);
+    for (on, locks, name) in [(false, btn_opens_wide(), "off.hrcz"), (true, Value::Null, "plain.hrcz")] {
+        let model = saved(on, locks, name);
+        assert_eq!(model["type"], "leafnet", "{name}");
+        assert!(model.get("nodelocks_in_rounds").is_none(), "{name}: {model}");
+    }
+}

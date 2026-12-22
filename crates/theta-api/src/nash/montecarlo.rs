@@ -248,7 +248,15 @@ pub(super) fn run_monte_carlo(
     // Every new save names how its flops were valued. A check-down hand writes "off", so a later
     // strategy reset is not mistaken for an old leafnet or realization file.
     settings["engine"]["flopvalues"] = match &a.realize {
-        Some(r) => realize::saved_model(r),
+        Some(r) => {
+            let mut model = realize::saved_model(r);
+            // A file says whether its flop values were those of the nodelocked game (only then: files without
+            // nodelocks or with the setting off are written as before).
+            if r.nodelocked_rounds(a) {
+                model["nodelocks_in_rounds"] = json!(true);
+            }
+            model
+        }
         None => json!({"type": "off"}),
     };
     let rng = mc_rng(a)?;
