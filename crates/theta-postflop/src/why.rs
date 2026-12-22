@@ -828,18 +828,20 @@ mod tests {
             cfg.sizes[p][2].raise = vec![100.0];
         }
         let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
-        // The straight always raises the bet (a nodelock on its hands): no fold of it in the average to blur the
-        // test (a fold of the straight is a bluff's gain, rightly).
+        // IP facing the bet, nodelocked: the straight always raises (no fold of it in the average to blur the test;
+        // a fold of the straight would be a bluff's gain, rightly).
         let groups = mark(&g, 1, &["76"]);
         let bet = g.children_at("r:0").unwrap()[1].clone();
         let line = format!("r:0:{bet}");
         let kids = g.children_at(&line).unwrap();
         assert_eq!(kids.len(), 3, "{kids:?}");
         let n = groups.len();
+        // Every other hand calls: only straights raise, so top pair folds to the raise.
         let mut rows = vec![0f32; 3 * n];
-        rows[2 * n..].fill(1.0);
-        let mask: Vec<bool> = groups.iter().map(|&x| x == 1).collect();
-        g.lock_strategy(&line, &rows, Some(&mask)).unwrap();
+        for (j, &x) in groups.iter().enumerate() {
+            rows[if x == 1 { 2 } else { 1 } * n + j] = 1.0;
+        }
+        g.lock_strategy(&line, &rows, None).unwrap();
         for _ in 0..400 {
             g.iterate();
         }
