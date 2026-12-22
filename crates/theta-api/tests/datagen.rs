@@ -1318,3 +1318,103 @@ fn a_flat_last_quarter_is_a_stall() {
     assert!(!stalled(&[(20, 5.0), (40, 2.0), (60, 1.5), (80, 1.0)], 80));
     assert!(!stalled(&[], 0));
 }
+
+/// Record size, per field (`cargo test ... record_size_breakdown -- --ignored --nocapture`): real solves of the
+/// per-combo mixes, zstd 9 over a shard of them, each field's share measured by blanking it.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn record_size_breakdown() {
+    use theta_postflop::realize::FlopDevice;
+    let z = |b: &[u8]| zstd::encode_all(b, 9).unwrap().len() as f64;
+    for m in [3u32, 4] {
+        let mut lines = Vec::new();
+        let mut raw_arrays: Vec<Vec<u8>> = Vec::new();
+        for n in 16_777_216..16_777_216 + 3 {
+            let mut r = good_record(m, n);
+            r.inputs.solver.max_iterations = 60;
+            r.inputs.solver.retry_max_iterations = 0;
+            let s = theta_api::datagen::solve::solve_inputs(&r.inputs, FlopDevice::Cpu).unwrap();
+            r.outputs = Some(s.outputs);
+            r.inputs.solver.max_iterations = mix(m).solve.as_ref().unwrap().max_iterations;
+            r.inputs.solver.retry_max_iterations = mix(m).retry_max_iterations;
+            lines.push(serde_json::to_value(&r).unwrap());
+        }
+        let shard = |ls: &[Value]| ls.iter().map(|v| v.to_string() + "\n").collect::<String>().into_bytes();
+        let all = shard(&lines);
+        let k = lines.len() as f64;
+        let base = z(&all) / k;
+        println!("mix {m}: {:.1} KB JSON, {:.1} KB zstd per record", all.len() as f64 / k / 1e3, base / 1e3);
+        // Every string field holding an array, by path.
+        #[allow(clippy::items_after_statements)]
+        fn paths(v: &Value, at: String, out: &mut Vec<String>) {
+            match v {
+                Value::Object(o) => o.iter().for_each(|(k, x)| paths(x, format!("{at}/{k}"), out)),
+                Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| paths(x, format!("{at}/{i}"), out)),
+                Value::String(s) if s.len() > 200 => out.push(at),
+                _ => {}
+            }
+        }
+        let mut ps = Vec::new();
+        paths(&lines[0], String::new(), &mut ps);
+        // Group by field name (players / replies merged).
+        let group = |p: &str| p.split('/').filter(|s| s.parse::<usize>().is_err()).collect::<Vec<_>>().join("/");
+        let mut groups: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for p in &ps {
+            groups.entry(group(p)).or_default().push(p.clone());
+        }
+        let mut accounted = 0.0;
+        for (g, members) in &groups {
+            let blank: Vec<Value> = lines
+                .iter()
+                .map(|l| {
+                    let mut l = l.clone();
+                    for p in members {
+                        if let Some(x) = l.pointer_mut(p) {
+                            *x = Value::String(String::new());
+                        }
+                    }
+                    l
+                })
+                .collect();
+            let raw: usize = lines.iter().map(|l| members.iter().filter_map(|p| l.pointer(p)).map(|x| x.as_str().unwrap().len()).sum::<usize>()).sum();
+            let bytes: Vec<u8> = lines.iter().flat_map(|l| members.iter().filter_map(|p| l.pointer(p)).flat_map(|x| arrays::b64_decode(x.as_str().unwrap()).unwrap()).collect::<Vec<u8>>()).collect();
+            raw_arrays.push(bytes.clone());
+            let cost = base - z(&shard(&blank)) / k;
+            accounted += cost;
+            println!("  {g:40} x{:<2} b64 {:7.1} KB  zstd(b64) {:6.1} KB  zstd(binary) {:6.1} KB", members.len(), raw as f64 / k / 1e3, cost / 1e3, z(&bytes) / k / 1e3);
+        }
+        println!("  {:40}     zstd {:6.1} KB", "everything else", (base - accounted) / 1e3);
+        // Lossless re-encodings of the f32 arrays (what a Parquet column could do): byte planes (BYTE_STREAM_SPLIT),
+        // and snap / br as XOR with ev.
+        let f32_arrays = |l: &Value| -> Vec<Vec<u8>> {
+            let mut out = Vec::new();
+            let mut ps = Vec::new();
+            paths(l, String::new(), &mut ps);
+            for p in ps.iter().filter(|p| !p.contains("strategy") && !p.contains("ranges")) {
+                out.push(arrays::b64_decode(l.pointer(p).unwrap().as_str().unwrap()).unwrap());
+            }
+            out
+        };
+        let split = |b: &[u8]| (0..4).flat_map(|j| b.iter().skip(j).step_by(4).copied().collect::<Vec<u8>>()).collect::<Vec<u8>>();
+        let plain: Vec<u8> = lines.iter().flat_map(|l| f32_arrays(l).concat()).collect();
+        let planes: Vec<u8> = lines.iter().flat_map(|l| f32_arrays(l).iter().flat_map(|a| split(a)).collect::<Vec<u8>>()).collect();
+        println!("  all f32 arrays: zstd(binary) {:.1} KB, zstd(byte planes) {:.1} KB per record", z(&plain) / k / 1e3, z(&planes) / k / 1e3);
+        let xor = |a: &str, b: &str| -> Vec<u8> { arrays::b64_decode(a).unwrap().iter().zip(arrays::b64_decode(b).unwrap()).map(|(x, y)| x ^ y).collect() };
+        let (mut as_is, mut xored) = (Vec::new(), Vec::new());
+        for l in &lines {
+            for p in 0..2 {
+                let pl = &l["outputs"]["players"][p];
+                for f in ["snap", "br"] {
+                    as_is.extend(split(&arrays::b64_decode(pl[f].as_str().unwrap()).unwrap()));
+                    xored.extend(split(&xor(pl[f].as_str().unwrap(), pl["ev"].as_str().unwrap())));
+                }
+            }
+        }
+        println!("  snap + br, byte planes: as is {:.1} KB, XOR ev {:.1} KB per record", z(&as_is) / k / 1e3, z(&xored) / k / 1e3);
+        let solver_derived = lines.iter().all(|l| {
+            let i: Inputs = serde_json::from_value(l["inputs"].clone()).unwrap();
+            (0..2).all(|p| arrays::f32s(&theta_api::datagen::inputs::floored(&i.range_format, &arrays::to_u16s(&i.ranges[p]).unwrap(), i.floor).unwrap()) == i.solver_ranges[p])
+        });
+        println!("  solver_ranges == floored(ranges, floor) in every record: {solver_derived}");
+    }
+}
