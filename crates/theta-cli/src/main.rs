@@ -734,6 +734,15 @@ enum PostflopAction {
         /// Solve the saved spot again from its settings before locking (exact).
         #[arg(long)]
         resolve: bool,
+        /// Earlier play kept as solved: none (the whole hand re-solves), line, player or streets (Pio's lock_up_to).
+        #[arg(long)]
+        earlier: Option<String>,
+        /// The same nodelock on every turn and river card (Pio's lock_line).
+        #[arg(long)]
+        all_runouts: bool,
+        /// Nodelock only the hands named in --strategy (Pio's combo_lock_node).
+        #[arg(long)]
+        partial: bool,
         #[arg(long)]
         save: Option<String>,
     },
@@ -1909,10 +1918,14 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             let loaded = theta_api::call("postflop_load", &json!({"file": file, "resolve": resolve}))?;
             theta_api::call("postflop_node", &json!({"handle": loaded.json["handle"], "line": line, "hands": hands}))
         }
-        PostflopAction::Lock { file, line, strategy, accuracy, max_iterations, resolve, save } => {
+        PostflopAction::Lock { file, line, strategy, accuracy, max_iterations, resolve, earlier, all_runouts, partial, save } => {
             let loaded = theta_api::call("postflop_load", &json!({"file": file, "resolve": resolve}))?;
             let handle = loaded.json["handle"].clone();
-            let mut args = json!({"handle": handle, "line": line, "accuracy": accuracy, "max_iterations": max_iterations});
+            let mut args = json!({"handle": handle, "line": line, "accuracy": accuracy, "max_iterations": max_iterations,
+                                  "all_runouts": all_runouts, "partial": partial});
+            if let Some(e) = earlier {
+                args["earlier"] = json!(e);
+            }
             if let Some(t) = strategy {
                 args["strategy"] = serde_json::from_str(t).map_err(|e| format!("--strategy is not JSON: {e}"))?;
             }

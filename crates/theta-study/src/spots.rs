@@ -27,7 +27,7 @@ pub mod storage;
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
 mod lock;
-pub use lock::{lock, lock_schema, locks, locks_schema};
+pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
 use lock::{action_index, LockArgs};
 mod preset;
 mod runout;
@@ -92,6 +92,8 @@ struct Spot {
     spilled: Option<std::path::PathBuf>,
     /// `upi` commands ran on the spot: its state may hold more than a `.theta` file keeps, so it stays in memory.
     upi_touched: bool,
+    /// Which nodelocks only keep earlier play as solved, and the nodelock edits to undo (`lock::Book`).
+    nodelocks: lock::Book,
     /// A Fast-mode solve that a Default solve of the same question can continue (crate::mode, "Exact").
     fast_run: Option<FastRun>,
 }
@@ -1014,7 +1016,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if a.estimate_only {
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
-                          iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false,
+                          iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(),
                           fast_run: None },
                    json!({"estimate": estimate})));
     }
@@ -1198,6 +1200,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         device,
         spilled: None,
         upi_touched: false,
+        nodelocks: Default::default(),
         fast_run: None,
     };
     if a.build_only {
@@ -2408,6 +2411,10 @@ fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, Str
         "locked": spot.locked,
     });
     let mut meta = meta;
+    if !spot.nodelocks.held.is_empty() {
+        // Only when there are some, as ladders: a save without them stays byte for byte as before.
+        meta["held"] = json!(spot.nodelocks.held);
+    }
     if !spot.ladders.is_empty() {
         // Only when there are some: a save without ladders stays byte for byte as before.
         meta["ladders"] = json!(spot.ladders);
@@ -2465,6 +2472,7 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
+    spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
     spot.ladders = serde_json::from_value(meta["ladders"].clone()).unwrap_or_default();
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
@@ -2515,7 +2523,9 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
     let ladders = meta.as_ref().and_then(|m| serde_json::from_value(m["ladders"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, ladders, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None })
+    let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
+    let nodelocks = lock::Book::with_held(held);
+    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, ladders, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None })
 }
 
 #[derive(Deserialize)]
@@ -2706,7 +2716,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(), fast_run: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

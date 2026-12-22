@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 pub use theta_study::spots::{set_path_guard, PathGuard};
 pub(crate) use theta_study::spots::{
-    close_schema, gpu_ready, gpu_unready_reason, load_schema, lock_schema, locks_schema, node_schema, save_schema, solve_schema, upi_schema,
+    close_schema, gpu_ready, gpu_unready_reason, incentives_schema, load_schema, lock_schema, locks_schema, node_schema, save_schema, solve_schema, upi_schema,
     with_cash,
 };
 use theta_study::spots as hu;
@@ -30,6 +30,9 @@ pub(crate) fn lock(args: &Value) -> Result<Output, String> {
 }
 pub(crate) fn locks(args: &Value) -> Result<Output, String> {
     hu::locks(args).map(Output::from)
+}
+pub(crate) fn incentives(args: &Value) -> Result<Output, String> {
+    hu::incentives(args).map(Output::from)
 }
 pub(crate) fn save(args: &Value) -> Result<Output, String> {
     hu::save(args).map(Output::from)
