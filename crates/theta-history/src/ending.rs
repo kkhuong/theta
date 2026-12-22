@@ -109,10 +109,15 @@ fn who(line: &str, names: &[&str], at_end: bool) -> Option<usize> {
     best
 }
 
-/// A printed amount: "2050", "$1.25", "€0.50", "1,500", "2 050" (the currency and grouping dropped).
+/// A printed amount: "2050", "$1.25", "€0.50", "1,500", "2 050", "€2,50", "1.500", read by the hand readers' own
+/// parser ([`crate::jtext::amount`]: one or two digits after a comma or point make it a decimal mark, three a
+/// thousands mark), so the ending's chips are the hand's.
 fn amount(s: &str) -> Option<f64> {
-    let t: String = s.trim().chars().take_while(|c| !c.is_alphabetic() || c.is_ascii_punctuation()).filter(|c| c.is_ascii_digit() || *c == '.').collect();
-    t.parse().ok().filter(|x: &f64| x.is_finite())
+    let t: String = s.trim().chars().take_while(|c| !c.is_alphabetic() || c.is_ascii_punctuation()).collect();
+    if !t.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    crate::jtext::amount(Some(&t)).ok().filter(|x| x.is_finite())
 }
 
 #[cfg(test)]
@@ -148,5 +153,17 @@ mod tests {
         assert_eq!(Ending::read_text("Hero: folds\n", &NAMES), None);
         assert_eq!(amount("1,500"), Some(1500.0));
         assert_eq!(amount("€0.50 "), Some(0.5));
+    }
+
+    /// The hand readers take "€2,50" for 2.50 and "1.500" for 1,500 (`jtext::amount`); the ending read 250 and 1.5,
+    /// so a pot and what was paid out of it disagreed (My Hands' replay showed the gap as unexplained or rake).
+    #[test]
+    fn amounts_are_read_as_the_hand_reads_them() {
+        for (text, want) in [("€2,50", 2.5), ("1.500 ", 1500.0), ("[ 2,270 ]", 2270.0), ("$1.25", 1.25), ("2 050", 2050.0), ("23,500.00", 23500.0)] {
+            assert_eq!(amount(text), Some(want), "{text}");
+            assert_eq!(amount(text), crate::jtext::amount(Some(text)).ok(), "{text}");
+        }
+        let e = Ending::read_text("Hero collected €2,50 from pot\n", &NAMES).unwrap();
+        assert_eq!(e.won[0], 2.5);
     }
 }
