@@ -132,6 +132,21 @@ pub fn mean_weight(solves: &[theta_preflop::realize::FlopSolve], flops: &[(Strin
 }
 
 
+/// Refuses a label that is not all numbers: serde_json writes NaN and infinities as `null`, which a reader takes for
+/// a value (the trainer read 0, the check-down). Checks the per-class values and weights and the exploitability.
+#[allow(dead_code)]
+pub fn finite_label(delta: &[Vec<f64>], weight: &[Vec<f64>], exploitability_pct: f64) -> Result<(), String> {
+    if !exploitability_pct.is_finite() {
+        return Err(format!("exploitability {exploitability_pct}"));
+    }
+    for (what, v) in [("delta", delta), ("weight", weight)] {
+        if let Some((p, c)) = v.iter().enumerate().find_map(|(p, r)| r.iter().position(|x| !x.is_finite()).map(|c| (p, c))) {
+            return Err(format!("{what} of player {p}, class {c}: {}", v[p][c]));
+        }
+    }
+    Ok(())
+}
+
 /// The spots a run failed to label. A drop is never quiet (2026-12-20: a pod dropped 29 of 48 spots, seen only in its
 /// logs): each is written to OUT.skipped with its reason, and once more than LEAFNET_MAX_SKIPPED (0.02) of the spots
 /// tried failed, the run stops (from the third failure on, so one odd spot does not end a long run early) and ends

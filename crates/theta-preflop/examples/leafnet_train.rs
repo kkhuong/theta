@@ -50,6 +50,71 @@ fn tour_features(l: &serde_json::Value) -> [[f64; 4]; 2] {
     [[0.0; 4]; 2]
 }
 
+/// What [`spot_rows`] needs besides the line.
+struct RowOpts<'a> {
+    /// Tournament net (LEAFNET_TOUR=1) and the share of the swing beyond which a spot-player is left out.
+    tour: bool,
+    tour_limit: f64,
+    /// The data has tournament lines (`icm` or `tour`): the ICM net, unless `tour`.
+    icm: bool,
+    sub_weight: f64,
+    chip_net: &'a LeafNet,
+}
+
+/// The training rows of one spot line (both players, every class), and how many of its spot-players were left out
+/// for a share of the swing beyond `tour_limit`.
+fn spot_rows(l: &serde_json::Value, holdout: bool, o: &RowOpts) -> (Vec<Row>, usize) {
+    // A value that is not a number (serde_json writes NaN as `null`) is NaN here, never 0: its class is left out below.
+    let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default() };
+    let is_sub = l["source"].as_str() == Some("sub");
+    let spr = l["spr"].as_f64().unwrap_or(1.0);
+    let ranges = [f64s(&l["oop"]), f64s(&l["ip"])];
+    let mut out = Vec::new();
+    let mut dropped = 0;
+    for p in 0..2 {
+        let delta = f64s(&l["delta"][p]);
+        let weight = f64s(&l["weight"][p]);
+        if delta.len() != NUM_CLASSES {
+            continue;
+        }
+        // Tournament net: a player for whom the pot is worth almost nothing (a satellite seat all
+        // but won, a tiny swing) has shares of it in the tens or thousands; such a spot-player teaches
+        // nothing and swamps the squared error. Left out beyond LEAFNET_TOUR_LIMIT (3) of the swing.
+        if o.tour && delta.iter().any(|d| d.abs() > o.tour_limit) {
+            dropped += 1;
+            continue;
+        }
+        let f = f64s(&l["icm"]["features"]);
+        let feat = if f.len() == 2 { [f[p], f[1 - p]] } else { [0.0, 0.0] };
+        let mut xs = if o.tour {
+            let tf = tour_features(l);
+            rows_tour(&ranges[p], &ranges[1 - p], spr, p == 0, [tf[p], tf[1 - p]], theta_preflop::compat::mode())
+        } else {
+            rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat, theta_preflop::compat::mode())
+        };
+        if !o.icm && !o.tour {
+            xs.iter_mut().for_each(|x| x.truncate(INPUTS));
+        }
+        for (c, x) in xs.into_iter().enumerate() {
+            let w = (weight.get(c).copied().unwrap_or(0.0) + 0.02) * if is_sub { o.sub_weight } else { 1.0 };
+            if !delta[c].is_finite() || !w.is_finite() || x.iter().any(|v| !v.is_finite()) {
+                continue;
+            }
+            let is_icm = l.get("icm").is_some() || l.get("tour").is_some();
+            let chip = if is_icm { o.chip_net.predict_row(&x[..INPUTS]) } else { 0.0 };
+            out.push(Row { x, y: delta[c] as f32, w: w as f32, holdout, icm: is_icm, chip });
+        }
+    }
+    (out, dropped)
+}
+
+/// The net the data trains and its inputs: the tournament net with `tour` (LEAFNET_TOUR=1), else the ICM net when any
+/// line has tournament payouts, else the chip net. Returns (icm, inputs).
+fn net_inputs(lines: &[serde_json::Value], tour: bool) -> Result<(bool, usize), String> {
+    let icm = lines.iter().any(|l| l.get("icm").is_some() || l.get("tour").is_some());
+    Ok((icm, if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS }))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let data = &args[0];
@@ -88,64 +153,27 @@ fn main() {
     );
     // The ICM net (`leafnet::INPUTS_ICM`) when any spot has tournament payouts (`icm`, from
     // `leafnet_data` with LEAFNET_ICM=1); chip spots then train it too, with features 0.
-    let icm = lines.iter().any(|l| l.get("icm").is_some() || l.get("tour").is_some());
     // LEAFNET_TOUR=1: the tournament net (`leafnet::INPUTS_TOUR`, the generic `tournament_features`
     // of any valuation): FGS / MTT spots carry them (`tour.features`), ICM spots get them from their
     // table (`tournament_features_icm`), chip spots 0.
     let tour = std::env::var("LEAFNET_TOUR").is_ok_and(|v| v == "1");
-    let inputs = if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS };
+    let (icm, inputs) = net_inputs(&lines, tour).unwrap_or_else(|e| panic!("{e}"));
     let lines: Vec<(serde_json::Value, bool)> = split
         .spots
         .iter()
         .map(|&(i, h)| (lines[i].clone(), h || from_eval[i]))
         .filter(|(l, h)| !(is_sub(l) && (*h || sub_weight <= 0.0)))
         .collect();
-    let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
     let chip_net = theta_preflop::realize::leafnet::shipped().expect("the shipped chip net");
     let tour_limit: f64 = std::env::var("LEAFNET_TOUR_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
     let dropped = std::sync::atomic::AtomicUsize::new(0);
+    let opts = RowOpts { tour, tour_limit, icm, sub_weight, chip_net };
     let mut all: Vec<Row> = lines
         .par_iter()
         .flat_map_iter(|(l, holdout)| {
-            let holdout = *holdout;
-            let spr = l["spr"].as_f64().unwrap_or(1.0);
-            let ranges = [f64s(&l["oop"]), f64s(&l["ip"])];
-            let mut out = Vec::new();
-            for p in 0..2 {
-                let delta = f64s(&l["delta"][p]);
-                let weight = f64s(&l["weight"][p]);
-                if delta.len() != NUM_CLASSES {
-                    continue;
-                }
-                // Tournament net: a player for whom the pot is worth almost nothing (a satellite seat all
-                // but won, a tiny swing) has shares of it in the tens or thousands; such a spot-player teaches
-                // nothing and swamps the squared error. Left out beyond LEAFNET_TOUR_LIMIT (3) of the swing.
-                if tour && delta.iter().any(|d| d.abs() > tour_limit) {
-                    dropped.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    continue;
-                }
-                let f = f64s(&l["icm"]["features"]);
-                let feat = if f.len() == 2 { [f[p], f[1 - p]] } else { [0.0, 0.0] };
-                let mut xs = if tour {
-                    let tf = tour_features(l);
-                    rows_tour(&ranges[p], &ranges[1 - p], spr, p == 0, [tf[p], tf[1 - p]], theta_preflop::compat::mode())
-                } else {
-                    rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat, theta_preflop::compat::mode())
-                };
-                if !icm && !tour {
-                    xs.iter_mut().for_each(|x| x.truncate(INPUTS));
-                }
-                for (c, x) in xs.into_iter().enumerate() {
-                    let w = (weight.get(c).copied().unwrap_or(0.0) + 0.02) * if is_sub(l) { sub_weight } else { 1.0 };
-                    if !delta[c].is_finite() {
-                        continue;
-                    }
-                    let is_icm = l.get("icm").is_some() || l.get("tour").is_some();
-                    let chip = if is_icm { chip_net.predict_row(&x[..INPUTS]) } else { 0.0 };
-                    out.push(Row { x, y: delta[c] as f32, w: w as f32, holdout, icm: is_icm, chip });
-                }
-            }
-            out
+            let (rows, d) = spot_rows(l, *holdout, &opts);
+            dropped.fetch_add(d, std::sync::atomic::Ordering::Relaxed);
+            rows
         })
         .collect();
     let spots = lines.len();
@@ -319,4 +347,40 @@ fn main() {
     let net = LeafNet { mean, std, nets, meta };
     std::fs::write(out, net.to_bytes()).expect("write");
     eprintln!("wrote {out}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts(tour: bool, icm: bool) -> RowOpts<'static> {
+        RowOpts { tour, tour_limit: 3.0, icm, sub_weight: 1.0, chip_net: theta_preflop::realize::leafnet::shipped().unwrap() }
+    }
+
+    /// A chip line as leafnet_data writes it, with `delta[0][5]` replaced by `bad`.
+    fn chip_line(bad: serde_json::Value) -> serde_json::Value {
+        let r: Vec<f64> = (0..NUM_CLASSES).map(|c| if c % 2 == 0 { 1.0 } else { 0.0 }).collect();
+        let mut delta = vec![vec![0.05; NUM_CLASSES]; 2];
+        delta[0][5] = 0.3;
+        let mut l = serde_json::json!({"n": 1, "flop": "Kc9d5h", "spr": 3.0, "pot": 10.0, "oop": r, "ip": r,
+            "delta": delta, "weight": vec![vec![1.0; NUM_CLASSES]; 2], "exploitability_pct": 1.0});
+        l["delta"][0][5] = bad;
+        l
+    }
+
+    /// A solve whose value is NaN is written by serde_json as `null`; that class must not be trained on as a value
+    /// of 0 (the check-down), nor any other non-number.
+    #[test]
+    fn a_label_that_is_not_a_number_is_not_trained_as_zero() {
+        // What leafnet_data writes for a NaN value.
+        assert_eq!(serde_json::json!({"d": f64::NAN})["d"], serde_json::Value::Null);
+        let (good, _) = spot_rows(&chip_line(serde_json::json!(0.3)), false, &opts(false, false));
+        assert_eq!(good.len(), 2 * NUM_CLASSES);
+        for bad in [serde_json::Value::Null, serde_json::json!("x")] {
+            let (rows, _) = spot_rows(&chip_line(bad.clone()), false, &opts(false, false));
+            assert_eq!(rows.len(), 2 * NUM_CLASSES - 1, "{bad}: the class without a value was trained on");
+            assert!(rows.iter().all(|r| r.y != 0.0), "{bad}: trained as a value of 0");
+        }
+    }
+
 }

@@ -284,9 +284,17 @@ fn main() {
             }
         };
         let solved = aggregate(&spot, &solves, &weights, t.elapsed().as_secs_f64());
+        let mean_weight = spots::mean_weight(&solves, &flops);
+        // A NaN would be written as null and read back as a value.
+        if let Err(e) = spots::finite_label(&solved.delta, &mean_weight, solved.exploitability_pct) {
+            if tally.fail(feed.as_mut(), n, &format!("a label that is not a number: {e}")) {
+                break;
+            }
+            continue;
+        }
         let mut line = serde_json::json!({
             "n": n, "flop": flop, "spr": spr, "pot": pot, "oop": oop, "ip": ip,
-            "delta": solved.delta, "weight": spots::mean_weight(&solves, &flops),
+            "delta": solved.delta, "weight": mean_weight,
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
             "label_version": spots::label_version(theta_postflop::tree::rounding_name(), &settings),
         });
