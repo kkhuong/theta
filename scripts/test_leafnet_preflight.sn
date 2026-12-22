@@ -122,6 +122,17 @@ class Data(unittest.TestCase):
         self.assertTrue(any("over LEAF3_MAX_MB: 1 of 4" in n for n in notes), notes)
 
 
+    def test_a_three_way_sample_cut_by_size(self):
+        # The turn-b75 tree at LEAF3_MAX_MB 2,500 skips 76 % of limped pots.
+        lines = [{"n": n, "kind": "limp", "delta": [[0.0] * C] * 3, "weight": [[1.0] * C] * 3} for n in range(12)]
+        lines += [{"n": 100 + n, "kind": "limp", "skipped": "3200 MB over LEAF3_MAX_MB 2500"} for n in range(39)]
+        fails, _ = pf.check_skips([self.files.write("big.jsonl", lines)])
+        self.assertTrue(any("39 of 51 spots skipped for their size" in f for f in fails), fails)
+        few = [{"n": n, "kind": "limp", "delta": [[0.0] * C] * 3, "weight": [[1.0] * C] * 3} for n in range(40)] + lines[-1:]
+        fails, _ = pf.check_skips([self.files.write("ok.jsonl", few)])
+        self.assertEqual(fails, [])
+
+
 class Train(unittest.TestCase):
     def test_fgs_lines_need_the_tournament_net(self):
         # leafnet_train trained FGS lines as the ICM net unless LEAFNET_TOUR=1.

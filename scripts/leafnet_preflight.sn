@@ -22,6 +22,8 @@ TEST_SPOTS = range(9_000_000, 9_100_000)
 MAX_OVER_TARGET = 0.35
 # Fewer labels of a kind than this (a pilot) are reported, not judged.
 MIN_LABELS = 20
+# The share of 3-way spots (overall or of a kind) skipped for their size beyond which `data3` fails.
+MAX_SIZE_SKIP = 0.05
 
 
 def spots(offset, worker, workers, count):
@@ -156,12 +158,17 @@ def check_skips(paths):
     """3-way skip reasons: a failed size estimate is its own reason (it read as "over LEAF3_MAX_MB")."""
     fails, notes = [], []
     reasons = {}
+    size_by_kind = {}
     total = 0
     for path in paths:
         lines, _ = read(path)
         total += len(lines)
         for l in lines:
             why = l.get("skipped")
+            if why is None or "LEAF3_MAX_MB" in why:
+                c = size_by_kind.setdefault(l.get("kind", "?"), [0, 0])
+                c[0] += why is not None
+                c[1] += 1
             if why is None:
                 continue
             r = "estimate failed" if why.startswith("estimate failed") else "over LEAF3_MAX_MB" if "LEAF3_MAX_MB" in why else "solve failed"
@@ -170,6 +177,11 @@ def check_skips(paths):
                 fails.append(f"{path}: spot {l.get('n')}: {why}")
     for r, c in sorted(reasons.items()):
         notes.append(f"note 3-way skipped, {r}: {c} of {total} spots ({100 * c / max(total, 1):.1f} %)")
+    # Spots skipped for their size are the largest trees: with the turn-b75 tree at 2,500 MB, 24 % of spots and 76 %
+    # of limped pots (median SPR 5.8 vs 3.4 kept). A sample cut like that teaches a game without them.
+    for k, (big, of) in sorted(size_by_kind.items()):
+        if of >= MIN_LABELS and big / of > MAX_SIZE_SKIP:
+            fails.append(f"3-way {k}: {big} of {of} spots skipped for their size (over LEAF3_MAX_MB): raise it or use a smaller tree")
     return fails, notes
 
 
