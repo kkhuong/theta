@@ -1,0 +1,67 @@
+//! The CubeCL solver's plan, shape and bounds proof (split from gpu_cubecl.rs, 2026-12-22).
+
+use super::*;
+
+/// The plan of `game` (after `subtree_plan::prepare_full`; `order` its pre-order) and exact bunching's tables, a
+/// terminal's board matrix in its record's `roff` (unused by terminals otherwise).
+pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
+    let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true })?;
+    let bun = subtree_plan::bunching_tables(game, order, &plan)?;
+    if let Some(b) = &bun {
+        for (g, &m) in plan.nodes.iter_mut().zip(&b.term_mat) {
+            if m != u32::MAX {
+                g.roff = m;
+            }
+        }
+    }
+    Ok((plan, bun))
+}
+
+/// The kernel's shape for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows, `ncap` cached records.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool) -> Shape {
+    let maxh = plan.maxh;
+    let sweep = 4 * maxh + 53;
+    let parts = (tg / 52).max(1);
+    Shape {
+        tg,
+        hpt,
+        maxh,
+        amax: plan.amax,
+        dmax: plan.depth + 2,
+        nb,
+        sweep,
+        parts,
+        nct: 52 * parts,
+        ng: tg.div_ceil(32),
+        li: plan.li,
+        // Levels below a walk's start (a unit root, or the top tree's root), as the native kernel's DREL.
+        levels: plan.drel,
+        plane,
+        nsg: tg / 32,
+        ncb: 52usize.div_ceil((tg / 32).max(1)),
+        ncap,
+        wrows: nb * sweep / maxh.max(1),
+        locks: !plan.lk.is_empty(),
+        poison,
+        r8: !plan.sc8.is_empty(),
+        bx,
+        r16: !plan.sc16.is_empty(),
+        stoch: crate::tree::stochastic_mode() as u32,
+    }
+}
+
+/// `bounds::check` for the CubeCL kernel's shape (and its sweep rows' length, which the shape derives from `maxh`).
+pub(super) fn check(plan: &Plan, s: &Shape, bun: Option<&subtree_plan::BunchingTables>, lens: bounds::Lens) -> Result<(), String> {
+    if s.sweep != 4 * s.maxh + 53 || s.nct != 52 * s.parts || s.wrows * s.maxh.max(1) > s.nb * s.sweep {
+        return Err(format!("the CubeCL kernel's bounds: shape {s:?}"));
+    }
+    let l = bounds::Limits { tg: s.tg, hpt: s.hpt, maxh: s.maxh, amax: s.amax, dmax: s.dmax, levels: s.levels, li: s.li, r8: s.r8, r16: s.r16, bx: s.bx, locks: s.locks, metal_layout: false };
+    bounds::check(plan, &l, bun, lens)
+}
+
+/// The buffers' lengths a launch binds for `plan` (`fp8` u32 words, `sc8` floats, `bmat` floats as uploaded).
+pub(super) fn lens_of(plan: &Plan, fp8: usize, sc8: usize, bmat: usize) -> bounds::Lens {
+    bounds::Lens { regrets: plan.entries.max(1), ssum: if plan.li { 4 } else { plan.entries.max(1) }, vrow: (plan.slots as usize * plan.maxh).max(4), fp8, sc8, bmat }
+}
+
