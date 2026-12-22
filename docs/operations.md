@@ -1392,6 +1392,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `depth_bb` | number |  |  | With default: effective stack in big blinds (the nearest table: 10 15 20 25 30 40 50 60 80 100). |
 | `from_gtow` | object |  |  |  |
 | `from_preflop` | object |  |  | The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line). |
+| `read_from` | object |  |  | In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept). |
 | `method` | "separable" \| "marginal" \| "exact" |  |  | separable (default): pairwise card model, about 5x the time per iteration, error ~0.5% of the effect; marginal: no cross terms between the live hands, ~1.3x the time, ~5% of the effect (multiway always uses it); exact: a weight per hand pair and board, O(hands^2), river and turn roots. |
 | `counting` | any |  |  | "auto" (default: exact up to 3 folded players, 4 M sampled deals beyond), "exact" (exact groups of 3, independent of each other), {"groups": 1..3} or {"samples": n}. |
 
