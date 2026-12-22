@@ -274,3 +274,21 @@ Hero is all-In  [750]
     let party_hrc = import(party, Compat::Hrc).hands;
     assert_eq!(amounts(&party_hrc[0])[4], (seat(&party_hrc[0], "Hero"), ActionKind::Raise, 75_000));
 }
+
+/// GGPoker's "and is all-in": HRC's pattern stops before it, so no GG action was ever all-in (the push/fold filter's
+/// limp all-in, the replay's "(all-in)", My Hands' mapping of a shove). Fixed, it is read.
+#[test]
+fn ggpoker_all_in_is_read() {
+    let all_in = |hands: &[Hand]| -> Vec<(i64, bool)> {
+        hands.iter().flat_map(|h| actions(h).into_iter().filter(|a| a.amount > 0).map(|a| (a.amount, a.all_in)).collect::<Vec<_>>()).collect()
+    };
+    let fixed = all_in(&import_hands("ggpoker.txt", Compat::Fixed));
+    let hrc = all_in(&import_hands("ggpoker.txt", Compat::Hrc));
+    // "aa11bb: raises 2,279 to 2,404 and is all-in", "Hero: raises 5,222 to 6,122 and is all-in", ...
+    for chips in [240_400, 612_200] {
+        assert!(fixed.contains(&(chips, true)), "{chips}: {fixed:?}");
+        assert!(hrc.contains(&(chips, false)), "{chips}: {hrc:?}");
+    }
+    assert!(hrc.iter().all(|a| !a.1));
+    assert_eq!(fixed.len(), hrc.len());
+}
