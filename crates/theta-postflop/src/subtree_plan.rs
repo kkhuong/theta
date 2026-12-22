@@ -948,31 +948,6 @@ impl Plan {
         debug_assert_eq!(k, self.act_roff.len());
     }
 
-    /// Only the strategy sums of packed rows (as from [`gather_rows`]) back into `game`, the regrets left as they are:
-    /// what a run's strategy reads between chunks (`sync_strategy_sums`; the sums mode only, as the last-iterate mode
-    /// keeps no sums). Offsets from `act_roff`, as `scatter_rows`.
-    pub fn scatter_sums(&self, game: &mut Game, s: &[f32]) {
-        assert!(!self.li, "the last-iterate mode keeps no sums");
-        let mut stack: Vec<&mut Node> = vec![&mut game.root];
-        let mut k = 0usize;
-        while let Some(node) = stack.pop() {
-            match node {
-                Node::Action(a) => {
-                    let off = self.act_roff[k] as usize;
-                    k += 1;
-                    if a.packed.is_none() {
-                        let m = a.strat_sum.len();
-                        a.strat_sum.copy_from_slice(&s[off..off + m]);
-                    }
-                    stack.extend(a.children.iter_mut().rev());
-                }
-                Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
-                _ => {}
-            }
-        }
-        debug_assert_eq!(k, self.act_roff.len());
-    }
-
     /// The compact storage's 8-bit rows copied in pre-order at their `roff` (16-bit words, a backend that cannot wrap
     /// the game's word arena; [`PlanOptions::rows8`] without `fp8_arena_offsets`): `fp8_len` words.
     pub fn gather_fp8(&self, order: &[Flat]) -> Vec<i16> {
