@@ -1005,7 +1005,9 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "exact_best_response": false,
+          "exact_best_response_refused": "the other player has decisions no lock fixes"
         },
         "results": {
           "game_value": {
@@ -1893,8 +1895,8 @@
           "aggressor": "IP",
           "by_kind": {
             "facing a raise": 2,
-            "lead": 1,
-            "facing a bet": 2
+            "facing a bet": 2,
+            "lead": 1
           },
           "evidence": {
             "river.lead": {
@@ -1925,47 +1927,35 @@
           }
         },
         "run": {
-          "iterations": 20,
-          "total_iterations": 30,
+          "iterations": 0,
+          "total_iterations": 72,
           "elapsed_ms": "<masked>",
           "target_exploitability_pct": 0.5,
           "converged": true,
+          "exploitability_pct": -1.46521888e-7,
           "cancelled": false,
-          "estimate": null,
           "device": "cpu",
-          "device_note": null,
-          "checks": [
-            {
-              "iteration": 10,
-              "exploitability_pct": 0.878684266
-            },
-            {
-              "iteration": 20,
-              "exploitability_pct": 0.295233445
-            }
-          ],
-          "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "exact_best_response": true
         },
         "results": {
           "game_value": {
-            "oop": 5.44461539,
-            "ip": 14.5553845
-          },
-          "best_response": {
-            "oop": 5.44461539,
+            "oop": 5.32652196,
             "ip": 14.673478
           },
-          "exploitability": 0.059046689,
-          "exploitability_pct": 0.295233445,
+          "best_response": {
+            "oop": 5.32652196,
+            "ip": 14.673478
+          },
+          "exploitability": -2.93043776e-8,
+          "exploitability_pct": -1.46521888e-7,
           "gain": {
             "oop": 0.0,
-            "ip": 0.118093512
+            "ip": 0.0
           },
           "units": "chips",
           "pot_value": 20.0,
           "algorithm": "theta",
-          "iterations": 30,
+          "iterations": 72,
           "isomorphic": false
         }
       },

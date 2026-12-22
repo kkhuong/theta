@@ -123,7 +123,8 @@
                   "lost": 0.0,
                   "pays": -0.74,
                   "bloat": 0.0,
-                  "raised": -2.6
+                  "raised": -2.6,
+                  "split": 0.0
                 },
                 "who": {
                   "bluff": [
@@ -266,7 +267,8 @@
                   "lost": 0.0,
                   "pays": -7.502,
                   "bloat": 0.0,
-                  "raised": 0.0
+                  "raised": 0.0,
+                  "split": 0.0
                 },
                 "who": {
                   "bluff": [
@@ -392,7 +394,8 @@
                 "lost": 0.0,
                 "pays": -0.74,
                 "bloat": 0.0,
-                "raised": -2.6
+                "raised": -2.6,
+                "split": 0.0
               },
               "who": {
                 "bluff": [
@@ -1366,7 +1369,8 @@
                   "lost": 0.0,
                   "pays": -1.115,
                   "bloat": 0.0,
-                  "raised": -2.065
+                  "raised": -2.065,
+                  "split": 0.0
                 },
                 "who": {
                   "bluff": [
@@ -1533,7 +1537,8 @@
                   "lost": 0.0,
                   "pays": -6.284,
                   "bloat": 0.0,
-                  "raised": 0.0
+                  "raised": 0.0,
+                  "split": 0.0
                 },
                 "who": {
                   "bluff": [
@@ -1667,7 +1672,8 @@
                 "lost": 0.0,
                 "pays": -1.115,
                 "bloat": 0.0,
-                "raised": -2.065
+                "raised": -2.065,
+                "split": 0.0
               },
               "who": {
                 "bluff": [

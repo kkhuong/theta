@@ -33,6 +33,9 @@ pub(super) mod variants;
 /// The walks of Restricted Nash Response (`Game::set_trust`).
 #[path = "rnr_walk.rs"]
 pub(super) mod rnr_walk;
+/// The exact best response written into a player's strategy (`Game::install_best_response`).
+#[path = "br_install.rs"]
+pub(super) mod br_install;
 /// The batched walk of `Game::why` (one walk for many opponent pieces).
 #[path = "why_walk.rs"]
 pub(super) mod why_walk;

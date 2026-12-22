@@ -612,6 +612,62 @@ impl Game {
         install_mes(&self.t, &mut self.root, player, &reach, rake);
     }
 
+    /// Whether every decision of `player` with a choice is fixed for every hand by a strategy lock (a player
+    /// model on all of them, user nodelocks): the other player's best response is then the whole answer
+    /// (`install_best_response`).
+    pub fn fully_locked(&self, player: usize) -> bool {
+        fn go(n: &Node, p: usize) -> bool {
+            match n {
+                Node::Action(a) => {
+                    (a.player != p || a.actions.len() < 2 || a.strategy_lock().is_some_and(|l| l.mask.iter().all(|&m| m)))
+                        && a.children.iter().all(|c| go(c, p))
+                }
+                // Shared river subtrees (compact storage) hold no locks.
+                Node::Chance(c) => !c.is_shared() && c.built_children().iter().all(|c| go(c, p)),
+                _ => true,
+            }
+        }
+        go(&self.root, player)
+    }
+
+    /// Against an opponent whose every decision is locked (`fully_locked`), write `player`'s exact best response
+    /// into his strategy in one walk (`fast::br_install`): at each of his decisions, each hand the action of highest
+    /// value (pure; a tie keeps the lowest index), in the sums and the regrets, so his EV is then the best-response
+    /// value and further iterations stay there. His own locked hands keep their rows. No iterations: the restart of
+    /// the averages a lock change left pending is dropped (the answer is not an average). Refused (nothing
+    /// changed) where the opponent has a free decision, with trust (`set_trust`), on a tree with fast isomorphism or
+    /// shared rivers, or where one of `player`'s decisions has a whole-node lock or frozen hands.
+    pub fn install_best_response(&mut self, player: usize) -> Result<(), String> {
+        fn plain(n: &Node, p: usize) -> bool {
+            match n {
+                Node::Action(a) => (a.player != p || (!a.locked && a.frozen().is_none())) && a.children.iter().all(|c| plain(c, p)),
+                Node::Chance(c) => !c.is_shared() && c.built_children().iter().all(|c| plain(c, p)),
+                _ => true,
+            }
+        }
+        if !self.fully_locked(1 - player) {
+            return Err("the other player has decisions no lock fixes".into());
+        }
+        if self.trust.is_some() {
+            return Err("the game plays against a trusted read".into());
+        }
+        if self.t.fast_iso {
+            return Err("fast isomorphism skips runouts".into());
+        }
+        if !plain(&self.root, player) {
+            return Err("a decision of the player has a whole-node lock or frozen hands".into());
+        }
+        let n = self.t.hands[player].len();
+        let mut out = vec![0f32; n];
+        let mut root = std::mem::replace(&mut self.root, Node::Fold { folder: 0, pot: 0.0, invested: [0.0; 2] });
+        fast::br_install::install(&self.t, &mut root, player, &self.t.weights[1 - player], self.pay(), &mut out);
+        self.root = root;
+        self.restart_pending = false;
+        // A changed state for `state_fingerprint` (the iteration number stays).
+        self.restarts += 1;
+        Ok(())
+    }
+
     /// Best-response values per player and exploitability (chips; mean of the two gains).
     pub fn exploitability(&self) -> (f64, [f64; 2]) {
         // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped

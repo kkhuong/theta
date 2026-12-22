@@ -647,11 +647,16 @@ at the node, before and after):
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain
   split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
   gain over the fold falls in `value` (ahead now), `draw` (behind now, catches up), `pays` (behind, loses) and `bloat`
-  (ahead now, loses later), and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
+  (ahead now, loses later), plus `split` against the same hand, and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
   call to improve). The parts of a bet: `value` (called by worse), `bluff` (folds
-  out better; a river raise-back too), `denial` (folds out worse that had equity), `draw` (called by better and still
-  ahead of the check: a draw's bigger pot or a made hand's cheaper showdown, a block bet), and the costs `pays`
-  (called by better), `bloat`, `raised`, `lost` (folds out hands that would have paid). Exact: the opponent's range is
+  out better; on the river also what a raise-back earns over folding to a better hand's raise), `denial` (folds out
+  worse that had equity), `draw` (called or raised by better and still ahead of the check: a draw's bigger pot, a made
+  hand's cheaper showdown, a block bet; on the river, a bet that is raised by a better hand, folds, and still lost less
+  than it would have called after the check; GTOpen 1.56.2), and the costs `pays` (called by better), `bloat`,
+  `raised`, `lost` (folds out hands that would have paid). The same hand (an opponent holding that splits the pot on
+  most runouts with neither side 5 points ahead, AK against AK; GTOpen 1.56.1) is neither better nor worse: it is the
+  kind `the same hand` in `who` / `from`, a fold of it is `denial`, a call of it that gains is the ninth part `split`,
+  one that costs `bloat`. Exact: the opponent's range is
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
   parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
@@ -2300,8 +2305,12 @@ against the reads, against the mixture, against adapting seats, and (heads-up, c
 **Play as model after the flop** (`postflop_play_as_model`; Postflop page, Play as model box). A model's postflop
 tendencies are locked onto every decision of one player of a solved spot (theta's kernel), fitted from the solved
 strategy, and the spot is solved again (`max_iterations` default the street's: 2000 on a flop, 1200 on a turn or a
-river). The model is the first chip in the locks list; a click on it opens trust the
-read, and `postflop_trust` takes it as the read. `off: true` removes it.
+river). Where the model (with the user's own nodelocks) fixes every decision of that player, the other player's
+answer is his exact best response, written in one walk over all cores (`run.exact_best_response: true`, no
+iterations; his EV is then the best-response value; results/model_lock_br_2026-12-22); where it leaves a decision
+free, or a read is trusted, the spot is solved again (`exact_best_response_refused` says why). The model is the first
+chip in the locks list; a click on it opens trust the read, and `postflop_trust` takes it as the read. `off: true`
+removes it.
 
     theta --json call postflop_play_as_model '{"handle": "pf1", "model": "station", "player": "ip", "aggressor": "ip"}'
     theta --json call postflop_trust '{"handle": "pf1", "sweep": true}'

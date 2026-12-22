@@ -82,7 +82,7 @@ $\text{EV}(\text{louder}) - \text{EV}(\text{quieter})$ for the combo. `yours` sa
 best comes first (`best`), then the others by how often the solve plays them with the combo.
 
 A call has no reply (the betting ends), so it gets one stand-in reply that every hand of the other player takes
-(`closes`), and its gain over the fold falls in four parts, read as the call's own words:
+(`closes`), and its gain over the fold falls in four parts (five with `split`), read as the call's own words:
 
 | part    | words       | hands                                                    |
 |---------|-------------|----------------------------------------------------------|
@@ -90,6 +90,7 @@ A call has no reply (the betting ends), so it gets one stand-in reply that every
 | `draw`  | Catches up  | hands ahead now that the call still gains against by the river |
 | `pays`  | Loses       | hands ahead that stay ahead                              |
 | `bloat` | Loses later | hands the combo beats now that win by the river          |
+| `split` | Chops       | the same hand (splits the pot on most runouts, neither 5 points ahead): kind `the same hand` |
 
 Each hand's kind of call (`bet` of a call's split): before the river, a call that gains more by catching up than by
 being ahead is a drawing call (a draw), a call to improve (a made hand) or a float; else a bluff-catcher when what it
