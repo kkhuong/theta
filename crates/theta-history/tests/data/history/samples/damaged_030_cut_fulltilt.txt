@@ -1,0 +1,116 @@
+Full Tilt Poker Game #23386075318: $10 + $1 Sit & Go (189923499), Table 1 - 100/200 - No Limit Hold'em - 22:44:07 ET - 2010/08/30
+Seat 1: Hero (2,150)
+Seat 3: villain one (1,640)
+Seat 4: BigStack_99 (3,875)
+Seat 6: shorty (835)
+villain one posts the small blind of 100
+BigStack_99 posts the big blind of 200
+The button is in seat #1
+*** HOLE CARDS ***
+Dealt to Hero [Ah Jh]
+shorty raises to 835, and is all in
+Hero has 15 seconds left to act
+Hero calls 835
+villain one folds
+BigStack_99 folds
+shorty shows [Kd Qd]
+Hero shows [Ah Jh]
+*** FLOP *** [2c Jd 9h]
+*** TURN *** [2c Jd 9h] [Ks]
+*** RIVER *** [2c Jd 9h Ks] [3s]
+shorty shows two pair, Kings and Queens
+Hero shows a pair of Jacks
+shorty wins the pot (1,970) with two pair, Kings and Queens
+*** SUMMARY ***
+Total pot 1,970 | Rake 0
+Board: [2c Jd 9h Ks 3s]
+Seat 1: Hero (button) showed [Ah Jh] and lost with a pair of Jacks
+Seat 3: villain one (small blind) folded before the Flop
+Seat 4: BigStack_99 (big blind) folded before the Flop
+Seat 6: shorty showed [Kd Qd] and won (1,970) with two pair, Kings and Queens
+
+
+
+Full Tilt Poker Game #23386075400: $10 + $1 Sit & Go (189923499), Table 1 - 300/600 Ante 75 - No Limit Hold'em - 22:51:19 ET - 2010/08/30
+Seat 1: Hero (1,315)
+Seat 3: villain one (1,540)
+Seat 4: BigStack_99 (5,645)
+Hero antes 75
+villain one antes 75
+BigStack_99 antes 75
+BigStack_99 posts the small blind of 300
+Hero posts the big blind of 600
+The button is in seat #3
+*** HOLE CARDS ***
+Dealt to Hero [8s 8c]
+villain one folds
+BigStack_99 raises to 5,570, and is all in
+Hero calls 640, and is all in
+BigStack_99 shows [Ac 4d]
+Hero shows [8s 8c]
+Uncalled bet of 4,330 returned to BigStack_99
+*** FLOP *** [5c Td 9h]
+*** TURN *** [5c Td 9h] [2s]
+*** RIVER *** [5c Td 9h 2s] [3s]
+Hero wins the pot (2,705) with a pair of Eights
+*** SUMMARY ***
+Total pot 2,705 | Rake 0
+Board: [5c Td 9h 2s 3s]
+Seat 1: Hero (big blind) showed [8s 8c] and won (2,705) with a pair of Eights
+Seat 3: villain one (button) didn't bet (folded)
+Seat 4: BigStack_99 (small blind) showed [Ac 4d] and lost with Ace Ten high
+
+
+
+Full Tilt Poker Game #23386075488: $10 + $1 Sit & Go (189923499), Table 1 - 300/600 Ante 75 - No Limit Hold'em - 22:52:45 ET - 2010/08/30
+Seat 1: Hero (2,705)
+Seat 4: BigStack_99 (5,795)
+Hero antes 75
+BigStack_99 antes 75
+BigStack_99 posts the big blind of 600
+The button is in seat #1
+*** HOLE CARDS ***
+Dealt to Hero [Kc 7d]
+Hero raises to 1,200
+BigStack_99 calls 600
+*** FLOP *** [Kh 7s 2d]
+BigStack_99 checks
+Hero bets 1,430, and is all in
+BigStack_99 folds
+Uncalled bet of 1,430 returned to Hero
+Hero mucks
+Hero wins the pot (2,550)
+*** SUMMARY ***
+Total pot 2,550 | Rake 0
+Board: [Kh 7s 2d]
+Seat 1: Hero (button) collected (2,550), mucked
+Seat 4: BigStack_99 (big blind) folded on the Flop
+
+
+
+Full Tilt Poker Game #23386075499: $2 + $0.25 Tournament (190000001), Table 14 - NL Hold'em - 25/50 - 23:05:00 ET - 2010/08/30
+Seat 2: Hero (1,500)
+Seat 5: other (1,500)
+Hero posts the small blind of 25
+other posts the big blind of 50
+The button is in seat #2
+*** HOLE CARDS ***
+Dealt to Hero [6c 6d]
+Hero raises to 1,500, and is all in
+other folds
+Uncalled bet of 1,450 returned to Hero
+Hero mucks
+Hero wins the pot (100)
+*** SUMMARY ***
+Total pot 100 | Rake 0
+Seat 2: Hero (small blind) collected (100), mucked
+Seat 5: other (big blind) folded before the Flop
+
+
+
+Full Tilt Poker Game #23386075500: $2 + $0.25 Tournament (190000001), Table 14 - NL Hold'em - 25/50 - 23:06:00 ET - 2010/08/30
+Seat 2: Hero (1,550)
+Seat 5: other (1,450)
+The button is in seat #5
+*** HOLE CARDS ***
+Dealt to

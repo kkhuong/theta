@@ -1,0 +1,7 @@
+{
+  "versionUrl": "https://raw.githubusercontent.com/kkhuong/software-version/main/theta-version.txt",
+  "versionRepo": "git@github.com:kkhuong/software-version.git",
+  "versionKey": "5f5fdd2dae10cc96fbacce601f2d13d5efb331b4b432b1a3112cb4bec740a6d0",
+  "mirrorRemote": "mirror-theta",
+  "mirrorUrl": "https://github.com/kkhuong/theta.git"
+}

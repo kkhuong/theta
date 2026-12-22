@@ -1,0 +1,16 @@
+[package]
+name = "theta-payout"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "theta's payout foundation: chip EV and chip units, ICM by place (Malmuth-Harville), MTT ICM and DE-ICM, bounties, satellites"
+
+[dependencies]
+theta-runtime = { path = "../theta-runtime" }
+serde_json = "1"
+# Pinned as in theta-runtime (jmath): mttstacks uses its fdlibm functions.
+libm = "=0.2.16"
+
+[dev-dependencies]
+# float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }

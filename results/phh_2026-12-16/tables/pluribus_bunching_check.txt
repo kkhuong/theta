@@ -1,0 +1,6 @@
+first-in folds | hands | aces in folded hands (x random) | broadways in folded hands (x random) | aces left in the other cards (x random)
+1 | 1764 | 4.14% (0.54x, se 0.34) | 31.1% (0.81x) | 7.83% (1.018x)
+2 | 1950 | 4.69% (0.61x, se 0.24) | 31.2% (0.81x) | 7.94% (1.032x)
+3 | 1933 | 4.45% (0.58x, se 0.19) | 30.5% (0.79x) | 8.12% (1.055x)
+4 | 1480 | 3.70% (0.48x, se 0.17) | 29.8% (0.77x) | 8.42% (1.094x)
+5 | 1058 | 3.13% (0.41x, se 0.17) | 28.3% (0.73x) | 8.78% (1.141x)

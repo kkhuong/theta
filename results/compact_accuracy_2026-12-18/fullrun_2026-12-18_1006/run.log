@@ -1,0 +1,34 @@
+start Fri Dec 18 10:06:00 PST 2026
+WATCHDOG: swap 3158.56 -> 4412.88 MB, free+inactive 16 %: killing
+Traceback (most recent call last):
+  File "results/compact_accuracy_2026-12-18/fullrun.sn", line 15, in <module>
+    r = call('postflop_solve', req)
+  File "results/compact_accuracy_2026-12-18/fullrun.sn", line 12, in call
+    with urllib.request.urlopen(r, timeout=24 * 3600) as f:
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "~/.snake/lib/snake0.15/urllib/request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "~/.snake/lib/snake0.15/urllib/request.py", line 489, in open
+    response = self._open(req, data)
+  File "~/.snake/lib/snake0.15/urllib/request.py", line 506, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+                              '_open', req)
+  File "~/.snake/lib/snake0.15/urllib/request.py", line 466, in _call_chain
+    result = func(*args)
+  File "~/.snake/lib/snake0.15/urllib/request.py", line 1364, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/.snake/lib/snake0.15/urllib/request.py", line 1339, in do_open
+    r = h.getresponse()
+  File "~/.snake/lib/snake0.15/http/client.py", line 1490, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "~/.snake/lib/snake0.15/http/client.py", line 350, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "~/.snake/lib/snake0.15/http/client.py", line 314, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+                             " response")
+http.client.RemoteDisconnected: Remote end closed connection without response
+end Fri Dec 18 10:07:05 PST 2026

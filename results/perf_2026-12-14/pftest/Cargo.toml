@@ -1,0 +1,16 @@
+[package]
+name = "theta_postflop"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+path = "../../../crates/theta-postflop/src/lib.rs"
+
+[dependencies]
+rayon = "1"
+
+[profile.release]
+lto = "thin"

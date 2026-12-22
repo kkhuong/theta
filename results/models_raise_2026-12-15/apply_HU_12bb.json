@@ -1,0 +1,454 @@
+{
+ "corrected": {
+  "seats": {
+   "BB": {
+    "model": "vault population",
+    "kind": "vault",
+    "evidence": {
+     "measured": 271,
+     "estimated": 0,
+     "measured_samples": 405252
+    }
+   }
+  },
+  "hero": null,
+  "trust": null,
+  "decisions": 4,
+  "modelled": 4,
+  "nodes": [
+   {
+    "path": "[F]",
+    "seat": "BB",
+    "spot": "rfi",
+    "actions": [
+     "X"
+    ],
+    "evidence": "measured",
+    "model_position": "any",
+    "model_spot": "rfi",
+    "targets": {
+     "allin": {
+      "value": 0.0766,
+      "evidence": "measured",
+      "n": 21593
+     },
+     "raise": {
+      "value": 0.1671,
+      "evidence": "measured",
+      "n": 21593
+     },
+     "call": {
+      "value": 0.0382,
+      "evidence": "measured",
+      "n": 21593
+     },
+     "fold": {
+      "value": 0.7181,
+      "evidence": "measured",
+      "n": 21593
+     }
+    },
+    "frequencies": {
+     "call": 1.0
+    },
+    "equilibrium": {
+     "call": 1.0
+    }
+   },
+   {
+    "path": "[C0.5]",
+    "seat": "BB",
+    "spot": "vs_limp",
+    "actions": [
+     "F",
+     "X",
+     "R2"
+    ],
+    "evidence": "measured",
+    "model_position": "BB",
+    "model_spot": "vs_limp",
+    "targets": {
+     "allin": {
+      "value": 0.0953,
+      "evidence": "measured",
+      "n": 577
+     },
+     "raise": {
+      "value": 0.1508,
+      "evidence": "measured",
+      "n": 577
+     },
+     "call": {
+      "value": 0.7366,
+      "evidence": "measured",
+      "n": 577
+     },
+     "fold": {
+      "value": 0.0173,
+      "evidence": "measured",
+      "n": 577
+     }
+    },
+    "frequencies": {
+     "raise": 0.2461,
+     "call": 0.7366,
+     "fold": 0.0173
+    },
+    "equilibrium": {
+     "raise": 0.2904,
+     "call": 0.7096,
+     "fold": 0.0
+    }
+   },
+   {
+    "path": "[C0.5, R2, R11]",
+    "seat": "BB",
+    "spot": "vs_3bet",
+    "actions": [
+     "F",
+     "C9"
+    ],
+    "evidence": "measured",
+    "model_position": "any",
+    "model_spot": "vs_3bet",
+    "targets": {
+     "allin": {
+      "value": 0.0,
+      "evidence": "measured",
+      "n": 87,
+      "uncorrected": 0.0616
+     },
+     "raise": {
+      "value": 0.0,
+      "evidence": "measured",
+      "n": 87,
+      "uncorrected": 0.0148
+     },
+     "call": {
+      "value": 0.3678,
+      "evidence": "measured",
+      "n": 87,
+      "uncorrected": 0.4343
+     },
+     "fold": {
+      "value": 0.6322,
+      "evidence": "measured",
+      "n": 87,
+      "uncorrected": 0.4893
+     }
+    },
+    "frequencies": {
+     "call": 0.3678,
+     "fold": 0.6322
+    },
+    "correction": {
+     "situation": {
+      "raiser": "SB",
+      "faced_bb": 11.0,
+      "effective_bb": 12.0,
+      "faced_pct": 91.7,
+      "size": "60%+",
+      "stack": "12-20bb"
+     },
+     "applied": true,
+     "note": "Corrected for this raise",
+     "cell": {
+      "raiser": "SB",
+      "size": "60%+",
+      "stack": "12-20bb"
+     },
+     "evidence": "measured",
+     "n": 87,
+     "before": {
+      "fold": 0.4893,
+      "call": 0.4343,
+      "raise": 0.0148,
+      "allin": 0.0616
+     },
+     "after": {
+      "fold": 0.6322,
+      "call": 0.3678,
+      "raise": 0.0,
+      "allin": 0.0
+     }
+    },
+    "equilibrium": {
+     "call": 0.6714,
+     "fold": 0.3286
+    }
+   },
+   {
+    "path": "[R2]",
+    "seat": "BB",
+    "spot": "vs_open",
+    "actions": [
+     "F",
+     "C1",
+     "R11"
+    ],
+    "evidence": "measured",
+    "model_position": "BB",
+    "model_spot": "vs_open",
+    "targets": {
+     "allin": {
+      "value": 0.17018297999999998,
+      "evidence": "measured",
+      "n": 47,
+      "uncorrected": 0.0493
+     },
+     "raise": {
+      "value": 0.04259574000000001,
+      "evidence": "measured",
+      "n": 47,
+      "uncorrected": 0.0197
+     },
+     "call": {
+      "value": 0.31906809,
+      "evidence": "measured",
+      "n": 47,
+      "uncorrected": 0.34
+     },
+     "fold": {
+      "value": 0.4680531900000001,
+      "evidence": "measured",
+      "n": 47,
+      "uncorrected": 0.5909
+     }
+    },
+    "frequencies": {
+     "allin": 0.2128,
+     "call": 0.3191,
+     "fold": 0.4681
+    },
+    "correction": {
+     "situation": {
+      "raiser": "SB",
+      "faced_bb": 2.0,
+      "effective_bb": 12.0,
+      "faced_pct": 16.7,
+      "size": "10-20%",
+      "stack": "12-20bb"
+     },
+     "applied": true,
+     "note": "Corrected for this raise",
+     "cell": {
+      "raiser": "SB",
+      "size": "10-20%",
+      "stack": "12-20bb"
+     },
+     "evidence": "measured",
+     "n": 47,
+     "before": {
+      "fold": 0.5909,
+      "call": 0.34,
+      "raise": 0.0197,
+      "allin": 0.0493
+     },
+     "after": {
+      "fold": 0.4681,
+      "call": 0.3191,
+      "raise": 0.0426,
+      "allin": 0.1702
+     }
+    },
+    "equilibrium": {
+     "allin": 0.1129,
+     "call": 0.8871,
+     "fold": 0.0
+    }
+   }
+  ],
+  "equilibrium_iterations": 300
+ },
+ "plain": {
+  "seats": {
+   "BB": {
+    "model": "vault population",
+    "kind": "vault",
+    "evidence": {
+     "measured": 271,
+     "estimated": 0,
+     "measured_samples": 405252
+    }
+   }
+  },
+  "hero": null,
+  "trust": null,
+  "decisions": 4,
+  "modelled": 4,
+  "nodes": [
+   {
+    "path": "[F]",
+    "seat": "BB",
+    "spot": "rfi",
+    "actions": [
+     "X"
+    ],
+    "evidence": "measured",
+    "model_position": "any",
+    "model_spot": "rfi",
+    "targets": {
+     "allin": {
+      "value": 0.0766,
+      "evidence": "measured",
+      "n": 21593
+     },
+     "raise": {
+      "value": 0.1671,
+      "evidence": "measured",
+      "n": 21593
+     },
+     "call": {
+      "value": 0.0382,
+      "evidence": "measured",
+      "n": 21593
+     },
+     "fold": {
+      "value": 0.7181,
+      "evidence": "measured",
+      "n": 21593
+     }
+    },
+    "frequencies": {
+     "call": 1.0
+    },
+    "equilibrium": {
+     "call": 1.0
+    }
+   },
+   {
+    "path": "[C0.5]",
+    "seat": "BB",
+    "spot": "vs_limp",
+    "actions": [
+     "F",
+     "X",
+     "R2"
+    ],
+    "evidence": "measured",
+    "model_position": "BB",
+    "model_spot": "vs_limp",
+    "targets": {
+     "allin": {
+      "value": 0.0953,
+      "evidence": "measured",
+      "n": 577
+     },
+     "raise": {
+      "value": 0.1508,
+      "evidence": "measured",
+      "n": 577
+     },
+     "call": {
+      "value": 0.7366,
+      "evidence": "measured",
+      "n": 577
+     },
+     "fold": {
+      "value": 0.0173,
+      "evidence": "measured",
+      "n": 577
+     }
+    },
+    "frequencies": {
+     "raise": 0.2461,
+     "call": 0.7366,
+     "fold": 0.0173
+    },
+    "equilibrium": {
+     "raise": 0.2904,
+     "call": 0.7096,
+     "fold": 0.0
+    }
+   },
+   {
+    "path": "[C0.5, R2, R11]",
+    "seat": "BB",
+    "spot": "vs_3bet",
+    "actions": [
+     "F",
+     "C9"
+    ],
+    "evidence": "measured",
+    "model_position": "any",
+    "model_spot": "vs_3bet",
+    "targets": {
+     "allin": {
+      "value": 0.0616,
+      "evidence": "measured",
+      "n": 1218
+     },
+     "raise": {
+      "value": 0.0148,
+      "evidence": "measured",
+      "n": 1218
+     },
+     "call": {
+      "value": 0.4343,
+      "evidence": "measured",
+      "n": 1218
+     },
+     "fold": {
+      "value": 0.4893,
+      "evidence": "measured",
+      "n": 1218
+     }
+    },
+    "frequencies": {
+     "call": 0.4702,
+     "fold": 0.5298
+    },
+    "equilibrium": {
+     "call": 0.6714,
+     "fold": 0.3286
+    }
+   },
+   {
+    "path": "[R2]",
+    "seat": "BB",
+    "spot": "vs_open",
+    "actions": [
+     "F",
+     "C1",
+     "R11"
+    ],
+    "evidence": "measured",
+    "model_position": "BB",
+    "model_spot": "vs_open",
+    "targets": {
+     "allin": {
+      "value": 0.0493,
+      "evidence": "measured",
+      "n": 4459
+     },
+     "raise": {
+      "value": 0.0197,
+      "evidence": "measured",
+      "n": 4459
+     },
+     "call": {
+      "value": 0.34,
+      "evidence": "measured",
+      "n": 4459
+     },
+     "fold": {
+      "value": 0.5909,
+      "evidence": "measured",
+      "n": 4459
+     }
+    },
+    "frequencies": {
+     "allin": 0.069,
+     "call": 0.34,
+     "fold": 0.591
+    },
+    "equilibrium": {
+     "allin": 0.1129,
+     "call": 0.8871,
+     "fold": 0.0
+    }
+   }
+  ],
+  "equilibrium_iterations": 300
+ }
+}

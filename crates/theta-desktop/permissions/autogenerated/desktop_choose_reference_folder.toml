@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-choose-reference-folder"
+description = "Enables the desktop_choose_reference_folder command without any pre-configured scope."
+commands.allow = ["desktop_choose_reference_folder"]
+
+[[permission]]
+identifier = "deny-desktop-choose-reference-folder"
+description = "Denies the desktop_choose_reference_folder command without any pre-configured scope."
+commands.deny = ["desktop_choose_reference_folder"]

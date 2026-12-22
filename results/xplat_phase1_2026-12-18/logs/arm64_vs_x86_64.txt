@@ -1,0 +1,21 @@
+# arm64 (native fast-test build) vs x86_64 baseline under Rosetta 2, same-bits.sh outputs (normalised), 2026-12-18
+same       nash_cev
+same       nash_fgs
+same       nash_icm
+DIFFERENT  nash_mtt_de
+same       nash_mtt_hrc
+same       postflop_flop_f32
+same       postflop_river_icm
+same       postflop_turn_16bit
+same       postflop_turn_compact
+same       postflop_turn_f32
+same       upi_river_auto
+same       upi_river_original_pio
+same       upi_river_pio_cfr
+same       upi_river_v4_large
+same       upi_river_v4_small
+same       upi_turn_auto
+same       upi_turn_original_pio
+same       upi_turn_pio_cfr
+same       upi_turn_v4_large
+same       upi_turn_v4_small

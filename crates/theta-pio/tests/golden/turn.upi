@@ -1,0 +1,39 @@
+# Turn: chance nodes, a lock line and a save round trip ({ALG}).
+set_end_string END
+set_threads 4
+set_range OOP KK,QQ,AK,AQ,65s,T9s,JTs
+set_range IP QQ,JJ,AQ,KQ,98s
+set_board KcQd7h4s
+set_pot 0 0 100
+set_eff_stack 150
+set_bet_sizes oop,turn,bet,75
+set_bet_sizes ip,turn,bet,75
+set_bet_sizes oop,turn,raise,allin
+set_bet_sizes ip,turn,raise,allin
+set_bet_sizes oop,river,bet,100
+set_bet_sizes ip,river,bet,100
+set_algorithm {ALG}
+build_tree
+go 25 steps
+wait_for_solver
+calc_results
+show_children r:0:c:c
+show_strategy r:0
+show_regrets r:0:b75
+show_strategy r:0:c:c:2c
+show_strategy r:0:b75:c:3h
+calc_ev OOP r:0
+calc_ev IP r:0:c:c:2c
+show_node r:0:b75:c:Ah
+lock_line r:0:c
+go 10 steps
+wait_for_solver
+calc_results
+show_strategy r:0:c
+unlock_line r:0:c
+dump_tree {TMP}/turn.cfr
+free_tree
+load_tree {TMP}/turn.cfr
+calc_results
+show_strategy r:0
+calc_ev IP r:0:c:c:2c

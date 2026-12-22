@@ -1,0 +1,16 @@
+spot	coarse_rule	coarse_iterations	iterations	to_0.5	to_0.4	to_0.3	to_0.2	fine_ms
+turn_Ks7d2c4h	cold		333	120	150	187	333	6747
+turn_Ks7d2c4h	middle (Fast mode's)	50	233	120	150	187	233	4717
+turn_Ks7d2c4h	geometric	50	233	120	150	187	233	4917
+turn_Qs8s3s2d	cold		433	150	187	333	433	6174
+turn_Qs8s3s2d	middle (Fast mode's)	50	283	187	187	233	283	3940
+turn_Qs8s3s2d	geometric	50	333	150	150	283	333	4835
+turn_Th9h6c2d	cold		283	96	96	283	283	2570
+turn_Th9h6c2d	middle (Fast mode's)	40	333	96	120	120	333	3152
+turn_Th9h6c2d	geometric	40	283	96	96	120	283	2604
+turn_Ah9d4cJs	cold		187	120	150	150	187	2641
+turn_Ah9d4cJs	middle (Fast mode's)	50	233	120	150	187	233	3112
+turn_Ah9d4cJs	geometric	50	187	120	120	150	187	2590
+flop_Qs8s3s	cold		533	333	383	533		208867
+flop_Qs8s3s	middle (Fast mode's)	62	433	233	283	433		189306
+flop_Qs8s3s	geometric	77	683	333	383	683		276159

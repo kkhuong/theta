@@ -1,0 +1,1 @@
+RESULT {"spot":"turn","payoff":"plain","storage":"f32","path":"wgpu","iterations":100,"build_cold_ms":2077.471885,"build_warm_ms":16.927745,"first_iter_ms":3.648512,"ms_per_iter":1.784744,"sync_ms":16.366393,"units":250,"gain_pct":0.409761,"ev_oop":320.787065,"ev_ip":679.212956,"bits":"4d72401a03d28e55","error":""}

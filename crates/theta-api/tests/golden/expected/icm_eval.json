@@ -1,0 +1,49 @@
+{
+  "case": "icm_eval",
+  "about": "icm and eval",
+  "steps": [
+    {
+      "op": "icm",
+      "json": {
+        "equities": [
+          35.7377345,
+          28.6212121,
+          22.8506494,
+          12.790404
+        ]
+      },
+      "text": [
+        "        5000 -> 35.7377",
+        "        3000 -> 28.6212",
+        "        2000 -> 22.8506",
+        "        1000 -> 12.7904"
+      ]
+    },
+    {
+      "op": "icm",
+      "error": "between 1 and 20 stacks are supported"
+    },
+    {
+      "op": "eval",
+      "json": {
+        "strength": 7462
+      },
+      "text": [
+        "7462"
+      ]
+    },
+    {
+      "op": "eval",
+      "json": {
+        "strength": 172
+      },
+      "text": [
+        "172"
+      ]
+    },
+    {
+      "op": "eval",
+      "error": "expected seven distinct cards"
+    }
+  ]
+}

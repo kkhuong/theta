@@ -1,0 +1,381 @@
+//! The `equity` argument of `nash` and `postflop_solve` (one vocabulary preflop and postflop): how final stacks are
+//! valued (chip EV with rake, ICM, MTT ICM, satellites, FGS; bounties) and its conversion into theta-preflop's
+//! `EquityModel`. Moved here from theta-api's `nash` in refactor phase 6, so that the postflop sessions take the same
+//! argument without theta-api.
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+use theta_preflop::betting::{Rake, RakeType};
+use theta_preflop::nash::{Bounty, EquityModel};
+
+#[derive(Deserialize)]
+#[serde(tag = "model", rename_all = "snake_case", deny_unknown_fields)]
+pub enum EquityArgs {
+    ChipEv {
+        #[serde(default)]
+        rake: Option<RakeArgs>,
+    },
+    Icm {
+        payouts: Vec<f64>,
+        #[serde(default)]
+        bounty: Option<BountyArgs>,
+    },
+    MttIcm {
+        payouts: Vec<f64>,
+        other_stacks: Vec<f64>,
+        #[serde(default)]
+        bounty: Option<BountyArgs>,
+        #[serde(default)]
+        other_bounty: f64,
+        #[serde(default)]
+        method: MttMethodArg,
+    },
+    /// A satellite: flat seat prizes (theta_preflop::satellite::payouts), ICM of the table or the field.
+    Satellite {
+        seats: usize,
+        seat_value: f64,
+        #[serde(default)]
+        extra: Vec<f64>,
+        #[serde(default)]
+        other_stacks: Option<Vec<f64>>,
+        #[serde(default)]
+        bounty: Option<BountyArgs>,
+        #[serde(default)]
+        other_bounty: f64,
+        #[serde(default)]
+        milestone: Option<MilestoneArgs>,
+    },
+    Fgs {
+        payouts: Vec<f64>,
+        #[serde(default = "default_depth")]
+        depth: usize,
+        #[serde(default = "default_depth")]
+        depth_3way: usize,
+        #[serde(default)]
+        next_level: Option<NextLevelArgs>,
+        #[serde(default)]
+        bounty: Option<BountyArgs>,
+        /// HRC's "Auto Depth": the depth comes from these rules and the number of players (`fgsdepth`).
+        #[serde(default)]
+        depth_rules: Option<String>,
+    },
+    /// Tournament continuation values (experiment E1, theta_preflop::continuation).
+    Continuation {
+        payouts: Vec<f64>,
+        #[serde(default)]
+        players: usize,
+        #[serde(default)]
+        steps: usize,
+        #[serde(default)]
+        max_active: usize,
+    },
+}
+
+/// How tournament ICM is computed (`method` of `mtt_icm`).
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MttMethodArg {
+    #[default]
+    Auto,
+    Hrc,
+    De,
+}
+
+pub fn default_depth() -> usize {
+    1
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NextLevelArgs {
+    pub at_depth: usize,
+    pub big_blind: f64,
+    pub small_blind: f64,
+    #[serde(default)]
+    pub ante: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MilestoneArgs {
+    pub target: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum BountyArgs {
+    Knockout { amount: f64 },
+    Progressive { bounties: Vec<f64>, #[serde(default = "default_factor")] factor: f64 },
+}
+
+pub fn default_factor() -> f64 {
+    0.5
+}
+
+impl EquityArgs {
+    /// The engine's equity model for these arguments (amounts in chips become hundredths).
+    pub fn into_model(self) -> Result<EquityModel, String> {
+        Ok(match self {
+            EquityArgs::Icm { payouts, bounty } => {
+                check_payouts(&payouts)?;
+                EquityModel::Icm { payouts, bounty: bounty.map(Into::into) }
+            }
+            EquityArgs::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => {
+                check_payouts(&payouts)?;
+                if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+                    return Err("other_stacks must be positive numbers".into());
+                }
+                let method = match method {
+                    MttMethodArg::Auto => theta_preflop::mtt_de::MttMethod::Auto,
+                    MttMethodArg::Hrc => theta_preflop::mtt_de::MttMethod::Hrc,
+                    MttMethodArg::De => theta_preflop::mtt_de::MttMethod::De,
+                };
+                EquityModel::MttIcm { payouts, other_stacks, bounty: bounty.map(Into::into), other_bounty, method }
+            }
+            EquityArgs::Satellite { seats, seat_value, extra, other_stacks, bounty, other_bounty, milestone } => {
+                if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
+                    return Err("a satellite needs at least one seat and a positive seat_value".into());
+                }
+                if let Some(MilestoneArgs { target }) = milestone {
+                    if !(target.is_finite() && target > 0.0) {
+                        return Err("milestone.target must be a positive number of chips".into());
+                    }
+                    if other_stacks.is_some() || bounty.is_some() {
+                        return Err("a milestone satellite takes seats, seat_value, extra and milestone only (no other_stacks or bounty yet)".into());
+                    }
+                    return Ok(EquityModel::Milestone { seats, seat_value, extra, target });
+                }
+                let payouts = theta_preflop::satellite::payouts(seats, seat_value, &extra);
+                check_payouts(&payouts)?;
+                match other_stacks {
+                    Some(other_stacks) => {
+                        if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+                            return Err("other_stacks must be positive numbers".into());
+                        }
+                        EquityModel::MttIcm {
+                            payouts,
+                            other_stacks,
+                            bounty: bounty.map(Into::into),
+                            other_bounty,
+                            method: theta_preflop::mtt_de::MttMethod::Auto,
+                        }
+                    }
+                    None => EquityModel::Icm { payouts, bounty: bounty.map(Into::into) },
+                }
+            }
+            EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules: _ } => {
+                check_payouts(&payouts)?;
+                let next_level = next_level.map(|l| theta_preflop::fgs::NextLevel {
+                    at_depth: l.at_depth,
+                    big_blind: units(l.big_blind),
+                    small_blind: units(l.small_blind),
+                    ante: units(l.ante),
+                });
+                EquityModel::Fgs { payouts, bounty: bounty.map(Into::into), depth, depth_3way, next_level }
+            }
+            EquityArgs::Continuation { payouts, players, steps, max_active } => {
+                check_payouts(&payouts)?;
+                EquityModel::Continuation {
+                    payouts,
+                    options: theta_preflop::continuation::Options { players, steps, max_active },
+                    table: Default::default(),
+                }
+            }
+            EquityArgs::ChipEv { rake } => EquityModel::ChipEv {
+                rake: rake
+                    .map(|r| {
+                        if !(0.0..=1.0).contains(&r.fraction) || !r.cap.is_finite() || r.cap < 0.0 {
+                            return Err("rake needs a fraction between 0 and 1 and a cap of at least 0".to_string());
+                        }
+                        Ok(r)
+                    })
+                    .transpose()?
+                    .map(|r| Rake {
+                    fraction: r.fraction,
+                    cap: units(r.cap),
+                    kind: match r.kind {
+                        RakeKind::NoFlopNoDrop => RakeType::NoFlopNoDrop,
+                        RakeKind::GgNetwork => RakeType::GgNetwork,
+                        RakeKind::Full => RakeType::Full,
+                    },
+                }),
+            },
+        })
+    }
+}
+
+impl Default for EquityArgs {
+    fn default() -> Self {
+        EquityArgs::ChipEv { rake: None }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RakeArgs {
+    pub fraction: f64,
+    pub cap: f64,
+    #[serde(default, rename = "type")]
+    pub kind: RakeKind,
+}
+
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum RakeKind {
+    /// No rake unless there is a showdown.
+    NoFlopNoDrop,
+    /// Without a showdown, only re-raised pots are raked.
+    GgNetwork,
+    #[default]
+    Full,
+}
+
+/// Payouts as the equity models take them: at least one, none negative.
+pub fn check_payouts(payouts: &[f64]) -> Result<(), String> {
+    if payouts.is_empty() || payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
+        return Err("payouts must be non-negative numbers".into());
+    }
+    Ok(())
+}
+
+impl From<BountyArgs> for Bounty {
+    fn from(b: BountyArgs) -> Self {
+        match b {
+            BountyArgs::Knockout { amount } => Bounty::Knockout(amount),
+            BountyArgs::Progressive { bounties, factor } => Bounty::Progressive { bounties, factor },
+        }
+    }
+}
+
+/// Chips to the engine's integer hundredths.
+pub fn units(chips: f64) -> i64 {
+    (chips * 100.0).round() as i64
+}
+
+/// The JSON schema of the `equity` argument (`nash`'s, and `postflop_solve`'s through the postflop sessions).
+pub fn schema() -> Value {
+    let bounty = json!({
+        "description": "Bounty tournament. Bounties are in the same unit as the payouts.",
+        "oneOf": [
+            {
+                "type": "object", "additionalProperties": false, "required": ["type", "amount"],
+                "properties": {
+                    "type": {"const": "knockout"},
+                    "amount": {"type": "number", "description": "Bounty on every player, paid in full to whoever busts them."}
+                }
+            },
+            {
+                "type": "object", "additionalProperties": false, "required": ["type", "bounties"],
+                "properties": {
+                    "type": {"const": "progressive"},
+                    "bounties": {"type": "array", "items": {"type": "number"}, "description": "Current bounty on each player, in seat order."},
+                    "factor": {"type": "number", "default": 0.5, "description": "Share of a busted player's bounty paid out; the rest goes onto the winner's bounty."}
+                }
+            }
+        ]
+    });
+    json!({
+        "description": "How final stacks are valued. Default is chip EV without rake.",
+        "default": {"model": "chip_ev"},
+        "oneOf": [
+            {
+                "type": "object", "additionalProperties": false, "required": ["model"],
+                "properties": {
+                    "model": {"const": "chip_ev"},
+                    "rake": {
+                        "type": "object", "additionalProperties": false, "required": ["fraction", "cap"],
+                        "properties": {
+                            "fraction": {"type": "number", "description": "Share of the pot, e.g. 0.05."},
+                            "cap": {"type": "number", "description": "Largest rake per hand, in chips."},
+                            "type": {
+                                "enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full",
+                                "description": "Which pots without a showdown are raked."
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "type": "object", "additionalProperties": false, "required": ["model", "seats", "seat_value"],
+                "description": "A satellite: the top seats places each win a seat worth seat_value, then extra \
+                                (bubble cash, best first). ICM with those flat prizes: of this table, or with \
+                                other_stacks of the whole field (as mtt_icm).",
+                "properties": {
+                    "model": {"const": "satellite"},
+                    "seats": {"type": "integer", "minimum": 1},
+                    "seat_value": {"type": "number"},
+                    "extra": {"type": "array", "items": {"type": "number"}, "default": []},
+                    "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks at the other tables: the whole field (mtt_icm)."},
+                    "bounty": bounty,
+                    "other_bounty": {"type": "number", "default": 0},
+                    "milestone": {"type": "object", "additionalProperties": false, "required": ["target"],
+                                  "description": "A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM.",
+                                  "properties": {"target": {"type": "number"}}}
+                }
+            },
+            {
+                "type": "object", "additionalProperties": false, "required": ["model", "payouts", "other_stacks"],
+                "description": "ICM for one table of a larger tournament.",
+                "properties": {
+                    "model": {"const": "mtt_icm"},
+                    "payouts": {"type": "array", "items": {"type": "number"}, "description": "All prizes from first place down."},
+                    "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players at the other tables, in chips."},
+                    "bounty": bounty,
+                    "other_bounty": {"type": "number", "default": 0, "description": "With a progressive bounty: average bounty on the players at the other tables."},
+                    "method": {"enum": ["auto", "hrc", "de"], "default": "auto", "description": "\"auto\": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as \"auto\"."}
+                }
+            },
+            {
+                "type": "object", "additionalProperties": false, "required": ["model", "payouts"],
+                "description": "Tournament continuation values (experiment E1, results/experiments_2026-12-14.md): \
+                                the stacks after the hand are valued by solving the rest of the tournament \
+                                (push/fold at these blinds and ante, value iteration over a grid of stacks) for \
+                                the last 2 to 4 players instead of the ICM formula; with more players left, ICM. \
+                                The table is solved when the hand is (about a minute for 3 players on 11 cores) \
+                                and kept for this process. Better than ICM and FGS when evaluated in that model.",
+                "properties": {
+                    "model": {"const": "continuation"},
+                    "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
+                    "players": {"type": "integer", "minimum": 2, "maximum": 4, "description": "Most players solved (default: the players at the table, at most 3; 4 takes much longer)."},
+                    "steps": {"type": "integer", "minimum": 6, "maximum": 400, "default": 60, "description": "Grid steps of the chips in play with 3 players (heads-up 8/3 as many, 4 players 24); stacks between grid points are interpolated."},
+                    "max_active": {"type": "integer", "minimum": 2, "maximum": 3, "default": 2, "description": "Players in a pot in the solved future hands (2: about 10x faster, a third player folds after a jam and a call)."}
+                }
+            },
+            {
+                "type": "object", "additionalProperties": false, "required": ["model", "payouts"],
+                "description": "Future Game Simulation: ICM after playing out the next hands with approximate \
+                                strategies, so that upcoming blinds are accounted for. Slower with each level of depth.",
+                "properties": {
+                    "model": {"const": "fgs"},
+                    "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
+                    "depth": {"type": "integer", "default": 1, "minimum": 0, "maximum": 20, "description": "Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."},
+                    "depth_3way": {"type": "integer", "default": 1, "description": "Three-way pots are followed up only while the depth is below this."},
+                    "depth_rules": {
+                        "type": "string",
+                        "description": "HRC's \"Auto Depth\": take the depth from depth rules and the number of players \
+                                        instead of depth. \"auto\" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, \
+                                        otherwise 1); or give rules as \"min players,max players,depth;..\", the first \
+                                        that matches counts (see the fgs_depth operation)."
+                    },
+                    "next_level": {
+                        "type": "object", "additionalProperties": false, "required": ["at_depth", "big_blind", "small_blind"],
+                        "description": "Blinds go up for the simulated hands from this depth on.",
+                        "properties": {
+                            "at_depth": {"type": "integer", "minimum": 1},
+                            "big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number", "default": 0}
+                        }
+                    },
+                    "bounty": bounty
+                }
+            },
+            {
+                "type": "object", "additionalProperties": false, "required": ["model", "payouts"],
+                "properties": {
+                    "model": {"const": "icm"},
+                    "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
+                    "bounty": bounty
+                }
+            }
+        ]
+    })
+}

@@ -1,0 +1,30 @@
+# A theta-website MCP session (stdio JSON-RPC): one process keeps solved spots open, so many postflop_node reads
+# are cheap.   from mcp import Theta; t = Theta(BIN); t.call('postflop_solve', {...})
+import json, subprocess, os, tempfile
+class Theta:
+    def __init__(self, website_bin, root=None):
+        self.root = root or tempfile.mkdtemp(prefix='theta-mcp-')
+        env = dict(os.environ, THETA_TUNE='off', THETA_CACHE='off')
+        self.p = subprocess.Popen([website_bin, 'mcp', '--root', self.root], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True, bufsize=1)
+        self.n = 0
+        self._rpc('initialize', {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'gtow-exact', 'version': '1'}})
+        self.p.stdin.write(json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) + '\n')
+    def _rpc(self, method, params):
+        self.n += 1
+        self.p.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': self.n, 'method': method, 'params': params}) + '\n')
+        while True:
+            line = self.p.stdout.readline()
+            if not line:
+                raise SystemExit('theta mcp exited')
+            m = json.loads(line)
+            if m.get('id') == self.n:
+                return m
+    def call(self, op, args):
+        m = self._rpc('tools/call', {'name': op, 'arguments': args})
+        r = m['result']
+        text = r['content'][0]['text']
+        if r.get('isError'):
+            raise RuntimeError(f'{op}: {text[:500]}')
+        return json.loads(text)
+    def close(self):
+        self.p.stdin.close(); self.p.wait()

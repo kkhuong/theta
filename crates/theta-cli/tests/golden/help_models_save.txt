@@ -1,0 +1,17 @@
+$ theta models save --help
+exit: 0
+--- stdout
+Save a profile from a JSON file (model_save; --overwrite to edit an existing one)
+
+Usage: theta models save [OPTIONS] <NAME> <FILE>
+
+Arguments:
+  <NAME>  
+  <FILE>  The profile, as JSON (see docs/reference/models.md)
+
+Options:
+      --json       Print a JSON object instead of text
+      --overwrite  
+      --no-tune    Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help       Print help
+--- stderr

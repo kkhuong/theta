@@ -1,0 +1,24 @@
+copy=1 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.75 ms/iteration (build 55 ms, 47 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=98729984
+copy=1 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.68 ms/iteration (build 52 ms, 47 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=100139008
+copy=1 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.66 ms/iteration (build 58 ms, 47 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=100122624
+copy=0 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.67 ms/iteration (build 50 ms, 28 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=80412672
+copy=0 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.67 ms/iteration (build 49 ms, 28 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=80363520
+copy=0 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.69 ms/iteration (build 48 ms, 28 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=80248832
+copy=1 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 92.26 ms/iteration (build 347 ms, 1321 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=2048933888
+copy=1 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 92.37 ms/iteration (build 321 ms, 1321 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=2048819200
+copy=1 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 92.32 ms/iteration (build 343 ms, 1321 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=2050818048
+copy=0 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 93.67 ms/iteration (build 166 ms, 823 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=1528872960
+copy=0 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 94.64 ms/iteration (build 167 ms, 823 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=1528954880
+copy=0 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 94.03 ms/iteration (build 165 ms, 823 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=1526939648
+arena3 copy=1 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.67 ms/iteration (build 56 ms, 47 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=100073472
+arena3 copy=1 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.66 ms/iteration (build 58 ms, 47 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=99794944
+arena3 copy=1 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.66 ms/iteration (build 54 ms, 47 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=99844096
+arena3 copy=0 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.68 ms/iteration (build 50 ms, 28 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=65830912
+arena3 copy=0 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.69 ms/iteration (build 47 ms, 28 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=70221824
+arena3 copy=0 turn plain: 300 iterations; CPU NaN ms/iteration (11 threads); GPU 3.67 ms/iteration (build 48 ms, 28 MB); mean gain CPU NaN % pot, GPU 0.0540 %; OOP EV CPU NaN, GPU 321.6950 rss=59375616
+arena3 copy=1 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 92.47 ms/iteration (build 349 ms, 1321 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=2049671168
+arena3 copy=1 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 92.46 ms/iteration (build 383 ms, 1321 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=2048327680
+arena3 copy=1 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 92.66 ms/iteration (build 361 ms, 1321 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=2049245184
+arena3 copy=0 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 93.36 ms/iteration (build 183 ms, 823 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=1032208384
+arena3 copy=0 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 93.70 ms/iteration (build 151 ms, 823 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=1034338304
+arena3 copy=0 flop plain: 100 iterations; CPU NaN ms/iteration (11 threads); GPU 93.42 ms/iteration (build 159 ms, 823 MB); mean gain CPU NaN % pot, GPU 0.1556 %; OOP EV CPU NaN, GPU 278.8824 rss=1029341184

@@ -1,0 +1,24 @@
+# The coarse-rule comparison (README): a request with warm_start.bets by the geometric-middle rule (ties to the larger)
+# from the request's explicit bets (needs postflop_solve_warm_start.patch).  snake coarse_geometric.sn REQUEST.json
+import json, math, sys
+def keep(tokens):
+    nums = sorted({float(t) for t in tokens if t != "a"})
+    rest = [t for t in tokens if t == "a"]
+    if len(nums) > 1:
+        mid = (math.log(nums[0]) + math.log(nums[-1])) / 2
+        best = nums[0]
+        for x in nums[1:]:
+            d, e = abs(math.log(x) - mid), abs(math.log(best) - mid)
+            if d < e - 1e-12 or (abs(d - e) <= 1e-12 and x > best):
+                best = x
+        nums = [best]
+    return ",".join([("%g" % x) for x in nums] + rest)
+def coarse(v):
+    if isinstance(v, str):
+        return " | ".join(keep([t.strip() for t in lvl.split(",") if t.strip()]) for lvl in v.split("|"))
+    if isinstance(v, dict):
+        return {k: coarse(x) for k, x in v.items()}
+    return v
+r = json.load(open(sys.argv[1]))
+r["warm_start"] = {"bets": coarse(r["bets"])}
+print(json.dumps(r))

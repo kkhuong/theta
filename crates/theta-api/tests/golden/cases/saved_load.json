@@ -1,0 +1,46 @@
+{
+ "about": "load: HRC saves (.hrcz), raw, a viewer save (.hrcv), sampling on with a fixed seed",
+ "steps": [
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz"
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "raw": true
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_postflop_viewer.hrcv"
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_postflop_viewer.hrcv",
+    "iterations": 10
+   },
+   "error": true
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "iterations": 2000,
+    "threads": 1,
+    "rng_state": [
+     1,
+     2,
+     3,
+     4
+    ]
+   }
+  }
+ ]
+}

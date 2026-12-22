@@ -1,0 +1,165 @@
+$ theta --json nash --stacks 15,12,5 --blinds 1,0.5 --icm 50,30,20 --iterations 60
+exit: 0
+--- stdout
+{
+  "seats": [
+    "BU",
+    "SB",
+    "BB"
+  ],
+  "start_equity": [
+    37.7430556,
+    35.253268,
+    27.0036765
+  ],
+  "ev": [
+    38.1650848,
+    35.2775463,
+    26.5573689
+  ],
+  "exploitability": [
+    0.0000224357903,
+    1.67786559e-6,
+    0.0000113666059
+  ],
+  "iterations": 60,
+  "nodes": [
+    {
+      "path": "[]",
+      "type": "decision",
+      "player": 0,
+      "seat": "BU",
+      "actions": [
+        {
+          "action": "F",
+          "frequency": 0.637337608,
+          "range": "K2s:0.335, K8o-K2o, Q7s:0.081, Q6s:0.042, Q5s:0.952, Q4s-Q2s, Q9o-Q2o, J6s-J2s, J9o:0.977, J8o-J2o, T6s-T2s, T9o:0.288, T8o-T2o, 96s:0.977, 95s-92s, 92o+, 86s:0.119, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 54s:0.977, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o"
+        },
+        {
+          "action": "R12",
+          "frequency": 0.362662392,
+          "range": "22+, A2s+, A2o+, K3s+, K2s:0.665, K9o+, Q8s+, Q7s:0.919, Q6s:0.958, Q5s:0.048, QTo+, J7s+, JTo, J9o:0.023, T7s+, T9o:0.712, 97s+, 96s:0.023, 87s, 86s:0.881, 76s, 65s, 54s:0.023"
+        }
+      ],
+      "reached": 1.0,
+      "reached_text": "100.0%"
+    },
+    {
+      "path": "[F]",
+      "type": "decision",
+      "player": 1,
+      "seat": "SB",
+      "actions": [
+        {
+          "action": "F",
+          "frequency": 0.232277526,
+          "range": "J2o, T5o-T2o, 95o-92o, 82s, 85o-82o, 72s, 74o-72o, 62s, 64o-62o, 53o-52o, 42s, 42o+, 32s, 32o"
+        },
+        {
+          "action": "R5",
+          "frequency": 0.767722474,
+          "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J3o+, T2s+, T6o+, 92s+, 96o+, 83s+, 86o+, 73s+, 75o+, 63s+, 65o, 52s+, 54o, 43s"
+        }
+      ],
+      "reached": 0.637337608,
+      "reached_text": "63.7%"
+    },
+    {
+      "path": "[F, F]",
+      "type": "decision",
+      "player": 2,
+      "seat": "BB",
+      "actions": [
+        {
+          "action": "X",
+          "frequency": 1.0,
+          "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+        }
+      ],
+      "reached": 0.148039203,
+      "reached_text": "14.8%"
+    },
+    {
+      "path": "[F, R5]",
+      "type": "decision",
+      "player": 2,
+      "seat": "BB",
+      "actions": [
+        {
+          "action": "F",
+          "frequency": 0.464555053,
+          "range": "Q3o-Q2o, J3s-J2s, J6o-J2o, T5s-T2s, T7o-T2o, 96s-92s, 92o+, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+        },
+        {
+          "action": "C4",
+          "frequency": 0.535444947,
+          "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q4o+, J4s+, J7o+, T6s+, T8o+, 97s+, 87s"
+        }
+      ],
+      "reached": 0.489298405,
+      "reached_text": "48.9%"
+    },
+    {
+      "path": "[R12]",
+      "type": "decision",
+      "player": 1,
+      "seat": "SB",
+      "actions": [
+        {
+          "action": "F",
+          "frequency": 0.945588884,
+          "range": "88-22, ATs:0.963, A9s-A2s, AJo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+        },
+        {
+          "action": "C11.5",
+          "frequency": 0.0544111159,
+          "range": "99+, AJs+, ATs:0.037, AQo+"
+        }
+      ],
+      "reached": 0.362662392,
+      "reached_text": "36.3%"
+    },
+    {
+      "path": "[R12, F]",
+      "type": "decision",
+      "player": 2,
+      "seat": "BB",
+      "actions": [
+        {
+          "action": "F",
+          "frequency": 0.725674584,
+          "range": "K6s-K2s, K9o:0.405, K8o-K2o, Q9s:0.347, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+        },
+        {
+          "action": "C4",
+          "frequency": 0.274325416,
+          "range": "22+, A2s+, A2o+, K7s+, KTo+, K9o:0.595, QTs+, Q9s:0.653, QJo, JTs"
+        }
+      ],
+      "reached": 0.342929526,
+      "reached_text": "34.3%"
+    },
+    {
+      "path": "[R12, C11.5]",
+      "type": "decision",
+      "player": 2,
+      "seat": "BB",
+      "actions": [
+        {
+          "action": "F",
+          "frequency": 0.990950226,
+          "range": "QQ-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+        },
+        {
+          "action": "C4",
+          "frequency": 0.00904977376,
+          "range": "KK+"
+        }
+      ],
+      "reached": 0.0197328654,
+      "reached_text": "2.0%"
+    }
+  ]
+}
+--- stderr
+

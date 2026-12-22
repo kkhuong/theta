@@ -1,0 +1,34 @@
+# cargo-nextest settings (https://nexte.st). Each test runs in its own process, so process-wide settings
+# (HRC mode, tuning overrides) cannot leak between tests.
+#
+#   cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast
+#   cargo test --profile fast-test --doc --workspace          (doctests: nextest does not run them)
+#
+# `--profile` picks the nextest profile below, `--cargo-profile` the build profile (Cargo.toml's fast-test).
+
+[profile.default]
+slow-timeout = { period = "60s" }
+
+[profile.fast-test]
+# Many tests solve on every core themselves; a few at a time keep the machine busy without swapping (18 GB).
+test-threads = 4
+slow-timeout = { period = "120s" }
+failure-output = "final"
+status-level = "fail"
+
+# (theta-pio's UPI tests no longer share ./output.txt: since 2026-12-18 each session appends it in its own temporary
+# folder, `Session::set_output_dir`, so they run in parallel like the rest.)
+
+# `theta tune` measures the machine (calibration must finish in 30 s): it runs alone, not beside other solves.
+[[profile.default.overrides]]
+filter = 'package(theta-cli) & binary(tune)'
+threads-required = 'num-test-threads'
+
+[[profile.fast-test.overrides]]
+filter = 'package(theta-cli) & binary(tune)'
+threads-required = 'num-test-threads'
+
+# A JUnit report of every run (per-test times; scripts/integrate.sh prints the slowest from it):
+# target/nextest/fast-test/junit.xml in the checkout (nextest's store folder, not CARGO_TARGET_DIR).
+[profile.fast-test.junit]
+path = "junit.xml"

@@ -1,0 +1,26 @@
+split: 1159 spots read, 24 exact repeats dropped, 1027 positions, 99 held out (109 spots; 0 moved there because their position was held out), 765 left out by LEAFNET_FRACTION
+370 spots, 125060 rows (36842 held out)
+held-out weighted RMS error (share of the pot): check-down 0.2733, linear fit 0.2309
+net 0 epoch 10: held-out 0.2315
+net 0 epoch 20: held-out 0.2277
+net 0 epoch 30: held-out 0.2277
+net 0 epoch 40: held-out 0.2267
+net 1 epoch 10: held-out 0.2289
+net 1 epoch 20: held-out 0.2309
+net 1 epoch 30: held-out 0.2290
+net 1 epoch 40: held-out 0.2291
+net 2 epoch 10: held-out 0.2280
+net 2 epoch 20: held-out 0.2284
+net 2 epoch 30: held-out 0.2286
+net 2 epoch 40: held-out 0.2286
+net 3 epoch 10: held-out 0.2331
+net 3 epoch 20: held-out 0.2282
+net 3 epoch 30: held-out 0.2284
+net 3 epoch 40: held-out 0.2279
+net 4 epoch 10: held-out 0.2296
+net 4 epoch 20: held-out 0.2293
+net 4 epoch 30: held-out 0.2308
+net 4 epoch 40: held-out 0.2304
+ensemble of 5: held-out 0.2258, training 0.1981 (check-down 0.2733, linear 0.2309)
+held-out ICM spots (31434 rows): ICM net 0.2093, chip net 0.2588, check-down 0.2620
+wrote /opt/out/tour_v1_0.25.tdat

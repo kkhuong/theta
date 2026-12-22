@@ -1,0 +1,592 @@
+{
+  "case": "hand_files",
+  "about": "hand_config, rename_hand, duplicate_hand, add_postflop_data, change_abstraction (on copies)",
+  "steps": [
+    {
+      "op": "hand_config",
+      "json": {
+        "nash": {
+          "stacks": [
+            2000.0,
+            2000.0
+          ],
+          "big_blind": 100.0,
+          "small_blind": 50.0,
+          "ante": 0.0,
+          "ante_type": "regular",
+          "straddle": "off",
+          "skip_sb": false,
+          "moving_button": false,
+          "equity": {
+            "model": "chip_ev"
+          },
+          "engine": "monte_carlo",
+          "max_active": 2,
+          "tree": {
+            "type": "push_fold"
+          }
+        },
+        "tree_restored": true,
+        "notes": [],
+        "settings": {
+          "handdata": {
+            "stacks": [
+              200000,
+              200000
+            ],
+            "blinds": [
+              10000,
+              5000,
+              0
+            ],
+            "skipSb": false,
+            "movingBu": false,
+            "anteType": "REGULAR",
+            "straddleType": "OFF"
+          },
+          "eqmodel": {
+            "id": "chipev",
+            "raked": false
+          },
+          "treeconfig": {
+            "mode": "basic"
+          },
+          "engine": {
+            "type": "montecarlo",
+            "maxactive": 2
+          }
+        },
+        "name": "From mc_hu_simple_tree.hrcz"
+      },
+      "text": {
+        "$json_text": {
+          "stacks": [
+            2000.0,
+            2000.0
+          ],
+          "big_blind": 100.0,
+          "small_blind": 50.0,
+          "ante": 0.0,
+          "ante_type": "regular",
+          "straddle": "off",
+          "skip_sb": false,
+          "moving_button": false,
+          "equity": {
+            "model": "chip_ev"
+          },
+          "engine": "monte_carlo",
+          "max_active": 2,
+          "tree": {
+            "type": "push_fold"
+          }
+        }
+      }
+    },
+    {
+      "op": "hand_config",
+      "json": {
+        "settings": {
+          "handdata": {
+            "stacks": [
+              200000,
+              200000
+            ],
+            "blinds": [
+              10000,
+              5000,
+              0
+            ],
+            "skipSb": false,
+            "movingBu": false,
+            "anteType": "REGULAR",
+            "straddleType": "OFF"
+          },
+          "eqmodel": {
+            "id": "chipev",
+            "raked": false
+          },
+          "treeconfig": {
+            "mode": "ui",
+            "preflop": {
+              "settings": {
+                "ALLOWED_FLATS_PER_RAISE": [
+                  1,
+                  1,
+                  0,
+                  0,
+                  0
+                ],
+                "ALLOW_SB_COMPLETE": true,
+                "PREFLOP_ALLIN_THRESHOLD": 40.0,
+                "PREFLOP_SIZES": [
+                  "2.5bb",
+                  "all-in"
+                ]
+              },
+              "id": "preflop.settings.simple"
+            },
+            "postflop": {
+              "id": "postflop.settings.off"
+            }
+          },
+          "engine": {
+            "type": "montecarlo",
+            "maxactive": 2
+          }
+        }
+      },
+      "text": {
+        "$json_text": {
+          "handdata": {
+            "stacks": [
+              200000,
+              200000
+            ],
+            "blinds": [
+              10000,
+              5000,
+              0
+            ],
+            "skipSb": false,
+            "movingBu": false,
+            "anteType": "REGULAR",
+            "straddleType": "OFF"
+          },
+          "eqmodel": {
+            "id": "chipev",
+            "raked": false
+          },
+          "treeconfig": {
+            "mode": "ui",
+            "preflop": {
+              "settings": {
+                "ALLOWED_FLATS_PER_RAISE": [
+                  1,
+                  1,
+                  0,
+                  0,
+                  0
+                ],
+                "ALLOW_SB_COMPLETE": true,
+                "PREFLOP_ALLIN_THRESHOLD": 40.0,
+                "PREFLOP_SIZES": [
+                  "2.5bb",
+                  "all-in"
+                ]
+              },
+              "id": "preflop.settings.simple"
+            },
+            "postflop": {
+              "id": "postflop.settings.off"
+            }
+          },
+          "engine": {
+            "type": "montecarlo",
+            "maxactive": 2
+          }
+        }
+      }
+    },
+    {
+      "op": "hand_config",
+      "json": {
+        "settings": {
+          "handdata": {
+            "stacks": [
+              200000,
+              200000
+            ],
+            "blinds": [
+              10000,
+              5000,
+              0
+            ],
+            "skipSb": false,
+            "movingBu": false,
+            "anteType": "REGULAR",
+            "straddleType": "OFF"
+          },
+          "eqmodel": {
+            "id": "chipev",
+            "raked": false
+          },
+          "treeconfig": {
+            "mode": "ui",
+            "preflop": {
+              "settings": {
+                "ALLOWED_FLATS_PER_RAISE": [
+                  1,
+                  1,
+                  0,
+                  0,
+                  0
+                ],
+                "ALLOW_SB_COMPLETE": true,
+                "PREFLOP_ALLIN_THRESHOLD": 40.0,
+                "PREFLOP_SIZES": [
+                  "2.5bb",
+                  "all-in"
+                ]
+              },
+              "id": "preflop.settings.simple"
+            },
+            "postflop": {
+              "id": "postflop.settings.off"
+            }
+          },
+          "engine": {
+            "type": "montecarlo",
+            "maxactive": 2
+          }
+        },
+        "saved": "{TMP}/config.json"
+      },
+      "text": [
+        "hand config written to {TMP}/config.json"
+      ]
+    },
+    {
+      "op": "hand_config",
+      "json": {
+        "nash": {
+          "stacks": [
+            2000.0,
+            2000.0
+          ],
+          "big_blind": 100.0,
+          "small_blind": 50.0,
+          "ante": 0.0,
+          "ante_type": "regular",
+          "straddle": "off",
+          "skip_sb": false,
+          "moving_button": false,
+          "equity": {
+            "model": "chip_ev"
+          },
+          "engine": "monte_carlo",
+          "max_active": 2,
+          "tree": {
+            "type": "simple",
+            "preflop_sizes": [
+              "2.5bb",
+              "all-in"
+            ],
+            "preflop_allin_threshold": 40.0,
+            "allowed_flats_per_raise": [
+              1,
+              1,
+              0,
+              0,
+              0
+            ],
+            "allow_sb_complete": true
+          },
+          "postflop": {
+            "type": "off"
+          }
+        },
+        "tree_restored": true,
+        "notes": [],
+        "settings": {
+          "handdata": {
+            "stacks": [
+              200000,
+              200000
+            ],
+            "blinds": [
+              10000,
+              5000,
+              0
+            ],
+            "skipSb": false,
+            "movingBu": false,
+            "anteType": "REGULAR",
+            "straddleType": "OFF"
+          },
+          "eqmodel": {
+            "id": "chipev",
+            "raked": false
+          },
+          "treeconfig": {
+            "mode": "ui",
+            "preflop": {
+              "settings": {
+                "ALLOWED_FLATS_PER_RAISE": [
+                  1,
+                  1,
+                  0,
+                  0,
+                  0
+                ],
+                "ALLOW_SB_COMPLETE": true,
+                "PREFLOP_ALLIN_THRESHOLD": 40.0,
+                "PREFLOP_SIZES": [
+                  "2.5bb",
+                  "all-in"
+                ]
+              },
+              "id": "preflop.settings.simple"
+            },
+            "postflop": {
+              "id": "postflop.settings.off"
+            }
+          },
+          "engine": {
+            "type": "montecarlo",
+            "maxactive": 2
+          }
+        },
+        "name": "From config.json"
+      },
+      "text": {
+        "$json_text": {
+          "stacks": [
+            2000.0,
+            2000.0
+          ],
+          "big_blind": 100.0,
+          "small_blind": 50.0,
+          "ante": 0.0,
+          "ante_type": "regular",
+          "straddle": "off",
+          "skip_sb": false,
+          "moving_button": false,
+          "equity": {
+            "model": "chip_ev"
+          },
+          "engine": "monte_carlo",
+          "max_active": 2,
+          "tree": {
+            "type": "simple",
+            "preflop_sizes": [
+              "2.5bb",
+              "all-in"
+            ],
+            "preflop_allin_threshold": 40.0,
+            "allowed_flats_per_raise": [
+              1,
+              1,
+              0,
+              0,
+              0
+            ],
+            "allow_sb_complete": true
+          },
+          "postflop": {
+            "type": "off"
+          }
+        }
+      }
+    },
+    {
+      "op": "rename_hand",
+      "json": {
+        "valid": false,
+        "problem": "Name contains invalid characters.",
+        "current": "hand"
+      },
+      "text": [
+        "Name contains invalid characters."
+      ]
+    },
+    {
+      "op": "rename_hand",
+      "json": {
+        "path": "{TMP}/renamed.hrcz",
+        "name": "renamed",
+        "previous": "{TMP}/hand.hrcz"
+      },
+      "text": [
+        "renamed to {TMP}/renamed.hrcz"
+      ]
+    },
+    {
+      "op": "duplicate_hand",
+      "json": {
+        "path": "{TMP}/Copy of renamed.hrcz",
+        "name": "Copy of renamed",
+        "original": "{TMP}/renamed.hrcz"
+      },
+      "text": [
+        "copied to {TMP}/Copy of renamed.hrcz"
+      ]
+    },
+    {
+      "op": "duplicate_hand",
+      "json": {
+        "path": "{TMP}/copy2.hrcz",
+        "name": "Copy of renamed",
+        "original": "{TMP}/renamed.hrcz"
+      },
+      "text": [
+        "copied to {TMP}/copy2.hrcz"
+      ]
+    },
+    {
+      "op": "rename_hand",
+      "error": "{TMP}/renamed.hrcz exists already; give \"overwrite\": true to replace it"
+    },
+    {
+      "op": "add_postflop_data",
+      "json": {
+        "postflop_decisions": 0,
+        "without_averages": 0,
+        "added_values": 0,
+        "warning": null
+      },
+      "text": [
+        "This hand either doesn't have postflop nodes or it was already converted."
+      ]
+    },
+    {
+      "op": "add_postflop_data",
+      "error": "This hand either doesn't have postflop nodes or it was already converted."
+    },
+    {
+      "op": "change_abstraction",
+      "json": {
+        "current": [
+          {
+            "buckets": 1024,
+            "id": "22804b04d3732210b3f28dbaee3a59fbe7ab7a573b679ee68c876760aba76b94"
+          },
+          {
+            "buckets": 256,
+            "id": "661d702e82b930222bdd1e7cea3eef35f9306baaad628cec48713091b7e2e398"
+          },
+          {
+            "buckets": 256,
+            "id": "41e796828302d1cb95d18663fc2e1eee65f2831c90b26339a814d285003785a1"
+          }
+        ],
+        "available": "<masked>",
+        "values": {
+          "flop": 0,
+          "turn": 0,
+          "river": 0
+        }
+      },
+      "text": [
+        "flop 1024 buckets (available: 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384)",
+        "turn 256 (available: 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384)",
+        "river 256 (available: 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384)"
+      ]
+    },
+    {
+      "op": "change_abstraction",
+      "json": {
+        "current": [
+          {
+            "buckets": 1024,
+            "id": "22804b04d3732210b3f28dbaee3a59fbe7ab7a573b679ee68c876760aba76b94"
+          },
+          {
+            "buckets": 256,
+            "id": "661d702e82b930222bdd1e7cea3eef35f9306baaad628cec48713091b7e2e398"
+          },
+          {
+            "buckets": 256,
+            "id": "41e796828302d1cb95d18663fc2e1eee65f2831c90b26339a814d285003785a1"
+          }
+        ],
+        "available": "<masked>",
+        "values": {
+          "flop": 0,
+          "turn": 0,
+          "river": 0
+        },
+        "new": [
+          {
+            "buckets": 512,
+            "id": "e8393877415b42d276564a2777065dda0ee1dede06cbbb9e729cce7a334aa757"
+          },
+          {
+            "buckets": 512,
+            "id": "fc627e2157379cf8847c63d8081334ee8906c4f3ad667c37d99b2ae8b9e6a745"
+          },
+          {
+            "buckets": 512,
+            "id": "59654f27d16a14cd4b8f90dd4b546c516b08217b28afb219fe8710d5e09efa77"
+          }
+        ],
+        "changed": {
+          "flop": true,
+          "turn": true,
+          "river": true
+        },
+        "reset_nodes": {
+          "flop": 0,
+          "turn": 0,
+          "river": 0
+        },
+        "values_after": {
+          "flop": 0,
+          "turn": 0,
+          "river": 0
+        }
+      },
+      "text": [
+        "0 nodes reset (flop 0, turn 0, river 0); stored numbers after the flop: 0 -> 0"
+      ]
+    },
+    {
+      "op": "change_abstraction",
+      "json": {
+        "current": [
+          {
+            "buckets": 1024,
+            "id": "22804b04d3732210b3f28dbaee3a59fbe7ab7a573b679ee68c876760aba76b94"
+          },
+          {
+            "buckets": 256,
+            "id": "661d702e82b930222bdd1e7cea3eef35f9306baaad628cec48713091b7e2e398"
+          },
+          {
+            "buckets": 256,
+            "id": "41e796828302d1cb95d18663fc2e1eee65f2831c90b26339a814d285003785a1"
+          }
+        ],
+        "available": "<masked>",
+        "values": {
+          "flop": 0,
+          "turn": 0,
+          "river": 0
+        },
+        "new": [
+          {
+            "buckets": 512,
+            "id": "e8393877415b42d276564a2777065dda0ee1dede06cbbb9e729cce7a334aa757"
+          },
+          {
+            "buckets": 512,
+            "id": "fc627e2157379cf8847c63d8081334ee8906c4f3ad667c37d99b2ae8b9e6a745"
+          },
+          {
+            "buckets": 512,
+            "id": "59654f27d16a14cd4b8f90dd4b546c516b08217b28afb219fe8710d5e09efa77"
+          }
+        ],
+        "changed": {
+          "flop": true,
+          "turn": true,
+          "river": true
+        },
+        "reset_nodes": {
+          "flop": 0,
+          "turn": 0,
+          "river": 0
+        },
+        "values_after": {
+          "flop": 0,
+          "turn": 0,
+          "river": 0
+        },
+        "saved": "{TMP}/whole512.hrcz"
+      },
+      "text": [
+        "0 nodes reset (flop 0, turn 0, river 0); stored numbers after the flop: 0 -> 0",
+        "written to {TMP}/whole512.hrcz"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+$ theta bubble --help
+exit: 0
+--- stdout
+HRC's bubble factors: what losing an all-in costs against what winning it gains, for every pair of players
+
+Usage: theta bubble [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]  A saved hand (.hrcz or .hrcv) to take stacks and equity model from; or give --stacks and --icm
+
+Options:
+      --json                         Print a JSON object instead of text
+      --stacks <STACKS>              Stacks in chips, in action order ending with the blinds
+      --icm <ICM>                    Prizes from first place down
+      --no-tune                      Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --bounty <BOUNTY>              Knockout tournament with this bounty on every player
+      --pko <PKO>                    Progressive knockout: the current bounty on each player in seat order
+      --pko-factor <PKO_FACTOR>      With --pko: share of a busted player's bounty that is paid out [default: 0.5]
+      --mtt-others <MTT_OTHERS>      Stacks at the other tables, in chips. Switches to MTT ICM
+      --other-bounty <OTHER_BOUNTY>  With --mtt-others and --pko: average bounty on the players at the other tables [default: 0]
+      --skip-sb                      The small blind is dead
+      --moving-button                Blinds move so that nobody misses one
+  -h, --help                         Print help
+--- stderr

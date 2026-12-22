@@ -1,0 +1,68 @@
+added    /steps/0/json/stats/unsettled_decisions: 0
+added    /steps/1/json/stats/unsettled_decisions: 0
+changed  /steps/2/json/stats/ev_loss_bb: 5.08773749 -> 0.0
+changed  /steps/2/json/stats/ev_loss_bb_per_100: 508.773749 -> 0.0
+changed  /steps/2/json/stats/biggest_mistakes: [{"hand": 1, "street": 2, "combo": "8c2h", "line": "You call 0.5bb, theta checks | Flop, t... -> []
+added    /steps/2/json/stats/unsettled_decisions: 3
+changed  /steps/2/text/5: "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 5.09bb... -> "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 0.00bb...
+changed  /steps/3/json/stats/ev_loss_bb: 5.08773749 -> 0.0
+changed  /steps/3/json/stats/ev_loss_bb_per_100: 508.773749 -> 0.0
+changed  /steps/3/json/stats/biggest_mistakes: [{"hand": 1, "street": 2, "combo": "8c2h", "line": "You call 0.5bb, theta checks | Flop, t... -> []
+added    /steps/3/json/stats/unsettled_decisions: 3
+changed  /steps/3/text/5: "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 5.09bb... -> "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 0.00bb...
+changed  /steps/4/json/stats/ev_loss_bb: 10.0721815 -> 4.98444397
+changed  /steps/4/json/stats/ev_loss_bb_per_100: 503.609073 -> 249.222198
+changed  /steps/4/json/stats/biggest_mistakes: [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call... -> [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call...
+added    /steps/4/json/stats/unsettled_decisions: 3
+changed  /steps/4/text/5: "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 10... -> "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 4....
+changed  /steps/5/json/stats/ev_loss_bb: 10.0721815 -> 4.98444397
+changed  /steps/5/json/stats/ev_loss_bb_per_100: 503.609073 -> 249.222198
+changed  /steps/5/json/stats/biggest_mistakes: [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call... -> [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call...
+added    /steps/5/json/stats/unsettled_decisions: 3
+changed  /steps/5/text/5: "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 10... -> "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 4....
+changed  /steps/6/json/stats/ev_loss_bb: 10.6330082 -> 5.16027069
+changed  /steps/6/json/stats/ev_loss_bb_per_100: 354.433606 -> 172.009023
+changed  /steps/6/json/stats/biggest_mistakes: [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call... -> [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call...
+added    /steps/6/json/stats/unsettled_decisions: 4
+changed  /steps/6/text/5: "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 10.6... -> "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 5.16...
+changed  /steps/7/json/stats/ev_loss_bb: 10.6330082 -> 5.16027069
+changed  /steps/7/json/stats/ev_loss_bb_per_100: 354.433606 -> 172.009023
+changed  /steps/7/json/stats/biggest_mistakes: [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call... -> [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call...
+added    /steps/7/json/stats/unsettled_decisions: 4
+changed  /steps/7/text/5: "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 10.6... -> "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 5.16...
+added    /steps/8/json/decisions/0/settled: true
+changed  /steps/8/json/decisions/1/verdict: "best" -> "unsettled"
+added    /steps/8/json/decisions/1/settled: false
+added    /steps/8/json/decisions/1/movement_pp: 50.55
+changed  /steps/8/json/decisions/2/ev_loss_bb: 3.68616123 -> 0.0
+changed  /steps/8/json/decisions/2/counted_loss_bb: 3.68616123 -> 0.0
+changed  /steps/8/json/decisions/2/verdict: "mistake" -> "unsettled"
+added    /steps/8/json/decisions/2/settled: false
+added    /steps/8/json/decisions/2/movement_pp: 22.87
+changed  /steps/8/json/decisions/3/ev_loss_bb: 1.40157626 -> 0.0
+changed  /steps/8/json/decisions/3/counted_loss_bb: 1.40157626 -> 0.0
+changed  /steps/8/json/decisions/3/verdict: "mistake" -> "unsettled"
+added    /steps/8/json/decisions/3/settled: false
+added    /steps/8/json/decisions/3/movement_pp: 28.95
+changed  /steps/8/text/6: "  flop 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb]: you Call 1bb (best; EV... -> "  flop 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb]: you Call 1bb (unsettle...
+changed  /steps/8/text/11: "  turn 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, th... -> "  turn 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, th...
+changed  /steps/8/text/16: "  river 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, t... -> "  river 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, t...
+changed  /steps/9/json/stats/ev_loss_bb: 10.6330082 -> 5.16027069
+changed  /steps/9/json/stats/ev_loss_bb_per_100: 354.433606 -> 172.009023
+changed  /steps/9/json/stats/biggest_mistakes: [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call... -> [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call...
+added    /steps/9/json/stats/unsettled_decisions: 4
+changed  /steps/9/json/hands/0/ev_loss_bb: 5.08773749 -> 0.0
+changed  /steps/9/json/hands/2/ev_loss_bb: 0.560826721 -> 0.175826721
+changed  /steps/9/text/$json_text/ev_loss_bb: 10.6330082 -> 5.16027069
+changed  /steps/9/text/$json_text/ev_loss_bb_per_100: 354.433606 -> 172.009023
+changed  /steps/9/text/$json_text/biggest_mistakes: [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call... -> [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call...
+added    /steps/9/text/$json_text/unsettled_decisions: 4
+changed  /steps/11/json/stats/ev_loss_bb: 10.6330082 -> 5.16027069
+changed  /steps/11/json/stats/ev_loss_bb_per_100: 354.433606 -> 172.009023
+changed  /steps/11/json/stats/biggest_mistakes: [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call... -> [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call...
+added    /steps/11/json/stats/unsettled_decisions: 4
+changed  /steps/11/text/$json_text/ev_loss_bb: 10.6330082 -> 5.16027069
+changed  /steps/11/text/$json_text/ev_loss_bb_per_100: 354.433606 -> 172.009023
+changed  /steps/11/text/$json_text/biggest_mistakes: [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call... -> [{"hand": 2, "street": 0, "combo": "Kh3s", "line": "theta raises to 29bb", "chosen": "Call...
+added    /steps/11/text/$json_text/unsettled_decisions: 4
+# 19 added, 0 removed, 48 changed

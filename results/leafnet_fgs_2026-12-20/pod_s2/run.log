@@ -1,0 +1,69 @@
++ D=results/leafnet_fgs_2026-12-20
++ R=results
++ ICM=results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl
++ cargo test --release -p theta-preflop --lib realize
++ grep -E 'test result|FAILED|panicked'
++ grep -E 'test result|FAILED|panicked'
++ cargo test --release -p theta-postflop --lib realize::
+++ date +%s
++ t0=1797770786
++ LEAFNET_TOUR=1
++ /opt/theta/target/release/examples/leafnet_train results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl /opt/out/tour_v0.tdat 40 5 48
+++ date +%s
++ echo 'tour_v0 train 24 s'
+tour_v0 train 24 s
++ cp results/gtopen2_2026-12-16/leafnet_icm/truth_icm.jsonl /opt/out/truth_icm.jsonl
++ LEAFNET_TOUR_NET=/opt/out/tour_v0.tdat
++ /opt/theta/target/release/examples/leafnet_icm_eval /opt/out/truth_icm.jsonl 9 8 crates/theta-preflop/data/leafnet_icm.tdat
+++ date +%s
++ t0=1797770810
++ for w in 0 1 2 3
++ for w in 0 1 2 3
++ for w in 0 1 2 3
++ THETA_THREADS=8
++ LEAFNET_FGS=1
++ LEAFNET_OFFSET=3000000
++ LEAFNET_WORKER=0
++ LEAFNET_WORKERS=4
++ /opt/theta/target/release/examples/leafnet_data /opt/out/data_fgs_w0.jsonl 12
++ for w in 0 1 2 3
++ THETA_THREADS=8
++ wait
++ LEAFNET_FGS=1
++ LEAFNET_OFFSET=3000000
++ LEAFNET_WORKER=1
++ LEAFNET_WORKERS=4
++ /opt/theta/target/release/examples/leafnet_data /opt/out/data_fgs_w1.jsonl 12
++ THETA_THREADS=8
++ THETA_THREADS=8
++ LEAFNET_FGS=1
++ LEAFNET_FGS=1
++ LEAFNET_OFFSET=3000000
++ LEAFNET_OFFSET=3000000
++ LEAFNET_WORKER=3
++ LEAFNET_WORKERS=4
++ LEAFNET_WORKER=2
++ /opt/theta/target/release/examples/leafnet_data /opt/out/data_fgs_w3.jsonl 12
++ LEAFNET_WORKERS=4
++ /opt/theta/target/release/examples/leafnet_data /opt/out/data_fgs_w2.jsonl 12
+++ wc -l
+++ cat /opt/out/data_fgs_w0.jsonl /opt/out/data_fgs_w1.jsonl /opt/out/data_fgs_w2.jsonl /opt/out/data_fgs_w3.jsonl
+++ date +%s
++ echo 'fgs data: 19 spots in 131 s'
+fgs data: 19 spots in 131 s
++ FGS_DEPTH=2
++ /opt/theta/target/release/examples/leafnet_fgs_eval /opt/out/eval.jsonl 6 3 ft_mixed,bubble_mixed
+++ seq 1 60
++ for _ in $(seq 1 60)
++ '[' -f /opt/in/ready ']'
++ break
++ E=/opt/out/eval.jsonl
++ for f in /opt/in/eval_*.jsonl
++ '[' -f /opt/in/eval_pod1.jsonl ']'
++ E=/opt/out/eval.jsonl,/opt/in/eval_pod1.jsonl
++ for f in /opt/in/eval_*.jsonl
++ '[' -f /opt/in/eval_pod3.jsonl ']'
++ E=/opt/out/eval.jsonl,/opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl
++ /opt/theta/target/release/examples/leafnet_tour_eval /opt/out/eval.jsonl,/opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl /opt/out/tour_v0.tdat
++ OUT=/opt/out
++ bash results/leafnet_fgs_2026-12-20/learning_curve.sh

@@ -1,0 +1,9 @@
+$ theta models list
+exit: 0
+--- stdout
+station              preset  0 measured, 35 estimated  Calling station: plays many hands, limps and calls a lot, rarely raises, folds little after the flop.
+nit                  preset  0 measured, 50 estimated  Nit: plays few hands, almost never limps, folds to aggression, bets its strong hands.
+maniac               preset  0 measured, 32 estimated  Maniac: plays most hands and raises most of them, bluffs and re-raises a lot, folds little.
+reg                  preset  0 measured, 53 estimated  Regular (tight-aggressive): opens by position, rarely limps, 3-bets a fair share, plays close to standard after the flop.
+--- stderr
+

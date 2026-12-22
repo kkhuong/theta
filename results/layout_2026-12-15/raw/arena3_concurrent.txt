@@ -1,0 +1,3 @@
+jobs=4 threads=2 wall=1.309 cpu=9.79 rss_sum=106250240 rss_max=26591232
+jobs=4 threads=2 wall=1.275 cpu=9.74 rss_sum=106332160 rss_max=26804224
+jobs=4 threads=2 wall=1.325 cpu=9.74 rss_sum=106283008 rss_max=26640384

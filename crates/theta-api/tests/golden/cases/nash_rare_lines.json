@@ -1,0 +1,24 @@
+{
+ "about": "nash: rare preflop lines (a lock makes the BB's node <0.1% reached, not_a_strategy, led_off)",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     10,
+     10
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "iterations": 50,
+    "locks": [
+     {
+      "node": 0,
+      "action": 1,
+      "range": "AA:0.1"
+     }
+    ]
+   }
+  }
+ ]
+}

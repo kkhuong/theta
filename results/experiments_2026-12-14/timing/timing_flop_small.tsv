@@ -1,0 +1,13 @@
+spot	config	rep	iter_0.3	secs_0.3	maxrss_mb	load
+flop_small	dcfr	1	130	15.1984	1198	9.49
+flop_small	sapdcfr+	1	130	19.0596	1780	10.63
+flop_small	dcfr/li	1	140	17.0407	663	11.53
+flop_small	dcfr+/li	1	140	17.6916	662	11.51
+flop_small	sapdcfr+	2	130	18.9480	1781	11.86
+flop_small	dcfr/li	2	140	17.0948	662	12.47
+flop_small	dcfr+/li	2	140	17.5396	661	13.62
+flop_small	dcfr	2	130	15.2497	1199	14.57
+flop_small	dcfr/li	3	140	16.5997	663	14.87
+flop_small	dcfr+/li	3	140	17.6125	660	14.33
+flop_small	dcfr	3	130	15.4509	1198	13.84
+flop_small	sapdcfr+	3	130	18.7916	1780	12.78

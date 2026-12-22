@@ -1,0 +1,151 @@
+//! The fast kernel's per-decision loops in scalar form (regret matching, the regret update, the strategy-sum
+//! update) and the f16 storage rounding. Every version does the same IEEE operations in the same order per element
+//! (no fused multiply-add, a true division), so all give the same bits; tests check it.
+//!
+//! Hand-written SIMD versions (NEON, AVX2 with runtime detection) were measured and rejected: LLVM already
+//! vectorises these loops, and the explicit versions were within +-5 % or slower (`examples/simd_bench.rs`,
+//! `results/kernel_2026-12-14.md`); the kernel never called them. They were removed with their 12 `unsafe` sites
+//! by the unsafe gate's burn-down (results/unsafe_gate_2026-12-17); a later SIMD experiment starts from the safe
+//! reference here and passes the gate (safety/unsafe_sites.toml).
+
+/// Scalar regret matching as `fast::regret_match_into` writes it (3 passes + a copy).
+pub fn regret_match_ref(regrets: &[f32], n: usize, denom: &mut [f32], out: &mut [f32]) {
+    let n_act = regrets.len() / n;
+    for (o, &r) in out.iter_mut().zip(regrets) {
+        *o = if r > 0.0 { r } else { 0.0 };
+    }
+    let denom = &mut denom[..n];
+    denom.copy_from_slice(&out[..n]);
+    for row in out[n..].chunks_exact(n) {
+        for (d, &x) in denom.iter_mut().zip(row) {
+            *d += x;
+        }
+    }
+    let uniform = 1.0 / n_act as f32;
+    for row in out.chunks_exact_mut(n) {
+        for (x, &d) in row.iter_mut().zip(denom.iter()) {
+            *x = if d > 0.0 { *x / d } else { uniform };
+        }
+    }
+}
+
+/// Scalar regret matching in two passes over `regrets` (denominators into `denom`, then the
+/// rows): same sums in the same order, so the same bits as `regret_match_ref`.
+pub fn regret_match_fused(regrets: &[f32], n: usize, denom: &mut [f32], out: &mut [f32]) {
+    let n_act = regrets.len() / n;
+    let denom = &mut denom[..n];
+    for (d, &r) in denom.iter_mut().zip(&regrets[..n]) {
+        *d = if r > 0.0 { r } else { 0.0 };
+    }
+    for row in regrets[n..].chunks_exact(n) {
+        for (d, &r) in denom.iter_mut().zip(row) {
+            *d += if r > 0.0 { r } else { 0.0 };
+        }
+    }
+    let uniform = 1.0 / n_act as f32;
+    for (orow, rrow) in out.chunks_exact_mut(n).zip(regrets.chunks_exact(n)) {
+        for ((o, &r), &d) in orow.iter_mut().zip(rrow).zip(denom.iter()) {
+            let x = if r > 0.0 { r } else { 0.0 };
+            *o = if d > 0.0 { x / d } else { uniform };
+        }
+    }
+}
+
+
+/// The DCFR regret update `R = R * (R > 0 ? pos : neg) + (c - v)` of one action row (scalar).
+pub fn regret_update_ref(r: &mut [f32], c: &[f32], v: &[f32], pos: f32, neg: f32) {
+    for ((x, &c), &v) in r.iter_mut().zip(c).zip(v) {
+        let coef = if *x > 0.0 { pos } else { neg };
+        *x = *x * coef + (c - v);
+    }
+}
+
+/// Strategy sum `S = S * gamma + reach` (scalar).
+pub fn strat_update_ref(s: &mut [f32], reach: &[f32], gamma: f32) {
+    for (x, &r) in s.iter_mut().zip(reach) {
+        *x = *x * gamma + r;
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data(len: usize, seed: u64) -> Vec<f32> {
+        let mut s = seed;
+        (0..len)
+            .map(|i| {
+                s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let x = ((s >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 1000.0;
+                // Some exact zeros and all-negative hands.
+                if i % 7 == 0 { 0.0 } else { x }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn f16_rounding() {
+        // Exact powers of two as literals: Miri perturbs `powi` (its float non-determinism), so two
+        // `2f32.powi(-24)` need not be equal there.
+        let u = 1.0f32 / 1024.0;
+        assert_eq!(round_to_f16(1.0), 1.0);
+        assert_eq!(round_to_f16(1.0 + u / 2.0), 1.0);
+        assert_eq!(round_to_f16(1.0 + 1.5 * u), 1.0 + 2.0 * u);
+        assert_eq!(round_to_f16(-2.0e-8), -0.0);
+        let tiny = 1.0f32 / 16_777_216.0;
+        assert_eq!(round_to_f16(tiny * 3.0), tiny * 3.0);
+        assert_eq!(round_to_f16(1e6), 65504.0);
+        assert_eq!(round_to_f16(1000.3), 1000.5);
+        let mut v = vec![123456.0, -0.001, 3.0];
+        quantize_f16_scaled(&mut v);
+        assert!((v[0] - 123456.0).abs() / 123456.0 < 1e-3 && (v[2] - 3.0).abs() < 0.02);
+    }
+
+    #[test]
+    fn fused_matches_reference_bits() {
+        for &(n_act, n) in &[(1, 5), (2, 333), (3, 432), (4, 1001), (7, 9)] {
+            let mut r = data(n_act * n, n as u64);
+            // A hand with every regret negative plays uniformly.
+            for a in 0..n_act {
+                r[a * n] = -1.0;
+            }
+            let mut a = vec![0.0; r.len()];
+            let mut b = vec![0.0; r.len()];
+            let mut d = vec![0.0; n];
+            regret_match_ref(&r, n, &mut d, &mut a);
+            regret_match_fused(&r, n, &mut d, &mut b);
+            let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            assert_eq!(bits(&a), bits(&b));
+        }
+    }
+}
+
+/// `x` rounded to the nearest IEEE half-precision value (ties to even), as f32: what storing
+/// `x` in f16 and reading it back gives (finite inputs below 65520; larger saturate to 65504).
+pub fn round_to_f16(x: f32) -> f32 {
+    let a = x.abs();
+    if a >= 65504.0 {
+        return 65504.0f32.copysign(x);
+    }
+    if a < 6.103_515_6e-5 {
+        // Subnormal halves: multiples of 2^-24.
+        let s = (a * 16_777_216.0).round_ties_even() / 16_777_216.0;
+        return s.copysign(x);
+    }
+    let b = x.to_bits();
+    let r = b + 0x0FFF + ((b >> 13) & 1);
+    f32::from_bits(r & !0x1FFF)
+}
+
+/// Round every value of `v` to f16 with one power-of-two scale per slice (largest magnitude
+/// mapped below 2^15): the f16 storage option, emulated on f32 vectors.
+pub fn quantize_f16_scaled(v: &mut [f32]) {
+    let m = v.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+    if m == 0.0 || !m.is_finite() {
+        return;
+    }
+    let e = m.log2().ceil() as i32 - 15;
+    let (s, inv) = (2f32.powi(e), 2f32.powi(-e));
+    for x in v.iter_mut() {
+        *x = round_to_f16(*x * inv) * s;
+    }
+}

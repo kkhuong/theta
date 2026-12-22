@@ -1,0 +1,123 @@
+{
+ "about": "load as the GUI calls it for an opened or live Monte Carlo hand: a lazy view of some decisions, an export, a viewer save, node commands (lock as played, frequency lock, prune, reset), more samples with reset and sampling, a selected branch",
+ "steps": [
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "lazy": true,
+    "nodes": {
+     "open": [],
+     "depth": 1
+    },
+    "detail": [
+     "evs",
+     "reach",
+     "locks"
+    ],
+    "display": "table_equity"
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "export": {
+     "format": "csv",
+     "node": "",
+     "action": 1
+    }
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "save_viewer": "{TMP}/view.hrcv"
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{TMP}/view.hrcv",
+    "export": {
+     "format": "csv",
+     "node": "",
+     "action": 1
+    }
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "steps": [
+     {
+      "lock": {
+       "node": 0,
+       "action": 0,
+       "range": "current"
+      }
+     },
+     {
+      "frequency_lock": {
+       "node": 0,
+       "targets": [
+        0.5,
+        -1,
+        -1
+       ],
+       "edge": []
+      }
+     },
+     {
+      "prune": {
+       "node": 0,
+       "action": 1
+      }
+     },
+     {
+      "reset": "sums"
+     }
+    ],
+    "detail": [
+     "locks"
+    ]
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "iterations": 2000,
+    "threads": 1,
+    "rng_state": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "reset": "sums",
+    "sampling": "explore"
+   }
+  },
+  {
+   "op": "load",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz",
+    "threads": 1,
+    "rng_state": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "solve_branch": {
+     "node": "[R250]",
+     "iterations": 500,
+     "reset": "none"
+    }
+   }
+  }
+ ]
+}
