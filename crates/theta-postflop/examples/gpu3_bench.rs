@@ -7,7 +7,8 @@
 //! raises, cap 2, 16-bit storage, ~1,000 hands over three players) | label_wide (~1,400 hands). Env: CPU1=0 skips the
 //! one-thread timing, CPU=0 every CPU timing, THETA_GPU3_DF=0 the f32 terminal sums, TG=term,down,hand threadgroup
 //! widths, PROFILE=1 per-kernel GPU times (a command buffer per dispatch: slower), BOARD=... another board,
-//! WHOLE=ITERS:EVERY one whole GPU solve instead (set-up, iterations, a check every EVERY, write-back).
+//! WHOLE=ITERS:EVERY one whole GPU solve instead (set-up, iterations, a check every EVERY, write-back, the CPU's final
+//! evaluation).
 
 mod gpu3_common;
 
@@ -43,9 +44,13 @@ fn main() {
             gain = s.exploitability(&g, &norm).unwrap().1;
         }
         s.write_back(&mut g).unwrap();
+        drop(s);
+        let solved = t.elapsed().as_secs_f64();
+        let cpu = g.exploitability().1.iter().cloned().fold(0.0, f64::max);
+        let whole = t.elapsed().as_secs_f64();
         println!(
-            "whole {class} {backend}: {:.3} s ({iters} iterations, a check every {every}, set-up {setup:.3} s), largest gain {:.4} chips",
-            t.elapsed().as_secs_f64(),
+            "whole {class} {backend}: {whole:.3} s ({iters} iterations, a check every {every}, set-up {setup:.3} s, the CPU's final evaluation {:.3} s), largest gain {:.4} chips (CPU {cpu:.4})",
+            whole - solved,
             gain.iter().cloned().fold(0.0, f64::max)
         );
         return;

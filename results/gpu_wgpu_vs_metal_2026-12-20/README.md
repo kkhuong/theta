@@ -1,7 +1,7 @@
 # wgpu on Metal vs Theta's native Metal kernels, M3 Pro (2026-12-20, slot c)
 
-Kevin's question: is the portable wgpu kernel (`gpu_wgpu`, WGSL through wgpu's Metal backend) as good as the native Metal
-kernels on this Mac? His rule, decided beforehand: if there is no meaningful difference (speed within ~5 %, the same
+The question: is the portable wgpu kernel (`gpu_wgpu`, WGSL through wgpu's Metal backend) as good as the native Metal
+kernels on this Mac? Our rule, decided beforehand: if there is no meaningful difference (speed within ~5 %, the same
 answers), Theta moves to one wgpu kernel for every platform. If there is a difference, the Metal kernels stay and every
 GPU feature is ported to wgpu as well.
 

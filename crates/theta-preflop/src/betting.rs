@@ -49,6 +49,10 @@ pub struct HandSetup {
     pub ante: i64,
     pub ante_type: AnteType,
     pub straddle: Straddle,
+    /// Splash pot: money the card room adds to the pot before the deal, in hundredths of a chip (0: none).
+    /// Nobody pays it; it is dead money in the main pot ([`BettingState::dead`]), so whoever wins the main
+    /// pot takes it (a walk included), it is raked with the pot, and pot-relative sizes see it.
+    pub splash: i64,
     /// The small blind is dead: the last seat is the big blind and nobody posts a small blind.
     pub skip_sb: bool,
     /// Blinds move so that nobody misses one (affects the next hand's seating).
@@ -69,6 +73,7 @@ impl HandSetup {
             ante,
             ante_type: AnteType::Regular,
             straddle: Straddle::Off,
+            splash: 0,
             skip_sb: false,
             moving_button: false,
             caps: Default::default(),
@@ -98,6 +103,16 @@ impl HandSetup {
         }
     }
 
+    /// The seat that acts first after the flop when nobody has folded ([`first_after_flop`]).
+    pub fn first_after_flop(&self) -> usize {
+        first_after_flop(self.players(), self.skip_sb)
+    }
+
+    /// `seat`'s place in the order of play after the flop: 0 acts first, the button last ([`postflop_place`]).
+    pub fn postflop_place(&self, seat: usize) -> usize {
+        postflop_place(self.players(), self.skip_sb, seat)
+    }
+
     /// The largest blind bet, which sets the minimum raise (`ky.a()`).
     pub fn top_blind(&self) -> i64 {
         match self.straddle {
@@ -116,6 +131,22 @@ impl HandSetup {
             Straddle::Button => self.button() + 1,
         }
     }
+}
+
+/// The seat that acts first after the flop at a table of `n` (seats in preflop order, the big blind last): the first
+/// one left of the button. The small blind; the big blind heads-up (the small blind is the button) and with a dead
+/// small blind. The one place this rule is written: everything that needs who is out of position asks here.
+pub fn first_after_flop(n: usize, skip_sb: bool) -> usize {
+    if n == 2 || skip_sb {
+        n - 1
+    } else {
+        n - 2
+    }
+}
+
+/// `seat`'s place in the order of play after the flop: 0 acts first, `n - 1` (the button) last.
+pub fn postflop_place(n: usize, skip_sb: bool, seat: usize) -> usize {
+    (seat + n - first_after_flop(n, skip_sb)) % n
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -169,7 +200,8 @@ pub struct BettingState {
     pub bets: Vec<i64>,
     /// Chips already in the pot: antes, and the bets of players who folded.
     pub committed: Vec<i64>,
-    /// Ante paid by the big blind for the table; belongs to the main pot.
+    /// Dead money of the main pot: the ante the big blind pays for the table, plus the splash pot
+    /// ([`HandSetup::splash`]), which nobody pays.
     pub dead: i64,
     /// Players who checked, called or raised.
     pub acted: u32,
@@ -223,6 +255,7 @@ impl BettingState {
                 stacks[bb] -= dead;
             }
         }
+        dead += setup.splash;
         let mut straddle = |seat: usize, to: i64| {
             let owed = to - bets[seat];
             post(&mut stacks, &mut bets, seat, owed);
@@ -366,9 +399,7 @@ impl<'a> Position<'a> {
         let first = match here.last() {
             Some(a) => a.player as usize + 1,
             None if state.street == 0 => setup.first_to_act(),
-            // After the flop the first seat left of the button starts; heads-up that is the big blind.
-            None if n == 2 => 1,
-            None => n - if setup.skip_sb { 1 } else { 2 },
+            None => setup.first_after_flop(),
         };
         let mut actor = None;
         for seat in (first..first + n).map(|s| s % n) {

@@ -1,6 +1,6 @@
 # Research experiments E1-E5, 2026-12-14 (stream W25 "exp")
 
-Plan and protocol: `docs/EXPERIMENTS.md`. Kevin approved E1-E5 in the order E2+E3, E1, E4 step 1 (step 2 only for a
+Plan and protocol: `docs/EXPERIMENTS.md`. The owner approved E1-E5 in the order E2+E3, E1, E4 step 1 (step 2 only for a
 large plateau), E5 only if E2/E3 left iteration cost as the bottleneck. Raw data, scripts and plots:
 `results/experiments_2026-12-14/` (`iters_*.tsv` trajectories, `timing/`, `e1/`, `e4_*`, `scripts/`).
 

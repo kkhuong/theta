@@ -88,7 +88,7 @@ untouched.
 
 - The rows: `SELECT big_blind, data FROM hands` with the filters (`site` from the hand's JSON, `format`, `tour_type`,
   `players_dealt` range, `played_at` range); then the hand's own JSON is replayed. `player` keeps one player (exact
-  name); without it, every opponent (`include_hero` adds Kevin). `min_bb` / `max_bb`: the player's stack at the start
+  name); without it, every opponent (`include_hero` adds the hero). `min_bb` / `max_bb`: the player's stack at the start
   of the hand.
 - Preflop: each decision of a kept player goes to its spot (the table above) by its position (VAULT's `U7`-`U9` → `EP`,
   plus `any`); `allin` is a raise that is all-in (VAULT's `isAllIn`), an all-in that only calls is a call. Sizes: the
@@ -137,7 +137,7 @@ theta keeps counted tables, so every number keeps its evidence label and its `n`
   `offsuit_broadway`, `suited_connector`, `suited_other`, `offsuit_other`). The groups' shares are fitted
   (iterative proportional fitting) so the decision's totals stay the corrected ones, then each group is filled by
   least EV loss inside the group. `model_from_vault` counts them only when every counted decision's cards are known:
-  a model of the hero (`player` = Kevin's screen name). An opponent's cards show only at a showdown, never on a fold,
+  a model of the hero (`player` = the hero's screen name). An opponent's cards show only at a showdown, never on a fold,
   so a population hand table would be biased; it is left out and the result says why.
 - **Evidence** on the result's node (`nash` `models.nodes[].correction`): `applied`, `note` ("Corrected for this
   raise"), `situation` (raiser, faced_bb, faced_pct, effective_bb, size, stack), `cell` used, `evidence` (`measured`

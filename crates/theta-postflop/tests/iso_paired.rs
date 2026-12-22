@@ -41,15 +41,14 @@ fn counts(g: &Game) -> (usize, usize) {
 
 #[test]
 fn paired_and_trips_boards_use_their_suit_symmetries() {
-    // (board, built turns, built (turn, river) runouts or rivers). GTOpen's setwise counts for
-    // the flops' own symmetry group are 37 / 1476 (paired rainbow), 25 / 744 (trips) and
-    // 36 / 1429 (paired two-tone); theta also uses the symmetries a turn card creates (e.g.
-    // As on 7c7dAh), so its runout counts are at most those.
-    for (board, turns, gtopen_runouts) in [("7c7dAh", 37, 1476), ("7c7d7h", 25, 744), ("7c7dAc", 36, 1429), ("Ks7h2d", 49, 2352)] {
+    // (board, built turns, built (turn, river) runouts): GTOpen's counts for the flops' own symmetry group. Until
+    // 2026-12-21 theta could build fewer: it also used symmetries a turn card creates (2c on Ks7h2d with ranges
+    // without deuces), which the board has but the players do not: they acted on the flop, where the suits differed.
+    for (board, turns, runouts) in [("7c7dAh", 37, 1476), ("7c7d7h", 25, 744), ("7c7dAc", 36, 1429), ("Ks7h2d", 49, 2352)] {
         let (t, r) = counts(&game(board, true, false));
         println!("{board}: {t} turns, {r} runouts");
         assert_eq!(t, turns, "{board} turns");
-        assert!(r <= gtopen_runouts, "{board} runouts {r}");
+        assert_eq!(r, runouts, "{board} runouts {r}");
     }
     // Turn roots: two pair (7c7dAhAs: swaps c-d and h-s: 2 classes per other rank, one 7, one A) and
     // trips + an ace (7c7d7hAs: S3 on c, d, h: {Xc, Xd, Xh} and Xs per other rank, 7s, one A class).
@@ -58,7 +57,7 @@ fn paired_and_trips_boards_use_their_suit_symmetries() {
         println!("{board}: {r} rivers");
         assert_eq!(r, rivers, "{board} rivers");
     }
-    // Rainbow flop, a turn that pairs it: the river after Kc on Ks7h2d has the c-s swap.
+    // A solve that starts on the turn: the board is one set of cards nobody has acted on, so Ks7h2dKc has the c-s swap.
     let g = game("Ks7h2dKc", true, false);
     // {Xc, Xs}, Xh, Xd for 10 ranks; Kh, Kd; {7c, 7s}, 7d; {2c, 2s}, 2h: 36 of 48.
     assert_eq!(counts(&g).0, 36, "Ks7h2dKc rivers");
@@ -85,5 +84,26 @@ fn paired_and_trips_reduced_trees_solve_like_the_full_tree() {
                 assert!((u - v).abs() <= 1e-3 * full.cfg.pot, "{board}: hand EV {u} vs {v}");
             }
         }
+    }
+}
+
+/// The rule used until 2026-12-21: any two suits with the same ranks on the board as it lies. Twins the turn makes
+/// were taken only when both ranges held no hand with the paired rank: a hand with a board card is not in the range,
+/// so an A2s or 22 on Ks7h2d leaves clubs with a hand diamonds have not. A range holds a hand from any weight above
+/// zero, however small; a weight of zero is no hand.
+#[test]
+fn only_ranges_without_the_paired_rank_change_tree() {
+    let build = |extra: &str| {
+        let cfg = TreeConfig { board: parse_board("Ks7h2d").unwrap(), pot: 100.0, eff_stack: 200.0, ..Default::default() };
+        let r = Range::parse(&format!("AA,KK,QQ,AK,KQ,76s,65s{extra}")).unwrap();
+        let ip = Range::parse("AA,KK,QQ,AK,KQ,76s,65s").unwrap();
+        Game::with_options(cfg, [&r, &ip], BuildOptions { compressed: false, isomorphic: true }).unwrap()
+    };
+    // The old rule's river cards after the turn 2c: clubs and diamonds alike when the hands and weights are.
+    let old_twins = |g: &Game| theta_postflop::solver::symmetric_pairs(&g.t.hands, &g.t.weights)[0];
+    for (extra, twins) in [(",22", false), (",A2s:0.5", false), (",22:0.0001", false), (",22:0", true), ("", true)] {
+        let g = build(extra);
+        assert_eq!(old_twins(&g), twins, "hands{extra}: clubs and diamonds alike in the ranges");
+        assert_eq!(counts(&g), (49, 2352), "hands{extra}: every runout is built");
     }
 }

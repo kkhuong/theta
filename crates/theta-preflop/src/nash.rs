@@ -216,6 +216,11 @@ impl EquityModel {
     }
 
     fn validate(&self, setup: &HandSetup) -> Result<(), String> {
+        ensure!(setup.splash >= 0, "the splash pot must be 0 or more");
+        ensure!(
+            setup.splash == 0 || !matches!(self, EquityModel::Continuation { .. }),
+            "a splash pot cannot go with the continuation model (its table is built for the chips at the table)"
+        );
         if let Some(Bounty::Progressive { bounties, factor }) = self.bounty() {
             ensure!(bounties.len() == setup.players(), "one bounty per player is required");
             ensure!((0.0..=1.0).contains(factor), "the progressive factor must be between 0 and 1");

@@ -24,8 +24,10 @@
 //! kind: out of position (not last to act after the flop) or last to act, and stack-to-pot class
 //! (documented fallback: theta-multiway's 3-way flop trees are too large to solve per preflop spot
 //! in this budget). Without any solved end of that kind, the end keeps the check-down value.
+//! With `leafnet3` (opt-in, chip EV) three-way ends are valued by the three-player leaf net ([`leafnet3`]) instead.
 
 pub mod leafnet;
+pub mod leafnet3;
 
 use crate::betting::{Compat, Position};
 use crate::hands::{class_name, combos, NUM_CLASSES};
@@ -182,6 +184,12 @@ pub struct Settings {
     /// No effect under chip EV. Left out of the settings' JSON when off (earlier caches stay valid).
     #[serde(default, skip_serializing_if = "is_false")]
     pub tournament: bool,
+    /// Value the ends where three players see the flop with chips behind with the three-player leaf net
+    /// ([`leafnet3`]) instead of the mean tables of the heads-up ends of their kind. Chip EV only (under a tournament
+    /// model those ends keep the kind means). Experimental, opt-in; left out of the settings' JSON when off (earlier
+    /// caches stay valid).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub leafnet3: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -298,7 +306,7 @@ pub fn end_curve_with(
     }
     let state = &pos.state;
     let (oop, ip) = (spot.players[spot.order[0]], spot.players[spot.order[1]]);
-    if setup.stacks.iter().sum::<i64>() != state.stacks.iter().sum::<i64>() + state.pot() {
+    if setup.stacks.iter().sum::<i64>() + setup.splash != state.stacks.iter().sum::<i64>() + state.pot() {
         return Err(format!("end {}: the chips at the end do not add up to the stacks at the start", spot.path));
     }
     value_curve(setup, valuation, &state.stacks, [oop, ip], state.pot(), points)
@@ -358,7 +366,7 @@ pub fn value_curve(
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false }
+        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false, tournament: false, leafnet3: false }
     }
 }
 
@@ -433,9 +441,7 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, String> {
                 let frequency: f64 =
                     reach.iter().map(|r| r.iter().zip(&share).map(|(x, s)| x * s).sum::<f64>()).product();
                 let mut order: Vec<usize> = (0..end.players.len()).collect();
-                // Postflop the small blind acts first, then the big blind, then seat 0 onwards.
-                let key = |seat: usize| (seat + 2) % n;
-                order.sort_by_key(|&i| key(end.players[i]));
+                order.sort_by_key(|&i| solver.setup.postflop_place(end.players[i]));
                 out.push(Spot {
                     node: index,
                     path: node.path_string(),
@@ -885,11 +891,86 @@ pub struct RoundReport {
     pub change: Option<f64>,
 }
 
-/// What is stored per round in the cache: the solved spots by path.
+/// The file of one round's exact flop solves ([`compute`]).
+#[derive(Clone, Copy, Debug)]
+pub struct RoundFile<'a> {
+    pub path: &'a Path,
+    /// The run repeats the same deals bit for bit (one thread): a saved solve then has to have been made from exactly
+    /// these ranges. With more threads the ranges of the same question differ by sampling noise from run to run, and
+    /// a saved solve of the same question counts.
+    pub repeatable: bool,
+}
+
+/// What is stored per round: the exactly solved spots by path.
 #[derive(Serialize, Deserialize, Default)]
 struct CacheFile {
-    settings: Option<Settings>,
-    spots: std::collections::BTreeMap<String, (Vec<usize>, Solved)>,
+    spots: std::collections::BTreeMap<String, Stored>,
+}
+
+/// One solve with what it was made from. Numbers as their bits: JSON numbers do not all come back exactly.
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    /// [`key_of`] everything the solve depends on besides the ranges ([`solve_inputs`]).
+    inputs: String,
+    /// [`key_of`] the two ranges.
+    ranges: String,
+    delta: Vec<Vec<u64>>,
+    checkdown_class: Vec<Vec<u64>>,
+    noise: Vec<Vec<u64>>,
+    checkdown: Vec<u64>,
+    postflop: Vec<u64>,
+    exploitability_pct: u64,
+    iterations: u64,
+    seconds: u64,
+}
+
+fn to_bits(v: &[f64]) -> Vec<u64> {
+    v.iter().map(|x| x.to_bits()).collect()
+}
+
+fn of_bits(v: &[u64]) -> Vec<f64> {
+    v.iter().map(|&x| f64::from_bits(x)).collect()
+}
+
+impl Stored {
+    fn new(s: &Solved, inputs: String, ranges: String) -> Stored {
+        let Solved { delta, checkdown_class, noise, checkdown, postflop, exploitability_pct, iterations, seconds } = s;
+        let rows = |v: &[Vec<f64>]| v.iter().map(|r| to_bits(r)).collect();
+        Stored {
+            inputs,
+            ranges,
+            delta: rows(delta),
+            checkdown_class: rows(checkdown_class),
+            noise: rows(noise),
+            checkdown: to_bits(checkdown),
+            postflop: to_bits(postflop),
+            exploitability_pct: exploitability_pct.to_bits(),
+            iterations: *iterations,
+            seconds: seconds.to_bits(),
+        }
+    }
+
+    fn solved(&self) -> Solved {
+        let rows = |v: &[Vec<u64>]| v.iter().map(|r| of_bits(r)).collect();
+        Solved {
+            delta: rows(&self.delta),
+            checkdown_class: rows(&self.checkdown_class),
+            noise: rows(&self.noise),
+            checkdown: of_bits(&self.checkdown),
+            postflop: of_bits(&self.postflop),
+            exploitability_pct: f64::from_bits(self.exploitability_pct),
+            iterations: self.iterations,
+            seconds: f64::from_bits(self.seconds),
+        }
+    }
+}
+
+/// Everything an exact solve of `spot` depends on besides its two ranges, as a key. Taken apart field by field, so a
+/// new field of [`Spot`] has to be placed here (or named as one that does not matter) before this compiles.
+fn solve_inputs(spot: &Spot, flop_set: &[(String, f64)], settings: &Settings, curve: Option<&EndCurve>) -> String {
+    // `node` only numbers the end; `reach` is the ranges, compared on their own; `frequency` weights the finished table.
+    let Spot { node: _, path, players, order, pot, behind, reach: _, frequency: _ } = spot;
+    key_of(&format!("{path}|{players:?}|{order:?}|{pot:?}|{behind:?}|{flop_set:?}|{settings:?}|{curve:?}"))
 }
 
 /// The kind of player `i` of a spot: out of position (not last to act after the flop) or not, and
@@ -904,14 +985,16 @@ fn kind(spot: &Spot, i: usize) -> (bool, usize) {
 pub type Tables = std::collections::BTreeMap<String, Vec<Vec<f64>>>;
 
 /// Computes the realization tables for `solver`'s current strategies, solving flops with
-/// `flop_solver`. `cache` is a file for this round: solved spots are read from it when present
-/// (same settings) and written to it. `previous` are the last round's tables (for `damping`); the
+/// `flop_solver`. `cache` is this round's file: it only saves exact flop solves (a spot is read from it when it was
+/// solved from the same inputs, and written to it otherwise); the solver's ranges are always the ones used for
+/// everything else, so the caller samples the round whether the file exists or not. The leaf net solves nothing and
+/// leaves the file alone. `previous` are the last round's tables (for `damping`); the
 /// new ones are returned too.
 pub fn compute(
     solver: &McSolver,
     settings: &Settings,
     round: usize,
-    cache: Option<&Path>,
+    cache: Option<RoundFile>,
     previous: &Tables,
     flop_solver: FlopSolver,
     progress: &mut dyn FnMut(&str),
@@ -922,14 +1005,12 @@ pub fn compute(
     let ranges_seconds = start.elapsed().as_secs_f64();
     // Averaged rounds see different flops each round (their average then covers more of them).
     let flop_set = if settings.average { flops_for_round(settings.flops, round) } else { flops(settings.flops) };
-    let mut cached: CacheFile = match cache {
-        Some(path) if path.exists() => {
-            let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let file: CacheFile = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-            if file.settings.as_ref() == Some(settings) { file } else { CacheFile::default() }
-        }
-        _ => CacheFile::default(),
-    };
+    let cache = cache.filter(|_| !settings.leafnet);
+    // A file that is missing, cut short or of another layout holds nothing: its ends are solved again.
+    let mut cached: CacheFile = cache
+        .and_then(|c| std::fs::read_to_string(c.path).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
     let mut solved: Vec<Option<(Solved, bool)>> = vec![None; spots.len()];
     // Tables in prize units (tournament payoffs: the ICM / tournament net, `tournament` solves): their two
     // players' means need not add up to zero (gambling between two players hands prize money to the rest of
@@ -1005,18 +1086,49 @@ pub fn compute(
         ));
         wanted.clear();
     }
+    // Three-way ends valued by the three-player net (`leafnet3`, chip EV only); they never feed the kind means.
+    let mut net3 = vec![false; spots.len()];
+    if settings.leafnet3 {
+        let three: Vec<usize> = (0..spots.len()).filter(|&i| spots[i].players.len() == 3).collect();
+        if !chip_model {
+            progress("realization: the three-player leaf net is chip EV only; three-way ends keep the kind means");
+        } else if !three.is_empty() {
+            let net = leafnet3::shipped3()?;
+            let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+            let t_net = Instant::now();
+            let valued: Vec<Solved> = pool.install(|| {
+                three
+                    .par_iter()
+                    .map(|&i| {
+                        let t = Instant::now();
+                        let mut s = leafnet3::predict3(net, &spots[i], solver.setup.compat);
+                        s.seconds = t.elapsed().as_secs_f64();
+                        s
+                    })
+                    .collect()
+            });
+            for (&i, s) in three.iter().zip(valued) {
+                solved[i] = Some((s, false));
+                net3[i] = true;
+            }
+            progress(&format!("realization round {round}: {} three-way ends valued by the three-player leaf net ({:.2} s)", three.len(), t_net.elapsed().as_secs_f64()));
+        }
+    }
     let total = wanted.len();
     for (done, &i) in wanted.iter().enumerate() {
         let spot = &spots[i];
-        if let Some((players, s)) = cached.spots.get(&spot.path) {
-            if *players == spot.players {
-                solved[i] = Some((s.clone(), true));
-                prize[i] = settings.tournament && !chip_model;
+        crate::interrupt::check()?;
+        let curve = if settings.tournament { end_curve(solver, spot, CURVE_POINTS)?.map(std::sync::Arc::new) } else { None };
+        let inputs = solve_inputs(spot, &flop_set, settings, curve.as_deref());
+        let ranges = key_of(&format!("{:?}", spot.reach));
+        if let (Some(c), Some(s)) = (cache, cached.spots.get(&spot.path)) {
+            if s.inputs == inputs && (!c.repeatable || s.ranges == ranges) {
+                solved[i] = Some((s.solved(), true));
+                prize[i] = curve.is_some();
                 continue;
             }
         }
-        crate::interrupt::check()?;
-        let curve = if settings.tournament { end_curve(solver, spot, CURVE_POINTS)?.map(std::sync::Arc::new) } else { None };
         let tournament = curve.is_some();
         let mut s = solve_heads_up_with(spot, &flop_set, settings, flop_solver, curve)?;
         if tournament {
@@ -1037,20 +1149,24 @@ pub fn compute(
             s.seconds,
             s.exploitability_pct
         ));
-        cached.spots.insert(spot.path.clone(), (spot.players.clone(), s.clone()));
+        cached.spots.insert(spot.path.clone(), Stored::new(&s, inputs, ranges));
         solved[i] = Some((s, false));
     }
-    if let Some(path) = cache {
-        cached.settings = Some(settings.clone());
+    if let Some(RoundFile { path, .. }) = cache.filter(|_| postflop_solves > 0) {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         let text = serde_json::to_string(&cached).map_err(|e| e.to_string())?;
-        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        // Written beside it and moved into place, so that a stopped run leaves no half file.
+        let part = path.with_extension(format!("{}.part", std::process::id()));
+        std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path)).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     // Mean tables per kind (role, stack-to-pot class) for the ends not solved.
     let mut kinds: std::collections::BTreeMap<(bool, usize), (Vec<f64>, f64)> = Default::default();
     for (i, s) in solved.iter().enumerate() {
+        if spots[i].players.len() != 2 {
+            continue;
+        }
         if let Some((s, _)) = s {
             for p in 0..2 {
                 let e = kinds.entry(kind(&spots[i], p)).or_insert((vec![0.0; NUM_CLASSES], 0.0));
@@ -1072,7 +1188,7 @@ pub fn compute(
         let (delta, source, cdpf, expl, secs) = match &solved[i] {
             Some((s, from_cache)) => {
                 solved_mass += spot.frequency;
-                let source = if *from_cache { "cached" } else { "solved" };
+                let source = if net3[i] { "leafnet3" } else if *from_cache { "cached" } else { "solved" };
                 (s.delta.clone(), source, Some((s.checkdown.clone(), s.postflop.clone())), Some(s.exploitability_pct), Some(s.seconds))
             }
             None => {
@@ -1279,6 +1395,43 @@ mod tests {
         let chips = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
         let s = spots(&chips).unwrap().into_iter().find(|s| s.players.len() == 2).unwrap();
         assert!(end_curve(&chips, &s, CURVE_POINTS).unwrap().is_none());
+    }
+
+    /// `leafnet3` values every three-way end with the three-player net (here a net of zero weights, from
+    /// THETA_LEAFNET3): each gets the source "leafnet3" and a zero table, the check-down, so a zero net is the plain
+    /// solve; the heads-up ends and their kind means are untouched (none solved here: they stay check-down).
+    #[test]
+    fn three_player_net_values_the_three_way_ends() {
+        use crate::betting::HandSetup;
+        use crate::mc::{McSolver, Rng, Sampling};
+        use crate::nash::EquityModel;
+        use crate::tree::TreeRules;
+        let dir = theta_runtime::tempdir::TempDir::new("leafnet3");
+        let path = dir.path().join("zero.tdat");
+        let mut m = leafnet::Mlp::new(&[leafnet3::INPUTS3, 4, 4, 1], 1);
+        m.params.iter_mut().flatten().for_each(|x| *x = 0.0);
+        let net = leafnet::LeafNet { mean: vec![0.0; leafnet3::INPUTS3], std: vec![1.0; leafnet3::INPUTS3], nets: vec![m], meta: serde_json::json!({}) };
+        std::fs::write(&path, net.to_bytes()).unwrap();
+        std::env::set_var("THETA_LEAFNET3", &path);
+        let setup = HandSetup::new(vec![400_000; 4], 10_000, 5_000, 0);
+        let rules = TreeRules::Simple(crate::tree::SimpleRules { flats: vec![1, 1, 0, 0, 0], sb_complete: true, ..Default::default() });
+        let solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
+        let three = spots(&solver).unwrap().iter().filter(|s| s.players.len() == 3).count();
+        assert!(three > 0, "the tree has three-way ends");
+        let stub = |_: &FlopRequest| -> Result<FlopEvs, String> { Err("no flop solves in this test".into()) };
+        let settings = Settings { leafnet3: true, max_spots: 0, ..Default::default() };
+        let (_, report, tables) = compute(&solver, &settings, 1, None, &Tables::new(), &stub, &mut |_| {}).unwrap();
+        let net_ends: Vec<&EndReport> = report.ends.iter().filter(|e| e.source == "leafnet3").collect();
+        assert_eq!(net_ends.len(), three);
+        assert!(report.ends.iter().all(|e| (e.source == "leafnet3") == (e.players.len() == 3)));
+        for e in net_ends {
+            assert!(tables[&e.path].iter().flatten().all(|&x| x == 0.0));
+            assert!(e.postflop.iter().all(|&x| x == 0.0));
+        }
+        // Off: the three-way ends are check-down (no heads-up end solved, so no kind mean either).
+        let off = Settings { max_spots: 0, ..Default::default() };
+        let (_, report, _) = compute(&solver, &off, 1, None, &Tables::new(), &stub, &mut |_| {}).unwrap();
+        assert!(report.ends.iter().all(|e| e.source == "check-down"));
     }
 
     /// A table that the features explain exactly is kept by the smoothing at any strength;

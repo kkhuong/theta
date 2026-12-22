@@ -169,7 +169,96 @@ pub fn words(entries: usize) -> usize {
 /// [`encode`] into 16-bit words, two codes per word (code `2j` in the low byte of word `j`, code `2j + 1` in the
 /// high byte; an odd row's last high byte is 0), so a row lives in the 16-bit storage's `i16` row and arena
 /// (`tree::Packed`) and a decision's body keeps its size. Returns the scale.
+///
+/// The same codes and scale as [`encode_words_ref`] (and [`encode`]), bit for bit, in fewer passes (results/
+/// cpu_speed_2026-12-20): the row's maximum on the f32's bits, the codes of each action's row into a byte scratch
+/// with the per-hand guard's OR of the actions folded into the same loop, one vectorised check that no hand is all
+/// zero (the fix-up runs only for those that are), then the bytes packed into words.
 pub fn encode_words(src: &[f32], n: usize, dst: &mut [i16]) -> f32 {
+    debug_assert_eq!(dst.len(), words(src.len()));
+    let max = row_max(src);
+    if !(max > 0.0) || !max.is_finite() {
+        dst.fill(0);
+        return 0.0;
+    }
+    let scale = max / TOP;
+    let inv = 1.0 / scale;
+    let seed = seed_of(scale, src);
+    CODES.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() < src.len() {
+            c.resize(src.len(), 0);
+        }
+        let codes = &mut c[..src.len()];
+        let guarded = n > 0 && src.len() % n == 0;
+        if guarded {
+            // Per action row: its codes, and the OR of every action's code per hand (`any`; a hand list has at most
+            // 1326 hands: on the stack, a heap vector for anything longer).
+            let mut stack = [0u8; 1326];
+            let mut heap = Vec::new();
+            let any: &mut [u8] = if n <= stack.len() {
+                &mut stack[..n]
+            } else {
+                heap.resize(n, 0u8);
+                &mut heap
+            };
+            for (k, (crow, srow)) in codes.chunks_exact_mut(n).zip(src.chunks_exact(n)).enumerate() {
+                let base = k * n;
+                for (h, ((d, &x), a)) in crow.iter_mut().zip(srow).zip(any.iter_mut()).enumerate() {
+                    let v = encode_one(x * inv, bits(seed, base + h));
+                    *d = v;
+                    *a |= v;
+                }
+            }
+            // The guard (as `encode`): a hand whose codes are all 0 but that has a positive regret keeps its largest
+            // regret at the smallest code. Rare: one vectorised test first.
+            if any.iter().fold(255u8, |m, &a| m.min(a)) == 0 {
+                let acts = src.len() / n;
+                for (h, _) in any.iter().enumerate().filter(|(_, &a)| a == 0) {
+                    let (mut best, mut arg) = (0.0f32, usize::MAX);
+                    for k in 0..acts {
+                        if src[k * n + h] > best {
+                            best = src[k * n + h];
+                            arg = k;
+                        }
+                    }
+                    if arg != usize::MAX {
+                        codes[arg * n + h] = 1;
+                    }
+                }
+            }
+        } else {
+            for (i, (d, &x)) in codes.iter_mut().zip(src).enumerate() {
+                *d = encode_one(x * inv, bits(seed, i));
+            }
+        }
+        pack(codes, dst);
+    });
+    scale
+}
+
+thread_local! {
+    /// [`encode_words`]' byte scratch: one row's codes before they are packed into words.
+    static CODES: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The largest of `src` and 0, as `src.iter().fold(0.0, f32::max)` gives it (NaN left out), from the f32's bits: a
+/// value at or above +0 orders as its bits do, a negative one (sign bit set) is below 0 as an `i32`, and a positive
+/// NaN (bits above infinity's) counts as 0. The same bits as the float fold for every input: the fold's -0.0 / +0.0
+/// choice reads as "no positive regret" either way (`!(max > 0.0)`).
+#[inline]
+pub fn row_max(src: &[f32]) -> f32 {
+    let m = src.iter().fold(0i32, |m, &x| {
+        let b = x.to_bits() as i32;
+        m.max(if b > 0x7F80_0000 { 0 } else { b })
+    });
+    f32::from_bits(m as u32)
+}
+
+/// The reference of [`encode_words`] (the codec as first built, 2026-12-17; tests and benchmarks): [`encode`] into 16-bit words, two codes per word (code `2j` in the low byte of word `j`, code `2j + 1` in the
+/// high byte; an odd row's last high byte is 0), so a row lives in the 16-bit storage's `i16` row and arena
+/// (`tree::Packed`) and a decision's body keeps its size. Returns the scale.
+pub fn encode_words_ref(src: &[f32], n: usize, dst: &mut [i16]) -> f32 {
     debug_assert_eq!(dst.len(), words(src.len()));
     let max = src.iter().fold(0.0f32, |m, &x| m.max(x));
     if !(max > 0.0) || !max.is_finite() {
@@ -306,11 +395,24 @@ pub fn unpack(src: &[i16], entries: usize) -> Vec<u8> {
     out
 }
 
+/// The codes of a row stored by [`encode_words`] into `dst` (`2 x src.len()` bytes; for an odd row the last byte is
+/// the last word's high byte, 0): a byte copy on any byte order.
+pub fn unpack_into(src: &[i16], dst: &mut [u8]) {
+    debug_assert!(dst.len() == 2 * src.len());
+    for (d, &w) in dst.chunks_exact_mut(2).zip(src) {
+        d.copy_from_slice(&(w as u16).to_le_bytes());
+    }
+}
+
 /// Store codes as [`encode_words`] does.
 pub fn pack(codes: &[u8], dst: &mut [i16]) {
     debug_assert_eq!(dst.len(), words(codes.len()));
-    for (d, c) in dst.iter_mut().zip(codes.chunks(2)) {
-        *d = u16::from_le_bytes([c[0], c.get(1).copied().unwrap_or(0)]) as i16;
+    let (pairs, tail) = codes.split_at(codes.len() & !1);
+    for (d, c) in dst.iter_mut().zip(pairs.chunks_exact(2)) {
+        *d = u16::from_le_bytes([c[0], c[1]]) as i16;
+    }
+    if let (Some(&c), Some(d)) = (tail.first(), dst.last_mut()) {
+        *d = c as i16;
     }
 }
 
@@ -369,7 +471,7 @@ mod tests {
         for n in [1usize, 3, 8, 9, 15, 16, 17, 63, 64, 65, 1081, 1326, 1400] {
             for acts in 1..=5 {
                 let src: Vec<f32> = (0..n * acts)
-                    .map(|i| {
+                    .map(|_| {
                         s ^= s << 13;
                         s ^= s >> 7;
                         s ^= s << 17;
@@ -386,6 +488,52 @@ mod tests {
                 assert_eq!(encode_words(&src, n, &mut w), sc);
                 assert_eq!(unpack(&w, src.len()), c, "n {n} acts {acts}");
             }
+        }
+    }
+
+    /// The fast encoder against the reference, bit for bit: random rows of every shape (one action or several, even
+    /// and odd widths, rows that are not whole actions, n 0), with zeros, negatives, -0.0, NaN, infinities, values far
+    /// below the row's largest (the guard fires), and all-zero hands. `row_max` against the float fold.
+    #[test]
+    fn the_fast_encoder_gives_the_reference_codes() {
+        let mut s = 0xD1B5_4A32_D192_ED03u64;
+        let mut next = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            s
+        };
+        for case in 0..3000 {
+            let n = [0usize, 1, 2, 3, 7, 16, 17, 64, 65, 663, 700, 1081, 1326, 1400][case % 14];
+            let acts = 1 + (next() % 5) as usize;
+            let len = if n == 0 || case % 11 == 0 { (next() % 3000) as usize } else { n * acts };
+            let special = case % 5 == 0;
+            let src: Vec<f32> = (0..len)
+                .map(|_| {
+                    let r = next();
+                    match r % 32 {
+                        0..=3 => 0.0,
+                        4 => -((r >> 40) as f32),
+                        5 => -0.0,
+                        6 if special => f32::NAN,
+                        7 if special => f32::INFINITY,
+                        8 if special => -f32::NAN,
+                        9 if special => f32::NEG_INFINITY,
+                        10 => 1e7,
+                        11..=15 => (r >> 40) as f32 * 1e-12,
+                        _ => (r >> 40) as f32 * 1e-3,
+                    }
+                })
+                .collect();
+            let fold = src.iter().fold(0.0f32, |m, &x| m.max(x));
+            let fast = row_max(&src);
+            assert!(fast.to_bits() == fold.to_bits() || (fast == 0.0 && fold == 0.0), "case {case}: {fast} vs {fold}");
+            let mut a = vec![0x5A5Ai16; words(len)];
+            let mut b = vec![-1i16; words(len)];
+            let sa = encode_words_ref(&src, n, &mut a);
+            let sb = encode_words(&src, n, &mut b);
+            assert_eq!(sa.to_bits(), sb.to_bits(), "case {case}");
+            assert_eq!(a, b, "case {case} n {n} len {len}");
         }
     }
 
@@ -469,3 +617,4 @@ mod tests {
         assert_eq!(z, vec![0; 4]);
     }
 }
+

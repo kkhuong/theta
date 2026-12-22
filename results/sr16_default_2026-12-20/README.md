@@ -1,6 +1,6 @@
 # 16-bit storage: stochastic rounding of the strategy sums by default (2026-12-20, branch theta-default-sr16)
 
-Kevin approved (2026-12-20) making strategy-sum stochastic rounding the default of the 16-bit storage
+The owner approved (2026-12-20) making strategy-sum stochastic rounding the default of the 16-bit storage
 (`"storage": "16bit"`, and `auto` when f32 does not fit). Before, the u16 strategy sums were rounded to nearest and a
 16-bit solve stalled at 0.3-0.65 % of the pot (results/storage_compare_2026-12-20/README.md, "Finding on the way").
 
