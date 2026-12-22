@@ -798,6 +798,22 @@ impl Game {
         self.hand_evs_of(p, &self.fast_values(p, false))
     }
 
+    /// Per-hand best-response value of `p` at the root against the opponent's average strategy (the same walk as
+    /// `exploitability_fast`, per hand; own units). Each hand's EV under the average strategies is at most this: the
+    /// gap is that hand's share of the exploitability.
+    pub fn hand_br_values_fast(&self, p: usize) -> Vec<f64> {
+        self.hand_evs_of(p, &self.fast_values(p, true))
+    }
+
+    /// [`Self::hand_evs_fast`] in chips whatever the payoffs (`set_icm` / `set_utility` set aside for the walk):
+    /// the chip EV of the strategies solved under a utility.
+    pub fn hand_chip_evs_fast(&mut self, p: usize) -> Vec<f64> {
+        let kept = self.payoff.take();
+        let evs = self.hand_evs_fast(p);
+        self.payoff = kept;
+        evs
+    }
+
     /// Per-hand EVs of `p` from its values `v` under the average strategies (`fast_values(p, false)`).
     fn hand_evs_of(&self, p: usize, v: &[f32]) -> Vec<f64> {
         let norm = self.match_weights(p, &self.t.weights[1 - p], &self.cfg.board);

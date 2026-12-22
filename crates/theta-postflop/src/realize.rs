@@ -88,6 +88,11 @@ impl FlopIcm {
     pub fn swing(&self, pot: f64) -> [f64; 2] {
         [0, 1].map(|p| self.value(pot, p, p, 0.0) - self.value(pot, p, 1 - p, 0.0))
     }
+
+    /// Player `p`'s $ when the other player takes the pot (no more chips change hands).
+    pub fn lose(&self, pot: f64, p: usize) -> f64 {
+        self.value(pot, p, 1 - p, 0.0)
+    }
 }
 
 /// Any tournament valuation of the hand's end for [`solve_flop_evs_curve`]: each player's value
@@ -350,6 +355,205 @@ pub fn solve_flop_evs_on(
         Err(why) if device == FlopDevice::Gpu => Ok(FlopSolved { gpu_refused: Some(why), ..solve(FlopDevice::Cpu)? }),
         done => done,
     }
+}
+
+/// Everything a leaf-net record keeps of one flop solve (`theta datagen`, record v1): per hand, not aggregated.
+/// Per player (0 out of position), the hands are the solver's in `combos` (theta-cards combo indexes). EVs, check-down
+/// EVs, best-response values and snapshots are in chips; under ICM in chips of a pot-sized swing like
+/// [`solve_flop_evs_icm`] (`(x - lose[p]) * pot / swing[p]` of the $ value `x`), so `$ = v * swing / pot + lose`.
+#[derive(Clone, Debug)]
+pub struct FlopFull {
+    pub device: FlopDevice,
+    pub gpu_refused: Option<String>,
+    /// GPU solves: the sums mode the kernel actually used (this build's GPU flop kernels sum in f32; split sums
+    /// arrive with theta-gpu-df). None on the CPU. Read from what ran, never from what was asked for.
+    pub gpu_sums: Option<&'static str>,
+    pub combos: [Vec<usize>; 2],
+    pub ev: [Vec<f64>; 2],
+    pub checkdown: [Vec<f64>; 2],
+    /// Best response against the opponent's average strategy, per hand: at least `ev`.
+    pub br: [Vec<f64>; 2],
+    /// The EVs at the check nearest half the iterations (`snap_iteration`): a noise estimate.
+    pub snap: [Vec<f64>; 2],
+    pub snap_iteration: u32,
+    /// Under ICM: the chip EV of the solved strategies per hand (None for chips).
+    pub chip_ev: Option<[Vec<f64>; 2]>,
+    /// Range totals per hand pair (`Game::ev_fast`) of the postflop and check-down games, mapped as the EVs.
+    pub ev_total: [f64; 2],
+    pub checkdown_total: [f64; 2],
+    /// Mean of the two best-response gaps (as [`FlopEvs::exploitability`]), each player's own, and the curve of the
+    /// checks: (iteration, exploitability).
+    pub exploitability: f64,
+    pub exploitability_per_player: [f64; 2],
+    pub curve: Vec<(u32, f64)>,
+    pub iterations: u32,
+    pub converged: bool,
+    /// $ when losing the pot and $ swing of the pot, per player (chips: 0 and the pot).
+    pub lose: [f64; 2],
+    pub swing: [f64; 2],
+    pub root: FlopRoot,
+    pub tree_bytes: usize,
+}
+
+/// The first decisions: out of position's root and in position's reply to each of its actions. Strategies are
+/// action-major (actions x the player's hands, `FlopFull::combos` order); action EVs are chip EVs per hand at each
+/// child (`Game::node_ev_weight_at`).
+#[derive(Clone, Debug, Default)]
+pub struct FlopRoot {
+    pub actions: Vec<String>,
+    pub strategy: Vec<f32>,
+    pub action_ev: Vec<f64>,
+    /// (out of position's action, in position's actions there, strategy, action EVs); empty where the action ends
+    /// the hand or deals a card.
+    pub replies: Vec<(String, Vec<String>, Vec<f32>, Vec<f64>)>,
+}
+
+/// [`solve_flop_evs_on`] keeping everything per hand ([`FlopFull`]); a spot the GPU refuses is solved on the CPU
+/// and says so.
+#[allow(clippy::too_many_arguments)]
+pub fn solve_flop_full(
+    device: FlopDevice,
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    payoff: FlopPayoff,
+) -> Result<FlopFull, String> {
+    let curve;
+    let p = match payoff {
+        FlopPayoff::Chips => None,
+        FlopPayoff::Icm(i) => Some(Payoff::Icm(i)),
+        FlopPayoff::Curve(c) => {
+            curve = curve_checked(c, pot, eff_stack)?;
+            Some(Payoff::Curve(&curve))
+        }
+    };
+    match solve_flop_full_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, p, device) {
+        Err(why) if device == FlopDevice::Gpu => {
+            let mut out = solve_flop_full_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, p, FlopDevice::Cpu)?;
+            out.gpu_refused = Some(why);
+            Ok(out)
+        }
+        done => done,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_flop_full_with(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    icm: Option<Payoff>,
+    device: FlopDevice,
+) -> Result<FlopFull, String> {
+    let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
+    let board = crate::cards::parse_board(board)?;
+    let base = TreeConfig { board, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, ..Default::default() };
+    let opts = match device {
+        FlopDevice::Cpu => SMALL,
+        FlopDevice::Gpu => BuildOptions { compressed: false, isomorphic: true },
+    };
+    let mut game = Game::with_options(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts)?;
+    game.set_fast_isomorphism(true);
+    let (mut lose, mut swing) = ([0.0; 2], [pot; 2]);
+    if let Some(i) = icm {
+        i.set(&mut game)?;
+        swing = i.swing(pot);
+        lose = [0, 1].map(|p| i.lose(pot, p));
+    }
+    let scale = (swing[0] + swing[1]) / 2.0 / pot;
+    let map = |p: usize, x: f64| if icm.is_some() { (x - lose[p]) * pot / swing[p] } else { x };
+    let target = target_pct / 100.0 * pot * scale;
+    let mut check = Game::with_options(base.clone(), [&ranges[0], &ranges[1]], SMALL)?;
+    check.set_fast_isomorphism(true);
+    if let Some(i) = icm {
+        i.set(&mut check)?;
+    }
+    let mut gpu = match device {
+        FlopDevice::Cpu => None,
+        FlopDevice::Gpu => Some(flop_gpu_start(&mut game)?),
+    };
+    let (mut expl, mut curve_pts) = (f64::INFINITY, Vec::new());
+    let mut snaps: Vec<(u32, [Vec<f64>; 2])> = Vec::new();
+    while game.iteration < max_iterations {
+        match gpu.as_mut() {
+            Some(g) => flop_gpu_iterate(g, &mut game, 20)?,
+            None => {
+                for _ in 0..20 {
+                    game.iterate();
+                }
+            }
+        }
+        let ((e, _), evs) = game.exploitability_fast_evs();
+        expl = e;
+        curve_pts.push((game.iteration, e / scale));
+        snaps.push((game.iteration, evs.unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)))));
+        if expl <= target {
+            break;
+        }
+    }
+    let iterations = game.iteration;
+    let (last_it, last) = snaps.last().cloned().ok_or("no iterations (max_iterations 0)")?;
+    debug_assert_eq!(last_it, iterations);
+    let half = snaps.iter().min_by_key(|(it, _)| (2 * *it as i64 - iterations as i64).abs()).cloned().expect("a snapshot");
+    let combos = [0, 1].map(|p| game.t.hands[p].iter().map(|&(a, b)| crate::cards::combo_index(a, b)).collect::<Vec<_>>());
+    let mapped = |p: usize, v: &[f64]| v.iter().map(|&x| map(p, x)).collect::<Vec<f64>>();
+    let ev = [0, 1].map(|p| mapped(p, &last[p]));
+    let snap = [0, 1].map(|p| mapped(p, &half.1[p]));
+    let br = [0, 1].map(|p| mapped(p, &game.hand_br_values_fast(p)));
+    let down = [0, 1].map(|p| mapped(p, &check.hand_evs_fast(p)));
+    let ev_total = { let t = game.ev_fast(); [map(0, t[0]), map(1, t[1])] };
+    let checkdown_total = { let t = check.ev_fast(); [map(0, t[0]), map(1, t[1])] };
+    let per = game.exploitability_per_player();
+    let exploitability_per_player = [0, 1].map(|p| if icm.is_some() { per[p] * pot / swing[p] } else { per[p] });
+    // The first decisions (chip EVs per action: `node_ev_weight_at` walks chip payoffs).
+    let mut root = FlopRoot::default();
+    let (_, strategy) = game.strategy_at("r:0")?;
+    root.actions = game.children_at("r:0")?;
+    root.strategy = strategy;
+    for a in root.actions.clone() {
+        let path = format!("r:0:{a}");
+        root.action_ev.extend(game.node_ev_weight_at(&path, 0)?.0);
+        if let Ok((1, s)) = game.strategy_at(&path) {
+            let replies = game.children_at(&path)?;
+            let mut evs = Vec::new();
+            for r in &replies {
+                evs.extend(game.node_ev_weight_at(&format!("{path}:{r}"), 1)?.0);
+            }
+            root.replies.push((a, replies, s, evs));
+        }
+    }
+    let chip_ev = icm.map(|_| [0, 1].map(|p| game.hand_chip_evs_fast(p)));
+    Ok(FlopFull {
+        device,
+        gpu_refused: None,
+        gpu_sums: (device == FlopDevice::Gpu).then_some("f32"),
+        combos,
+        ev,
+        checkdown: down,
+        br,
+        snap,
+        snap_iteration: half.0,
+        chip_ev,
+        ev_total,
+        checkdown_total,
+        exploitability: expl / scale,
+        exploitability_per_player,
+        curve: curve_pts,
+        iterations,
+        converged: expl <= target,
+        lose,
+        swing,
+        root,
+        tree_bytes: game.memory_bytes(),
+    })
 }
 
 /// The GPU run of a [`FlopDevice::Gpu`] solve (never constructed without the feature).

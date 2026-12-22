@@ -4318,6 +4318,7 @@ dependencies = [
  "theta-script",
  "theta-study",
  "zip",
+ "zstd",
 ]
 
 [[package]]

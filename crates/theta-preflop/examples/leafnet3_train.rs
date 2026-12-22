@@ -94,6 +94,11 @@ fn main() {
                 .filter(|l| l.get("delta").is_some()),
         );
     }
+    // A 3-way chip net: heads-up lines and ICM / FGS lines are refused.
+    if let Err(e) = theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 3, &["chip"]) {
+        eprintln!("{e}");
+        std::process::exit(2);
+    }
     let kind_path = std::env::var("LEAF3_KIND_DATA").unwrap_or("results/leafnet_2026-12-14/data_v2.jsonl".into());
     let kinds = kind_means(&kind_path);
     eprintln!("{} spots; kind means from {kind_path}: {} kinds", lines.len(), kinds.len());

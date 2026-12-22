@@ -1,0 +1,6 @@
+{
+  "dataset": "kkhuong/theta",
+  "endpoint": "https://huggingface.co",
+  "checks_url": "https://raw.githubusercontent.com/kkhuong/theta/fleet-checks/latest.json",
+  "stale_minutes": 30
+}

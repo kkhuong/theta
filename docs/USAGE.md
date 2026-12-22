@@ -30,7 +30,7 @@ Sections marked *(in progress)* describe features being built; their arguments m
 16. [Versions and updates](#16-versions-and-updates)
 17. [Troubleshooting](#17-troubleshooting)
 18. [Play vs theta](#18-play-vs-theta)
-19. [Player models](#19-player-models)
+. [Leaf-net data fleet](#20-leaf-net-data-fleet)
 
 ## 1. Start
 
@@ -2303,3 +2303,70 @@ player, optionally with trust.
 Reference: [models.md](reference/models.md) (the profile format, spots and tendencies, the fits, the trust engine,
 VAULT, limits).
 
+
+## 20. Leaf-net data fleet
+
+Many machines (the Mac, Runpod pods, later Colab and collaborators) make leaf-net training records with no
+collisions and upload them to one Hugging Face dataset. Design and file formats: [datagen/README.md](../datagen/README.md).
+
+- A record is (mix, number). A **mix** is a frozen recipe in `datagen/mixes.json` (draw, payoffs, solve settings,
+  accuracy target); its `sha256` is checked on every load, so an edited recipe is refused and must become a new mix.
+  leafnet_data's lines from before the fleet read as **mix 0 (legacy)**. Mixes 1 (heads-up chips) and 2 (heads-up
+  ICM) are `proposed` until the owner opens them.
+- Spot `n` of a mix is drawn with integers only, so it is the same spot on every chip (a test compares 1,000 draws
+  per mix with `datagen/fixtures/draw_int_v1.txt` on macOS arm64 and x86-64 CI). Every record embeds its spot; the
+  validator redraws it.
+- **Blocks** (`datagen/blocks.json`): block `b` owns numbers `b * 2^24 ...` of every mix (0 the Mac, 1 Runpod,
+  2 Colab, 3+ collaborators once listed). Slot `k` of `S` takes `first + k`, `first + k + S`, ... Reserved ranges
+  (9,000,000-9,099,999: the accuracy test spots) are never made, accepted or trained.
+- Every mix says **what kind of data** it is with required tags (`net`, `pot_players`: who sees the flop,
+  `table_size`, `payoff`, `players_left`, `game`, `ante`, SPR, tree, solver, accuracy target); records, shard headers,
+  status files and folders (`data/flop-leaf/2p/icm/mix-2/...`) repeat them, and `validate --net flop-leaf/2p/chip`
+  refuses data of another net, pot size or payoff.
+- Every record carries its **complete spot** (`inputs`: board, pot, stacks, ante, ranges, tree and sizes, prize
+  ladder and every stack for ICM, rake for cash): it can be solved again from the record alone.
+
+Commands:
+
+    theta datagen mixes                                   # mixes, blocks, reserved ranges
+    theta datagen draw --mix 1 16777216 --count 3         # the spots of numbers (canonical JSON)
+    theta datagen validate FILE.jsonl[.zst] ... [--mix M] [--block B] [--slot K --of S] [--net flop-leaf/2p/chip]
+    theta datagen worker --mix 1 --block 1 --slot 0 --of 4 --work DIR --machine runpod-l4 (--hub | --dry-run DIR)
+    theta datagen check-secret [--write]                  # PASS / FAIL lines for HF_TOKEN and HF_DATASET
+
+`validate` checks a shard's header against its folder, then the schema, the tags, the mix (recipe and solve-settings hashes, accuracy target), reserved numbers, the
+block and slot, the redrawn spot and inputs, the range format, finite labels (a JSON null is a NaN) and the accuracy reached, plus duplicates;
+it exits 1 with counts per refusal when any line is refused.
+
+`worker` lists what the dataset has for its block, refuses a different `--of` than the block already uses, uploads
+waiting shards first, resumes a partial shard, then makes its numbers in order: one exact flop solve each under the
+mix's settings (`--device cpu`, or `gpu`), a second try with `retry_max_iterations` when it stops above the target,
+and a `skipped` record (with the reason) when it cannot be labelled. Shards (`data/NET/Pp/PAYOFF/mix-M/block-B/
+slot-K/ofS-FIRST-LAST-COUNT.jsonl.zst`, a header first) close at `--shard-mb` (400) or `--shard-minutes` (60) and are validated again
+before upload. It writes `status/M-B-K.json` locally every two minutes and uploads it with each shard and at least
+every `--status-upload-minutes` (30). A file `control/STOP` (every worker) or `control/STOP-B-K` (one worker),
+in the work folder or the dataset (checked every `--control-minutes`, 5), stops it after a final upload.
+`--max-spots` and `--stop-at` (unix seconds) bound a run; `--git-sha` (or THETA_GIT_SHA; `auto`: this checkout's
+HEAD) names the code in every record; `--machine` is a class such as `runpod-l4`, never a host name.
+
+`--hub` uploads to HF_DATASET (`owner/name`) through the Hugging Face HTTP API with the token from **HF_TOKEN
+only** (never on a command line, in a URL, a file or a log; requests go through `curl` with their configuration on
+standard input; the token is sent only to HF_ENDPOINT, default https://huggingface.co, never to the storage URLs
+of LFS uploads). `--dry-run DIR` writes the dataset's files and `DIR/.plan/commits.jsonl` instead.
+`check-secret` prints the account and the token's scoped repos, reads the file list and, with `--write`, sends
+the preupload step of a commit (nothing is committed). On Runpod: `scripts/gpu-cloud/runpod.sh launch --script
+scripts/gpu-cloud/datagen_pod.sh --hf-secret NAME` sets the pod env `HF_TOKEN={{ RUNPOD_SECRET_NAME }}`; the pod
+checks the secret first (`datagen_pod.sh --check-secret`: PASS / FAIL lines) and stops on a FAIL.
+
+    theta datagen resolve-check (--hub | --dry-run DIR) --out latest.json [--previous latest.json] [--percent 1]
+
+`resolve-check` validates every record of the shards the previous result has not seen and re-solves `--percent`
+of them on the CPU with this build; a combo-weighted mean label difference above `--tolerance` (0.02 of the pot)
+counts as a disagreement. `.github/workflows/fleet-resolve.yml` runs it (no schedule until enabled) and publishes
+latest.json (counts only) on the branch fleet-checks.
+
+The fleet page is a Hugging Face static Space, packaged in `datagen/space/` (deploy: `scripts/datagen/deploy_space.sh`,
+a plan unless `--yes`; target fixed to kkhuong/theta-fleet; Mac only). It reads the status files from the dataset
+(public: directly; private: after "Sign in with Hugging Face", the short-lived token kept in session storage only)
+and shows progress per mix, rate and ETA per block and slot, stale workers, skip and error rates and the re-solve
+check. Read-only. Tests: `node scripts/datagen/test_fleet_space.mjs`.

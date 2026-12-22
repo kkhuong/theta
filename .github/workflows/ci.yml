@@ -503,6 +503,45 @@ jobs:
         timeout-minutes: 60
         run: cargo kani -p theta-postflop --harness ${{ matrix.harness }}
 
+  # Leaf-net data in CI (datagen/README.md "datagen-ci"): one spot of the open mix in block ci (blocks.json; slot =
+  # the run number) solved on the CPU, uploaded through the validator with a status file, plus one record of another
+  # block re-solved and compared within the error bars. Only on pushes to main and the nightly of kkhuong/theta (never
+  # ci/*, gpu/*, kani/* branches, pull requests or forks), and only when the repository variable DATAGEN_CI is 1.
+  # Not required: not in main-report's needs. The write token lives in the GitHub Environment `datagen` (deployments
+  # from main only) as HF_TOKEN_WRITE and reaches the one step that uploads, as HF_TOKEN.
+  datagen-ci:
+    if: >-
+      ${{ vars.DATAGEN_CI == '1' && github.repository == 'kkhuong/theta' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '40 7 * * *')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: datagen
+    concurrency:
+      group: datagen-ci
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the pre-flight gate checks its commits are in the history
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: datagen-ci
+      - name: Build theta
+        run: cargo build --release --locked -p theta-cli
+      - name: One spot, one re-solve, one upload
+        timeout-minutes: 15
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN_WRITE }}
+          HF_DATASET: ${{ vars.HF_DATASET || 'kkhuong/theta' }}
+          THETA_GIT_SHA: ${{ github.sha }}
+        run: target/release/theta datagen ci --run "${{ github.run_number }}" --work "$RUNNER_TEMP/datagen" --hub
+      - name: Report
+        if: always()
+        run: |
+          echo "### datagen-ci run ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+          ls -1 "$RUNNER_TEMP/datagen" 2>/dev/null | head -20 >> "$GITHUB_STEP_SUMMARY" || true
+
   # After a merge, main's push runs everything the train did not wait for (Kevin 2026-12-20). This job makes a failure
   # there loud: a table of every job group's result in the run's summary and an error annotation naming the failed
   # ones. scripts/integrate.sh prints the same at the start of every run (main's latest finished run), and agents fix

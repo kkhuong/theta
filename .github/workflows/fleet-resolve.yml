@@ -1,0 +1,70 @@
+# The leaf-net data fleet's 1 % re-solve check (datagen/README.md): validates every record of the dataset's shards
+# not checked before and re-solves 1 % of them with this commit's code (`theta datagen resolve-check`), then
+# publishes the cumulative counts (no labels) as latest.json on the branch fleet-checks, which the fleet page
+# (Hugging Face Space kkhuong/theta-fleet, datagen/space/config.json `checks_url`) reads.
+#
+# Off until the coordinator enables it: no schedule yet (uncomment `schedule`). Main repository only, never forks.
+# Needs the secret HF_TOKEN_READ (read-only on the dataset) and optionally the variable HF_DATASET (default
+# kkhuong/theta).
+name: fleet-resolve
+
+on:
+  # schedule:
+  #   - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      max_shards:
+        description: "At most this many new shards"
+        default: "20"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fleet-resolve
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_RELEASE_LTO: thin
+
+jobs:
+  check:
+    if: ${{ github.repository == 'kkhuong/theta' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: write # the fleet-checks branch only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release --locked -p theta-cli
+      - name: Previous result
+        run: |
+          mkdir -p checks
+          git fetch --depth 1 https://github.com/${{ github.repository }} fleet-checks 2>/dev/null \
+            && git show FETCH_HEAD:latest.json > checks/previous.json || echo "no previous result"
+      - name: Re-solve check
+        env:
+          HF_DATASET: ${{ vars.HF_DATASET || 'kkhuong/theta' }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN_READ }}
+          THETA_GIT_SHA: ${{ github.sha }}
+        run: |
+          prev=""; [ -s checks/previous.json ] && prev="--previous checks/previous.json"
+          target/release/theta datagen resolve-check --hub $prev --out checks/latest.json --percent 1 \
+            --max-shards "${{ github.event.inputs.max_shards || '20' }}"
+          jq '{generated, git, new_shards, mixes}' checks/latest.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish to fleet-checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd checks
+          git init -q && git checkout -q -b fleet-checks
+          cp latest.json latest.json.keep && git add latest.json
+          git -c user.name="theta fleet check" -c user.email="actions@users.noreply.github.com" commit -q -m "fleet check $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" fleet-checks

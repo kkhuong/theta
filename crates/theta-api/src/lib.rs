@@ -18,6 +18,7 @@ pub mod models;
 mod study_host;
 pub use theta_study::cash;
 pub mod control;
+pub mod datagen;
 mod gui;
 use theta_study::gtow;
 mod history;

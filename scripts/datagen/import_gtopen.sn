@@ -1,0 +1,187 @@
+"""Converts GTOpen's heads-up flop values (MatthewPDingle/gtopen-leaf-values, CC BY 4.0) into theta's record v1
+shards of mix gtopen-hu-import (datagen/mixes.json), block import (datagen/blocks.json).
+
+  snake scripts/datagen/import_gtopen.sn --src RAW_DIR --out DRY_RUN_DIR --theta target/.../theta [--limit N]
+
+RAW_DIR is a local download of the dataset (its data/<contributor>/job-*.jsonl.gz files); the shards go into
+OUT/data/flop-leaf/2p/chip/mix-5/block-4/slot-0/ with the header `theta datagen shard-header` gives (the source
+and its licence attribution included). Numbers follow the source's order: files sorted by path, examples in
+file order. Values are class-level (169 per player): ev = value x pot, checkdown = eq x pot (chips), ranges
+class169 u16; reach goes to extras. Then `theta datagen validate` checks every shard. Nothing is uploaded here.
+
+GTOpen's class k = r * 13 + c (ranks 2..A): pair when r == c, suited when r > c, offsuit when r < c; mapped to
+theta's classes by name.
+"""
+import argparse, base64, glob, gzip, hashlib, json, os, struct, subprocess, sys
+
+RANKS = "23456789TJQKA"
+SUITS = "cdhs"
+MIX, BLOCK, SLOT, OF = 5, 4, 0, 1
+BLOCK_SIZE = 1 << 24
+
+
+def gtopen_class_name(k):
+    r, c = divmod(k, 13)
+    if r == c:
+        return RANKS[r] * 2
+    if r > c:
+        return RANKS[r] + RANKS[c] + "s"
+    return RANKS[c] + RANKS[r] + "o"
+
+
+def theta_class_index(name):
+    hi, lo = RANKS.index(name[0]), RANKS.index(name[1])
+    if hi == lo:
+        return hi * 14
+    return hi * 13 + lo if name[2] == "s" else lo * 13 + hi
+
+
+G2T = [theta_class_index(gtopen_class_name(k)) for k in range(169)]
+assert sorted(G2T) == list(range(169))
+
+
+def combos():
+    """theta-cards combo order: hi > lo, index hi * (hi - 1) / 2 + lo; each combo's theta class."""
+    out = []
+    for hi in range(52):
+        for lo in range(hi):
+            ra, rb = hi // 4, lo // 4
+            if ra == rb:
+                cls = ra * 14
+            elif hi % 4 == lo % 4:
+                cls = max(ra, rb) * 13 + min(ra, rb)
+            else:
+                cls = min(ra, rb) * 13 + max(ra, rb)
+            out.append(cls)
+    return out
+
+
+COMBO_CLASS = combos()
+
+
+def b64_u16(v):
+    return base64.b64encode(struct.pack("<%dH" % len(v), *v)).decode()
+
+
+def b64_f32(v):
+    return base64.b64encode(struct.pack("<%df" % len(v), *v)).decode()
+
+
+def to_theta(v169):
+    out = [0.0] * 169
+    for k, x in enumerate(v169):
+        out[G2T[k]] = x
+    return out
+
+
+def record(ex, header, n, mix, git):
+    pot = float(ex["pot_bb"])
+    stack = float(ex["stack_bb"])
+    ranges = [to_theta(r) for r in ex["range"]]
+    w16 = [[min(10000, max(0, round(x * 10000))) for x in r] for r in ranges]
+    solver = [[w[COMBO_CLASS[i]] / 10000.0 for i in range(1326)] for w in w16]
+    players = []
+    for p in range(2):
+        val = to_theta(ex["value"][p])
+        eq = to_theta(ex["eq"][p])
+        nan = float("nan")
+        ev = [x * pot if x is not None else nan for x in val]
+        cd = [x * pot if x is not None else nan for x in eq]
+        # Range totals over the combos the class weights give (the board's blockers not removed: class-level).
+        reach = [w16[p][c] / 10000.0 for c in range(169)]
+        tot = lambda v: sum(r * x for r, x in zip(reach, v) if r > 0 and x == x) / max(1e-12, sum(r for r, x in zip(reach, v) if r > 0 and x == x))
+        players.append({"ev": b64_f32(ev), "checkdown": b64_f32(cd), "br": None, "snap": None, "chip_ev": None,
+                        "ev_total": tot(ev), "checkdown_total": tot(cd), "exploitability": float(ex["exploit_pct_pot"]) * pot / 100.0})
+    target = float(header.get("target_pct", 0.5))
+    exploit = float(ex["exploit_pct_pot"])
+    board = ex["board"]
+    return {
+        "schema": 1, "mix": mix["id"], "mix_sha256": mix["sha256"], "n": n, "block": BLOCK, "slot": SLOT, "of": OF,
+        "tags": mix["recipe"]["tags"],
+        "inputs": {
+            "format": "theta-flop-spot-v1", "board": board, "canonical_board": board, "suit_perm": "cdhs",
+            "order": ["oop", "ip"], "behind_bb": [stack, stack], "pot_bb": pot, "dead_bb": pot,
+            "ante": "cash: none", "blinds": {"sb": 0.5, "bb": 1.0, "dead_sb": False, "straddle": None, "other_dead_bb": 0.0},
+            "range_format": "class169", "ranges": [b64_u16(w) for w in w16], "floor": 0.0,
+            "solver_ranges": [b64_f32(s) for s in solver],
+            "tree": {"menu": "gtopen-" + str(header.get("menu", "?")), "flop": [], "turn": [], "river": [], "raise": [], "donk": [],
+                     "allin": True, "cap": 0, "allin_threshold_pct": 0.0, "chip_unit": 0.0, "per_player": None},
+            "solver": {"name": "gtopen solve-cli " + str(header.get("gtopen_version", "?")), "algorithm": "GTOpen DCFR (" + str(header.get("engine", "?")) + ")",
+                       "target_pct": target, "max_iterations": int(header.get("max_iterations", 0)), "retry_max_iterations": 0, "check_every": 0},
+            "payoff": {"kind": "chip", "ladder": None, "players_left": None, "stacks_bb": None, "bounties": None, "lose": [0.0, 0.0], "swing": [pot, pot]},
+            "rake": {"pct": float(ex.get("rake_pct", 0.0)), "cap_bb": float(ex.get("rake_cap_bb", 0.0))},
+            "draw": None,
+            "extras": {"pot_type": ex.get("pot_type"), "gtopen_mix": header.get("mix"), "gtopen_mix_key": header.get("mix_key")},
+        },
+        "outputs": {"level": "class", "combo_order": "theta-class169", "n": 169, "players": players, "root": None,
+                    "exploitability_pct": exploit, "curve": [], "iterations": int(ex.get("iterations", 0)),
+                    "converged": exploit <= target, "stalled": False, "retried": int(ex.get("attempt", 0)) > 0, "snap_iteration": 0,
+                    "seconds": float(ex.get("seconds", 0.0)), "peak_rss_bytes": None, "tree_bytes": None,
+                    "extras": {"reach": [to_theta(r) for r in ex["reach"]]}},
+        "code": {"version": "import", "git": git},
+        "device": "gpu" if header.get("engine") == "gpu" else "cpu", "precision": "gtopen " + str(header.get("engine", "?")), "storage": "f32",
+        "machine": "gtopen-contributor", "started": 0.0, "finished": 0.0,
+        "source": {**mix["recipe"]["source"], "job": ex.get("job"), "index": ex.get("index"), "contributor": header.get("contributor")},
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--src", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--theta", required=True, help="the theta binary (for the shard header)")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--per-shard", type=int, default=20000)
+    ap.add_argument("--mixes", default=os.path.join(os.path.dirname(__file__), "..", "..", "datagen", "mixes.json"))
+    a = ap.parse_args()
+    import zstandard
+    mix = next(m for m in json.load(open(a.mixes))["mixes"] if m["id"] == MIX)
+    git = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() or "unknown"
+    kind = "{}/{}p/{}".format(mix["recipe"]["tags"]["net"], mix["recipe"]["tags"]["pot_players"], mix["recipe"]["tags"]["payoff"])
+    folder = os.path.join(a.out, "data", kind, "mix-%d" % MIX, "block-%d" % BLOCK, "slot-%d" % SLOT)
+    os.makedirs(folder, exist_ok=True)
+    n = BLOCK * BLOCK_SIZE
+    buf, written = [], 0
+
+    def flush():
+        nonlocal buf
+        if not buf:
+            return
+        first, last = buf[0]["n"], buf[-1]["n"]
+        h = subprocess.run([a.theta, "datagen", "shard-header", "--mix", str(MIX), "--block", str(BLOCK), "--slot", str(SLOT), "--of", str(OF),
+                            "--first", str(first), "--last", str(last), "--count", str(len(buf))], capture_output=True, text=True, check=True).stdout.strip()
+        hb = h.encode()
+        body = "".join(json.dumps(r, separators=(",", ":"), allow_nan=True) + "\n" for r in buf).encode()
+        path = os.path.join(folder, "of%d-%010d-%010d-%d.jsonl.zst" % (OF, first, last, len(buf)))
+        with open(path + ".tmp", "wb") as f:
+            f.write(struct.pack("<II", 0x184D2A50, len(hb)) + hb)
+            f.write(zstandard.ZstdCompressor(level=9).compress(body))
+        os.replace(path + ".tmp", path)
+        print(path, len(buf))
+        buf = []
+
+    for path in sorted(glob.glob(os.path.join(a.src, "data", "*", "*.jsonl.gz"))):
+        header = {}
+        with gzip.open(path, "rt") as f:
+            for line in f:
+                ex = json.loads(line)
+                if ex.get("type") == "header":
+                    header = ex
+                    if header.get("format") != "gtopen-leaf-values":
+                        break
+                    continue
+                if ex.get("type") != "example":
+                    continue
+                buf.append(record(ex, header, n, mix, git))
+                n += 1
+                written += 1
+                if len(buf) >= a.per_shard:
+                    flush()
+                if a.limit and written >= a.limit:
+                    flush()
+                    return
+    flush()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

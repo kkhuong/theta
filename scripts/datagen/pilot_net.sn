@@ -1,0 +1,46 @@
+"""A small net on pilot Parquet (pilot step 2): predicts each combo's ev / pot from simple spot features with a
+one-hidden-layer numpy MLP; prints train and held-out mean absolute error (share of the pot). A plumbing check of
+the data, not the leaf net.
+
+  snake scripts/datagen/pilot_net.sn PILOT.parquet
+"""
+import sys
+import numpy as np
+import pyarrow.parquet as pq
+
+t = pq.read_table(sys.argv[1]).to_pydict()
+rows = [i for i, c in enumerate(t["converged"]) if c and t["ev_oop"][i] is not None]
+if len(rows) < 20:
+    raise SystemExit("pilot_net: %d converged rows (need 20)" % len(rows))
+X, Y = [], []
+for i in rows:
+    pot = t["pot_bb"][i]
+    spr = t["behind_oop"][i] / pot
+    for side in ("oop", "ip"):
+        ev = np.asarray(t["ev_%s" % side][i], dtype=np.float32) / pot
+        cd = np.asarray(t["checkdown_%s" % side][i], dtype=np.float32) / pot
+        feats = np.stack([cd, np.full_like(cd, np.log(spr)), np.full_like(cd, side == "ip")], axis=1)
+        X.append(feats)
+        Y.append(ev)
+X = np.concatenate(X)
+Y = np.concatenate(Y)
+rng = np.random.default_rng(0)
+idx = rng.permutation(len(X))
+cut = int(0.8 * len(X))
+tr, te = idx[:cut], idx[cut:]
+W1 = rng.normal(0, 0.5, (3, 32)).astype(np.float32); b1 = np.zeros(32, np.float32)
+W2 = rng.normal(0, 0.1, (32, 1)).astype(np.float32); b2 = np.zeros(1, np.float32)
+lr = 0.05
+for step in range(300):
+    batch = tr[rng.integers(0, len(tr), 4096)]
+    x, y = X[batch], Y[batch][:, None]
+    h = np.maximum(0, x @ W1 + b1)
+    p = h @ W2 + b2
+    g = 2 * (p - y) / len(x)
+    gW2 = h.T @ g; gb2 = g.sum(0)
+    gh = (g @ W2.T) * (h > 0)
+    gW1 = x.T @ gh; gb1 = gh.sum(0)
+    W1 -= lr * gW1; b1 -= lr * gb1; W2 -= lr * gW2; b2 -= lr * gb2
+pred = lambda s: (np.maximum(0, X[s] @ W1 + b1) @ W2 + b2)[:, 0]
+print("rows %d, combos %d; MAE train %.4f held-out %.4f (share of the pot); baseline (ev = checkdown) %.4f"
+      % (len(rows), len(X), np.abs(pred(tr) - Y[tr]).mean(), np.abs(pred(te) - Y[te]).mean(), np.abs(X[te, 0] - Y[te]).mean()))

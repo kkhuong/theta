@@ -98,6 +98,21 @@ fn main() {
     // of any valuation): FGS / MTT spots carry them (`tour.features`), ICM spots get them from their
     // table (`tournament_features_icm`), chip spots 0.
     let tour = std::env::var("LEAFNET_TOUR").is_ok_and(|v| v == "1");
+    // LEAFNET_NET=chip|icm|tour names the net; without it, the data decides as before. Lines of another kind are
+    // refused (3-way pots always; ICM / FGS lines in a chip net; FGS lines in the ICM net, which reads `icm` only).
+    let net = std::env::var("LEAFNET_NET").unwrap_or_else(|_| (if tour { "tour" } else if icm { "icm" } else { "chip" }).into());
+    let payoffs: &[&str] = match net.as_str() {
+        "chip" => &["chip"],
+        "icm" => &["chip", "icm"],
+        "tour" => &["chip", "icm", "fgs"],
+        other => panic!("LEAFNET_NET {other:?}: chip, icm or tour"),
+    };
+    if let Err(e) = theta_preflop::realize::leafnet::refuse_other_kinds(&lines, 2, payoffs) {
+        eprintln!("{e}");
+        std::process::exit(2);
+    }
+    assert!(tour || net != "tour", "LEAFNET_NET=tour needs LEAFNET_TOUR=1");
+    let icm = net != "chip";
     let inputs = if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS };
     let lines: Vec<(serde_json::Value, bool)> = split.spots.iter().map(|&(i, h)| (lines[i].clone(), h)).collect();
     let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };

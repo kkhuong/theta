@@ -609,6 +609,43 @@ impl Split {
     }
 }
 
+/// What kind of data a line is: (net, players who see the flop, payoff). A fleet record (`theta datagen`) names
+/// them in its `tags`; a line from before the fleet is read by its shape: three ranges in `ranges` (leafnet3_data)
+/// is a 3-way pot, `tour` is fgs, `icm` is icm, anything else chip.
+pub fn line_kind(line: &serde_json::Value) -> (String, u64, String) {
+    if let Some(t) = line.get("tags").filter(|t| t.is_object()) {
+        let s = |k: &str| t[k].as_str().unwrap_or("?").to_string();
+        return (s("net"), t["pot_players"].as_u64().unwrap_or(0), s("payoff"));
+    }
+    let players = if line["ranges"].as_array().is_some_and(|r| r.len() == 3) { 3 } else { 2 };
+    let has = |k: &str| line.get(k).is_some_and(|x| !x.is_null());
+    let payoff = if has("tour") {
+        "fgs"
+    } else if has("icm") {
+        "icm"
+    } else {
+        "chip"
+    };
+    ("flop-leaf".into(), players, payoff.into())
+}
+
+/// Refuses data of another kind than the net being trained: a flop leaf net for `pot_players`-way pots that
+/// learns from `payoffs` (e.g. 3-way ICM lines fed to a heads-up chip net). Err names how many lines and the first.
+pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: u64, payoffs: &[&str]) -> Result<(), String> {
+    let bad: Vec<(&serde_json::Value, (String, u64, String))> =
+        lines.iter().map(|l| (l, line_kind(l))).filter(|(_, (net, p, pay))| net != "flop-leaf" || *p != pot_players || !payoffs.contains(&pay.as_str())).collect();
+    match bad.first() {
+        None => Ok(()),
+        Some((l, (net, p, pay))) => Err(format!(
+            "wrong_net: {} of {} lines are not data for this net (flop-leaf, {pot_players}-way pots, payoffs {}); the first: number {} is {net}, {p}-way pot, {pay}",
+            bad.len(),
+            lines.len(),
+            payoffs.join("/"),
+            l["n"]
+        )),
+    }
+}
+
 /// The position key of a spot line (the two ranges, to 1e-6).
 pub fn position_key(line: &serde_json::Value) -> Vec<i64> {
     let q = |v: &serde_json::Value| -> Vec<i64> { v.as_array().map(|a| a.iter().map(|x| (x.as_f64().unwrap_or(0.0) * 1e6).round() as i64).collect()).unwrap_or_default() };
@@ -668,6 +705,29 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
 
 #[cfg(test)]
 mod tests {
+    /// A heads-up chip net refuses 3-way and ICM lines, by tags (fleet records) or by shape (older lines).
+    #[test]
+    fn data_of_another_kind_is_refused() {
+        use serde_json::json;
+        let hu_chip = json!({"n": 1, "oop": [], "ip": []});
+        let hu_icm = json!({"n": 2, "oop": [], "ip": [], "icm": {"features": []}});
+        let hu_fgs = json!({"n": 3, "oop": [], "ip": [], "tour": {"features": []}});
+        let three = json!({"n": 4, "ranges": [[], [], []]});
+        let tagged = |p: u64, pay: &str| json!({"n": 5, "tags": {"net": "flop-leaf", "pot_players": p, "payoff": pay}});
+        assert_eq!(super::line_kind(&three), ("flop-leaf".into(), 3, "chip".into()));
+        assert_eq!(super::line_kind(&hu_fgs).2, "fgs");
+        assert!(super::refuse_other_kinds(&[hu_chip.clone(), tagged(2, "chip")], 2, &["chip"]).is_ok());
+        for bad in [hu_icm.clone(), hu_fgs.clone(), three.clone(), tagged(3, "icm"), tagged(2, "icm")] {
+            let e = super::refuse_other_kinds(&[hu_chip.clone(), bad.clone()], 2, &["chip"]).unwrap_err();
+            assert!(e.starts_with("wrong_net: 1 of 2"), "{e}");
+        }
+        assert!(super::refuse_other_kinds(&[hu_chip.clone(), hu_icm.clone()], 2, &["chip", "icm"]).is_ok());
+        assert!(super::refuse_other_kinds(&[tagged(3, "chip"), three], 3, &["chip"]).is_ok());
+        assert!(super::refuse_other_kinds(&[hu_chip, tagged(2, "chip")], 3, &["chip"]).is_err());
+        let other_net = json!({"n": 6, "tags": {"net": "turn-leaf", "pot_players": 2, "payoff": "chip"}});
+        assert!(super::refuse_other_kinds(&[other_net], 2, &["chip"]).is_err());
+    }
+
     /// Chips (a linear value) and winner-take-all heads-up (ICM = chips) give features 0; the
     /// ICM features of a table agree with the curve read off the same formula; a bubble makes
     /// losing the stack behind cost more than winning it adds (feature 2 above feature 1).

@@ -489,6 +489,12 @@ enum Command {
         #[command(subcommand)]
         action: ModelsAction,
     },
+    /// The leaf-net data fleet (theta/datagen/README.md, docs/USAGE.md "Leaf-net data fleet"): list the mixes,
+    /// draw spots, validate records, run a worker.
+    Datagen {
+        #[command(subcommand)]
+        action: DatagenAction,
+    },
     /// Measure the speed settings of this machine and save them (docs/USAGE.md §15, "Auto-tuning").
     Tune {
         /// The short profile (~15 s; what runs before the first solve).
@@ -1442,6 +1448,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
 
 fn run(cli: &Cli) -> Result<theta_api::Output, String> {
     match &cli.command {
+        Command::Datagen { action } => datagen(action),
         Command::Range { range, fill, slider, ranking } => {
             let mut args = json!({"range": range});
             if let Some(share) = fill {
@@ -2110,6 +2117,234 @@ fn main() {
                 eprintln!("error: {message}");
             }
             std::process::exit(1);
+        }
+    }
+}
+
+#[derive(Subcommand)]
+enum DatagenAction {
+    /// The built-in mixes (theta/datagen/mixes.json), blocks and reserved ranges.
+    Mixes,
+    /// The spots numbers N.. of a mix draw (one canonical JSON line each; the same on every machine).
+    Draw {
+        #[arg(long)]
+        mix: u32,
+        n: u64,
+        #[arg(long, default_value_t = 1)]
+        count: u64,
+    },
+    /// Check records (.jsonl or .jsonl.zst; leafnet_data's lines as mix 0): schema, mix, reserved numbers, block
+    /// and slot, the spot redrawn, labels finite, accuracy target. Exit 1 when any is refused.
+    Validate {
+        files: Vec<std::path::PathBuf>,
+        #[arg(long)]
+        mix: Option<u32>,
+        #[arg(long)]
+        block: Option<u64>,
+        /// With --of: the slot every record must be.
+        #[arg(long, requires = "of")]
+        slot: Option<u64>,
+        #[arg(long, requires = "slot")]
+        of: Option<u64>,
+        /// The net being trained, as its dataset folder (e.g. flop-leaf/2p/chip): records and shards of another
+        /// net, pot size or payoff are refused (wrong_net).
+        #[arg(long)]
+        net: Option<String>,
+    },
+    /// Check the Hugging Face token (HF_TOKEN) and dataset (HF_DATASET): PASS / FAIL lines with the account and
+    /// the token's scope, a read of the file list and, with --write, a write probe that commits nothing. Never
+    /// prints the token.
+    CheckSecret {
+        #[arg(long)]
+        write: bool,
+        /// Scratch folder for the requests (default: the system's temporary folder).
+        #[arg(long)]
+        scratch: Option<std::path::PathBuf>,
+    },
+    /// The re-solve check: validate every record of the shards not checked before (see --previous) and re-solve
+    /// --percent of them with this build (--device: cpu, gpu, or other = the device that did not make the record);
+    /// writes the cumulative counts to --out (what the fleet page shows). Reads HF_DATASET with HF_TOKEN
+    /// (read-only is enough), or --dry-run DIR.
+    ResolveCheck {
+        #[arg(long, conflicts_with = "dry_run", required_unless_present = "dry_run")]
+        hub: bool,
+        #[arg(long)]
+        dry_run: Option<std::path::PathBuf>,
+        /// The last result (its list of checked shards is skipped and its counts carried on).
+        #[arg(long)]
+        previous: Option<std::path::PathBuf>,
+        #[arg(long)]
+        out: std::path::PathBuf,
+        #[arg(long, default_value_t = 1.0)]
+        percent: f64,
+        #[arg(long, default_value_t = 20)]
+        max_shards: usize,
+        /// Slack on top of the two solves' error bars (best response minus EV), % of the pot.
+        #[arg(long, default_value_t = 0.1)]
+        tolerance: f64,
+        #[arg(long)]
+        git_sha: Option<String>,
+        #[arg(long, default_value = "cpu")]
+        device: String,
+    },
+    /// datagen-ci (.github/workflows/ci.yml): one spot of the open mix in block ci (slot = --run), uploaded
+    /// through the validator with a status file; then one record of another block re-solved and compared within
+    /// the error bars. Exit 1 only when the re-solve disagrees or a step fails.
+    Ci {
+        #[arg(long)]
+        run: u64,
+        /// A mix to solve instead of the open one (trials; proposed allowed).
+        #[arg(long)]
+        mix: Option<u32>,
+        #[arg(long)]
+        work: std::path::PathBuf,
+        #[arg(long, conflicts_with = "dry_run", required_unless_present = "dry_run")]
+        hub: bool,
+        #[arg(long)]
+        dry_run: Option<std::path::PathBuf>,
+        #[arg(long)]
+        git_sha: Option<String>,
+        #[arg(long, default_value_t = 0.1)]
+        tolerance: f64,
+    },
+    /// The combo order of every per-combo array (datagen/combo_order.txt).
+    ComboOrder,
+    /// The pre-flight gate (datagen/preflight.json): exit 1 unless every item passes; no mix opens before.
+    Preflight,
+    /// The header of a shard of these numbers (one JSON line), for importers.
+    ShardHeader {
+        #[arg(long)]
+        mix: u32,
+        #[arg(long)]
+        block: u64,
+        #[arg(long)]
+        slot: u64,
+        #[arg(long)]
+        of: u64,
+        #[arg(long)]
+        first: u64,
+        #[arg(long)]
+        last: u64,
+        #[arg(long)]
+        count: u64,
+    },
+    /// Exit 1 unless the flop solver can use a GPU here (GPU pods run it at start and stop when it fails).
+    GpuCheck,
+    /// Pilot step 1 (RECORD_V1_SPEC.md): --count spots of --mix (reserved numbers from 9,050,000) solved at the
+    /// --reference target and at each of --targets; time, iterations and per-combo drift per target to --out.
+    PilotTargets {
+        #[arg(long)]
+        mix: u32,
+        #[arg(long, default_value_t = 200)]
+        count: u64,
+        #[arg(long, value_delimiter = ',', default_value = "2,0.5,0.1,0.05")]
+        targets: Vec<f64>,
+        #[arg(long, default_value_t = 0.01)]
+        reference: f64,
+        #[arg(long, default_value_t = 20000)]
+        max_iterations: u32,
+        #[arg(long, default_value = "cpu")]
+        device: String,
+        #[arg(long)]
+        out: std::path::PathBuf,
+    },
+    /// Make records: slot K of S of block B, skipping what the dataset has, resuming a partial shard, uploading
+    /// shards (HF_DATASET with HF_TOKEN from the environment, or --dry-run DIR), writing status files; stops on
+    /// control/STOP or control/STOP-B-K (in the work folder or the dataset).
+    Worker {
+        #[arg(long)]
+        mix: u32,
+        #[arg(long)]
+        block: u64,
+        #[arg(long)]
+        slot: u64,
+        #[arg(long)]
+        of: u64,
+        /// Work folder (partial and waiting shards, status, local control files).
+        #[arg(long)]
+        work: std::path::PathBuf,
+        /// Upload to the Hugging Face dataset HF_DATASET (token: HF_TOKEN in the environment).
+        #[arg(long, conflicts_with = "dry_run", required_unless_present = "dry_run")]
+        hub: bool,
+        /// Write the shards and the commit plan into this folder instead of uploading.
+        #[arg(long)]
+        dry_run: Option<std::path::PathBuf>,
+        /// A machine class such as runpod-rtx4090 or mac-m3pro (never a host name).
+        #[arg(long, default_value = "unknown")]
+        machine: String,
+        #[arg(long, default_value = "cpu")]
+        device: String,
+        /// The build's git commit (or `auto`; default THETA_GIT_SHA).
+        #[arg(long)]
+        git_sha: Option<String>,
+        /// Run a mix that is only proposed (trials).
+        #[arg(long)]
+        allow_proposed: bool,
+        #[arg(long)]
+        max_spots: Option<u64>,
+        /// Stop at this time (unix seconds).
+        #[arg(long)]
+        stop_at: Option<f64>,
+        /// Close a shard at this many MB of JSON lines or after this many minutes.
+        #[arg(long, default_value_t = 400)]
+        shard_mb: u64,
+        #[arg(long, default_value_t = 60.0)]
+        shard_minutes: f64,
+        /// Upload the status file at least this often (it also goes with every shard).
+        #[arg(long, default_value_t = 30.0)]
+        status_upload_minutes: f64,
+        /// Look for a STOP in the dataset this often.
+        #[arg(long, default_value_t = 5.0)]
+        control_minutes: f64,
+    },
+}
+
+fn datagen(action: &DatagenAction) -> Result<theta_api::Output, String> {
+    use theta_api::datagen::cli;
+    match action {
+        DatagenAction::Mixes => cli::mixes_cmd(),
+        DatagenAction::ResolveCheck { hub: _, dry_run, previous, out, percent, max_shards, tolerance, git_sha, device } => {
+            let target = match dry_run {
+                Some(d) => cli::Target::DryRun(d.clone()),
+                None => cli::Target::Hub,
+            };
+            cli::resolve_check_cmd(target, previous.clone(), out.clone(), *percent, *max_shards, *tolerance, cli::git_sha(git_sha.as_deref())?, device)
+        }
+        DatagenAction::Ci { run, mix, work, hub: _, dry_run, git_sha, tolerance } => {
+            let target = match dry_run {
+                Some(d) => cli::Target::DryRun(d.clone()),
+                None => cli::Target::Hub,
+            };
+            cli::ci_cmd(*run, *mix, target, work.clone(), cli::git_sha(git_sha.as_deref())?, *tolerance)
+        }
+        DatagenAction::ComboOrder => cli::combo_order_cmd(),
+        DatagenAction::Preflight => cli::preflight_cmd(),
+        DatagenAction::ShardHeader { mix, block, slot, of, first, last, count } => cli::shard_header_cmd(*mix, *block, *slot, *of, *first, *last, *count),
+        DatagenAction::GpuCheck => cli::gpu_check_cmd(),
+        DatagenAction::PilotTargets { mix, count, targets, reference, max_iterations, device, out } => cli::pilot_targets_cmd(*mix, *count, targets.clone(), *reference, *max_iterations, device, out.clone()),
+        DatagenAction::CheckSecret { write, scratch } => cli::check_secret_cmd(scratch.clone().unwrap_or_else(|| std::env::temp_dir().join(format!("theta-datagen-check-{}", std::process::id()))), *write),
+        DatagenAction::Draw { mix, n, count } => cli::draw_cmd(*mix, *n, *count),
+        DatagenAction::Validate { files, mix, block, slot, of, net } => {
+            let net = net.as_deref().map(theta_api::datagen::mixes::NetSpec::parse).transpose()?;
+            let expect = theta_api::datagen::record::Expect { mix: *mix, block: *block, slot: slot.zip(*of), net };
+            cli::validate_cmd(files, &expect)
+        }
+        DatagenAction::Worker { mix, block, slot, of, work, hub: _, dry_run, machine, device, git_sha, allow_proposed, max_spots, stop_at, shard_mb, shard_minutes, status_upload_minutes, control_minutes } => {
+            let mut o = theta_api::datagen::worker::Options::new(*mix, *block, *slot, *of, work.clone());
+            o.machine = machine.clone();
+            o.git = cli::git_sha(git_sha.as_deref())?;
+            o.allow_proposed = *allow_proposed;
+            o.max_spots = *max_spots;
+            o.stop_at = *stop_at;
+            o.shard_bytes = shard_mb << 20;
+            o.shard_seconds = shard_minutes * 60.0;
+            o.status_upload_seconds = status_upload_minutes * 60.0;
+            o.control_seconds = control_minutes * 60.0;
+            let target = match dry_run {
+                Some(d) => cli::Target::DryRun(d.clone()),
+                None => cli::Target::Hub,
+            };
+            cli::worker_cmd(&o, target, device)
         }
     }
 }

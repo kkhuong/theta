@@ -36,6 +36,8 @@ rayon = "1"
 libm = "=0.2.16"
 # The solve cache's keys (src/cache.rs).
 sha2 = "0.10"
+# Leaf-net data fleet shards (src/datagen/shard.rs): zstd-compressed JSON lines; already used by theta-save.
+zstd = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [features]

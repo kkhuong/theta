@@ -1,0 +1,81 @@
+"""Writes the mixes table and the dataset configs of datagen/dataset_card.md (the Hugging Face dataset README)
+from datagen/mixes.json: each mix's tags, status, target and, with --status DIR (a folder of status/*.json, e.g. a
+dry run's or a download of the dataset's), the records made so far.
+
+    snake scripts/datagen/dataset_card.sn [--status DIR] [--check]
+
+--check exits 1 when the card is not up to date (nothing written)."""
+import json
+import pathlib
+import re
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+THETA = HERE.parent.parent
+START, END = "<!-- mixes:start -->", "<!-- mixes:end -->"
+
+
+def kind(t):
+    return f"{t['net']}/{t['pot_players']}p/{t['payoff']}"
+
+
+def counts(status_dir):
+    out = {}
+    if status_dir is None:
+        return out
+    for p in sorted(pathlib.Path(status_dir).glob("*.json")):
+        try:
+            s = json.loads(p.read_text())
+            out[s["mix"]] = out.get(s["mix"], 0) + int(s.get("done_before", 0)) + int(s.get("done_run", 0))
+        except (ValueError, KeyError, TypeError):
+            continue
+    return out
+
+
+def table(mixes, made):
+    rows = ["| Mix | Name | Folder | Net | Players in the pot | Table size | Payoff | Players left | Game | SPR | Status | Records | Target |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for m in mixes:
+        t = m["recipe"]["tags"]
+        left = "-" if t.get("players_left") is None else f"{t['players_left'][0]}-{t['players_left'][1]}"
+        folder = "(older lines, not in this dataset)" if m["recipe"]["kind"] == "legacy" else f"`data/{kind(t)}/mix-{m['id']}/`"
+        rec = made.get(m["id"], "-" if m["recipe"]["kind"] == "legacy" else 0)
+        rows.append(f"| {m['id']} | {m['name']} | {folder} | {t['net']} | {t['pot_players']} | {t['table_size']} | {t['payoff']} | {left} | {t['game']} | "
+                    f"{t['spr'][0]}-{t['spr'][1]} | {m['status']} | {rec:,} | {m['target_records']:,} |" if isinstance(rec, int) else
+                    f"| {m['id']} | {m['name']} | {folder} | {t['net']} | {t['pot_players']} | {t['table_size']} | {t['payoff']} | {left} | {t['game']} | "
+                    f"{t['spr'][0]}-{t['spr'][1]} | {m['status']} | {rec} | - |")
+    return "\n".join(rows)
+
+
+def configs(mixes):
+    out = ["configs:"]
+    for m in mixes:
+        if m["recipe"]["kind"] == "legacy":
+            continue
+        out += [f"  - config_name: mix-{m['id']}", f"    data_files: \"data/{kind(m['recipe']['tags'])}/mix-{m['id']}/**/*.jsonl.zst\""]
+    return "\n".join(out)
+
+
+def render(card, mixes, made):
+    card = re.sub(r"configs:\n(?:  .*\n)*", configs(mixes) + "\n", card, count=1)
+    i, j = card.index(START), card.index(END)
+    return card[: i + len(START)] + "\n" + table(mixes, made) + "\n" + card[j:]
+
+
+def main(argv):
+    status = argv[argv.index("--status") + 1] if "--status" in argv else None
+    mixes = json.loads((THETA / "datagen/mixes.json").read_text())["mixes"]
+    path = THETA / "datagen/dataset_card.md"
+    old = path.read_text()
+    new = render(old, mixes, counts(status))
+    if "--check" in argv:
+        if new != old:
+            print("datagen/dataset_card.md is not up to date: snake scripts/datagen/dataset_card.sn", file=sys.stderr)
+            return 1
+        return 0
+    path.write_text(new)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

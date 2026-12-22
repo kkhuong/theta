@@ -1,0 +1,14 @@
+{
+  "about": "Who makes which spot numbers. Block b owns b * block_size .. (b + 1) * block_size - 1 of every mix; workers in a block take them by stride (slot k of S: first + k, first + k + S, ...). Block 3 is the datagen-ci workflow (one spot per run, slot = the run number), block 4 holds imported data (its number is the source's order); blocks 5 and up go to collaborators, one each, listed here before they run. Reserved numbers are never made, accepted or trained.",
+  "block_size": 16777216,
+  "blocks": [
+    {"block": 0, "kind": "mac", "note": "the owner's Mac"},
+    {"block": 1, "kind": "runpod", "note": "Runpod pods"},
+    {"block": 2, "kind": "colab", "note": "Google Colab notebooks"},
+    {"block": 3, "kind": "ci", "note": "GitHub Actions datagen-ci: one spot per push to main or nightly, slot = run number mod 4,096 of 4,096"},
+    {"block": 4, "kind": "import", "note": "imported data (gtopen-hu-import): numbers in the source's file order"}
+  ],
+  "reserved": [
+    {"from": 9000000, "to": 9099999, "mixes": [], "why": "accuracy test spots (leafnet_icm_eval 9,000,000-9,000,032, teacher truth 9,000,000-9,000,023; the range kept free for eval sets)"}
+  ]
+}

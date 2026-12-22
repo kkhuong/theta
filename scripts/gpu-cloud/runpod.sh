@@ -61,6 +61,11 @@ COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0;
 # Results (2026-12-21: paid results are never lost): an ssh box's job writes under RESULTS; it is copied to the Mac
 # every SYNC seconds and once more, by checksum, before terminate, which refuses without that copy.
 RESULTS=/root/out; SYNC=${THETA_SYNC_SECS:-120}; DISCARD=0; PRIVATE=0; NOJOB=0; FETCHED=""
+# Leaf-net data pods (--script scripts/gpu-cloud/datagen_pod.sh): the Runpod Secret holding the Hugging Face token
+# reaches the pod only as the env placeholder HF_TOKEN={{ RUNPOD_SECRET_<name> }} (Runpod fills it in; the value never
+# passes through here). --hf-secret NAME (default HF_TOKEN for datagen pods, none otherwise); THETA_HF_DATASET the
+# dataset (default kkhuong/theta); every THETA_DATAGEN_* variable of this shell is passed to the pod.
+HF_SECRET=${THETA_HF_SECRET:-}; HF_DATASET_POD=${THETA_HF_DATASET:-kkhuong/theta}
 
 KEY=""
 load_key() {
@@ -251,6 +256,7 @@ pod_body() { # name stop_at
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
     --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
     --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" \
+    --arg hfsecret "$HF_SECRET" --arg hfds "$HF_DATASET_POD" \
     --arg from "$(git -C "$THETA" rev-parse HEAD 2>/dev/null || echo unknown)$([ -z "$(git -C "$THETA" status --porcelain -- . 2>/dev/null | head -1)" ] || echo ' (uncommitted changes)')" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
@@ -259,7 +265,9 @@ pod_body() { # name stop_at
       env: ({NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
             THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick, THETA_BENCH_DEV: $dev,
             THETA_BENCH_SKIP_MAIN: $skip, THETA_MIN_MBPS: $mbps, THETA_LAUNCHED_FROM: $from} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)
-            + (if $patch != "" then {THETA_PATCH_B64: $patch} else {} end)),
+            + (if $patch != "" then {THETA_PATCH_B64: $patch} else {} end)
+            + (if $hfsecret != "" then {HF_TOKEN: ("{{ RUNPOD_SECRET_" + $hfsecret + " }}"), HF_DATASET: $hfds} else {} end)
+            + ($ENV | with_entries(select(.key | startswith("THETA_DATAGEN_"))))),
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
     } + (if $cpu != "" then {cpu: {id: $cpu, vcpuCount: $vcpu}} else {gpu: {id: $gpu, count: 1}} end)'
@@ -730,6 +738,7 @@ while [ $# -gt 0 ]; do
     --minutes) MINUTES=$2; shift ;;
     --commit) COMMIT=$2; shift ;;
     --script) SCRIPT=$2; shift ;;
+    --hf-secret) HF_SECRET=$2; shift ;;
     --cpu) CPU=$2; CLOUD=secure; shift ;;
     --vcpu) VCPU=$2; shift ;;
     --ssh) SSH=1 ;;
@@ -757,6 +766,9 @@ case $CLOUD in secure|community) ;; *) die "--cloud secure or community" ;; esac
 case $SCRIPT in scripts/gpu-cloud/*.sh) ;; *) die "--script scripts/gpu-cloud/NAME.sh" ;; esac
 case $SCRIPT in *[!A-Za-z0-9_./-]*|*..*) die "--script: a plain path under scripts/gpu-cloud/" ;; esac
 [ -f "$THETA/$SCRIPT" ] || die "--script $SCRIPT: no such file in this checkout"
+case $SCRIPT in */datagen_pod.sh) HF_SECRET=${HF_SECRET:-HF_TOKEN} ;; esac
+case $HF_SECRET in *[!A-Za-z0-9_-]*) die "--hf-secret: a Runpod Secret name (letters, digits, _ and -)" ;; esac
+case $HF_DATASET_POD in */*) ;; *) die "THETA_HF_DATASET: owner/name" ;; esac
 case $RESULTS in /*) ;; *) die "--results: an absolute directory in the pod" ;; esac
 case $RESULTS in *[!A-Za-z0-9_./-]*|*..*) die "--results: a plain absolute path" ;; esac
 case $VCPU in ''|*[!0-9]*) die "--vcpu N (a power of two)" ;; esac
