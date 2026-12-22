@@ -1,0 +1,39 @@
+gpu-vs-cpu river-f32 on metal breadth-first: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequencies 0.000 points (reference null)
+gpu-vs-cpu river-f32 on metal subtree: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequencies 0.000 points (reference null)
+gpu-vs-cpu river-f32 on cubecl: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequencies 0.000 points (reference null)
+gpu-vs-cpu river-16bit on metal subtree: exploitability CPU 0.03551 GPU 0.03555, EV gap 0.00004, frequencies 0.000 points (reference 0.0005)
+gpu-vs-cpu river-16bit on cubecl: exploitability CPU 0.03551 GPU 0.03553, EV gap 0.00005, frequencies 0.000 points (reference 0.0005)
+        PASS [   2.437s] ( 1/11) theta-postflop gpu_check::tests::river_f32_and_16bit_against_the_cpu
+Ks 7d 2c 5h 9s 1 iterations Variant { plane: None, cache: None, wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 9701 of 9736 words identical
+Ks 7d 2c 5h 9s 1 iterations Variant { plane: Some(true), cache: Some(true), wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 9734 of 9736 words identical
+Ks 7d 2c 5h 9s 2 iterations Variant { plane: None, cache: None, wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 9585 of 9736 words identical
+Ks 7d 2c 5h 9s 2 iterations Variant { plane: Some(true), cache: Some(true), wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 9730 of 9736 words identical
+Ks 7d 2c 5h 9s 30 iterations Variant { plane: None, cache: None, wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 3393 of 9736 words identical
+Ks 7d 2c 5h 9s 30 iterations Variant { plane: Some(true), cache: Some(true), wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 8947 of 9736 words identical
+Ks 7d 2c 5h 1 iterations Variant { plane: None, cache: None, wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 880894 of 882544 words identical
+Ks 7d 2c 5h 1 iterations Variant { plane: Some(true), cache: Some(true), wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 882050 of 882544 words identical
+Ks 7d 2c 5h 8 iterations Variant { plane: None, cache: None, wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 582305 of 882544 words identical
+Ks 7d 2c 5h 8 iterations Variant { plane: Some(true), cache: Some(true), wg_limit: None, poison: false }: CubeCL 16-bit vs native Metal: 880251 of 882544 words identical
+        PASS [   6.625s] ( 2/11) theta-postflop gpu_cubecl::tests::gpu_cubecl_metal_16bit_is_the_native_kernels_bits
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07101, other rounding 0.07113, CubeCL 0.07105; EV OOP 46.78995 / 46.78989; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.08989, other rounding 0.08996, CubeCL 0.08979; EV OOP 43.93498 / 43.93502; action frequencies CPU-vs-other 0.003 points, CubeCL-vs-CPU 0.004
+        PASS [  24.505s] ( 3/11) theta-postflop gpu_cubecl::tests::gpu_cubecl_metal_16bit_matches_a_cpu_16bit_solve
+CubeCL 16-bit rounding: 0 of 161900 codes and scales differ from the CPU
+        PASS [   0.217s] ( 4/11) theta-postflop gpu_cubecl::tests::gpu_cubecl_metal_16bit_rounding_matches_the_cpu
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07101, other rounding 0.07113, CubeCL 0.07103; EV OOP 46.78995 / 46.78992; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.08989, other rounding 0.08996, CubeCL 0.08966; EV OOP 43.93498 / 43.93504; action frequencies CPU-vs-other 0.003 points, CubeCL-vs-CPU 0.003
+        PASS [  40.744s] ( 5/11) theta-postflop gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve
+CubeCL 16-bit rounding: 74 of 161900 codes and scales differ from the CPU
+        PASS [   0.207s] ( 6/11) theta-postflop gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu
+        PASS [   2.609s] ( 7/11) theta-postflop gpu_kernel::cubecl_tests::routes_to_the_cubecl_kernel
+        PASS [   1.471s] ( 8/11) theta-postflop gpu_kernel::tests::routes_to_the_faster_kernel_and_falls_back_with_the_reason
+        PASS [   0.098s] ( 9/11) theta-postflop gpu_subtree::tests16::metal_16bit_rounding_is_the_cpus_bits
+       START [         ] (10/11) theta-postflop gpu_subtree::tests16::subtree_16bit_is_bit_identical_across_cuts_and_runs
+test gpu_subtree::tests16::subtree_16bit_is_bit_identical_across_cuts_and_runs ... ok
+        PASS [   0.262s] (10/11) theta-postflop gpu_subtree::tests16::subtree_16bit_is_bit_identical_across_cuts_and_runs
+Ks 7d 2c 5h 9s units Some(1): 16-bit exploitability CPU 0.07101, other rounding 0.07113, subtree 0.07110; EV OOP 46.78995 / 46.78990; action frequencies CPU-vs-other 0.000 points, subtree-vs-CPU 0.000
+Ks 7d 2c 5h 9s units None: 16-bit exploitability CPU 0.07101, other rounding 0.07113, subtree 0.07110; EV OOP 46.78995 / 46.78990; action frequencies CPU-vs-other 0.000 points, subtree-vs-CPU 0.000
+Ks 7d 2c 5h units Some(1): 16-bit exploitability CPU 0.08989, other rounding 0.08996, subtree 0.09010; EV OOP 43.93498 / 43.93503; action frequencies CPU-vs-other 0.003 points, subtree-vs-CPU 0.001
+Ks 7d 2c 5h units None: 16-bit exploitability CPU 0.08989, other rounding 0.08996, subtree 0.09010; EV OOP 43.93498 / 43.93503; action frequencies CPU-vs-other 0.003 points, subtree-vs-CPU 0.001
+        PASS [  15.144s] (11/11) theta-postflop gpu_subtree::tests16::subtree_16bit_matches_a_cpu_16bit_solve
+     Summary [  94.324s] 11 tests run: 11 passed, 188 skipped

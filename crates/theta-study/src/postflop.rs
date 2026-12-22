@@ -1440,7 +1440,7 @@ struct BatchPlan {
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
 /// `batch.device` for flops, else the CPU worker alone). Both runs a GPU worker beside the CPU worker, each taking
 /// whole flops (postflop_solve with device gpu, required: a flop the GPU cannot take goes back to the CPU worker):
-/// - only where it can: a GPU here, no villain_model (its locks run on the CPU), two flops or more, four cores or
+/// - only where it can: a GPU here, no villain_model (its locked re-solves stay on the CPU worker), two flops or more, four cores or
 ///   more, and the first flop's estimate in f32 storage with both trees (the CPU's, and the GPU's full tree at 1.5x)
 ///   inside 90 % of the memory limit;
 /// - cores: the GPU worker's solve gets `THETA_BATCH_GPU_THREADS` (default 2: its host thread and its

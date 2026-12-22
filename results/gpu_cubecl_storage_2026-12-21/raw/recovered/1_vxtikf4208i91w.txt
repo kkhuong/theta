@@ -1,0 +1,524 @@
+######## 2026-12-21T08:29:08Z Copy tracked theta files into the pod
+$ cd ~/code-wt-theta-gpustore && S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP"; for i in 1 2 3 4 5 6 7 8 9 10; do $S 'echo ok; nvidia-smi --query-gpu=name --format=csv,noheader' 2>/dev/null && break; sleep 20; done; ST=$(git stash create); echo "stash ${ST:-none}"; git archive ${ST:-HEAD} theta | $S 'mkdir -p /root && tar -x -C /root && ls /root/theta | head -5'
+--->
+ok
+NVIDIA GeForce RTX 4090
+stash 994b533864880d2f9ef03f49f1f854ed2c2a15d1
+Warning: Permanently added '[POD_IP]:10160' (ED25519) to the list of known hosts.
+Command was moved to the background (ID: bd4jexili) after running for 180s. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bd4jexili.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+Session cwd remains ~/Code; directory changes made by the backgrounded command do not apply to subsequent commands.
+[the finished command]
+ok
+NVIDIA GeForce RTX 4090
+stash 994b533864880d2f9ef03f49f1f854ed2c2a15d1
+Warning: Permanently added '[POD_IP]:10160' (ED25519) to the list of known hosts.
+
+[killed]
+
+
+######## 2026-12-21T08:38:33Z Check postflop path deps and pod state
+$ cd ~/code-wt-theta-gpustore/theta && grep -n "path" crates/theta-postflop/Cargo.toml; S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP"; $S 'du -sh /root/theta 2>/dev/null; ls /root/theta 2>/dev/null | head'
+--->
+8:theta-cards = { path = "../theta-cards" }
+9:theta-payout = { path = "../theta-payout" }
+10:theta-runtime = { path = "../theta-runtime" }
+23:# that CubeCL compiles to MSL, WGSL, SPIR-V or CUDA at run time; the GPU path off macOS since 2026-12-20. Off by default.
+51:# The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): bounds-checked showdown
+Warning: Permanently added '[POD_IP]:10160' (ED25519) to the list of known hosts.
+418M	/root/theta
+CLAUDE.md
+Cargo.lock
+Cargo.toml
+LICENSE
+NOTICE
+README.md
+crates
+docs
+fixtures
+pdf
+
+######## 2026-12-21T08:38:50Z Transfer minimal tree and start session
+$ cd ~/code-wt-theta-gpustore/theta && S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP"; SP=SCRATCH; $S 'rm -rf /root/theta && mkdir -p /root' 2>/dev/null && gzip -c $SP/pod.tar | $S 'tar -xz -C /root' 2>/dev/null && cat scripts/gpu-cloud/storage_session.sh | $S 'cat > /root/theta/scripts/gpu-cloud/storage_session.sh' 2>/dev/null && $S 'ls /root/theta; ls /root/theta/crates | wc -l; nohup bash /root/theta/scripts/gpu-cloud/storage_session.sh all > /root/session.log 2>&1 &' 2>/dev/null; echo sent
+--->
+Cargo.lock
+Cargo.toml
+crates
+scripts
+third_party
+21
+sent
+
+######## 2026-12-21T08:39:06Z Check lock and pod progress
+$ sleep 120; ls ~/Code/.bench_lock ~/Code/.bench_want_* 2>&1 | head -3; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 10160 root@POD_IP 'tail -5 /root/session.log' 2>/dev/null
+--->
+~/Code/.bench_want_gpu
+
+~/Code/.bench_lock:
+warning: build failed, waiting for other jobs to finish...
+   Compiling internment v0.8.6
+error: could not compile `theta-runtime` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+[08:41:04] tests: CUDA
+
+######## 2026-12-21T08:41:23Z Read the pod build error
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 10160 root@POD_IP 'grep -B2 -A12 "^error" /root/session.log | head -40' 2>/dev/null
+--->
+[08:40:31] build
+   Compiling wrapcenum-derive v0.4.1
+error: could not compile `theta-runtime` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+   Compiling internment v0.8.6
+error: could not compile `theta-runtime` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+[08:41:04] tests: CUDA
+
+######## 2026-12-21T08:41:27Z Get theta-runtime error detail
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 10160 root@POD_IP 'pkill -f storage_session; pkill cargo; . ~/.cargo/env; cd /root/theta && CARGO_TARGET_DIR=/root/theta-target cargo build --release --locked -p theta-runtime 2>&1 | grep -A10 "^error" | head -30' 2>/dev/null
+--->
+Exit code 255
+
+######## 2026-12-21T08:41:33Z Retry error detail
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP '. ~/.cargo/env; cd /root/theta && CARGO_TARGET_DIR=/root/theta-target cargo build --release --locked -p theta-runtime 2>&1 | grep -A10 "^error" | head -30' 2>&1 | tail -30
+--->
+Warning: Permanently added '[POD_IP]:10160' (ED25519) to the list of known hosts.
+error: couldn't read `crates/theta-runtime/src/../../../version.txt`: No such file or directory (os error 2)
+   --> crates/theta-runtime/src/tuning.rs:562:19
+    |
+562 |     let release = include_str!("../../../version.txt").lines().next().unwrap_or("").trim();
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `theta-runtime` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+
+######## 2026-12-21T08:41:45Z Send missing files and restart session
+$ cd ~/code-wt-theta-gpustore && S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP"; git archive 8d371ebf1252b3790fe491cb4865c15445e3adfa theta/version.txt theta/crates/theta-preflop/data/sklansky.range | $S 'tar -x -C /root && ls /root/theta/version.txt && nohup bash /root/theta/scripts/gpu-cloud/storage_session.sh all > /root/session.log 2>&1 & sleep 1; echo started' 2>&1 | tail -2
+--->
+tar: Exiting with failure status due to previous errors
+started
+
+######## 2026-12-21T08:41:57Z Stub version.txt and restart
+$ cd ~/code-wt-theta-gpustore && S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP"; git archive 8d371ebf1252b3790fe491cb4865c15445e3adfa theta/crates/theta-preflop/data/sklansky.range | $S 'pkill -f storage_session; pkill cargo; sleep 1; tar -x -C /root && echo "0.0.0-pod" > /root/theta/version.txt && (nohup bash /root/theta/scripts/gpu-cloud/storage_session.sh all > /root/session.log 2>&1 &) ; echo started' 2>&1 | tail -1
+--->
+Warning: Permanently added '[POD_IP]:10160' (ED25519) to the list of known hosts.
+
+######## 2026-12-21T08:42:02Z Check session started
+$ sleep 60; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'tail -4 /root/session.log; pgrep -f storage_session | head -2' 2>/dev/null
+--->
+Command was moved to the background (ID: bzhe7eu30) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bzhe7eu30.output. You will be notified when it completes. Until then it has not finished, whatever its output shows, so do not start a step that needs its result. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+[the finished command]
+   Compiling internment v0.8.6
+error: could not compile `theta-runtime` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+[08:41:04] tests: CUDA
+14031
+
+[exited with code 0]
+
+
+######## 2026-12-21T08:44:19Z Check pod session
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'tail -6 /root/session.log; cat /root/out/machine.txt' 2>/dev/null
+--->
+error: could not compile `theta-runtime` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+   Compiling internment v0.8.6
+error: could not compile `theta-runtime` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+[08:41:04] tests: CUDA
+date_utc: 2026-12-21T08:40:30Z
+gpu: NVIDIA GeForce RTX 4090, 595.112.13
+cpus: 144
+cpu_model: Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds: 33
+
+######## 2026-12-21T08:44:29Z Check pod files and processes
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'ls -la /root/theta/version.txt /root/theta/crates/theta-preflop/data/sklansky.range; pgrep -fa "storage_session|cargo" | head' 2>/dev/null
+--->
+14071 bash -c ls -la /root/theta/version.txt /root/theta/crates/theta-preflop/data/sklansky.range; pgrep -fa "storage_session|cargo" | head
+
+######## 2026-12-21T08:44:37Z Send missing files to pod
+$ SP=SCRATCH; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'tar -x -C /root && echo 0.0.0-pod > /root/theta/version.txt && ls /root/theta/crates/theta-preflop/data/' < $SP/extra.tar 2>/dev/null
+--->
+sklansky.range
+
+######## 2026-12-21T08:44:44Z Start pod session
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'nohup setsid bash /root/theta/scripts/gpu-cloud/storage_session.sh all > /root/session.log 2>&1 < /dev/null & echo started' 2>/dev/null
+--->
+started
+
+######## 2026-12-21T08:44:49Z Check pod build progress
+$ sleep 150; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'tail -5 /root/session.log' 2>/dev/null
+--->
+Command was moved to the background (ID: bp8tk7b1b) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bp8tk7b1b.output. You will be notified when it completes. Until then it has not finished, whatever its output shows, so do not start a step that needs its result. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+[the finished command]
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+[08:44:52] build
+
+[exited with code 0]
+
+
+######## 2026-12-21T08:49:29Z Check pod status
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'tail -8 /root/session.log; ls /root/out/raw' 2>/dev/null
+--->
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+[08:44:52] build
+
+For more information about this error, try `rustc --explain E0616`.
+error: could not compile `theta-postflop` (example "cubecl_bench") due to 1 previous error
+nvidia-smi.txt
+tests_cuda.txt
+vulkan_diag.txt
+vulkan_setup.txt
+vulkaninfo.txt
+
+######## 2026-12-21T08:49:55Z Replace pod tree with merged code
+$ SP=SCRATCH; S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP"; $S 'pkill -f storage_session; pkill -f "cargo test"; pkill cargo; sleep 2; mv /root/out /root/out_premerge; rm -rf /root/theta' 2>/dev/null; $S 'tar -xz -C /root' < $SP/pod2.tgz 2>/dev/null; $S 'tar -x -C /root && echo 0.0.0-pod > /root/theta/version.txt && ls /root/theta/crates/theta-postflop/src/gpu_lock_tests.rs' < $SP/extra.tar 2>/dev/null
+--->
+Command was moved to the background (ID: bjr13q3nj) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/bjr13q3nj.output. You will be notified when it completes. Until then it has not finished, whatever its output shows, so do not start a step that needs its result. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+[the finished command]
+/root/theta/crates/theta-postflop/src/gpu_lock_tests.rs
+
+[exited with code 0]
+
+
+######## 2026-12-21T08:52:02Z Commit helper; restart pod session
+$ cd ~/code-wt-theta-gpustore && git add theta/crates/theta-postflop/src/gpu_check.rs theta/crates/theta-postflop/src/lib.rs theta/scripts/gpu-cloud/storage_session.sh && git commit -q -m 'theta: gpu_check: one shared GPU-vs-CPU comparison for GPU tests (every kernel against a CPU solve: exploitability, EVs, frequencies within the class bar, locked rows bit-exact, gaps per class to THETA_GPU_GAP_LOG)' && git log --oneline -1 && S="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP" && git archive HEAD theta/crates/theta-postflop/src/gpu_check.rs theta/crates/theta-postflop/src/lib.rs theta/scripts/gpu-cloud/storage_session.sh | $S 'tar -x -C /root && cp /root/theta/scripts/gpu-cloud/storage_session.sh /root/storage_session.sh; mkdir -p /root/out/raw; nohup setsid bash /root/storage_session.sh all > /root/session.log 2>&1 < /dev/null & sleep 3; tail -3 /root/session.log' 2>/dev/null
+--->
+unsafe gate: 193 sites in 103 items; listed 193, burn-down 0; problems 0
+0559e70 theta: gpu_check: one shared GPU-vs-CPU comparison for GPU tests (every kernel against a CPU solve: exploitability, EVs, frequencies within the class bar, locked rows bit-exact, gaps per class to THETA_GPU_GAP_LOG)
+[08:52:07] packages
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+
+######## 2026-12-21T08:53:11Z Check pod progress after a wait
+$ sleep 1500; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'tail -4 /root/session.log; cat /root/out/machine.txt 2>/dev/null | grep exit; cat /root/out/tests_summary.txt 2>/dev/null | tail -30' 2>/dev/null
+--->
+Command was moved to the background (ID: brdwh3agi) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /private/tmp/claude-501/-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/tasks/brdwh3agi.output. You will be notified when it completes. Until then it has not finished, whatever its output shows, so do not start a step that needs its result. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+[the finished command]
+
+[exited with code 255]
+
+
+######## 2026-12-21T09:02:02Z Check pod directly
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'tail -4 /root/session.log; grep exit /root/out/machine.txt; cat /root/out/tests_summary.txt 2>/dev/null | tail -40' 2>&1 | tail -50; uptime
+--->
+Warning: Permanently added '[POD_IP]:10160' (ED25519) to the list of known hosts.
+[08:55:58]   river_big plain 16 done
+[08:55:58]   river_big exact f32 done
+[08:55:58]   river_big exact compact done
+[08:55:58] done: all
+tests_cuda_exit: 101
+tests_vulkan_exit: 101
+tests_check_exit: 101
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... 
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... 
+test gpu_cubecl::tests::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... 
+test gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... 
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... 
+test gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel ... 
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 156 filtered out; finished in 0.01s
+test gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve ... 
+test gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu ... 
+test gpu_cubecl::tests::gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel ... 
+test gpu_cubecl::tests::gpu_cubecl_wgsl_cache_keeps_the_bits ... 
+test gpu_cubecl::tests::gpu_cubecl_wgsl_compact_matches_the_cpu_kernel ... 
+test gpu_cubecl::tests::gpu_cubecl_wgsl_encoder_matches_the_cpu ... 
+test gpu_cubecl::tests::gpu_cubecl_wgsl_matches_the_cpu_kernel ... 
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 155 filtered out; finished in 0.43s
+test gpu_check::tests::river_f32_and_16bit_against_the_cpu ... 
+gpu-vs-cpu river-f32 on cubecl: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequencies 0.000 points (reference null)
+test gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu ... cubecl, frozen: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+test gpu_lock_tests::a_lock_after_a_solve_warm_starts_as_the_cpu ... river, lock after 60 iterations on cubecl: exploitability 0.03890 vs CPU 0.03890, EV [47.7467034906355, 52.25329768614227] vs [47.74670298922219, 52.25329787795608]
+test gpu_lock_tests::compact_turn_locks_match_the_cpu ... turn compact, lock at the turn root on cubecl: exploitability 0.06676 vs CPU 0.04723, EV [45.933485134212184, 54.066515773949675] vs [45.93606403561173, 54.06393705622332]
+test gpu_lock_tests::f32_sums_against_the_cpu_f64_sums ... ignored, measurement
+test gpu_lock_tests::frozen_hands_and_locked_nodes_match_the_cpu ... turn, frozen hands and a locked node on cubecl: exploitability 4.49774 vs CPU 4.50189, EV [71.12144417895816, 28.87855762229139] vs [71.1214603069481, 28.878541689338245]
+test gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation ... cubecl, tiny 1e-5, player 0: readout vs f64 evaluation, largest relative gap 5.87e-6
+test gpu_lock_tests::isomorphic_trees_lock_as_the_cpu ... iso turn, symmetric root lock on cubecl: exploitability 0.16197 vs CPU 0.16164, EV [46.583157120298836, 53.41684712119917] vs [46.58312770551019, 53.416875567512434]
+iso turn, lock on one runout on cubecl: exploitability 0.31282 vs CPU 0.31883, EV [50.81858175497296, 49.1814182715364] vs [50.817097789136135, 49.18290036051037]
+test gpu_lock_tests::low_memory_locks_match_the_cpu ... turn low_memory, lock after a parked solve on cubecl: exploitability 0.04662 vs CPU 0.04480, EV [51.7930955271698, 48.20690508692944] vs [51.79313097980524, 48.20686976601921]
+test gpu_lock_tests::river_locks_match_the_cpu ... river, per-combo and range locks on cubecl: exploitability 0.00319 vs CPU 0.00319, EV [59.10298075313317, 40.897019270843565] vs [59.10298061454768, 40.897018979286564]
+test result: FAILED. 8 passed; 1 failed; 1 ignored; 0 measured; 152 filtered out; finished in 11.43s
+ 1:02  up 30 days,  7:54, 2 users, load averages: 63.17 29.84 25.74
+
+######## 2026-12-21T09:02:08Z Read pod failure messages
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'grep -m3 -A6 "panicked" /root/out/raw/tests_cuda.txt; echo ====; grep -m2 -A6 "panicked" /root/out/raw/tests_vulkan.txt; echo ====; grep -B3 -A8 "panicked" /root/out/raw/tests_check.txt | head -30' 2>/dev/null
+--->
+thread 'DSD-0-0' (15727) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cuda-0.11.4/src/runtime.rs:70:40:
+called `Result::unwrap()` on an `Err` value: DriverError(CUDA_ERROR_UNKNOWN, "unknown error")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve' (15726) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-common-0.11.4/src/device/handle/channel.rs:409:35:
+called `Result::unwrap()` on an `Err` value: RecvError
+
+thread 'gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve' (15726) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2473:9:
+THETA_GPU_TEST=1 and no CubeCL device
+FAILED
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... 
+thread 'DSD-0-0' (15727) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cuda-0.11.4/src/runtime.rs:70:40:
+called `Result::unwrap()` on an `Err` value: DriverError(CUDA_ERROR_UNKNOWN, "unknown error")
+
+====
+thread 'DSD-4-0' (15748) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-wgpu-0.11.4/src/runtime.rs:51:57:
+Unable to acquire wgpu device: RequestDevice { message: "Parent device is lost" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve' (15747) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-common-0.11.4/src/device/handle/channel.rs:409:35:
+called `Result::unwrap()` on an `Err` value: RecvError
+
+thread 'gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve' (15747) panicked at crates/theta-postflop/src/gpu_cubecl.rs:2473:9:
+THETA_GPU_TEST=1 and no CubeCL device
+FAILED
+test gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu ... 
+====
+
+running 10 tests
+test gpu_check::tests::river_f32_and_16bit_against_the_cpu ... 
+thread 'DSD-0-0' (15769) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cuda-0.11.4/src/runtime.rs:70:40:
+called `Result::unwrap()` on an `Err` value: DriverError(CUDA_ERROR_UNKNOWN, "unknown error")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'gpu_check::tests::river_f32_and_16bit_against_the_cpu' (15768) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-common-0.11.4/src/device/handle/channel.rs:409:35:
+called `Result::unwrap()` on an `Err` value: RecvError
+theta: GPU kernel: CubeCL cuda: no device (called `Result::unwrap()` on an `Err` value: RecvError); using CubeCL wgpu instead
+gpu-vs-cpu river-f32 on cubecl: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequencies 0.000 points (reference null)
+
+thread 'gpu_check::tests::river_f32_and_16bit_against_the_cpu' (15768) panicked at crates/theta-postflop/src/subtree_plan.rs:887:18:
+range end index 930 out of range for slice of length 0
+FAILED
+test gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu ... cubecl, frozen: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+cubecl, lock then compress: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+ok
+test gpu_lock_tests::a_lock_after_a_solve_warm_starts_as_the_cpu ... river, lock after 60 iterations on cubecl: exploitability 0.03890 vs CPU 0.03890, EV [47.7467034906355, 52.25329768614227] vs [47.74670298922219, 52.25329787795608]
+ok
+test gpu_lock_tests::compact_turn_locks_match_the_cpu ... turn compact, lock at the turn root on cubecl: exploitability 0.06676 vs CPU 0.04723, EV [45.933485134212184, 54.066515773949675] vs [45.93606403561173, 54.06393705622332]
+
+######## 2026-12-21T09:02:15Z Inspect bug line and pod GPU
+$ cd ~/code-wt-theta-gpustore/theta/crates/theta-postflop && sed -n 860,900p src/subtree_plan.rs; ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'nvidia-smi 2>&1 | head -15; dmesg 2>/dev/null | tail -3' 2>/dev/null
+--->
+                        continue;
+                    }
+                    let m = a.regrets.len();
+                    a.regrets.copy_from_slice(&r[off..off + m]);
+                    if !self.li {
+                        let m = a.strat_sum.len();
+                        a.strat_sum.copy_from_slice(&s[off..off + m]);
+                    }
+                    stack.extend(a.children.iter_mut().rev());
+                }
+                Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
+                _ => {}
+            }
+        }
+        debug_assert_eq!(k, self.act_roff.len());
+    }
+
+    /// The compact storage's 8-bit rows copied in pre-order at their `roff` (16-bit words, a backend that cannot wrap
+    /// the game's word arena; [`PlanOptions::rows8`] without `fp8_arena_offsets`): `fp8_len` words.
+    pub fn gather_fp8(&self, order: &[Flat]) -> Vec<i16> {
+        let mut w = vec![0i16; self.fp8_len];
+        let mut k = 0usize;
+        for &(node, ..) in order {
+            let Node::Action(a) = node else { continue };
+            let off = self.act_roff[k] as usize;
+            k += 1;
+            if let Some(pk) = a.packed.as_deref() {
+                w[off..off + pk.regrets.len()].copy_from_slice(&pk.regrets);
+            }
+        }
+        w
+    }
+
+    /// 8-bit rows (as from [`gather_fp8`](Plan::gather_fp8)) and their scales (`sc8`) back into `game`.
+    pub fn scatter_fp8(&self, game: &mut Game, w: &[i16], sc8: &[f32]) {
+        let mut stack: Vec<&mut Node> = vec![&mut game.root];
+        let mut k = 0usize;
+        while let Some(node) = stack.pop() {
+            match node {
+                Node::Action(a) => {
+                    let (off, r8) = (self.act_roff[k] as usize, self.act_r8[k]);
+Mon Dec 21 09:02:17 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.13             Driver Version: 595.112.13     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 4090        On  |   00000000:B1:00.0 Off |                  Off |
+|  0%   30C    P8              7W /  450W |       1MiB /  24564MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+
+######## 2026-12-21T09:02:23Z Read pod's line 887
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'sed -n 870,890p /root/theta/crates/theta-postflop/src/subtree_plan.rs; grep -n "pub fn scatter_rows\|pub fn gather_rows\|pub fn scatter_fp16" /root/theta/crates/theta-postflop/src/subtree_plan.rs' 2>/dev/null
+--->
+                Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
+                _ => {}
+            }
+        }
+        debug_assert_eq!(k, self.act_roff.len());
+    }
+
+    /// The compact storage's 8-bit rows copied in pre-order at their `roff` (16-bit words, a backend that cannot wrap
+    /// the game's word arena; [`PlanOptions::rows8`] without `fp8_arena_offsets`): `fp8_len` words.
+    pub fn gather_fp8(&self, order: &[Flat]) -> Vec<i16> {
+        let mut w = vec![0i16; self.fp8_len];
+        let mut k = 0usize;
+        for &(node, ..) in order {
+            let Node::Action(a) = node else { continue };
+            let off = self.act_roff[k] as usize;
+            k += 1;
+            if let Some(pk) = a.packed.as_deref() {
+                w[off..off + pk.regrets.len()].copy_from_slice(&pk.regrets);
+            }
+        }
+        w
+826:    pub fn gather_rows(&self, order: &[Flat]) -> (Vec<f32>, Vec<f32>) {
+848:    pub fn scatter_rows(&self, game: &mut Game, r: &[f32], s: &[f32]) {
+937:    pub fn scatter_fp16(&self, game: &mut Game, rows: Option<(&[i16], &[u16])>, sc16: &[f32], ss16: &[f32]) {
+
+######## 2026-12-21T09:02:43Z Investigate pod CUDA state
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'ls /root/out_premerge/raw; grep -c cc_cuda /root/out/raw/runs.jsonl; grep cc_cuda /root/out/raw/runs.jsonl | head -2 | cut -c1-300; ls /dev/nvidia*; cat /proc/driver/nvidia/version | head -2; ldconfig -p | grep -i libcuda | head -3' 2>/dev/null
+--->
+0
+/dev/nvidia-modeset
+/dev/nvidia-uvm
+/dev/nvidia-uvm-tools
+/dev/nvidia4
+/dev/nvidiactl
+
+/dev/nvidia-caps:
+NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  595.112.13  Release Build  (dvs-builder@U22-I3-B07-03-5)  Sat Nov 14 02:06:24 UTC 2026
+GCC version:  gcc version 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 
+	libcudart.so.12 (libc6,x86-64) => /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+	libcudadebugger.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libcudadebugger.so.1
+	libcuda.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libcuda.so.1
+
+######## 2026-12-21T09:02:49Z Check libcuda version mismatch
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'ls -la /lib/x86_64-linux-gnu/libcuda.so*; ls /usr/local/cuda/; head -5 /root/out/raw/nvidia-smi.txt; grep -i "cuda\|nvidia" /root/out/raw/vulkan_diag.txt | head; dpkg -l | grep -i "nvidia\|cuda-driver\|libnvidia-compute" | head' 2>/dev/null
+--->
+lrwxrwxrwx 1 root   root          12 Dec 21 08:29 /lib/x86_64-linux-gnu/libcuda.so -> libcuda.so.1
+lrwxrwxrwx 1 root   root          21 Dec 21 08:29 /lib/x86_64-linux-gnu/libcuda.so.1 -> libcuda.so.595.112.13
+-rw-r--r-- 1 nobody nogroup 91505672 Nov 14 06:39 /lib/x86_64-linux-gnu/libcuda.so.595.112.13
+compat
+lib64
+targets
+Mon Dec 21 08:52:11 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.13             Driver Version: 595.112.13     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+NVIDIA_DRIVER_CAPABILITIES=unset
+NVIDIA_VISIBLE_DEVICES=unset
+--- /proc/driver/nvidia/version
+NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  595.112.13  Release Build  (dvs-builder@U22-I3-B07-03-5)  Sat Nov 14 02:06:24 UTC 2026
+crw-rw-rw- 1 nobody nogroup 195, 254 Dec 16 00:46 /dev/nvidia-modeset
+crw-rw-rw- 1 nobody nogroup 505,   0 Dec 16 00:46 /dev/nvidia-uvm
+crw-rw-rw- 1 nobody nogroup 505,   1 Dec 16 00:46 /dev/nvidia-uvm-tools
+crw-rw-rw- 1 nobody nogroup 195,   4 Dec 16 00:46 /dev/nvidia4
+crw-rw-rw- 1 nobody nogroup 195, 255 Dec 16 00:46 /dev/nvidiactl
+/dev/nvidia-caps:
+
+######## 2026-12-21T09:03:11Z Check compat libcuda loading
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'echo LD=$LD_LIBRARY_PATH; cat /etc/ld.so.conf.d/*; ls /usr/local/cuda/compat; grep -n "LD_LIBRARY\|compat\|apt-get install" /root/storage_session.sh | head' 2>/dev/null
+--->
+LD=
+/usr/lib/x86_64-linux-gnu/vdpau
+/usr/local/cuda/targets/x86_64-linux/lib
+/usr/local/cuda-12/targets/x86_64-linux/lib
+# libc default configuration
+/usr/local/lib
+/usr/local/cuda/lib64
+# Multiarch support
+/usr/local/lib/x86_64-linux-gnu
+/lib/x86_64-linux-gnu
+/usr/lib/x86_64-linux-gnu
+/lib/x86_64-linux-gnu
+/usr/lib/x86_64-linux-gnu
+/lib
+/usr/lib
+libcuda.so
+libcuda.so.1
+libcuda.so.570.124.06
+libcudadebugger.so.1
+libcudadebugger.so.570.124.06
+libnvidia-nvvm.so
+libnvidia-nvvm.so.4
+libnvidia-nvvm.so.570.124.06
+libnvidia-ptxjitcompiler.so.1
+libnvidia-ptxjitcompiler.so.570.124.06
+26:  apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git jq xz-utils \
+
+######## 2026-12-21T09:03:20Z Test cuInit directly on pod
+$ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p 10160 root@POD_IP 'cat > /tmp/ci.c <<EOF
+#include <dlfcn.h>
+#include <stdio.h>
+int main(){void*h=dlopen("libcuda.so.1",RTLD_NOW);if(!h){printf("dl %s\n",dlerror());return 1;}
+int(*init)(unsigned)=dlsym(h,"cuInit");int(*cnt)(int*)=dlsym(h,"cuDeviceGetCount");int r=init(0);int n=-1;int r2=cnt(&n);printf("cuInit %d count %d (%d)\n",r,n,r2);return 0;}
+EOF
+gcc /tmp/ci.c -o /tmp/ci -ldl && /tmp/ci; LD_LIBRARY_PATH=/usr/local/cuda/compat /tmp/ci' 2>/dev/null
+--->
+cuInit 999 count -1 (3)
+cuInit 803 count -1 (3)
+
+######## 2026-12-21T09:03:29Z Fetch pod results; read runpod.sh usage
+$ cd ~/code-wt-theta-gpustore/theta && mkdir -p SCRATCH/pod1 && scp -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -P 10160 -r root@POD_IP:/root/out SCRATCH/pod1/ 2>/dev/null; ls SCRATCH/pod1/out/raw; sed -n 1,60p scripts/gpu-cloud/runpod.sh | grep "^#"
+--->
+.
+..
+bench_stderr.txt
+gaps.jsonl
+nvidia-smi.txt
+runs.jsonl
+tests_check.txt
+tests_cuda.txt
+tests_vulkan.txt
+vulkan_diag.txt
+vulkan_setup.txt
+vulkaninfo.txt
+#!/usr/bin/env bash
+# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: the $30 in all
+# (THETA_GPU_BUDGET), measured on the account itself (THETA_GPU_DEPOSITED minus the current balance), the cost shown
+# before every launch, every pod terminated at the end and capped by three independent stops.
+#
+#   runpod.sh price     [--gpu G] [--cloud C]            $/h and stock (GraphQL + the v2 catalog)
+#   runpod.sh balance                                    account balance, spend rate, spent (account) vs the budget
+#   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--script S] [--yes] [--dry-run]
+#   runpod.sh status    [POD]                            theta-bench-* pods (or one)
+#   runpod.sh logs      POD [--follow]                   the container's log (v2 SSE stream)
+#   runpod.sh fetch     POD                              results from the pod's log into results/gpu_cloud_<date>_<gpu>/
+#   runpod.sh terminate POD [--dry-run]                  terminate (not stop) and record the cost in the ledger
+#   runpod.sh cleanup   [--dry-run]                      terminate every pod named theta-bench-*
+#   runpod.sh run       [launch options] --yes           launch, follow, fetch, ALWAYS terminate (trap), report the cost
+#   runpod.sh fetch-from-text FILE                       decode a saved / pasted log (console) into results/
+#   runpod.sh ledger-add --gpu G --cloud C --minutes N --cost USD [--pod ID] [--note TEXT]   a console session's cost
+#   runpod.sh start-command [--commit SHA] [--script S]  the pod start command (for the web console)
+#   runpod.sh ssh       POD                              the `ssh` command of a pod launched with --ssh (direct, 22/tcp)
+#
+# --cpu FLAVOR [--vcpu N]: a CPU pod instead of a GPU one (flavors and $/vCPU/h: `price --cpu all`; cpu3c, cpu5c, ...;
+# N a power of two, default 8; secure cloud only). --ssh: no script; the pod installs sshd, trusts this Mac's
+# public key (~/.ssh/id_ed25519.pub, or THETA_SSH_PUBKEY=FILE: a public key, never a secret) and waits --minutes,
+# then exits (terminated); `touch /root/stop` in the pod ends it earlier. Copy work in with rsync over that ssh
+# (scripts/gpu-cloud/README.md, "CPU pods over ssh"). The three stops are the same.
+# --script: the in-pod script under scripts/gpu-cloud/ (default bench_gpu.sh; setup_check.sh checks the one-command
+# setup on the bare image). Every stop, the results block and the ledger are the same for any script.
+# --gpu: "NVIDIA L4" (default), "NVIDIA GeForce RTX 4090", "AMD Instinct MI300X OAM" (Vulkan through Mesa RADV,
+# untested; only secure cloud, often out of stock), or any id from `price --all`. --cloud: secure (default) | community.
+# --minutes: the planned work (default 60); the pod is stopped at minutes+30 whatever happens.
+#
+# API: Runpod REST v2 (https://api.runpod.io/v2: create, logs, exec, terminate, billing), with the REST v1
+# (https://rest.runpod.io/v1) delete as a fallback for terminate; GraphQL (read only) for balance and prices.
+# The key: ~/.runpod/key, read into a variable here and handed to curl through a file descriptor (never on a command
+# line, in a URL, in output, or in the pod). --dry-run prints each request with the key redacted and sends nothing.
+# Everything ever deposited on the Runpod account (USD). Spent = deposited - current balance: the account's own
+# figure, whichever checkout or branch ran the pods (the ledger sees only rows merged into this checkout). Raise it
+# with every top-up, or the guard undercounts by the difference.
+

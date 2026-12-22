@@ -1,0 +1,59 @@
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib) generated 4 warnings
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+   Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
+    Finished `fast-test` profile [optimized] target(s) in 19.11s
+     Running tests/spike_guard.rs (/root/tgt/fast-test/build/theta-api/2509c4e7820c3282/out/spike_guard-2509c4e7820c3282)
+
+running 1 test
+test a_device_message_is_never_the_accuracy_warning ... FAILED
+
+failures:
+
+---- a_device_message_is_never_the_accuracy_warning stdout ----
+theta: GPU not used, solved on the CPU: NVIDIA GeForce RTX 4090 (driver 595.112.13) found, but this theta was built without the GPU (cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)); solving on the CPU
+
+thread 'a_device_message_is_never_the_accuracy_warning' (29908) panicked at crates/theta-api/tests/spike_guard.rs:149:9:
+assertion `left == right` failed: cap 60
+  left: Some(String("GPU not used, solved on the CPU: NVIDIA GeForce RTX 4090 (driver 595.112.13) found, but this theta was built without the GPU (cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)); solving on the CPU"))
+ right: None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_device_message_is_never_the_accuracy_warning
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.52s
+
+error: test failed, to rerun pass `-p theta-api --test spike_guard`
