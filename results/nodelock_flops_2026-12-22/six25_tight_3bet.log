@@ -1,0 +1,13 @@
+gate: waiting (memory-guard hold) 00:38:26
+range QQ+,AKs,AKo: 2.6 % of hands
+six25 tight_3bet today seed 1: 1033 nodes, 220 s
+range QQ+,AKs,AKo: 2.6 % of hands
+six25 tight_3bet in_force seed 1: 1033 nodes, 210 s
+range QQ+,AKs,AKo: 2.6 % of hands
+six25 tight_3bet today seed 2: 1033 nodes, 196 s
+range QQ+,AKs,AKo: 2.6 % of hands
+six25 tight_3bet in_force seed 2: 1033 nodes, 82 s
+range QQ+,AKs,AKo: 2.6 % of hands
+six25 tight_3bet today seed 3: 1033 nodes, 90 s
+range QQ+,AKs,AKo: 2.6 % of hands
+six25 tight_3bet in_force seed 3: 1033 nodes, 84 s
