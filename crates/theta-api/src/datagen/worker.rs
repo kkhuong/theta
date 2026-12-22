@@ -484,7 +484,10 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
                 rec.gpu_sums = out.gpu_sums.map(String::from);
                 rec.gpu_kernel = Some("theta-postflop realize flop".into());
             }
-            if out.device == "gpu" && out.gpu_sums != Some("split") {
+            if out.device == "gpu" && rec.inputs.players() == 3 {
+                // The 3-player kernels do not report their sums mode yet (THETA_GPU3_DF): no 3-player GPU labels.
+                rec.error = Some("gpu sums: 3-player GPU kernels do not report their sums mode yet".into());
+            } else if out.device == "gpu" && out.gpu_sums != Some("split") {
                 // GPU labels need split sums (f32 sums cancel at inner nodes; CubeCL on 32 KB shared memory falls
                 // back to f32 for wide ranges): kept as a failed record, never as labels.
                 rec.error = Some(format!("gpu sums: the solver used {:?}, GPU labels need split", out.gpu_sums));
