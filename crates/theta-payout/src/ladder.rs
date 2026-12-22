@@ -37,7 +37,7 @@
 //! exactly 3 digits is a thousands separator (`1.234` = 1234, `1,234` = 1234). The places must run
 //! from 1 without gaps or overlaps; lines may come in any order.
 
-/// the owner's default share of the field paid (2026-12-17).
+/// The owner's default share of the field paid (2026-12-17).
 pub const DEFAULT_PAID_SHARE: f64 = 0.125;
 /// WSOP events pay 15 % of the field.
 pub const WSOP_PAID_SHARE: f64 = 0.15;

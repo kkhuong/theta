@@ -32,7 +32,7 @@ export const seatLabels = (n) => {
   return [...extra, ...OUR_SEATS.slice(Math.max(0, 9 - n))];
 };
 
-/** the owner's default share of the field paid, and WSOP's. */
+/** The owner's default share of the field paid, and WSOP's. */
 export const PAID_SHARE = 12.5;
 export const WSOP_SHARE = 15;
 export const MAX_SEATS = 10;

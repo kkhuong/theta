@@ -7,7 +7,7 @@
 //!   reached ("accurate to 1.4 % of the pot"). A Fast question that was solved before in Default mode (a fast pack,
 //!   [`crate::packs`]) is answered by that Default answer from the solve cache, at once.
 //!
-//! The defaults below are the owner's call where his spec left a number open; each is listed in
+//! The defaults below are the owner's call where their spec left a number open; each is listed in
 //! `results/break_mode_2026-12-17/README.md` with the measurement behind it. An explicit argument (`accuracy`,
 //! `time_limit`, `iterations`) always wins over the mode's default.
 //!

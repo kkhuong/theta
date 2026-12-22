@@ -159,7 +159,7 @@ fn main() {
                 continue;
             }
             last_swap = s;
-            // the owner's machine rules: at least LEAFNET_MIN_FREE_PCT (10) % of memory free and LEAFNET_MIN_DISK_GB (25)
+            // The owner's machine rules: at least LEAFNET_MIN_FREE_PCT (10) % of memory free and LEAFNET_MIN_DISK_GB (25)
             // free on the output's disk, else wait.
             if let Some(f) = memory_free_share().filter(|&f| f * 100.0 < min_free_pct) {
                 eprintln!("memory {:.0} % free (< {min_free_pct} %): waiting", f * 100.0);
