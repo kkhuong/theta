@@ -1,6 +1,6 @@
 # theta vs Octopi and GTO Wizard: 8-max 20bb ChipEV (2026-12-14)
 
-Kevin's check after the overnight merge: does theta reproduce the 20bb ChipEV results we know?
+The check after the overnight merge: does theta reproduce the 20bb ChipEV results we know?
 
 **Setup:** pie's run 1 from `poker-coach/reports/experiments/octopi_match_2026-12-13` repeated with the `theta` binary
 (commit b2ae69e): Octopi's exact preflop tree as a tree script, 8 players at 20bb, SB 0.5 / BB 1, **ante 0.125bb from

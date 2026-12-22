@@ -954,6 +954,10 @@ struct NashArgs {
     /// Straddle: the first seat posts 2 big blinds (single), the second also 4 (double), or the button posts 2.
     #[arg(long, value_parser = ["off", "single", "double", "button"])]
     straddle: Option<String>,
+    /// Splash pot in chips: money the card room adds to the pot before the deal (nobody pays it; the winner of the
+    /// main pot takes it, a walk included; raked with the pot). Not with the continuation model.
+    #[arg(long)]
+    splash: Option<f64>,
     /// The small blind is dead (the last two seats are BU and BB).
     #[arg(long)]
     skip_sb: bool,
@@ -1388,6 +1392,9 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     }
     if let Some(straddle) = &a.straddle {
         arguments["straddle"] = json!(straddle);
+    }
+    if let Some(splash) = a.splash {
+        arguments["splash"] = json!(splash);
     }
     cap_arguments(a, &mut arguments)?;
     if let Some(node) = &a.pio_export {

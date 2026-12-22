@@ -1,6 +1,6 @@
 # GTO Wizard's size menu in flop reports; warm starts for best-size sweeps (2026-12-19, slot b, theta-report-sizes)
 
-Kevin's direction (2026-12-18): "make sure flop reports converge well; people study from them". Two items:
+Our direction (2026-12-18): flop reports must converge well, because people study from them. Two items:
 1. a report tree with GTO Wizard's library size menu (results/settled_root_2026-12-18 left BTN's after-check split
    off because theta's report tree had only b20 / b33 / b75);
 2. warm starts inside `postflop_best_size` (GTOpen 1.51's idea: each size starts from the nearest solved size).
@@ -113,7 +113,7 @@ times are under load.
 
 (Warm iterations exclude the DCFR clock the transfer starts at, 0.3 x the source's iterations.)
 
-**Verdict: slower in every form, so not kept (Kevin's rule).** With the report's settled-root check the warm sweep
+**Verdict: slower in every form, so not kept (our rule).** With the report's settled-root check the warm sweep
 needs 1.8x the iterations (weight 1: 2.3x): the mapped start prices the new size's responses with the old size's
 subtree, and the root frequencies move while that is unlearned, so the "settled over the last half" window takes
 longer, not shorter. Without the check a cold flop solve reaches 1.5 % in 40-50 iterations, little for a warm start to

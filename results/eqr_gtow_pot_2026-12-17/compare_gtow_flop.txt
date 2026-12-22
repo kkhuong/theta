@@ -2,7 +2,7 @@ note: below the flop, every turn uses the saved turn street's sizes and every ri
 
 == postflop_lib_8max_40bb_btn_bb_6d5c4h.json flop root: board 6d5c4h, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
 theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.81,a","donk":"32.79,a"},"turn":{"bet":"19.92,a","raise":"a","donk":""},"river":{"bet":"20.31,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"54.92,a","raise":"a"},"turn":{"bet":"19.92,a","raise":"a"},"river":{"bet":"75,a","raise":"a"}}} cap 3
-(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_6d5c4h_flop.cfr)
+(--reuse: reading ~/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_6d5c4h_flop.cfr)
 theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
 TREE DIFF (5):
   X (BTN): GTOW R1.2 1.2bb has no theta action
@@ -33,7 +33,7 @@ note: below the flop, every turn uses the saved turn street's sizes and every ri
 
 == postflop_lib_8max_40bb_btn_bb_Ah9d4c.json flop root: board Ah9d4c, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
 theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.94,a","donk":"32.79,a"},"turn":{"bet":"20,a","raise":"a","donk":""},"river":{"bet":"75.29,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"19.67,a","raise":"a"},"turn":{"bet":"20,a","raise":"a"},"river":{"bet":"50.59,a","raise":"a"}}} cap 3
-(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Ah9d4c_flop.cfr)
+(--reuse: reading ~/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Ah9d4c_flop.cfr)
 theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
 TREE DIFF (5):
   X (BTN): GTOW R2 2bb has no theta action
@@ -64,7 +64,7 @@ note: below the flop, every turn uses the saved turn street's sizes and every ri
 
 == postflop_lib_8max_40bb_btn_bb_Ks7d2c.json flop root: board Ks7d2c, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
 theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.94,a","donk":"32.79,a"},"turn":{"bet":"20,a","raise":"a","donk":""},"river":{"bet":"20,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"19.67,a","raise":"a"},"turn":{"bet":"20,a","raise":"a"},"river":{"bet":"50.59,a","raise":"a"}}} cap 3
-(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Ks7d2c_flop.cfr)
+(--reuse: reading ~/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Ks7d2c_flop.cfr)
 theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
 TREE DIFF (5):
   X (BTN): GTOW R2 2bb has no theta action
@@ -95,7 +95,7 @@ note: below the flop, every turn uses the saved turn street's sizes and every ri
 
 == postflop_lib_8max_40bb_btn_bb_Qs8s3s.json flop root: board Qs8s3s, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
 theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.94,a","donk":"32.79,a"},"turn":{"bet":"20,a","raise":"a","donk":""},"river":{"bet":"75.29,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"19.67,a","raise":"a"},"turn":{"bet":"20,a","raise":"a"},"river":{"bet":"100,a","raise":"a"}}} cap 3
-(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Qs8s3s_flop.cfr)
+(--reuse: reading ~/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Qs8s3s_flop.cfr)
 theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
 TREE DIFF (5):
   X (BTN): GTOW R2 2bb has no theta action
@@ -126,7 +126,7 @@ note: below the flop, every turn uses the saved turn street's sizes and every ri
 
 == postflop_lib_8max_40bb_btn_bb_QsQd5c.json flop root: board QsQd5c, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
 theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.94,a","donk":"32.79,a"},"turn":{"bet":"20,a","raise":"a","donk":""},"river":{"bet":"20,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"19.67,a","raise":"a"},"turn":{"bet":"20,a","raise":"a"},"river":{"bet":"100,a","raise":"a"}}} cap 3
-(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_QsQd5c_flop.cfr)
+(--reuse: reading ~/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_QsQd5c_flop.cfr)
 theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
 TREE DIFF (5):
   X (BTN): GTOW R2 2bb has no theta action
@@ -157,7 +157,7 @@ note: below the flop, every turn uses the saved turn street's sizes and every ri
 
 == postflop_lib_8max_40bb_btn_bb_Th9h6c.json flop root: board Th9h6c, pot 6.1bb, 37.7bb behind (chips: 1bb = 100)
 theta bets: {"oop":{"flop":{"bet":"32.79,a","raise":"32.81,a","donk":"32.79,a"},"turn":{"bet":"19.92,a","raise":"a","donk":""},"river":{"bet":"20.31,a","raise":"a","donk":""}},"ip":{"flop":{"bet":"54.92,a","raise":"a"},"turn":{"bet":"19.92,a","raise":"a"},"river":{"bet":"75,a","raise":"a"}}} cap 3
-(--reuse: reading /Users/kkhuong/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Th9h6c_flop.cfr)
+(--reuse: reading ~/Code/scratchpad/slot-c/flop/postflop_lib_8max_40bb_btn_bb_Th9h6c_flop.cfr)
 theta solved: NaN iterations, exploitability NaN% of the pot, 0.0 s
 TREE DIFF (5):
   X (BTN): GTOW R1.2 1.2bb has no theta action

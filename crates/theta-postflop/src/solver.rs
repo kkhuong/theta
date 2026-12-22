@@ -412,6 +412,63 @@ impl Game {
         }
     }
 
+    /// Forget everything solved and start again at iteration 0: every regret and strategy sum 0, whatever the rows held
+    /// (a GPU step that failed halfway may have left anything in them, `gpu_fault`). The tree, ranges, payoffs, kernel
+    /// options and strategy locks stay, so the next solve is a fresh one of the same game. Refused where a decision's
+    /// strategy lives in its rows only: a whole-node lock (`ActionNode::locked`) or frozen hands.
+    pub fn restart_solve(&mut self) -> Result<(), String> {
+        fn holds_rows(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.locked || a.extra.as_ref().is_some_and(|x| x.frozen.is_some()) || a.children.iter().any(holds_rows),
+                Node::Chance(c) => c.built_children().iter().any(holds_rows),
+                _ => false,
+            }
+        }
+        fn zero(n: &mut Node, hands: [usize; 2]) {
+            match n {
+                Node::Action(a) => {
+                    // The node itself, so the lock and the rows borrow as separate fields.
+                    let a = &mut **a;
+                    match a.packed.as_deref_mut() {
+                        Some(pk) => pk.zero(),
+                        None => {
+                            let m = a.children.len() * hands[a.player];
+                            if a.regrets.len() != m {
+                                a.regrets = Row::zeros(m);
+                            }
+                            a.regrets.fill(0.0);
+                            a.strat_sum.fill(0.0);
+                            // A strategy lock's rows, where `lock_strategy` puts them on a fresh game: the sums, or a
+                            // last-iterate game's regrets (it keeps no sums).
+                            if let Some(l) = crate::tree::lock_of(&a.extra) {
+                                let n = hands[a.player];
+                                let rows = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
+                                for (i, x) in rows.iter_mut().enumerate().filter(|(i, _)| l.mask[i % n]) {
+                                    *x = l.strategy[i];
+                                }
+                            }
+                        }
+                    }
+                    a.children.iter_mut().for_each(|c| zero(c, hands));
+                }
+                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| zero(c, hands)),
+                _ => {}
+            }
+        }
+        if self.trust.is_some() {
+            return Err("cannot start this solve again: it plays against a trusted read (set it again)".into());
+        }
+        if holds_rows(&self.root) {
+            return Err("cannot start this solve again: a locked decision's strategy is in the rows to clear (build the tree again)".into());
+        }
+        self.unpark_last_iterate();
+        zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
+        self.kernel.aux = None;
+        self.iteration = 0;
+        self.restart_pending = false;
+        Ok(())
+    }
+
     /// The plain DCFR iteration (`KernelOptions::default()`).
     pub(crate) fn iterate_dcfr(&mut self) {
         let d = self.next_discount();
@@ -1091,6 +1148,9 @@ impl Game {
         // A lock on one runout, or one that treats AhKh and AdKd differently, needs the full tree (`symmetry`).
         let lock = crate::tree::NodeLock { strategy: st, mask };
         self.attach_at(path, &crate::tree::NodeExtra { lock: Some(lock.clone()), ..Default::default() })?;
+        // A last-iterate game keeps no sums: the locked rows go into its regrets, parked in `strat_sum` (a game not
+        // parked yet panicked here before 2026-12-21: an empty `strat_sum`; results/gpu_parity_2026-12-21).
+        self.park_last_iterate();
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
             return Err(format!("{path} is not a decision"));

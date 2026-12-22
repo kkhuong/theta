@@ -1,3 +1,3 @@
-leaf net /private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/leafnet/retrain_dedup.tdat (spots 180, held-out rms 0.3142543165160868)
+leaf net /private/tmp/claude-501/-Users-USER-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/leafnet/retrain_dedup.tdat (spots 180, held-out rms 0.3142543165160868)
 CO (in position): rms net 0.0452, check-down 0.1457; bias -0.0138 (net +0.0932 vs truth +0.1071 over the range)
 BB (out of position): rms net 0.0692, check-down 0.1235; bias +0.0394 (net -0.0681 vs truth -0.1075 over the range)

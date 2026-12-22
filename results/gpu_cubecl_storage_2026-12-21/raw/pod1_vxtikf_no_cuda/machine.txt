@@ -1,0 +1,9 @@
+date_utc: 2026-12-21T08:52:11Z
+gpu: NVIDIA GeForce RTX 4090, 595.112.13
+cpus: 144
+cpu_model: Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds: 212
+tests_cuda_exit: 101
+tests_vulkan_exit: 101
+tests_check_exit: 101

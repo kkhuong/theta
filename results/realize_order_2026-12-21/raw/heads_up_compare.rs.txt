@@ -1,0 +1,11 @@
+use serde_json::json;
+fn main() {
+    for seed in [8u64, 9] { for old in [true, false] { for bb in [20.0, 60.0] {
+        if old { std::env::set_var("AUDIT_OLD", "1") } else { std::env::remove_var("AUDIT_OLD") }
+        let a = json!({"stacks":[bb,bb],"big_blind":1,"small_blind":0.5,"ante":1,"ante_type":"bb_ante_first","engine":"monte_carlo","iterations":6000000,"seed":seed,"threads":4,
+          "tree":{"type":"general"},"equity":{"model":"chip_ev"},"postflop":{"type":"leafnet","rounds":4,"round_iterations":3000000,"cache_dir":"","average":true}});
+        let o = theta_api::call("nash", &a).unwrap();
+        let line = |k: &str| { let i = o.text.find("SB to act").unwrap(); o.text[i..].lines().map(str::trim).find(|l| l.starts_with(k)).unwrap_or("").chars().take(20).collect::<String>() };
+        println!("RES seed {seed} {} {bb}bb SB ev {:+.3} | {} | {}", if old {"old"} else {"new"}, o.json["ev"][0].as_f64().unwrap()-bb, line("F, X"), line("C0.5"));
+    }}}
+}

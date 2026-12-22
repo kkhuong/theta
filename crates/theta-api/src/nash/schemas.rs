@@ -119,6 +119,14 @@ pub(super) fn nash_schema() -> Value {
                 "description": "single: the first seat posts 2 big blinds. double: the first seat posts 2 and the \
                                 second 4. button: the button posts 2."
             },
+            // No "default": the cache's canonical arguments fill defaults in, and a new one would change the
+            // fingerprint and cache key of every existing spot.
+            "splash": {
+                "type": "number", "minimum": 0,
+                "description": "Splash pot in chips (left out: none): money the card room adds to the pot before the deal. Nobody \
+                                pays it; whoever wins the main pot takes it (a walk included), it is raked with the \
+                                pot and the flop pot includes it. Not with the continuation model."
+            },
             "skip_sb": {"type": "boolean", "default": false, "description": "Dead small blind."},
             "moving_button": {
                 "type": "boolean", "default": false,

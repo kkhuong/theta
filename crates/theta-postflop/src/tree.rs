@@ -496,6 +496,12 @@ pub(crate) fn lock_of(extra: &Option<Box<NodeExtra>>) -> Option<&NodeLock> {
 }
 
 impl ActionNode {
+    /// The node's packed rows (16-bit or 8-bit storage) as (regret words, sum words, regret scale, sum scale), read
+    /// only: benchmarks hash them (`examples/cubecl_bench.rs`).
+    pub fn packed_words(&self) -> Option<(&[i16], &[u16], f32, f32)> {
+        self.packed.as_deref().map(|pk| (&pk.regrets[..], &pk.strat[..], pk.regret_scale, pk.strat_scale))
+    }
+
     /// The strategy sums as f32: `strat_sum` itself, or decoded from 16-bit or 8-bit storage (8-bit holds no sums:
     /// its regrets, the last iterate, stand for them; `Packed::load_strat`).
     pub fn sums(&self) -> std::borrow::Cow<'_, [f32]> {
@@ -758,7 +764,31 @@ impl Live {
     }
 
     /// The kept hands of `src` (action-major rows of `n`) into `dst` (rows of `kept()`), in order.
+    ///
+    /// The runs between left-out hands are short (a river board leaves out about a sixth of a range, scattered), so
+    /// a run of at most [`RUN`] values is copied as a fixed block of `RUN` (two vector moves, no call to `memcpy`):
+    /// the values past the run's end are overwritten by the next runs, which start where it ends and are written
+    /// after it, so every place ends up holding its own run's value ([`Live::gather_ref`], the plain copy, is the
+    /// reference; results/cpu_speed_2026-12-20).
     pub fn gather<T: Copy>(&self, src: &[T], dst: &mut [T]) {
+        let (n, k) = (self.n, self.kept());
+        debug_assert!(src.len() % n == 0 && dst.len() == src.len() / n * k);
+        let mut to = 0usize;
+        for row in 0..src.len() / n {
+            let mut from = row * n;
+            for &b in self.blocked.iter() {
+                let b = row * n + b as usize;
+                run_copy(src, from, b - from, dst, to);
+                to += b - from;
+                from = b + 1;
+            }
+            run_copy(src, from, (row + 1) * n - from, dst, to);
+            to += (row + 1) * n - from;
+        }
+    }
+
+    /// [`Live::gather`] as first written (one `copy_from_slice` per run): its reference in tests.
+    pub fn gather_ref<T: Copy>(&self, src: &[T], dst: &mut [T]) {
         let (n, k) = (self.n, self.kept());
         debug_assert!(src.len() % n == 0 && dst.len() == src.len() / n * k);
         for (s, d) in src.chunks_exact(n).zip(dst.chunks_exact_mut(k)) {
@@ -771,6 +801,38 @@ impl Live {
             }
             d[to..].copy_from_slice(&s[from..]);
         }
+    }
+
+    /// An 8-bit body's stored rows (`codes`, rows of `kept()` codes, `crate::fp8::encode_words`' layout) decoded with
+    /// `scale` into `dst` (rows of `n`), the left-out hands 0: `crate::fp8::decode_words` and then [`Live::spread`]
+    /// in one pass, the same values. Runs of at most [`RUN`] codes are decoded as a fixed block (as in
+    /// [`Live::gather`]: what a block writes past its run is overwritten by the left-out hand's 0 and the next runs).
+    pub fn decode_spread(&self, codes: &[i16], scale: f32, dst: &mut [f32]) {
+        let (n, k) = (self.n, self.kept());
+        debug_assert!(dst.len() % n == 0 && codes.len() == crate::fp8::words(dst.len() / n * k));
+        BYTES.with(|b| {
+            let mut b = b.borrow_mut();
+            let stored = dst.len() / n * k;
+            if b.len() < 2 * codes.len() {
+                b.resize(2 * codes.len(), 0);
+            }
+            let bytes = &mut b[..2 * codes.len()];
+            crate::fp8::unpack_into(codes, bytes);
+            let bytes = &bytes[..stored];
+            let mut j = 0usize;
+            for row in 0..dst.len() / n {
+                let mut from = row * n;
+                for &h in self.blocked.iter() {
+                    let h = row * n + h as usize;
+                    run_decode(bytes, j, h - from, scale, dst, from);
+                    j += h - from;
+                    dst[h] = 0.0;
+                    from = h + 1;
+                }
+                run_decode(bytes, j, (row + 1) * n - from, scale, dst, from);
+                j += (row + 1) * n - from;
+            }
+        });
     }
 
     /// The inverse of `gather`, in place: `buf` (rows of `n`) holds the stored rows (rows of `kept()`) at its front;
@@ -796,9 +858,43 @@ impl Live {
     }
 }
 
+/// The longest run [`Live::gather`] and [`Live::decode_spread`] move as one fixed block.
+const RUN: usize = 8;
+
+/// `dst[to..to + len] = src[from..from + len]`; a run of at most [`RUN`] as a block of `RUN` where both slices have
+/// room (the values past `len` are left for the caller's later runs to overwrite).
+#[inline(always)]
+fn run_copy<T: Copy>(src: &[T], from: usize, len: usize, dst: &mut [T], to: usize) {
+    if len <= RUN && from + RUN <= src.len() && to + RUN <= dst.len() {
+        let block: &[T; RUN] = src[from..from + RUN].try_into().expect("RUN values");
+        dst[to..to + RUN].copy_from_slice(block);
+    } else {
+        dst[to..to + len].copy_from_slice(&src[from..from + len]);
+    }
+}
+
+/// `dst[to..to + len]` = the codes `codes[from..from + len]` decoded with `scale`; as [`run_copy`], a run of at most
+/// [`RUN`] as a block where both slices have room.
+#[inline(always)]
+fn run_decode(codes: &[u8], from: usize, len: usize, scale: f32, dst: &mut [f32], to: usize) {
+    if len <= RUN && from + RUN <= codes.len() && to + RUN <= dst.len() {
+        let c: &[u8; RUN] = codes[from..from + RUN].try_into().expect("RUN codes");
+        let d: &mut [f32; RUN] = (&mut dst[to..to + RUN]).try_into().expect("RUN values");
+        for (x, &c) in d.iter_mut().zip(c) {
+            *x = crate::fp8::decode_one(c) * scale;
+        }
+    } else {
+        for (x, &c) in dst[to..to + len].iter_mut().zip(&codes[from..from + len]) {
+            *x = crate::fp8::decode_one(c) * scale;
+        }
+    }
+}
+
 thread_local! {
     /// A gathered row's scratch (`Packed::store_regrets` with left-out hands).
     static GATHER: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// A stored row's codes, one per byte (`Live::decode_spread`).
+    static BYTES: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// postflop-solver's compressed storage: regrets as i16 and strategy sums as u16, each
@@ -915,6 +1011,16 @@ impl Packed {
         self.regret_scale = scale;
     }
 
+    /// Every regret and sum 0, as a new body's (an 8-bit body stays one: its marker is in `strat_scale`).
+    pub(crate) fn zero(&mut self) {
+        self.regrets.fill(0);
+        self.strat.fill(0);
+        self.regret_scale = 0.0;
+        if !self.is_fp8() {
+            self.strat_scale = 0.0;
+        }
+    }
+
     /// Encode `regrets` and `strat` into this node's rows (in place when the lengths agree). An 8-bit body keeps the
     /// regrets only: `regrets`, or `strat` when the regrets are all 0 (a saved strategy: the last iterate is the
     /// normalised regrets, so the strategy stands for them).
@@ -1013,12 +1119,8 @@ impl Packed {
     pub fn load_regrets(&self, dst: &mut [f32]) {
         if self.is_fp8() {
             match self.live.as_deref() {
-                // The stored rows at the front, then spread in place (left-out hands 0).
-                Some(l) => {
-                    let k = self.stored();
-                    crate::fp8::decode_words(&self.regrets, self.regret_scale, &mut dst[..k]);
-                    l.spread(dst, 0.0);
-                }
+                // The stored rows decoded straight to their hands' places (left-out hands 0).
+                Some(l) => l.decode_spread(&self.regrets, self.regret_scale, dst),
                 None => crate::fp8::decode_words(&self.regrets, self.regret_scale, dst),
             }
             return;
@@ -1067,7 +1169,7 @@ pub fn stochastic_mode_from_env(v: Option<&str>) -> u8 {
     }
 }
 
-fn stochastic_mode() -> u8 {
+pub(crate) fn stochastic_mode() -> u8 {
     let m = STOCHASTIC.load(std::sync::atomic::Ordering::Relaxed);
     if m != 255 {
         return m;
@@ -1106,7 +1208,7 @@ fn stochastic_strategy() -> bool {
 /// A row's dither seed: from its scale and first and last values, which change every iteration,
 /// so the same state always draws the same numbers (reproducible on any thread count).
 #[inline]
-fn dither_seed(scale: f32, src: &[f32]) -> u64 {
+pub(crate) fn dither_seed(scale: f32, src: &[f32]) -> u64 {
     let a = src.first().map_or(0, |x| x.to_bits()) as u64;
     let b = src.last().map_or(0, |x| x.to_bits()) as u64;
     let mut z = (scale.to_bits() as u64) << 32 ^ a ^ b.rotate_left(17) ^ 0x9E37_79B9_7F4A_7C15;
@@ -1116,7 +1218,7 @@ fn dither_seed(scale: f32, src: &[f32]) -> u64 {
 
 /// A uniform number in [0, 1) for entry `i` of a row (one multiply: Weyl sequence + mix).
 #[inline]
-fn dither(seed: u64, i: usize) -> f32 {
+pub(crate) fn dither(seed: u64, i: usize) -> f32 {
     let z = seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD1B5_4A32_D192_ED03);
     (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
 }
@@ -2715,8 +2817,8 @@ mod raise_level_tests {
             z ^= z << 17;
             z % m
         };
-        for case in 0..300 {
-            let n = 1 + rnd(40) as usize;
+        for case in 0..600 {
+            let n = 1 + rnd(if case % 3 == 0 { 700 } else { 40 }) as usize;
             let acts = 1 + rnd(5) as usize;
             let mut blocked: Vec<u16> = (0..n as u16).filter(|_| rnd(4) == 0).collect();
             if case % 7 == 0 {
@@ -2740,6 +2842,22 @@ mod raise_level_tests {
             live.spread(&mut buf, 0);
             let back: Vec<u32> = full.iter().enumerate().map(|(i, &x)| if blocked.contains(&((i % n) as u16)) { 0 } else { x }).collect();
             assert_eq!(buf, back, "n {n} acts {acts} blocked {blocked:?}");
+            // The fast gather against the plain one.
+            let mut kept_ref = vec![0u32; acts * live.kept()];
+            live.gather_ref(&full, &mut kept_ref);
+            assert_eq!(kept, kept_ref);
+            // decode_spread against decode_words then spread, on random codes (an odd stored count too).
+            let stored = acts * live.kept();
+            let codes: Vec<u8> = (0..stored).map(|_| rnd(256) as u8).collect();
+            let mut w = vec![0i16; crate::fp8::words(stored)];
+            crate::fp8::pack(&codes, &mut w);
+            let scale = 0.37 + rnd(1000) as f32;
+            let mut want = vec![9.0f32; acts * n];
+            crate::fp8::decode_words(&w, scale, &mut want[..stored]);
+            live.spread(&mut want, 0.0);
+            let mut got = vec![9.0f32; acts * n];
+            live.decode_spread(&w, scale, &mut got);
+            assert!(got.iter().zip(&want).all(|(a, b)| a.to_bits() == b.to_bits()), "n {n} acts {acts} blocked {blocked:?}");
         }
     }
 }
@@ -2792,6 +2910,61 @@ mod runout_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod fp8_row_bench {
+    //! Instructions and cycles of a compact river row's load and store, with and without left-out hands (results/
+    //! cpu_speed_2026-12-20): run the ignored test under `/usr/bin/time -l` with `MODE` = load, store, load_ref,
+    //! store_ref, store_ref_nolive (the codec before that change), `LIVE=1` for left-out hands, `REPS` (100000).
+    use super::*;
+
+    #[test]
+    #[ignore = "a timing guide, run by hand"]
+    fn bench() {
+        let mut all: Vec<(u8, u8)> = vec![];
+        for a in 0..52u8 {
+            for b in a + 1..52 {
+                all.push((a, b));
+            }
+        }
+        // Every other combo (663 hands) and a river board: 121 hands left out.
+        let hands: Vec<(u8, u8)> = all.iter().copied().enumerate().filter(|(i, _)| i % 2 == 0).map(|x| x.1).collect();
+        let board = [3u8, 17, 30, 44, 50];
+        let live = std::env::var("LIVE").is_ok();
+        let l = Arc::new(Live::of(&hands, &board).unwrap());
+        let n = hands.len();
+        let acts = 3;
+        let full: Vec<f32> = (0..acts * n).map(|i| (((i * 7919) % 1009) as f32).powf(1.3) * if i % 5 == 0 { 0.0 } else { 1.0 }).collect();
+        let entries = acts * n;
+        let lv = live.then(|| l.clone());
+        let mut pk = Packed::new8(Row::zeros(Packed::words8(entries, lv.as_deref())), entries, lv);
+        pk.store_regrets(&full, n);
+        let mut a = vec![0f32; entries];
+        let reps: usize = std::env::var("REPS").ok().and_then(|v| v.parse().ok()).unwrap_or(100000);
+        let mode = std::env::var("MODE").unwrap_or_default();
+        let mut acc = 0f32;
+        for k in 0..reps {
+            match mode.as_str() {
+                "load" => pk.load_regrets(&mut a),
+                "store" => pk.store_regrets(&full, n),
+                "load_ref" => {
+                    let k = pk.stored();
+                    crate::fp8::decode_words(&pk.regrets, pk.regret_scale, &mut a[..k]);
+                    l.spread(&mut a, 0.0);
+                }
+                "store_ref" => {
+                    let mut g = vec![0f32; pk.stored()];
+                    l.gather_ref(&full, &mut g);
+                    pk.regret_scale = crate::fp8::encode_words_ref(&g, l.kept(), &mut pk.regrets);
+                }
+                "store_ref_nolive" => pk.regret_scale = crate::fp8::encode_words_ref(&full, n, &mut pk.regrets),
+                _ => {}
+            }
+            acc += a[k % entries] + pk.regret_scale;
+        }
+        eprintln!("{mode} live={live} {acc}");
     }
 }
 

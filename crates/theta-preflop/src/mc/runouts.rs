@@ -153,7 +153,7 @@ impl McSolver {
     pub(super) fn runouts_for(&self, main: &Rng) -> Option<Box<Runouts>> {
         (!self.end_street.is_empty()).then(|| {
             let seed = main.state[0] ^ main.state[2].rotate_left(17) ^ 0x5275_6E6F_7574_7321;
-            Runouts::new(Rng::for_worker(seed, self.iterations), self.runouts())
+            Runouts::new(Rng::for_worker(seed, self.warm_up + self.iterations), self.runouts())
         })
     }
 

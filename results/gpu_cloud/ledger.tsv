@@ -25,3 +25,9 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T16:08:21Z	jfev968x93jcga	cpu cpu3c-32	secure	0.96	44	0.704	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testA
 2026-12-20T16:18:46Z	3oxk59ep8lo3zc	cpu cpu3c-32	secure	0.96	54	0.864	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testB
 2026-12-20T16:37:11Z	e612ecppdfmsqx	NVIDIA GeForce RTX 4090	secure	0.89	25	0.371	estimate (rate x minutes)	-	driver-595 river_polar bug: bisected and fixed (theta-wgpu-buffix)
+2026-12-21T09:03:46Z	vxtikf4208i91w	NVIDIA GeForce RTX 4090	community	0.34	35	0.200	runpod billing	55fe55d, then 73503bc + 0559e70	GPU storage tests; host had no working CUDA (cuInit 999)
+2026-12-21T09:07:34Z	u186i78mfq7ox5	NVIDIA GeForce RTX 4090	community	0.34	4	0.018	runpod billing	-	same broken host: only diagnosed
+2026-12-21T09:42:34Z	vj68kz4r8xwkm4	NVIDIA GeForce RTX 4090	secure	0.89	35	0.522	runpod billing	d9ac6de, then 273a346	GPU storage tests, CUDA error 700 bisected and fixed
+2026-12-21T09:56:18Z	q9qzwdeg4ij52l	NVIDIA GeForce RTX 4090	secure	0.89	14	0.171	runpod billing	f305578	GPU storage timings after the fix
+2026-12-21T10:00:57Z	6mx8b4s8739s8l	NVIDIA GeForce RTX 4090	secure	0.89	2	0.020	runpod billing	41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9	launcher test (--code)
+2026-12-21T10:53:41Z	aobx0ruafsz4p7	NVIDIA GeForce RTX 4090	secure	0.89	26	0.386	estimate (rate x minutes)	41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9	compile and test check of a9d870b
