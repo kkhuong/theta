@@ -744,6 +744,14 @@ pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::
                 }
             }
         }
+        // The deals before the locks were played in another game: the seats' EVs and the deal count start again here
+        // (as the enumerated engine's count after its locks); the nodes keep their updates. HRC mode keeps HRC's
+        // running sums, and so does a call that deals nothing more over the whole tree (its EVs are then the last ones
+        // there are; a branch run adds none).
+        let deals_more = a.iterations > 0 || a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
+        if a.lock_after > 0 && deals_more && !solver.setup.compat.is_hrc() {
+            solver.count_evs_from_here();
+        }
     }
     let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;

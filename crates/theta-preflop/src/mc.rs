@@ -2030,6 +2030,14 @@ impl McSolver {
         self.ev_sum.iter_mut().for_each(|s| *s = 0.0);
     }
 
+    /// The seats' EVs and the deal count start again here (the deals so far were played in another game: before the
+    /// nodelocks of a call); what the nodes learnt and their update counts stay, and the generators of later runs go
+    /// on from the deals so far ([`Self::run_parallel`], the extra runouts).
+    pub fn count_evs_from_here(&mut self) {
+        self.warm_up += self.iterations;
+        self.restart_count();
+    }
+
     /// The deals so far were a warm-up, played at other values than the hand's (the rounds of the realization): the
     /// EVs, the deals and each decision's updates count from here on. What was learnt, and how it is weighted, stays.
     pub fn count_from_here(&mut self) {
