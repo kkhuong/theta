@@ -268,7 +268,13 @@ fn main() {
         }
         let dv = (h.value - p.value).abs();
         let tol = h.expl + p.expl + 0.1;
-        let pass = dv <= tol && combos_match;
+        // Per-hand EVs: the weighted mean |difference| of the worse player. Two eps-equilibria can price single
+        // hands differently, so the allowance is wider than the value's: twice both exploitabilities + 0.5 % pot.
+        // A combo mapped to the wrong cards moves its EV by far more.
+        let hand_tol = 2.0 * (h.expl + p.expl) + 0.5;
+        let hands_pass = worst <= hand_tol;
+        println!("  per-hand EV mean |diff| {:.3}% pot (allowed {:.3}) -> {}", worst, hand_tol, if hands_pass { "PASS" } else { "FAIL" });
+        let pass = dv <= tol && combos_match && hands_pass;
         ok &= pass;
         println!("  value diff {:.3}% pot (allowed {:.3}: both exploitabilities + 0.1) -> {}", dv, tol, if pass { "PASS" } else { "FAIL" });
     }
