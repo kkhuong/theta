@@ -1826,6 +1826,15 @@ impl McSolver {
             worker.buffer.resize(((at + 2 * n) << 1).next_power_of_two(), 0.0);
         }
         d.current(bucket, &mut worker.buffer[at..at + n], self.setup.compat);
+        // A hand whose every action is locked learns nothing here, so it is not explored: it plays its lock (until
+        // 2026-12-22 it took a random action now and then, 0.6 % of deals at 20,000 visits, and the others learnt
+        // against that). HRC explores it.
+        if d.is_locked() && !self.setup.compat.is_hrc() {
+            let total: f64 = d.locks.iter().flatten().map(|f| f[bucket]).sum();
+            if total >= 1.0 || d.locks.iter().all(Option::is_some) {
+                return self.sample(worker, at, n, f64::INFINITY);
+            }
+        }
         self.sample(worker, at, n, d.store.data[0].get())
     }
 

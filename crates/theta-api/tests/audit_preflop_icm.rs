@@ -30,6 +30,21 @@ fn mc_ev_after_locks_counts_only_the_locked_game() {
     }
 }
 
+/// A hand whose every action is locked plays its lock on every deal: a small blind locked to fold every hand gets
+/// exactly 9.5 big blinds (until 2026-12-22 the sampling explored it, so it jammed or limped now and then: 9.5005).
+#[test]
+fn mc_a_locked_hand_plays_its_lock() {
+    for threads in [1, 2] {
+        let out = nash(json!({
+            "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo",
+            "iterations": 20000, "lock_after": 20000, "seed": 3, "threads": threads,
+            "locks": [{"node": 0, "action": 0, "range": "100.0%"}],
+        }));
+        let ev: Vec<f64> = out["ev"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+        assert!((ev[0] - 9.5).abs() < 1e-9 && (ev[1] - 10.5).abs() < 1e-9, "threads {threads}: ev {ev:?}, want [9.5, 10.5]");
+    }
+}
+
 /// Hands the engine cannot set up are refused with a message, not a panic.
 #[test]
 fn bad_tables_are_refused() {
