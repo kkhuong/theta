@@ -159,9 +159,13 @@ fn every_sites_wording() {
             let xml = h.text.trim_start().starts_with('<');
             let is_ante = |l: &str| l.to_lowercase().contains("ante") && !l.contains('#') && !l.contains("***") && !l.starts_with("Table") || xml && (l.contains("type=\"15\"") || l.contains("type=\"ANTE\""));
             let of_bb = |l: &str| if xml { l.contains(&format!("player=\"{}\"", bb.name)) || l.contains(&format!("player=\"{}\"", bb.seat)) } else { l.contains(bb.name.as_str()) };
-            let alone: String = h.text.lines().filter(|l| !is_ante(l) || of_bb(l)).map(|l| format!("{l}\n")).collect();
+            // An XML hand's text is its <game> element alone, without the session's header (tournament, hero): the
+            // whole file goes again, and the hand is found by its number.
+            let source = if xml { text.as_str() } else { h.text.as_str() };
+            let alone: String = source.lines().filter(|l| !is_ante(l) || of_bb(l)).map(|l| format!("{l}\n")).collect();
             let again = theta_history::import(&alone).unwrap();
-            let Some(one) = again.hands.first() else { panic!("{name}: {:?}\n{alone}", again.chunks) };
+            let found = if xml { again.hands.iter().find(|x| x.id == h.id) } else { again.hands.first() };
+            let Some(one) = found else { panic!("{name}: {:?}\n{alone}", again.chunks) };
             assert_ne!(one.ante_type, AnteType::Regular, "{name}\n{alone}");
             assert_eq!(one.blind_chips, h.blind_chips, "{name}");
             let v = view::hand_json(one, false);
