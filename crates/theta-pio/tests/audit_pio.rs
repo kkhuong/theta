@@ -81,3 +81,24 @@ fn dump_tree_writes_the_ranges_the_tree_was_built_with() {
         assert_eq!(differ, 0, "player {p}: {differ} combos of the file's range are not the tree's");
     }
 }
+
+/// A `.cfr` carries its ranges: loading it where other ranges are set reads the file's spot, not a mix of the
+/// file's strategies with the session's ranges.
+#[test]
+fn load_tree_uses_the_files_ranges() {
+    let d = tmp("load_ranges");
+    let f = d.join("a.cfr");
+    let mut s = solved_river();
+    assert!(run(&mut s, &format!("dump_tree {}", f.display())).starts_with("dump_tree ok!"));
+    let mut same = solved_river();
+    assert!(run(&mut same, &format!("load_tree {}", f.display())).starts_with("load_tree ok!"));
+    let want = run(&mut same, "calc_results");
+    let want_ev = run(&mut same, "calc_ev OOP r:0");
+    let mut other = solved_river();
+    run(&mut other, "set_range OOP KK");
+    run(&mut other, "set_range IP JJ");
+    assert!(run(&mut other, &format!("load_tree {}", f.display())).starts_with("load_tree ok!"));
+    assert_eq!(run(&mut other, "calc_results"), want);
+    assert_eq!(run(&mut other, "calc_ev OOP r:0"), want_ev);
+    assert_eq!(run(&mut other, "show_range OOP r:0"), run(&mut same, "show_range OOP r:0"));
+}

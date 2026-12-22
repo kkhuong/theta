@@ -5910,7 +5910,16 @@ impl Session {
         };
         let mut cfg = self.cfg.clone();
         cfg.board = crate::cfr::file_board(&saved).to_vec();
-        let game = match Game::new(cfg, [&self.ranges[0], &self.ranges[1]]) {
+        // The file's own ranges, as Pio loads them: the saved strategies belong to those ranges, and a
+        // session whose `set_range` differs would otherwise report another spot's EVs with them.
+        let Some([oop, ip]) = crate::cfr::file_ranges(&saved) else {
+            return Err(format!(
+                "couldn't open {path}. {}",
+                crate::cfr::load_error(0x12)
+            ));
+        };
+        let ranges = [Range(oop), Range(ip)];
+        let game = match Game::new(cfg, [&ranges[0], &ranges[1]]) {
             Ok(g) => g,
             Err(_) => {
                 return Err(format!(
@@ -5928,7 +5937,7 @@ impl Session {
         let mut game = game;
         crate::cfr::install_strategy(&saved, &mut game);
         self.cfg.board = game.cfg.board.clone();
-        self.built_ranges = Some([self.ranges[0].clone(), self.ranges[1].clone()]);
+        self.built_ranges = Some(ranges);
         *self.game_lock() = Some(PioGame::new(game));
         Ok("load_tree ok!".into())
     }
