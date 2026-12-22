@@ -32,6 +32,8 @@
 //!   follows); the node-level average (if any) and then each bucket's average strategy as 16-bit
 //!   fractions of 65535 (two per word). Enough to show the hand; reading it gives values that
 //!   reproduce those strategies, with zero regrets (sampling more starts the regrets anew).
+//!   A decision with frequency targets (kind 63, a node-level nodelock) is stored as with `f32`, so that
+//!   the lock survives.
 //! * end of the hand: number of rows, number of values, the values (floats).
 
 use crate::{Body, DecisionData, EndData, Save, SavedNode};
@@ -44,6 +46,8 @@ pub const VERSION: u16 = 1;
 pub const STRATEGY16: u32 = 0x5354_3136; // "ST16"
 const HEADER: u64 = 32;
 const NO_CHUNK: u32 = u32::MAX;
+/// HRC's store kind of a decision with frequency targets (`theta_preflop::mc` `StoreKind::Target`).
+const TARGET_KIND: u32 = 63;
 
 /// How the node data is stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,7 +210,9 @@ fn node_record(node: &SavedNode, precision: Precision, out: &mut Vec<u8>) {
             };
             let actions = children.len();
             let known = theta_preflop::mc::buckets_of(d.kind, actions, d.values.len()) == Some(d.buckets);
-            if precision == Precision::Strategy16 && known && actions > 0 {
+            // A node with frequency targets (kind 63, a node-level nodelock) keeps its exact record: its targets, value
+            // bounds and former kind are not strategies, and a 16-bit record would load it back as an unlocked node.
+            if precision == Precision::Strategy16 && known && actions > 0 && d.kind != TARGET_KIND {
                 let (node_row, rows) = strategy_rows(d, actions);
                 put(out, STRATEGY16);
                 put(out, d.buckets as u32);
@@ -589,5 +595,41 @@ impl Save {
         let file = std::fs::File::create(&temporary).map_err(failed)?;
         self.write_theta(std::io::BufWriter::with_capacity(1 << 20, file), options).map_err(|e| format!("{}: {e}", path.display()))?;
         std::fs::rename(&temporary, path).map_err(failed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Body, DecisionData, Save, SavedNode};
+
+    fn round_trip(save: &Save, precision: Precision) -> Save {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        save.write_theta(&mut bytes, Options { precision, ..Default::default() }).unwrap();
+        bytes.set_position(0);
+        Save::read_theta(bytes).unwrap()
+    }
+
+    /// A decision with frequency targets (a node-level nodelock, kind 63) saved at strategy16 came back as kind
+    /// 31 without its targets: sampling on from the file solved without the lock.
+    #[test]
+    fn strategy16_keeps_a_node_lock() {
+        let actions = 2;
+        // Targets 0.3 / 0.7, lowest and highest value, edges, former kind (31); counter, node sums; one bucket.
+        let mut values = vec![0.3, 0.7, -1.0, 2.0, 0.0, 0.0, 31.0];
+        values.extend([5.0, 1.5, 3.5]);
+        values.extend([0.1, -0.1, 1.0, 2.0, 3.0]);
+        assert_eq!(theta_preflop::mc::buckets_of(TARGET_KIND, actions, values.len()), Some(1));
+        let data = DecisionData { kind: TARGET_KIND, buckets: 1, locked: vec![], values };
+        let save = Save {
+            settings: json!({}),
+            state: json!({}),
+            nodes: vec![SavedNode { parent: None, actions: vec![], body: Body::Decision { street: 0, player: 0, children: vec![None; actions], data: Some(data.clone()) } }],
+        };
+        for precision in [Precision::F32, Precision::Strategy16] {
+            let back = round_trip(&save, precision);
+            let Body::Decision { data: Some(d), .. } = &back.nodes[0].body else { panic!("no decision data") };
+            assert_eq!(d, &data, "{precision:?}");
+        }
     }
 }
