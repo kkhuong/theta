@@ -1,16 +1,20 @@
 //! The flop-solve classes of the calibration (GPU everywhere phase 1, 2026-12-22; owner's decision 4: measured up
-//! front by the default profile): the realization rounds' flops (`realize/2/flop/<size>/chipev/none/f32`) and the
-//! leaf-net labels (`label/2/flop/<size>/icm/none/f32`; `--thorough` adds the chip-EV labels and ICM rounds).
+//! front by the default profile): the realization rounds' flops (`realize/2/flop/<size>/chipev/none/f32+target=2`) and
+//! the leaf-net labels (`label/2/flop/<size>/icm/none/f32+target=2`; `--thorough` adds the chip-EV labels and ICM
+//! rounds). Labels solved to another target are other classes (the CPU until measured).
 //!
-//! **What is raced**: a batch of 4 flops solved to the realization target (2 % of the pot, at most 60 iterations:
+//! **What is timed**: a batch of 4 flops solved to the realization target (2 % of the pot, at most 60 iterations:
 //! `theta_preflop::realize::Settings::default`), as the rounds and the label generator solve them, on
 //! - `cpu`: two CPU workers on the realization threads (`FLOPS_AT_ONCE`, today's rounds),
 //! - `workers`: the same plus a GPU worker taking flops from the back (`theta_runtime::workers`),
-//! - `gpu`: every flop on the GPU, one after another.
+//! - `gpu`: every flop on the GPU, one after another (measured by `measure_flop_paths` only: both users of these classes
+//!   run a GPU choice as one GPU worker beside the CPU workers, so tune races `cpu` and `workers`).
 //!
 //! **Rule**: as the heads-up classes (`device.rs`): a warm-up, at least 3 runs each, interleaved; a path other than the
-//! CPU must beat it by max(5 %, twice the noise) and agree with it on every flop: every hand's postflop EV within 2 % of
-//! the pot (the label bar; the GPU solves the same tree in f32, the CPU in 16-bit) and the check-down EVs equal. Ties go
+//! CPU must beat it by max(5 %, twice the noise) and agree with it on every flop: every hand's postflop EV within the
+//! CPU's own one-step spread (`one_step_spread`: what one more CPU iteration moves the answer; the owner's data rule,
+//! so GPU labels are only used where they are as precise as the CPU's) and within 2 % of the pot (the label bar; the
+//! GPU solves the same tree in f32, the CPU in 16-bit), and the check-down EVs equal. Ties go
 //! to the CPU. The class's size is the GPU's f32 tree (`flop_device::class`): small trees here, which the nearest
 //! smaller size rule carries to bigger ones.
 
@@ -30,6 +34,16 @@ const POT: f64 = 5.0;
 const EFF: f64 = 15.0;
 const TARGET_PCT: f64 = 2.0;
 const MAX_IT: u32 = 60;
+
+/// A batch's stopping rule: exploitability target (% of the pot) or iterations.
+#[derive(Clone, Copy, Debug)]
+struct Target {
+    pct: f64,
+    max_it: u32,
+}
+
+/// The realization rounds' and the labels' rule today ([`TARGET_PCT`], [`MAX_IT`]).
+const ROUNDS: Target = Target { pct: TARGET_PCT, max_it: MAX_IT };
 
 fn bets() -> FlopBets {
     let b = theta_preflop::realize::Bets::default();
@@ -53,14 +67,14 @@ fn spots(profile: Profile) -> Vec<FlopSpot> {
 }
 
 /// One batch on `path` ("cpu", "workers", "gpu"): seconds, each flop's answer and the flops the GPU solved.
-fn batch(spot: &FlopSpot, path: &str) -> Result<(f64, Vec<FlopEvs>, usize), String> {
+fn batch(spot: &FlopSpot, path: &str, at: Target) -> Result<(f64, Vec<FlopEvs>, usize), String> {
     let (b, r) = (bets(), ranges());
     let payoff = match &spot.icm {
         Some(i) => FlopPayoff::Icm(i),
         None => FlopPayoff::Chips,
     };
     let solve = |k: usize, d: FlopDevice| {
-        theta_postflop::realize::solve_flop_evs_on(d, FLOPS[k], POT, EFF, &b, [&r[0], &r[1]], TARGET_PCT, MAX_IT, payoff).map(|s| (s.evs, s.device == FlopDevice::Gpu))
+        theta_postflop::realize::solve_flop_evs_on(d, FLOPS[k], POT, EFF, &b, [&r[0], &r[1]], at.pct, at.max_it, payoff).map(|s| (s.evs, s.device == FlopDevice::Gpu))
     };
     let t = std::time::Instant::now();
     if path == "gpu" {
@@ -111,6 +125,27 @@ fn gap(a: &[FlopEvs], b: &[FlopEvs]) -> (f64, f64) {
     (post, down)
 }
 
+/// The CPU's own one-step spread on `cpu` (a batch's CPU answers): each flop solved again on the CPU for exactly one
+/// iteration more than it stopped at, and the largest per-hand postflop EV change, as a share of the pot. The CPU is
+/// bit-repeatable, so this is what one more step of the same solve moves the answer: the precision a label already has.
+/// The owner's data rule (2026-12-22): a GPU answer is only used where it is that close to the CPU's.
+fn one_step_spread(spot: &FlopSpot, cpu: &[FlopEvs]) -> Result<f64, String> {
+    let (b, r) = (bets(), ranges());
+    let payoff = match &spot.icm {
+        Some(i) => FlopPayoff::Icm(i),
+        None => FlopPayoff::Chips,
+    };
+    let threads = theta_preflop::resources::threads_for(theta_preflop::tuning::Workload::Realize);
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+    let mut spread = 0.0f64;
+    for (k, a) in cpu.iter().enumerate() {
+        // Target 0: no early stop, exactly iterations + 1.
+        let next = pool.install(|| theta_postflop::realize::solve_flop_evs_on(FlopDevice::Cpu, FLOPS[k], POT, EFF, &b, [&r[0], &r[1]], 0.0, a.iterations + 1, payoff))?.evs;
+        spread = spread.max(gap(std::slice::from_ref(a), std::slice::from_ref(&next)).0);
+    }
+    Ok(spread)
+}
+
 /// Measures the flop classes and adds them to the device table (`device`): see the module documentation.
 pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
     const KNOB: &str = "device";
@@ -132,13 +167,16 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
             break;
         }
         let (b, r) = (bets(), ranges());
-        let class = theta_postflop::flop_device::class(spot.path, FLOPS[0], POT, EFF, &b, [&r[0], &r[1]], spot.icm.is_some())?.key();
-        let names = ["cpu", "workers", "gpu"];
+        let class = theta_postflop::flop_device::class(spot.path, FLOPS[0], POT, EFF, &b, [&r[0], &r[1]], spot.icm.is_some(), ROUNDS.pct)?.key();
+        // The GPU alone is not raced: both users of these classes run a GPU choice as a GPU worker beside the CPU ones
+        // (the rounds' worker queue; leafnet_data's process worker 0), so `workers` is what a GPU choice would run
+        // (measure_flop_paths below times the GPU alone too). A third less calibration time.
+        let names = ["cpu", "workers"];
         // Warm-up (Metal pipelines, tables); a path that fails is not measured.
         let mut skipped = Map::new();
         let mut kept = Vec::new();
         for n in names {
-            match batch(&spot, n) {
+            match batch(&spot, n, ROUNDS) {
                 Ok(_) => kept.push(n),
                 Err(e) if n == "cpu" => return Err(e),
                 Err(e) => {
@@ -154,12 +192,14 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
             for k in 0..kept.len() {
                 let i = (k + rep) % kept.len();
                 s.check()?;
-                let (t, a, g) = batch(&spot, kept[i])?;
+                let (t, a, g) = batch(&spot, kept[i], ROUNDS)?;
                 times[i].push(t);
                 on_gpu[i] = g;
                 answers[i].get_or_insert(a);
             }
         }
+        // The data rule: a GPU path agrees only within the CPU's own one-step spread (and the 2 % label bar).
+        let spread = one_step_spread(&spot, answers[0].as_deref().unwrap_or(&[]))?;
         let noise = |t: &[f64]| {
             let m = median(&mut t.to_vec());
             let (lo, hi) = t.iter().fold((f64::INFINITY, 0.0f64), |(l, h), &x| (l.min(x), h.max(x)));
@@ -171,7 +211,7 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
         for i in 0..kept.len() {
             let m = median(&mut times[i].clone());
             let (post, down) = gap(answers[0].as_deref().unwrap_or(&[]), answers[i].as_deref().unwrap_or(&[]));
-            let agrees = post <= 0.02 && down <= 1e-6;
+            let agrees = post <= 0.02 && post <= spread && down <= 1e-6;
             let need = super::device::DEVICE_MARGIN.max(2.0 * noise(&times[i]).max(noise(&times[0])));
             let win = 1.0 - m / c;
             // A GPU path that ran every flop on the CPU (refused) measured the CPU: not a GPU win.
@@ -184,6 +224,7 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
                 "noise": (noise(&times[i]) * 1e4).round() / 1e4, "win_vs_cpu": (win * 1e4).round() / 1e4,
                 "margin_needed": if i == 0 { Value::Null } else { json!((need * 1e4).round() / 1e4) },
                 "agrees": agrees, "max_ev_gap_pot": (post * 1e5).round() / 1e5, "flops_on_gpu": on_gpu[i],
+                "cpu_one_step_spread_pot": (spread * 1e5).round() / 1e5,
             }));
         }
         let choice = match kept[best] {
@@ -199,6 +240,19 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
     }
     merge(s, KNOB, table, costs, detail);
     Ok(())
+}
+
+/// The preflop paths' classes (GPU everywhere plan item 9): `preflop.mc/*`, `preflop.nash/*`, `preflop.fgs/*` are the
+/// CPU, not measured (there is no preflop GPU kernel yet). Written so the file carries every path; a kernel's
+/// measurement replaces them with per-class values.
+pub(super) fn preflop_classes(s: &mut Session) {
+    let mut table = Map::new();
+    let mut detail = Map::new();
+    for path in theta_runtime::device::PREFLOP_PATHS {
+        table.insert(format!("{path}/*"), json!("cpu"));
+        detail.insert(format!("{path}/*"), json!({"choice": "cpu", "note": format!("not measured: {}", theta_runtime::device::PREFLOP_NO_KERNEL)}));
+    }
+    merge(s, "device", table, Map::new(), detail);
 }
 
 /// A note on the device table's entry (kept beside its other notes).
@@ -232,10 +286,68 @@ fn merge(s: &mut Session, knob: &str, table: Map<String, Value>, costs: Map<Stri
 mod tests {
     use super::*;
 
+    /// The measurement of `results/gpu_everywhere_1_2026-12-22`: every flop class of the thorough profile on every path,
+    /// `THETA_FLOP_REPS` interleaved runs (default 3), one JSON line per class. Ignored: minutes, and needs a GPU.
+    #[test]
+    #[ignore]
+    ///
+    /// Also: THETA_FLOP_TARGET (% of the pot, default 2) and THETA_FLOP_MAX_IT (default 60): another stopping rule;
+    /// THETA_FLOP_PATHS (default `cpu,workers,gpu`; the CPU always first); THETA_FLOP_CLASSES (e.g. `label/icm`, default
+    /// all); THETA_FLOP_REPS=0 runs each path once (gaps only, no timing). Each line also has the CPU's one-step spread.
+    fn measure_flop_paths() {
+        let env = |k: &str| std::env::var(k).ok();
+        let reps: usize = env("THETA_FLOP_REPS").and_then(|v| v.parse().ok()).unwrap_or(3);
+        let at = Target { pct: env("THETA_FLOP_TARGET").and_then(|v| v.parse().ok()).unwrap_or(TARGET_PCT), max_it: env("THETA_FLOP_MAX_IT").and_then(|v| v.parse().ok()).unwrap_or(MAX_IT) };
+        let paths = env("THETA_FLOP_PATHS").unwrap_or_else(|| "cpu,workers,gpu".into());
+        let mut names: Vec<&str> = vec!["cpu"];
+        names.extend(paths.split(',').filter(|p| *p != "cpu"));
+        let classes = env("THETA_FLOP_CLASSES");
+        for spot in spots(Profile::Thorough) {
+            let payoff = if spot.icm.is_some() { "icm" } else { "chipev" };
+            let key = format!("{}/{payoff}", spot.path);
+            if classes.as_ref().is_some_and(|c| !c.split(',').any(|x| x == key)) {
+                continue;
+            }
+            let n = names.len();
+            let mut times = vec![Vec::new(); n];
+            let mut answers: Vec<Option<Vec<FlopEvs>>> = vec![None; n];
+            let mut on_gpu = vec![0usize; n];
+            for (i, name) in names.iter().enumerate() {
+                let (t, a, g) = batch(&spot, name, at).unwrap();
+                if reps == 0 {
+                    times[i].push(t);
+                    on_gpu[i] = g;
+                    answers[i] = Some(a);
+                }
+            }
+            for rep in 0..reps {
+                for k in 0..n {
+                    let i = (k + rep) % n;
+                    let (t, a, g) = batch(&spot, names[i], at).unwrap();
+                    times[i].push(t);
+                    on_gpu[i] = g;
+                    answers[i].get_or_insert(a);
+                }
+            }
+            let spread = one_step_spread(&spot, answers[0].as_deref().unwrap()).unwrap();
+            let iterations: Vec<u32> = answers[0].as_deref().unwrap().iter().map(|e| e.iterations).collect();
+            let row: Vec<Value> = (0..n)
+                .map(|i| {
+                    let (post, down) = gap(answers[0].as_deref().unwrap(), answers[i].as_deref().unwrap());
+                    let it: Vec<u32> = answers[i].as_deref().unwrap().iter().map(|e| e.iterations).collect();
+                    json!({"path": names[i], "median_s": median(&mut times[i].clone()), "runs_s": times[i], "flops_on_gpu": on_gpu[i], "iterations": it,
+                           "max_ev_gap_pot": post, "max_checkdown_gap_pot": down, "within_cpu_one_step_spread": post <= spread})
+                })
+                .collect();
+            println!("{}", json!({"path": spot.path, "payoff": payoff, "flops": FLOPS, "target_pct": at.pct, "max_iterations": at.max_it,
+                                  "cpu_iterations": iterations, "cpu_one_step_spread_pot": spread, "paths": row}));
+        }
+    }
+
     #[test]
     fn gaps_are_shares_of_the_pot() {
         let e = |x: f64| FlopEvs { hands: [vec![(1, x, 0.5)], vec![(2, 0.0, 0.0)]], exploitability: 0.0, iterations: 1 };
-        assert_eq!(gap(&[e(1.0)], &[e(1.05)]).0, 0.05 / POT);
+        assert!((gap(&[e(1.0)], &[e(1.05)]).0 - 0.05 / POT).abs() < 1e-12);
         assert_eq!(gap(&[e(1.0)], &[e(1.0)]), (0.0, 0.0));
         let other = FlopEvs { hands: [vec![(3, 1.0, 0.5)], vec![(2, 0.0, 0.0)]], exploitability: 0.0, iterations: 1 };
         assert!(gap(&[e(1.0)], &[other]).0.is_infinite());

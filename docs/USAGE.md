@@ -1080,7 +1080,9 @@ bunching); a machine where the GPU is faster gets it from `auto`.
 "cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (bounds-checked)"),
 with the wgpu kernel's support below plus, since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21), `storage:
 "compact"`, `storage: "16bit"` and exact bunching (16-bit with bunching solves on the CPU). `THETA_GPU_KERNEL` = `metal` | `cubecl` | `wgsl` picks the
-kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`);
+kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`); `metal-bf` or
+`metal-subtree` forces one Metal kernel (breadth-first or subtree) instead of the engine's routing (a tree the subtree
+kernel cannot take is refused loudly, not moved to the other one);
 `THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` | `metal` picks CubeCL's runtime. A value this build lacks is the reason of a
 loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".
 
@@ -1885,7 +1887,7 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
 | `batch.device` | `THETA_BATCH_DEVICE` (`cpu`/`both`) | CPU workers only | `postflop_report` `device: auto`: `{"flop": "both"}` runs a GPU worker beside the CPU worker (measured on a 4-flop report, `theta tune` and `--thorough`; not by `--quick`) |
-| `postflop.device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | GPU only with exact bunching | `device: auto`: CPU, GPU or both (`{"both": share}`, only where measured) per tree class `street/size/feature` (size: small < 64 MB, medium < 1 GB, large; feature: `chipev`, `payoffs` (ICM, bounties), `exact` bunching, with `-lowmem` or `-compact` for `low_memory` and `storage: "compact"`, e.g. `turn/small/exact-compact`); an unmeasured class takes the same street and feature at the nearest measured size, else the built-in rule |
+| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.mc` / `preflop.nash` / `preflop.fgs` (the CPU, `preflop.mc/*`, until they have a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact`; storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,
@@ -1897,9 +1899,26 @@ bunching method, 16-bit storage and save precision, the card abstraction, `THETA
 measured faster everywhere), the allocator (mimalloc, compiled in, no run-time setting). `theta tune --show` lists
 them with the reason.
 
-**File format 2** (2026-12-19): the device table may hold both with its share and lists the devices each class
-measured (`measured`), and `batch.device` is new. A format-1 file (CPU and GPU only) is not read: the first solve
-measures again, so auto never picks a mode the file did not measure.
+**File format 3** (2026-12-22, GPU everywhere): one device table for every path (`knobs.device`: `value` the class
+table, `costs`, `classes` with every path's runs). A **format-2** file (2026-12-19: `postflop.device` with
+`street/size/feature` keys, `batch.device`) is still read and keeps its choices: `turn/small/chipev` is
+`solve/2/turn/small/chipev/none/f32`, `payoffs` is `icm/none`, `exact` stands for exact bunching under both payoffs (as
+format 2 meant it), `-lowmem` / `-compact` / `-16bit` are the storage, and `batch.device`'s `{"flop": "both"}` is
+`report/2/flop/*` = workers; its observed real-solve samples are read under the new keys. A format-1 file (CPU and GPU
+only) is not read: the first solve measures again, so auto never picks a mode the file did not measure.
+
+**Flop solves of the realization rounds and the leaf-net labels** (2026-12-22): `theta tune` (default profile and up)
+races a batch of 4 flops at the rounds' settings (2 % of the pot or 60 iterations) on the CPU workers and on the CPU
+workers plus a GPU worker (what a GPU choice runs on both paths), for `realize/2/flop/<size>/chipev/none/f32+target=2`
+and `label/2/flop/<size>/icm/none/f32+target=2` (`--thorough` also the other payoff of each). The class carries the
+solve's target: a measurement at 2 % says nothing of labels solved to 0.05 %, which stay on the CPU until measured. A
+GPU path must agree with the CPU on every hand within the CPU's own **one-step spread** (how far one more CPU iteration
+moves the answer: GPU labels only where they are as precise as the CPU's) and within 2 % of the pot, with the check-down
+EVs equal, and win by max(5 %, twice the noise). With a GPU choice, a realization round's flops run on the shared
+worker queue (Metal or CubeCL); each round's report says what ran (`rounds[i].run`: `device`, `workers` with the flops
+per worker). `THETA_DEVICE=gpu_only` runs every flop on the GPU and fails with the reason where it cannot. Rounds that
+may run on the GPU are cached under their own key. Leaf-net data: `LEAFNET_DEVICE` = `cpu` | `gpu` forces the device;
+unset or `auto` takes the label class's decision (only process worker 0 may take the GPU).
 
 **The device: the fastest path on any machine** (2026-12-19, `results/tune_any_machine_2026-12-19/README.md`;
 the "never slower" promise on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /

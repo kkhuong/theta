@@ -267,20 +267,20 @@ fn main() {
     eprintln!("this run: {written} spots written, {gpu_refused} of them refused by the GPU and solved on the CPU; {skipped} skipped with an error");
 }
 
-/// LEAFNET_DEVICE=auto: the device of a label spot from the shared decision (class `label/2/flop/...`). A `workers`
-/// choice: this process is the GPU worker when it is worker 0 (mac_data.sh starts the workers as processes). A class
-/// that cannot be read, or a decision error: the CPU (labels never wait on the GPU).
+/// LEAFNET_DEVICE=auto: the device of a label spot from the shared decision (class `label/2/flop/...`, THETA_DEVICE
+/// honoured). Only process worker 0 may take the GPU (mac_data.sh starts the workers as processes: one GPU worker
+/// beside the CPU ones, never every process on one GPU). A class that cannot be read, or a decision error: the CPU.
 fn label_device(r: &FlopRequest, worker: usize, tournament: bool) -> FlopDevice {
-    use theta_runtime::device::Choice;
+    // Nothing tuned to the GPU for labels (and THETA_DEVICE not asking for it): the CPU, without sizing the tree.
+    let asked = theta_runtime::device::requested(None);
+    if worker != 0 || (asked == "auto" && !theta_runtime::tuning::device_table_uses_gpu("label/")) || asked == "cpu" {
+        return FlopDevice::Cpu;
+    }
     let b = &r.bets;
     let bets = theta_postflop::realize::FlopBets { flop: b.flop.clone(), turn: b.turn.clone(), river: b.river.clone(), raise: b.raise.clone(), donk: b.donk.clone(), allin: b.allin, cap: b.cap };
-    let class = theta_postflop::flop_device::class("label", &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], tournament);
-    let d = class.and_then(|c| theta_postflop::flop_device::decide("auto", &c));
-    match d {
-        Ok(d) => match d.choice {
-            Choice::Workers { .. } if worker != 0 => FlopDevice::Cpu,
-            _ => theta_postflop::flop_device::device_for(&d, Some(theta_runtime::workers::Worker::Gpu)),
-        },
+    let class = theta_postflop::flop_device::class("label", &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], tournament, r.target_pct);
+    match class.and_then(|c| theta_postflop::flop_device::decide(&asked, &c)) {
+        Ok(d) => theta_postflop::flop_device::device_for(&d, Some(theta_runtime::workers::Worker::Gpu)),
         Err(_) => FlopDevice::Cpu,
     }
 }

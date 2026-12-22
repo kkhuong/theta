@@ -720,6 +720,8 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
     batch_device(&mut s)?;
     // The flop-solve classes: realization rounds' flops and leaf-net labels (CPU workers, a GPU worker beside them, the GPU).
     flops::flop_classes(&mut s)?;
+    // The preflop paths: the CPU until they have a GPU kernel (their classes are in the file already).
+    flops::preflop_classes(&mut s);
 
     // One-thread speed against the M3 Pro the time estimates were fitted on (their thread
     // scaling stays theirs): Monte Carlo deals and the postflop kernel's turn iterations.

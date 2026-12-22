@@ -628,8 +628,9 @@ pub fn solve_flops_with(
     // `realize/2/flop/...`; GPU everywhere phase 1): the shared worker queue, FLOPS_AT_ONCE CPU workers from the front,
     // the GPU worker from the back, the solver reading its worker (`theta_runtime::workers::current`). Both on the
     // realization pool: the GPU worker's checks and check-down game share its threads.
-    let plan = PLANNER.get().zip(flops.first()).and_then(|(planner, (flop, _))| {
-        planner(&FlopRequest {
+    let plan = match PLANNER.get().zip(flops.first()) {
+        None => None,
+        Some((planner, (flop, _))) => planner(&FlopRequest {
             board: flop.clone(),
             pot: spot.pot,
             eff_stack: eff,
@@ -638,9 +639,9 @@ pub fn solve_flops_with(
             target_pct: settings.target_pct,
             max_iterations: settings.max_iterations,
             payoff: payoff.clone(),
-        })
-    });
-    if let Some(plan) = plan.filter(|p| p.gpu_worker && flops.len() > 1) {
+        })?,
+    };
+    if let Some(plan) = plan.filter(|p| p.gpu_worker) {
         use theta_runtime::workers::{run, Job, Worker};
         let never = std::sync::atomic::AtomicBool::new(false);
         let plan = theta_runtime::workers::Plan { cpu_workers: plan.cpu_workers.clamp(1, FLOPS_AT_ONCE), gpu_worker: true };
@@ -655,8 +656,10 @@ pub fn solve_flops_with(
         });
         return out.into_results();
     }
+    // The CPU, decided: the solver need not decide again per flop (`workers::current` says the CPU).
+    let on_cpu = |f: &(String, f64)| theta_runtime::workers::as_worker(theta_runtime::workers::Worker::Cpu, || solve_flop(f));
     for chunk in flops.chunks(FLOPS_AT_ONCE) {
-        for r in pool.install(|| chunk.par_iter().map(solve_flop).collect::<Vec<_>>()) {
+        for r in pool.install(|| chunk.par_iter().map(on_cpu).collect::<Vec<_>>()) {
             results.push(r?);
         }
     }
@@ -670,7 +673,8 @@ pub fn solve_flops_with(
 /// Decides, from a spot's first flop, whether its flops get a GPU worker beside the CPU's (Some(plan) with
 /// `gpu_worker`) or run on the CPU as before (None): set once by the program (theta-api: the shared device decision
 /// for the class `realize/2/flop/...`). Without it (examples, tests calling this crate alone) every flop runs on the CPU.
-pub type FlopPlanner = fn(&FlopRequest) -> Option<theta_runtime::workers::Plan>;
+/// An error (a device that cannot be had, e.g. `THETA_DEVICE=gpu_only` without a GPU) stops the round with its reason.
+pub type FlopPlanner = fn(&FlopRequest) -> Result<Option<theta_runtime::workers::Plan>, String>;
 
 static PLANNER: std::sync::OnceLock<FlopPlanner> = std::sync::OnceLock::new();
 

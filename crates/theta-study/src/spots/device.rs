@@ -34,9 +34,6 @@ impl Device {
     pub(super) fn cpu(note: Option<String>) -> Device {
         Device { gpu: false, both: None, note, ..Device::default() }
     }
-    pub(super) fn gpu(note: Option<String>) -> Device {
-        Device { gpu: true, both: None, note, ..Device::default() }
-    }
     pub(super) fn name(&self) -> &'static str {
         match (self.gpu, self.both) {
             (_, Some(_)) => "both",

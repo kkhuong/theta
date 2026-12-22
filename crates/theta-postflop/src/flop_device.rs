@@ -14,12 +14,14 @@ use crate::TreeConfig;
 use theta_runtime::device::{Choice, Class, Context, Decision, Refusals};
 
 /// The flop's class for `path` ("label" or "realize"): the suit-isomorphic f32 tree's bytes from the estimate (nothing
-/// is built).
-pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets, ranges: [&[f32]; 2], tournament: bool) -> Result<Class, String> {
+/// is built), and the solve's exploitability target as the extra `target=<% of the pot>`: how close a GPU answer must
+/// come to the CPU's depends on how far the solve goes (the one-step spread rule of `theta tune`), so a measurement at
+/// the rounds' 2 % says nothing of labels at 0.05 % (that class then runs on the CPU until it is measured).
+pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets, ranges: [&[f32]; 2], tournament: bool, target_pct: f64) -> Result<Class, String> {
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let cfg = TreeConfig { board: crate::cards::parse_board(board)?, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, sizes: sizes(bets), ..Default::default() };
     let est = crate::estimate::estimate(&cfg, [&ranges[0], &ranges[1]], 1, 1.0)?;
-    Ok(Class::postflop(path, 2, cfg.board.len(), est.bytes_isomorphic, if tournament { "icm" } else { "chipev" }, "none", "f32"))
+    Ok(Class::postflop(path, 2, cfg.board.len(), est.bytes_isomorphic, if tournament { "icm" } else { "chipev" }, "none", "f32").with_extra(&format!("target={target_pct}")))
 }
 
 /// Whether device warnings are on (`THETA_DEVICE_WARNINGS` not `off`: the test suite's setting).
@@ -51,13 +53,11 @@ pub fn device_for(d: &Decision, w: Option<theta_runtime::workers::Worker>) -> Fl
     }
 }
 
-/// A batch's workers under `d`: a GPU worker beside `cpu_workers` CPU workers for a workers choice; for a GPU choice
-/// the GPU worker alone takes every flop it can (one CPU worker stays for what it hands back).
+/// A batch's workers under `d`: a GPU worker beside `cpu_workers` CPU workers for any choice that uses the GPU (a
+/// batch never idles the CPU: the queue gives the GPU worker only the flops it finishes before the CPU would), the CPU
+/// workers alone otherwise.
 pub fn plan(d: &Decision, cpu_workers: usize) -> theta_runtime::workers::Plan {
-    match d.choice {
-        Choice::Workers { .. } => theta_runtime::workers::Plan { cpu_workers, gpu_worker: true },
-        _ => theta_runtime::workers::Plan { cpu_workers, gpu_worker: false },
-    }
+    theta_runtime::workers::Plan { cpu_workers, gpu_worker: d.choice.uses_gpu() }
 }
 
 #[cfg(test)]
@@ -72,17 +72,25 @@ mod tests {
     #[test]
     fn a_flop_class_is_the_work_not_the_device() {
         let r: Vec<f32> = (0..1326).map(|i| if i % 7 == 0 { 1.0 } else { 0.0 }).collect();
-        let c = class("realize", "Kh7d2c", 6.0, 20.0, &bets(), [&r, &r], false).unwrap();
-        assert_eq!(c.key(), "realize/2/flop/small/chipev/none/f32");
-        let c = class("label", "Kh7d2c", 6.0, 20.0, &bets(), [&r, &r], true).unwrap();
-        assert_eq!(c.key(), "label/2/flop/small/icm/none/f32");
-        assert!(class("label", "Kh7d", 6.0, 20.0, &bets(), [&r, &r], true).is_err());
+        let c = class("realize", "Kh7d2c", 6.0, 20.0, &bets(), [&r, &r], false, 2.0).unwrap();
+        let size = c.size.clone();
+        assert!(theta_runtime::device::SIZES.contains(&size.as_str()));
+        assert_eq!(c.key(), format!("realize/2/flop/{size}/chipev/none/f32+target=2"));
+        let c = class("label", "Kh7d2c", 6.0, 20.0, &bets(), [&r, &r], true, 0.05).unwrap();
+        assert_eq!(c.key(), format!("label/2/flop/{size}/icm/none/f32+target=0.05"), "the payoff does not change the tree");
+        // The size is the GPU's f32 suit-isomorphic tree: a wider range is never a smaller class.
+        let wide: Vec<f32> = vec![1.0; 1326];
+        let w = class("realize", "Kh7d2c", 6.0, 20.0, &bets(), [&wide, &wide], false, 2.0).unwrap();
+        let at = |s: &str| theta_runtime::device::SIZES.iter().position(|x| *x == s);
+        assert!(at(&w.size) >= at(&size), "{} vs {size}", w.size);
+        assert!(class("label", "Kh7d", 6.0, 20.0, &bets(), [&r, &r], true, 2.0).is_err());
     }
 
     /// auto: the CPU unless the class was measured; a GPU or workers choice only where the GPU is there (else the CPU
     /// with the reason); `cpu` always the CPU.
     #[test]
     fn labels_and_rounds_follow_the_decision() {
+        let _serial = theta_runtime::tuning::device_test_guard();
         let c = Class::postflop("label", 2, 3, 1 << 20, "chipev", "none", "f32");
         with_override("device", serde_json::json!({"label/2/flop/small/chipev/none/f32": {"workers": {"gpu": 1}}}), || {
             let d = decide("auto", &c).unwrap();
@@ -95,7 +103,10 @@ mod tests {
                 }
                 Err(why) => {
                     assert_eq!(d.choice, Choice::Cpu);
-                    assert!(d.note.unwrap().contains(&why));
+                    // A build with a GPU kernel says why; one without stays quiet (nothing to tell).
+                    if cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")) {
+                        assert!(d.note.unwrap().contains(&why));
+                    }
                 }
             }
             let other = Class::postflop("realize", 2, 3, 1 << 20, "chipev", "none", "f32");

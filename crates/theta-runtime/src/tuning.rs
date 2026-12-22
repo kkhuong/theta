@@ -214,6 +214,15 @@ fn overrides() -> &'static RwLock<HashMap<String, Value>> {
 
 /// Runs `f` with knob `name` set to `value` for the whole process (above the environment and the
 /// file, below explicit arguments): how the calibration tries a value. Not for concurrent use.
+/// Tests that set or read the device table through [`with_override`] (process-wide, so tests running side by side
+/// would see each other's tables) hold this for their whole body. Not for programs: a calibration's overrides are meant
+/// to be seen by every thread.
+#[doc(hidden)]
+pub fn device_test_guard() -> std::sync::MutexGuard<'static, ()> {
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 pub fn with_override<R>(name: &str, value: Value, f: impl FnOnce() -> R) -> R {
     struct Restore(String, Option<Value>);
     impl Drop for Restore {
@@ -327,7 +336,12 @@ pub fn tuned(class: &crate::device::Class) -> Option<(TunedDevice, String)> {
         }
     }
     let w = class.wildcard();
-    table.get(&w).and_then(TunedDevice::parse).map(|d| (d, w))
+    if let Some(d) = table.get(&w).and_then(TunedDevice::parse) {
+        return Some((d, w));
+    }
+    // The path-wide value (`preflop.mc/*`: the preflop paths' CPU-only answer until they have a GPU kernel).
+    let p = class.path_wildcard();
+    table.get(&p).and_then(TunedDevice::parse).map(|d| (d, p))
 }
 
 /// Whether the device table in force has a class starting with `prefix` (e.g. "realize/") that uses the GPU.
@@ -1005,6 +1019,7 @@ mod tests {
     /// the nearest smaller size, never another field.
     #[test]
     fn device_classes_fall_back_to_the_nearest_size() {
+        let _serial = device_test_guard();
         let table = json!({"turn/small/exact": "gpu", "turn/large/chipev": "cpu", "turn/small/chipev": "gpu"});
         with_override("postflop.device", table, || {
             assert_eq!(tuned(&solve(4, 1 << 20, "chipev", "exact", "f32")).unwrap().0, TunedDevice::Gpu);
@@ -1040,8 +1055,20 @@ mod tests {
         });
     }
 
+    /// A path-wide value (`preflop.mc/*`) stands for every class of its path and no other path.
+    #[test]
+    fn a_path_wide_value_covers_its_path_only() {
+        let _serial = device_test_guard();
+        with_override("device", json!({"preflop.mc/*": "cpu"}), || {
+            let c = crate::device::Class::preflop("preflop.mc", 6, 1 << 30, "chipev");
+            assert_eq!(tuned(&c), Some((TunedDevice::Cpu, "preflop.mc/*".to_string())));
+            assert!(tuned(&crate::device::Class::preflop("preflop.fgs", 6, 1 << 20, "icm")).is_none());
+        });
+    }
+
     #[test]
     fn an_unmeasured_class_never_borrows_from_a_bigger_one() {
+        let _serial = device_test_guard();
         with_override("postflop.device", json!({"turn/large/chipev": "gpu", "turn/medium/exact": {"both": 0.3}}), || {
             assert_eq!(tuned(&solve(4, 1 << 20, "chipev", "none", "f32")), None);
             assert_eq!(tuned(&solve(4, 100 << 20, "chipev", "none", "f32")), None);
@@ -1183,6 +1210,7 @@ mod tests {
 
     #[test]
     fn devices_round_trip_and_batch_reads_its_street() {
+        let _serial = device_test_guard();
         for d in [TunedDevice::Cpu, TunedDevice::Gpu, TunedDevice::Both(0.25)] {
             assert_eq!(TunedDevice::parse(&d.to_json()), Some(d));
         }

@@ -77,6 +77,27 @@ impl Class {
         }
     }
 
+    /// A preflop class (`path` one of [`PREFLOP_PATHS`]): street `preflop`, the size from the work's bytes (sample
+    /// tables, ICM / FGS states), no bunching, f32. Every preflop class runs on the CPU until a GPU kernel exists
+    /// ([`decide_preflop`]); the class is here so tune, the tuning file and the run fields already carry it.
+    pub fn preflop(path: &str, players: u8, work_bytes: u64, payoff: &str) -> Class {
+        Class {
+            path: path.into(),
+            players,
+            street: "preflop".into(),
+            size: size_bucket(work_bytes).into(),
+            payoff: payoff.into(),
+            bunching: "none".into(),
+            storage: "f32".into(),
+            extras: Vec::new(),
+        }
+    }
+
+    /// The path-wide wildcard key (`preflop.mc/*`): one value for every class of the path.
+    pub fn path_wildcard(&self) -> String {
+        format!("{}/*", self.path)
+    }
+
     /// With one more extra (kept sorted, no duplicates).
     pub fn with_extra(mut self, extra: &str) -> Class {
         if !self.extras.iter().any(|e| e == extra) {
@@ -125,6 +146,27 @@ impl Class {
             extras,
         })
     }
+}
+
+/// The preflop paths (GPU everywhere plan item 9: preflop Monte Carlo, the Nash solver, FGS): classes now, so the GPU
+/// kernels plug in later; the CPU today.
+pub const PREFLOP_PATHS: [&str; 3] = ["preflop.mc", "preflop.nash", "preflop.fgs"];
+
+/// Why a preflop class cannot run on the GPU yet.
+pub const PREFLOP_NO_KERNEL: &str = "no preflop GPU kernel yet (GPU everywhere plan item 9)";
+
+/// The decision for a preflop class: [`decide`] with the GPU refused ([`PREFLOP_NO_KERNEL`]) and no split, so `auto`
+/// and `cpu` give the CPU (auto saying why when the build has a GPU), `gpu` the CPU with a warning, `gpu_only` an
+/// error. When a preflop GPU kernel lands, its caller passes its own refusals to [`decide`] instead.
+///
+/// Roadmap (docs/ROADMAP.md, "GPU everywhere"; handoff GPU_EVERYWHERE_PLAN.md section 9): the first preflop kernel is
+/// Monte Carlo, after GTOpen's design (1.61-1.64: packed sample tables, equal ranges built once, big games in parts,
+/// one piece or parts by the game's size); tune then measures `preflop.mc/<players>/preflop/<size>/...` per class and
+/// replaces the `preflop.mc/*` CPU entry.
+pub fn decide_preflop(requested: &str, class: &Class, gpu_built: bool) -> Result<Decision, String> {
+    let refusals = Refusals { gpu: Some(PREFLOP_NO_KERNEL.into()), split: Some(PREFLOP_NO_KERNEL.into()) };
+    let cx = Context { gpu_built, ..Context::default() };
+    decide(requested, class, &refusals, &cx)
 }
 
 /// The format-3 classes a format-2 `postflop.device` key (`street/size/feature[-storage]`, feature chipev | payoffs |
@@ -540,6 +582,21 @@ mod tests {
         Class::postflop("solve", 2, street_cards, bytes, payoff, bunching, storage)
     }
 
+    /// Preflop classes exist and always decide the CPU (no kernel yet); gpu_only says why.
+    #[test]
+    fn preflop_classes_run_on_the_cpu_for_now() {
+        for path in PREFLOP_PATHS {
+            let c = Class::preflop(path, 6, 1 << 20, "icm");
+            assert_eq!(c.key(), format!("{path}/6/preflop/small/icm/none/f32"));
+            assert_eq!(Class::parse(&c.key()).unwrap(), c);
+            assert_eq!(c.path_wildcard(), format!("{path}/*"));
+            for asked in ["auto", "cpu", "gpu", "both"] {
+                assert_eq!(decide_preflop(asked, &c, true).unwrap().choice, Choice::Cpu, "{path} {asked}");
+            }
+            assert!(decide_preflop("gpu_only", &c, true).unwrap_err().contains(PREFLOP_NO_KERNEL));
+        }
+    }
+
     #[test]
     fn keys_round_trip_and_sort_their_extras() {
         let c = class(4, 1 << 20, "chipev", "none", "16bit");
@@ -586,6 +643,7 @@ mod tests {
     /// theta-api's tests, which own the process's tuning state.)
     #[test]
     fn the_decision_table() {
+        let _serial = crate::tuning::device_test_guard();
         let none = Refusals::default();
         let river = class(5, 1 << 20, "chipev", "none", "f32");
         let river_med = class(5, 100 << 20, "chipev", "none", "f32");
