@@ -600,8 +600,8 @@ mod tests {
     }
 
     #[test]
-    fn short_regular_ante_wins_only_what_it_matched() {
-        // The button has 50 chips at a 100 ante: all-in from the ante, nothing for the blind. It can win 50 of the
+    fn stack_below_ante_wins_only_the_ante_it_matched() {
+        // Only the stack-below-the-ante case (the full-ante case is full_ante_all_in_for_less_keeps_every_ante). The button has 50 chips at a 100 ante: all-in from the ante, nothing for the blind. It can win 50 of the
         // big blind's ante, not 100; the big blind's blind and the other 50 come back.
         let s = Structure { stack: 10000, small_blind: 50, big_blind: 100, ante: 100, ante_type: AnteType::Regular };
         for (hole, button_wins) in [([[c("As"), c("Ah")], [c("7c"), c("2d")]], true), ([[c("7c"), c("2d")], [c("As"), c("Ah")]], false)] {
@@ -614,6 +614,29 @@ mod tests {
             // The hand history says what came back (the blind and 50 of the ante), so its chips add up on import.
             let hh = crate::hh::write(&t, 1, 1, "2026/12/22 01:00:00 UTC", "ante 100 each", 1);
             assert!(hh.contains("Uncalled bet (150) returned to theta\n"), "{hh}");
+        }
+    }
+
+    /// The owner's rule: a player who posted the full ante and is then all-in for less than a bet still plays for
+    /// every ante (dead money of the main pot); only the unmatched part of the bet comes back.
+    #[test]
+    fn full_ante_all_in_for_less_keeps_every_ante() {
+        for (ante_type, antes) in [(AnteType::Regular, 200), (AnteType::Bb, 100), (AnteType::BbAnteFirst, 100)] {
+            let s = Structure { stack: 10000, small_blind: 50, big_blind: 100, ante: 100, ante_type };
+            // The button (small blind) has 450: after its ante (regular) 350 or 450 behind its blind.
+            let mut t = Table::with_stacks(s, 0, [[c("As"), c("Ah")], [c("7c"), c("2d")]], [c("Kc"), c("Qd"), c("9h"), c("5s"), c("3c")], [450, 10000]);
+            t.apply(Move::Call).unwrap();
+            // A bet above what the button can call is capped at its stack in heads-up (the rest would come back).
+            let max = t.legal().unwrap().raise.unwrap().1;
+            t.apply(Move::RaiseTo(max)).unwrap();
+            t.apply(Move::Call).unwrap();
+            assert!(t.finished, "{ante_type:?}");
+            let matched = t.committed[0];
+            assert_eq!(t.committed[1], matched, "{ante_type:?}: the unmatched raise came back");
+            assert_eq!(t.pot(), antes + 2 * matched, "{ante_type:?}: every ante stays in the pot");
+            assert_eq!((t.ante_returned(0), t.ante_returned(1)), (0, 0), "{ante_type:?}");
+            assert_eq!(t.won[0], t.pot(), "{ante_type:?}: aces win all of it");
+            assert_eq!(t.stacks[0] + t.stacks[1], 10450, "{ante_type:?}");
         }
     }
 
