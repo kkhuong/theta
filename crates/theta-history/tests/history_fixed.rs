@@ -464,3 +464,16 @@ fn ipoker_text_all_in_is_read() {
     assert_eq!(got(&fixed, "3513216600")[0], (ActionKind::Raise, 220_000, true));
     assert_eq!(got(&hrc, "3513216600")[0], (ActionKind::Raise, 220_000, false));
 }
+
+/// CoinPoker's "calls 405 and is all-in": HRC never reads the words, so no CoinPoker action was all-in, and a call
+/// for more than the bet faced (hand 1234567: the small blind's 405 more, 430 in all, over a raise to 150) stayed a
+/// call. Fixed: the flag is read and that call is a raise to 430.
+#[test]
+fn coinpoker_all_in_is_read() {
+    let third = |hands: &[Hand]| -> (ActionKind, i64, bool) {
+        let a = actions(hand(hands, "1234567"))[2];
+        (a.kind, a.amount, a.all_in)
+    };
+    assert_eq!(third(&import_hands("coinpoker.txt", Compat::Fixed)), (ActionKind::Raise, 43_000, true));
+    assert_eq!(third(&import_hands("coinpoker.txt", Compat::Hrc)), (ActionKind::Call, 40_500, false));
+}
