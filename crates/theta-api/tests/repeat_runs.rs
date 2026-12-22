@@ -289,6 +289,8 @@ fn place(v: &Value, tmp: &Path, handle: &str) -> Value {
 
 /// A ladder's cache folder is named by the time it was made ("h_ladder-1797944123"): the number goes.
 fn unstamp(s: &str) -> String {
+    // Windows paths: one separator, so the ladder folder below is found there too.
+    let s = &s.replace('\\', "/");
     // A ladder's step files live under its own cache folder, whatever the run's temporary folder is called.
     if let Some(at) = s.find("/cache/ladders/") {
         return format!("{{LADDERS}}/{}", s[at..].rsplit('/').next().unwrap_or(""));
