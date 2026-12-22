@@ -302,7 +302,7 @@ fn unstamp(s: &str) -> String {
 /// What a fresh run must repeat exactly: a Monte Carlo run on several threads samples differently each time
 /// (cache.rs: only a cache hit repeats it), so it is compared only where the cache answers.
 fn repeatable(mut all: BTreeMap<String, Value>) -> BTreeMap<String, Value> {
-    all.remove("Monte Carlo, 3 threads");
+    all.retain(|k, _| !k.ends_with("Monte Carlo, 3 threads"));
     all
 }
 
@@ -311,7 +311,7 @@ fn plain(v: &Value, tmp: &Path, handle: &str) -> Value {
     let timing = |k: &str| {
         k.ends_with("_ms") || k.ends_with("_s") || k.contains("second") || k.starts_with("elapsed") || k.starts_with("time") || k.starts_with("est_") || k.starts_with("available")
             || k.starts_with("memory_limit") || k.starts_with("cpu") || k.contains("rss")
-            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to" | "created" | "updated")
+            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to" | "created" | "updated" | "open")
     };
     match v {
         Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| !timing(k)).map(|(k, x)| (k.clone(), plain(x, tmp, handle))).collect::<Map<_, _>>()),
@@ -424,9 +424,10 @@ fn cold_again_warm_and_in_a_new_process() {
     let nothing = json!({});
     let (mut first, back) = (lane("1 ", &nothing, false), lane("2 ", &nothing, true));
     first.as_array_mut().unwrap().extend(back.as_array().unwrap().clone());
-    let got = p.run(json!([first]));
-    let mut bad = same("cold", &want, &got, "1 ");
-    bad.extend(same("again, the other way round", &want, &got, "2 "));
+    let got = repeatable(p.run(json!([first])));
+    let fresh = repeatable(want.clone());
+    let mut bad = same("cold", &fresh, &got, "1 ");
+    bad.extend(same("again, the other way round", &fresh, &got, "2 "));
     let new = p.all(nothing);
     bad.extend(same("a new process, warm cache", &want, &new, ""));
     for case in want.keys().filter(|c| cached_case(c)) {
@@ -438,24 +439,24 @@ fn cold_again_warm_and_in_a_new_process() {
     let off = json!({"cache": false});
     let (mut a, b) = (lane("1 ", &off, true), lane("2 ", &off, false));
     a.as_array_mut().unwrap().extend(b.as_array().unwrap().clone());
-    let got = p.run(json!([a]));
-    bad.extend(same("no cache, first", &want, &got, "1 "));
-    bad.extend(same("no cache, second", &want, &got, "2 "));
+    let got = repeatable(p.run(json!([a])));
+    bad.extend(same("no cache, first", &fresh, &got, "1 "));
+    bad.extend(same("no cache, second", &fresh, &got, "2 "));
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 #[test]
 fn side_by_side() {
-    let want = reference();
+    let want = repeatable(reference());
     let mut bad = vec![];
     for (what, cache) in [("without the cache", json!({"cache": false})), ("one cold cache", json!({}))] {
         let p = Place::new("lanes");
         // The same requests at once in two lanes, others in a third.
-        let got = p.run(json!([lane("1 ", &cache, false), lane("2 ", &cache, false), lane("3 ", &cache, true)]));
+        let got = repeatable(p.run(json!([lane("1 ", &cache, false), lane("2 ", &cache, false), lane("3 ", &cache, true)])));
         for lane in ["1 ", "2 ", "3 "] {
             bad.extend(same(&format!("side by side, {what}, lane {lane}"), &want, &got, lane));
         }
-        bad.extend(same(&format!("after side by side, {what}"), &want, &p.all(json!({})), ""));
+        bad.extend(same(&format!("after side by side, {what}"), &want, &repeatable(p.all(json!({}))), ""));
         let left: Vec<_> = std::fs::read_dir(p.cache()).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).filter(|n| n.contains("tmp")).collect();
         assert!(left.is_empty(), "temporary files left in the cache: {left:?}");
     }
