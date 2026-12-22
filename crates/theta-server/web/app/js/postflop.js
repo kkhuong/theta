@@ -736,7 +736,9 @@ export function postflopPage() {
       h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} bb`)),
       node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} bb`)) : null,
       h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
-      node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null);
+      node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
+      // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
+      node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null);
     clear(actsEl, deco.map((a, i) => {
       const b = h('button', { type: 'button', class: 'act-btn', title: `${a.label} (${i + 1})` },
         h('span', { class: 'ab-c', style: { background: a.color } }),

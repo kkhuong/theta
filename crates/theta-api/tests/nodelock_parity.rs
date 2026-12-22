@@ -263,3 +263,47 @@ fn single_combo_nodelock() {
     assert!(e.to_string().contains("board"), "{e}");
     call("postflop_close", json!({"handle": "nlp-one"}));
 }
+
+/// After a nodelock change with no iteration (max_iterations 0: lock only, undo, unlock_all, incentives) every answer
+/// that shows strategies says they are stale, until a solve iterates again. An undo cannot take a nodelock's rows
+/// back out of the strategy sums, so the strategy shown would otherwise be the undone nodelock's, as if current.
+#[test]
+fn a_change_without_a_solve_is_marked_stale() {
+    turn("nlp-stale");
+    let fresh = call("postflop_node", json!({"handle": "nlp-stale", "line": "r:0:c"}));
+    assert!(fresh.get("stale").is_none(), "{fresh}");
+    call("postflop_lock", json!({"handle": "nlp-stale", "line": "r:0:c", "strategy": pure("nlp-stale", "r:0:c", "bet"), "max_iterations": 50, "accuracy": 0.0}));
+    assert!(call("postflop_node", json!({"handle": "nlp-stale", "line": "r:0:c"})).get("stale").is_none(), "solved after the nodelock");
+    let u = call("postflop_lock", json!({"handle": "nlp-stale", "undo": true, "max_iterations": 0}));
+    assert!(u["after"]["stale"].is_string(), "{}", u["after"]);
+    assert!(call("postflop_node", json!({"handle": "nlp-stale", "line": "r:0:c"}))["stale"].is_string());
+    // A solve that iterates clears it.
+    call("postflop_resolve", json!({"handle": "nlp-stale", "max_iterations": 20, "accuracy": 0.0}));
+    assert!(call("postflop_node", json!({"handle": "nlp-stale", "line": "r:0:c"})).get("stale").is_none());
+    call("postflop_incentives", json!({"handle": "nlp-stale", "line": "r:0:c", "incentives": {"bet": 1.0}}));
+    assert!(call("postflop_node", json!({"handle": "nlp-stale", "line": "r:0:c"}))["stale"].is_string(), "incentives set without a solve");
+    call("postflop_close", json!({"handle": "nlp-stale"}));
+}
+
+/// all_runouts with one combo: the river cards that block it are skipped (the combo is not in the hand there), and a
+/// call that fails part way leaves no nodelock behind (every target or none).
+#[test]
+fn all_runouts_skips_combos_a_runout_blocks_and_fails_whole() {
+    turn("nlp-runouts");
+    let n = call("postflop_node", json!({"handle": "nlp-runouts", "line": RIVER}));
+    let acts = n["actions"].as_array().unwrap().len();
+    let mut mix = vec![0.0; acts];
+    mix[0] = 1.0;
+    // A♥ A♦: blocked on the A♥ and A♦ rivers only.
+    let l = call("postflop_lock", json!({"handle": "nlp-runouts", "line": RIVER, "strategy": {"AhAd": mix}, "partial": true, "all_runouts": true, "max_iterations": 0}));
+    assert_eq!(l["paths"].as_array().unwrap().len(), 48, "{}", l["paths"]);
+    // Nodelocked on the 46 rivers where A♥A♦ is a hand.
+    assert_eq!(in_tree("nlp-runouts").len(), 46, "{:?}", in_tree("nlp-runouts"));
+    call("postflop_lock", json!({"handle": "nlp-runouts", "unlock_all": true, "max_iterations": 0}));
+    assert!(in_tree("nlp-runouts").is_empty());
+    // A hand with a card of the spot's own board fails on every runout: nothing is nodelocked.
+    let e = theta_api::call("postflop_lock", &json!({"handle": "nlp-runouts", "line": RIVER, "strategy": {"KsQs": mix}, "partial": true, "all_runouts": true, "max_iterations": 0}));
+    assert!(e.is_err());
+    assert!(in_tree("nlp-runouts").is_empty(), "a failed call left nodelocks: {:?}", in_tree("nlp-runouts"));
+    call("postflop_close", json!({"handle": "nlp-runouts"}));
+}

@@ -1412,6 +1412,7 @@ fn available_memory_mb(e: &mut Engine) -> Option<f64> {
 
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
     let started = Instant::now();
+    let iterations_before = spot.iterations;
     let run = match run_solver_loop(spot, limits, handle, memory.clone(), None) {
         Err(Stopped::GpuFailed(why)) => after_gpu_failure(spot, limits, handle, memory, started, why),
         Err(Stopped::Error(e)) => Err(e),
@@ -1419,6 +1420,10 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     };
     // The solve's threads (kept from chunk to chunk) go with the call, also on an error.
     spot.engine.release_pool();
+    // Iterations after a nodelock change: the strategies are the nodelocked spot's again (averages restart with it).
+    if run.is_ok() && spot.iterations > iterations_before {
+        spot.nodelocks.stale = None;
+    }
     run
 }
 
@@ -1699,7 +1704,7 @@ fn spot_results(spot: &mut Spot) -> Result<Results, String> {
 fn results_json(spot: &Spot) -> Value {
     let r = &spot.results;
     let scale = spot.scale;
-    json!({
+    let mut out = json!({
         "game_value": {"oop": r.ev[0], "ip": r.ev[1]},
         "best_response": {"oop": r.mes[0], "ip": r.mes[1]},
         "exploitability": r.exploitability,
@@ -1710,7 +1715,12 @@ fn results_json(spot: &Spot) -> Value {
         "algorithm": if spot.fast { "theta" } else { "pio" },
         "iterations": spot.iterations,
         "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
-    })
+    });
+    // Only when set: answers without a pending nodelock change are as before (`lock::Book::stale`).
+    if let Some(why) = &spot.nodelocks.stale {
+        out["stale"] = json!(why);
+    }
+    out
 }
 
 pub fn solve(args: &Value) -> Result<Output, String> {
@@ -2259,6 +2269,10 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
             out["to_call"] = json!(invested[0].max(invested[1]) - invested[p]);
             out["locked"] = json!(spot.locked.iter().any(|l| l == path));
+            // Strategies from before a nodelock change no solve has followed yet (`lock::Book::stale`).
+            if let Some(why) = &spot.nodelocks.stale {
+                out["stale"] = json!(why);
+            }
             out["actions"] = json!(acts);
             out["grid"] = Value::Object(grid);
             if with_hands {
