@@ -349,13 +349,13 @@ pub fn check_outputs(i: &Inputs, o: &Outputs, import: bool) -> Result<(), Refusa
                         return Err(Refusal::Invariant(format!("player {p} combo {}: {what} is ${dollars}, outside the prize pool", arrays::combo_name(order[k]))));
                     }
                 }
-            } else {
-                if !(-behind - tol..=pot + behind + tol).contains(&e) {
-                    return Err(Refusal::Invariant(format!("player {p} combo {}: EV {e} outside [-behind, pot + behind]", arrays::combo_name(order[k]))));
-                }
-                if !(-tol..=pot + tol).contains(&d) {
-                    return Err(Refusal::Invariant(format!("player {p} combo {}: check-down EV {d} outside [0, pot]", arrays::combo_name(order[k]))));
-                }
+            } else if !(-behind - tol..=pot + behind + tol).contains(&e) {
+                return Err(Refusal::Invariant(format!("player {p} combo {}: EV {e} outside [-behind, pot + behind]", arrays::combo_name(order[k]))));
+            }
+            // A check-down only wins, splits or loses the pot: [0, pot] in chips, and under ICM too ($ between losing
+            // and winning the pot, mapped to chips of a pot-sized swing).
+            if !(-tol..=pot + tol).contains(&d) {
+                return Err(Refusal::Invariant(format!("player {p} combo {}: check-down EV {d} outside [0, pot]", arrays::combo_name(order[k]))));
             }
         }
         if !(po.ev_total.is_finite() && po.checkdown_total.is_finite() && po.exploitability.is_finite()) {
@@ -389,7 +389,11 @@ pub fn check_outputs(i: &Inputs, o: &Outputs, import: bool) -> Result<(), Refusa
             Ok(())
         };
         check_strategy(&root.strategy, root.actions.len(), "root strategy")?;
-        arr(&root.action_ev, root.actions.len() * n, "root action EVs")?;
+        // Out of position's first actions are reached by every combo against the whole other range: finite. (A reply's
+        // EVs are NaN after an action no combo takes: nothing reaches them.)
+        if let Some(k) = arr(&root.action_ev, root.actions.len() * n, "root action EVs")?.iter().position(|x| !x.is_finite()) {
+            return Err(Refusal::NanLabel(format!("root action EV of {} for combo {} is not finite", root.actions[k / n], arrays::combo_name(order[k % n]))));
+        }
         for r in &root.replies {
             check_strategy(&r.strategy, r.actions.len(), "reply strategy")?;
             arr(&r.action_ev, r.actions.len() * n, "reply action EVs")?;

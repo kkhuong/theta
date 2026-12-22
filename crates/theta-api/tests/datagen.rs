@@ -356,6 +356,36 @@ fn refuses_non_finite_values_and_broken_invariants() {
     assert_eq!(refusal(&r, &Expect::default()), "schema");
 }
 
+/// An ICM check-down worth more than winning the pot (yet inside the prize pool), and a non-finite root action EV
+/// (every combo reaches out of position's first actions), are refused.
+#[test]
+fn refuses_an_icm_checkdown_above_the_pot_and_a_nan_root_action_ev() {
+    let mut r = good_record(2, 3);
+    let (pot, lose, swing) = (r.inputs.pot_bb, r.inputs.payoff.lose[0], r.inputs.payoff.swing[0]);
+    let room = 1.0 - lose - swing;
+    assert!(room > 1e-3, "this spot's winner of the pot is short of first prize ({lose} + {swing})");
+    // Half-way between winning the pot and the whole prize pool: in the pool, above the pot.
+    let v = pot * (1.0 + 0.5 * room / swing);
+    assert!(v > 1.01 * pot);
+    let o = r.outputs.as_mut().unwrap();
+    o.players[0].checkdown = arrays::f32s_of(&vec![v; o.n]);
+    assert_eq!(refusal(&r, &Expect::default()), "invariant");
+
+    let mut r = good_record(1, 3);
+    let o = r.outputs.as_mut().unwrap();
+    let n = o.n;
+    let root = |ev0: f32| theta_api::datagen::solve::RootOut {
+        actions: vec!["c".into(), "b2".into()],
+        strategy: arrays::u16s(&[vec![65_535u16; n], vec![0u16; n]].concat()),
+        action_ev: arrays::f32s(&[vec![ev0; n], vec![1.0f32; n]].concat()),
+        replies: vec![],
+    };
+    o.root = Some(root(1.0));
+    assert!(check(&r, &Expect::default()).is_ok());
+    r.outputs.as_mut().unwrap().root = Some(root(f32::NAN));
+    assert_eq!(refusal(&r, &Expect::default()), "nan_label");
+}
+
 #[test]
 fn unconverged_and_failed_solves_are_kept_but_a_converged_claim_above_target_is_refused() {
     let mut r = good_record(1, 3);
