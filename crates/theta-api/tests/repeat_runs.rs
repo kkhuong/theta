@@ -126,7 +126,7 @@ fn cases() -> Vec<Case> {
         case("preflop against a model", vec![("preflop_trust", json!({"hand": {"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first",
             "equity": {"model": "chip_ev"}, "iterations": 60, "models": {"seats": {"SB": "nit"}, "hero": "BB"}}, "sweep": [1.0, 0.5]}))]),
         case("river", vec![("postflop_solve", river()), node("check"), node("bet 50"), ("postflop_study", json!({"handle": "h", "line": ""})),
-            ("postflop_quiz", json!({"handle": "h", "line": "", "count": 3, "seed": 5}))]),
+            ("postflop_quiz", json!({"handle": "h", "line": "", "seed": 5}))]),
         case("turn", vec![("postflop_solve", turn()), node("check, check, Ac"), ("postflop_resolve", json!({"handle": "h", "accuracy": 0, "max_iterations": 10})), node("")]),
         case("turn, 16 bit", vec![("postflop_solve", with(turn(), json!({"storage": "16bit"}))), node("bet 50, call, 3d")]),
         case("turn, compact", vec![("postflop_solve", with(turn(), json!({"storage": "compact"}))), node("bet 50, call, 3d")]),
@@ -286,7 +286,7 @@ fn plain(v: &Value, tmp: &Path, handle: &str) -> Value {
     let timing = |k: &str| {
         k.ends_with("_ms") || k.ends_with("_s") || k.contains("second") || k.starts_with("elapsed") || k.starts_with("time") || k.starts_with("est_") || k.starts_with("available")
             || k.starts_with("memory_limit") || k.starts_with("cpu") || k.contains("rss")
-            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes")
+            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to")
     };
     match v {
         Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| !timing(k)).map(|(k, x)| (k.clone(), plain(x, tmp, handle))).collect::<Map<_, _>>()),
