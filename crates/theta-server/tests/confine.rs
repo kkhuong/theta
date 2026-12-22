@@ -88,6 +88,26 @@ fn every_file_of_the_server_is_inside_its_root() {
     assert_eq!(post(addr, "/api/import_hands", &json!({"path": outside.join("secret.txt")})).0, 400);
     let (status, _) = post(addr, "/api/live", &json!({"stacks": [1000, 1000], "big_blind": 100, "engine": "monte_carlo", "work": outside.join("w.hrcz")}));
     assert_eq!(status, 403);
+    // Files under other names were not confined: a models folder (written), a hand to convert, a VAULT database,
+    // a fast pack, a realization cache folder, the files a library imports.
+    let profile = json!({"description": "x", "preflop": {}});
+    let (status, answer) = post(addr, "/api/model_save", &json!({"name": "x", "profile": profile, "dir": outside.join("models")}));
+    assert_eq!(status, 400, "{answer}");
+    assert!(!outside.join("models/x.json").exists());
+    for (op, args) in [
+        ("convert", json!({"input": outside.join("secret.txt"), "output": "copy.theta"})),
+        ("model_from_vault", json!({"db": outside.join("secret.txt")})),
+        ("fast_pack", json!({"pack": outside.join("pack.json")})),
+        ("library_edit", json!({"file": "lib.json", "kind": "ranges", "action": "import", "from": [outside.join("secret.txt")]})),
+        ("nash", json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "postflop": {"type": "realization", "cache_dir": outside}})),
+    ] {
+        let (status, answer) = post(addr, &format!("/api/{op}"), &args);
+        assert_eq!(status, 400, "{op}: {answer}");
+        assert!(answer["error"].as_str().unwrap().contains("outside"), "{op}: {answer}");
+    }
+    // ... while a model's name under a key that is a file elsewhere stays a name.
+    let (status, answer) = post(addr, "/api/model_copy", &json!({"from": "nit", "to": "mine", "dir": "models"}));
+    assert_eq!(status, 200, "{answer}");
 
     // A relative path is taken from the root, not from the process's current directory: for
     // operations and for jobs alike, the file is written inside the root.
