@@ -1447,6 +1447,14 @@ fn sync(client: &Client) -> Result<(), String> {
     block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))
 }
 
+/// `f`, with a panic of the runtime (a launch or compile failure: CubeCL's `launch` returns nothing) as an error.
+pub(crate) fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        Err(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message")))
+    })
+}
+
 /// Seconds per kernel kind while profiling (`set_profile`): a sync before and after each launch.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Profile {
@@ -1474,7 +1482,8 @@ pub struct GpuMultiwayCubecl {
 impl GpuMultiwayCubecl {
     /// Flatten `game` onto `client`'s device from its current regrets, strategy sums and iteration count.
     pub fn new(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
-        let df = std::env::var("THETA_GPU3_DF").map_or(true, |v| v != "0");
+        // As the Metal solver reads it: a number, 0 off, anything else (or unset) on.
+        let df = std::env::var("THETA_GPU3_DF").map_or(1, |v| v.parse().unwrap_or(1)) > 0;
         Self::with_options(client, game, df)
     }
 
@@ -1484,15 +1493,6 @@ impl GpuMultiwayCubecl {
         if let Some(why) = df.then(|| crate::gpu_df_cube::df_refusal(&client)).flatten() {
             return Err(why);
         }
-        let mut p = plan::build(game)?;
-        p.df = df;
-        one_class_payoffs(&p)?;
-        let table_floats = (p.tabg + 53) as usize * 3 * p.words();
-        let per_slot = table_floats * 4;
-        let (rank, rank_base, gstr) = rank_table(&p)?;
-        let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
-        let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
-        let len = p.state_len as usize;
         Self::build(client, game, df)
     }
 
@@ -1504,6 +1504,15 @@ impl GpuMultiwayCubecl {
     }
 
     fn build(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
+        let mut p = plan::build(game)?;
+        p.df = df;
+        one_class_payoffs(&p)?;
+        let table_floats = (p.tabg + 53) as usize * 3 * p.words();
+        let per_slot = table_floats * 4;
+        let (rank, rank_base, gstr) = rank_table(&p)?;
+        let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
+        let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
+        let len = p.state_len as usize;
         let mut regrets = vec![0f32; len];
         let mut sums = vec![0f32; if p.sums { len } else { 0 }];
         plan::gather_state(game, &p, &mut regrets, &mut sums);
@@ -1601,15 +1610,57 @@ impl GpuMultiwayCubecl {
         self.profile
     }
 
-    fn run(&mut self, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
-        let mut e = Enc { b: &self.b, client: &self.client, slots: self.slots, tg: self.tg, df: self.plan.df, split: self.split, profile: self.profile.as_mut() };
-        f(&self.plan, &mut e, &mut self.state);
-        sync(&self.client)
+    /// The passes of `f`, waited for. `last`: the traverser whose root values the passes end by writing (`None`: not
+    /// checked); they are marked unwritten first and checked after (`gpu_fault`), so a launch that never ran or broke is
+    /// an error even when the runtime reports nothing, as are the runtime's own errors and panics. One step of
+    /// `gpu_fault::inject`.
+    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
+        use crate::gpu_fault::{next, written, Fault, INJECTED, UNWRITTEN};
+        let fault = next();
+        let root = last.map(|t| (self.plan.vs[0], self.plan.n[t as usize]));
+        no_panic(|| {
+            if let Some((at, n)) = root {
+                let marks = up_f32(&self.client, &vec![UNWRITTEN; n as usize]);
+                put_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&marks), arg(&self.b.val), at, n);
+            }
+            if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
+                let mut e = Enc {
+                    b: &self.b,
+                    client: &self.client,
+                    slots: self.slots,
+                    tg: self.tg,
+                    df: self.plan.df,
+                    split: self.split,
+                    profile: self.profile.as_mut(),
+                    failed: None,
+                };
+                f(&self.plan, &mut e, &mut self.state);
+                if let Some(why) = e.failed {
+                    return Err(why);
+                }
+            }
+            sync(&self.client)?;
+            if matches!(fault, Some(Fault::Error | Fault::LateError)) {
+                return Err(format!("CubeCL: {INJECTED}"));
+            }
+            match root {
+                Some((at, n)) => {
+                    let (at, n) = (at as usize, n as usize);
+                    written(&read_f32(&self.client, &self.b.val, at + n)?[at..], "the root's values")
+                }
+                None => Ok(()),
+            }
+        })
     }
 
-    /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`), then waits for them.
+    /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`), then waits for them. After an
+    /// error the state is not to be used.
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
-        self.run(|p, d, s| {
+        if count == 0 {
+            return Ok(());
+        }
+        // The passes end with the last traverser's `up` at the root.
+        self.run(Some(2), |p, d, s| {
             for _ in 0..count {
                 plan::iterate(p, d, s);
             }
@@ -1632,7 +1683,7 @@ impl GpuMultiwayCubecl {
         let mut out: [Vec<f32>; 3] = Default::default();
         let vs0 = self.plan.vs[0] as usize;
         for trav in 0..3u32 {
-            self.run(|p, d, s| plan::values_one(p, d, s, mode, trav))?;
+            self.run(Some(trav), |p, d, s| plan::values_one(p, d, s, mode, trav))?;
             let n = self.plan.n[trav as usize] as usize;
             out[trav as usize] = read_f32(&self.client, &self.b.val, vs0 + n)?[vs0..].to_vec();
         }
@@ -1656,7 +1707,7 @@ impl GpuMultiwayCubecl {
         }
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
         let full = self.plan.term.iter().zip(&self.plan.term3).any(|(r, &m)| m <= at && at < r.1);
-        self.run(|_, d, _| if full { d.term3(&base) } else { d.term(&base) })?;
+        self.run(None, |_, d, _| if full { d.term3(&base) } else { d.term(&base) })?;
         let n = self.plan.n[trav as usize] as usize;
         let o = self.plan.vs[v] as usize;
         Ok(read_f32(&self.client, &self.b.val, o + n)?[o..].to_vec())
@@ -1664,9 +1715,13 @@ impl GpuMultiwayCubecl {
 
     /// Copy the device's regrets, strategy sums and iteration count back into `game` (the game it was built from).
     pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+        crate::gpu_fault::copy_back()?;
         let len = self.plan.state_len as usize;
-        let r = read_f32(&self.client, &self.b.regrets, len)?;
-        let s = if self.plan.sums { read_f32(&self.client, &self.b.ssum, len)? } else { vec![] };
+        let (r, s) = no_panic(|| {
+            let r = read_f32(&self.client, &self.b.regrets, len)?;
+            let s = if self.plan.sums { read_f32(&self.client, &self.b.ssum, len)? } else { vec![] };
+            Ok((r, s))
+        })?;
         plan::scatter_state(game, &self.plan, &r, &s);
         game.iterations = self.state.iteration;
         Ok(())
@@ -1683,6 +1738,8 @@ struct Enc<'a> {
     df: bool,
     split: bool,
     profile: Option<&'a mut Profile>,
+    /// A profiling wait's error: `run` returns it.
+    failed: Option<String>,
 }
 
 pub(crate) fn arg(b: &Buf) -> BufferArg {
@@ -1741,9 +1798,16 @@ impl Enc<'_> {
         self.cut(2, t0);
     }
 
-    fn start(&self) -> std::time::Instant {
+    /// Profiling: waits for the launches so far, keeping the first error.
+    fn wait(&mut self) {
+        if let Err(e) = sync(self.client) {
+            self.failed.get_or_insert(e);
+        }
+    }
+
+    fn start(&mut self) -> std::time::Instant {
         if self.profile.is_some() {
-            let _ = sync(self.client);
+            self.wait();
         }
         std::time::Instant::now()
     }
@@ -1753,7 +1817,7 @@ impl Enc<'_> {
         if self.profile.is_none() {
             return;
         }
-        let _ = sync(self.client);
+        self.wait();
         let t = t0.elapsed().as_secs_f64();
         let prof = self.profile.as_deref_mut().expect("profiling");
         match kind {
@@ -1991,6 +2055,35 @@ mod tests {
         for (rt, c) in solver_clients() {
             let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
             check_solve(&format!("{name} cubecl-{rt}"), &|| spot().game(false), iters, low, &f, bar);
+        }
+    }
+
+    /// A failed step (the runtime's error, work that never ran with no report, a failed copy back) is an error from
+    /// `iterate`, `exploitability` and `write_back`, never values that pass for a solve (`gpu_fault`).
+    #[test]
+    fn gpu3_cubecl_failed_steps_are_errors() {
+        use crate::gpu_fault::{inject, Fault::*};
+        for (name, c) in solver_clients() {
+            let g = river_growing().game(false);
+            let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
+            for fault in [Error, LateError, Silent] {
+                let mut s = GpuMultiwayCubecl::new(c.clone(), &g).unwrap();
+                s.iterate(2).unwrap();
+                inject(Some((0, fault)));
+                let e = s.iterate(1).unwrap_err();
+                assert!(e.contains("injected") || e.contains("never written"), "{name} {fault:?}: {e}");
+                inject(Some((1, fault)));
+                let e = s.exploitability(&g, &norm).unwrap_err();
+                assert!(e.contains("injected") || e.contains("never written"), "{name} {fault:?}: {e}");
+                assert_eq!(inject(None), None);
+            }
+            let mut s = GpuMultiwayCubecl::new(c.clone(), &g).unwrap();
+            s.iterate(1).unwrap();
+            let mut h = river_growing().game(false);
+            inject(Some((0, CopyBack)));
+            assert!(s.write_back(&mut h).unwrap_err().contains("injected"), "{name}");
+            assert!(s.write_back(&mut h).is_ok());
+            eprintln!("CubeCL {name}: failed steps are errors");
         }
     }
 

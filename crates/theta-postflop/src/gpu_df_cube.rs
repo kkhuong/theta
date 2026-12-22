@@ -128,7 +128,7 @@ pub fn df_refusal(client: &Client) -> Option<String> {
     let mut x = vec![1.0f32];
     x.extend(std::iter::repeat_n(2f32.powi(-30), 1000));
     for y in PRODUCT_INPUTS {
-        match run_canary(client, &x, y) {
+        match crate::gpu_multiway_cubecl::no_panic(|| run_canary(client, &x, y)) {
             Err(e) => return Some(e),
             Ok((sum, products)) => {
                 if let Some(why) = sum_fault(sum).or_else(|| product_fault(y, products)) {
