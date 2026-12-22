@@ -285,14 +285,16 @@ mod proofs {
     use crate::solver::Tables;
 
     /// One player's `Showdown::items` for exactly `n` hands: the sentinels around `n` symbolic real items, strengths
-    /// ascending in 1..u32::MAX (ties allowed), indices below `n`, cards below 52.
+    /// ascending in 1..=6 (ties allowed; see below), indices below `n`, cards below 52.
     fn side(n: usize) -> Vec<ShowItem> {
         let mut v = Vec::with_capacity(n + 2);
         v.push(ShowItem { strength: 0, index: 0, cards: [0, 0] });
         let mut prev = 1u32;
         for _ in 0..n {
             let s: u32 = kani::any();
-            kani::assume(s >= prev && s < u32::MAX);
+            // Strengths 1..=6: the sweep only compares strengths, so what matters is their order with ties, and 6
+            // values give every such order of the at most 6 real items of a harness.
+            kani::assume(s >= prev && s <= 6);
             prev = s;
             let index: u16 = kani::any();
             kani::assume((index as usize) < n);
@@ -410,9 +412,10 @@ mod proofs {
         let _ = minus_cards(cum, &card, &it);
     }
 
-    // The scans, M of our hands vs T of theirs (unwind: the longest loop runs T + 1 times).
+    // The scans, M of our hands vs T of theirs (unwind max(M, T) + 2: no loop runs more than max(M, T) + 1 times, and
+    // Kani fails the proof if one would).
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(3)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
@@ -420,7 +423,7 @@ mod proofs {
         scans_both(1, 1);
     }
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(4)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
@@ -428,7 +431,7 @@ mod proofs {
         scans_both(1, 2);
     }
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(5)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
@@ -436,7 +439,7 @@ mod proofs {
         scans_both(1, 3);
     }
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(4)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
@@ -444,7 +447,7 @@ mod proofs {
         scans_both(2, 1);
     }
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(4)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
@@ -452,7 +455,7 @@ mod proofs {
         scans_both(2, 2);
     }
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(5)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
@@ -460,7 +463,7 @@ mod proofs {
         scans_both(2, 3);
     }
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(5)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
@@ -468,7 +471,7 @@ mod proofs {
         scans_both(3, 1);
     }
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(5)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
@@ -476,7 +479,7 @@ mod proofs {
         scans_both(3, 2);
     }
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(5)]
     #[kani::stub(super::add, add_stub)]
     #[kani::stub(super::minus_cards, minus_cards_stub)]
     #[kani::stub(super::values_into, values_into_stub)]
