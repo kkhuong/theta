@@ -30,6 +30,8 @@
             "mix": [
               {
                 "label": "Check",
+                "name": "Check",
+                "kind": "check",
                 "label_chips": "Check",
                 "frequency": 0.21,
                 "ev": 14.615158,
@@ -37,6 +39,8 @@
               },
               {
                 "label": "Bet 11.9 bb (50%)",
+                "name": "b50 (11.9bb)",
+                "kind": "bet",
                 "label_chips": "Bet 2375 (50%)",
                 "frequency": 0.773,
                 "ev": 14.885039,
@@ -44,6 +48,8 @@
               },
               {
                 "label": "All-in 28.9 bb",
+                "name": "All-in 28.9bb",
+                "kind": "allin",
                 "label_chips": "All-in 5775",
                 "frequency": 0.017,
                 "ev": 13.802765,
@@ -376,6 +382,14 @@
                 }
               ]
             },
+            "table": {
+              "board": "AhTd4s",
+              "pot_bb": 23.75,
+              "to_call_bb": 0.0,
+              "behind_bb": 28.875,
+              "at": 7,
+              "line": []
+            },
             "why": {
               "target": "Bet 11.9 bb (50%)",
               "base": "Check",
@@ -537,7 +551,12 @@
             "loss_bb": null,
             "loss": 0.571,
             "units": "prizes",
-            "range": "22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s"
+            "range": "22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s",
+            "edge_bb": null,
+            "table": {
+              "board": "",
+              "at": 2
+            }
           }
         ],
         "mistakes": [
@@ -555,7 +574,12 @@
             "loss_bb": null,
             "loss": 0.571,
             "units": "prizes",
-            "range": "22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s"
+            "range": "22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s",
+            "edge_bb": null,
+            "table": {
+              "board": "",
+              "at": 2
+            }
           }
         ],
         "leaks": {
@@ -1289,7 +1313,12 @@
             "loss_bb": 1.174,
             "loss": 0.019,
             "units": "bb",
-            "range": "22+, A2s+, A2o+, K2s+, K3o+, Q2s+, Q8o+, J5s+, J9o+, T6s+, T9o, 96s+, 86s+, 75s+, 65s, 54s"
+            "range": "22+, A2s+, A2o+, K2s+, K3o+, Q2s+, Q8o+, J5s+, J9o+, T6s+, T9o, 96s+, 86s+, 75s+, 65s, 54s",
+            "edge_bb": -1.174,
+            "table": {
+              "board": "",
+              "at": 2
+            }
           }
         ],
         "mistakes": [
@@ -1307,7 +1336,12 @@
             "loss_bb": 1.174,
             "loss": 0.019,
             "units": "bb",
-            "range": "22+, A2s+, A2o+, K2s+, K3o+, Q2s+, Q8o+, J5s+, J9o+, T6s+, T9o, 96s+, 86s+, 75s+, 65s, 54s"
+            "range": "22+, A2s+, A2o+, K2s+, K3o+, Q2s+, Q8o+, J5s+, J9o+, T6s+, T9o, 96s+, 86s+, 75s+, 65s, 54s",
+            "edge_bb": -1.174,
+            "table": {
+              "board": "",
+              "at": 2
+            }
           }
         ],
         "leaks": {
