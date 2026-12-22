@@ -39,16 +39,16 @@ use crate::pio_mem::{hand_width, rebuild_extra, rebuild_flag, root_bytes, tree_b
 use theta_postflop::range::Range;
 use theta_postflop::solver::{average, Game};
 use crate::walk::{
-    original_pio_diff_lane_count, original_pio_line_quotient,
+    original_pio_diff_lane_count,
     original_pio_set_equal_tree, original_pio_strategy_pp, pio_cfr_diff_lane_count,
-    pio_cfr_line_quotient, pio_cfr_strategy_pp, StrategyPpStop,
+    pio_cfr_strategy_pp, StrategyPpStop,
     original_pio_set_strategy_hand,
     pio_cfr_regret_share, pio_cfr_set_equal_tree, pio_cfr_set_strategy_hand,
     v4_action0_class_lanes,
-    v4_diff_lane_count, v4_flop_turn_line_quotient, v4_install_build_payload, v4_lock_copy,
-    v4_river_line_quotient, v4_set_equal_tree, v4_set_strategy_hand, v4_set_strategy_pack,
+    v4_diff_lane_count, v4_install_build_payload, v4_lock_copy,
+    v4_set_equal_tree, v4_set_strategy_hand, v4_set_strategy_pack,
     v4_small_held,
-    v4l_action0_class_lanes, v4l_anchors_finite, v4l_diff_lane_count, v4l_line_quotient,
+    v4l_action0_class_lanes, v4l_anchors_finite, v4l_diff_lane_count,
     v4l_set_equal_tree,
     v4l_set_strategy_pack, clear_combo_lock,
     FLAG_DEAD, FLAG_MARKED, set_combo_lock, payload_qword_is_null, PioGame, PioNodes,
@@ -2479,463 +2479,57 @@ impl Session {
         panic!("show_diff_mult calls 0x14003f530");
     }
 
-    /// One path. Out of help. No running check. A null tree is
-    /// `missing/incorrect tree`. A missing token is `incorrect or missing
-    /// argument`. A path count of `-1` is `incorrect path`. Further tokens
-    /// are not read.
-    ///
-    /// `0x14002d660` and `0x14002d680` return while `0x1403950d8` is null.
-    /// `0x14002d740` on a type 0 or 1 root calls `0x14013c9a0` on the tree.
-    /// Street 3, 4, and 5 each call `0x14013b4f0` before a later copy.
-    /// Count above 1 with bit 31 set loads null `*(node)` at
-    /// `0x14018833f`. A one-child fill returns. Street 5 of that fill
-    /// then calls `0x14000e3b0`, which reads the object `build_tree`
-    /// published at `0x140389708` and returns. The node's own street
-    /// then selects the print. Street 5 gathers through that object
-    /// and calls `0x1400128d0`. Street 3 or 4 of `0x1400128d0` loads
-    /// the published table and `0x140003920` returns the dot of
-    /// plane1[0..51] with the histogram (`ret` `0x140003e9d`).
-    /// `0x14003be60` reads the zero float at
-    /// `(tree+8)+0xc`. Street 3 calls `0x14013b4f0` and `0x1400128d0`
-    /// again, both return, and it stores the sum and returns. The UPI
-    /// divides and prints `%.9g` at `0x14035ce3a`. A one-child flop
-    /// or turn `r:0` prints `nan`: the reach buffer was memset, and
-    /// `0x14002d740` only multiplies it. `r:0` stores 1 at record
-    /// `+0x200`, so that call does not recurse. `0x1400128d0` of the two
-    /// zero planes returns +0.0, and `0x14003be60` on a one-child node
-    /// returns +0.0 as well. `vdivss` of those zeros is NaN. A river
-    /// tree (street byte not 0, node street 5) takes `0x1400f97a5`:
-    /// `0x14000c240` copies each reach plane through the combo int16s
-    /// at `0x140389708`, then `0x1400128d0` histograms the second plane.
-    /// A zero plane leaves every bin and the sum at +0.0, and the
-    /// stored matchup `plane2[i] + sum - (bin[c0] + bin[c1])` stays
-    /// +0.0, so the dot is +0.0. `0x14003be60` (`ja` `0x14003bef0`)
-    /// fills one child with `width` ones and does not touch the next
-    /// plane, gathers that zero plane, and returns the same +0.0.
-    /// `vdivss` is NaN again. A longer path on that same one-child walk
-    /// multiplies the same zeros (`vmulps` at `0x14002db81`, recurse at
-    /// `0x14002df0f` and `0x14002dea3`). A chance calls `0x1400b4970`,
-    /// which stores nothing while the deal qwords are 0. A terminal
-    /// (type byte 3) returns at `0x14002de59` without a store. Street
-    /// `<= 2` of `0x1400128d0` is `vxorps` at `0x140013ac0`. Street 4
-    /// calls the same `0x140003920` and jumps to `0x140013ac4`. The
-    /// denominator is `0x14003be60` on the tree, so it stays +0.0.
-    /// `vdivss` is NaN for every such path. A later decision with more
-    /// than one child calls `0x14013c9a0` and loads null `*(node)`.
-    /// A wider river root multiplies that memset reach, gathers the
-    /// zeros, and divides by the root strategy dot. A wider flop or
-    /// turn divides by the masked combo dot from `0x140003920`. A lower street
-    /// of the tree makes `0x14003be60` take `0x14003bfa0`.
-    /// Bit 30 takes `0x140198040`. A missing plane faults at `0x1401980b8`.
-    /// A finite anchor keeps the reach at +0, so the print is `+0 / dot`
-    /// of that expand. A one-child root still divides by +0.
+    /// How often the node at the path is reached: the sum over the matchups of the tree's ranges (combo
+    /// pairs that share no card, with each other or the board) of both range weights times each player's
+    /// product of reported strategy probabilities (`show_strategy`) for the actions on the line, and the
+    /// probability of each card dealt on it; divided by the same sum at the root. A card token picks a
+    /// runout; a line that skips the cards (`r:0:c:c:c`) is summed over every runout. One path; further
+    /// tokens are not read. No running check. An earlier port reproduced traces of Pio's internals here
+    /// and answered `nan`, an error or a panic on a solved tree (audit-pio bug 7, 2026-12-22).
     fn calc_global_freq(&self, args: &[&str]) -> Result<String, String> {
-        if self.game_lock().is_none() {
-            return Err(NO_TREE.into());
-        }
-        let Some(path) = args.first().copied() else {
-            return Err(BAD_ARG.into());
-        };
-        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-        let (node_street, actions, width, null_payload, single_walk, wide_missing, line_q, v4l_q, v4l_finite, op_q, cfr_q) = {
-            let slot = self.game_lock();
-            let g = slot.as_ref().expect("tree checked");
-            let node = match walk_node(&g.root, path) {
-                Ok(n) => n,
-                Err(_) => return Err("incorrect path".into()),
-            };
-            let (actions, width) = match &g.root {
-                Node::Action(a) => (a.actions.len(), hand_width(&a.board)),
-                _ => (0, 0),
-            };
-            let root_street = pio_street(&g.root);
-            let line_q = match &g.root {
-                Node::Action(a) if root_street == 5 => v4_river_line_quotient(a, &g.nodes().get(a.id), &g.t.hands),
-                Node::Action(a) if root_street == 3 || root_street == 4 => {
-                    v4_flop_turn_line_quotient(a, &g.nodes().get(a.id), &g.t.hands)
-                }
-                _ => None,
-            };
-            let v4l_q = match &g.root {
-                Node::Action(a) => v4l_line_quotient(a, &g.nodes().get(a.id), &g.t.hands),
-                _ => None,
-            };
-            let op_q = if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
-                match &g.root {
-                    Node::Action(a) => original_pio_line_quotient(a, &g.t.hands),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            let cfr_q = if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
-                match &g.root {
-                    Node::Action(a) => pio_cfr_line_quotient(a, &g.t.hands),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            (
-                pio_street(node),
-                actions,
-                width,
-                payload_qword_is_null(&g.root, g.nodes(), flags),
-                !path_has_wide_action(&g.root, path),
-                path_wide_payload_missing(&g.root, g.nodes(), path, flags),
-                line_q,
-                v4l_q,
-                path_v4l_expand_finite(&g.root, g.nodes(), path),
-                op_q,
-                cfr_q,
-            )
-        };
-        // `0x14013c9a0` calls `0x14013b4f0` on this root before the
-        // street copy. Count at most 1 returns. Bit 31 with a wider
-        // menu tail-jumps to `0x1401881a0`.
-        if actions > 1
-            && width != 0
-            && flags & 0x8000_0000 != 0
-            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
-            && null_payload
-        {
-            panic!("calc_global_freq loads null *(node) at 0x14018833f");
-        }
-        // The reach at `-0x64bf0` is memset, and every type 0 or 1
-        // node on the path only multiplies that plane. A one-child
-        // fill returns, so the product stays +0.0 for any path length.
-        // `0x1400128d0` of those planes returns +0.0, and `0x14003be60`
-        // on this one-child root returns +0.0. `vdivss` is NaN.
-        if single_walk && width != 0 {
-            return Ok(format!("{}\n", printf_g9(f64::NAN)));
-        }
-        // A wider decision's `0x14013b4f0` returns once `*(node)` exists.
-        // The multiply that follows is not reduced.
-        if !single_walk && width != 0 && v4_selector(flags) {
-            if wide_missing {
-                panic!("calc_global_freq loads null *(node) at 0x14018833f");
-            }
-            // The numerator is the zero reach on every street. The
-            // divisor is `0x14003be60` on the tree. A river root gathers
-            // the strategy. A flop or turn root masks by the deal
-            // record's `+2` and does not gather. A terminal's street
-            // byte is 0 here and still divides by that same root dot.
-            if let Some(q) = line_q {
-                return Ok(format!("{}\n", printf_g9(q)));
-            }
-            // One child: `0x14013b4f0` returns, `0x14003be60` dots a
-            // zero second plane, and the reach stays the memset.
-            // `0x1400128d0` is +0, so `vdivss` is NaN. A null deal
-            // table (`0x1400b4e69`) copies the reach onto itself.
-            if actions == 1 {
-                return Ok(format!("{}\n", printf_g9(f64::NAN)));
-            }
-            panic!("calc_global_freq multiplies the returned row after 0x14013b4f0");
-        }
-        // Bit 30's fill returns from `0x140198040`. The reach stays +0
-        // while every copied anchor is finite. The divisor is the same
-        // root dot. A missing plane faults at `0x1401980b8`.
-        if !single_walk && width != 0 && flags & 0x4000_0000 != 0 {
-            if wide_missing {
-                // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
-                return Err(V4L_NO_PLANE.into());
-            }
-            if v4l_finite {
-                if let Some(q) = v4l_q {
-                    return freq_reply(q);
-                }
-                // Pio prints `nan` (+0 / +0) for a one-child root; theta answers with an error.
-                if actions == 1 {
-                    return Err(FREQ_UNDEFINED.into());
-                }
-            }
-        }
-        // Flag 0's fill returns from `0x140136040`. The reach stays +0.
-        // Streets 3 and 4 divide by the masked dot of that load.
-        if !single_walk && width != 0 && flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
-            if let Some(q) = op_q {
-                return freq_reply(q);
-            }
-        }
-        // Bit 15 returns from `0x140134660`. Streets 3 and 4 divide by
-        // the masked dot of that share.
-        if !single_walk && width != 0 && flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
-            if let Some(q) = cfr_q {
-                return freq_reply(q);
-            }
-        }
-        if node_street == 5 {
-            panic!("calc_global_freq calls 0x1400128d0 on the river table");
-        }
-        if node_street == 3 || node_street == 4 {
-            panic!("calc_global_freq prints the quotient at 0x14035ce3a");
-        }
-        panic!("calc_global_freq divides by null *(tree+8) in 0x14003be60");
+        let (num, den) = self.line_reach(args)?;
+        freq_reply(if den > 0.0 { num / den } else { f64::NAN })
     }
 
-    /// One path. Out of help. No running check. A null tree is
-    /// `missing/incorrect tree`. A missing token is `incorrect or missing
-    /// argument`. A path count of `-1` is `incorrect path`. Further tokens
-    /// are not read.
-    ///
-    /// `0x14003ad90` returns 1: a null `node+8` follows the child, and a
-    /// hiros chance does not carry `0x2000002`. `0x14003ae60` calls
-    /// `0x140021820`, which returns 1 on that walk. A postflop tree then
-    /// calls `0x14008dcf0`. The root type is not 4, so that stores 0 as
-    /// the seventh argument and calls `0x14008de20`. The fifth argument
-    /// is 0, so the early-out is skipped. Type 0 or 1 is `0x14008e290`.
-    /// `0x14002d6b0` returns 0, the action bit is clear, and
-    /// `0x1403950d0` is 0, so `0x14013b4f0` runs on the tree. Count above
-    /// 1 with bit 31 set loads null `*(node)` at `0x14018833f`. A
-    /// returning fill continues at the multiply `0x14008e375`. `r:0`
-    /// stores 1, so the root is not the terminal and the one recurse
-    /// lands on the other player's node on the same street. That terminal calls
-    /// `0x1400128d0` on the zeroed reach and returns +0.0. A longer
-    /// path of one-child actions does the same multiply at each of
-    /// them. The reach stays +0.0, and `0x1400128d0` of the next child
-    /// returns +0.0 on every street. The UPI divides by `0x14003be60`,
-    /// also +0.0, and `%.9g` prints `nan`. That `nan` is the one-child
-    /// root. A river with two or more actions divides the same +0 walker
-    /// sum by the gathered strategy dot. A flop or turn with two or
-    /// more actions divides that same +0 by the masked combo dot.
-    /// A fold or showdown on the path is type 3: `puts` `Incorrect line`
-    /// and `exit(1)`. Bit 30 takes `0x140198040`. A missing plane faults
-    /// at `0x1401980b8`. A finite anchor keeps the walker sum at +0, so
-    /// the print is that sum divided by the root dot.
+    /// The frequency of a line (`calc_global_freq`): actions from the root, cards optional (a line without
+    /// them is summed over every runout).
     fn calc_line_freq(&self, args: &[&str]) -> Result<String, String> {
-        if self.game_lock().is_none() {
-            return Err(NO_TREE.into());
-        }
-        let Some(path) = args.first().copied() else {
-            return Err(BAD_ARG.into());
-        };
-        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-        let (actions, width, street, null_payload, walk, wide_missing, line_q, v4l_q, v4l_finite, op_q, cfr_q) = {
-            let slot = self.game_lock();
-            let g = slot.as_ref().expect("tree checked");
-            if walk_node(&g.root, path).is_err() {
-                return Err("incorrect path".into());
-            }
-            let (actions, width, street) = match &g.root {
-                Node::Action(a) => (a.actions.len(), hand_width(&a.board), pio_street(&g.root)),
-                _ => (0, 0, 0),
-            };
-            let line_q = match &g.root {
-                Node::Action(a) if street == 5 => v4_river_line_quotient(a, &g.nodes().get(a.id), &g.t.hands),
-                Node::Action(a) if street == 3 || street == 4 => {
-                    v4_flop_turn_line_quotient(a, &g.nodes().get(a.id), &g.t.hands)
-                }
-                _ => None,
-            };
-            let v4l_q = match &g.root {
-                Node::Action(a) => v4l_line_quotient(a, &g.nodes().get(a.id), &g.t.hands),
-                _ => None,
-            };
-            let op_q = if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
-                match &g.root {
-                    Node::Action(a) => original_pio_line_quotient(a, &g.t.hands),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            let cfr_q = if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
-                match &g.root {
-                    Node::Action(a) => pio_cfr_line_quotient(a, &g.t.hands),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            (
-                actions,
-                width,
-                street,
-                payload_qword_is_null(&g.root, g.nodes(), flags),
-                line_freq_walk(&g.root, path),
-                path_wide_payload_missing(&g.root, g.nodes(), path, flags),
-                line_q,
-                v4l_q,
-                path_v4l_expand_finite(&g.root, g.nodes(), path),
-                op_q,
-                cfr_q,
-            )
-        };
-        // Clear action bit, then `0x14013b4f0` on the root. Count at
-        // most 1 returns into the multiply. Bit 31 with a wider menu
-        // tail-jumps to `0x1401881a0`.
-        if actions > 1
-            && width != 0
-            && flags & 0x8000_0000 != 0
-            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
-            && null_payload
-        {
-            panic!("calc_line_freq loads null *(node) at 0x14018833f");
-        }
-        // A later one-child action takes the same fill. A wider
-        // action whose payload exists continues at the multiply.
-        if walk == LineFreqWalk::Wide && width != 0 && v4_selector(flags) {
-            if wide_missing {
-                panic!("calc_line_freq loads null *(node) at 0x14018833f");
-            }
-            if let Some(q) = line_q {
-                return Ok(format!("{}\n", printf_g9(q)));
-            }
-            // `vmulss` at `0x14008e8f5` writes reach * strategy into a
-            // zeroed local, then the path end calls `0x1400128d0`.
-            // One child makes `0x14003be60` return +0, so `vdivss` is NaN.
-            if actions == 1 {
-                return Ok(format!("{}\n", printf_g9(f64::NAN)));
-            }
-            panic!("calc_line_freq multiplies at 0x14008e375 after 0x14013b4f0 returns");
-        }
-        if walk == LineFreqWalk::Wide && width != 0 && flags & 0x4000_0000 != 0 {
-            if wide_missing {
-                // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
-                return Err(V4L_NO_PLANE.into());
-            }
-            if v4l_finite {
-                if let Some(q) = v4l_q {
-                    return freq_reply(q);
-                }
-                // Pio prints `nan` (+0 / +0) for a one-child root; theta answers with an error.
-                if actions == 1 {
-                    return Err(FREQ_UNDEFINED.into());
-                }
-            }
-        }
-        if walk == LineFreqWalk::Exit {
-            panic!("calc_line_freq puts Incorrect line and exits at 0x14008ebb7");
-        }
-        if walk == LineFreqWalk::Single
-            && (street == 3 || street == 4 || street == 5)
-            && width != 0
-        {
-            // Each one-child fill returns. The memset reach is only
-            // multiplied, so it stays +0.0. `0x1400128d0` of the next
-            // child returns +0.0, `0x14003be60` returns +0.0, and
-            // `vdivss` is NaN.
-            return Ok(format!("{}\n", printf_g9(f64::NAN)));
-        }
-        if actions <= 1 || width == 0 {
-            panic!("calc_line_freq multiplies at 0x14008e375 after 0x14013b4f0 returns");
-        }
-        // Flag 0 returns from `0x140136040`. Streets 3 and 4 divide the
-        // zero walker sum by the masked dot of that load.
-        if walk == LineFreqWalk::Wide && flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
-            if let Some(q) = op_q {
-                return freq_reply(q);
-            }
-        }
-        if walk == LineFreqWalk::Wide && flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
-            if let Some(q) = cfr_q {
-                return freq_reply(q);
-            }
-        }
-        panic!("calc_line_freq calls 0x14013b4f0");
+        let (num, den) = self.line_reach(args)?;
+        freq_reply(if den > 0.0 { num / den } else { f64::NAN })
     }
 
-    /// One path. Out of help. No running check. A null tree is
-    /// `missing/incorrect tree`. A missing token is `incorrect or missing
-    /// argument`. A path count of `-1` is `incorrect path`. Further tokens
-    /// are not read. The same two completeness checks as `calc_line_freq`
-    /// return 1. A postflop root calls `0x14008dcf0` with the same
-    /// arguments as `calc_line_freq`. The root type is not 4, so that
-    /// forwards to `0x14008de20`, and the same clear action bit calls
-    /// `0x14013b4f0` on the tree. Count above 1 with bit 31 set loads
-    /// null `*(node)` at `0x14018833f`. A returning fill multiplies the
-    /// memset reach by the strategy, so the sum stays +0.0. This command
-    /// prints that sum with `%.9g` and does not call `0x14003be60`.
-    /// A one-child line is the same `0`. A fold or showdown on the path
-    /// exits the same way. Bit 30 takes `0x140198040`. A missing plane
-    /// faults at `0x1401980b8`. A finite anchor keeps that sum at +0.
+    /// The weighted matchups that reach a line: the numerator of `calc_line_freq` (range weight pairs that
+    /// share no card, times both players' strategy products and the card probabilities), not divided.
     fn calc_matchups_line(&self, args: &[&str]) -> Result<String, String> {
-        if self.game_lock().is_none() {
-            return Err(NO_TREE.into());
+        let (num, _) = self.line_reach(args)?;
+        if !num.is_finite() {
+            return Err(FREQ_UNDEFINED.into());
         }
+        Ok(format!("{}\n", printf_g9(num)))
+    }
+
+    /// `(reach of the line, reach of the root)` in weighted matchups, for the three frequency commands.
+    fn line_reach(&self, args: &[&str]) -> Result<(f64, f64), String> {
+        let slot = self.game_lock();
+        let Some(g) = slot.as_ref() else {
+            return Err(NO_TREE.into());
+        };
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
-        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-        let (actions, width, street, null_payload, walk, wide_missing, v4l_finite, op_finite) = {
-            let slot = self.game_lock();
-            let g = slot.as_ref().expect("tree checked");
-            if walk_node(&g.root, path).is_err() {
-                return Err("incorrect path".into());
-            }
-            let (actions, width, street) = match &g.root {
-                Node::Action(a) => (a.actions.len(), hand_width(&a.board), pio_street(&g.root)),
-                _ => (0, 0, 0),
-            };
-            let op_finite = match &g.root {
-                Node::Action(a) if a.actions.len() >= 2 => {
-                    if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
-                        a.strat_sum.iter().all(|s| s.is_finite())
-                    } else if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
-                        a.regrets.iter().all(|s| s.is_finite())
-                    } else {
-                        false
-                    }
-                }
-                _ => false,
-            };
-            (
-                actions,
-                width,
-                street,
-                payload_qword_is_null(&g.root, g.nodes(), flags),
-                line_freq_walk(&g.root, path),
-                path_wide_payload_missing(&g.root, g.nodes(), path, flags),
-                path_v4l_expand_finite(&g.root, g.nodes(), path),
-                op_finite,
-            )
+        let steps: Vec<&str> = if bare_root_path(path) {
+            Vec::new()
+        } else {
+            pio_path_steps(path).ok_or("incorrect path")?
         };
-        if actions > 1
-            && width != 0
-            && flags & 0x8000_0000 != 0
-            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
-            && null_payload
-        {
-            panic!("calc_matchups_line loads null *(node) at 0x14018833f");
-        }
-        if walk == LineFreqWalk::Wide && width != 0 && v4_selector(flags) {
-            if wide_missing {
-                panic!("calc_matchups_line loads null *(node) at 0x14018833f");
-            }
-            // `vmulss` at `0x14008e8f5` multiplies the memset reach by the
-            // strategy row. The product stays +0.0, and this command prints
-            // that sum. It does not divide.
-            return Ok(format!("{}\n", printf_g9(0.0)));
-        }
-        if walk == LineFreqWalk::Wide && width != 0 && flags & 0x4000_0000 != 0 {
-            if wide_missing {
-                // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
-                return Err(V4L_NO_PLANE.into());
-            }
-            if v4l_finite {
-                return Ok(format!("{}\n", printf_g9(0.0)));
-            }
-        }
-        if walk == LineFreqWalk::Exit {
-            panic!("calc_matchups_line puts Incorrect line and exits at 0x14008ebb7");
-        }
-        if walk == LineFreqWalk::Single
-            && (street == 3 || street == 4 || street == 5)
-            && width != 0
-        {
-            // Same one-child walk as `calc_line_freq`. This command
-            // prints the sum and does not divide, so +0.0 is `0`.
-            return Ok(format!("{}\n", printf_g9(0.0)));
-        }
-        if actions <= 1 || width == 0 {
-            panic!("calc_matchups_line multiplies at 0x14008e375 after 0x14013b4f0 returns");
-        }
-        // Flag 0 returns from `0x140136040`. A finite load times the
-        // memset reach stays +0, and this command prints that sum.
-        if walk == LineFreqWalk::Wide && op_finite {
-            return Ok(format!("{}\n", printf_g9(0.0)));
-        }
-        panic!("calc_matchups_line calls 0x14013b4f0");
+        let hands = &g.t.hands;
+        let w: [Vec<f64>; 2] = [0, 1].map(|p| {
+            hands[p].iter().enumerate().map(|(h, _)| f64::from(g.t.weights[p].get(h).copied().unwrap_or(0.0))).collect()
+        });
+        let den = compatible_pair_sum(&hands[0], &w[0], &hands[1], &w[1]);
+        let mut num = 0.0;
+        line_reach_at(&g.root, &steps, hands, w, 1.0, &mut num)?;
+        Ok((num, den))
     }
 
     /// Live combo indexes that `0x14000e3b0` writes on a five-card board.
@@ -3968,7 +3562,11 @@ impl Session {
 
     /// Sets `DEAD_BRANCH` on the node the path names. A bad path is
     /// `incorrect path` before the running check. Any node kind is accepted.
-    /// Further tokens are not read. DCFR does not read the flag.
+    /// Further tokens are not read. When the node is a decision's child, every Pio walk (auto, v4_small,
+    /// v4_large, pio_cfr, original_pio) plays that action at 0: the decision's strategy is renormalised over
+    /// its live actions, the update sees the dead action as worse than every live one, and the reported
+    /// strategy holds 0 for it (`PioGame::dead_actions`). The flag on the root or on a runout is kept and
+    /// read by no walk. theta's own kernel (DCFR) does not read the flag.
     fn kill_branch(&mut self, args: &[&str]) -> Result<String, String> {
         let mut slot = self.game_lock();
         if slot.is_none() {
@@ -7371,6 +6969,99 @@ fn freq_reply(q: f64) -> Result<String, String> {
     Ok(format!("{}\n", printf_g9(q)))
 }
 
+/// The sum of `a[i] * b[j]` over the hand pairs `(h0[i], h1[j])` that share no card: all pairs, less the
+/// pairs that share a card (each card's sums), plus the identical combos (counted under both their cards).
+fn compatible_pair_sum(h0: &[(Card, Card)], a: &[f64], h1: &[(Card, Card)], b: &[f64]) -> f64 {
+    let mut card_a = [0.0f64; 52];
+    let mut card_b = [0.0f64; 52];
+    let mut combo_a = vec![0.0f64; NUM_COMBOS];
+    let mut combo_b = vec![0.0f64; NUM_COMBOS];
+    let (mut ta, mut tb) = (0.0, 0.0);
+    for (&(c1, c2), &x) in h0.iter().zip(a) {
+        ta += x;
+        card_a[c1 as usize % 52] += x;
+        card_a[c2 as usize % 52] += x;
+        combo_a[combo_index(c1, c2)] += x;
+    }
+    for (&(c1, c2), &x) in h1.iter().zip(b) {
+        tb += x;
+        card_b[c1 as usize % 52] += x;
+        card_b[c2 as usize % 52] += x;
+        combo_b[combo_index(c1, c2)] += x;
+    }
+    let shared: f64 = card_a.iter().zip(&card_b).map(|(x, y)| x * y).sum();
+    let same: f64 = combo_a.iter().zip(&combo_b).map(|(x, y)| x * y).sum();
+    (ta * tb - shared + same).max(0.0)
+}
+
+/// Adds to `out` the weighted matchups reaching the end of `steps` from `n`: `r` is each player's range
+/// weight times its strategy product so far, `prob` the probability of the cards dealt so far. At a chance
+/// node a card token deals that card; any other token (or `?`) sums over every runout and is read at the
+/// next decision.
+fn line_reach_at(
+    n: &Node,
+    steps: &[&str],
+    hands: &[Vec<(Card, Card)>; 2],
+    r: [Vec<f64>; 2],
+    prob: f64,
+    out: &mut f64,
+) -> Result<(), String> {
+    let Some((&t, tail)) = steps.split_first() else {
+        *out += prob * compatible_pair_sum(&hands[0], &r[0], &hands[1], &r[1]);
+        return Ok(());
+    };
+    match n {
+        Node::Action(a) => {
+            let i = child_slot(n, t).ok_or("incorrect path")?;
+            let child = a.children.get(i).ok_or("incorrect path")?;
+            let mut r = r;
+            let p = a.player;
+            let n_act = a.actions.len();
+            let nh = hands[p].len();
+            if n_act > 1 {
+                let avg = if a.strat_sum.len() == n_act * nh { Some(average(&a.strat_sum, n_act, nh)) } else { None };
+                for h in 0..nh {
+                    let s = avg.as_ref().map_or(1.0 / n_act as f32, |v| v[i * nh + h]);
+                    r[p][h] *= if s.is_finite() { f64::from(s) } else { 0.0 };
+                }
+            }
+            line_reach_at(child, tail, hands, r, prob, out)
+        }
+        Node::Chance(c) => {
+            let kids = c.children();
+            if kids.len() != c.cards.len() {
+                return Err("this tree's runouts are not expanded here: the frequency is not available".into());
+            }
+            let left = 48usize.saturating_sub(c.board.len());
+            if left == 0 {
+                return Err("incorrect path".into());
+            }
+            let p_card = prob / left as f64;
+            let deal = |card: Card, r: &[Vec<f64>; 2]| -> [Vec<f64>; 2] {
+                [0, 1].map(|p| {
+                    hands[p]
+                        .iter()
+                        .zip(&r[p])
+                        .map(|(&(c1, c2), &x)| if c1 == card || c2 == card { 0.0 } else { x })
+                        .collect()
+                })
+            };
+            if t != "?" {
+                if let Some(i) = child_slot(n, t) {
+                    let child = kids.get(i).ok_or("incorrect path")?;
+                    return line_reach_at(child, tail, hands, deal(c.cards[i], &r), p_card, out);
+                }
+            }
+            let rest = if t == "?" { tail } else { steps };
+            for (child, &card) in kids.iter().zip(c.cards.iter()) {
+                line_reach_at(child, rest, hands, deal(card, &r), p_card, out)?;
+            }
+            Ok(())
+        }
+        _ => Err("incorrect path".into()),
+    }
+}
+
 fn append_freq_lines(out: &mut String, node: &Node, path: &str, pp: bool) {
     let Node::Chance(chance) = node else {
         out.push_str(path);
@@ -9377,54 +9068,6 @@ fn card_prob_rows_defined(root: &Node, path: &str) -> bool {
         n = c;
     }
     true
-}
-
-/// What `0x14008de20` does on this path. The record count at `+0x200`
-/// is one per token after `r`, so the walk type-dispatches every node
-/// on the path and then reduces the next child. `r8` is the dword at
-/// `*(0x1403700b0)`, a `.bss` slot `.text` never stores, so each level
-/// reads `record[0]`. On a one-child line that slot is 0.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum LineFreqWalk {
-    /// Every path node is an action with one child and no combo lock.
-    /// `0x14013b4f0` returns, the zero reach stays zero, and the extra
-    /// child is the `0x1400128d0` terminal.
-    Single,
-    /// The first wider action is reached through those one-child
-    /// actions, so `0x14013b4f0` loads null `*(node)`.
-    Wide,
-    /// A fold or showdown is reached the same way. Type 3 `puts`
-    /// `Incorrect line` and `exit(1)`.
-    Exit,
-    /// A chance, a childless action, or a combo lock sits on the path.
-    Other,
-}
-
-fn line_freq_walk(root: &Node, path: &str) -> LineFreqWalk {
-    let Some(steps) = pio_path_steps(path) else {
-        return LineFreqWalk::Other;
-    };
-    let mut n = root;
-    let mut rest = steps.as_slice();
-    loop {
-        match n {
-            Node::Action(a) if a.children.len() == 1 && a.frozen().is_none() => {
-                let Some((t, tail)) = rest.split_first() else {
-                    return LineFreqWalk::Single;
-                };
-                let Some(c) = child_by_token(n, *t) else {
-                    return LineFreqWalk::Other;
-                };
-                n = c;
-                rest = tail;
-            }
-            Node::Action(a) if a.children.len() > 1 && a.frozen().is_none() => {
-                return LineFreqWalk::Wide;
-            }
-            Node::Fold { .. } | Node::Showdown { .. } => return LineFreqWalk::Exit,
-            _ => return LineFreqWalk::Other,
-        }
-    }
 }
 
 fn walk_node<'a>(root: &'a Node, path: &str) -> Result<&'a Node, NodeWalk> {
@@ -12957,208 +12600,15 @@ mod tests {
         assert!(!bad.contains("ok!"));
     }
 
-    #[test]
-    fn calc_global_freq_river_expands_through_the_null_table() {
-        let mut s = Session::new();
-        tiny(&mut s);
-        s.gate.begin();
-        assert_eq!(text(s.execute("calc_global_freq r:0:c:c extra")), "0\n");
-        assert!(!s.script_abort);
-        s.gate.finish();
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board KcQd7h4s2c")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,river,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert_eq!(text(s.execute("calc_global_freq r:0")), "nan\n");
-    }
 
-    #[test]
-    fn calc_global_freq_river_check_only_prints_nan() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h4s7c")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let line = text(s.execute("calc_global_freq r:0"));
-        assert_eq!(line, "nan\n");
-        assert!(!line.contains("ok!"));
-        assert_eq!(text(s.execute("calc_global_freq r:0:c")), "nan\n");
-        assert_eq!(text(s.execute("calc_global_freq r:0:c:c")), "nan\n");
-    }
 
-    #[test]
-    fn calc_global_freq_flop_loads_the_null_combo_table() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let line = text(s.execute("calc_global_freq r:0"));
-        assert_eq!(line, "nan\n");
-        assert!(!line.contains("ok!"));
-        assert_eq!(text(s.execute("calc_global_freq r:0:c")), "nan\n");
-        assert_eq!(text(s.execute("calc_global_freq r:0:c:c")), "nan\n");
-        let runout = text(s.execute("show_children r:0:c:c"));
-        let card = runout.lines().next().expect("turn card");
-        assert_eq!(text(s.execute(&format!("calc_global_freq {card}"))), "nan\n");
-    }
 
-    #[test]
-    fn calc_global_freq_turn_bet_after_check_prints_nan() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let runout = text(s.execute("show_children r:0:c:c"));
-        let card = runout.lines().next().expect("turn card");
-        assert_eq!(text(s.execute(&format!("calc_global_freq {card}"))), "nan\n");
-        assert!(!s.script_abort);
-    }
 
-    #[test]
-    fn calc_global_freq_turn_check_only_prints_nan() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let global = text(s.execute("calc_global_freq r:0"));
-        assert_eq!(global, "nan\n");
-        assert_eq!(text(s.execute("calc_global_freq r:0:c")), "nan\n");
-        assert_eq!(text(s.execute("calc_global_freq r:0:c:c")), "nan\n");
-        let line = text(s.execute("calc_line_freq r:0"));
-        assert_eq!(line, "nan\n");
-        let matchups = text(s.execute("calc_matchups_line r:0"));
-        assert_eq!(matchups, "0\n");
-        assert!(!global.contains("ok!"));
-    }
 
-    #[test]
-    fn calc_global_freq_turn_bet_prints_the_masked_dot() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let line = text(s.execute("calc_global_freq r:0"));
-        assert_eq!(line, "0\n");
-        assert_eq!(text(s.execute("calc_line_freq r:0")), "0\n");
-        assert!(!line.contains("ok!"));
-        assert!(!s.script_abort);
-    }
 
-    #[test]
-    fn calc_global_freq_turn_fold_prints_the_root_dot() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert_eq!(text(s.execute("calc_global_freq r:0:b100:f")), "0\n");
-        assert!(!s.script_abort);
-    }
 
-    /// A zero `original_pio` front dots to +0, so both quotients are 0 / 0: Pio prints `nan`,
-    /// theta answers with an error. The matchup sum is the memset reach and stays `0`.
-    #[test]
-    fn calc_global_freq_original_pio_zero_front_is_undefined() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert!(text(s.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
-        assert!(text(s.execute("calc_line_freq r:0")).contains(FREQ_UNDEFINED));
-        assert_eq!(text(s.execute("calc_matchups_line r:0")), "0\n");
-        assert!(!s.script_abort);
-    }
 
-    /// `set_equal_strats` stores `1/2`. AA against KK leaves a positive
-    /// dot, so both quotients are `0`. Three treys that share 3c have no reach:
-    /// Pio prints `nan`, theta answers with an error.
-    #[test]
-    fn calc_global_freq_original_pio_equal_front_is_zero() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert!(text(s.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
-        assert_eq!(text(s.execute("calc_global_freq r:0")), "0\n");
-        assert_eq!(text(s.execute("calc_line_freq r:0")), "0\n");
-        assert_eq!(text(s.execute("calc_matchups_line r:0")), "0\n");
-        let mut blocked = Session::new();
-        assert!(text(blocked.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
-        assert!(text(blocked.execute("set_range OOP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(blocked.execute("set_range IP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(blocked.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(blocked.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(blocked.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(blocked.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(blocked.execute("build_tree")).starts_with("build_tree ok!"));
-        assert!(text(blocked.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
-        assert!(text(blocked.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
-        assert!(!s.script_abort);
-    }
 
-    /// A zero `pio_cfr` regret block stores `1/2` on every lane. AA against
-    /// KK prints `0`. Three treys that share 3c have no reach (Pio: `nan`; theta:
-    /// an error). The matchup
-    /// sum stays `0`.
-    #[test]
-    fn calc_global_freq_pio_cfr_zero_regrets_follow_the_share() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert_eq!(text(s.execute("calc_global_freq r:0")), "0\n");
-        assert_eq!(text(s.execute("calc_line_freq r:0")), "0\n");
-        assert_eq!(text(s.execute("calc_matchups_line r:0")), "0\n");
-        let mut blocked = Session::new();
-        assert!(text(blocked.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
-        assert!(text(blocked.execute("set_range OOP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(blocked.execute("set_range IP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(blocked.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(blocked.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(blocked.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(blocked.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(blocked.execute("build_tree")).starts_with("build_tree ok!"));
-        assert!(text(blocked.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
-        assert!(!s.script_abort);
-    }
 
 
 
@@ -13176,55 +12626,72 @@ mod tests {
         assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
         assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        for cmd in ["calc_global_freq r:0", "calc_line_freq r:0", "calc_matchups_line r:0", "print_all_strats", "show_diff_mult"] {
+        for cmd in ["print_all_strats", "show_diff_mult"] {
             let reply = text(s.execute(cmd));
             assert!(reply.contains(V4L_NO_PLANE), "{cmd}: {reply}");
         }
         assert!(text(s.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
-        assert_eq!(text(s.execute("calc_global_freq r:0")), "0\n");
+        assert_eq!(text(s.execute("calc_global_freq r:0")), "1\n");
     }
 
+    fn freq_spot(board: &str, alg: &str) -> Session {
+        let mut s = Session::new();
+        for l in [
+            &format!("set_algorithm {alg}"), "set_range OOP AA", "set_range IP KK", &format!("set_board {board}"),
+            "set_pot 100", "set_eff_stack 100", "set_bet_sizes oop,turn,bet,100", "set_bet_sizes oop,river,bet,100",
+        ] {
+            text(s.execute(l));
+        }
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        s
+    }
+
+    fn num(reply: &str) -> f64 {
+        reply.trim().parse().unwrap_or_else(|_| panic!("not a number: {reply}"))
+    }
+
+    /// The frequency commands are the reach of the line: an unsolved two-action decision plays each action
+    /// half the time, the root is 1, a matchup count is the weighted combo pairs (3 AA x 3 KK on AcKd..).
     #[test]
-    fn calc_global_freq_v4_large_prints_the_anchor_dot() {
-        let mut turn = Session::new();
-        assert!(text(turn.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
-        assert!(text(turn.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(turn.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(turn.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
-        assert!(text(turn.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(turn.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(turn.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(turn.execute("build_tree")).starts_with("build_tree ok!"));
-        assert!(text(turn.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
-        assert_eq!(text(turn.execute("calc_global_freq r:0")), "0\n");
-        assert_eq!(text(turn.execute("calc_line_freq r:0")), "0\n");
-        assert_eq!(text(turn.execute("calc_matchups_line r:0")), "0\n");
-        assert_eq!(text(turn.execute("calc_global_freq r:0:b100:f")), "0\n");
-        assert!(!turn.script_abort);
-
-        let mut clash = Session::new();
-        assert!(text(clash.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
-        assert!(text(clash.execute("set_range OOP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(clash.execute("set_range IP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(clash.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
-        assert!(text(clash.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(clash.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(clash.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(clash.execute("build_tree")).starts_with("build_tree ok!"));
-        assert!(text(clash.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
-        assert!(text(clash.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
-        assert!(text(clash.execute("calc_line_freq r:0")).contains(FREQ_UNDEFINED));
-        assert_eq!(text(clash.execute("calc_matchups_line r:0")), "0\n");
-
-        let mut river = Session::new();
-        assert!(text(river.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
-        tiny(&mut river);
-        assert!(text(river.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
-        assert_eq!(text(river.execute("calc_global_freq r:0")), "0\n");
-        assert_eq!(text(river.execute("calc_line_freq r:0")), "0\n");
-        assert_eq!(text(river.execute("calc_matchups_line r:0")), "0\n");
-        assert!(!river.script_abort);
+    fn line_frequencies_are_the_reach_of_the_line() {
+        for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {
+            let mut s = freq_spot("AcKd2h4s7c", alg);
+            assert_eq!(text(s.execute("calc_global_freq r:0")), "1\n", "{alg}");
+            assert_eq!(text(s.execute("calc_global_freq r:0:c")), "0.5\n", "{alg}");
+            assert_eq!(text(s.execute("calc_line_freq r:0:b100")), "0.5\n", "{alg}");
+            assert_eq!(text(s.execute("calc_matchups_line r:0")), "9\n", "{alg}");
+            assert_eq!(text(s.execute("calc_matchups_line r:0:c")), "4.5\n", "{alg}");
+            assert!(text(s.execute("calc_global_freq nope")).contains("incorrect path"));
+            assert!(text(s.execute("calc_line_freq r:0:zz")).contains("incorrect path"));
+        }
     }
+
+    /// A line through the river deal: a card token is that runout (its probability included), a line
+    /// without the card sums every runout.
+    #[test]
+    fn line_frequency_through_a_deal() {
+        let mut s = freq_spot("AcKd2h4s", "pio_cfr");
+        let all = num(&text(s.execute("calc_line_freq r:0:c:c")));
+        assert!((all - 0.5).abs() < 1e-6, "{all}");
+        let after = num(&text(s.execute("calc_line_freq r:0:c:c:c")));
+        let one = num(&text(s.execute("calc_global_freq r:0:c:c:5h:c")));
+        assert!((after - 0.25).abs() < 1e-6, "{after}");
+        assert!((one * 44.0 - 0.25).abs() < 1e-6, "{one}");
+    }
+
+    /// Ranges that block each other have no matchup: the frequency is undefined (an error, not a panic).
+    #[test]
+    fn line_frequency_without_matchups_is_an_error() {
+        let mut s = Session::new();
+        for l in ["set_range OOP 3c3d,3c3h,3c3s", "set_range IP 3c3d,3c3h,3c3s", "set_board AcKd2h", "set_pot 100", "set_eff_stack 100"] {
+            text(s.execute(l));
+        }
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(s.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
+        assert_eq!(text(s.execute("calc_matchups_line r:0")), "0\n");
+        assert!(!s.script_abort);
+    }
+
 
     #[test]
     fn calc_line_freq_rejects_before_the_walk() {
@@ -13246,131 +12713,13 @@ mod tests {
         assert!(!bad.contains("ok!"));
     }
 
-    #[test]
-    fn calc_line_freq_calls_the_line_walk() {
-        let mut s = Session::new();
-        tiny(&mut s);
-        assert_eq!(text(s.execute("calc_line_freq r:0:c:c extra")), "0\n");
-        assert!(!s.script_abort);
-    }
 
-    #[test]
-    fn calc_line_freq_river_check_only_prints_nan() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h4s7c")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let line = text(s.execute("calc_line_freq r:0"));
-        assert_eq!(line, "nan\n");
-        let matchups = text(s.execute("calc_matchups_line r:0"));
-        assert_eq!(matchups, "0\n");
-        let deeper = text(s.execute("calc_line_freq r:0:c"));
-        assert_eq!(deeper, "nan\n");
-        let deeper_matchups = text(s.execute("calc_matchups_line r:0:c"));
-        assert_eq!(deeper_matchups, "0\n");
-        assert!(!line.contains("ok!"));
-    }
 
-    #[test]
-    #[should_panic(expected = "puts Incorrect line and exits at 0x14008ebb7")]
-    fn calc_line_freq_river_showdown_exits() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h4s7c")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let _ = s.execute("calc_line_freq r:0:c:c");
-    }
 
-    #[test]
-    fn calc_line_freq_flop_prints_nan() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let line = text(s.execute("calc_line_freq r:0"));
-        assert_eq!(line, "nan\n");
-        let deeper = text(s.execute("calc_line_freq r:0:c"));
-        assert_eq!(deeper, "nan\n");
-        assert!(!line.contains("ok!"));
-    }
 
-    #[test]
-    fn calc_line_freq_flop_bet_prints_the_masked_dot() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let line = text(s.execute("calc_line_freq r:0"));
-        assert_eq!(line, "0\n");
-        assert_eq!(text(s.execute("calc_global_freq r:0")), "0\n");
-        assert!(!line.contains("ok!"));
-        assert!(!s.script_abort);
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert_eq!(text(s.execute("calc_line_freq r:0")), "nan\n");
-        assert_eq!(text(s.execute("calc_global_freq r:0")), "nan\n");
-    }
 
-    #[test]
-    fn calc_line_freq_ip_flop_bet_prints_nan() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes ip,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert_eq!(text(s.execute("calc_line_freq r:0:c")), "nan\n");
-        assert_eq!(text(s.execute("calc_matchups_line r:0:c")), "0\n");
-        assert!(!s.script_abort);
-    }
 
-    #[test]
-    fn calc_line_freq_ip_flop_root_stays_nan() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes ip,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert_eq!(text(s.execute("calc_line_freq r:0")), "nan\n");
-    }
 
-    #[test]
-    fn calc_line_freq_turn_check_only_prints_nan() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        assert_eq!(text(s.execute("calc_line_freq r:0")), "nan\n");
-        assert_eq!(text(s.execute("calc_line_freq r:0:c")), "nan\n");
-        assert_eq!(text(s.execute("calc_matchups_line r:0:c")), "0\n");
-    }
 
     #[test]
     fn calc_matchups_line_rejects_before_the_walk() {
@@ -13392,43 +12741,8 @@ mod tests {
         assert!(!bad.contains("ok!"));
     }
 
-    #[test]
-    fn calc_matchups_line_calls_the_line_walk() {
-        let mut s = Session::new();
-        tiny(&mut s);
-        // A bet root multiplies the memset reach by the strategy. The sum stays +0.
-        assert_eq!(text(s.execute("calc_matchups_line r:0")), "0\n");
-        assert!(!s.script_abort);
-    }
 
-    #[test]
-    fn calc_matchups_line_flop_prints_zero() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let line = text(s.execute("calc_matchups_line r:0"));
-        assert_eq!(line, "0\n");
-        let deeper = text(s.execute("calc_matchups_line r:0:c"));
-        assert_eq!(deeper, "0\n");
-        assert!(!line.contains("ok!"));
-    }
 
-    #[test]
-    #[should_panic(expected = "puts Incorrect line and exits at 0x14008ebb7")]
-    fn calc_matchups_line_river_showdown_exits() {
-        let mut s = Session::new();
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h4s7c")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let _ = s.execute("calc_matchups_line r:0:c:c");
-    }
 
     #[test]
     fn show_strategy_pp_rejects_before_the_fill() {

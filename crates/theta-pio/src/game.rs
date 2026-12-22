@@ -202,3 +202,49 @@ impl PioGame {
         *self.flags.entry(path.to_vec()).or_insert(0) |= flag;
     }
 }
+
+impl PioGame {
+    /// The actions `kill_branch` took out of the solve: per decision id, one bool per action (true = dead).
+    /// A dead flag on the root or under a chance node's card is not an action and is skipped. Empty when no
+    /// branch is dead (then every walk runs exactly as before).
+    pub fn dead_actions(&self) -> crate::walk::DeadActions {
+        let mut out = crate::walk::DeadActions::new();
+        if self.stamp != self.game.tree_stamp() {
+            return out;
+        }
+        for (path, f) in &self.flags {
+            if f & FLAG_DEAD == 0 {
+                continue;
+            }
+            let Some((&last, parent)) = path.split_last() else {
+                continue;
+            };
+            let mut n = &self.game.root;
+            let mut found = true;
+            for &i in parent {
+                let next = match n {
+                    Node::Action(a) => a.children.get(i as usize),
+                    Node::Chance(c) => c.children().get(i as usize),
+                    _ => None,
+                };
+                match next {
+                    Some(c) => n = c,
+                    None => {
+                        found = false;
+                        break;
+                    }
+                }
+            }
+            if !found {
+                continue;
+            }
+            if let Node::Action(a) = n {
+                let k = a.actions.len();
+                if (last as usize) < k {
+                    out.entry(a.id).or_insert_with(|| vec![false; k])[last as usize] = true;
+                }
+            }
+        }
+        out
+    }
+}
