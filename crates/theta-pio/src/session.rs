@@ -6408,7 +6408,8 @@ impl Session {
             let n_act = a.actions.len();
             let n_h = hands.len();
             let avg = average(&a.strat_sum, n_act, n_h);
-            let weight = &self.ranges[a.player].0;
+            // The tree's own ranges (copied at build_tree or read from the .cfr), not a later `set_range`.
+            let weight = &self.built_ranges.as_ref().unwrap_or(&self.ranges)[a.player].0;
             let mut grid = vec![0.0f32; n_act * NUM_COMBOS];
             for (h, &(c1, c2)) in hands.iter().enumerate() {
                 let idx = combo_index(c1, c2);

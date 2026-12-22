@@ -220,3 +220,22 @@ fn fraction_accuracy_scales_by_the_trees_pot() {
     let e = exploitable(&mut s);
     assert!(e <= 0.2 + 1e-6, "stopped at {e} chips, asked 0.2 (0.2 % of the 100-chip pot)");
 }
+
+/// `show_strategy` prints the tree's strategy: a `set_range` for the next spot (or a `load_tree` in a session
+/// with other ranges) must not zero combos the tree holds. The old code masked by the session's latest ranges:
+/// after `set_range OOP KK` every OOP combo but KK printed 0.
+#[test]
+fn show_strategy_masks_by_the_trees_ranges() {
+    let mut s = solved_river();
+    let before = run(&mut s, "show_strategy r:0");
+    assert_eq!(run(&mut s, "set_range OOP KK"), "set_range ok!\n");
+    let after = run(&mut s, "show_strategy r:0");
+    assert_eq!(before, after);
+    // And after a load_tree in a session whose ranges differ from the file's.
+    // (The file packs strategies in 16 bits, so compare which entries are nonzero.)
+    let path = tmp("show_strategy").join("t.cfr");
+    assert!(run(&mut s, &format!("dump_tree {}", path.display())).starts_with("dump_tree ok!"));
+    assert!(run(&mut s, &format!("load_tree {}", path.display())).starts_with("load_tree ok!"));
+    let live = |t: &str| nums(t).iter().map(|r| r.iter().filter(|x| **x != 0.0).count()).collect::<Vec<_>>();
+    assert_eq!(live(&before), live(&run(&mut s, "show_strategy r:0")));
+}
