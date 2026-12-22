@@ -176,7 +176,7 @@ fn cases() -> Vec<Case> {
             ("mtt_stacks", json!({"stacks": [30000, 20000, 15000], "average": 20000, "players": 12, "randomize": true, "seed": 5})),
             ("fgs_depth", json!({"players": 5})),
             ("bubble_factors", json!({"stacks": [20, 15, 10], "big_blind": 1, "equity": icm.clone()})),
-            ("bunching", json!({"path": "{FIX}/mc_hu_simple_tree.hrcz", "node": ""})),
+            ("bunching", json!({"path": "{FIX}/selfplay_3way_pko.hrcz", "node": "1", "action": 0, "samples": 20000, "seed": 3, "threads": 1})),
             ("filter_by_edge", json!({"path": "{FIX}/mc_hu_simple_tree.hrcz", "node": ""})),
             ("ev_graph", json!({"path": "{FIX}/mc_hu_simple_tree.hrcz", "node": ""}))]),
     ]
