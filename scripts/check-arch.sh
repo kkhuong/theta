@@ -78,6 +78,7 @@ rs_files() {
 #   theta-desktop   theta-desktop      4
 #   theta-tracker   theta-tracker      4      HRC's tracker import program, on top of theta-api
 #   theta-update    theta-update       0*     tool, but a leaf used by the interfaces (no deps)
+#   theta-ledger    theta-ledger       0      tool: the shared spot ledger for the leaf-net data generators (std + serde only)
 #   theta-check     theta-check        5      tool
 #   theta-data      theta-data         5      tool (builds the preflop tables)
 map_crate() { # prints "target layer kind"
@@ -93,6 +94,7 @@ map_crate() { # prints "target layer kind"
     theta-play) echo "theta-play 3 play" ;;
     theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;
     theta-update) echo "theta-update 0 tool" ;;
+    theta-ledger) echo "theta-ledger 0 tool" ;;
     theta-check|theta-data) echo "$1 5 tool" ;;
     *) echo "unknown 9 unknown" ;;
   esac

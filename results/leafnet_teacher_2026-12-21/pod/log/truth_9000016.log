@@ -1,0 +1,5 @@
+9000016: final_table spr 2.76 2974.3s 0.25% pot
+2 spot-players (1 spots x 2, 8 flops each), errors in % of the pot:
+  check-down  whole range (RMS)   9.04   single class (mean abs)  10.80
+  chip net    whole range (RMS)  11.21   single class (mean abs)  11.76
+  final_table      (2 spot-players) whole range RMS: check-down 9.04, chip net 11.21, ICM net NaN, tournament net NaN

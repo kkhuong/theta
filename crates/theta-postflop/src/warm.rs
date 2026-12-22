@@ -50,6 +50,11 @@ pub enum Method {
     /// onto the fine tree, its regrets in the fine game from one iteration of the fine game's own kernel, then
     /// weighted as `WarmOptions::equivalent` iterations of it.
     Strategy,
+    /// "Strategy as regrets" (results/leafnet_fast_2026-12-21): each mapped row is the coarse answer (its average
+    /// strategy) times the coarse row's positive regret total, scaled by `WarmOptions::weight`, so the first fine
+    /// iteration plays the coarse answer itself with regrets of a cold solve's size; no strategy sums; the DCFR clock
+    /// starts at `max(1, round(weight x coarse iterations))`.
+    StrategyAsRegrets,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -321,6 +326,7 @@ struct Ctx<'a> {
     counts: &'a Counts,
     split: bool,
     strategy: bool,
+    as_regrets: bool,
 }
 
 /// Decisions in `n`'s subtree (the cold part's count).
@@ -349,8 +355,23 @@ fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: us
                 group[j] += 1;
             }
             // Strategy-based: the coarse answer stands in for the regrets (their regret match is that answer), no sums.
-            let src_r = if ctx.strategy { read_strategy(ca, n) } else { read_regrets(ca) };
-            let src_s = if ctx.sums && !ctx.strategy && keeps_sums(fa) { read_sums(ca) } else { None };
+            // Strategy as regrets: the answer times the row's positive regret total (cold-sized regrets playing it).
+            let src_r = if ctx.as_regrets {
+                let (mut st, reg) = (read_strategy(ca, n), read_regrets(ca));
+                let acts = ck.len();
+                for h in 0..n {
+                    let total: f32 = (0..acts).map(|k| reg[k * n + h].max(0.0)).sum();
+                    for k in 0..acts {
+                        st[k * n + h] *= total;
+                    }
+                }
+                st
+            } else if ctx.strategy {
+                read_strategy(ca, n)
+            } else {
+                read_regrets(ca)
+            };
+            let src_s = if ctx.sums && !ctx.strategy && !ctx.as_regrets && keeps_sums(fa) { read_sums(ca) } else { None };
             assert_eq!(src_r.len(), ck.len() * n, "a coarse decision's rows are not its actions x hands");
             let mut r = vec![0.0f32; fk.len() * n];
             let mut s = src_s.as_ref().map(|_| vec![0.0f32; fk.len() * n]);
@@ -485,10 +506,25 @@ fn rescale(n: &mut Node, pos: f32, neg: f32, sums: f32, hands: [usize; 2], depth
 /// The caller gives both the same payoffs, rake and bunching. `coarse` is changed only in its form: a parked
 /// low-memory game is unparked, and a reduced (isomorphic) one is expanded when `fine` is the full tree.
 pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, String> {
+    transfer_with(coarse, fine, opts, false)
+}
+
+/// [`transfer`] from a **neighbouring spot** (the leaf-net data generator's warm start, `LEAFNET_WARM`;
+/// results/leafnet_fast_2026-12-21): the same board and the same hands (every combo not blocked by the board, as
+/// realization's floored ranges give), but other range weights, pot and stacks (so other bet trees; actions map by
+/// size as between a coarse and a fine tree). Only the seed changes: the fine solve still runs to its own target,
+/// measured exactly on the fine game. Measured, it does not pay with any [`Method`]: seeded solves took more
+/// iterations than cold ones, so nothing uses it by default.
+pub fn transfer_from_neighbour(seed: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, String> {
+    transfer_with(seed, fine, opts, true)
+}
+
+fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbour: bool) -> Result<WarmReport, String> {
     let strategy = opts.method == Method::Strategy;
     if strategy && opts.equivalent == 0 {
         return Err("warm start: equivalent iterations must be at least 1".into());
     }
+    let as_regrets = opts.method == Method::StrategyAsRegrets;
     if !strategy && !(opts.weight > 0.0 && opts.weight <= 1.0) {
         return Err(format!("warm start weight {} is not in (0, 1]", opts.weight));
     }
@@ -498,10 +534,14 @@ pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Resul
     if coarse.iteration == 0 {
         return Err("the coarse game has not been solved".into());
     }
-    if coarse.cfg.board != fine.cfg.board || coarse.cfg.pot != fine.cfg.pot || coarse.cfg.eff_stack != fine.cfg.eff_stack {
+    if coarse.cfg.board != fine.cfg.board {
+        return Err("the warm start's seed is on another board".into());
+    }
+    if !neighbour && (coarse.cfg.pot != fine.cfg.pot || coarse.cfg.eff_stack != fine.cfg.eff_stack) {
         return Err("the coarse and the fine game are not the same spot (board, pot, stack)".into());
     }
-    if coarse.t.hands != fine.t.hands || coarse.t.weights != fine.t.weights {
+    // A neighbour has its own weights; the hands (rows of every decision) must still be the same.
+    if coarse.t.hands != fine.t.hands || (!neighbour && coarse.t.weights != fine.t.weights) {
         return Err("the coarse and the fine game have different ranges".into());
     }
     // The transfer walks both trees node by node: shared river subtrees (compact storage) built for good.
@@ -520,6 +560,7 @@ pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Resul
         counts: &counts,
         split: opts.split,
         strategy,
+        as_regrets,
     };
     if strategy {
         // The mapped answer as the regrets (scales 1: a strategy is not weighted by reach), then one iteration at the

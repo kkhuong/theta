@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runpod CPU pods for the FGS leaf-net work (on the Mac). scripts/gpu-cloud/runpod.sh does GPU pods from the public
-# mirror; this launches CPU pods that run job.sh with the branch's patch. the owner's standing rules: <= 150 min per pod,
+# Runpod CPU pods for the leaf-net work (on the Mac). scripts/gpu-cloud/runpod.sh does GPU pods from the public
+# mirror; this launches CPU pods that run job.sh with the branch's patch. Standing rules: <= 150 min per pod,
 # $15 in all (results/gpu_cloud/ledger.tsv, shared with runpod.sh: its guard counts these pods too), the key in
 # ~/.runpod/key never printed, in argv, a URL, the ledger or the pod.
 #
@@ -70,10 +70,17 @@ fetch) # ID DIR: the results tarball read through exec in pieces, its checksum v
   info=$(ex 'f=$(ls /tmp/leafnet_fgs_pod_*.tgz 2>/dev/null | head -1); [ -n "$f" ] && echo "$f $(stat -c %s $f) $(sha256sum $f | cut -d" " -f1)"' "$1" | jq -r '.stdout // empty')
   read -r tgz size sum <<< "$info"
   [ -n "${sum:-}" ] || { echo "no results tarball yet"; exit 1; }
-  tmp=$(mktemp)
+  tmp=$(mktemp) part=$(mktemp)
   off=0
-  while [ "$off" -lt "$size" ]; do
-    ex "tail -c +$((off + 1)) $tgz | head -c 48000 | base64 -w0" "$1" | jq -r '.stdout' | base64 -d >> "$tmp" || { echo "piece at $off failed"; exit 1; }
+  while [ "$off" -lt "$size" ]; do  # an exec now and then returns nothing: each piece's size is checked, 6 tries
+    want=$((size - off)); [ "$want" -gt 48000 ] && want=48000
+    for try in 1 2 3 4 5 6; do
+      ex "tail -c +$((off + 1)) $tgz | head -c 48000 | base64 -w0" "$1" | jq -r '.stdout // empty' 2>/dev/null | base64 -d > "$part" 2>/dev/null
+      [ "$(stat -f %z "$part")" = "$want" ] && break
+      [ "$try" = 6 ] && { echo "piece at $off failed"; exit 1; }
+      sleep 2
+    done
+    cat "$part" >> "$tmp"
     off=$((off + 48000))
   done
   got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)

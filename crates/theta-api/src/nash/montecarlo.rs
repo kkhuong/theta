@@ -282,11 +282,31 @@ pub(super) fn run_monte_carlo(
     if nodelocked {
         apply_nodelocks(a, &mut solver)?;
     }
+    let unchecked = if r.settings.leafnet_icm { unchecked_leafnet(&solver.valuation.model) } else { None };
     let report = realize::prepare(a, r, &mut solver)?;
     let mut out = finish_after_locks(a, solver, settings, None, None, nodelocked)?;
     out.text = format!("{}{}", report["text"].as_str().unwrap_or(""), out.text);
     out.json["realization"] = report;
+    if let Some(w) = unchecked {
+        match out.json["warnings"].as_array_mut() {
+            Some(list) => list.push(w),
+            None => out.json["warnings"] = json!([w]),
+        }
+    }
     Ok(out)
+}
+
+/// The warning of a hand valued by the tournament leaf net where it was never compared with exact flop solves: other
+/// tables and bounties (docs/reference/leafnet.md, "The tournament net").
+fn unchecked_leafnet(model: &EquityModel) -> Option<Value> {
+    let bounties = matches!(model, EquityModel::Icm { bounty: Some(_), .. } | EquityModel::MttIcm { bounty: Some(_), .. } | EquityModel::Fgs { bounty: Some(_), .. });
+    let what = match (matches!(model, EquityModel::MttIcm { .. }), bounties) {
+        (true, true) => "other tables and bounties",
+        (true, false) => "other tables",
+        (false, true) => "bounties",
+        (false, false) => return None,
+    };
+    Some(json!({"code": "leafnet_unchecked", "message": format!("Tournament leaf net: not yet checked against exact solves with {what}.")}))
 }
 
 /// The `nash` operation with `subtree`: HRC's "postflop calculation", as

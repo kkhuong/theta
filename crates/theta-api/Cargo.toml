@@ -50,3 +50,7 @@ gpu-wgpu = ["theta-postflop/gpu-wgpu", "theta-study/gpu-wgpu"]
 gpu-cubecl = ["theta-postflop/gpu-cubecl", "theta-study/gpu-cubecl"]
 gpu-cubecl-cuda = ["gpu-cubecl", "theta-postflop/gpu-cubecl-cuda", "theta-study/gpu-cubecl-cuda"]
 gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal", "theta-study/gpu-cubecl-metal"]
+
+[dev-dependencies]
+# The shared spot ledger (opt-in LEDGER= / LEDGER_RANGE= in examples/leafnet_data.rs; docs/USAGE.md "Spot ledger").
+theta-ledger = { path = "../theta-ledger" }

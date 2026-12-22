@@ -1,0 +1,26 @@
+1266 subgame samples, weight 1
+split: 4196 spots read, 0 exact repeats dropped, 2930 positions, 292 held out (416 spots; 0 moved there because their position was held out), 0 left out by LEAFNET_FRACTION
+4072 spots, 1376336 rows (905502 held out)
+held-out weighted RMS error (share of the pot): check-down 0.2978, linear fit 0.2731
+net 0 epoch 10: held-out 0.2695
+net 0 epoch 20: held-out 0.2699
+net 0 epoch 30: held-out 0.2701
+net 0 epoch 40: held-out 0.2697
+net 1 epoch 10: held-out 0.2701
+net 1 epoch 20: held-out 0.2696
+net 1 epoch 30: held-out 0.2703
+net 1 epoch 40: held-out 0.2714
+net 2 epoch 10: held-out 0.2701
+net 2 epoch 20: held-out 0.2697
+net 2 epoch 30: held-out 0.2703
+net 2 epoch 40: held-out 0.2698
+net 3 epoch 10: held-out 0.2706
+net 3 epoch 20: held-out 0.2700
+net 3 epoch 30: held-out 0.2694
+net 3 epoch 40: held-out 0.2700
+net 4 epoch 10: held-out 0.2695
+net 4 epoch 20: held-out 0.2706
+net 4 epoch 30: held-out 0.2705
+net 4 epoch 40: held-out 0.2694
+ensemble of 5: held-out 0.2689, training 0.2413 (check-down 0.2978, linear 0.2731)
+wrote /opt/out/train/subs.tdat

@@ -4307,6 +4307,7 @@ dependencies = [
  "sha2",
  "theta-history",
  "theta-hrc",
+ "theta-ledger",
  "theta-library",
  "theta-payout",
  "theta-pio",
@@ -4381,6 +4382,14 @@ dependencies = [
  "theta-runtime",
  "theta-save",
  "zip",
+]
+
+[[package]]
+name = "theta-ledger"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
