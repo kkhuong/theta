@@ -4,6 +4,7 @@
 
 use serde_json::{json, Value};
 use theta_preflop::compat::{self, Compat};
+use theta_hrc::HrcSave;
 use theta_runtime::tempdir::TempDir;
 
 fn spot(postflop: Value, extra: Value) -> Value {
@@ -61,7 +62,8 @@ fn the_setting_values_the_flops_with_the_nodelock_and_is_repeatable() {
     // The default (the owner's decision of 2026-12-22): on.
     let default = solve(&spot(json!({"type": "leafnet", "cache_dir": ""}), json!({"locks": btn_opens_wide()})));
     assert_eq!(answer(&default), answer(&on), "the default is on");
-    assert_eq!(off["realization"]["nodelocks_in_rounds"], false);
+    // Named only when the rounds had nodelocks (outputs without them unchanged).
+    assert_eq!(off["realization"]["nodelocks_in_rounds"], Value::Null);
     assert_eq!(on["realization"]["nodelocks_in_rounds"], true);
     // Off (today): the rounds are those of the game without the nodelock.
     assert_eq!(flop_values(&off), flop_values(&unlocked), "off: the flop values ignore the nodelock");
@@ -72,7 +74,7 @@ fn the_setting_values_the_flops_with_the_nodelock_and_is_repeatable() {
     assert_eq!((answer(&on), flop_values(&on)), (answer(&on_again), flop_values(&on_again)), "on: one seed, one answer");
     // Without a nodelock the setting changes nothing.
     let plain = open(true);
-    assert_eq!(plain["realization"]["nodelocks_in_rounds"], false);
+    assert_eq!(plain["realization"]["nodelocks_in_rounds"], Value::Null);
     assert_eq!((answer(&plain), flop_values(&plain)), (answer(&unlocked), flop_values(&unlocked)), "no nodelock: a no-op");
 }
 
