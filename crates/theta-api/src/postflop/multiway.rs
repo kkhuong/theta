@@ -257,6 +257,13 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         }
         (behind, seat)
     } else {
+        // FGS plays the next hands from this seating (the button moves; the last seat is the big blind). Players in
+        // action order then `others` is no seating: it put the first to act on the button of a 3-handed table.
+        if args.get("equity").and_then(|e| e.get("model")).and_then(Value::as_str) == Some("fgs") {
+            return Err("the fgs model needs the seating: give 'table_stacks' (preflop order, the big blind last) and \
+                        each player's 'seat'"
+                .into());
+        }
         let mut behind = stacks.clone();
         behind.extend(others.iter().map(|&x| units(x)));
         (behind, (0..n).collect())

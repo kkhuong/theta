@@ -341,6 +341,42 @@ fn rake_whole_pot_up_to_cap() {
     assert_eq!(a.ev(), b.ev(), "rake 0 changes nothing");
 }
 
+/// The table of [`spot`] with the players in these seats (the others in the rest, in order).
+fn seated(args: &mut Value, seats: [usize; 3]) {
+    let mut table = vec![0.0; 5];
+    let mut others = [40.0, 25.0].into_iter();
+    for (s, t) in table.iter_mut().enumerate() {
+        match seats.iter().position(|&x| x == s) {
+            Some(p) => *t = args["players"][p]["stack"].as_f64().unwrap(),
+            None => *t = others.next().unwrap(),
+        }
+    }
+    for (p, &s) in seats.iter().enumerate() {
+        args["players"][p]["seat"] = json!(s);
+    }
+    args["table_stacks"] = json!(table);
+    args.as_object_mut().unwrap().remove("others");
+}
+
+/// FGS values the next hands by seat (who is on the button, who posts the blinds), so it needs the seating; action
+/// order then `others` used to stand in for it (the first player to act on the button).
+#[test]
+fn fgs_needs_the_seating() {
+    let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
+    let err = parse(&spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3])).err().unwrap();
+    assert!(err.contains("table_stacks"), "{err}");
+    // The seating matters: the same end of the hand is worth something else with the players in the blinds.
+    let value = |seats: [usize; 3]| {
+        let mut args = spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);
+        seated(&mut args, seats);
+        let p = parse(&args).unwrap();
+        let end = key([40.0, 40.0, 0.0], [false, false, true]);
+        let mut cache = Default::default();
+        p.payoff.table(&end, &mut cache).unwrap()
+    };
+    assert_ne!(value([0, 1, 2]), value([2, 3, 4]), "fgs does not depend on the seating");
+}
+
 /// (d) ICM values add up to the prize pool at every end; with bounties, prize pool + bounties.
 #[test]
 fn icm_sums_to_prize_pool() {
@@ -353,7 +389,11 @@ fn icm_sums_to_prize_pool() {
         (json!({"model": "satellite", "seats": 2, "seat_value": 100}), 200.0),
     ];
     for (eq, pool) in cases {
-        let p = parse(&spot(eq.clone(), [40.0, 100.0, 70.0], [R1, R2, R3])).unwrap();
+        let mut args = spot(eq.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);
+        if eq["model"] == "fgs" {
+            seated(&mut args, [0, 1, 2]);
+        }
+        let p = parse(&args).unwrap();
         let ends = [
             key([40.0, 70.0, 70.0], [false; 3]),
             key([40.0, 40.0, 0.0], [false, false, true]),
