@@ -12,7 +12,6 @@ rayon = "1"
 # The native save (src/save.rs): zstd chunks and a JSON description.
 zstd = "0.12"
 serde_json = "1"
-libloading = { version = "0.8", optional = true }
 # f32 rows as bytes for CubeCL's buffers, without a copy (`gpu-cubecl`).
 bytemuck = { version = "1", optional = true }
 # The CubeCL subtree kernel (`gpu_cubecl`, feature `gpu-cubecl`; results/gpu_cubecl_2026-12-20): one Rust kernel source
@@ -28,10 +27,8 @@ libc = "0.2"
 # Metal (Apple GPU) prototype of the DCFR loop (`gpu` module, macOS only). Off by default:
 # Linux and Windows builds never see these dependencies.
 gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
-# CUDA (driver API + NVRTC) and HIP (+ hipRTC) runtime layer for Linux and Windows GPUs (`gpu_rt`),
-# the vendor libraries loaded at run time (no SDK needed to build). Off by default; untested on
-# real hardware (docs/PLATFORMS.md).
-gpu-rt = ["dep:libloading"]
+# (The CUDA / HIP runtime layer `gpu_rt`, feature `gpu-rt`, was removed 2026-12-22: never run on real hardware and no
+# solver used it; CubeCL's CUDA runtime is Theta's CUDA path.)
 # (The hand-written WGSL kernel, feature `gpu-wgpu`, was retired 2026-12-22: Theta's GPU paths are native Metal on the
 # Mac and CubeCL everywhere else. CubeCL's own wgpu runtime below stays.)
 # The CubeCL kernel (results/gpu_cubecl_2026-12-20): the subtree walk written once in Rust (`#[cube]`), run through

@@ -159,7 +159,8 @@ kani = "none: harnesses arena_rows_stay_in_their_block and node_places_are_align
 asan = ["arenas_match_on_random_operations", "node_lists_and_boxes_own_their_values", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits"]
 
 # ------------------------------------------------------------------------------------------------------------------
-# theta-postflop: Metal (feature `gpu`, macOS) and the CUDA / HIP runtime layer (feature `gpu-rt`).
+# theta-postflop: Metal (feature `gpu`, macOS) and CubeCL (feature `gpu-cubecl`; the CUDA / HIP layer `gpu_rt` was removed
+# 2026-12-22).
 
 [[site]]
 file = "crates/theta-postflop/src/gpu.rs"
@@ -193,20 +194,6 @@ diff_test = ["subtree_matches_the_cpu_kernel", "subtree_matches_the_cpu_kernel_u
 miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the tests are marked ignore with that reason"
 kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
 asan = ["subtree_matches_the_cpu_kernel", "subtree_low_memory_matches_the_cpu_kernel"]
-
-[[site]]
-file = "crates/theta-postflop/src/gpu_rt.rs"
-item = ["open_first", "sym", "<Gpu as Send>", "<Gpu as Sync>", "Gpu::open_backend", "Gpu::compile", "Gpu::alloc", "Gpu::synchronize", "Buffer::write", "Buffer::read", "<Buffer as Drop>::drop", "Module::kernel", "<Module as Drop>::drop", "Kernel::launch"]
-sites = 31
-safety = "Each call follows the CUDA driver / NVRTC and HIP / hipRTC APIs, whose C signatures are the Fns fields: out-parameters point at live locals, strings are NUL-terminated and live for the call, buffers are sized by the API's own size calls (and C strings read back with from_bytes_until_nul inside the buffer), device copies move exactly len elements of a Plain type, and each handle (program, module, buffer) is destroyed once, by its owner, after its last use."
-safe_variant = "none: a vendor GPU runtime loaded at run time has no safe form; the CPU computes the same kernels (smoke_kernels_match_the_cpu compares them)"
-diff_test = ["smoke_kernels_match_the_cpu"]
-miri = ["backend_preference_parses_names", "library_names_per_platform", "arguments_keep_their_bytes"]
-kani = "none: Kani cannot model dynamically loaded vendor libraries or a GPU"
-asan = ["open_without_a_driver_says_what_it_tried", "smoke_kernels_match_the_cpu"]
-
-# theta-postflop: the CubeCL prototype of the subtree kernel (feature gpu-cubecl, off by default; an evaluation,
-# results/gpu_cubecl_2026-12-20).
 
 [[site]]
 file = "crates/theta-postflop/src/gpu_cubecl.rs"

@@ -58,14 +58,14 @@ the AVX2 width (Apple silicon has no such gap).
    ([results/gpu_xplat_2026-12-19](results/gpu_xplat_2026-12-19/README.md)): theta-postflop `gpu_wgpu` (feature
    `gpu-wgpu`; retired 2026-12-22 for CubeCL, which does all it did), the Mac's subtree kernel in WGSL through wgpu (Vulkan, DX12; NVIDIA, AMD, Intel) over the shared host
    plan `subtree_plan`; opt-in `device: "gpu"`, tested against the CPU on every CI run (Mesa lavapipe, WARP). wgpu over
-   CUDA / HIP (`gpu-rt`) because only it is testable on GPU-less CI and covers every vendor with one kernel.
+   CUDA / HIP (`gpu-rt`, removed 2026-12-22) because only it is testable on GPU-less CI and covers every vendor with one kernel.
    **Next: the speed measurement on a real GPU** (not done; AWS budget $15 in all, cost shown before the
    run, auto-terminating): one `g6.xlarge` (NVIDIA L4, about $0.80/h) for at most an hour, optionally a `g4ad.xlarge`
    (AMD V520, about $0.38/h): the kernel's tests with `THETA_GPU_TEST=1`, then CPU vs wgpu on river_polar, river_srp,
    river_big, river_wide and turn (chip EV, ICM, low_memory), medians of 3, the unchecked-shader and two-sweep-set
    A/Bs, `theta tune` there; the results README's plan has the steps. Then: mirror each support the Metal kernel gains
    (compact 8-bit rows first, then shared / trimmed rivers, locks, 16-bit storage, exact bunching, small ranges)
-   through `subtree_plan`, with the same CPU-agreement and bit-identity tests on CI; and a CUDA kernel over `gpu-rt`
+   through `subtree_plan`, with the same CPU-agreement and bit-identity tests on CI; and a CUDA kernel (now CubeCL's CUDA runtime)
    only if wgpu measures far behind CUDA on NVIDIA. Discrete GPUs have their own fast memory, so chip EV may win there
    even if it does not on the Mac; the unit design keeps a big tree within the card's memory.
 
@@ -125,7 +125,7 @@ Not scheduled yet:
        and AddressSanitizer coverage (memory-mapped files: validation at load); an impossible check needs a written
        reason. A static check on every commit / push, the heavy checks in `integrate.sh` when a merge touches an
        unsafe module, AI review of changed `SAFETY:` claims. New or changed unsafe code must pass at once.
-       **Burn-down list — must reach 0, do not forget:** the ~85 older unsafe blocks (arena, simd, gpu, gpu_rt,
+       **Burn-down list — must reach 0, do not forget:** the ~85 older unsafe blocks (arena, simd, gpu, gpu_rt (removed 2026-12-22),
        mapped) that predate the gate sit in `safety/burndown.txt`; the gate allows them but the list may only
        shrink. Bringing it to 0 (and deleting the file) is part of this step, before the micro-optimisation pass.
        **Done 2026-12-17** ([results/unsafe_gate_2026-12-17](results/unsafe_gate_2026-12-17/README.md)): the gate

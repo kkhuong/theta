@@ -602,7 +602,7 @@ not depend on the machine.
   cargo +nightly miri test -p theta-runtime --lib -- os:: scoped::
   cargo +nightly miri test -p theta-script --lib -- snapshot
   cargo +nightly miri test -p theta-pio --lib -- os::
-  cargo +nightly miri test -p theta-postflop --features gpu-rt --lib -- arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep
+  cargo +nightly miri test -p theta-postflop --lib -- arena simd:: fast::tests::showdown fast::tests::sweep
   cargo +nightly miri test -p theta-preflop --lib -- native::mapped::
   ```
   Miri cannot run foreign calls (sysctl, `/proc`, kernel32, signals, `strerror`), file mapping, inline assembly

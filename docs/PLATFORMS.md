@@ -619,27 +619,11 @@ section 9):
   device (`batch.device`) is measured on a 4-flop report. Without a GPU path, or off macOS until the cross-platform
   kernel exists and was measured, both and gpu fall back to the CPU with the reason, and auto stays on the CPU.
 
-### GPU runtime for Linux and Windows (CUDA, HIP)
+### GPU runtime for Linux and Windows (CUDA, HIP): removed 2026-12-22
 
-theta-postflop's `gpu_rt` module (feature `gpu-rt`, off by default; 2026-12-16, after GTOpen PR #220's idea,
-re-implemented): one small API over NVIDIA's CUDA driver API + NVRTC and AMD's HIP + hipRTC. The vendor libraries
-are loaded when a program opens a device (`libloading`), so no CUDA or ROCm SDK is needed to build, and a build with
-the feature still runs on a machine without a GPU (opening one fails with the libraries it tried). It opens the first
-device, compiles kernel source at run time (written once in the CUDA dialect, which hipRTC also compiles), moves
-buffers, launches kernels and waits for them.
-
-    cargo check -p theta-postflop --features gpu-rt --target x86_64-unknown-linux-gnu   # or x86_64-pc-windows-msvc
-    cargo test  -p theta-postflop --features gpu-rt --lib gpu_rt                        # runs the kernels if a GPU is found
-    THETA_GPU_TEST=1 cargo test -p theta-postflop --features gpu-rt --lib gpu_rt        # fail (not skip) without one
-
-- `THETA_GPU_BACKEND` = `auto` (CUDA, then HIP) | `cuda` | `hip`; `THETA_CUDA_LIB`, `THETA_NVRTC_LIB`,
-  `THETA_HIP_LIB`, `THETA_HIPRTC_LIB` name the libraries when their usual names (`libcuda.so.1` / `nvcuda.dll`,
-  `libnvrtc.so`, `libamdhip64.so` / `amdhip64_6.dll`, `libhiprtc.so` / `hiprtc06xx.dll`) are not found.
-- **Untested on real hardware**: the Mac it was written on has neither CUDA nor ROCm. It compiles for Linux and
-  Windows; its unit tests run without a GPU; `smoke_kernels_match_the_cpu` checks two kernels (an axpy and a
-  per-block f64 sum) against the CPU on whatever GPU it finds.
-- Not a solver path: the portable kernel went to wgpu (2026-12-19), then to CubeCL (2026-12-20), whose CUDA runtime is
-  Theta's CUDA path ("GPU kernels off the Mac: CubeCL" below); this layer is not needed for it.
+theta-postflop's `gpu_rt` module (feature `gpu-rt`, 2026-12-16, after GTOpen PR #220's idea: CUDA driver API + NVRTC
+and HIP + hipRTC loaded at run time) was removed on 2026-12-22 (the owner's call): it never ran on real hardware, no
+solver path used it, and CubeCL's CUDA runtime is Theta's CUDA path ("GPU kernels off the Mac: CubeCL" below).
 - **Covered since** (2026-12-15, stream W31): the GPU's regret and strategy-sum buffers are the `Game`'s own arenas
   (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
   speed, the same bits as the copied path (`results/layout_2026-12-15`).

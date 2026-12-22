@@ -47,9 +47,6 @@ pub mod gpu_kernel;
 /// `device: "both"`: the subtree kernel's units split between the GPU and the CPU each pass.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_split;
-/// CUDA / HIP runtime layer for Linux and Windows GPUs (feature `gpu-rt`; untested on hardware).
-#[cfg(feature = "gpu-rt")]
-pub mod gpu_rt;
 /// The subtree-major kernel's host side (the cut into units, the sweep layouts), shared by the Metal and CubeCL kernels.
 #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
 pub mod subtree_plan;
