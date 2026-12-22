@@ -253,6 +253,10 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
             if s >= behind.len() {
                 return Err("seat out of range".into());
             }
+            // Two players in one seat would share its stack and its winnings.
+            if seat[..p].contains(&s) {
+                return Err(format!("seat {s} is given to two players: each player needs a seat of its own"));
+            }
             behind[s] = stacks[p];
         }
         (behind, seat)
