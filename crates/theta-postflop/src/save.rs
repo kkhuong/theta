@@ -211,12 +211,19 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
     put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1);
     match kind {
         KIND_F32 if a.packed.is_some() => {
-            // 8-bit: the decoded regrets are both the regrets and the sums of the last iterate.
+            // 8-bit: the decoded regrets, and as the sums the decoded sums (storage compact_avg, `has_sums8`) or, with
+            // none held, the regrets again (the last iterate is the answer).
             let pk = a.packed.as_ref().unwrap();
             let mut r = vec![0.0f32; pk.entries()];
             pk.load_regrets(&mut r);
             put_f32s(out, &r);
-            put_f32s(out, &r);
+            if pk.has_sums8() {
+                let mut s = vec![0.0f32; pk.entries()];
+                pk.load_strat(&mut s);
+                put_f32s(out, &s);
+            } else {
+                put_f32s(out, &r);
+            }
         }
         KIND_F32 => {
             // Low memory: one array is held (the regrets, or parked in `strat_sum`); it is both

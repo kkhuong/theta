@@ -1769,6 +1769,32 @@ mod tests {
         assert!((e - e2).abs() < 1e-3 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-3 * pot), "{e} {ev:?} -> {e2} {ev2:?}");
     }
 
+    /// Storage compact_avg saved and installed into a new compact_avg game: the 8-bit rows' sums are saved (they were
+    /// replaced by the regrets, and the loaded river sums stayed 0: exploitability 0.065 -> 46 % of the pot here).
+    #[test]
+    fn compact_sums_save_and_load() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mk = || {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7d 2c 5s", None));
+            g.enable_compact_sums().unwrap();
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+            g
+        };
+        let mut g = mk();
+        for _ in 0..150 {
+            g.iterate();
+        }
+        let (e, ev) = (g.exploitability_fast().0, g.ev_fast());
+        let mut buf = vec![];
+        crate::save::save(&g, "{}", std::io::Cursor::new(&mut buf), Default::default()).unwrap();
+        let mut h = mk();
+        crate::save::install(&mut h, &mut std::io::Cursor::new(&buf)).unwrap();
+        let (e2, ev2) = (h.exploitability_fast().0, h.ev_fast());
+        let pot = g.cfg.pot;
+        // The sums are encoded again on install (to one step of 65535 of each row's largest).
+        assert!((e - e2).abs() < 1e-4 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-4 * pot), "{e} {ev:?} -> {e2} {ev2:?}");
+    }
+
     #[test]
     fn isomorphic_build_matches_the_full_tree() {
         use crate::solver::BuildOptions;
