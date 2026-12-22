@@ -38,8 +38,9 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`tracker_import`](#tracker_import) | HRC's import from a Hold'em Manager 2 or PokerTracker 4 database, without the database: returns the SQL query HRC sends for a filter and, given the rows that query returned, the hands as import_hands lists them. |
 | [`postflop_solve`](#postflop_solve) | Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (flop, turn or river), pot, effective stack, both ranges (Pio or HRC notation, with weights) and Pio-like bet sizes per street and player (% of the pot, raises % of the pot after calling, "a" all-in, donk bets, cap, all-in threshold). |
 | [`postflop_node`](#postflop_node) | Any node of a solved postflop spot, by action line ("check, bet 33, call, Ah, bet 75") or Pio path ("r:0:c:b33:c:Ah"): who acts, pot, the actions with their frequency and EV, the 13x13 grid of the player to act (combos, strategy, EV, equity, EV of each action per hand class), both players' ranges, EVs and equities there; with hands, every hand. |
-| [`postflop_lock`](#postflop_lock) | Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): to its current strategy; to given frequencies for every hand, hand classes, single hands or all 1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO Wizard does. partial locks only the hands named. |
-| [`postflop_locks`](#postflop_locks) | The locked nodes of an open postflop spot (by postflop_lock), as Pio paths. |
+| [`postflop_lock`](#postflop_lock) | Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): to its current strategy; to given frequencies for every hand, hand classes, single hands or all 1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO Wizard does. partial nodelocks only the hands named; all_runouts the same line on every turn and river card (Pio's lock_line); earlier keeps earlier play as solved (none: the whole hand re-solves; line, player, or streets: Pio's lock_up_to). |
+| [`postflop_locks`](#postflop_locks) | The nodelocked decisions of an open postflop spot (by postflop_lock), as Pio paths, with who acts, the nodelocked mix, whole or partial and (combos) which hands (Pio's show_locked_combos); those kept as solved for earlier play (held); every nodelocked decision in the tree (in_tree); incentives. |
+| [`postflop_incentives`](#postflop_incentives) | Per-action incentives at a decision of a postflop spot (Pio's set_incentives_node / _line, show_incentives, clear_incentives): a bonus per action added while solving only, never to the EVs reported. |
 | [`postflop_save`](#postflop_save) | Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) with its settings in <file>.theta.json. |
 | [`postflop_load`](#postflop_load) | Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree. |
 | [`postflop_close`](#postflop_close) | Free an open postflop spot (or "all"); "" lists the open ones. |
@@ -1500,14 +1501,14 @@ Any node of a solved postflop spot, by action line ("check, bet 33, call, Ah, be
 
 ## postflop_lock
 
-Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): to its current strategy; to given frequencies for every hand, hand classes, single hands or all 1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO Wizard does. partial locks only the hands named. Or unlock it. Then solves again (a job reports progress), so the rest of the tree adapts, and returns the game values and the node before and after (compare).
+Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): to its current strategy; to given frequencies for every hand, hand classes, single hands or all 1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO Wizard does. partial nodelocks only the hands named; all_runouts the same line on every turn and river card (Pio's lock_line); earlier keeps earlier play as solved (none: the whole hand re-solves; line, player, or streets: Pio's lock_up_to). Or unlock it, unlock_all, undo the last edit (or one decision's: Pio's undo_edit), undo_all. Then solves again (a job reports progress), so the rest of the tree adapts, and returns the game values and the node before and after (compare).
 
 `theta --json call postflop_lock '{..}'` · `POST /api/postflop_lock` · MCP tool `postflop_lock`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
-| `line` | string | yes |  | The decision to lock, as postflop_node's line. |
+| `line` | string |  |  | The decision to nodelock, as postflop_node's line. Needed except with unlock_all, undo_all, or undo of the last edit. |
 | `strategy` | object |  |  | Frequencies of the node's actions in postflop_node's order, per "all" (every hand), hand class ("AKs", "AK", "QQ") or hand ("AhKh"); the more specific wins and rows are normalised. Also "combos": 1326 x actions numbers (action-major, Pio's hand order) for every hand at once. |
 | `ranges` | object |  |  | A range per action (key: an action as in a line: "check", "bet 33", "allin", "f", or its token "b33"): the hands of each range take that action with the range's weight; a hand in several ranges is split in proportion. E.g. {"bet 75": "AA,KK,AK,65s:0.5", "check": "QQ-22"}. |
 | `frequency` | object |  |  | Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. |
@@ -1517,7 +1518,12 @@ Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node /
 | `max_iterations` | integer |  |  | Iterations of the new solve at most (0: lock only). Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `hands` | boolean |  | `false` |  |
-| `freeze_line` | boolean |  | `false` | Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved. |
+| `freeze_line` | boolean |  | `false` | Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved. The same as earlier: "line". |
+| `earlier` | "none" \| "line" \| "player" \| "streets" |  | `"none"` | Which earlier play stays as solved (nodelocked at its current strategy unless nodelocked already): "none" re-solves the whole hand (earlier decisions adjust too; Pio's default, GTO Wizard's "Don't lock previous nodes"); "line" every decision on the way to this one, both players (GTO Wizard's "Lock all previous nodes"); "player" this player's decisions on the way (GTO Wizard's "Lock this player's previous nodes"); "streets" every decision of the tree on the earlier streets (Pio's lock_up_to). |
+| `all_runouts` | boolean |  | `false` | The same nodelock (or unlock) at this action line on every turn and river card, not only the cards of the line (Pio's lock_line / unlock_line). |
+| `unlock_all` | boolean |  | `false` | Remove every nodelock set by postflop_lock (Pio's unlock_all); a player model (postflop_as_model) stays. |
+| `undo` | boolean |  | `false` | Undo the last nodelock edit (a postflop_lock or postflop_incentives call); with line, that decision's last edit only (Pio's undo_edit). |
+| `undo_all` | boolean |  | `false` | Undo every nodelock edit since the solve (Pio's undo_all_edits). |
 | `fit` | "ev" \| "scale" \| "exploit" |  | `"ev"` | How a frequency lock reaches its number: "ev" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), "scale" (every hand's frequency of the action scaled by one factor, its other actions in proportion; a hand that never took the action still does not when the frequency goes down) or "exploit" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only). |
 
 #### `frequency`: fields
@@ -1530,13 +1536,29 @@ Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node /
 
 ## postflop_locks
 
-The locked nodes of an open postflop spot (by postflop_lock), as Pio paths.
+The nodelocked decisions of an open postflop spot (by postflop_lock), as Pio paths, with who acts, the nodelocked mix, whole or partial and (combos) which hands (Pio's show_locked_combos); those kept as solved for earlier play (held); every nodelocked decision in the tree (in_tree); incentives.
 
 `theta --json call postflop_locks '{..}'` · `POST /api/postflop_locks` · MCP tool `postflop_locks`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
+| `combos` | boolean |  | `false` | Also each nodelock's hands: 1326 numbers in Pio's hand order, 1 = nodelocked (Pio's show_locked_combos). |
+
+
+## postflop_incentives
+
+Per-action incentives at a decision of a postflop spot (Pio's set_incentives_node / _line, show_incentives, clear_incentives): a bonus per action added while solving only, never to the EVs reported. Without a line: the list.
+
+`theta --json call postflop_incentives '{..}'` · `POST /api/postflop_incentives` · MCP tool `postflop_incentives`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string | yes |  |  |
+| `line` | string |  |  | The decision, as postflop_node's line. Without one: list (or with clear, remove) every decision's incentives. |
+| `incentives` | array of number \| object |  |  | A bonus per action in the spot's units (as postflop_node's EVs) per unit of the hand's matchup, added to that action's value while solving only (Pio's set_incentives_node); the EVs reported never include it. An array in postflop_node's action order, or an object by action name ({"bet 75": 0.5}; actions not named get 0). |
+| `all_runouts` | boolean |  | `false` | The same incentives at this action line on every turn and river card (Pio's set_incentives_line). |
+| `clear` | boolean |  | `false` | Remove the incentives (of line, or of every decision: Pio's clear_incentives). |
 
 
 ## postflop_save

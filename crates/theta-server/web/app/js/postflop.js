@@ -34,6 +34,7 @@ import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './
 import { ladderPanel } from './ladder.js';
 import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
+import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
@@ -710,7 +711,9 @@ export function postflopPage() {
       h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} bb`)),
       node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} bb`)) : null,
       h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
-      node.locked ? h('span', { class: 'pill lock' }, 'locked') : null);
+      node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
+      // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
+      node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null);
     clear(actsEl, deco.map((a, i) => {
       const b = h('button', { type: 'button', class: 'act-btn', title: `${a.label} (${i + 1})` },
         h('span', { class: 'ab-c', style: { background: a.color } }),
@@ -1134,7 +1137,7 @@ export function postflopPage() {
 
   function lockSection(deco) {
     const sel = rv.selected;
-    const s = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', node.locked ? h('span', { class: 'pill lock' }, 'locked') : null));
+    const s = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Nodelock this decision', node.locked ? h('span', { class: 'pill lock', title: 'This decision\'s strategy is fixed' }, 'nodelocked') : null));
     const opt = (key, label, title) => {
       const cb = h('input', { type: 'checkbox', checked: !!lockOpts[key] });
       cb.addEventListener('change', () => { lockOpts[key] = cb.checked; store.set('postflop.lockOpts', lockOpts); });
@@ -1145,7 +1148,8 @@ export function postflopPage() {
         opt('solve', 'Solve after locking', 'Off: lock now and Re-solve later (the strategies shown stay the old solve\'s until then)'),
         opt('freeze', 'Freeze earlier decisions', 'Also lock every decision on the way here at its current strategy, so both ranges arrive as solved')),
       h('div', { class: 'rin-btns' },
-        button('Lock as is', () => doLock({}), { kind: 'sm', keys: 'L' }),
+        button('Nodelock…', () => openPanel(deco), { kind: 'sm primary', keys: 'N', title: 'Set this decision\'s strategy by range or by hand, choose what else re-solves' }),
+        button('Nodelock as is', () => doLock({}), { kind: 'sm', keys: 'L' }),
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
         button('Paint an action…', () => lockPaint(deco), { kind: 'sm', title: 'Paint the combos that take an action with the range editor' }),
         sel != null ? button(`Set ${CLASS_NAMES[sel]}…`, () => lockHand(deco, CLASS_NAMES[sel]), { kind: 'sm' }) : null,
@@ -1189,9 +1193,29 @@ export function postflopPage() {
       for (const fp of r.frozen || []) await locks.record(fp, null, solveNow);
       await locks.record(lockedPath, beforeLock, solveNow);
       if (solveNow) locks.solved();
-      toast(extra.unlock ? (solveNow ? 'Unlocked; solved again' : 'Unlocked: Re-solve when ready') : solveNow ? 'Locked; solved again' : 'Locked: Re-solve when ready');
+      toast(extra.unlock ? (solveNow ? 'Unlocked; solved again' : 'Unlocked: Re-solve when ready') : solveNow ? 'Nodelocked; solved again' : 'Nodelocked: Re-solve when ready');
       await go(path);
     } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
+  }
+
+  /** The nodelock panel (nodelock.js): its edits run as postflop_lock jobs with this page's progress bar. */
+  function openPanel(deco) {
+    if (!handle || node.type !== 'decision') return;
+    const lockedPath = path;
+    openNodelock({
+      names: (() => { const n = ladderNames(); return { OOP: n.oop, IP: n.ip }; })(),
+      handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
+      runLock: async (args) => {
+        pb.el.hidden = false;
+        pb.set(null, 'Nodelocking and solving again…');
+        solveBtn.disabled = true;
+        const started = Date.now();
+        job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
+        stopBtn.hidden = false;
+        try { return await job.promise; } finally { job = null; setBusy(false); }
+      },
+      onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
+    });
   }
 
   /** The decisions right after each action of a node: [{ token, label, actions: [{label, frequency}] }]. */
@@ -1210,7 +1234,7 @@ export function postflopPage() {
 
   /** Paint the hands that take one action with the range editor; the other actions share the rest as they did. */
   async function lockPaint(deco) {
-    const pick = await dialog({ title: 'Lock by painting', body: h('p', null, 'Which action\'s hands do you want to paint? Each combo\'s weight becomes how often it takes the action.'), buttons: [['Cancel', null], ...deco.map((a) => [a.label, a.index, ''])] });
+    const pick = await dialog({ title: 'Nodelock by painting', body: h('p', null, 'Which action\'s hands do you want to paint? Each combo\'s weight becomes how often it takes the action.'), buttons: [['Cancel', null], ...deco.map((a) => [a.label, a.index, ''])] });
     if (pick == null) return;
     const a = deco.find((x) => x.index === pick);
     const hands = (node.hands || []).filter((x) => x.weight > 0);
@@ -1238,10 +1262,10 @@ export function postflopPage() {
     const fitText = h('p', { class: 'small muted' }, FITS[fit]);
     const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; }, { label: 'Which hands change', small: true });
     const ok = await dialog({
-      title: 'Lock overall frequencies',
+      title: 'Nodelock overall frequencies',
       body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])),
         h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
-      buttons: [['Cancel', null], ['Lock and solve', true, 'primary']],
+      buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']],
     });
     if (!ok) return;
     const target = inputs.map((x) => Math.max(0, Number(x.value) || 0));
@@ -1262,7 +1286,7 @@ export function postflopPage() {
   async function lockHand(deco, name) {
     const cell = node.grid?.[name];
     const inputs = deco.map((a) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((cell?.strategy?.[a.index] ?? 0) * 100), style: { width: '80px' } }));
-    const ok = await dialog({ title: `Lock ${name}`, body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), h('p', { class: 'small muted' }, 'Every combo of the hand plays this mix; the other hands keep their solved strategy. The node is locked and solved again.')], buttons: [['Cancel', null], ['Lock and solve', true, 'primary']] });
+    const ok = await dialog({ title: `Nodelock ${name}`, body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), h('p', { class: 'small muted' }, 'Every combo of the hand plays this mix; the other hands keep their solved strategy. The decision is nodelocked and solved again.')], buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']] });
     if (!ok) return;
     const row = new Array(node.actions.length).fill(0);
     deco.forEach((a, i) => { row[a.index] = Math.max(0, Number(inputs[i].value) || 0); });
@@ -1510,6 +1534,7 @@ export function postflopPage() {
     if (e.key === 'Backspace') { back(); return true; }
     if (e.key === 'Home') { go('r:0'); return true; }
     if (e.key === 'l' && node.type === 'decision') { doLock({}); return true; }
+    if (e.key === 'n' && node.type === 'decision') { openPanel(decoOf(node)); return true; }
     if (e.key === 'q' && node.type === 'decision') { quiz(); return true; }
     if (e.key === 'v' && node.type === 'decision') { pair.toggle(); return true; }
     if (e.key === 'b' && node.type === 'decision') { setView(view === 'best' ? 'solved' : 'best'); return true; }
