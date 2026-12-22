@@ -1,7 +1,7 @@
 // Loads the theta app's modules in jsdom (no browser) against a running theta-website and
 // drives the pages: smoke tests for runtime errors and the main flows.
 import { JSDOM } from 'jsdom';
-const WEB = '/Users/kkhuong/Code/theta/crates/theta-server/web/';
+const WEB = new URL('../../crates/theta-server/web/', import.meta.url).pathname;
 const SERVER = 'http://localhost:8799/';
 const realFetch = globalThis.fetch;
 const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: SERVER + 'app/', pretendToBeVisual: true });
@@ -220,7 +220,7 @@ if (which === 'exploit') {
 if (which === 'hands') {
   // My hands (js/myhands.js): paste histories, review, mistakes worst first, leaks, stats, trend, replay.
   const fs = await import('node:fs');
-  const hh = fs.readFileSync('/Users/kkhuong/Code/theta/crates/theta-api/tests/data/my_hands.txt', 'utf8');
+  const hh = fs.readFileSync(new URL('../../crates/theta-api/tests/data/my_hands.txt', import.meta.url), 'utf8');
   localStorage.setItem('theta.myhands.settings', JSON.stringify({ payouts: '', maxPush: 15, postflop: true, maxPost: 2 }));
   await go('#/hands');
   await sleep(300);

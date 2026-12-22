@@ -2,7 +2,7 @@
 // GTOW fixture's flop root. Report tree (small): flop BB b33 + check, BTN b20 / b33 / b75 after a check, raises
 // all-in only; turn and river b75 + all-in. Chips: 1bb = 100.
 const fs = require('fs');
-const fx = JSON.parse(fs.readFileSync('/Users/kkhuong/Code/theta/fixtures/gtow/postflop_lib_8max_40bb_btn_bb_Ks7d2c.json', 'utf8'));
+const fx = JSON.parse(fs.readFileSync(__dirname + '/../../fixtures/gtow/postflop_lib_8max_40bb_btn_bb_Ks7d2c.json', 'utf8'));
 const root = fx.nodes['flop root'];
 const oop = root.range.find((r) => r.oop_ip === 'OOP'), ip = root.range.find((r) => r.oop_ip === 'IP');
 const B20 = (100 * 120 / 610).toFixed(4), B33 = (100 * 200 / 610).toFixed(4);

@@ -1,6 +1,6 @@
 # Compact storage accuracy sweep (2026-12-18, after the spike guard; slot a)
 
-Kevin's follow-up 3 (2026-12-18): compact against f32 (and low_memory) on at least six spots beyond K72r, comparing
+Follow-up 3 (2026-12-18): compact against f32 (and low_memory) on at least six spots beyond K72r, comparing
 range EVs, root strategies and especially the small frequencies, at equal measured exploitability, with the spike
 guard on. Item 4 (one full GTO Wizard-exact Ks7d2c flop run in compact) is at the end: **not run** (memory; one
 attempt on 2026-12-18 at 10:06 was stopped by the watchdog after 65 s).
@@ -119,7 +119,7 @@ same, 1 disjoint):
 
 ## Item 4: the full GTO Wizard-exact Ks7d2c flop in compact: not run
 
-The condition (Kevin's): at least 14 GB of free + inactive memory and no other agent's heavy process. Through the
+The condition we set: at least 14 GB of free + inactive memory and no other agent's heavy process. Through the
 night the machine never got there: 18 GB of RAM, 4.4 GB wired, 5-6 GB in the compressor, swap 8.8-11.3 GB in use,
 free + inactive + speculative 4-5.5 GB (04:00-04:30), with another agent's 2.6 GB `postflop_report` running for over
 an hour, a 2.9 GB node runtime and the editors. Even with every other program closed the wired memory alone leaves
@@ -137,7 +137,7 @@ about 14 GB, so the run needs a quiet machine, not just a quiet night. Ready to 
 
 ### Attempt, 2026-12-18 10:06: stopped by the watchdog after 65 s
 
-`fullrun.sh` with a release `theta-website` built from main c96e417, after Kevin closed every desktop program except
+`fullrun.sh` with a release `theta-website` built from main c96e417, after every desktop program was closed except
 VS Code + Claude Code (about 3.2 GB) to free memory. Files: `fullrun_2026-12-18_1006/` (`run.log`, `mem.log`,
 `vm_before.txt`, and `estimate.json`, the `estimate_only` answer for `storage` compact and auto a minute earlier).
 

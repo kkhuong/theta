@@ -7,7 +7,7 @@
 set -euo pipefail
 BIN=${1:?theta binary}
 HERE=$(cd "$(dirname "$0")" && pwd)
-LOCK=/Users/kkhuong/Code/theta/scripts/bench.sh
+LOCK=$HERE/../../scripts/bench.sh
 "$LOCK" lock --quiet -- "$HERE/report.sh" "$BIN" "$HERE/raw/report" 3
 for t in 1 4; do
   "$LOCK" lock --quiet -- env THETA_BATCH_GPU_THREADS=$t bash -c '

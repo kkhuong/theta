@@ -1,0 +1,13 @@
+date_utc: 2026-12-21T11:09:23Z
+pod: j2heuosxki0zk3
+commit: 41e11a52b57d1ad9171ac94c7ecd3dbf4cbe83d9
+patch_sha256: none in the environment
+launched_from: 79aeadd8aadaa97bc410d1b6f5ca9be432ac7fbd (uncommitted changes)
+cpu_model: AMD EPYC 9754 128-Core Processor
+cpu_threads: 8
+cpu_quota: -1 100000 
+memory_kb: 791829384
+gpu: none
+os: Ubuntu 24.04.5 LTS, kernel 6.8.0-149-generic
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
