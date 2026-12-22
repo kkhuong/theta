@@ -1418,10 +1418,10 @@ impl GpuSolver {
                         lkoff[v] = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU".to_string())?;
                         lk.extend(e);
                     }
+                    let row = a.actions.len() * game.t.hands[a.player].len();
                     if li {
                         // The current strategy packed breadth-first; the regrets at their own offsets.
-                        let too_big = || "the tree is too big for the GPU (2^32 entries)".to_string();
-                        soff[v] = u32::try_from(entries).map_err(|_| too_big())?;
+                        soff[v] = crate::subtree_plan::row32("strategy rows", entries, row)?;
                         let off = match a.packed.as_deref() {
                             Some(pk) => {
                                 rscale[v] = pk.regret_scale;
@@ -1465,16 +1465,24 @@ impl GpuSolver {
                                 off
                             }
                         };
-                        roff[v] = u32::try_from(off).map_err(|_| too_big())?;
+                        roff[v] = match a.packed.as_deref() {
+                            Some(pk) => crate::subtree_plan::row32("8-bit rows", off, pk.regrets.len())?,
+                            None => crate::subtree_plan::row32("rows", off, row)?,
+                        };
                         act_roff.push(roff[v]);
                         act_soff.push(soff[v]);
                         act.push(v as u32);
                     } else {
                         // Shared: the row's own offset in the arena; else packed breadth-first.
-                        soff[v] = match &shared {
-                            Some(_) => a.regrets.placement().map_or(0, |(_, o)| o) as u32,
-                            None => entries as u32,
-                        };
+                        // Checked: a row past 2^32 entries would wrap onto another (`subtree_plan::index32`).
+                        soff[v] = crate::subtree_plan::row32(
+                            "rows",
+                            match &shared {
+                                Some(_) => a.regrets.placement().map_or(0, |(_, o)| o),
+                                None => entries,
+                            },
+                            row,
+                        )?;
                         act_soff.push(soff[v]);
                         entries += a.strat_sum.len();
                         act.push(v as u32);
@@ -1641,6 +1649,9 @@ impl GpuSolver {
             // Indexed by arena offsets: the whole block.
             entries = r.len();
         }
+        // The value rows (`v * maxh + h`) and reach rows (`slot * (n0 + n1) + h`) in 32-bit indices too.
+        crate::subtree_plan::index32("value rows", nn * maxh as usize)?;
+        crate::subtree_plan::index32("reach rows", slots as usize * rs)?;
         let mut reach = zeros(&dev, slots as usize * rs * 4)?;
         // SAFETY: `reach` was just made (`slots * rs` floats, slots >= 1) and nothing else refers to it.
         unsafe { slice::<f32>(&mut reach, rs) }.copy_from_slice(&reach0);

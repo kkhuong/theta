@@ -471,6 +471,41 @@ pub fn tiny_compatible_mass(game: &Game) -> Option<String> {
     None
 }
 
+/// The Metal kernels index their buffers with 32-bit `uint`s: a row at `off` of `len` entries is read as
+/// `off + i * n + h`, a node's value row as `v * maxh + h`, a reach slot's as `slot * (n0 + n1) + h`. Every such index
+/// must stay under 2^32, or it wraps onto another row and the solve updates the wrong hands without any error (a
+/// flop of 1081 hands against 1081 on a tree of 7 million nodes has 7.8e9 value-row entries: 2026-12-22 audit).
+/// `index32(what, end)`: Ok when every index below `end` (one past the last) fits.
+pub(crate) fn index32(what: &str, end: usize) -> Result<(), String> {
+    let limit = limit32();
+    if end as u64 > limit {
+        return Err(format!("the tree is too big for the GPU's 32-bit indices ({what}: {end} entries, at most {limit})"));
+    }
+    Ok(())
+}
+
+/// A row's offset as the kernels' 32-bit index ([`index32`]): its last entry `off + len - 1` must fit too.
+pub(crate) fn row32(what: &str, off: usize, len: usize) -> Result<u32, String> {
+    index32(what, off.checked_add(len).ok_or_else(|| format!("{what}: offset overflow"))?)?;
+    u32::try_from(off).map_err(|_| format!("the tree is too big for the GPU's 32-bit indices ({what} at {off})"))
+}
+
+/// The bound of [`index32`]: 2^32, or a smaller one a test sets on its thread (no test can build a tree past 2^32
+/// entries in this machine's memory).
+fn limit32() -> u64 {
+    #[cfg(test)]
+    if let Some(l) = LIMIT32.with(|c| c.get()) {
+        return l;
+    }
+    1u64 << 32
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A lower bound for [`index32`] on this thread (tests of the refusal).
+    pub(crate) static LIMIT32: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
 /// The tree in pre-order: node, parent, edge, card dealt, depth.
 pub fn preorder(game: &Game) -> Vec<Flat<'_>> {
     let mut order: Vec<Flat> = vec![];
@@ -718,7 +753,7 @@ impl Plan {
                         };
                         fp16_len += pk.regrets.len();
                         g.aux = sc16.len() as u32;
-                        g.roff = u32::try_from(off).map_err(|_| "the tree is too big for the GPU (2^32 words)".to_string())?;
+                        g.roff = row32("16-bit rows", off, pk.regrets.len())?;
                         act_r8.push(g.aux);
                         act_roff.push(g.roff);
                         sc16.push(pk.regret_scale);
@@ -738,7 +773,7 @@ impl Plan {
                         fp8_len += pk.regrets.len();
                         g.kp |= R8;
                         g.aux = sc8.len() as u32;
-                        g.roff = u32::try_from(off).map_err(|_| "the tree is too big for the GPU (2^32 words)".to_string())?;
+                        g.roff = row32("8-bit rows", off, pk.regrets.len())?;
                         act_r8.push(g.aux);
                         act_roff.push(g.roff);
                         sc8.push(pk.regret_scale);
@@ -753,7 +788,7 @@ impl Plan {
                         let row = if li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
                         let off = if opts.arena_offsets { row.placement().map_or(0, |(_, o)| o) } else { entries };
                         entries += row.len();
-                        g.roff = u32::try_from(off).map_err(|_| "the tree is too big for the GPU (2^32 entries)".to_string())?;
+                        g.roff = row32("rows", off, row.len())?;
                         act_roff.push(g.roff);
                     }
                 }

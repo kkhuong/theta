@@ -6,7 +6,7 @@
 //! (relative to its row's largest); a wrong reach, value slot, discount, payoff or update shows here long before it
 //! moves an exploitability. (After two or more iterations a regret at exactly 0 on one side and 1 ulp off on the
 //! other tips a strategy: entry gaps of 0.1-0.2 of a row on a reduced turn, from ties, not bugs.) Then: chunked runs
-//! against one run bit for bit.
+//! against one run bit for bit, and the kernels' 32-bit index bound.
 
 use crate::cards::parse_board;
 use crate::kernel::{CfrVariant, KernelOptions};
@@ -378,4 +378,50 @@ fn chunks_give_the_same_bits_as_one_run() {
         }
     }
     assert!(bad.is_empty(), "chunked runs differ from one run:\n{}", bad.join("\n"));
+}
+
+/// The kernels' 32-bit indices (`subtree_plan::index32`): a row's last entry must fit, not only its offset; at 2^32
+/// exactly a row ends inside, one entry more wraps.
+#[test]
+fn a_row_past_2_pow_32_is_refused() {
+    use crate::subtree_plan::row32;
+    let top = 1usize << 32;
+    assert_eq!(row32("rows", top - 10, 10), Ok((top - 10) as u32));
+    assert!(row32("rows", top - 10, 11).is_err(), "the row's last entry wraps");
+    assert!(row32("rows", top, 0).is_err());
+}
+
+/// Every Metal kernel refuses a tree whose indices pass the 32-bit bound (set low on this thread: no tree past 2^32
+/// entries fits this machine's memory) instead of wrapping. Before 2026-12-22 the breadth-first kernel (flops'
+/// default) truncated its row offsets with `as u32` and never checked node x hands (a full 1081-hand flop of 7.2
+/// million nodes: 7.8e9 value-row entries), and the subtree kernel checked a row's offset but not its end.
+#[test]
+#[cfg_attr(miri, ignore = "Metal")]
+fn every_metal_kernel_refuses_indices_past_32_bits() {
+    if !crate::gpu::GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let base = || Game::new(cfg("Ks 7d 2c 5h", 150.0), [&Range::parse(NARROW).unwrap(), &Range::parse(WIDE).unwrap()]).unwrap();
+    let li = || {
+        let mut g = crate::tree::build_without_sums(base);
+        g.set_kernel_options(LI);
+        g
+    };
+    let games: [(&str, &dyn Fn() -> Game); 2] = [("f32", &base), ("low_memory", &li)];
+    for (what, make) in games {
+        for (name, run) in kernels() {
+            // Runs at the real bound.
+            let mut g = make();
+            run(&mut g, 1).unwrap_or_else(|e| panic!("{what} on {name}: {e}"));
+            // Refused below the tree's own size.
+            crate::subtree_plan::LIMIT32.with(|c| c.set(Some(1000)));
+            let mut g = make();
+            let r = run(&mut g, 1);
+            crate::subtree_plan::LIMIT32.with(|c| c.set(None));
+            let e = r.expect_err(&format!("{what} on {name}: a tree past the bound must be refused"));
+            assert!(e.contains("32-bit"), "{what} on {name}: {e}");
+            eprintln!("{what} on {name}: refused ({e})");
+        }
+    }
 }
