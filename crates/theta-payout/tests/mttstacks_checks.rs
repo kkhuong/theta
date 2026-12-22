@@ -40,3 +40,12 @@ fn standard_ladders_decrease() {
         }
     }
 }
+
+/// A pasted lobby table with a count in thousands on a line of its own ("1,234" entries) reads that line as no
+/// place, as the parser's comment says (audit 2026-12-22).
+#[test]
+fn a_thousands_group_alone_is_no_place() {
+    use theta_payout::ladder::parse_lobby;
+    let got = parse_lobby("Entries\n1,234\n1  $500\n2  $300", None);
+    assert_eq!(got, Ok(vec![500.0, 300.0]), "{got:?}");
+}

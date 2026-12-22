@@ -209,7 +209,23 @@ fn places(line: &str) -> Option<(usize, usize, &str)> {
         Some((v, used))
     };
     let (a, mut used) = num(t)?;
-    // A thousands group right after the place ("1,234" alone on a line) is no place.
+    // A thousands group right after the place ("1,234" alone on a line) is no place: a number in groups of three with
+    // no other digits on the line (a count of entries, a prize pool).
+    {
+        let mut r = &t[used..];
+        let mut groups = 0;
+        while let Some(sep) = r.chars().next().filter(|c| matches!(c, ',' | '.' | '\'' | '’')) {
+            let digits = r[sep.len_utf8()..].chars().take_while(char::is_ascii_digit).count();
+            if digits != 3 {
+                break;
+            }
+            r = &r[sep.len_utf8() + 3..];
+            groups += 1;
+        }
+        if groups > 0 && !r.chars().any(|c| c.is_ascii_digit()) {
+            return None;
+        }
+    }
     let mut b = a;
     let after = &t[used..];
     let trimmed = after.trim_start();
