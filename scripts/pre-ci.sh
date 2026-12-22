@@ -122,8 +122,12 @@ c_clippy() {
   git -C "$CODE" diff -U0 "$base...$sha" -- theta | awk '
     /^\+\+\+ b\// { f = substr($0, 7); sub(/^theta\//, "", f); next }
     /^@@ / { split($3, a, ","); s = substr(a[1], 2) + 0; n = (a[2] == "" ? 1 : a[2] + 0); for (i = 0; i < n; i++) print f, s + i }' | sort -u >"$W/added.txt"
-  printf '%s\n' "$out" | sed -n 's#^\(crates/[^:]*\):\([0-9][0-9]*\):[0-9]*: \(warning\|error\)\(.*\)#\1 \2 \3\4#p; s#^'"$THETA"'/\(crates/[^:]*\):\([0-9][0-9]*\):[0-9]*: \(warning\|error\)\(.*\)#\1 \2 \3\4#p' \
-    | awk 'NR == FNR { add[$1 " " $2] = 1; next } ($1 " " $2) in add' "$W/added.txt" - | sort -u >"$W/clippy.txt"
+  # BSD sed has no \| : parse with awk (paths are relative, or absolute under $THETA)
+  printf '%s\n' "$out" | awk -v root="$THETA/" '
+    NR == FNR { add[$1 " " $2] = 1; next }
+    { line = $0; sub("^" root, "", line)
+      if (match(line, /^crates\/[^:]+:[0-9]+:[0-9]+: (warning|error)/)) {
+        split(line, p, ":"); if ((p[1] " " p[2]) in add) print line } }' "$W/added.txt" - | sort -u >"$W/clippy.txt"
   [ ! -s "$W/clippy.txt" ] || { sed 's/^/clippy: /' "$W/clippy.txt" | head -30; return 1; }
   echo "ok ($(printf '%s\n' "$crates" | wc -l | tr -d ' ') crates)"
 }
