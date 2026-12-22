@@ -341,7 +341,7 @@ impl Parser for IPokerXml {
             };
             start = end;
             match self.hand(&format!("{general}{piece}")) {
-                Ok(Some(hand)) => items.push(Ok(hand)),
+                Ok(Some(hand)) => items.push(crate::antes::settled(Ok(hand))),
                 Ok(None) => items.push(Err("not a tournament hand with a known hero, or malformed XML".into())),
                 // HRC does not catch this: the whole file fails. Fixed, the hand is skipped
                 // with the reason (the import's log of rejected hands), and the rest is read.

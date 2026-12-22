@@ -359,7 +359,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let positions: Vec<&str> = (0..n).map(|i| position_name(i, n, dead_sb(h))).collect();
         replays.push(json!({"hand": id, "date": date, "cards": cards, "class": class, "position": position_name(hero, n, dead_sb(h)),
                             "players": h["players"], "positions": positions, "hero": hero, "actions": replay_actions(h), "board": h["board"],
-                            "big_blind": bb, "small_blind": h["small_blind"], "ante": h["ante"], "loss_bb": r3(loss),
+                            "big_blind": bb, "small_blind": h["small_blind"], "ante": h["ante"], "ante_type": h["ante_type"], "loss_bb": r3(loss),
                             "decisions": hand_decisions.len(), "preflop_not_graded": not_graded, "end": ending(h)}));
         decisions.extend(hand_decisions);
     }
@@ -442,13 +442,33 @@ pub fn run(args: &Value) -> Result<Output, String> {
     })
 }
 
+/// The ante each player posted: every player's, or the big blind's alone (`ante_type`), and no more than the stack; a big
+/// blind who posts the blind first has the ante from what is left.
+fn antes(h: &Value) -> Vec<f64> {
+    let n = h["players"].as_array().map_or(0, |p| p.len());
+    if let Some(posted) = h["antes"].as_array().filter(|a| a.len() == n) {
+        return posted.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
+    }
+    let ante = h["ante"].as_f64().unwrap_or(0.0);
+    let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0);
+    let blind = h["big_blind"].as_f64().unwrap_or(0.0);
+    (0..n)
+        .map(|i| match h["ante_type"].as_str() {
+            None | Some("regular") => ante.min(stack(i)),
+            Some(_) if i + 1 != n => 0.0,
+            Some("bb_blind_first") => ante.min((stack(i) - blind).max(0.0)),
+            Some(_) => ante.min(stack(i)),
+        })
+        .collect()
+}
+
 /// The two players who see the flop heads-up with chips behind, with the hero among them:
 /// (oop, ip) in the hand's player indexes.
 fn heads_up_flop(h: &Value) -> Option<(usize, usize)> {
     let hero = h["hero"].as_u64()? as usize;
     let n = h["players"].as_array()?.len();
     let pf = preflop(h);
-    let ante = h["ante"].as_f64().unwrap_or(0.0);
+    let antes = antes(h);
     let live: Vec<usize> = (0..n).filter(|&i| !pf.folded[i]).collect();
     if live.len() != 2 || !live.contains(&hero) {
         return None;
@@ -458,7 +478,7 @@ fn heads_up_flop(h: &Value) -> Option<(usize, usize)> {
     }
     for &i in &live {
         let stack = h["players"][i]["stack"].as_f64().unwrap_or(0.0);
-        if stack - ante - pf.invested[i] <= 1e-9 {
+        if stack - antes[i] - pf.invested[i] <= 1e-9 {
             return None;
         }
     }
@@ -516,13 +536,15 @@ fn postflop_review(
     stats: &mut BTreeMap<&'static str, (f64, f64)>,
     solve_stats: &mut BTreeMap<&'static str, (f64, f64)>,
 ) -> Result<(Vec<Value>, Vec<String>), String> {
+    if let Some(reason) = h["not_solvable"].as_str() {
+        return Err(reason.into());
+    }
     let (oop, ip) = heads_up_flop(h).ok_or("not a heads-up flop")?;
     let bb = h["big_blind"].as_f64().unwrap_or(1.0);
-    let ante = h["ante"].as_f64().unwrap_or(0.0);
     let n = h["players"].as_array().map_or(0, |p| p.len());
-    let antes: f64 = (0..n).map(|i| ante.min(h["players"][i]["stack"].as_f64().unwrap_or(0.0))).sum();
-    let pot = antes + pf.invested.iter().sum::<f64>();
-    let behind = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) - ante - pf.invested[i];
+    let antes = antes(h);
+    let pot = antes.iter().sum::<f64>() + pf.invested.iter().sum::<f64>();
+    let behind = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) - antes[i] - pf.invested[i];
     let stack = behind(oop).min(behind(ip));
     let (oop_role, ip_role) = flop_roles(a, h)?;
     let board: Vec<String> = h["board"].as_array().into_iter().flatten().filter_map(|b| b.as_str().map(str::to_string)).collect();
@@ -547,7 +569,7 @@ fn postflop_review(
     if icm {
         let others: Vec<f64> = (0..n)
             .filter(|&i| i != oop && i != ip)
-            .map(|i| (h["players"][i]["stack"].as_f64().unwrap_or(0.0) - ante.min(h["players"][i]["stack"].as_f64().unwrap_or(0.0)) - pf.invested[i]).max(0.0))
+            .map(|i| (h["players"][i]["stack"].as_f64().unwrap_or(0.0) - antes[i] - pf.invested[i]).max(0.0))
             .filter(|&s| s > 0.0)
             .collect();
         spot["equity"] = json!({"model": "icm", "payouts": a.payouts.clone().unwrap_or_default()});
@@ -920,9 +942,7 @@ fn dedupe(hands: &mut Vec<Value>) -> usize {
 /// who folded.
 fn put_in(h: &Value) -> (Vec<f64>, Vec<bool>) {
     let n = h["players"].as_array().map_or(0, |p| p.len());
-    let ante = h["ante"].as_f64().unwrap_or(0.0);
-    let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0);
-    let mut total: Vec<f64> = (0..n).map(|i| ante.min(stack(i))).collect();
+    let mut total = antes(h);
     let mut street = vec![0.0; n];
     if n >= 2 {
         if !dead_sb(h) {

@@ -495,7 +495,7 @@ export function myHandsPage() {
         nashById = new Map((got.hands || []).map((x) => [String(x.id), x]));
       }
       const x = nashById.get(String(r.hand));
-      if (!x?.nash) { toast('This hand has no stacks and blinds to set up.', 'error'); return; }
+      if (!x?.nash) { toast(x?.not_solvable ? `This hand cannot be solved: ${x.not_solvable}.` : 'This hand has no stacks and blinds to set up.', 'error'); return; }
       const payouts = String(pref.payouts).split(/[,\s]+/).filter(Boolean).map(Number).filter((v) => v >= 0);
       handoff.spot = spotHandoff(x, payouts.length > 1 ? { payouts } : {});
       toast(`Hand ${r.hand}: its stacks and blinds are in the Preflop spot form`);
