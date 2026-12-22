@@ -133,6 +133,7 @@
         "stats": {
           "hands": 0,
           "net_bb": 0.0,
+          "net_chips": 0,
           "bb_per_100": 0.0,
           "bb_per_100_ci95": 0.0,
           "allin_ev_bb": 0.0,
@@ -141,6 +142,7 @@
           "decisions": 0,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -332,6 +334,7 @@
         "stats": {
           "hands": 0,
           "net_bb": 0.0,
+          "net_chips": 0,
           "bb_per_100": 0.0,
           "bb_per_100_ci95": 0.0,
           "allin_ev_bb": 0.0,
@@ -340,6 +343,7 @@
           "decisions": 0,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -524,6 +528,7 @@
         "stats": {
           "hands": 1,
           "net_bb": 1.125,
+          "net_chips": 225,
           "bb_per_100": 112.5,
           "bb_per_100_ci95": null,
           "allin_ev_bb": 1.125,
@@ -532,6 +537,7 @@
           "decisions": 1,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.312807617,
+          "ev_loss_chips": 62.5615234,
           "ev_loss_bb_per_100": 31.2807617,
           "biggest_mistakes": [
             {
@@ -609,6 +615,7 @@
         "hand": 1,
         "ante": "online ante: 0.125bb from each player, from the stack",
         "level": 1,
+        "big_blind": 200,
         "finished": true,
         "your_cards": [
           "7c",
@@ -638,6 +645,7 @@
             "line": "start",
             "pot_bb": 1.75,
             "to_call_bb": 0.5,
+            "street_bet_bb": 0.5,
             "combo": "7c5h",
             "class": "75o",
             "actions": [
@@ -932,6 +940,7 @@
         "stats": {
           "hands": 0,
           "net_bb": 0.0,
+          "net_chips": 0,
           "bb_per_100": 0.0,
           "bb_per_100_ci95": 0.0,
           "allin_ev_bb": 0.0,
@@ -940,6 +949,7 @@
           "decisions": 0,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {

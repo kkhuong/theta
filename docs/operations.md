@@ -68,6 +68,9 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_quiz`](#postflop_quiz) | Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake). |
 | [`postflop_report`](#postflop_report) | Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and low accuracy, then OOP's first action and IP's reply to a check (c-bet frequency and size) per flop, overall and by texture (high card, paired, suits, connected). |
 | [`my_hands`](#my_hands) | Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and heads-up postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). |
+| [`practice_round`](#practice_round) | Practice (after GTOpen 1.60): from a my_hands result, the leaks (decisions grouped by spot, hand class, position, street or line, EV lost worst first) and a round of hands to play again from one leak or all: the misses mixed with decisions played right, shuffled by seed; `only` deals given hands again (Repeat my misses). |
+| [`practice_grade`](#practice_grade) | Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table. |
+| [`practice_score`](#practice_score) | Practice: a round's score from its practice_grade answers (the first answer of each hand): hands played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses to deal again. |
 | [`postflop_best_size`](#postflop_best_size) | Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. |
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
 | [`postflop_report_save`](#postflop_report_save) | Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again. |
@@ -2099,6 +2102,48 @@ Review the hero's decisions in hand histories against theta's solves (My Hands):
 | `threads` | integer |  |  |  |
 | `why` | boolean |  | `true` | At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, equity denial, draw) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision. |
 | `postflop_icm` | boolean |  |  | Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot). |
+
+
+## practice_round
+
+Practice (after GTOpen 1.60): from a my_hands result, the leaks (decisions grouped by spot, hand class, position, street or line, EV lost worst first) and a round of hands to play again from one leak or all: the misses mixed with decisions played right, shuffled by seed; `only` deals given hands again (Repeat my misses). Each hand has the table as faced and the choices most aggressive first; its answer is for practice_grade. Nothing is solved.
+
+`theta --json call practice_round '{..}'` · `POST /api/practice_round` · MCP tool `practice_round`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `review` | object | yes |  | A my_hands result (its decisions and replays are read). |
+| `by` | "spot" \| "class" \| "position" \| "street" \| "line" |  |  | Group the leaks by spot (street and decision; default), hand class, position, street or line. |
+| `leak` | string |  |  | The leak to drill: a key of `leaks` in the same grouping. None: every leak (Mix all). |
+| `hands` | integer |  |  | Hands in the round (default 12). |
+| `mix_right` | boolean |  |  | Mix in decisions played right, one for every two misses (default true). |
+| `close_only` | boolean |  |  | Only decisions whose two best actions are within close_bb of each other (default false). |
+| `close_bb` | number |  |  | The EV gap in bb that counts as close (default 0.3). |
+| `only` | array of string |  |  | Deal exactly these hands (item ids), e.g. a round's misses. |
+| `seed` | integer |  |  | Seed of the shuffle (repeatable; default 1). |
+
+
+## practice_grade
+
+Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table.
+
+`theta --json call practice_grade '{..}'` · `POST /api/practice_grade` · MCP tool `practice_grade`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `item` | object | yes |  | A hand of practice_round's items, its answer included. |
+| `choice` | any | yes |  | The action picked: its index in the item's choices, or its name ("Call 1.9bb"). |
+
+
+## practice_score
+
+Practice: a round's score from its practice_grade answers (the first answer of each hand): hands played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses to deal again.
+
+`theta --json call practice_score '{..}'` · `POST /api/practice_score` · MCP tool `practice_score`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `answers` | array of object | yes |  | practice_grade results of a round (the first answer of each hand). |
 
 
 ## postflop_best_size

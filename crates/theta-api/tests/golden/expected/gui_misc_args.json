@@ -806,6 +806,7 @@
           "player": "OOP",
           "board": "Kh7d2c5s9h",
           "pot": 10.0,
+          "pot_value": 10.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
