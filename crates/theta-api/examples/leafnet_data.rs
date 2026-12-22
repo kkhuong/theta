@@ -31,7 +31,6 @@
 //! loses at most the spot being solved: lines are written whole, and a half-written last line is dropped on resume.
 
 use std::io::{BufRead, Write};
-use theta_api::realize_solve_flop;
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::realize::{aggregate, equity_vs, solve_flops, FlopRequest, Settings, Spot};
 
@@ -101,14 +100,20 @@ fn main() {
     let fgs_mode = envf("LEAFNET_FGS", 0.0) > 0.0;
     let fgs_depth = envf("LEAFNET_FGS_DEPTH", 2.0) as usize;
     let icm_mode = envf("LEAFNET_ICM", 0.0) > 0.0 || fgs_mode;
-    // LEAFNET_DEVICE=gpu: the flop on the GPU (its own LEAFNET_OFFSET range and file in mac_data.sh).
-    let device = match std::env::var("LEAFNET_DEVICE").as_deref() {
-        Ok("gpu") => FlopDevice::Gpu,
-        Ok("cpu") | Err(_) => FlopDevice::Cpu,
-        Ok(d) => panic!("LEAFNET_DEVICE {d:?}: cpu or gpu"),
+    // LEAFNET_DEVICE=gpu: the flop on the GPU (its own LEAFNET_OFFSET range and file in mac_data.sh); cpu: the CPU;
+    // auto or unset (2026-12-22, GPU everywhere): the shared device decision of each spot's class
+    // `label/2/flop/<size>/<payoff>/none/f32` (theta_postflop::flop_device): the CPU unless `theta tune` measured the
+    // GPU faster for it (a `workers` choice: the GPU for worker 0 of LEAFNET_WORKERS, the CPU for the others). Metal or
+    // CubeCL, whichever this build has.
+    let asked = std::env::var("LEAFNET_DEVICE").unwrap_or_else(|_| "auto".into());
+    let device = match asked.as_str() {
+        "gpu" => Some(FlopDevice::Gpu),
+        "cpu" => Some(FlopDevice::Cpu),
+        "auto" | "" => None,
+        d => panic!("LEAFNET_DEVICE {d:?}: cpu, gpu or auto"),
     };
     // A GPU worker that cannot reach the GPU stops at once (it would skip every spot number otherwise).
-    if device == FlopDevice::Gpu {
+    if device == Some(FlopDevice::Gpu) {
         if let Err(e) = theta_postflop::realize::flop_gpu_ready() {
             eprintln!("LEAFNET_DEVICE=gpu: {e}");
             std::process::exit(2);
@@ -199,24 +204,28 @@ fn main() {
             },
             _ => None,
         };
-        // Why the GPU refused this spot (the CPU then solved it).
+        // Why the GPU refused this spot (the CPU then solved it), and the device it was given.
         let refused = std::sync::Mutex::new(None);
+        let given = std::sync::Mutex::new(device.unwrap_or(FlopDevice::Cpu));
         let solve_on = |r: &FlopRequest, payoff: FlopPayoff| {
-            let (evs, why) = solve_on_device(r, device, payoff)?;
+            let d = match device {
+                Some(d) => d,
+                None => label_device(r, worker, icm_mode),
+            };
+            *given.lock().unwrap() = d;
+            let (evs, why) = solve_on_device(r, d, payoff)?;
             *refused.lock().unwrap() = why;
             Ok(evs)
         };
         let icm_solver = |r: &FlopRequest| solve_on(r, FlopPayoff::Icm(&tour.as_ref().unwrap().0));
         let curve_solver = |r: &FlopRequest| solve_on(r, FlopPayoff::Curve(curve.as_ref().unwrap()));
-        let chips_gpu = |r: &FlopRequest| solve_on(r, FlopPayoff::Chips);
+        let chips = |r: &FlopRequest| solve_on(r, FlopPayoff::Chips);
         let solver: theta_preflop::realize::FlopSolver = if curve.is_some() {
             &curve_solver
         } else if tour.is_some() {
             &icm_solver
-        } else if device == FlopDevice::Gpu {
-            &chips_gpu
         } else {
-            &realize_solve_flop
+            &chips
         };
         let solves = match solve_flops(&spot, &flops, &settings, solver) {
             Ok(s) => s,
@@ -232,7 +241,7 @@ fn main() {
             "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
         });
-        if device == FlopDevice::Gpu {
+        if given.into_inner().unwrap() == FlopDevice::Gpu {
             let why = refused.into_inner().unwrap();
             line["device"] = serde_json::json!(if why.is_some() { "cpu" } else { "gpu" });
             if let Some(why) = why {
@@ -256,4 +265,22 @@ fn main() {
         eprintln!("{n}: {flop} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);
     }
     eprintln!("this run: {written} spots written, {gpu_refused} of them refused by the GPU and solved on the CPU; {skipped} skipped with an error");
+}
+
+/// LEAFNET_DEVICE=auto: the device of a label spot from the shared decision (class `label/2/flop/...`). A `workers`
+/// choice: this process is the GPU worker when it is worker 0 (mac_data.sh starts the workers as processes). A class
+/// that cannot be read, or a decision error: the CPU (labels never wait on the GPU).
+fn label_device(r: &FlopRequest, worker: usize, tournament: bool) -> FlopDevice {
+    use theta_runtime::device::Choice;
+    let b = &r.bets;
+    let bets = theta_postflop::realize::FlopBets { flop: b.flop.clone(), turn: b.turn.clone(), river: b.river.clone(), raise: b.raise.clone(), donk: b.donk.clone(), allin: b.allin, cap: b.cap };
+    let class = theta_postflop::flop_device::class("label", &r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], tournament);
+    let d = class.and_then(|c| theta_postflop::flop_device::decide("auto", &c));
+    match d {
+        Ok(d) => match d.choice {
+            Choice::Workers { .. } if worker != 0 => FlopDevice::Cpu,
+            _ => theta_postflop::flop_device::device_for(&d, Some(theta_runtime::workers::Worker::Gpu)),
+        },
+        Err(_) => FlopDevice::Cpu,
+    }
 }

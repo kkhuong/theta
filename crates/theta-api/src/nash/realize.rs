@@ -10,11 +10,9 @@ use std::sync::Arc;
 use theta_preflop::mc::{McSolver, NodeKind};
 use theta_preflop::realize::{FlopEvs, FlopRequest};
 
-/// theta-preflop's flop solver for realization: theta-postflop's `realize::solve_flop_evs`, or
-/// `solve_flop_evs_curve` when the request carries tournament payoffs.
-pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
+fn flop_bets(r: &FlopRequest) -> theta_postflop::realize::FlopBets {
     let b = &r.bets;
-    let bets = theta_postflop::realize::FlopBets {
+    theta_postflop::realize::FlopBets {
         flop: b.flop.clone(),
         turn: b.turn.clone(),
         river: b.river.clone(),
@@ -22,16 +20,66 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
         donk: b.donk.clone(),
         allin: b.allin,
         cap: b.cap,
-    };
+    }
+}
+
+/// The device decision of a realization flop (class `realize/2/flop/<size>/<payoff>/none/f32`; the shared decision,
+/// theta_postflop::flop_device): the device asked for (`THETA_DEVICE`) else auto from the tuning file. An error (an
+/// unknown device, gpu_only without a GPU) or a flop whose class cannot be read: the CPU, as before 2026-12-22.
+fn flop_decision(r: &FlopRequest) -> Option<theta_runtime::device::Decision> {
     let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
-    let e = match &r.payoff {
-        None => theta_postflop::realize::solve_flop_evs(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations)?,
-        Some(c) => {
-            let curve = theta_postflop::realize::FlopCurve { behind: c.behind, stacks: c.stacks.clone(), values: c.values.clone() };
-            theta_postflop::realize::solve_flop_evs_curve(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, &curve)?
-        }
+    let class = theta_postflop::flop_device::class("realize", &r.board, r.pot, r.eff_stack, &flop_bets(r), ranges, r.payoff.is_some()).ok()?;
+    theta_postflop::flop_device::decide(&theta_runtime::device::requested(None), &class).ok()
+}
+
+thread_local! {
+    /// The last realization flop decision made on this thread (the round's report: `prepare`).
+    static LAST_DECISION: std::cell::RefCell<Option<theta_runtime::device::Decision>> = const { std::cell::RefCell::new(None) };
+}
+
+/// theta-preflop's planner of a spot's flops (`theta_preflop::realize::set_flop_planner`): a GPU worker beside the CPU
+/// workers where the decision uses the GPU (tuned `workers` or `gpu`, or `THETA_DEVICE=gpu`), else None (the CPU).
+fn plan_flops(r: &FlopRequest) -> Option<theta_runtime::workers::Plan> {
+    let d = flop_decision(r)?;
+    let plan = d.choice.uses_gpu().then(|| theta_postflop::flop_device::plan(&d, theta_preflop::realize::FLOPS_AT_ONCE)).map(|mut p| {
+        p.gpu_worker = true;
+        p
+    });
+    LAST_DECISION.with(|l| *l.borrow_mut() = Some(d));
+    plan
+}
+
+/// theta-preflop's flop solver for realization: theta-postflop's `realize::solve_flop_evs_on` with chips or the
+/// request's value curve, on the device of the worker it runs on (`theta_runtime::workers::current`: the GPU worker
+/// solves on the GPU, a CPU worker on the CPU), or outside a worker queue on the decided device. A flop the GPU refuses
+/// (tiny compatible ranges, memory, a GPU failure) is solved on the CPU (`solve_flop_evs_on`).
+pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
+    use theta_postflop::realize::{FlopDevice, FlopPayoff};
+    let bets = flop_bets(r);
+    let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
+    let device = match theta_runtime::workers::current() {
+        Some(theta_runtime::workers::Worker::Gpu) => FlopDevice::Gpu,
+        Some(theta_runtime::workers::Worker::Cpu) => FlopDevice::Cpu,
+        None => flop_decision(r).map_or(FlopDevice::Cpu, |d| theta_postflop::flop_device::device_for(&d, None)),
     };
+    let curve = r.payoff.as_ref().map(|c| theta_postflop::realize::FlopCurve { behind: c.behind, stacks: c.stacks.clone(), values: c.values.clone() });
+    let payoff = match &curve {
+        None => FlopPayoff::Chips,
+        Some(c) => FlopPayoff::Curve(c),
+    };
+    let e = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, payoff)?.evs;
     Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
+}
+
+/// Whether realization flops may run on the GPU on this machine: `THETA_DEVICE` asks for it, or the tuning file has a
+/// `realize/` class that uses the GPU. Such a run is not repeatable to the bit (which flops the GPU worker takes
+/// depends on timing, and the GPU's f32 sums are not the CPU's 16-bit ones), so its rounds are cached apart.
+fn gpu_may_realize() -> bool {
+    let asked = theta_runtime::device::requested(None);
+    if ["gpu", "gpu_only", "both"].contains(&asked.as_str()) {
+        return theta_postflop::realize::flop_gpu_ready().is_ok();
+    }
+    asked == "auto" && theta_postflop::realize::flop_gpu_ready().is_ok() && theta_runtime::tuning::device_table_uses_gpu("realize/")
 }
 
 #[derive(Clone)]
@@ -107,6 +155,11 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     if solver.setup.splash != 0 {
         text.push_str(&format!("splash {}|", solver.setup.splash));
     }
+    // Rounds whose flops may run on the GPU are another calculation (f32 on the GPU, timing-dependent split): their own
+    // files. Nothing changes for CPU-only machines (their keys stay as they were).
+    if gpu_may_realize() {
+        text.push_str("gpu flops|");
+    }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
             if end.players.len() > 1 {
@@ -161,6 +214,8 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         0 => std::thread::available_parallelism().map_or(1, |t| t.get()),
         t => t,
     };
+    theta_preflop::realize::set_flop_planner(plan_flops);
+    let gpu_rounds = gpu_may_realize();
     let mut rounds = Vec::new();
     let mut previous = theta_preflop::realize::Tables::new();
     // Each end's share of the deals in the previous round: how far the preflop ranges still move.
@@ -181,9 +236,19 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         }
         let sampled = started.elapsed().as_secs_f64();
         let mut progress = |line: &str| eprintln!("{line}");
-        let file = cache.as_deref().map(|path| theta_preflop::realize::RoundFile { path, repeatable: threads == 1 });
+        let file = cache.as_deref().map(|path| theta_preflop::realize::RoundFile { path, repeatable: threads == 1 && !gpu_rounds });
+        let _ = theta_preflop::realize::take_flop_devices();
+        LAST_DECISION.with(|l| *l.borrow_mut() = None);
         let (table, report, tables) =
             theta_preflop::realize::compute(solver, &r.settings, round, file, &previous, &solve_flop, &mut progress)?;
+        let [cpu_flops, gpu_flops] = theta_preflop::realize::take_flop_devices();
+        // The round's device, in the run fields every path shares (theta_runtime::device::RunDevice).
+        let device = LAST_DECISION.with(|l| l.borrow_mut().take()).map(|d| {
+            let mut run = theta_runtime::device::RunDevice::of(&d);
+            run.device = if gpu_flops > 0 { "workers" } else { "cpu" }.into();
+            run.workers = Some(json!({"cpu": {"flops": cpu_flops}, "gpu": {"flops": gpu_flops}, "class": d.class}));
+            run.to_json()
+        });
         previous = tables;
         // Every solve of the round came from its file.
         let cached = report.postflop_solves == 0 && report.ends.iter().any(|e| e.source == "cached");
@@ -218,6 +283,9 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         value["sampling_seconds"] = json!(sampled);
         value["cached"] = json!(cached);
         value["frequency_moved"] = json!(moved);
+        if let Some(d) = device {
+            value["run"] = d;
+        }
         rounds.push(value);
     }
     // The seats' EVs, the deals and the visits shown are those of the final sampling: the rounds were played at other

@@ -624,12 +624,70 @@ pub fn solve_flops_with(
     // the tuned value, else every core).
     let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+    // A GPU worker beside the CPU's where the program's planner says so (theta-api: the device decision of the class
+    // `realize/2/flop/...`; GPU everywhere phase 1): the shared worker queue, FLOPS_AT_ONCE CPU workers from the front,
+    // the GPU worker from the back, the solver reading its worker (`theta_runtime::workers::current`). Both on the
+    // realization pool: the GPU worker's checks and check-down game share its threads.
+    let plan = PLANNER.get().zip(flops.first()).and_then(|(planner, (flop, _))| {
+        planner(&FlopRequest {
+            board: flop.clone(),
+            pot: spot.pot,
+            eff_stack: eff,
+            bets: settings.bets.clone(),
+            ranges: ranges.clone(),
+            target_pct: settings.target_pct,
+            max_iterations: settings.max_iterations,
+            payoff: payoff.clone(),
+        })
+    });
+    if let Some(plan) = plan.filter(|p| p.gpu_worker && flops.len() > 1) {
+        use theta_runtime::workers::{run, Job, Worker};
+        let never = std::sync::atomic::AtomicBool::new(false);
+        let plan = theta_runtime::workers::Plan { cpu_workers: plan.cpu_workers.clamp(1, FLOPS_AT_ONCE), gpu_worker: true };
+        // `install` runs the job on a pool thread: the worker is set again there (it is a thread-local).
+        let out = run(flops.len(), plan, &never, |k, w| match pool.install(|| theta_runtime::workers::as_worker(w, || solve_flop(&flops[k]))) {
+            Ok(s) => Job::Done(s),
+            Err(e) => Job::Failed(e),
+        }, |_| {});
+        FLOP_DEVICES.with(|c| {
+            let [cpu, gpu] = c.get();
+            c.set([cpu + out.count(Worker::Cpu), gpu + out.count(Worker::Gpu)]);
+        });
+        return out.into_results();
+    }
     for chunk in flops.chunks(FLOPS_AT_ONCE) {
         for r in pool.install(|| chunk.par_iter().map(solve_flop).collect::<Vec<_>>()) {
             results.push(r?);
         }
     }
+    FLOP_DEVICES.with(|c| {
+        let [cpu, gpu] = c.get();
+        c.set([cpu + results.len(), gpu]);
+    });
     Ok(results)
+}
+
+/// Decides, from a spot's first flop, whether its flops get a GPU worker beside the CPU's (Some(plan) with
+/// `gpu_worker`) or run on the CPU as before (None): set once by the program (theta-api: the shared device decision
+/// for the class `realize/2/flop/...`). Without it (examples, tests calling this crate alone) every flop runs on the CPU.
+pub type FlopPlanner = fn(&FlopRequest) -> Option<theta_runtime::workers::Plan>;
+
+static PLANNER: std::sync::OnceLock<FlopPlanner> = std::sync::OnceLock::new();
+
+/// Sets the [`FlopPlanner`] (the first call wins).
+pub fn set_flop_planner(f: FlopPlanner) {
+    let _ = PLANNER.set(f);
+}
+
+thread_local! {
+    /// Flops solved by [`solve_flops_with`] on this thread so far, by worker (CPU, GPU): [`take_flop_devices`].
+    static FLOP_DEVICES: std::cell::Cell<[usize; 2]> = const { std::cell::Cell::new([0, 0]) };
+}
+
+/// The flops this thread's [`solve_flops_with`] calls solved on the CPU and GPU workers since the last call (a
+/// realization round's report: [`compute`] runs on the caller's thread).
+pub fn take_flop_devices() -> [usize; 2] {
+    FLOP_DEVICES.with(|c| c.replace([0, 0]))
 }
 
 /// Combines per-flop solves (with the flops' weights) into a spot's per-class realization.

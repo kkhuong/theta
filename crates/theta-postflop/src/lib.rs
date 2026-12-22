@@ -25,6 +25,8 @@ pub mod payoff;
 pub mod multiway;
 /// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
 pub mod realize;
+/// The device of the label and realization flop solves (the shared decision, classes label/ and realize/).
+pub mod flop_device;
 pub mod realize3;
 /// The compact storage's shared river subtrees: one shape per river deal, each card's rows.
 pub mod rivers;
