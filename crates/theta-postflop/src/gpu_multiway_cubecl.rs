@@ -985,38 +985,43 @@ pub fn term2(
             lane += tn;
         }
         sync_cube();
-        // Each chunk of card 52 adds the mass of the chunks before it; the last writes the totals.
-        let mut c = t;
-        while c < CHUNKS {
-            let mut run = rv(0.0f32);
-            let mut ra = rv(0.0f32);
-            for i in 0..c {
-                acc_add(&mut run, lds(&cs, i, df), df);
-                acc_add(&mut ra, lds(&cs, i + CHUNKS, df), df);
-            }
-            let before = acc_sum(run, df);
-            let beforea = acc_sum(ra, df);
-            if !flat {
-                for q in (a0 + an * c / CHUNKS)..(a0 + an * (c + 1) / CHUNKS) {
-                    let at = 52 + (q - first);
-                    let x = ld(tab, tb + at, df);
-                    st(tab, tb + at, radd(x, Df { hi: before.hi, lo: before.lo }, df), df);
-                    let x = ld(tab, tba + at, df);
-                    st(tab, tba + at, radd(x, Df { hi: beforea.hi, lo: beforea.lo }, df), df);
+        // Each chunk of card 52 adds the mass of the chunks before it; the last writes the totals. The unit that walked
+        // a chunk (lane 52 + c) also finishes it: its `tab` entries are device memory, which `sync_cube` orders only on
+        // some runtimes (CUDA; not CubeCL-Metal or wgpu), so no other unit may read them yet.
+        let mut lane = t;
+        while lane < 52 + CHUNKS {
+            if lane >= 52 {
+                let c = lane - 52;
+                let mut run = rv(0.0f32);
+                let mut ra = rv(0.0f32);
+                for i in 0..c {
+                    acc_add(&mut run, lds(&cs, i, df), df);
+                    acc_add(&mut ra, lds(&cs, i + CHUNKS, df), df);
                 }
-            }
-            if c == CHUNKS - 1 {
-                let all = radd(before, lds(&cs, c, df), df);
-                let alla = radd(beforea, lds(&cs, c + CHUNKS, df), df);
+                let before = acc_sum(run, df);
+                let beforea = acc_sum(ra, df);
                 if !flat {
-                    let at = 52 + (a0 + an - first);
-                    st(tab, tb + at, Df { hi: all.hi, lo: all.lo }, df);
-                    st(tab, tba + at, Df { hi: alla.hi, lo: alla.lo }, df);
+                    for q in (a0 + an * c / CHUNKS)..(a0 + an * (c + 1) / CHUNKS) {
+                        let at = 52 + (q - first);
+                        let x = ld(tab, tb + at, df);
+                        st(tab, tb + at, radd(x, Df { hi: before.hi, lo: before.lo }, df), df);
+                        let x = ld(tab, tba + at, df);
+                        st(tab, tba + at, radd(x, Df { hi: beforea.hi, lo: beforea.lo }, df), df);
+                    }
                 }
-                sts(&mut ab, 156u32, all, df);
-                sts(&mut ab, 158u32, alla, df);
+                if c == CHUNKS - 1 {
+                    let all = radd(before, lds(&cs, c, df), df);
+                    let alla = radd(beforea, lds(&cs, c + CHUNKS, df), df);
+                    if !flat {
+                        let at = 52 + (a0 + an - first);
+                        st(tab, tb + at, Df { hi: all.hi, lo: all.lo }, df);
+                        st(tab, tba + at, Df { hi: alla.hi, lo: alla.lo }, df);
+                    }
+                    sts(&mut ab, 156u32, all, df);
+                    sts(&mut ab, 158u32, alla, df);
+                }
             }
-            c += tn;
+            lane += tn;
         }
         sync_storage();
         let tol = snap * utab[u + 9] * fv(lds(&ab, 156u32, df), df) * fv(Df { hi: tk.hi, lo: tk.lo }, df);
