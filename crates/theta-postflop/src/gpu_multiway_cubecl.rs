@@ -1591,9 +1591,11 @@ impl GpuMultiwayCubecl {
         self.plan.df
     }
 
-    /// Units per cube of the terminal, reach and per-hand kernels (tuning; 128, 128, 64).
+    /// Units per cube of the terminal, reach and per-hand kernels (tuning; 256, 128, 64 by default), at most what the
+    /// device takes (wgpu: 256; a larger cube would fail every launch).
     pub fn set_threadgroups(&mut self, term: usize, down: usize, hand: usize) {
-        self.tg = [term.clamp(32, 1024) as u32, down.clamp(32, 1024) as u32, hand.clamp(1, 1024) as u32];
+        let max = (self.client.properties().hardware.max_units_per_cube as usize).clamp(32, 1024);
+        self.tg = [term.clamp(32, max) as u32, down.clamp(32, max) as u32, hand.clamp(1, max) as u32];
     }
 
     /// Off: `term` takes every terminal (tuning: what `term2` gains).
