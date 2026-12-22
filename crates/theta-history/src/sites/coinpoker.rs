@@ -9,6 +9,7 @@ use crate::jregex::{Pattern, MULTILINE};
 use crate::jtext::{amount, cards, lines, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_runtime::compat;
 
 pub(crate) struct CoinPoker {
     head: Pattern,
@@ -121,8 +122,13 @@ impl Parser for CoinPoker {
             let mut m = self.action.matcher(line);
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
-                // An unknown name is taken for the first player.
-                let player = find(&hand.seats, m.group(1).unwrap_or("")).unwrap_or(0);
+                // HRC takes an unknown name for the first player; fixed, the line is skipped (a chat line, or
+                // someone not seated, acts for nobody).
+                let player = match find(&hand.seats, m.group(1).unwrap_or("")) {
+                    Ok(p) => p,
+                    Err(_) if compat::hrc() => 0,
+                    Err(_) => continue,
+                };
                 if verb.starts_with("checks") {
                     hand.events.push(action(player, ActionKind::Check, 0.0, false)?);
                 } else if verb.starts_with("folds") {

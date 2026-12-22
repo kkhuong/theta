@@ -292,3 +292,20 @@ fn ggpoker_all_in_is_read() {
     assert!(hrc.iter().all(|a| !a.1));
     assert_eq!(fixed.len(), hrc.len());
 }
+
+/// CoinPoker: HRC gives the action of a name nobody at the table has to the first player; fixed, the line is
+/// skipped, as in the other formats (`chat_line_is_ignored`).
+#[test]
+fn coinpoker_unknown_name_acts_for_nobody() {
+    let text = sample("coinpoker.txt");
+    let chat = text.replacen("alpha folds\n", "alpha folds\nrailbird folds\n", 1);
+    assert_ne!(chat, text);
+    let id = "1234567";
+    let plain = import(&text, Compat::Fixed).hands;
+    let fixed = import(&chat, Compat::Fixed).hands;
+    assert_eq!(hand(&fixed, id).events, hand(&plain, id).events);
+    let hrc = import(&chat, Compat::Hrc).hands;
+    let h = hand(&hrc, id);
+    assert_eq!(actions(h).len(), actions(hand(&plain, id)).len() + 1);
+    assert!(actions(h).iter().any(|a| a.kind == ActionKind::Fold && a.player == 0), "{:?}", actions(h));
+}
