@@ -328,4 +328,4 @@ export const bus = {
 };
 
 /** Hand-offs between pages: a range sent to the editor, ranges sent to the postflop builder. */
-export const handoff = { editor: null, postflop: null, ranges: [] };
+export const handoff = { editor: null, postflop: null, ranges: [], review: null };

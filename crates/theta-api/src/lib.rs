@@ -470,6 +470,29 @@ fn postflop_study_operations() -> Vec<Operation> {
             input_schema: theta_study::myhands::schema(),
         },
         Operation {
+            name: "practice_round",
+            description: "Practice (after GTOpen 1.60): from a my_hands result, the leaks (decisions grouped by spot, hand class, \
+                          position, street or line, EV lost worst first) and a round of hands to play again from one leak or \
+                          all: the misses mixed with decisions played right, shuffled by seed; `only` deals given hands again \
+                          (Repeat my misses). Each hand has the table as faced and the choices most aggressive first; its \
+                          answer is for practice_grade. Nothing is solved.",
+            input_schema: theta_study::practice::round_schema(),
+        },
+        Operation {
+            name: "practice_grade",
+            description: "Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it \
+                          takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and \
+                          cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table.",
+            input_schema: theta_study::practice::grade_schema(),
+        },
+        Operation {
+            name: "practice_score",
+            description: "Practice: a round's score from its practice_grade answers (the first answer of each hand): hands \
+                          played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses \
+                          to deal again.",
+            input_schema: theta_study::practice::score_schema(),
+        },
+        Operation {
             name: "postflop_best_size",
             description: "Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's \
                           first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached \
@@ -654,6 +677,9 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_study" => theta_study::postflop::study(args).map(Output::from),
         "postflop_quiz" => theta_study::postflop::quiz(args).map(Output::from),
         "postflop_report" => theta_study::postflop::report(args).map(Output::from),
+        "practice_round" => theta_study::practice::round(args).map(Output::from),
+        "practice_grade" => theta_study::practice::grade(args).map(Output::from),
+        "practice_score" => theta_study::practice::score(args).map(Output::from),
         "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
         "report_queue" => theta_study::report_queue::run(args).map(Output::from),
         "postflop_report_save" => theta_study::report_file::save(args).map(Output::from),

@@ -326,6 +326,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
                     "action": if played { decision } else { "fold" }, "best": if in_range { decision } else { "fold" },
                     "verdict": r["verdict"], "loss_bb": r3(loss_bb), "loss": r3(loss_units), "units": if icm { "prizes" } else { "bb" },
                     "range": r["range"],
+                    // For Practice (practice.rs): what the play gained over the other action in bb (negative: lost; chip EV
+                    // only, null under ICM), and the hero's preflop action as the table had it (index in the hand).
+                    "edge_bb": r3(if icm { f64::NAN } else { eq * chips / bb }),
+                    "table": {"board": "", "at": h["actions"].as_array().and_then(|v| v.iter().position(|x| x["street"].as_u64() == Some(0) && x["player"].as_u64() == Some(hero as u64)))},
                 }));
             }
         }
@@ -537,6 +541,8 @@ fn postflop_review(
     let mut path = "r:0".to_string();
     let mut street = 1;
     let mut line_words: Vec<String> = Vec::new();
+    // The postflop actions so far in Theta's names (b33 (1.9bb), r50 (6.8bb), Call 1.9bb), with the street, for Practice.
+    let mut line_names: Vec<Value> = Vec::new();
     let hero_pos = if hero == oop { "OOP" } else { "IP" };
     let aggressor = pf.last_raiser;
     let mut facing_cbet = false;
@@ -547,7 +553,7 @@ fn postflop_review(
     let mut post_inv: BTreeMap<usize, f64> = BTreeMap::new();
     let mut last_bet: Option<(usize, f64, bool, f64)> = None;
     let result = (|| -> Result<(), String> {
-        for act in h["actions"].as_array().into_iter().flatten().filter(|x| x["street"].as_u64().unwrap_or(0) >= 1) {
+        for (at, act) in h["actions"].as_array().into_iter().flatten().enumerate().filter(|(_, x)| x["street"].as_u64().unwrap_or(0) >= 1) {
             let st = act["street"].as_u64().unwrap_or(1) as usize;
             while street < st {
                 let card = board.get(street).ok_or("missing card")?.clone();
@@ -638,7 +644,7 @@ fn postflop_review(
                             "action_chips": chips(i), "best_chips": chips(g.best), "played": played,
                             "verdict": g.verdict, "frequency": r3(freqs.get(i).copied().unwrap_or(0.0)),
                             "ev_loss_bb": r3(g.ev_loss / rate / bb), "loss_bb": r3(g.counted_loss / rate / bb), "units": "bb",
-                            "mix": actions.iter().enumerate().map(|(j, x)| json!({"label": label(j), "label_chips": x["label"], "frequency": r3(freqs.get(j).copied().unwrap_or(0.0)), "ev": if icm { r6(evs[j]) } else { r3(evs[j]) }, "ev_bb": r3(evs[j] / rate / bb)})).collect::<Vec<_>>(),
+                            "mix": actions.iter().enumerate().map(|(j, x)| json!({"label": label(j), "name": theta_name(x, inv_before.get(&p).copied().unwrap_or(0.0), bb), "kind": kind_of_action(x), "label_chips": x["label"], "frequency": r3(freqs.get(j).copied().unwrap_or(0.0)), "ev": if icm { r6(evs[j]) } else { r3(evs[j]) }, "ev_bb": r3(evs[j] / rate / bb)})).collect::<Vec<_>>(),
                             "open": {"spot": spot, "line": path, "sizes": sizes},
                         });
                         // A size the tree does not have is graded as its nearest one: say so.
@@ -666,6 +672,12 @@ fn postflop_review(
                         if let Some(o) = odds {
                             d["odds"] = o;
                         }
+                        // The table as the hero faced it, for Practice (practice.rs): the board so far, the pot with every
+                        // bet in it, what there is to call, the hero's chips behind, and the action's index in the hand.
+                        d["table"] = json!({
+                            "board": board[..street.min(board.len())].concat(), "pot_bb": r3(money.pot / bb), "to_call_bb": r3(money.call / bb),
+                            "behind_bb": r3((behind(hero) - post_before.get(&hero).copied().unwrap_or(0.0)) / bb), "at": at, "line": line_names.clone(),
+                        });
                         if a.why != Some(false) && kind != "fold" {
                             let target = actions[i]["to"].is_number().then(|| actions[i]["token"].clone());
                             if let Some(mut w) = why_for(&handle, &path, None, target, &hero_cards, rate * bb) {
@@ -691,6 +703,7 @@ fn postflop_review(
             } else if street == 1 && Some(p) == aggressor && actions[i]["to"].is_number() && first_flop_action_for(&line_words, p == oop) {
                 facing_cbet = true;
             }
+            line_names.push(json!({"street": st, "player": p, "name": theta_name(&actions[i], inv_before.get(&p).copied().unwrap_or(0.0), bb)}));
             let tok = actions[i]["token"].as_str().unwrap_or("").to_string();
             line_words.push(if p == oop { format!("OOP {}", short(&actions[i], bb)) } else { format!("IP {}", short(&actions[i], bb)) });
             path = format!("{path}:{tok}");
@@ -735,6 +748,37 @@ fn fmt_bb(x: f64) -> String {
         s.trim_end_matches('0').trim_end_matches('.').to_string()
     } else {
         s
+    }
+}
+
+/// A tree action in Theta's own names, as the app writes them (simsmodel.js postflopLabel): "Fold", "Check",
+/// "Call 1.9bb", "b33 (1.9bb)", "r50 (6.8bb)" (rNN: the raise as % of the pot after calling, Pio's convention, to
+/// the street total shown), "All-in 36.8bb" (what it puts in now). `mine`: the player's chips on the street before it.
+fn theta_name(a: &Value, mine: f64, bb: f64) -> String {
+    let amount = a["amount"].as_f64().unwrap_or(0.0);
+    let pct = a["pct_pot"].as_f64().unwrap_or(0.0).round();
+    match a["action"].as_str().unwrap_or("") {
+        "fold" => "Fold".into(),
+        "check" => "Check".into(),
+        "call" => format!("Call {}bb", fmt_bb(amount / bb)),
+        _ if a["allin"] == json!(true) => format!("All-in {}bb", fmt_bb(amount / bb)),
+        "bet" => format!("b{pct} ({}bb)", fmt_bb(amount / bb)),
+        "raise" => format!("r{pct} ({}bb)", fmt_bb((mine + amount) / bb)),
+        _ => a["label"].as_str().unwrap_or("").to_string(),
+    }
+}
+
+/// An action's kind for ordering (most aggressive first): allin, raise, bet, call, check, fold.
+fn kind_of_action(a: &Value) -> &'static str {
+    if a["allin"] == json!(true) && a["action"] != "call" && a["action"] != "fold" && a["action"] != "check" {
+        return "allin";
+    }
+    match a["action"].as_str().unwrap_or("") {
+        "fold" => "fold",
+        "check" => "check",
+        "call" => "call",
+        "raise" => "raise",
+        _ => "bet",
     }
 }
 

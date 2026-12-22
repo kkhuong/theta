@@ -1450,8 +1450,10 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
 - A hand read twice (the same site and hand number: one file dropped twice, or a newer export of the same tables) is
   kept once; `duplicates` counts the copies dropped, and a note says so.
 - Result: `decisions` (street, spot (c-bet or check, facing a c-bet, bet or check, facing a bet, push or fold, call a
-  push), position, line, action, theta's best, verdict, `loss_bb`, theta's mix for the combo, `open`: the spot and
-  path to open in Postflop), `mistakes` worst first, `leaks` grouped by street, spot, line, hand class and position,
+  push), position, line, action, theta's best, verdict, `loss_bb`, theta's mix for the combo (each with `name` in Theta's names, `kind`), `open`: the spot and
+  path to open in Postflop, `table`: the table as faced for Practice (board so far, `pot_bb`, `to_call_bb`, `behind_bb`, `at`: the
+  action's index in the hand, `line`: the postflop actions so far in Theta's names), preflop `edge_bb`: what the play gained
+  over the other action, chip EV only), `mistakes` worst first, `leaks` grouped by street, spot, line, hand class and position,
   `stats` (you and theta on the same decisions: VPIP, PFR, 3-bet, short-stack pushes and calls, flop c-bet, fold to a
   c-bet), `trend` (loss by day, per 100 hands), `replays` (players, positions, actions, board per hand, and `end`: how the
   hand ended — `how` showdown or fold, `pot`, `won` per player, what came back uncalled, the cards shown and the
@@ -1503,11 +1505,40 @@ and why that is safe: no Tauri core or plugin commands, files only as the user p
 browser keeps the in-page Save and Open dialogs. `crates/theta-desktop/check-files.sh THETA_BIN` checks Save, Open,
 report files, the autosave and the recent files in the real window.
 
+**Practice** (`practice_round`, `practice_grade`, `practice_score`; the GUI's Practice page, `X`; after GTOpen 1.60.0,
+reimplemented): your own decisions from a My hands review, dealt again one at a time. Nothing is solved: the review
+has already graded every decision against Theta's solves.
+
+    theta --json call practice_round '{"review": REVIEW, "by": "spot", "leak": "Flop · facing a c-bet", "hands": 12, "seed": 7}'
+    theta --json call practice_grade '{"item": ITEM, "choice": "Call 1.95bb"}'
+    theta --json call practice_score '{"answers": [ANSWER, ...]}'
+
+- `practice_round`: `review` is a `my_hands` result. `leaks`: the decisions grouped `by` spot (street and decision,
+  default), hand class, position (your seat against the other player's), street or line, each with `decisions`,
+  `misses`, `loss_bb` (EV lost at the table) and `loss_per_decision`, worst first. `items`: a round of `hands`
+  (default 12) from `leak` (none: every leak), the misses (worst first when there are more than fit) mixed with
+  decisions played right (`mix_right`, default on: one for every two misses), shuffled by `seed`; `close_only` keeps
+  hands whose two best actions are within `close_bb` (default 0.3 bb); `only` deals given item ids (Repeat my misses).
+  An item: `id` (hand:n), `spot_label`, `seat`, `villain`, `cards`, `board` so far, `pot_bb`, `to_call_bb`,
+  `behind_bb`, `ante` and `big_blind` (chips; the ante is each player's), `line` (the actions so far: preflop "to
+  2.2bb", postflop in Theta's names), `choices` most aggressive first (All-in, raises and bets biggest first, Call or
+  Check, Fold; bets bNN and raises rNN as % of the pot, the raise after calling, with the amount: "b33 (1.95bb)", "r50
+  (6.8bb)"), `table` (what you played and its loss), `open` (the spot for Postflop) and `answer` (Theta's mix: each
+  choice's frequency and EV in bb against folding now; EQ, EQR and pot odds for a call faced) for `practice_grade`.
+- `practice_grade`: My Hands' grading (`theta_preflop::grade`): Theta's best action, or one it takes at least 10 % of the
+  time, plays `as_theta` with `loss_bb` 0; otherwise `loss_bb` = best EV − your EV. Also `mix` (frequency, EV and
+  `cost_bb` per choice, best and picked marked), `theta_does` in words ("r50 (6.8bb) 27.6% of the time"), the hand's
+  `ev_bb` with Theta's mix, `equity`, `eqr`, `pot_odds` and `table`. Grading the action played at the table gives My
+  Hands' own loss (tests/practice.rs). Preflop push / call decisions under ICM have no bb EVs (My Hands grades them in
+  prizes): they are graded by Theta's action alone.
+- `practice_score`: from a round's answers (the first answer of each hand counts): `done`, `as_theta`, `misses`,
+  `share`, `loss_bb` beside `table_loss_bb` (what the same decisions cost when played), `by_spot`, `miss_ids`.
+
 ### The GUI
 
 Start `theta-website` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
 top bar has the sections Sims (the Sims home: start a tournament, postflop or cash spot, open a file, continue a
-recent sim; Preflop `P`, Postflop `F`), Play (`G`), Review (My hands `M`, Import `I`) and Tools (Tools `K`, Range
+recent sim; Preflop `P`, Postflop `F`), Play (`G`), Practice (`X`), Review (My hands `M`, Import `I`) and Tools (Tools `K`, Range
 editor `R`, Models `O`, Files `D`), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
 Settings (`⌘/Ctrl+,`), the shortcut list (`?`) and the ⋯ menu (Help, Check for updates, About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
 closes with Escape, Cancel or a click outside it; one holding work (an edited range, Settings or Save with a field
