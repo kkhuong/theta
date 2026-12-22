@@ -387,3 +387,30 @@ bravo_x folds
     assert!(!hrc[0].skip_sb);
     assert_eq!(names(&hrc[0]).last(), Some(&"Hero"));
 }
+
+/// Bovada's "All-in X" gives the chips added and stands for a call, a bet or a raise alike; HRC reads it as a call
+/// always, so an open shove ("Dealer : All-in 8720" over a big blind of 800) was a limp, and an all-in re-raise on
+/// the flop a call. Fixed, an all-in that goes above the largest street total is a raise to that total.
+#[test]
+fn bovada_all_in_that_raises_is_a_raise() {
+    let fixed = import_hands("bovada.txt", Compat::Fixed);
+    let hrc = import_hands("bovada.txt", Compat::Hrc);
+    let shove = |hands: &[Hand]| -> (ActionKind, i64) {
+        let a = actions(hand(hands, "3012345900"))[0];
+        (a.kind, a.amount)
+    };
+    assert_eq!(shove(&fixed), (ActionKind::Raise, 872_000));
+    assert_eq!(shove(&hrc), (ActionKind::Call, 872_000));
+    // The flop: "Bets 200", "Raises 600 to 600", "All-in 1095" (200 + 1,095 = 1,295, a raise), "Call 695".
+    let flop = |hands: &[Hand]| -> Vec<(ActionKind, i64)> {
+        hand(hands, "3012345700").street_actions(1).iter().map(|a| (a.kind, a.amount)).collect()
+    };
+    assert_eq!(
+        flop(&fixed),
+        [(ActionKind::Check, 0), (ActionKind::Raise, 20_000), (ActionKind::Raise, 60_000), (ActionKind::Raise, 129_500), (ActionKind::Call, 69_500)]
+    );
+    assert_eq!(flop(&hrc)[3], (ActionKind::Call, 109_500));
+    // An all-in for less stays a call: "Raises 100 to 100", "All-in(raise) 1545 to 1545", "All-in 1345".
+    let first = actions(hand(&fixed, "3012345678")).into_iter().map(|a| (a.kind, a.amount)).collect::<Vec<_>>();
+    assert_eq!(first.last(), Some(&(ActionKind::Call, 134_500)));
+}

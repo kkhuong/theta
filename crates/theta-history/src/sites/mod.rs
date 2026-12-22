@@ -280,6 +280,43 @@ pub(crate) fn raises_to_totals(hand: &mut Hand, posts: &[(usize, i64)]) {
     }
 }
 
+/// Fixed mode, for Bovada, whose "All-in X" (the chips added) stands for an all-in call, bet or raise alike (only
+/// "All-in(raise)" says it raises), and which the reader takes for a call: an all-in call whose street total goes
+/// above the largest total so far is a bet or raise to that total. Raises are street totals already; `posts` are
+/// the blinds each player posted (index into [`Hand::seats`], hundredths). HRC reads every such line as a call.
+pub(crate) fn all_in_calls_that_raise(hand: &mut Hand, posts: &[(usize, i64)]) {
+    if compat::hrc() {
+        return;
+    }
+    let mut street = vec![0i64; hand.seats.len()];
+    for &(p, chips) in posts {
+        if let Some(s) = street.get_mut(p) {
+            *s += chips;
+        }
+    }
+    for event in hand.events.iter_mut() {
+        match event {
+            Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
+            Event::Action(a) => {
+                let Some(before) = street.get(a.player).copied() else { continue };
+                let most = street.iter().copied().max().unwrap_or(0);
+                match a.kind {
+                    ActionKind::Call => {
+                        let total = before + a.amount;
+                        if a.all_in && total > most {
+                            a.kind = ActionKind::Raise;
+                            a.amount = total;
+                        }
+                        street[a.player] = total;
+                    }
+                    ActionKind::Raise => street[a.player] = a.amount,
+                    ActionKind::Fold | ActionKind::Check => {}
+                }
+            }
+        }
+    }
+}
+
 /// Street number of a board line in the parsers that count from 0: flop 0, turn 1, river 2.
 pub(crate) fn street_from_zero(name: &str) -> i32 {
     match name.chars().next() {
