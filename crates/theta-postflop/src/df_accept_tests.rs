@@ -27,19 +27,22 @@ const WIDE: &str = "22+,A2+,K2+,Q2+,J2+,T2+,92+,82s+,72s+,62s+,52s+,42s+,32s";
 type Run = (&'static str, fn(&mut Game, u32) -> Result<(), String>);
 
 fn kernels() -> Vec<Run> {
-    let mut v: Vec<Run> = vec![
-        ("breadth-first", |g, n| {
+    #[allow(unused_mut)]
+    let mut v: Vec<Run> = vec![];
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    v.extend([
+        ("breadth-first", (|g, n| {
             let mut s = crate::gpu::GpuSolver::new(g)?;
             s.iterate(n)?;
             s.finish(g)
-        }),
+        }) as fn(&mut Game, u32) -> Result<(), String>),
         ("subtree", |g, n| {
             let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
             s.iterate(n)?;
             s.finish(g);
             Ok(())
         }),
-    ];
+    ]);
     #[cfg(feature = "gpu-cubecl")]
     v.push(("cubecl", |g, n| {
         let (client, _) = crate::gpu_cubecl::device()?;
@@ -91,7 +94,7 @@ fn at(g: &Game, path: &str) -> (usize, Vec<f32>, Vec<Vec<f32>>) {
 #[test]
 #[ignore = "measurement"]
 fn df_interior_tiny_compatible_mass() {
-    if !crate::gpu::GpuSolver::available() {
+    if kernels().is_empty() {
         return;
     }
     let sums = if crate::subtree_plan::split_sums() { "split" } else { "f32" };

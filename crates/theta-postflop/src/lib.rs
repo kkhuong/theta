@@ -37,6 +37,9 @@ pub(crate) mod gpu_submit;
 /// Built with every kernel family: Metal, CubeCL, and the WGSL kernel CI still compiles (`gpu-wgpu`).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl", feature = "gpu-wgpu"))]
 pub mod gpu_fault;
+/// The split terminal sums' acceptance test (a hand whose compatible mass turns tiny inside the tree), every GPU kernel.
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod df_accept_tests;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
