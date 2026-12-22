@@ -15,7 +15,7 @@
 # solve their flops on the Mac's GPU (Metal, f32; labels within the solve's 2 % accuracy of the CPU's). Opt-in in every
 # mode (GPU=1) until results/gpu_speed_2026-12-20/leafnet's throughput run shows they add spots per hour. They need a leafnet_data built with
 # --features gpu (GPU_BIN, default BIN; one without it stops at once). Their spot numbers are their own whatever the
-# mode (FGS 9,000,000, ICM 9,500,000; worker k makes FGS when k is even, ICM when odd), in mac_data/data_{fgs,icm}_gpu_w*.jsonl,
+# mode (FGS 9,200,000, ICM 9,500,000: never 9,000,000-9,099,999, the accuracy test spots; worker k makes FGS when k is even, ICM when odd), in mac_data/data_{fgs,icm}_gpu_w*.jsonl,
 # so they never repeat a CPU worker's spot, and they resume after their own last line in any mode (GPU_WORKERS is fixed
 # by the WORKERS_gpu file like a mode's count).
 set -u
@@ -50,7 +50,7 @@ if [ "$gpu" = 1 ]; then
     echo "$gw" > $O/WORKERS_gpu
     nf=$(( (gw + 1) / 2 )); ni=$(( gw / 2 ))
     for k in $(seq 0 $(( gw - 1 ))); do
-      if [ $((k % 2)) = 0 ]; then kind=FGS; j=$((k / 2)); n=$nf; off=9000000; else kind=ICM; j=$((k / 2)); n=$ni; off=9500000; fi
+      if [ $((k % 2)) = 0 ]; then kind=FGS; j=$((k / 2)); n=$nf; off=9200000; else kind=ICM; j=$((k / 2)); n=$ni; off=9500000; fi
       f=$O/data_$(echo $kind | tr A-Z a-z)_gpu_w$j
       env THETA_THREADS=1 LEAFNET_DEVICE=gpu LEAFNET_STOP_AT=$stop LEAFNET_$kind=1 LEAFNET_OFFSET=$off LEAFNET_WORKER=$j LEAFNET_WORKERS=$n \
         nice -n 20 $GBIN/leafnet_data $f.jsonl 100000 >> $f.log 2>&1 &

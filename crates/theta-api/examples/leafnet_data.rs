@@ -175,6 +175,12 @@ fn main() {
             None => slice.next(),
         };
         let Some(n) = next else { break };
+        // The accuracy test sets' spots: a training line there leaks the test into training.
+        if spots::TEST_SPOTS.contains(&n) {
+            eprintln!("spot {n} is in the test sets' numbers {:?}: choose another LEAFNET_OFFSET / ledger range", spots::TEST_SPOTS);
+            drop(feed);
+            std::process::exit(2);
+        }
         if have.contains(&n) {
             if let Some(f) = feed.as_mut() { f.done(n as u64); }
             continue;

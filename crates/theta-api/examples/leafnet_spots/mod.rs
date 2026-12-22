@@ -132,6 +132,14 @@ pub fn mean_weight(solves: &[theta_preflop::realize::FlopSolve], flops: &[(Strin
 }
 
 
+/// Spot numbers of the accuracy test sets: `leafnet_icm_eval` draws its ICM test spots from 9,000,000 (the shipped
+/// nets were judged on 9,000,000-9,000,032; results/leafnet_teacher_2026-12-21's truth is 9,000,000-9,000,023). A spot
+/// is a function of its number in every mode (chips, ICM and FGS draw the same ranges, stack-to-pot ratio, flop and
+/// table), so no training line may carry one of these numbers: `leafnet_data` refuses them and `leafnet_train`
+/// (its own copy of this range) stops on them.
+#[allow(dead_code)]
+pub const TEST_SPOTS: std::ops::Range<usize> = 9_000_000..9_100_000;
+
 /// Refuses a label that is not all numbers: serde_json writes NaN and infinities as `null`, which a reader takes for
 /// a value (the trainer read 0, the check-down). Checks the per-class values and weights and the exploitability.
 #[allow(dead_code)]

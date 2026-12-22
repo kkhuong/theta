@@ -108,6 +108,15 @@ fn spot_rows(l: &serde_json::Value, holdout: bool, o: &RowOpts) -> (Vec<Row>, us
     (out, dropped)
 }
 
+/// Spot numbers of the accuracy test sets (theta-api's `examples/leafnet_spots` `TEST_SPOTS`, the same range): a spot is
+/// a function of its number in every mode, so a training line there is a test spot trained on.
+const TEST_SPOTS: std::ops::Range<u64> = 9_000_000..9_100_000;
+
+/// The training lines (not LEAFNET_EVAL_ONLY's) whose spot number is a test spot.
+fn test_spots_in_training(lines: &[serde_json::Value], from_eval: &[bool]) -> Vec<u64> {
+    lines.iter().zip(from_eval).filter(|(_, &e)| !e).filter_map(|(l, _)| l["n"].as_u64()).filter(|n| TEST_SPOTS.contains(n)).collect()
+}
+
 /// The net the data trains and its inputs: the tournament net with `tour` (LEAFNET_TOUR=1), else the ICM net when any
 /// line has tournament payouts, else the chip net. Returns (icm, inputs).
 fn net_inputs(lines: &[serde_json::Value], tour: bool) -> Result<(bool, usize), String> {
@@ -151,6 +160,8 @@ fn main() {
     if n_sub > 0 {
         eprintln!("{n_sub} subgame samples, weight {sub_weight}");
     }
+    let leaked = test_spots_in_training(&lines, &from_eval);
+    assert!(leaked.is_empty(), "{} training lines are test spots ({:?}, first {:?}): leave those files out", leaked.len(), TEST_SPOTS, &leaked[..leaked.len().min(5)]);
     let fraction: f64 = std::env::var("LEAFNET_FRACTION").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
     let keep = |n: u64| fraction >= 1.0 || ((n.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 11) as f64 / (1u64 << 53) as f64) < fraction;
     let split = split(&lines, keep);
@@ -387,6 +398,32 @@ mod tests {
             let (rows, _) = spot_rows(&chip_line(bad.clone()), false, &opts(false, false));
             assert_eq!(rows.len(), 2 * NUM_CLASSES - 1, "{bad}: the class without a value was trained on");
             assert!(rows.iter().all(|r| r.y != 0.0), "{bad}: trained as a value of 0");
+        }
+    }
+
+    /// The test spots (leafnet_icm_eval's 9,000,000 on) never train: the trainer stops on them, and no data script
+    /// starts a worker whose spot numbers reach them (mac_data.sh's GPU FGS workers started at 9,000,000).
+    #[test]
+    fn test_spots_never_train() {
+        let line = |n: u64| serde_json::json!({"n": n});
+        let lines = [line(2_000_001), line(9_000_005), line(9_000_006), line(9_100_000)];
+        assert_eq!(test_spots_in_training(&lines, &[false, false, true, false]), vec![9_000_005]);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../results/leafnet_fgs_2026-12-20");
+        let script = std::fs::read_to_string(dir.join("mac_data.sh")).unwrap();
+        // Every kind's first spot number (fo=, io=, off=); 100,000 spots per worker and at most 5 workers of a kind (mode
+        // max: 10, half of them each kind), so a kind reaches start + 500,000 (max mode's ICM ends at 8,999,999).
+        let mut starts = Vec::new();
+        for part in script.split(|c: char| c.is_whitespace() || c == ';') {
+            for key in ["fo=", "io=", "off="] {
+                if let Some(v) = part.strip_prefix(key).and_then(|v| v.parse::<u64>().ok()) {
+                    starts.push(v);
+                }
+            }
+        }
+        assert!(starts.len() >= 8, "{starts:?}");
+        for s in starts {
+            let reach = s..s + 5 * 100_000;
+            assert!(reach.end <= TEST_SPOTS.start || reach.start >= TEST_SPOTS.end, "mac_data.sh starts workers at {s}: they reach the test spots {TEST_SPOTS:?}");
         }
     }
 
