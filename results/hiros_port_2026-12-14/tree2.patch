@@ -1,0 +1,27 @@
+--- a/theta/crates/theta-postflop/src/tree.rs	2026-12-13 11:51:35
++++ b/theta/crates/theta-postflop/src/tree.rs	2026-12-14 04:18:13
+@@ -120,8 +120,10 @@
+     pub marked: bool,
+     /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
+     pub dead_branch: bool,
+-    /// Packed `v4_small` row for two through sixteen actions. `None` until the
+-    /// first visit. DCFR does not read it. Seventeen or more actions stay `None`.
++    /// Packed `v4_small` row for two through sixteen actions. `auto` and
++    /// `v4_small` build store the equal pack. A later visit stores it when
++    /// build did not. DCFR does not read it. One child, and seventeen or
++    /// more actions, stay `None`.
+     pub(crate) v4: Option<V4Small>,
+     /// f32 planes for `iterate_v4_large`. `None` until that walk visits a
+     /// node with two through sixteen actions. DCFR does not read it.
+@@ -193,8 +195,9 @@
+ 
+ impl Node {
+     /// Pio's qword at `node+0`. Bit 31 is the packed `v4` row and bit 30 is
+-    /// `v4_large`. Both stay null until a visit stores them. Any other flag
+-    /// uses the float block allocated with the node.
++    /// `v4_large`. Bit 31 stays null until `auto` or `v4_small` build, or a
++    /// visit, stores the pack. Bit 30 stays null until a visit stores it.
++    /// Any other flag uses the float block allocated with the node.
+     pub fn payload_qword_is_null(&self, flags: u64) -> bool {
+         let Node::Action(a) = self else {
+             return true;

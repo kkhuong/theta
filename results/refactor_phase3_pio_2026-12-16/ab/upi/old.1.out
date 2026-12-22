@@ -1,0 +1,54 @@
+set_end_string ok!
+END
+set_range ok!
+END
+set_range ok!
+END
+set_board ok!
+END
+set_pot ok!
+END
+set_eff_stack ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_bet_sizes ok!
+END
+set_cap ok!
+END
+set_allin_threshold ok!
+END
+ERROR: estimate_tree missing/incorrect tree
+END
+build_tree ok! nodes 1759326 memory 4921.4 MB
+END
+go ok!
+END
+wait_for_solver ok!
+END
+EV OOP: 13.819
+EV IP: 41.181
+OOP's MES: 37.671
+IP's MES: 51.531
+Exploitable for: 17.101
+END

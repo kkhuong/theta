@@ -1,0 +1,215 @@
+changed  /steps/4/json/by_class/oop/0/actions/0: 0.0883 -> 0.026
+changed  /steps/4/json/by_class/oop/0/actions/1: 0.9117 -> 0.974
+changed  /steps/4/json/by_class/oop/1/actions/0: 0.006 -> 0.0086
+changed  /steps/4/json/by_class/oop/1/actions/1: 0.994 -> 0.9914
+changed  /steps/4/json/by_class/oop/2/actions/0: 0.0034 -> 0.0523
+changed  /steps/4/json/by_class/oop/2/actions/1: 0.9966 -> 0.9477
+changed  /steps/4/json/by_class/oop/3/actions/0: 0.0013 -> 0.0001
+changed  /steps/4/json/by_class/oop/3/actions/1: 0.9987 -> 0.9999
+changed  /steps/4/json/by_class/oop/4/actions/0: 0.0075 -> 0.0523
+changed  /steps/4/json/by_class/oop/4/actions/1: 0.9925 -> 0.9477
+changed  /steps/4/json/by_class/oop/5/actions/0: 0.0013 -> 0.0018
+changed  /steps/4/json/by_class/oop/5/actions/1: 0.9987 -> 0.9982
+changed  /steps/4/json/by_class/ip_after_check/0/actions: [0.1261, 0.8739] -> [0.1471, 0.4892, 0.3637]
+changed  /steps/4/json/by_class/ip_after_check/1/actions: [0.9156, 0.0844] -> [0.9205, 0.0419, 0.0376]
+changed  /steps/4/json/by_class/ip_after_check/2/actions: [0.3727, 0.6273] -> [0.0067, 0.2405, 0.7528]
+changed  /steps/4/json/by_class/ip_after_check/3/actions: [0.9212, 0.0788] -> [0.9451, 0.0473, 0.0076]
+changed  /steps/4/json/by_class/ip_after_check/4/actions: [0.7687, 0.2313] -> [0.7043, 0.1495, 0.1462]
+changed  /steps/4/json/ip_actions: [{"key": "check", "label": "Check"}, {"key": "bet 50", "label": "Bet 50%"}] -> [{"key": "check", "label": "Check"}, {"key": "bet 50", "label": "Bet 50%"}, {"key": "allin...
+changed  /steps/4/json/overall/oop/0: 0.0141 -> 0.0192
+changed  /steps/4/json/overall/oop/1: 0.986 -> 0.9808
+changed  /steps/4/json/overall/ip_after_check: [0.5518, 0.4481] -> [0.5512, 0.2495, 0.1994]
+changed  /steps/4/json/groups/0/summary/oop/0: 0.0026 -> 0.0267
+changed  /steps/4/json/groups/0/summary/oop/1: 0.9974 -> 0.9733
+changed  /steps/4/json/groups/0/summary/ip_after_check: [0.423, 0.577] -> [0.3921, 0.2823, 0.3256]
+changed  /steps/4/json/groups/1/summary/oop/0: 0.0255 -> 0.0117
+changed  /steps/4/json/groups/1/summary/oop/1: 0.9745 -> 0.9883
+changed  /steps/4/json/groups/1/summary/ip_after_check: [0.6807, 0.3193] -> [0.7103, 0.2166, 0.0731]
+changed  /steps/4/json/groups/2/summary/oop/0: 0.0141 -> 0.0192
+changed  /steps/4/json/groups/2/summary/oop/1: 0.986 -> 0.9808
+changed  /steps/4/json/groups/2/summary/ip_after_check: [0.5518, 0.4481] -> [0.5512, 0.2495, 0.1994]
+changed  /steps/4/json/groups/3/summary/oop/0: 0.0255 -> 0.0117
+changed  /steps/4/json/groups/3/summary/oop/1: 0.9745 -> 0.9883
+changed  /steps/4/json/groups/3/summary/ip_after_check: [0.6807, 0.3193] -> [0.7103, 0.2166, 0.0731]
+changed  /steps/4/json/groups/4/summary/oop/0: 0.0026 -> 0.0267
+changed  /steps/4/json/groups/4/summary/oop/1: 0.9974 -> 0.9733
+changed  /steps/4/json/groups/4/summary/ip_after_check: [0.423, 0.577] -> [0.3921, 0.2823, 0.3256]
+changed  /steps/4/json/groups/5/summary/oop/0: 0.0141 -> 0.0192
+changed  /steps/4/json/groups/5/summary/oop/1: 0.986 -> 0.9808
+changed  /steps/4/json/groups/5/summary/ip_after_check: [0.5518, 0.4481] -> [0.5512, 0.2495, 0.1994]
+changed  /steps/4/json/flops/0/oop/ev: 9.28486448 -> 9.28594503
+changed  /steps/4/json/flops/0/oop/eqr: 1.17894631 -> 1.17908351
+changed  /steps/4/json/flops/0/oop/actions/0/frequency: 0.0255 -> 0.0117
+changed  /steps/4/json/flops/0/oop/actions/0/ev: 10.418 -> 8.575
+changed  /steps/4/json/flops/0/oop/actions/1/frequency: 0.9745 -> 0.9883
+changed  /steps/4/json/flops/0/oop/actions/1/ev: 9.415 -> 9.455
+changed  /steps/4/json/flops/0/oop/by_class/0/actions/0/frequency: 0.1753 -> 0.0413
+changed  /steps/4/json/flops/0/oop/by_class/0/actions/1/frequency: 0.8247 -> 0.9587
+changed  /steps/4/json/flops/0/oop/by_class/1/actions/0/frequency: 0.0087 -> 0.0094
+changed  /steps/4/json/flops/0/oop/by_class/1/actions/1/frequency: 0.9913 -> 0.9906
+changed  /steps/4/json/flops/0/oop/by_class/2/actions/0/frequency: 0.0013 -> 0.0018
+changed  /steps/4/json/flops/0/oop/by_class/2/actions/1/frequency: 0.9987 -> 0.9982
+changed  /steps/4/json/flops/0/ip/ev: 1.71513947 -> 1.71407541
+changed  /steps/4/json/flops/0/ip/eqr: 0.548943311 -> 0.548602748
+changed  /steps/4/json/flops/0/ip/actions_after_check: [{"key": "check", "label": "Check", "frequency": 0.6807, "ev": 0.943}, {"key": "bet 50", "... -> [{"key": "check", "label": "Check", "frequency": 0.7103, "ev": 1.837}, {"key": "bet 50", "...
+changed  /steps/4/json/flops/0/ip/by_class_after_check/0/actions: [{"key": "check", "frequency": 0.2805}, {"key": "bet 50", "frequency": 0.7195}] -> [{"key": "check", "frequency": 0.3352}, {"key": "bet 50", "frequency": 0.4934}, {"key": "a...
+changed  /steps/4/json/flops/0/ip/by_class_after_check/1/actions: [{"key": "check", "frequency": 0.9259}, {"key": "bet 50", "frequency": 0.0741}] -> [{"key": "check", "frequency": 0.9547}, {"key": "bet 50", "frequency": 0.0382}, {"key": "a...
+changed  /steps/4/json/flops/0/ip/by_class_after_check/2/actions: [{"key": "check", "frequency": 0.9212}, {"key": "bet 50", "frequency": 0.0788}] -> [{"key": "check", "frequency": 0.9451}, {"key": "bet 50", "frequency": 0.0473}, {"key": "a...
+changed  /steps/4/json/flops/0/ip/by_class_after_check/3/actions: [{"key": "check", "frequency": 0.9051}, {"key": "bet 50", "frequency": 0.0949}] -> [{"key": "check", "frequency": 0.8675}, {"key": "bet 50", "frequency": 0.0912}, {"key": "a...
+changed  /steps/4/json/flops/0/exploitability_pct: 0.0987977859 -> 0.0307283707
+changed  /steps/4/json/flops/0/iterations: 10 -> 25
+added    /steps/4/json/flops/0/settled: false
+added    /steps/4/json/flops/0/root_movement_pp: 12.74
+added    /steps/4/json/flops/0/settle_warning: {"kind": "unsettled", "movement_pp": 12.74188, "band_pp": 5.0, "span": 0.5, "iterations": ...
+changed  /steps/4/json/flops/1/oop/ev: 7.60189977 -> 7.29925703
+changed  /steps/4/json/flops/1/oop/eqr: 1.11385123 -> 1.06950719
+changed  /steps/4/json/flops/1/oop/actions/0/frequency: 0.0026 -> 0.0267
+changed  /steps/4/json/flops/1/oop/actions/0/ev: 4.53 -> 5.067
+changed  /steps/4/json/flops/1/oop/actions/1/frequency: 0.9974 -> 0.9733
+changed  /steps/4/json/flops/1/oop/actions/1/ev: 7.808 -> 7.609
+changed  /steps/4/json/flops/1/oop/by_class/0/actions/0/frequency: 0.0013 -> 0.0107
+changed  /steps/4/json/flops/1/oop/by_class/0/actions/1/frequency: 0.9987 -> 0.9893
+changed  /steps/4/json/flops/1/oop/by_class/1/actions/0/frequency: 0.0013 -> 0.0073
+changed  /steps/4/json/flops/1/oop/by_class/1/actions/1/frequency: 0.9987 -> 0.9927
+changed  /steps/4/json/flops/1/oop/by_class/2/actions/0/frequency: 0.0034 -> 0.0523
+changed  /steps/4/json/flops/1/oop/by_class/2/actions/1/frequency: 0.9966 -> 0.9477
+changed  /steps/4/json/flops/1/oop/by_class/3/actions/0/frequency: 0.0013 -> 0.0001
+changed  /steps/4/json/flops/1/oop/by_class/3/actions/1/frequency: 0.9987 -> 0.9999
+changed  /steps/4/json/flops/1/oop/by_class/4/actions/0/frequency: 0.0075 -> 0.0523
+changed  /steps/4/json/flops/1/oop/by_class/4/actions/1/frequency: 0.9925 -> 0.9477
+changed  /steps/4/json/flops/1/ip/ev: 3.39810289 -> 3.70074061
+changed  /steps/4/json/flops/1/ip/eqr: 0.813893244 -> 0.886379216
+changed  /steps/4/json/flops/1/ip/actions_after_check: [{"key": "check", "label": "Check", "frequency": 0.423, "ev": 3.166}, {"key": "bet 50", "l... -> [{"key": "check", "label": "Check", "frequency": 0.3921, "ev": 2.295}, {"key": "bet 50", "...
+changed  /steps/4/json/flops/1/ip/by_class_after_check/0/actions: [{"key": "check", "frequency": 0.0065}, {"key": "bet 50", "frequency": 0.9935}] -> [{"key": "check", "frequency": 0.0013}, {"key": "bet 50", "frequency": 0.486}, {"key": "al...
+changed  /steps/4/json/flops/1/ip/by_class_after_check/1/actions: [{"key": "check", "frequency": 0.9056}, {"key": "bet 50", "frequency": 0.0944}] -> [{"key": "check", "frequency": 0.8873}, {"key": "bet 50", "frequency": 0.0455}, {"key": "a...
+changed  /steps/4/json/flops/1/ip/by_class_after_check/2/actions: [{"key": "check", "frequency": 0.3727}, {"key": "bet 50", "frequency": 0.6273}] -> [{"key": "check", "frequency": 0.0067}, {"key": "bet 50", "frequency": 0.2405}, {"key": "a...
+changed  /steps/4/json/flops/1/ip/by_class_after_check/3/actions: [{"key": "check", "frequency": 0.5925}, {"key": "bet 50", "frequency": 0.4075}] -> [{"key": "check", "frequency": 0.4936}, {"key": "bet 50", "frequency": 0.2248}, {"key": "a...
+changed  /steps/4/json/flops/1/exploitability_pct: 0.0443646773 -> 0.0807116537
+changed  /steps/4/json/flops/1/iterations: 10 -> 25
+added    /steps/4/json/flops/1/settled: false
+added    /steps/4/json/flops/1/root_movement_pp: 10.29
+added    /steps/4/json/flops/1/settle_warning: {"kind": "unsettled", "movement_pp": 10.29486, "band_pp": 5.0, "span": 0.5, "iterations": ...
+added    /steps/4/json/spot/bets/ip: {"flop": {"bet": "50", "raise": "55 | a"}}
+added    /steps/4/json/spot/settle: true
+changed  /steps/4/json/in_short/oop/actions/0/frequency: 0.01405 -> 0.0192
+changed  /steps/4/json/in_short/oop/actions/1/frequency: 0.98595 -> 0.9808
+changed  /steps/4/json/in_short/oop/classes/0/from/0/share: 0.59405563 -> 0.595602646
+changed  /steps/4/json/in_short/oop/classes/0/from/1/share: 0.162420578 -> 0.155259442
+changed  /steps/4/json/in_short/oop/classes/0/from/2/share: 0.0990251974 -> 0.10634564
+changed  /steps/4/json/in_short/oop/classes/1/from/0/group: "Two pair or better" -> "Middle and weak pairs"
+changed  /steps/4/json/in_short/oop/classes/1/from/0/share: 0.672740129 -> 0.437946304
+changed  /steps/4/json/in_short/oop/classes/1/from/1/share: 0.251527139 -> 0.26408163
+changed  /steps/4/json/in_short/oop/classes/1/from/2/group: "Middle and weak pairs" -> "Overcards / high card"
+changed  /steps/4/json/in_short/oop/classes/1/from/2/share: 0.0388679785 -> 0.146072943
+changed  /steps/4/json/in_short/oop/furthest/0/flop: "As8s3d" -> "Kh7d2c"
+changed  /steps/4/json/in_short/oop/furthest/0/distance: 0.01145 -> 0.0075
+changed  /steps/4/json/in_short/oop/furthest/1/flop: "Kh7d2c" -> "As8s3d"
+changed  /steps/4/json/in_short/oop/furthest/1/distance: 0.01145 -> 0.0075
+changed  /steps/4/json/in_short/oop/lines/0: "OOP (first to act) bets b50 99% of the time; checks 1% of the time." -> "OOP (first to act) bets b50 98% of the time; checks 2% of the time."
+changed  /steps/4/json/in_short/oop/lines/1: "OOP's b50 bets come mostly from Overpair / top pair (59%), Middle and weak pairs (16%), T... -> "OOP's b50 bets come mostly from Overpair / top pair (60%), Middle and weak pairs (16%), T...
+changed  /steps/4/json/in_short/oop/lines/2: "OOP's checks come mostly from Two pair or better (67%), Overpair / top pair (25%), Middle... -> "OOP's checks come mostly from Middle and weak pairs (44%), Overpair / top pair (26%), Ove...
+changed  /steps/4/json/in_short/ip_after_check/actions: [{"key": "check", "name": "check", "frequency": 0.55185}, {"key": "bet 50", "name": "b50",... -> [{"key": "check", "name": "check", "frequency": 0.5512}, {"key": "bet 50", "name": "b50", ...
+changed  /steps/4/json/in_short/ip_after_check/classes/0/action: "bet 50" -> "allin"
+changed  /steps/4/json/in_short/ip_after_check/classes/0/from/0/share: 0.837357822 -> 0.783307747
+changed  /steps/4/json/in_short/ip_after_check/classes/0/from/1/group: "Middle and weak pairs" -> "Air"
+changed  /steps/4/json/in_short/ip_after_check/classes/0/from/1/share: 0.0717575445 -> 0.0813026818
+changed  /steps/4/json/in_short/ip_after_check/classes/0/from/2/group: "Air" -> "Middle and weak pairs"
+changed  /steps/4/json/in_short/ip_after_check/classes/0/from/2/share: 0.057225995 -> 0.0718542972
+changed  /steps/4/json/in_short/ip_after_check/classes/1/from/0/share: 0.632178525 -> 0.636357853
+changed  /steps/4/json/in_short/ip_after_check/classes/1/from/1/share: 0.154448407 -> 0.141686314
+changed  /steps/4/json/in_short/ip_after_check/classes/1/from/2/group: "Overcards / high card" -> "Overpair / top pair"
+changed  /steps/4/json/in_short/ip_after_check/classes/1/from/2/share: 0.104310722 -> 0.114607887
+changed  /steps/4/json/in_short/ip_after_check/furthest/0/distance: 0.12885 -> 0.1591
+changed  /steps/4/json/in_short/ip_after_check/furthest/1/distance: 0.12885 -> 0.1591
+changed  /steps/4/json/in_short/ip_after_check/lines/0: "IP (after a check) bets b50 45% of the time; checks 55% of the time." -> "IP (after a check) bets b50 25% of the time, goes all-in 20% of the time (45% in all); ch...
+changed  /steps/4/json/in_short/ip_after_check/lines/1: "IP's b50 bets come mostly from Overpair / top pair (84%), Middle and weak pairs (7%), Air... -> "IP's all-ins come mostly from Overpair / top pair (78%), Air (8%), Middle and weak pairs ...
+changed  /steps/4/json/in_short/ip_after_check/lines/2: "IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overcards / high car... -> "IP's checks come mostly from Middle and weak pairs (64%), Air (14%), Overpair / top pair ...
+added    /steps/4/json/unsettled_flops: ["Kh7d2c", "As8s3d"]
+changed  /steps/4/text/1: "  OOP (first to act) bets b50 99% of the time; checks 1% of the time." -> "  OOP (first to act) bets b50 98% of the time; checks 2% of the time."
+changed  /steps/4/text/2: "  OOP's b50 bets come mostly from Overpair / top pair (59%), Middle and weak pairs (16%),... -> "  OOP's b50 bets come mostly from Overpair / top pair (60%), Middle and weak pairs (16%),...
+changed  /steps/4/text/3: "  OOP's checks come mostly from Two pair or better (67%), Overpair / top pair (25%), Midd... -> "  OOP's checks come mostly from Middle and weak pairs (44%), Overpair / top pair (26%), O...
+changed  /steps/4/text/4: "  IP (after a check) bets b50 45% of the time; checks 55% of the time." -> "  IP (after a check) bets b50 25% of the time, goes all-in 20% of the time (45% in all); ...
+changed  /steps/4/text/5: "  IP's b50 bets come mostly from Overpair / top pair (84%), Middle and weak pairs (7%), A... -> "  IP's all-ins come mostly from Overpair / top pair (78%), Air (8%), Middle and weak pair...
+changed  /steps/4/text/6: "  IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overcards / high c... -> "  IP's checks come mostly from Middle and weak pairs (64%), Air (14%), Overpair / top pai...
+changed  /steps/5/json/by_class/oop/0/actions/0: 0.0883 -> 0.026
+changed  /steps/5/json/by_class/oop/0/actions/1: 0.9117 -> 0.974
+changed  /steps/5/json/by_class/oop/1/actions/0: 0.006 -> 0.0086
+changed  /steps/5/json/by_class/oop/1/actions/1: 0.994 -> 0.9914
+changed  /steps/5/json/by_class/oop/2/actions/0: 0.0034 -> 0.0523
+changed  /steps/5/json/by_class/oop/2/actions/1: 0.9966 -> 0.9477
+changed  /steps/5/json/by_class/oop/3/actions/0: 0.0013 -> 0.0001
+changed  /steps/5/json/by_class/oop/3/actions/1: 0.9987 -> 0.9999
+changed  /steps/5/json/by_class/oop/4/actions/0: 0.0075 -> 0.0523
+changed  /steps/5/json/by_class/oop/4/actions/1: 0.9925 -> 0.9477
+changed  /steps/5/json/by_class/oop/5/actions/0: 0.0013 -> 0.0018
+changed  /steps/5/json/by_class/oop/5/actions/1: 0.9987 -> 0.9982
+changed  /steps/5/json/by_class/ip_after_check/0/actions: [0.1261, 0.8739] -> [0.1471, 0.4892, 0.3637]
+changed  /steps/5/json/by_class/ip_after_check/1/actions: [0.9156, 0.0844] -> [0.9205, 0.0419, 0.0376]
+changed  /steps/5/json/by_class/ip_after_check/2/actions: [0.3727, 0.6273] -> [0.0067, 0.2405, 0.7528]
+changed  /steps/5/json/by_class/ip_after_check/3/actions: [0.9212, 0.0788] -> [0.9451, 0.0473, 0.0076]
+changed  /steps/5/json/by_class/ip_after_check/4/actions: [0.7687, 0.2313] -> [0.7043, 0.1495, 0.1462]
+changed  /steps/5/json/ip_actions: [{"key": "check", "label": "Check"}, {"key": "bet 50", "label": "Bet 50%"}] -> [{"key": "check", "label": "Check"}, {"key": "bet 50", "label": "Bet 50%"}, {"key": "allin...
+changed  /steps/5/json/overall/oop/0: 0.0141 -> 0.0192
+changed  /steps/5/json/overall/oop/1: 0.986 -> 0.9808
+changed  /steps/5/json/overall/ip_after_check: [0.5518, 0.4481] -> [0.5512, 0.2495, 0.1994]
+changed  /steps/5/json/groups/0/summary/oop/0: 0.0026 -> 0.0267
+changed  /steps/5/json/groups/0/summary/oop/1: 0.9974 -> 0.9733
+changed  /steps/5/json/groups/0/summary/ip_after_check: [0.423, 0.577] -> [0.3921, 0.2823, 0.3256]
+changed  /steps/5/json/groups/1/summary/oop/0: 0.0255 -> 0.0117
+changed  /steps/5/json/groups/1/summary/oop/1: 0.9745 -> 0.9883
+changed  /steps/5/json/groups/1/summary/ip_after_check: [0.6807, 0.3193] -> [0.7103, 0.2166, 0.0731]
+changed  /steps/5/json/groups/2/summary/oop/0: 0.0141 -> 0.0192
+changed  /steps/5/json/groups/2/summary/oop/1: 0.986 -> 0.9808
+changed  /steps/5/json/groups/2/summary/ip_after_check: [0.5518, 0.4481] -> [0.5512, 0.2495, 0.1994]
+changed  /steps/5/json/groups/3/summary/oop/0: 0.0255 -> 0.0117
+changed  /steps/5/json/groups/3/summary/oop/1: 0.9745 -> 0.9883
+changed  /steps/5/json/groups/3/summary/ip_after_check: [0.6807, 0.3193] -> [0.7103, 0.2166, 0.0731]
+changed  /steps/5/json/groups/4/summary/oop/0: 0.0026 -> 0.0267
+changed  /steps/5/json/groups/4/summary/oop/1: 0.9974 -> 0.9733
+changed  /steps/5/json/groups/4/summary/ip_after_check: [0.423, 0.577] -> [0.3921, 0.2823, 0.3256]
+changed  /steps/5/json/groups/5/summary/oop/0: 0.0141 -> 0.0192
+changed  /steps/5/json/groups/5/summary/oop/1: 0.986 -> 0.9808
+changed  /steps/5/json/groups/5/summary/ip_after_check: [0.5518, 0.4481] -> [0.5512, 0.2495, 0.1994]
+added    /steps/5/json/spot/bets/ip: {"flop": {"bet": "50", "raise": "55 | a"}}
+added    /steps/5/json/spot/settle: true
+changed  /steps/5/json/in_short/oop/actions/0/frequency: 0.01405 -> 0.0192
+changed  /steps/5/json/in_short/oop/actions/1/frequency: 0.98595 -> 0.9808
+changed  /steps/5/json/in_short/oop/classes/0/from/0/share: 0.59405563 -> 0.595602646
+changed  /steps/5/json/in_short/oop/classes/0/from/1/share: 0.162420578 -> 0.155259442
+changed  /steps/5/json/in_short/oop/classes/0/from/2/share: 0.0990251974 -> 0.10634564
+changed  /steps/5/json/in_short/oop/classes/1/from/0/group: "Two pair or better" -> "Middle and weak pairs"
+changed  /steps/5/json/in_short/oop/classes/1/from/0/share: 0.672740129 -> 0.437946304
+changed  /steps/5/json/in_short/oop/classes/1/from/1/share: 0.251527139 -> 0.26408163
+changed  /steps/5/json/in_short/oop/classes/1/from/2/group: "Middle and weak pairs" -> "Overcards / high card"
+changed  /steps/5/json/in_short/oop/classes/1/from/2/share: 0.0388679785 -> 0.146072943
+changed  /steps/5/json/in_short/oop/furthest/0/flop: "As8s3d" -> "Kh7d2c"
+changed  /steps/5/json/in_short/oop/furthest/0/distance: 0.01145 -> 0.0075
+changed  /steps/5/json/in_short/oop/furthest/1/flop: "Kh7d2c" -> "As8s3d"
+changed  /steps/5/json/in_short/oop/furthest/1/distance: 0.01145 -> 0.0075
+changed  /steps/5/json/in_short/oop/lines/0: "OOP (first to act) bets b50 99% of the time; checks 1% of the time." -> "OOP (first to act) bets b50 98% of the time; checks 2% of the time."
+changed  /steps/5/json/in_short/oop/lines/1: "OOP's b50 bets come mostly from Overpair / top pair (59%), Middle and weak pairs (16%), T... -> "OOP's b50 bets come mostly from Overpair / top pair (60%), Middle and weak pairs (16%), T...
+changed  /steps/5/json/in_short/oop/lines/2: "OOP's checks come mostly from Two pair or better (67%), Overpair / top pair (25%), Middle... -> "OOP's checks come mostly from Middle and weak pairs (44%), Overpair / top pair (26%), Ove...
+changed  /steps/5/json/in_short/ip_after_check/actions: [{"key": "check", "name": "check", "frequency": 0.55185}, {"key": "bet 50", "name": "b50",... -> [{"key": "check", "name": "check", "frequency": 0.5512}, {"key": "bet 50", "name": "b50", ...
+changed  /steps/5/json/in_short/ip_after_check/classes/0/action: "bet 50" -> "allin"
+changed  /steps/5/json/in_short/ip_after_check/classes/0/from/0/share: 0.837357822 -> 0.783307747
+changed  /steps/5/json/in_short/ip_after_check/classes/0/from/1/group: "Middle and weak pairs" -> "Air"
+changed  /steps/5/json/in_short/ip_after_check/classes/0/from/1/share: 0.0717575445 -> 0.0813026818
+changed  /steps/5/json/in_short/ip_after_check/classes/0/from/2/group: "Air" -> "Middle and weak pairs"
+changed  /steps/5/json/in_short/ip_after_check/classes/0/from/2/share: 0.057225995 -> 0.0718542972
+changed  /steps/5/json/in_short/ip_after_check/classes/1/from/0/share: 0.632178525 -> 0.636357853
+changed  /steps/5/json/in_short/ip_after_check/classes/1/from/1/share: 0.154448407 -> 0.141686314
+changed  /steps/5/json/in_short/ip_after_check/classes/1/from/2/group: "Overcards / high card" -> "Overpair / top pair"
+changed  /steps/5/json/in_short/ip_after_check/classes/1/from/2/share: 0.104310722 -> 0.114607887
+changed  /steps/5/json/in_short/ip_after_check/furthest/0/distance: 0.12885 -> 0.1591
+changed  /steps/5/json/in_short/ip_after_check/furthest/1/distance: 0.12885 -> 0.1591
+changed  /steps/5/json/in_short/ip_after_check/lines/0: "IP (after a check) bets b50 45% of the time; checks 55% of the time." -> "IP (after a check) bets b50 25% of the time, goes all-in 20% of the time (45% in all); ch...
+changed  /steps/5/json/in_short/ip_after_check/lines/1: "IP's b50 bets come mostly from Overpair / top pair (84%), Middle and weak pairs (7%), Air... -> "IP's all-ins come mostly from Overpair / top pair (78%), Air (8%), Middle and weak pairs ...
+changed  /steps/5/json/in_short/ip_after_check/lines/2: "IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overcards / high car... -> "IP's checks come mostly from Middle and weak pairs (64%), Air (14%), Overpair / top pair ...
+added    /steps/5/json/unsettled_flops: ["Kh7d2c", "As8s3d"]
+changed  /steps/5/text/1: "  OOP (first to act) bets b50 99% of the time; checks 1% of the time." -> "  OOP (first to act) bets b50 98% of the time; checks 2% of the time."
+changed  /steps/5/text/2: "  OOP's b50 bets come mostly from Overpair / top pair (59%), Middle and weak pairs (16%),... -> "  OOP's b50 bets come mostly from Overpair / top pair (60%), Middle and weak pairs (16%),...
+changed  /steps/5/text/3: "  OOP's checks come mostly from Two pair or better (67%), Overpair / top pair (25%), Midd... -> "  OOP's checks come mostly from Middle and weak pairs (44%), Overpair / top pair (26%), O...
+changed  /steps/5/text/4: "  IP (after a check) bets b50 45% of the time; checks 55% of the time." -> "  IP (after a check) bets b50 25% of the time, goes all-in 20% of the time (45% in all); ...
+changed  /steps/5/text/5: "  IP's b50 bets come mostly from Overpair / top pair (84%), Middle and weak pairs (7%), A... -> "  IP's all-ins come mostly from Overpair / top pair (78%), Air (8%), Middle and weak pair...
+changed  /steps/5/text/6: "  IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overcards / high c... -> "  IP's checks come mostly from Middle and weak pairs (64%), Air (14%), Overpair / top pai...
+# 16 added, 0 removed, 202 changed

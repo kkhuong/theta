@@ -1,0 +1,936 @@
+{
+  "case": "tree_preview_raise_sizes",
+  "about": "tree_preview: raise sizes caller_extra on/off and seat_sizes (6-max 1000bb, no ante)",
+  "steps": [
+    {
+      "op": "tree_preview",
+      "json": {
+        "seats": [
+          "LJ",
+          "HJ",
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "positions": [
+          "UTG",
+          "HJ",
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "big_blind": 1.0,
+        "start_equity": [
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0
+        ],
+        "columns": [
+          "Action",
+          "Amt [BB]",
+          "Player",
+          "Street"
+        ],
+        "counts": {
+          "preflop": 2121,
+          "flop": 0,
+          "turn": 0,
+          "river": 0,
+          "decisions": 2121,
+          "ends": 2523,
+          "nodes": 4644
+        },
+        "preview_decisions": 2122,
+        "root_rows": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        "decisions": {
+          "$array_len": 2122,
+          "$sha": "6b5c54ffa3c4b5b7",
+          "$sample": [
+            {
+              "i": 0,
+              "v": {
+                "index": 0,
+                "path": "[]",
+                "parent": null,
+                "player": 0,
+                "seat": "LJ",
+                "position": "UTG",
+                "street": 0,
+                "street_name": "PRE",
+                "actions": [
+                  {
+                    "action": "F",
+                    "kind": "fold",
+                    "label": "F",
+                    "amount": 0.0,
+                    "amount_bb": 0.0,
+                    "amount_text": "0.00 ",
+                    "all_in": false,
+                    "child": 1
+                  },
+                  {
+                    "action": "R3",
+                    "kind": "raise",
+                    "label": "R ",
+                    "amount": 3.0,
+                    "amount_bb": 3.0,
+                    "amount_text": "3.00 ",
+                    "all_in": false,
+                    "child": 741
+                  }
+                ],
+                "rows": [
+                  [
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ]
+                ]
+              }
+            },
+            {
+              "i": 1,
+              "v": {
+                "index": 1,
+                "path": "[F]",
+                "parent": [
+                  0,
+                  0
+                ],
+                "player": 1,
+                "seat": "HJ",
+                "position": "HJ",
+                "street": 0,
+                "street_name": "PRE",
+                "actions": [
+                  {
+                    "action": "F",
+                    "kind": "fold",
+                    "label": "F",
+                    "amount": 0.0,
+                    "amount_bb": 0.0,
+                    "amount_text": "0.00 ",
+                    "all_in": false,
+                    "child": 2
+                  },
+                  {
+                    "action": "R3",
+                    "kind": "raise",
+                    "label": "R ",
+                    "amount": 3.0,
+                    "amount_bb": 3.0,
+                    "amount_text": "3.00 ",
+                    "all_in": false,
+                    "child": 208
+                  }
+                ],
+                "rows": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ]
+                ]
+              }
+            },
+            {
+              "i": 1061,
+              "v": {
+                "$sha": "1cca5c2d88b4d267",
+                "$json_len": 438
+              }
+            },
+            {
+              "i": 2121,
+              "v": {
+                "$sha": "dd51ee56cce0d824",
+                "$json_len": 439
+              }
+            }
+          ]
+        },
+        "lines": {
+          "$array_len": 2122,
+          "$sha": "b139d14b92a907d6",
+          "$sample": [
+            {
+              "i": 0,
+              "v": "[]|0|[F];[R3]"
+            },
+            {
+              "i": 1,
+              "v": "[F]|1|[F];[R3]"
+            },
+            {
+              "i": 1061,
+              "v": "[R3, F, C3, C3, F, R18, R39.6, F, R1000]|5|[F];[C982]"
+            },
+            {
+              "i": 2121,
+              "v": "[R3, R9, R19.8, R1000, C999.5, C999, C997, C991]|2|[F];[C980.2]"
+            }
+          ]
+        }
+      },
+      "text": [
+        "2121 decisions (preflop 2121, flop 0, turn 0, river 0), 2523 ends",
+        "R       3.00  UTG   PRE",
+        "R       3.00  HJ    PRE",
+        "R       3.00  CO    PRE",
+        "R       3.00  BU    PRE",
+        "R       3.00  SB    PRE"
+      ]
+    },
+    {
+      "op": "tree_preview",
+      "json": {
+        "seats": [
+          "LJ",
+          "HJ",
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "positions": [
+          "UTG",
+          "HJ",
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "big_blind": 1.0,
+        "start_equity": [
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0
+        ],
+        "columns": [
+          "Action",
+          "Amt [BB]",
+          "Player",
+          "Street"
+        ],
+        "counts": {
+          "preflop": 2121,
+          "flop": 0,
+          "turn": 0,
+          "river": 0,
+          "decisions": 2121,
+          "ends": 2523,
+          "nodes": 4644
+        },
+        "preview_decisions": 2122,
+        "root_rows": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        "decisions": {
+          "$array_len": 2122,
+          "$sha": "6bdf9c82915d43c5",
+          "$sample": [
+            {
+              "i": 0,
+              "v": {
+                "index": 0,
+                "path": "[]",
+                "parent": null,
+                "player": 0,
+                "seat": "LJ",
+                "position": "UTG",
+                "street": 0,
+                "street_name": "PRE",
+                "actions": [
+                  {
+                    "action": "F",
+                    "kind": "fold",
+                    "label": "F",
+                    "amount": 0.0,
+                    "amount_bb": 0.0,
+                    "amount_text": "0.00 ",
+                    "all_in": false,
+                    "child": 1
+                  },
+                  {
+                    "action": "R3",
+                    "kind": "raise",
+                    "label": "R ",
+                    "amount": 3.0,
+                    "amount_bb": 3.0,
+                    "amount_text": "3.00 ",
+                    "all_in": false,
+                    "child": 741
+                  }
+                ],
+                "rows": [
+                  [
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ]
+                ]
+              }
+            },
+            {
+              "i": 1,
+              "v": {
+                "index": 1,
+                "path": "[F]",
+                "parent": [
+                  0,
+                  0
+                ],
+                "player": 1,
+                "seat": "HJ",
+                "position": "HJ",
+                "street": 0,
+                "street_name": "PRE",
+                "actions": [
+                  {
+                    "action": "F",
+                    "kind": "fold",
+                    "label": "F",
+                    "amount": 0.0,
+                    "amount_bb": 0.0,
+                    "amount_text": "0.00 ",
+                    "all_in": false,
+                    "child": 2
+                  },
+                  {
+                    "action": "R3",
+                    "kind": "raise",
+                    "label": "R ",
+                    "amount": 3.0,
+                    "amount_bb": 3.0,
+                    "amount_text": "3.00 ",
+                    "all_in": false,
+                    "child": 208
+                  }
+                ],
+                "rows": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ]
+                ]
+              }
+            },
+            {
+              "i": 1061,
+              "v": {
+                "$sha": "8fcb77e82c378069",
+                "$json_len": 438
+              }
+            },
+            {
+              "i": 2121,
+              "v": {
+                "$sha": "dd51ee56cce0d824",
+                "$json_len": 439
+              }
+            }
+          ]
+        },
+        "lines": {
+          "$array_len": 2122,
+          "$sha": "4d1f5122758971e5",
+          "$sample": [
+            {
+              "i": 0,
+              "v": "[]|0|[F];[R3]"
+            },
+            {
+              "i": 1,
+              "v": "[F]|1|[F];[R3]"
+            },
+            {
+              "i": 1061,
+              "v": "[R3, F, C3, C3, F, R12, R26.4, F, R1000]|5|[F];[C988]"
+            },
+            {
+              "i": 2121,
+              "v": "[R3, R9, R19.8, R1000, C999.5, C999, C997, C991]|2|[F];[C980.2]"
+            }
+          ]
+        }
+      },
+      "text": [
+        "2121 decisions (preflop 2121, flop 0, turn 0, river 0), 2523 ends",
+        "R       3.00  UTG   PRE",
+        "R       3.00  HJ    PRE",
+        "R       3.00  CO    PRE",
+        "R       3.00  BU    PRE",
+        "R       3.00  SB    PRE"
+      ]
+    },
+    {
+      "op": "tree_preview",
+      "json": {
+        "seats": [
+          "LJ",
+          "HJ",
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "positions": [
+          "UTG",
+          "HJ",
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "big_blind": 1.0,
+        "start_equity": [
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0,
+          1000.0
+        ],
+        "columns": [
+          "Action",
+          "Amt [BB]",
+          "Player",
+          "Street"
+        ],
+        "counts": {
+          "preflop": 2121,
+          "flop": 0,
+          "turn": 0,
+          "river": 0,
+          "decisions": 2121,
+          "ends": 2523,
+          "nodes": 4644
+        },
+        "preview_decisions": 2122,
+        "root_rows": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            1
+          ]
+        ],
+        "decisions": {
+          "$array_len": 2122,
+          "$sha": "ee01fe4866dfa6d7",
+          "$sample": [
+            {
+              "i": 0,
+              "v": {
+                "index": 0,
+                "path": "[]",
+                "parent": null,
+                "player": 0,
+                "seat": "LJ",
+                "position": "UTG",
+                "street": 0,
+                "street_name": "PRE",
+                "actions": [
+                  {
+                    "action": "F",
+                    "kind": "fold",
+                    "label": "F",
+                    "amount": 0.0,
+                    "amount_bb": 0.0,
+                    "amount_text": "0.00 ",
+                    "all_in": false,
+                    "child": 1
+                  },
+                  {
+                    "action": "R3",
+                    "kind": "raise",
+                    "label": "R ",
+                    "amount": 3.0,
+                    "amount_bb": 3.0,
+                    "amount_text": "3.00 ",
+                    "all_in": false,
+                    "child": 741
+                  }
+                ],
+                "rows": [
+                  [
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ]
+                ]
+              }
+            },
+            {
+              "i": 1,
+              "v": {
+                "index": 1,
+                "path": "[F]",
+                "parent": [
+                  0,
+                  0
+                ],
+                "player": 1,
+                "seat": "HJ",
+                "position": "HJ",
+                "street": 0,
+                "street_name": "PRE",
+                "actions": [
+                  {
+                    "action": "F",
+                    "kind": "fold",
+                    "label": "F",
+                    "amount": 0.0,
+                    "amount_bb": 0.0,
+                    "amount_text": "0.00 ",
+                    "all_in": false,
+                    "child": 2
+                  },
+                  {
+                    "action": "R3",
+                    "kind": "raise",
+                    "label": "R ",
+                    "amount": 3.0,
+                    "amount_bb": 3.0,
+                    "amount_text": "3.00 ",
+                    "all_in": false,
+                    "child": 208
+                  }
+                ],
+                "rows": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ]
+                ]
+              }
+            },
+            {
+              "i": 1061,
+              "v": {
+                "$sha": "1cca5c2d88b4d267",
+                "$json_len": 438
+              }
+            },
+            {
+              "i": 2121,
+              "v": {
+                "$sha": "dd51ee56cce0d824",
+                "$json_len": 439
+              }
+            }
+          ]
+        },
+        "lines": {
+          "$array_len": 2122,
+          "$sha": "e2ae701135fe684a",
+          "$sample": [
+            {
+              "i": 0,
+              "v": "[]|0|[F];[R3]"
+            },
+            {
+              "i": 1,
+              "v": "[F]|1|[F];[R3]"
+            },
+            {
+              "i": 1061,
+              "v": "[R3, F, C3, C3, F, R18, R39.6, F, R1000]|5|[F];[C982]"
+            },
+            {
+              "i": 2121,
+              "v": "[R3, R9, R19.8, R1000, C999.5, C999, C997, C991]|2|[F];[C980.2]"
+            }
+          ]
+        }
+      },
+      "text": [
+        "2121 decisions (preflop 2121, flop 0, turn 0, river 0), 2523 ends",
+        "R       3.00  UTG   PRE",
+        "R       3.00  HJ    PRE",
+        "R       2.50  CO    PRE",
+        "R       3.00  BU    PRE",
+        "R       3.00  SB    PRE"
+      ]
+    },
+    {
+      "op": "tree_preview",
+      "error": "tree: caller_extra is a share, 0 or more"
+    },
+    {
+      "op": "tree_preview",
+      "json": {
+        "seats": [
+          "SB",
+          "BB"
+        ],
+        "positions": [
+          "SB",
+          "BB"
+        ],
+        "big_blind": 1.0,
+        "start_equity": [
+          30.0,
+          30.0
+        ],
+        "columns": [
+          "Action",
+          "Amt [BB]",
+          "Player",
+          "Street"
+        ],
+        "counts": {
+          "preflop": 4,
+          "flop": 0,
+          "turn": 0,
+          "river": 0,
+          "decisions": 4,
+          "ends": 5,
+          "nodes": 9
+        },
+        "preview_decisions": 5,
+        "root_rows": [
+          [
+            0,
+            1
+          ]
+        ],
+        "decisions": [
+          {
+            "index": 0,
+            "path": "[]",
+            "parent": null,
+            "player": 0,
+            "seat": "SB",
+            "position": "SB",
+            "street": 0,
+            "street_name": "PRE",
+            "actions": [
+              {
+                "action": "F",
+                "kind": "fold",
+                "label": "F",
+                "amount": 0.0,
+                "amount_bb": 0.0,
+                "amount_text": "0.00 ",
+                "all_in": false,
+                "child": 1
+              },
+              {
+                "action": "R2",
+                "kind": "raise",
+                "label": "R ",
+                "amount": 2.0,
+                "amount_bb": 2.0,
+                "amount_text": "2.00 ",
+                "all_in": false,
+                "child": 2
+              }
+            ],
+            "rows": [
+              [
+                0,
+                1
+              ]
+            ]
+          },
+          {
+            "index": 1,
+            "path": "[F]",
+            "parent": [
+              0,
+              0
+            ],
+            "player": 1,
+            "seat": "BB",
+            "position": "BB",
+            "street": 0,
+            "street_name": "PRE",
+            "actions": [
+              {
+                "action": "X",
+                "kind": "check",
+                "label": "X",
+                "amount": 0.0,
+                "amount_bb": 0.0,
+                "amount_text": "0.00 ",
+                "all_in": false,
+                "child": null
+              }
+            ],
+            "rows": []
+          },
+          {
+            "index": 2,
+            "path": "[R2]",
+            "parent": [
+              0,
+              1
+            ],
+            "player": 1,
+            "seat": "BB",
+            "position": "BB",
+            "street": 0,
+            "street_name": "PRE",
+            "actions": [
+              {
+                "action": "F",
+                "kind": "fold",
+                "label": "F",
+                "amount": 0.0,
+                "amount_bb": 0.0,
+                "amount_text": "0.00 ",
+                "all_in": false,
+                "child": null
+              },
+              {
+                "action": "R6",
+                "kind": "raise",
+                "label": "3B ",
+                "amount": 6.0,
+                "amount_bb": 6.0,
+                "amount_text": "6.00 ",
+                "all_in": false,
+                "child": 3
+              }
+            ],
+            "rows": [
+              [
+                2,
+                1
+              ]
+            ]
+          },
+          {
+            "index": 3,
+            "path": "[R2, R6]",
+            "parent": [
+              2,
+              1
+            ],
+            "player": 0,
+            "seat": "SB",
+            "position": "SB",
+            "street": 0,
+            "street_name": "PRE",
+            "actions": [
+              {
+                "action": "F",
+                "kind": "fold",
+                "label": "F",
+                "amount": 0.0,
+                "amount_bb": 0.0,
+                "amount_text": "0.00 ",
+                "all_in": false,
+                "child": null
+              },
+              {
+                "action": "R30",
+                "kind": "raise",
+                "label": "4B ",
+                "amount": 30.0,
+                "amount_bb": 30.0,
+                "amount_text": "30.0 ",
+                "all_in": true,
+                "child": 4
+              }
+            ],
+            "rows": [
+              [
+                3,
+                1
+              ]
+            ]
+          },
+          {
+            "index": 4,
+            "path": "[R2, R6, R30]",
+            "parent": [
+              3,
+              1
+            ],
+            "player": 1,
+            "seat": "BB",
+            "position": "BB",
+            "street": 0,
+            "street_name": "PRE",
+            "actions": [
+              {
+                "action": "F",
+                "kind": "fold",
+                "label": "F",
+                "amount": 0.0,
+                "amount_bb": 0.0,
+                "amount_text": "0.00 ",
+                "all_in": false,
+                "child": null
+              },
+              {
+                "action": "C24",
+                "kind": "call",
+                "label": "C",
+                "amount": 24.0,
+                "amount_bb": 24.0,
+                "amount_text": "24.0 ",
+                "all_in": true,
+                "child": null
+              }
+            ],
+            "rows": [
+              [
+                4,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "text": [
+        "4 decisions (preflop 4, flop 0, turn 0, river 0), 5 ends",
+        "R       2.00  SB    PRE"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+[package]
+name = "theta-history"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "Hand histories (compatibility layer): the parsers of about twenty sites, the hand model, the writer, tracker rows, the import_hands JSON view, the VAULT reader"
+
+[dependencies]
+# Betting model (HandSetup, ActionKind), hands, cards, the evaluator, bounties: the preflop engine's types.
+theta-preflop = { path = "../theta-preflop" }
+# HRC mode (THETA_COMPAT=hrc) changes what some parsers accept.
+theta-runtime = { path = "../theta-runtime" }
+# The parsers' Java patterns, translated in src/jregex.rs.
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+# preserve_order: the import_hands view keeps the order it is written in (the API's JSON).
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+# float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

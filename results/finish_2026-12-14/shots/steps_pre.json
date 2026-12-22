@@ -1,0 +1,8 @@
+["(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Open…').click();return 1})()",
+ {"wait": 600},
+ "(()=>{const d=document.querySelector('dialog[open]');d.querySelector('input.mono').value='hands/odd_chips.hrcz';[...d.querySelectorAll('footer button')].find(b=>b.textContent==='Open').click();return 2})()",
+ {"wait": 5000},
+ "(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save…').click();return 3})()",
+ {"wait": 600},
+ "(()=>{const d=document.querySelector('dialog[open]');[...d.querySelectorAll('[role=radio]')].find(b=>b.textContent.startsWith('Small')).click();return 4})()",
+ {"wait": 300}]

@@ -1,0 +1,294 @@
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1633:32
+     |
+1633 |             wg.w[i] = f32::new(1.0e30);
+     |                                ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+     = note: `#[warn(float_literal_f32_fallback)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1643:33
+     |
+1643 |             wg.cf[i] = f32::new(1.0e30);
+     |                                 ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1648:35
+     |
+1648 |             wg.ctot[i] = f32::new(1.0e30);
+     |                                   ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1651:31
+     |
+1651 |         wg.t1[lid] = f32::new(1.0e30);
+     |                               ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1653:34
+     |
+1653 |             wg.g[lid] = f32::new(1.0e30);
+     |                                  ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: unused variable: `i`
+   --> crates/theta-postflop/src/fp8.rs:372:27
+    |
+372 |                     .map(|i| {
+    |                           ^ help: if this is intentional, prefix it with an underscore: `_i`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:326:17
+    |
+326 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+330 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:450:17
+    |
+450 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+454 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:552:17
+    |
+552 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+558 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:566:17
+    |
+566 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+572 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:580:17
+    |
+580 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+589 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:581:17
+    |
+581 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+590 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `ns` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:610:18
+    |
+610 |     let mut ns = 0usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+620 |         ns = tab[sgb + 53] as usize;
+    |         --------------------------- `ns` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:622:19
+    |
+622 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+634 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:623:19
+    |
+623 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+635 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:624:19
+    |
+624 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+636 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:625:19
+    |
+625 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+637 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: value assigned to `k1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:662:18
+    |
+662 |     let mut k1 = 1usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+726 |         k1 = max((ns + s.tg - 1) / s.tg, 1usize);
+    |         ---------------------------------------- `k1` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1026:17
+     |
+1026 |     let mut x = 0.0f32;
+     |                 ^^^^^^ this value is reassigned later and never used
+...
+1034 |         x = regrets[roff + k * np + h];
+     |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1193:19
+     |
+1193 |     let mut cf0 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1205 |         cf0 = f32::reinterpret(tab[ci]);
+     |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1194:19
+     |
+1194 |     let mut cf1 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1206 |         cf1 = f32::reinterpret(tab[ci + 1]);
+     |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1195:19
+     |
+1195 |     let mut cf2 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1207 |         cf2 = f32::reinterpret(tab[ci + 2]);
+     |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1196:19
+     |
+1196 |     let mut cf3 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1208 |         cf3 = f32::reinterpret(tab[ci + 3]);
+     |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: unused variable: `native`
+    --> crates/theta-postflop/src/gpu_cubecl.rs:2540:48
+     |
+2540 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+     |                                                ^^^^^^ help: if this is intentional, prefix it with an underscore: `_native`
+
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib test) generated 28 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 7 suggestions)
+    Finished `release` profile [optimized] target(s) in 0.20s
+     Running unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/56d2b21c95cccfef/out/theta_postflop-56d2b21c95cccfef)
+
+running 6 tests
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07101, other rounding 0.07113, CubeCL 0.07105; EV OOP 46.78995 / 46.78989; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.08989, other rounding 0.08996, CubeCL 0.08979; EV OOP 43.93498 / 43.93502; action frequencies CPU-vs-other 0.003 points, CubeCL-vs-CPU 0.004
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 16-bit rounding: 0 of 161900 codes and scales differ from the CPU
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07642 vs 47.07642
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+bunching Ks 7d 2c 5h li false: exploitability 0.12749 vs 0.12455, OOP EV 47.35179 vs 47.35397
+bunching Ks 7d 2c 5h li true: exploitability 0.41460 vs 0.24452, OOP EV 47.36050 vs 47.36095
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h CompactLevers { trim: false, share: false }: compact exploitability CPU 0.15045, other rounding 0.15453, CubeCL 0.15649; EV OOP 43.93936 / 43.93956; action frequencies CPU-vs-other 0.050 points, CubeCL-vs-CPU 0.061
+Ks 7d 2c 5h CompactLevers { trim: false, share: true }: compact exploitability CPU 0.15045, other rounding 0.15453, CubeCL 0.15649; EV OOP 43.93936 / 43.93956; action frequencies CPU-vs-other 0.050 points, CubeCL-vs-CPU 0.061
+Ks 7d 2c 5h CompactLevers { trim: true, share: false }: compact exploitability CPU 0.15833, other rounding 0.15453, CubeCL 0.15176; EV OOP 43.93949 / 43.93930; action frequencies CPU-vs-other 0.021 points, CubeCL-vs-CPU 0.046
+Ks 7d 2c 5h CompactLevers { trim: true, share: true }: compact exploitability CPU 0.15833, other rounding 0.15453, CubeCL 0.15176; EV OOP 43.93949 / 43.93930; action frequencies CPU-vs-other 0.021 points, CubeCL-vs-CPU 0.046
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 8-bit encoder: 0 of 163 rows differ from the CPU (182320 codes)
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s units 1: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Ks 7d 2c 5h 9s units 4: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Ks 7d 2c 5h 9s units 48: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Qh Jd 4c 4s 9h units 1: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+Qh Jd 4c 4s 9h units 4: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+Qh Jd 4c 4s 9h units 48: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+wide river: exploitability 0.194558 vs 0.194557, OOP EV 45.131889 vs 45.131888, strategy gap largest 4.46e-5 mean 4.20e-7
+turn units 1: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+turn units 6: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+turn units 48: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+low_memory river: exploitability 0.21859 vs 0.21860
+ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 156 filtered out; finished in 20.74s
+

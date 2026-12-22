@@ -1,0 +1,169 @@
+NVIDIA_DRIVER_CAPABILITIES=compute,display,graphics,utility,video
+NVIDIA_VISIBLE_DEVICES=void
+--- /proc/driver/nvidia/version
+NVRM version: NVIDIA UNIX x86_64 Kernel Module  570.195.03  Sat Sep 20 01:10:00 UTC 2025
+GCC version:  gcc version 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04) 
+--- /dev
+crw-rw-rw- 1 nobody nogroup 195, 254 Oct 13 17:20 /dev/nvidia-modeset
+crw-rw-rw- 1 nobody nogroup 507,   0 Oct 13 17:20 /dev/nvidia-uvm
+crw-rw-rw- 1 nobody nogroup 507,   1 Oct 13 17:20 /dev/nvidia-uvm-tools
+crw-rw-rw- 1 nobody nogroup 195,   1 Oct 13 17:20 /dev/nvidia1
+crw-rw-rw- 1 nobody nogroup 195, 255 Oct 13 17:20 /dev/nvidiactl
+
+/dev/dri:
+total 0
+drwxr-xr-x 2 root   root          80 Dec 20 09:16 by-path
+crw-rw---- 1 nobody nogroup 226,   2 Oct 13 17:20 card2
+crw-rw---- 1 nobody nogroup 226, 130 Oct 13 17:20 renderD130
+
+/dev/nvidia-caps:
+total 0
+--- /usr/lib/x86_64-linux-gnu/*nvidia*
+lrwxrwxrwx 1 root   root          27 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0 -> libEGL_nvidia.so.570.195.03
+-rw-r--r-- 1 nobody nogroup  1358016 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.570.195.03
+lrwxrwxrwx 1 root   root          33 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1 -> libGLESv1_CM_nvidia.so.570.195.03
+-rw-r--r-- 1 nobody nogroup    63896 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.570.195.03
+lrwxrwxrwx 1 root   root          30 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2 -> libGLESv2_nvidia.so.570.195.03
+-rw-r--r-- 1 nobody nogroup   113040 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.570.195.03
+lrwxrwxrwx 1 root   root          27 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0 -> libGLX_nvidia.so.570.195.03
+-rw-r--r-- 1 nobody nogroup  1207872 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.570.195.03
+lrwxrwxrwx 1 root   root          24 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so -> libnvidia-allocator.so.1
+lrwxrwxrwx 1 root   root          33 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 -> libnvidia-allocator.so.570.195.03
+-rw-r--r-- 1 nobody nogroup   177128 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.570.195.03
+lrwxrwxrwx 1 root   root          18 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so -> libnvidia-cfg.so.1
+lrwxrwxrwx 1 root   root          27 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.1 -> libnvidia-cfg.so.570.195.03
+-rw-r--r-- 1 nobody nogroup   403416 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.570.195.03
+lrwxrwxrwx 1 root   root          26 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1 -> libnvidia-egl-gbm.so.1.1.2
+-rw-r--r-- 1 nobody nogroup    22768 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.2
+lrwxrwxrwx 1 root   root          31 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1 -> libnvidia-egl-wayland.so.1.1.17
+-rw-r--r-- 1 nobody nogroup    81624 Feb  9  2025 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1.1.17
+-rw-r--r-- 1 nobody nogroup 33959888 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.570.195.03
+lrwxrwxrwx 1 root   root          21 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so -> libnvidia-encode.so.1
+lrwxrwxrwx 1 root   root          30 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1 -> libnvidia-encode.so.570.195.03
+-rw-r--r-- 1 nobody nogroup   297688 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.570.195.03
+lrwxrwxrwx 1 root   root          18 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so -> libnvidia-fbc.so.1
+lrwxrwxrwx 1 root   root          27 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so.1 -> libnvidia-fbc.so.570.195.03
+-rw-r--r-- 1 nobody nogroup   335776 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so.570.195.03
+-rw-r--r-- 1 nobody nogroup 35986664 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.570.195.03
+-rw-r--r-- 1 nobody nogroup   599224 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.570.195.03
+-rw-r--r-- 1 nobody nogroup  9300688 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.570.195.03
+-rw-r--r-- 1 nobody nogroup 63745800 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.570.195.03
+lrwxrwxrwx 1 root   root          17 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so -> libnvidia-ml.so.1
+lrwxrwxrwx 1 root   root          26 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 -> libnvidia-ml.so.570.195.03
+-rw-r--r-- 1 nobody nogroup  2213880 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.570.195.03
+lrwxrwxrwx 1 root   root          27 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1 -> libnvidia-ngx.so.570.195.03
+-rw-r--r-- 1 nobody nogroup  4574456 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.570.195.03
+lrwxrwxrwx 1 root   root          19 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so -> libnvidia-nvvm.so.4
+lrwxrwxrwx 1 root   root          28 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.4 -> libnvidia-nvvm.so.570.195.03
+-rw-r--r-- 1 nobody nogroup 81983008 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.570.195.03
+lrwxrwxrwx 1 root   root          30 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.1 -> libnvidia-opencl.so.570.195.03
+-rw-r--r-- 1 nobody nogroup 65758768 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.570.195.03
+lrwxrwxrwx 1 root   root          26 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so -> libnvidia-opticalflow.so.1
+lrwxrwxrwx 1 root   root          35 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1 -> libnvidia-opticalflow.so.570.195.03
+-rw-r--r-- 1 nobody nogroup    67704 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.570.195.03
+-rw-r--r-- 1 nobody nogroup    10176 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.570.195.03
+-rw-r--r-- 1 nobody nogroup    10168 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11.so.570.195.03
+lrwxrwxrwx 1 root   root          29 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so -> libnvidia-ptxjitcompiler.so.1
+lrwxrwxrwx 1 root   root          38 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1 -> libnvidia-ptxjitcompiler.so.570.195.03
+-rw-r--r-- 1 nobody nogroup 38251952 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.570.195.03
+-rw-r--r-- 1 nobody nogroup 98279904 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.570.195.03
+-rw-r--r-- 1 nobody nogroup    18632 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.570.195.03
+lrwxrwxrwx 1 root   root          33 Dec 20 09:16 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1 -> libnvidia-vksc-core.so.570.195.03
+-rw-r--r-- 1 nobody nogroup 11204952 Sep 26  2025 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.570.195.03
+
+/usr/lib/x86_64-linux-gnu/nvidia:
+total 0
+drwxr-xr-x 2 root root 98 Dec 20 09:16 xorg
+--- ldconfig -p | grep -i nvidia
+	libvdpau_nvidia.so.1 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.1
+	libvdpau_nvidia.so (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so
+	libnvidia-vksc-core.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1
+	libnvidia-tls.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tls.so.570.195.03
+	libnvidia-rtcore.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-rtcore.so.570.195.03
+	libnvidia-ptxjitcompiler.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1
+	libnvidia-ptxjitcompiler.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so
+	libnvidia-pkcs11.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-pkcs11.so.570.195.03
+	libnvidia-pkcs11-openssl3.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.570.195.03
+	libnvidia-opticalflow.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1
+	libnvidia-opticalflow.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-opticalflow.so
+	libnvidia-opencl.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-opencl.so.1
+	libnvidia-nvvm.so.4 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-nvvm.so.4
+	libnvidia-nvvm.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-nvvm.so
+	libnvidia-ngx.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-ngx.so.1
+	libnvidia-ml.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-ml.so.1
+	libnvidia-ml.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-ml.so
+	libnvidia-gpucomp.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-gpucomp.so.570.195.03
+	libnvidia-glvkspirv.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.570.195.03
+	libnvidia-glsi.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-glsi.so.570.195.03
+	libnvidia-glcore.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-glcore.so.570.195.03
+	libnvidia-fbc.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-fbc.so.1
+	libnvidia-fbc.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-fbc.so
+	libnvidia-encode.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-encode.so.1
+	libnvidia-encode.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-encode.so
+	libnvidia-eglcore.so.570.195.03 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-eglcore.so.570.195.03
+	libnvidia-egl-wayland.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1
+	libnvidia-egl-gbm.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1
+	libnvidia-cfg.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-cfg.so.1
+	libnvidia-cfg.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-cfg.so
+	libnvidia-allocator.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-allocator.so.1
+	libnvidia-allocator.so (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-allocator.so
+	libGLX_nvidia.so.0 (libc6,x86-64) => /lib/x86_64-linux-gnu/libGLX_nvidia.so.0
+	libGLESv2_nvidia.so.2 (libc6,x86-64) => /lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2
+	libGLESv1_CM_nvidia.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1
+	libEGL_nvidia.so.0 (libc6,x86-64) => /lib/x86_64-linux-gnu/libEGL_nvidia.so.0
+--- ICD files
+/etc/vulkan/icd.d:
+total 4
+-rw-r--r-- 1 nobody nogroup 140 Sep 20  2025 nvidia_icd.json
+
+/usr/share/vulkan/icd.d:
+total 32
+-rw-r--r-- 1 root root 137 Oct 26 20:00 asahi_icd.json
+-rw-r--r-- 1 root root 141 Oct 26 20:00 gfxstream_vk_icd.json
+-rw-r--r-- 1 root root 143 Oct 26 20:00 intel_hasvk_icd.json
+-rw-r--r-- 1 root root 137 Oct 26 20:00 intel_icd.json
+-rw-r--r-- 1 root root 135 Oct 26 20:00 lvp_icd.json
+-rw-r--r-- 1 root root 139 Oct 26 20:00 nouveau_icd.json
+-rw-r--r-- 1 root root 138 Oct 26 20:00 radeon_icd.json
+-rw-r--r-- 1 root root 138 Oct 26 20:00 virtio_icd.json
+--- mounts with nvidia
+tmpfs /run/nvidia-persistenced/socket tmpfs ro,nosuid,nodev,noexec,relatime,size=6560692k,mode=755,inode64 0 0
+/dev/sda3 /usr/bin/nvidia-cuda-mps-control ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/bin/nvidia-cuda-mps-server ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/bin/nvidia-debugdump ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/bin/nvidia-persistenced ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/bin/nvidia-smi ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /etc/vulkan/icd.d/nvidia_icd.json ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /etc/vulkan/implicit_layer.d/nvidia_layers.json ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.2 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland.so.1.1.17 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-fbc.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/share/nvidia/nvoptix.bin ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/firmware/nvidia/570.195.03/gsp_ga10x.bin ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/firmware/nvidia/570.195.03/gsp_tu10x.bin ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.570.195.03 ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/share/X11/xorg.conf.d/10-nvidia.conf ext4 ro,nosuid,nodev,relatime 0 0
+/dev/sda3 /usr/share/egl/egl_external_platform.d/10_nvidia_wayland.json ext4 ro,nosuid,nodev,relatime 0 0

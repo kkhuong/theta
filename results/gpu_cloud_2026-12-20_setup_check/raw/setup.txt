@@ -1,0 +1,1105 @@
++0000 [setup] system: Linux x86_64 (Ubuntu 24.04.5 LTS), packages: apt-get, in a container
++0000 [setup] cpu: Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz (144 threads)
++0000 [setup] gpu: NVIDIA GeForce RTX 4090 (NVIDIA driver 580.196.07)
++0000 [setup] build: gpu-wgpu (the portable kernel (Vulkan))
++0000 info: downloading installer
++0001 info: profile set to minimal
++0001 info: default host tuple is x86_64-unknown-linux-gnu
++0001 info: syncing channel updates for stable-x86_64-unknown-linux-gnu
++0001 info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
++0001 info: downloading 3 components
++0013 info: default toolchain set to stable-x86_64-unknown-linux-gnu
++0013 
++0013   stable-x86_64-unknown-linux-gnu installed - rustc 1.100.1 (20ddd0171 2026-11-25)
++0013 
++0013 
++0013 Rust is installed now. Great!
++0014 
++0014 To get started you may need to restart your current shell.
++0014 This would reload your PATH environment variable to include
++0014 Cargo's bin directory ($HOME/.cargo/bin).
++0014 
++0014 To configure your current shell, you need to source the
++0014 corresponding env file under $HOME/.cargo.
++0014 
++0014 Consider running the right command for your shell (note the leading DOT):
++0014 . "$HOME/.cargo/env" # For sh/ash/dash/pdksh/bash
++0014 cargo:rerun-if-env-changed=CC_x86_64-unknown-linux-gnu
++0014 CC_x86_64-unknown-linux-gnu = None
++0014 cargo:rerun-if-env-changed=CC_x86_64_unknown_linux_gnu
++0014 CC_x86_64_unknown_linux_gnu = None
++0014 cargo:rerun-if-env-changed=HOST_CC
++0014 HOST_CC = None
++0014 cargo:rerun-if-env-changed=CC
++0014 CC = None
++0014 cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
++0014 cargo:warning=Compiler family detection failed due to error: ToolNotFound: failed to find tool "cc": No such file or directory (os error 2)
++0014 cargo:rerun-if-env-changed=CPATH
++0014 cargo:rerun-if-env-changed=C_INCLUDE_PATH
++0014 cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
++0014 cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
++0014 cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
++0014 cargo:rerun-if-env-changed=COMPILER_PATH
++0014 cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
++0014 cargo:rerun-if-env-changed=GCC_EXEC_PREFIX
++0014 cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
++0014 CRATE_CC_NO_DEFAULTS = None
++0014 cargo:rerun-if-env-changed=CPPFLAGS
++0014 CPPFLAGS = None
++0014 cargo:rerun-if-env-changed=HOST_CPPFLAGS
++0014 HOST_CPPFLAGS = None
++0014 cargo:rerun-if-env-changed=CPPFLAGS_x86_64_unknown_linux_gnu
++0014 CPPFLAGS_x86_64_unknown_linux_gnu = None
++0014 cargo:rerun-if-env-changed=CPPFLAGS_x86_64-unknown-linux-gnu
++0014 CPPFLAGS_x86_64-unknown-linux-gnu = None
++0014 cargo:rerun-if-env-changed=CFLAGS
++0014 CFLAGS = None
++0014 cargo:rerun-if-env-changed=HOST_CFLAGS
++0014 HOST_CFLAGS = None
++0014 cargo:rerun-if-env-changed=CFLAGS_x86_64_unknown_linux_gnu
++0014 CFLAGS_x86_64_unknown_linux_gnu = None
++0014 cargo:rerun-if-env-changed=CFLAGS_x86_64-unknown-linux-gnu
++0014 CFLAGS_x86_64-unknown-linux-gnu = None
++0014 warn: no default linker (`cc`) was found in your PATH
++0014 warn: many Rust crates require a system C toolchain to build
++0014 [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get update -qq
++0016 [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends build-essential pkg-config
++0037 debconf: delaying package configuration, since apt-utils is not installed
++0037 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 8539 files and directories currently installed.)
++0037 Preparing to unpack .../dpkg_1.22.6ubuntu6.7_amd64.deb ...
++0037 Unpacking dpkg (1.22.6ubuntu6.7) over (1.22.6ubuntu6.6) ...
++0038 Setting up dpkg (1.22.6ubuntu6.7) ...
++0038 Selecting previously unselected package libjansson4:amd64.
++0038 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 8539 files and directories currently installed.)
++0038 Preparing to unpack .../00-libjansson4_2.14-2build2_amd64.deb ...
++0038 Unpacking libjansson4:amd64 (2.14-2build2) ...
++0038 Selecting previously unselected package xz-utils.
++0038 Preparing to unpack .../01-xz-utils_5.6.1+really5.4.5-1ubuntu0.4_amd64.deb ...
++0038 Unpacking xz-utils (5.6.1+really5.4.5-1ubuntu0.4) ...
++0038 Selecting previously unselected package binutils-common:amd64.
++0038 Preparing to unpack .../02-binutils-common_2.42-4ubuntu2.12_amd64.deb ...
++0038 Unpacking binutils-common:amd64 (2.42-4ubuntu2.12) ...
++0038 Selecting previously unselected package libsframe1:amd64.
++0038 Preparing to unpack .../03-libsframe1_2.42-4ubuntu2.12_amd64.deb ...
++0038 Unpacking libsframe1:amd64 (2.42-4ubuntu2.12) ...
++0038 Selecting previously unselected package libbinutils:amd64.
++0038 Preparing to unpack .../04-libbinutils_2.42-4ubuntu2.12_amd64.deb ...
++0038 Unpacking libbinutils:amd64 (2.42-4ubuntu2.12) ...
++0038 Selecting previously unselected package libctf-nobfd0:amd64.
++0038 Preparing to unpack .../05-libctf-nobfd0_2.42-4ubuntu2.12_amd64.deb ...
++0038 Unpacking libctf-nobfd0:amd64 (2.42-4ubuntu2.12) ...
++0038 Selecting previously unselected package libctf0:amd64.
++0038 Preparing to unpack .../06-libctf0_2.42-4ubuntu2.12_amd64.deb ...
++0038 Unpacking libctf0:amd64 (2.42-4ubuntu2.12) ...
++0038 Selecting previously unselected package libgprofng0:amd64.
++0038 Preparing to unpack .../07-libgprofng0_2.42-4ubuntu2.12_amd64.deb ...
++0038 Unpacking libgprofng0:amd64 (2.42-4ubuntu2.12) ...
++0038 Selecting previously unselected package binutils-x86-64-linux-gnu.
++0038 Preparing to unpack .../08-binutils-x86-64-linux-gnu_2.42-4ubuntu2.12_amd64.deb ...
++0038 Unpacking binutils-x86-64-linux-gnu (2.42-4ubuntu2.12) ...
++0038 Selecting previously unselected package binutils.
++0038 Preparing to unpack .../09-binutils_2.42-4ubuntu2.12_amd64.deb ...
++0038 Unpacking binutils (2.42-4ubuntu2.12) ...
++0038 Selecting previously unselected package libc-dev-bin.
++0038 Preparing to unpack .../10-libc-dev-bin_2.39-0ubuntu8.13_amd64.deb ...
++0038 Unpacking libc-dev-bin (2.39-0ubuntu8.13) ...
++0038 Selecting previously unselected package linux-libc-dev:amd64.
++0038 Preparing to unpack .../11-linux-libc-dev_6.8.0-155.155_amd64.deb ...
++0038 Unpacking linux-libc-dev:amd64 (6.8.0-155.155) ...
++0038 Selecting previously unselected package libcrypt-dev:amd64.
++0038 Preparing to unpack .../12-libcrypt-dev_1%3a4.4.36-4build1_amd64.deb ...
++0038 Unpacking libcrypt-dev:amd64 (1:4.4.36-4build1) ...
++0038 Selecting previously unselected package rpcsvc-proto.
++0038 Preparing to unpack .../13-rpcsvc-proto_1.4.2-0ubuntu7_amd64.deb ...
++0038 Unpacking rpcsvc-proto (1.4.2-0ubuntu7) ...
++0038 Selecting previously unselected package libc6-dev:amd64.
++0038 Preparing to unpack .../14-libc6-dev_2.39-0ubuntu8.13_amd64.deb ...
++0038 Unpacking libc6-dev:amd64 (2.39-0ubuntu8.13) ...
++0039 Selecting previously unselected package gcc-13-base:amd64.
++0039 Preparing to unpack .../15-gcc-13-base_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking gcc-13-base:amd64 (13.3.0-6ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libisl23:amd64.
++0039 Preparing to unpack .../16-libisl23_0.26-3build1.1_amd64.deb ...
++0039 Unpacking libisl23:amd64 (0.26-3build1.1) ...
++0039 Selecting previously unselected package libmpfr6:amd64.
++0039 Preparing to unpack .../17-libmpfr6_4.2.1-1build1.1_amd64.deb ...
++0039 Unpacking libmpfr6:amd64 (4.2.1-1build1.1) ...
++0039 Selecting previously unselected package libmpc3:amd64.
++0039 Preparing to unpack .../18-libmpc3_1.3.1-1build1.1_amd64.deb ...
++0039 Unpacking libmpc3:amd64 (1.3.1-1build1.1) ...
++0039 Selecting previously unselected package cpp-13-x86-64-linux-gnu.
++0039 Preparing to unpack .../19-cpp-13-x86-64-linux-gnu_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking cpp-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package cpp-13.
++0039 Preparing to unpack .../20-cpp-13_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking cpp-13 (13.3.0-6ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package cpp-x86-64-linux-gnu.
++0039 Preparing to unpack .../21-cpp-x86-64-linux-gnu_4%3a13.2.0-7ubuntu1_amd64.deb ...
++0039 Unpacking cpp-x86-64-linux-gnu (4:13.2.0-7ubuntu1) ...
++0039 Selecting previously unselected package cpp.
++0039 Preparing to unpack .../22-cpp_4%3a13.2.0-7ubuntu1_amd64.deb ...
++0039 Unpacking cpp (4:13.2.0-7ubuntu1) ...
++0039 Selecting previously unselected package libcc1-0:amd64.
++0039 Preparing to unpack .../23-libcc1-0_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libcc1-0:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libgomp1:amd64.
++0039 Preparing to unpack .../24-libgomp1_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libgomp1:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libitm1:amd64.
++0039 Preparing to unpack .../25-libitm1_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libitm1:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libatomic1:amd64.
++0039 Preparing to unpack .../26-libatomic1_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libatomic1:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libasan8:amd64.
++0039 Preparing to unpack .../27-libasan8_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libasan8:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package liblsan0:amd64.
++0039 Preparing to unpack .../28-liblsan0_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking liblsan0:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libtsan2:amd64.
++0039 Preparing to unpack .../29-libtsan2_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libtsan2:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libubsan1:amd64.
++0039 Preparing to unpack .../30-libubsan1_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libubsan1:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libhwasan0:amd64.
++0039 Preparing to unpack .../31-libhwasan0_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libhwasan0:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libquadmath0:amd64.
++0039 Preparing to unpack .../32-libquadmath0_14.2.0-4ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libquadmath0:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package libgcc-13-dev:amd64.
++0039 Preparing to unpack .../33-libgcc-13-dev_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking libgcc-13-dev:amd64 (13.3.0-6ubuntu2~24.04.2) ...
++0039 Selecting previously unselected package gcc-13-x86-64-linux-gnu.
++0039 Preparing to unpack .../34-gcc-13-x86-64-linux-gnu_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0039 Unpacking gcc-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2) ...
++0040 Selecting previously unselected package gcc-13.
++0040 Preparing to unpack .../35-gcc-13_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0040 Unpacking gcc-13 (13.3.0-6ubuntu2~24.04.2) ...
++0040 Selecting previously unselected package gcc-x86-64-linux-gnu.
++0040 Preparing to unpack .../36-gcc-x86-64-linux-gnu_4%3a13.2.0-7ubuntu1_amd64.deb ...
++0040 Unpacking gcc-x86-64-linux-gnu (4:13.2.0-7ubuntu1) ...
++0040 Selecting previously unselected package gcc.
++0040 Preparing to unpack .../37-gcc_4%3a13.2.0-7ubuntu1_amd64.deb ...
++0040 Unpacking gcc (4:13.2.0-7ubuntu1) ...
++0040 Selecting previously unselected package libstdc++-13-dev:amd64.
++0040 Preparing to unpack .../38-libstdc++-13-dev_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0040 Unpacking libstdc++-13-dev:amd64 (13.3.0-6ubuntu2~24.04.2) ...
++0040 Selecting previously unselected package g++-13-x86-64-linux-gnu.
++0040 Preparing to unpack .../39-g++-13-x86-64-linux-gnu_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0040 Unpacking g++-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2) ...
++0040 Selecting previously unselected package g++-13.
++0040 Preparing to unpack .../40-g++-13_13.3.0-6ubuntu2~24.04.2_amd64.deb ...
++0040 Unpacking g++-13 (13.3.0-6ubuntu2~24.04.2) ...
++0040 Selecting previously unselected package g++-x86-64-linux-gnu.
++0040 Preparing to unpack .../41-g++-x86-64-linux-gnu_4%3a13.2.0-7ubuntu1_amd64.deb ...
++0040 Unpacking g++-x86-64-linux-gnu (4:13.2.0-7ubuntu1) ...
++0040 Selecting previously unselected package g++.
++0040 Preparing to unpack .../42-g++_4%3a13.2.0-7ubuntu1_amd64.deb ...
++0040 Unpacking g++ (4:13.2.0-7ubuntu1) ...
++0040 Selecting previously unselected package make.
++0040 Preparing to unpack .../43-make_4.3-4.1build2_amd64.deb ...
++0040 Unpacking make (4.3-4.1build2) ...
++0040 Selecting previously unselected package libdpkg-perl.
++0040 Preparing to unpack .../44-libdpkg-perl_1.22.6ubuntu6.7_all.deb ...
++0040 Unpacking libdpkg-perl (1.22.6ubuntu6.7) ...
++0040 Selecting previously unselected package bzip2.
++0040 Preparing to unpack .../45-bzip2_1.0.8-5.1ubuntu0.1_amd64.deb ...
++0040 Unpacking bzip2 (1.0.8-5.1ubuntu0.1) ...
++0041 Selecting previously unselected package lto-disabled-list.
++0041 Preparing to unpack .../46-lto-disabled-list_47_all.deb ...
++0041 Unpacking lto-disabled-list (47) ...
++0041 Selecting previously unselected package dpkg-dev.
++0041 Preparing to unpack .../47-dpkg-dev_1.22.6ubuntu6.7_all.deb ...
++0041 Unpacking dpkg-dev (1.22.6ubuntu6.7) ...
++0041 Selecting previously unselected package build-essential.
++0041 Preparing to unpack .../48-build-essential_12.10ubuntu1_amd64.deb ...
++0041 Unpacking build-essential (12.10ubuntu1) ...
++0041 Selecting previously unselected package libpkgconf3:amd64.
++0041 Preparing to unpack .../49-libpkgconf3_1.8.1-2build1_amd64.deb ...
++0041 Unpacking libpkgconf3:amd64 (1.8.1-2build1) ...
++0041 Selecting previously unselected package pkgconf-bin.
++0041 Preparing to unpack .../50-pkgconf-bin_1.8.1-2build1_amd64.deb ...
++0041 Unpacking pkgconf-bin (1.8.1-2build1) ...
++0041 Selecting previously unselected package pkgconf:amd64.
++0041 Preparing to unpack .../51-pkgconf_1.8.1-2build1_amd64.deb ...
++0041 Unpacking pkgconf:amd64 (1.8.1-2build1) ...
++0041 Selecting previously unselected package pkg-config:amd64.
++0041 Preparing to unpack .../52-pkg-config_1.8.1-2build1_amd64.deb ...
++0041 Unpacking pkg-config:amd64 (1.8.1-2build1) ...
++0041 Setting up lto-disabled-list (47) ...
++0041 Setting up binutils-common:amd64 (2.42-4ubuntu2.12) ...
++0041 Setting up linux-libc-dev:amd64 (6.8.0-155.155) ...
++0041 Setting up libctf-nobfd0:amd64 (2.42-4ubuntu2.12) ...
++0041 Setting up libgomp1:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up bzip2 (1.0.8-5.1ubuntu0.1) ...
++0041 Setting up libsframe1:amd64 (2.42-4ubuntu2.12) ...
++0041 Setting up libjansson4:amd64 (2.14-2build2) ...
++0041 Setting up libpkgconf3:amd64 (1.8.1-2build1) ...
++0041 Setting up rpcsvc-proto (1.4.2-0ubuntu7) ...
++0041 Setting up gcc-13-base:amd64 (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up make (4.3-4.1build2) ...
++0041 Setting up libmpfr6:amd64 (4.2.1-1build1.1) ...
++0041 Setting up xz-utils (5.6.1+really5.4.5-1ubuntu0.4) ...
++0041 update-alternatives: using /usr/bin/xz to provide /usr/bin/lzma (lzma) in auto mode
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzma.1.gz because associated file /usr/share/man/man1/xz.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/unlzma.1.gz because associated file /usr/share/man/man1/unxz.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzcat.1.gz because associated file /usr/share/man/man1/xzcat.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzmore.1.gz because associated file /usr/share/man/man1/xzmore.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzless.1.gz because associated file /usr/share/man/man1/xzless.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzdiff.1.gz because associated file /usr/share/man/man1/xzdiff.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzcmp.1.gz because associated file /usr/share/man/man1/xzcmp.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzgrep.1.gz because associated file /usr/share/man/man1/xzgrep.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzegrep.1.gz because associated file /usr/share/man/man1/xzegrep.1.gz (of link group lzma) doesn't exist
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/lzfgrep.1.gz because associated file /usr/share/man/man1/xzfgrep.1.gz (of link group lzma) doesn't exist
++0041 Setting up libquadmath0:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up libmpc3:amd64 (1.3.1-1build1.1) ...
++0041 Setting up libatomic1:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up pkgconf-bin (1.8.1-2build1) ...
++0041 Setting up libdpkg-perl (1.22.6ubuntu6.7) ...
++0041 Setting up libubsan1:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up libhwasan0:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up libcrypt-dev:amd64 (1:4.4.36-4build1) ...
++0041 Setting up libasan8:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up libtsan2:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up libbinutils:amd64 (2.42-4ubuntu2.12) ...
++0041 Setting up libisl23:amd64 (0.26-3build1.1) ...
++0041 Setting up libc-dev-bin (2.39-0ubuntu8.13) ...
++0041 Setting up libcc1-0:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up liblsan0:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up libitm1:amd64 (14.2.0-4ubuntu2~24.04.2) ...
++0041 Setting up libctf0:amd64 (2.42-4ubuntu2.12) ...
++0041 Setting up cpp-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up pkgconf:amd64 (1.8.1-2build1) ...
++0041 Setting up libgprofng0:amd64 (2.42-4ubuntu2.12) ...
++0041 Setting up pkg-config:amd64 (1.8.1-2build1) ...
++0041 Setting up libgcc-13-dev:amd64 (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up libc6-dev:amd64 (2.39-0ubuntu8.13) ...
++0041 Setting up libstdc++-13-dev:amd64 (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up binutils-x86-64-linux-gnu (2.42-4ubuntu2.12) ...
++0041 Setting up cpp-x86-64-linux-gnu (4:13.2.0-7ubuntu1) ...
++0041 Setting up cpp-13 (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up gcc-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up binutils (2.42-4ubuntu2.12) ...
++0041 Setting up dpkg-dev (1.22.6ubuntu6.7) ...
++0041 Setting up gcc-13 (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up cpp (4:13.2.0-7ubuntu1) ...
++0041 Setting up g++-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up gcc-x86-64-linux-gnu (4:13.2.0-7ubuntu1) ...
++0041 Setting up gcc (4:13.2.0-7ubuntu1) ...
++0041 Setting up g++-x86-64-linux-gnu (4:13.2.0-7ubuntu1) ...
++0041 Setting up g++-13 (13.3.0-6ubuntu2~24.04.2) ...
++0041 Setting up g++ (4:13.2.0-7ubuntu1) ...
++0041 update-alternatives: using /usr/bin/g++ to provide /usr/bin/c++ (c++) in auto mode
++0041 update-alternatives: warning: skip creation of /usr/share/man/man1/c++.1.gz because associated file /usr/share/man/man1/g++.1.gz (of link group c++) doesn't exist
++0041 Setting up build-essential (12.10ubuntu1) ...
++0041 Processing triggers for libc-bin (2.39-0ubuntu8.13) ...
++0041 [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libvulkan1 vulkan-tools
++0045 debconf: delaying package configuration, since apt-utils is not installed
++0045 Selecting previously unselected package libvulkan1:amd64.
++0045 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 12461 files and directories currently installed.)
++0045 Preparing to unpack .../libvulkan1_1.3.275.0-1build1_amd64.deb ...
++0045 Unpacking libvulkan1:amd64 (1.3.275.0-1build1) ...
++0045 Selecting previously unselected package libwayland-client0:amd64.
++0045 Preparing to unpack .../libwayland-client0_1.22.0-2.1build1_amd64.deb ...
++0045 Unpacking libwayland-client0:amd64 (1.22.0-2.1build1) ...
++0045 Selecting previously unselected package vulkan-tools.
++0045 Preparing to unpack .../vulkan-tools_1.3.275.0+dfsg1-1_amd64.deb ...
++0045 Unpacking vulkan-tools (1.3.275.0+dfsg1-1) ...
++0045 Setting up libvulkan1:amd64 (1.3.275.0-1build1) ...
++0045 Setting up libwayland-client0:amd64 (1.22.0-2.1build1) ...
++0045 Setting up vulkan-tools (1.3.275.0+dfsg1-1) ...
++0045 Processing triggers for libc-bin (2.39-0ubuntu8.13) ...
++0045 [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libglvnd0 libegl1
++0060 debconf: delaying package configuration, since apt-utils is not installed
++0060 Selecting previously unselected package libelf1t64:amd64.
++0060 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 12483 files and directories currently installed.)
++0060 Preparing to unpack .../00-libelf1t64_0.190-1.1ubuntu0.2_amd64.deb ...
++0060 Unpacking libelf1t64:amd64 (0.190-1.1ubuntu0.2) ...
++0060 Selecting previously unselected package libicu74:amd64.
++0060 Preparing to unpack .../01-libicu74_74.2-1ubuntu3.3_amd64.deb ...
++0060 Unpacking libicu74:amd64 (74.2-1ubuntu3.3) ...
++0060 Selecting previously unselected package libxml2:amd64.
++0060 Preparing to unpack .../02-libxml2_2.9.14+dfsg-1.3ubuntu3.10_amd64.deb ...
++0060 Unpacking libxml2:amd64 (2.9.14+dfsg-1.3ubuntu3.10) ...
++0060 Selecting previously unselected package libdrm-common.
++0060 Preparing to unpack .../03-libdrm-common_2.4.125-1ubuntu0.1~24.04.2_all.deb ...
++0060 Unpacking libdrm-common (2.4.125-1ubuntu0.1~24.04.2) ...
++0060 Selecting previously unselected package libdrm2:amd64.
++0060 Preparing to unpack .../04-libdrm2_2.4.125-1ubuntu0.1~24.04.2_amd64.deb ...
++0060 Unpacking libdrm2:amd64 (2.4.125-1ubuntu0.1~24.04.2) ...
++0060 Selecting previously unselected package libsensors-config.
++0060 Preparing to unpack .../05-libsensors-config_1%3a3.6.0-9build1_all.deb ...
++0060 Unpacking libsensors-config (1:3.6.0-9build1) ...
++0060 Selecting previously unselected package libsensors5:amd64.
++0060 Preparing to unpack .../06-libsensors5_1%3a3.6.0-9build1_amd64.deb ...
++0060 Unpacking libsensors5:amd64 (1:3.6.0-9build1) ...
++0060 Selecting previously unselected package libdrm-amdgpu1:amd64.
++0060 Preparing to unpack .../07-libdrm-amdgpu1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb ...
++0060 Unpacking libdrm-amdgpu1:amd64 (2.4.125-1ubuntu0.1~24.04.2) ...
++0060 Selecting previously unselected package libpciaccess0:amd64.
++0060 Preparing to unpack .../08-libpciaccess0_0.17-3ubuntu0.24.04.3_amd64.deb ...
++0060 Unpacking libpciaccess0:amd64 (0.17-3ubuntu0.24.04.3) ...
++0060 Selecting previously unselected package libdrm-intel1:amd64.
++0060 Preparing to unpack .../09-libdrm-intel1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb ...
++0060 Unpacking libdrm-intel1:amd64 (2.4.125-1ubuntu0.1~24.04.2) ...
++0060 Selecting previously unselected package libllvm20:amd64.
++0060 Preparing to unpack .../10-libllvm20_1%3a20.1.2-0ubuntu1~24.04.3_amd64.deb ...
++0060 Unpacking libllvm20:amd64 (1:20.1.2-0ubuntu1~24.04.3) ...
++0062 Selecting previously unselected package libx11-xcb1:amd64.
++0062 Preparing to unpack .../11-libx11-xcb1_2%3a1.8.7-1ubuntu0.1_amd64.deb ...
++0062 Unpacking libx11-xcb1:amd64 (2:1.8.7-1ubuntu0.1) ...
++0062 Selecting previously unselected package libxcb-dri3-0:amd64.
++0062 Preparing to unpack .../12-libxcb-dri3-0_1.15-1ubuntu2_amd64.deb ...
++0062 Unpacking libxcb-dri3-0:amd64 (1.15-1ubuntu2) ...
++0062 Selecting previously unselected package libxcb-present0:amd64.
++0062 Preparing to unpack .../13-libxcb-present0_1.15-1ubuntu2_amd64.deb ...
++0062 Unpacking libxcb-present0:amd64 (1.15-1ubuntu2) ...
++0062 Selecting previously unselected package libxcb-randr0:amd64.
++0062 Preparing to unpack .../14-libxcb-randr0_1.15-1ubuntu2_amd64.deb ...
++0062 Unpacking libxcb-randr0:amd64 (1.15-1ubuntu2) ...
++0062 Selecting previously unselected package libxcb-sync1:amd64.
++0062 Preparing to unpack .../15-libxcb-sync1_1.15-1ubuntu2_amd64.deb ...
++0062 Unpacking libxcb-sync1:amd64 (1.15-1ubuntu2) ...
++0062 Selecting previously unselected package libxcb-xfixes0:amd64.
++0062 Preparing to unpack .../16-libxcb-xfixes0_1.15-1ubuntu2_amd64.deb ...
++0062 Unpacking libxcb-xfixes0:amd64 (1.15-1ubuntu2) ...
++0062 Selecting previously unselected package libxshmfence1:amd64.
++0062 Preparing to unpack .../17-libxshmfence1_1.3-1build5_amd64.deb ...
++0062 Unpacking libxshmfence1:amd64 (1.3-1build5) ...
++0062 Selecting previously unselected package mesa-libgallium:amd64.
++0062 Preparing to unpack .../18-mesa-libgallium_25.2.8-0ubuntu0.24.04.5_amd64.deb ...
++0062 Unpacking mesa-libgallium:amd64 (25.2.8-0ubuntu0.24.04.5) ...
++0062 Selecting previously unselected package libgbm1:amd64.
++0062 Preparing to unpack .../19-libgbm1_25.2.8-0ubuntu0.24.04.5_amd64.deb ...
++0062 Unpacking libgbm1:amd64 (25.2.8-0ubuntu0.24.04.5) ...
++0062 Selecting previously unselected package libxcb-shm0:amd64.
++0062 Preparing to unpack .../20-libxcb-shm0_1.15-1ubuntu2_amd64.deb ...
++0062 Unpacking libxcb-shm0:amd64 (1.15-1ubuntu2) ...
++0062 Selecting previously unselected package libegl-mesa0:amd64.
++0062 Preparing to unpack .../21-libegl-mesa0_25.2.8-0ubuntu0.24.04.5_amd64.deb ...
++0062 Unpacking libegl-mesa0:amd64 (25.2.8-0ubuntu0.24.04.5) ...
++0062 Selecting previously unselected package libglvnd0:amd64.
++0062 Preparing to unpack .../22-libglvnd0_1.7.0-1build1_amd64.deb ...
++0062 Unpacking libglvnd0:amd64 (1.7.0-1build1) ...
++0062 Selecting previously unselected package libegl1:amd64.
++0062 Preparing to unpack .../23-libegl1_1.7.0-1build1_amd64.deb ...
++0062 Unpacking libegl1:amd64 (1.7.0-1build1) ...
++0062 Setting up libxcb-dri3-0:amd64 (1.15-1ubuntu2) ...
++0062 Setting up libx11-xcb1:amd64 (2:1.8.7-1ubuntu0.1) ...
++0062 Setting up libpciaccess0:amd64 (0.17-3ubuntu0.24.04.3) ...
++0062 Setting up libxcb-xfixes0:amd64 (1.15-1ubuntu2) ...
++0062 Setting up libglvnd0:amd64 (1.7.0-1build1) ...
++0062 Setting up libsensors-config (1:3.6.0-9build1) ...
++0062 Setting up libxcb-shm0:amd64 (1.15-1ubuntu2) ...
++0062 Setting up libelf1t64:amd64 (0.190-1.1ubuntu0.2) ...
++0062 Setting up libxcb-present0:amd64 (1.15-1ubuntu2) ...
++0062 Setting up libxcb-sync1:amd64 (1.15-1ubuntu2) ...
++0062 Setting up libsensors5:amd64 (1:3.6.0-9build1) ...
++0062 Setting up libicu74:amd64 (74.2-1ubuntu3.3) ...
++0062 Setting up libxshmfence1:amd64 (1.3-1build5) ...
++0062 Setting up libxcb-randr0:amd64 (1.15-1ubuntu2) ...
++0062 Setting up libdrm-common (2.4.125-1ubuntu0.1~24.04.2) ...
++0062 Setting up libxml2:amd64 (2.9.14+dfsg-1.3ubuntu3.10) ...
++0062 Setting up libllvm20:amd64 (1:20.1.2-0ubuntu1~24.04.3) ...
++0062 Setting up libdrm2:amd64 (2.4.125-1ubuntu0.1~24.04.2) ...
++0062 Setting up libdrm-amdgpu1:amd64 (2.4.125-1ubuntu0.1~24.04.2) ...
++0062 Setting up libdrm-intel1:amd64 (2.4.125-1ubuntu0.1~24.04.2) ...
++0062 Setting up mesa-libgallium:amd64 (25.2.8-0ubuntu0.24.04.5) ...
++0062 Setting up libgbm1:amd64 (25.2.8-0ubuntu0.24.04.5) ...
++0062 Setting up libegl-mesa0:amd64 (25.2.8-0ubuntu0.24.04.5) ...
++0062 Setting up libegl1:amd64 (1.7.0-1build1) ...
++0062 Processing triggers for libc-bin (2.39-0ubuntu8.13) ...
++0062 [setup] NVIDIA: the 580.196.07 Vulkan libraries and the ICD are present
++0063 [setup] vulkan: NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
++0063 [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3
++0068 debconf: delaying package configuration, since apt-utils is not installed
++0068 Selecting previously unselected package libpython3.12-minimal:amd64.
++0068 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 12644 files and directories currently installed.)
++0068 Preparing to unpack .../libpython3.12-minimal_3.12.3-1ubuntu0.19_amd64.deb ...
++0068 Unpacking libpython3.12-minimal:amd64 (3.12.3-1ubuntu0.19) ...
++0068 Selecting previously unselected package python3.12-minimal.
++0068 Preparing to unpack .../python3.12-minimal_3.12.3-1ubuntu0.19_amd64.deb ...
++0068 Unpacking python3.12-minimal (3.12.3-1ubuntu0.19) ...
++0068 Setting up libpython3.12-minimal:amd64 (3.12.3-1ubuntu0.19) ...
++0068 Setting up python3.12-minimal (3.12.3-1ubuntu0.19) ...
++0069 Selecting previously unselected package python3-minimal.
++0069 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 12955 files and directories currently installed.)
++0069 Preparing to unpack .../0-python3-minimal_3.12.3-0ubuntu2.1_amd64.deb ...
++0069 Unpacking python3-minimal (3.12.3-0ubuntu2.1) ...
++0069 Selecting previously unselected package media-types.
++0069 Preparing to unpack .../1-media-types_10.1.0_all.deb ...
++0069 Unpacking media-types (10.1.0) ...
++0069 Selecting previously unselected package tzdata.
++0069 Preparing to unpack .../2-tzdata_2026f-0ubuntu0.24.04.1_all.deb ...
++0069 Unpacking tzdata (2026f-0ubuntu0.24.04.1) ...
++0069 Selecting previously unselected package readline-common.
++0069 Preparing to unpack .../3-readline-common_8.2-4build1_all.deb ...
++0069 Unpacking readline-common (8.2-4build1) ...
++0069 Selecting previously unselected package libreadline8t64:amd64.
++0069 Preparing to unpack .../4-libreadline8t64_8.2-4build1_amd64.deb ...
++0069 Adding 'diversion of /lib/x86_64-linux-gnu/libhistory.so.8 to /lib/x86_64-linux-gnu/libhistory.so.8.usr-is-merged by libreadline8t64'
++0069 Adding 'diversion of /lib/x86_64-linux-gnu/libhistory.so.8.2 to /lib/x86_64-linux-gnu/libhistory.so.8.2.usr-is-merged by libreadline8t64'
++0069 Adding 'diversion of /lib/x86_64-linux-gnu/libreadline.so.8 to /lib/x86_64-linux-gnu/libreadline.so.8.usr-is-merged by libreadline8t64'
++0069 Adding 'diversion of /lib/x86_64-linux-gnu/libreadline.so.8.2 to /lib/x86_64-linux-gnu/libreadline.so.8.2.usr-is-merged by libreadline8t64'
++0069 Unpacking libreadline8t64:amd64 (8.2-4build1) ...
++0069 Selecting previously unselected package libsqlite3-0:amd64.
++0069 Preparing to unpack .../5-libsqlite3-0_3.45.1-1ubuntu2.12_amd64.deb ...
++0069 Unpacking libsqlite3-0:amd64 (3.45.1-1ubuntu2.12) ...
++0069 Selecting previously unselected package libpython3.12-stdlib:amd64.
++0069 Preparing to unpack .../6-libpython3.12-stdlib_3.12.3-1ubuntu0.19_amd64.deb ...
++0069 Unpacking libpython3.12-stdlib:amd64 (3.12.3-1ubuntu0.19) ...
++0069 Selecting previously unselected package python3.12.
++0069 Preparing to unpack .../7-python3.12_3.12.3-1ubuntu0.19_amd64.deb ...
++0069 Unpacking python3.12 (3.12.3-1ubuntu0.19) ...
++0070 Selecting previously unselected package libpython3-stdlib:amd64.
++0070 Preparing to unpack .../8-libpython3-stdlib_3.12.3-0ubuntu2.1_amd64.deb ...
++0070 Unpacking libpython3-stdlib:amd64 (3.12.3-0ubuntu2.1) ...
++0070 Setting up python3-minimal (3.12.3-0ubuntu2.1) ...
++0070 Selecting previously unselected package python3.
++0070 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 13954 files and directories currently installed.)
++0070 Preparing to unpack .../python3_3.12.3-0ubuntu2.1_amd64.deb ...
++0070 Unpacking python3 (3.12.3-0ubuntu2.1) ...
++0070 Setting up media-types (10.1.0) ...
++0070 Setting up libsqlite3-0:amd64 (3.45.1-1ubuntu2.12) ...
++0070 Setting up tzdata (2026f-0ubuntu0.24.04.1) ...
++0070 
++0070 Current default time zone: 'Etc/UTC'
++0070 Local time is now:      Sun Dec 20 10:46:15 UTC 2026.
++0070 Universal Time is now:  Sun Dec 20 10:46:15 UTC 2026.
++0070 Run 'dpkg-reconfigure tzdata' if you wish to change it.
++0070 
++0070 Setting up readline-common (8.2-4build1) ...
++0070 Setting up libreadline8t64:amd64 (8.2-4build1) ...
++0070 Setting up libpython3.12-stdlib:amd64 (3.12.3-1ubuntu0.19) ...
++0070 Setting up python3.12 (3.12.3-1ubuntu0.19) ...
++0071 Setting up libpython3-stdlib:amd64 (3.12.3-0ubuntu2.1) ...
++0071 Setting up python3 (3.12.3-0ubuntu2.1) ...
++0071 Processing triggers for libc-bin (2.39-0ubuntu8.13) ...
++0071 [setup] building: cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu
++0071     Updating crates.io index
++0071     Updating git repository `https://github.com/b-inary/postflop-solver`
++0073  Downloading crates ...
++0074   Downloaded aead v0.5.2
++0074   Downloaded alloc-no-stdlib v3.0.0
++0074   Downloaded cpufeatures v0.2.17
++0074   Downloaded ghash v0.5.1
++0074   Downloaded anstyle-query v1.1.6
++0074   Downloaded crypto-common v0.1.7
++0074   Downloaded generic-array v0.14.7
++0074   Downloaded cfg_aliases v0.2.2
++0074   Downloaded clap_lex v1.1.2
++0074   Downloaded cfg-if v1.0.5
++0074   Downloaded equivalent v1.0.3
++0074   Downloaded block-buffer v0.10.4
++0074   Downloaded alloc-stdlib v0.3.0
++0074   Downloaded profiling v1.0.18
++0074   Downloaded renderdoc-sys v1.1.0
++0074   Downloaded naga-types v31.0.1
++0074   Downloaded opaque-debug v0.3.1
++0074   Downloaded heck v0.5.0
++0074   Downloaded wgpu-naga-bridge v31.0.1
++0074   Downloaded macro_rules_attribute-proc_macro v0.2.3
++0074   Downloaded mimalloc v0.1.52
++0074   Downloaded aes-gcm v0.10.3
++0074   Downloaded proc-macro-crate v3.5.0
++0074   Downloaded rquickjs-core v0.14.0
++0074   Downloaded document-features v0.2.12
++0074   Downloaded is_terminal_polyfill v1.70.2
++0074   Downloaded macro_rules_attribute v0.2.3
++0074   Downloaded colorchoice v1.0.6
++0074   Downloaded inout v0.1.4
++0074   Downloaded itoa v1.0.19
++0074   Downloaded strsim v0.11.1
++0074   Downloaded anstyle v1.0.15
++0074   Downloaded bytemuck_derive v1.12.1
++0074   Downloaded cipher v0.4.4
++0074   Downloaded crossbeam-deque v0.8.8
++0074   Downloaded ctr v0.9.2
++0074   Downloaded bit-vec v0.10.2
++0074   Downloaded bit-set v0.11.1
++0074   Downloaded constant_time_eq v0.6.2
++0074   Downloaded foldhash v0.2.0
++0074   Downloaded anstyle-parse v1.0.1
++0074   Downloaded pastey v0.2.3
++0074   Downloaded cexpr v0.6.0
++0074   Downloaded libloading v0.8.9
++0074   Downloaded autocfg v1.5.2
++0074   Downloaded either v1.19.0
++0074   Downloaded digest v0.10.7
++0074   Downloaded lock_api v0.4.14
++0074   Downloaded pkg-config v0.3.34
++0074   Downloaded concurrent-queue v2.5.0
++0074   Downloaded anstream v1.0.1
++0074   Downloaded raw-window-handle v0.6.2
++0074   Downloaded rustc-hash v2.1.3
++0074   Downloaded subtle v2.6.1
++0074   Downloaded jobserver v0.1.35
++0074   Downloaded clang-sys v1.9.1
++0074   Downloaded crossbeam-utils v0.8.23
++0074   Downloaded arrayvec v0.7.9
++0074   Downloaded find-msvc-tools v0.1.18
++0074   Downloaded convert_case v0.12.0
++0074   Downloaded glob v0.3.4
++0074   Downloaded quote v1.0.47
++0074   Downloaded parking_lot v0.12.5
++0074   Downloaded polyval v0.6.2
++0074   Downloaded ordered-float v5.5.1
++0074   Downloaded once_cell v1.21.4
++0074   Downloaded parking_lot_core v0.9.12
++0074   Downloaded version_check v0.9.5
++0074   Downloaded presser v0.3.1
++0074   Downloaded memmap2 v0.9.11
++0074   Downloaded wgpu-sync v31.0.1
++0074   Downloaded clap_derive v4.6.9
++0074   Downloaded getrandom v0.4.4
++0074   Downloaded crc32fast v1.5.6
++0074   Downloaded universal-hash v0.5.1
++0074   Downloaded bytemuck v1.25.2
++0074   Downloaded crossbeam-epoch v0.9.21
++0074   Downloaded log v0.4.35
++0074   Downloaded proc-macro2 v1.0.107
++0074   Downloaded bitflags v2.13.2
++0074   Downloaded half v2.7.1
++0074   Downloaded gpu-allocator v0.28.0
++0074   Downloaded litrs v1.1.0
++0074   Downloaded num-traits v0.2.19
++0074   Downloaded clap v4.6.10
++0074   Downloaded utf8parse v0.2.2
++0074   Downloaded prettyplease v0.2.37
++0074   Downloaded codespan-reporting v0.13.1
++0074   Downloaded rustc-hash v1.1.0
++0074   Downloaded allocator-api2 v0.2.22
++0074   Downloaded flate2 v1.1.11
++0074   Downloaded bumpalo v3.20.4
++0074   Downloaded minimal-lexical v0.2.1
++0074   Downloaded wgpu-core-deps-linux-android-bsd v31.0.1
++0074   Downloaded memchr v2.8.4
++0074   Downloaded indexmap v2.15.0
++0074   Downloaded zeroize_derive v1.5.0
++0074   Downloaded aho-corasick v1.1.5
++0074   Downloaded nom v7.1.3
++0074   Downloaded shlex v1.3.0
++0074   Downloaded simd-adler32 v0.3.10
++0074   Downloaded sha2 v0.10.9
++0074   Downloaded static_assertions v1.1.0
++0074   Downloaded thiserror-impl v2.0.21
++0074   Downloaded zstd v0.12.4
++0074   Downloaded scopeguard v1.2.0
++0074   Downloaded thiserror v2.0.21
++0074   Downloaded zstd-safe v6.0.6
++0074   Downloaded aes v0.8.4
++0074   Downloaded hashbrown v0.16.1
++0074   Downloaded itertools v0.13.0
++0074   Downloaded hashbrown v0.17.2
++0074   Downloaded regex v1.13.2
++0074   Downloaded cc v1.14.0
++0074   Downloaded clap_builder v4.6.10
++0074   Downloaded libm v0.2.16
++0074   Downloaded rayon v1.12.0
++0074   Downloaded bindgen v0.72.1
++0074   Downloaded brotli-decompressor v6.4.2
++0074   Downloaded rustversion v1.0.23
++0074   Downloaded toml_datetime v1.1.3+spec-1.1.0
++0074   Downloaded zmij v1.0.23
++0074   Downloaded ash v0.38.0+1.3.281
++0074   Downloaded libmimalloc-sys v0.1.49
++0074   Downloaded spirv v0.4.0+sdk-1.4.341.0
++0074   Downloaded toml_parser v1.1.7+spec-1.1.0
++0074   Downloaded unicode-ident v1.0.27
++0074   Downloaded relative-path v2.1.0
++0074   Downloaded rquickjs v0.14.0
++0074   Downloaded rquickjs-macro v0.14.0
++0074   Downloaded serde_derive v1.0.230
++0074   Downloaded shlex v2.0.1
++0074   Downloaded smallvec v1.16.7
++0074   Downloaded zeroize v1.9.2
++0074   Downloaded zopfli v0.8.4
++0074   Downloaded rayon-core v1.13.0
++0074   Downloaded toml_edit v0.25.21+spec-1.1.0
++0074   Downloaded serde_core v1.0.230
++0074   Downloaded regex-automata v0.4.19
++0074   Downloaded libc v0.2.191
++0074   Downloaded naga v31.0.1
++0074   Downloaded serde v1.0.230
++0075   Downloaded typenum v1.20.1
++0075   Downloaded unicode-segmentation v1.13.3
++0075   Downloaded typed-path v0.13.0
++0075   Downloaded zerocopy-derive v0.8.66
++0075   Downloaded serde_json v1.0.157
++0075   Downloaded wgpu-types v31.0.1
++0075   Downloaded winnow v1.0.5
++0075   Downloaded unicode-width v0.2.3
++0075   Downloaded zlib-rs v0.6.9
++0075   Downloaded zip v9.9.0
++0075   Downloaded syn v3.0.10
++0075   Downloaded syn v2.0.119
++0075   Downloaded zerocopy v0.8.66
++0075   Downloaded regex-syntax v0.8.12
++0075   Downloaded wgpu-core v31.0.1
++0075   Downloaded wgpu v31.0.1
++0075   Downloaded wgpu-hal v31.0.1
++0075   Downloaded zstd-sys v2.2.0+zstd.1.6.0
++0075   Downloaded rquickjs-sys v0.14.0
++0075    Compiling libc v0.2.191
++0075    Compiling proc-macro2 v1.0.107
++0075    Compiling unicode-ident v1.0.27
++0075    Compiling quote v1.0.47
++0075    Compiling cfg-if v1.0.5
++0075    Compiling allocator-api2 v0.2.22
++0075    Compiling equivalent v1.0.3
++0075    Compiling foldhash v0.2.0
++0075    Compiling find-msvc-tools v0.1.18
++0075    Compiling shlex v2.0.1
++0075    Compiling version_check v0.9.5
++0075    Compiling libm v0.2.16
++0075    Compiling typenum v1.20.1
++0075    Compiling crossbeam-utils v0.8.23
++0075    Compiling memchr v2.8.4
++0075    Compiling cfg_aliases v0.2.2
++0075    Compiling serde_core v1.0.230
++0075    Compiling zmij v1.0.23
++0075    Compiling crossbeam-epoch v0.9.21
++0075    Compiling log v0.4.35
++0075    Compiling serde_json v1.0.157
++0075    Compiling pkg-config v0.3.34
++0075    Compiling itoa v1.0.19
++0075    Compiling autocfg v1.5.2
++0075    Compiling crossbeam-deque v0.8.8
++0075    Compiling rayon-core v1.13.0
++0075    Compiling generic-array v0.14.7
++0075    Compiling zerocopy v0.8.66
++0075    Compiling zstd-safe v6.0.6
++0075    Compiling cpufeatures v0.2.17
++0075    Compiling thiserror v2.0.21
++0075    Compiling parking_lot_core v0.9.12
++0075    Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
++0075    Compiling either v1.19.0
++0075    Compiling hashbrown v0.17.2
++0075    Compiling bitflags v2.13.2
++0075    Compiling num-traits v0.2.19
++0075    Compiling rustc-hash v1.1.0
++0075    Compiling naga v31.0.1
++0075    Compiling once_cell v1.21.4
++0075    Compiling ash v0.38.0+1.3.281
++0075    Compiling macro_rules_attribute-proc_macro v0.2.3
++0075    Compiling crc32fast v1.5.6
++0075    Compiling scopeguard v1.2.0
++0076    Compiling smallvec v1.16.7
++0076    Compiling bit-vec v0.10.2
++0076    Compiling pastey v0.2.3
++0076    Compiling unicode-width v0.2.3
++0076    Compiling syn v3.0.10
++0076    Compiling syn v2.0.119
++0076    Compiling lock_api v0.4.14
++0076    Compiling codespan-reporting v0.13.1
++0076    Compiling spirv v0.4.0+sdk-1.4.341.0
++0076    Compiling libloading v0.8.9
++0076    Compiling bit-set v0.11.1
++0076    Compiling static_assertions v1.1.0
++0076    Compiling raw-window-handle v0.6.2
++0076    Compiling macro_rules_attribute v0.2.3
++0076    Compiling arrayvec v0.7.9
++0076    Compiling indexmap v2.15.0
++0076    Compiling hashbrown v0.16.1
++0076    Compiling wgpu-hal v31.0.1
++0076    Compiling alloc-no-stdlib v3.0.0
++0076    Compiling serde v1.0.230
++0076    Compiling crypto-common v0.1.7
++0076    Compiling block-buffer v0.10.4
++0076    Compiling presser v0.3.1
++0076    Compiling jobserver v0.1.35
++0076    Compiling digest v0.10.7
++0076    Compiling alloc-stdlib v0.3.0
++0076    Compiling parking_lot v0.12.5
++0076    Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
++0076    Compiling rustversion v1.0.23
++0076    Compiling renderdoc-sys v1.1.0
++0076    Compiling profiling v1.0.18
++0076    Compiling brotli-decompressor v6.4.2
++0076    Compiling sha2 v0.10.9
++0076    Compiling cc v1.14.0
++0077    Compiling rayon v1.12.0
++0077    Compiling wgpu-sync v31.0.1
++0077    Compiling memmap2 v0.9.11
++0077    Compiling wgpu-core v31.0.1
++0077    Compiling ordered-float v5.5.1
++0077    Compiling litrs v1.1.0
++0077    Compiling wgpu v31.0.1
++0077    Compiling getrandom v0.4.4
++0077    Compiling concurrent-queue v2.5.0
++0077    Compiling aho-corasick v1.1.5
++0077    Compiling zlib-rs v0.6.9
++0077    Compiling regex-syntax v0.8.12
++0077    Compiling simd-adler32 v0.3.10
++0077    Compiling bumpalo v3.20.4
++0077    Compiling document-features v0.2.12
++0077    Compiling constant_time_eq v0.6.2
++0077    Compiling inout v0.1.4
++0077    Compiling zopfli v0.8.4
++0077    Compiling typed-path v0.13.0
++0077    Compiling subtle v2.6.1
++0077    Compiling opaque-debug v0.3.1
++0077    Compiling aead v0.5.2
++0077    Compiling cipher v0.4.4
++0077    Compiling universal-hash v0.5.1
++0077    Compiling utf8parse v0.2.2
++0077    Compiling colorchoice v1.0.6
++0077    Compiling polyval v0.6.2
++0077    Compiling anstyle-parse v1.0.1
++0078    Compiling anstyle v1.0.15
++0078    Compiling ctr v0.9.2
++0078    Compiling aes v0.8.4
++0078    Compiling ghash v0.5.1
++0078    Compiling is_terminal_polyfill v1.70.2
++0078    Compiling anstyle-query v1.1.6
++0078    Compiling clap_lex v1.1.2
++0078    Compiling strsim v0.11.1
++0078    Compiling anstream v1.0.1
++0078    Compiling heck v0.5.0
++0078    Compiling clap_builder v4.6.10
++0078    Compiling aes-gcm v0.10.3
++0078    Compiling zstd-sys v2.2.0+zstd.1.6.0
++0078    Compiling libmimalloc-sys v0.1.49
++0078    Compiling rquickjs-sys v0.14.0
++0079    Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
++0079    Compiling bytemuck_derive v1.12.1
++0079    Compiling thiserror-impl v2.0.21
++0080    Compiling serde_derive v1.0.230
++0080    Compiling bytemuck v1.25.2
++0080    Compiling naga-types v31.0.1
++0080    Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
++0080    Compiling wgpu-types v31.0.1
++0080    Compiling flate2 v1.1.11
++0081    Compiling zerocopy-derive v0.8.66
++0081    Compiling zeroize_derive v1.5.0
++0081    Compiling regex-automata v0.4.19
++0081    Compiling zeroize v1.9.2
++0081    Compiling zip v9.9.0
++0082    Compiling theta-update v0.1.0 (/opt/theta/crates/theta-update)
++0083    Compiling mimalloc v0.1.52
++0083    Compiling clap_derive v4.6.9
++0084    Compiling regex v1.13.2
++0085    Compiling clap v4.6.10
++0086    Compiling half v2.7.1
++0087    Compiling gpu-allocator v0.28.0
++0090    Compiling zstd v0.12.4
++0094    Compiling wgpu-naga-bridge v31.0.1
++0096    Compiling theta-save v0.1.0 (/opt/theta/crates/theta-save)
++0096    Compiling theta-history v0.1.0 (/opt/theta/crates/theta-history)
++0097    Compiling theta-hrc v0.1.0 (/opt/theta/crates/theta-hrc)
++0097    Compiling wgpu-core-deps-linux-android-bsd v31.0.1
++0098    Compiling theta-library v0.1.0 (/opt/theta/crates/theta-library)
++0107    Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
++0111 warning: struct `UnitWalker` is never constructed
++0111     --> crates/theta-postflop/src/solver.rs:1508:19
++0111      |
++0111 1508 | pub(crate) struct UnitWalker {
++0111      |                   ^^^^^^^^^^
++0111      |
++0111      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
++0111 
++0111 warning: associated items `new` and `walk` are never used
++0111     --> crates/theta-postflop/src/solver.rs:1518:19
++0111      |
++0111 1516 | impl UnitWalker {
++0111      | --------------- associated items in this implementation
++0111 1517 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
++0111 1518 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
++0111      |                   ^^^
++0111 ...
++0111 1530 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
++0111      |                   ^^^^
++0111 
++0111 warning: function `dcfr_discounts` is never used
++0111     --> crates/theta-postflop/src/solver.rs:1552:15
++0111      |
++0111 1552 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
++0111      |               ^^^^^^^^^^^^^^
++0111 
++0111 warning: function `walk_last_iterate` is never used
++0111    --> crates/theta-postflop/src/variants.rs:264:15
++0111     |
++0111 264 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
++0111     |               ^^^^^^^^^^^^^^^^^
++0111 
++0114    Compiling theta-pio v0.1.0 (/opt/theta/crates/theta-pio)
++0114    Compiling theta-play v0.1.0 (/opt/theta/crates/theta-play)
++0118    Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
++0121    Compiling rquickjs-core v0.14.0
++0123    Compiling rquickjs v0.14.0
++0123    Compiling theta-script v0.1.0 (/opt/theta/crates/theta-script)
++0126    Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
++0132 warning: `theta-postflop` (lib) generated 4 warnings
++0136    Compiling theta-server v0.1.0 (/opt/theta/crates/theta-server)
++0170    Compiling theta-cli v0.1.0 (/opt/theta/crates/theta-cli)
++0343     Finished `release` profile [optimized] target(s) in 4m 31s
++0343 [setup] building the copy tuned for this processor: THETA_FEATURES=theta-cli/gpu-wgpu,theta-server/gpu-wgpu scripts/build-native.sh
++0343 Building theta (portable) ...
++0343 warning: struct `UnitWalker` is never constructed
++0343     --> crates/theta-postflop/src/solver.rs:1508:19
++0343      |
++0343 1508 | pub(crate) struct UnitWalker {
++0343      |                   ^^^^^^^^^^
++0343      |
++0343      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
++0343 
++0343 warning: associated items `new` and `walk` are never used
++0343     --> crates/theta-postflop/src/solver.rs:1518:19
++0343      |
++0343 1516 | impl UnitWalker {
++0343      | --------------- associated items in this implementation
++0343 1517 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
++0343 1518 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
++0343      |                   ^^^
++0343 ...
++0343 1530 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
++0343      |                   ^^^^
++0343 
++0343 warning: function `dcfr_discounts` is never used
++0343     --> crates/theta-postflop/src/solver.rs:1552:15
++0343      |
++0343 1552 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
++0343      |               ^^^^^^^^^^^^^^
++0343 
++0343 warning: function `walk_last_iterate` is never used
++0343    --> crates/theta-postflop/src/variants.rs:264:15
++0343     |
++0343 264 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
++0343     |               ^^^^^^^^^^^^^^^^^
++0343 
++0343 warning: `theta-postflop` (lib) generated 4 warnings
++0343     Finished `release` profile [optimized] target(s) in 0.17s
++0343 Building theta (tuned for this processor: avx2 avx512f fma ) ...
++0343    Compiling libc v0.2.191
++0343    Compiling proc-macro2 v1.0.107
++0343    Compiling quote v1.0.47
++0343    Compiling unicode-ident v1.0.27
++0343    Compiling cfg-if v1.0.5
++0343    Compiling equivalent v1.0.3
++0343    Compiling foldhash v0.2.0
++0343    Compiling allocator-api2 v0.2.22
++0343    Compiling shlex v2.0.1
++0343    Compiling find-msvc-tools v0.1.18
++0343    Compiling libm v0.2.16
++0343    Compiling version_check v0.9.5
++0343    Compiling typenum v1.20.1
++0343    Compiling memchr v2.8.4
++0343    Compiling crossbeam-utils v0.8.23
++0343    Compiling cfg_aliases v0.2.2
++0343    Compiling serde_core v1.0.230
++0343    Compiling zmij v1.0.23
++0343    Compiling pkg-config v0.3.34
++0343    Compiling crossbeam-epoch v0.9.21
++0343    Compiling serde_json v1.0.157
++0343    Compiling log v0.4.35
++0343    Compiling autocfg v1.5.2
++0343    Compiling crossbeam-deque v0.8.8
++0344    Compiling itoa v1.0.19
++0344    Compiling rayon-core v1.13.0
++0344    Compiling thiserror v2.0.21
++0344    Compiling generic-array v0.14.7
++0344    Compiling zstd-safe v6.0.6
++0344    Compiling zerocopy v0.8.66
++0344    Compiling cpufeatures v0.2.17
++0344    Compiling parking_lot_core v0.9.12
++0344    Compiling bitflags v2.13.2
++0344    Compiling rustc-hash v1.1.0
++0344    Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
++0344    Compiling hashbrown v0.17.2
++0344    Compiling either v1.19.0
++0344    Compiling naga v31.0.1
++0344    Compiling num-traits v0.2.19
++0344    Compiling bit-vec v0.10.2
++0344    Compiling unicode-width v0.2.3
++0344    Compiling crc32fast v1.5.6
++0344    Compiling once_cell v1.21.4
++0344    Compiling ash v0.38.0+1.3.281
++0344    Compiling scopeguard v1.2.0
++0344    Compiling pastey v0.2.3
++0344    Compiling smallvec v1.16.7
++0344    Compiling macro_rules_attribute-proc_macro v0.2.3
++0344    Compiling bit-set v0.11.1
++0344    Compiling lock_api v0.4.14
++0344    Compiling codespan-reporting v0.13.1
++0344    Compiling spirv v0.4.0+sdk-1.4.341.0
++0344    Compiling libloading v0.8.9
++0344    Compiling raw-window-handle v0.6.2
++0344    Compiling arrayvec v0.7.9
++0344    Compiling syn v3.0.10
++0344    Compiling syn v2.0.119
++0344    Compiling macro_rules_attribute v0.2.3
++0344    Compiling static_assertions v1.1.0
++0344    Compiling hashbrown v0.16.1
++0344    Compiling wgpu-hal v31.0.1
++0345    Compiling indexmap v2.15.0
++0345    Compiling presser v0.3.1
++0345    Compiling alloc-no-stdlib v3.0.0
++0345    Compiling serde v1.0.230
++0345    Compiling alloc-stdlib v0.3.0
++0345    Compiling rustversion v1.0.23
++0345    Compiling jobserver v0.1.35
++0345    Compiling crypto-common v0.1.7
++0345    Compiling block-buffer v0.10.4
++0345    Compiling renderdoc-sys v1.1.0
++0345    Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
++0345    Compiling profiling v1.0.18
++0345    Compiling digest v0.10.7
++0345    Compiling memmap2 v0.9.11
++0345    Compiling brotli-decompressor v6.4.2
++0345    Compiling wgpu-core v31.0.1
++0345    Compiling cc v1.14.0
++0345    Compiling rayon v1.12.0
++0345    Compiling parking_lot v0.12.5
++0345    Compiling sha2 v0.10.9
++0345    Compiling litrs v1.1.0
++0345    Compiling wgpu v31.0.1
++0345    Compiling ordered-float v5.5.1
++0345    Compiling getrandom v0.4.4
++0345    Compiling wgpu-sync v31.0.1
++0345    Compiling concurrent-queue v2.5.0
++0345    Compiling aho-corasick v1.1.5
++0345    Compiling constant_time_eq v0.6.2
++0345    Compiling regex-syntax v0.8.12
++0345    Compiling simd-adler32 v0.3.10
++0345    Compiling zlib-rs v0.6.9
++0345    Compiling bumpalo v3.20.4
++0345    Compiling document-features v0.2.12
++0346    Compiling inout v0.1.4
++0346    Compiling subtle v2.6.1
++0346    Compiling typed-path v0.13.0
++0346    Compiling cipher v0.4.4
++0346    Compiling universal-hash v0.5.1
++0346    Compiling zopfli v0.8.4
++0346    Compiling opaque-debug v0.3.1
++0346    Compiling polyval v0.6.2
++0346    Compiling ctr v0.9.2
++0346    Compiling ghash v0.5.1
++0346    Compiling aes v0.8.4
++0346    Compiling aead v0.5.2
++0346    Compiling utf8parse v0.2.2
++0346    Compiling colorchoice v1.0.6
++0346    Compiling anstyle-parse v1.0.1
++0346    Compiling is_terminal_polyfill v1.70.2
++0346    Compiling anstyle-query v1.1.6
++0346    Compiling anstyle v1.0.15
++0346    Compiling clap_lex v1.1.2
++0346    Compiling strsim v0.11.1
++0346    Compiling anstream v1.0.1
++0346    Compiling heck v0.5.0
++0346    Compiling aes-gcm v0.10.3
++0346    Compiling clap_builder v4.6.10
++0347    Compiling zstd-sys v2.2.0+zstd.1.6.0
++0347    Compiling libmimalloc-sys v0.1.49
++0347    Compiling rquickjs-sys v0.14.0
++0347    Compiling bytemuck_derive v1.12.1
++0348    Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
++0348    Compiling thiserror-impl v2.0.21
++0348    Compiling serde_derive v1.0.230
++0348    Compiling bytemuck v1.25.2
++0348    Compiling naga-types v31.0.1
++0348    Compiling wgpu-types v31.0.1
++0349    Compiling regex-automata v0.4.19
++0349    Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
++0349    Compiling flate2 v1.1.11
++0349    Compiling theta-update v0.1.0 (/opt/theta/crates/theta-update)
++0349    Compiling zerocopy-derive v0.8.66
++0349    Compiling zeroize_derive v1.5.0
++0350    Compiling zeroize v1.9.2
++0350    Compiling zip v9.9.0
++0351    Compiling clap_derive v4.6.9
++0351    Compiling mimalloc v0.1.52
++0351    Compiling regex v1.13.2
++0352    Compiling clap v4.6.10
++0355    Compiling gpu-allocator v0.28.0
++0355    Compiling half v2.7.1
++0360    Compiling zstd v0.12.4
++0363    Compiling wgpu-naga-bridge v31.0.1
++0366    Compiling wgpu-core-deps-linux-android-bsd v31.0.1
++0366    Compiling theta-save v0.1.0 (/opt/theta/crates/theta-save)
++0366    Compiling theta-history v0.1.0 (/opt/theta/crates/theta-history)
++0367    Compiling theta-hrc v0.1.0 (/opt/theta/crates/theta-hrc)
++0368    Compiling theta-library v0.1.0 (/opt/theta/crates/theta-library)
++0376    Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
++0379 warning: struct `UnitWalker` is never constructed
++0379     --> crates/theta-postflop/src/solver.rs:1508:19
++0379      |
++0379 1508 | pub(crate) struct UnitWalker {
++0379      |                   ^^^^^^^^^^
++0379      |
++0379      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
++0379 
++0379 warning: associated items `new` and `walk` are never used
++0379     --> crates/theta-postflop/src/solver.rs:1518:19
++0379      |
++0379 1516 | impl UnitWalker {
++0379      | --------------- associated items in this implementation
++0379 1517 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
++0380 1518 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
++0380      |                   ^^^
++0380 ...
++0380 1530 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
++0380      |                   ^^^^
++0380 
++0380 warning: function `dcfr_discounts` is never used
++0380     --> crates/theta-postflop/src/solver.rs:1552:15
++0380      |
++0380 1552 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
++0380      |               ^^^^^^^^^^^^^^
++0380 
++0380 warning: function `walk_last_iterate` is never used
++0380    --> crates/theta-postflop/src/variants.rs:264:15
++0380     |
++0380 264 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
++0380     |               ^^^^^^^^^^^^^^^^^
++0380 
++0383    Compiling theta-pio v0.1.0 (/opt/theta/crates/theta-pio)
++0383    Compiling theta-play v0.1.0 (/opt/theta/crates/theta-play)
++0383    Compiling rquickjs-core v0.14.0
++0385    Compiling rquickjs v0.14.0
++0385    Compiling theta-script v0.1.0 (/opt/theta/crates/theta-script)
++0386    Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
++0393    Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
++0401    Compiling theta-server v0.1.0 (/opt/theta/crates/theta-server)
++0403 warning: `theta-postflop` (lib) generated 4 warnings
++0442    Compiling theta-cli v0.1.0 (/opt/theta/crates/theta-cli)
++0625     Finished `release` profile [optimized] target(s) in 4m 41s
++0625 same-bits: A=/opt/theta/target/release
++0625            B=/opt/theta/target-native/release
++0629   nash_cev: same
++0635   nash_fgs: same
++0638   nash_icm: same
++0642   nash_mtt_de: same
++0656   nash_mtt_hrc: same
++0658   postflop_flop_f32: same
++0659   postflop_river_icm: same
++0659   postflop_turn_16bit: same
++0660   postflop_turn_compact: same
++0660   postflop_turn_f32: same
++0660   upi_turn_auto: same
++0661   upi_turn_v4_large: same
++0661   upi_turn_v4_small: same
++0661   upi_turn_pio_cfr: same
++0661   upi_turn_original_pio: same
++0662   upi_river_auto: same
++0662   upi_river_v4_large: same
++0662   upi_river_v4_small: same
++0662   upi_river_pio_cfr: same
++0662   upi_river_original_pio: same
++0662 same-bits: every answer is the same
++0662 The tuned build gives the same results; using it.
++0664 
++0664 theta setup
++0664   system     Linux x86_64, Ubuntu 24.04.5 LTS, container
++0664   cpu        Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz (144 threads)
++0664   gpu        NVIDIA GeForce RTX 4090 (NVIDIA driver 580.196.07)
++0664   rust       cargo 1.100.1 (installed by rustup)
++0664   installed  Rust (rustup); build-essential pkg-config; libvulkan1 vulkan-tools; libglvnd0 libegl1; python3
++0664   vulkan     NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
++0664   build      cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu (ok, 4m32s)
++0664   tuned      used: the same answers as the portable build, byte for byte (+5m19s)
++0664   gpu path   ACTIVE: a postflop solve with device gpu ran on the GPU (wgpu kernel): NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
++0664   programs   /opt/theta/target-native/release/theta, theta-website, theta-upi
++0664   next       /opt/theta/target-native/release/theta --help; /opt/theta/target-native/release/theta-website (the app at http://127.0.0.1:8787/)

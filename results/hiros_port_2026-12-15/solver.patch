@@ -1,0 +1,1115 @@
+--- a/theta/crates/theta-postflop/src/solver.rs
++++ b/theta/crates/theta-postflop/src/solver.rs
+@@ -799,6 +799,39 @@
+     }
+     let rem = 1.0 - sum;
+     row[front] = if rem > 0.0 { rem } else { 0.0 };
++}
++
++/// Every row of `pio_cfr_regret_share` (`0x140134660`). `rows` is `count`
++/// packed regret rows of `width` floats. `vdivss` at `0x140134d8b` stores
++/// `source[row * width + lane] / sum[lane]` when `vcomiss` at `0x140134da6`
++/// finds the sum ordered and unequal to 0. A sum of +0, −0, or NaN stores
++/// `1/count` (`vdivss` at `0x140134d61`) on every row.
++pub fn pio_cfr_regret_matrix(rows: &[f32], count: usize, width: usize) -> Vec<f32> {
++    let uniform = 1.0 / count as f32;
++    let mut sum = vec![0.0f32; width];
++    for action in 0..count {
++        let row = &rows[action * width..(action + 1) * width];
++        for (lane, &x) in row.iter().enumerate() {
++            sum[lane] += x;
++        }
++    }
++    let mut out = vec![0.0f32; count * width];
++    for action in 0..count {
++        for lane in 0..width {
++            let s = sum[lane];
++            out[action * width + lane] = if s != 0.0 && !s.is_nan() {
++                rows[action * width + lane] / s
++            } else {
++                uniform
++            };
++        }
++    }
++    out
++}
++
++/// Action 0 of `pio_cfr_regret_matrix`.
++pub fn pio_cfr_regret_share(rows: &[f32], count: usize, width: usize) -> Vec<f32> {
++    pio_cfr_regret_matrix(rows, count, width)[..width].to_vec()
+ }
+ 
+ /// Strategy played by `pio_cfr`. The first `n_act - 1` rows are the stored
+@@ -1252,6 +1285,412 @@
+         dot += plane0[i] * m;
+     }
+     Some(f64::from(0.0f32 / dot))
++}
++
++/// Flop or turn divisor after `original_pio_strategy_load` (`0x140136040`).
++///
++/// Streets 3 and 4 use the same mask and the same `M` as
++/// `v4_flop_turn_line_quotient`. Row 0 is the stored front. Two actions
++/// rebuild row 1 as `max(0, 1 - front)` (`0x140137306`). A wider menu
++/// copies source row 1. An empty lane's front is 0, so two actions store
++/// `1` there. The walker sum is +0, so this returns `+0 / dot`. Street 5
++/// gathers through the published int16 pack and is not this function.
++pub fn original_pio_line_quotient(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<f64> {
++    let n_board = a.board.len();
++    if n_board != 3 && n_board != 4 {
++        return None;
++    }
++    let n_act = a.actions.len();
++    if n_act < 2 || a.player > 1 {
++        return None;
++    }
++    let mine = &hands[a.player];
++    let n = mine.len();
++    if n == 0 || a.strat_sum.len() != n_act * n {
++        return None;
++    }
++    let width = hand_width(&a.board);
++    if width <= 0 {
++        return None;
++    }
++    let width = width as usize;
++    let mut plane0 = [0.0f32; NUM_COMBOS];
++    let mut plane1 = [0.0f32; NUM_COMBOS];
++    if n_act == 2 {
++        for lane in plane1.iter_mut().take(width) {
++            *lane = 1.0;
++        }
++    }
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let at = combo_index(c1, c2);
++        if at >= width {
++            continue;
++        }
++        let front = a.strat_sum[h];
++        plane0[at] = front;
++        if n_act == 2 {
++            let rem = 1.0 - front;
++            plane1[at] = if rem > 0.0 { rem } else { 0.0 };
++        } else {
++            plane1[at] = a.strat_sum[n + h];
++        }
++    }
++    let mut selected = [false; NUM_COMBOS];
++    for side in hands {
++        for &(c1, c2) in side {
++            if a.board.contains(&c1) || a.board.contains(&c2) {
++                continue;
++            }
++            selected[combo_index(c1, c2)] = true;
++        }
++    }
++    let mut sum = 0.0f32;
++    let mut bins = [0.0f32; NUM_CARDS as usize];
++    for i in 0..NUM_COMBOS {
++        if !selected[i] {
++            continue;
++        }
++        let w = plane1[i];
++        sum += w;
++        let (hi, lo) = combo_cards(i);
++        bins[hi as usize] += w;
++        bins[lo as usize] += w;
++    }
++    let mut dot = 0.0f32;
++    for i in 0..NUM_COMBOS {
++        if !selected[i] {
++            continue;
++        }
++        let (hi, lo) = combo_cards(i);
++        let m = sum + plane1[i] - bins[hi as usize] - bins[lo as usize];
++        dot += plane0[i] * m;
++    }
++    Some(f64::from(0.0f32 / dot))
++}
++
++/// Flop or turn divisor after the bit-15 fill (`0x140134660`).
++///
++/// The same mask and the same `M` as `original_pio_line_quotient`. Each
++/// row is `source / sum`, or `1/count` when the sum is +0, −0, or NaN.
++/// An empty lane's regrets are 0, so it stores `1/count` on every row.
++/// The walker sum is +0, so this returns `+0 / dot`. Street 5 gathers
++/// through the published int16 pack and is not this function.
++pub fn pio_cfr_line_quotient(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<f64> {
++    let n_board = a.board.len();
++    if n_board != 3 && n_board != 4 {
++        return None;
++    }
++    let n_act = a.actions.len();
++    if n_act < 2 || a.player > 1 {
++        return None;
++    }
++    let mine = &hands[a.player];
++    let n = mine.len();
++    if n == 0 || a.regrets.len() != n_act * n {
++        return None;
++    }
++    let width = hand_width(&a.board);
++    if width <= 0 {
++        return None;
++    }
++    let width = width as usize;
++    let mut packed = vec![0.0f32; n_act * width];
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let at = combo_index(c1, c2);
++        if at >= width {
++            continue;
++        }
++        for k in 0..n_act {
++            packed[k * width + at] = a.regrets[k * n + h];
++        }
++    }
++    let shared = pio_cfr_regret_matrix(&packed, n_act, width);
++    let mut plane0 = [0.0f32; NUM_COMBOS];
++    let mut plane1 = [0.0f32; NUM_COMBOS];
++    plane0[..width].copy_from_slice(&shared[..width]);
++    plane1[..width].copy_from_slice(&shared[width..2 * width]);
++    let mut selected = [false; NUM_COMBOS];
++    for side in hands {
++        for &(c1, c2) in side {
++            if a.board.contains(&c1) || a.board.contains(&c2) {
++                continue;
++            }
++            selected[combo_index(c1, c2)] = true;
++        }
++    }
++    let mut sum = 0.0f32;
++    let mut bins = [0.0f32; NUM_CARDS as usize];
++    for i in 0..NUM_COMBOS {
++        if !selected[i] {
++            continue;
++        }
++        let w = plane1[i];
++        sum += w;
++        let (hi, lo) = combo_cards(i);
++        bins[hi as usize] += w;
++        bins[lo as usize] += w;
++    }
++    let mut dot = 0.0f32;
++    for i in 0..NUM_COMBOS {
++        if !selected[i] {
++            continue;
++        }
++        let (hi, lo) = combo_cards(i);
++        let m = sum + plane1[i] - bins[hi as usize] - bins[lo as usize];
++        dot += plane0[i] * m;
++    }
++    Some(f64::from(0.0f32 / dot))
++}
++
++/// Lane count from `0x1400b75c0` after `original_pio_strategy_load`.
++///
++/// The counter walks every lane of the two rows. A lane counts unless
++/// both are `+0`. Two actions store `max(0, 1 - front)` on row 1, so a
++/// zero front is `(0, 1)` and every lane below the width counts. Three
++/// or more actions copy source row 1. An empty lane stays `(0, 0)` and
++/// drops. Street 5 writes only `width` lanes into the `0x14b8` row and
++/// the caller does not memset the rest, so a river is not this count.
++pub fn original_pio_diff_lane_count(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<u32> {
++    let n_board = a.board.len();
++    if n_board != 3 && n_board != 4 {
++        return None;
++    }
++    let n_act = a.actions.len();
++    if n_act < 2 || a.player > 1 {
++        return None;
++    }
++    let mine = &hands[a.player];
++    let n = mine.len();
++    if n == 0 || a.strat_sum.len() != n_act * n {
++        return None;
++    }
++    let width = hand_width(&a.board);
++    if width <= 0 {
++        return None;
++    }
++    let width = width as usize;
++    if n_act == 2 {
++        return Some(width as u32);
++    }
++    let mut live = vec![false; width];
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let at = combo_index(c1, c2);
++        if at >= width {
++            continue;
++        }
++        let a0 = a.strat_sum[h];
++        let a1 = a.strat_sum[n + h];
++        live[at] = !(a0 == 0.0 && a1 == 0.0);
++    }
++    Some(live.iter().filter(|z| **z).count() as u32)
++}
++
++/// Lane count from `0x1400b75c0` after `pio_cfr_regret_matrix`.
++///
++/// Rows 0 and 1 are the share. An empty lane's regrets are 0, so a zero
++/// block stores `1/count` and every lane below the width counts. A lane
++/// drops only when both shares are `+0`. Street 5 is not this count: the
++/// row past the width is not a stored lane.
++pub fn pio_cfr_diff_lane_count(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<u32> {
++    let n_board = a.board.len();
++    if n_board != 3 && n_board != 4 {
++        return None;
++    }
++    let n_act = a.actions.len();
++    if n_act < 2 || a.player > 1 {
++        return None;
++    }
++    let mine = &hands[a.player];
++    let n = mine.len();
++    if n == 0 || a.regrets.len() != n_act * n {
++        return None;
++    }
++    let width = hand_width(&a.board);
++    if width <= 0 {
++        return None;
++    }
++    let width = width as usize;
++    let mut packed = vec![0.0f32; n_act * width];
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let at = combo_index(c1, c2);
++        if at >= width {
++            continue;
++        }
++        for k in 0..n_act {
++            packed[k * width + at] = a.regrets[k * n + h];
++        }
++    }
++    let shared = pio_cfr_regret_matrix(&packed, n_act, width);
++    let mut nlive = 0u32;
++    for lane in 0..width {
++        let a0 = shared[lane];
++        let a1 = shared[width + lane];
++        if !(a0 == 0.0 && a1 == 0.0) {
++            nlive += 1;
++        }
++    }
++    Some(nlive)
++}
++
++/// Stop after `show_strategy_pp`'s fill on a flop or turn root.
++///
++/// `Newline` is `putchar('\n')` at `0x1401ebc33`. `Printf` is `ja`
++/// `0x1401ebc11` into `0x1402f7390`. The `%f` line is not either stop.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum StrategyPpStop {
++    Newline,
++    Printf,
++}
++
++/// `0x1401eb65b` through `0x1401ebc11` on a copied flop or turn block.
++///
++/// `rows` is action-major, `n_act * 1326` lanes, the bytes `0x140120f70`
++/// copies when the selector dwords are 0. Record `+8` is cleared where
++/// action 0 compares equal to 0. Lanes `0..=244` of the second plane stay
++/// the memset 0, so only a lane at or above 245 can take `ja`, and only
++/// when that lane's action sum is ordered and above 0. Every other record
++/// takes `je` `0x1401ebc0b`. When none take `ja`, the reply is one newline.
++/// Eight or more actions stay in the vector sum and are not this function.
++pub fn strategy_pp_stop(rows: &[f32], n_act: usize) -> Option<StrategyPpStop> {
++    if !(2..=7).contains(&n_act) || rows.len() != n_act * NUM_COMBOS {
++        return None;
++    }
++    let mut all_zero = true;
++    let mut printf = false;
++    for lane in 0..NUM_COMBOS {
++        let front = rows[lane];
++        if front != 0.0 {
++            all_zero = false;
++        }
++        if lane < 245 || front == 0.0 {
++            continue;
++        }
++        let mut sum = 0.0f32;
++        for action in 0..n_act {
++            sum += rows[action * NUM_COMBOS + lane];
++        }
++        if sum > 0.0 {
++            printf = true;
++        }
++    }
++    if printf {
++        Some(StrategyPpStop::Printf)
++    } else if all_zero {
++        Some(StrategyPpStop::Newline)
++    } else {
++        None
++    }
++}
++
++fn original_pio_loaded_rows(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<Vec<f32>> {
++    let n_board = a.board.len();
++    if n_board != 3 && n_board != 4 {
++        return None;
++    }
++    let n_act = a.actions.len();
++    if !(2..=7).contains(&n_act) || a.player > 1 {
++        return None;
++    }
++    let mine = &hands[a.player];
++    let n = mine.len();
++    if n == 0 || a.strat_sum.len() != n_act * n {
++        return None;
++    }
++    if hand_width(&a.board) as usize != NUM_COMBOS {
++        return None;
++    }
++    let mut rows = vec![0.0f32; n_act * NUM_COMBOS];
++    let last = n_act - 1;
++    for lane in 0..NUM_COMBOS {
++        rows[last * NUM_COMBOS + lane] = 1.0;
++    }
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let at = combo_index(c1, c2);
++        if at >= NUM_COMBOS {
++            continue;
++        }
++        let mut early = 0.0f32;
++        for k in 0..last {
++            let v = a.strat_sum[k * n + h];
++            rows[k * NUM_COMBOS + at] = v;
++            early += v;
++        }
++        let rem = 1.0 - early;
++        rows[last * NUM_COMBOS + at] = if rem > 0.0 { rem } else { 0.0 };
++    }
++    Some(rows)
++}
++
++/// Root `show_strategy_pp` after `original_pio_strategy_load`.
++///
++/// Action 0 is the stored front. A build-zero front compares equal to 0
++/// on every lane, so the reply is the newline. A front that is not 0 at
++/// a lane at or above 245, with a positive loaded sum, calls the printer.
++/// Street 5 is not this load's stored width.
++pub fn original_pio_strategy_pp(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<StrategyPpStop> {
++    strategy_pp_stop(&original_pio_loaded_rows(a, hands)?, a.actions.len())
++}
++
++fn pio_cfr_loaded_rows(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<Vec<f32>> {
++    let n_board = a.board.len();
++    if n_board != 3 && n_board != 4 {
++        return None;
++    }
++    let n_act = a.actions.len();
++    if !(2..=7).contains(&n_act) || a.player > 1 {
++        return None;
++    }
++    let mine = &hands[a.player];
++    let n = mine.len();
++    if n == 0 || a.regrets.len() != n_act * n {
++        return None;
++    }
++    if hand_width(&a.board) as usize != NUM_COMBOS {
++        return None;
++    }
++    let mut packed = vec![0.0f32; n_act * NUM_COMBOS];
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let at = combo_index(c1, c2);
++        if at >= NUM_COMBOS {
++            continue;
++        }
++        for k in 0..n_act {
++            packed[k * NUM_COMBOS + at] = a.regrets[k * n + h];
++        }
++    }
++    Some(pio_cfr_regret_matrix(&packed, n_act, NUM_COMBOS))
++}
++
++/// Root `show_strategy_pp` after `pio_cfr_regret_share`.
++///
++/// A zero regret block stores `1/count` on action 0 of every lane, so a
++/// lane at or above 245 takes `ja`. Street 5 is not this share.
++pub fn pio_cfr_strategy_pp(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<StrategyPpStop> {
++    strategy_pp_stop(&pio_cfr_loaded_rows(a, hands)?, a.actions.len())
+ }
+ 
+ /// Action-0 lanes `0..168` that `0x1401ef47c` prints.
+@@ -1525,6 +1964,263 @@
+     }
+     a.strat_sum[n_front * n + h] = 1.0 - sum;
+     true
++}
++
++/// Action-0 lanes `0..168` of the bit-30 expand.
++///
++/// `0x140198040` copies anchor row 0 into destination row 0. Lanes below
++/// the width start at the `1/n` fill. Each acting hand then overwrites its
++/// lane: the combo index, or the strength position on a river. Lanes at
++/// or past the width stay 0. Seventeen or more actions, and a missing
++/// plane, return `None`.
++pub fn v4l_action0_class_lanes(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<[f32; 169]> {
++    let n_act = a.actions.len();
++    if !(2..=16).contains(&n_act) {
++        return None;
++    }
++    let width = hand_width(&a.board);
++    if width <= 0 {
++        return None;
++    }
++    let width = width as usize;
++    if a.player > 1 {
++        return None;
++    }
++    let row = a.v4_large.as_ref()?;
++    let mine = &hands[a.player];
++    let n = mine.len();
++    let n_planes = 3 * n_act - 2;
++    if n == 0 || row.planes.len() != n_planes * n {
++        return None;
++    }
++    let share = 1.0 / n_act as f32;
++    let mut lanes = [0.0f32; 169];
++    let filled = width.min(169);
++    for lane in lanes.iter_mut().take(filled) {
++        *lane = share;
++    }
++    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
++    let anchor = (2 * n_act - 1) * n;
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let combo = combo_index(c1, c2);
++        let at = match &strength {
++            Some(pos) => pos[combo] as usize,
++            None => combo,
++        };
++        if at >= width || at >= 169 {
++            continue;
++        }
++        lanes[at] = row.planes[anchor + h];
++    }
++    Some(lanes)
++}
++
++/// Anchor rows `0x140198040` copies when the child count is above 1.
++///
++/// Those rows are `2 * count - 1` through `3 * count - 3`. Each stored
++/// lane has to be finite: the reach multiply is `0 * lane`, and `0 * NaN`
++/// is NaN. Seventeen or more actions are not this plane block.
++pub fn v4l_anchors_finite(a: &crate::tree::ActionNode) -> bool {
++    let n_act = a.actions.len();
++    if !(2..=16).contains(&n_act) {
++        return false;
++    }
++    let Some(row) = a.v4_large.as_ref() else {
++        return false;
++    };
++    let n_planes = 3 * n_act - 2;
++    if row.planes.is_empty() || row.planes.len() % n_planes != 0 {
++        return false;
++    }
++    let n = row.planes.len() / n_planes;
++    let start = (2 * n_act - 1) * n;
++    row.planes[start..]
++        .iter()
++        .all(|v| v.is_finite())
++}
++
++/// `+0 / dot` of the bit-30 expand, the divisor `0x14003be60` returns.
++///
++/// Count above 1 jumps to `0x140198040`. Destination row 0 is anchor 0.
++/// Two actions store `1 - anchor` on row 1, or 0 when that anchor is
++/// ordered and greater than 1. Three or more actions store anchor 1 on
++/// row 1. Lanes below the width start at the `1/n` fill. Streets 3 and
++/// 4 mask by the deal record and streets of 5 gather. The reach product
++/// is +0 only while every copied anchor is finite, so a non-finite
++/// anchor returns `None`.
++pub fn v4l_line_quotient(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<f64> {
++    let n_board = a.board.len();
++    if n_board != 3 && n_board != 4 && n_board != 5 {
++        return None;
++    }
++    let n_act = a.actions.len();
++    if !(2..=16).contains(&n_act) {
++        return None;
++    }
++    let width = hand_width(&a.board);
++    if width <= 0 {
++        return None;
++    }
++    let width = width as usize;
++    if a.player > 1 || !v4l_anchors_finite(a) {
++        return None;
++    }
++    let row = a.v4_large.as_ref()?;
++    let mine = &hands[a.player];
++    let n = mine.len();
++    let n_planes = 3 * n_act - 2;
++    if n == 0 || row.planes.len() != n_planes * n {
++        return None;
++    }
++    let share = 1.0 / n_act as f32;
++    // `vcmpnltss` imm 5 keeps `1 - sum` when the sum is at most 1 or NaN.
++    let complement = |sum: f32| -> f32 {
++        if sum > 1.0 { 0.0 } else { 1.0 - sum }
++    };
++    let mut plane0 = [0.0f32; NUM_COMBOS];
++    let mut plane1 = [0.0f32; NUM_COMBOS];
++    for i in 0..width {
++        plane0[i] = share;
++        plane1[i] = if n_act == 2 { complement(share) } else { share };
++    }
++    let strength = (n_board == 5).then(|| river_strength_pos(&a.board));
++    let anchor0 = (2 * n_act - 1) * n;
++    let anchor1 = 2 * n_act * n;
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let combo = combo_index(c1, c2);
++        let at = match &strength {
++            Some(pos) => pos[combo] as usize,
++            None => combo,
++        };
++        if at >= width {
++            continue;
++        }
++        let a0 = row.planes[anchor0 + h];
++        plane0[at] = a0;
++        if n_act == 2 {
++            plane1[at] = complement(a0);
++        } else {
++            plane1[at] = row.planes[anchor1 + h];
++        }
++    }
++    if n_board == 5 {
++        let mut live = [false; NUM_COMBOS];
++        for side in hands {
++            for &(c1, c2) in side {
++                live[combo_index(c1, c2)] = true;
++            }
++        }
++        let order = river_published_order(&a.board, &live);
++        if order.is_empty() {
++            return Some(f64::from(0.0f32 / 0.0f32));
++        }
++        let mut sum = 0.0f32;
++        let mut bins = [0.0f32; NUM_CARDS as usize];
++        let mut g0 = Vec::with_capacity(order.len());
++        let mut g1 = Vec::with_capacity(order.len());
++        for &combo in &order {
++            let i = combo as usize;
++            let w = plane1[i];
++            g0.push(plane0[i]);
++            g1.push(w);
++            sum += w;
++            let (hi, lo) = combo_cards(i);
++            bins[hi as usize] += w;
++            bins[lo as usize] += w;
++        }
++        let mut dot = 0.0f32;
++        for (k, &combo) in order.iter().enumerate() {
++            let (hi, lo) = combo_cards(combo as usize);
++            let m = sum + g1[k] - bins[hi as usize] - bins[lo as usize];
++            dot += g0[k] * m;
++        }
++        return Some(f64::from(0.0f32 / dot));
++    }
++    let mut selected = [false; NUM_COMBOS];
++    for side in hands {
++        for &(c1, c2) in side {
++            if a.board.contains(&c1) || a.board.contains(&c2) {
++                continue;
++            }
++            selected[combo_index(c1, c2)] = true;
++        }
++    }
++    let mut sum = 0.0f32;
++    let mut bins = [0.0f32; NUM_CARDS as usize];
++    for i in 0..NUM_COMBOS {
++        if !selected[i] {
++            continue;
++        }
++        let w = plane1[i];
++        sum += w;
++        let (hi, lo) = combo_cards(i);
++        bins[hi as usize] += w;
++        bins[lo as usize] += w;
++    }
++    let mut dot = 0.0f32;
++    for i in 0..NUM_COMBOS {
++        if !selected[i] {
++            continue;
++        }
++        let (hi, lo) = combo_cards(i);
++        let m = sum + plane1[i] - bins[hi as usize] - bins[lo as usize];
++        dot += plane0[i] * m;
++    }
++    Some(f64::from(0.0f32 / dot))
++}
++
++/// Lane count from `0x1400b75c0` after `0x140198040` expands `*(node)`.
++///
++/// The two planes are destination rows 0 and 1. A lane counts unless both
++/// are `+0`. Two actions store `1 - anchor` on row 1, so every lane below
++/// the width counts. Three or more actions store anchor 1 on row 1. Lanes
++/// below the width start at the `1/n` fill, and a hand drops out only when
++/// both of its anchors are `+0`. The expand zeros lanes from the width
++/// through 1325, and those do not count.
++pub fn v4l_diff_lane_count(
++    a: &crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++) -> Option<u32> {
++    let n_act = a.actions.len();
++    let width_i = hand_width(&a.board);
++    if width_i <= 0 || !(2..=16).contains(&n_act) || a.player > 1 {
++        return None;
++    }
++    let width = width_i as usize;
++    let row = a.v4_large.as_ref()?;
++    let mine = &hands[a.player];
++    let n = mine.len();
++    if n == 0 || row.planes.len() != (3 * n_act - 2) * n {
++        return None;
++    }
++    if n_act == 2 {
++        return Some(width as u32);
++    }
++    let mut zero = vec![false; width];
++    let anchor0 = (2 * n_act - 1) * n;
++    let anchor1 = 2 * n_act * n;
++    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
++        let combo = combo_index(c1, c2);
++        let at = match &strength {
++            Some(pos) => pos[combo] as usize,
++            None => combo,
++        };
++        if at >= width {
++            continue;
++        }
++        let a0 = row.planes[anchor0 + h];
++        let a1 = row.planes[anchor1 + h];
++        zero[at] = a0 == 0.0 && a1 == 0.0;
++    }
++    let dead = zero.iter().filter(|z| **z).count();
++    Some((width - dead) as u32)
+ }
+ 
+ fn v4l_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
+@@ -5529,7 +6225,39 @@
+         };
+         for (k, v) in row.into_iter().enumerate() {
+             a.strat_sum[k * n + h] = v;
++        }
++    }
++}
++
++/// `go` calls this (`0x140030a00`) on a postflop tree before the solver
++/// thread, when flag bit 21 is clear. A chance whose street is above 2
++/// clears bit 0 on each child (`andq $-3` at `0x140030d21`). Street 3 then
++/// recurses (`je` `0x1400311d0`). A later street does not (`movl $8, %ebx`
++/// at `0x140030d2f`). Street 2 and below recurse and do not clear (`jbe`
++/// `0x1400311cc`). An action recurses. A fold and a showdown return. Bit 1
++/// has no field. `combo_lock` is left alone. `(flags & 0x2000004) != 0`
++/// never matches a chance this tree builds. `0x140002030` is not called.
++pub fn clear_chance_locks(node: &mut Node) {
++    match node {
++        Node::Action(a) => {
++            for child in &mut a.children {
++                clear_chance_locks(child);
++            }
++        }
++        Node::Chance(c) => {
++            let street = c.board.len();
++            for child in &mut c.children {
++                if street > 2 {
++                    if let Node::Action(a) = child {
++                        a.locked = false;
++                    }
++                }
++                if street <= 3 {
++                    clear_chance_locks(child);
++                }
++            }
+         }
++        Node::Fold { .. } | Node::Showdown { .. } => {}
+     }
+ }
+ 
+@@ -6672,8 +7400,327 @@
+             0.0f64.to_bits()
+         );
+         assert!(quot("Ac Kd 2h 4s", 1, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
++    }
++
++    /// A zero `original_pio` front dots to +0, so the quotient is NaN.
++    /// `1/2` on AA against KK leaves a positive dot, and `+0 / dot` is +0.
++    /// Three treys that share 3c conflict on every pair, so that dot stays
++    /// +0. The turn table adds the fourth board card and the same spots
++    /// stay NaN, +0, and NaN.
++    #[test]
++    fn original_pio_line_quotient_dots_the_loaded_front() {
++        let quot = |board: &str, street: usize, oop: &str, ip: &str, fill: bool| {
++            let board = parse_board(board).unwrap();
++            let mut cfg = TreeConfig {
++                board,
++                pot: 100.0,
++                eff_stack: 100.0,
++                ..Default::default()
++            };
++            cfg.sizes[0][street].bet = vec![100.0];
++            let oop = Range::parse(oop).unwrap();
++            let ip = Range::parse(ip).unwrap();
++            let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
++            if fill {
++                let Node::Action(a) = &mut g.root else {
++                    panic!("root");
++                };
++                let n = g.t.hands[a.player].len();
++                for h in 0..n {
++                    a.strat_sum[h] = 0.5;
++                    a.strat_sum[n + h] = 0.5;
++                }
++            }
++            let Node::Action(a) = &g.root else {
++                panic!("root");
++            };
++            original_pio_line_quotient(a, &g.t.hands).unwrap()
++        };
++        assert!(quot("Ac Kd 2h", 0, "AA", "KK", false).is_nan());
++        assert_eq!(
++            quot("Ac Kd 2h", 0, "AA", "KK", true).to_bits(),
++            0.0f64.to_bits()
++        );
++        assert!(quot("Ac Kd 2h", 0, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s", true).is_nan());
++        assert!(quot("Ac Kd 2h 4s", 1, "AA", "KK", false).is_nan());
++        assert_eq!(
++            quot("Ac Kd 2h 4s", 1, "AA", "KK", true).to_bits(),
++            0.0f64.to_bits()
++        );
++        assert!(quot("Ac Kd 2h 4s", 1, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s", true).is_nan());
+     }
+ 
++    /// A zero `pio_cfr` regret block stores `1/count` on every lane. AA
++    /// against KK leaves a positive dot, so `+0 / dot` is +0. Three treys
++    /// that share 3c conflict on every pair, so that dot is +0 and the
++    /// quotient is NaN. The turn table keeps the same two results.
++    #[test]
++    fn pio_cfr_line_quotient_dots_the_regret_share() {
++        let quot = |board: &str, street: usize, oop: &str, ip: &str| {
++            let board = parse_board(board).unwrap();
++            let mut cfg = TreeConfig {
++                board,
++                pot: 100.0,
++                eff_stack: 100.0,
++                ..Default::default()
++            };
++            cfg.sizes[0][street].bet = vec![100.0];
++            let oop = Range::parse(oop).unwrap();
++            let ip = Range::parse(ip).unwrap();
++            let g = Game::new(cfg, [&oop, &ip]).unwrap();
++            let Node::Action(a) = &g.root else {
++                panic!("root");
++            };
++            pio_cfr_line_quotient(a, &g.t.hands).unwrap()
++        };
++        assert_eq!(
++            quot("Ac Kd 2h", 0, "AA", "KK").to_bits(),
++            0.0f64.to_bits()
++        );
++        assert!(quot("Ac Kd 2h", 0, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
++        assert_eq!(
++            quot("Ac Kd 2h 4s", 1, "AA", "KK").to_bits(),
++            0.0f64.to_bits()
++        );
++        assert!(quot("Ac Kd 2h 4s", 1, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
++    }
++
++    /// Two actions rebuild row 1, so a zero front still counts every lane.
++    /// Three actions copy row 1, so an all-zero block counts nothing and
++    /// one live pair counts that lane. A river is not a stored count.
++    #[test]
++    fn original_pio_diff_lane_count_keeps_a_two_action_front() {
++        let count = |board: &str, street: usize, bets: &[f64]| {
++            let board = parse_board(board).unwrap();
++            let mut cfg = TreeConfig {
++                board,
++                pot: 100.0,
++                eff_stack: 100.0,
++                ..Default::default()
++            };
++            cfg.sizes[0][street].bet = bets.to_vec();
++            let oop = Range::parse("AA").unwrap();
++            let ip = Range::parse("KK").unwrap();
++            Game::new(cfg, [&oop, &ip]).unwrap()
++        };
++        let two = count("Ac Kd 2h", 0, &[100.0]);
++        let Node::Action(a) = &two.root else { panic!("root") };
++        assert_eq!(original_pio_diff_lane_count(a, &two.t.hands), Some(1326));
++        let turn = count("Ac Kd 2h 4s", 1, &[100.0]);
++        let Node::Action(a) = &turn.root else { panic!("root") };
++        assert_eq!(original_pio_diff_lane_count(a, &turn.t.hands), Some(1326));
++
++        let mut three = count("Ac Kd 2h", 0, &[50.0, 100.0]);
++        let Node::Action(a) = &three.root else { panic!("root") };
++        assert_eq!(original_pio_diff_lane_count(a, &three.t.hands), Some(0));
++        let Node::Action(a) = &mut three.root else { panic!("root") };
++        let n = three.t.hands[a.player].len();
++        a.strat_sum[0] = 0.5;
++        a.strat_sum[n] = 0.5;
++        assert_eq!(original_pio_diff_lane_count(a, &three.t.hands), Some(1));
++
++        let river = count("Kc Qd 7h 4s 2c", 2, &[100.0]);
++        let Node::Action(a) = &river.root else { panic!("root") };
++        assert_eq!(original_pio_diff_lane_count(a, &river.t.hands), None);
++    }
++
++    /// A zero regret block stores `1/count` on both rows, so every lane
++    /// counts. One hand whose first two regrets are 0 and whose third is
++    /// positive stores `+0` on both shares and drops. A river is not a
++    /// stored count.
++    #[test]
++    fn pio_cfr_diff_lane_count_drops_a_zero_share() {
++        let mut cfg = TreeConfig {
++            board: parse_board("Ac Kd 2h").unwrap(),
++            pot: 100.0,
++            eff_stack: 100.0,
++            ..Default::default()
++        };
++        cfg.sizes[0][0].bet = vec![100.0];
++        let oop = Range::parse("AA").unwrap();
++        let ip = Range::parse("KK").unwrap();
++        let g = Game::new(cfg, [&oop, &ip]).unwrap();
++        let Node::Action(a) = &g.root else { panic!("root") };
++        assert_eq!(pio_cfr_diff_lane_count(a, &g.t.hands), Some(1326));
++
++        let mut cfg = TreeConfig {
++            board: parse_board("Ac Kd 2h").unwrap(),
++            pot: 100.0,
++            eff_stack: 100.0,
++            ..Default::default()
++        };
++        cfg.sizes[0][0].bet = vec![50.0, 100.0];
++        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
++        let Node::Action(a) = &mut g.root else { panic!("root") };
++        let n = g.t.hands[a.player].len();
++        a.regrets[2 * n] = 1.0;
++        assert_eq!(pio_cfr_diff_lane_count(a, &g.t.hands), Some(1325));
++
++        let mut cfg = TreeConfig {
++            board: parse_board("Kc Qd 7h 4s 2c").unwrap(),
++            pot: 100.0,
++            eff_stack: 100.0,
++            ..Default::default()
++        };
++        cfg.sizes[0][2].bet = vec![100.0];
++        let g = Game::new(cfg, [&oop, &ip]).unwrap();
++        let Node::Action(a) = &g.root else { panic!("root") };
++        assert_eq!(pio_cfr_diff_lane_count(a, &g.t.hands), None);
++    }
++
++    /// A zero `original_pio` front compares equal to 0, so every record
++    /// skips and the reply is the newline. A stored `0.5` on an ace is a
++    /// lane at or above 245 with a positive sum, so `ja` calls the
++    /// printer. A deuce front stays below that lane. A river is not the
++    /// stored width. A zero `pio_cfr` block stores `1/count` on action 0
++    /// of every lane and takes the same `ja`.
++    #[test]
++    fn strategy_pp_stop_follows_the_loaded_action0() {
++        let built = |board: &str, street: usize, bets: &[f64], oop: &str| {
++            let board = parse_board(board).unwrap();
++            let mut cfg = TreeConfig {
++                board,
++                pot: 100.0,
++                eff_stack: 100.0,
++                ..Default::default()
++            };
++            cfg.sizes[0][street].bet = bets.to_vec();
++            let oop = Range::parse(oop).unwrap();
++            let ip = Range::parse("KK").unwrap();
++            Game::new(cfg, [&oop, &ip]).unwrap()
++        };
++        let flop = built("Ac Kd 2h", 0, &[100.0], "AA");
++        let Node::Action(a) = &flop.root else { panic!("root") };
++        assert_eq!(
++            original_pio_strategy_pp(a, &flop.t.hands),
++            Some(StrategyPpStop::Newline)
++        );
++        assert_eq!(
++            pio_cfr_strategy_pp(a, &flop.t.hands),
++            Some(StrategyPpStop::Printf)
++        );
++        let turn = built("Ac Kd 2h 4s", 1, &[100.0], "AA");
++        let Node::Action(a) = &turn.root else { panic!("root") };
++        assert_eq!(
++            original_pio_strategy_pp(a, &turn.t.hands),
++            Some(StrategyPpStop::Newline)
++        );
++
++        let mut front = built("Ac Kd 2h", 0, &[100.0], "AA");
++        let Node::Action(a) = &mut front.root else { panic!("root") };
++        let (c1, c2) = front.t.hands[a.player][0];
++        assert!(combo_index(c1, c2) >= 245);
++        a.strat_sum[0] = 0.5;
++        assert_eq!(
++            original_pio_strategy_pp(a, &front.t.hands),
++            Some(StrategyPpStop::Printf)
++        );
++
++        let mut low = built("Ac Kd Qh", 0, &[100.0], "22");
++        let Node::Action(a) = &mut low.root else { panic!("root") };
++        let (c1, c2) = low.t.hands[a.player][0];
++        assert!(combo_index(c1, c2) < 245);
++        a.strat_sum[0] = 0.5;
++        assert_eq!(original_pio_strategy_pp(a, &low.t.hands), None);
++
++        let river = built("Kc Qd 7h 4s 2c", 2, &[100.0], "AA");
++        let Node::Action(a) = &river.root else { panic!("root") };
++        assert_eq!(original_pio_strategy_pp(a, &river.t.hands), None);
++        assert_eq!(pio_cfr_strategy_pp(a, &river.t.hands), None);
++    }
++
++    /// Bit 30's expand copies the anchor. An equal fill is `1/n` on every
++    /// lane below the width, and two actions rebuild row 1 as `1 - anchor`.
++    /// KK against QQ on this river, and AA against KK on the flop and the
++    /// turn, leave a positive dot, so `+0 / dot` is +0. Three treys that
++    /// share 3c conflict on every pair, and AA on this river sits past the
++    /// width, so those dots are +0 and the quotient is NaN. A NaN anchor
++    /// is not a finite expand.
++    #[test]
++    fn v4l_line_quotient_dots_the_anchor_planes() {
++        let quot = |board: &str, street: usize, oop: &str, ip: &str| {
++            let board = parse_board(board).unwrap();
++            let mut cfg = TreeConfig {
++                board,
++                pot: 100.0,
++                eff_stack: 100.0,
++                ..Default::default()
++            };
++            cfg.sizes[0][street].bet = vec![100.0];
++            let oop = Range::parse(oop).unwrap();
++            let ip = Range::parse(ip).unwrap();
++            let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
++            v4l_set_equal_tree(&mut g.root, &g.t.hands);
++            let Node::Action(a) = &g.root else {
++                panic!("root");
++            };
++            v4l_line_quotient(a, &g.t.hands).unwrap()
++        };
++        assert_eq!(
++            quot("Kc Qd 7h 4s 2c", 2, "KK", "QQ").to_bits(),
++            0.0f64.to_bits()
++        );
++        assert_eq!(quot("Kc Qd 7h 4s 2c", 2, "33", "33").to_bits(), 0.0f64.to_bits());
++        assert!(quot("Kc Qd 7h 4s 2c", 2, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
++        assert!(quot("Kc Qd 7h 4s 2c", 2, "AA", "AA").is_nan());
++        assert_eq!(quot("Ac Kd 2h", 0, "AA", "KK").to_bits(), 0.0f64.to_bits());
++        assert!(quot("Ac Kd 2h", 0, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
++        assert_eq!(
++            quot("Ac Kd 2h 4s", 1, "AA", "KK").to_bits(),
++            0.0f64.to_bits()
++        );
++        assert!(quot("Ac Kd 2h 4s", 1, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
++
++        let board = parse_board("Ac Kd 2h").unwrap();
++        let mut cfg = TreeConfig {
++            board,
++            pot: 100.0,
++            eff_stack: 100.0,
++            ..Default::default()
++        };
++        cfg.sizes[0][0].bet = vec![100.0];
++        let oop = Range::parse("AA").unwrap();
++        let ip = Range::parse("KK").unwrap();
++        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
++        v4l_set_equal_tree(&mut g.root, &g.t.hands);
++        let Node::Action(a) = &mut g.root else {
++            panic!("root");
++        };
++        let n = g.t.hands[0].len();
++        a.v4_large.as_mut().unwrap().planes[(2 * 2 - 1) * n] = f32::NAN;
++        assert!(v4l_line_quotient(a, &g.t.hands).is_none());
++    }
++
++    /// Two actions count every lane below the width: row 1 is `1 - anchor`.
++    /// Three actions drop a lane only when both anchors on it are `+0`.
++    #[test]
++    fn v4l_diff_lane_count_drops_a_zero_pair() {
++        let board = parse_board("Ac Kd 2h").unwrap();
++        let mut cfg = TreeConfig {
++            board,
++            pot: 100.0,
++            eff_stack: 100.0,
++            ..Default::default()
++        };
++        cfg.sizes[0][0].bet = vec![50.0, 100.0];
++        let oop = Range::parse("AA").unwrap();
++        let ip = Range::parse("KK").unwrap();
++        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
++        v4l_set_equal_tree(&mut g.root, &g.t.hands);
++        let Node::Action(a) = &mut g.root else {
++            panic!("root");
++        };
++        let width = hand_width(&a.board) as u32;
++        assert_eq!(v4l_diff_lane_count(a, &g.t.hands), Some(width));
++        let n = g.t.hands[0].len();
++        let n_act = a.actions.len();
++        assert!(n_act >= 3);
++        let planes = &mut a.v4_large.as_mut().unwrap().planes;
++        planes[(2 * n_act - 1) * n] = 0.0;
++        planes[2 * n_act * n] = 0.0;
++        assert_eq!(v4l_diff_lane_count(a, &g.t.hands), Some(width - 1));
++    }
++
+     /// `0x1401881a0` writes action 0 at `dest + 4 * L`. A fresh two-action
+     /// pack is `decode_pair(65535, 0)`, which is 0.5. A river `L` is the
+     /// strength position: KK sits past lane 168, and a weak `35` inside
+@@ -8454,6 +9501,27 @@
+         assert_eq!(floored[0].to_bits(), original_pio_f16(0.9).to_bits());
+         assert_eq!(floored[1].to_bits(), original_pio_f16(0.9).to_bits());
+         assert_eq!(floored[2].to_bits(), 0.0f32.to_bits());
++    }
++
++    /// `0x140134d8b`. A lane whose regret sum is ordered and not 0 is
++    /// action 0 over that sum. +0, −0, and NaN store `1/count`.
++    #[test]
++    fn pio_cfr_regret_share_divides_a_nonzero_sum() {
++        let rows = [
++            3.0f32,
++            -0.0,
++            f32::NAN,
++            1.0,
++            1.0,
++            0.0,
++            1.0,
++            -1.0,
++        ];
++        let out = pio_cfr_regret_share(&rows, 2, 4);
++        assert_eq!(out[0].to_bits(), 0.75f32.to_bits());
++        assert_eq!(out[1].to_bits(), 0.5f32.to_bits());
++        assert_eq!(out[2].to_bits(), 0.5f32.to_bits());
++        assert_eq!(out[3].to_bits(), 0.5f32.to_bits());
+     }
+ 
+     /// Bit 15 scales every regret row by the winning lane and keeps the

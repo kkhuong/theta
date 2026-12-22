@@ -1,0 +1,4 @@
+# spots::tests::build_only_memory (theta-study, fast-test build of this branch, system allocator), 2026-12-18 11:2x:
+# build the request's tree in its storage and stop; peak RSS from getrusage. The rows are mapped but untouched.
+build_only flop_light (spots.json flop_light, storage compact, threads 11): 2071796 nodes, built in 0.4 s, peak RSS 251756544 (before the build 3457024), estimate 1699686416 = parts {"rows":1414320664,"metadata":211160336,"tables":27584256,"scratch":18360320,"base":28260840}
+build_only gtow_full_compact_build.json (storage compact, threads 11): 14530320 nodes, built in 2.7 s, peak RSS 1516027904 (before the build 3440640), estimate 11333503456 = parts {"rows":9725197584,"metadata":1509183408,"tables":27584256,"scratch":18360320,"base":53177888}; /usr/bin/time -l maximum resident set size (cargo and the test) 1548877824

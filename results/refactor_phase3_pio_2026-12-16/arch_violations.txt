@@ -1,0 +1,52 @@
+theta architecture check (2026-12-16, 3b8a716)
+Rules: docs/ARCHITECTURE.md. Report only unless --strict.
+
+== 1 deps: dependency direction (today's crates mapped to their target layer) ==
+  [ ] theta-preflop mixes layers: the preflop engine and hand histories (theta-history) in one crate
+  [ ] target crate theta-hrc does not exist yet
+  [ ] target crate theta-history does not exist yet
+  [ ] target crate theta-study does not exist yet
+  [ ] target crate theta-play does not exist yet
+  (info: theta-postflop mentions Pio in 5 files, 26 lines, 0 outside comments)
+  count: 5
+
+== 2 dup: foundation concepts defined outside their one home crate (theta-cards / theta-payout / theta-runtime) ==
+  card types (Card, CardSet, Board): home crates/theta-cards/src/cards.rs ; 0 files elsewhere
+  card parsing (parse_card / parse_cards / parse_board): home crates/theta-cards/src/cards.rs ; 0 files elsewhere
+  range type (Range): home crates/theta-cards/src/range.rs ; 0 files elsewhere
+  hand evaluator: home crates/theta-cards/src/categories.rs crates/theta-cards/src/eval.rs ; 0 files elsewhere
+  suit isomorphism: home crates/theta-cards/src/iso.rs crates/theta-cards/src/iso/board.rs ; 0 files elsewhere
+  card removal / bunching (the counting): home crates/theta-cards/src/bunching.rs crates/theta-cards/src/bunching/panel.rs ; 0 files elsewhere
+  ICM / payoff maths: home crates/theta-payout/src/equity.rs ; 0 files elsewhere
+  bounties: home crates/theta-payout/src/bounty.rs ; 0 files elsewhere
+  runtime (tuning, system info, cache directory): home crates/theta-runtime/src/cache.rs crates/theta-runtime/src/resources.rs crates/theta-runtime/src/sysinfo.rs crates/theta-runtime/src/tuning.rs ; 0 files elsewhere
+  count: 0
+
+== 3 api-solver: solver state and algorithms inside theta-api (they move to an engine or service) ==
+  [ ] crates/theta-api/src/models/corrections.rs: raise-correction fitting (441 lines)
+  [ ] crates/theta-api/src/models/preflop.rs: preflop model locks and preflop trust (RNR) (797 lines)
+  [ ] crates/theta-api/src/play/exact.rs: Play's exact street re-solve driver (202 lines)
+  [ ] crates/theta-api/src/postflop/model.rs: play-as-model fitting (380 lines)
+  count: 4
+
+== 4 unsafe: outside theta-postflop's arena / SIMD / GPU modules and theta-preflop native/mapped.rs ==
+  [ ] crates/theta-api/src/control.rs: 2 unsafe
+  [ ] crates/theta-pio/src/session.rs: 8 unsafe
+  [ ] crates/theta-postflop/src/fast.rs: 14 unsafe
+  [ ] crates/theta-runtime/src/sysinfo.rs: 7 unsafe
+  [ ] crates/theta-script/src/lib.rs: 1 unsafe
+  [ ] crates/theta-server/src/shutdown.rs: 10 unsafe
+  [ ] crates/theta-server/src/system.rs: 4 unsafe
+  (allowed) crates/theta-postflop/src/arena.rs: 35
+  (allowed) crates/theta-postflop/src/gpu.rs: 7
+  (allowed) crates/theta-postflop/src/simd.rs: 12
+  (allowed) crates/theta-preflop/src/native/mapped.rs: 6
+  count: 7
+
+== 5 size: source files over 3,000 lines (split where natural, phase 6) ==
+  [ ] crates/theta-pio/src/session.rs: 21234 lines
+  [ ] crates/theta-api/src/nash.rs: 3472 lines
+  (web assets .js / .html / .css: none over 3,000 lines)
+  count: 2
+
+arch violations: 18 (deps 5, dup 0, api-solver 4, unsafe 7, size 2)

@@ -1,0 +1,227 @@
+Unable to find image 'rust:1' locally
+1: Pulling from library/rust
+8929836307e7: Pulling fs layer
+e7606c624858: Pulling fs layer
+6bf9dd8e528e: Pulling fs layer
+873295aab70f: Pulling fs layer
+2dacf7f1531c: Pulling fs layer
+2dacf7f1531c: Download complete
+a7887216e6bb: Download complete
+db448431fefd: Download complete
+6bf9dd8e528e: Download complete
+6bf9dd8e528e: Pull complete
+873295aab70f: Download complete
+2dacf7f1531c: Pull complete
+873295aab70f: Pull complete
+e7606c624858: Download complete
+8929836307e7: Download complete
+e7606c624858: Pull complete
+8929836307e7: Pull complete
+Digest: sha256:197e079cca950a0a98a9f397bc58ba4a2f5880904437a92cd43c02bf42245401
+Status: Downloaded newer image for rust:1
+== Linux aarch64, 11 cpus, rustc 1.100.1 (20ddd0171 2026-11-25), profile fast-test
+    Finished `fast-test` profile [optimized] target(s) in 1m 21s
+   Compiling theta-server v0.1.0 (/work/crates/theta-server)
+   Compiling theta-cli v0.1.0 (/work/crates/theta-cli)
+   Compiling theta-update v0.1.0 (/work/crates/theta-update)
+   Compiling theta-api v0.1.0 (/work/crates/theta-api)
+   Compiling theta-script v0.1.0 (/work/crates/theta-script)
+   Compiling theta-study v0.1.0 (/work/crates/theta-study)
+   Compiling theta-pio v0.1.0 (/work/crates/theta-pio)
+   Compiling theta-library v0.1.0 (/work/crates/theta-library)
+   Compiling theta-history v0.1.0 (/work/crates/theta-history)
+   Compiling theta-play v0.1.0 (/work/crates/theta-play)
+   Compiling theta-hrc v0.1.0 (/work/crates/theta-hrc)
+   Compiling theta-preflop v0.1.0 (/work/crates/theta-preflop)
+   Compiling theta-save v0.1.0 (/work/crates/theta-save)
+   Compiling theta-data v0.1.0 (/work/crates/theta-data)
+   Compiling theta-postflop v0.1.0 (/work/crates/theta-postflop)
+   Compiling theta-cards v0.1.0 (/work/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/work/crates/theta-payout)
+   Compiling theta-runtime v0.1.0 (/work/crates/theta-runtime)
+    Finished `fast-test` profile [optimized] target(s) in 1m 57s
+     Running unittests src/lib.rs (/target/fast-test/build/theta-api/f57bb34a525de895/out/theta_api-f57bb34a525de895)
+
+running 53 tests
+test cache::tests::a_changed_result_argument_misses ... ok
+test cache::tests::a_corrupt_entry_is_ignored ... ok
+test cache::tests::a_new_version_or_build_misses ... ok
+test cache::tests::same_arguments_hit_with_the_same_json ... ok
+test cache::tests::the_limit_respects_free_disk_space ... ok
+test gui::bubble::tests::texts ... ok
+test gui::library::tests::a_ranges_library_on_disk ... ok
+test gui::library::tests::several_structures_are_exported_under_a_name ... ok
+test gui::mttstacks::tests::generate_and_warn ... ok
+test gui::payout::tests::pasted_and_standard ... ok
+test library::tests::export_of_a_solved_hand ... ok
+test library::tests::libraries_on_disk ... ok
+test library::tests::structure_from_prizes_and_json ... ok
+test nash::branch::tests::actions ... ok
+test nash::branch::tests::java_rounding ... ok
+test nash::caps::tests::arguments_and_settings ... ok
+test nash::caps::tests::hand_config_both_directions ... ok
+test nash::detail::rare_tests::rare_line_marks ... ok
+test nash::files::tests::names ... ok
+test nash::files::tests::rename_and_duplicate ... ok
+test nash::handconfig::tests::notation ... ok
+test nash::handconfig::tests::round_trip ... ok
+test cache::tests::ranges_and_ignored_fields_are_normalised ... ok
+test nash::live::mc::tests::a_failed_run_leaves_the_hand_as_it_was ... ok
+test cache::tests::least_recently_used_entries_are_evicted ... ok
+test cache::tests::spot_fingerprint_is_the_spot_not_the_solving ... ok
+test nash::live::mc::tests::looks_during_a_run_change_nothing ... ok
+test nash::live::mc::tests::random_runs_equal_the_working_file has been running for over 60 seconds
+test nash::live::mc::tests::working_file_and_limits has been running for over 60 seconds
+test nash::live::selection_tests::live_parts_equal_the_whole has been running for over 60 seconds
+test nash::live::tests::arguments_and_limits has been running for over 60 seconds
+test nash::live::mc::tests::random_runs_equal_the_working_file ... ok
+test nash::live::mc::tests::working_file_and_limits ... ok
+test nash::live::selection_tests::live_parts_equal_the_whole ... ok
+test nash::live::tests::arguments_and_limits ... ok
+test nash::preview::memory_tests::preflop_memory_both_engines ... ok
+test nash::plots::tests::node_plots ... ok
+test nash::selection::tests::lazy_load_equals_load ... ok
+test nash::selection::tests::enumerated_parts_equal_the_whole ... ok
+test nash::selection::tests::names_that_reach_no_decision_are_reported ... ok
+test nash::session::tests::detail_display_and_steps ... ok
+test nash::session::tests::monte_carlo_steps ... ok
+test nash::session::tests::range_ev_operations ... ok
+test nash::tests::seats ... ok
+test nash::treeschema::tests::defaults_are_the_rules_defaults ... ok
+test tests::every_operation_is_callable_and_described ... ok
+test tests::import_hands_feeds_nash ... ok
+test tests::nash_heads_up ... ok
+test tests::nash_options ... ok
+test tests::nash_subtree ... ok
+test tests::simple_operations ... ok
+test tools::tests::equity_of_three ... ok
+test tools::tests::pio_export_of_a_nash_hand ... ok
+test tools::tests::range_fill ... ok
+error: test failed, to rerun pass `-p theta-api --lib`
+
+Caused by:
+  process didn't exit successfully: `/target/fast-test/build/theta-api/f57bb34a525de895/out/theta_api-f57bb34a525de895` (signal: 9, SIGKILL: kill)
+     Running tests/branch.rs (/target/fast-test/build/theta-api/760233af8a44c870/out/branch-760233af8a44c870)
+
+running 4 tests
+test branch_options ... ok
+test postflop_calculation_from_a_decision ... ok
+test viewer_save_views ... ok
+test viewer_save ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.42s
+
+     Running tests/branch_frequency_lock_fixed.rs (/target/fast-test/build/theta-api/d78762f718d08f97/out/branch_frequency_lock_fixed-d78762f718d08f97)
+
+running 1 test
+test a_frequency_lock_is_set_again_after_add_branch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/bunching.rs (/target/fast-test/build/theta-api/6b25a677486b299a/out/bunching-6b25a677486b299a)
+
+running 1 test
+test equals_hrc ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/bunching_fixed.rs (/target/fast-test/build/theta-api/b66578a5246537b1/out/bunching_fixed-b66578a5246537b1)
+
+running 3 tests
+test a_longer_line ... ok
+test every_player_holds_cards ... ok
+test counter_counts_the_samples ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/cancel.rs (/target/fast-test/build/theta-api/7ef02536961b4cc9/out/cancel-7ef02536961b4cc9)
+
+running 4 tests
+test a_sampling_that_is_stopped_keeps_its_result ... ok
+test building_a_monte_carlo_tree_can_be_stopped ... ok
+test the_enumerated_engine_can_be_stopped_before_it_iterates ... ok
+test loading_a_hand_can_be_stopped ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+     Running tests/cash_presets.rs (/target/fast-test/build/theta-api/3bdb8990a2f924e7/out/cash_presets-3bdb8990a2f924e7)
+
+running 1 test
+test presets_are_valid ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+
+     Running tests/continuation.rs (/target/fast-test/build/theta-api/5195c0b19a1493e5/out/continuation-5195c0b19a1493e5)
+
+running 2 tests
+test continuation_values_conserve_prizes_and_differ_from_icm ... ok
+test postflop_spot_with_continuation_payoffs ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.04s
+
+     Running tests/eq_eqr.rs (/target/fast-test/build/theta-api/fe70073b29800bc5/out/eq_eqr-fe70073b29800bc5)
+
+running 11 tests
+test eqr_of_the_nuts_against_air_is_100_percent ... ok
+test eqr_pot_after_a_reraise ... ok
+test eq_matches_brute_force_on_a_river ... ok
+test eqr_under_icm_comes_from_chip_ev ... ok
+test eqr_pot_on_a_later_street ... ok
+test old_fields_equal_values_at_every_node ... ok
+test preflop_eq_and_eqr_follow_their_definitions ... ok
+test range_ev_and_equity_weight_reach_once ... ok
+test eqr_follows_its_definition ... ok
+test eq_matches_brute_force_on_a_turn ... ok
+test preflop_eq_three_way_and_icm ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+     Running tests/exploit.rs (/target/fast-test/build/theta-api/ab0ea34332e06e11/out/exploit-ab0ea34332e06e11)
+
+running 8 tests
+test lock_polish_freeze_scale_and_details ... ok
+test exploit_view_finds_the_station_exploit ... ok
+test least_exploitable_fit_hits_the_number_and_gives_away_least ... ok
+test trust_sweep_trades_exploit_for_safety ... ok
+test why_on_a_private_copy_when_a_line_is_hardly_played ... ok
+test why_parts_add_up_to_the_action_evs ... ok
+test report_explains_the_bets ... ok
+test report_by_class_subsets_and_best_size ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.79s
+
+     Running tests/fast_mode.rs (/target/fast-test/build/theta-api/83df884a3584f838/out/fast_mode-83df884a3584f838)
+
+running 3 tests
+test fast_stops_at_the_time_limit_and_says_so ... ok
+test nash_modes ... ok
+test exact_continues_fast_to_the_default_answer ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.43s
+
+     Running tests/fast_pack.rs (/target/fast-test/build/theta-api/5474dd6c7f1a6b27/out/fast_pack-5474dd6c7f1a6b27)
+
+running 1 test
+test pack_answers_fast_questions_from_the_cache ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+
+     Running tests/fgs_depth.rs (/target/fast-test/build/theta-api/f85e8765a66c7cee/out/fgs_depth-f85e8765a66c7cee)
+
+running 2 tests
+test a_deep_simulation_can_be_stopped ... ok
+test depths_from_0_to_20 ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fixed_river_suits.rs (/target/fast-test/build/theta-api/909fcc5c7e8bc152/out/fixed_river_suits-909fcc5c7e8bc152)
+
+running 1 test
+test files_keep_the_river_rule_they_were_solved_with ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.47s
+
+     Running tests/golden_api.rs (/target/fast-test/build/theta-api/1dae8daf2cd93d63/out/golden_api-1dae8daf2cd93d63)
+
+running 1 test
+exit 137

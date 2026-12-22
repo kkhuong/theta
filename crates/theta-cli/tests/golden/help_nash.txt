@@ -1,0 +1,183 @@
+$ theta nash --help
+exit: 0
+--- stdout
+Solve a hand for a Nash equilibrium: push/fold by default; raise/call trees, Monte Carlo and postflop with options
+
+Usage: theta nash [OPTIONS] --stacks <STACKS>
+
+Options:
+      --json
+          Print a JSON object instead of text
+      --stacks <STACKS>
+          Stacks in chips in action order, ending with the blinds (.., BU, SB, BB; heads-up SB, BB)
+      --blinds <BLINDS>
+          Big blind, small blind and optionally the ante, in chips (with --cash: the preset's)
+      --no-tune
+          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --cash <GAME>
+          A live cash game: blinds, straddle, bet caps and rake from a preset (`wa-1-3`, `wa-3-5-10`; the table is in crates/theta-api/src/cash.rs). Other flags win over it. Needs --tree simple|general or --tree-script
+      --cash-straddle
+          With --cash: the game's optional straddle is on (wa-1-3: $6; wa-3-5-10: $20)
+      --bet-increment <BET_INCREMENT>
+          Bets and raises on every street are multiples of this many chips (not in HRC)
+      --min-bet <MIN_BET>
+          Smallest bet and raise increment on every street, in chips, where more than the usual minimum (not in HRC)
+      --max-bet <MAX_BET>
+          Bet cap on every street (not in HRC): the largest bet, and the largest raise over the street's largest bet, in chips. Sizes above it become it; all-in only within it
+      --max-bet-total <MAX_BET_TOTAL>
+          Bet cap on every street (not in HRC): the most one player may put in on a street, in chips
+      --max-raises <MAX_RAISES>
+          Raises allowed per street after the opening bet (preflop the blinds are the opening bet; 3 = open, 3-bet, 4-bet). Then only calls and folds. Not in HRC
+      --ante-type <ANTE_TYPE>
+          Who pays the ante: everyone, or the big blind before or after posting the blind (the two BB orders differ only when the big blind is short of blind + ante; live rooms post the blind first) [default: regular] [possible values: regular, bb-ante-first, bb-blind-first]
+      --straddle <STRADDLE>
+          Straddle: the first seat posts 2 big blinds (single), the second also 4 (double), or the button posts 2 [possible values: off, single, double, button]
+      --splash <SPLASH>
+          Splash pot in chips: money the card room adds to the pot before the deal (nobody pays it; the winner of the main pot takes it, a walk included; raked with the pot). Not with the continuation model
+      --skip-sb
+          The small blind is dead (the last two seats are BU and BB)
+      --icm <ICM>
+          ICM prizes from first place down. Without it the hand is solved for chip EV
+      --satellite <SATELLITE>
+          A satellite instead of --icm: SEATS,SEAT_VALUE[,EXTRA...] (flat seat prizes, then bubble cash). With --mtt-others, of the whole field
+      --bounty <BOUNTY>
+          With --icm: knockout tournament with this bounty on every player
+      --pko <PKO>
+          With --icm: progressive knockout, the current bounty on each player in seat order
+      --pko-factor <PKO_FACTOR>
+          With --pko: share of a busted player's bounty that is paid out [default: 0.5]
+      --mystery <MYSTERY>
+          With --icm: mystery bounties, 'POOL,ENVELOPES': the bounty money still in the envelopes and how many envelopes are left (in the unit of the prizes). Each knockout is valued at the average envelope, POOL / ENVELOPES, as a knockout bounty on every player
+      --mtt-others <MTT_OTHERS>
+          With --icm: stacks at the other tables, in chips. Switches to MTT ICM
+      --other-bounty <OTHER_BOUNTY>
+          With --mtt-others and --pko: average bounty on the players at the other tables [default: 0]
+      --fgs <FGS>
+          With --icm: Future Game Simulation over this many future hands
+      --fgs-3way <FGS_3WAY>
+          With --fgs: three-way pots are followed up only while the depth is below this [default: 1]
+      --fgs-next-level <FGS_NEXT_LEVEL>
+          With --fgs: blinds go up for the simulated hands: depth,big blind,small blind[,ante]
+      --moving-button
+          With --icm: blinds move so that nobody misses one
+      --rake <RAKE>
+          Chip EV rake: fraction of the pot and cap in chips, e.g. 0.05,3
+      --rake-type <RAKE_TYPE>
+          Which pots without a showdown are raked [default: full] [possible values: nfnd, gg, full]
+      --iterations <ITERATIONS>
+          Solver iterations (default 300), or dealt hands with --engine mc (default 1000000)
+      --mode <MODE>
+          Study mode: default (exact, the default) or fast (150 iterations, 250000 deals with --engine mc; the result says how exploitable it is). docs/USAGE.md, "Fast mode and Default mode" [possible values: default, fast]
+      --engine <ENGINE>
+          enumerated (exact, at most three players per pot) or mc (Monte Carlo CFR, any number) [default: enumerated] [possible values: enumerated, mc]
+      --threads <THREADS>
+          Worker threads for everything the solve runs in parallel (Monte Carlo sampling, end valuation, FGS, DE-ICM); 0 = THETA_THREADS, else all cores; 1 = repeatable Monte Carlo [default: 0]
+      --memory-mb <MEMORY_MB>
+          With --engine mc: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else the memory available)
+      --sampling <SAMPLING>
+          With --engine mc: plain, explore or pruned sampling [default: pruned] [possible values: plain, explore, pruned]
+      --runouts <RUNOUTS>
+          With --engine mc: boards each showdown after the last decision's street is valued over (1: HRC's sampler; default 8; docs/USAGE.md section 8)
+      --rng-state <RNG_STATE>
+          With --engine mc --threads 1: exact generator state, four integers
+      --algo <ALGO>
+          fp (Fictitious Play, HRC's default) or cfr (CFR+) [default: fp] [possible values: fp, cfr]
+      --seed <SEED>
+          Seed for the random partial updates of CFR+ [default: 1]
+      --max-active <MAX_ACTIVE>
+          Players allowed in one pot (enumerated: 2 or 3, default 3; mc: default all)
+      --check-nodes <CHECK_NODES>
+          What a player who may check or raise preflop is offered besides (see `theta ops --json`) [default: auto] [possible values: auto, plain, check_down, fold_tree, fold]
+      --lock-reset <LOCK_RESET>
+          With --engine mc and --lock: what to forget once the locks are applied [default: none] [possible values: none, sums, all]
+      --abstraction <ABSTRACTION>
+          With --postflop: "default", "classes", a bucket count, or three (flop,turn,river). With --board: perfect, strict, balanced, relaxed or ir, one or three ("strict,balanced,ir")
+      --board <BOARD>
+          With --engine mc --postflop: solve from this board on (a "postflop calculation"): three cards start on the flop, four on the turn, five on the river, e.g. As9c7h. Needs --range
+      --start <START>
+          With --board: the actions before that street, each by the player to act: F, X, C, or R with the total raised to, e.g. 'R250, C'. Pot and remaining stacks follow from them
+      --range <RANGE>
+          With --board: a range, once per seat in action order (folded players too; '' = any two cards): 'AsKs, AhKh:0.5' or 'TT+, AKs'
+      --runout <RUNOUT>
+          With --board: later board cards ("2c" or "2c 5d") to show the later streets on
+      --save <SAVE>
+          With --engine mc: write the solved hand to this .hrcz file
+      --tree <TREE>
+          Tree: push-fold (default), or HRC's "simple" or "general" preflop configuration [default: push-fold] [possible values: push-fold, simple, general]
+      --tree-settings <TREE_SETTINGS>
+          With --tree simple|general: its settings as a JSON object, e.g. '{"preflop_sizes":["2.5bb","all-in"],"allowed_flats_per_raise":[0,1]}'. `theta ops --json` lists them. With --tree-script: variables to set in the script, e.g. '{"MAX_RAISES":2}'
+      --tree-script <FILE.js>
+          Tree from a tree-building script (JavaScript, as HRC loads them) instead of --tree and --postflop (except --postflop realization); see "Tree scripts" in the README
+      --postflop <POSTFLOP>
+          With --engine mc: betting after the flop, HRC's "basic" or "general" configuration; or "realization": no betting after the flop, the flop valued by exact heads-up postflop solves (settings e.g. '{"flops":8,"rounds":2}', docs/USAGE.md section 8); "leafnet": the same with the learned flop values (experimental, docs/reference/leafnet.md) [default: off] [possible values: off, basic, general, realization, leafnet]
+      --postflop-settings <POSTFLOP_SETTINGS>
+          With --postflop: its settings as a JSON object, e.g. '{"postflop_geo":[[66],[66]]}'
+      --lock <LOCK>
+          Fix a range before solving: 'DECISION|ACTION|RANGE', e.g. '|R1000|22+, A2s+' for the first decision or 'R1000|C900|TT+'. Decision and action may also be given by position. Repeatable. With --engine mc, a decision after the flop: 'DECISION|ACTION|RANGE|BOARD' maps the range (combos or classes) onto the decision's buckets through the board; RANGE 'current' locks the action as it is played. In a postflop calculation (--board with ranges) BOARD may be left out on the calculation's street; after it, give the later cards ('..|..|AhKh|7c')
+      --frequency-lock <FREQUENCY_LOCK>
+          With --engine mc: HRC's "frequency lock" on a decision: 'DECISION|TARGETS[|EDGES]', one number per action, -1 for no target, e.g. '0|-1,0.3,-1'. Repeatable
+      --lock-after <LOCK_AFTER>
+          With --lock: iterations to solve before the locks are applied [default: 0]
+      --full
+          JSON: include the frequency of every hand class and the end nodes
+      --trace <TRACE>
+          With --full: also record every strategy after each of the first N iterations [default: 0]
+      --export-html <EXPORT_HTML>
+          Write a decision's range as HRC's HTML export to this file
+      --export-csv <EXPORT_CSV>
+          Write a decision's range as HRC's CSV export to this file (needs --export-action)
+      --pio-export <PIO_EXPORT>
+          Enumerated engine: HRC's Pio export of this node ("R250, C150" or its index); see `theta pio-export`
+      --pio-out <PIO_OUT>
+          With --pio-export: write the export to this file
+      --json-export <JSON_EXPORT>
+          Enumerated engine: HRC's "Export to JSON" of the solved hand, written to this zip (or text) file
+      --json-export-options <JSON_EXPORT_OPTIONS>
+          With --json-export: the export's settings as JSON, e.g. '{"scope":"depth","depth":2,"threshold":1,"format":"text"}'
+      --export-node <EXPORT_NODE>
+          With --export-*: path of the decision as the result lists it; the first decision without it [default: ""]
+      --export-action <EXPORT_ACTION>
+          With --export-*: index of the action, from 1; without it the HTML holds all of them
+      --export-title <EXPORT_TITLE>
+          With --export-html: heading of the page
+      --export-board <EXPORT_BOARD>
+          With --export-*, Monte Carlo: the board, for a decision after the flop ("As9c7h"); it is then exported per combo
+      --export-by-class
+          With --export-csv of a decision after the flop: a line per hand class instead of per combo
+      --export-regular-prizes
+          With --export-*: show tournament EVs in percent of the regular prizes instead of the table's equity
+      --estimate-only
+          Monte Carlo: solve nothing; print the memory the run will need (tree and lookup tables), the number of decisions, and HRC's own estimate for reference
+      --estimate-limit <ESTIMATE_LIMIT>
+          With --estimate-only: give up when the tree has more nodes than this; 0 = no limit [default: 100000000]
+      --show-open <DECISION>
+          Only part of the tree in the result (default: the whole tree). A decision whose rows to include, by path ("R250, C") or position; repeat the option. The result then holds the summary, the first decision, each of these with the decisions below it to --show-depth levels, and --show-selected
+      --show-selected <DECISION>
+          With part of the tree: a decision to include as well (with --detail, in full)
+      --show-depth <N>
+          With part of the tree: levels below each --show-open decision (default 1; 0 is just the decisions named, to fetch a few on demand)
+      --summary-only
+          Only the summary and the first decision (the same as --show-depth 0 with no decision named)
+      --add-branch <ADD_BRANCH>
+          'DECISION|ACTION[|DEALS]': add or replace an action of a decision (F, X, C, R450) with a new tree below it, then sample DEALS over the whole tree
+      --branch-tree <BRANCH_TREE>
+          Preflop rules of the new branch; default: the calculation's own [possible values: push-fold, simple, general]
+      --branch-tree-settings <BRANCH_TREE_SETTINGS>
+          
+      --branch-postflop <BRANCH_POSTFLOP>
+          Postflop rules of the new branch; default: the calculation's own [possible values: off, basic, general]
+      --branch-postflop-settings <BRANCH_POSTFLOP_SETTINGS>
+          
+      --solve-branch <SOLVE_BRANCH>
+          'DECISION|DEALS': sample only the deals that reach a decision ("Selected Subtree")
+      --target-ci <TARGET_CI>
+          Stop sampling once HRC's convergence indicator is below this
+      --ci-interval <CI_INTERVAL>
+          Deals between two estimates of the indicator (0: every 15 seconds) [default: 0]
+      --save-viewer <SAVE_VIEWER>
+          Also write a viewer save (.hrcv)
+      --progress
+          Report the sampling on standard error: deals, speed, and with --target-ci HRC's status line with its ETA
+  -h, --help
+          Print help
+--- stderr

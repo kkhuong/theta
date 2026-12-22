@@ -1,0 +1,26 @@
+{
+  "name": "Custom",
+  "folders": [
+    {
+      "name": "6max",
+      "folders": [],
+      "ranges": [
+        {
+          "name": "UTG open",
+          "range": "22+, ATs+"
+        }
+      ]
+    },
+    {
+      "name": "MTT",
+      "folders": [],
+      "ranges": [
+        {
+          "name": "BB defend",
+          "range": "22+, A2s+, A2o+, K2s+"
+        }
+      ]
+    }
+  ],
+  "ranges": []
+}

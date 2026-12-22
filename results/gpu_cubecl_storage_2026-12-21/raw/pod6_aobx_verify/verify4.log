@@ -1,0 +1,5 @@
+STEP golden2 exit 0
+da561efb761e4e1a1ae539cd5266962530e931c89a3e196e30b78285a2ae087b  crates/theta-study/src/spots.rs
+d6393c3bfd5dd48559a47defc01ffdd4df0e36455b78c95002c904908de09553  crates/theta-api/tests/spike_guard.rs
+8625d606d239d897d9ef95f80ccfcb305aa5d8427b2c6817380798f32fd4cfe6  crates/theta-cli/tests/golden/ops_json.txt
+ALL-DONE

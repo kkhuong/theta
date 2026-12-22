@@ -1,0 +1,28 @@
+theta tune (thorough profile, 326.9 s) on Apple M3 Pro (11 cores, 5 performance), Apple M3 Pro, 14 cores
+threads.mc         11     x1.0 [11: 874.5 ms, 5: 1100.3 ms, 8: 995.8 ms, 2: 2368.1 ms, 10: 897.9 ms]
+mc.deal_batch      1024   x1.0 [1024: 946.1 ms, 256: 923.6 ms, 4096: 1395.7 ms, 16384: 3016.7 ms]
+threads.nash       11     x1.0 [11: 984.1 ms, 5: 1151.8 ms, 8: 1091.6 ms, 2: 2078.8 ms, 10: 1024.2 ms]
+icm.lanes          8      x1.0 [8: 1050.6 ms, 4: 1059.2 ms, 16: 1050.2 ms]
+threads.fgs        11     x1.0 [11: 691.5 ms, 5: 1014.9 ms, 8: 773.7 ms, 2: 2009.2 ms, 10: 746.4 ms]
+fgs.chunk          64     x1.0 [64: 674.0 ms, 16: 682.3 ms, 256: 658.5 ms]
+threads.icm        11     x1.0 [11: 183.5 ms, 5: 195.7 ms, 8: 194.6 ms, 2: 188.0 ms, 10: 178.4 ms]
+deicm.lanes        4      x1.0 [4: 178.4 ms, 2: 183.8 ms, 8: 192.3 ms]
+threads.postflop   11     x1.0 [11: 377.7 ms, 5: 589.9 ms, 8: 479.0 ms, 2: 1262.1 ms, 10: 432.5 ms]
+postflop.split     5      x1.0 [5: 428.3 ms, 4: 573.2 ms, 6: 466.3 ms]
+threads.pio        11     x1.0 [11: 526.4 ms, 5: 657.3 ms, 8: 554.0 ms, 2: 1134.2 ms, 10: 536.7 ms]
+threads.multiway   11     x1.0 [11: 1152.0 ms, 5: 1777.2 ms, 8: 1322.9 ms, 2: 3977.2 ms, 10: 1200.3 ms]
+threads.realize    default (not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right)
+postflop.device:
+  river/small/chipev       cpu (CPU 20.7 ms, GPU 31.1 ms, GPU 0.666x)
+  river/small/payoffs      cpu (CPU 21.9 ms, GPU 35.7 ms, GPU 0.612x)
+  river/small/exact        gpu (CPU 396.7 ms, GPU 86.4 ms, GPU 4.589x)
+  turn/small/chipev        cpu (CPU 367.8 ms, GPU 519.4 ms, GPU 0.708x)
+  turn/small/payoffs       cpu (CPU 372.4 ms, GPU 546.9 ms, GPU 0.681x)
+  turn/small/exact         gpu (CPU 6291.7 ms, GPU 1882.3 ms, GPU 3.342x)
+  flop/medium/chipev       not measured: "asked for the gpu, ran on the \"cpu\": \"solved on the CPU: the GPU needs the full tree and its own copy, about 2865 MB, over the memory limit 1280 MB\""
+speed mc_seconds_200k_deals_1_thread: 0.337
+speed mc_estimate_scale: 1.087
+speed postflop_turn_seconds_per_iteration_1_thread: 0.026
+speed postflop_estimate_scale: 1.067
+
+saved to ~/Library/Application Support/theta/tuning.json

@@ -1,0 +1,3003 @@
+{
+  "case": "postflop_study_quiz_categories",
+  "about": "hand_categories, postflop_study, postflop_quiz (seeded and graded)",
+  "steps": [
+    {
+      "op": "hand_categories",
+      "json": {
+        "board": "Kh7d2c",
+        "legend": {
+          "made": [
+            {
+              "name": "straight_flush",
+              "label": "Straight flush"
+            },
+            {
+              "name": "quads",
+              "label": "Quads"
+            },
+            {
+              "name": "full_house",
+              "label": "Full house"
+            },
+            {
+              "name": "flush",
+              "label": "Flush"
+            },
+            {
+              "name": "straight",
+              "label": "Straight"
+            },
+            {
+              "name": "set",
+              "label": "Set"
+            },
+            {
+              "name": "trips",
+              "label": "Trips"
+            },
+            {
+              "name": "two_pair",
+              "label": "Two pair"
+            },
+            {
+              "name": "overpair",
+              "label": "Overpair"
+            },
+            {
+              "name": "top_pair_top_kicker",
+              "label": "Top pair, top kicker"
+            },
+            {
+              "name": "top_pair_good_kicker",
+              "label": "Top pair, good kicker"
+            },
+            {
+              "name": "top_pair_weak_kicker",
+              "label": "Top pair, weak kicker"
+            },
+            {
+              "name": "pocket_below_top",
+              "label": "Pocket pair below top pair"
+            },
+            {
+              "name": "middle_pair",
+              "label": "Middle pair"
+            },
+            {
+              "name": "weak_pair",
+              "label": "Weak pair"
+            },
+            {
+              "name": "ace_high",
+              "label": "Ace high"
+            },
+            {
+              "name": "king_high",
+              "label": "King high"
+            },
+            {
+              "name": "nothing",
+              "label": "Nothing"
+            }
+          ],
+          "draws": [
+            {
+              "name": "flush_draw",
+              "label": "Flush draw"
+            },
+            {
+              "name": "nut_flush_draw",
+              "label": "Nut flush draw"
+            },
+            {
+              "name": "oesd",
+              "label": "Open-ended (8+ outs)"
+            },
+            {
+              "name": "gutshot",
+              "label": "Gutshot"
+            },
+            {
+              "name": "combo_draw",
+              "label": "Combo draw"
+            },
+            {
+              "name": "backdoor_flush",
+              "label": "Backdoor flush draw"
+            },
+            {
+              "name": "overcards",
+              "label": "Overcards"
+            }
+          ],
+          "groups": [
+            "Two pair or better",
+            "Overpair / top pair",
+            "Middle and weak pairs",
+            "Draws",
+            "Overcards / high card",
+            "Air"
+          ]
+        },
+        "combos": {
+          "$array_len": 1176,
+          "$sha": "0b89e367b3b77868",
+          "$sample": [
+            {
+              "i": 0,
+              "v": {
+                "hand": "2h2d",
+                "made": "set",
+                "draws": []
+              }
+            },
+            {
+              "i": 1,
+              "v": {
+                "hand": "2s2d",
+                "made": "set",
+                "draws": []
+              }
+            },
+            {
+              "i": 588,
+              "v": {
+                "hand": "Jc9d",
+                "made": "nothing",
+                "draws": []
+              }
+            },
+            {
+              "i": 1175,
+              "v": {
+                "hand": "AsAh",
+                "made": "overpair",
+                "draws": []
+              }
+            }
+          ]
+        },
+        "range": {
+          "combos": 24.0,
+          "made": [
+            {
+              "combos": 3.0,
+              "share": 0.125,
+              "equity": null,
+              "ev": null,
+              "name": "set",
+              "label": "Set"
+            },
+            {
+              "combos": 12.0,
+              "share": 0.5,
+              "equity": null,
+              "ev": null,
+              "name": "top_pair_top_kicker",
+              "label": "Top pair, top kicker"
+            },
+            {
+              "combos": 6.0,
+              "share": 0.25,
+              "equity": null,
+              "ev": null,
+              "name": "pocket_below_top",
+              "label": "Pocket pair below top pair"
+            },
+            {
+              "combos": 3.0,
+              "share": 0.125,
+              "equity": null,
+              "ev": null,
+              "name": "middle_pair",
+              "label": "Middle pair"
+            }
+          ],
+          "draws": [
+            {
+              "combos": 4.0,
+              "share": 0.1667,
+              "equity": null,
+              "ev": null,
+              "name": "backdoor_flush",
+              "label": "Backdoor flush draw"
+            }
+          ],
+          "groups": [
+            {
+              "combos": 3.0,
+              "share": 0.125,
+              "equity": null,
+              "ev": null,
+              "name": "Two pair or better",
+              "label": "Two pair or better"
+            },
+            {
+              "combos": 12.0,
+              "share": 0.5,
+              "equity": null,
+              "ev": null,
+              "name": "Overpair / top pair",
+              "label": "Overpair / top pair"
+            },
+            {
+              "combos": 9.0,
+              "share": 0.375,
+              "equity": null,
+              "ev": null,
+              "name": "Middle and weak pairs",
+              "label": "Middle and weak pairs"
+            },
+            {
+              "combos": 0.0,
+              "share": 0.0,
+              "equity": null,
+              "ev": null,
+              "name": "Draws",
+              "label": "Draws"
+            },
+            {
+              "combos": 0.0,
+              "share": 0.0,
+              "equity": null,
+              "ev": null,
+              "name": "Overcards / high card",
+              "label": "Overcards / high card"
+            },
+            {
+              "combos": 0.0,
+              "share": 0.0,
+              "equity": null,
+              "ev": null,
+              "name": "Air",
+              "label": "Air"
+            }
+          ]
+        }
+      },
+      "text": [
+        "KK,AK,QQ,87s on Kh7d2c",
+        "  Set                              3.0 combos   12.5%",
+        "  Top pair, top kicker            12.0 combos   50.0%",
+        "  Pocket pair below top pair       6.0 combos   25.0%",
+        "  Middle pair                      3.0 combos   12.5%",
+        "  Backdoor flush draw              4.0 combos   16.7%"
+      ]
+    },
+    {
+      "op": "hand_categories",
+      "json": {
+        "board": "9h8h4c5d",
+        "legend": {
+          "made": [
+            {
+              "name": "straight_flush",
+              "label": "Straight flush"
+            },
+            {
+              "name": "quads",
+              "label": "Quads"
+            },
+            {
+              "name": "full_house",
+              "label": "Full house"
+            },
+            {
+              "name": "flush",
+              "label": "Flush"
+            },
+            {
+              "name": "straight",
+              "label": "Straight"
+            },
+            {
+              "name": "set",
+              "label": "Set"
+            },
+            {
+              "name": "trips",
+              "label": "Trips"
+            },
+            {
+              "name": "two_pair",
+              "label": "Two pair"
+            },
+            {
+              "name": "overpair",
+              "label": "Overpair"
+            },
+            {
+              "name": "top_pair_top_kicker",
+              "label": "Top pair, top kicker"
+            },
+            {
+              "name": "top_pair_good_kicker",
+              "label": "Top pair, good kicker"
+            },
+            {
+              "name": "top_pair_weak_kicker",
+              "label": "Top pair, weak kicker"
+            },
+            {
+              "name": "pocket_below_top",
+              "label": "Pocket pair below top pair"
+            },
+            {
+              "name": "middle_pair",
+              "label": "Middle pair"
+            },
+            {
+              "name": "weak_pair",
+              "label": "Weak pair"
+            },
+            {
+              "name": "ace_high",
+              "label": "Ace high"
+            },
+            {
+              "name": "king_high",
+              "label": "King high"
+            },
+            {
+              "name": "nothing",
+              "label": "Nothing"
+            }
+          ],
+          "draws": [
+            {
+              "name": "flush_draw",
+              "label": "Flush draw"
+            },
+            {
+              "name": "nut_flush_draw",
+              "label": "Nut flush draw"
+            },
+            {
+              "name": "oesd",
+              "label": "Open-ended (8+ outs)"
+            },
+            {
+              "name": "gutshot",
+              "label": "Gutshot"
+            },
+            {
+              "name": "combo_draw",
+              "label": "Combo draw"
+            },
+            {
+              "name": "backdoor_flush",
+              "label": "Backdoor flush draw"
+            },
+            {
+              "name": "overcards",
+              "label": "Overcards"
+            }
+          ],
+          "groups": [
+            "Two pair or better",
+            "Overpair / top pair",
+            "Middle and weak pairs",
+            "Draws",
+            "Overcards / high card",
+            "Air"
+          ]
+        }
+      },
+      "text": [
+        "1128 combos categorised on 9h8h4c5d"
+      ]
+    },
+    {
+      "op": "hand_categories",
+      "error": "a board has 3 to 5 cards: \"Kh7d\""
+    },
+    {
+      "op": "postflop_solve",
+      "json": {
+        "game_value": {
+          "oop": 10.1179498,
+          "ip": 9.88205021
+        },
+        "best_response": {
+          "oop": 10.1600921,
+          "ip": 9.90757087
+        },
+        "exploitability": 0.0338314845,
+        "exploitability_pct": 0.169157423,
+        "gain": {
+          "oop": 0.0421423322,
+          "ip": 0.0255206675
+        },
+        "units": "chips",
+        "pot_value": 20.0,
+        "algorithm": "theta",
+        "iterations": 77,
+        "isomorphic": false,
+        "handle": "g-study",
+        "pot": 20.0,
+        "stack": 40.0,
+        "board": "Ks9d5c2h2d",
+        "tree": {
+          "nodes": 27.0,
+          "memory_mb": 0.0,
+          "isomorphic": false
+        },
+        "run": {
+          "iterations": 77,
+          "total_iterations": 77,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 0.2,
+          "converged": true,
+          "cancelled": false,
+          "estimate": {
+            "memory_bytes": 13930214,
+            "memory_bytes_compressed": 13906670,
+            "isomorphic": true,
+            "memory_bytes_full_tree": 13930214,
+            "low_memory": false,
+            "available_memory": "<masked>",
+            "ram_bytes": "<masked>",
+            "memory_limit": 4294967296,
+            "fits_in_memory": true,
+            "threads": "<masked>",
+            "nodes": 27,
+            "hands": [
+              235,
+              227
+            ],
+            "seconds_per_iteration": "<masked>",
+            "est_iterations": "<masked>",
+            "est_seconds": "<masked>",
+            "est_seconds_range": "<masked>",
+            "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
+            "storage": "f32",
+            "storage_reason": "auto: 14 MB fits the 4295 MB memory limit",
+            "memory_parts": {
+              "rows": 48048,
+              "metadata": 2400,
+              "tables": 7584,
+              "scratch": 240640,
+              "base": 13631542
+            },
+            "device": "cpu"
+          },
+          "device": "cpu",
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 5.7795928
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 1.53857011
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 0.708809665
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 0.408796094
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 0.305386051
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 0.216833964
+            },
+            {
+              "iteration": 77,
+              "exploitability_pct": 0.169157423
+            }
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
+        },
+        "root": {
+          "path": "r:0",
+          "line": [],
+          "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 20.0,
+            "ip": 20.0
+          },
+          "type": "decision",
+          "player": "OOP",
+          "board": "Ks9d5c2h2d",
+          "pot": 20.0,
+          "invested": {
+            "oop": 0.0,
+            "ip": 0.0
+          },
+          "to_call": 0.0,
+          "locked": false,
+          "actions": [
+            {
+              "token": "c",
+              "action": "check",
+              "label": "Check",
+              "frequency": 0.685351004,
+              "ev": 8.68389459
+            },
+            {
+              "token": "b10",
+              "action": "bet",
+              "allin": false,
+              "amount": 10.0,
+              "to": 10.0,
+              "pct_pot": 50.0,
+              "label": "Bet 10 (50%)",
+              "frequency": 0.25023149,
+              "ev": 13.1504057
+            },
+            {
+              "token": "b20",
+              "action": "bet",
+              "allin": false,
+              "amount": 20.0,
+              "to": 20.0,
+              "pct_pot": 100.0,
+              "label": "Bet 20 (100%)",
+              "frequency": 0.0644175121,
+              "ev": 13.3188374
+            }
+          ],
+          "grid": {
+            "AA": {
+              "combos": 6.0,
+              "strategy": [
+                0.988578498,
+                0.000875211495,
+                0.0105462633
+              ],
+              "ev": 27.3094835,
+              "equity": 0.94101125,
+              "action_ev": [
+                27.3282297,
+                25.4367795,
+                25.7077442
+              ],
+              "eqr": 1.45107104
+            },
+            "AKs": {
+              "combos": 3.0,
+              "strategy": [
+                0.496526837,
+                0.282077879,
+                0.221395314
+              ],
+              "ev": 23.186504,
+              "equity": 0.924324334,
+              "action_ev": [
+                23.2207184,
+                23.2167723,
+                23.071203
+              ],
+              "eqr": 1.2542407
+            },
+            "AQs": {
+              "combos": 4.0,
+              "strategy": [
+                0.999413788,
+                0.00038651668,
+                0.000199698989
+              ],
+              "ev": 4.95972073,
+              "equity": 0.383597881,
+              "action_ev": [
+                4.96169756,
+                1.2995397,
+                2.15211987
+              ],
+              "eqr": 0.646473948
+            },
+            "AJs": {
+              "combos": 4.0,
+              "strategy": [
+                0.999448597,
+                0.000287128059,
+                0.00026428522
+              ],
+              "ev": 3.49814898,
+              "equity": 0.305405408,
+              "action_ev": [
+                3.49969263,
+                0.350382999,
+                1.08021088
+              ],
+              "eqr": 0.572705802
+            },
+            "ATs": {
+              "combos": 4.0,
+              "strategy": [
+                0.998774529,
+                0.000577297964,
+                0.000648200381
+              ],
+              "ev": 2.28947737,
+              "equity": 0.257637493,
+              "action_ev": [
+                2.29093834,
+                0.757852632,
+                1.40250221
+              ],
+              "eqr": 0.444321578
+            },
+            "A9s": {
+              "combos": 3.0,
+              "strategy": [
+                0.9783656,
+                0.0211423151,
+                0.000492088438
+              ],
+              "ev": 9.71605149,
+              "equity": 0.607142866,
+              "action_ev": [
+                9.72060327,
+                9.54768715,
+                7.9010191
+              ],
+              "eqr": 0.800145405
+            },
+            "A8s": {
+              "combos": 4.0,
+              "strategy": [
+                0.937035903,
+                0.0142969005,
+                0.048667199
+              ],
+              "ev": 1.15804652,
+              "equity": 0.202564105,
+              "action_ev": [
+                1.1620457,
+                1.06344899,
+                1.10883538
+              ],
+              "eqr": 0.285846921
+            },
+            "AKo": {
+              "combos": 9.0,
+              "strategy": [
+                0.496526837,
+                0.282077879,
+                0.221395314
+              ],
+              "ev": 23.186504,
+              "equity": 0.924324334,
+              "action_ev": [
+                23.2207184,
+                23.2167723,
+                23.071203
+              ],
+              "eqr": 1.2542407
+            },
+            "KK": {
+              "combos": 3.0,
+              "strategy": [
+                0.00274401275,
+                0.981315851,
+                0.0159401484
+              ],
+              "ev": 29.7319246,
+              "equity": 0.994791687,
+              "action_ev": [
+                28.0186811,
+                29.7454606,
+                29.1935162
+              ],
+              "eqr": 1.49437943
+            },
+            "KQs": {
+              "combos": 3.0,
+              "strategy": [
+                0.821269631,
+                0.0276362654,
+                0.151094124
+              ],
+              "ev": 19.266484,
+              "equity": 0.872448981,
+              "action_ev": [
+                19.2918312,
+                19.1608444,
+                19.1480292
+              ],
+              "eqr": 1.10416107
+            },
+            "KJs": {
+              "combos": 3.0,
+              "strategy": [
+                0.137564957,
+                0.497138888,
+                0.365296215
+              ],
+              "ev": 16.9001564,
+              "equity": 0.828125,
+              "action_ev": [
+                16.6378964,
+                17.0075478,
+                16.8527685
+              ],
+              "eqr": 1.0203868
+            },
+            "KTs": {
+              "combos": 3.0,
+              "strategy": [
+                0.0434579638,
+                0.951922516,
+                0.0046194767
+              ],
+              "ev": 15.3090709,
+              "equity": 0.790101171,
+              "action_ev": [
+                15.0978538,
+                15.3235824,
+                14.3057756
+              ],
+              "eqr": 0.968806978
+            },
+            "K9s": {
+              "combos": 2.0,
+              "strategy": [
+                0.203505814,
+                0.752232313,
+                0.0442618728
+              ],
+              "ev": 24.7522277,
+              "equity": 0.940594077,
+              "action_ev": [
+                24.5780723,
+                24.8074818,
+                24.6139102
+              ],
+              "eqr": 1.31577629
+            },
+            "AQo": {
+              "combos": 12.0,
+              "strategy": [
+                0.999413788,
+                0.00038651668,
+                0.000199698989
+              ],
+              "ev": 4.95972073,
+              "equity": 0.383597881,
+              "action_ev": [
+                4.96169756,
+                1.2995397,
+                2.15211987
+              ],
+              "eqr": 0.646473948
+            },
+            "KQo": {
+              "combos": 9.0,
+              "strategy": [
+                0.821269631,
+                0.0276362654,
+                0.151094124
+              ],
+              "ev": 19.266484,
+              "equity": 0.872448981,
+              "action_ev": [
+                19.2918312,
+                19.1608444,
+                19.1480292
+              ],
+              "eqr": 1.10416107
+            },
+            "QQ": {
+              "combos": 6.0,
+              "strategy": [
+                0.0213368181,
+                0.975153804,
+                0.00350943208
+              ],
+              "ev": 12.3769344,
+              "equity": 0.707499981,
+              "action_ev": [
+                12.0200274,
+                12.3923846,
+                10.253605
+              ],
+              "eqr": 0.874695037
+            },
+            "QJs": {
+              "combos": 4.0,
+              "strategy": [
+                0.418502539,
+                0.379834116,
+                0.201663345
+              ],
+              "ev": 0.356289564,
+              "equity": 0.104591839,
+              "action_ev": [
+                0.370255732,
+                0.396865377,
+                0.250881439
+              ],
+              "eqr": 0.170323788
+            },
+            "AJo": {
+              "combos": 12.0,
+              "strategy": [
+                0.999448597,
+                0.000287128059,
+                0.00026428522
+              ],
+              "ev": 3.49814898,
+              "equity": 0.305405408,
+              "action_ev": [
+                3.49969263,
+                0.350382999,
+                1.08021088
+              ],
+              "eqr": 0.572705802
+            },
+            "KJo": {
+              "combos": 9.0,
+              "strategy": [
+                0.137564957,
+                0.497138888,
+                0.365296215
+              ],
+              "ev": 16.9001564,
+              "equity": 0.828125,
+              "action_ev": [
+                16.6378964,
+                17.0075478,
+                16.8527685
+              ],
+              "eqr": 1.0203868
+            },
+            "QJo": {
+              "combos": 12.0,
+              "strategy": [
+                0.418502539,
+                0.379834116,
+                0.201663345
+              ],
+              "ev": 0.356289564,
+              "equity": 0.104591839,
+              "action_ev": [
+                0.370255732,
+                0.396865377,
+                0.250881439
+              ],
+              "eqr": 0.170323788
+            },
+            "JJ": {
+              "combos": 6.0,
+              "strategy": [
+                0.447569966,
+                0.550642908,
+                0.00178710918
+              ],
+              "ev": 11.1358484,
+              "equity": 0.6640625,
+              "action_ev": [
+                11.1469086,
+                11.1331463,
+                9.19859784
+              ],
+              "eqr": 0.838463883
+            },
+            "JTs": {
+              "combos": 4.0,
+              "strategy": [
+                0.399589375,
+                0.531299397,
+                0.0691112522
+              ],
+              "ev": 0.142218101,
+              "equity": 0.0435341457,
+              "action_ev": [
+                0.102187308,
+                0.18079756,
+                0.0770858786
+              ],
+              "eqr": 0.163344071
+            },
+            "ATo": {
+              "combos": 12.0,
+              "strategy": [
+                0.998774529,
+                0.000577297964,
+                0.000648200381
+              ],
+              "ev": 2.28947737,
+              "equity": 0.257637493,
+              "action_ev": [
+                2.29093834,
+                0.757852632,
+                1.40250221
+              ],
+              "eqr": 0.444321578
+            },
+            "KTo": {
+              "combos": 9.0,
+              "strategy": [
+                0.0450705994,
+                0.950371908,
+                0.00455744616
+              ],
+              "ev": 15.3028938,
+              "equity": 0.789981981,
+              "action_ev": [
+                15.0973999,
+                15.317466,
+                14.296357
+              ],
+              "eqr": 0.968561627
+            },
+            "JTo": {
+              "combos": 12.0,
+              "strategy": [
+                0.399589375,
+                0.531299397,
+                0.0691112522
+              ],
+              "ev": 0.142218101,
+              "equity": 0.0435341457,
+              "action_ev": [
+                0.102187308,
+                0.18079756,
+                0.0770858786
+              ],
+              "eqr": 0.163344071
+            },
+            "TT": {
+              "combos": 6.0,
+              "strategy": [
+                0.672216684,
+                0.326583788,
+                0.00119952805
+              ],
+              "ev": 10.2831258,
+              "equity": 0.644834012,
+              "action_ev": [
+                10.2744317,
+                10.3049584,
+                9.21113223
+              ],
+              "eqr": 0.797350919
+            },
+            "T9s": {
+              "combos": 3.0,
+              "strategy": [
+                0.697761238,
+                0.301781803,
+                0.000457012648
+              ],
+              "ev": 9.20531093,
+              "equity": 0.597087383,
+              "action_ev": [
+                9.19678993,
+                9.22889761,
+                6.63885144
+              ],
+              "eqr": 0.770851234
+            },
+            "A9o": {
+              "combos": 9.0,
+              "strategy": [
+                0.9783656,
+                0.0211423151,
+                0.000492088438
+              ],
+              "ev": 9.71605149,
+              "equity": 0.607142866,
+              "action_ev": [
+                9.72060327,
+                9.54768715,
+                7.9010191
+              ],
+              "eqr": 0.800145405
+            },
+            "K9o": {
+              "combos": 7.0,
+              "strategy": [
+                0.203505814,
+                0.752232313,
+                0.0442618728
+              ],
+              "ev": 24.7522277,
+              "equity": 0.940594077,
+              "action_ev": [
+                24.5780723,
+                24.8074818,
+                24.6139102
+              ],
+              "eqr": 1.31577629
+            },
+            "99": {
+              "combos": 3.0,
+              "strategy": [
+                0.991187155,
+                0.00264001056,
+                0.0061728023
+              ],
+              "ev": 30.6850239,
+              "equity": 0.981308401,
+              "action_ev": [
+                30.6940258,
+                29.5800954,
+                29.7122831
+              ],
+              "eqr": 1.56347504
+            },
+            "98s": {
+              "combos": 3.0,
+              "strategy": [
+                0.778930545,
+                0.220659435,
+                0.000410021428
+              ],
+              "ev": 8.80106104,
+              "equity": 0.580188692,
+              "action_ev": [
+                8.81506792,
+                8.75617229,
+                6.34930712
+              ],
+              "eqr": 0.758465407
+            },
+            "A8o": {
+              "combos": 12.0,
+              "strategy": [
+                0.937035903,
+                0.0142969005,
+                0.048667199
+              ],
+              "ev": 1.15804652,
+              "equity": 0.202564105,
+              "action_ev": [
+                1.1620457,
+                1.06344899,
+                1.10883538
+              ],
+              "eqr": 0.285846921
+            },
+            "88": {
+              "combos": 6.0,
+              "strategy": [
+                0.998214781,
+                0.00143009628,
+                0.00035518127
+              ],
+              "ev": 8.09078747,
+              "equity": 0.540094316,
+              "action_ev": [
+                8.09405918,
+                6.57955237,
+                4.97931114
+              ],
+              "eqr": 0.749016165
+            },
+            "77": {
+              "combos": 6.0,
+              "strategy": [
+                0.998770416,
+                0.000914204196,
+                0.000315383542
+              ],
+              "ev": 7.91148671,
+              "equity": 0.529545426,
+              "action_ev": [
+                7.91440268,
+                5.8169692,
+                4.74837017
+              ],
+              "eqr": 0.747007368
+            },
+            "66": {
+              "combos": 6.0,
+              "strategy": [
+                0.99893409,
+                0.000777330366,
+                0.000288528739
+              ],
+              "ev": 7.36937757,
+              "equity": 0.506756783,
+              "action_ev": [
+                7.37226284,
+                4.88653413,
+                4.07047333
+              ],
+              "eqr": 0.727111883
+            },
+            "55": {
+              "combos": 3.0,
+              "strategy": [
+                0.821058035,
+                0.0493466035,
+                0.129595339
+              ],
+              "ev": 28.899948,
+              "equity": 0.96875,
+              "action_ev": [
+                28.929221,
+                28.720964,
+                28.7826451
+              ],
+              "eqr": 1.49161022
+            },
+            "44": {
+              "combos": 6.0,
+              "strategy": [
+                0.999056756,
+                0.000685104518,
+                0.000258054526
+              ],
+              "ev": 6.82908602,
+              "equity": 0.479729742,
+              "action_ev": [
+                6.83197735,
+                3.91707492,
+                3.36860925
+              ],
+              "eqr": 0.711763878
+            },
+            "33": {
+              "combos": 6.0,
+              "strategy": [
+                0.999203563,
+                0.000571306911,
+                0.000225118245
+              ],
+              "ev": 6.28910779,
+              "equity": 0.452702701,
+              "action_ev": [
+                6.2917888,
+                2.97720649,
+                2.7962078
+              ],
+              "eqr": 0.694617878
+            },
+            "22": {
+              "combos": 1.0,
+              "strategy": [
+                0.822632015,
+                0.0493151285,
+                0.12805289
+              ],
+              "ev": 32.2727161,
+              "equity": 1.0,
+              "action_ev": [
+                32.3015051,
+                32.0950112,
+                32.1561988
+              ],
+              "eqr": 1.6136358
+            }
+          },
+          "players": {
+            "oop": {
+              "combos": 235.0,
+              "ev": 10.1179498,
+              "equity": 0.52758234,
+              "grid": {
+                "AA": 6.0,
+                "AKs": 3.0,
+                "AQs": 4.0,
+                "AJs": 4.0,
+                "ATs": 4.0,
+                "A9s": 3.0,
+                "A8s": 4.0,
+                "AKo": 9.0,
+                "KK": 3.0,
+                "KQs": 3.0,
+                "KJs": 3.0,
+                "KTs": 3.0,
+                "K9s": 2.0,
+                "AQo": 12.0,
+                "KQo": 9.0,
+                "QQ": 6.0,
+                "QJs": 4.0,
+                "AJo": 12.0,
+                "KJo": 9.0,
+                "QJo": 12.0,
+                "JJ": 6.0,
+                "JTs": 4.0,
+                "ATo": 12.0,
+                "KTo": 9.0,
+                "JTo": 12.0,
+                "TT": 6.0,
+                "T9s": 3.0,
+                "A9o": 9.0,
+                "K9o": 7.0,
+                "99": 3.0,
+                "98s": 3.0,
+                "A8o": 12.0,
+                "88": 6.0,
+                "77": 6.0,
+                "66": 6.0,
+                "55": 3.0,
+                "44": 6.0,
+                "33": 6.0,
+                "22": 1.0
+              },
+              "values": {
+                "ev": 10.1179498,
+                "eq": 0.52758234,
+                "eqr": 0.958897694
+              }
+            },
+            "ip": {
+              "combos": 227.0,
+              "ev": 9.88205023,
+              "equity": 0.472417661,
+              "grid": {
+                "AA": 6.0,
+                "AKs": 3.0,
+                "AQs": 4.0,
+                "AJs": 4.0,
+                "ATs": 4.0,
+                "A9s": 3.0,
+                "A8s": 4.0,
+                "AKo": 9.0,
+                "KK": 3.0,
+                "KQs": 3.0,
+                "KJs": 3.0,
+                "KTs": 3.0,
+                "AQo": 12.0,
+                "KQo": 9.0,
+                "QQ": 6.0,
+                "QJs": 4.0,
+                "AJo": 12.0,
+                "KJo": 9.0,
+                "QJo": 12.0,
+                "JJ": 6.0,
+                "JTs": 4.0,
+                "ATo": 12.0,
+                "KTo": 9.0,
+                "JTo": 12.0,
+                "TT": 6.0,
+                "T9s": 3.0,
+                "A9o": 9.0,
+                "99": 3.0,
+                "A8o": 12.0,
+                "88": 6.0,
+                "87s": 4.0,
+                "77": 6.0,
+                "66": 6.0,
+                "55": 3.0,
+                "44": 6.0,
+                "33": 6.0,
+                "22": 1.0
+              },
+              "values": {
+                "ev": 9.88205023,
+                "eq": 0.472417661,
+                "eqr": 1.04590186
+              }
+            }
+          }
+        }
+      },
+      "text": [
+        "g-study: Ks9d5c2h2d pot 20 stack 40",
+        "EV OOP 10.118  IP 9.882 chips  exploitable for 0.0338 chips (0.169% of the pot) after 77 iterations",
+        "",
+        "r:0",
+        "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
+        "  Check                  68.5%   EV 8.684",
+        "  Bet 10 (50%)           25.0%   EV 13.150",
+        "  Bet 20 (100%)           6.4%   EV 13.319",
+        "OOP 235.0 combos, EV 10.118, equity 0.528   IP 227.0 combos, EV 9.882, equity 0.472",
+        "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)"
+      ]
+    },
+    {
+      "op": "postflop_study",
+      "json": {
+        "handle": "g-study",
+        "path": "r:0",
+        "line": [],
+        "type": "decision",
+        "board": "Ks9d5c2h2d",
+        "player": "OOP",
+        "pot": 20.0,
+        "ev_units": "chips",
+        "actions": [
+          {
+            "label": "Check",
+            "token": "c",
+            "action": "check",
+            "frequency": 0.685351004,
+            "ev": 8.68389459
+          },
+          {
+            "label": "Bet 10 (50%)",
+            "token": "b10",
+            "action": "bet",
+            "frequency": 0.25023149,
+            "ev": 13.1504057
+          },
+          {
+            "label": "Bet 20 (100%)",
+            "token": "b20",
+            "action": "bet",
+            "frequency": 0.0644175121,
+            "ev": 13.3188374
+          }
+        ],
+        "buckets": [
+          {
+            "name": "Strong ≥ 75%",
+            "lo": 0.75,
+            "hi": 1.0
+          },
+          {
+            "name": "Good 50%–75%",
+            "lo": 0.5,
+            "hi": 0.75
+          },
+          {
+            "name": "Weak 25%–50%",
+            "lo": 0.25,
+            "hi": 0.5
+          },
+          {
+            "name": "Trash < 25%",
+            "lo": 0.0,
+            "hi": 0.25
+          }
+        ],
+        "players": {
+          "oop": {
+            "combos": 235.0,
+            "share": 1.0,
+            "equity": 0.5262,
+            "ev": 10.1,
+            "strategy": [
+              0.6854,
+              0.2502,
+              0.0644
+            ],
+            "values": {
+              "ev": 10.1179498,
+              "eq": 0.52758234,
+              "eqr": 0.958897694
+            },
+            "nut_share": 0.1574,
+            "buckets": [
+              {
+                "combos": 73.0,
+                "share": 0.3106,
+                "equity": 0.8894,
+                "ev": 21.681,
+                "strategy": [
+                  0.4388,
+                  0.4249,
+                  0.1363
+                ],
+                "name": "Strong ≥ 75%",
+                "lo": 0.75,
+                "hi": 1.0
+              },
+              {
+                "combos": 54.0,
+                "share": 0.2298,
+                "equity": 0.5995,
+                "ev": 9.511,
+                "strategy": [
+                  0.7591,
+                  0.2399,
+                  0.001
+                ],
+                "name": "Good 50%–75%",
+                "lo": 0.5,
+                "hi": 0.75
+              },
+              {
+                "combos": 60.0,
+                "share": 0.2553,
+                "equity": 0.3457,
+                "ev": 4.178,
+                "strategy": [
+                  0.9992,
+                  0.0005,
+                  0.0003
+                ],
+                "name": "Weak 25%–50%",
+                "lo": 0.25,
+                "hi": 0.5
+              },
+              {
+                "combos": 48.0,
+                "share": 0.2043,
+                "equity": 0.1169,
+                "ev": 0.552,
+                "strategy": [
+                  0.585,
+                  0.3085,
+                  0.1065
+                ],
+                "name": "Trash < 25%",
+                "lo": 0.0,
+                "hi": 0.25
+              }
+            ],
+            "categories": {
+              "combos": 235.0,
+              "made": [
+                {
+                  "combos": 1.0,
+                  "share": 0.0043,
+                  "equity": 1.0,
+                  "ev": 32.273,
+                  "strategy": [
+                    0.8226,
+                    0.0493,
+                    0.1281
+                  ],
+                  "name": "quads",
+                  "label": "Quads"
+                },
+                {
+                  "combos": 9.0,
+                  "share": 0.0383,
+                  "equity": 0.9816,
+                  "ev": 29.772,
+                  "strategy": [
+                    0.605,
+                    0.3444,
+                    0.0506
+                  ],
+                  "name": "full_house",
+                  "label": "Full house"
+                },
+                {
+                  "combos": 9.0,
+                  "share": 0.0383,
+                  "equity": 0.9406,
+                  "ev": 24.752,
+                  "strategy": [
+                    0.2035,
+                    0.7522,
+                    0.0443
+                  ],
+                  "name": "two_pair",
+                  "label": "Two pair"
+                },
+                {
+                  "combos": 6.0,
+                  "share": 0.0255,
+                  "equity": 0.941,
+                  "ev": 27.309,
+                  "strategy": [
+                    0.9886,
+                    0.0009,
+                    0.0105
+                  ],
+                  "name": "overpair",
+                  "label": "Overpair"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0511,
+                  "equity": 0.9243,
+                  "ev": 23.187,
+                  "strategy": [
+                    0.4965,
+                    0.2821,
+                    0.2214
+                  ],
+                  "name": "top_pair_top_kicker",
+                  "label": "Top pair, top kicker"
+                },
+                {
+                  "combos": 24.0,
+                  "share": 0.1021,
+                  "equity": 0.8503,
+                  "ev": 18.083,
+                  "strategy": [
+                    0.4794,
+                    0.2624,
+                    0.2582
+                  ],
+                  "name": "top_pair_good_kicker",
+                  "label": "Top pair, good kicker"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0511,
+                  "equity": 0.79,
+                  "ev": 15.304,
+                  "strategy": [
+                    0.0447,
+                    0.9508,
+                    0.0046
+                  ],
+                  "name": "top_pair_weak_kicker",
+                  "label": "Top pair, weak kicker"
+                },
+                {
+                  "combos": 18.0,
+                  "share": 0.0766,
+                  "equity": 0.6721,
+                  "ev": 11.265,
+                  "strategy": [
+                    0.3804,
+                    0.6175,
+                    0.0022
+                  ],
+                  "name": "pocket_below_top",
+                  "label": "Pocket pair below top pair"
+                },
+                {
+                  "combos": 36.0,
+                  "share": 0.1532,
+                  "equity": 0.5632,
+                  "ev": 8.634,
+                  "strategy": [
+                    0.9485,
+                    0.0511,
+                    0.0004
+                  ],
+                  "name": "middle_pair",
+                  "label": "Middle pair"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0511,
+                  "equity": 0.4662,
+                  "ev": 6.559,
+                  "strategy": [
+                    0.9991,
+                    0.0006,
+                    0.0002
+                  ],
+                  "name": "weak_pair",
+                  "label": "Weak pair"
+                },
+                {
+                  "combos": 64.0,
+                  "share": 0.2723,
+                  "equity": 0.2873,
+                  "ev": 2.976,
+                  "strategy": [
+                    0.9837,
+                    0.0039,
+                    0.0124
+                  ],
+                  "name": "ace_high",
+                  "label": "Ace high"
+                },
+                {
+                  "combos": 32.0,
+                  "share": 0.1362,
+                  "equity": 0.0741,
+                  "ev": 0.249,
+                  "strategy": [
+                    0.409,
+                    0.4556,
+                    0.1354
+                  ],
+                  "name": "nothing",
+                  "label": "Nothing"
+                }
+              ],
+              "draws": [],
+              "groups": [
+                {
+                  "combos": 19.0,
+                  "share": 0.0809,
+                  "equity": 0.9632,
+                  "ev": 27.526,
+                  "strategy": [
+                    0.4263,
+                    0.5221,
+                    0.0517
+                  ],
+                  "name": "Two pair or better",
+                  "label": "Two pair or better"
+                },
+                {
+                  "combos": 54.0,
+                  "share": 0.2298,
+                  "equity": 0.8634,
+                  "ev": 19.625,
+                  "strategy": [
+                    0.4432,
+                    0.3907,
+                    0.1661
+                  ],
+                  "name": "Overpair / top pair",
+                  "label": "Overpair / top pair"
+                },
+                {
+                  "combos": 66.0,
+                  "share": 0.2809,
+                  "equity": 0.5753,
+                  "ev": 8.975,
+                  "strategy": [
+                    0.8028,
+                    0.1964,
+                    0.0009
+                  ],
+                  "name": "Middle and weak pairs",
+                  "label": "Middle and weak pairs"
+                },
+                {
+                  "combos": 0.0,
+                  "share": 0.0,
+                  "equity": null,
+                  "ev": null,
+                  "strategy": null,
+                  "name": "Draws",
+                  "label": "Draws"
+                },
+                {
+                  "combos": 64.0,
+                  "share": 0.2723,
+                  "equity": 0.2873,
+                  "ev": 2.976,
+                  "strategy": [
+                    0.9837,
+                    0.0039,
+                    0.0124
+                  ],
+                  "name": "Overcards / high card",
+                  "label": "Overcards / high card"
+                },
+                {
+                  "combos": 32.0,
+                  "share": 0.1362,
+                  "equity": 0.0741,
+                  "ev": 0.249,
+                  "strategy": [
+                    0.409,
+                    0.4556,
+                    0.1354
+                  ],
+                  "name": "Air",
+                  "label": "Air"
+                }
+              ]
+            },
+            "curve": {
+              "$array_len": 235,
+              "$sha": "024d4fd9416bec8b",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": {
+                    "hand": "2s2c",
+                    "class": "22",
+                    "weight": 1.0,
+                    "x": 0.00213,
+                    "equity": 1.0,
+                    "ev": 32.273,
+                    "made": "quads",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 1,
+                  "v": {
+                    "hand": "KdKc",
+                    "class": "KK",
+                    "weight": 1.0,
+                    "x": 0.00638,
+                    "equity": 0.9948,
+                    "ev": 29.732,
+                    "made": "full_house",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 117,
+                  "v": {
+                    "hand": "7h7d",
+                    "class": "77",
+                    "weight": 1.0,
+                    "x": 0.5,
+                    "equity": 0.5295,
+                    "ev": 7.912,
+                    "made": "middle_pair",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 234,
+                  "v": {
+                    "hand": "JsTd",
+                    "class": "JTo",
+                    "weight": 1.0,
+                    "x": 0.99787,
+                    "equity": 0.0434,
+                    "ev": 0.144,
+                    "made": "nothing",
+                    "draws": []
+                  }
+                }
+              ]
+            }
+          },
+          "ip": {
+            "combos": 227.0,
+            "share": 1.0,
+            "equity": 0.474,
+            "ev": 9.941,
+            "values": {
+              "ev": 9.88205023,
+              "eq": 0.472417661,
+              "eqr": 1.04590186
+            },
+            "nut_share": 0.0705,
+            "buckets": [
+              {
+                "combos": 64.0,
+                "share": 0.2819,
+                "equity": 0.8624,
+                "ev": 22.437,
+                "name": "Strong ≥ 75%",
+                "lo": 0.75,
+                "hi": 1.0
+              },
+              {
+                "combos": 39.0,
+                "share": 0.1718,
+                "equity": 0.5983,
+                "ev": 10.471,
+                "name": "Good 50%–75%",
+                "lo": 0.5,
+                "hi": 0.75
+              },
+              {
+                "combos": 56.0,
+                "share": 0.2467,
+                "equity": 0.3737,
+                "ev": 5.785,
+                "name": "Weak 25%–50%",
+                "lo": 0.25,
+                "hi": 0.5
+              },
+              {
+                "combos": 68.0,
+                "share": 0.2996,
+                "equity": 0.1198,
+                "ev": 1.301,
+                "name": "Trash < 25%",
+                "lo": 0.0,
+                "hi": 0.25
+              }
+            ],
+            "categories": {
+              "combos": 227.0,
+              "made": [
+                {
+                  "combos": 1.0,
+                  "share": 0.0044,
+                  "equity": 1.0,
+                  "ev": 35.759,
+                  "name": "quads",
+                  "label": "Quads"
+                },
+                {
+                  "combos": 9.0,
+                  "share": 0.0396,
+                  "equity": 0.982,
+                  "ev": 32.474,
+                  "name": "full_house",
+                  "label": "Full house"
+                },
+                {
+                  "combos": 6.0,
+                  "share": 0.0264,
+                  "equity": 0.9435,
+                  "ev": 30.107,
+                  "name": "overpair",
+                  "label": "Overpair"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0529,
+                  "equity": 0.8947,
+                  "ev": 23.586,
+                  "name": "top_pair_top_kicker",
+                  "label": "Top pair, top kicker"
+                },
+                {
+                  "combos": 24.0,
+                  "share": 0.1057,
+                  "equity": 0.8239,
+                  "ev": 18.798,
+                  "name": "top_pair_good_kicker",
+                  "label": "Top pair, good kicker"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0529,
+                  "equity": 0.7653,
+                  "ev": 16.092,
+                  "name": "top_pair_weak_kicker",
+                  "label": "Top pair, weak kicker"
+                },
+                {
+                  "combos": 18.0,
+                  "share": 0.0793,
+                  "equity": 0.641,
+                  "ev": 11.491,
+                  "name": "pocket_below_top",
+                  "label": "Pocket pair below top pair"
+                },
+                {
+                  "combos": 33.0,
+                  "share": 0.1454,
+                  "equity": 0.5337,
+                  "ev": 9.013,
+                  "name": "middle_pair",
+                  "label": "Middle pair"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0529,
+                  "equity": 0.4326,
+                  "ev": 6.941,
+                  "name": "weak_pair",
+                  "label": "Weak pair"
+                },
+                {
+                  "combos": 64.0,
+                  "share": 0.2819,
+                  "equity": 0.2565,
+                  "ev": 3.38,
+                  "name": "ace_high",
+                  "label": "Ace high"
+                },
+                {
+                  "combos": 36.0,
+                  "share": 0.1586,
+                  "equity": 0.0458,
+                  "ev": 0.469,
+                  "name": "nothing",
+                  "label": "Nothing"
+                }
+              ],
+              "draws": [],
+              "groups": [
+                {
+                  "combos": 10.0,
+                  "share": 0.0441,
+                  "equity": 0.9838,
+                  "ev": 32.803,
+                  "name": "Two pair or better",
+                  "label": "Two pair or better"
+                },
+                {
+                  "combos": 54.0,
+                  "share": 0.2379,
+                  "equity": 0.8399,
+                  "ev": 20.517,
+                  "name": "Overpair / top pair",
+                  "label": "Overpair / top pair"
+                },
+                {
+                  "combos": 63.0,
+                  "share": 0.2775,
+                  "equity": 0.5451,
+                  "ev": 9.326,
+                  "name": "Middle and weak pairs",
+                  "label": "Middle and weak pairs"
+                },
+                {
+                  "combos": 0.0,
+                  "share": 0.0,
+                  "equity": null,
+                  "ev": null,
+                  "name": "Draws",
+                  "label": "Draws"
+                },
+                {
+                  "combos": 64.0,
+                  "share": 0.2819,
+                  "equity": 0.2565,
+                  "ev": 3.38,
+                  "name": "Overcards / high card",
+                  "label": "Overcards / high card"
+                },
+                {
+                  "combos": 36.0,
+                  "share": 0.1586,
+                  "equity": 0.0458,
+                  "ev": 0.469,
+                  "name": "Air",
+                  "label": "Air"
+                }
+              ]
+            },
+            "curve": {
+              "$array_len": 227,
+              "$sha": "fb5f8e936049f1a6",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": {
+                    "hand": "2s2c",
+                    "class": "22",
+                    "weight": 1.0,
+                    "x": 0.0022,
+                    "equity": 1.0,
+                    "ev": 35.759,
+                    "made": "quads",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 1,
+                  "v": {
+                    "hand": "KdKc",
+                    "class": "KK",
+                    "weight": 1.0,
+                    "x": 0.00661,
+                    "equity": 0.9948,
+                    "ev": 31.939,
+                    "made": "full_house",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 113,
+                  "v": {
+                    "hand": "6s6d",
+                    "class": "66",
+                    "weight": 1.0,
+                    "x": 0.5,
+                    "equity": 0.4717,
+                    "ev": 7.729,
+                    "made": "middle_pair",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 226,
+                  "v": {
+                    "hand": "8s7s",
+                    "class": "87s",
+                    "weight": 1.0,
+                    "x": 0.9978,
+                    "equity": 0.0,
+                    "ev": 0.763,
+                    "made": "nothing",
+                    "draws": []
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "advantage": {
+          "equity": {
+            "oop": 0.5262,
+            "ip": 0.474
+          },
+          "nut_share": {
+            "oop": 0.1574,
+            "ip": 0.0705
+          },
+          "strong_share": {
+            "oop": 0.3106,
+            "ip": 0.2819
+          },
+          "nut_equity": 0.9
+        },
+        "legend": {
+          "made": [
+            {
+              "name": "straight_flush",
+              "label": "Straight flush"
+            },
+            {
+              "name": "quads",
+              "label": "Quads"
+            },
+            {
+              "name": "full_house",
+              "label": "Full house"
+            },
+            {
+              "name": "flush",
+              "label": "Flush"
+            },
+            {
+              "name": "straight",
+              "label": "Straight"
+            },
+            {
+              "name": "set",
+              "label": "Set"
+            },
+            {
+              "name": "trips",
+              "label": "Trips"
+            },
+            {
+              "name": "two_pair",
+              "label": "Two pair"
+            },
+            {
+              "name": "overpair",
+              "label": "Overpair"
+            },
+            {
+              "name": "top_pair_top_kicker",
+              "label": "Top pair, top kicker"
+            },
+            {
+              "name": "top_pair_good_kicker",
+              "label": "Top pair, good kicker"
+            },
+            {
+              "name": "top_pair_weak_kicker",
+              "label": "Top pair, weak kicker"
+            },
+            {
+              "name": "pocket_below_top",
+              "label": "Pocket pair below top pair"
+            },
+            {
+              "name": "middle_pair",
+              "label": "Middle pair"
+            },
+            {
+              "name": "weak_pair",
+              "label": "Weak pair"
+            },
+            {
+              "name": "ace_high",
+              "label": "Ace high"
+            },
+            {
+              "name": "king_high",
+              "label": "King high"
+            },
+            {
+              "name": "nothing",
+              "label": "Nothing"
+            }
+          ],
+          "draws": [
+            {
+              "name": "flush_draw",
+              "label": "Flush draw"
+            },
+            {
+              "name": "nut_flush_draw",
+              "label": "Nut flush draw"
+            },
+            {
+              "name": "oesd",
+              "label": "Open-ended (8+ outs)"
+            },
+            {
+              "name": "gutshot",
+              "label": "Gutshot"
+            },
+            {
+              "name": "combo_draw",
+              "label": "Combo draw"
+            },
+            {
+              "name": "backdoor_flush",
+              "label": "Backdoor flush draw"
+            },
+            {
+              "name": "overcards",
+              "label": "Overcards"
+            }
+          ],
+          "groups": [
+            "Two pair or better",
+            "Overpair / top pair",
+            "Middle and weak pairs",
+            "Draws",
+            "Overcards / high card",
+            "Air"
+          ]
+        },
+        "summary": [
+          "OOP has the range advantage: 52.6% equity against 47.4%.",
+          "OOP has the nut advantage: 15.7% of their range has 90%+ equity, against 7.0%.",
+          "OOP plays: Check 69%, Bet 10 (50%) 25%, Bet 20 (100%) 6%.",
+          "Polarised: OOP bets 56% of its strongest hands and 42% of its weakest, the middle only 0%.",
+          "Most aggressive with top pair, weak kicker 96%, two pair 80%; least with weak pair 0%, ace high 2%."
+        ]
+      },
+      "text": [
+        "Ks9d5c2h2d r:0",
+        "- OOP has the range advantage: 52.6% equity against 47.4%.",
+        "- OOP has the nut advantage: 15.7% of their range has 90%+ equity, against 7.0%.",
+        "- OOP plays: Check 69%, Bet 10 (50%) 25%, Bet 20 (100%) 6%.",
+        "- Polarised: OOP bets 56% of its strongest hands and 42% of its weakest, the middle only 0%.",
+        "- Most aggressive with top pair, weak kicker 96%, two pair 80%; least with weak pair 0%, ace high 2%.",
+        "OOP buckets:  Strong ≥ 75% 31.1%  Good 50%–75% 23.0%  Weak 25%–50% 25.5%  Trash < 25% 20.4%",
+        "IP buckets:  Strong ≥ 75% 28.2%  Good 50%–75% 17.2%  Weak 25%–50% 24.7%  Trash < 25% 30.0%"
+      ]
+    },
+    {
+      "op": "postflop_study",
+      "json": {
+        "handle": "g-study",
+        "path": "r:0:c",
+        "line": [
+          "OOP Check"
+        ],
+        "type": "decision",
+        "board": "Ks9d5c2h2d",
+        "player": "IP",
+        "pot": 20.0,
+        "ev_units": "chips",
+        "actions": [
+          {
+            "label": "Check",
+            "token": "c",
+            "action": "check",
+            "frequency": 0.551108572,
+            "ev": 8.41919613
+          },
+          {
+            "label": "Bet 10 (50%)",
+            "token": "b10",
+            "action": "bet",
+            "frequency": 0.173266659,
+            "ev": 14.4021399
+          },
+          {
+            "label": "Bet 20 (100%)",
+            "token": "b20",
+            "action": "bet",
+            "frequency": 0.275624772,
+            "ev": 14.7165999
+          }
+        ],
+        "buckets": [
+          {
+            "name": "Equity ≥ 80%",
+            "lo": 0.8,
+            "hi": 1.0
+          },
+          {
+            "name": "Equity 20%–80%",
+            "lo": 0.2,
+            "hi": 0.8
+          },
+          {
+            "name": "Equity < 20%",
+            "lo": 0.0,
+            "hi": 0.2
+          }
+        ],
+        "players": {
+          "oop": {
+            "combos": 161.06,
+            "share": 1.0,
+            "equity": 0.4826,
+            "ev": 8.684,
+            "values": {
+              "ev": 8.73344962,
+              "eq": 0.485467305,
+              "eqr": 0.89948896
+            },
+            "nut_share": 0.1241,
+            "buckets": [
+              {
+                "combos": 31.49,
+                "share": 0.1956,
+                "equity": 0.918,
+                "ev": 23.889,
+                "name": "Equity ≥ 80%",
+                "lo": 0.8,
+                "hi": 1.0
+              },
+              {
+                "combos": 116.47,
+                "share": 0.7232,
+                "equity": 0.4107,
+                "ev": 5.521,
+                "name": "Equity 20%–80%",
+                "lo": 0.2,
+                "hi": 0.8
+              },
+              {
+                "combos": 13.09,
+                "share": 0.0813,
+                "equity": 0.0748,
+                "ev": 0.239,
+                "name": "Equity < 20%",
+                "lo": 0.0,
+                "hi": 0.2
+              }
+            ],
+            "categories": {
+              "combos": 161.06,
+              "made": [
+                {
+                  "combos": 0.82,
+                  "share": 0.0051,
+                  "equity": 1.0,
+                  "ev": 32.302,
+                  "name": "quads",
+                  "label": "Quads"
+                },
+                {
+                  "combos": 5.44,
+                  "share": 0.0338,
+                  "equity": 0.9756,
+                  "ev": 29.892,
+                  "name": "full_house",
+                  "label": "Full house"
+                },
+                {
+                  "combos": 1.83,
+                  "share": 0.0114,
+                  "equity": 0.9406,
+                  "ev": 24.578,
+                  "name": "two_pair",
+                  "label": "Two pair"
+                },
+                {
+                  "combos": 5.93,
+                  "share": 0.0368,
+                  "equity": 0.941,
+                  "ev": 27.328,
+                  "name": "overpair",
+                  "label": "Overpair"
+                },
+                {
+                  "combos": 5.96,
+                  "share": 0.037,
+                  "equity": 0.9243,
+                  "ev": 23.221,
+                  "name": "top_pair_top_kicker",
+                  "label": "Top pair, top kicker"
+                },
+                {
+                  "combos": 11.51,
+                  "share": 0.0714,
+                  "equity": 0.8661,
+                  "ev": 18.911,
+                  "name": "top_pair_good_kicker",
+                  "label": "Top pair, good kicker"
+                },
+                {
+                  "combos": 0.54,
+                  "share": 0.0033,
+                  "equity": 0.7899,
+                  "ev": 15.098,
+                  "name": "top_pair_weak_kicker",
+                  "label": "Top pair, weak kicker"
+                },
+                {
+                  "combos": 6.85,
+                  "share": 0.0425,
+                  "equity": 0.6535,
+                  "ev": 10.649,
+                  "name": "pocket_below_top",
+                  "label": "Pocket pair below top pair"
+                },
+                {
+                  "combos": 34.15,
+                  "share": 0.212,
+                  "equity": 0.5617,
+                  "ev": 8.612,
+                  "name": "middle_pair",
+                  "label": "Middle pair"
+                },
+                {
+                  "combos": 11.99,
+                  "share": 0.0744,
+                  "equity": 0.4662,
+                  "ev": 6.562,
+                  "name": "weak_pair",
+                  "label": "Weak pair"
+                },
+                {
+                  "combos": 62.95,
+                  "share": 0.3909,
+                  "equity": 0.2886,
+                  "ev": 3.008,
+                  "name": "ace_high",
+                  "label": "Ace high"
+                },
+                {
+                  "combos": 13.09,
+                  "share": 0.0813,
+                  "equity": 0.0748,
+                  "ev": 0.239,
+                  "name": "nothing",
+                  "label": "Nothing"
+                }
+              ],
+              "draws": [],
+              "groups": [
+                {
+                  "combos": 8.1,
+                  "share": 0.0503,
+                  "equity": 0.9702,
+                  "ev": 28.935,
+                  "name": "Two pair or better",
+                  "label": "Two pair or better"
+                },
+                {
+                  "combos": 23.93,
+                  "share": 0.1486,
+                  "equity": 0.8975,
+                  "ev": 21.985,
+                  "name": "Overpair / top pair",
+                  "label": "Overpair / top pair"
+                },
+                {
+                  "combos": 52.98,
+                  "share": 0.329,
+                  "equity": 0.5519,
+                  "ev": 8.411,
+                  "name": "Middle and weak pairs",
+                  "label": "Middle and weak pairs"
+                },
+                {
+                  "combos": 0.0,
+                  "share": 0.0,
+                  "equity": null,
+                  "ev": null,
+                  "name": "Draws",
+                  "label": "Draws"
+                },
+                {
+                  "combos": 62.95,
+                  "share": 0.3909,
+                  "equity": 0.2886,
+                  "ev": 3.008,
+                  "name": "Overcards / high card",
+                  "label": "Overcards / high card"
+                },
+                {
+                  "combos": 13.09,
+                  "share": 0.0813,
+                  "equity": 0.0748,
+                  "ev": 0.239,
+                  "name": "Air",
+                  "label": "Air"
+                }
+              ]
+            },
+            "curve": {
+              "$array_len": 235,
+              "$sha": "e3ab78448d187aa8",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": {
+                    "hand": "2s2c",
+                    "class": "22",
+                    "weight": 0.8226,
+                    "x": 0.00255,
+                    "equity": 1.0,
+                    "ev": 32.302,
+                    "made": "quads",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 1,
+                  "v": {
+                    "hand": "KdKc",
+                    "class": "KK",
+                    "weight": 0.0027,
+                    "x": 0.00512,
+                    "equity": 0.9948,
+                    "ev": 28.019,
+                    "made": "full_house",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 117,
+                  "v": {
+                    "hand": "7h7d",
+                    "class": "77",
+                    "weight": 0.9988,
+                    "x": 0.39448,
+                    "equity": 0.5295,
+                    "ev": 7.915,
+                    "made": "middle_pair",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 234,
+                  "v": {
+                    "hand": "JsTd",
+                    "class": "JTo",
+                    "weight": 0.4208,
+                    "x": 0.99869,
+                    "equity": 0.0434,
+                    "ev": 0.104,
+                    "made": "nothing",
+                    "draws": []
+                  }
+                }
+              ]
+            }
+          },
+          "ip": {
+            "combos": 227.0,
+            "share": 1.0,
+            "equity": 0.511,
+            "ev": 11.192,
+            "strategy": [
+              0.5511,
+              0.1733,
+              0.2756
+            ],
+            "values": {
+              "ev": 11.2665505,
+              "eq": 0.514532694,
+              "eqr": 1.09483329
+            },
+            "nut_share": 0.1233,
+            "buckets": [
+              {
+                "combos": 70.0,
+                "share": 0.3084,
+                "equity": 0.8805,
+                "ev": 20.686,
+                "strategy": [
+                  0.0513,
+                  0.3553,
+                  0.5935
+                ],
+                "name": "Equity ≥ 80%",
+                "lo": 0.8,
+                "hi": 1.0
+              },
+              {
+                "combos": 105.0,
+                "share": 0.4626,
+                "equity": 0.4887,
+                "ev": 9.774,
+                "strategy": [
+                  0.9521,
+                  0.0432,
+                  0.0047
+                ],
+                "name": "Equity 20%–80%",
+                "lo": 0.2,
+                "hi": 0.8
+              },
+              {
+                "combos": 52.0,
+                "share": 0.2291,
+                "equity": 0.0586,
+                "ev": 1.273,
+                "strategy": [
+                  0.4143,
+                  0.1908,
+                  0.3949
+                ],
+                "name": "Equity < 20%",
+                "lo": 0.0,
+                "hi": 0.2
+              }
+            ],
+            "categories": {
+              "combos": 227.0,
+              "made": [
+                {
+                  "combos": 1.0,
+                  "share": 0.0044,
+                  "equity": 1.0,
+                  "ev": 31.763,
+                  "strategy": [
+                    0.0,
+                    0.0155,
+                    0.9845
+                  ],
+                  "name": "quads",
+                  "label": "Quads"
+                },
+                {
+                  "combos": 9.0,
+                  "share": 0.0396,
+                  "equity": 0.9883,
+                  "ev": 29.774,
+                  "strategy": [
+                    0.0,
+                    0.2957,
+                    0.7043
+                  ],
+                  "name": "full_house",
+                  "label": "Full house"
+                },
+                {
+                  "combos": 6.0,
+                  "share": 0.0264,
+                  "equity": 0.9416,
+                  "ev": 24.99,
+                  "strategy": [
+                    0.0,
+                    0.4104,
+                    0.5896
+                  ],
+                  "name": "overpair",
+                  "label": "Overpair"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0529,
+                  "equity": 0.9094,
+                  "ev": 21.743,
+                  "strategy": [
+                    0.0,
+                    0.2433,
+                    0.7567
+                  ],
+                  "name": "top_pair_top_kicker",
+                  "label": "Top pair, top kicker"
+                },
+                {
+                  "combos": 24.0,
+                  "share": 0.1057,
+                  "equity": 0.8488,
+                  "ev": 18.135,
+                  "strategy": [
+                    0.0001,
+                    0.124,
+                    0.8759
+                  ],
+                  "name": "top_pair_good_kicker",
+                  "label": "Top pair, good kicker"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0529,
+                  "equity": 0.8277,
+                  "ev": 17.049,
+                  "strategy": [
+                    0.0007,
+                    0.9531,
+                    0.0462
+                  ],
+                  "name": "top_pair_weak_kicker",
+                  "label": "Top pair, weak kicker"
+                },
+                {
+                  "combos": 18.0,
+                  "share": 0.0793,
+                  "equity": 0.7841,
+                  "ev": 15.7,
+                  "strategy": [
+                    0.6889,
+                    0.3062,
+                    0.0049
+                  ],
+                  "name": "pocket_below_top",
+                  "label": "Pocket pair below top pair"
+                },
+                {
+                  "combos": 33.0,
+                  "share": 0.1454,
+                  "equity": 0.6589,
+                  "ev": 13.173,
+                  "strategy": [
+                    0.9526,
+                    0.0425,
+                    0.0049
+                  ],
+                  "name": "middle_pair",
+                  "label": "Middle pair"
+                },
+                {
+                  "combos": 12.0,
+                  "share": 0.0529,
+                  "equity": 0.5097,
+                  "ev": 10.193,
+                  "strategy": [
+                    0.9997,
+                    0.0002,
+                    0.0001
+                  ],
+                  "name": "weak_pair",
+                  "label": "Weak pair"
+                },
+                {
+                  "combos": 64.0,
+                  "share": 0.2819,
+                  "equity": 0.255,
+                  "ev": 5.098,
+                  "strategy": [
+                    0.9732,
+                    0.0005,
+                    0.0264
+                  ],
+                  "name": "ace_high",
+                  "label": "Ace high"
+                },
+                {
+                  "combos": 36.0,
+                  "share": 0.1586,
+                  "equity": 0.0261,
+                  "ev": 0.672,
+                  "strategy": [
+                    0.1937,
+                    0.2754,
+                    0.5309
+                  ],
+                  "name": "nothing",
+                  "label": "Nothing"
+                }
+              ],
+              "draws": [],
+              "groups": [
+                {
+                  "combos": 10.0,
+                  "share": 0.0441,
+                  "equity": 0.9894,
+                  "ev": 29.973,
+                  "strategy": [
+                    0.0,
+                    0.2677,
+                    0.7323
+                  ],
+                  "name": "Two pair or better",
+                  "label": "Two pair or better"
+                },
+                {
+                  "combos": 54.0,
+                  "share": 0.2379,
+                  "equity": 0.8679,
+                  "ev": 19.457,
+                  "strategy": [
+                    0.0002,
+                    0.3666,
+                    0.6332
+                  ],
+                  "name": "Overpair / top pair",
+                  "label": "Overpair / top pair"
+                },
+                {
+                  "combos": 63.0,
+                  "share": 0.2775,
+                  "equity": 0.6662,
+                  "ev": 13.328,
+                  "strategy": [
+                    0.8863,
+                    0.1098,
+                    0.004
+                  ],
+                  "name": "Middle and weak pairs",
+                  "label": "Middle and weak pairs"
+                },
+                {
+                  "combos": 0.0,
+                  "share": 0.0,
+                  "equity": null,
+                  "ev": null,
+                  "strategy": null,
+                  "name": "Draws",
+                  "label": "Draws"
+                },
+                {
+                  "combos": 64.0,
+                  "share": 0.2819,
+                  "equity": 0.255,
+                  "ev": 5.098,
+                  "strategy": [
+                    0.9732,
+                    0.0005,
+                    0.0264
+                  ],
+                  "name": "Overcards / high card",
+                  "label": "Overcards / high card"
+                },
+                {
+                  "combos": 36.0,
+                  "share": 0.1586,
+                  "equity": 0.0261,
+                  "ev": 0.672,
+                  "strategy": [
+                    0.1937,
+                    0.2754,
+                    0.5309
+                  ],
+                  "name": "Air",
+                  "label": "Air"
+                }
+              ]
+            },
+            "curve": {
+              "$array_len": 227,
+              "$sha": "706e1a9f91f7b5a3",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": {
+                    "hand": "2s2c",
+                    "class": "22",
+                    "weight": 1.0,
+                    "x": 0.0022,
+                    "equity": 1.0,
+                    "ev": 31.763,
+                    "made": "quads",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 1,
+                  "v": {
+                    "hand": "KdKc",
+                    "class": "KK",
+                    "weight": 1.0,
+                    "x": 0.00661,
+                    "equity": 0.9944,
+                    "ev": 30.096,
+                    "made": "full_house",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 113,
+                  "v": {
+                    "hand": "6s6d",
+                    "class": "66",
+                    "weight": 1.0,
+                    "x": 0.5,
+                    "equity": 0.5673,
+                    "ev": 11.345,
+                    "made": "middle_pair",
+                    "draws": []
+                  }
+                },
+                {
+                  "i": 226,
+                  "v": {
+                    "hand": "8s7s",
+                    "class": "87s",
+                    "weight": 1.0,
+                    "x": 0.9978,
+                    "equity": 0.0,
+                    "ev": 1.144,
+                    "made": "nothing",
+                    "draws": []
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "advantage": {
+          "equity": {
+            "oop": 0.4826,
+            "ip": 0.511
+          },
+          "nut_share": {
+            "oop": 0.1241,
+            "ip": 0.1233
+          },
+          "strong_share": {
+            "oop": 0.1956,
+            "ip": 0.3084
+          },
+          "nut_equity": 0.9
+        },
+        "legend": {
+          "made": [
+            {
+              "name": "straight_flush",
+              "label": "Straight flush"
+            },
+            {
+              "name": "quads",
+              "label": "Quads"
+            },
+            {
+              "name": "full_house",
+              "label": "Full house"
+            },
+            {
+              "name": "flush",
+              "label": "Flush"
+            },
+            {
+              "name": "straight",
+              "label": "Straight"
+            },
+            {
+              "name": "set",
+              "label": "Set"
+            },
+            {
+              "name": "trips",
+              "label": "Trips"
+            },
+            {
+              "name": "two_pair",
+              "label": "Two pair"
+            },
+            {
+              "name": "overpair",
+              "label": "Overpair"
+            },
+            {
+              "name": "top_pair_top_kicker",
+              "label": "Top pair, top kicker"
+            },
+            {
+              "name": "top_pair_good_kicker",
+              "label": "Top pair, good kicker"
+            },
+            {
+              "name": "top_pair_weak_kicker",
+              "label": "Top pair, weak kicker"
+            },
+            {
+              "name": "pocket_below_top",
+              "label": "Pocket pair below top pair"
+            },
+            {
+              "name": "middle_pair",
+              "label": "Middle pair"
+            },
+            {
+              "name": "weak_pair",
+              "label": "Weak pair"
+            },
+            {
+              "name": "ace_high",
+              "label": "Ace high"
+            },
+            {
+              "name": "king_high",
+              "label": "King high"
+            },
+            {
+              "name": "nothing",
+              "label": "Nothing"
+            }
+          ],
+          "draws": [
+            {
+              "name": "flush_draw",
+              "label": "Flush draw"
+            },
+            {
+              "name": "nut_flush_draw",
+              "label": "Nut flush draw"
+            },
+            {
+              "name": "oesd",
+              "label": "Open-ended (8+ outs)"
+            },
+            {
+              "name": "gutshot",
+              "label": "Gutshot"
+            },
+            {
+              "name": "combo_draw",
+              "label": "Combo draw"
+            },
+            {
+              "name": "backdoor_flush",
+              "label": "Backdoor flush draw"
+            },
+            {
+              "name": "overcards",
+              "label": "Overcards"
+            }
+          ],
+          "groups": [
+            "Two pair or better",
+            "Overpair / top pair",
+            "Middle and weak pairs",
+            "Draws",
+            "Overcards / high card",
+            "Air"
+          ]
+        },
+        "summary": [
+          "IP has the range advantage: 51.1% equity against 48.3%.",
+          "Neither player has a nut advantage (12.4% and 12.3% of the ranges at 90%+ equity).",
+          "IP plays: Check 55%, Bet 10 (50%) 17%, Bet 20 (100%) 28%.",
+          "Polarised: IP bets 95% of its strongest hands and 59% of its weakest, the middle only 5%.",
+          "Most aggressive with full house 100%, top pair, top kicker 100%; least with weak pair 0%, ace high 3%."
+        ]
+      },
+      "text": [
+        "Ks9d5c2h2d r:0:c",
+        "- IP has the range advantage: 51.1% equity against 48.3%.",
+        "- Neither player has a nut advantage (12.4% and 12.3% of the ranges at 90%+ equity).",
+        "- IP plays: Check 55%, Bet 10 (50%) 17%, Bet 20 (100%) 28%.",
+        "- Polarised: IP bets 95% of its strongest hands and 59% of its weakest, the middle only 5%.",
+        "- Most aggressive with full house 100%, top pair, top kicker 100%; least with weak pair 0%, ace high 3%.",
+        "OOP buckets:  Equity ≥ 80% 19.6%  Equity 20%–80% 72.3%  Equity < 20% 8.1%",
+        "IP buckets:  Equity ≥ 80% 30.8%  Equity 20%–80% 46.3%  Equity < 20% 22.9%"
+      ]
+    },
+    {
+      "op": "postflop_quiz",
+      "json": {
+        "handle": "g-study",
+        "path": "r:0",
+        "board": "Ks9d5c2h2d",
+        "player": "OOP",
+        "pot": 20.0,
+        "hand": "AhQh",
+        "class": "AQs",
+        "made": "ace_high",
+        "draws": [],
+        "equity": 0.3836,
+        "actions": [
+          "Check",
+          "Bet 10 (50%)",
+          "Bet 20 (100%)"
+        ]
+      },
+      "text": [
+        "OOP on Ks9d5c2h2d: AhQh (ace_high). Actions: Check, Bet 10 (50%), Bet 20 (100%)"
+      ]
+    },
+    {
+      "op": "postflop_quiz",
+      "json": {
+        "handle": "g-study",
+        "path": "r:0",
+        "board": "Ks9d5c2h2d",
+        "player": "OOP",
+        "pot": 20.0,
+        "hand": "KhKd",
+        "class": "KK",
+        "made": "full_house",
+        "draws": [],
+        "equity": 0.9948,
+        "actions": [
+          "Check",
+          "Bet 10 (50%)",
+          "Bet 20 (100%)"
+        ],
+        "strategy": [
+          0.0027,
+          0.9813,
+          0.0159
+        ],
+        "action_ev": [
+          28.019,
+          29.745,
+          29.194
+        ],
+        "grade": {
+          "chosen": 0,
+          "frequency": 0.0027,
+          "best": 1,
+          "ev_loss": 1.727,
+          "ev_loss_pct_pot": 8.63,
+          "mix_ev": 29.732,
+          "verdict": "mistake"
+        }
+      },
+      "text": [
+        "OOP on Ks9d5c2h2d: KhKd (full_house). Actions: Check, Bet 10 (50%), Bet 20 (100%)",
+        "You: Check -> mistake (solver plays it 0%, EV loss 1.73). Solver: Check 0% (EV 28.02), Bet 10 (50%) 98% (EV 29.75), Bet 20 (100%) 2% (EV 29.19)"
+      ]
+    },
+    {
+      "op": "postflop_quiz",
+      "error": "2h3h is not in the range of OOP here"
+    },
+    {
+      "op": "postflop_close",
+      "json": {
+        "closed": [
+          "g-study"
+        ],
+        "open": []
+      },
+      "text": [
+        "closed: g-study",
+        "open: "
+      ]
+    }
+  ]
+}

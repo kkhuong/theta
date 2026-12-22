@@ -1,0 +1,97 @@
+Winamax Poker - Tournament "Hold'em [180 Max]" buyIn: 0,90€ + 0,10€ level: 6 - HandId: #346514516-180-1349125483 - Holdem no limit (25/100/200) - 2012/10/01 21:04:43 UTC
+Table: 'Hold'em [180 Max](12345678)#003' 9-max (real money) Seat #4 is the button
+Seat 1: alpha (3040)
+Seat 4: Hero (2970)
+Seat 5: bravo (435)
+Seat 8: Charlie B (5555)
+*** ANTE/BLINDS ***
+alpha posts ante 25
+Hero posts ante 25
+bravo posts ante 25
+Charlie B posts ante 25
+bravo posts small blind 100
+Charlie B posts big blind 200
+Dealt to Hero [Ah Kd]
+*** PRE-FLOP ***
+alpha folds
+Hero raises 400 to 600
+bravo calls 310 and is all-in
+Charlie B calls 400
+*** FLOP *** [2c 7d 9h]
+Charlie B checks
+Hero bets 800
+Charlie B folds
+*** TURN *** [2c 7d 9h][Ks]
+*** RIVER *** [2c 7d 9h Ks][3s]
+*** SHOW DOWN ***
+Hero shows [Ah Kd] (One pair : Kings)
+bravo shows [Qc Qd] (One pair : Queens)
+Hero collected 1330 from main pot
+Hero collected 380 from side pot 1
+*** SUMMARY ***
+Total pot 1710 | No rake
+Board: [2c 7d 9h Ks 3s]
+Seat 4: Hero (button) showed [Ah Kd] and won 1710 with One pair : Kings
+
+Winamax Poker - Tournament "Hold'em [180 Max]" buyIn: 0,90€ + 0,10€ level: 6 - HandId: #346514516-181-1349125560 - Holdem no limit (25/100/200) - 2012/10/01 21:06:00 UTC
+Table: 'Hold'em [180 Max](12345678)#003' 9-max (real money) Seat #8 is the button
+Seat 1: alpha (3015)
+Seat 4: Hero (4055)
+Seat 8: Charlie B (5130)
+*** ANTE/BLINDS ***
+alpha posts ante 25
+Hero posts ante 25
+Charlie B posts ante 25
+Hero posts big blind 200
+Dealt to Hero [7s 7c]
+*** PRE-FLOP ***
+Charlie B raises 4905 to 5105 and is all-in
+alpha folds
+Hero calls 3830 and is all-in
+*** FLOP *** [7h 2d Kc]
+*** TURN *** [7h 2d Kc][4s]
+*** RIVER *** [7h 2d Kc 4s][4d]
+*** SHOW DOWN ***
+Hero collected 8135 from pot
+*** SUMMARY ***
+Total pot 8135 | No rake
+
+Winamax Poker - Tournament "Expresso(987654321)" buyIn: 1,84€ + 0,16€ level: 1 - HandId: #987654321-1-1420000000 - Holdem no limit (10/20) - 2015/01/02 08:00:00 UTC
+Table: 'Expresso(987654321)#0' 3-max (real money) Seat #1 is the button
+Seat 1: Hero (500, 0.45€ bounty)
+Seat 2: zed (500, 0.90€ bounty)
+*** ANTE/BLINDS ***
+Hero posts small blind 10
+zed posts big blind 20
+Dealt to Hero [Qs Jd]
+*** PRE-FLOP ***
+Hero raises 480 to 500 and is all-in
+zed folds
+Hero collected 40 from pot
+*** SUMMARY ***
+Total pot 40 | No rake
+
+Winamax Poker - Tournament "Expresso(987654321)" buyIn: 1,84€ + 0,16€ level: 1 - HandId: #987654321-2-1420000060 - Holdem no limit (10/20) - 2015/01/02 08:01:00 UTC
+Table: 'Expresso(987654321)#0' 3-max (real money) Seat #2 is the button
+Seat 1: Hero (520)
+Seat 2: zed (480)
+[b]ANTE/BLINDS[/b]
+zed posts small blind 10
+Hero posts big blind 20
+Dealt to Hero [2s 3d]
+[b]PRE-FLOP[/b]
+zed raises 460 to 480 and is all-in
+Hero folds
+[b]SUMMARY[/b]
+Total pot 40 | No rake
+
+Winamax Poker - Tournament "Expresso(987654321)" buyIn: 1,84€ + 0,16€ level: 1 - HandId: #987654321-3-1420000120 - Holdem no limit (10/20) - 2015/01/02 08:02:00 UTC
+Table: 'Expresso(987654321)#0' 3-max (real money) Seat #1 is the button
+Seat 1: Hero (500)
+Seat 2: zed (500)
+*** ANTE/BLINDS ***
+Dealt to Hero [2s 3d]
+*** PRE-FLOP ***
+Hero folds
+*** SUMMARY ***
+Total pot 30 | No rake

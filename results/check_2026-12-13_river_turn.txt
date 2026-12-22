@@ -1,0 +1,18 @@
+== river_polar · KcQd7h4s2c · pot 100 · stack 100 · bets [100.0]
+  hiros              90 iters     0.0s  exploitability 0.252% pot  OOP value 64.287% pot  root: Check 35.5%, Bet(100.0) 64.5%
+  postflop-solver   160 iters     0.0s  exploitability 0.258% pot  OOP value 64.285% pot  root: Check 35.7%, AllIn(100) 64.3%
+  OOP: per-hand EV mean |diff| 1.222% pot over 7 combos
+  IP: per-hand EV mean |diff| 0.003% pot over 3 combos
+  value diff 0.003% pot (allowed 0.609: both exploitabilities + 0.1) -> PASS
+== river_srp · Kh7d2c5s9h · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  hiros              60 iters     0.0s  exploitability 0.283% pot  OOP value 37.914% pot  root: Check 97.7%, Bet(330.0) 2.1%, Bet(750.0) 0.2%, Bet(2000.0) 0.0%
+  postflop-solver    60 iters     0.0s  exploitability 0.277% pot  OOP value 37.984% pot  root: Check 99.0%, Bet(330) 0.9%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.289% pot over 391 combos
+  IP: per-hand EV mean |diff| 0.356% pot over 313 combos
+  value diff 0.070% pot (allowed 0.660: both exploitabilities + 0.1) -> PASS
+== turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
+  hiros             130 iters     6.7s  exploitability 0.268% pot  OOP value 32.128% pot  root: Check 96.0%, Bet(330.0) 3.9%, Bet(750.0) 0.1%, Bet(2000.0) 0.0%
+  postflop-solver   140 iters     2.7s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  OOP: per-hand EV mean |diff| 0.502% pot over 419 combos
+  IP: per-hand EV mean |diff| 0.118% pot over 325 combos
+  value diff 0.007% pot (allowed 0.628: both exploitabilities + 0.1) -> PASS

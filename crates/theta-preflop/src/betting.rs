@@ -1,0 +1,898 @@
+//! Preflop betting state, legal actions and pot distribution.
+//!
+//! Ported from HRC classes `lC` (chips and masks), `lB` (who acts next and
+//! the legal raise range), `ly` (actions), `lK` + `lH` (final stacks for a
+//! showdown outcome, with rake) and `ky` (blind level).
+//!
+//! Amounts are integers in hundredths of a chip. Seats are in action order
+//! and end with the blinds: `.., BU, SB, BB`, or `.., BU, BB` with a dead
+//! small blind. Heads-up is `[SB, BB]`.
+//!
+//! Streets are numbered 0 (preflop) to 3 (river).
+
+use std::fmt;
+
+pub use theta_runtime::compat::Compat;
+
+/// How antes are posted (`kz`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AnteType {
+    /// Every player posts the ante.
+    #[default]
+    Regular,
+    /// The big blind posts one ante for the table, before the blind.
+    BigBlindAnteFirst,
+    /// The big blind posts the blind first, then the ante from what is left.
+    BigBlindBlindFirst,
+}
+
+/// Extra blind bets posted before the cards are dealt (`kA`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Straddle {
+    #[default]
+    Off,
+    /// The first seat posts two big blinds.
+    Single,
+    /// The first seat posts two big blinds and the second four.
+    Double,
+    /// The button posts two big blinds.
+    Button,
+}
+
+/// Blinds and seating for one hand (`ky` plus the stacks of `kG`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandSetup {
+    /// Stacks before blinds and antes are posted.
+    pub stacks: Vec<i64>,
+    pub big_blind: i64,
+    pub small_blind: i64,
+    pub ante: i64,
+    pub ante_type: AnteType,
+    pub straddle: Straddle,
+    /// Splash pot: money the card room adds to the pot before the deal, in hundredths of a chip (0: none).
+    /// Nobody pays it; it is dead money in the main pot ([`BettingState::dead`]), so whoever wins the main
+    /// pot takes it (a walk included), it is raked with the pot, and pot-relative sizes see it.
+    pub splash: i64,
+    /// The small blind is dead: the last seat is the big blind and nobody posts a small blind.
+    pub skip_sb: bool,
+    /// Blinds move so that nobody misses one (affects the next hand's seating).
+    pub moving_button: bool,
+    /// Bet caps of a live cash game (not in HRC; none by default).
+    pub caps: crate::tree::caps::BetCaps,
+    /// HRC mode for everything solved on this hand (fixed by default): the caller's explicit choice,
+    /// never the process-wide mode (`theta_runtime::compat`, refactor phase 6).
+    pub compat: Compat,
+}
+
+impl HandSetup {
+    pub fn new(stacks: Vec<i64>, big_blind: i64, small_blind: i64, ante: i64) -> Self {
+        HandSetup {
+            stacks,
+            big_blind,
+            small_blind,
+            ante,
+            ante_type: AnteType::Regular,
+            straddle: Straddle::Off,
+            splash: 0,
+            skip_sb: false,
+            moving_button: false,
+            caps: Default::default(),
+            compat: Compat::Fixed,
+        }
+    }
+
+    /// The same hand in mode `compat`.
+    pub fn with_compat(mut self, compat: Compat) -> Self {
+        self.compat = compat;
+        self
+    }
+
+    pub fn players(&self) -> usize {
+        self.stacks.len()
+    }
+
+    /// Seat of the button (`kG.b()`).
+    pub fn button(&self) -> usize {
+        let n = self.players();
+        if n == 2 {
+            0
+        } else if self.skip_sb {
+            n - 2
+        } else {
+            n - 3
+        }
+    }
+
+    /// The seat that acts first after the flop when nobody has folded ([`first_after_flop`]).
+    pub fn first_after_flop(&self) -> usize {
+        first_after_flop(self.players(), self.skip_sb)
+    }
+
+    /// `seat`'s place in the order of play after the flop: 0 acts first, the button last ([`postflop_place`]).
+    pub fn postflop_place(&self, seat: usize) -> usize {
+        postflop_place(self.players(), self.skip_sb, seat)
+    }
+
+    /// The largest blind bet, which sets the minimum raise (`ky.a()`).
+    pub fn top_blind(&self) -> i64 {
+        match self.straddle {
+            Straddle::Off => self.big_blind,
+            Straddle::Single | Straddle::Button => 2 * self.big_blind,
+            Straddle::Double => 4 * self.big_blind,
+        }
+    }
+
+    /// The seat that acts first (`lB`'s constructor).
+    fn first_to_act(&self) -> usize {
+        match self.straddle {
+            Straddle::Off => 0,
+            Straddle::Single => 1,
+            Straddle::Double => 2,
+            Straddle::Button => self.button() + 1,
+        }
+    }
+}
+
+/// The seat that acts first after the flop at a table of `n` (seats in preflop order, the big blind last): the first
+/// one left of the button. The small blind; the big blind heads-up (the small blind is the button) and with a dead
+/// small blind. The one place this rule is written: everything that needs who is out of position asks here.
+pub fn first_after_flop(n: usize, skip_sb: bool) -> usize {
+    if n == 2 || skip_sb {
+        n - 1
+    } else {
+        n - 2
+    }
+}
+
+/// `seat`'s place in the order of play after the flop: 0 acts first, `n - 1` (the button) last.
+pub fn postflop_place(n: usize, skip_sb: bool, seat: usize) -> usize {
+    (seat + n - first_after_flop(n, skip_sb)) % n
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ActionKind {
+    Fold,
+    Check,
+    Call,
+    Raise,
+}
+
+/// One player action (`ly`). For a call `amount` is the chips added; for a
+/// raise it is the total bet raised to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Action {
+    /// 0 preflop, 1 flop, 2 turn, 3 river.
+    pub street: u8,
+    pub player: u8,
+    pub kind: ActionKind,
+    pub amount: i64,
+    pub all_in: bool,
+}
+
+impl fmt::Display for Action {
+    /// HRC's notation: `F`, `X`, `C900`, `R1000` (amounts in chips).
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let amount = || {
+            let s = format!("{}.{:02}", self.amount / 100, self.amount % 100);
+            s.trim_end_matches('0').trim_end_matches('.').to_string()
+        };
+        match self.kind {
+            ActionKind::Fold => write!(f, "F"),
+            ActionKind::Check => write!(f, "X"),
+            ActionKind::Call => write!(f, "C{}", amount()),
+            ActionKind::Raise => write!(f, "R{}", amount()),
+        }
+    }
+}
+
+/// Formats an action sequence like Java's `List.toString`: `[R1000, C900]`.
+pub fn format_path(actions: &[Action]) -> String {
+    let parts: Vec<String> = actions.iter().map(|a| a.to_string()).collect();
+    format!("[{}]", parts.join(", "))
+}
+
+/// Chips and status masks (`lC`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BettingState {
+    /// Chips each player has left.
+    pub stacks: Vec<i64>,
+    /// Chips bet on this street.
+    pub bets: Vec<i64>,
+    /// Chips already in the pot: antes, and the bets of players who folded.
+    pub committed: Vec<i64>,
+    /// Dead money of the main pot: the ante the big blind pays for the table, plus the splash pot
+    /// ([`HandSetup::splash`]), which nobody pays.
+    pub dead: i64,
+    /// Players who checked, called or raised.
+    pub acted: u32,
+    pub folded: u32,
+    /// 0 preflop, 1 flop, 2 turn, 3 river.
+    pub street: u8,
+    /// Bets and raises on this street; preflop the blinds count as the first.
+    pub raises: u32,
+    /// Calls since the last raise.
+    pub calls: u32,
+    /// The hand's mode ([`HandSetup::compat`]), for the pots at its end ([`end_state`]).
+    pub compat: Compat,
+}
+
+impl BettingState {
+    /// Posts antes and blinds.
+    pub fn new(setup: &HandSetup) -> Self {
+        let n = setup.players();
+        let mut stacks = setup.stacks.clone();
+        let mut bets = vec![0i64; n];
+        let mut committed = vec![0i64; n];
+        let mut dead = 0;
+        let bb = n - 1;
+        let sb = if setup.skip_sb { None } else { Some(n - 2) };
+        let post = |stacks: &mut [i64], into: &mut [i64], seat: usize, amount: i64| {
+            let paid = stacks[seat].min(amount);
+            stacks[seat] -= paid;
+            into[seat] += paid;
+        };
+        let blinds = |stacks: &mut [i64], bets: &mut [i64]| {
+            if let Some(sb) = sb {
+                post(stacks, bets, sb, setup.small_blind);
+            }
+            post(stacks, bets, bb, setup.big_blind);
+        };
+        match setup.ante_type {
+            AnteType::Regular => {
+                for seat in 0..n {
+                    post(&mut stacks, &mut committed, seat, setup.ante);
+                }
+                blinds(&mut stacks, &mut bets);
+            }
+            AnteType::BigBlindAnteFirst => {
+                dead = setup.ante.min(stacks[bb]);
+                stacks[bb] -= dead;
+                blinds(&mut stacks, &mut bets);
+            }
+            AnteType::BigBlindBlindFirst => {
+                blinds(&mut stacks, &mut bets);
+                dead = setup.ante.min(stacks[bb]);
+                stacks[bb] -= dead;
+            }
+        }
+        dead += setup.splash;
+        let mut straddle = |seat: usize, to: i64| {
+            let owed = to - bets[seat];
+            post(&mut stacks, &mut bets, seat, owed);
+        };
+        match setup.straddle {
+            Straddle::Off => {}
+            Straddle::Single => straddle(0, 2 * setup.big_blind),
+            Straddle::Double => {
+                straddle(0, 2 * setup.big_blind);
+                straddle(1, 4 * setup.big_blind);
+            }
+            Straddle::Button => straddle(setup.button(), 2 * setup.big_blind),
+        }
+        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, street: 0, raises: 1, calls: 0, compat: setup.compat }
+    }
+
+    pub fn players(&self) -> usize {
+        self.stacks.len()
+    }
+
+    pub fn is_folded(&self, seat: usize) -> bool {
+        self.folded & (1 << seat) != 0
+    }
+
+    pub fn has_acted(&self, seat: usize) -> bool {
+        self.acted & (1 << seat) != 0
+    }
+
+    pub fn is_all_in(&self, seat: usize) -> bool {
+        self.stacks[seat] == 0
+    }
+
+    /// Players still in the hand who have chips left.
+    pub fn live_players(&self) -> usize {
+        (0..self.players()).filter(|&i| !self.is_folded(i) && self.stacks[i] > 0).count()
+    }
+
+    pub fn max_bet(&self) -> i64 {
+        self.bets.iter().copied().fold(0, i64::max)
+    }
+
+    /// The most any opponent still in the hand can have in front of them.
+    pub fn max_opponent_total(&self, seat: usize) -> i64 {
+        (0..self.players())
+            .filter(|&i| i != seat && !self.is_folded(i))
+            .map(|i| self.stacks[i] + self.bets[i])
+            .fold(0, i64::max)
+    }
+
+    /// All chips in the middle: bets, earlier contributions and dead money (`lC.a()`).
+    pub fn pot(&self) -> i64 {
+        self.bets.iter().sum::<i64>() + self.committed.iter().sum::<i64>() + self.dead
+    }
+
+    pub fn acted_players(&self) -> Vec<usize> {
+        (0..self.players()).filter(|&i| self.has_acted(i)).collect()
+    }
+
+    pub fn unfolded_players(&self) -> Vec<usize> {
+        (0..self.players()).filter(|&i| !self.is_folded(i)).collect()
+    }
+
+    /// Collects the bets and starts the next street (`lC.a()`).
+    pub fn next_street(&self) -> BettingState {
+        let mut s = self.clone();
+        for seat in 0..s.players() {
+            s.committed[seat] += s.bets[seat];
+            s.bets[seat] = 0;
+        }
+        s.street += 1;
+        s.raises = 0;
+        s.calls = 0;
+        s
+    }
+
+    pub(crate) fn apply(&self, action: Action) -> BettingState {
+        let p = action.player as usize;
+        assert!(!self.is_folded(p), "player already folded");
+        let mut s = self.clone();
+        match action.kind {
+            ActionKind::Fold => {
+                s.committed[p] += s.bets[p];
+                s.bets[p] = 0;
+                s.folded |= 1 << p;
+            }
+            ActionKind::Check => s.acted |= 1 << p,
+            ActionKind::Call => {
+                s.bets[p] += action.amount;
+                s.stacks[p] -= action.amount;
+                s.acted |= 1 << p;
+                s.calls += 1;
+            }
+            ActionKind::Raise => {
+                s.stacks[p] -= action.amount - s.bets[p];
+                s.bets[p] = action.amount;
+                s.acted |= 1 << p;
+                s.raises += 1;
+                s.calls = 0;
+            }
+        }
+        assert!(s.stacks[p] >= 0, "remaining chips below zero");
+        s
+    }
+}
+
+/// A point in the hand: the chips, the actions so far, who acts next and how
+/// much they may raise (`lB`).
+#[derive(Debug, Clone)]
+pub struct Position<'a> {
+    pub setup: &'a HandSetup,
+    pub state: BettingState,
+    pub actions: Vec<Action>,
+    /// Index into `actions` of the last raise.
+    last_raise: Option<usize>,
+    /// Index into `actions` where the current street begins.
+    street_start: usize,
+    /// Seat to act, or `None` when the betting is over.
+    pub actor: Option<usize>,
+    /// Smallest legal raise (total bet), or -1 if the actor cannot raise.
+    pub min_raise: i64,
+    /// Largest useful raise: all-in, capped by what any opponent can call.
+    pub max_raise: i64,
+}
+
+impl<'a> Position<'a> {
+    pub fn new(setup: &'a HandSetup) -> Self {
+        Self::build(setup, BettingState::new(setup), Vec::new(), None, 0)
+    }
+
+    fn build(
+        setup: &'a HandSetup,
+        state: BettingState,
+        actions: Vec<Action>,
+        last_raise: Option<usize>,
+        street_start: usize,
+    ) -> Self {
+        let n = state.players();
+        let here = &actions[street_start..];
+        // A raise on an earlier street no longer closes the action.
+        let last_raiser = last_raise.filter(|&i| actions[i].street >= state.street).map(|i| actions[i].player as usize);
+        let first = match here.last() {
+            Some(a) => a.player as usize + 1,
+            None if state.street == 0 => setup.first_to_act(),
+            None => setup.first_after_flop(),
+        };
+        let mut actor = None;
+        for seat in (first..first + n).map(|s| s % n) {
+            if last_raiser == Some(seat) {
+                break;
+            }
+            if state.is_folded(seat) {
+                continue;
+            }
+            if !state.has_acted(seat) {
+                actor = Some(seat);
+                break;
+            }
+            if !state.is_all_in(seat) {
+                let acted_here = here.iter().any(|a| a.player as usize == seat);
+                if state.max_bet() > state.bets[seat] || (!acted_here && state.live_players() > 1) {
+                    actor = Some(seat);
+                    break;
+                }
+            }
+        }
+
+        let mut min_raise = -1;
+        let mut max_raise = -1;
+        if let Some(a) = actor {
+            let total = state.stacks[a] + state.bets[a];
+            let max_bet = state.max_bet();
+            let cap = state.max_opponent_total(a);
+            max_raise = total.min(cap);
+            if total > max_bet && max_bet != cap && state.live_players() != 1 {
+                // Walk the raises to find the last full one and the next legal size.
+                let blind = setup.top_blind();
+                let (mut next, mut level) = if state.street == 0 { (2 * blind, blind) } else { (blind, 0) };
+                let mut last_full = None;
+                for (i, act) in here.iter().enumerate() {
+                    if act.kind == ActionKind::Raise && act.amount >= next {
+                        next = 2 * act.amount - level;
+                        level = act.amount;
+                        last_full = Some(i);
+                    }
+                }
+                let has_raise = here.iter().any(|x| x.kind == ActionKind::Raise);
+                // A player who already acted since the last full raise may not re-raise.
+                let acted_since = here[last_full.unwrap_or(0)..].iter().any(|x| x.player as usize == a);
+                if !has_raise || !acted_since {
+                    min_raise = next;
+                }
+            }
+        }
+        Position { setup, state, actions, last_raise, street_start, actor, min_raise, max_raise }
+    }
+
+    /// The same position over another copy of its setup, for a caller that
+    /// must keep a position longer than it can borrow the setup.
+    pub fn with_setup<'b>(&self, setup: &'b HandSetup) -> Position<'b> {
+        Position {
+            setup,
+            state: self.state.clone(),
+            actions: self.actions.clone(),
+            last_raise: self.last_raise,
+            street_start: self.street_start,
+            actor: self.actor,
+            min_raise: self.min_raise,
+            max_raise: self.max_raise,
+        }
+    }
+
+    pub fn can_raise(&self) -> bool {
+        self.min_raise > 0
+    }
+
+    /// The last raise of the hand, if any.
+    pub fn last_raise(&self) -> Option<&Action> {
+        self.last_raise.map(|i| &self.actions[i])
+    }
+
+    /// Clamps a raise size to the legal range (`mG.a(lB, long)`).
+    pub fn clamp_raise(&self, total: i64) -> i64 {
+        total.max(self.min_raise).min(self.max_raise)
+    }
+
+    pub fn can_check(&self) -> bool {
+        let a = self.actor.expect("no player to act");
+        if self.state.street > 0 {
+            self.state.raises == 0
+        } else {
+            self.state.bets[a] >= self.state.max_bet()
+        }
+    }
+
+    /// The actions of the current street.
+    pub fn street_actions(&self) -> &[Action] {
+        &self.actions[self.street_start..]
+    }
+
+    /// Deals the next street: bets go to the pot and the action starts over (`lB.a()`).
+    pub fn next_street(&self) -> Position<'a> {
+        Self::build(self.setup, self.state.next_street(), self.actions.clone(), self.last_raise, self.actions.len())
+    }
+
+    pub fn apply(&self, action: Action) -> Position<'a> {
+        assert_eq!(Some(action.player as usize), self.actor, "action by a player who is not to act");
+        let state = self.state.apply(action);
+        let mut actions = self.actions.clone();
+        actions.push(action);
+        let last_raise = if action.kind == ActionKind::Raise { Some(actions.len() - 1) } else { self.last_raise };
+        Self::build(self.setup, state, actions, last_raise, self.street_start)
+    }
+
+    /// Follows an action recorded elsewhere (a saved tree, a hand history),
+    /// dealing the streets in between, and checks that it is what the
+    /// player could do here.
+    pub fn replay(&self, action: Action) -> Result<Position<'a>, String> {
+        let mut pos = self.clone();
+        while action.street > pos.state.street {
+            if pos.actor.is_some() {
+                return Err(format!("{action} comes before the betting of street {} is over", pos.state.street));
+            }
+            pos = pos.next_street();
+        }
+        if pos.actor != Some(action.player as usize) || action.street != pos.state.street {
+            return Err(format!("{action} by player {} is out of turn", action.player));
+        }
+        let next = match action.kind {
+            ActionKind::Fold => pos.fold(),
+            ActionKind::Check if pos.can_check() => pos.check(),
+            // A player with no chips left "calls" nothing, even where a check is free.
+            ActionKind::Call => pos.call(),
+            ActionKind::Raise if pos.can_raise() => pos.raise_to(action.amount),
+            _ => return Err(format!("{action} is not possible after [{}]", format_path(&pos.actions))),
+        };
+        match next.actions.last() {
+            Some(&done) if done == action => Ok(next),
+            Some(done) => Err(format!("{action} is not legal after [{}]; expected {done}", format_path(&pos.actions))),
+            None => unreachable!(),
+        }
+    }
+
+    fn action(&self, kind: ActionKind, amount: i64, all_in: bool) -> Action {
+        Action { street: self.state.street, player: self.actor.expect("no player to act") as u8, kind, amount, all_in }
+    }
+
+    pub fn fold(&self) -> Position<'a> {
+        self.apply(self.action(ActionKind::Fold, 0, false))
+    }
+
+    pub fn check(&self) -> Position<'a> {
+        assert!(self.can_check());
+        self.apply(self.action(ActionKind::Check, 0, false))
+    }
+
+    /// Calls the current bet. A caller always pays up to a full big blind,
+    /// even when the big blind itself is all-in for less.
+    pub fn call(&self) -> Position<'a> {
+        let a = self.actor.expect("no player to act");
+        let amount = if self.can_check() {
+            0
+        } else {
+            let to = if self.state.street > 0 { self.state.max_bet() } else { self.state.max_bet().max(self.setup.big_blind) };
+            self.state.stacks[a].min(to - self.state.bets[a])
+        };
+        self.apply(self.action(ActionKind::Call, amount, amount >= self.state.stacks[a]))
+    }
+
+    /// Raises to `total`, clamped to the legal range.
+    pub fn raise_to(&self, total: i64) -> Position<'a> {
+        let a = self.actor.expect("no player to act");
+        let mut to = total.max(self.min_raise);
+        let all_in;
+        if to >= self.state.bets[a] + self.state.stacks[a] {
+            all_in = true;
+            to = self.state.bets[a] + self.state.stacks[a];
+        } else {
+            let cap = self.state.max_opponent_total(a);
+            all_in = to >= cap;
+            if all_in {
+                to = cap;
+            }
+        }
+        self.apply(self.action(ActionKind::Raise, to, all_in))
+    }
+}
+
+/// Which pots are raked (`lI`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RakeType {
+    /// "No flop, no drop": a hand that ends without a showdown is not raked.
+    NoFlopNoDrop,
+    /// Hands ending preflop without a showdown are raked only if they were 3-bet.
+    GgNetwork,
+    /// Every pot is raked.
+    Full,
+}
+
+/// Rake as a fraction of each pot, capped per hand (`lH`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rake {
+    pub fraction: f64,
+    /// Cap in hundredths of a chip.
+    pub cap: i64,
+    pub kind: RakeType,
+}
+
+impl Rake {
+    pub fn take(&self, pot: i64, taken: i64, showdown: bool, actions: &[Action]) -> i64 {
+        if self.fraction <= 0.0 || self.cap - taken <= 0 {
+            return 0;
+        }
+        let raked = showdown
+            || match self.kind {
+                RakeType::NoFlopNoDrop => false,
+                RakeType::GgNetwork => actions.iter().filter(|a| a.kind == ActionKind::Raise).count() > 1,
+                RakeType::Full => true,
+            };
+        if !raked {
+            return 0;
+        }
+        let rake = crate::jmath::round(pot as f64 * self.fraction);
+        rake.min(self.cap - taken)
+    }
+}
+
+/// The stacks after a hand, for one showdown outcome.
+#[derive(Debug, Clone)]
+pub struct EndState {
+    pub stacks: Vec<i64>,
+    /// Whether any pot was split between tied hands.
+    pub split: bool,
+    /// For each player who busted, the players who won their last chips.
+    pub busted_by: Vec<Option<Vec<usize>>>,
+    /// Number of players who had not folded.
+    pub contestants: usize,
+}
+
+// As in HRC (`lF`), two end states are the same if stacks, split flag and
+// bust lists agree; how many players saw the showdown is not compared.
+impl PartialEq for EndState {
+    fn eq(&self, other: &Self) -> bool {
+        self.stacks == other.stacks && self.split == other.split && self.busted_by == other.busted_by
+    }
+}
+
+impl Eq for EndState {}
+
+impl std::hash::Hash for EndState {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.stacks.hash(state);
+        self.split.hash(state);
+        self.busted_by.hash(state);
+    }
+}
+
+/// Distributes the pots of a finished hand (`lH.a(lK, int[], List, boolean)`).
+///
+/// `ranks[i]` is the hand strength of the i-th unfolded player; higher wins
+/// and equal values tie. Side pots are built from the amounts invested, each
+/// pot is raked separately, and an odd chip goes to the tied winner with the
+/// smallest investment (the highest seat among equals).
+///
+/// In HRC mode (the hand's [`BettingState::compat`]) a bet nobody called is part of the pot
+/// when rake is taken, as in HRC, so an uncontested pot (raked under `Full`,
+/// and under `GgNetwork` after a re-raise) and a pot won by the bigger stack
+/// pay rake on the uncalled chips too. Otherwise the chips that nobody
+/// matched go back to their owner first, and only the contested pot is raked.
+pub fn end_state(final_state: &BettingState, ranks: &[i32], rake: Option<&Rake>, actions: &[Action]) -> EndState {
+    let n = final_state.players();
+    let unfolded = final_state.unfolded_players();
+    assert_eq!(ranks.len(), unfolded.len());
+    // All bets go to the pot. HRC returns an uncalled bet only through the
+    // "invested above the top pot" rule at the end.
+    let mut invested: Vec<i64> = (0..n).map(|i| final_state.committed[i] + final_state.bets[i]).collect();
+    let mut start_stacks = final_state.stacks.clone();
+    if !final_state.compat.is_hrc() {
+        // The uncalled part of the biggest investment goes back before the
+        // pots are built, so that no rake is taken on it.
+        if let Some(top) = (0..n).max_by_key(|&p| (invested[p], std::cmp::Reverse(p))) {
+            let second = (0..n).filter(|&p| p != top).map(|p| invested[p]).max().unwrap_or(0);
+            if invested[top] > second {
+                start_stacks[top] += invested[top] - second;
+                invested[top] = second;
+            }
+        }
+    }
+    let final_stacks = &start_stacks;
+    // A pot that saw a flop is raked like a showdown.
+    let showdown = unfolded.len() > 1 || final_state.street > 0;
+
+    struct Entry {
+        rank: i32,
+        invested: i64,
+        player: usize,
+    }
+    let mut order: Vec<Entry> = unfolded
+        .iter()
+        .zip(ranks)
+        .map(|(&player, &rank)| Entry { rank, invested: invested[player], player })
+        .collect();
+    order.sort_by(|a, b| {
+        b.rank.cmp(&a.rank).then(a.invested.cmp(&b.invested)).then(b.player.cmp(&a.player))
+    });
+    let mut position = vec![None; n];
+    for (i, e) in order.iter().enumerate() {
+        position[e.player] = Some(i);
+    }
+
+    let mut stacks = final_stacks.clone();
+    let mut busted_by: Vec<Option<Vec<usize>>> = vec![None; n];
+    let mut split = false;
+    let mut level = 0i64;
+    let mut raked = 0i64;
+    for i in 0..order.len() {
+        if i != 0 && order[i].invested <= level {
+            continue;
+        }
+        let ties = 1 + order[i + 1..].iter().take_while(|e| e.rank == order[i].rank).count();
+        split |= ties > 1;
+        let winners: Vec<usize> = order[i..i + ties].iter().map(|e| e.player).collect();
+        let mut pot = if i == 0 { final_state.dead } else { 0 };
+        let mut contributors = 0;
+        for p in 0..n {
+            if i == 0 || invested[p] - level > 0 {
+                pot += (invested[p] - level).min(order[i].invested - level);
+                contributors += 1;
+                let beaten = position[p].map_or(true, |q| order[q].rank < order[i].rank);
+                if final_stacks[p] == 0 && invested[p] <= order[i].invested && beaten {
+                    busted_by[p] = Some(winners.clone());
+                }
+            }
+        }
+        level = order[i].invested;
+        if contributors > 1 {
+            if let Some(r) = rake {
+                let fee = r.take(pot, raked, showdown, actions);
+                pot -= fee;
+                raked += fee;
+            }
+        }
+        for &w in &winners {
+            stacks[w] += pot / ties as i64;
+        }
+        stacks[order[i].player] += pot % ties as i64;
+    }
+    for p in 0..n {
+        if invested[p] > level {
+            stacks[p] += invested[p] - level;
+        }
+    }
+    for list in busted_by.iter_mut().flatten() {
+        list.sort_unstable();
+    }
+    debug_assert!((0..n).all(|p| busted_by[p].is_some() == (stacks[p] == 0)));
+    debug_assert_eq!(
+        stacks.iter().sum::<i64>() + raked,
+        final_state.dead + invested.iter().sum::<i64>() + final_stacks.iter().sum::<i64>()
+    );
+    EndState { stacks, split, busted_by, contestants: unfolded.len() }
+}
+
+/// Showdown outcomes in the order of HRC's equity tables: each digit is a
+/// player's finishing rank (`EvalResultHandler.ResultIndex2w` / `3w`).
+pub const OUTCOMES_2WAY: [[u8; 2]; 3] = [[1, 1], [1, 2], [2, 1]];
+pub const OUTCOMES_3WAY: [[u8; 3]; 13] = [
+    [1, 1, 1], [1, 1, 3], [1, 3, 1], [1, 2, 2], [1, 2, 3], [1, 3, 2], [2, 1, 2],
+    [2, 2, 1], [2, 1, 3], [2, 3, 1], [3, 1, 1], [3, 1, 2], [3, 2, 1],
+];
+
+/// End states of a finished hand, one per showdown outcome (one in total if
+/// the pot is uncontested).
+pub fn end_states(position: &Position, rake: Option<&Rake>) -> Vec<EndState> {
+    end_states_of(&position.state, rake, &position.actions)
+}
+
+/// The same for a bare betting state (`lH.a(lK)`).
+pub fn end_states_of(state: &BettingState, rake: Option<&Rake>, actions: &[Action]) -> Vec<EndState> {
+    let strength = |place: &[u8]| -> Vec<i32> { place.iter().map(|&p| 10 - p as i32).collect() };
+    match state.unfolded_players().len() {
+        1 => vec![end_state(state, &[1], rake, actions)],
+        2 => OUTCOMES_2WAY.iter().map(|o| end_state(state, &strength(o), rake, actions)).collect(),
+        3 => OUTCOMES_3WAY.iter().map(|o| end_state(state, &strength(o), rake, actions)).collect(),
+        k => panic!("showdowns between {k} players are not supported"),
+    }
+}
+
+/// The betting after the given players moved all-in and everyone else
+/// folded, in seat order and without regard to raise sizes (`lL`).
+pub fn all_in_state(setup: &HandSetup, players: &[usize]) -> BettingState {
+    let mut state = BettingState::new(setup);
+    for seat in 0..setup.players() {
+        let action = if players.contains(&seat) {
+            Action { street: 0, player: seat as u8, kind: ActionKind::Raise, amount: state.bets[seat] + state.stacks[seat], all_in: true }
+        } else {
+            Action { street: 0, player: seat as u8, kind: ActionKind::Fold, amount: 0, all_in: false }
+        };
+        state = state.apply(action);
+    }
+    state
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn play<'a>(setup: &'a HandSetup, script: &str) -> Position<'a> {
+        let mut pos = Position::new(setup);
+        for step in script.split_whitespace() {
+            pos = match step {
+                "f" => pos.fold(),
+                "x" => pos.check(),
+                "c" => pos.call(),
+                "r" => pos.raise_to(pos.max_raise),
+                other => panic!("{other}"),
+            };
+        }
+        pos
+    }
+
+    #[test]
+    fn heads_up_push_fold() {
+        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let start = Position::new(&setup);
+        assert_eq!(start.actor, Some(0));
+        assert_eq!((start.min_raise, start.max_raise), (20_000, 100_000));
+        // Small blind folds: the big blind may only check, then the hand is over.
+        let walk = play(&setup, "f");
+        assert_eq!(walk.actor, Some(1));
+        assert!(walk.can_check() && !walk.can_raise());
+        let walk = walk.check();
+        assert_eq!(walk.actor, None);
+        assert_eq!(end_states(&walk, None)[0].stacks, [95_000, 105_000]);
+        // Shove and call: tie, small blind wins, big blind wins.
+        let called = play(&setup, "r c");
+        assert_eq!(format_path(&called.actions), "[R1000, C900]");
+        assert_eq!(called.actor, None);
+        let ends = end_states(&called, None);
+        assert_eq!(ends[0].stacks, [100_000, 100_000]);
+        assert_eq!(ends[1].stacks, [200_000, 0]);
+        assert_eq!(ends[2].stacks, [0, 200_000]);
+        assert_eq!(ends[1].busted_by, [None, Some(vec![0])]);
+        assert!(ends[0].split && !ends[1].split);
+    }
+
+    #[test]
+    fn side_pots_and_uncalled_chips() {
+        // BU 300, SB 1000, BB 600 in chips; blinds 50/100.
+        let setup = HandSetup::new(vec![30_000, 100_000, 60_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let pos = play(&setup, "r r c");
+        assert_eq!(format_path(&pos.actions), "[R300, R600, C500]");
+        let ends = end_states(&pos, None);
+        // Outcome [1,2,3]: BU wins the main pot, SB the side pot.
+        let o = OUTCOMES_3WAY.iter().position(|o| *o == [1, 2, 3]).unwrap();
+        assert_eq!(ends[o].stacks, [90_000, 100_000, 0]);
+        assert_eq!(ends[o].busted_by[2], Some(vec![1]));
+        // Outcome [3,2,1]: BB wins everything it can; SB keeps the uncalled chips.
+        let o = OUTCOMES_3WAY.iter().position(|o| *o == [3, 2, 1]).unwrap();
+        assert_eq!(ends[o].stacks, [0, 40_000, 150_000]);
+        for e in &ends {
+            assert_eq!(e.stacks.iter().sum::<i64>(), 190_000);
+        }
+    }
+
+    #[test]
+    fn antes_and_rake() {
+        let mut setup = HandSetup::new(vec![50_000, 50_000, 50_000], 10_000, 5_000, 1_000).with_compat(crate::betting::Compat::Hrc);
+        let s = BettingState::new(&setup);
+        assert_eq!(s.committed, [1_000; 3]);
+        assert_eq!(s.bets, [0, 5_000, 10_000]);
+        setup.ante_type = AnteType::BigBlindAnteFirst;
+        let s = BettingState::new(&setup);
+        assert_eq!((s.dead, s.stacks[2]), (1_000, 39_000));
+
+        // A big blind with 1.5bb behind at a 1bb blind + 1bb ante (theta's default order since 2026-12-16 is
+        // blind first, the API's bb_blind_first): blind first posts a live 1bb blind and 0.5bb of dead ante; ante
+        // first posts the whole 1bb ante and 0.5bb of blind.
+        let mut short = HandSetup::new(vec![50_000, 50_000, 15_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
+        short.ante_type = AnteType::BigBlindBlindFirst;
+        let s = BettingState::new(&short);
+        assert_eq!((s.bets[2], s.dead, s.stacks[2]), (10_000, 5_000, 0));
+        short.ante_type = AnteType::BigBlindAnteFirst;
+        let s = BettingState::new(&short);
+        assert_eq!((s.bets[2], s.dead, s.stacks[2]), (5_000, 10_000, 0));
+
+        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let rake = Rake { fraction: 0.05, cap: 3_000, kind: RakeType::NoFlopNoDrop };
+        // No showdown: no rake. Showdown: 5% of 2000 chips, capped at 30.
+        assert_eq!(end_states(&play(&setup, "r f"), Some(&rake))[0].stacks, [110_000, 90_000]);
+        assert_eq!(end_states(&play(&setup, "r c"), Some(&rake))[1].stacks, [197_000, 0]);
+        // HRC quirk: an uncalled bet counts towards the raked pot. The shove of
+        // 1000 into a fold is raked as a pot of 1100 (5% = 55, capped at 30),
+        // not as the 200 that were actually contested.
+        let full = Rake { kind: RakeType::Full, ..rake };
+        assert_eq!(end_states(&play(&setup, "r f"), Some(&full))[0].stacks, [107_000, 90_000]);
+        let uncapped = Rake { cap: 300_000, ..full };
+        assert_eq!(end_states(&play(&setup, "r f"), Some(&uncapped))[0].stacks, [104_500, 90_000]);
+        assert_eq!(end_states(&play(&setup, "f x"), Some(&uncapped))[0].stacks, [95_000, 104_250]);
+    }
+}

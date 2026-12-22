@@ -1,0 +1,650 @@
+diff --git a/theta/crates/theta-postflop/src/eval.rs b/theta/crates/theta-postflop/src/eval.rs
+index 427aa90..4c63021 100644
+--- a/theta/crates/theta-postflop/src/eval.rs
++++ b/theta/crates/theta-postflop/src/eval.rs
+@@ -114,32 +114,166 @@ pub fn eval(cards: &[Card]) -> u32 {
+     HIGH << 20 | top_ranks(all, 5)
+ }
+ 
+-/// Live combos on a five-card board, weakest evaluator key first.
++/// `0x1400057a0` on 1326 records of `(key, combo)`.
+ ///
+-/// Combos are pushed in increasing combo index and sorted by `eval` only.
+-/// Equal keys stay in that increasing combo index. That order is not the
+-/// partition of `0x1400057a0`. A blocked combo is absent. A unique key's
+-/// index is the count of live combos with a strictly smaller key.
+-pub fn river_live_order(board: &[Card]) -> Vec<u16> {
++/// The pivot is the unsigned key at `(low + high) / 2` toward zero.
++/// A side whose index span is at most 15 is not partitioned again.
++/// The larger span is pushed when the two spans differ. Then the minimum
++/// of the first 16 keys, first index on a tie, is swapped to record 0, and
++/// insertion moves a record only while its key is strictly smaller.
++fn partition_1326(a: &mut [(u32, u16); crate::cards::NUM_COMBOS]) {
++    let mut stack_lo = [0i32; 32];
++    let mut stack_hi = [0i32; 32];
++    let mut sp = 0i32;
++    let mut low = 0i32;
++    let mut high = 0x52di32;
++    let mut ecx = 1i32;
++    loop {
++        let saved_low = low;
++        let saved_high = high;
++        let sum = low.wrapping_add(high);
++        let pivot_at = (sum.wrapping_add((sum as u32 >> 31) as i32) >> 1) as usize;
++        let pivot = a[pivot_at].0;
++        let mut left = low;
++        let mut r11 = ecx;
++        let mut right = high;
++        let edi;
++        loop {
++            let at_left = left;
++            if a[left as usize].0 < pivot {
++                left += 1;
++                r11 += 1;
++                continue;
++            }
++            while pivot < a[right as usize].0 {
++                right -= 1;
++            }
++            if left > right {
++                edi = at_left;
++                break;
++            }
++            if left == right {
++                right = left - 1;
++                if r11 > right {
++                    edi = r11;
++                    break;
++                }
++                left += 1;
++                r11 += 1;
++                continue;
++            }
++            a.swap(left as usize, right as usize);
++            right -= 1;
++            if r11 > right {
++                edi = r11;
++                break;
++            }
++            left += 1;
++            r11 += 1;
++        }
++        let left_span = right - saved_low;
++        let right_span = saved_high - edi;
++        if left_span > 15 {
++            if right_span > 15 {
++                if left_span > right_span {
++                    stack_lo[sp as usize] = saved_low;
++                    stack_hi[sp as usize] = right;
++                    sp += 1;
++                    low = edi;
++                    high = saved_high;
++                    ecx = edi + 1;
++                } else {
++                    stack_lo[sp as usize] = edi;
++                    stack_hi[sp as usize] = saved_high;
++                    sp += 1;
++                    low = saved_low;
++                    high = right;
++                }
++                continue;
++            }
++            low = saved_low;
++            high = right;
++            continue;
++        }
++        if right_span > 15 {
++            low = edi;
++            high = saved_high;
++            ecx = edi + 1;
++            continue;
++        }
++        if sp == 0 {
++            break;
++        }
++        sp -= 1;
++        low = stack_lo[sp as usize];
++        high = stack_hi[sp as usize];
++        ecx = low + 1;
++    }
++    let mut min_at = 0usize;
++    for i in 1..16 {
++        if a[i].0 < a[min_at].0 {
++            min_at = i;
++        }
++    }
++    a.swap(0, min_at);
++    for i in 1..crate::cards::NUM_COMBOS {
++        if a[i].0 >= a[i - 1].0 {
++            continue;
++        }
++        let rec = a[i];
++        let mut j = i;
++        while j > 0 && rec.0 < a[j - 1].0 {
++            a[j] = a[j - 1];
++            j -= 1;
++        }
++        a[j] = rec;
++    }
++}
++
++fn river_keyed_order(board: &[Card], live: &[bool; crate::cards::NUM_COMBOS]) -> Vec<u16> {
+     use crate::cards::{combo_cards, mask_of, NUM_COMBOS};
+-    let blocked = mask_of(board);
+     if board.len() != 5 {
+         return Vec::new();
+     }
+-    let mut live = Vec::new();
++    let blocked = mask_of(board);
++    let mut recs = [(0u32, 0u16); NUM_COMBOS];
+     for combo in 0..NUM_COMBOS {
+         let (hi, lo) = combo_cards(combo);
+-        if blocked & (1u64 << hi | 1u64 << lo) != 0 {
+-            continue;
+-        }
+-        let mut cards = [0u8; 7];
+-        cards[..5].copy_from_slice(board);
+-        cards[5] = hi;
+-        cards[6] = lo;
+-        live.push((eval(&cards), combo as u16));
++        let key = if !live[combo] || blocked & (1u64 << hi | 1u64 << lo) != 0 {
++            0
++        } else {
++            let mut cards = [0u8; 7];
++            cards[..5].copy_from_slice(board);
++            cards[5] = hi;
++            cards[6] = lo;
++            eval(&cards)
++        };
++        recs[combo] = (key, combo as u16);
+     }
+-    live.sort_by_key(|(key, _)| *key);
+-    live.into_iter().map(|(_, combo)| combo).collect()
++    partition_1326(&mut recs);
++    recs.into_iter()
++        .filter(|(key, _)| *key != 0)
++        .map(|(_, combo)| combo)
++        .collect()
++}
++
++/// Live combos on a five-card board, weakest evaluator key first.
++///
++/// `0x1400057a0` sorts all 1326 records. A blocked combo's key is 0 and
++/// stays out of the result. Equal keys follow that partition. A unique
++/// key's index is the count of live combos with a strictly smaller key.
++pub fn river_live_order(board: &[Card]) -> Vec<u16> {
++    river_keyed_order(board, &[true; crate::cards::NUM_COMBOS])
++}
++
++/// Records published at `0x140389708`.
++///
++/// `0x140001857` stores 1 when either range plane compares unequal to 0
++/// (`vcmpneqps` / `vorps` / `vandps`) and 0 otherwise. A blocked combo stays
++/// key 0. `0x1400053e0` writes `eval` only on a nonzero key, then
++/// `0x1400057a0` sorts. `live[combo]` is that stored 1.
++pub fn river_published_order(board: &[Card], live: &[bool; crate::cards::NUM_COMBOS]) -> Vec<u16> {
++    river_keyed_order(board, live)
+ }
+ 
+ /// Strength position of every combo. A blocked combo is `u16::MAX`.
+@@ -159,10 +293,17 @@ pub fn river_strength_pos(board: &[Card]) -> [u16; crate::cards::NUM_COMBOS] {
+ /// the pending count. Ties do not count each other. A combo that is not
+ /// live stays 0.
+ pub fn river_removal_counters(board: &[Card], positive: &[bool; crate::cards::NUM_COMBOS]) -> [i32; crate::cards::NUM_COMBOS] {
++    river_removal_on(&river_live_order(board), board, positive)
++}
++
++pub fn river_removal_on(
++    order: &[u16],
++    board: &[Card],
++    positive: &[bool; crate::cards::NUM_COMBOS],
++) -> [i32; crate::cards::NUM_COMBOS] {
+     use crate::cards::{combo_cards, NUM_COMBOS};
+     let mut dest = [0i32; NUM_COMBOS];
+-    let order = river_live_order(board);
+-    if order.is_empty() {
++    if order.is_empty() || board.len() < 5 {
+         return dest;
+     }
+     let key_of = |combo: u16| -> u32 {
+@@ -342,4 +483,72 @@ mod tests {
+         assert_eq!(scattered[k], 1);
+         assert_eq!(scattered.iter().filter(|&&b| b == 1).count(), 1);
+     }
++
++    /// Equal keys take the `0x1400057a0` partition. The first split of an
++    /// all-equal table is edi 663, edx 662, and insertion does not move.
++    #[test]
++    fn river_partition_orders_equal_keys() {
++        use crate::cards::NUM_COMBOS;
++        let mut recs = [(1u32, 0u16); NUM_COMBOS];
++        for i in 0..NUM_COMBOS {
++            recs[i].1 = i as u16;
++        }
++        partition_1326(&mut recs);
++        assert!(recs.iter().all(|rec| rec.0 == 1));
++        let idx: Vec<u16> = recs.iter().map(|rec| rec.1).collect();
++        assert_eq!(&idx[..8], &[889, 888, 887, 886, 885, 884, 883, 882]);
++        assert_eq!(
++            &idx[idx.len() - 8..],
++            &[443, 442, 441, 440, 439, 438, 437, 436]
++        );
++        let mut sum = 0u32;
++        let mut seen = [false; NUM_COMBOS];
++        for &combo in &idx {
++            sum = sum.wrapping_mul(16777619) ^ u32::from(combo);
++            seen[combo as usize] = true;
++        }
++        assert_eq!(sum, 3_299_083_743);
++        assert!(seen.iter().all(|&present| present));
++
++        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
++        let order = river_live_order(&board);
++        assert_eq!(order.len(), 1081);
++        let key_of = |combo: u16| {
++            let (hi, lo) = crate::cards::combo_cards(combo as usize);
++            let mut cards = board.clone();
++            cards.push(hi);
++            cards.push(lo);
++            eval(&cards)
++        };
++        assert!(order.windows(2).all(|w| key_of(w[0]) <= key_of(w[1])));
++        assert!(order.windows(2).any(|w| key_of(w[0]) == key_of(w[1]) && w[0] > w[1]));
++    }
++
++    /// Either plane unequal to 0 stays in the published order. A zero on
++    /// both planes is key 0 and drops out. KdKh is then the seventh record.
++    #[test]
++    fn river_published_order_drops_a_zero_weight() {
++        use crate::cards::{combo_index, parse_card, NUM_COMBOS};
++        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
++        let idx = |name: &str| {
++            let a = parse_card(&name[..2]).unwrap();
++            let b = parse_card(&name[2..]).unwrap();
++            combo_index(a, b)
++        };
++        let mut live = [false; NUM_COMBOS];
++        for name in ["AcAd", "AcAh", "AcAs", "AdAh", "AdAs", "AhAs", "KdKh"] {
++            live[idx(name)] = true;
++        }
++        let order = river_published_order(&board, &live);
++        assert_eq!(order.len(), 7);
++        let kd_kh = idx("KdKh") as u16;
++        assert_eq!(order[6], kd_kh);
++        let aces: Vec<u16> = order[..6].to_vec();
++        for name in ["AcAd", "AcAh", "AcAs", "AdAh", "AdAs", "AhAs"] {
++            assert!(aces.contains(&(idx(name) as u16)));
++        }
++        assert!(!order.contains(&(idx("KdKs") as u16)));
++        let board_pos = river_strength_pos(&board);
++        assert!(board_pos[kd_kh as usize] > 6);
++    }
+ }
+diff --git a/theta/crates/theta-postflop/src/solver.rs b/theta/crates/theta-postflop/src/solver.rs
+index 589a115..810f30c 100644
+--- a/theta/crates/theta-postflop/src/solver.rs
++++ b/theta/crates/theta-postflop/src/solver.rs
+@@ -32,7 +32,7 @@ use crate::avx_approx::{bitlog, rcp_newton, rcp_raw, rsqrt_newton, rsqrt_raw};
+ use rayon::prelude::*;
+ 
+ use crate::cards::{all_combos, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS};
+-use crate::eval::{river_removal_counters, river_strength_pos};
++use crate::eval::{river_published_order, river_removal_on, river_strength_pos};
+ use crate::iso::{suit_iso, SuitIso};
+ use crate::pio_mem::hand_width;
+ use crate::range::Range;
+@@ -223,6 +223,120 @@ impl Game {
+         }
+     }
+ 
++    /// `count` steps of `0x140198530` at `steps`.
++    ///
++    /// Bit 30 of `0x140108160` calls that function once per counter, with
++    /// `xmm1` the `vcvtsi2ss` of `ebx` after `addl $1`. `t` is `start + 1`
++    /// through `start + count`. Each call runs player 0, then player 1.
++    /// `0x14002f200` stores nothing on a type other than 2 or 4.
++    pub fn v4_large_run_at(
++        &mut self,
++        steps: &[usize],
++        reach_oop: &[f32],
++        reach_ip: &[f32],
++        start: u32,
++        count: u32,
++    ) {
++        let rake = Rake {
++            fraction: self.rake_fraction,
++            cap: self.rake_cap,
++        };
++        let iso = self.suit_iso;
++        for k in 0..count {
++            if self.iteration < u32::MAX {
++                self.iteration += 1;
++            }
++            let t = start.saturating_add(k).saturating_add(1) as f32;
++            for trav in 0..2 {
++                let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
++                    (reach_oop, reach_ip)
++                } else {
++                    (reach_ip, reach_oop)
++                };
++                let node = node_steps_mut(&mut self.root, steps);
++                v4l_walk(&self.t, node, trav, rt, ro, t, rake, false, iso);
++            }
++        }
++    }
++
++    /// `count` steps of the `pio_cfr` walk at `steps`.
++    ///
++    /// `0x140108160`'s bit 15 calls `0x1400af0f0` for player 0, then player
++    /// 1. Player 0's `t` is the counter. Player 1's `t` is `vcvttss2si` of
++    /// the step divided by `0x14003e8b0`. That divisor is `1.0` while flag
++    /// `0x1000` is clear, so `ip_t` is the truncated step. A non-type-4
++    /// node stores 0 at `0x1403951c0`, and the suit average is skipped.
++    /// `small` selects `0x1400976e0` (bit `0x2000`) over `0x14009f0c0`.
++    pub fn pio_cfr_partial_at(
++        &mut self,
++        steps: &[usize],
++        reach_oop: &[f32],
++        reach_ip: &[f32],
++        start: u32,
++        count: u32,
++        ip_t: u32,
++        small: bool,
++    ) {
++        let rake = Rake {
++            fraction: self.rake_fraction,
++            cap: self.rake_cap,
++        };
++        for k in 0..count {
++            if self.iteration < u32::MAX {
++                self.iteration += 1;
++            }
++            let t_oop = start.saturating_add(k).saturating_add(1);
++            for (trav, t) in [(0usize, t_oop), (1, ip_t)] {
++                let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
++                    (reach_oop, reach_ip)
++                } else {
++                    (reach_ip, reach_oop)
++                };
++                let node = node_steps_mut(&mut self.root, steps);
++                pio_cfr_walk(
++                    &self.t, node, trav, rt, ro, t, rake, false, small, false,
++                );
++            }
++        }
++    }
++
++    /// `count` steps of `0x14008f4e0` at `steps`.
++    ///
++    /// The neither-bit arm of `0x140108160` divides `xmm3` by the two
++    /// floats from `0x14003e580` and `0x14003e8b0`. Both are `1.0` while
++    /// flag `0x1000` is clear, so both players use `step`. `0x1403951c0`
++    /// is 0 on a non-type-4 node. `small` is the `0x1400a70d0` tail.
++    pub fn original_pio_partial_at(
++        &mut self,
++        steps: &[usize],
++        reach_oop: &[f32],
++        reach_ip: &[f32],
++        count: u32,
++        step: f32,
++        small: bool,
++    ) {
++        let rake = Rake {
++            fraction: self.rake_fraction,
++            cap: self.rake_cap,
++        };
++        for _ in 0..count {
++            if self.iteration < u32::MAX {
++                self.iteration += 1;
++            }
++            for trav in 0..2 {
++                let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
++                    (reach_oop, reach_ip)
++                } else {
++                    (reach_ip, reach_oop)
++                };
++                let node = node_steps_mut(&mut self.root, steps);
++                original_pio_walk(
++                    &self.t, node, trav, rt, ro, step, rake, false, small, false,
++                );
++            }
++        }
++    }
++
+     /// Half the MES gap at `steps`, the float `oop_mes` (`0x140030320`) returns.
+     ///
+     /// Reaches are this tree's hand lists. The divisor is the same pair
+@@ -760,8 +874,10 @@ pub fn v4_set_strategy_hand(row: &mut [f32]) {
+ /// `set_equal_strats` on a built `auto` or `v4_small` tree.
+ ///
+ /// Every unlocked decision with two or more actions stores the halfword
+-/// round-trip of `1/n` on each compact hand whose combo index is below the
+-/// node width. The omitted action is 0, because no later `1/n` is strictly
++/// round-trip of `1/n` on each compact hand whose lane is below the node
++/// width. `0x140186610` counts lanes `0 .. width - 1`. On a river that lane
++/// is the strength position, so a live combo whose index is past 1080 is
++/// still written. The omitted action is 0, because no later `1/n` is strictly
+ /// greater. A locked node and a one-action node are left alone. A combo
+ /// mask writes a lane only when its byte is 0 (`je` at `0x14018633f`).
+ /// The ushort at `mask+0x52e` stays 0 on the zeroed `0x574` block, so
+@@ -1032,7 +1148,7 @@ pub fn pio_cfr_set_equal_tree(
+ ) {
+     match node {
+         Node::Action(a) => {
+-            pio_cfr_equal_action(a, &hands[a.player], small);
++            pio_cfr_equal_action(a, hands, small);
+             for child in &mut a.children {
+                 pio_cfr_set_equal_tree(child, hands, small);
+             }
+@@ -1048,7 +1164,7 @@ pub fn pio_cfr_set_equal_tree(
+ 
+ fn pio_cfr_equal_action(
+     a: &mut crate::tree::ActionNode,
+-    hands: &[(Card, Card)],
++    hands: &[Vec<(Card, Card)>; 2],
+     small: bool,
+ ) {
+     let n_act = a.actions.len();
+@@ -1063,6 +1179,7 @@ fn pio_cfr_equal_action(
+         pio_cfr_river_mask(a, hands, small);
+         return;
+     }
++    let hands = &hands[a.player];
+     let n = hands.len();
+     if n == 0 || a.strat_sum.len() != n_act * n || a.regrets.len() != n_act * n {
+         return;
+@@ -1126,7 +1243,7 @@ pub fn original_pio_set_equal_tree(
+ ) {
+     match node {
+         Node::Action(a) => {
+-            original_pio_equal_action(a, &hands[a.player], small);
++            original_pio_equal_action(a, hands, small);
+             for child in &mut a.children {
+                 original_pio_set_equal_tree(child, hands, small);
+             }
+@@ -1142,7 +1259,7 @@ pub fn original_pio_set_equal_tree(
+ 
+ fn original_pio_equal_action(
+     a: &mut crate::tree::ActionNode,
+-    hands: &[(Card, Card)],
++    hands: &[Vec<(Card, Card)>; 2],
+     small: bool,
+ ) {
+     let n_act = a.actions.len();
+@@ -1157,6 +1274,7 @@ fn original_pio_equal_action(
+         original_pio_river_mask(a, hands, small);
+         return;
+     }
++    let hands = &hands[a.player];
+     let n = hands.len();
+     if n == 0 || a.strat_sum.len() != n_act * n {
+         return;
+@@ -1196,24 +1314,36 @@ fn original_pio_equal_action(
+ /// Gathered bits for the river mask, then `0x14001f9c0`.
+ ///
+ /// Player 0 reads action 1. Every other player reads action 0. The bit is
+-/// 1 when that float is greater than +0.0 or is a NaN.
++/// 1 when that float is greater than +0.0 or is a NaN. The mask index is
++/// the record's place in `river_published_order`: either plane not 0.
+ fn river_mask_counters(
+     a: &crate::tree::ActionNode,
+-    hands: &[(Card, Card)],
++    hands: &[Vec<(Card, Card)>; 2],
+ ) -> ([u16; NUM_COMBOS], [i32; NUM_COMBOS]) {
++    let mine = &hands[a.player];
+     let n_act = a.actions.len();
+-    let n = hands.len();
++    let n = mine.len();
+     let mut positive = [false; NUM_COMBOS];
+     let src_action = if a.player == 0 { 1 } else { 0 };
+     if n > 0 && src_action < n_act && a.strat_sum.len() == n_act * n {
+-        for (h, &(c1, c2)) in hands.iter().enumerate() {
++        for (h, &(c1, c2)) in mine.iter().enumerate() {
+             let combo = combo_index(c1, c2);
+             let f = a.strat_sum[src_action * n + h];
+             positive[combo] = !(f <= 0.0);
+         }
+     }
+-    let pos = river_strength_pos(&a.board);
+-    let counters = river_removal_counters(&a.board, &positive);
++    let mut live = [false; NUM_COMBOS];
++    for side in hands {
++        for &(c1, c2) in side {
++            live[combo_index(c1, c2)] = true;
++        }
++    }
++    let order = river_published_order(&a.board, &live);
++    let mut pos = [u16::MAX; NUM_COMBOS];
++    for (k, &combo) in order.iter().enumerate() {
++        pos[combo as usize] = k as u16;
++    }
++    let counters = river_removal_on(&order, &a.board, &positive);
+     (pos, counters)
+ }
+ 
+@@ -1226,9 +1356,10 @@ fn river_mask_counters(
+ /// that lane is not `> 0`. The unscaled fronts are the strategy. A nonzero
+ /// mask byte at the strength position keeps the stored row. A combo index
+ /// past 1080 is still written.
+-fn pio_cfr_river_mask(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], small: bool) {
++fn pio_cfr_river_mask(a: &mut crate::tree::ActionNode, hands: &[Vec<(Card, Card)>; 2], small: bool) {
++    let mine = &hands[a.player];
+     let n_act = a.actions.len();
+-    let n = hands.len();
++    let n = mine.len();
+     if n == 0 || a.strat_sum.len() != n_act * n || a.regrets.len() != n_act * n {
+         return;
+     }
+@@ -1236,7 +1367,7 @@ fn pio_cfr_river_mask(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], s
+     let (pos, counters) = river_mask_counters(a, hands);
+     let share_n = 1.0 / n_act as f32;
+     let share_nm1 = 1.0 / (n_act - 1) as f32;
+-    for (h, &(c1, c2)) in hands.iter().enumerate() {
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
+         let combo = combo_index(c1, c2);
+         let at = pos[combo] as usize;
+         if mask.is_some_and(|bytes| bytes.get(at).copied().unwrap_or(1) != 0) {
+@@ -1276,9 +1407,14 @@ fn pio_cfr_river_mask(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], s
+ /// `0 .. n-2`. A nonzero counter stores `1/n`. The last action is the
+ /// residual. Regrets stay. A nonzero mask byte at the strength position
+ /// keeps the stored row. A combo index past 1080 is still written.
+-fn original_pio_river_mask(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], small: bool) {
++fn original_pio_river_mask(
++    a: &mut crate::tree::ActionNode,
++    hands: &[Vec<(Card, Card)>; 2],
++    small: bool,
++) {
++    let mine = &hands[a.player];
+     let n_act = a.actions.len();
+-    let n = hands.len();
++    let n = mine.len();
+     if n == 0 || a.strat_sum.len() != n_act * n {
+         return;
+     }
+@@ -1286,7 +1422,7 @@ fn original_pio_river_mask(a: &mut crate::tree::ActionNode, hands: &[(Card, Card
+     let (pos, counters) = river_mask_counters(a, hands);
+     let share_n = 1.0 / n_act as f32;
+     let share_nm1 = 1.0 / (n_act - 1) as f32;
+-    for (h, &(c1, c2)) in hands.iter().enumerate() {
++    for (h, &(c1, c2)) in mine.iter().enumerate() {
+         let combo = combo_index(c1, c2);
+         let at = pos[combo] as usize;
+         if mask.is_some_and(|bytes| bytes.get(at).copied().unwrap_or(1) != 0) {
+@@ -5769,6 +5905,77 @@ mod tests {
+         }
+     }
+ 
++    /// The mask byte is the published index. AA plus two kings puts those
++    /// kings in the last two records. Byte 0 on KdKh rewrites that row.
++    /// KdKs stays on the stored row.
++    #[test]
++    fn river_mask_byte_uses_the_published_index() {
++        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
++        let mut cfg = TreeConfig {
++            board: board.clone(),
++            pot: 100.0,
++            eff_stack: 100.0,
++            ..Default::default()
++        };
++        cfg.sizes[0][2].bet = vec![50.0, 100.0];
++        let oop = Range::parse("AA").unwrap();
++        let ip = Range::parse("KdKh,KdKs").unwrap();
++        let mut river = Game::new(cfg, [&oop, &ip]).unwrap();
++        let mut live = [false; NUM_COMBOS];
++        for side in &river.t.hands {
++            for &(c1, c2) in side {
++                live[combo_index(c1, c2)] = true;
++            }
++        }
++        let order = river_published_order(&board, &live);
++        let kd_kh = combo_index(45, 46);
++        let kd_ks = combo_index(45, 47);
++        let at_kh = order.iter().position(|&c| c == kd_kh as u16).unwrap();
++        let at_ks = order.iter().position(|&c| c == kd_ks as u16).unwrap();
++        assert_eq!(order.len(), 8);
++        assert!(at_kh == 6 || at_kh == 7);
++        assert!(at_ks == 6 || at_ks == 7);
++        assert_ne!(at_kh, at_ks);
++        assert!(river_strength_pos(&board)[kd_kh] as usize > 7);
++        {
++            let Node::Action(a) = &mut river.root else {
++                panic!("river");
++            };
++            let Node::Action(ipn) = &mut a.children[1] else {
++                panic!("bet child");
++            };
++            assert_eq!(ipn.player, 1);
++            assert!(river_equal_uses_mask(ipn.player, &ipn.children));
++            ipn.strat_sum.fill(0.3);
++            ipn.regrets.fill(9.0);
++            let mut mask = vec![1u8; NUM_COMBOS];
++            mask[at_kh] = 0;
++            ipn.combo_lock = Some(mask);
++        }
++        pio_cfr_set_equal_tree(&mut river.root, &river.t.hands, false);
++        let Node::Action(a) = &river.root else {
++            panic!("river");
++        };
++        let Node::Action(ipn) = &a.children[1] else {
++            panic!("bet child");
++        };
++        let n = river.t.hands[1].len();
++        let n_act = ipn.actions.len();
++        let h_kh = river.t.hands[1]
++            .iter()
++            .position(|&h| h == (45, 46) || h == (46, 45))
++            .unwrap();
++        let h_ks = river.t.hands[1]
++            .iter()
++            .position(|&h| h == (45, 47) || h == (47, 45))
++            .unwrap();
++        let share = 1.0f32 / (n_act - 1) as f32;
++        for k in 0..n_act - 1 {
++            assert_eq!(ipn.strat_sum[k * n + h_kh].to_bits(), share.to_bits());
++            assert_eq!(ipn.strat_sum[k * n + h_ks].to_bits(), 0.3f32.to_bits());
++        }
++    }
++
+     /// Locking the root freezes its regrets. The IP node after a check keeps moving.
+     #[test]
+     fn lock_freezes_the_acting_node() {
