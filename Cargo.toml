@@ -27,7 +27,7 @@ opt-level = 3
 inherits = "release"
 lto = "off"
 codegen-units = 16
-# debug_assert! runs in every test run (refactor phase 6, Kevin 2026-12-17): the unchecked reads of the showdown
+# debug_assert! runs in every test run (refactor phase 6, the owner 2026-12-17): the unchecked reads of the showdown
 # sweep (theta-postflop src/sweep.rs) are bounds-checked here, and std's own checks of unchecked calls with them.
 # No theta code changes behaviour under debug_assertions; release (benchmarks, timings, shipped builds) keeps it off.
 debug-assertions = true

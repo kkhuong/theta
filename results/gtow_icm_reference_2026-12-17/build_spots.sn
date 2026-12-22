@@ -12,7 +12,7 @@ import json, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.normpath(os.path.join(HERE, '..', '..', 'fixtures', 'gtow', 'icm'))
 FETCHED = '2026-12-17'
-HERO = 'gtofinance'  # Kevin's CoinPoker name in VAULT
+HERO = 'gtofinance'  # the owner's CoinPoker name in VAULT
 
 POS = {  # our names (counted back from the BB) and GTOW's names, in preflop action order
     9: (['U9', 'U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'], ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']),
@@ -262,7 +262,7 @@ def changed_inputs(old, new):
 S = []
 TOT1, TOT2, TOTB = TOURN['a1']['total_chips'], TOURN['a2']['total_chips'], TOURN['b']['total_chips']
 
-# --- A1 bubble at paid + 5 = 441 left of the combined field (Kevin's rule: flights combined into one field), L17.
+# --- A1 bubble at paid + 5 = 441 left of the combined field (the owner's rule: flights combined into one field), L17.
 # Field stacks = the union of both flights' real Day 2 seat-draw counts (Day 2a 420 + Day 2b 312, L11; one Day 2b
 # count printed 5,500,055 read as 5,500,000), resampled to 441 stacks and scaled to all 1,445,500,000 chips.
 D2B = [5_500_000 if v == 5_500_055 else v for v in json.load(open(os.path.join(HERE, 'a1_day2b_seatdraw_L11.json')))]
@@ -336,7 +336,7 @@ S.append(spot('a2_ft_8', 'a2', 'final table (8 left)', 8, None, 250_000, 500_000
               'Real FT seat draw (54:23 left in L31), total 186,425,000. Real button unknown: seat 8.',
               [PN2 + 'chips.879911.htm', PN2 + 'chips.879990.htm']))
 
-# --- B: three real VAULT hands of tournament 2568953 (Kevin's own hands, read-only from hand-vault.db, 2026-12-17).
+# --- B: three real VAULT hands of tournament 2568953 (the owner's own hands, read-only from hand-vault.db, 2026-12-17).
 # Seats are (real seat number, chips before posting, name); listed SB, BB, then first to act ... BTN (3-handed: BTN, SB, BB).
 VB = 'VAULT hand-vault.db (read-only): tournament 2568953, hand '
 CAVEAT = ('chips in play 72,504,000 (real, 6-handed table) vs 717 x 100,000 in VAULT: entries may be ~725; entries and '

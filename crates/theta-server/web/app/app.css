@@ -1000,7 +1000,7 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .up-line[hidden] { display: none !important; }
 .up-line.up-failed, .up-line.up-blocked, .up-line.up-unsupported { background: rgba(154, 106, 0, 0.1); color: #7a5300; }
 .up-note { color: var(--text-2); }
-/* Design A (Kevin 2026-12-20): one line, "Version 8 · you have 7 · title  [Update now]  Hide"; the text is cut with
+/* Design A (the owner 2026-12-20): one line, "Version 8 · you have 7 · title  [Update now]  Hide"; the text is cut with
  * "…" before the buttons are (its tooltip is the whole text); phones give it two lines. */
 .up-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .up-line > .btn { flex: none; }

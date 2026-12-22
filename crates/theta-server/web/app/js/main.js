@@ -38,7 +38,7 @@ const SECTIONS = [
 
 // ---------- one light theme ----------
 
-// The app has one light theme (Kevin, 2026-12-16): no switch. A theme an older version stored is
+// The app has one light theme (the owner, 2026-12-16): no switch. A theme an older version stored is
 // forgotten; the page never reads it.
 try { localStorage.removeItem('pie.pref.theme'); } catch { /* storage refused */ }
 

@@ -144,12 +144,12 @@ export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc
 const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
 
 /** Default mode's accuracy target (% of the pot) when the form leaves it blank, as the server's (theta-study
- * mode::default_accuracy_pct): 0.05 on a flop (Kevin 2026-12-20, results/flop_target_2026-12-20), 0.5 on a turn or
+ * mode::default_accuracy_pct): 0.05 on a flop (the owner 2026-12-20, results/flop_target_2026-12-20), 0.5 on a turn or
  * river. */
 export const FLOP_ACCURACY_PCT = 0.05;
 export const HOME_ACCURACY_PCT = 0.5;
 /** Default mode's iteration cap when the form leaves it blank, as the server's (theta-study
- * mode::default_max_iterations): 2000 on a flop, 1200 on a turn or river (Kevin 2026-12-20). */
+ * mode::default_max_iterations): 2000 on a flop, 1200 on a turn or river (the owner 2026-12-20). */
 export const FLOP_MAX_ITERATIONS = 2000;
 export const HOME_MAX_ITERATIONS = 1200;
 export function defaultMaxIterations(board) {
@@ -279,7 +279,7 @@ export function stripCards(line, { cur = line.length - 1, pos = { oop: 'OOP', ip
 }
 
 /**
- * The seats that folded one after another before the action, as one card (Kevin 2026-12-20: an 8-max line fits at
+ * The seats that folded one after another before the action, as one card (the owner 2026-12-20: an 8-max line fits at
  * 1280 px): two or more past seat cards in a row whose action taken is a fold become { kind: 'folds', status: 'past',
  * from, to (positions), count, freq (how often they all fold: the product), index (the first), cards (the seats) }.
  * `open` (a set of first indexes) keeps those runs as their seats.

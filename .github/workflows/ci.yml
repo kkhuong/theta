@@ -8,7 +8,7 @@ name: ci
 on:
   push:
     # ci/**: scripts/ci-branch.sh pushes a merge train's exact commit there, the heavy gate of scripts/integrate.sh
-    # (the per-push jobs run; the scheduled ones do not). ci/train-*: a code-tier train (Kevin 2026-12-20: core CI
+    # (the per-push jobs run; the scheduled ones do not). ci/train-*: a code-tier train (the owner 2026-12-20: core CI
     # before the merge, the rest after): only the core jobs, the suite on Linux x86_64 and macOS arm64, lint and
     # theta-check; Windows, Linux arm64, Intel macOS, gpu, setup, perf, satellites, windows-gnu and x86-64-v3 run on
     # main's push after the merge (and its failures are printed by every integrate.sh run). ci/full-*: a full-tier
@@ -216,7 +216,7 @@ jobs:
           CARGO_TARGET_DIR=target-x86-64-v3 cargo test --profile fast-test --locked --target "$host" --no-fail-fast \
             -p theta-runtime -p theta-cards -p theta-payout -p theta-postflop -p theta-preflop -p theta-pio
 
-  # Phase 2's x86_64 measurement, nightly (Kevin 2026-12-18: Windows speed is measured in CI). One job per OS runs
+  # Phase 2's x86_64 measurement, nightly (the owner 2026-12-18: Windows speed is measured in CI). One job per OS runs
   # scripts/ci-x86-nightly.sh: same-bits, then the x86-64-v3 build against the portable one alternated case by case
   # (scripts/bench.sh ab), then a large-pages trial. Relative numbers only (shared runners); the results are an
   # artifact and the job's summary. Never on a push or pull request.
@@ -398,13 +398,13 @@ jobs:
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness
 
-  # The unsafe gate's heavy checks (docs/agents.md section 9, Kevin 2026-12-17): Miri and AddressSanitizer on every
+  # The unsafe gate's heavy checks (docs/agents.md section 9, the owner 2026-12-17): Miri and AddressSanitizer on every
   # module that holds `unsafe` (safety/unsafe_sites.toml). Nightly toolchain. The Metal module (gpu.rs) is skipped
   # on Linux by scripts/unsafe-checks.sh, as the tests are. scripts/check_unsafe.py itself (every site listed with
   # its proof) already runs in the `test` job: check-arch group 8, via `scripts/check-arch.sh --strict`.
   unsafe-checks:
     name: unsafe-checks ${{ matrix.os }}
-    # Nightly (both schedules) and on demand (Kevin 2026-12-20: Miri / ASan on every unsafe module is expensive and
+    # Nightly (both schedules) and on demand (the owner 2026-12-20: Miri / ASan on every unsafe module is expensive and
     # rarely fails: off the merge path). A train that changes a module with unsafe sites runs its Miri / ASan / Kani
     # on the Mac (scripts/integrate.sh's unsafe heavy checks).
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -503,7 +503,7 @@ jobs:
         timeout-minutes: 60
         run: cargo kani -p theta-postflop --harness ${{ matrix.harness }}
 
-  # After a merge, main's push runs everything the train did not wait for (Kevin 2026-12-20). This job makes a failure
+  # After a merge, main's push runs everything the train did not wait for (the owner 2026-12-20). This job makes a failure
   # there loud: a table of every job group's result in the run's summary and an error annotation naming the failed
   # ones. scripts/integrate.sh prints the same at the start of every run (main's latest finished run), and agents fix
   # it or report it (docs/agents.md section 9). A new per-push job belongs in `needs` here.

@@ -1,6 +1,6 @@
 // Layout check of the theta app in a real browser: headless Google Chrome driven over the DevTools protocol (no npm
 // package; Node's own WebSocket). jsdom (run.mjs) has no layout, so what it cannot see is checked here, at the desktop
-// app's window sizes (Kevin, 2026-12-16):
+// app's window sizes (the owner, 2026-12-16):
 //   - every range grid fits the window: the main grid of each view (and, in the range editor, the brush, the tool
 //     tabs and each tab's panel; in the editor dialog its header and footer) is inside the window and inside every
 //     box that clips it, with every pane scrolled to the top: nothing to scroll to see or edit a range;

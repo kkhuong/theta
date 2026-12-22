@@ -88,7 +88,7 @@ Say "gpu: $gpuText"
 
 $feature = $null
 $whyFeature = if ($Cpu) { '-Cpu' } elseif (-not $wantGpu) { 'no GPU found' } else { '' }
-# CubeCL is the GPU kernel off the Mac (Kevin 2026-12-20); the WGSL kernel is built beside it until parity.
+# CubeCL is the GPU kernel off the Mac (the owner 2026-12-20); the WGSL kernel is built beside it until parity.
 if ($wantGpu) { $feature = 'gpu-cubecl'; $whyFeature = 'the CubeCL kernel (Vulkan, then DX12)' + $(if (-not $hasGpu) { ', -Gpu without a GPU found' } else { '' }) }
 $features = if ($feature) { "theta-cli/$feature,theta-server/$feature,theta-cli/gpu-wgpu,theta-server/gpu-wgpu" } else { '' }
 if (-not $DepsOnly) { Say "build: $(if ($feature) { $feature } else { 'CPU only' }) ($whyFeature)" }

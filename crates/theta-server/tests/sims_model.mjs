@@ -24,7 +24,7 @@ eq('pct: 100%', M.pct(1), '100%');
 eq('signed: +', M.signed(1.371), '+1.37bb');
 eq('signed: −', M.signed(-0.268), '−0.27bb');
 
-// Postflop labels: bets bNN (amount), raises rNN (raise-to amount; NN as % of the pot after calling: Kevin's example,
+// Postflop labels: bets bNN (amount), raises rNN (raise-to amount; NN as % of the pot after calling: the owner's example,
 // BB facing b20 (1.2bb) into 7.3bb raises to 4bb = r33 and to 5.9bb = r55).
 const raisePct = (to, toCall, pot) => ((to - toCall) / (pot + toCall)) * 100;
 eq('label: check', M.postflopLabel({ action: 'check' }), 'Check');

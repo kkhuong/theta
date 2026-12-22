@@ -22,7 +22,7 @@ pub mod store;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-/// The game an entry is solved for, in Kevin's order of the Library's tree.
+/// The game an entry is solved for, in the owner's order of the Library's tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Format {
     Cash,

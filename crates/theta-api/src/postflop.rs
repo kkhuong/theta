@@ -49,7 +49,7 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
 pub(crate) fn multiway_schema() -> Value {
     json!({
         "type": "object", "required": ["board", "pot", "players"],
-        // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with Kevin's OK.
+        // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with the owner's OK.
         "description": "The 3-player mode's JSON (docs/reference/multiway.md, \"Input\"); the keys below are the main ones.",
         "properties": {
             "board": {"type": "string", "description": "3 to 5 cards."},

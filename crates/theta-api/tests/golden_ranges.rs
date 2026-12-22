@@ -5,7 +5,7 @@
 //! crates (theta-cards) existed; they must stay identical.
 //!
 //! Record: GOLDEN_UPDATE=1 cargo test --release -p theta-api --test golden_ranges (only for a deliberate change
-//! Kevin agreed to; docs/agents.md, "Golden tests and the refactor safety net").
+//! the owner agreed to; docs/agents.md, "Golden tests and the refactor safety net").
 
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;

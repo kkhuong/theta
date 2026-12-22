@@ -1,4 +1,4 @@
-// theta app: the Sims home (the redesign's Home board; the Library's layout A, Kevin 2026-12-20): two entries,
+// theta app: the Sims home (the redesign's Home board; the Library's layout A, the owner 2026-12-20): two entries,
 // Library (the formats with their counts, the search) and New sim (Tournament spot, Postflop spot, Cash game, Open a
 // file); Continue (the last spots and the recent files: the desktop app's Open Recent list, with the autosaves of the
 // Sims folder, or this browser's); Favourites (Library spots) and the tournaments set up in the Quick MTT form.

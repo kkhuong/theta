@@ -6,7 +6,7 @@
 //! Run:      cargo test --release -p theta-api --test golden_api
 //! One case: GOLDEN_FILTER=postflop cargo test --release -p theta-api --test golden_api -- --nocapture
 //! Record:   GOLDEN_UPDATE=1 cargo test --release -p theta-api --test golden_api
-//!           (only for a deliberate change of an operation's output, with Kevin's OK; see
+//!           (only for a deliberate change of an operation's output, with the owner's OK; see
 //!           docs/agents.md, "Golden tests and the refactor safety net").
 //!
 //! A case (`tests/golden/cases/<name>.json`) is a list of steps run in one process, in order:

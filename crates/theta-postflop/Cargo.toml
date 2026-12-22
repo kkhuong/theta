@@ -42,7 +42,7 @@ gpu-wgpu = ["dep:wgpu", "dep:naga", "dep:bytemuck"]
 # The CubeCL kernel (results/gpu_cubecl_2026-12-20): the subtree walk written once in Rust (`#[cube]`), run through
 # CubeCL's wgpu runtime (WGSL; `-msl` native MSL on Metal, `-spirv` SPIR-V on Vulkan), its native Metal runtime
 # (`gpu-cubecl-metal`) or its CUDA runtime (`gpu-cubecl-cuda`). Off by default; `gpu_kernel` routes `device: "gpu"` to it
-# off macOS (Kevin 2026-12-20; on a Mac with THETA_GPU_KERNEL=cubecl).
+# off macOS (the owner 2026-12-20; on a Mac with THETA_GPU_KERNEL=cubecl).
 gpu-cubecl = ["dep:cubecl", "cubecl/wgpu"]
 gpu-cubecl-msl = ["gpu-cubecl", "cubecl/wgpu-msl"]
 gpu-cubecl-spirv = ["gpu-cubecl", "cubecl/wgpu-spirv"]

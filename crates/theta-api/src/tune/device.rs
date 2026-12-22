@@ -1,6 +1,6 @@
 //! The device knobs of the calibration: `postflop.device` (cpu, gpu, both per tree class) and `batch.device` (a flop
 //! report with and without a GPU worker). (Moved out of tune.rs, 2026-12-19; time to the target, noise margins, memory
-//! checks, quiet-machine marks and a holdout the same day, Kevin: "theta tune must reliably find the fastest path on
+//! checks, quiet-machine marks and a holdout the same day, the owner: "theta tune must reliably find the fastest path on
 //! any machine".)
 //!
 //! How a class is decided ([`decide`]):

@@ -10,13 +10,13 @@
 //!   own saves in `fixtures/`; what the reader makes of each is pinned, and reading then writing
 //!   again gives the same bytes where the format allows it.
 //! - `.theta` is theta's own format and may change freely before the first public release
-//!   (Kevin, 2026-12-15): it is only checked to round-trip with the current build (same numbers to
+//!   (the owner, 2026-12-15): it is only checked to round-trip with the current build (same numbers to
 //!   the bit), never pinned.
 //!
 //! Run:    cargo test --release -p theta-api --test golden_formats
 //! Record: GOLDEN_UPDATE=1 cargo test --release -p theta-api --test golden_formats (re-records
 //!         formats.json and the files in tests/golden/files/; only for a deliberate format change,
-//!         with Kevin's OK).
+//!         with the owner's OK).
 
 use theta_runtime::tempdir::TempDir;
 use std::collections::BTreeMap;

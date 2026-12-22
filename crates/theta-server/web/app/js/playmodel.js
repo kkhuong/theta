@@ -41,7 +41,7 @@ export function clock(ms) {
 
 // ---------- blinds ----------
 
-/** Blinds in the one compact form (Kevin 2026-12-18): 100/200(200) BB ante, 100(25)/200(25) everyone, 100/200 none. */
+/** Blinds in the one compact form (the owner 2026-12-18): 100/200(200) BB ante, 100(25)/200(25) everyone, 100/200 none. */
 export function blindsText({ sb, bb, ante = 0, ante_type: type = 'none' }) {
   const c = (x) => num(x, 0);
   if (!ante || type === 'none') return `${c(sb)}/${c(bb)}`;

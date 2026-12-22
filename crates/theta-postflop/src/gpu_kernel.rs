@@ -1,7 +1,7 @@
 //! Which kernel runs a `device: "gpu"` solve (merged 2026-12-19, results/gpu_subtree_2026-12-18/merge; the CubeCL
 //! route 2026-12-20).
 //!
-//! **Kernel families** (Kevin 2026-12-20: native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else,
+//! **Kernel families** (the owner 2026-12-20: native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else,
 //! replacing the hand-written WGSL kernel). [`family`] picks one: `THETA_GPU_KERNEL` (`metal`, `cubecl`, `wgsl`) when
 //! set, else the platform's default: `metal` on macOS with feature `gpu`, else `cubecl` (feature `gpu-cubecl`), else
 //! `wgsl` (feature `gpu-wgpu`). A family the variable names but this build lacks is an error with the reason (never a

@@ -1,4 +1,4 @@
-Pio's preflop count tables (PioSOLVER 3), shipped with theta by Kevin's decision 2026-12-14.
+Pio's preflop count tables (PioSOLVER 3), shipped with theta by the owner's decision 2026-12-14.
 Read by theta-upi (street0.rs) at ../../re/bin/pf_tables.dat. pf_tables.dat can also be regenerated:
 cargo run --release -p theta-postflop --example gen_pf_tables -- write re/bin/pf_tables.dat
 Pio's executables are never copied here.

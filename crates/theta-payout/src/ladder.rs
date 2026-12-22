@@ -1,5 +1,5 @@
 //! Payout ladders: a standard ladder for a field (when the real one is not known yet) and the
-//! reader of a pasted lobby payout table (Kevin, 2026-12-17; ROADMAP "GTO Wizard-style ICM setup").
+//! reader of a pasted lobby payout table (the owner, 2026-12-17; ROADMAP "GTO Wizard-style ICM setup").
 //!
 //! **Real ladders always win.** A lobby's or a results page's ladder is exact; the standard one is
 //! for a field whose ladder is not published yet, and for a Day 1 flight (below).
@@ -24,7 +24,7 @@
 //! With 9 or fewer paid, the ladder is the first places of [`FINAL_TABLE`] scaled to the pool (3 paid:
 //! 48 / 31 / 21 %).
 //!
-//! **Multi-flight events** (Kevin's rule): a Day 1 flight is its own tournament: that flight's entries
+//! **Multi-flight events** (the owner's rule): a Day 1 flight is its own tournament: that flight's entries
 //! and a standard ladder of that flight's prize pool, whether or not making Day 2 is a cash. From Day 2
 //! on the field is all flights together, with the combined prize pool and the real ladder.
 //!
@@ -37,7 +37,7 @@
 //! exactly 3 digits is a thousands separator (`1.234` = 1234, `1,234` = 1234). The places must run
 //! from 1 without gaps or overlaps; lines may come in any order.
 
-/// Kevin's default share of the field paid (2026-12-17).
+/// the owner's default share of the field paid (2026-12-17).
 pub const DEFAULT_PAID_SHARE: f64 = 0.125;
 /// WSOP events pay 15 % of the field.
 pub const WSOP_PAID_SHARE: f64 = 0.15;

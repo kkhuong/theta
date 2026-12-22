@@ -157,7 +157,7 @@ fn gpu_matches_the_cpu_kernel() {
     }
 }
 
-/// The suit-isomorphic (reduced) tree on the GPU (Kevin 2026-12-20: "let gpu have these savings too"): solved as
+/// The suit-isomorphic (reduced) tree on the GPU (the owner 2026-12-20: "let gpu have these savings too"): solved as
 /// it is, the left-out cards read through their twins as the CPU does, it agrees with the CPU's reduced solve, the
 /// CPU's full solve and the GPU's expanded solve (exploitability and both players' EVs within the GPU tolerance,
 /// 2e-3 of the pot), and holds less GPU memory than the expanded tree. Paired rainbow and trips flops (all-in

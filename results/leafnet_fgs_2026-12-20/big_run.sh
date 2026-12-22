@@ -1,5 +1,5 @@
 #!/bin/bash
-# The big training-data run for the tournament net (README "Plan: the big data run"). NOT RUN: it waits for Kevin's
+# The big training-data run for the tournament net (README "Plan: the big data run"). NOT RUN: it waits for the owner's
 # go-ahead on the budget. Launches PODS Runpod cpu3c-32 pods, two at a time (the account's 64-vCPU limit). Each pod
 # runs data.sh for 100 minutes in the cheap layout of results/datagen_fast_2026-12-20 (16 FGS + 16 ICM workers x 1
 # thread; the old layout was 2 + 2 x 8), then collect.sh fetches its results into pod_bigK/ and terminates it. The

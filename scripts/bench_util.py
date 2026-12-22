@@ -143,7 +143,7 @@ def compare(base, new, tol=False, warn_perf=False):
 
 
 # ------------------------------------------------------------------ tolerance mode (principle 8)
-# Bars of ARCHITECTURE.md principle 8 (Kevin, 2026-12-16), per kind of answer:
+# Bars of ARCHITECTURE.md principle 8 (the owner, 2026-12-16), per kind of answer:
 #   preflop / ICM EVs: 1e-9 relative (exploitability, a difference of EVs: 1e-9 of the result's EVs); DE-ICM / MTT end equities: 1e-12 of the prize pool;
 #   strategy frequencies: 1e-6; FGS end equities: 4 decimals (5e-5 in prize units); postflop:
 #   exploitability no worse (1e-9 relative slack), strategies and hand EVs within convergence noise

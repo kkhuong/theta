@@ -11,7 +11,7 @@
 //! - Rows (each thread's `HPT` hands) are local arrays passed by reference with an output array, not by value.
 //! - Module-level private variables are a `Ctx` struct.
 //!
-//! Since 2026-12-20 (Kevin: native Metal stays on the Mac, CubeCL is the GPU kernel everywhere else) `gpu_kernel`
+//! Since 2026-12-20 (the owner: native Metal stays on the Mac, CubeCL is the GPU kernel everywhere else) `gpu_kernel`
 //! routes `device: "gpu"` here off macOS (CUDA when built and its driver starts, else wgpu: Vulkan, DX12), and on the
 //! Mac with `THETA_GPU_KERNEL=cubecl` (CubeCL's native Metal runtime: the proxy measurement). [`device`] is the
 //! process's one device. The bench (`examples/cubecl_bench.rs`) and the tests compare it with the CPU kernel and the
@@ -2116,7 +2116,7 @@ impl CubeclSolver {
         let wg_limit = variant.wg_limit.map_or(props.hardware.max_shared_memory_size, |w| w.min(props.hardware.max_shared_memory_size));
         // Workgroup memory: the sweep rows (two sets when 128 cached node records still fit beside them, as the native
         // kernel), then as many cached node records (8 words) and terminal coefficients (4 floats) as fit.
-        // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (Kevin's rule: GPU changes ship on by
+        // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (the owner's rule: GPU changes ship on by
         // default only when measured better); the bits are the same either way (tests). Never on WARP (Windows' software
         // D3D12 adapter): there the cached kernel gave wrong values on a turn (exploitability 51.5 for 4.89, depending on
         // which kernels ran before it in the process) and one variant of it hung, while Metal, wgpu on Metal and lavapipe

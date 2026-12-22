@@ -10,12 +10,12 @@
 #                                              it); --quiet: wait for a quiet machine before CMD (CMD measures itself)
 #   scripts/bench.sh wait                      return once no timing run holds the lock (what builds call first)
 #
-# Night window (Kevin 2026-12-17): timings (`run`, `ab`, `lock --quiet`) run only between 22:00 and 08:00
+# Night window (the owner 2026-12-17): timings (`run`, `ab`, `lock --quiet`) run only between 22:00 and 08:00
 # (BENCH_WINDOW=22-8, local time) and refuse outside it with exit 4, unless BENCH_ANYTIME=1. Inside the window any
 # holder of the lock makes builds wait (`bench.sh wait`: scripts/integrate.sh, scripts/test-affected.sh,
 # scripts/slot.sh run); by day only a timing run (BENCH_ANYTIME) does, and plain `bench.sh lock` builds run freely
 # side by side. A timing run marks the lock with a `timing` file.
-# Builds never wait behind a lock that only waits (Kevin 2026-12-20: a quiet-timing run held the lock for 30+ minutes
+# Builds never wait behind a lock that only waits (the owner 2026-12-20: a quiet-timing run held the lock for 30+ minutes
 # while waiting for quiet, blocking every build, which kept the machine busy): while a holder waits for a quiet
 # machine the lock carries a `quiet_wait` file and `bench.sh wait` returns at once. The quiet wait is capped
 # (BENCH_QUIET_MAX, default 1800 s): past it the timing runs anyway and is marked noisy (`noisy: ...` in meta.txt,
@@ -76,10 +76,10 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 UTIL="$HERE/bench_util.py"
-# The lock is shared by every checkout on Kevin's Mac; elsewhere (an x86_64 machine for scripts/x86-ab.sh) it is
+# The lock is shared by every checkout on the owner's Mac; elsewhere (an x86_64 machine for scripts/x86-ab.sh) it is
 # the user's own.
 if [ -d "$HOME/Code" ]; then LOCK=${BENCH_LOCK:-$HOME/Code/.bench_lock}; else LOCK=${BENCH_LOCK:-$HOME/.theta_bench_lock}; fi
-# Portable to Linux and to Windows' Git Bash (2026-12-18, cross-platform phase 1): Python is `snake` on Kevin's Mac,
+# Portable to Linux and to Windows' Git Bash (2026-12-18, cross-platform phase 1): Python is `snake` on the owner's Mac,
 # else python3 / python; the timing is BSD `/usr/bin/time -l` (macOS), GNU `/usr/bin/time -v` (Linux), else bash's
 # `time` (Git Bash: wall and CPU, no memory); the load average from sysctl or /proc/loadavg.
 PY=${BENCH_PYTHON:-$(command -v snake || command -v python3 || command -v python)}

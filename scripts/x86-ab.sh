@@ -1,6 +1,6 @@
 #!/bin/bash
 # Phase 2 of the cross-platform plan (docs/ROADMAP.md): on a real x86_64 machine, is the x86-64-v3 build (AVX2, FMA,
-# BMI2) faster than the portable baseline, with the same answers? Kevin's rule: keep only what measures faster.
+# BMI2) faster than the portable baseline, with the same answers? the owner's rule: keep only what measures faster.
 #
 #   scripts/x86-ab.sh OUT_DIR [--reps 5] [--only a,b] [--skip a,b] [--skip-long] [--fast]
 #
@@ -13,7 +13,7 @@
 # 5. writes OUT_DIR/README.md with the machine, the commands and the medians (bench.sh's summary.md of each side).
 #
 # Run on a quiet machine (bench.sh waits for one: no cargo / rustc, load under 3), outside the Mac's night window
-# rules (they apply to Kevin's Mac only: set BENCH_ANYTIME=1 elsewhere). Linux and macOS (Intel) are supported;
+# rules (they apply to the owner's Mac only: set BENCH_ANYTIME=1 elsewhere). Linux and macOS (Intel) are supported;
 # Windows through Git Bash, not yet tried there (bench.sh then times with bash's `time`: wall and CPU, no memory). Needs cargo, git,
 # perl and python3 (or snake). After the run: copy OUT_DIR into theta/results/ and record the verdict in
 # docs/PLATFORMS.md ("x86_64: AVX2 and FMA"; on 2026-12-20 v3 was faster on five machines and became the default).

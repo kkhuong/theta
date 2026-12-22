@@ -115,7 +115,7 @@ struct FastRun {
 /// `show_strategy`, `show_range`, `calc_ev`, `calc_eq_node`).
 impl Spot {
     /// The `max_iterations` a re-solve on this spot (postflop_lock, postflop_ladder, postflop_as_model) uses when the
-    /// call gives none: the street's default for the root board (`mode::default_max_iterations`, Kevin 2026-12-20).
+    /// call gives none: the street's default for the root board (`mode::default_max_iterations`, the owner 2026-12-20).
     pub(crate) fn default_max_iterations(&self) -> u64 {
         crate::mode::default_max_iterations(crate::mode::board_cards(&self.board))
     }
