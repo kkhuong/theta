@@ -1888,13 +1888,13 @@ impl CubeclSolver {
     /// `with_options` with the kernel's variant chosen (tests, A/Bs); `Variant::default()` reads the environment.
     pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, String> {
         // The compact storage's 8-bit rows, exact bunching and the 16-bit storage too (2026-12-21); locks run elsewhere.
+        let li = subtree_plan::prepare_full(game, true, true, false, true)?;
         // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
         // the CPU since the split sums' kernel changes (GPU CI 51074117589 and 51176964601), with or without the probe;
         // f32 storage there, and 16-bit on Metal, lavapipe and wgpu on Metal, match. Refused until it is found.
         if game.is_compressed() && is_warp(&client) {
             return Err("CubeCL on WARP: 16-bit storage gives wrong values there (an open bug), the CPU solves it".to_string());
         }
-        let li = subtree_plan::prepare_full(game, true, true, false, true)?;
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
         let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
