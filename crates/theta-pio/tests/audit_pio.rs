@@ -245,9 +245,8 @@ fn show_strategy_masks_by_the_trees_ranges() {
 /// (2026-12-22) it printed `nan` under auto/v4_small, "frequency is undefined" under v4_large, and under pio_cfr
 /// and original_pio it panicked ("PioSOLVER itself crashes here"), which in theta-upi resets the whole session and
 /// drops the solved tree. `calc_line_freq` and `calc_matchups_line` behave the same. The code reproduces traces of
-/// Pio's internals (zero reach planes, null tables); see audit-pio.md. Ignored until fixed.
+/// Pio's internals (zero reach planes, null tables); see audit-pio.md. Fixed: a real reach computation.
 #[test]
-#[ignore = "BUG (audit-pio): calc_global_freq / calc_line_freq do not answer on a solved river"]
 fn global_freq_on_a_solved_river() {
     let mut bad = vec![];
     for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {
@@ -267,7 +266,6 @@ fn global_freq_on_a_solved_river() {
 /// `kill_branch` takes an action out of the solve: Pio's solver never plays a dead branch. On origin/main
 /// (2026-12-22) it answered "kill_branch ok!" and only set a flag no walk reads: IP still bet 75 % at r:0:c.
 #[test]
-#[ignore = "BUG (audit-pio): kill_branch is acknowledged but the solve ignores it"]
 fn kill_branch_takes_the_action_out_of_the_solve() {
     let mut bad = vec![];
     for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {

@@ -893,6 +893,7 @@ pub(crate) fn original_pio_hand(
 pub(crate) fn original_pio_walk(
     g: &Tables,
     node: &mut Node,
+    dead: &DeadActions,
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
@@ -941,7 +942,7 @@ pub(crate) fn original_pio_walk(
             let one = |(child, &c): (&mut Node, &Card)| {
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
                 let mut v =
-                    original_pio_walk(g, child, trav, &rt, &ro, step, rake, child_par, small, iso);
+                    original_pio_walk(g, child, dead, trav, &rt, &ro, step, rake, child_par, small, iso);
                 for &h in &g.card_hands[trav][c as usize] {
                     v[h as usize] = 0.0;
                 }
@@ -971,19 +972,23 @@ pub(crate) fn original_pio_walk(
                     return vec![0.0; g.hands[trav].len()];
                 }
                 return original_pio_walk(
-                    g, &mut a.children[0], trav, reach_t, reach_o, step, rake, par, small, iso,
+                    g, &mut a.children[0], dead, trav, reach_t, reach_o, step, rake, par, small, iso,
                 );
             }
             let p = a.player;
             let n = g.hands[p].len();
             if p == trav {
-                let strat = original_pio_probs(&a.strat_sum, n_act, n, true);
+                let dmask = dead_mask(dead, a.id, n_act);
+                let mut strat = original_pio_probs(&a.strat_sum, n_act, n, true);
+                if let Some(m) = dmask {
+                    mask_dead_rows(&mut strat, m, n);
+                }
                 let mut vals: Vec<Vec<f64>> = a
                     .children
                     .iter_mut()
                     .map(|child| {
                         original_pio_walk(
-                            g, child, trav, reach_t, reach_o, step, rake, par, small, iso,
+                            g, child, dead, trav, reach_t, reach_o, step, rake, par, small, iso,
                         )
                     })
                     .collect();
@@ -1009,6 +1014,9 @@ pub(crate) fn original_pio_walk(
                     for h in 0..n {
                         v[h] += f64::from(strat[i * n + h]) * va[h];
                     }
+                }
+                if let Some(m) = dmask {
+                    penalise_dead(&mut vals, m);
                 }
                 let den = original_pio_den(a.pot, &a.children[0]);
                 let scale = original_pio_scale(step, a.board.len(), den);
@@ -1038,16 +1046,22 @@ pub(crate) fn original_pio_walk(
                         a.strat_sum[i * n + h] = ss[i];
                     }
                 }
+                if let Some(m) = dmask {
+                    mask_dead_rows(&mut a.strat_sum, m, n);
+                }
                 v
             } else {
-                let strat = original_pio_probs(&a.strat_sum, n_act, n, false);
+                let mut strat = original_pio_probs(&a.strat_sum, n_act, n, false);
+                if let Some(m) = dead_mask(dead, a.id, n_act) {
+                    mask_dead_rows(&mut strat, m, n);
+                }
                 let nt = g.hands[trav].len();
                 a.children
                     .iter_mut()
                     .enumerate()
                     .map(|(i, child)| {
                         let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                        original_pio_walk(g, child, trav, reach_t, &r, step, rake, par, small, iso)
+                        original_pio_walk(g, child, dead, trav, reach_t, &r, step, rake, par, small, iso)
                     })
                     .fold(vec![0.0; nt], add)
             }
