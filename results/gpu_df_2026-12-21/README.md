@@ -58,3 +58,19 @@ that rarely reach the node, which is what a leaf net would learn from.
 - **CubeCL on a 32 KB device: not fixed for wide ranges.** It falls back to f32 and is worse than Metal's f32. CUDA
   devices have 48 KB or more, where 880 hands fit (39,568 bytes); not run on CUDA yet. Until it is, labels from
   CubeCL on Apple silicon with over about 800 hands should come from Metal or the CPU.
+
+## Cost: split against f32 sums (2026-12-22)
+
+Metal, M3 Pro, `gpu_bench` (release), GPU only, 200 iterations, three runs each, ms per iteration. The Mac was busy
+(load 19-46, BENCH_ANYTIME): the river rows move by 2x between runs and decide nothing. The turn rows agree within 3 %.
+raw/timing_split_vs_f32_2026-12-22.txt.
+
+| spot | kernel | split | f32 | cost |
+|---|---|---|---|---|
+| turn Kh7d2c5s | breadth-first | 2.37-2.46 | 2.07-2.11 | +15 % |
+| turn Kh7d2c5s | subtree | 3.50-3.54 | 2.98-3.03 | +17 % |
+| river, river_wide | both | 0.07-0.26 | 0.07-0.23 | noise |
+
+On wide ranges, the subtree kernel caches fewer nodes with split sums (river_wide: 19 instead of 299), because both
+halves take workgroup memory. For training labels, about 16 % more GPU time per iteration on the turn is the price of
+sums that do not cancel. Rerun the rivers on a quiet Mac.
