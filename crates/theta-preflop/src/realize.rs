@@ -711,6 +711,7 @@ pub fn solve_flops_raked(
             target_pct: settings.target_pct,
             max_iterations: settings.max_iterations,
             payoff: payoff.clone(),
+            rake,
         })?,
     };
     if let Some(plan) = plan.filter(|p| p.gpu_worker) {
