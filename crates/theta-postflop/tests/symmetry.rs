@@ -59,7 +59,8 @@ fn random_path(g: &Game, r: &mut Rng) -> String {
         let next = format!("{path}:{}", r.pick(&tokens));
         match g.walk_path(&next).unwrap().node {
             Node::Action(_) | Node::Chance(_) => path = next,
-            _ if cards => return path,
+            // A deal whose cards all end the hand (all-in, to showdown): no decision below, so start again.
+            _ if cards => return random_path(g, r),
             _ => {}
         }
         depth += 1;
