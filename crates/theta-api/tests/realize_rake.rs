@@ -50,7 +50,7 @@ fn heads_up(postflop: Value) -> Value {
 #[test]
 fn raked_flop_solves_pay_the_rake() {
     let out = nash(&heads_up(json!({"type": "realization", "flops": 1, "rounds": 1, "max_spots": 1, "max_iterations": 20, "cache_dir": "",
-        "bets": {"flop": [75], "turn": [75], "river": [75], "raise": [], "allin": true, "cap": 1}})));
+        "bets": {"flop": [75], "turn": [], "river": [], "raise": [], "allin": true, "cap": 1}})));
     let ends = out["realization"]["rounds"][0]["ends"].as_array().unwrap();
     let end = ends.iter().find(|e| e["source"] == "solved").expect("a solved end");
     let sum = |k: &str| end[k].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum::<f64>();
