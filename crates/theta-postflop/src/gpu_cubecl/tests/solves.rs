@@ -435,7 +435,13 @@ fn sixteen_suite<R: Runtime<Device: Default>>() {
             cpu.iterate();
             other.iterate();
         }
-        let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+        let mut s = match CubeclSolver::new(client::<R>(), &mut g) {
+            Err(e) if is_warp(&client::<R>()) && e.contains("CubeCL on WARP") => {
+                eprintln!("{board}: refused on WARP ({e})");
+                return;
+            }
+            r => r.unwrap(),
+        };
         assert!(!s.is_last_iterate() && s.shape().r16, "{board}");
         s.iterate(ITERS / 2).unwrap();
         s.sync_strategy_sums(&mut g).unwrap();
