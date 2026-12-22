@@ -5547,11 +5547,14 @@ impl Session {
                 .into(),
         );
         }
+        // The planes the tree was built (or loaded) with, as Pio's root copied them at build time: a
+        // `set_range` since then is for the next tree and must not be written as this one's.
+        let ranges = self.built_ranges.as_ref().unwrap_or(&self.ranges);
         let bytes = {
             let slot = self.game_lock();
             crate::cfr::encode(
                 slot.as_ref().expect("tree checked"),
-                [&self.ranges[0].0, &self.ranges[1].0],
+                [&ranges[0].0, &ranges[1].0],
                 limit,
                 compress,
             )
