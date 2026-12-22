@@ -643,6 +643,7 @@ pub(crate) fn v4_equal_action(a: &mut theta_postflop::tree::ActionNode, a_pio: &
 pub(crate) fn v4_walk(
     g: &Tables,
     node: &mut Node, pio: &PioNodes,
+    dead: &DeadActions,
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
@@ -693,7 +694,7 @@ pub(crate) fn v4_walk(
                 .zip(cards.par_iter())
                 .map(|(child, &c)| {
                     let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                    let mut v = v4_walk(g, child, pio, trav, &rt, &ro, t, rake, iso);
+                    let mut v = v4_walk(g, child, pio, dead, trav, &rt, &ro, t, rake, iso);
                     for &h in &g.card_hands[trav][c as usize] {
                         v[h as usize] = 0.0;
                     }
@@ -712,12 +713,16 @@ pub(crate) fn v4_walk(
             if a_pio.as_ref().is_none_or(|p| p.v4.is_none()) && (2..=16).contains(&n_act) {
                 a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
             }
-            let strat = v4_strategy(a_pio, n_act, n);
+            let dmask = dead_mask(dead, a.id, n_act);
+            let mut strat = v4_strategy(a_pio, n_act, n);
+            if let Some(m) = dmask {
+                mask_dead_rows(&mut strat, m, n);
+            }
             // Children before the river on all cores; every result is combined in child order
             // afterwards, so the bits are those of the one-thread walk.
             let par = a.board.len() < 5 && n_act > 1;
             if p == trav {
-                let one = |child: &mut Node| v4_walk(g, child, pio, trav, reach_t, reach_o, t, rake, iso);
+                let one = |child: &mut Node| v4_walk(g, child, pio, dead, trav, reach_t, reach_o, t, rake, iso);
                 let mut vals: Vec<Vec<f64>> = if par {
                     a.children.par_iter_mut().map(one).collect()
                 } else {
@@ -754,17 +759,23 @@ pub(crate) fn v4_walk(
                         v[h] += f64::from(strat[i * n + h]) * va[h];
                     }
                 }
+                if let Some(m) = dmask {
+                    penalise_dead(&mut vals, m);
+                }
                 if !a.locked && n_act == 2 {
                     v4_update(a, a_pio, &vals, g, &mass, t);
                 } else if !a.locked && (3..=16).contains(&n_act) {
                     v4_update_wide(a, a_pio, &vals, g, &mass, t, n_act);
+                }
+                if let Some(m) = dmask {
+                    mask_dead_rows(&mut a.strat_sum, m, n);
                 }
                 v
             } else {
                 let nt = g.hands[trav].len();
                 let one = |(i, child): (usize, &mut Node)| {
                     let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                    v4_walk(g, child, pio, trav, reach_t, &r, t, rake, iso)
+                    v4_walk(g, child, pio, dead, trav, reach_t, &r, t, rake, iso)
                 };
                 let parts: Vec<Vec<f64>> = if par {
                     a.children.par_iter_mut().enumerate().map(one).collect()

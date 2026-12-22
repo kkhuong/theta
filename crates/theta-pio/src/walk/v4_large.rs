@@ -503,6 +503,7 @@ pub(crate) fn v4l_fresh(n: usize, n_act: usize) -> V4Large {
 pub(crate) fn v4l_walk(
     g: &Tables,
     node: &mut Node, pio: &PioNodes,
+    dead: &DeadActions,
     trav: usize,
     reach_t: &[f32],
     reach_o: &[f32],
@@ -569,7 +570,7 @@ pub(crate) fn v4l_walk(
                 .zip(cards.par_iter())
                 .map(|(child, &c)| {
                     let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                    let (mut v, _) = v4l_walk(g, child, pio, trav, &rt, &ro, t, rake, false, iso);
+                    let (mut v, _) = v4l_walk(g, child, pio, dead, trav, &rt, &ro, t, rake, false, iso);
                     for &h in &g.card_hands[trav][c as usize] {
                         v[h as usize] = 0.0;
                     }
@@ -603,6 +604,7 @@ pub(crate) fn v4l_walk(
             }
             // The acting callee's vector body uses `1 - sum` with no floor.
             // The non-acting reach split stores 0 once that sum passes 1.
+            let dmask = dead_mask(dead, a.id, n_act);
             let mut strat = v4l_strategy(a_pio, n_act, n, p != trav);
             if p == trav {
                 // The inline body rebuilds the last weight as `max(1 - sum, 0)`
@@ -623,7 +625,7 @@ pub(crate) fn v4l_walk(
                 // the same bits as the one-thread walk.
                 let par = a.board.len() < 5 && a.children.len() > 1;
                 let one = |(i, child): (usize, &mut Node)| {
-                    v4l_walk(g, child, pio, trav, reach_t, reach_o, t, rake, i == 0 && fetch0, iso)
+                    v4l_walk(g, child, pio, dead, trav, reach_t, reach_o, t, rake, i == 0 && fetch0, iso)
                 };
                 let parts: Vec<(Vec<f64>, Vec<f64>)> = if par {
                     a.children.par_iter_mut().enumerate().map(one).collect()
@@ -656,11 +658,17 @@ pub(crate) fn v4l_walk(
                         }
                     }
                 }
+                if let Some(m) = dmask {
+                    mask_dead_rows(&mut strat, m, n);
+                }
                 let mut v = vec![0.0f64; n];
                 for (i, va) in vals.iter().enumerate() {
                     for h in 0..n {
                         v[h] += f64::from(strat[i * n + h]) * va[h];
                     }
+                }
+                if let Some(m) = dmask {
+                    penalise_dead(&mut vals, m);
                 }
                 // A locked node stores this dot and skips the strategy
                 // continuation. With the incentive bit clear, `-0x9298` is
@@ -682,6 +690,9 @@ pub(crate) fn v4l_walk(
                     } else {
                         v4l_update_wide(a, a_pio, &vals, g, reach_o, t, &gate);
                     }
+                    if let Some(m) = dmask {
+                        mask_dead_rows(&mut a.strat_sum, m, n);
+                    }
                 }
                 let m = if want_matchup {
                     if gate.is_empty() {
@@ -699,10 +710,13 @@ pub(crate) fn v4l_walk(
                 } else {
                     Vec::new()
                 };
+                if let Some(m) = dmask {
+                    mask_dead_rows(&mut strat, m, n);
+                }
                 let par = a.board.len() < 5 && a.children.len() > 1;
                 let one = |(i, child): (usize, &mut Node)| {
                     let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                    v4l_walk(g, child, pio, trav, reach_t, &r, t, rake, want_matchup, iso)
+                    v4l_walk(g, child, pio, dead, trav, reach_t, &r, t, rake, want_matchup, iso)
                 };
                 let parts: Vec<(Vec<f64>, Vec<f64>)> = if par {
                     a.children.par_iter_mut().enumerate().map(one).collect()
