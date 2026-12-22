@@ -309,3 +309,42 @@ fn coinpoker_unknown_name_acts_for_nobody() {
     assert_eq!(actions(h).len(), actions(hand(&plain, id)).len() + 1);
     assert!(actions(h).iter().any(|a| a.kind == ActionKind::Fold && a.player == 0), "{:?}", actions(h));
 }
+
+/// Play vs theta's hand histories (theta-play's `hh::write`) deal both players: "Dealt to Hero", then "Dealt to
+/// theta". HRC takes the last "Dealt to" for the hero, so a pasted Play hand reviewed theta's decisions as the
+/// user's; fixed, the first is the hero.
+#[test]
+fn stars_first_dealt_is_the_hero() {
+    let play = "\
+PokerStars Hand #1001: Tournament #77, $0+$0 USD Hold'em No Limit - Level I (100/200) - 2026/12/14 21:00:00 UTC
+Table '77 1' 2-max Seat #1 is the button
+Seat 1: Hero (20000 in chips)
+Seat 2: theta (20000 in chips)
+Hero: posts small blind 100
+theta: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [As Ks]
+Dealt to theta [Qh Qd]
+Hero: raises 400 to 600
+theta: calls 400
+*** FLOP *** [2c 7d 9h]
+theta: checks
+Hero: bets 600
+theta: folds
+Uncalled bet (600) returned to Hero
+Hero collected 1200 from pot
+*** SUMMARY ***
+Total pot 1200 | Rake 0
+Seat 1: Hero (button) (small blind) collected (1200)
+Seat 2: theta (big blind) folded on the Flop
+";
+    let fixed = import(play, Compat::Fixed).hands;
+    let h = &fixed[0];
+    assert_eq!(h.hero_seat().map(|s| s.name.as_str()), Some("Hero"));
+    assert_eq!(h.hero_seat().unwrap().card_names(), ["As", "Ks"]);
+    // theta's cards are still read.
+    let theta = h.seats.iter().find(|s| s.name == "theta").unwrap();
+    assert_eq!(theta.card_names(), ["Qh", "Qd"]);
+    let hrc = import(play, Compat::Hrc).hands;
+    assert_eq!(hrc[0].hero_seat().map(|s| s.name.as_str()), Some("theta"));
+}
