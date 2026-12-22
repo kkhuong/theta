@@ -165,7 +165,9 @@ fn every_sites_wording() {
             let of_bb = |l: &str| if xml { l.contains(&format!("player=\"{}\"", bb.name)) || l.contains(&format!("player=\"{}\"", bb.seat)) } else { l.contains(bb.name.as_str()) };
             // A hand's text may not stand alone (an XML <game> lacks the session's header; Ongame's lacks the line that
             // ends a hand): then the whole file goes again, and the hand is found by its number.
-            let strip = |source: &str| -> String { source.lines().filter(|l| !is_ante(l) || of_bb(l)).map(|l| format!("{l}\n")).collect() };
+            // Line endings kept as the file has them: a CRLF file turned LF gains a blank line ("\n\n") where the file had
+            // "\r\n\r\n", and the import (HRC's) splits hands at blank lines.
+            let strip = |source: &str| -> String { source.split_inclusive('\n').filter(|l| !is_ante(l) || of_bb(l)).collect() };
             let mut alone = strip(if xml { text.as_str() } else { h.text.as_str() });
             let mut again = theta_history::import(&alone).unwrap();
             if !again.hands.iter().any(|x| x.id == h.id) {
