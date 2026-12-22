@@ -120,6 +120,21 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
         hands.push(h);
         init.push(w);
     }
+    // At least one deal without shared cards (else every value is 0 / 0 and MCCFR finds no deal to sample).
+    fn deal(hands: &[Vec<u16>], used: u64, steps: &mut u32) -> bool {
+        let Some((first, rest)) = hands.split_first() else { return true };
+        let cc = combo_cards_table();
+        first.iter().any(|&c| {
+            *steps += 1;
+            let (a, b) = cc[c as usize];
+            let m = 1u64 << a | 1u64 << b;
+            // Past a million steps: taken as dealable (only ranges of a few combos each can have no deal).
+            *steps > 1_000_000 || (used & m == 0 && deal(rest, used | m, steps))
+        })
+    }
+    if !deal(&hands, board_mask, &mut 0) {
+        return Err("no deal: the players' ranges share all their cards (no hands for every player at once)".into());
+    }
     let mut cfg = cfg.clone();
     cfg.iso_swaps = range_swaps(&cfg, ranges);
     let built = build(&cfg, 50_000_000)?;
@@ -496,7 +511,8 @@ impl Game {
 
     /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
     /// cards sampled, every action of the traverser explored). Single-threaded.
-    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) {
+    /// An error when the ranges leave (almost) no deal without shared cards: no deal in a million tries.
+    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) -> Result<(), String> {
         assert!(self.ctx.bunching.is_none(), "MCCFR does not model bunching (use iterate)");
         assert!(!self.ctx.cfg.iso_swaps.iter().any(|&x| x), "MCCFR needs a tree without suit isomorphism");
         let n = self.ctx.n;
@@ -511,8 +527,14 @@ impl Game {
         for _ in 0..samples {
             self.iterations += 1;
             for trav in 0..n {
-                // Deal: each player's hand from its range, without shared cards (rejection).
+                // Deal: each player's hand from its range, without shared cards (rejection; never forever: ranges that
+                // share their only cards have no deal).
+                let mut tries = 0u32;
                 let deal = loop {
+                    tries += 1;
+                    if tries > 1_000_000 {
+                        return Err("MCCFR: no deal of the players' ranges without shared cards in a million tries (do the ranges hold only the same cards?)".into());
+                    }
                     let mut used = self.ctx.board_mask;
                     let mut d = [0usize; 4];
                     let mut ok = true;
@@ -536,6 +558,7 @@ impl Game {
                 es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, &mut next);
             }
         }
+        Ok(())
     }
 
     /// Low-memory mode (experiment E3, results/experiments_2026-12-14.md): free every strategy
