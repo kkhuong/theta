@@ -1,0 +1,6 @@
+base treebuild wall=0.29 cpu=0.28 rss=274661376 footprint=274055696
+w33 treebuild wall=0.17 cpu=0.17 rss=200441856 footprint=199901640
+base treebuild wall=0.29 cpu=0.29 rss=274628608 footprint=274022928
+w33 treebuild wall=0.16 cpu=0.15 rss=200458240 footprint=199918024
+base treebuild wall=0.30 cpu=0.29 rss=274644992 footprint=274039312
+w33 treebuild wall=0.17 cpu=0.17 rss=200441856 footprint=199885232

@@ -1,0 +1,11 @@
+quiet, lock taken 01:27:51, load { 2.56 12.72 33.17 }
+new   k72r           rep 1  wall 123.30  cpu 1190.78  rss 4635738112  fp 3b976c2fcce0e77c
+base  k72r           rep 1  wall 121.70  cpu 1160.60  rss 4640456704  fp 3b976c2fcce0e77c
+base  k72r           rep 2  wall 124.49  cpu 1157.37  rss 4639014912  fp 3b976c2fcce0e77c
+new   k72r           rep 2  wall 137.32  cpu 1192.53  rss 4642422784  fp 3b976c2fcce0e77c
+new   k72r           rep 3  wall 132.78  cpu 1183.02  rss 4645814272  fp 3b976c2fcce0e77c
+base  k72r           rep 3  wall 131.05  cpu 1153.06  rss 4639555584  fp 3b976c2fcce0e77c
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r              124.490    132.780    +6.7%    4639.6    4642.4    +0.1%  TIME  identical
+
+1 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

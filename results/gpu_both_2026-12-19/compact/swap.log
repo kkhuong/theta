@@ -1,0 +1,6 @@
+18:18:10 turn:30:plain:compact swap 3762.38M load { 2.06 3.88 7.07 }
+18:18:18 flop:8:plain:compact swap 3762.38M load { 2.86 4.01 7.10 }
+18:18:19 turn:30:plain:compact swap 3762.38M load { 2.71 3.96 7.06 }
+18:18:26 flop:8:plain:compact swap 3762.38M load { 2.57 3.91 7.03 }
+18:18:27 turn:30:plain:compact swap 3762.38M load { 2.57 3.91 7.03 }
+18:18:35 flop:8:plain:compact swap 3762.38M load { 3.07 3.98 7.01 }

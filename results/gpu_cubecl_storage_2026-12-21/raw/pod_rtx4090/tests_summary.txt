@@ -1,0 +1,116 @@
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07101, other rounding 0.07113, CubeCL 0.07105; EV OOP 46.78995 / 46.78989; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.08989, other rounding 0.08996, CubeCL 0.08979; EV OOP 43.93498 / 43.93502; action frequencies CPU-vs-other 0.003 points, CubeCL-vs-CPU 0.004
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 16-bit rounding: 0 of 161900 codes and scales differ from the CPU
+test gpu_cubecl::tests::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07642 vs 47.07642
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+bunching Ks 7d 2c 5h li false: exploitability 0.12749 vs 0.12455, OOP EV 47.35179 vs 47.35397
+bunching Ks 7d 2c 5h li true: exploitability 0.41460 vs 0.24452, OOP EV 47.36050 vs 47.36095
+test gpu_cubecl::tests::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10258; EV OOP 46.79864 / 46.79807; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.220
+Ks 7d 2c 5h CompactLevers { trim: false, share: false }: compact exploitability CPU 0.15045, other rounding 0.15453, CubeCL 0.15649; EV OOP 43.93936 / 43.93956; action frequencies CPU-vs-other 0.050 points, CubeCL-vs-CPU 0.061
+Ks 7d 2c 5h CompactLevers { trim: false, share: true }: compact exploitability CPU 0.15045, other rounding 0.15453, CubeCL 0.15649; EV OOP 43.93936 / 43.93956; action frequencies CPU-vs-other 0.050 points, CubeCL-vs-CPU 0.061
+Ks 7d 2c 5h CompactLevers { trim: true, share: false }: compact exploitability CPU 0.15833, other rounding 0.15453, CubeCL 0.15176; EV OOP 43.93949 / 43.93930; action frequencies CPU-vs-other 0.021 points, CubeCL-vs-CPU 0.046
+Ks 7d 2c 5h CompactLevers { trim: true, share: true }: compact exploitability CPU 0.15833, other rounding 0.15453, CubeCL 0.15176; EV OOP 43.93949 / 43.93930; action frequencies CPU-vs-other 0.021 points, CubeCL-vs-CPU 0.046
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 8-bit encoder: 0 of 163 rows differ from the CPU (182320 codes)
+test gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s units 1: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Ks 7d 2c 5h 9s units 4: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Ks 7d 2c 5h 9s units 48: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Qh Jd 4c 4s 9h units 1: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+Qh Jd 4c 4s 9h units 4: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+Qh Jd 4c 4s 9h units 48: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+wide river: exploitability 0.194558 vs 0.194557, OOP EV 45.131889 vs 45.131888, strategy gap largest 4.46e-5 mean 4.20e-7
+turn units 1: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+turn units 6: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+turn units 48: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+low_memory river: exploitability 0.21859 vs 0.21860
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 156 filtered out; finished in 20.74s
+test gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime wgpu<wgsl>: 1024
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07101, other rounding 0.07113, CubeCL 0.07109; EV OOP 46.78995 / 46.78994; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.001
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.08989, other rounding 0.08996, CubeCL 0.08983; EV OOP 43.93498 / 43.93498; action frequencies CPU-vs-other 0.003 points, CubeCL-vs-CPU 0.002
+test gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu ... CubeCL runtime wgpu<wgsl>: 1024
+CubeCL 16-bit rounding: 74 of 161900 codes and scales differ from the CPU
+test gpu_cubecl::tests::gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel ... CubeCL runtime wgpu<wgsl>: 1024
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07642 vs 47.07642
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+bunching Ks 7d 2c 5h li false: exploitability 0.12749 vs 0.12786, OOP EV 47.35179 vs 47.35332
+bunching Ks 7d 2c 5h li true: exploitability 0.41460 vs 0.33811, OOP EV 47.36050 vs 47.36534
+test gpu_cubecl::tests::gpu_cubecl_wgsl_cache_keeps_the_bits ... CubeCL runtime wgpu<wgsl>: 1024
+river limit None plane false: nb 2/2 ncap 891 wrows 8/8 exploitability 3.463675/3.463675
+river limit None plane true: nb 2/2 ncap 891 wrows 8/8 exploitability 3.463677/3.463677
+river limit Some(24576) plane false: nb 2/2 ncap 379 wrows 8/8 exploitability 3.463675/3.463675
+river limit Some(24576) plane true: nb 2/2 ncap 379 wrows 8/8 exploitability 3.463677/3.463677
+river limit Some(20480) plane false: nb 2/2 ncap 294 wrows 8/8 exploitability 3.463675/3.463675
+river limit Some(20480) plane true: nb 2/2 ncap 294 wrows 8/8 exploitability 3.463677/3.463677
+river limit Some(16384) plane false: nb 2/2 ncap 208 wrows 8/8 exploitability 3.463675/3.463675
+river limit Some(16384) plane true: nb 2/2 ncap 208 wrows 8/8 exploitability 3.463677/3.463677
+river limit Some(12288) plane false: nb 2/1 ncap 175 wrows 8/4 exploitability 3.463675/3.463675
+river limit Some(12288) plane true: nb 2/1 ncap 175 wrows 8/4 exploitability 3.463677/3.463677
+wide river limit None plane false: nb 2/2 ncap 202 wrows 8/8 exploitability 2.147645/2.147645
+wide river limit None plane true: nb 2/2 ncap 202 wrows 8/8 exploitability 2.147640/2.147640
+wide river limit Some(24576) plane false: nb 1/1 ncap 55 wrows 4/4 exploitability 2.147645/2.147645
+wide river limit Some(24576) plane true: nb 1/1 ncap 55 wrows 4/4 exploitability 2.147640/2.147640
+turn limit None plane false: nb 2/2 ncap 884 wrows 8/8 exploitability 4.893841/4.893841
+turn limit None plane true: nb 2/2 ncap 884 wrows 8/8 exploitability 4.907634/4.907634
+turn limit Some(24576) plane false: nb 2/2 ncap 372 wrows 8/8 exploitability 4.893841/4.893841
+turn limit Some(24576) plane true: nb 2/2 ncap 372 wrows 8/8 exploitability 4.907634/4.907634
+turn limit Some(20480) plane false: nb 2/2 ncap 286 wrows 8/8 exploitability 4.893841/4.893841
+turn limit Some(20480) plane true: nb 2/2 ncap 286 wrows 8/8 exploitability 4.907634/4.907634
+turn limit Some(16384) plane false: nb 2/2 ncap 201 wrows 8/8 exploitability 4.893841/4.893841
+turn limit Some(16384) plane true: nb 2/2 ncap 201 wrows 8/8 exploitability 4.907634/4.907634
+turn limit Some(12288) plane false: nb 2/1 ncap 171 wrows 8/4 exploitability 4.893841/4.893841
+turn limit Some(12288) plane true: nb 2/1 ncap 171 wrows 8/4 exploitability 4.907634/4.907634
+river li limit None plane false: nb 2/2 ncap 891 wrows 8/8 exploitability 4.809530/4.809530
+river li limit None plane true: nb 2/2 ncap 891 wrows 8/8 exploitability 4.799949/4.799949
+river li limit Some(24576) plane false: nb 2/2 ncap 379 wrows 8/8 exploitability 4.809530/4.809530
+river li limit Some(24576) plane true: nb 2/2 ncap 379 wrows 8/8 exploitability 4.799949/4.799949
+river li limit Some(20480) plane false: nb 2/2 ncap 294 wrows 8/8 exploitability 4.809530/4.809530
+river li limit Some(20480) plane true: nb 2/2 ncap 294 wrows 8/8 exploitability 4.799949/4.799949
+river li limit Some(16384) plane false: nb 2/2 ncap 208 wrows 8/8 exploitability 4.809530/4.809530
+river li limit Some(16384) plane true: nb 2/2 ncap 208 wrows 8/8 exploitability 4.799949/4.799949
+river li limit Some(12288) plane false: nb 2/1 ncap 175 wrows 8/4 exploitability 4.809530/4.809530
+river li limit Some(12288) plane true: nb 2/1 ncap 175 wrows 8/4 exploitability 4.799949/4.799949
+test gpu_cubecl::tests::gpu_cubecl_wgsl_compact_matches_the_cpu_kernel ... CubeCL runtime wgpu<wgsl>: 1024
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10266; EV OOP 46.79864 / 46.79745; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.156
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10266; EV OOP 46.79864 / 46.79745; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.156
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10266; EV OOP 46.79864 / 46.79745; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.156
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.10266; EV OOP 46.79864 / 46.79745; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.156
+Ks 7d 2c 5h CompactLevers { trim: false, share: false }: compact exploitability CPU 0.15045, other rounding 0.15453, CubeCL 0.15080; EV OOP 43.93936 / 43.93939; action frequencies CPU-vs-other 0.050 points, CubeCL-vs-CPU 0.049
+Ks 7d 2c 5h CompactLevers { trim: false, share: true }: compact exploitability CPU 0.15045, other rounding 0.15453, CubeCL 0.15080; EV OOP 43.93936 / 43.93939; action frequencies CPU-vs-other 0.050 points, CubeCL-vs-CPU 0.049
+Ks 7d 2c 5h CompactLevers { trim: true, share: false }: compact exploitability CPU 0.15833, other rounding 0.15453, CubeCL 0.15718; EV OOP 43.93949 / 43.93936; action frequencies CPU-vs-other 0.021 points, CubeCL-vs-CPU 0.021
+Ks 7d 2c 5h CompactLevers { trim: true, share: true }: compact exploitability CPU 0.15833, other rounding 0.15453, CubeCL 0.15718; EV OOP 43.93949 / 43.93936; action frequencies CPU-vs-other 0.021 points, CubeCL-vs-CPU 0.021
+test gpu_cubecl::tests::gpu_cubecl_wgsl_encoder_matches_the_cpu ... CubeCL runtime wgpu<wgsl>: 1024
+CubeCL 8-bit encoder: 117 of 163 rows differ from the CPU (182320 codes)
+test gpu_cubecl::tests::gpu_cubecl_wgsl_matches_the_cpu_kernel ... CubeCL runtime wgpu<wgsl>: 1024
+Ks 7d 2c 5h 9s units 1: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287845, strategy gap largest 4.23e-6 mean 9.87e-8
+Ks 7d 2c 5h 9s units 4: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287845, strategy gap largest 4.23e-6 mean 9.87e-8
+Ks 7d 2c 5h 9s units 48: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287845, strategy gap largest 4.23e-6 mean 9.87e-8
+Qh Jd 4c 4s 9h units 1: exploitability 0.232339 vs 0.232321, OOP EV 29.927776 vs 29.927781, strategy gap largest 3.90e-5 mean 3.06e-6
+Qh Jd 4c 4s 9h units 4: exploitability 0.232339 vs 0.232321, OOP EV 29.927776 vs 29.927781, strategy gap largest 3.90e-5 mean 3.06e-6
+Qh Jd 4c 4s 9h units 48: exploitability 0.232339 vs 0.232321, OOP EV 29.927776 vs 29.927781, strategy gap largest 3.90e-5 mean 3.06e-6
+wide river: exploitability 0.194558 vs 0.194558, OOP EV 45.131889 vs 45.131888, strategy gap largest 3.70e-5 mean 3.58e-7
+turn units 1: exploitability 0.307396 vs 0.309012, OOP EV 52.869637 vs 52.870981, strategy gap largest 3.52e-1 mean 3.26e-3
+turn units 6: exploitability 0.307396 vs 0.309012, OOP EV 52.869637 vs 52.870981, strategy gap largest 3.52e-1 mean 3.26e-3
+turn units 48: exploitability 0.307396 vs 0.309012, OOP EV 52.869637 vs 52.870981, strategy gap largest 3.52e-1 mean 3.26e-3
+low_memory river: exploitability 0.21859 vs 0.21859
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 155 filtered out; finished in 40.75s
+test gpu_check::tests::river_f32_and_16bit_against_the_cpu ... gpu-vs-cpu river-f32 on cubecl: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequencies 0.000 points (reference null)
+gpu-vs-cpu river-16bit on cubecl: exploitability CPU 0.03551 GPU 0.03553, EV gap 0.00005, frequencies 0.000 points (reference 0.0005)
+test gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu ... cubecl, frozen: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+test gpu_lock_tests::a_lock_after_a_solve_warm_starts_as_the_cpu ... river, lock after 60 iterations on cubecl: exploitability 0.03890 vs CPU 0.03890, EV [47.74670306091261, 52.253297793558005] vs [47.74670298922219, 52.25329787795608]
+test gpu_lock_tests::compact_turn_locks_match_the_cpu ... turn compact, lock at the turn root on cubecl: exploitability 0.05249 vs CPU 0.04723, EV [45.93596622129147, 54.06403377870853] vs [45.93606403561173, 54.06393705622332]
+test gpu_lock_tests::f32_sums_against_the_cpu_f64_sums ... ignored, measurement
+test gpu_lock_tests::frozen_hands_and_locked_nodes_match_the_cpu ... turn, frozen hands and a locked node on cubecl: exploitability 4.49790 vs CPU 4.50189, EV [71.12144724945433, 28.87855472897489] vs [71.1214603069481, 28.878541689338245]
+test gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation ... cubecl, tiny 1e-5, player 0: readout vs f64 evaluation, largest relative gap 8.62e-7
+test gpu_lock_tests::isomorphic_trees_lock_as_the_cpu ... iso turn, symmetric root lock on cubecl: exploitability 0.16092 vs CPU 0.16164, EV [46.5832427950239, 53.416759880654425] vs [46.58312770551019, 53.416875567512434]
+iso turn, lock on one runout on cubecl: exploitability 0.31773 vs CPU 0.31883, EV [50.81756128236489, 49.1824394899412] vs [50.817097789136135, 49.18290036051037]
+test gpu_lock_tests::low_memory_locks_match_the_cpu ... turn low_memory, lock after a parked solve on cubecl: exploitability 0.04748 vs CPU 0.04480, EV [51.79305081109782, 48.20694946905017] vs [51.79313097980524, 48.20686976601921]
+test gpu_lock_tests::river_locks_match_the_cpu ... river, per-combo and range locks on cubecl: exploitability 0.00319 vs CPU 0.00319, EV [59.10298076128525, 40.89701921905383] vs [59.10298061454768, 40.897018979286564]
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 152 filtered out; finished in 5.46s

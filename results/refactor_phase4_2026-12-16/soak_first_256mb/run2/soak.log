@@ -1,0 +1,49 @@
+    Finished `release` profile [optimized] target(s) in 0.20s
+     Running tests/soak.rs (~/Code/.theta-target-c/release/deps/soak-0a328975436dc290)
+
+running 1 test
+soak: round 25 / 300, 15 s, rss 281 MB
+soak: round 50 / 300, 23 s, rss 460 MB
+soak: round 75 / 300, 31 s, rss 428 MB
+soak: round 100 / 300, 40 s, rss 463 MB
+soak: round 125 / 300, 51 s, rss 512 MB
+test soak_memory_growth has been running for over 60 seconds
+soak: round 150 / 300, 71 s, rss 615 MB
+soak: round 175 / 300, 124 s, rss 510 MB
+soak: round 200 / 300, 164 s, rss 577 MB
+soak: round 225 / 300, 189 s, rss 547 MB
+soak: round 250 / 300, 203 s, rss 511 MB
+soak: round 275 / 300, 239 s, rss 526 MB
+soak: round 300 / 300, 263 s, rss 522 MB
+soak: 300 rounds in 264 s (THETA_THREADS=4)
+rss after round 1: 16.4 MB
+rss after round 50 (reference: every kind of work has run, one-time loads in): 460.1 MB
+rss after round 300: 521.6 MB (+61.5 MB over the reference, 0.25 MB per round; +505.2 MB over round 1)
+peak rss: 627.8 MB
+open postflop solves at the end: 300 (budget THETA_OPEN_SOLVES_MB=256; 10 read back from disk or memory)
+rss after postflop_close all: 490.7 MB (+30.6 MB against the reference)
+verdict: RETURNS: memory goes back to the reference once the solves are closed
+resource manager at the end, before closing:
+  {"name":"postflop.spots","entries":300,"resident_bytes":127504848,"max_entries":0,"max_bytes":268435456,"idle_seconds":null,"dropped":0,"expired":0,"spilled":0}
+  {"name":"play.locks","entries":53,"resident_bytes":0,"max_entries":0,"max_bytes":0,"idle_seconds":600,"dropped":0,"expired":0,"spilled":0}
+  {"name":"play.blueprints","entries":1,"resident_bytes":0,"max_entries":8,"max_bytes":0,"idle_seconds":null,"dropped":0,"expired":0,"spilled":0}
+  {"name":"study.line_stats","entries":0,"resident_bytes":0,"max_entries":0,"max_bytes":0,"idle_seconds":null,"dropped":0,"expired":0,"spilled":0}
+  {"name":"study.reports","entries":30,"resident_bytes":130066,"max_entries":64,"max_bytes":268435456,"idle_seconds":null,"dropped":0,"expired":0,"spilled":0}
+  {"name":"postflop.models","entries":0,"resident_bytes":0,"max_entries":0,"max_bytes":0,"idle_seconds":null,"dropped":0,"expired":0,"spilled":0}
+  {"name":"play.equity","entries":4,"resident_bytes":0,"max_entries":4,"max_bytes":0,"idle_seconds":null,"dropped":33,"expired":0,"spilled":0}
+  {"name":"play.solves","entries":6,"resident_bytes":0,"max_entries":6,"max_bytes":0,"idle_seconds":null,"dropped":58,"expired":0,"spilled":0}
+
+
+thread 'soak_memory_growth' (78126389) panicked at crates/theta-api/tests/soak.rs:179:9:
+memory 30.6 MB above the reference after closing (limit 0 MB)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test soak_memory_growth ... FAILED
+
+failures:
+
+failures:
+    soak_memory_growth
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 263.69s
+
+error: test failed, to rerun pass `-p theta-api --test soak`

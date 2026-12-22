@@ -1,0 +1,12 @@
+== play_session.json: 16 differences
+  added big_blind: 8 times, e.g. /steps/0/json/hand/big_blind = 200
+  added blinds: 8 times, e.g. /steps/0/json/hand/blinds = "100/200(200)"
+== play_stateless_rules.json: 8 differences
+  added big_blind: 4 times, e.g. /steps/0/json/hand/big_blind = 200
+  added blinds: 4 times, e.g. /steps/0/json/hand/blinds = "100(25)/200(25)"
+== play_tournament.json: 47 differences
+  added big_blind: 8 times, e.g. /steps/0/json/hand/big_blind = 20
+  added blinds: 16 times, e.g. /steps/0/json/hand/blinds = "10/20"
+  added level_blinds: 7 times, e.g. /steps/4/json/stats/tournament/by_level/0/level_blinds = "10/20"
+  added level_length_ms: 8 times, e.g. /steps/0/json/tournament/level_length_ms = "<masked>"
+  added next_blinds: 8 times, e.g. /steps/0/json/tournament/next_blinds = "15/30"

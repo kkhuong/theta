@@ -1,0 +1,24 @@
+{
+  "name": "Custom",
+  "folders": [],
+  "structures": [
+    {
+      "name": "MTTThree",
+      "prizes": {
+        "1": 50.0,
+        "2": 30.0,
+        "3": 20.0
+      }
+    },
+    {
+      "name": "PKOThree",
+      "bountyType": "PKO",
+      "progressiveFactor": 0.5,
+      "prizes": {
+        "1": 50.0,
+        "2": 30.0,
+        "3": 20.0
+      }
+    }
+  ]
+}

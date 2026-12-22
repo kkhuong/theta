@@ -1,0 +1,2265 @@
+--- a/theta/crates/theta-postflop/src/solver.rs	2026-12-14 18:08:44
++++ b/theta/crates/theta-postflop/src/solver.rs	2026-12-14 15:32:58
+@@ -17,11 +17,13 @@
+ //! action that way, with the file float `16` at `0x140361020`, and still
+ //! divides the sum exactly.
+ //! `iterate_v4_large` is the f32 update for two or more actions. Two
+-//! through sixteen use the checked callees. Seventeen or more take the
+-//! inline body: one Newton step on `vrsqrtps`, and fronts `0..11` plus a
+-//! short tail near `4 * ((A - 1) >> 2)`. The width tail and the
+-//! five-through-sixteen remainder stay on the exact stand-in. `go` calls
+-//! it when the built algorithm is `v4_large`. `iterate_pio_cfr` is the
++//! through four write every lane with raw `vrsqrtps` and `vrcpps` when
++//! the width is at least 8. Width below 8 is the scalar Newton body.
++//! Five through sixteen still split the eight-wide raw lanes from the
++//! Newton remainder. Seventeen or more take the inline body: one Newton
++//! step on `vrsqrtps`, and fronts `0..11` plus a short tail near
++//! `4 * ((A - 1) >> 2)`. `go` calls it when the built algorithm is
++//! `v4_large`. `iterate_pio_cfr` is the
+ //! `pio_cfr` walk.
+ //! `iterate_original_pio` is the flag-0 blend. `Game::iterate` is unchanged.
+ //!
+@@ -879,6 +881,77 @@
+     row.copy_from_slice(&decoded);
+ }
+ 
++/// Bit 31 is stored on this node. `set_strategy` packs both copies and
++/// writes the float round-trip into `strat_sum`.
++pub fn v4_small_held(a: &crate::tree::ActionNode) -> bool {
++    a.v4.is_some()
++}
++
++/// `0x14017f350`, the bit-31 tail of `set_strategy`.
++///
++/// The omitted action is the strict running maximum. Each other action is
++/// `v4_set_word`, stored in increasing action order at planes `0 .. n-2`.
++/// The selector byte is that index. The same words and the same byte are
++/// written at the anchor (`payload + 4*(Q+H)` and `payload + 4*(Q+2*H)`).
++/// A lane at or past the width stores nothing. On a river the lane is the
++/// strength position. `bf` and `g` stay. One child, a missing row, or a
++/// count outside 2..=16 stores nothing.
++pub fn v4_set_strategy_pack(
++    a: &mut crate::tree::ActionNode,
++    hands: &[(Card, Card)],
++    h: usize,
++    raw: &[f32],
++) {
++    let n_act = a.actions.len();
++    if !(2..=16).contains(&n_act) || raw.len() != n_act || h >= hands.len() {
++        return;
++    }
++    let n = hands.len();
++    if a.strat_sum.len() != n_act * n {
++        return;
++    }
++    let width = hand_width(&a.board) as usize;
++    if width == 0 {
++        return;
++    }
++    let (c1, c2) = hands[h];
++    let combo = combo_index(c1, c2);
++    let lane = if a.board.len() == 5 {
++        river_strength_pos(&a.board)[combo] as usize
++    } else {
++        combo
++    };
++    if lane >= width {
++        return;
++    }
++    let n_word = n_act - 1;
++    let Some(v4) = a.v4.as_mut() else {
++        return;
++    };
++    let pair = n_act == 2
++        && v4.front_word.len() == n
++        && v4.front_byte.len() == n
++        && v4.anchor_word.len() == n
++        && v4.anchor_byte.len() == n;
++    let wide = (3..=16).contains(&n_act)
++        && v4.front_word.len() == n_word * n
++        && v4.front_byte.len() == n
++        && v4.anchor_word.len() == n_word * n
++        && v4.anchor_byte.len() == n;
++    if !pair && !wide {
++        return;
++    }
++    let mut words = [0u16; 15];
++    let byte = encode_wide(raw, &mut words[..n_word]);
++    for k in 0..n_word {
++        let at = if pair { h } else { k * n + h };
++        v4.front_word[at] = words[k];
++        v4.anchor_word[at] = words[k];
++    }
++    v4.front_byte[h] = byte;
++    v4.anchor_byte[h] = byte;
++}
++
+ /// Build for `auto` and `v4_small`. `0x140054e50` calls
+ /// `alloc_node_payload` while `0x140395124` is 0. Worker `0x140172670`
+ /// reaches the acting arm `0x140172220`, which packs `1/n` into `*(node)`
+@@ -1395,6 +1468,65 @@
+     }
+ }
+ 
++/// `0x1401960c0`, the bit-30 tail of `set_strategy`.
++///
++/// Source rows `0 .. n-2` are stored as f32 on the front and again on the
++/// anchor. The running `x` planes stay. The last action is not a plane:
++/// `strat_sum` gets the source fronts and `1 - sum` with no floor. A lane
++/// at or past the width stores nothing and returns false. On a river the
++/// lane is the strength position. A missing row stores nothing.
++pub fn v4l_set_strategy_pack(
++    a: &mut crate::tree::ActionNode,
++    hands: &[(Card, Card)],
++    h: usize,
++    raw: &[f32],
++) -> bool {
++    let n_act = a.actions.len();
++    if n_act < 2 || raw.len() != n_act || h >= hands.len() {
++        return false;
++    }
++    let n = hands.len();
++    if a.strat_sum.len() != n_act * n {
++        return false;
++    }
++    let width = hand_width(&a.board) as usize;
++    if width == 0 {
++        return false;
++    }
++    let (c1, c2) = hands[h];
++    let combo = combo_index(c1, c2);
++    let lane = if a.board.len() == 5 {
++        river_strength_pos(&a.board)[combo] as usize
++    } else {
++        combo
++    };
++    if lane >= width {
++        return false;
++    }
++    let expect = (3 * n_act - 2) * n;
++    let n_front = n_act - 1;
++    let mut sum = 0.0f32;
++    {
++        let Some(row) = a.v4_large.as_mut() else {
++            return false;
++        };
++        if row.planes.len() != expect {
++            return false;
++        }
++        for k in 0..n_front {
++            let v = raw[k];
++            row.planes[k * n + h] = v;
++            row.planes[(2 * n_act - 1 + k) * n + h] = v;
++            sum += v;
++        }
++    }
++    for k in 0..n_front {
++        a.strat_sum[k * n + h] = raw[k];
++    }
++    a.strat_sum[n_front * n + h] = 1.0 - sum;
++    true
++}
++
+ fn v4l_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
+     let n_act = a.actions.len();
+     if n_act < 2 {
+@@ -1506,6 +1638,82 @@
+     ]
+ }
+ 
++/// `vmaxss` against a running max. A lone NaN is dropped. Two zeros keep
++/// the second operand's sign.
++fn sse_maxss(cur: f32, src: f32) -> f32 {
++    if cur.is_nan() {
++        return src;
++    }
++    if src.is_nan() {
++        return cur;
++    }
++    if cur == 0.0 && src == 0.0 {
++        return src;
++    }
++    if src > cur { src } else { cur }
++}
++
++/// `0x140131f70`, the bit-15 tail of `set_strategy`.
++///
++/// The winner is the strict running maximum. Its index stays 0 when later
++/// rows are equal, smaller, or unordered. The numerator is regret
++/// `winner` at this hand, replaced by `1` when that lane is `<= 0`. A max
++/// of 0 or a NaN is the scale. Otherwise the scale is the numerator
++/// divided by the winning source. Every regret row becomes `source * scale`.
++/// Strategy rows `0 .. n-2` stay the unscaled source. The last action is
++/// `1 - sum` with no floor. `small` packs those fronts through
++/// `0x14014a630` and floors the remainder at 0. Fewer than two actions
++/// stores nothing.
++pub fn pio_cfr_set_strategy_hand(
++    regrets: &mut [f32],
++    strat: &mut [f32],
++    n: usize,
++    h: usize,
++    source: &[f32],
++    small: bool,
++) {
++    let n_act = source.len();
++    if n_act < 2 || n == 0 || h >= n {
++        return;
++    }
++    if regrets.len() != n_act * n || strat.len() != n_act * n {
++        return;
++    }
++    let mut winner = 0usize;
++    let mut max = sse_maxss(0.0, source[0]);
++    for (i, &p) in source.iter().enumerate().skip(1) {
++        if p > max {
++            winner = i;
++        }
++        max = sse_maxss(max, p);
++    }
++    let old = regrets[winner * n + h];
++    let num = if old <= 0.0 { 1.0 } else { old };
++    let scale = if max == 0.0 || max.is_nan() {
++        max
++    } else {
++        num / source[winner]
++    };
++    for k in 0..n_act {
++        regrets[k * n + h] = source[k] * scale;
++    }
++    if small {
++        let mut row = source.to_vec();
++        quantize_pio_cfr_small(&mut row);
++        for k in 0..n_act {
++            strat[k * n + h] = row[k];
++        }
++        return;
++    }
++    let front = n_act - 1;
++    let mut sum = 0.0f32;
++    for k in 0..front {
++        strat[k * n + h] = source[k];
++        sum += source[k];
++    }
++    strat[front * n + h] = 1.0 - sum;
++}
++
+ /// `set_equal_strats` on a built `pio_cfr` tree.
+ ///
+ /// `0x140133fa0` returns `payload + n * width`, so the stored strategy is
+@@ -1876,15 +2084,35 @@
+             }
+             a.strat_sum[(n_act - 1) * n + h] = 1.0 - acc;
+         }
++    }
++}
++
++/// Width lanes that take `vrcpps` at `0x1400a3afb` and `0x1400a3d47`.
++///
++/// `shrl $3` covers lanes `0 .. width & !7`. A remainder above 3 takes
++/// the same step on the next multiple of 4 (`0x1400a3d47`). Width 1326
++/// leaves 1324 and 1325 on `vdivss`. Width 1081 leaves 1080.
++fn pio_cfr_newton_lane(width: usize, lane: usize) -> bool {
++    let aligned8 = width & !7;
++    if lane < aligned8 {
++        return true;
+     }
++    let rem = width.saturating_sub(aligned8);
++    if rem <= 3 {
++        return false;
++    }
++    lane < aligned8 + (rem & !3)
+ }
+ 
+ /// One hand of the `pio_cfr` regret step. `action_values` and `node_value`
+ /// are f32. For `t < 75` the delta is clamped to `factor * pot * mass`,
+ /// with `factor` 0.35 when `t >= 25` and 0.15 otherwise. Regret is
+ /// `max(old + delta, 0)`. The side weight is `max(regret + 0.075 * delta, 0)`.
+-/// Those weights become the strategy, or `1/n` when their sum is not positive.
+-/// Exact division stands in for one Newton step on `vrcpps`.
++/// A zero sum stores `1/n` on the first `n - 1` actions. `newton` is the
++/// vector lane: `r = vrcpps(sum)`, then `weight * (r + r - r * (sum * r))`.
++/// The scalar tail divides each of those weights with `vdivss`. A NaN sum
++/// takes `1/n` only on that tail (`vcomiss` / `je`). The last action is
++/// `1 - sum` of the fronts on both tails.
+ fn pio_cfr_hand(
+     old: &[f32],
+     action_values: &[f32],
+@@ -1892,6 +2120,7 @@
+     t: u32,
+     pot: f32,
+     mass: f32,
++    newton: bool,
+     regrets: &mut [f32],
+     strat: &mut [f32],
+ ) {
+@@ -1923,15 +2152,34 @@
+     if n == 0 {
+         return;
+     }
+-    if !(sum > 0.0) {
+-        let uniform = 1.0 / n as f32;
+-        strat.fill(uniform);
++    let uniform = 1.0 / n as f32;
++    // Both tails write the first `n - 1` planes. The last action is the
++    // residual `pio_cfr_played` reads back.
++    let front = n - 1;
++    if newton {
++        if sum == 0.0 {
++            for s in strat.iter_mut().take(front) {
++                *s = uniform;
++            }
++        } else {
++            let r = rcp_raw(sum);
++            let inv = (r + r) - r * (sum * r);
++            for s in strat.iter_mut().take(front) {
++                *s *= inv;
++            }
++        }
++    } else if !(sum > 0.0) {
++        for s in strat.iter_mut().take(front) {
++            *s = uniform;
++        }
+     } else {
+         let inv = 1.0 / sum;
+-        for s in strat.iter_mut() {
++        for s in strat.iter_mut().take(front) {
+             *s *= inv;
+         }
+     }
++    let acc: f32 = strat.iter().take(front).sum();
++    strat[front] = 1.0 - acc;
+ }
+ 
+ /// `0x140123630` on one 1,326-lane plane. `canon[i] == i` assigns
+@@ -2104,6 +2352,7 @@
+                     }
+                 }
+                 let pot = a.pot as f32;
++                let width = hand_width(&a.board) as usize;
+                 let mut old = vec![0.0f32; n_act];
+                 let mut av = vec![0.0f32; n_act];
+                 let mut rr = vec![0.0f32; n_act];
+@@ -2113,7 +2362,19 @@
+                         old[i] = a.regrets[i * n + h];
+                         av[i] = vals[i][h] as f32;
+                     }
+-                    pio_cfr_hand(&old, &av, v[h] as f32, t, pot, mass[h] as f32, &mut rr, &mut ss);
++                    let (c1, c2) = g.hands[p][h];
++                    let newton = pio_cfr_newton_lane(width, combo_index(c1, c2));
++                    pio_cfr_hand(
++                        &old,
++                        &av,
++                        v[h] as f32,
++                        t,
++                        pot,
++                        mass[h] as f32,
++                        newton,
++                        &mut rr,
++                        &mut ss,
++                    );
+                     if small {
+                         quantize_pio_cfr_small(&mut ss);
+                     }
+@@ -2410,6 +2671,25 @@
+     }
+ }
+ 
++/// Flag-0 `set_strategy` (`0x140139180` with bits 15, 30, and 31 clear).
++///
++/// Rows `0 .. n-2` stay the source floats. The last action is `1 - sum`
++/// with no floor. `small` is bit `0x2000`: those fronts take `0x140131370`
++/// and the last action is `max(0, 1 - sum)`. Fewer than two actions stores
++/// nothing.
++pub fn original_pio_set_strategy_hand(row: &mut [f32], small: bool) {
++    if row.len() < 2 {
++        return;
++    }
++    if small {
++        quantize_original_pio_small(row);
++        return;
++    }
++    let front = row.len() - 1;
++    let sum: f32 = row[..front].iter().sum();
++    row[front] = 1.0 - sum;
++}
++
+ /// Pack the first `n - 1` actions and rebuild the last as `max(0, 1 - sum)`.
+ fn quantize_original_pio_small(row: &mut [f32]) {
+     let n = row.len();
+@@ -2468,19 +2748,76 @@
+     s
+ }
+ 
++/// `vrcpps` lanes of `weight = p / (p + 0.07)` in `0x14008f4e0`.
++///
++/// Width above 7 takes `vrcpps` on lanes `0 .. width & !7` (`0x140092c4d`).
++/// A remainder above 3 takes exact `vdivps` on action 0 (`0x140092ddc`) and
++/// the same `vrcpps` step on every later action (`0x140093233`, `0x140093660`).
++/// The scalar tail is `vdivss`. Width 1326 leaves 1324 and 1325 on `vdivss`,
++/// and leaves 1320..1323 exact only for action 0. Width 1081 leaves 1080.
++fn original_pio_weight_newton(width: usize, lane: usize, action: usize) -> bool {
++    if width <= 7 || lane >= width {
++        return false;
++    }
++    let ymm = width & !7;
++    if lane < ymm {
++        return true;
++    }
++    let rem = width - ymm;
++    rem > 3 && lane < ymm + 4 && action != 0
++}
++
++/// `vrcpps` lanes of `alpha`'s reach reciprocal. Groups of 4 (`0x1400942f7`)
++/// cover lanes `0 .. width & !3` when the width is above 3. The tail is
++/// `vdivss` (`0x140096878`).
++fn original_pio_alpha_newton(width: usize, lane: usize) -> bool {
++    if width <= 3 || lane >= width {
++        return false;
++    }
++    lane < (width & !3)
++}
++
++/// `vrcpps` lanes of `pos / sum_pos`. Same split as the last action's weight:
++/// ymm below `width & !7` (`0x1400945c3`), then four `vrcpps` lanes when the
++/// remainder is above 3 (`0x1400946d5`). The scalar tail is `vdivss`.
++fn original_pio_target_newton(width: usize, lane: usize) -> bool {
++    if width <= 7 || lane >= width {
++        return false;
++    }
++    let ymm = width & !7;
++    if lane < ymm {
++        return true;
++    }
++    let rem = width - ymm;
++    rem > 3 && lane < ymm + 4
++}
++
++/// Unfused `vrcpps` step `r + r - r * (x * r)`, or exact `1/x` on a `vdivss` lane.
++fn original_pio_recip(x: f32, newton: bool) -> f32 {
++    if !newton {
++        return 1.0 / x;
++    }
++    let r = rcp_raw(x);
++    (r + r) - r * (x * r)
++}
++
+ /// One hand of the `original_pio` blend. `old` is the stored rows, and only
+ /// the first `n - 1` of them are read. The last action played this hand is
+-/// `max(1 - sum, 0)`. `weight = p / (p + 0.07)`. `alpha` is 0 when `reach`
+-/// is not greater than f64 `5e-5`, and otherwise `min(0.7, scale * acc / reach)`.
+-/// The stored fronts become `old * (1 - alpha) + alpha * target`, with
+-/// `target = pos / sum_pos` when `sum_pos > 2e-5` and 0 otherwise. The last
+-/// slot is the residual `max(1 - sum of those fronts, 0)`, which is what the
+-/// next iteration plays. Exact division stands in for one Newton step.
++/// `max(1 - sum, 0)`. `weight = p / (p + 0.07)`. A vector lane multiplies `p`
++/// by one Newton step on `p + 0.07`. `alpha` is 0 when `reach` is not greater
++/// than f64 `5e-5`, and otherwise `min(0.7, (scale * acc) / reach)`, with that
++/// reciprocal a Newton step on the 4-wide body. The stored fronts become
++/// `old * (1 - alpha) + alpha * target`, with `target = pos / sum_pos` when
++/// `sum_pos > 2e-5` and 0 otherwise. The last slot is the residual
++/// `max(1 - sum of those fronts, 0)`. `width` and `lane` are the strategy
++/// stride and the combo index.
+ fn original_pio_hand(
+     old: &[f32],
+     action_values: &[f32],
+     reach: f32,
+     scale: f32,
++    width: usize,
++    lane: usize,
+     strat: &mut [f32],
+ ) {
+     let n = old.len();
+@@ -2498,7 +2835,12 @@
+     let mut ev = 0.0f32;
+     let mut weight = vec![0.0f32; n];
+     for i in 0..n {
+-        weight[i] = p[i] / (p[i] + ORIGINAL_PIO_WEIGHT);
++        let x = p[i] + ORIGINAL_PIO_WEIGHT;
++        weight[i] = if original_pio_weight_newton(width, lane, i) {
++            p[i] * original_pio_recip(x, true)
++        } else {
++            p[i] / x
++        };
+         ev += p[i] * action_values[i];
+     }
+     let mut sum_pos = 0.0f32;
+@@ -2510,8 +2852,14 @@
+         sum_pos += pos[i];
+         acc += d.abs() * weight[i];
+     }
++    let alpha_newton = original_pio_alpha_newton(width, lane);
+     let alpha = if f64::from(reach) > ORIGINAL_PIO_REACH {
+-        let raw = scale * acc / reach;
++        let prod = scale * acc;
++        let raw = if alpha_newton {
++            prod * original_pio_recip(reach, true)
++        } else {
++            prod / reach
++        };
+         if raw < ORIGINAL_PIO_CAP {
+             raw
+         } else {
+@@ -2521,10 +2869,20 @@
+         0.0
+     };
+     if sum_pos > ORIGINAL_PIO_POS {
+-        let inv = 1.0 / sum_pos;
++        let target_newton = original_pio_target_newton(width, lane);
++        let inv = if target_newton {
++            original_pio_recip(sum_pos, true)
++        } else {
++            0.0
++        };
++        let keep = 1.0 - alpha;
+         for i in 0..front {
+-            let target = pos[i] * inv;
+-            strat[i] = old[i] * (1.0 - alpha) + alpha * target;
++            let target = if target_newton {
++                pos[i] * inv
++            } else {
++                pos[i] / sum_pos
++            };
++            strat[i] = old[i] * keep + alpha * target;
+         }
+     } else {
+         let keep = 1.0 - alpha;
+@@ -2659,6 +3017,7 @@
+                 }
+                 let den = original_pio_den(a.pot, &a.children[0]);
+                 let scale = original_pio_scale(step, a.board.len(), den);
++                let width = hand_width(&a.board) as usize;
+                 let mut old = vec![0.0f32; n_act];
+                 let mut av = vec![0.0f32; n_act];
+                 let mut ss = vec![0.0f32; n_act];
+@@ -2667,7 +3026,16 @@
+                         old[i] = a.strat_sum[i * n + h];
+                         av[i] = vals[i][h] as f32;
+                     }
+-                    original_pio_hand(&old, &av, mass[h] as f32, scale, &mut ss);
++                    let (c1, c2) = g.hands[p][h];
++                    original_pio_hand(
++                        &old,
++                        &av,
++                        mass[h] as f32,
++                        scale,
++                        width,
++                        combo_index(c1, c2),
++                        &mut ss,
++                    );
+                     if small {
+                         quantize_original_pio_small(&mut ss);
+                     }
+@@ -3594,6 +3962,14 @@
+     let c001 = f32::from_bits(0x3c23d70a);
+     let eps = f32::from_bits(0x358637bd);
+     let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
++    let width = hand_width(&a.board) as usize;
++    let lane_of = |h: usize| -> usize {
++        let (c1, c2) = g.hands[a.player][h];
++        strength
++            .as_ref()
++            .map(|pos| pos[combo_index(c1, c2)] as usize)
++            .unwrap_or_else(|| combo_index(c1, c2))
++    };
+ 
+     let shown = {
+         let row = a.v4.as_mut().unwrap();
+@@ -3601,7 +3977,10 @@
+         let mut count = 0u32;
+         let mut saved: Vec<(f32, f32, f32, f32)> = vec![(0.0, 0.0, 0.0, 0.0); n];
+         for h in 0..n {
+-            if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
++            if !(gate[h] > 0.0)
++                || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref())
++                || lane_of(h) >= width
++            {
+                 continue;
+             }
+             let (fw0, fw1) = decode_pair(row.front_word[h], row.front_byte[h]);
+@@ -3618,9 +3997,13 @@
+         let use_front_for_anchor = t <= 1.0;
+         let mut shown = vec![None; n];
+         for h in 0..n {
+-            if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
++            if !(gate[h] > 0.0)
++                || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref())
++                || lane_of(h) >= width
++            {
+                 continue;
+             }
++            let at = lane_of(h);
+             let (d0, d1, fw0, fw1) = saved[h];
+             let (aw0, aw1) = decode_pair(row.anchor_word[h], row.anchor_byte[h]);
+             let (qw0, qw1) = if use_front_for_anchor {
+@@ -3634,11 +4017,11 @@
+             let x1 = bf1 * row.g * c08 + c02 * d1 * d1;
+             row.bf[h] = pack_half(x0 * recip);
+             row.bf[n + h] = pack_half(x1 * recip);
+-            // Lanes below `n & !7` are the 8-wide body: raw `vrsqrtps`, then
+-            // `0.5 * vrcpps(q)`, then `vrcpps` of the sum. The tail is the
+-            // scalar loop: one Newton step on `vrsqrtss`, exact `0.5 / q`,
+-            // and one exact `1 / sum`.
+-            let vector = h < (n & !7);
++            // Lanes below `width & !7` are the 8-wide body: raw `vrsqrtps`,
++            // then `0.5 * vrcpps(q)`, then `vrcpps` of the sum. The tail is
++            // the scalar loop: one Newton step on `vrsqrtss`, exact `0.5 / q`,
++            // and one exact `1 / sum`. A river lane is the strength position.
++            let vector = at < (width & !7);
+             let (y0, y1) = if vector {
+                 (rsqrt_raw(x0 + c_street), rsqrt_raw(x1 + c_street))
+             } else {
+@@ -3752,6 +4135,14 @@
+     let a_f = n_act as f32;
+     let n_word = n_act - 1;
+     let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
++    let width = hand_width(&a.board) as usize;
++    let lane_of = |h: usize| -> usize {
++        let (c1, c2) = g.hands[a.player][h];
++        strength
++            .as_ref()
++            .map(|pos| pos[combo_index(c1, c2)] as usize)
++            .unwrap_or_else(|| combo_index(c1, c2))
++    };
+ 
+     let shown = {
+         let Some(row) = a.v4.as_mut() else {
+@@ -3769,7 +4160,10 @@
+         let mut count = 0u32;
+         let mut saved: Vec<Option<([f32; 16], [f32; 16])>> = vec![None; n];
+         for h in 0..n {
+-            if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
++            if !(gate[h] > 0.0)
++                || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref())
++                || lane_of(h) >= width
++            {
+                 continue;
+             }
+             let mut words = [0u16; 15];
+@@ -3810,10 +4204,16 @@
+                 &mut anchor[..n_act],
+             );
+             let slot = if use_front { w } else { anchor };
+-            let vector = n_act <= 4 && h < (n & !7);
+-            // Aligned 8-hand chunks of `0x1401728e0`. The tail
+-            // (`h >= width & !7`) stays on the Newton step below.
+-            let bulk = n_act > 4 && h < (n & !7);
++            let at = lane_of(h);
++            if at >= width {
++                continue;
++            }
++            let aligned = at < (width & !7);
++            let vector = n_act <= 4 && aligned;
++            // Aligned lanes of `0x1401728e0`. The tail
++            // (`at >= width & !7`) stays on the Newton step below.
++            // A river lane is the strength position.
++            let bulk = n_act > 4 && aligned;
+             let mut q = [0.0f32; 16];
+             for k in 0..n_act {
+                 let bf = unpack_half(row.bf[k * n + h]);
+@@ -4335,11 +4735,14 @@
+ /// with mix `6/t`. The last action and the last anchor are `1 - sum`,
+ /// the vector subtract at `0x14032a50c` and `0x14032aca1`. The scalar
+ /// tail's `max(1 - sum, 0)` runs only when the width word is below 8.
+-/// `1/sqrt` stands in for raw `vrsqrtps`, and the divide stands in for raw
+-/// `vrcpps`. A negative `q` is still bit-logged: the vector body has no
+-/// `q > 0` test. The front is stored whenever the sum is finite and
+-/// nonzero, which is the `vrcpps` of that sum. Five through sixteen
+-/// actions use `v4l_update_wide`.
++/// Width at least 8 writes every lane with raw `vrsqrtps` and `vrcpps`.
++/// The main loop covers `0 .. width & !7`. The pass at `width - 8` is that
++/// same body, masked to the lanes the main loop missed (`0x14032a45e`).
++/// Width below 8 is the scalar Newton body. A river lane is the strength
++/// position. A hand with no lane is not stored. A negative `q` is still
++/// bit-logged: the vector body has no `q > 0` test. The front is stored
++/// whenever the sum is finite and nonzero. Five through sixteen actions
++/// use `v4l_update_wide`.
+ fn v4l_update(
+     a: &mut crate::tree::ActionNode,
+     vals: &[Vec<f64>],
+@@ -4359,6 +4762,7 @@
+         return;
+     }
+     let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
++    let width = hand_width(&a.board) as usize;
+     let Some(row) = a.v4_large.as_mut() else {
+         return;
+     };
+@@ -4385,6 +4789,16 @@
+         if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+             continue;
+         }
++        let (c1, c2) = g.hands[a.player][h];
++        let at = strength
++            .as_ref()
++            .map(|pos| pos[combo_index(c1, c2)] as usize)
++            .unwrap_or_else(|| combo_index(c1, c2));
++        if at >= width {
++            continue;
++        }
++        // `0x14032a43e`: width >= 8 keeps the raw body for every lane.
++        let vector = width >= 8;
+         let mut w = [0.0f32; 4];
+         let mut acc = 0.0;
+         for k in 0..n_act - 1 {
+@@ -4411,7 +4825,6 @@
+             asum += anchor[k];
+         }
+         anchor[n_act - 1] = 1.0 - asum;
+-        let vector = h < (n & !7);
+         let mut adj = [0.0f32; 4];
+         let mut sum = 0.0;
+         for k in 0..n_act {
+@@ -4472,8 +4885,11 @@
+ /// `30 < t < 30.5`, each stored anchor becomes `p`. From `t >= 30.5`
+ /// each stored anchor becomes `mix * p + (1 - mix) * anchor`. The last
+ /// action of an eight-wide hand is the vector `1 - sum`. An eight-wide
+-/// sum is inverted whenever it is finite and not zero. A negative `q`
+-/// on those hands is still bit-logged.
++/// sum is `vrcpps` whenever it is finite and not zero (`0x14018dc7f`).
++/// A negative `q` on those hands is still bit-logged. The lane is the
++/// strength position on a river and the combo index otherwise. Lanes
++/// below `width & !7` take the eight-wide body. Lanes from there up to
++/// the width take the remainder. A lane at or past the width is not stored.
+ fn v4l_update_wide(
+     a: &mut crate::tree::ActionNode,
+     vals: &[Vec<f64>],
+@@ -4510,6 +4926,7 @@
+     // `0x140361300`, the floor on `w * inner`. `0x140361320` is the `q` test.
+     let floor_w = f32::from_bits(0x358637bd);
+     let tiny = f32::from_bits(0x2b8cbccc);
++    let width = hand_width(&a.board) as usize;
+     let mut w = [0.0f32; 16];
+     let mut d = [0.0f32; 16];
+     let mut x = [0.0f32; 16];
+@@ -4517,14 +4934,24 @@
+     let mut adj = [0.0f32; 16];
+     for h in 0..n {
+         if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
++            continue;
++        }
++        let (c1, c2) = g.hands[a.player][h];
++        let at = strength
++            .as_ref()
++            .map(|pos| pos[combo_index(c1, c2)] as usize)
++            .unwrap_or_else(|| combo_index(c1, c2));
++        if at >= width {
+             continue;
+         }
++        // `0x14018d0d0` runs the raw body while `width & !7` is above the
++        // lane. `0x14018e41f` sends the lanes from there to the remainder.
++        let vector = at < (width & !7);
+         let mut acc = 0.0;
+         for k in 0..n_act - 1 {
+             w[k] = row.planes[k * n + h];
+             acc += w[k];
+         }
+-        let vector = h < (n & !7);
+         w[n_act - 1] = if vector {
+             1.0 - acc
+         } else {
+@@ -4592,9 +5019,10 @@
+         } else if !(sum > 0.0) {
+             continue;
+         }
++        let inv = if vector { rcp_raw(sum) } else { 0.0 };
+         let mut psum = 0.0;
+         for k in 0..n_act - 1 {
+-            let p = adj[k] / sum;
++            let p = if vector { adj[k] * inv } else { adj[k] / sum };
+             row.planes[k * n + h] = p;
+             if !frozen {
+                 let ai = (2 * n_act - 1 + k) * n + h;
+@@ -4954,10 +5382,157 @@
+         } else {
+             out[i] = stored_prob(words[k]);
+             k += 1;
++        }
++    }
++}
++
++/// `0x14013ed30`. Bits 0 and 7 both clear, or a null payload, store nothing.
++/// Bit 30 calls `0x140196810` and wins over bit 31. Bit 31 calls
++/// `0x140185e90`. One child or a zero width stores nothing. Bit 0 copies
++/// every lane below the width. Bit 7, with bit 0 clear, copies a lane whose
++/// mask byte is nonzero. The front becomes the anchor. `strat_sum` is that
++/// front: the halfword decode, or `1 - sum` with no floor on `v4_large`.
++/// `x`, `bf`, and `g` stay. A river lane is the strength position.
++pub fn v4_lock_copy(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], flags: u64) {
++    let n_act = a.actions.len();
++    if n_act <= 1 || (!a.locked && a.combo_lock.is_none()) {
++        return;
++    }
++    let width = hand_width(&a.board) as usize;
++    if width == 0 {
++        return;
++    }
++    let n = hands.len();
++    if a.strat_sum.len() != n_act * n {
++        return;
++    }
++    let large = flags & 0x4000_0000 != 0;
++    if !large && flags & 0x8000_0000 == 0 {
++        return;
++    }
++    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
++    let mut take = vec![false; n];
++    for h in 0..n {
++        let (c1, c2) = hands[h];
++        let combo = combo_index(c1, c2);
++        let lane = strength
++            .as_ref()
++            .map(|pos| pos[combo] as usize)
++            .unwrap_or(combo);
++        if lane >= width {
++            continue;
+         }
++        take[h] = a.locked
++            || a.combo_lock
++                .as_deref()
++                .is_some_and(|mask| mask.get(lane).is_some_and(|b| *b != 0));
+     }
++    if large {
++        snap_v4_large(a, n_act, n, &take);
++    } else {
++        snap_v4_small(a, n_act, n, &take);
++    }
+ }
+ 
++fn snap_v4_large(a: &mut crate::tree::ActionNode, n_act: usize, n: usize, take: &[bool]) {
++    let n_front = n_act - 1;
++    let expect = (3 * n_act - 2) * n;
++    let mut copied = vec![0.0f32; n * n_front];
++    let mut sums = vec![0.0f32; n];
++    let mut did = vec![false; n];
++    {
++        let Some(row) = a.v4_large.as_mut() else {
++            return;
++        };
++        if row.planes.len() != expect {
++            return;
++        }
++        for h in 0..n {
++            if !take[h] {
++                continue;
++            }
++            let mut sum = 0.0f32;
++            for k in 0..n_front {
++                let v = row.planes[(2 * n_act - 1 + k) * n + h];
++                row.planes[k * n + h] = v;
++                copied[k * n + h] = v;
++                sum += v;
++            }
++            sums[h] = sum;
++            did[h] = true;
++        }
++    }
++    for h in 0..n {
++        if !did[h] {
++            continue;
++        }
++        for k in 0..n_front {
++            a.strat_sum[k * n + h] = copied[k * n + h];
++        }
++        a.strat_sum[n_front * n + h] = 1.0 - sums[h];
++    }
++}
++
++fn snap_v4_small(a: &mut crate::tree::ActionNode, n_act: usize, n: usize, take: &[bool]) {
++    let n_word = n_act - 1;
++    let pair = n_act == 2;
++    let wide = (3..=16).contains(&n_act);
++    if !pair && !wide {
++        return;
++    }
++    let mut decoded = vec![None; n];
++    {
++        let Some(v4) = a.v4.as_mut() else {
++            return;
++        };
++        let ok = if pair {
++            v4.front_word.len() == n
++                && v4.front_byte.len() == n
++                && v4.anchor_word.len() == n
++                && v4.anchor_byte.len() == n
++        } else {
++            v4.front_word.len() == n_word * n
++                && v4.front_byte.len() == n
++                && v4.anchor_word.len() == n_word * n
++                && v4.anchor_byte.len() == n
++        };
++        if !ok {
++            return;
++        }
++        for h in 0..n {
++            if !take[h] {
++                continue;
++            }
++            if pair {
++                v4.front_word[h] = v4.anchor_word[h];
++                v4.front_byte[h] = v4.anchor_byte[h];
++                let (w0, w1) = decode_pair(v4.front_word[h], v4.front_byte[h]);
++                decoded[h] = Some(vec![w0, w1]);
++            } else {
++                for k in 0..n_word {
++                    v4.front_word[k * n + h] = v4.anchor_word[k * n + h];
++                }
++                v4.front_byte[h] = v4.anchor_byte[h];
++                let mut words = [0u16; 15];
++                for k in 0..n_word {
++                    words[k] = v4.front_word[k * n + h];
++                }
++                let mut w = [0.0f32; 16];
++                decode_wide(&words[..n_word], v4.front_byte[h], &mut w[..n_act]);
++                decoded[h] = Some(w[..n_act].to_vec());
++            }
++        }
++    }
++    for (h, row) in decoded.into_iter().enumerate() {
++        let Some(row) = row else {
++            continue;
++        };
++        for (k, v) in row.into_iter().enumerate() {
++            a.strat_sum[k * n + h] = v;
++        }
++    }
++}
++
+ /// Lowest-index argmax in `byte`. The two words are the other actions, in order.
+ #[cfg(test)]
+ fn encode3(p: [f32; 3]) -> (u16, u16, u8) {
+@@ -5046,8 +5621,545 @@
+         assert_eq!(three[0].to_bits(), t3.to_bits());
+         assert_eq!(three[1].to_bits(), t3.to_bits());
+         assert_eq!(three[2].to_bits(), kept3.to_bits());
++    }
++
++    /// `0x14017f350`. Both copies get the compacted pack. A river combo past
++    /// 1080 is written when its strength position is inside 1081. A blocked
++    /// combo is not. `bf` and `g` stay. One child and a missing row store
++    /// nothing.
++    #[test]
++    fn v4_set_strategy_pack_writes_both_copies() {
++        let flop = parse_board("KcQd7h").unwrap();
++        let hands = [(1u8, 0u8), (3, 2)];
++        let mut node = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 2],
++            children: vec![],
++            regrets: vec![0.0; 4],
++            strat_sum: vec![0.5; 4],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: flop.clone(),
++            locked: false,
++            combo_lock: None,
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: Some(crate::tree::V4Small {
++                front_word: vec![7, 8],
++                front_byte: vec![9, 9],
++                anchor_word: vec![3, 4],
++                anchor_byte: vec![5, 5],
++                bf: vec![1, 2, 3, 4],
++                g: 6.0,
++            }),
++            v4_large: None,
++        };
++        v4_set_strategy_pack(&mut node, &hands, 0, &[0.0, 1.0]);
++        v4_set_strategy_pack(&mut node, &hands, 1, &[1.0, 0.0]);
++        let v4 = node.v4.as_ref().unwrap();
++        assert_eq!(v4.front_word, vec![0, 0]);
++        assert_eq!(v4.anchor_word, vec![0, 0]);
++        assert_eq!(v4.front_byte, vec![1, 0]);
++        assert_eq!(v4.anchor_byte, vec![1, 0]);
++        assert_eq!(v4.bf, vec![1, 2, 3, 4]);
++        assert_eq!(v4.g.to_bits(), 6.0f32.to_bits());
++
++        let mut three = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 3],
++            children: vec![],
++            regrets: vec![0.0; 6],
++            strat_sum: vec![0.25; 6],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: flop,
++            locked: false,
++            combo_lock: None,
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: Some(crate::tree::V4Small {
++                front_word: vec![1; 4],
++                front_byte: vec![9, 9],
++                anchor_word: vec![2; 4],
++                anchor_byte: vec![8, 8],
++                bf: vec![9; 6],
++                g: 3.0,
++            }),
++            v4_large: None,
++        };
++        v4_set_strategy_pack(&mut three, &hands, 0, &[0.2, 0.1, 0.7]);
++        v4_set_strategy_pack(&mut three, &hands, 1, &[0.4, 0.4, 0.1]);
++        let w02 = pack_prob(0.2);
++        let w01 = pack_prob(0.1);
++        let w04 = pack_prob(0.4);
++        let v4 = three.v4.as_ref().unwrap();
++        assert_eq!(v4.front_word[0], w02);
++        assert_eq!(v4.front_word[2], w01);
++        assert_eq!(v4.anchor_word[0], w02);
++        assert_eq!(v4.anchor_word[2], w01);
++        assert_eq!(v4.front_byte[0], 2);
++        assert_eq!(v4.anchor_byte[0], 2);
++        assert_eq!(v4.front_word[1], w04);
++        assert_eq!(v4.front_word[3], w01);
++        assert_eq!(v4.anchor_word[1], w04);
++        assert_eq!(v4.anchor_word[3], w01);
++        assert_eq!(v4.front_byte[1], 0);
++        assert_eq!(v4.anchor_byte[1], 0);
++        assert_eq!(v4.bf, vec![9; 6]);
++        assert_eq!(v4.g.to_bits(), 3.0f32.to_bits());
++
++        let river = parse_board("KcQd7h4s2c").unwrap();
++        let ks = crate::cards::parse_card("Ks").unwrap();
++        let kd = crate::cards::parse_card("Kd").unwrap();
++        let kc = crate::cards::parse_card("Kc").unwrap();
++        let live = crate::cards::combo_index(ks, kd);
++        let blocked = crate::cards::combo_index(kc, kd);
++        let pos = crate::eval::river_strength_pos(&river);
++        assert!(live >= 1081);
++        assert!((pos[live] as usize) < 1081);
++        assert_eq!(pos[blocked], u16::MAX);
++        let river_hands = [(ks, kd), (kc, kd)];
++        let mut river_node = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 2],
++            children: vec![],
++            regrets: vec![0.0; 4],
++            strat_sum: vec![0.5; 4],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: river,
++            locked: false,
++            combo_lock: None,
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: Some(crate::tree::V4Small {
++                front_word: vec![7, 8],
++                front_byte: vec![9, 9],
++                anchor_word: vec![3, 4],
++                anchor_byte: vec![5, 5],
++                bf: vec![1, 2, 3, 4],
++                g: 1.5,
++            }),
++            v4_large: None,
++        };
++        v4_set_strategy_pack(&mut river_node, &river_hands, 0, &[0.0, 1.0]);
++        v4_set_strategy_pack(&mut river_node, &river_hands, 1, &[0.0, 1.0]);
++        let v4 = river_node.v4.as_ref().unwrap();
++        assert_eq!(v4.front_word[0], 0);
++        assert_eq!(v4.anchor_word[0], 0);
++        assert_eq!(v4.front_byte[0], 1);
++        assert_eq!(v4.anchor_byte[0], 1);
++        assert_eq!(v4.front_word[1], 8);
++        assert_eq!(v4.anchor_word[1], 4);
++        assert_eq!(v4.front_byte[1], 9);
++        assert_eq!(v4.anchor_byte[1], 5);
++        assert_eq!(v4.bf, vec![1, 2, 3, 4]);
++
++        node.actions.truncate(1);
++        node.strat_sum.truncate(2);
++        let before = node.v4.as_ref().unwrap().front_word.clone();
++        v4_set_strategy_pack(&mut node, &hands, 0, &[1.0]);
++        assert_eq!(node.v4.as_ref().unwrap().front_word, before);
++        node.v4 = None;
++        v4_set_strategy_pack(&mut node, &hands, 0, &[0.0, 1.0]);
++        assert!(node.v4.is_none());
++    }
++
++    /// `0x1401960c0`. Front and anchor get the source floats for every
++    /// action except the last. `x` stays. The last `strat_sum` is `1 - sum`
++    /// with no floor. A blocked river combo is not a lane.
++    #[test]
++    fn v4l_set_strategy_pack_writes_both_ends() {
++        let flop = parse_board("KcQd7h").unwrap();
++        let hands = [(1u8, 0u8), (3, 2)];
++        let mut planes = vec![9.0f32; 8];
++        planes[2] = 3.5;
++        planes[4] = 4.5;
++        let mut node = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 2],
++            children: vec![],
++            regrets: vec![0.0; 4],
++            strat_sum: vec![0.5; 4],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: flop.clone(),
++            locked: false,
++            combo_lock: None,
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: None,
++            v4_large: Some(crate::tree::V4Large { planes }),
++        };
++        assert!(v4l_set_strategy_pack(&mut node, &hands, 0, &[0.2, 0.9]));
++        assert!(!v4l_set_strategy_pack(
++            &mut node,
++            &hands,
++            1,
++            &[0.8]
++        ));
++        let planes = &node.v4_large.as_ref().unwrap().planes;
++        assert_eq!(planes[0].to_bits(), 0.2f32.to_bits());
++        assert_eq!(planes[1].to_bits(), 9.0f32.to_bits());
++        assert_eq!(planes[2].to_bits(), 3.5f32.to_bits());
++        assert_eq!(planes[4].to_bits(), 4.5f32.to_bits());
++        assert_eq!(planes[6].to_bits(), 0.2f32.to_bits());
++        assert_eq!(planes[7].to_bits(), 9.0f32.to_bits());
++        assert_eq!(node.strat_sum[0].to_bits(), 0.2f32.to_bits());
++        assert_eq!(node.strat_sum[2].to_bits(), (1.0f32 - 0.2).to_bits());
++        assert_eq!(node.strat_sum[1].to_bits(), 0.5f32.to_bits());
++
++        let planes3 = vec![8.0f32; 7];
++        let mut three = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 3],
++            children: vec![],
++            regrets: vec![0.0; 3],
++            strat_sum: vec![0.25; 3],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: flop,
++            locked: false,
++            combo_lock: None,
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: None,
++            v4_large: Some(crate::tree::V4Large { planes: planes3 }),
++        };
++        assert!(v4l_set_strategy_pack(
++            &mut three,
++            &hands[..1],
++            0,
++            &[0.6, 0.6, 0.1]
++        ));
++        let planes3 = &three.v4_large.as_ref().unwrap().planes;
++        assert_eq!(planes3[0].to_bits(), 0.6f32.to_bits());
++        assert_eq!(planes3[5].to_bits(), 0.6f32.to_bits());
++        assert_eq!(planes3[1].to_bits(), 0.6f32.to_bits());
++        assert_eq!(planes3[6].to_bits(), 0.6f32.to_bits());
++        assert_eq!(planes3[2].to_bits(), 8.0f32.to_bits());
++        assert_eq!(planes3[3].to_bits(), 8.0f32.to_bits());
++        assert_eq!(planes3[4].to_bits(), 8.0f32.to_bits());
++        assert_eq!(three.strat_sum[0].to_bits(), 0.6f32.to_bits());
++        assert_eq!(three.strat_sum[1].to_bits(), 0.6f32.to_bits());
++        assert_eq!(
++            three.strat_sum[2].to_bits(),
++            (1.0f32 - (0.6 + 0.6)).to_bits()
++        );
++
++        let river = parse_board("KcQd7h4s2c").unwrap();
++        let ks = crate::cards::parse_card("Ks").unwrap();
++        let kd = crate::cards::parse_card("Kd").unwrap();
++        let kc = crate::cards::parse_card("Kc").unwrap();
++        let river_hands = [(ks, kd), (kc, kd)];
++        let river_planes = vec![1.0f32; 8];
++        let mut river_node = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 2],
++            children: vec![],
++            regrets: vec![0.0; 4],
++            strat_sum: vec![0.5; 4],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: river,
++            locked: false,
++            combo_lock: None,
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: None,
++            v4_large: Some(crate::tree::V4Large {
++                planes: river_planes,
++            }),
++        };
++        assert!(v4l_set_strategy_pack(
++            &mut river_node,
++            &river_hands,
++            0,
++            &[0.25, 0.5]
++        ));
++        assert!(!v4l_set_strategy_pack(
++            &mut river_node,
++            &river_hands,
++            1,
++            &[0.25, 0.5]
++        ));
++        let river_planes = &river_node.v4_large.as_ref().unwrap().planes;
++        assert_eq!(river_planes[0].to_bits(), 0.25f32.to_bits());
++        assert_eq!(river_planes[1].to_bits(), 1.0f32.to_bits());
++        assert_eq!(river_planes[6].to_bits(), 0.25f32.to_bits());
++        assert_eq!(river_planes[7].to_bits(), 1.0f32.to_bits());
++        assert_eq!(river_planes[2].to_bits(), 1.0f32.to_bits());
++        assert_eq!(river_node.strat_sum[1].to_bits(), 0.5f32.to_bits());
++        river_node.v4_large = None;
++        assert!(!v4l_set_strategy_pack(
++            &mut river_node,
++            &river_hands,
++            0,
++            &[0.25, 0.5]
++        ));
+     }
+ 
++    /// `0x14013ed30`. A nonzero mask byte copies that lane. A zero byte
++    /// leaves it. Bit 0 copies every in-width lane, including over a zero
++    /// mask. Bit 30 wins and does not touch the halfwords. A flag with
++    /// neither bit stores nothing. One child stores nothing. A river combo
++    /// past 1080 is still a lane when its strength position is inside 1081.
++    /// A blocked combo is not.
++    #[test]
++    fn v4_lock_copy_snaps_the_anchor_onto_the_front() {
++        let flop = parse_board("KcQd7h").unwrap();
++        let hands = [(1u8, 0u8), (3, 2)];
++        let lane0 = crate::cards::combo_index(1, 0);
++        let mut mask = vec![0u8; 1326];
++        mask[lane0] = 1;
++
++        let mut pair = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 2],
++            children: vec![],
++            regrets: vec![0.0; 4],
++            strat_sum: vec![0.25; 4],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: flop.clone(),
++            locked: false,
++            combo_lock: Some(mask.clone()),
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: Some(crate::tree::V4Small {
++                front_word: vec![0, 0],
++                front_byte: vec![0, 1],
++                anchor_word: vec![65535, 100],
++                anchor_byte: vec![0, 1],
++                bf: vec![9, 8, 7, 6],
++                g: 4.0,
++            }),
++            v4_large: None,
++        };
++        v4_lock_copy(&mut pair, &hands, 0x8000_0000);
++        let v4 = pair.v4.as_ref().unwrap();
++        assert_eq!(v4.front_word[0], 65535);
++        assert_eq!(v4.front_byte[0], 0);
++        assert_eq!(v4.front_word[1], 0);
++        assert_eq!(v4.front_byte[1], 1);
++        assert_eq!(v4.bf, vec![9, 8, 7, 6]);
++        assert_eq!(v4.g.to_bits(), 4.0f32.to_bits());
++        let (w0, w1) = decode_pair(65535, 0);
++        assert_eq!(pair.strat_sum[0].to_bits(), w0.to_bits());
++        assert_eq!(pair.strat_sum[2].to_bits(), w1.to_bits());
++        assert_eq!(pair.strat_sum[1].to_bits(), 0.25f32.to_bits());
++        assert_eq!(pair.strat_sum[3].to_bits(), 0.25f32.to_bits());
++
++        pair.locked = true;
++        pair.combo_lock = Some(vec![0; 1326]);
++        v4_lock_copy(&mut pair, &hands, 0x8000_0000);
++        let v4 = pair.v4.as_ref().unwrap();
++        assert_eq!(v4.front_word, vec![65535, 100]);
++        assert_eq!(v4.front_byte, vec![0, 1]);
++        let (a0, a1) = decode_pair(100, 1);
++        assert_eq!(pair.strat_sum[1].to_bits(), a0.to_bits());
++        assert_eq!(pair.strat_sum[3].to_bits(), a1.to_bits());
++
++        let mut three = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 3],
++            children: vec![],
++            regrets: vec![0.0; 6],
++            strat_sum: vec![0.25; 6],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: flop,
++            locked: false,
++            combo_lock: Some(mask),
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: Some(crate::tree::V4Small {
++                front_word: vec![1, 2, 3, 4],
++                front_byte: vec![1, 2],
++                anchor_word: vec![100, 200, 300, 400],
++                anchor_byte: vec![0, 1],
++                bf: vec![9; 6],
++                g: 4.0,
++            }),
++            v4_large: None,
++        };
++        // front is action-major: k * n + h. Anchor the same.
++        v4_lock_copy(&mut three, &hands, 0x8000_0000);
++        let v4 = three.v4.as_ref().unwrap();
++        assert_eq!(v4.front_word[0], 100);
++        assert_eq!(v4.front_word[1], 2);
++        assert_eq!(v4.front_word[2], 300);
++        assert_eq!(v4.front_word[3], 4);
++        assert_eq!(v4.front_byte, vec![0, 2]);
++        assert_eq!(v4.bf, vec![9; 6]);
++        let mut expect = [0.0f32; 3];
++        decode_wide(&[100, 300], 0, &mut expect);
++        assert_eq!(three.strat_sum[0].to_bits(), expect[0].to_bits());
++        assert_eq!(three.strat_sum[2].to_bits(), expect[1].to_bits());
++        assert_eq!(three.strat_sum[4].to_bits(), expect[2].to_bits());
++        assert_eq!(three.strat_sum[1].to_bits(), 0.25f32.to_bits());
++
++        let mut planes = vec![0.0f32; 8];
++        planes[0] = 0.9;
++        planes[1] = 0.8;
++        planes[2] = 3.0;
++        planes[3] = 4.0;
++        planes[4] = 5.0;
++        planes[5] = 6.0;
++        planes[6] = 1.2;
++        planes[7] = 0.3;
++        let mut large = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 2],
++            children: vec![],
++            regrets: vec![0.0; 4],
++            strat_sum: vec![0.25; 4],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: parse_board("KcQd7h").unwrap(),
++            locked: true,
++            combo_lock: Some(vec![0; 1326]),
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: Some(crate::tree::V4Small {
++                front_word: vec![1, 1],
++                front_byte: vec![0, 0],
++                anchor_word: vec![65535, 65535],
++                anchor_byte: vec![0, 0],
++                bf: vec![0; 4],
++                g: 0.0,
++            }),
++            v4_large: Some(crate::tree::V4Large { planes }),
++        };
++        v4_lock_copy(&mut large, &hands, 0x4000_0000 | 0x8000_0000);
++        let planes = &large.v4_large.as_ref().unwrap().planes;
++        assert_eq!(planes[0].to_bits(), 1.2f32.to_bits());
++        assert_eq!(planes[1].to_bits(), 0.3f32.to_bits());
++        assert_eq!(planes[2].to_bits(), 3.0f32.to_bits());
++        assert_eq!(planes[3].to_bits(), 4.0f32.to_bits());
++        assert_eq!(planes[4].to_bits(), 5.0f32.to_bits());
++        assert_eq!(planes[5].to_bits(), 6.0f32.to_bits());
++        assert_eq!(large.strat_sum[0].to_bits(), 1.2f32.to_bits());
++        assert_eq!(large.strat_sum[2].to_bits(), (1.0f32 - 1.2).to_bits());
++        assert_eq!(large.strat_sum[1].to_bits(), 0.3f32.to_bits());
++        assert_eq!(large.strat_sum[3].to_bits(), (1.0f32 - 0.3).to_bits());
++        assert_eq!(large.v4.as_ref().unwrap().front_word, vec![1, 1]);
++
++        let mut planes3 = vec![0.0f32; 7];
++        planes3[0] = 0.9;
++        planes3[1] = 0.8;
++        planes3[2] = 7.0;
++        planes3[3] = 8.0;
++        planes3[4] = 9.0;
++        planes3[5] = 0.2;
++        planes3[6] = 0.4;
++        let mut large3 = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 3],
++            children: vec![],
++            regrets: vec![0.0; 3],
++            strat_sum: vec![0.25; 3],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: parse_board("KcQd7h").unwrap(),
++            locked: true,
++            combo_lock: None,
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: None,
++            v4_large: Some(crate::tree::V4Large { planes: planes3 }),
++        };
++        v4_lock_copy(&mut large3, &hands[..1], 0x4000_0000);
++        let planes3 = &large3.v4_large.as_ref().unwrap().planes;
++        assert_eq!(planes3[0].to_bits(), 0.2f32.to_bits());
++        assert_eq!(planes3[1].to_bits(), 0.4f32.to_bits());
++        assert_eq!(planes3[2].to_bits(), 7.0f32.to_bits());
++        assert_eq!(planes3[3].to_bits(), 8.0f32.to_bits());
++        assert_eq!(planes3[4].to_bits(), 9.0f32.to_bits());
++        assert_eq!(large3.strat_sum[0].to_bits(), 0.2f32.to_bits());
++        assert_eq!(large3.strat_sum[1].to_bits(), 0.4f32.to_bits());
++        assert_eq!(large3.strat_sum[2].to_bits(), (1.0f32 - (0.2 + 0.4)).to_bits());
++
++        large.v4 = None;
++        large.locked = true;
++        large.strat_sum = vec![0.25; 2];
++        large.actions.truncate(1);
++        let before = large.v4_large.as_ref().unwrap().planes.clone();
++        v4_lock_copy(&mut large, &hands[..1], 0x4000_0000);
++        assert_eq!(large.v4_large.as_ref().unwrap().planes, before);
++        assert_eq!(large.strat_sum, vec![0.25; 2]);
++
++        let front = three.v4.as_ref().unwrap().front_word.clone();
++        three.locked = true;
++        three.combo_lock = None;
++        v4_lock_copy(&mut three, &hands, 0x0100_0000);
++        assert_eq!(three.v4.as_ref().unwrap().front_word, front);
++        three.v4 = None;
++        three.strat_sum = vec![0.25; 6];
++        v4_lock_copy(&mut three, &hands, 0x8000_0000);
++        assert!(three.v4.is_none());
++        assert_eq!(three.strat_sum, vec![0.25; 6]);
++
++        let river = parse_board("KcQd7h4s2c").unwrap();
++        let ks = crate::cards::parse_card("Ks").unwrap();
++        let kd = crate::cards::parse_card("Kd").unwrap();
++        let kc = crate::cards::parse_card("Kc").unwrap();
++        let live = crate::cards::combo_index(ks, kd);
++        let blocked = crate::cards::combo_index(kc, kd);
++        let pos = crate::eval::river_strength_pos(&river);
++        assert!(live >= 1081);
++        assert!((pos[live] as usize) < 1081);
++        assert_eq!(pos[blocked], u16::MAX);
++        let mut river_mask = vec![0u8; 1081];
++        river_mask[pos[live] as usize] = 7;
++        let river_hands = [(ks, kd), (kc, kd)];
++        let mut river_node = crate::tree::ActionNode {
++            player: 0,
++            actions: vec![crate::tree::Action::Check; 2],
++            children: vec![],
++            regrets: vec![0.0; 4],
++            strat_sum: vec![0.25; 4],
++            pot: 100.0,
++            invested: [0.0, 0.0],
++            board: river,
++            locked: false,
++            combo_lock: Some(river_mask),
++            incentives: None,
++            marked: false,
++            dead_branch: false,
++            v4: Some(crate::tree::V4Small {
++                front_word: vec![0, 0],
++                front_byte: vec![0, 0],
++                anchor_word: vec![65535, 50],
++                anchor_byte: vec![1, 0],
++                bf: vec![1, 2, 3, 4],
++                g: 1.5,
++            }),
++            v4_large: None,
++        };
++        v4_lock_copy(&mut river_node, &river_hands, 0x8000_0000);
++        let v4 = river_node.v4.as_ref().unwrap();
++        assert_eq!(v4.front_word[0], 65535);
++        assert_eq!(v4.front_byte[0], 1);
++        assert_eq!(v4.front_word[1], 0);
++        assert_eq!(v4.front_byte[1], 0);
++        assert_eq!(v4.bf, vec![1, 2, 3, 4]);
++        let (r0, r1) = decode_pair(65535, 1);
++        assert_eq!(river_node.strat_sum[0].to_bits(), r0.to_bits());
++        assert_eq!(river_node.strat_sum[2].to_bits(), r1.to_bits());
++        assert_eq!(river_node.strat_sum[1].to_bits(), 0.25f32.to_bits());
++    }
++
+     /// Tiny deterministic generator, so the test needs no dependencies.
+     fn rng(seed: &mut u64) -> f32 {
+         *seed ^= *seed << 13;
+@@ -6864,30 +7976,30 @@
+         let mut strat = [0.0f32; 2];
+         let lo = f32::from_bits(0x3e19999a);
+         let hi = f32::from_bits(0x3eb33333);
+-        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 1, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 1, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg[0], lo * 100.0);
+         assert_eq!(reg[1], 0.0);
+         assert_eq!(strat, [1.0, 0.0]);
+-        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 24, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 24, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg[0], lo * 100.0);
+-        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 25, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 25, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg[0], hi * 100.0);
+-        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 30, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 30, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg[0], hi * 100.0);
+-        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 74, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 74, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg[0], hi * 100.0);
+-        pio_cfr_hand(&[0.0, 0.0], &[100.0, -100.0], 0.0, 75, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[0.0, 0.0], &[100.0, -100.0], 0.0, 75, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg[0], 100.0);
+         assert_eq!(reg[1], 0.0);
+         assert_eq!(strat, [1.0, 0.0]);
+-        pio_cfr_hand(&[0.0, 0.0], &[100.0, -100.0], 0.0, 80, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[0.0, 0.0], &[100.0, -100.0], 0.0, 80, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg[0], 100.0);
+         let alt = 100.0 + f32::from_bits(0x3d99999a) * 100.0;
+         assert!((alt - 107.5).abs() < 1e-3, "{alt}");
+-        pio_cfr_hand(&[0.0, 0.0], &[0.0, 0.0], 0.0, 80, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[0.0, 0.0], &[0.0, 0.0], 0.0, 80, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg, [0.0, 0.0]);
+         assert_eq!(strat, [0.5, 0.5]);
+-        pio_cfr_hand(&[-4.0, 2.0], &[0.0, 0.0], 0.0, 80, 100.0, 1.0, &mut reg, &mut strat);
++        pio_cfr_hand(&[-4.0, 2.0], &[0.0, 0.0], 0.0, 80, 100.0, 1.0, false, &mut reg, &mut strat);
+         assert_eq!(reg[0], 0.0);
+         assert_eq!(reg[1], 2.0);
+         let played = pio_cfr_played(&[0.0, 0.0, 0.0, 0.0], 2, 2, false);
+@@ -6898,6 +8010,33 @@
+         assert!(open[1] < 0.0);
+     }
+ 
++    /// Width 1326 keeps 1324 and 1325 on `vdivss`. Every earlier lane,
++    /// and a river lane below 1080, multiplies by one `vrcpps` step.
++    /// The last action is the residual of that product.
++    #[test]
++    fn pio_cfr_vector_lane_takes_the_newton_step() {
++        assert!(pio_cfr_newton_lane(1326, 1323));
++        assert!(!pio_cfr_newton_lane(1326, 1324));
++        assert!(!pio_cfr_newton_lane(1326, 1325));
++        assert!(pio_cfr_newton_lane(1081, 1079));
++        assert!(!pio_cfr_newton_lane(1081, 1080));
++
++        let mut reg = [0.0f32; 2];
++        let mut exact = [0.0f32; 2];
++        let mut approx = [0.0f32; 2];
++        // `2` and `0.23` are a pair whose `vrcpps` step is not `1/sum`.
++        pio_cfr_hand(&[0.0, 0.0], &[2.0, 0.23], 0.0, 80, 100.0, 1.0, false, &mut reg, &mut exact);
++        pio_cfr_hand(&[0.0, 0.0], &[2.0, 0.23], 0.0, 80, 100.0, 1.0, true, &mut reg, &mut approx);
++        assert_ne!(approx[0].to_bits(), exact[0].to_bits());
++        assert_eq!(approx[1].to_bits(), (1.0 - approx[0]).to_bits());
++        let alt0 = 2.0 + PIO_CFR_ALT * 2.0;
++        let sum = alt0 + (0.23 + PIO_CFR_ALT * 0.23);
++        let r = rcp_raw(sum);
++        let inv = (r + r) - r * (sum * r);
++        assert_eq!(approx[0].to_bits(), (alt0 * inv).to_bits());
++        assert_ne!(inv.to_bits(), (1.0f32 / sum).to_bits());
++    }
++
+     /// `small_strats on` stores `trunc(x * 65520)` and plays the expansion.
+     /// The first pass still sees the zero row, so the regrets match the
+     /// full-precision pass and the stored rows are that result packed.
+@@ -7080,12 +8219,11 @@
+ 
+     /// River KK vs QQ, all-in. The root and the facing node are locked, so
+     /// the build fill does not run. A zero row plays the last action, and
+-    /// the first pass calls and bets. QQ then folds and checks back, and
+-    /// both of KK's
+-    /// lines win the same pot, so the root regret stays 0 and the stored bet
+-    /// stays `1/2`. The fold regret still moves on a locked node. The first
+-    /// cap is `0.15 * pot * mass`, and the three KK combos are each halved
+-    /// by that `1/2`, so the mass on a QQ combo is `1.5`.
++    /// the first pass calls and bets. QQ folds and checks back. The vector
++    /// call is the residual `2^-24`, so the two KK lines are not the same
++    /// pot. After 40 passes three root regrets are `2^-15`, one combo
++    /// pure-bets, and the other two pure-check. The fold regret on the
++    /// locked facing node is `0x41b40026`.
+     #[test]
+     fn pio_cfr_bets_the_nuts_and_folds() {
+         let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+@@ -7118,7 +8256,12 @@
+             panic!("root")
+         };
+         assert!(root.locked);
+-        assert!(root.regrets.iter().all(|&r| r == 0.0));
++        // QQ's vector lanes leave a residual call, so the two lines are
++        // not the same pot. After 40 passes the root regrets are these bits.
++        assert_eq!(
++            root.regrets.iter().map(|r| r.to_bits()).collect::<Vec<_>>(),
++            vec![0, 0x3800_0000, 0x3800_0000, 0x3800_0000, 0, 0]
++        );
+         let n = root.regrets.len() / root.actions.len();
+         for h in 0..n {
+             let mut sum = 0.0f32;
+@@ -7127,8 +8270,23 @@
+             }
+             assert!((sum - 1.0).abs() < 1e-5, "row {h} sums to {sum}");
+         }
+-        let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+-        assert!((bet - 0.5).abs() < 1e-5, "bet {bet}");
++        let rows: Vec<Vec<u32>> = (0..n)
++            .map(|h| {
++                (0..root.actions.len())
++                    .map(|a| root.strat_sum[a * n + h].to_bits())
++                    .collect()
++            })
++            .collect();
++        // One combo pure-bets and the other two pure-check. The mean bet
++        // is `1/3` (`0x3eaaaaab`).
++        assert_eq!(
++            rows,
++            vec![
++                vec![0, 0x3f80_0000],
++                vec![0x3f80_0000, 0],
++                vec![0x3f80_0000, 0],
++            ]
++        );
+         let Node::Action(ipn) = &root.children[1] else {
+             panic!("bet child")
+         };
+@@ -7137,9 +8295,10 @@
+         let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+         assert!((fold - 1.0).abs() < 1e-5, "fold {fold}");
+         let nh = ipn.regrets.len() / ipn.actions.len();
+-        let cap = f32::from_bits(0x3e19999a) * 100.0 * 1.5;
++        // The first cap is `0.15 * pot * mass`. Later passes see the
++        // pure root, so the fold regret is not that single product.
+         for h in 0..nh {
+-            assert_eq!(ipn.regrets[h], cap);
++            assert_eq!(ipn.regrets[h].to_bits(), 0x41b4_0026);
+             assert_eq!(ipn.regrets[nh + h], 0.0);
+         }
+         assert!(ipn.regrets.iter().all(|&r| r >= 0.0));
+@@ -7151,7 +8310,8 @@
+     }
+ 
+     /// The fresh facing row is the zero-counter fold. +80 does not cover
+-    /// the showdown loss, so the call stays 0. +120 does. The fold regret
++    /// the showdown loss, so the call is the vector residual `2^-24`.
++    /// +120 does call. The fold regret
+     /// is already 1, so the side weights are not both 0 and the row is not
+     /// the `1/2` fallback. The root's in-width hand starts at `1/2`, so a
+     /// bet bonus moves it. The child walk finishes first. A check bonus
+@@ -7202,10 +8362,12 @@
+         let (_, call_low) = once(Some(80.0), None);
+         let (_, call_hi) = once(Some(120.0), None);
+         let (_, call_neg) = once(Some(-50.0), None);
+-        assert_eq!(call0, 0.0);
+-        assert_eq!(call_low, 0.0);
++        // The call is the last action. A zero side weight does not store
++        // 0 there: the vector lane writes `1 -` the fold product.
++        assert_eq!(call0.to_bits(), 0x3380_0000);
++        assert_eq!(call_low.to_bits(), 0x3380_0000, "low {call_low:e}");
+         assert!(call_hi > 0.5 && call_hi < 1.0, "call {call_hi}");
+-        assert_eq!(call_neg, 0.0);
++        assert_eq!(call_neg.to_bits(), 0x3380_0000);
+         assert!(
+             (bet_root - bet0).abs() > 1e-4,
+             "bet bonus did not move {bet_root} vs {bet0}"
+@@ -7246,25 +8408,210 @@
+         assert!(call2 > 0.5, "second pass {call2}");
+     }
+ 
++    /// Flag-0 `set_strategy` keeps source rows `0 .. n-2` and rebuilds the last
++    /// action as `1 - sum` with no floor. `small` is `0x140131370`: those
++    /// fronts take the biased float16 map and the remainder floors at 0.
++    /// Fewer than two actions stores nothing.
++    #[test]
++    fn original_pio_set_strategy_keeps_the_source_fronts() {
++        let mut raw = [0.2f32, 0.3, 0.9];
++        original_pio_set_strategy_hand(&mut raw, false);
++        assert_eq!(raw[0].to_bits(), 0.2f32.to_bits());
++        assert_eq!(raw[1].to_bits(), 0.3f32.to_bits());
++        let sum = 0.2f32 + 0.3f32;
++        assert_eq!(raw[2].to_bits(), (1.0 - sum).to_bits());
++
++        let mut two = [0.2f32, 0.3];
++        original_pio_set_strategy_hand(&mut two, false);
++        assert_eq!(two[0].to_bits(), 0.2f32.to_bits());
++        assert_eq!(two[1].to_bits(), (1.0 - 0.2f32).to_bits());
++
++        let mut over = [0.6f32, 0.6, 0.1];
++        original_pio_set_strategy_hand(&mut over, false);
++        assert_eq!(over[0].to_bits(), 0.6f32.to_bits());
++        assert_eq!(over[1].to_bits(), 0.6f32.to_bits());
++        assert_eq!(over[2].to_bits(), (1.0 - (0.6f32 + 0.6f32)).to_bits());
++
++        let mut one = [0.4f32];
++        original_pio_set_strategy_hand(&mut one, false);
++        assert_eq!(one[0].to_bits(), 0.4f32.to_bits());
++        let mut empty = [0.0f32; 0];
++        original_pio_set_strategy_hand(&mut empty, true);
++
++        let mut packed = [0.6f32, 0.2, 0.9];
++        original_pio_set_strategy_hand(&mut packed, true);
++        let a = original_pio_f16(0.6);
++        let b = original_pio_f16(0.2);
++        assert_ne!(a.to_bits(), 0.6f32.to_bits());
++        assert_eq!(packed[0].to_bits(), a.to_bits());
++        assert_eq!(packed[1].to_bits(), b.to_bits());
++        let rem = 1.0 - (a + b);
++        let last = if rem > 0.0 { rem } else { 0.0 };
++        assert_eq!(packed[2].to_bits(), last.to_bits());
++
++        let mut floored = [0.9f32, 0.9, 0.1];
++        original_pio_set_strategy_hand(&mut floored, true);
++        assert_eq!(floored[0].to_bits(), original_pio_f16(0.9).to_bits());
++        assert_eq!(floored[1].to_bits(), original_pio_f16(0.9).to_bits());
++        assert_eq!(floored[2].to_bits(), 0.0f32.to_bits());
++    }
++
++    /// Bit 15 scales every regret row by the winning lane and keeps the
++    /// unscaled fronts as the strategy. A tie stays on action 0. A
++    /// non-positive numerator becomes 1. A zero max skips the divide.
++    #[test]
++    fn pio_cfr_set_strategy_scales_the_regrets() {
++        let mut regrets = [1.0f32, 7.0];
++        let mut strat = [9.0f32, 9.0];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 1, 0, &[0.2, 0.3], false);
++        let scale = 7.0f32 / 0.3f32;
++        assert_eq!(regrets[0].to_bits(), (0.2f32 * scale).to_bits());
++        assert_eq!(regrets[1].to_bits(), 7.0f32.to_bits());
++        assert_eq!(strat[0].to_bits(), 0.2f32.to_bits());
++        assert_eq!(strat[1].to_bits(), (1.0 - 0.2f32).to_bits());
++
++        let mut regrets = [2.0f32, 9.0];
++        let mut strat = [0.0f32, 0.0];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 1, 0, &[0.4, 0.4], false);
++        assert_eq!(regrets[0].to_bits(), 2.0f32.to_bits());
++        assert_eq!(regrets[1].to_bits(), 2.0f32.to_bits());
++        assert_eq!(strat[0].to_bits(), 0.4f32.to_bits());
++        assert_eq!(strat[1].to_bits(), (1.0 - 0.4f32).to_bits());
++
++        let mut regrets = [0.0f32, -1.0];
++        let mut strat = [0.0f32, 0.0];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 1, 0, &[0.2, 0.5], false);
++        assert_eq!(regrets[0].to_bits(), 0.4f32.to_bits());
++        assert_eq!(regrets[1].to_bits(), 1.0f32.to_bits());
++
++        let mut regrets = [f32::NAN, 2.0];
++        let mut strat = [0.0f32, 0.0];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 1, 0, &[0.5, 0.1], false);
++        assert!(regrets[0].is_nan());
++        assert!(regrets[1].is_nan());
++        assert_eq!(strat[0].to_bits(), 0.5f32.to_bits());
++        assert_eq!(strat[1].to_bits(), (1.0 - 0.5f32).to_bits());
++
++        let mut regrets = [3.0f32, 4.0];
++        let mut strat = [1.0f32, 1.0];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 1, 0, &[0.0, -0.5], false);
++        assert_eq!(regrets[0].to_bits(), (0.0f32 * 0.0f32).to_bits());
++        assert_eq!(regrets[1].to_bits(), (0.0f32 * -0.5f32).to_bits());
++        assert_eq!(strat[0].to_bits(), 0.0f32.to_bits());
++        assert_eq!(strat[1].to_bits(), 1.0f32.to_bits());
++
++        let mut regrets = [0.25f32, 8.0, 8.0];
++        let mut strat = [0.0f32; 3];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 1, 0, &[0.6, 0.6, 0.1], false);
++        let scale = 0.25f32 / 0.6f32;
++        assert_eq!(regrets[0].to_bits(), (0.6f32 * scale).to_bits());
++        assert_eq!(regrets[1].to_bits(), (0.6f32 * scale).to_bits());
++        assert_eq!(regrets[2].to_bits(), (0.1f32 * scale).to_bits());
++        assert_eq!(strat[0].to_bits(), 0.6f32.to_bits());
++        assert_eq!(strat[1].to_bits(), 0.6f32.to_bits());
++        assert_eq!(strat[2].to_bits(), (1.0 - (0.6f32 + 0.6f32)).to_bits());
++
++        let mut regrets = [5.0f32, 1.5, 5.0, 4.0];
++        let mut strat = [9.0f32; 4];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 2, 1, &[0.2, 0.8], false);
++        assert_eq!(regrets[0].to_bits(), 5.0f32.to_bits());
++        assert_eq!(regrets[2].to_bits(), 5.0f32.to_bits());
++        let scale = 4.0f32 / 0.8f32;
++        assert_eq!(regrets[1].to_bits(), (0.2f32 * scale).to_bits());
++        assert_eq!(regrets[3].to_bits(), 4.0f32.to_bits());
++        assert_eq!(strat[1].to_bits(), 0.2f32.to_bits());
++        assert_eq!(strat[3].to_bits(), (1.0 - 0.2f32).to_bits());
++        assert_eq!(strat[0].to_bits(), 9.0f32.to_bits());
++
++        let mut regrets = [1.0f32, 3.0];
++        let mut strat = [0.0f32, 0.0];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 1, 0, &[0.2, 0.6], true);
++        let scale = 3.0f32 / 0.6f32;
++        assert_eq!(regrets[0].to_bits(), (0.2f32 * scale).to_bits());
++        assert_eq!(regrets[1].to_bits(), (0.6f32 * scale).to_bits());
++        let mut packed = [0.2f32, 0.6];
++        quantize_pio_cfr_small(&mut packed);
++        assert_ne!(packed[0].to_bits(), 0.2f32.to_bits());
++        assert_eq!(strat[0].to_bits(), packed[0].to_bits());
++        assert_eq!(strat[1].to_bits(), packed[1].to_bits());
++
++        let mut regrets = [1.0f32];
++        let mut strat = [1.0f32];
++        pio_cfr_set_strategy_hand(&mut regrets, &mut strat, 1, 0, &[0.4], false);
++        assert_eq!(regrets[0].to_bits(), 1.0f32.to_bits());
++        assert_eq!(strat[0].to_bits(), 1.0f32.to_bits());
++    }
++
+     /// The blend. A reach at or below f64 `5e-5` leaves the row alone. A larger
+     /// reach moves the stored front toward the positive part and rebuilds the
+     /// last action as the residual.
+     #[test]
+     fn original_pio_hand_blends_toward_the_better_action() {
+         let mut s = [0.0f32; 2];
+-        original_pio_hand(&[0.25, 0.0], &[0.0, 10.0], 1.0, 0.5, &mut s);
++        // Width at most 7 stays on the exact tail.
++        original_pio_hand(&[0.25, 0.0], &[0.0, 10.0], 1.0, 0.5, 0, 0, &mut s);
+         assert_eq!(s[0].to_bits(), 0x3d99999a);
+         assert_eq!(s[1].to_bits(), 0x3f6ccccd);
+-        original_pio_hand(&[0.25, 0.0], &[0.0, 10.0], 1e-8, 0.5, &mut s);
++        original_pio_hand(&[0.25, 0.0], &[0.0, 10.0], 1e-8, 0.5, 0, 0, &mut s);
+         assert_eq!(s[0].to_bits(), 0.25f32.to_bits());
+         assert_eq!(s[1].to_bits(), 0.75f32.to_bits());
+         let mut t = [0.0f32; 3];
+-        original_pio_hand(&[0.5, 0.5, 0.0], &[3.0, 1.0, 0.0], 2.0, 0.25, &mut t);
++        original_pio_hand(&[0.5, 0.5, 0.0], &[3.0, 1.0, 0.0], 2.0, 0.25, 0, 0, &mut t);
+         assert_eq!(t[0].to_bits(), 0x3f1c11f7);
+         assert_eq!(t[1].to_bits(), 0x3ec7dc12);
+         assert_eq!(t[2].to_bits(), 0);
+     }
+ 
++    /// Width 1326 lane 0 takes `vrcpps` on every divide. Lane 1320 divides
++    /// action 0 with `vdivps` and takes `vrcpps` on the later actions, the
++    /// reach, and `sum_pos`. Lane 1324 is `vdivss` throughout. The three
++    /// stored rows differ.
++    #[test]
++    fn original_pio_vector_lane_takes_the_newton_step() {
++        assert!(original_pio_weight_newton(1326, 0, 0));
++        assert!(original_pio_weight_newton(1326, 1319, 1));
++        assert!(!original_pio_weight_newton(1326, 1320, 0));
++        assert!(original_pio_weight_newton(1326, 1320, 1));
++        assert!(original_pio_weight_newton(1326, 1323, 2));
++        assert!(!original_pio_weight_newton(1326, 1324, 1));
++        assert!(!original_pio_weight_newton(1326, 1325, 0));
++        assert!(original_pio_weight_newton(1081, 1079, 0));
++        assert!(!original_pio_weight_newton(1081, 1080, 0));
++        assert!(!original_pio_weight_newton(1081, 1080, 1));
++        assert!(!original_pio_weight_newton(1081, 1126, 0));
++        assert!(original_pio_alpha_newton(1326, 1323));
++        assert!(!original_pio_alpha_newton(1326, 1324));
++        assert!(original_pio_alpha_newton(1081, 1079));
++        assert!(!original_pio_alpha_newton(1081, 1080));
++        assert!(original_pio_target_newton(1326, 1323));
++        assert!(!original_pio_target_newton(1326, 1324));
++        assert!(original_pio_target_newton(1081, 1079));
++        assert!(!original_pio_target_newton(1081, 1080));
++
++        let old = [0.45f32, 0.3, 0.0];
++        let av = [3.0f32, 1.0, 0.0];
++        let mut ymm = [0.0f32; 3];
++        let mut tail4 = [0.0f32; 3];
++        let mut scalar = [0.0f32; 3];
++        original_pio_hand(&old, &av, 0.25, 0.05, 1326, 0, &mut ymm);
++        original_pio_hand(&old, &av, 0.25, 0.05, 1326, 1320, &mut tail4);
++        original_pio_hand(&old, &av, 0.25, 0.05, 1326, 1324, &mut scalar);
++        assert_eq!(ymm[0].to_bits(), 0x3f47_3d53);
++        assert_eq!(ymm[1].to_bits(), 0x3df7_ae9b);
++        assert_eq!(ymm[2].to_bits(), 0x3dce_66d0);
++        assert_eq!(tail4[0].to_bits(), 0x3f47_3d54);
++        assert_eq!(tail4[1].to_bits(), 0x3df7_ae99);
++        assert_eq!(tail4[2].to_bits(), 0x3dce_66c8);
++        assert_eq!(scalar[0].to_bits(), 0x3f47_3d53);
++        assert_eq!(scalar[1].to_bits(), 0x3df7_ae96);
++        assert_eq!(scalar[2].to_bits(), 0x3dce_66d0);
++
++        let x = 0.45 + ORIGINAL_PIO_WEIGHT;
++        let r = rcp_raw(x);
++        let inv = (r + r) - r * (x * r);
++        assert_ne!((0.45f32 * inv).to_bits(), (0.45f32 / x).to_bits());
++    }
++
+     /// River KK vs QQ. The OOP root does not take the mask. The one combo
+     /// below the width starts at `1/n` and stays there: check and the
+     /// uncalled bet pay the same pot. A combo past the width is not a lane,
+@@ -7976,7 +9323,101 @@
+         assert!(fold > 0.6, "fold {fold}");
+     }
+ 
+-    /// Same five-action river, with enough combos that hands below
++    /// Two actions. A lane below `width & !7` stores raw `vrsqrtps` and
++    /// `vrcpps` of the sum. A lane at that index stores the Newton tail.
++    /// The stored word is the sqrt-pack, so the check compares the
++    /// decoded front. KsKh is past combo 1081 and still in the width.
++    #[test]
++    fn v4_small_lane_splits_on_width() {
++        let scale = f32::from_bits(0x3e75c28f);
++        let c02 = f32::from_bits(0x3e4ccccc);
++        let c099 = f32::from_bits(0x3f7d70a4);
++        let c001 = f32::from_bits(0x3c23d70a);
++        let (fw0, fw1) = decode_pair(65535, 0);
++        let v0 = 1.0f32;
++        let v1 = 5.0f32;
++        let dot = fw0 * v0 + fw1 * v1;
++        let d0 = v0 - dot;
++        let d1 = v1 - dot;
++        let packed = |vector: bool, c_street: f32| -> u32 {
++            let x0 = c02 * d0 * d0;
++            let x1 = c02 * d1 * d1;
++            let (y0, y1) = if vector {
++                (rsqrt_raw(x0 + c_street), rsqrt_raw(x1 + c_street))
++            } else {
++                (
++                    rsqrt_newton(x0 + c_street),
++                    rsqrt_newton(x1 + c_street),
++                )
++            };
++            let q0 = c099 * fw0 * (1.0 + scale * d0 * y0) + c001 * fw0;
++            let q1 = c099 * fw1 * (1.0 + scale * d1 * y1) + c001 * fw1;
++            let (a0, a1) = if vector {
++                (bitlog(q0, 0.5 * rcp_raw(q0)), bitlog(q1, 0.5 * rcp_raw(q1)))
++            } else {
++                (bitlog(q0, 0.5 / q0), bitlog(q1, 0.5 / q1))
++            };
++            let inv = if vector {
++                rcp_raw(a0 + a1)
++            } else {
++                1.0 / (a0 + a1)
++            };
++            decode_pair(encode_pair(a0 * inv, a1 * inv).0, encode_pair(a0 * inv, a1 * inv).1).0.to_bits()
++        };
++        let run = |board: &[u8], oop: (u8, u8)| -> u32 {
++            let mut a = crate::tree::ActionNode {
++                player: 0,
++                actions: vec![crate::tree::Action::Check; 2],
++                children: vec![],
++                regrets: vec![0.0; 2],
++                strat_sum: vec![0.25; 2],
++                pot: 100.0,
++                invested: [0.0, 0.0],
++                board: board.to_vec(),
++                locked: false,
++                combo_lock: None,
++                incentives: None,
++                marked: false,
++                dead_branch: false,
++                v4: None,
++                v4_large: None,
++            };
++            let g = Tables {
++                hands: [vec![oop], vec![(3, 2)]],
++                weights: [vec![1.0], vec![1.0]],
++                same: [vec![-1], vec![-1]],
++                card_hands: [vec![vec![]; NUM_CARDS], vec![vec![]; NUM_CARDS]],
++            };
++            v4_update(&mut a, &[vec![1.0f64], vec![5.0]], &g, &[1.0], 1.0);
++            a.strat_sum[0].to_bits()
++        };
++        let flop_c = f32::from_bits(0x3c23d70a);
++        let flop = parse_board("Kc Qd 7h").unwrap();
++        let raw = packed(true, flop_c);
++        let tail = packed(false, flop_c);
++        assert_ne!(raw, tail);
++        assert_eq!(run(&flop, (1, 0)), raw);
++        assert_eq!(run(&flop, (51, 50)), tail);
++
++        let river_c = f32::from_bits(0x358637bd);
++        let river = parse_board("Kc Qd 7h 4s 2c").unwrap();
++        let width = hand_width(&river) as usize;
++        let strength = river_strength_pos(&river);
++        let kd_kh = (46u8, 45u8);
++        let ks_kh = (47u8, 46u8);
++        let at_vec = strength[combo_index(kd_kh.0, kd_kh.1)] as usize;
++        let at_tail = strength[combo_index(ks_kh.0, ks_kh.1)] as usize;
++        assert!(at_vec < width & !7);
++        assert!(at_tail >= width & !7 && at_tail < width);
++        assert!(combo_index(ks_kh.0, ks_kh.1) >= width);
++        let raw_r = packed(true, river_c);
++        let tail_r = packed(false, river_c);
++        assert_ne!(raw_r, tail_r);
++        assert_eq!(run(&river, kd_kh), raw_r);
++        assert_eq!(run(&river, ks_kh), tail_r);
++    }
++
++    /// Same five-action river, with enough combos that lanes below
+     /// `width & !7` take the raw eight-hand chunk of `0x1401728e0`.
+     /// JJ+ moves onto the largest bet and the small pairs fold it.
+     #[test]
+@@ -8054,10 +9495,10 @@
+         assert!(fold > 0.5, "fold {fold}");
+     }
+ 
+-    /// Check plus fifteen bets. Sixteen actions on a row shorter than eight
+-    /// hands take the tail of `0x1401728e0`: `vrcpps` Newton of `q * 16`
+-    /// for every action, then an exact divide. KK moves onto the largest
+-    /// bet and QQ folds it. Regrets stay zero.
++    /// Check plus fifteen bets. Sixteen actions. Lanes below `width & !7`
++    /// take the raw chunk. The lane at that bound takes the tail:
++    /// `vrcpps` Newton of `q * 16` for every action, then an exact divide.
++    /// KK moves onto the largest bet and QQ folds it. Regrets stay zero.
+     #[test]
+     fn v4_small_sixteen_actions_use_the_tail_newton() {
+         let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+@@ -8516,10 +9957,213 @@
+         assert!(differed, "exact sqrt stored the same front on every pair");
+     }
+ 
++    /// Width at least 8 stores every lane with raw `vrsqrtps` and `vrcpps`.
++    /// A flop lane is the combo index. A river lane is the strength
++    /// position, so KsKh (combo index past 1081) is stored. The exact
++    /// `1/sqrt` and `q_adjust` product is a different bit pattern.
++    #[test]
++    fn v4_large_raw_lane_uses_vrsqrtps() {
++        fn raw_and_exact(v0: f32, v1: f32) -> (u32, u32) {
++            let c02 = f32::from_bits(0x3e4ccccc);
++            let c01 = f32::from_bits(0x3c23d70a);
++            let c099 = f32::from_bits(0x3f7d70a4);
++            let add = f32::from_bits(0x3ba3d70a);
++            let scale = f32::from_bits(0x3e75c28f);
++            let div = 0.5f32;
++            let w = 0.5f32;
++            let dot = w * v0 + w * v1;
++            let mut sum_raw = 0.0f32;
++            let mut sum_exact = 0.0f32;
++            let mut adj_raw = [0.0f32; 2];
++            let mut adj_exact = [0.0f32; 2];
++            for (k, v) in [v0, v1].into_iter().enumerate() {
++                let d = v - dot;
++                let x = c02 * d * d;
++                let q_raw = c099 * w * (1.0 + scale * d * rsqrt_raw(x + c01)) + add;
++                let q_exact = c099 * w * (1.0 + scale * d * rsqrt_approx(x + c01)) + add;
++                adj_raw[k] = bitlog(q_raw, div * rcp_raw(q_raw));
++                adj_exact[k] = q_adjust(q_exact);
++                sum_raw += adj_raw[k];
++                sum_exact += adj_exact[k];
++            }
++            (
++                (adj_raw[0] * rcp_raw(sum_raw)).to_bits(),
++                (adj_exact[0] / sum_exact).to_bits(),
++            )
++        }
++        fn run(board: &[u8], oop: (u8, u8), ip: (u8, u8), v0: f32, v1: f32) -> u32 {
++            let mut a = crate::tree::ActionNode {
++                player: 0,
++                actions: vec![crate::tree::Action::Check; 2],
++                children: vec![],
++                regrets: vec![0.0; 2],
++                strat_sum: vec![0.25; 2],
++                pot: 100.0,
++                invested: [0.0, 0.0],
++                board: board.to_vec(),
++                locked: false,
++                combo_lock: None,
++                incentives: None,
++                marked: false,
++                dead_branch: false,
++                v4: None,
++                v4_large: Some(v4l_fresh(1, 2)),
++            };
++            let g = Tables {
++                hands: [vec![oop], vec![ip]],
++                weights: [vec![1.0], vec![1.0]],
++                same: [vec![-1], vec![-1]],
++                card_hands: [vec![vec![]; NUM_CARDS], vec![vec![]; NUM_CARDS]],
++            };
++            v4l_update(
++                &mut a,
++                &[vec![f64::from(v0)], vec![f64::from(v1)]],
++                &g,
++                &[1.0],
++                1.0,
++                &[1.0],
++            );
++            a.strat_sum[0].to_bits()
++        }
++        let (raw, exact) = raw_and_exact(1.0, 5.0);
++        assert_ne!(raw, exact);
++        let flop = parse_board("Kc Qd 7h").unwrap();
++        assert_eq!(hand_width(&flop), 1326);
++        assert!(combo_index(1, 0) < 1326);
++        assert_eq!(run(&flop, (1, 0), (3, 2), 1.0, 5.0), raw);
++
++        let river = parse_board("Kc Qd 7h 4s 2c").unwrap();
++        let ks_kh = (47u8, 46u8);
++        let width = hand_width(&river) as usize;
++        let at = river_strength_pos(&river)[combo_index(ks_kh.0, ks_kh.1)] as usize;
++        assert!(combo_index(ks_kh.0, ks_kh.1) >= width);
++        assert!(at < width);
++        assert_eq!(run(&river, ks_kh, (3, 2), 1.0, 5.0), raw);
++        assert_ne!(run(&river, ks_kh, (3, 2), 1.0, 5.0), exact);
++    }
++
++    /// Five actions. Lanes below `width & !7` take raw `vrsqrtps` and
++    /// `vrcpps` of the sum. The lanes from there to the width take the
++    /// Newton remainder. KsKh's combo index is past 1081 and its strength
++    /// position is the remainder lane.
++    #[test]
++    fn v4_large_wide_lane_splits_on_width() {
++        let vals = [1.0f32, 2.0, 3.0, 4.0, 8.0];
++        let scale = f32::from_bits(0x3e75c28f);
++        let c02 = f32::from_bits(0x3e4ccccc);
++        let c01 = f32::from_bits(0x3c23d70a);
++        let c099 = f32::from_bits(0x3f7d70a4);
++        let floor_w = f32::from_bits(0x358637bd);
++        let tiny = f32::from_bits(0x2b8cbccc);
++        let share = 1.0f32 / 5.0;
++        let add = c01 * share;
++        let mut dot = 0.0f32;
++        for &v in &vals {
++            dot += share * v;
++        }
++        let front = |vector: bool| {
++            let mut sum = 0.0f32;
++            let mut adj0 = 0.0f32;
++            for (k, &v) in vals.iter().enumerate() {
++                let d = v - dot;
++                let x = c02 * d * d;
++                let y = if vector {
++                    rsqrt_raw(x + c01)
++                } else {
++                    rsqrt_newton(x + c01)
++                };
++                let inner = if vector {
++                    scale.mul_add(d * y, 1.0)
++                } else if k < 4 {
++                    (d * scale).mul_add(y, 1.0)
++                } else {
++                    d.mul_add(scale * y, 1.0)
++                };
++                let weighed = share * inner;
++                let q = if vector {
++                    weighed.mul_add(c099, add)
++                } else {
++                    weighed.max(floor_w).mul_add(c099, add)
++                };
++                let adj = if vector {
++                    bitlog(q, share * rcp_raw(q))
++                } else if !(q > tiny) {
++                    q.max(tiny)
++                } else if k < 4 {
++                    bitlog(q, rcp_newton(q * 5.0)).max(tiny)
++                } else {
++                    bitlog(q, 1.0 / (q * 5.0)).max(tiny)
++                };
++                if k == 0 {
++                    adj0 = adj;
++                }
++                sum += adj;
++            }
++            if vector {
++                adj0 * rcp_raw(sum)
++            } else {
++                adj0 / sum
++            }
++        };
++        let raw = front(true);
++        let tail = front(false);
++        assert_ne!(raw.to_bits(), tail.to_bits());
++        let run = |board: &[u8], oop: (u8, u8)| {
++            let mut a = crate::tree::ActionNode {
++                player: 0,
++                actions: vec![crate::tree::Action::Check; 5],
++                children: vec![],
++                regrets: vec![0.0; 5],
++                strat_sum: vec![0.25; 5],
++                pot: 100.0,
++                invested: [0.0, 0.0],
++                board: board.to_vec(),
++                locked: false,
++                combo_lock: None,
++                incentives: None,
++                marked: false,
++                dead_branch: false,
++                v4: None,
++                v4_large: Some(v4l_fresh(1, 5)),
++            };
++            let g = Tables {
++                hands: [vec![oop], vec![(3, 2)]],
++                weights: [vec![1.0], vec![1.0]],
++                same: [vec![-1], vec![-1]],
++                card_hands: [vec![vec![]; NUM_CARDS], vec![vec![]; NUM_CARDS]],
++            };
++            let cols: Vec<Vec<f64>> = vals.iter().map(|&v| vec![f64::from(v)]).collect();
++            v4l_update_wide(&mut a, &cols, &g, &[1.0], 1.0, &[1.0]);
++            a.strat_sum[0].to_bits()
++        };
++        let flop = parse_board("Kc Qd 7h").unwrap();
++        assert_eq!(hand_width(&flop) & !7, 1320);
++        assert!(combo_index(1, 0) < 1320);
++        assert!(combo_index(51, 50) >= 1320);
++        assert_eq!(run(&flop, (1, 0)), raw.to_bits());
++        assert_eq!(run(&flop, (51, 50)), tail.to_bits());
++
++        let river = parse_board("Kc Qd 7h 4s 2c").unwrap();
++        let width = hand_width(&river) as usize;
++        let strength = river_strength_pos(&river);
++        let kd_kh = (46u8, 45u8);
++        let ks_kh = (47u8, 46u8);
++        let at_vec = strength[combo_index(kd_kh.0, kd_kh.1)] as usize;
++        let at_tail = strength[combo_index(ks_kh.0, ks_kh.1)] as usize;
++        assert!(at_vec < width & !7);
++        assert!(at_tail >= width & !7 && at_tail < width);
++        assert!(combo_index(ks_kh.0, ks_kh.1) >= width);
++        assert_eq!(run(&river, kd_kh), raw.to_bits());
++        assert_eq!(run(&river, ks_kh), tail.to_bits());
++    }
++
+     /// `t < 6` with a per-action incentive shifts each child by
+-    /// `gate * incentive` before the strategy store. The acting arm is the
+-    /// node whose player is the traveller, so a root bonus moves the root
+-    /// and a call bonus moves the bet-child. A locked bet-child writes no
++    /// `gate * incentive` before the strategy store, then the inline body
++    /// stores the row. The no-incentive row is the raw callee, so a
++    /// negative bonus is compared with a positive bonus on each hand
++    /// rather than with that other store. The acting arm is the node
++    /// whose player is the traveller, so a root bonus moves the root and
++    /// a call bonus moves the bet-child. A locked bet-child writes no
+     /// front. Its bonus does not move the parent, because that parent
+     /// walks while the child is not the traveller.
+     #[test]
+@@ -8550,11 +10194,51 @@
+             assert!(root.regrets.iter().all(|&r| r == 0.0));
+             mean_row(&root.strat_sum, 1, root.actions.len())
+         };
++        let bets = |bonus: Option<f32>| {
++            let mut g = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
++            if let Some(b) = bonus {
++                let Node::Action(root) = &mut g.root else {
++                    panic!("root")
++                };
++                root.incentives = Some(vec![0.0, b]);
++            }
++            g.iterate_v4_large();
++            let hands = g.t.hands[0].clone();
++            let Node::Action(root) = &g.root else {
++                panic!("root")
++            };
++            let n = root.strat_sum.len() / root.actions.len();
++            let bits = (0..n)
++                .map(|h| root.strat_sum[n + h].to_bits())
++                .collect::<Vec<_>>();
++            (hands, bits)
++        };
++        let (hands, none_b) = bets(None);
++        let (_, pos_b) = bets(Some(8.0));
++        let (_, neg_b) = bets(Some(-8.0));
++        // No incentive takes the raw callee. A bonus takes the inline body.
++        // Those stores differ by more than the -8 shift, so the direction
++        // is read per hand inside the inline body. KsKd and KsKh have
++        // combo indexes past 1081 and strength positions inside the width;
++        // the raw callee stores them with the same bet as KdKh.
++        let strength = river_strength_pos(&cfg.board);
++        let width = hand_width(&cfg.board) as usize;
++        let mut saw_past = false;
++        for (h, &(c1, c2)) in hands.iter().enumerate() {
++            let combo = combo_index(c1, c2);
++            assert!((strength[combo] as usize) < width);
++            if combo >= width {
++                saw_past = true;
++            }
++            assert_eq!(none_b[h], none_b[0]);
++            assert!(f32::from_bits(pos_b[h]) > f32::from_bits(neg_b[h]));
++        }
++        assert!(saw_past);
++        assert_ne!(none_b[0], 0.5f32.to_bits());
+         let bet_none = bet_of(None);
+         let bet_pos = bet_of(Some(8.0));
+         let bet_neg = bet_of(Some(-8.0));
+         assert!(bet_pos > bet_none, "pos {bet_pos} none {bet_none}");
+-        assert!(bet_neg < bet_none, "neg {bet_neg} none {bet_none}");
+         assert!(bet_pos < 0.99, "pos saturated {bet_pos}");
+         assert!(bet_neg > 0.05, "neg saturated {bet_neg}");
+ 
+@@ -8585,10 +10269,14 @@
+             let frozen = ipn.strat_sum.iter().all(|&s| s == 0.0);
+             (bet, call, frozen)
+         };
+-        let (bet_open, call_none, _) = ip_call(None, false);
++        let (bet_open, _, _) = ip_call(None, false);
+         let (_, call_pos, _) = ip_call(Some(8.0), false);
+-        assert!(call_pos > call_none, "call {call_pos} none {call_none}");
++        let (_, call_neg, _) = ip_call(Some(-8.0), false);
++        // Both bonuses take the inline body. The unlocked call with no
++        // bonus is the raw callee, so it is not the baseline.
++        assert!(call_pos > call_neg, "call pos {call_pos} neg {call_neg}");
+         assert!(call_pos < 0.95, "call saturated {call_pos}");
++        assert!(call_neg > 0.05, "call floor {call_neg}");
+         let (bet_locked, _, frozen) = ip_call(None, true);
+         let (bet_locked_bonus, _, frozen_bonus) = ip_call(Some(30.0), true);
+         assert!(frozen && frozen_bonus);

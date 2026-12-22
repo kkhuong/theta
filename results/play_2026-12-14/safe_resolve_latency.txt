@@ -1,0 +1,48 @@
+hand 1 street 1: 3044 ms, 9 iterations, 14.84% of the pot
+hand 1 street 2: 2593 ms, 34 iterations, 8.71% of the pot
+hand 1 street 2: 2580 ms, 30 iterations, 7.59% of the pot
+hand 1 street 3: 73 ms, 90 iterations, 0.43% of the pot
+hand 1 street 3: 916 ms, 30 iterations, 0.34% of the pot
+hand 1 answer at street 0: 3126 ms
+hand 1 answer at street 1: 2598 ms
+hand 1 answer at street 2: 2666 ms
+hand 1 answer at street 3: 926 ms
+hand 1 answer at street 3: 9 ms
+hand 2 street 1: 3222 ms, 10 iterations, 6.18% of the pot
+hand 2 street 2: 2570 ms, 60 iterations, 0.44% of the pot
+hand 2 answer at street 0: 0 ms
+hand 2 answer at street 1: 3376 ms
+hand 2 answer at street 1: 7 ms
+hand 2 answer at street 2: 2593 ms
+hand 2 answer at street 2: 30 ms
+hand 3 street 1: 3318 ms, 5 iterations, 45.71% of the pot
+hand 3 street 2: 2654 ms, 20 iterations, 11.19% of the pot
+hand 3 street 3: 45 ms, 50 iterations, 0.48% of the pot
+hand 3 answer at street 0: 3347 ms
+hand 3 answer at street 1: 2806 ms
+hand 3 answer at street 2: 117 ms
+hand 3 answer at street 3: 0 ms
+hand 4 street 1: 2950 ms, 5 iterations, 30.18% of the pot
+hand 4 street 2: 2577 ms, 34 iterations, 0.86% of the pot
+hand 4 street 3: 13 ms, 40 iterations, 0.4% of the pot
+hand 4 answer at street 0: 0 ms
+hand 4 answer at street 1: 3114 ms
+hand 4 answer at street 2: 2621 ms
+hand 4 answer at street 3: 25 ms
+hand 5 street 1: 2757 ms, 6 iterations, 34.63% of the pot
+hand 5 street 2: 2565 ms, 27 iterations, 11.16% of the pot
+hand 5 street 2: 2563 ms, 24 iterations, 8.34% of the pot
+hand 5 answer at street 0: 2758 ms
+hand 5 answer at street 1: 2595 ms
+hand 5 answer at street 2: 2644 ms
+hand 6 street 1: 2976 ms, 5 iterations, 26.55% of the pot
+hand 6 answer at street 0: 0 ms
+hand 6 answer at street 1: 3131 ms
+hand 7 street 1: 3236 ms, 9 iterations, 14.25% of the pot
+hand 7 street 2: 2597 ms, 26 iterations, 12.05% of the pot
+hand 7 answer at street 0: 3265 ms
+hand 7 answer at street 1: 2704 ms
+hand 7 answer at street 2: 32 ms
+hand 8 street 1: 3549 ms, 4 iterations, 42.72% of the pot
+hand 8 answer at street 0: 0 ms
+hand 8 answer at street 1: 3774 ms

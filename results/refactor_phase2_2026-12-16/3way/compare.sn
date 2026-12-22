@@ -1,0 +1,57 @@
+# Compare the answers of two run.sh output folders (refactor phase 2, 3-way comparison).
+#   snake compare.sn BEFORE_DIR AFTER_DIR [rep]
+# Timing and memory fields (seconds, cpu_seconds, build_seconds, memory_mb, ms) are left out. For each spot:
+# identical (every other number bit for bit), else the largest absolute difference of the EVs, the gains, the
+# per-hand EVs and the strategies, and the first differing path.
+import json, sys, os
+
+SKIP = {"seconds", "cpu_seconds", "build_seconds", "memory_mb", "ms"}
+
+def walk(a, b, path, out):
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) | set(b)):
+            if k in SKIP:
+                continue
+            if k not in a or k not in b:
+                out.append((path + "/" + k, "missing", None))
+                continue
+            walk(a[k], b[k], path + "/" + k, out)
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            out.append((path, "length", None))
+        for i, (x, y) in enumerate(zip(a, b)):
+            walk(x, y, f"{path}[{i}]", out)
+    elif isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+        if a != b:
+            out.append((path, "number", abs(a - b)))
+    elif a != b:
+        out.append((path, "value", None))
+
+def group(path):
+    for g in ("hand_evs", "best_response_gain", "/ev", "strategy", "frequency", "convergence"):
+        if g in path:
+            return g.strip("/")
+    return "other"
+
+before, after = sys.argv[1], sys.argv[2]
+rep = sys.argv[3] if len(sys.argv) > 3 else "1"
+spots = sorted(f[: -len(f".{rep}.json")] for f in os.listdir(before) if f.endswith(f".{rep}.json"))
+print("| spot | result | largest difference (by kind) | first difference |")
+print("|---|---|---|---|")
+for s in spots:
+    pa, pb = f"{before}/{s}.{rep}.json", f"{after}/{s}.{rep}.json"
+    if not os.path.exists(pb):
+        print(f"| {s} | missing after | | |")
+        continue
+    a, b = json.load(open(pa)), json.load(open(pb))
+    out = []
+    walk(a, b, "", out)
+    if not out:
+        print(f"| {s} | identical | | |")
+        continue
+    worst = {}
+    for p, kind, d in out:
+        g = group(p)
+        worst[g] = max(worst.get(g, 0.0), d or 0.0)
+    desc = ", ".join(f"{g} {v:.3g}" for g, v in sorted(worst.items()))
+    print(f"| {s} | {len(out)} values differ | {desc} | `{out[0][0]}` ({out[0][1]}) |")

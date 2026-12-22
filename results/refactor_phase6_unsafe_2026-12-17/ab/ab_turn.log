@@ -1,0 +1,47 @@
+quiet, lock taken 01:25:17, load { 2.55 18.58 38.92 }
+new   turn           rep 1  wall 0.63  cpu 3.11  rss 37683200  fp 8c44dc1313a9a18c
+base  turn           rep 1  wall 0.60  cpu 2.95  rss 37388288  fp 8c44dc1313a9a18c
+base  turn           rep 2  wall 0.29  cpu 2.87  rss 37715968  fp 8c44dc1313a9a18c
+new   turn           rep 2  wall 0.30  cpu 2.97  rss 37208064  fp 8c44dc1313a9a18c
+new   turn           rep 3  wall 0.31  cpu 2.99  rss 37715968  fp 8c44dc1313a9a18c
+base  turn           rep 3  wall 0.30  cpu 2.91  rss 37175296  fp 8c44dc1313a9a18c
+base  turn           rep 4  wall 0.29  cpu 2.89  rss 37797888  fp 8c44dc1313a9a18c
+new   turn           rep 4  wall 0.29  cpu 2.98  rss 37289984  fp 8c44dc1313a9a18c
+new   turn           rep 5  wall 0.30  cpu 2.97  rss 37617664  fp 8c44dc1313a9a18c
+base  turn           rep 5  wall 0.31  cpu 2.93  rss 37289984  fp 8c44dc1313a9a18c
+base  turn           rep 6  wall 0.30  cpu 2.88  rss 37863424  fp 8c44dc1313a9a18c
+new   turn           rep 6  wall 0.30  cpu 2.99  rss 36847616  fp 8c44dc1313a9a18c
+new   turn           rep 7  wall 0.30  cpu 2.99  rss 37437440  fp 8c44dc1313a9a18c
+base  turn           rep 7  wall 0.31  cpu 2.90  rss 37830656  fp 8c44dc1313a9a18c
+base  turn           rep 8  wall 0.34  cpu 2.96  rss 37519360  fp 8c44dc1313a9a18c
+new   turn           rep 8  wall 0.33  cpu 2.99  rss 37519360  fp 8c44dc1313a9a18c
+new   turn           rep 9  wall 0.30  cpu 2.99  rss 38109184  fp 8c44dc1313a9a18c
+base  turn           rep 9  wall 0.30  cpu 2.89  rss 37044224  fp 8c44dc1313a9a18c
+base  turn           rep 10  wall 0.28  cpu 2.87  rss 37453824  fp 8c44dc1313a9a18c
+new   turn           rep 10  wall 0.33  cpu 2.99  rss 37715968  fp 8c44dc1313a9a18c
+new   turn           rep 11  wall 0.30  cpu 2.97  rss 37666816  fp 8c44dc1313a9a18c
+base  turn           rep 11  wall 0.28  cpu 2.86  rss 37470208  fp 8c44dc1313a9a18c
+base  turn           rep 12  wall 0.30  cpu 2.89  rss 37519360  fp 8c44dc1313a9a18c
+new   turn           rep 12  wall 0.31  cpu 3.00  rss 37650432  fp 8c44dc1313a9a18c
+new   turn           rep 13  wall 0.29  cpu 2.96  rss 37044224  fp 8c44dc1313a9a18c
+base  turn           rep 13  wall 0.29  cpu 2.89  rss 37093376  fp 8c44dc1313a9a18c
+base  turn           rep 14  wall 0.29  cpu 2.89  rss 38191104  fp 8c44dc1313a9a18c
+new   turn           rep 14  wall 0.29  cpu 2.99  rss 37404672  fp 8c44dc1313a9a18c
+new   turn           rep 15  wall 0.32  cpu 3.00  rss 37568512  fp 8c44dc1313a9a18c
+base  turn           rep 15  wall 0.31  cpu 2.91  rss 37715968  fp 8c44dc1313a9a18c
+base  turn           rep 16  wall 0.31  cpu 2.89  rss 37289984  fp 8c44dc1313a9a18c
+new   turn           rep 16  wall 0.31  cpu 3.00  rss 37765120  fp 8c44dc1313a9a18c
+new   turn           rep 17  wall 0.30  cpu 2.97  rss 37781504  fp 8c44dc1313a9a18c
+base  turn           rep 17  wall 0.29  cpu 2.88  rss 37814272  fp 8c44dc1313a9a18c
+base  turn           rep 18  wall 0.28  cpu 2.86  rss 37306368  fp 8c44dc1313a9a18c
+new   turn           rep 18  wall 0.30  cpu 2.98  rss 37961728  fp 8c44dc1313a9a18c
+new   turn           rep 19  wall 0.31  cpu 2.98  rss 38092800  fp 8c44dc1313a9a18c
+base  turn           rep 19  wall 0.29  cpu 2.88  rss 36864000  fp 8c44dc1313a9a18c
+base  turn           rep 20  wall 0.30  cpu 2.91  rss 37683200  fp 8c44dc1313a9a18c
+new   turn           rep 20  wall 0.31  cpu 3.01  rss 38043648  fp 8c44dc1313a9a18c
+new   turn           rep 21  wall 0.31  cpu 3.00  rss 37781504  fp 8c44dc1313a9a18c
+base  turn           rep 21  wall 0.32  cpu 2.93  rss 38141952  fp 8c44dc1313a9a18c
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+turn                0.300      0.300    +0.0%      37.5      37.7    +0.5%  ok  identical
+
+0 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

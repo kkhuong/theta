@@ -1,0 +1,69 @@
+{
+ "about": "Play vs theta: stateless state round trip, ante presets (online, custom on top), human acts",
+ "steps": [
+  {
+   "op": "play_new",
+   "args": {
+    "stack_bb": 20,
+    "seed": 3,
+    "iterations": 20,
+    "stateless": true,
+    "ante": "online"
+   },
+   "keep": {
+    "st": "/state"
+   }
+  },
+  {
+   "op": "play_state",
+   "args": {
+    "state": "{st}"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "state": "{st}",
+    "action": "allin"
+   },
+   "keep": {
+    "st2": "/state"
+   }
+  },
+  {
+   "op": "play_review",
+   "args": {
+    "state": "{st2}",
+    "hand": 1
+   }
+  },
+  {
+   "op": "play_new",
+   "args": {
+    "stack_bb": 50,
+    "seed": 11,
+    "iterations": 20,
+    "stateless": true,
+    "ante": "custom",
+    "ante_bb": 0.5,
+    "ante_type": "bb",
+    "ante_mode": "on_top",
+    "first_button": "theta"
+   }
+  },
+  {
+   "op": "play_new",
+   "args": {
+    "stack_bb": 500
+   },
+   "error": true
+  }
+ ],
+ "scrub_clock": true,
+ "mask": [
+  "id",
+  "path",
+  "file",
+  "state"
+ ]
+}

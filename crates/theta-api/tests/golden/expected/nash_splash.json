@@ -1,0 +1,268 @@
+{
+  "case": "nash_splash",
+  "about": "nash: a 3bb splash pot, 3-handed 20bb push/fold chip EV, BB ante 1bb posted after the blind from the stack, 5% rake capped at 3bb (raked with the splash); then the hand config keeps the splash",
+  "steps": [
+    {
+      "op": "nash",
+      "json": {
+        "seats": [
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "start_equity": [
+          20.0,
+          20.0,
+          20.0
+        ],
+        "ev": [
+          21.0175764,
+          20.9197812,
+          19.9304977
+        ],
+        "exploitability": [
+          0.000470759333,
+          0.000162517775,
+          0.000277495309
+        ],
+        "iterations": 50,
+        "nodes": [
+          {
+            "path": "[]",
+            "type": "decision",
+            "player": 0,
+            "seat": "BU",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.522500873,
+                "range": "K5o:0.070, K4o:0.975, K3o-K2o, Q3s:0.302, Q2s, Q8o:0.918, Q7o-Q2o, J5s:0.131, J4s:0.974, J3s-J2s, J8o-J2o, T5s-T2s, T8o:0.157, T7o-T2o, 95s:0.745, 94s-92s, 97o-92o, 84s-82s, 87o:0.235, 86o-82o, 74s:0.945, 73s-72s, 72o+, 64s:0.050, 63s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "R20",
+                "frequency": 0.477499127,
+                "range": "22+, A2s+, A2o+, K2s+, K6o+, K5o:0.930, K4o:0.025, Q4s+, Q3s:0.698, Q9o+, Q8o:0.082, J6s+, J5s:0.869, J4s:0.026, J9o+, T6s+, T9o, T8o:0.843, 96s+, 95s:0.255, 98o, 85s+, 87o:0.765, 75s+, 74s:0.055, 65s, 64s:0.950, 54s"
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%"
+          },
+          {
+            "path": "[F]",
+            "type": "decision",
+            "player": 1,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.225781763,
+                "range": "J3o-J2o, T5o-T2o, 95o-92o, 82s:0.209, 85o:0.209, 84o-82o, 72s, 74o-72o, 62s:0.390, 64o:0.863, 63o-62o, 53o-52o, 42s:0.032, 42o+, 32s, 32o"
+              },
+              {
+                "action": "R19",
+                "frequency": 0.774218237,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J4o+, T2s+, T6o+, 92s+, 96o+, 83s+, 82s:0.791, 86o+, 85o:0.791, 73s+, 75o+, 63s+, 62s:0.610, 65o, 64o:0.137, 52s+, 54o, 43s, 42s:0.968"
+              }
+            ],
+            "reached": 0.522500873,
+            "reached_text": "52.3%"
+          },
+          {
+            "path": "[F, F]",
+            "type": "decision",
+            "player": 2,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "X",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              }
+            ],
+            "reached": 0.117971168,
+            "reached_text": "11.8%"
+          },
+          {
+            "path": "[F, R19]",
+            "type": "decision",
+            "player": 2,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.498409002,
+                "range": "Q4o-Q2o, J5s:0.085, J4s-J2s, J7o-J2o, T6s-T2s, T8o:0.557, T7o-T2o, 97s:0.468, 96s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C18",
+                "frequency": 0.501590998,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q5o+, J6s+, J5s:0.915, J8o+, T7s+, T9o, T8o:0.443, 98s, 97s:0.532"
+              }
+            ],
+            "reached": 0.404529705,
+            "reached_text": "40.5%"
+          },
+          {
+            "path": "[R20]",
+            "type": "decision",
+            "player": 1,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.721279981,
+                "range": "22:0.717, A2o:0.721, K6s:0.915, K5s-K2s, K8o-K2o, Q8s-Q2s, Q9o-Q2o, J9s:0.952, J8s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C19.5",
+                "frequency": 0.278720019,
+                "range": "33+, 22:0.283, A2s+, A3o+, A2o:0.279, K7s+, K6s:0.085, K9o+, Q9s+, QTo+, JTs, J9s:0.048"
+              }
+            ],
+            "reached": 0.477499127,
+            "reached_text": "47.7%"
+          },
+          {
+            "path": "[R20, F]",
+            "type": "decision",
+            "player": 2,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.673428696,
+                "range": "K4s:0.072, K3s:0.915, K2s, K7o:0.744, K6o-K2o, Q7s-Q2s, Q9o:0.915, Q8o-Q2o, J8s-J2s, J9o-J2o, T9s:0.279, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C18",
+                "frequency": 0.326571304,
+                "range": "22+, A2s+, A2o+, K5s+, K4s:0.928, K3s:0.085, K8o+, K7o:0.256, Q8s+, QTo+, Q9o:0.085, J9s+, JTo, T9s:0.721"
+              }
+            ],
+            "reached": 0.344410561,
+            "reached_text": "34.4%"
+          },
+          {
+            "path": "[R20, C19.5]",
+            "type": "decision",
+            "player": 2,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.83737371,
+                "range": "33-22, A4s-A2s, A8o:0.915, A7o-A2o, K8s-K2s, KTo-K2o, Q9s-Q2s, Q2o+, J9s-J2s, J2o+, T9s:0.845, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C18",
+                "frequency": 0.16262629,
+                "range": "44+, A5s+, A9o+, A8o:0.085, K9s+, KJo+, QTs+, JTs, T9s:0.155"
+              }
+            ],
+            "reached": 0.133088566,
+            "reached_text": "13.3%"
+          }
+        ]
+      },
+      "text": [
+        "BU    start    20.0000  ev    21.0176  (+1.0176)  exploitable by 0.000471",
+        "SB    start    20.0000  ev    20.9198  (+0.9198)  exploitable by 0.000163",
+        "BB    start    20.0000  ev    19.9305  (-0.0695)  exploitable by 0.000277",
+        "",
+        "[] BU to act",
+        "  F         52.3%  K5o:0.070, K4o:0.975, K3o-K2o, Q3s:0.302, Q2s, Q8o:0.918, Q7o-Q2o, J5s:0.131, J4s:0.974, J3s-J2s, J8o-J2o, T5s-T2s, T8o:0.157, T7o-T2o, 95s:0.745, 94s-92s, 97o-92o, 84s-82s, 87o:0.235, 86o-82o, 74s:0.945, 73s-72s, 72o+, 64s:0.050, 63s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R20       47.7%  22+, A2s+, A2o+, K2s+, K6o+, K5o:0.930, K4o:0.025, Q4s+, Q3s:0.698, Q9o+, Q8o:0.082, J6s+, J5s:0.869, J4s:0.026, J9o+, T6s+, T9o, T8o:0.843, 96s+, 95s:0.255, 98o, 85s+, 87o:0.765, 75s+, 74s:0.055, 65s, 64s:0.950, 54s",
+        "",
+        "[F] SB to act",
+        "  F         22.6%  J3o-J2o, T5o-T2o, 95o-92o, 82s:0.209, 85o:0.209, 84o-82o, 72s, 74o-72o, 62s:0.390, 64o:0.863, 63o-62o, 53o-52o, 42s:0.032, 42o+, 32s, 32o",
+        "  R19       77.4%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J4o+, T2s+, T6o+, 92s+, 96o+, 83s+, 82s:0.791, 86o+, 85o:0.791, 73s+, 75o+, 63s+, 62s:0.610, 65o, 64o:0.137, 52s+, 54o, 43s, 42s:0.968",
+        "",
+        "[F, F] BB to act",
+        "  X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "",
+        "[F, R19] BB to act",
+        "  F         49.8%  Q4o-Q2o, J5s:0.085, J4s-J2s, J7o-J2o, T6s-T2s, T8o:0.557, T7o-T2o, 97s:0.468, 96s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C18       50.2%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q5o+, J6s+, J5s:0.915, J8o+, T7s+, T9o, T8o:0.443, 98s, 97s:0.532",
+        "",
+        "[R20] SB to act",
+        "  F         72.1%  22:0.717, A2o:0.721, K6s:0.915, K5s-K2s, K8o-K2o, Q8s-Q2s, Q9o-Q2o, J9s:0.952, J8s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C19.5     27.9%  33+, 22:0.283, A2s+, A3o+, A2o:0.279, K7s+, K6s:0.085, K9o+, Q9s+, QTo+, JTs, J9s:0.048",
+        "",
+        "[R20, F] BB to act",
+        "  F         67.3%  K4s:0.072, K3s:0.915, K2s, K7o:0.744, K6o-K2o, Q7s-Q2s, Q9o:0.915, Q8o-Q2o, J8s-J2s, J9o-J2o, T9s:0.279, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C18       32.7%  22+, A2s+, A2o+, K5s+, K4s:0.928, K3s:0.085, K8o+, K7o:0.256, Q8s+, QTo+, Q9o:0.085, J9s+, JTo, T9s:0.721",
+        "",
+        "[R20, C19.5] BB to act",
+        "  F         83.7%  33-22, A4s-A2s, A8o:0.915, A7o-A2o, K8s-K2s, KTo-K2o, Q9s-Q2s, Q2o+, J9s-J2s, J2o+, T9s:0.845, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C18       16.3%  44+, A5s+, A9o+, A8o:0.085, K9s+, KJo+, QTs+, JTs, T9s:0.155"
+      ]
+    },
+    {
+      "op": "hand_config",
+      "json": {
+        "settings": {
+          "handdata": {
+            "stacks": [
+              2000,
+              2000,
+              2000
+            ],
+            "blinds": [
+              100,
+              50,
+              100
+            ],
+            "skipSb": false,
+            "movingBu": false,
+            "anteType": "BB_ANTE_BLIND_FIRST",
+            "straddleType": "OFF",
+            "splash": 300
+          },
+          "eqmodel": {
+            "id": "chipev",
+            "raked": false
+          },
+          "treeconfig": {
+            "mode": "basic"
+          },
+          "engine": {
+            "type": "enumerated",
+            "maxactive": 3
+          }
+        }
+      },
+      "text": {
+        "$json_text": {
+          "handdata": {
+            "stacks": [
+              2000,
+              2000,
+              2000
+            ],
+            "blinds": [
+              100,
+              50,
+              100
+            ],
+            "skipSb": false,
+            "movingBu": false,
+            "anteType": "BB_ANTE_BLIND_FIRST",
+            "straddleType": "OFF",
+            "splash": 300
+          },
+          "eqmodel": {
+            "id": "chipev",
+            "raked": false
+          },
+          "treeconfig": {
+            "mode": "basic"
+          },
+          "engine": {
+            "type": "enumerated",
+            "maxactive": 3
+          }
+        }
+      }
+    }
+  ]
+}

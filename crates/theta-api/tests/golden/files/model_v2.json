@@ -1,0 +1,72 @@
+{
+  "name": "new v2",
+  "description": "format golden",
+  "kind": "custom",
+  "preflop": {
+    "BB": {
+      "vs_open": {
+        "fold": {
+          "value": 0.6,
+          "evidence": "measured",
+          "n": 30
+        },
+        "call": {
+          "value": 0.4,
+          "evidence": "measured",
+          "n": 30
+        }
+      }
+    }
+  },
+  "postflop": {
+    "flop": {
+      "cbet": {
+        "value": 0.7,
+        "evidence": "measured",
+        "n": 30
+      },
+      "fold_to_bet": {
+        "value": 0.4,
+        "evidence": "estimated"
+      }
+    }
+  },
+  "version": 2,
+  "corrections": {
+    "BB": {
+      "vs_open": {
+        "base": {
+          "fold": {
+            "value": 0.6,
+            "evidence": "measured",
+            "n": 30
+          },
+          "call": {
+            "value": 0.4,
+            "evidence": "measured",
+            "n": 30
+          }
+        },
+        "cells": [
+          {
+            "fold": {
+              "value": 0.5,
+              "evidence": "measured",
+              "n": 30
+            },
+            "call": {
+              "value": 0.5,
+              "evidence": "measured",
+              "n": 30
+            },
+            "raiser": "BTN",
+            "size": "*",
+            "stack": "*"
+          }
+        ]
+      }
+    }
+  },
+  "created": "2026-12-17T21:03:47Z",
+  "updated": "2026-12-17T21:03:47Z"
+}

@@ -1,0 +1,814 @@
+//! Correctness: evaluators vs brute force, HU equivalence with theta-postflop, side pots, ICM sums,
+//! bounties, rake and caps.
+
+use serde_json::{json, Value};
+use theta_postflop::cards::{combo_cards, parse_board};
+use theta_api::postflop::multiway::parse;
+use theta_postflop::multiway::payoff::code_of;
+use theta_postflop::multiway::showdown::{Kind, Terminal};
+use theta_postflop::multiway::solver::{river_strengths, Game};
+use theta_postflop::multiway::tree::{EndKey, UNIT};
+
+/// Small deterministic generator.
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 40) as f32 / (1u64 << 24) as f32
+    }
+}
+
+fn spot(equity: Value, stacks: [f64; 3], ranges: [&str; 3]) -> Value {
+    json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "players": [
+            {"name": "A", "stack": stacks[0], "range": ranges[0]},
+            {"name": "B", "stack": stacks[1], "range": ranges[1]},
+            {"name": "C", "stack": stacks[2], "range": ranges[2]},
+        ],
+        "others": [40, 25],
+        "bets": {"bet": [50], "raise": [], "allin": true},
+        "equity": equity,
+    })
+}
+
+const R1: &str = "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s";
+const R2: &str = "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s";
+const R3: &str = "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo";
+
+/// Compare one evaluator against brute force at every end of a river tree, for random reaches.
+fn check_evaluators(args: Value, expect_separable: Option<bool>) {
+    let p = parse(&args).unwrap();
+    let board = p.cfg.board.clone();
+    let (strength, ns) = river_strengths(&board);
+    let mut bm = 0u64;
+    for &c in &board {
+        bm |= 1 << c;
+    }
+    let g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+    let hands = &g.ctx.hands;
+    let mut rng = Rng(0x9e3779b97f4a7c15);
+    let mut tested = 0;
+    for (pay, folded) in g.ctx.payoffs.iter().zip(&g.ctx.folded) {
+        for trav in 0..3 {
+            let reach: Vec<Vec<f32>> = hands.iter().map(|h| h.iter().map(|_| if rng.next() < 0.15 { 0.0 } else { rng.next() }).collect()).collect();
+            let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
+            let zero = vec![0u16; 1326];
+            let showdown = folded.iter().filter(|f| !**f).count() > 1;
+            let t = Terminal {
+                trav,
+                hands,
+                strength: if showdown { &strength } else { &zero },
+                n_strength: if showdown { ns } else { 1 },
+                reach: &refs,
+                table: pay,
+                folded,
+                board: bm,
+                order: None,
+            };
+            let n = hands[trav].len();
+            let mut brute = vec![0f32; n];
+            t.brute(&mut brute);
+            let mut got = vec![0f32; n];
+            if t.separable() {
+                t.fast(&mut got);
+            } else {
+                if let Some(true) = expect_separable {
+                    panic!("chip EV payoff should be separable");
+                }
+                t.general(&mut got);
+            }
+            let mut general = vec![0f32; n];
+            t.general(&mut general);
+            // The default dispatch (fast, semi-separable or folded-traverser paths).
+            let mut dispatch = vec![0f32; n];
+            t.eval(Kind::Fast, &mut dispatch);
+            // The kernels before 2026-12-16 (results/multiway_kernel_2026-12-16).
+            let mut reference = vec![0f32; n];
+            t.eval_reference(&mut reference);
+            let scale = brute.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
+            for h in 0..n {
+                assert!((dispatch[h] - reference[h]).abs() <= 1e-6 * scale, "end {folded:?} trav {trav} hand {h}: {} vs reference {}", dispatch[h], reference[h]);
+            }
+            for h in 0..n {
+                assert!((got[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h}: {} vs brute {}", got[h], brute[h]);
+                assert!((general[h] - brute[h]).abs() <= 2e-4 * scale, "general: {} vs {}", general[h], brute[h]);
+                assert!((dispatch[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h} dispatch: {} vs {}", dispatch[h], brute[h]);
+            }
+            tested += 1;
+        }
+    }
+    assert!(tested > 10);
+}
+
+/// The showdown kernels against the reference kernels (before 2026-12-16) at every end of a river tree
+/// with wide ranges (river_srp3's, 363 / 188 / 145 combos; too wide for brute force), random reaches with
+/// zeros, by payoff model. Two players: the same bits.
+fn check_reference(args: Value, two_players: bool) {
+    let p = parse(&args).unwrap();
+    let (strength, ns) = river_strengths(&p.cfg.board);
+    let mut bm = 0u64;
+    for &c in &p.cfg.board {
+        bm |= 1 << c;
+    }
+    let g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+    let hands = &g.ctx.hands;
+    let np = hands.len();
+    let mut rng = Rng(0x2545f4914f6cdd1d);
+    let mut tested = 0;
+    for (pay, folded) in g.ctx.payoffs.iter().zip(&g.ctx.folded) {
+        for trav in 0..np {
+            let reach: Vec<Vec<f32>> = hands.iter().map(|h| h.iter().map(|_| if rng.next() < 0.3 { 0.0 } else { rng.next() }).collect()).collect();
+            let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
+            let zero = vec![0u16; 1326];
+            let showdown = folded.iter().filter(|f| !**f).count() > 1;
+            let t = Terminal {
+                trav,
+                hands,
+                strength: if showdown { &strength } else { &zero },
+                n_strength: if showdown { ns } else { 1 },
+                reach: &refs,
+                table: pay,
+                folded,
+                board: bm,
+                order: None,
+            };
+            let n = hands[trav].len();
+            let (mut a, mut b) = (vec![0f32; n], vec![0f32; n]);
+            t.eval(Kind::Fast, &mut a);
+            t.eval_reference(&mut b);
+            let scale = b.iter().map(|x| x.abs()).fold(1e-30f32, f32::max);
+            for h in 0..n {
+                if two_players {
+                    assert_eq!(a[h].to_bits(), b[h].to_bits(), "end {folded:?} trav {trav} hand {h}: {} vs reference {}", a[h], b[h]);
+                } else {
+                    assert!((a[h] - b[h]).abs() <= 1e-6 * scale, "end {folded:?} trav {trav} hand {h}: {} vs reference {}", a[h], b[h]);
+                }
+            }
+            tested += 1;
+        }
+    }
+    assert!(tested > 10);
+}
+
+fn wide(equity: Value, players: usize) -> Value {
+    let mut v = json!({
+        "board": "Ks 8d 4c 7h 2s", "pot": 9,
+        "players": [
+            {"name": "BB", "stack": 97.5, "range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,98s-96s,87s-85s,76s-74s,65s-64s,54s,53s,43s,ATo-A2o,KTo-K8o,QTo-Q9o,JTo-J9o,T9o,98o,87o"},
+            {"name": "CO", "stack": 60, "range": "99-22,ATs-A2s,KTs+,K9s,QTs+,Q9s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,AJo-ATo,KJo+,QJo"},
+            {"name": "BTN", "stack": 80, "range": "TT-22,AQs-A6s,KTs+,QTs+,J9s+,T8s+,98s,87s,76s,65s,AQo-AJo,KQo"},
+        ],
+        "others": [40, 25],
+        "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 2,
+        "equity": equity,
+    });
+    v["players"].as_array_mut().unwrap().truncate(players);
+    v
+}
+
+#[test]
+fn kernels_match_reference_wide_ranges() {
+    check_reference(wide(json!({"model": "chip_ev"}), 3), false);
+    check_reference(wide(json!({"model": "icm", "payouts": [50, 30, 20]}), 3), false);
+    check_reference(wide(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 5, 10, 10]}}), 3), false);
+    check_reference(wide(json!({"model": "chip_ev"}), 2), true);
+}
+
+#[test]
+fn fast_and_general_match_brute_force_chip_ev_side_pots() {
+    // Unequal stacks: side pots at the all-ins.
+    check_evaluators(spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]), Some(true));
+}
+
+#[test]
+fn general_matches_brute_force_icm_and_pko() {
+    check_evaluators(spot(json!({"model": "icm", "payouts": [50, 30, 20]}), [40.0, 100.0, 70.0], [R1, R2, R3]), None);
+    check_evaluators(
+        spot(
+            json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 5, 10, 10]}}),
+            [40.0, 100.0, 70.0],
+            [R1, R2, R3],
+        ),
+        None,
+    );
+}
+
+/// (b) Tiny river game: the solve with the fast evaluator and with brute force give the same values,
+/// and exploitability falls.
+#[test]
+fn tiny_river_solve_matches_brute_force_solve() {
+    let args = spot(json!({"model": "chip_ev"}), [60.0, 100.0, 80.0], ["KK,65s,AQ", "QQ,AK,KJs", "AA,K7s,T9s"]);
+    let p = parse(&args).unwrap();
+    let mut a = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+    let mut b = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Brute, 1 << 30).unwrap();
+    for _ in 0..1000 {
+        a.iterate();
+        b.iterate();
+    }
+    let (ea, ga) = a.exploitability();
+    let (eb, gb) = b.exploitability();
+    for i in 0..3 {
+        assert!((ea[i] - eb[i]).abs() < 1e-3, "ev {ea:?} vs {eb:?}");
+        assert!((ga[i] - gb[i]).abs() < 1e-3, "gain {ga:?} vs {gb:?}");
+        assert!(ga[i] > -1e-3, "a best response can't lose to the average strategy: {ga:?}");
+    }
+    // Chip EV is constant-sum: the values add up to the pot.
+    assert!((ea.iter().sum::<f64>() - 30.0).abs() < 1e-3, "{ea:?}");
+    // Multiplayer CFR need not reach a Nash equilibrium, so the gains are not ~0; check that they are
+    // real: playing the installed best response earns exactly the best-response value.
+    for p in 0..3 {
+        let mut g = Game::new(a.ctx.cfg.clone(), &parse(&args).unwrap().ranges, &parse(&args).unwrap().payoff, Kind::Fast, 1 << 30).unwrap();
+        for _ in 0..1000 {
+            g.iterate();
+        }
+        let (ev0, _) = g.exploitability();
+        let br = g.install_best_response(p);
+        let ev1 = g.ev();
+        assert!((ev1[p] - br).abs() < 1e-3, "player {p}: plays the BR for {} but its value is {br}", ev1[p]);
+        assert!((br - ev0[p] - ga[p]).abs() < 1e-3);
+        eprintln!("player {p}: average {:.4}, best response {:.4}", ev0[p], br);
+    }
+}
+
+/// (a) A third player who folds at once (and holds a combo nobody else can hold) leaves the
+/// heads-up game of the other two: same values as theta-postflop.
+#[test]
+fn folded_third_player_equals_heads_up_theta_postflop() {
+    let oop = "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs";
+    let ip = "AA,KQ,QJ,JT,T9s,77";
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 100,
+        "players": [
+            {"name": "X", "stack": 100, "range": "3h3s", "sit_out": true},
+            {"name": "OOP", "stack": 100, "range": oop},
+            {"name": "IP", "stack": 100, "range": ip},
+        ],
+        "bets": {"bet": [50], "raise": [100], "allin": true},
+        "cap": 3,
+    });
+    let p = parse(&args).unwrap();
+    let mut g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+    for _ in 0..1500 {
+        g.iterate();
+    }
+    let (ev, gain) = g.exploitability();
+
+    use theta_postflop::range::Range;
+    use theta_postflop::tree::TreeConfig;
+    let mut cfg = TreeConfig { board: parse_board("Kc Qd 7h 4s 2c").unwrap(), pot: 100.0, eff_stack: 100.0, cap: 3, ..Default::default() };
+    for pl in 0..2 {
+        cfg.sizes[pl][2].bet = vec![50.0];
+        cfg.sizes[pl][2].raise = vec![100.0];
+        cfg.sizes[pl][2].allin = true;
+    }
+    let ro = Range::parse(oop).unwrap();
+    let ri = Range::parse(ip).unwrap();
+    let mut h = theta_postflop::Game::new(cfg, [&ro, &ri]).unwrap();
+    for _ in 0..1500 {
+        h.iterate();
+    }
+    let hev = h.ev();
+    let (hx, _) = h.exploitability();
+    eprintln!("multiway ev {ev:?} gain {gain:?}; heads-up ev {hev:?} exploitability {hx}");
+    assert!(ev[0].abs() < 1e-6, "the folder loses nothing postflop: {}", ev[0]);
+    // Both solvers are within ~0.1% pot of equilibrium; the values must agree to that.
+    assert!((ev[1] - hev[0]).abs() < 0.3, "OOP {} vs {}", ev[1], hev[0]);
+    assert!((ev[2] - hev[1]).abs() < 0.3, "IP {} vs {}", ev[2], hev[1]);
+    assert!(gain[1] < 0.3 && gain[2] < 0.3);
+}
+
+fn key(invested: [f64; 3], folded: [bool; 3]) -> EndKey {
+    EndKey { invested: invested.iter().map(|&x| (x * UNIT as f64) as i64).collect(), folded: folded.to_vec() }
+}
+
+/// (c) Side pots: A (40 behind) all-in, B and C (100, 70) all-in; pot 30.
+#[test]
+fn side_pots() {
+    let args = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
+    let p = parse(&args).unwrap();
+    let k = key([40.0, 70.0, 70.0], [false; 3]);
+    // A best: main pot 30 + 3*40 = 150; side pot 2*30 = 60 to the better of B, C.
+    let (e, _) = p.payoff.end_state(&k, &[Some(3), Some(1), Some(2)]);
+    assert_eq!(e.stacks[..3], [15000, 3000, 6000]);
+    assert_eq!(e.busted_by[0], None);
+    assert_eq!(e.busted_by[2], None, "C wins the side pot");
+    // B best: everything (210) to B; A and C busted by B.
+    let (e, _) = p.payoff.end_state(&k, &[Some(1), Some(3), Some(2)]);
+    assert_eq!(e.stacks[..3], [0, 3000 + 21000, 0]);
+    assert_eq!(e.busted_by[0], Some(vec![1]));
+    assert_eq!(e.busted_by[2], Some(vec![1]));
+    // A and C tie best: main pot 150 split, side pot 60 to C.
+    let (e, _) = p.payoff.end_state(&k, &[Some(3), Some(1), Some(3)]);
+    assert_eq!(e.stacks[..3], [7500, 3000, 7500 + 6000]);
+    assert!(e.split);
+    // Uncalled: B bets 60, A folds after investing 10, C calls 30 all-in? C has 70: say C calls 60.
+    let k = key([10.0, 90.0, 60.0], [true, false, false]);
+    let (e, _) = p.payoff.end_state(&k, &[None, Some(1), Some(2)]);
+    // B's uncalled 30 goes back; pot 30 + 10 + 60 + 60 = 160 to C.
+    assert_eq!(e.stacks[..3], [3000, 1000 + 3000, 1000 + 16000]);
+    // Chips are conserved.
+    let total: i64 = e.stacks.iter().sum();
+    assert_eq!(total, (40 + 100 + 70 + 40 + 25 + 30) * UNIT);
+}
+
+/// (c) Rake: 10% up to 5 on the whole contested pot (main + side pots), an uncontested pot too.
+#[test]
+fn rake_whole_pot_up_to_cap() {
+    let mut args = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
+    args["rake"] = json!({"fraction": 0.1, "cap": 5});
+    let p = parse(&args).unwrap();
+    let k = key([10.0, 10.0, 10.0], [false; 3]);
+    let (e, raked) = p.payoff.end_state(&k, &[Some(3), Some(1), Some(2)]);
+    assert_eq!(raked, 5 * UNIT, "60 pot, 10% = 6, capped at 5");
+    assert_eq!(e.stacks[0], (30 + 55) * UNIT);
+    let k = key([0.0, 0.0, 0.0], [true, true, false]);
+    let (_, raked) = p.payoff.end_state(&k, &[None, None, Some(1)]);
+    assert_eq!(raked, 3 * UNIT, "postflop pots are raked even uncontested");
+    args["rake"] = json!({"fraction": 0.0, "cap": 5});
+    let p0 = parse(&args).unwrap();
+    let mut a = Game::new(p0.cfg.clone(), &p0.ranges, &p0.payoff, Kind::Fast, 1 << 30).unwrap();
+    let mut no = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
+    no["rake"] = Value::Null;
+    let pn = parse(&no).unwrap();
+    let mut b = Game::new(pn.cfg.clone(), &pn.ranges, &pn.payoff, Kind::Fast, 1 << 30).unwrap();
+    for _ in 0..50 {
+        a.iterate();
+        b.iterate();
+    }
+    assert_eq!(a.ev(), b.ev(), "rake 0 changes nothing");
+}
+
+/// (d) ICM values add up to the prize pool at every end; with bounties, prize pool + bounties.
+#[test]
+fn icm_sums_to_prize_pool() {
+    let cases = [
+        (json!({"model": "icm", "payouts": [50, 30, 20]}), 100.0),
+        (json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}), 150.0),
+        (json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 5, 10, 10]}}), 155.0),
+        (json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10, 5], "other_stacks": [100, 80]}), 115.0),
+        (json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}), 100.0),
+        (json!({"model": "satellite", "seats": 2, "seat_value": 100}), 200.0),
+    ];
+    for (eq, pool) in cases {
+        let p = parse(&spot(eq.clone(), [40.0, 100.0, 70.0], [R1, R2, R3])).unwrap();
+        let ends = [
+            key([40.0, 70.0, 70.0], [false; 3]),
+            key([40.0, 40.0, 0.0], [false, false, true]),
+            key([0.0, 0.0, 0.0], [true, true, false]),
+            key([40.0, 100.0, 70.0], [false; 3]),
+        ];
+        for k in &ends {
+            let m = k.folded.iter().filter(|f| !**f).count();
+            for code in 0..m.pow(m as u32) {
+                let mut s = vec![None; 3];
+                let mut x = code;
+                for (pl, f) in k.folded.iter().enumerate() {
+                    if !f {
+                        s[pl] = Some((x % m) as u32);
+                        x /= m;
+                    }
+                }
+                let v = p.payoff.total_value(k, &s).unwrap();
+                // MTT ICM: the players at this table hold their share of the whole prize pool.
+                if eq["model"] == "mtt_icm" {
+                    assert!(v > 0.0 && v < pool, "{eq}: {v}");
+                } else {
+                    assert!((v - pool).abs() < 1e-6, "{eq}: {v} vs {pool} at {k:?} {s:?}");
+                }
+            }
+            let mut cache = Default::default();
+            let table = p.payoff.table(k, &mut cache).unwrap();
+            assert!(table.iter().all(|x| x.is_finite()));
+            let _ = code_of(&[Some(1), None, Some(2)]);
+        }
+    }
+}
+
+/// Bounty test: the covering player (B) calls an all-in wider with a PKO bounty than under ICM.
+#[test]
+fn pko_covering_player_calls_wider() {
+    let call_freq = |equity: Value| -> f64 {
+        let args = json!({
+            "board": "Kc Qd 7h 4s 2c", "pot": 30,
+            "players": [
+                {"name": "C", "stack": 3, "range": "3h3s", "sit_out": true},
+                {"name": "A", "stack": 40, "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,T9s,98s,J9s"},
+                {"name": "B", "stack": 150, "range": "AA,AK,KQ,KJ,QJ,QT,JT,T9,A7s,K7s,76s,99,88"},
+            ],
+            "others": [60, 60],
+            "bets": {"bet": [], "raise": [], "allin": true},
+            "equity": equity,
+        });
+        let p = parse(&args).unwrap();
+        let mut g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+        for _ in 0..400 {
+            g.iterate();
+        }
+        // Node: C folds, A all-in, B to act.
+        let theta_postflop::multiway::tree::Node::Action(root) = &g.root else { panic!() };
+        let theta_postflop::multiway::tree::Node::Action(a) = &root.children[0] else { panic!() };
+        let allin = a.actions.iter().position(|x| matches!(x, theta_postflop::multiway::tree::Act::Bet(_))).unwrap();
+        let theta_postflop::multiway::tree::Node::Action(b) = &a.children[allin] else { panic!() };
+        let nh = g.ctx.hands[2].len();
+        let avg = b.average_strategy(nh);
+        let call = b.actions.iter().position(|x| *x == theta_postflop::multiway::tree::Act::Call).unwrap();
+        (0..nh).map(|h| avg[call * nh + h] as f64).sum::<f64>() / nh as f64
+    };
+    let icm = call_freq(json!({"model": "icm", "payouts": [50, 30, 20]}));
+    let pko = call_freq(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [20, 20, 20, 20, 20]}}));
+    eprintln!("B calls the all-in: ICM {icm:.3}, PKO {pko:.3}");
+    assert!(pko > icm + 0.02, "PKO {pko} vs ICM {icm}");
+}
+
+/// Caps: no wager above the cap, at most bet + max_raises raises per street.
+#[test]
+fn washington_caps() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 900, "range": "AA"},
+            {"name": "B", "stack": 900, "range": "KK"},
+            {"name": "C", "stack": 900, "range": "QQ"},
+        ],
+        "bets": {"bet": [75], "raise": [100], "allin": true},
+        "cap": 10,
+        "caps": {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1},
+    });
+    let p = parse(&args).unwrap();
+    let built = theta_postflop::multiway::tree::build(&p.cfg, 10_000_000).unwrap();
+    fn check(n: &theta_postflop::multiway::tree::Node, max_bet: i64, raises: u32) {
+        use theta_postflop::multiway::tree::{Act, Node};
+        match n {
+            Node::Action(a) => {
+                let mut prev_top = None;
+                for (act, c) in a.actions.iter().zip(&a.children) {
+                    if let Act::Bet(t) = act {
+                        assert!(raises < 4, "a fifth wager on the street");
+                        assert_eq!(t % 100, 0, "whole dollars");
+                        let _ = prev_top.replace(*t);
+                        let _ = max_bet;
+                        check(c, max_bet, raises + 1);
+                    } else {
+                        check(c, max_bet, raises);
+                    }
+                }
+            }
+            Node::Chance(c) => c.children.iter().for_each(|x| check(x, max_bet, 0)),
+            Node::Terminal(_) => {}
+        }
+    }
+    check(&built.root, 300 * UNIT, 0);
+    // Increments: every bet is at most 300 over the street's largest bet.
+    let mut worst = 0;
+    fn incs(n: &theta_postflop::multiway::tree::Node, top: i64, worst: &mut i64) {
+        use theta_postflop::multiway::tree::{Act, Node};
+        match n {
+            Node::Action(a) => {
+                for (act, c) in a.actions.iter().zip(&a.children) {
+                    match act {
+                        Act::Bet(t) => {
+                            *worst = (*worst).max(t - top);
+                            incs(c, *t, worst)
+                        }
+                        _ => incs(c, top, worst),
+                    }
+                }
+            }
+            Node::Chance(c) => c.children.iter().for_each(|x| incs(x, 0, worst)),
+            Node::Terminal(_) => {}
+        }
+    }
+    incs(&built.root, 0, &mut worst);
+    assert!(worst <= 300 * UNIT && worst > 0, "largest increment {worst}");
+    let _ = combo_cards(0);
+}
+
+/// Node locking: BB locked to always check at the root = BB without bet options; a partial lock
+/// keeps the unlocked combos learning; unlocking continues the solve.
+#[test]
+fn lock_check_equals_no_bets() {
+    let base = |locked: bool| -> Value {
+        let mut v = json!({
+            "board": "Kc Qd 7h 4s 2c", "pot": 30,
+            "players": [
+                {"name": "BB", "stack": 100, "range": R1},
+                {"name": "CO", "stack": 100, "range": R2},
+                {"name": "BTN", "stack": 100, "range": R3},
+            ],
+            "bets": {"bet": [50, 100], "raise": [], "allin": false},
+            "iterations": 300, "check_every": 300,
+        });
+        if locked {
+            v["locks"] = json!([{"line": "", "player": "BB", "strategy": {"x": R1}}]);
+        } else {
+            v["players"][0]["bets"] = json!({"bet": [], "raise": [], "allin": false});
+        }
+        v
+    };
+    let a = theta_api::postflop::multiway::solve(base(true)).unwrap();
+    let b = theta_api::postflop::multiway::solve(base(false)).unwrap();
+    for p in 0..3 {
+        let (x, y) = (a["players"][p]["ev"].as_f64().unwrap(), b["players"][p]["ev"].as_f64().unwrap());
+        assert!((x - y).abs() < 1e-3, "player {p}: locked {x} vs no bets {y}");
+    }
+    assert_eq!(a["nodes"][0]["frequencies"][0].as_f64().unwrap(), 1.0);
+    // Partial lock: only KK checks; the rest learns. Then unlocked at iteration 100.
+    let mut v = base(false);
+    v["players"][0].as_object_mut().unwrap().remove("bets");
+    v["locks"] = json!([{"line": "", "player": "BB", "strategy": {"x": "KK"}, "until_iteration": 100}]);
+    v["detail_depth"] = json!(1);
+    let c = theta_api::postflop::multiway::solve(v.clone()).unwrap();
+    assert_eq!(c["iterations"], 300);
+    v["locks"][0].as_object_mut().unwrap().remove("until_iteration");
+    let d = theta_api::postflop::multiway::solve(v).unwrap();
+    let kk = d["nodes"][0]["strategy"]["KhKd"][0].as_f64().unwrap();
+    assert_eq!(kk, 1.0, "KK locked to check");
+    let other = d["nodes"][0]["strategy"]["AhKh"][0].as_f64().unwrap();
+    assert!(other < 1.0, "unlocked combos learn (AhKh checks {other})");
+}
+
+/// `estimate_only` reports the size before allocating; a solve over `memory_limit_mb` is refused with it.
+#[test]
+fn estimate_and_memory_limit() {
+    let mut args = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
+    args["estimate_only"] = json!(true);
+    let e = theta_api::postflop::multiway::solve(args.clone()).unwrap();
+    assert!(e["fits_in_memory"].as_bool().unwrap());
+    assert!(e["bytes"].as_u64().unwrap() > 0 && e["est_seconds"].as_f64().unwrap() > 0.0);
+    args["estimate_only"] = json!(false);
+    args["memory_limit_mb"] = json!(0.001);
+    let err = theta_api::postflop::multiway::solve(args).unwrap_err();
+    assert!(err.contains("over the") && err.contains("MB"), "{err}");
+}
+
+/// 4-way river (brute-force showdown): solves, chip EV values add up to the pot, gains are small.
+#[test]
+fn four_way_river() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "players": [
+            {"name": "SB", "stack": 100, "range": "KK,65s"},
+            {"name": "BB", "stack": 100, "range": "QQ,AK"},
+            {"name": "CO", "stack": 60, "range": "AA,T9s"},
+            {"name": "BTN", "stack": 100, "range": "77,KJs"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true},
+        "iterations": 300, "check_every": 300,
+    });
+    let r = theta_api::postflop::multiway::solve(args).unwrap();
+    let ev: f64 = (0..4).map(|p| r["players"][p]["ev"].as_f64().unwrap()).sum();
+    assert!((ev - 40.0).abs() < 1e-3, "values add up to the pot: {ev}");
+    for p in 0..4 {
+        let g = r["players"][p]["best_response_gain"].as_f64().unwrap();
+        assert!(g > -1e-3 && g < 2.0, "player {p} gain {g}");
+    }
+}
+
+/// `lines` reports a turn decision after a dealt river card, weighted by the player's range there.
+#[test]
+fn line_reports() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 50, "range": "KK,AK,65s"},
+            {"name": "B", "stack": 50, "range": "QQ,AQ"},
+            {"name": "C", "stack": 50, "range": "AA,JTs"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": false},
+        "cap": 1, "iterations": 30, "check_every": 30,
+        "lines": ["x-x-x-/2c", "x-x-x-/2c-x", "x-x-x"],
+    });
+    let r = theta_api::postflop::multiway::solve(args).unwrap();
+    let l = &r["lines"];
+    assert_eq!(l[0]["player"], "A");
+    assert_eq!(l[0]["cards_dealt"][0], "2c");
+    let f: f64 = l[0]["frequencies"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum();
+    assert!((f - 1.0).abs() < 1e-6);
+    assert_eq!(l[1]["player"], "B");
+    // Node EVs: chip EV over the players still in adds up to the pot (no bets yet on this line).
+    let ev: f64 = l[0]["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum();
+    assert!((ev - 30.0).abs() < 1e-2, "node EVs add up to the pot: {ev}");
+    assert!(l[0]["classes"]["KK"]["ev"].as_f64().is_some());
+    // The root's EVs equal the players' EVs.
+    for p in 0..3 {
+        let (a, b) = (r["nodes"][0]["ev"][p].as_f64().unwrap(), r["players"][p]["ev"].as_f64().unwrap());
+        assert!((a - b).abs() < 1e-3, "root ev {a} vs {b}");
+    }
+    assert!(l[2]["chance"].as_bool().unwrap());
+    assert!(theta_api::postflop::multiway::solve(json!({"board": "Kc Qd 7h 4s", "pot": 30, "players": [
+        {"stack": 50, "range": "KK"}, {"stack": 50, "range": "QQ"}, {"stack": 50, "range": "AA"}],
+        "iterations": 1, "lines": ["x-x-x-/Kc"]})).is_err(), "Kc is on the board");
+}
+
+#[test]
+fn schema_lists_every_top_level_key() {
+    let s = theta_api::postflop::multiway::schema();
+    for k in ["board", "pot", "players", "bets", "caps", "rake", "equity", "locks", "estimate_only", "lines", "memory_limit_mb"] {
+        assert!(s["properties"].get(k).is_some(), "{k}");
+    }
+}
+
+/// 16-bit storage: same game values to within a small fraction of the pot.
+#[test]
+fn compressed_storage_close_to_f32() {
+    let mut args = spot(json!({"model": "chip_ev"}), [60.0, 100.0, 80.0], [R1, R2, R3]);
+    args["iterations"] = json!(200);
+    args["check_every"] = json!(200);
+    args["compress"] = json!(false);
+    let a = theta_api::postflop::multiway::solve(args.clone()).unwrap();
+    args["compress"] = json!(true);
+    let b = theta_api::postflop::multiway::solve(args).unwrap();
+    assert_eq!(b["compressed"], true);
+    assert!(b["memory_mb"].as_f64().unwrap() < a["memory_mb"].as_f64().unwrap());
+    for p in 0..3 {
+        let (x, y) = (a["players"][p]["ev"].as_f64().unwrap(), b["players"][p]["ev"].as_f64().unwrap());
+        assert!((x - y).abs() < 0.01 * 30.0, "player {p}: f32 {x} vs 16-bit {y}");
+        let g = b["players"][p]["best_response_gain_pct_pot"].as_f64().unwrap();
+        assert!(g < 2.0, "16-bit gain {g}% pot");
+    }
+}
+
+/// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot.
+#[test]
+fn turn_solve_matches_brute_force() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 40, "range": "KK,AK,65s"},
+            {"name": "B", "stack": 100, "range": "QQ,AQ,JTs"},
+            {"name": "C", "stack": 70, "range": "AA,77,T9s"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2,
+    });
+    for eq in [json!({"model": "chip_ev"}), json!({"model": "icm", "payouts": [50, 30, 20]})] {
+        let mut a = args.clone();
+        a["equity"] = eq.clone();
+        a["others"] = json!([50]);
+        let p = parse(&a).unwrap();
+        let mut f = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+        let mut b = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Brute, 1 << 30).unwrap();
+        for _ in 0..40 {
+            f.iterate();
+            b.iterate();
+        }
+        let (ef, gf) = f.exploitability();
+        let (eb, gb) = b.exploitability();
+        for i in 0..3 {
+            assert!((ef[i] - eb[i]).abs() < 1e-3, "{eq}: ev {ef:?} vs {eb:?}");
+            assert!((gf[i] - gb[i]).abs() < 1e-3, "{eq}: gain {gf:?} vs {gb:?}");
+        }
+        if eq["model"] == "chip_ev" {
+            assert!((ef.iter().sum::<f64>() - 30.0).abs() < 1e-3, "{ef:?}");
+        }
+    }
+}
+
+/// Suit isomorphism: on a board with a suit symmetry (Ks8s4s7d: clubs and hearts are interchangeable) and
+/// symmetric ranges, solving each mirrored river once gives the same values and gains as solving all.
+#[test]
+fn isomorphism_same_values() {
+    let mut args = json!({
+        "board": "Ks 8s 4s 7d", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 60, "range": "KK,AK,65s,QJs"},
+            {"name": "B", "stack": 100, "range": "QQ,AQ,JTs,99"},
+            {"name": "C", "stack": 80, "range": "AA,77,T9s,A5s"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2,
+        // Identical to 7 decimals for the first iterations; later, f32 rounding differences grow.
+        "iterations": 20, "check_every": 20,
+        "lines": ["x-x-x-/Ac"],
+        // f32: 16-bit rounding (the default) would differ between the two trees by more than 1e-3.
+        "compress": false,
+    });
+    let on = theta_api::postflop::multiway::solve(args.clone()).unwrap();
+    // The heart river is solved as the club one.
+    let err = theta_api::postflop::multiway::solve({
+        let mut a = args.clone();
+        a["iterations"] = json!(1);
+        a["lines"] = json!(["x-x-x-/Ah"]);
+        a
+    });
+    let msg = err.err().unwrap_or_default();
+    assert!(msg.contains("isomorphic") && msg.contains("Ac"), "{msg}");
+    args["isomorphism"] = json!(false);
+    let off = theta_api::postflop::multiway::solve(args).unwrap();
+    assert!(on["action_nodes"].as_u64().unwrap() < off["action_nodes"].as_u64().unwrap());
+    for p in 0..3 {
+        let (x, y) = (on["players"][p]["ev"].as_f64().unwrap(), off["players"][p]["ev"].as_f64().unwrap());
+        assert!((x - y).abs() < 1e-3, "player {p}: ev {x} with isomorphism vs {y} without");
+        let (x, y) = (on["players"][p]["best_response_gain"].as_f64().unwrap(), off["players"][p]["best_response_gain"].as_f64().unwrap());
+        assert!((x - y).abs() < 1e-3, "player {p}: gain {x} vs {y}");
+    }
+}
+
+/// Two players: the same game as theta-postflop's heads-up solver (values within the solvers' accuracy).
+#[test]
+fn heads_up_equals_theta_postflop() {
+    let oop = "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs";
+    let ip = "AA,KQ,QJ,JT,T9s,77";
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 100,
+        "players": [{"name": "OOP", "stack": 100, "range": oop}, {"name": "IP", "stack": 100, "range": ip}],
+        "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3,
+    });
+    let p = parse(&args).unwrap();
+    let mut g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+    for _ in 0..1500 {
+        g.iterate();
+    }
+    let (ev, gain) = g.exploitability();
+    use theta_postflop::range::Range;
+    use theta_postflop::tree::TreeConfig;
+    let mut cfg = TreeConfig { board: parse_board("Kc Qd 7h 4s 2c").unwrap(), pot: 100.0, eff_stack: 100.0, cap: 3, ..Default::default() };
+    for pl in 0..2 {
+        cfg.sizes[pl][2].bet = vec![50.0];
+        cfg.sizes[pl][2].raise = vec![100.0];
+        cfg.sizes[pl][2].allin = true;
+    }
+    let mut h = theta_postflop::Game::new(cfg, [&Range::parse(oop).unwrap(), &Range::parse(ip).unwrap()]).unwrap();
+    for _ in 0..1500 {
+        h.iterate();
+    }
+    let hev = h.ev();
+    assert!((ev[0] - hev[0]).abs() < 0.3 && (ev[1] - hev[1]).abs() < 0.3, "{ev:?} vs {hev:?}");
+    assert!(gain[0] < 0.3 && gain[1] < 0.3, "{gain:?}");
+}
+
+/// A player all-in preflop (0 behind, `invested` given): never acts, contests the main pot only.
+#[test]
+fn all_in_preflop_player() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 0, "invested": 8, "range": "AA,KK,QQ,AK"},
+            {"name": "B", "stack": 100, "range": R2},
+            {"name": "C", "stack": 100, "range": R3},
+        ],
+        "equity": {"model": "icm", "payouts": [50, 30, 20]},
+        "others": [40],
+        "bets": {"bet": [50], "raise": [], "allin": true},
+        "iterations": 100, "check_every": 100,
+    });
+    let r = theta_api::postflop::multiway::solve(args).unwrap();
+    assert_eq!(r["nodes"][0]["player"], "B", "A has no chips and never acts");
+    let total: f64 = (0..3).map(|p| r["players"][p]["ev"].as_f64().unwrap()).sum();
+    assert!(total > 0.0 && total < 100.0, "{total}");
+}
+
+/// 4 players, chip EV with side pots: the conditioned fast path equals brute force at every terminal.
+#[test]
+fn four_way_evaluator_matches_brute_force() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "players": [
+            {"name": "A", "stack": 30, "range": "KK,QQ,AK,AQ,65s,T9s"},
+            {"name": "B", "stack": 100, "range": "AA,77,KQ,KJs,A5s"},
+            {"name": "C", "stack": 60, "range": "44,AK,QJs,JTs,98s"},
+            {"name": "D", "stack": 80, "range": "22,KQs,AQs,76s,K7s"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true},
+    });
+    let p = parse(&args).unwrap();
+    let g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+    let (strength, ns) = river_strengths(&p.cfg.board);
+    let mut bm = 0u64;
+    for &c in &p.cfg.board {
+        bm |= 1 << c;
+    }
+    let mut rng = Rng(0x1234_5678_9abc_def1);
+    let mut tested = 0;
+    for (pay, folded) in g.ctx.payoffs.iter().zip(&g.ctx.folded) {
+        for trav in 0..4 {
+            let reach: Vec<Vec<f32>> = g.ctx.hands.iter().map(|h| h.iter().map(|_| if rng.next() < 0.15 { 0.0 } else { rng.next() }).collect()).collect();
+            let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
+            let zero = vec![0u16; 1326];
+            let showdown = folded.iter().filter(|f| !**f).count() > 1;
+            let t = Terminal {
+                trav,
+                hands: &g.ctx.hands,
+                strength: if showdown { &strength } else { &zero },
+                n_strength: if showdown { ns } else { 1 },
+                reach: &refs,
+                table: pay,
+                folded,
+                board: bm,
+                order: None,
+            };
+            assert!(t.separable4());
+            let n = g.ctx.hands[trav].len();
+            let (mut a, mut b) = (vec![0f32; n], vec![0f32; n]);
+            t.brute(&mut a);
+            t.four(&mut b);
+            let scale = a.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
+            for h in 0..n {
+                assert!((a[h] - b[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h}: four {} vs brute {}", b[h], a[h]);
+            }
+            tested += 1;
+        }
+    }
+    assert!(tested > 20);
+}

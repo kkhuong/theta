@@ -1,0 +1,6 @@
+$ theta cache stats
+exit: 1
+--- stdout
+
+--- stderr
+error: the solve cache is off (THETA_CACHE) or has no directory (set THETA_CACHE_DIR)

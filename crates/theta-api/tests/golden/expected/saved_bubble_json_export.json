@@ -1,0 +1,245 @@
+{
+  "case": "saved_bubble_json_export",
+  "about": "bubble_factors / bubble_export from a saved hand, json_export (inline and zip)",
+  "steps": [
+    {
+      "op": "bubble_factors",
+      "json": {
+        "seats": [
+          "SB",
+          "BB"
+        ],
+        "bubble_factors": [
+          [
+            -1.0,
+            1.0
+          ],
+          [
+            1.0,
+            -1.0
+          ]
+        ]
+      },
+      "text": [
+        "bubble_factor = (equity_base - equity_lose) / (equity_win - equity_base)",
+        "",
+        "            SB      BB",
+        "SB           -   1.000",
+        "BB       1.000       -"
+      ]
+    },
+    {
+      "op": "bubble_export",
+      "json": {
+        "format": "json",
+        "text": "{\n  \"stacksBB\": [\n    25.0137,\n    17.9901\n  ],\n  \"bubbleFactors\": [\n    [\n      -1.0,\n      0.9999999999999994\n    ],\n    [\n      1.0,\n      -1.0\n    ]\n  ]\n}",
+        "seats": [
+          "SB",
+          "BB"
+        ],
+        "risk_premiums": [
+          [
+            null,
+            -1.66533454e-14
+          ],
+          [
+            0.0,
+            null
+          ]
+        ],
+        "stacks_bb": [
+          25.0137,
+          17.9901
+        ]
+      },
+      "text": {
+        "$json_text": {
+          "stacksBB": [
+            25.0137,
+            17.9901
+          ],
+          "bubbleFactors": [
+            [
+              -1.0,
+              1.0
+            ],
+            [
+              1.0,
+              -1.0
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "json_export",
+      "json": {
+        "nodes": [
+          {
+            "file": "nodes/0.json",
+            "node": "[]"
+          },
+          {
+            "file": "nodes/1.json",
+            "node": "[C50]"
+          },
+          {
+            "file": "nodes/2.json",
+            "node": "[C50, R300]"
+          },
+          {
+            "file": "nodes/3.json",
+            "node": "[C50, R300, R1792.01]"
+          },
+          {
+            "file": "nodes/4.json",
+            "node": "[R350]"
+          },
+          {
+            "file": "nodes/5.json",
+            "node": "[R350, R1792.01]"
+          }
+        ],
+        "files": {
+          "settings.json": "{\"handdata\":{\"stacks\":[250137,179901],\"blinds\":[10000,5000,700],\"skipSb\":false,\"movingBu\":false,\"anteType\":\"REGULAR\",\"straddleType\":\"OFF\"},\"eqmodel\":{\"id\":\"icm\",\"structure\":{\"prizes\":{\"1\":65.0,\"2\":35.0}}},\"treeconfig\":{\"mode\":\"scripted\"},\"engine\":{\"type\":\"montecarlo\",\"maxactive\":2}}",
+          "equity.json": "{\"equityUnit\":\"TABLE_EQUITY_PERCENT\",\"conversionFactors\":{\"toUSD\":1.0,\"toRegularPrizePercent\":1.0},\"preHandEquity\":[52.44988,47.55012],\"bubbleFactors\":[[-1.0,1.0],[1.0,-1.0]]}",
+          "nodes/0.json": {
+            "$string_len": 13867,
+            "$sha": "7d2277af1843b3f0",
+            "$head": "{\"player\":0,\"street\":0,\"children\":3,\"sequence\":[],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":5000,\"node\":1},{\"type\":\"R\",\"amount\":35000,\"node\":4}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.034,0.2325,0.7335],\"evs\":[0.0,0.07771,-0.40515]},\"32o\":{\"weight\":1.0,\"played\":[0.8346,0.1407,0.0247],"
+          },
+          "nodes/1.json": {
+            "$string_len": 13366,
+            "$sha": "51c052a9b77ddad3",
+            "$head": "{\"player\":1,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"X\",\"amount\":0},{\"type\":\"R\",\"amount\":30000,\"node\":2}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.0,0.6141,0.3859],\"evs\":[0.0,0.82048,0.12294]},\"32o\":{\"weight\":1.0"
+          },
+          "nodes/2.json": {
+            "$string_len": 14461,
+            "$sha": "de60830501d44145",
+            "$head": "{\"player\":0,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":30000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":20000},{\"type\":\"R\",\"amount\":179201,\"node\":3}],\"hands\":{\"22\":{\"weight\":0.2325,\"played\":[0.3021,0."
+          },
+          "nodes/3.json": {
+            "$string_len": 11928,
+            "$sha": "7cfe2e80a99e4b41",
+            "$head": "{\"player\":1,\"street\":0,\"children\":2,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":30000,\"street\":0},{\"player\":0,\"type\":\"R\",\"amount\":179201,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":149201}],\"hands\":{\"22\":{\"weight\":0.3859,\"play"
+          },
+          "nodes/4.json": {
+            "$string_len": 13931,
+            "$sha": "e76b63c7a8350702",
+            "$head": "{\"player\":1,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"R\",\"amount\":35000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":25000},{\"type\":\"R\",\"amount\":179201,\"node\":5}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.2086,0.5309,0.2605],\"evs\":[0.0,0.36289,-0.96209]},\"32o\":{\"w"
+          },
+          "nodes/5.json": {
+            "$string_len": 11860,
+            "$sha": "0198de2d760eed59",
+            "$head": "{\"player\":0,\"street\":0,\"children\":2,\"sequence\":[{\"player\":0,\"type\":\"R\",\"amount\":35000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":179201,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":144201}],\"hands\":{\"22\":{\"weight\":0.7335,\"played\":[0.0031,0.9969],\"evs\":[0.0,1.49628]},\"32o\":{\""
+          }
+        }
+      },
+      "text": [
+        "6 decisions exported"
+      ]
+    },
+    {
+      "op": "json_export",
+      "json": {
+        "file": "{TMP}/export.zip",
+        "nodes": [
+          {
+            "file": "nodes/0.json",
+            "node": "[]"
+          },
+          {
+            "file": "nodes/1.json",
+            "node": "[C50]"
+          },
+          {
+            "file": "nodes/2.json",
+            "node": "[C50, R300]"
+          },
+          {
+            "file": "nodes/3.json",
+            "node": "[C50, R300, R1792.01]"
+          },
+          {
+            "file": "nodes/4.json",
+            "node": "[R350]"
+          },
+          {
+            "file": "nodes/5.json",
+            "node": "[R350, R1792.01]"
+          }
+        ]
+      },
+      "text": [
+        "6 decisions exported to {TMP}/export.zip"
+      ]
+    },
+    {
+      "op": "json_export",
+      "json": {
+        "nodes": [
+          {
+            "file": "nodes/0.json",
+            "node": "[]"
+          },
+          {
+            "file": "nodes/1.json",
+            "node": "[C50]"
+          },
+          {
+            "file": "nodes/2.json",
+            "node": "[C50, R250]"
+          },
+          {
+            "file": "nodes/3.json",
+            "node": "[C50, R250, R2000]"
+          },
+          {
+            "file": "nodes/4.json",
+            "node": "[R250]"
+          },
+          {
+            "file": "nodes/5.json",
+            "node": "[R250, R2000]"
+          }
+        ],
+        "files": {
+          "settings.json": "{\"handdata\":{\"stacks\":[200000,200000],\"blinds\":[10000,5000,0],\"skipSb\":false,\"movingBu\":false,\"anteType\":\"REGULAR\",\"straddleType\":\"OFF\"},\"eqmodel\":{\"id\":\"chipev\",\"raked\":false},\"treeconfig\":{\"mode\":\"basic\"},\"engine\":{\"type\":\"montecarlo\",\"maxactive\":2}}",
+          "nodes/0.json": {
+            "$string_len": 13920,
+            "$sha": "11a991d22b2e7a15",
+            "$head": "{\"player\":0,\"street\":0,\"children\":3,\"sequence\":[],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":5000,\"node\":1},{\"type\":\"R\",\"amount\":25000,\"node\":4}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.402,0.192,0.406],\"evs\":[0.0,-1.97065,-1.84432]},\"32o\":{\"weight\":1.0,\"played\":[0.0893,0.6933,0.2175],\""
+          },
+          "nodes/1.json": {
+            "$string_len": 13461,
+            "$sha": "d2a4567c8e698ee9",
+            "$head": "{\"player\":1,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"X\",\"amount\":0},{\"type\":\"R\",\"amount\":25000,\"node\":2}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.0,0.1406,0.8594],\"evs\":[0.0,8.17074,17.2626]},\"32o\":{\"weight\":1.0"
+          },
+          "nodes/2.json": {
+            "$string_len": 14389,
+            "$sha": "93d8e56dcf3ca3f0",
+            "$head": "{\"player\":0,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":25000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":15000},{\"type\":\"R\",\"amount\":200000,\"node\":3}],\"hands\":{\"22\":{\"weight\":0.192,\"played\":[0.5906,3.0"
+          },
+          "nodes/3.json": {
+            "$string_len": 11498,
+            "$sha": "e7267b80b6ec5aca",
+            "$head": "{\"player\":1,\"street\":0,\"children\":2,\"sequence\":[{\"player\":0,\"type\":\"C\",\"amount\":5000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":25000,\"street\":0},{\"player\":0,\"type\":\"R\",\"amount\":200000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":175000}],\"hands\":{\"22\":{\"weight\":0.8594,\"play"
+          },
+          "nodes/4.json": {
+            "$string_len": 13883,
+            "$sha": "88ce546e2e9c5bd3",
+            "$head": "{\"player\":1,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"R\",\"amount\":25000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":15000},{\"type\":\"R\",\"amount\":200000,\"node\":5}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.2704,0.5007,0.2289],\"evs\":[0.0,2.67244,4.95995]},\"32o\":{\"we"
+          },
+          "nodes/5.json": {
+            "$string_len": 11659,
+            "$sha": "a23833e11005ccd0",
+            "$head": "{\"player\":0,\"street\":0,\"children\":2,\"sequence\":[{\"player\":0,\"type\":\"R\",\"amount\":25000,\"street\":0},{\"player\":1,\"type\":\"R\",\"amount\":200000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":175000}],\"hands\":{\"22\":{\"weight\":0.406,\"played\":[0.8404,0.1596],\"evs\":[0.0,-17.5]},\"32o\":{\"wei"
+          }
+        }
+      },
+      "text": [
+        "6 decisions exported"
+      ]
+    }
+  ]
+}

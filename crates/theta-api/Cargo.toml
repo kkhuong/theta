@@ -1,0 +1,52 @@
+[package]
+name = "theta-api"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+theta-preflop = { path = "../theta-preflop" }
+theta-save = { path = "../theta-save" }
+theta-hrc = { path = "../theta-hrc" }
+theta-script = { path = "../theta-script" }
+theta-library = { path = "../theta-library" }
+# Play vs theta (the play_* operations wrap it).
+theta-play = { path = "../theta-play" }
+# Hand histories, tracker rows and the VAULT reader (import_hands, tracker_import, model_from_vault).
+theta-history = { path = "../theta-history" }
+# Flop reports, My Hands, line stats, quizzes, player models, the review of imported hands.
+theta-study = { path = "../theta-study" }
+# theta-pio: the program's physical memory reading (src/nash/montecarlo.rs) and the UPI tests (the heads-up postflop
+# sessions, theta-study `spots`, use its command interpreter).
+theta-pio = { path = "../theta-pio" }
+# The same theta-postflop theta-pio uses; named here for its `gpu` feature (theta-study `spots/engine.rs`, which theta-study's `gpu` turns on) and as
+# the flop solver of equity realization (src/nash/realize.rs: theta-preflop `realize` + theta-postflop `realize`)
+# and its 3-player mode (`multiway`: postflop_solve_multiway, src/postflop/multiway.rs).
+theta-postflop = { path = "../theta-postflop" }
+# The CPU time of the process in postflop_solve_multiway's log (src/postflop/multiway.rs).
+theta-runtime = { path = "../theta-runtime" }
+# Payout ladders (payout_ladder: the standard ladder and the lobby paste reader, src/gui/payout.rs).
+theta-payout = { path = "../theta-payout" }
+serde = { version = "1", features = ["derive"] }
+# preserve_order: schemas and results keep the order they are written in.
+serde_json = { version = "1", features = ["preserve_order"] }
+# The archive of hand histories (HRC writes deflated text files); theta-save already depends on it.
+rayon = "1"
+# Pinned as in theta-preflop (jmath): the same results on every platform.
+libm = "=0.2.16"
+# The solve cache's keys (src/cache.rs).
+sha2 = "0.10"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[features]
+# postflop_solve on the Apple GPU (Metal; theta-postflop's `gpu` module) for river and turn trees:
+# `device: "auto" | "cpu" | "gpu"`. Off by default; macOS only (other systems ignore it).
+gpu = ["theta-postflop/gpu", "theta-study/gpu"]
+# postflop_solve on any GPU through wgpu (Linux and Windows: NVIDIA, AMD, Intel; opt-in `device: "gpu"` only, docs/PLATFORMS.md).
+gpu-wgpu = ["theta-postflop/gpu-wgpu", "theta-study/gpu-wgpu"]
+# postflop_solve on the CubeCL kernel: the GPU path off macOS (NVIDIA, AMD, Intel; Kevin 2026-12-20). `gpu-cubecl`:
+# Vulkan / DX12 through CubeCL's wgpu runtime; `gpu-cubecl-cuda` adds CUDA (NVIDIA; bundled LLVM, a bigger build), tried
+# first; `gpu-cubecl-metal`: CubeCL's native Metal runtime, for THETA_GPU_KERNEL=cubecl on a Mac (comparison only).
+gpu-cubecl = ["theta-postflop/gpu-cubecl", "theta-study/gpu-cubecl"]
+gpu-cubecl-cuda = ["gpu-cubecl", "theta-postflop/gpu-cubecl-cuda", "theta-study/gpu-cubecl-cuda"]
+gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal", "theta-study/gpu-cubecl-metal"]

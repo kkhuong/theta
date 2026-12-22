@@ -1,0 +1,9 @@
+test gpu_wgpu::tests::wgpu_first_difference ... ignored, debugging aid
+test gpu_wgpu::tests::wgpu_is_bit_identical_across_cuts_and_runs ... adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
+test gpu_wgpu::tests::wgpu_low_memory_matches_the_cpu_kernel ... adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
+test gpu_wgpu::tests::wgpu_matches_the_cpu_kernel ... adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
+test gpu_wgpu::tests::wgpu_matches_the_cpu_kernel_under_icm ... adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
+test gpu_wgpu::tests::wgpu_refuses_unsupported_games ... ok
+test gpu_wgpu::tests::wgpu_shader_validates ... ok
+test subtree_plan::tests::cut_partitions_the_tree ... ok
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 122 filtered out; finished in 5.97s

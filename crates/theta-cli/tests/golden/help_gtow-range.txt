@@ -1,0 +1,17 @@
+$ theta gtow-range --help
+exit: 0
+--- stdout
+A range from GTO Wizard: --text, --combos (a file of 1326 numbers), or --file with --line and --actor
+
+Usage: theta gtow-range [OPTIONS]
+
+Options:
+      --json             Print a JSON object instead of text
+      --text <TEXT>      
+      --combos <COMBOS>  A file with 1326 numbers (JSON array or separated by spaces/commas), GTO Wizard's combo order
+      --no-tune          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --file <FILE>      A saved GTO Wizard tree (kk/1 JSON)
+      --line <LINE>      
+      --actor <ACTOR>    
+  -h, --help             Print help
+--- stderr

@@ -1,0 +1,38 @@
+stat,6max,6max-ante,FR,FR-ante
+hands,578096,94269,312572,3708
+player-hands,3112647,506549,2530273,27981
+VPIP,30.1,29.2,25.0,28.5
+PFR,13.7,16.0,7.7,9.9
+3-bet,4.7,5.4,2.3,3.3
+fold to 3-bet,48.1,53.3,40.9,44.1
+4-bet,10.2,9.9,9.6,10.2
+steal (CO/BTN/SB),25.6,32.0,19.3,25.4
+open-limp,14.0,8.9,15.9,16.4
+BB fold to steal,68.9,68.8,75.3,70.2
+BB 3-bet vs steal,5.7,6.7,3.1,4.6
+SB fold to steal,77.4,77.9,82.5,78.5
+BTN open to (bb, median),3.5,3.5,3.5,4.0
+3-bet to (x open, median),3.4,3.6,3.3,3.5
+flop c-bet SRP HU IP,69.1,68.4,73.8,72.2
+flop c-bet SRP HU OOP,66.0,66.1,68.5,65.7
+flop c-bet 3BP HU,72.5,71.1,76.2,72.2
+turn c-bet SRP HU (after flop c-bet called),53.9,49.8,57.5,53.9
+river c-bet SRP HU,57.1,54.4,58.5,60.4
+fold to flop c-bet SRP HU,51.0,48.9,55.6,50.9
+raise flop c-bet SRP HU,11.6,12.8,11.3,10.9
+fold to turn c-bet SRP HU,35.1,38.5,32.5,37.6
+fold to river c-bet SRP HU,44.2,45.3,40.1,41.1
+flop check-raise SRP HU,10.0,11.5,9.5,9.8
+turn check-raise SRP HU,10.4,10.3,11.6,10.5
+river check-raise SRP HU,4.2,4.0,3.9,1.5
+flop donk SRP HU,13.5,11.8,14.0,12.3
+turn stab IP (no bet yet, not the c-bettor),45.2,44.0,48.7,49.2
+postflop AF,2.22,2.34,2.06,1.97
+WTSD,26.9,26.8,24.4,26.9
+W$SD,50.4,50.7,48.8,49.0
+flop bet size (mean % pot),72,68,67,65
+flop overbets (>100% pot) share of bets,3.2,1.7,3.2,2.5
+turn bet size (mean % pot),64,65,59,59
+turn overbets (>100% pot) share of bets,2.9,2.3,2.6,3.1
+river bet size (mean % pot),70,68,61,59
+river overbets (>100% pot) share of bets,5.1,4.5,4.0,3.3

@@ -1,0 +1,24 @@
+ft_eq30: tree built in 11.0s (3075 nodes)
+ft_eq30: preflop done in 35.0s
+ft_eq30 [F, F, F, R230, F, F, F, C130] pot 6.10 spr 4.38 freq 0.0525: curve 0.5s, solves 48/48/38s
+ft_eq30 [F, F, R230, F, F, F, F, C130] pot 6.10 spr 4.38 freq 0.0450: curve 0.4s, solves 48/48/40s
+ft_eq30 [F, R230, F, F, F, F, F, C130] pot 6.10 spr 4.38 freq 0.0430: curve 0.5s, solves 48/48/40s
+ft_eq30 [F, F, F, F, F, F, C50, X] pot 3.00 spr 9.33 freq 0.0422: curve 0.4s, solves 48/48/46s
+ft_mixed: tree built in 16.0s (2777 nodes)
+ft_mixed: preflop done in 41.0s
+ft_mixed [F, F, F, F, F, F, C50, X] pot 3.00 spr 5.67 freq 0.0555: curve 0.5s, solves 49/48/42s
+ft_mixed [F, R230, F, F, F, F, F, C130] pot 6.10 spr 3.89 freq 0.0491: curve 0.6s, solves 45/45/43s
+ft_mixed [R230, F, F, F, F, F, F, C130] pot 6.10 spr 3.89 freq 0.0472: curve 0.6s, solves 44/45/43s
+ft_mixed [F, F, F, F, R230, F, F, C130] pot 6.10 spr 2.90 freq 0.0454: curve 0.5s, solves 39/39/34s
+bubble_eq30: tree built in 10.1s (3075 nodes)
+bubble_eq30: preflop done in 35.1s
+bubble_eq30 [F, R230, F, F, F, F, F, C130] pot 6.10 spr 4.38 freq 0.0518: curve 0.4s, solves 48/48/41s
+bubble_eq30 [F, F, F, R230, F, F, F, C130] pot 6.10 spr 4.38 freq 0.0494: curve 0.4s, solves 48/48/41s
+bubble_eq30 [R230, F, F, F, F, F, F, C130] pot 6.10 spr 4.38 freq 0.0477: curve 0.3s, solves 48/48/40s
+bubble_eq30 [F, F, R230, F, F, F, F, C130] pot 6.10 spr 4.38 freq 0.0459: curve 0.4s, solves 48/48/43s
+bubble_mixed: tree built in 17.6s (3087 nodes)
+bubble_mixed: preflop done in 43.5s
+bubble_mixed [F, F, F, F, F, F, C50, R300, C200] pot 7.00 spr 3.14 freq 0.0585: curve 0.5s, solves 49/48/31s
+bubble_mixed [F, F, F, R230, F, F, F, C130] pot 6.10 spr 4.21 freq 0.0542: curve 0.5s, solves 48/49/44s
+bubble_mixed [R230, F, F, F, F, F, F, C130] pot 6.10 spr 4.70 freq 0.0503: curve 0.6s, solves 45/42/42s
+bubble_mixed [F, F, R230, F, F, F, F, C130] pot 6.10 spr 3.23 freq 0.0364: curve 0.5s, solves 48/48/31s

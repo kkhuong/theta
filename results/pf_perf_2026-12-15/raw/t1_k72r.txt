@@ -1,0 +1,2 @@
+{"spot":"flop_srp20","build_s":1.132,"solve_s":132.070,"total_s":133.203,"iterations":230,"exploitability_pct":0.28590,"oop_ev_pct":26.08300,"storage_mb":4196,"root":[0.739, 0.2594, 0.0016, 0.0]} wall=134.87 user=1244.12 sys=9.33 rss=5408030720
+{"spot":"flop_srp20","build_s":0.757,"solve_s":119.914,"total_s":120.670,"iterations":230,"exploitability_pct":0.28590,"oop_ev_pct":26.08300,"storage_mb":4196,"root":[0.739, 0.2594, 0.0016, 0.0]} wall=122.15 user=1239.94 sys=4.78 rss=5425168384

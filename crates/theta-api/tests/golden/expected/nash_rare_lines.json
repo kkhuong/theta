@@ -1,0 +1,123 @@
+{
+  "case": "nash_rare_lines",
+  "about": "nash: rare preflop lines (a lock makes the BB's node <0.1% reached, not_a_strategy, led_off)",
+  "steps": [
+    {
+      "op": "nash",
+      "json": {
+        "seats": [
+          "SB",
+          "BB"
+        ],
+        "start_equity": [
+          10.0,
+          10.0
+        ],
+        "ev": [
+          9.50067836,
+          10.4993216
+        ],
+        "exploitability": [
+          0.0,
+          0.0
+        ],
+        "iterations": 50,
+        "nodes": [
+          {
+            "path": "[]",
+            "type": "decision",
+            "player": 0,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.999547511,
+                "range": "AA:0.900, KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "R10",
+                "frequency": 0.000452488695,
+                "range": "AA:0.100"
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%"
+          },
+          {
+            "path": "[F]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "X",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              }
+            ],
+            "reached": 0.999547511,
+            "reached_text": "100.0%"
+          },
+          {
+            "path": "[R10]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.995475113,
+                "range": "KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C9",
+                "frequency": 0.00452488688,
+                "range": "AA"
+              }
+            ],
+            "reached": 0.000452488695,
+            "reached_text": "<0.1%",
+            "not_a_strategy": true,
+            "study": {
+              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes R10 (<0.1% of the hands that get there). The ranges here are not a strategy; two solves can disagree completely. To study this line, give SB a player model that takes R10 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
+              "steps": [
+                "Open player models for SB (the seat that left the solution).",
+                "Make the model take R10 at the first decision (as often as you think the player does).",
+                "Solve again (RE-SOLVE): the other seats then answer that player."
+              ],
+              "hook": {
+                "flow": "player_model",
+                "seat": 0,
+                "seat_name": "SB",
+                "action": "R10",
+                "path": "[]"
+              }
+            },
+            "led_off": {
+              "seat": "SB",
+              "player": 0,
+              "action": "R10",
+              "at": "[]",
+              "frequency": 0.000452488695
+            }
+          }
+        ]
+      },
+      "text": [
+        "SB    start    10.0000  ev     9.5007  (-0.4993)  exploitable by 0.000000",
+        "BB    start    10.0000  ev    10.4993  (+0.4993)  exploitable by 0.000000",
+        "",
+        "[] SB to act",
+        "  F        100.0%  AA:0.900, KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R10        0.0%  AA:0.100",
+        "",
+        "[F] BB to act",
+        "  X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "",
+        "[R10] BB to act",
+        "  F         99.5%  KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C9         0.5%  AA"
+      ]
+    }
+  ]
+}

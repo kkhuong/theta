@@ -1,0 +1,30 @@
+    9071  ONG folder checks
+       1  ONG folder loss != contribution
+   26878  handhq hands compared
+   10000  pluribus hands
+   10000  pluribus variant NT
+       1  single file alice-carol-wikipedia.phh: FB, 
+       1  single file antonius-blom-2009.phh: PO, 
+       1  single file arieh-yockey-2019.phh: F2L3D, 2019 World Series of Poker Event #58: $50,000 Poker Players Championship | Day 5
+       1  single file dwan-ivey-2009.phh: NT, Full Tilt Million Dollar Cash Game S4E12
+       1  single file phua-xuan-2019.phh: NS, Triton London 2019
+      10  wsop antes [100000]
+       2  wsop antes [120000]
+       3  wsop antes [150000]
+      13  wsop antes [225000]
+      27  wsop antes [50000]
+      28  wsop antes []
+      83  wsop hands
+       6  wsop players 2
+       1  wsop players 3
+       9  wsop players 4
+      67  wsop players 5
+       7  wsop variant F2L3D
+      13  wsop variant F7S
+       7  wsop variant F7S/8
+      14  wsop variant FO/8
+      10  wsop variant FR
+       7  wsop variant FT
+       7  wsop variant N2L1D
+      11  wsop variant NT
+       7  wsop variant PO
