@@ -346,6 +346,7 @@ fn multiway_device_note_beside_accuracy_warning() {
     });
     let r = found.expect("no spike in any of the runs");
     assert!(r["run"]["device_note"].is_string() && r["accuracy_warning"].is_object(), "{r}");
+}
 
 /// Solves `args` with the GPU failing `skip` steps into it.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
