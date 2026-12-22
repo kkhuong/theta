@@ -414,3 +414,22 @@ fn bovada_all_in_that_raises_is_a_raise() {
     let first = actions(hand(&fixed, "3012345678")).into_iter().map(|a| (a.kind, a.amount)).collect::<Vec<_>>();
     assert_eq!(first.last(), Some(&(ActionKind::Call, 134_500)));
 }
+
+/// Winning's older text has one all-in line, "Player X allin  (429)", a raise to that street total, also for an
+/// all-in call for less: HRC keeps it a raise (to less than the bet faced), so the call counted as a raise (PFR,
+/// 3-bet, a re-shove in the push/fold review). Fixed: a call of the difference.
+#[test]
+fn winning_legacy_all_in_for_less_is_a_call() {
+    let text = sample("winning_legacy.txt");
+    let bigger = text.replacen("Player Hero raises (180)", "Player Hero raises (600)", 1);
+    assert_ne!(bigger, text);
+    let short = |hands: &[Hand]| -> (ActionKind, i64, bool) {
+        let a = actions(hand(hands, "123456789"))[2];
+        (a.kind, a.amount, a.all_in)
+    };
+    // bravo, the small blind (30), all in for 429 in all facing 600: calls 399 more.
+    assert_eq!(short(&import(&bigger, Compat::Fixed).hands), (ActionKind::Call, 39_900, true));
+    assert_eq!(short(&import(&bigger, Compat::Hrc).hands), (ActionKind::Raise, 42_900, true));
+    // Over a raise to 180 the same line is a raise, both ways.
+    assert_eq!(short(&import(&text, Compat::Fixed).hands), (ActionKind::Raise, 42_900, true));
+}

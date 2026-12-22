@@ -280,6 +280,43 @@ pub(crate) fn raises_to_totals(hand: &mut Hand, posts: &[(usize, i64)]) {
     }
 }
 
+/// Fixed mode, for formats whose all-in line is always a raise to a street total (Winning's older text: "Player X
+/// allin  (429)"), which they print for an all-in call for less as well: a raise to no more than the largest total so
+/// far is a call of the difference. `posts` as for [`raises_to_totals`]. HRC keeps the raise to less.
+pub(crate) fn all_in_raises_for_less_are_calls(hand: &mut Hand, posts: &[(usize, i64)]) {
+    if compat::hrc() {
+        return;
+    }
+    let mut street = vec![0i64; hand.seats.len()];
+    for &(p, chips) in posts {
+        if let Some(s) = street.get_mut(p) {
+            *s += chips;
+        }
+    }
+    for event in hand.events.iter_mut() {
+        match event {
+            Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
+            Event::Action(a) => {
+                let Some(before) = street.get(a.player).copied() else { continue };
+                let most = street.iter().copied().max().unwrap_or(0);
+                match a.kind {
+                    ActionKind::Call => street[a.player] += a.amount,
+                    ActionKind::Raise => {
+                        if a.all_in && a.amount <= most {
+                            a.kind = ActionKind::Call;
+                            street[a.player] = a.amount.max(before);
+                            a.amount = (a.amount - before).max(0);
+                        } else {
+                            street[a.player] = a.amount;
+                        }
+                    }
+                    ActionKind::Fold | ActionKind::Check => {}
+                }
+            }
+        }
+    }
+}
+
 /// Fixed mode, for Bovada, whose "All-in X" (the chips added) stands for an all-in call, bet or raise alike (only
 /// "All-in(raise)" says it raises), and which the reader takes for a call: an all-in call whose street total goes
 /// above the largest total so far is a bet or raise to that total. Raises are street totals already; `posts` are
