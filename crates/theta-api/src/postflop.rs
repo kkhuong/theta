@@ -158,6 +158,8 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
             return Err(format!("invalid arguments: missing field `{k}`"));
         }
     }
+    // Files the arguments name, read once: the solve and the save's settings see the same content.
+    let args = &theta_study::inputs::resolve("postflop_solve_multiway", args)?;
     let mut a = with_cash(args)?;
     if a.get("save").is_some_and(|s| !s.is_null()) {
         // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
