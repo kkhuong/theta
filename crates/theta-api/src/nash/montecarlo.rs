@@ -699,7 +699,7 @@ pub(super) fn size_output(size: &theta_preflop::mc::TreeSize, own: &theta_preflo
 /// Samples, saves if asked to, and reports.
 pub(super) fn finish_monte_carlo(
     a: &McOptions,
-    mut solver: theta_preflop::mc::McSolver,
+    solver: theta_preflop::mc::McSolver,
     settings: Value,
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
