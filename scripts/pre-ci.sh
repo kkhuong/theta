@@ -1,0 +1,147 @@
+#!/bin/bash
+# Every cheap check the public CI runs, locally, before anything is pushed (a CI round costs 30-90 minutes; each check
+# here costs seconds). Run it before any CI push or merge request; scripts/ci-branch.sh and scripts/integrate.sh run it
+# themselves and refuse to push when it fails.
+#
+#   scripts/pre-ci.sh [--ref REF] [--base BASE] [--no-ops] [--bin THETA_BINARY]
+#
+#   --ref REF    the commit to check (default HEAD; another commit is extracted to a temporary folder)
+#   --base BASE  what the push adds to (default origin/main)
+#   --no-ops     skip the docs/operations.md freshness check
+#   --bin FILE   the theta binary for that check (default: $THETA_BIN, else $CARGO_TARGET_DIR/{fast-test,release}/theta
+#                or target/{fast-test,release}/theta; skipped with a notice when none exists)
+#
+# Checks (independent ones run in parallel; ~40 s on a clean tree, check-arch is the long one):
+#   arch     scripts/check-arch.sh --strict: layers, file-size limit (3,000 lines), programs.toml names and the
+#            unsafe-site registry gate (safety/unsafe_sites.toml, scripts/check_unsafe.py; group 8)
+#   paths    scripts/path-scan.sh BASE REF (+ its --self-test, a CI lint step): no /Users/<name>/ in what is added
+#   secrets  scripts/secret-scan.sh over BASE..REF (the commits being pushed)
+#   syntax   bash -n on the changed shell scripts (ci-branch.sh / integrate.sh run them in the lint job)
+#   ops      docs/operations.md equals `theta ops --markdown` (check-docs / the golden tests read it); needs a binary
+#            built from REF, so a stale binary can fail it: rebuild first
+#   fmt      WARN only: rustfmt --check on the changed .rs files (CI runs `cargo fmt --all --check` as
+#            continue-on-error: "the merged crates are not formatted alike yet")
+#   goldens  WARN only: golden / expected files a changed source likely affects and this change did not touch
+# Not here (they need a build or the full tests): clippy, the suite, doctests, check-docs against a fresh binary.
+#
+# Exit 0: no FAIL. Exit 1: a FAIL (listed at the end). Exit 2: usage.
+# Emergency override: PRE_CI_SKIP="reason" makes failures non-blocking (exit 0) and appends the reason, the commit and
+# the failing checks to ${PRE_CI_LOG:-$HOME/.theta-pre-ci-overrides.log}.
+set -uo pipefail
+THETA=$(cd "$(dirname "$0")/.." && pwd)
+CODE=$(git -C "$THETA" rev-parse --show-toplevel)
+ref=HEAD; base=; ops=1; bin=${THETA_BIN:-}
+while [ $# -gt 0 ]; do
+  case $1 in
+    --ref) ref=$2; shift ;;
+    --base) base=$2; shift ;;
+    --no-ops) ops=0 ;;
+    --bin) bin=$2; shift ;;
+    *) sed -n '2,/^set /p' "$0" | grep '^#'; exit 2 ;;
+  esac
+  shift
+done
+sha=$(git -C "$CODE" rev-parse --verify -q "$ref^{commit}") || { echo "pre-ci: no such ref $ref" >&2; exit 2; }
+if [ -z "$base" ]; then
+  base=origin/main   # monorepo history; the mirror holds a split history with no common commits
+fi
+# The monorepo has theta/ plus other projects; the mirror's history is theta/ only, so the range is what BASE lacks.
+git -C "$CODE" rev-parse -q --verify "$base" >/dev/null || { echo "pre-ci: no base $base (git fetch origin)" >&2; exit 2; }
+T0=$SECONDS
+W=$(mktemp -d "${TMPDIR:-/tmp}/theta-pre-ci.XXXXXX"); trap 'rm -rf "$W"' EXIT
+
+# The tree the file-based checks read: the working tree when REF is HEAD, else REF extracted.
+tree=$THETA
+if [ "$sha" != "$(git -C "$CODE" rev-parse HEAD)" ]; then
+  mkdir -p "$W/tree" && git -C "$CODE" archive "$sha" theta | tar -x -C "$W/tree" && tree=$W/tree/theta
+fi
+# A dirty working tree is what arch reads when REF is HEAD; say so, since CI reads the commit.
+dirty=
+[ "$tree" != "$THETA" ] || [ -z "$(git -C "$CODE" status --porcelain --untracked-files=no -- theta)" ] || dirty=1
+
+changed=$(git -C "$CODE" diff --name-only --diff-filter=ACMR "$base...$sha" -- theta | sed 's#^theta/##')
+echo "pre-ci: $(git -C "$CODE" rev-parse --short "$sha") against $base; $(printf '%s\n' "$changed" | grep -c .) changed files${dirty:+; WARNING: uncommitted changes in theta/ (arch reads them, CI will not)}"
+
+run() { # NAME CMD...: output to $W/NAME.out, exit code to $W/NAME.rc
+  local n=$1; shift; ( "$@" >"$W/$n.out" 2>&1; echo $? >"$W/$n.rc" ) &
+}
+c_arch()    { cd "$tree" && bash scripts/check-arch.sh --strict; }
+c_paths()   { cd "$CODE" && bash "$THETA/scripts/path-scan.sh" --self-test >/dev/null && bash "$THETA/scripts/path-scan.sh" "$base" "$sha"; }
+c_secrets() { bash "$THETA/scripts/secret-scan.sh" "$base..$sha"; }
+c_syntax()  {
+  local f rc=0
+  for f in $(printf '%s\n' "$changed" | grep '\.sh$'); do
+    [ -f "$tree/$f" ] || continue
+    bash -n "$tree/$f" || { echo "syntax error: $f"; rc=1; }
+  done; return $rc
+}
+c_ops() {
+  [ "$ops" = 1 ] || { echo "SKIP (--no-ops)"; return 99; }
+  local b=$bin t
+  if [ -z "$b" ]; then
+    for t in "${CARGO_TARGET_DIR:-}" "$THETA/target"; do
+      [ -n "$t" ] || continue
+      for p in fast-test release; do [ -x "$t/$p/theta" ] && { b=$t/$p/theta; break 2; }; done
+    done
+  fi
+  [ -n "$b" ] && [ -x "$b" ] || { echo "SKIP no theta binary (--bin FILE or build one)"; return 99; }
+  "$b" ops --markdown 2>&1 | cmp -s - "$tree/docs/operations.md" \
+    || { echo "docs/operations.md differs from \`$b ops --markdown\` (regenerate: $b ops --markdown > docs/operations.md; if the binary is older than REF, rebuild it first)"; return 1; }
+  echo "ok ($b)"
+}
+c_fmt() {
+  local f files=() rc=0
+  for f in $(printf '%s\n' "$changed" | grep '\.rs$'); do [ -f "$tree/$f" ] && files+=("$tree/$f"); done
+  [ ${#files[@]} -gt 0 ] || { echo "no changed .rs files"; return 0; }
+  command -v rustfmt >/dev/null || { echo "SKIP no rustfmt"; return 99; }
+  rustfmt --check --edition 2021 --config skip_children=true "${files[@]}" 2>&1 | grep '^Diff in' | sed 's/ at line.*//; s/^Diff in //; s#.*/theta/##' | sort -u | sed 's/^/not rustfmt-clean: /'
+  return 0
+}
+c_goldens() {
+  local f d seen=
+  warn() { # CHANGED-SOURCE-GLOB GOLDEN-DIR NOTE
+    printf '%s\n' "$changed" | grep -q "$1" || return 0
+    printf '%s\n' "$changed" | grep -q "^$2" && return 0
+    echo "${1#^} changed, $2 not touched: $3"
+  }
+  warn '^crates/theta-api/src' crates/theta-api/tests/golden 'API goldens (cases/expected, formats.json) may need GOLDEN_UPDATE=1'
+  warn '^crates/theta-api/src' crates/theta-cli/tests/golden 'CLI goldens ops_json / help_* may need GOLDEN_UPDATE=1'
+  warn '^crates/theta-api/src' docs/operations.md 'regenerate with theta ops --markdown'
+  warn '^crates/theta-cli/src' crates/theta-cli/tests/golden 'help_* / call_* goldens may be affected'
+  warn '^crates/theta-\(pio\|postflop\)/src' crates/theta-pio/tests/golden 'Pio goldens (THETA_GOLDEN_RECORD=1) may be affected'
+  warn '^crates/theta-\(preflop\|icm\|core\)/src' crates/theta-api/tests/golden 'solver-output goldens may be affected'
+  warn '^crates/theta-save/src' crates/theta-api/tests/golden/files 'saved-format goldens (formats.json digests) may be affected'
+  warn '^programs.toml' crates/theta-cli/tests/golden 'program names appear in help_* goldens'
+  return 0
+}
+run arch c_arch; run paths c_paths; run secrets c_secrets; run syntax c_syntax; run ops c_ops; run fmt c_fmt; run goldens c_goldens
+wait
+
+fails=()
+for n in arch paths secrets syntax ops fmt goldens; do
+  rc=$(cat "$W/$n.rc" 2>/dev/null || echo 1); out=$(sed 's/^/      /' "$W/$n.out")
+  case $n in
+    fmt|goldens)
+      if [ -n "$(grep -v '^ *\(no changed\|SKIP\)' <<<"$out" | grep -v '^ *$')" ] && ! grep -q 'no changed' <<<"$out"; then echo "WARN  $n"; printf '%s\n' "$out" | head -20; else echo "ok    $n"; fi ;;
+    *)
+      case $rc in
+        0) echo "ok    $n" ;;
+        99) echo "skip  $n: $(head -1 "$W/$n.out")" ;;
+        *) echo "FAIL  $n"
+           if [ $n = arch ]; then printf '%s\n' "$out" | grep -E '\[ \]|arch violations'
+           else printf '%s\n' "$out" | grep -v '^ *$' | tail -25; fi
+           fails+=("$n") ;;
+      esac ;;
+  esac
+done
+echo "pre-ci: $((SECONDS - T0)) s"
+if [ ${#fails[@]} -gt 0 ]; then
+  echo "pre-ci: FAILED: ${fails[*]}"
+  if [ -n "${PRE_CI_SKIP:-}" ]; then
+    lg=${PRE_CI_LOG:-$HOME/.theta-pre-ci-overrides.log}
+    echo "$(date '+%F %T') $(git -C "$CODE" rev-parse --short "$sha") failed: ${fails[*]} override: $PRE_CI_SKIP" >>"$lg"
+    echo "pre-ci: OVERRIDDEN (PRE_CI_SKIP, logged in $lg)"; exit 0
+  fi
+  echo "pre-ci: fix these before pushing (emergency only: PRE_CI_SKIP='reason')"; exit 1
+fi
+echo "pre-ci: ok"

@@ -659,6 +659,11 @@ the same formats; this one checks the Library against the real ones.
 
 Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more than the check.
 
+- **Run `scripts/pre-ci.sh` before any CI push or merge request** (about 20 s: file-size limit, check-arch, unsafe registry,
+  home paths, secrets, script syntax, `operations.md` freshness with `--bin`; fmt and golden hints as warnings).
+  `ci-branch.sh` and `integrate.sh` run it and refuse to push on failure; emergency override `PRE_CI_SKIP="reason"` (logged
+  in `~/.theta-pre-ci-overrides.log`).
+
 - No `/` assumptions: a `/` in any path or id that reaches output or goldens breaks Windows (use the masks).
 - GPU tests have time limits on WARP / lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
   `ci-branch.sh --prefix gpu` early.

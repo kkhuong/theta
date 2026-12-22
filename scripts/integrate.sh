@@ -470,6 +470,13 @@ prune_tmp() {
     -o -name 'theta-integrate-*.log' -o -name 'theta-nightly-*.log' -o -name 'pie-*tests*' -o -name 'pie_pio*' -o -name 'hrc_pio*' \) \
     -exec rm -rf {} + 2>/dev/null || true
 }
+# scripts/pre-ci.sh on HEAD before anything is pushed to origin main (the same cheap checks CI runs; check-arch above already
+# ran, this adds secrets, home paths, script syntax). Refuses the push; PRE_CI_SKIP="reason" overrides it, logged.
+pre_ci_guard() {
+  local out
+  out=$("$THETA/scripts/pre-ci.sh" --no-ops 2>&1) || { printf '%s\n' "$out" | tee -a "$LOG" >&2; note "FAIL  scripts/pre-ci.sh refused the push (nothing pushed; the merges stay on local main)"; return 1; }
+  printf '%s\n' "$out" >>"$LOG"
+}
 check_arch() {
   step "check-arch (strict)"
   local rc=0 out arch
@@ -810,7 +817,7 @@ if [ $mode = gates ]; then
   fi
   [ ! -f "$PENDING" ] || { rm -f "$PENDING"; note "PASS  the pending unverified merge is verified now ($PENDING removed)"; }
   if [ $push = 1 ]; then
-    step "push"; git push origin main >>"$LOG" 2>&1 || { note "FAIL  push"; exit 1; }; note "PASS  pushed $(git rev-parse --short HEAD)"
+    step "push"; pre_ci_guard || exit 1; git push origin main >>"$LOG" 2>&1 || { note "FAIL  push"; exit 1; }; note "PASS  pushed $(git rev-parse --short HEAD)"
     mirror_push
   fi
   main_ci_note; printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "log: $LOG"; exit 0
@@ -914,6 +921,7 @@ if [ $push = 1 ] && ! parked_alive; then
 fi
 push_docs_round() { # pushes the docs-first round now and records it
   step "push (docs first)"
+  pre_ci_guard || exit 1
   if git push origin main >>"$LOG" 2>&1; then
     note "PASS  pushed $(git rev-parse --short HEAD) (the docs-only branches first: ${round[*]})"
     mirror_push
@@ -1032,6 +1040,7 @@ result=$(git rev-parse --short HEAD)
 pushed=
 if [ "$(git rev-parse HEAD)" != "$start" ] && [ $push = 1 ]; then
   step "push"
+  pre_ci_guard || exit 1
   if git push origin main >>"$LOG" 2>&1; then pushed=1; note "PASS  pushed $result"; mirror_push; else note "FAIL  push (the merges stay on local main)"; fi
 fi
 for b in ${merged_ok[@]+"${merged_ok[@]}"}; do
