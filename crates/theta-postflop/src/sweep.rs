@@ -325,9 +325,12 @@ mod proofs {
         let g = tables(n);
         let items = [side(n[0]), side(n[1])];
         let t = Showdown { strength: [vec![], vec![]], order: [vec![], vec![]], items };
-        let reach_o = vec![0.0f32; theirs];
+        // On the stack, not a vector: CBMC then sees every read as the constant 0, so the float work (and Kani's NaN
+        // checks on it) folds away; with a heap vector of zeros the harnesses ran past 15 minutes each.
+        let zeros = [0.0f32; 3];
+        let reach_o = &zeros[..theirs];
         let mut out = vec![0.0f32; mine];
-        showdown_into(&g, &t, trav, &reach_o, 1.0, -1.0, 0.5, &mut out, None);
+        showdown_into(&g, &t, trav, reach_o, 1.0, -1.0, 0.5, &mut out, None);
     }
 
     /// Both seats.
