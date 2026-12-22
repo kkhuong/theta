@@ -4,9 +4,9 @@
 # =====THETA-RESULTS-BEGIN ...===== and =====THETA-RESULTS-END=====, then idle and exit). Started by
 #   scripts/gpu-cloud/runpod.sh run --script scripts/gpu-cloud/bench_cubecl.sh --gpu "NVIDIA GeForce RTX 4090" --cloud community ...
 #
-# It builds `cubecl_bench` with the hand-written WGSL kernel (gpu-wgpu) and the CubeCL kernel on CubeCL's wgpu runtime
+# It builds `cubecl_bench` with the CubeCL kernel on CubeCL's wgpu runtime
 # (WGSL through naga, on a device Theta requests: cc_min) and its CUDA runtime (gpu-cubecl-cuda: LLVM NVPTX, PTX loaded by
-# the driver), runs the CubeCL differential tests, then times every path on the same spots: medians of 3, the paths
+# the driver; the hand-written WGSL kernel it was compared with was retired 2026-12-22), runs the CubeCL differential tests, then times every path on the same spots: medians of 3, the paths
 # rotated every repeat, each run a fresh process.
 #
 # Environment: THETA_BENCH_MINUTES (default 50), THETA_IDLE_MINUTES (10), THETA_BENCH_QUICK=1 (a smoke run),
@@ -114,7 +114,7 @@ cd "$THETA"
 export CARGO_TARGET_DIR=/root/theta-target
 # No gpu-cubecl-spirv: its Vulkan device request (every adapter feature, through ash) fails on Runpod's partly mounted
 # NVIDIA driver; cc_min (a device Theta requests, WGSL) is the CubeCL Vulkan path here.
-FEATS=gpu-wgpu,gpu-cubecl,gpu-cubecl-cuda
+FEATS=gpu-cubecl,gpu-cubecl-cuda
 
 if [ "${THETA_BENCH_DEV:-0}" = 1 ]; then
   # Dev mode (iterating on the kernel through `POST /v2/pods/{id}/exec`): warm the build, then wait for /root/dev-go;
@@ -135,7 +135,7 @@ echo "build_seconds_tests: $(( $(date +%s) - t0 ))" >> "$OUT/machine.txt"
 ls -l "$CARGO_TARGET_DIR/release/examples/cubecl_bench" | awk '{print "bench_binary_bytes: " $5}' >> "$OUT/machine.txt"
 BENCH=$CARGO_TARGET_DIR/release/examples/cubecl_bench
 
-say "correctness: the CubeCL kernel against the CPU kernel and the hand-written WGSL kernel"
+say "correctness: the CubeCL kernel against the CPU kernel"
 set +e
 THETA_GPU_TEST=1 cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- gpu_cubecl_cuda \
   --nocapture --test-threads 1 > "$OUT/raw/tests.txt" 2>&1
@@ -150,7 +150,7 @@ iters() {
 }
 SPOTS="river river_big river_wide river_polar turn"
 [ "${THETA_BENCH_QUICK:-0}" = 1 ] && SPOTS="river turn"
-PATHS="wgpu cc_min cc_cuda"
+PATHS="cc_min cc_cuda"
 : > "$OUT/raw/runs.jsonl"
 say "speed: medians of 3, the paths rotated every repeat"
 [ "${THETA_BENCH_SKIP_MAIN:-0}" = 1 ] && say "THETA_BENCH_SKIP_MAIN=1: only the A/B below"
@@ -175,7 +175,7 @@ done
 say "A/B: CubeCL variants (THETA_CUBECL_UNCHECKED=1: unchecked launch; THETA_CUBECL_PLANE=1: plane-op sweep)"
 for s in $SPOTS; do
   for rep in 1 2 3; do
-    for v in "cc_cuda 1 0" "cc_cuda 0 1" "cc_cuda 1 1" "cc_min 0 1" "wgpu 0 0"; do
+    for v in "cc_cuda 1 0" "cc_cuda 0 1" "cc_cuda 1 1" "cc_min 0 1"; do
       set -- $v
       label="${s}_ab_${1}_p$2_u$3_$rep"
       THETA_CUBECL_PLANE=$2 THETA_CUBECL_UNCHECKED=$3 "$BENCH" "$s" "$(iters "$s")" plain f32 "$1" > "$OUT/raw/$label.txt" 2>&1 || true

@@ -12,12 +12,7 @@ rayon = "1"
 # The native save (src/save.rs): zstd chunks and a JSON description.
 zstd = "0.12"
 serde_json = "1"
-libloading = { version = "0.8", optional = true }
-# The portable subtree kernel (`gpu_wgpu`, feature `gpu-wgpu`): Vulkan, DX12 and Metal through wgpu; naga validates the
-# generated WGSL in a test without an adapter. Off by default: a large dependency tree only that build sees.
-wgpu = { version = "31", optional = true, default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
-naga = { version = "31", optional = true, default-features = false, features = ["wgsl-in"] }
-# f32 rows as bytes for wgpu's staging buffers, without a copy (already in the tree through wgpu).
+# f32 rows as bytes for CubeCL's buffers, without a copy (`gpu-cubecl`).
 bytemuck = { version = "1", optional = true }
 # The CubeCL subtree kernel (`gpu_cubecl`, feature `gpu-cubecl`; results/gpu_cubecl_2026-12-20): one Rust kernel source
 # that CubeCL compiles to MSL, WGSL, SPIR-V or CUDA at run time; the GPU path off macOS since 2026-12-20. Off by default.
@@ -32,13 +27,10 @@ libc = "0.2"
 # Metal (Apple GPU) prototype of the DCFR loop (`gpu` module, macOS only). Off by default:
 # Linux and Windows builds never see these dependencies.
 gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
-# CUDA (driver API + NVRTC) and HIP (+ hipRTC) runtime layer for Linux and Windows GPUs (`gpu_rt`),
-# the vendor libraries loaded at run time (no SDK needed to build). Off by default; untested on
-# real hardware (docs/PLATFORMS.md).
-gpu-rt = ["dep:libloading"]
-# The subtree-major DCFR kernel on any GPU through wgpu (`gpu_wgpu`: Vulkan on Linux and Windows, DX12 on Windows,
-# Metal on macOS; NVIDIA, AMD, Intel). Off by default; used only where `device: "gpu"` asks for it (docs/PLATFORMS.md).
-gpu-wgpu = ["dep:wgpu", "dep:naga", "dep:bytemuck"]
+# (The CUDA / HIP runtime layer `gpu_rt`, feature `gpu-rt`, was removed 2026-12-22: never run on real hardware and no
+# solver used it; CubeCL's CUDA runtime is Theta's CUDA path.)
+# (The hand-written WGSL kernel, feature `gpu-wgpu`, was retired 2026-12-22: Theta's GPU paths are native Metal on the
+# Mac and CubeCL everywhere else. CubeCL's own wgpu runtime below stays.)
 # The CubeCL kernel (results/gpu_cubecl_2026-12-20): the subtree walk written once in Rust (`#[cube]`), run through
 # CubeCL's wgpu runtime (WGSL; `-msl` native MSL on Metal, `-spirv` SPIR-V on Vulkan), its native Metal runtime
 # (`gpu-cubecl-metal`) or its CUDA runtime (`gpu-cubecl-cuda`). Off by default; `gpu_kernel` routes `device: "gpu"` to it
@@ -63,16 +55,8 @@ name = "gpu_bench"
 required-features = ["gpu"]
 
 [[example]]
-name = "wgpu_bench"
-required-features = ["gpu-wgpu"]
-
-[[example]]
 name = "cubecl_bench"
 required-features = ["gpu-cubecl"]
-
-[[example]]
-name = "wgpu_vs_metal"
-required-features = ["gpu", "gpu-wgpu"]
 
 [lints.rust]
 # Kani proof harnesses (`#[cfg(kani)]`, the unsafe gate: safety/unsafe_sites.toml).

@@ -1070,7 +1070,7 @@ on the CPU, with the reason, until they are measured on the GPU. With device `gp
 ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets, as the CPU does (averages restarted,
 locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
-river); device `both` and the WGSL kernel refuse them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+river); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
 **Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
 the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
 remainder to rounding. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and strategies up to 0.16)
@@ -1096,21 +1096,18 @@ bunching); a machine where the GPU is faster gets it from `auto`.
 **GPU kernel off the Mac: CubeCL** (decided 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
 "cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (bounds-checked)"),
-with the wgpu kernel's support below plus, since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21), `storage:
-"compact"`, `storage: "16bit"` and exact bunching (16-bit with bunching solves on the CPU). `THETA_GPU_KERNEL` = `metal` | `cubecl` | `wgsl` picks the
+with chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`, flops and suit-isomorphic trees kept reduced
+(2026-12-22) plus, since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21), `storage:
+"compact"`, `storage: "16bit"` and exact bunching (16-bit with bunching solves on the CPU). `THETA_GPU_KERNEL` = `metal` | `cubecl` picks the
 kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`);
 `THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` | `metal` picks CubeCL's runtime. A value this build lacks is the reason of a
 loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".
 
-**GPU on Linux and Windows, hand-written WGSL** (2026-12-19; being replaced by CubeCL above; a theta built with `--features gpu-wgpu`: `scripts/setup.sh` / `setup.ps1`
-build it whenever they find a GPU and install its Vulkan driver (Linux) or DXC (Windows), or by hand `cargo build
---release -p theta-cli -p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan;
-DX12 on Windows with DXC's `dxcompiler.dll` next to the program or on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
-`THETA_DEVICE=gpu`) uses it; `"auto"` picks it only for a tree class `theta tune` measured faster on that machine, never
-by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`; the compact and
-16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note` (locks: CubeCL runs them). `THETA_GPU_ADAPTER=nvidia`
-(any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
-on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
+**The hand-written WGSL kernel was retired 2026-12-22** (the owner's decision: native Metal on the Mac, CubeCL
+everywhere else, once CubeCL did everything it did, each tested against the CPU): `--features gpu-wgpu` and
+`THETA_GPU_KERNEL=wgsl` are gone (`wgsl` is now an error naming `cubecl`); `scripts/setup.sh` / `setup.ps1` build
+`gpu-cubecl` whenever they find a GPU. `THETA_GPU_ADAPTER=nvidia` (any part of the adapter's name) still picks one of
+several GPUs for CubeCL's wgpu runtime, and `THETA_GPU_FALLBACK=1` allows a software one (docs/PLATFORMS.md).
 
 **Never silent about the GPU** (decided 2026-12-19: users never have to know or decide about the GPU, never wait for it,
 and are never left on the CPU silently when a GPU is there):

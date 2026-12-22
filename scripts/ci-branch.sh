@@ -16,7 +16,7 @@
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
 # --prefix gpu pushes `gpu/NAME` instead, which runs only gpu.yml (the portable GPU kernel on software adapters, a few
 # minutes): for iterating on that kernel without the whole CI. --prefix setup pushes `setup/NAME`, which runs only
-# setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-wgpu feature's build cost).
+# setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-cubecl feature's build cost).
 # --prefix perf pushes `perf/NAME`, which runs only perf.yml (the speed-regression check on four OSes, ~10 minutes).
 #
 # Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished

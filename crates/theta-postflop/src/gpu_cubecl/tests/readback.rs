@@ -20,6 +20,9 @@ fn makes() -> Vec<(&'static str, Box<dyn Fn() -> Game>)> {
         ("turn f32", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))),
         ("turn compact", Box::new(|| li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::ON, 1.0))),
         ("river 16-bit", Box::new(|| game16("Ks 7d 2c 5h 9s", 1.0))),
+        // Reduced trees (2026-12-22): the unchecked launch only behind `bounds::check`'s mirror tables.
+        ("turn reduced", Box::new(|| super::plan_bounds::iso("Kh 9h 5d 2d", false))),
+        ("turn reduced li", Box::new(|| super::plan_bounds::iso("Kh 9h 5d 2d", true))),
     ]
 }
 

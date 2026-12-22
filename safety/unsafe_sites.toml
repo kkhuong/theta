@@ -159,7 +159,8 @@ kani = "none: harnesses arena_rows_stay_in_their_block and node_places_are_align
 asan = ["arenas_match_on_random_operations", "node_lists_and_boxes_own_their_values", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits"]
 
 # ------------------------------------------------------------------------------------------------------------------
-# theta-postflop: Metal (feature `gpu`, macOS) and the CUDA / HIP runtime layer (feature `gpu-rt`).
+# theta-postflop: Metal (feature `gpu`, macOS) and CubeCL (feature `gpu-cubecl`; the CUDA / HIP layer `gpu_rt` was removed
+# 2026-12-22).
 
 [[site]]
 file = "crates/theta-postflop/src/gpu.rs"
@@ -195,36 +196,11 @@ kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared b
 asan = ["subtree_matches_the_cpu_kernel", "subtree_low_memory_matches_the_cpu_kernel"]
 
 [[site]]
-file = "crates/theta-postflop/src/gpu_wgpu.rs"
-item = "Shared::pipeline"
-sites = 1
-safety = "create_shader_module_trusted with ShaderRuntimeChecks::unchecked() (no bounds checks, no loop bounding; 2026-12-20, +16-40 % on the M3 Pro, results/gpu_wgpu_vs_metal_2026-12-20) is called only for gpu_wgpu.wgsl with the constants of a plan that passed `shader_bounds` (WgpuSolver::build; a plan that fails it gets wgpu's checked shader, and a debug build panics). `shader_bounds` checks every table entry an index is computed from: rows `roff + actions * n[player] <= entries` (regrets, and the sums, which the last-iterate kernel never touches), children inside their subtree, actions <= amax (the per-action value rows), layouts and coefficient indices inside their tables, value slots < slots, unit paths inside the node table with depth <= tree depth + 1, segment words strictly increasing up to 2 maxh + 52 with ns <= maxh, sweep entries' sorted and card places inside the sweep rows; the workgroup indices that follow from the constants alone (chunk i / k1 < TG, groups < NG, parts < NCT, sweep sets < NB) are argued at `shader_bounds`. Every loop counts to a constant, a table entry or a node's child count."
-safe_variant = "wgpu's bounds-checked shader (create_shader_module): the feature checked-kernels or THETA_WGPU_CHECKED=1 selects it, and so does any plan `shader_bounds` rejects; the same bits (wgpu_unchecked_matches_checked)"
-diff_test = ["wgpu_unchecked_matches_checked", "wgpu_shader_bounds_catch_bad_plans", "wgpu_matches_the_cpu_kernel", "wgpu_is_bit_identical_across_cuts_and_runs", "wgpu_low_memory_matches_the_cpu_kernel", "wgpu_matches_the_cpu_kernel_under_icm"]
-miri = "none: wgpu calls into the GPU driver and runs a shader on the GPU, which Miri cannot run; the tests are marked ignore with that reason"
-kani = "none: the unchecked code is a GPU shader, which Kani cannot model; shader_bounds is plain Rust checked by wgpu_shader_bounds_catch_bad_plans"
-asan = "none: AddressSanitizer instruments host code only; the reads it would guard run on the GPU, and the host side of this site is a safe wgpu call"
-
-[[site]]
-file = "crates/theta-postflop/src/gpu_rt.rs"
-item = ["open_first", "sym", "<Gpu as Send>", "<Gpu as Sync>", "Gpu::open_backend", "Gpu::compile", "Gpu::alloc", "Gpu::synchronize", "Buffer::write", "Buffer::read", "<Buffer as Drop>::drop", "Module::kernel", "<Module as Drop>::drop", "Kernel::launch"]
-sites = 31
-safety = "Each call follows the CUDA driver / NVRTC and HIP / hipRTC APIs, whose C signatures are the Fns fields: out-parameters point at live locals, strings are NUL-terminated and live for the call, buffers are sized by the API's own size calls (and C strings read back with from_bytes_until_nul inside the buffer), device copies move exactly len elements of a Plain type, and each handle (program, module, buffer) is destroyed once, by its owner, after its last use."
-safe_variant = "none: a vendor GPU runtime loaded at run time has no safe form; the CPU computes the same kernels (smoke_kernels_match_the_cpu compares them)"
-diff_test = ["smoke_kernels_match_the_cpu"]
-miri = ["backend_preference_parses_names", "library_names_per_platform", "arguments_keep_their_bytes"]
-kani = "none: Kani cannot model dynamically loaded vendor libraries or a GPU"
-asan = ["open_without_a_driver_says_what_it_tried", "smoke_kernels_match_the_cpu"]
-
-# theta-postflop: the CubeCL prototype of the subtree kernel (feature gpu-cubecl, off by default; an evaluation,
-# results/gpu_cubecl_2026-12-20).
-
-[[site]]
 file = "crates/theta-postflop/src/gpu_cubecl.rs"
 item = "CubeclSolver::launch"
 sites = 1
 safety = "`BufferArg::from_raw_parts` only states the element count of a CubeCL handle; every handle passed is the solver's own, created in `with_options` from a vector of exactly that length (the table, the regret rows padded to `entries.max(1)`, the sums or a 4-float stub in the last-iterate mode, the value rows), and never resized. The kernel is launched through CubeCL's checked `launch` (bounds-checked indexing in the generated kernel)."
-safe_variant = "none: a GPU buffer's contents have no safe view; the CPU kernel (fast.rs) and the hand-written WGSL kernel (gpu_wgpu.rs) are the references the agreement tests compare with"
+safe_variant = "none: a GPU buffer's contents have no safe view; the CPU kernel (fast.rs) is the reference the agreement tests compare with (the hand-written WGSL kernel, a second one, was retired 2026-12-22)"
 diff_test = ["gpu_cubecl_wgsl_matches_the_cpu_kernel", "gpu_cubecl_auto_matches_the_cpu_kernel"]
 miri = "none: CubeCL calls into the GPU driver, which Miri cannot run; the tests are marked ignore with that reason"
 kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
@@ -242,7 +218,7 @@ kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared b
 asan = ["metal_16bit_rounding_is_the_cpus_bits"]
 
 [[site]]
-file = "crates/theta-postflop/src/gpu_cubecl/tests.rs"
+file = "crates/theta-postflop/src/gpu_cubecl/tests/mod.rs"
 item = ["cubecl_encode", "encoder16_bits"]
 sites = 2
 safety = "Test launches: `BufferArg::from_raw_parts` states each handle's element count, and every handle is made in the same function from a vector of exactly that length (the rows, their descriptors, the output words, the scales); CubeCL's checked `launch` bounds-checks the kernel's indexing."

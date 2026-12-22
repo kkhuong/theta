@@ -1,7 +1,7 @@
 //! The subtree-major GPU kernel's host side, shared by every backend (2026-12-19): which games it takes, the tree
 //! flattened in pre-order, the cut into units and top nodes, the sweep layouts, the terminal coefficients and the rows
-//! in and out of the game. Plain Rust, no GPU API: the Metal kernel (`gpu_subtree`, macOS) and the portable wgpu
-//! kernel (`gpu_wgpu`, Vulkan / DX12 / Metal) consume the same [`Plan`], so a new support (compact rows, locks,
+//! in and out of the game. Plain Rust, no GPU API: the Metal kernel (`gpu_subtree`, macOS) and the CubeCL kernel
+//! (`gpu_cubecl`, CUDA / Vulkan / DX12 / Metal) consume the same [`Plan`], so a new support (compact rows, locks,
 //! bunching, ...) is added here once and each kernel reads the new tables.
 //!
 //! The design is results/gpu_subtree_2026-12-18/README.md ("The design"): the tree is cut into **units**, subtrees of
@@ -971,31 +971,6 @@ impl Plan {
                     let m = a.regrets.len();
                     a.regrets.copy_from_slice(&r[off..off + m]);
                     if !self.li {
-                        let m = a.strat_sum.len();
-                        a.strat_sum.copy_from_slice(&s[off..off + m]);
-                    }
-                    stack.extend(a.children.iter_mut().rev());
-                }
-                Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
-                _ => {}
-            }
-        }
-        debug_assert_eq!(k, self.act_roff.len());
-    }
-
-    /// Only the strategy sums of packed rows (as from [`gather_rows`]) back into `game`, the regrets left as they are:
-    /// what a run's strategy reads between chunks (`sync_strategy_sums`; the sums mode only, as the last-iterate mode
-    /// keeps no sums). Offsets from `act_roff`, as `scatter_rows`.
-    pub fn scatter_sums(&self, game: &mut Game, s: &[f32]) {
-        assert!(!self.li, "the last-iterate mode keeps no sums");
-        let mut stack: Vec<&mut Node> = vec![&mut game.root];
-        let mut k = 0usize;
-        while let Some(node) = stack.pop() {
-            match node {
-                Node::Action(a) => {
-                    let off = self.act_roff[k] as usize;
-                    k += 1;
-                    if a.packed.is_none() {
                         let m = a.strat_sum.len();
                         a.strat_sum.copy_from_slice(&s[off..off + m]);
                     }

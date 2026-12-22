@@ -116,9 +116,6 @@ pub fn fingerprint_extra() -> Map<String, Value> {
     if cfg!(feature = "gpu") {
         features.push("gpu");
     }
-    if cfg!(feature = "gpu-wgpu") {
-        features.push("gpu-wgpu");
-    }
     if cfg!(feature = "gpu-cubecl") {
         features.push("gpu-cubecl");
     }
@@ -742,9 +739,9 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
 
     let mut fp = tuning::fingerprint_full();
     fp["gpu_path"] = json!(crate::postflop::gpu_ready());
-    // Off macOS the system has no GPU name for theta; the portable kernel's device (CubeCL's runtime and device, or the
-    // wgpu adapter) is the GPU path's.
-    #[cfg(any(feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+    // Off macOS the system has no GPU name for theta; the portable kernel's device (CubeCL's runtime and device) is the
+    // GPU path's.
+    #[cfg(feature = "gpu-cubecl")]
     if fp["gpu"].is_null() {
         if let Some((text, _)) = theta_postflop::gpu_kernel::portable_identity() {
             fp["gpu"] = json!(text);

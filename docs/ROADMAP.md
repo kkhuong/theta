@@ -56,16 +56,16 @@ the AVX2 width (Apple silicon has no such gap).
 3. **GPU off macOS:** ~~port the subtree-major kernel (item 4, merged 2026-12-19 as the Mac's `device: "gpu"` kernel)
    to NVIDIA / AMD~~ **ported 2026-12-19**
    ([results/gpu_xplat_2026-12-19](results/gpu_xplat_2026-12-19/README.md)): theta-postflop `gpu_wgpu` (feature
-   `gpu-wgpu`), the Mac's subtree kernel in WGSL through wgpu (Vulkan, DX12; NVIDIA, AMD, Intel) over the shared host
+   `gpu-wgpu`; retired 2026-12-22 for CubeCL, which does all it did), the Mac's subtree kernel in WGSL through wgpu (Vulkan, DX12; NVIDIA, AMD, Intel) over the shared host
    plan `subtree_plan`; opt-in `device: "gpu"`, tested against the CPU on every CI run (Mesa lavapipe, WARP). wgpu over
-   CUDA / HIP (`gpu-rt`) because only it is testable on GPU-less CI and covers every vendor with one kernel.
+   CUDA / HIP (`gpu-rt`, removed 2026-12-22) because only it is testable on GPU-less CI and covers every vendor with one kernel.
    **Next: the speed measurement on a real GPU** (not done; AWS budget $15 in all, cost shown before the
    run, auto-terminating): one `g6.xlarge` (NVIDIA L4, about $0.80/h) for at most an hour, optionally a `g4ad.xlarge`
    (AMD V520, about $0.38/h): the kernel's tests with `THETA_GPU_TEST=1`, then CPU vs wgpu on river_polar, river_srp,
    river_big, river_wide and turn (chip EV, ICM, low_memory), medians of 3, the unchecked-shader and two-sweep-set
    A/Bs, `theta tune` there; the results README's plan has the steps. Then: mirror each support the Metal kernel gains
    (compact 8-bit rows first, then shared / trimmed rivers, locks, 16-bit storage, exact bunching, small ranges)
-   through `subtree_plan`, with the same CPU-agreement and bit-identity tests on CI; and a CUDA kernel over `gpu-rt`
+   through `subtree_plan`, with the same CPU-agreement and bit-identity tests on CI; and a CUDA kernel (now CubeCL's CUDA runtime)
    only if wgpu measures far behind CUDA on NVIDIA. Discrete GPUs have their own fast memory, so chip EV may win there
    even if it does not on the Mac; the unit design keeps a big tree within the card's memory.
 
@@ -76,8 +76,9 @@ Not scheduled yet:
   - Run `scripts/linux-test.sh` on both architectures.
 - **x86_64 speed.** One binary that picks AVX2 + FMA at run time. The portable build sends fused multiply-adds to the C
   library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
-- **GPU off macOS.** The subtree kernel runs on Linux and Windows GPUs through wgpu since 2026-12-19 (opt-in, feature
-  `gpu-wgpu`; cross-platform item 3 above); its speed on real hardware is the open measurement.
+- **GPU off macOS.** The subtree kernel runs on Linux and Windows GPUs through CubeCL (feature `gpu-cubecl`; CUDA,
+  else Vulkan / DX12 through its wgpu runtime; the hand-written WGSL kernel of 2026-12-19 was retired 2026-12-22);
+  its speed on real hardware is the open measurement.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
 - **Study speed: Fast mode and Default mode (decided 2026-12-17).** On a tournament break a player needs answers in seconds; at
@@ -124,7 +125,7 @@ Not scheduled yet:
        and AddressSanitizer coverage (memory-mapped files: validation at load); an impossible check needs a written
        reason. A static check on every commit / push, the heavy checks in `integrate.sh` when a merge touches an
        unsafe module, AI review of changed `SAFETY:` claims. New or changed unsafe code must pass at once.
-       **Burn-down list — must reach 0, do not forget:** the ~85 older unsafe blocks (arena, simd, gpu, gpu_rt,
+       **Burn-down list — must reach 0, do not forget:** the ~85 older unsafe blocks (arena, simd, gpu, gpu_rt (removed 2026-12-22),
        mapped) that predate the gate sit in `safety/burndown.txt`; the gate allows them but the list may only
        shrink. Bringing it to 0 (and deleting the file) is part of this step, before the micro-optimisation pass.
        **Done 2026-12-17** ([results/unsafe_gate_2026-12-17](results/unsafe_gate_2026-12-17/README.md)): the gate
@@ -299,7 +300,8 @@ Not scheduled yet:
     ~15 min) and a preflop check against reference charts. Skipped for now (decided 2026-12-16); details in
     [results/gtopen2_2026-12-16/README.md](results/gtopen2_2026-12-16/README.md).
   - **GPU parity (decided 2026-12-20); targets native Metal on the Mac + CubeCL elsewhere.** The
-    hand-written wgpu/WGSL kernel gets no new features and is retired if the NVIDIA check shows CubeCL as good. A GPU
+    hand-written wgpu/WGSL kernel got no new features and was retired 2026-12-22 (the owner's call: Metal and CubeCL
+    only, once both did all it did, each tested against the CPU). A GPU
     path ships only where measured faster than the CPU (`auto` / `theta tune` per tree class).
     1. Node locks on the GPU (postflop_lock, ladders, as_model; today they re-solve on the CPU). Branch theta-gpu-parity.
     2. Compact storage and exact bunching on CubeCL (Metal has them). Branch theta-gpu-cubecl-storage.

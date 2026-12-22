@@ -28,7 +28,7 @@
 //! f64): compiled with fast math off. Kept beside `crate::gpu` (the reference); used only where measured faster.
 //!
 //! Host side: `crate::subtree_plan` (which games, the pre-order tree, the cut, the sweep layouts, the coefficients),
-//! shared with the wgpu kernel (`crate::gpu_wgpu`), so a support is added there once; this module adds Metal's
+//! shared with the CubeCL kernel (`crate::gpu_cubecl`), so a support is added there once; this module adds Metal's
 //! threadgroup-memory budget (the unit cap), the buffers and the dispatches.
 //!
 //! Unsafe gate (safety/unsafe_sites.toml): the Metal calls objc2-metal marks `unsafe` and the views of shared buffers,
@@ -909,7 +909,7 @@ impl SubtreeSolver {
     }
 
     fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool) -> Result<SubtreeSolver, String> {
-        // Which games, the pre-order tree, the cut and every table: the host side shared with the wgpu kernel
+        // Which games, the pre-order tree, the cut and every table: the host side shared with the CubeCL kernel
         // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
         // The compact storage's 8-bit rows and (2026-12-21) the 16-bit storage's rows too.
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, false)?;

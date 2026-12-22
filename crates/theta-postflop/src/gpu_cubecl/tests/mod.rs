@@ -1,3 +1,5 @@
+//! gpu_cubecl's tests: the encoder tests and the shared helpers here; whole solves, plan bounds and readbacks in the
+//! submodules (moved out of gpu_cubecl.rs 2026-12-22, the 3,000-line rule).
 use super::*;
 use crate::cards::parse_board;
 use crate::range::Range;
@@ -9,6 +11,36 @@ mod solves;
 mod plan_bounds;
 /// Readbacks (sums only vs everything) and the unchecked launch against the checked one.
 mod readback;
+
+/// The adapter choice (the retired WGSL kernel's rule, 2026-12-22): a name match or an error listing the adapters,
+/// discrete before integrated before software, Vulkan before Metal before DX12 for the same kind, never GL unless
+/// named, software first with THETA_GPU_FALLBACK=1. No GPU needed.
+#[test]
+fn the_adapter_choice_follows_the_rule() {
+    use AdapterKind::*;
+    let a = |n: &str, k, b: &str| (n.to_string(), k, b.to_string());
+    let list = vec![
+        a("llvmpipe (LLVM 19)", Cpu, "Vulkan"),
+        a("Intel UHD 770", Integrated, "Dx12"),
+        a("Intel UHD 770", Integrated, "Vulkan"),
+        a("NVIDIA GeForce RTX 4090", Discrete, "Dx12"),
+        a("NVIDIA GeForce RTX 4090", Discrete, "Vulkan"),
+        a("NVIDIA GeForce RTX 4090/PCIe/SSE2", Discrete, "Gl"),
+    ];
+    assert_eq!(pick_adapter(&list, None, false), Ok(4));
+    assert_eq!(pick_adapter(&list[..4], None, false), Ok(3));
+    assert_eq!(pick_adapter(&list[..3], None, false), Ok(2));
+    assert_eq!(pick_adapter(&list, None, true), Ok(0));
+    assert_eq!(pick_adapter(&list, Some("LLVMPIPE"), false), Ok(0));
+    assert_eq!(pick_adapter(&list, Some("intel"), false), Ok(1));
+    assert_eq!(pick_adapter(&list, Some(""), false), Ok(4));
+    let e = pick_adapter(&list, Some("radeon"), false).unwrap_err();
+    assert!(e.contains("radeon") && e.contains("llvmpipe (LLVM 19) (Vulkan)") && e.contains("(Gl)"), "{e}");
+    let e = pick_adapter(&list[5..], None, false).unwrap_err();
+    assert!(e.contains("no Vulkan, Metal or DX12 adapter"), "{e}");
+    assert!(pick_adapter(&[], None, false).unwrap_err().contains("no adapter"));
+    assert_eq!(pick_adapter(&[a("Apple M3 Pro", Integrated, "Metal")], None, false), Ok(0));
+}
 
 fn game(board: &str, bets: &[f64], cap: u32, wide: bool) -> Game {
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap, ..Default::default() };
