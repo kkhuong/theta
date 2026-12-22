@@ -14,7 +14,7 @@ pub mod cards {
     pub use theta_cards::cards::*;
     pub use theta_cards::cards::parse_card_hrc as parse_card;
 }
-pub use theta_payout::{bounty, equity, mtt, mtt_de, mttstacks, quad, satellite};
+pub use theta_payout::{bounty, equity, evunits, mtt, mtt_de, mttstacks, quad, satellite};
 pub use theta_runtime::{compat, interrupt, jmath, resources, sysinfo, tuning};
 
 pub mod preflop;
