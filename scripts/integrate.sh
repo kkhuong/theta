@@ -115,7 +115,7 @@ fi
 SELF_COPY=$THETA_INTEGRATE_COPY; unset THETA_INTEGRATE_COPY
 SRC_THETA=${THETA_INTEGRATE_SRC:-}
 
-CODE=${INTEGRATE_CODE:-/Users/kkhuong/Code}
+CODE=${INTEGRATE_CODE:-$HOME/Code}
 THETA=$CODE/theta
 ILOCK=$CODE/.integrate_lock
 QUEUE=$CODE/.integrate_queue
@@ -242,6 +242,7 @@ scripts/check-arch.sh code
 scripts/integrate.sh code
 scripts/bench.sh code
 scripts/secret-scan.sh code
+scripts/path-scan.sh code
 scripts/some_new_script.sh code
 scripts/setup.sh full
 scripts/build-native.ps1 full
@@ -476,6 +477,10 @@ check_arch() {
   printf '%s\n' "$out" >>"$LOG"
   arch=$(printf '%s\n' "$out" | grep "^arch violations" | sed "s/^arch violations: //")
   if [ $rc != 0 ]; then printf '%s\n' "$out" | grep '^ *\[ \]' >&2 || true; gate_fail "check-arch --strict (${arch:-see log})"; return 1; fi
+  # No home folder with a user name in the lines this run would publish (scripts/path-scan.sh).
+  if git rev-parse -q --verify origin/main >/dev/null; then
+    out=$(scripts/path-scan.sh origin/main HEAD 2>&1) || { printf '%s\n' "$out" | tee -a "$LOG" >&2; gate_fail "path-scan (home paths, files above)"; return 1; }
+  fi
   gate_pass "check-arch: ${arch:-see log}"
 }
 # The programs the later gates run (theta for check-docs, theta-website for the app smoke, theta-check), built once
@@ -697,7 +702,7 @@ unsafe_heavy() {
 # ~/Code): every local gate passes after INTEGRATE_FAKE_SLEEP seconds (default 1); INTEGRATE_CI_CMD stands in for
 # ci-branch.sh.
 if [ "${INTEGRATE_FAKE_GATES:-0}" = 1 ]; then
-  [ "$CODE" != /Users/kkhuong/Code ] || { echo "INTEGRATE_FAKE_GATES is for scratch repositories only" >&2; exit 2; }
+  [ "$CODE" != "$HOME/Code" ] || { echo "INTEGRATE_FAKE_GATES is for scratch repositories only" >&2; exit 2; }
   # INTEGRATE_FAKE_FAIL=BRANCH: the fake check_arch fails while BRANCH is merged into HEAD.
   fake_gate() {
     step "$1 (fake)"; sleep "${INTEGRATE_FAKE_SLEEP:-1}"

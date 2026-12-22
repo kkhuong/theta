@@ -13,7 +13,7 @@ set -u
 BASE=$1 NEW=$2 WIN=$3
 HERE=$(cd "$(dirname "$0")" && pwd)
 "$HERE/quiet.sh"
-trap 'rmdir /Users/kkhuong/Code/.bench_lock' EXIT
+trap 'rmdir "$HOME/Code/.bench_lock"' EXIT
 export THETA_CACHE=off THETA_TUNE=off
 case $WIN in
   small)
