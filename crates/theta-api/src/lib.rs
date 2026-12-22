@@ -295,18 +295,30 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_lock",
-            description: "Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): \
+            description: "Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): \
                           to its current strategy; to given frequencies for every hand, hand classes, single hands or all \
                           1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO \
-                          Wizard does. partial locks only the hands named. Or unlock it. Then solves again (a job reports \
+                          Wizard does. partial nodelocks only the hands named; all_runouts the same line on every turn and \
+                          river card (Pio's lock_line); earlier keeps earlier play as solved (none: the whole hand \
+                          re-solves; line, player, or streets: Pio's lock_up_to). Or unlock it, unlock_all, undo the last \
+                          edit (or one decision's: Pio's undo_edit), undo_all. Then solves again (a job reports \
                           progress), so the rest of the tree adapts, and returns the game values and the node before and \
                           after (compare).",
             input_schema: postflop::lock_schema(),
         },
         Operation {
             name: "postflop_locks",
-            description: "The locked nodes of an open postflop spot (by postflop_lock), as Pio paths.",
+            description: "The nodelocked decisions of an open postflop spot (by postflop_lock), as Pio paths, with who acts, \
+                          the nodelocked mix, whole or partial and (combos) which hands (Pio's show_locked_combos); those kept \
+                          as solved for earlier play (held); every nodelocked decision in the tree (in_tree); incentives.",
             input_schema: postflop::locks_schema(),
+        },
+        Operation {
+            name: "postflop_incentives",
+            description: "Per-action incentives at a decision of a postflop spot (Pio's set_incentives_node / _line, \
+                          show_incentives, clear_incentives): a bonus per action added while solving only, never to the \
+                          EVs reported. Without a line: the list.",
+            input_schema: postflop::incentives_schema(),
         },
         Operation {
             name: "postflop_save",
@@ -667,6 +679,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_lock" => postflop::lock(args),
         "postflop_save" => postflop::save(args),
         "postflop_locks" => postflop::locks(args),
+        "postflop_incentives" => postflop::incentives(args),
         "postflop_load" => postflop::load(args),
         "postflop_close" => postflop::close(args),
         "upi" => postflop::upi(args),
