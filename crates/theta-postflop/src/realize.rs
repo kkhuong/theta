@@ -356,6 +356,12 @@ pub fn solve_flop_evs_on(
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests: the next exploitability check of this thread reads NaN (a broken solve).
+    static POISON_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The GPU run of a [`FlopDevice::Gpu`] solve (never constructed without the feature).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 type FlopGpu = crate::gpu_kernel::GpuRun;
@@ -543,6 +549,16 @@ fn solve_flop_evs_raked_with(
             }
         }
         clock.mark(&mut trace, |t| &mut t.check);
+        #[cfg(test)]
+        if POISON_CHECK.with(|n| n.replace(false)) {
+            expl = f64::NAN;
+        }
+        // A gain that is not a number (a broken GPU step, NaN regrets) never passes the stop rule silently nor makes a
+        // label: the solve is refused with the reason (a GPU solve then runs on the CPU, `solve_flop_evs_on`).
+        if !expl.is_finite() {
+            let on = if gpu.is_some() { "GPU" } else { "CPU" };
+            return Err(format!("the {on} flop solve's exploitability at iteration {} is not a number ({expl})", game.iteration));
+        }
         if let Some((down, to_chips)) = &early {
             let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)));
             let hands = read(&game, &evs, down, to_chips);
@@ -726,6 +742,27 @@ mod tests {
         assert_eq!(c.value_at(1, 25.0), 0.0);
         let bad = FlopCurve { stacks: vec![0.0, 0.0, 1.0], ..c.clone() };
         assert!(bad.validate().is_err());
+    }
+
+    /// An exploitability check that reads NaN refuses the flop solve with the reason (no label), on the CPU; a GPU
+    /// solve whose check reads NaN falls back to the CPU's label, with the reason.
+    #[test]
+    fn a_flop_solve_whose_gain_is_not_a_number_makes_no_label() {
+        let r = [Range::parse("AA-99,AK,AQ,KQ").unwrap(), Range::parse("JJ-66,AJ,KJ,QJ,JT").unwrap()];
+        let solve = |device| solve_flop_evs_on(device, "Ks 7d 2c", 10.0, 20.0, &bets(), [&r[0].0, &r[1].0], 0.0, 60, FlopPayoff::Chips);
+        POISON_CHECK.with(|n| n.set(true));
+        let why = solve(FlopDevice::Cpu).err().expect("refused");
+        assert!(why.contains("not a number"), "{why}");
+        let cpu = solve(FlopDevice::Cpu).unwrap();
+        assert!(cpu.evs.exploitability.is_finite());
+        if flop_gpu_ready().is_ok() {
+            POISON_CHECK.with(|n| n.set(true));
+            let g = solve(FlopDevice::Gpu).unwrap();
+            assert_eq!(g.device, FlopDevice::Cpu);
+            assert!(g.gpu_refused.as_deref().is_some_and(|w| w.contains("GPU") && w.contains("not a number")), "{:?}", g.gpu_refused);
+            let bits = |s: &FlopSolved| -> Vec<(usize, u64, u64)> { s.evs.hands.iter().flatten().map(|&(c, a, b)| (c, a.to_bits(), b.to_bits())).collect() };
+            assert_eq!(bits(&g), bits(&cpu));
+        }
     }
 
     /// Data labels: the GPU failing at any step of a flop solve gives the CPU's label to the bit, with the reason; a
