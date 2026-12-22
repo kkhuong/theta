@@ -84,6 +84,11 @@ pub struct Shape {
     pub r16: bool,
     /// `THETA_STOCHASTIC_ROUNDING`'s mode for the 16-bit rows (`tree::stochastic_mode`: 0 nearest, 1 all, 2 the sums).
     pub stoch: u32,
+    /// A suit-isomorphic (reduced) tree kept reduced (2026-12-22, the WGSL kernel's `MRSIZE > 1`, ported before its
+    /// retirement): a traverser's decision reads its children's values through the hands' orbits under the swaps its
+    /// board keeps (`Plan::orb`), and a chance node adds the left-out cards' values as its representatives' with the
+    /// traverser's suits swapped (`Plan::mir`, `Plan::perm`), through one more row of workgroup memory (`Wg::mr`).
+    pub mr: bool,
 }
 
 /// An 8-bit row's left-out hand (`Plan::lt8`) and a row that keeps every hand (`Plan::lo8`).
@@ -128,6 +133,10 @@ struct Ctx {
     off_str: usize,
     n0: usize,
     n1: usize,
+    /// A reduced tree's tables in `tab` (`Plan::mir`, `Plan::perm`, `Plan::orb`; words 15-17).
+    off_mir: usize,
+    off_perm: usize,
+    off_orb: usize,
 }
 
 /// Where this thread's hands are in an 8-bit row (the native Metal kernel's `Keep`): `k` hands per action row and each
@@ -177,6 +186,8 @@ struct Wg {
     cf: Shared<[f32]>,
     /// The encoders' first and last entries of the row (8-bit: 0 and 1; 16-bit: the regrets' 0 and 1, the sums' 2 and 3).
     red: Shared<[f32]>,
+    /// A reduced tree's twins' values pass through this row (`Shape::mr`: `maxh` floats, else 1).
+    mr: Shared<[f32]>,
 }
 
 /// crate::fp8's code `c` with the row's scale `s` (`decode_one`): 0 for code 0, else the f32 with bits
@@ -1422,6 +1433,30 @@ fn visit(
                     }
                 }
                 visit(tab, regrets, ssum, vrow, fp8, sc8, bmat, c, wg, lays, ch, &ro2, &rt2, &mut cv, comptime!(d + 1), s);
+                if comptime!(s.mr) {
+                    // A reduced tree: each hand takes its orbit representative's value under the swaps this board
+                    // keeps, so the strategy stays symmetric (`subtree_plan::orbit_table`). Uniform: the node's mask.
+                    let sm = nd(tab, c, wg, v, 5usize) & 63;
+                    if travdec && sm != 0 {
+                        sync_cube();
+                        #[unroll]
+                        for q in 0..s.hpt {
+                            let h = c.lid + q * s.tg;
+                            if h < c.nt {
+                                wg.mr[h] = cv[q];
+                            }
+                        }
+                        sync_cube();
+                        let ob = c.off_orb + ((c.ct as usize) * 64 + sm as usize) * s.maxh;
+                        #[unroll]
+                        for q in 0..s.hpt {
+                            let h = c.lid + q * s.tg;
+                            if h < c.nt {
+                                cv[q] = wg.mr[tab[ob + h] as usize];
+                            }
+                        }
+                    }
+                }
                 if travdec {
                     #[unroll]
                     for q in 0..s.hpt {
@@ -1439,6 +1474,39 @@ fn visit(
                             acc[q] = x;
                         } else {
                             acc[q] = acc[q] + x;
+                        }
+                    }
+                }
+                if comptime!(s.mr) {
+                    // The cards a reduced tree left out whose representative is this child: its values with the
+                    // traverser's hands' suits swapped (the CPU's `chance_sum` mirrors), through workgroup memory.
+                    // Uniform: every thread reads the same list.
+                    let ml = nd(tab, c, wg, v, 5usize) & 0xFF_FFFF;
+                    if chance && ml != 0 {
+                        let ms = c.off_mir + ml as usize - 1;
+                        let mc = tab[ms] as usize;
+                        for j in 0..mc {
+                            let e = tab[ms + 1 + j];
+                            if (e & 255) == a as u32 {
+                                let pb = c.off_perm + ((c.ct as usize) * 6 + ((e >> 8) & 255) as usize) * s.maxh;
+                                let mcard = e >> 16;
+                                sync_cube();
+                                #[unroll]
+                                for q in 0..s.hpt {
+                                    let h = c.lid + q * s.tg;
+                                    if h < c.nt {
+                                        wg.mr[h] = cv[q];
+                                    }
+                                }
+                                sync_cube();
+                                #[unroll]
+                                for q in 0..s.hpt {
+                                    let h = c.lid + q * s.tg;
+                                    if h < c.nt && !holds(hand_of(tab, c.off_hands, c.toff, c.nt, h), mcard) {
+                                        acc[q] = acc[q] + wg.mr[tab[pb + h] as usize];
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1580,6 +1648,7 @@ fn walk(
         tn: Shared::<[u32]>::new_slice(comptime!(max(s.ncap * 8, 1))),
         cf: Shared::<[f32]>::new_slice(comptime!(max(s.ncap * 4, 1))),
         red: Shared::<[f32]>::new_slice(4usize),
+        mr: Shared::<[f32]>::new_slice(comptime!(if s.mr { s.maxh } else { 1 })),
     };
     let ct = trav;
     let mut nt = n0 as usize;
@@ -1630,6 +1699,9 @@ fn walk(
         off_str: tab[13] as usize,
         n0: n0 as usize,
         n1: n1 as usize,
+        off_mir: tab[15] as usize,
+        off_perm: tab[16] as usize,
+        off_orb: tab[17] as usize,
     };
     if comptime!(s.poison) {
         // Tests: garbage in all of workgroup memory first (`Shape::poison`).
@@ -1813,15 +1885,15 @@ fn walk(
 }
 
 /// Workgroup memory bytes of the kernel (as the WGSL kernel counts them).
-fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize) -> usize {
-    [nb * (4 * maxh + 53), tg, tg.div_ceil(32), 52 * parts, 3, 4].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
+fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize, mirrors: bool) -> usize {
+    [nb * (4 * maxh + 53), tg, tg.div_ceil(32), 52 * parts, 3, 4, if mirrors { maxh } else { 1 }].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
 }
 
 /// The one table of u32 words the kernel reads (the WGSL kernel's layout: a header with each table's offset, words 0
 /// to 14, then the tables; word 10, each unit's showdown layout, is the native Metal kernel's `ulay`; 11-13 the 8-bit
 /// rows' `lo8` / `lt8` and exact bunching's strengths; 14 the locks (`Plan::lk`)).
 fn table(plan: &Plan, strength: &[u32]) -> Vec<u32> {
-    let mut tab: Vec<u32> = vec![0; 15];
+    let mut tab: Vec<u32> = vec![0; 18];
     let mut slot = 0usize;
     let mut put = |words: Vec<u32>, tab: &mut Vec<u32>| {
         tab[slot] = tab.len() as u32;
@@ -1859,6 +1931,12 @@ fn table(plan: &Plan, strength: &[u32]) -> Vec<u32> {
     put(strength.to_vec(), &mut tab);
     // Word 14: the locks.
     put(plan.lk.iter().map(|v| v.to_bits()).collect(), &mut tab);
+    // Words 15-17: a reduced tree's left-out cards, the suit swaps' hand permutations and the orbits (`Shape::mr`;
+    // empty for a full tree).
+    let mirrors = !plan.mir.is_empty();
+    put(plan.mir.clone(), &mut tab);
+    put(if mirrors { plan.perm.clone() } else { vec![] }, &mut tab);
+    put(if mirrors { plan.orb.clone() } else { vec![] }, &mut tab);
     tab.push(0);
     tab
 }
@@ -1908,6 +1986,65 @@ pub struct Variant {
     pub poison: bool,
     /// CubeCL's unchecked launch (None: `THETA_CUBECL_UNCHECKED=1`); only for a plan that passes `bounds::check`.
     pub unchecked: Option<bool>,
+    /// Bytes of one upload or readback chunk of the f32 rows (tests; None: [`CHUNK`]).
+    pub chunk: Option<usize>,
+}
+
+/// Most bytes of one upload or readback chunk of the f32 rows (2026-12-22, the retired WGSL kernel's rule): the rows go
+/// between the game and the device chunk by chunk, each chunk waited for, so a copy never holds a second whole set of
+/// rows on the host (a big flop's peak footprint).
+pub const CHUNK: usize = 32 << 20;
+
+/// The game's f32 rows (8-bit and 16-bit rows are elsewhere) sorted by their packed offset (`Plan::act_roff`, floats):
+/// (offset, the regret row, the sum row). The last-iterate mode: the row that holds the regrets (`strat_sum` while
+/// parked) and no sums. The same pre-order walk as `Plan::scatter_rows`.
+type Rows<'g> = Vec<(usize, &'g mut [f32], &'g mut [f32])>;
+fn rows_of<'g>(plan: &Plan, game: &'g mut Game) -> Rows<'g> {
+    let mut out: Rows<'g> = Vec::with_capacity(plan.act_roff.len());
+    let mut stack: Vec<&'g mut crate::tree::Node> = vec![&mut game.root];
+    let mut k = 0usize;
+    while let Some(node) = stack.pop() {
+        match node {
+            crate::tree::Node::Action(a) => {
+                let off = plan.act_roff[k] as usize;
+                k += 1;
+                let crate::tree::ActionNode { regrets, strat_sum, children, packed, .. } = &mut **a;
+                if packed.is_none() {
+                    if plan.li {
+                        let row = if regrets.is_empty() { &mut strat_sum[..] } else { &mut regrets[..] };
+                        out.push((off, row, &mut []));
+                    } else {
+                        out.push((off, &mut regrets[..], &mut strat_sum[..]));
+                    }
+                }
+                stack.extend(children.iter_mut().rev());
+            }
+            crate::tree::Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
+            _ => {}
+        }
+    }
+    debug_assert_eq!(k, plan.act_roff.len());
+    out.sort_unstable_by_key(|r| r.0);
+    out
+}
+
+/// The rows (of `rows`, sorted) that meet the floats `[lo, lo + n)`, as an index range.
+fn rows_in(rows: &Rows, lo: usize, n: usize) -> std::ops::Range<usize> {
+    let a = rows.partition_point(|r| r.0 + r.1.len().max(r.2.len()) <= lo);
+    let b = rows.partition_point(|r| r.0 < lo + n);
+    a..b.max(a)
+}
+
+/// The part of a row at `off` inside the floats `[lo, lo + n)`: (start in the row, start in the chunk, floats).
+fn overlap(off: usize, len: usize, lo: usize, n: usize) -> Option<(usize, usize, usize)> {
+    let a = off.max(lo);
+    let b = (off + len).min(lo + n);
+    (a < b).then(|| (a - off, a - lo, b - a))
+}
+
+/// The floats `[lo, lo + n)` of a buffer of `total` floats.
+fn span(h: &Handle, lo: usize, n: usize, total: usize) -> Handle {
+    h.clone().offset_start(4 * lo as u64).offset_end(4 * (total - lo - n) as u64)
 }
 
 /// The subtree-major solver on a CubeCL runtime `R` (same interface as the wgpu and Metal subtree solvers).
@@ -1939,6 +2076,33 @@ pub struct CubeclSolver {
     /// `THETA_CUBECL_UNCHECKED=1` (or `Variant::unchecked`) and a plan that passed `bounds::check`: CubeCL's unchecked
     /// launch (no bounds checks in the kernel). Off by default (the owner's call, results/gpu_cubecl_unchecked_2026-12-22).
     unchecked: bool,
+    /// Bytes of one readback chunk of the f32 rows (`CHUNK`; `Variant::chunk` in tests).
+    chunk: usize,
+}
+
+/// The game's f32 rows into `bufs` (regrets, sums; `entries` floats each, the sums only with sums), one chunk of at
+/// most `chunk` bytes at a time, each written and waited for before the next is built.
+fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2], entries: usize, chunk: usize) -> Result<(), String> {
+    let per = (chunk / 4).max(1);
+    let rows = rows_of(plan, game);
+    let sets: &[(bool, &Handle)] = if plan.li { &[(false, bufs[0])] } else { &[(false, bufs[0]), (true, bufs[1])] };
+    for &(sums, h) in sets {
+        let mut lo = 0usize;
+        while lo < entries {
+            let n = per.min(entries - lo);
+            let mut v = vec![0f32; n];
+            for (off, r, s) in &rows[rows_in(&rows, lo, n)] {
+                let row: &[f32] = if sums { s } else { r };
+                if let Some((a, b, m)) = overlap(*off, row.len(), lo, n) {
+                    v[b..b + m].copy_from_slice(&row[a..a + m]);
+                }
+            }
+            client.write(&span(h, lo, n, entries), cubecl::bytes::Bytes::from_elems(v));
+            block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))?;
+            lo += n;
+        }
+    }
+    Ok(())
 }
 
 /// The client of runtime `R`'s default device.
@@ -1950,30 +2114,94 @@ where
 }
 
 /// A client of CubeCL's wgpu runtime on a device Theta requests itself, with no optional features and the adapter's
-/// limits (the adapter named like `THETA_GPU_ADAPTER`, else the first discrete, then integrated GPU). CubeCL's own
-/// device request asks for every feature the adapter lists, which Runpod's partly mounted NVIDIA driver refuses
-/// ("Initialization of an object has failed") while Theta's minimal request works.
+/// limits (the adapter [`pick_adapter`] chooses). CubeCL's own device request asks for every feature the adapter
+/// lists, which Runpod's partly mounted NVIDIA driver refuses ("Initialization of an object has failed") while
+/// Theta's minimal request works.
 pub fn wgpu_client_minimal() -> Result<Client, String> {
     wgpu_client_minimal_backend().map(|(c, _)| c)
 }
+
+/// What [`pick_adapter`] knows of a wgpu adapter: its name, its kind and its backend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdapterKind {
+    Discrete,
+    Integrated,
+    Virtual,
+    /// A software adapter (Mesa lavapipe / llvmpipe, WARP).
+    Cpu,
+    Other,
+}
+
+/// The adapter to use among `adapters` (name, kind, backend name as wgpu prints it: "Vulkan", "Metal", "Dx12", "Gl"):
+/// the one whose name contains `want` (`THETA_GPU_ADAPTER`, case ignored; none: an error listing what was found),
+/// else the best kind, discrete, integrated, virtual, then software (`fallback`, `THETA_GPU_FALLBACK=1`: software
+/// first), and for the same kind Vulkan, then Metal, then DX12 (DX12 needs DXC). GL adapters are never chosen
+/// unless named. The rule of the retired WGSL kernel's adapter choice, kept for CubeCL (2026-12-22).
+pub fn pick_adapter(adapters: &[(String, AdapterKind, String)], want: Option<&str>, fallback: bool) -> Result<usize, String> {
+    let found = || adapters.iter().map(|(n, _, b)| format!("{n} ({b})")).collect::<Vec<_>>().join(", ");
+    if adapters.is_empty() {
+        return Err("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)".into());
+    }
+    if let Some(w) = want.map(str::to_ascii_lowercase).filter(|w| !w.is_empty()) {
+        return adapters
+            .iter()
+            .position(|(n, _, _)| n.to_ascii_lowercase().contains(&w))
+            .ok_or_else(|| format!("CubeCL wgpu: no adapter named like {w:?} (THETA_GPU_ADAPTER; found: {})", found()));
+    }
+    let rank = |(_, kind, backend): &(String, AdapterKind, String)| {
+        let k = match kind {
+            AdapterKind::Cpu if fallback => -1,
+            AdapterKind::Discrete => 0,
+            AdapterKind::Integrated => 1,
+            AdapterKind::Virtual => 2,
+            AdapterKind::Cpu => 3,
+            AdapterKind::Other => 4,
+        };
+        let b = match backend.to_ascii_lowercase().as_str() {
+            "vulkan" => 0,
+            "metal" => 1,
+            "dx12" => 2,
+            _ => 3,
+        };
+        (k, b)
+    };
+    adapters
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| matches!(a.2.to_ascii_lowercase().as_str(), "vulkan" | "metal" | "dx12"))
+        .min_by_key(|(_, a)| rank(a))
+        .map(|(i, _)| i)
+        .ok_or_else(|| format!("CubeCL wgpu: no Vulkan, Metal or DX12 adapter (found: {})", found()))
+}
+
+/// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
+static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
 fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     use cubecl::wgpu::wgpu;
     let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
-    let all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
-    let want = std::env::var("THETA_GPU_ADAPTER").ok().filter(|s| !s.is_empty()).map(|s| s.to_ascii_lowercase());
-    let rank = |a: &wgpu::Adapter| match a.get_info().device_type {
-        wgpu::DeviceType::DiscreteGpu => 0,
-        wgpu::DeviceType::IntegratedGpu => 1,
-        _ => 2,
-    };
-    let adapter = match &want {
-        Some(w) => all.into_iter().find(|a| a.get_info().name.to_ascii_lowercase().contains(w.as_str())),
-        None => all.into_iter().min_by_key(rank),
-    }
-    .ok_or("CubeCL wgpu: no adapter")?;
+    let mut all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let described: Vec<(String, AdapterKind, String)> = all
+        .iter()
+        .map(|a| {
+            let i = a.get_info();
+            let kind = match i.device_type {
+                wgpu::DeviceType::DiscreteGpu => AdapterKind::Discrete,
+                wgpu::DeviceType::IntegratedGpu => AdapterKind::Integrated,
+                wgpu::DeviceType::VirtualGpu => AdapterKind::Virtual,
+                wgpu::DeviceType::Cpu => AdapterKind::Cpu,
+                wgpu::DeviceType::Other => AdapterKind::Other,
+            };
+            (i.name.clone(), kind, format!("{:?}", i.backend))
+        })
+        .collect();
+    let want = std::env::var("THETA_GPU_ADAPTER").ok();
+    let fallback = std::env::var("THETA_GPU_FALLBACK").is_ok_and(|v| v == "1");
+    let pick = pick_adapter(&described, want.as_deref(), fallback)?;
+    WGPU_SOFTWARE.store(described[pick].1 == AdapterKind::Cpu, std::sync::atomic::Ordering::Relaxed);
+    let adapter = all.swap_remove(pick);
     let backend = adapter.get_info().backend;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("theta cubecl"),
@@ -2068,7 +2296,9 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     let id = &c.properties().identity;
                     let name = if id.name.is_empty() { c.name().to_string() } else { id.name.clone() };
                     let lower = name.to_ascii_lowercase();
-                    let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s));
+                    // By name, and (wgpu) by the adapter's own kind: a CPU adapter is software whatever its name.
+                    let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s))
+                        || (r == "wgpu" && WGPU_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed));
                     let fallback = (!failed.is_empty()).then(|| failed.join("; "));
                     if let Some(f) = &fallback {
                         eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
@@ -2126,7 +2356,12 @@ impl CubeclSolver {
     /// `with_options` with the kernel's variant chosen (tests, A/Bs); `Variant::default()` reads the environment.
     pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, String> {
         // The compact storage's 8-bit rows, exact bunching and the 16-bit storage too (2026-12-21); locks run elsewhere.
-        let li = subtree_plan::prepare_full(game, true, true, false, true)?;
+        // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
+        // bunching (its terminals' matrices are the full tree's) and in the 16-bit storage (theta-study's
+        // `gpu_solves_reduced` counts both as the full tree).
+        let keep_reduced = game.bunching().is_none() && !game.is_compressed();
+        let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
+        let mirrors = game.is_isomorphic();
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
         let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
@@ -2151,8 +2386,8 @@ impl CubeclSolver {
         // give the uncached bits on every shape, with workgroup memory poisoned too (results/gpu_cubecl_2026-12-20).
         let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1")) && !is_warp(&client);
         let per_node = if cache { 48 } else { 0 };
-        let nb = if workgroup_bytes(maxh, tg, 2, parts) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
-        let need = workgroup_bytes(maxh, tg, nb, parts);
+        let nb = if workgroup_bytes(maxh, tg, 2, parts, mirrors) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
+        let need = workgroup_bytes(maxh, tg, nb, parts, mirrors);
         if need > wg_limit {
             return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"));
         }
@@ -2164,7 +2399,6 @@ impl CubeclSolver {
         debug_assert_eq!(plan.maxh, maxh);
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
-        let (r, sums) = plan.gather_rows(&order);
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
         let w16 = if shape.r16 { vec![] } else { plan.gather_fp8(&order) };
         let (r16, s16) = if shape.r16 { plan.gather_fp16(&order) } else { (vec![], vec![]) };
@@ -2202,11 +2436,7 @@ impl CubeclSolver {
             return Err(format!("CubeCL: exact bunching's weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000));
         }
         let entries = plan.entries.max(1);
-        let mut r = r;
-        r.resize(entries, 0.0);
         let ssum_len = if li { 4 } else { entries };
-        let mut sums = sums;
-        sums.resize(ssum_len, 0.0);
         let vrow_len = (plan.slots as usize * maxh).max(4);
         let top = (!plan.single).then_some(0u32);
         let proof: Vec<(usize, usize)> = plan.units.iter().copied().chain(top).map(|v| {
@@ -2215,15 +2445,17 @@ impl CubeclSolver {
         }).collect();
         let marks = vec![crate::gpu_fault::UNWRITTEN; vrow_len];
         let tab_h = client.create_from_slice(&bytes_u32(&tab));
-        let regrets = client.create_from_slice(&bytes_f32(&r));
-        let ssum = client.create_from_slice(&bytes_f32(&sums));
+        // The f32 rows chunk by chunk (`CHUNK`); the last-iterate mode's sums are a 4-float stub.
+        let regrets = client.empty(4 * entries);
+        let ssum = if li { client.create_from_slice(&bytes_f32(&[0.0; 4])) } else { client.empty(4 * entries) };
+        upload_rows(&client, &plan, game, [&regrets, &ssum], entries, variant.chunk.unwrap_or(CHUNK))?;
         let vrow = client.create_from_slice(&bytes_f32(&vec![0f32; vrow_len]));
         let (fp8_len, sc8_len, bmat_len) = (fp8.len(), sc8.len(), mats.len());
         let fp8 = client.create_from_slice(&bytes_u32(&fp8));
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, unchecked })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
     }
 
     pub fn cut(&self) -> &Cut {
@@ -2378,16 +2610,41 @@ impl CubeclSolver {
         self.client.read_one(h.clone()).map_err(|e| format!("CubeCL: {e:?}"))
     }
 
-    fn read_back(&self, game: &mut Game) -> Result<(), String> {
-        // The rows are read in place from CubeCL's bytes (`floats`): one host copy, into the game's rows.
-        {
-            let rb = self.read(&self.regrets)?;
-            let r = floats(&rb);
-            let sb = if self.plan.li { None } else { Some(self.read(&self.ssum)?) };
-            let s = sb.as_deref().map(floats);
-            let e = self.plan.entries;
-            self.plan.scatter_rows(game, &r[..e], s.as_deref().map_or(&[][..], |s| &s[..e]));
+    /// The f32 rows (the regrets and / or the sums) chunk by chunk (`CHUNK`), straight from the device into the game's
+    /// rows: no whole-tree host copy.
+    fn read_rows(&self, game: &mut Game, regrets: bool, sums: bool) -> Result<(), String> {
+        game.unpark_last_iterate();
+        let total = self.plan.entries.max(1);
+        let per = (self.chunk / 4).max(1);
+        let mut rows = rows_of(&self.plan, game);
+        let sets = [(false, &self.regrets, regrets), (true, &self.ssum, sums)];
+        for (is_sums, h, want) in sets {
+            if !want {
+                continue;
+            }
+            let mut lo = 0usize;
+            while lo < self.plan.entries {
+                let n = per.min(self.plan.entries - lo);
+                let b = self.read(&span(h, lo, n, total))?;
+                let got = floats(&b);
+                if got.len() != n {
+                    return Err(format!("CubeCL: read {} floats of a chunk of {n}", got.len()));
+                }
+                let range = rows_in(&rows, lo, n);
+                for (off, r, s) in &mut rows[range] {
+                    let row: &mut [f32] = if is_sums { s } else { r };
+                    if let Some((a, b, m)) = overlap(*off, row.len(), lo, n) {
+                        row[a..a + m].copy_from_slice(&got[b..b + m]);
+                    }
+                }
+                lo += n;
+            }
         }
+        Ok(())
+    }
+
+    fn read_back(&self, game: &mut Game) -> Result<(), String> {
+        self.read_rows(game, true, !self.plan.li)?;
         if !self.plan.sc8.is_empty() {
             let wb = self.read(&self.fp8)?;
             let words = words(&wb);
@@ -2419,8 +2676,7 @@ impl CubeclSolver {
             return self.write_back(game);
         }
         no_panic(|| {
-            let sb = self.read(&self.ssum)?;
-            self.plan.scatter_sums(game, &floats(&sb)[..self.plan.entries]);
+            self.read_rows(game, false, true)?;
             game.iteration = self.iteration;
             Ok(())
         })
@@ -2444,6 +2700,36 @@ mod tests {
     mod plan_bounds;
     /// Readbacks (sums only vs everything) and the unchecked launch against the checked one.
     mod readback;
+
+    /// The adapter choice (the retired WGSL kernel's rule, 2026-12-22): a name match or an error listing the adapters,
+    /// discrete before integrated before software, Vulkan before Metal before DX12 for the same kind, never GL unless
+    /// named, software first with THETA_GPU_FALLBACK=1. No GPU needed.
+    #[test]
+    fn the_adapter_choice_follows_the_rule() {
+        use AdapterKind::*;
+        let a = |n: &str, k, b: &str| (n.to_string(), k, b.to_string());
+        let list = vec![
+            a("llvmpipe (LLVM 19)", Cpu, "Vulkan"),
+            a("Intel UHD 770", Integrated, "Dx12"),
+            a("Intel UHD 770", Integrated, "Vulkan"),
+            a("NVIDIA GeForce RTX 4090", Discrete, "Dx12"),
+            a("NVIDIA GeForce RTX 4090", Discrete, "Vulkan"),
+            a("NVIDIA GeForce RTX 4090/PCIe/SSE2", Discrete, "Gl"),
+        ];
+        assert_eq!(pick_adapter(&list, None, false), Ok(4));
+        assert_eq!(pick_adapter(&list[..4], None, false), Ok(3));
+        assert_eq!(pick_adapter(&list[..3], None, false), Ok(2));
+        assert_eq!(pick_adapter(&list, None, true), Ok(0));
+        assert_eq!(pick_adapter(&list, Some("LLVMPIPE"), false), Ok(0));
+        assert_eq!(pick_adapter(&list, Some("intel"), false), Ok(1));
+        assert_eq!(pick_adapter(&list, Some(""), false), Ok(4));
+        let e = pick_adapter(&list, Some("radeon"), false).unwrap_err();
+        assert!(e.contains("radeon") && e.contains("llvmpipe (LLVM 19) (Vulkan)") && e.contains("(Gl)"), "{e}");
+        let e = pick_adapter(&list[5..], None, false).unwrap_err();
+        assert!(e.contains("no Vulkan, Metal or DX12 adapter"), "{e}");
+        assert!(pick_adapter(&[], None, false).unwrap_err().contains("no adapter"));
+        assert_eq!(pick_adapter(&[a("Apple M3 Pro", Integrated, "Metal")], None, false), Ok(0));
+    }
 
     fn game(board: &str, bets: &[f64], cap: u32, wide: bool) -> Game {
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap, ..Default::default() };

@@ -190,11 +190,9 @@ fn check(what: &str, board: &str, storage: Storage, iters: u32, skip: Option<(&s
             }
         }
         assert_eq!(g.iteration, cpu.iteration, "{what} on {name}");
-        // A symmetry-breaking lock expanded the tree on both (CubeCL always solves the full tree); a symmetric one
-        // left it reduced on the CPU and the Metal kernels.
-        if !cpu.is_isomorphic() || name.starts_with("metal") {
-            assert_eq!(g.is_isomorphic(), cpu.is_isomorphic(), "{what} on {name}");
-        }
+        // A symmetry-breaking lock expanded the tree on both; a symmetric one left it reduced on the CPU and every
+        // kernel (CubeCL too since 2026-12-22).
+        assert_eq!(g.is_isomorphic(), cpu.is_isomorphic(), "{what} on {name}");
         g.unpark_last_iterate();
         let after = frozen_rows(&g);
         assert_eq!(before.len(), after.len(), "{what} on {name}");

@@ -48,6 +48,7 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         bx,
         r16: !plan.sc16.is_empty(),
         stoch: crate::tree::stochastic_mode() as u32,
+        mr: !plan.mir.is_empty(),
     }
 }
 

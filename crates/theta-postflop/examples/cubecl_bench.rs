@@ -4,7 +4,7 @@
 //!
 //! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-msl,gpu-cubecl-metal,gpu-cubecl-cuda,gpu,gpu-wgpu]
 //!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
-//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn. PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
+//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn, flop (Kh7d2c, the small flop of gpu_bench). PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
 //! li | compact (the compact storage, DCFR+ last iterate) | 16 (the 16-bit storage, DCFR with sums; 2026-12-21). PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) | wgpu (hand-written WGSL, feature gpu-wgpu) |
 //! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_min (CubeCL's wgpu runtime on a device Theta requests with no optional
 //! features) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
@@ -28,6 +28,7 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
     let board = match spot {
         "river_polar" => "KcQd7h4s2c",
         "turn" => "Kh7d2c5s",
+        "flop" => "Kh7d2c",
         _ => "Kh7d2c5s9h",
     };
     let st = |bet: &[f64], raise: &[f64], allin: bool| StreetSizes { bet: bet.to_vec(), raise: raise.to_vec(), reraise: vec![], donk: None, allin };
@@ -35,6 +36,8 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
         "river_polar" => (st(&[100.0], &[], true), 100.0, 2, 100.0, ["KK,65s", "QQ"]),
         "river_big" => (st(&[25.0, 33.0, 50.0, 75.0, 100.0, 150.0], &[50.0, 100.0], true), 2000.0, 3, 1000.0, [BB_DEF, BTN_OPEN]),
         "river_wide" => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [ALL, ALL]),
+        // wgpu_bench's small flop (pf_perf, gpu_bench): one 75 % bet per street, no raises, cap 1, stack 3500.
+        "flop" => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
         _ => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [BB_DEF, BTN_OPEN]),
     };
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot, eff_stack: stack, cap, ..Default::default() };
