@@ -117,6 +117,26 @@ fn test_spots_in_training(lines: &[serde_json::Value], from_eval: &[bool]) -> Ve
     lines.iter().zip(from_eval).filter(|(_, &e)| !e).filter_map(|(l, _)| l["n"].as_u64()).filter(|n| TEST_SPOTS.contains(n)).collect()
 }
 
+/// Lines whose solve stopped above its own accuracy target (`exploitability_pct` over `label_version.target_pct`, 2 %
+/// for lines written before the tag; the solve hit LEAFNET_MAXIT first), per payoff kind (chip, icm, fgs), and the
+/// lines without a finite exploitability. Reported and kept in the net's meta: such labels are trained on as they are.
+fn above_target(lines: &[&serde_json::Value]) -> serde_json::Value {
+    let mut out = std::collections::BTreeMap::<&str, [usize; 2]>::new();
+    let mut unknown = 0;
+    for l in lines {
+        let kind = if l.get("tour").is_some() { "fgs" } else if l.get("icm").is_some() { "icm" } else { "chip" };
+        let target = l["label_version"]["target_pct"].as_f64().unwrap_or(2.0);
+        let e = out.entry(kind).or_default();
+        e[1] += 1;
+        match l["exploitability_pct"].as_f64().filter(|x| x.is_finite()) {
+            Some(x) if x > target => e[0] += 1,
+            Some(_) => {}
+            None => unknown += 1,
+        }
+    }
+    serde_json::json!({"above_target_of_lines": out, "no_exploitability": unknown})
+}
+
 /// The net the data trains and its inputs: the tournament net with `tour` (LEAFNET_TOUR=1), else the ICM net when any
 /// line has tournament payouts, else the chip net. Returns (icm, inputs).
 fn net_inputs(lines: &[serde_json::Value], tour: bool) -> Result<(bool, usize), String> {
@@ -182,6 +202,8 @@ fn main() {
         .map(|&(i, h)| (lines[i].clone(), h || from_eval[i]))
         .filter(|(l, h)| !(is_sub(l) && (*h || sub_weight <= 0.0)))
         .collect();
+    let accuracy = above_target(&lines.iter().filter(|(_, h)| !*h).map(|(l, _)| l).collect::<Vec<_>>());
+    eprintln!("training spots whose solve stopped above its own target (per kind: [above, of]): {accuracy}");
     let chip_net = theta_preflop::realize::leafnet::shipped().expect("the shipped chip net");
     let tour_limit: f64 = std::env::var("LEAFNET_TOUR_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
     let dropped = std::sync::atomic::AtomicUsize::new(0);
@@ -361,6 +383,7 @@ fn main() {
         "split": split.report(),
         "holdout_rms": held, "training_rms": trained, "checkdown_rms": zero, "linear_rms": linear,
         "holdout_icm_rms": icm_report,
+        "label_accuracy": accuracy,
     });
     let net = LeafNet { mean, std, nets, meta };
     std::fs::write(out, net.to_bytes()).expect("write");
@@ -399,6 +422,23 @@ mod tests {
             assert_eq!(rows.len(), 2 * NUM_CLASSES - 1, "{bad}: the class without a value was trained on");
             assert!(rows.iter().all(|r| r.y != 0.0), "{bad}: trained as a value of 0");
         }
+    }
+
+    /// Labels above their own target are counted per kind; a missing exploitability is counted apart.
+    #[test]
+    fn labels_above_their_target_are_counted() {
+        let mut a = chip_line(serde_json::json!(0.3));
+        a["exploitability_pct"] = serde_json::json!(2.5);
+        let mut b = chip_line(serde_json::json!(0.3));
+        b["exploitability_pct"] = serde_json::json!(0.4);
+        b["label_version"] = serde_json::json!({"target_pct": 0.3});
+        let mut c = chip_line(serde_json::json!(0.3));
+        c["icm"] = serde_json::json!({});
+        c["exploitability_pct"] = serde_json::Value::Null;
+        let r = above_target(&[&a, &b, &c]);
+        assert_eq!(r["above_target_of_lines"]["chip"], serde_json::json!([2, 2]));
+        assert_eq!(r["above_target_of_lines"]["icm"], serde_json::json!([0, 1]));
+        assert_eq!(r["no_exploitability"], 1);
     }
 
     /// The test spots (leafnet_icm_eval's 9,000,000 on) never train: the trainer stops on them, and no data script
