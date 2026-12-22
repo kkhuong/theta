@@ -87,7 +87,10 @@ fn an_edited_file_is_a_new_question() {
     env();
     let td = TempDir::new("repeat-files-in");
     let (rules, gtow, hand) = (td.file("rules.json"), td.file("tree.json"), td.file("hand.hrcz"));
-    let write_rules = |n: usize| std::fs::write(&rules, json!([{"street": "river", "oop": {"bet": ["33", "150"][n]}}]).to_string()).unwrap();
+    let write_rules = |n: usize| {
+        let bet = ["33", "150"][n];
+        std::fs::write(&rules, json!([{"street": "river", "oop": {"bet": bet}}]).to_string()).unwrap()
+    };
     let write_tree = |n: usize| std::fs::write(&gtow, [tree(20.0, 100.0), tree(90.0, 10.0)][n].clone()).unwrap();
     let hands: Vec<Vec<u8>> = [1, 2]
         .iter()
