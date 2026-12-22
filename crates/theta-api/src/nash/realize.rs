@@ -252,13 +252,17 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
     // The seats' EVs, the deals and the visits shown are those of the final sampling: the rounds were played at other
     // flop values (the first at check-down), and without the nodelocks unless `nodelocks_in_rounds`.
     solver.count_from_here();
-    Ok(json!({
+    let mut out = json!({
         "settings": r.settings,
-        "nodelocks_in_rounds": r.nodelocked_rounds(a),
         "rounds": rounds,
         "cache": dir.map(|d| theta_preflop::realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
         "text": text,
-    }))
+    });
+    // Named only when the rounds had nodelocks, so outputs without them stay as they were.
+    if r.nodelocked_rounds(a) {
+        out["nodelocks_in_rounds"] = json!(true);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

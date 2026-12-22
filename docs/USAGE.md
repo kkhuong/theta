@@ -331,8 +331,8 @@ ends keep the kind means; four-way ends always do.
 - **Preflop nodelocks and the flop values** (`nodelocks_in_rounds`, `postflop: leafnet` or `realization`; default
   on since 2026-12-22): a nodelock re-solves the whole hand. The call's `locks` and `frequency_locks` go on before the
   first round (after `lock_after` deals, then `reset`), so every flop is valued with the ranges of the nodelocked game;
-  same deals, same cost, and the nodelocks are part of the round files' key (`realization.nodelocks_in_rounds` says
-  whether the rounds had them). `false` gives the behaviour before 2026-12-22: the rounds play the game **without** the
+  same deals, same cost, and the nodelocks are part of the round files' key (`realization.nodelocks_in_rounds:
+  true` when the rounds had them). `false` gives the behaviour before 2026-12-22: the rounds play the game **without** the
   nodelocks, which go on only for the final sampling, so the flop values ignore a preflop nodelock (against a BTN
   nodelocked to open 80 %, BB then folds 9.9 % instead of 1.6 %; results/nodelock_flops_2026-12-22). Nodelocked
   leafnet/realization solves made before then were valued that way: solve them again.
