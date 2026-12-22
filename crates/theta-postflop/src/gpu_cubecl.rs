@@ -25,6 +25,7 @@ pub use cubecl::__private::Runtime;
 
 use crate::subtree_plan::{self, Cut, Plan, PlanOptions};
 use crate::Game;
+use crate::subtree_plan::bounds;
 
 const ACTION: u32 = 0;
 const CHANCE: u32 = 1;
@@ -1807,6 +1808,69 @@ fn walk(
     }
 }
 
+/// The plan of `game` (after `subtree_plan::prepare_full`; `order` its pre-order) and exact bunching's tables, a
+/// terminal's board matrix in its record's `roff` (unused by terminals otherwise).
+fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
+    let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true })?;
+    let bun = subtree_plan::bunching_tables(game, order, &plan)?;
+    if let Some(b) = &bun {
+        for (g, &m) in plan.nodes.iter_mut().zip(&b.term_mat) {
+            if m != u32::MAX {
+                g.roff = m;
+            }
+        }
+    }
+    Ok((plan, bun))
+}
+
+/// The kernel's shape for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows, `ncap` cached records.
+#[allow(clippy::too_many_arguments)]
+fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool) -> Shape {
+    let maxh = plan.maxh;
+    let sweep = 4 * maxh + 53;
+    let parts = (tg / 52).max(1);
+    Shape {
+        tg,
+        hpt,
+        maxh,
+        amax: plan.amax,
+        dmax: plan.depth + 2,
+        nb,
+        sweep,
+        parts,
+        nct: 52 * parts,
+        ng: tg.div_ceil(32),
+        li: plan.li,
+        // Levels below a walk's start (a unit root, or the top tree's root), as the native kernel's DREL.
+        levels: plan.drel,
+        plane,
+        nsg: tg / 32,
+        ncb: 52usize.div_ceil((tg / 32).max(1)),
+        ncap,
+        wrows: nb * sweep / maxh.max(1),
+        locks: !plan.lk.is_empty(),
+        poison,
+        r8: !plan.sc8.is_empty(),
+        bx,
+        r16: !plan.sc16.is_empty(),
+        stoch: crate::tree::stochastic_mode() as u32,
+    }
+}
+
+/// `bounds::check` for the CubeCL kernel's shape (and its sweep rows' length, which the shape derives from `maxh`).
+fn check(plan: &Plan, s: &Shape, bun: Option<&subtree_plan::BunchingTables>, lens: bounds::Lens) -> Result<(), String> {
+    if s.sweep != 4 * s.maxh + 53 || s.nct != 52 * s.parts || s.wrows * s.maxh.max(1) > s.nb * s.sweep {
+        return Err(format!("the CubeCL kernel's bounds: shape {s:?}"));
+    }
+    let l = bounds::Limits { tg: s.tg, hpt: s.hpt, maxh: s.maxh, amax: s.amax, dmax: s.dmax, levels: s.levels, li: s.li, r8: s.r8, r16: s.r16, bx: s.bx, locks: s.locks, metal_layout: false };
+    bounds::check(plan, &l, bun, lens)
+}
+
+/// The buffers' lengths a launch binds for `plan` (`fp8` u32 words, `sc8` floats, `bmat` floats as uploaded).
+fn lens_of(plan: &Plan, fp8: usize, sc8: usize, bmat: usize) -> bounds::Lens {
+    bounds::Lens { regrets: plan.entries.max(1), ssum: if plan.li { 4 } else { plan.entries.max(1) }, vrow: (plan.slots as usize * plan.maxh).max(4), fp8, sc8, bmat }
+}
+
 /// Workgroup memory bytes of the kernel (as the WGSL kernel counts them).
 fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize) -> usize {
     [nb * (4 * maxh + 53), tg, tg.div_ceil(32), 52 * parts, 3, 4].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
@@ -1858,12 +1922,27 @@ fn table(plan: &Plan, strength: &[u32]) -> Vec<u32> {
     tab
 }
 
-fn bytes_u32(x: &[u32]) -> Vec<u8> {
-    x.iter().flat_map(|w| w.to_le_bytes()).collect()
+// Host <-> device bytes without a copy (audit 2026-12-22, E3): every GPU CubeCL targets is little-endian, as the host
+// (`cast_slice` reinterprets in place); a read whose bytes are not 4-aligned falls back to a copy.
+#[cfg(target_endian = "big")]
+compile_error!("the CubeCL kernel's buffers are little-endian host memory");
+
+fn bytes_u32(x: &[u32]) -> &[u8] {
+    bytemuck::cast_slice(x)
 }
 
-fn bytes_f32(x: &[f32]) -> Vec<u8> {
-    x.iter().flat_map(|w| w.to_le_bytes()).collect()
+fn bytes_f32(x: &[f32]) -> &[u8] {
+    bytemuck::cast_slice(x)
+}
+
+/// `b` read as floats: in place when aligned, else copied.
+fn floats(b: &[u8]) -> std::borrow::Cow<'_, [f32]> {
+    bytemuck::try_cast_slice(b).map_or_else(|_| std::borrow::Cow::Owned(f32_of(b)), std::borrow::Cow::Borrowed)
+}
+
+/// `b` read as words: in place when aligned, else copied.
+fn words(b: &[u8]) -> std::borrow::Cow<'_, [u32]> {
+    bytemuck::try_cast_slice(b).map_or_else(|_| std::borrow::Cow::Owned(u32_of(b)), std::borrow::Cow::Borrowed)
 }
 
 fn f32_of(b: &[u8]) -> Vec<f32> {
@@ -1886,6 +1965,8 @@ pub struct Variant {
     pub wg_limit: Option<usize>,
     /// `Shape::poison` (tests).
     pub poison: bool,
+    /// CubeCL's unchecked launch (None: `THETA_CUBECL_UNCHECKED=1`); only for a plan that passes `bounds::check`.
+    pub unchecked: Option<bool>,
 }
 
 /// The subtree-major solver on a CubeCL runtime `R` (same interface as the wgpu and Metal subtree solvers).
@@ -1898,6 +1979,11 @@ pub struct CubeclSolver {
     ssum_len: usize,
     vrow: Handle,
     vrow_len: usize,
+    /// The value rows `iterate` checks for proof of work (every unit root's, the top root's: player 1's rows, the last
+    /// pass), as float ranges of the value-row buffer.
+    proof: Vec<(usize, usize)>,
+    /// `UNWRITTEN` marks for the value rows, made once (`iterate` uploads them before every step).
+    marks: Vec<f32>,
     /// The compact storage's 8-bit rows (u32 words, four codes each) and their scales; exact bunching's matrices. One
     /// word or float when the tree has none.
     fp8: Handle,
@@ -1909,7 +1995,8 @@ pub struct CubeclSolver {
     plan: Plan,
     shape: Shape,
     iteration: u32,
-    /// `THETA_CUBECL_UNCHECKED=1`: CubeCL's unchecked launch (no bounds checks in the kernel; an A/B only).
+    /// `THETA_CUBECL_UNCHECKED=1` (or `Variant::unchecked`) and a plan that passed `bounds::check`: CubeCL's unchecked
+    /// launch (no bounds checks in the kernel). Off by default (the owner's call, results/gpu_cubecl_unchecked_2026-12-22).
     unchecked: bool,
 }
 
@@ -2132,46 +2219,9 @@ impl CubeclSolver {
         let ncap = if cache { wg_limit.saturating_sub(need + 32) / 48 } else { 0 };
         let order = subtree_plan::preorder(game);
         let cap = if ncap > 0 { ncap } else { usize::MAX };
-        let plan = Plan::build(game, &order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true })?;
-        let mut plan = plan;
+        let (plan, bun) = plan_of(game, &order, units, cap, li)?;
         debug_assert_eq!(plan.maxh, maxh);
-        let bun = subtree_plan::bunching_tables(game, &order, &plan)?;
-        if let Some(b) = &bun {
-            // A terminal's board matrix in its record's `roff` (unused by terminals otherwise).
-            for (g, &m) in plan.nodes.iter_mut().zip(&b.term_mat) {
-                if m != u32::MAX {
-                    g.roff = m;
-                }
-            }
-        }
-        let rows8 = plan.sc8.len();
-        let sweep = 4 * maxh + 53;
-        let shape = Shape {
-            tg,
-            hpt,
-            maxh,
-            amax: plan.amax,
-            dmax: plan.depth + 2,
-            nb,
-            sweep,
-            parts,
-            nct: 52 * parts,
-            ng: tg.div_ceil(32),
-            li,
-            // Levels below a walk's start (a unit root, or the top tree's root), as the native kernel's DREL.
-            levels: plan.drel,
-            plane,
-            nsg: tg / 32,
-            ncb: 52usize.div_ceil((tg / 32).max(1)),
-            ncap,
-            wrows: nb * sweep / maxh.max(1),
-            locks: !plan.lk.is_empty(),
-            poison: variant.poison,
-            r8: rows8 > 0,
-            bx: bun.is_some(),
-            r16: !plan.sc16.is_empty(),
-            stoch: crate::tree::stochastic_mode() as u32,
-        };
+        let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         let (r, sums) = plan.gather_rows(&order);
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
@@ -2187,9 +2237,24 @@ impl CubeclSolver {
         }
         fp8.resize(fp8.len().max(1), 0);
         sc8.resize(sc8.len().max(1), 0.0);
-        let mats: Vec<f32> = match bun {
-            Some(b) => b.mats,
-            None => vec![0.0],
+        // The matrices move into their buffer; the rest of the tables stay for `bounds::check` (which reads the
+        // matrices' length from `lens.bmat`).
+        let (mats, bun) = match bun {
+            Some(mut b) => (std::mem::take(&mut b.mats), Some(b)),
+            None => (vec![0.0], None),
+        };
+        // The unchecked launch only for a plan whose every index is in range (`bounds::check`); any other plan runs
+        // checked, saying why (a debug build stops: a plan that fails is a planner bug).
+        let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
+        let unchecked = want_unchecked && {
+            match check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len())) {
+                Ok(()) => true,
+                Err(e) => {
+                    debug_assert!(false, "{e}");
+                    eprintln!("theta: {e}: the CubeCL kernel runs bounds-checked");
+                    false
+                }
+            }
         };
         let page = client.properties().memory.max_page_size;
         if 4 * mats.len() as u64 > page {
@@ -2202,6 +2267,12 @@ impl CubeclSolver {
         let mut sums = sums;
         sums.resize(ssum_len, 0.0);
         let vrow_len = (plan.slots as usize * maxh).max(4);
+        let top = (!plan.single).then_some(0u32);
+        let proof: Vec<(usize, usize)> = plan.units.iter().copied().chain(top).map(|v| {
+            let at = plan.nodes[v as usize].vslot as usize * maxh;
+            (at, at + plan.n[1] as usize)
+        }).collect();
+        let marks = vec![crate::gpu_fault::UNWRITTEN; vrow_len];
         let tab_h = client.create_from_slice(&bytes_u32(&tab));
         let regrets = client.create_from_slice(&bytes_f32(&r));
         let ssum = client.create_from_slice(&bytes_f32(&sums));
@@ -2211,7 +2282,7 @@ impl CubeclSolver {
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, unchecked: std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1") })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, unchecked })
     }
 
     pub fn cut(&self) -> &Cut {
@@ -2253,14 +2324,14 @@ impl CubeclSolver {
     /// error (the device's, a panic of the runtime, or no trace of the work: `crate::gpu_fault`) leaves the rows
     /// unusable.
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
-        use crate::gpu_fault::{next, written, Fault, INJECTED, UNWRITTEN};
+        use crate::gpu_fault::{next, written, Fault, INJECTED};
         if count == 0 {
             return Ok(());
         }
         let fault = next();
         no_panic(|| {
             // The value rows are rewritten by every pass: a fresh buffer of marks, checked after the step.
-            self.vrow = self.client.create_from_slice(&bytes_f32(&vec![UNWRITTEN; self.vrow_len]));
+            self.vrow = self.client.create_from_slice(bytes_f32(&self.marks));
             if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
                 self.launch(count);
             }
@@ -2268,13 +2339,10 @@ impl CubeclSolver {
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
                 return Err(format!("CubeCL: {INJECTED}"));
             }
-            let rows = f32_of(&self.client.read_one(self.vrow.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-            // The last pass is player 1's: every unit root's row, and the tree root's.
-            let top = (!self.plan.single).then_some(0u32);
-            self.plan.units.iter().copied().chain(top).try_for_each(|v| {
-                let at = self.plan.nodes[v as usize].vslot as usize * self.plan.maxh;
-                written(&rows[at..at + self.plan.n[1] as usize], "the subtrees' values")
-            })
+            // The last pass is player 1's: every unit root's row, and the tree root's (read in place).
+            let b = self.read(&self.vrow)?;
+            let rows = floats(&b);
+            self.proof.iter().try_for_each(|&(a, z)| written(&rows[a..z], "the subtrees' values"))
         })
     }
 
@@ -2304,9 +2372,11 @@ impl CubeclSolver {
                     let count = if top == 1 { 1 } else { units };
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's
                     // own, made in `with_options` from vectors of exactly those lengths (tab_len words, entries, the
-                    // sums' and value rows' lengths), never resized. The default launch is CubeCL's checked one
-                    // (bounds checks in the kernel); `launch_unchecked` (THETA_CUBECL_UNCHECKED=1, an A/B only) relies
-                    // on the tables' indices being in range, which the differential tests exercise.
+                    // sums' and value rows' lengths), never resized (`iterate` remakes the value rows at `vrow_len`).
+                    // The default launch is CubeCL's checked one (bounds checks in the kernel); `launch_unchecked`
+                    // (THETA_CUBECL_UNCHECKED=1) runs only when `bounds::check` proved every index the kernel computes
+                    // from this plan in range against these lengths (`with_variant`), with the checked = unchecked
+                    // differential tests (tests::solves) as the second net.
                     unsafe {
                         if self.unchecked {
                             walk::launch_unchecked(
@@ -2362,30 +2432,36 @@ impl CubeclSolver {
         no_panic(|| self.read_back(game))
     }
 
+    /// One buffer's bytes (CubeCL's read; the device's error, if any, as a string).
+    fn read(&self, h: &Handle) -> Result<impl std::ops::Deref<Target = [u8]>, String> {
+        self.client.read_one(h.clone()).map_err(|e| format!("CubeCL: {e:?}"))
+    }
+
     fn read_back(&self, game: &mut Game) -> Result<(), String> {
-        let mut r = f32_of(&self.client.read_one(self.regrets.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-        r.truncate(self.plan.entries);
-        let s = if self.plan.li {
-            vec![]
-        } else {
-            let mut s = f32_of(&self.client.read_one(self.ssum.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-            s.truncate(self.plan.entries);
-            s
-        };
-        self.plan.scatter_rows(game, &r, &s);
+        // The rows are read in place from CubeCL's bytes (`floats`): one host copy, into the game's rows.
+        {
+            let rb = self.read(&self.regrets)?;
+            let r = floats(&rb);
+            let sb = if self.plan.li { None } else { Some(self.read(&self.ssum)?) };
+            let s = sb.as_deref().map(floats);
+            let e = self.plan.entries;
+            self.plan.scatter_rows(game, &r[..e], s.as_deref().map_or(&[][..], |s| &s[..e]));
+        }
         if !self.plan.sc8.is_empty() {
-            let words = u32_of(&self.client.read_one(self.fp8.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
+            let wb = self.read(&self.fp8)?;
+            let words = words(&wb);
             let mut w16: Vec<i16> = words.iter().flat_map(|&w| [w as u16 as i16, (w >> 16) as u16 as i16]).collect();
             w16.truncate(self.plan.fp8_len);
-            let sc = f32_of(&self.client.read_one(self.sc8.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-            self.plan.scatter_fp8(game, &w16, &sc);
+            let cb = self.read(&self.sc8)?;
+            self.plan.scatter_fp8(game, &w16, &floats(&cb));
         }
         if self.shape.r16 {
-            let mut words = u32_of(&self.client.read_one(self.fp8.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-            words.truncate(self.plan.fp16_len);
+            let wb = self.read(&self.fp8)?;
+            let words = &words(&wb)[..self.plan.fp16_len];
             let r16: Vec<i16> = words.iter().map(|&w| w as u16 as i16).collect();
             let s16: Vec<u16> = words.iter().map(|&w| (w >> 16) as u16).collect();
-            let sc = f32_of(&self.client.read_one(self.sc8.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
+            let cb = self.read(&self.sc8)?;
+            let sc = floats(&cb);
             let (rs, ss): (Vec<f32>, Vec<f32>) = sc.chunks_exact(2).map(|p| (p[0], p[1])).unzip();
             self.plan.scatter_fp16(game, Some((&r16, &s16)), &rs, &ss);
         }
@@ -2393,8 +2469,20 @@ impl CubeclSolver {
         Ok(())
     }
 
+    /// The strategy sums (what a run's strategy reads between chunks) and the iteration count into `game`. The sums
+    /// mode reads only the sums (half the bytes of `write_back`; the game's regrets stay as they were until
+    /// `write_back` / `finish`); the last-iterate mode (its strategy is the regrets) and 16-bit rows (regret and sum
+    /// in one word) read everything.
     pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
-        self.write_back(game)
+        if self.plan.li || self.shape.r16 {
+            return self.write_back(game);
+        }
+        no_panic(|| {
+            let sb = self.read(&self.ssum)?;
+            self.plan.scatter_sums(game, &floats(&sb)[..self.plan.entries]);
+            game.iteration = self.iteration;
+            Ok(())
+        })
     }
 
     pub fn finish(self, game: &mut Game) -> Result<(), String> {
@@ -2411,6 +2499,10 @@ mod tests {
 
     /// Whole solves against the CPU and native Metal kernels (this file keeps the encoder tests and the shared helpers).
     mod solves;
+    /// `bounds::check` on real plans and on plans broken one index at a time (host only, no GPU).
+    mod plan_bounds;
+    /// Readbacks (sums only vs everything) and the unchecked launch against the checked one.
+    mod readback;
 
     fn game(board: &str, bets: &[f64], cap: u32, wide: bool) -> Game {
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap, ..Default::default() };

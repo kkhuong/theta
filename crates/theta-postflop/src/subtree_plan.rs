@@ -12,6 +12,11 @@
 use crate::tree::{Node, Showdown};
 use crate::Game;
 
+/// The proof that a plan's every index is in range (audit 2026-12-22, E1): CubeCL's unchecked launch, and any subtree
+/// kernel without bounds checks of its own.
+#[cfg_attr(not(feature = "gpu-cubecl"), allow(dead_code))]
+pub(crate) mod bounds;
+
 pub const NONE: u16 = 0xFFFF;
 pub const ACTION: u32 = 0;
 pub const CHANCE: u32 = 1;
@@ -966,6 +971,31 @@ impl Plan {
                     let m = a.regrets.len();
                     a.regrets.copy_from_slice(&r[off..off + m]);
                     if !self.li {
+                        let m = a.strat_sum.len();
+                        a.strat_sum.copy_from_slice(&s[off..off + m]);
+                    }
+                    stack.extend(a.children.iter_mut().rev());
+                }
+                Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
+                _ => {}
+            }
+        }
+        debug_assert_eq!(k, self.act_roff.len());
+    }
+
+    /// Only the strategy sums of packed rows (as from [`gather_rows`]) back into `game`, the regrets left as they are:
+    /// what a run's strategy reads between chunks (`sync_strategy_sums`; the sums mode only, as the last-iterate mode
+    /// keeps no sums). Offsets from `act_roff`, as `scatter_rows`.
+    pub fn scatter_sums(&self, game: &mut Game, s: &[f32]) {
+        assert!(!self.li, "the last-iterate mode keeps no sums");
+        let mut stack: Vec<&mut Node> = vec![&mut game.root];
+        let mut k = 0usize;
+        while let Some(node) = stack.pop() {
+            match node {
+                Node::Action(a) => {
+                    let off = self.act_roff[k] as usize;
+                    k += 1;
+                    if a.packed.is_none() {
                         let m = a.strat_sum.len();
                         a.strat_sum.copy_from_slice(&s[off..off + m]);
                     }
