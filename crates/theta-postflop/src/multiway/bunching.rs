@@ -84,8 +84,14 @@ impl Weights {
 
 /// `term.eval` with the bunching weights of `term.board` (when set).
 pub(crate) fn eval(w: Option<&Weights>, term: &crate::multiway::showdown::Terminal, kind: crate::multiway::showdown::Kind, out: &mut [f32]) {
+    eval_routed(w, term, &term.route(kind), out);
+}
+
+/// `eval` with the terminal's kernel already chosen (`route` = `term.route(kind)`; the scaled reaches below do not
+/// change it).
+pub(crate) fn eval_routed(w: Option<&Weights>, term: &crate::multiway::showdown::Terminal, route: &crate::multiway::showdown::Route, out: &mut [f32]) {
     let Some(w) = w else {
-        term.eval(kind, out);
+        term.eval_routed(route, out);
         return;
     };
     let b = w.boards.get(&term.board).expect("bunching weights for every board of the game");
@@ -107,7 +113,7 @@ pub(crate) fn eval(w: Option<&Weights>, term: &crate::multiway::showdown::Termin
         board: term.board,
         order: term.order,
     };
-    t2.eval(kind, out);
+    t2.eval_routed(route, out);
     for (o, &q) in out.iter_mut().zip(&b.q[term.trav]) {
         *o = (*o as f64 * b.rb * q as f64) as f32;
     }

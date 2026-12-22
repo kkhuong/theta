@@ -821,6 +821,7 @@ impl Session {
             }
             let mut settle = Settle::new(settle_config());
             let ex = f.solve_settled(pot * TARGET_PCT / 100.0, max_iter, deadline, 10, &mut settle);
+            theta_runtime::gains::all_finite("the exploitability", &[ex])?;
             let it = f.game.iteration;
             Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
         } else {
@@ -849,6 +850,7 @@ impl Session {
             }
             let mut settle = Settle::new(settle_config());
             let ex = e.solve_settled(TARGET_PCT, max_iter, deadline, &mut settle);
+            theta_runtime::gains::all_finite("the exploitability", &[ex])?;
             let it = e.game.iteration;
             Ok((Solved::Exact(e), it, ex, settle_out(&settle)))
         }
@@ -915,6 +917,7 @@ impl Session {
         )?;
         let mut settle = Settle::new(settle_config());
         let ex = f.solve_settled(pot * TARGET_PCT / 100.0, max_iter, deadline, 10, &mut settle);
+        theta_runtime::gains::all_finite("the exploitability", &[ex])?;
         let it = f.game.iteration;
         Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
     }

@@ -1570,6 +1570,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         if (gpu.is_some() || both.is_some()) && !(results.exploitability.is_finite() && results.ev.iter().all(|x| x.is_finite())) {
             return Err(Stopped::GpuFailed(format!("its strategy's exploitability is not a number ({})", results.exploitability)));
         }
+        // Once per check: a NaN or an infinity ends the solve with an error, never with a result.
+        let v = [results.ev[0], results.ev[1], results.mes[0], results.mes[1], results.exploitability, spot.gaps[0], spot.gaps[1]];
+        theta_runtime::gains::all_finite("a root value (EVs, best responses, exploitability, gains)", &v)?;
         done += chunk;
         let state = guard.record(done, results.exploitability / scale * 100.0);
         timeline.push(json!([done, (started.elapsed().as_secs_f64() * 1000.0).round(), iterate_ms.round()]));

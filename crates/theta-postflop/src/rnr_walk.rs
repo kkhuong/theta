@@ -418,7 +418,7 @@ pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, vill
                     out.copy_from_slice(&cfv[..nt]);
                     for row in cfv[nt..].chunks_exact(nt) {
                         for (o, &c) in out.iter_mut().zip(row) {
-                            *o = o.max(c);
+                            *o = theta_runtime::gains::max32(*o, c);
                         }
                     }
                 } else {
@@ -477,7 +477,7 @@ fn combine_own(a: &crate::tree::ActionNode, cfv: &[f32], n: usize, nt: usize, br
     out.copy_from_slice(&cfv[..nt]);
     for row in cfv[nt..].chunks_exact(nt) {
         for (o, &c) in out.iter_mut().zip(row) {
-            *o = o.max(c);
+            *o = theta_runtime::gains::max32(*o, c);
         }
     }
     if let Some(l) = a.strategy_lock() {

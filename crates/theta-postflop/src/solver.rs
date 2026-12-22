@@ -1983,7 +1983,7 @@ fn values(
                         if mix {
                             v[h] += avg[i * n + h] as f64 * va[h];
                         } else {
-                            v[h] = v[h].max(va[h]);
+                            v[h] = theta_runtime::gains::max64(v[h], va[h]);
                         }
                     }
                 }
@@ -2127,7 +2127,7 @@ pub fn both_values(
                         if a.locked {
                             mes[h] += s * cm[h];
                         } else {
-                            mes[h] = mes[h].max(cm[h]);
+                            mes[h] = theta_runtime::gains::max64(mes[h], cm[h]);
                         }
                     }
                 }

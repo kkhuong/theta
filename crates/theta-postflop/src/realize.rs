@@ -469,6 +469,7 @@ fn solve_flop_evs_with(
         }
         clock.mark(&mut trace, |t| &mut t.iterate);
         let ((e, _), evs) = game.exploitability_fast_evs();
+        theta_runtime::gains::all_finite("the exploitability", &[e])?;
         (expl, post) = (e, evs);
         clock.mark(&mut trace, |t| &mut t.check);
         if let Some((down, to_chips)) = &early {
