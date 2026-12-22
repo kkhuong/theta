@@ -2355,3 +2355,6 @@ pub(crate) use crate::subtree_plan::{last_iterate_mode, terminal_coefs};
 
 #[cfg(test)]
 pub(crate) mod tests;
+/// The audit of 2026-12-22: every Metal kernel against the CPU row by row.
+#[cfg(test)]
+mod audit_tests;
