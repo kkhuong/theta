@@ -143,6 +143,8 @@ export function myHandsPage() {
     job = runJob('my_hands', args, (p) => pb.set(p.fraction ?? null, p.status || 'Solving…'));
     try {
       result = await job.promise;
+      // For Practice: this review, in this session and in the theta work folder (practice.js).
+      import('./practice.js').then((m) => m.keepReview(result)).catch(() => {});
       sel = null;
       store.set('myhands.last', fileName);
       draw();
@@ -174,7 +176,8 @@ export function myHandsPage() {
         h('dt', null, 'Hands'), h('dd', null, String(result.hands)),
         h('dt', null, 'Decisions graded'), h('dd', null, `${result.graded} (${result.postflop_solved} postflop spots solved)`),
         h('dt', null, 'Lost to mistakes'), h('dd', null, `${fmt.num(result.loss_bb, 2)} bb · ${fmt.num(result.loss_per_100, 2)} bb / 100 hands`)),
-      segmented([['mistakes', 'Mistakes'], ['leaks', 'Leaks'], ['stats', 'You vs the solve'], ['trend', 'Trend']], tab, (v) => { tab = v; store.set('myhands.tab', v); draw(); }, { label: 'View', small: true }));
+      segmented([['mistakes', 'Mistakes'], ['leaks', 'Leaks'], ['stats', 'You vs the solve'], ['trend', 'Trend']], tab, (v) => { tab = v; store.set('myhands.tab', v); draw(); }, { label: 'View', small: true }),
+      button('Practice', () => { location.hash = '#/practice'; }, { kind: 'sm', title: 'Play these decisions again, your leaks first (X)' }));
     let body;
     if (tab === 'leaks') body = leaks();
     else if (tab === 'stats') body = stats();

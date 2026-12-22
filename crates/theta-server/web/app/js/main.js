@@ -1,4 +1,4 @@
-// theta app: the shell (top bar: the sections Sims / Play / Review / Tools, the breadcrumb, Settings, the ⋯ menu:
+// theta app: the shell (top bar: the sections Sims / Play / Practice / Review / Tools, the breadcrumb, Settings, the ⋯ menu:
 // help, updates, about), the router (#/preflop, #/postflop, #/ranges, #/), the global keys, the shortcuts dialog, the
 // restart and update lines, and the guards before leaving the page or closing the desktop window.
 // Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled, openPath?(path, kind),
@@ -18,6 +18,7 @@ const PAGES = {
   postflop: { title: 'Postflop', section: 'sims', key: 'f', load: () => import('./postflop.js').then((m) => m.postflopPage()) },
   library: { title: 'Library', section: 'sims', key: 'l', load: () => import('./simslibrary.js').then((m) => m.libraryPage()) },
   play: { title: 'Play', section: 'play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },
+  practice: { title: 'Practice', section: 'practice', key: 'x', load: () => import('./practice.js').then((m) => m.practicePage()) },
   hands: { title: 'My hands', section: 'review', key: 'm', load: () => import('./myhands.js').then((m) => m.myHandsPage()) },
   import: { title: 'Import', section: 'review', key: 'i', load: () => import('./importer.js').then((m) => m.importPage()) },
   tools: { title: 'Tools', section: 'tools', key: 'k', load: () => import('./tools.js').then((m) => m.toolsPage()) },
@@ -27,11 +28,12 @@ const PAGES = {
   help: { title: 'Help', load: () => import('./help.js').then((m) => m.helpPage()) },
 };
 
-// The top bar's sections (the redesign: Sims, Play, Review, Tools): each opens its first page; a section of
+// The top bar's sections (the redesign: Sims, Play, Practice, Review, Tools): each opens its first page; a section of
 // several pages shows them beside the bar's breadcrumb. Preflop and Postflop are reached from the Sims home.
 const SECTIONS = [
   ['sims', 'Sims', ''],
   ['play', 'Play', 'play'],
+  ['practice', 'Practice', 'practice'],
   ['review', 'Review', 'hands'],
   ['tools', 'Tools', 'tools'],
 ];
@@ -191,11 +193,12 @@ document.addEventListener('keydown', (e) => {
 });
 
 export const SHORTCUTS = [
-  ['Everywhere', [['P', 'Preflop spot'], ['F', 'Postflop spot'], ['R', 'Range editor'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘/Ctrl + ,', 'Settings'], ['?', 'This list']]],
+  ['Everywhere', [['P', 'Preflop spot'], ['F', 'Postflop spot'], ['R', 'Range editor'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['X', 'Practice: your leaks dealt again'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘/Ctrl + ,', 'Settings'], ['?', 'This list']]],
   ['Spot and solve', [['⌘/Ctrl + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
   ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['B / W', 'Best response / Why view of the grid (postflop; again for the solved strategy)'], ['⌘/Ctrl + Z, ⇧ + ⌘/Ctrl + Z', 'Undo / redo a lock edit (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
   ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['E', 'EV in the cells (big grids)'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],
   ['Play vs theta (your turn)', [['F', 'Fold'], ['C', 'Check or call'], ['B', 'Bet or raise: the size box'], ['1 – 6', 'A size preset'], ['A', 'All-in'], ['N / Space', 'Next hand (after a hand)']]],
+  ['Practice', [['1 – 9', 'Pick an action'], ['Space / Enter', 'Next hand (after the answer)']]],
   ['Range editor', [['B', 'Brush'], ['E', 'Eraser'], ['⌘/Ctrl + Z', 'Undo'], ['⇧ + ⌘/Ctrl + Z', 'Redo'], ['1 – 4', 'Brush 100%, 75%, 50%, 25%']]],
 ];
 

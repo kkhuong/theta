@@ -1,0 +1,43 @@
+{
+ "about": "practice_round / practice_grade / practice_score on a my_hands review of the made-up sample hands (preflop only: no solve)",
+ "steps": [
+  {
+   "op": "my_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "postflop": false
+   },
+   "keep": {"r": ""}
+  },
+  {
+   "op": "practice_round",
+   "args": {
+    "review": "{r}",
+    "seed": 3
+   },
+   "keep": {"it": "/items/0"}
+  },
+  {
+   "op": "practice_grade",
+   "args": {
+    "item": "{it}",
+    "choice": 0
+   },
+   "keep": {"g": ""}
+  },
+  {
+   "op": "practice_score",
+   "args": {
+    "answers": ["{g}"]
+   }
+  },
+  {
+   "op": "practice_round",
+   "args": {
+    "review": "{r}",
+    "by": "nowhere"
+   },
+   "error": true
+  }
+ ]
+}
