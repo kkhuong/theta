@@ -188,9 +188,10 @@ impl Packed {
         b
     }
 
-    /// Encode a decision's regrets and sums. To nearest by default (BUGS.md row 8); with `THETA_MULTIWAY_STOCHASTIC`
-    /// (`set_stochastic_rounding`) as the heads-up rows: `THETA_STOCHASTIC_ROUNDING`'s mode (the sums stochastically,
-    /// the regrets too with `all`) and `THETA_EXACT_DITHER`.
+    /// Encode a decision's regrets and sums. By default (BUGS.md row 8; owner decision 2026-12-22) as the heads-up
+    /// rows: `THETA_STOCHASTIC_ROUNDING`'s mode (the sums stochastically,
+    /// the regrets too with `all`) and `THETA_EXACT_DITHER`; to nearest with `THETA_MULTIWAY_STOCHASTIC=0`
+    /// (`set_stochastic_rounding(false)`).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
         let mode = if stochastic_rounding() { crate::tree::stochastic_mode() } else { 0 };
         self.store_with(regrets, strat, mode, crate::tree::exact_dither());
@@ -233,15 +234,16 @@ pub fn rounding_name() -> &'static str {
 /// 0 off, 1 on, 255 not set yet (read `THETA_MULTIWAY_STOCHASTIC`).
 static STOCHASTIC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
-/// Whether the 3-player 16-bit rows round stochastically (`Packed::store`). Off by default (BUGS.md row 8: they round
-/// to nearest, the rounding that stalled heads-up 16-bit solves; turning it on changes 3-player answers, so it waits
-/// for the owner: results/sr16_exact_2026-12-22). `THETA_MULTIWAY_STOCHASTIC` = `1` / `on` / `true` turns it on.
+/// Whether the 3-player 16-bit rows round stochastically (`Packed::store`). On by default (owner decision 2026-12-22;
+/// BUGS.md row 8: to nearest is the rounding that stalled heads-up 16-bit solves at 0.3-0.65 % of the pot).
+/// `THETA_MULTIWAY_STOCHASTIC` = `0` / `off` / `false` rounds to nearest (the old answers).
 pub fn stochastic_rounding() -> bool {
     let m = STOCHASTIC.load(std::sync::atomic::Ordering::Relaxed);
     if m != 255 {
         return m == 1;
     }
-    let on = matches!(std::env::var("THETA_MULTIWAY_STOCHASTIC").ok().as_deref().map(str::trim), Some("1") | Some("on") | Some("true"));
+    let off = matches!(std::env::var("THETA_MULTIWAY_STOCHASTIC").ok().as_deref().map(str::trim), Some("0") | Some("off") | Some("false"));
+    let on = !off;
     STOCHASTIC.store(on as u8, std::sync::atomic::Ordering::Relaxed);
     on
 }
@@ -888,14 +890,13 @@ mod packed_rounding_tests {
         assert_eq!(p.regrets[0], -32767);
     }
 
-    /// Off by default: `store` still rounds to nearest (the setting only turns it on).
+    /// On by default: `store` rounds as the heads-up rows unless `THETA_MULTIWAY_STOCHASTIC` turns it off.
     #[test]
-    fn store_rounds_to_nearest_unless_turned_on() {
+    fn store_rounds_stochastically_by_default() {
         if std::env::var_os("THETA_MULTIWAY_STOCHASTIC").is_some() {
             return;
         }
-        let mut p = Packed::new(3);
-        p.store(&[0.0, 0.0, 0.0], &[1.0, 0.3 / 65535.0, 0.7 / 65535.0]);
-        assert_eq!(&p.strat[..], &[65535, 0, 1]);
+        assert!(super::stochastic_rounding());
+        assert_eq!(super::rounding_name(), crate::tree::rounding_name());
     }
 }
