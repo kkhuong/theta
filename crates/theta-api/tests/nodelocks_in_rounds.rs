@@ -184,6 +184,8 @@ fn the_evs_count_only_the_final_game_with_or_without_nodelocks_in_rounds() {
                 "locks": [{"node": 0, "action": 0, "range": "100.0%"}],
             });
             let v = solve(&args);
+            let rounds = v["realization"]["rounds"].as_array().map_or(0, |r| r.len());
+            assert!(rounds > 0, "nodelocks_in_rounds {on}, lock_after {lock_after}: no realization rounds ran: {}", v["realization"]);
             let ev: Vec<f64> = v["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
             assert!(
                 (ev[0] - 9.5).abs() < 1e-9 && (ev[1] - 10.5).abs() < 1e-9,
