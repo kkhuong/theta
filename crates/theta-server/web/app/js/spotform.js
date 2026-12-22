@@ -27,7 +27,7 @@ import { bettingSection, defaultBet, setBetFrom } from './treeform.js';
 import { mttSection } from './mttstacks.js';
 import { pickStructure, loadStructureFile, saveStructureAs } from './structpick.js';
 import { quickForm, quickSpot } from './tourneyform.js';
-import { defaultQuick, formFromSpotFile, seatLabels as quickLabels } from './tourney.js';
+import { defaultQuick, formFromSpotFile, seatLabels as quickLabels, sbFieldState } from './tourney.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite']];
 const MODEL_TOPIC = { chip: 'chipev', icm: 'icm', fgs: 'fgs', satellite: 'satellite' };
@@ -442,7 +442,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       sec('Preset', presets, field('Name of this spot', text(f.name, { label: 'Name of this spot', placeholder: PRESETS[f.preset]?.title || 'Tournament spot', onInput: (v) => { f.name = v; saveForms(); } }))),
       sec(['Table', h('span', { class: 'row', style: { gap: '4px' } }, button('From a hand history…', () => pasteHistory(f), { kind: 'ghost sm', title: 'Fill stacks, blinds, antes and bounties from a pasted hand history' }), players)],
         seatsTable(f, { bounties: f.bountyMode === 'pko' }), ...tableTools(f, 20),
-        h('div', { class: 'grid2' }, field('Small blind (bb)', num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })),
+        h('div', { class: 'grid2' }, field('Small blind (bb)', Object.assign(num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } }), sbFieldState(f))),
           field('Ante (bb)', num(f.ante, { min: 0, step: 0.05, label: 'Ante', onInput: (v) => { f.ante = v; saveForms(); } }))),
         check('Dead small blind', f.skipSb, (v) => { f.skipSb = v; saveForms(); drawForm(); }, 'No small blind this hand (skip_sb)'),
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
