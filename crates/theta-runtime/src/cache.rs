@@ -79,12 +79,13 @@ pub fn migrate(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<
 
 /// Copies `from` to `to` through a temporary file beside `to`, renamed in place once whole: a copy that failed
 /// part way (disk full, the app closed) used to leave a cut-short `to`, which every later migration then kept as
-/// "already there" and the cache read as a table.
+/// "already there" and the cache read as a table. The sync opens the file for writing: Windows refuses to flush a
+/// read-only handle ("Access is denied").
 fn copy_whole(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     let mut part = to.as_os_str().to_owned();
     part.push(format!(".{}.part", std::process::id()));
     let part = std::path::PathBuf::from(part);
-    let done = std::fs::copy(from, &part).and_then(|_| std::fs::File::open(&part)?.sync_all()).and_then(|_| std::fs::rename(&part, to));
+    let done = std::fs::copy(from, &part).and_then(|_| std::fs::OpenOptions::new().write(true).open(&part)?.sync_all()).and_then(|_| std::fs::rename(&part, to));
     if done.is_err() {
         let _ = std::fs::remove_file(&part);
     }
