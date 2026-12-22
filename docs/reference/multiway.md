@@ -80,6 +80,8 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 
 Amounts are chips; internally hundredths of a chip (as theta-preflop). Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
+`table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next
+hands from that seating, so it needs `table_stacks` + `seat`.
 
 ## Node locking
 

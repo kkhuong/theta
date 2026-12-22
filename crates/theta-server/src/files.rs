@@ -217,43 +217,84 @@ pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
 }
 
 /// Argument names that hold a file, wherever they are in a request.
-const PATH_KEYS: [&str; 9] = ["path", "save", "save_viewer", "output", "file", "to", "save_to", "library", "work"];
+const PATH_KEYS: [&str; 13] =
+    ["path", "save", "save_viewer", "output", "file", "to", "save_to", "library", "work", "input", "dir", "db", "cache_dir"];
 
-/// Confines the files a request names (see [`PATH_KEYS`]): each must be [`allowed`]. A relative
+/// How a request's value under `key` is confined, for operation `op`.
+enum Kind {
+    /// A file or folder: must be [`allowed`].
+    Path,
+    /// A list of files (`library_edit`'s `from`).
+    Paths,
+    /// Not a file (a model's name under a key that is a file elsewhere): left as it is.
+    Name,
+    /// Anything else: its contents are looked at.
+    Other,
+}
+
+fn kind(op: &str, key: &str, value: &Value) -> Kind {
+    match (op, key, value) {
+        // Model names, not files (model_copy's `to`, model_from_vault's `save`).
+        ("model_copy", "to", _) | ("model_from_vault", "save", _) => Kind::Name,
+        (_, "from", Value::Array(_)) => Kind::Paths,
+        // A fast pack is a built-in pack's name or a .json file.
+        (_, "pack", Value::String(text)) if text.to_ascii_lowercase().ends_with(".json") => Kind::Path,
+        (_, key, Value::String(_)) if PATH_KEYS.contains(&key) => Kind::Path,
+        _ => Kind::Other,
+    }
+}
+
+/// Confines the files a request names (see [`PATH_KEYS`] and [`kind`]): each must be [`allowed`]. A relative
 /// path, or one with `..` in it, is replaced by the path [`allowed`] resolved it to, so that it is
 /// taken from the root and not from the process's current directory, and the operation opens the
 /// file that was checked; an absolute path without `..` is left as given, so that the paths a
 /// client sees in answers are the ones it sent. Values that are not files (`"builtin"`, a live
 /// session `"live:<id>"`) pass unchanged.
-pub fn confine_request(mut value: Value) -> Result<Value, String> {
+pub fn confine_request(value: Value) -> Result<Value, String> {
+    confine_operation("", value)
+}
+
+/// [`confine_request`] for the arguments of operation `op` (some keys hold a name for one operation and a file
+/// for the others).
+pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, String> {
     if root().is_none() {
         return Ok(value);
     }
-    fn walk(value: &mut Value) -> Result<(), String> {
+    fn confine(inner: &mut Value) -> Result<(), String> {
+        let Value::String(text) = &*inner else { return Ok(()) };
+        if text.is_empty() || text == "builtin" || text.starts_with("live:") {
+            return Ok(());
+        }
+        let resolved = allowed(text)?;
+        let given = Path::new(text);
+        let plain = given.is_absolute() && !given.components().any(|c| matches!(c, std::path::Component::ParentDir));
+        if !plain {
+            *inner = Value::String(resolved.to_string_lossy().into_owned());
+        }
+        Ok(())
+    }
+    fn walk(op: &str, value: &mut Value) -> Result<(), String> {
         match value {
             Value::Object(map) => {
                 for (key, inner) in map.iter_mut() {
-                    if let (true, Value::String(text)) = (PATH_KEYS.contains(&key.as_str()), &*inner) {
-                        if !(text.is_empty() || text == "builtin" || text.starts_with("live:")) {
-                            let resolved = allowed(text)?;
-                            let given = Path::new(text);
-                            let plain = given.is_absolute()
-                                && !given.components().any(|c| matches!(c, std::path::Component::ParentDir));
-                            if !plain {
-                                *inner = Value::String(resolved.to_string_lossy().into_owned());
+                    match kind(op, key, inner) {
+                        Kind::Path => confine(inner)?,
+                        Kind::Paths => {
+                            if let Value::Array(items) = inner {
+                                items.iter_mut().try_for_each(confine)?;
                             }
-                            continue;
                         }
+                        Kind::Name => {}
+                        Kind::Other => walk(op, inner)?,
                     }
-                    walk(inner)?;
                 }
                 Ok(())
             }
-            Value::Array(items) => items.iter_mut().try_for_each(walk),
+            Value::Array(items) => items.iter_mut().try_for_each(|item| walk(op, item)),
             _ => Ok(()),
         }
     }
-    walk(&mut value)?;
+    walk(op, &mut value)?;
     Ok(value)
 }
 
@@ -403,6 +444,8 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
         "info" | "list" | "stat" | "download" => Answer::MethodNotAllowed("GET, HEAD"),
         "upload" if method == "POST" => {
             let overwrite = query_value(query, "overwrite").is_some_and(|v| v == "1" || v == "true");
+            // Only a "name" upload picks a free name itself; a "path" is written where it says, "name" or not.
+            let given_path = path.is_some();
             let target = match (path, query_value(query, "name")) {
                 (Some(path), _) => path,
                 (None, Some(name)) => {
@@ -426,7 +469,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
             if target.is_dir() {
                 return error(400, format!("{} is a directory", target.display()));
             }
-            if target.exists() && !overwrite && query_value(query, "name").is_none() {
+            if given_path && target.exists() && !overwrite {
                 return error(409, format!("{} exists already", target.display()));
             }
             match std::fs::write(&target, body) {

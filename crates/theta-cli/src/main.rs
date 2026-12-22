@@ -372,7 +372,7 @@ enum Command {
         #[arg(long)]
         bounty: Option<f64>,
         /// Progressive knockout: the current bounty on each player in seat order.
-        #[arg(long, value_delimiter = ',')]
+        #[arg(long, value_delimiter = ',', conflicts_with = "bounty")]
         pko: Vec<f64>,
         /// With --pko: share of a busted player's bounty that is paid out.
         #[arg(long, default_value_t = 0.5)]
@@ -653,7 +653,7 @@ enum PostflopAction {
         #[arg(long)]
         rake: Option<f64>,
         /// Rake cap per hand, in chips.
-        #[arg(long)]
+        #[arg(long, requires = "rake")]
         rake_cap: Option<f64>,
         /// A live cash game preset (wa-1-3, wa-3-5-10): rake and betting limits.
         #[arg(long)]
@@ -972,7 +972,7 @@ struct NashArgs {
     #[arg(long)]
     bounty: Option<f64>,
     /// With --icm: progressive knockout, the current bounty on each player in seat order.
-    #[arg(long, value_delimiter = ',')]
+    #[arg(long, value_delimiter = ',', conflicts_with = "bounty")]
     pko: Vec<f64>,
     /// With --pko: share of a busted player's bounty that is paid out.
     #[arg(long, default_value_t = 0.5)]
@@ -1224,6 +1224,20 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     }
     if !a.rake.is_empty() && a.rake.len() != 2 {
         return Err("--rake takes the fraction and the cap".into());
+    }
+    // Flags the chosen equity model has no use for are refused, never dropped: a dropped one solves another
+    // model than the one asked for.
+    if a.fgs.is_some() && a.icm.is_empty() {
+        return Err("--fgs needs --icm".into());
+    }
+    if !a.fgs_next_level.is_empty() && a.fgs.is_none() {
+        return Err("--fgs-next-level needs --fgs".into());
+    }
+    if !a.mtt_others.is_empty() && a.icm.is_empty() && a.satellite.is_empty() {
+        return Err("--mtt-others needs --icm or --satellite".into());
+    }
+    if !a.satellite.is_empty() && (!a.rake.is_empty() || !a.mystery.is_empty()) {
+        return Err("--satellite takes neither --rake nor --mystery".into());
     }
     let equity = if !a.satellite.is_empty() {
         if a.satellite.len() < 2 || a.satellite[0] < 1.0 || a.satellite[0].fract() != 0.0 {
@@ -1499,12 +1513,12 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             theta_api::call("structure", &args)
         }
         Command::Ranges { file, add } => {
-            let mut args = json!({"file": file});
-            if let [name, range] = add.as_slice() {
-                args["add_name"] = json!(name);
-                args["add_range"] = json!(range);
+            // Each --add (a name and a range) is saved in turn; a repeated --add was dropped (four values matched no pair).
+            let mut last = None;
+            for pair in add.chunks_exact(2) {
+                last = Some(theta_api::call("saved_ranges", &json!({"file": file, "add_name": pair[0], "add_range": pair[1]}))?);
             }
-            theta_api::call("saved_ranges", &args)
+            last.map_or_else(|| theta_api::call("saved_ranges", &json!({"file": file})), Ok)
         }
         Command::Load { file, iterations, threads, sampling, rng_state, seed, full, save, raw, runout, node, more } => {
             let mut args = json!({
@@ -1655,6 +1669,10 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
         }
         Command::Bubble { file, stacks, icm, bounty, pko, pko_factor, mtt_others, other_bounty, skip_sb, moving_button } => {
             if let Some(file) = file {
+                // The saved hand has its stacks and model: flags for them would be ignored.
+                if !stacks.is_empty() || !icm.is_empty() || bounty.is_some() || !pko.is_empty() || !mtt_others.is_empty() || *skip_sb || *moving_button {
+                    return Err("a saved hand has its stacks and equity model: give either the file or --stacks and --icm".into());
+                }
                 return theta_api::call("bubble_factors", &json!({"path": file}));
             }
             if icm.is_empty() {
@@ -2090,9 +2108,20 @@ fn play_terminal(
     theta_api::call("play_end", &json!({"session": id}))
 }
 
+/// A NaN or an infinity in an argument (alone or in a comma list): clap reads it as an f64, and `json!` turns it into
+/// null, which the API takes as "not given" and so replaces by its default (`--accuracy nan` solved at 0.5).
+fn non_finite(arg: &str) -> Option<String> {
+    let value = arg.split_once('=').map_or(arg, |(_, v)| v);
+    value.split(',').map(str::trim).find(|w| w.parse::<f64>().is_ok_and(|x| !x.is_finite())).map(str::to_string)
+}
+
 fn main() {
     // x86_64: the x86-64-v3 build beside this one, if any (on by default; THETA_X86_LEVEL=baseline: off).
     theta_runtime::x86_level::select_build();
+    if let Some(word) = std::env::args().skip(1).find_map(|a| non_finite(&a)) {
+        eprintln!("error: \"{word}\" is not a finite number");
+        std::process::exit(2);
+    }
     let cli = Cli::parse();
     if cli.no_tune {
         theta_api::tune::set_auto(false);
@@ -2110,6 +2139,69 @@ fn main() {
                 eprintln!("error: {message}");
             }
             std::process::exit(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn nash(args: &[&str]) -> Result<Value, String> {
+        let mut argv = vec!["theta", "nash", "--stacks", "1000,1000,1000", "--blinds", "100,50"];
+        argv.extend_from_slice(args);
+        let Command::Nash(a) = Cli::try_parse_from(argv).map_err(|e| e.to_string())?.command else { unreachable!() };
+        nash_arguments(&a)
+    }
+
+    /// Flags the chosen equity model ignores were dropped: `--satellite 2,100 --fgs 3` solved a plain satellite and
+    /// `--fgs 2` without `--icm` solved chip EV, both with exit 0.
+    #[test]
+    fn nash_refuses_flags_its_model_would_drop() {
+        assert_eq!(nash(&["--icm", "50,30,20", "--fgs", "2"]).unwrap()["equity"]["model"], "fgs");
+        for (args, error) in [
+            (&["--fgs", "2"][..], "--fgs needs --icm"),
+            (&["--satellite", "2,100", "--fgs", "3"], "--fgs needs --icm"),
+            (&["--icm", "50,30,20", "--fgs-next-level", "2,200,100"], "--fgs-next-level needs --fgs"),
+            (&["--mtt-others", "900,800"], "--mtt-others needs"),
+            (&["--satellite", "2,100", "--rake", "0.05,3"], "--satellite takes neither"),
+            (&["--satellite", "2,100", "--mystery", "100,4"], "--satellite takes neither"),
+        ] {
+            assert!(nash(args).unwrap_err().contains(error), "{args:?}");
+        }
+    }
+
+    /// Flags that were silently ignored: --rake-cap without --rake, --pko with --bounty (the pko won), the stacks and
+    /// model flags of `bubble` with a saved hand.
+    #[test]
+    fn ignored_flags_are_refused() {
+        let parse = |args: &[&str]| Cli::try_parse_from(args.iter().copied()).map(|_| ()).map_err(|e| e.to_string());
+        assert!(parse(&["theta", "postflop", "solve", "--board", "Ks7h2d", "--pot", "10", "--stack", "100", "--oop", "AA", "--ip", "KK", "--rake-cap", "3"]).is_err());
+        assert!(parse(&["theta", "nash", "--stacks", "1000,1000", "--blinds", "100,50", "--icm", "50,30", "--pko", "10,10", "--bounty", "5"]).is_err());
+        let cli = Cli::try_parse_from(["theta", "bubble", "hand.hrcz", "--icm", "50,30,20"]).unwrap();
+        assert!(run(&cli).unwrap_err().contains("either the file"));
+    }
+
+    /// A repeated --add saved nothing (four values matched no NAME RANGE pair), with exit 0.
+    #[test]
+    fn ranges_add_saves_every_pair() {
+        let td = theta_runtime::tempdir::TempDir::new("cli-ranges");
+        let file = td.join("custom.json");
+        let file = file.to_str().unwrap();
+        let cli = Cli::try_parse_from(["theta", "ranges", file, "--add", "Open UTG", "22+", "--add", "Open BTN", "AKs"]).unwrap();
+        let out = run(&cli).unwrap();
+        let names: Vec<&str> = out.json["ranges"].as_array().unwrap().iter().filter_map(|r| r["name"].as_str()).collect();
+        assert!(names.contains(&"Open UTG") && names.contains(&"Open BTN"), "{names:?}");
+    }
+
+    /// `--accuracy nan` became JSON null, the API's "not given": the default was solved instead, with exit 0.
+    #[test]
+    fn non_finite_numbers_are_found() {
+        for arg in ["nan", "NaN", "inf", "-inf", "Infinity", "1e999", "1,nan", "--accuracy=nan", "0.05, inf"] {
+            assert!(non_finite(arg).is_some(), "{arg}");
+        }
+        for arg in ["0.5", "1,2,3", "--accuracy=0.5", "AKs,QQ+", "infinite", "nancy", "Ks7h2d"] {
+            assert_eq!(non_finite(arg), None, "{arg}");
         }
     }
 }
