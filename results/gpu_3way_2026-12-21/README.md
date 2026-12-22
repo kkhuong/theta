@@ -7,7 +7,10 @@ solve loop, router and test comparisons.
 
 **Ante structure**: none. Every spot starts postflop with the pot as dead money.
 
-@@SUMMARY@@
+**Summary.** On Metal, every 3-player test of the branch passes against the CPU: terminals, whole solves, low-memory
+steps, failures (a failed command buffer re-runs the solve on the CPU, or errors under `gpu_only`), and suit twins.
+Busy-Mac timings put the GPU 2-6x ahead of 11 CPU threads, but the CPU side was contended, so routing must not use
+those ratios yet (Timings).
 
 ## What runs, and where
 
@@ -65,9 +68,19 @@ over 96 runs per engine that differ by one part in a million in the starting wei
 | EV distance to a 600-iteration solve, CPU | 0.07 | 0.16 | 0.25 | 0.49 | 0.97 | 1.46 | 2.86 |
 | EV distance to a 600-iteration solve, GPU | 0.06 | 0.16 | 0.21 | 0.33 | 0.63 | 1.15 | 3.42 |
 
-@@LONG@@
+## Timings (2026-12-22, provisional)
 
-@@TIMINGS@@
+`gpu3_bench CLASS` (release, M3 Pro). Seconds per iteration, 10 GPU iterations, double-float sums on, one run each.
+The Mac's load average was 49-77 from other agents' builds: the CPU numbers are slow by an unknown factor and the
+ratios are upper bounds. raw/timings_busy_2026-12-22.txt.
+
+| class | GPU | CPU, 11 threads | ratio (upper bound) |
+|---|---|---|---|
+| river | 0.0111 | 0.0258 | 2.3x |
+| turn | 0.0728 | 0.415 | 5.7x |
+| label (leaf-net label tree, ~1,000 hands) | 2.32 | 7.00 | 3.0x |
+
+Rerun on a quiet Mac (`scripts/bench.sh lock --quiet`) before `auto` routes on them.
 
 ## Suit twins (2026-12-22)
 
