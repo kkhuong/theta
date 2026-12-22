@@ -142,7 +142,7 @@ fn gpu_profile_gives_the_same_bits() {
         let mut g = Game::new(cfg, [&r, &r]).unwrap();
         let mut gpu = GpuSolver::new(&mut g).unwrap();
         gpu.set_profile(profile);
-        gpu.iterate(3);
+        gpu.iterate(3).unwrap();
         gpu.write_back(&mut g);
         let mut b = vec![];
         bits(&g.root, &mut b);

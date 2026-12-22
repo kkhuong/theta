@@ -100,6 +100,15 @@ pub(crate) fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetMenu {
 
 impl Spot {
     pub fn game(&self, compress: bool) -> Game {
+        self.game_with(compress, true)
+    }
+
+    /// The full tree: no suit isomorphism (every turn and river card its own subtree).
+    pub fn game_full(&self) -> Game {
+        self.game_with(false, false)
+    }
+
+    fn game_with(&self, compress: bool, iso: bool) -> Game {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
         let stacks: Vec<i64> = self.stacks.iter().map(|&s| u(s)).collect();
         let cfg = TreeConfig {
@@ -112,7 +121,7 @@ impl Spot {
             caps: Default::default(),
             round_to: UNIT,
             sit_out: vec![false; 3],
-            iso_swaps: [true; 6],
+            iso_swaps: [iso; 6],
         };
         let payoff = PayoffModel {
             value: Arc::new(ChipEv),
@@ -411,6 +420,85 @@ pub(crate) fn check_low_memory_steps(gpu: &dyn Fn(&mut Game, u32)) {
     }
 }
 
+/// The suit swaps that keep `g`'s board and every range (its reduced tree's twins), with each player's hand
+/// permutation under the swap.
+pub(crate) fn twin_swaps(g: &Game) -> Vec<(usize, Vec<Vec<usize>>)> {
+    use crate::multiway::tree::swap_card;
+    let (cc, ct) = (crate::multiway::showdown::combo_cards_table(), crate::multiway::showdown::combo_table());
+    let board = &g.ctx.cfg.board;
+    (0..6)
+        .filter(|&sw| g.ctx.cfg.iso_swaps[sw] && board.iter().all(|&c| board.contains(&swap_card(c, sw))))
+        .map(|sw| {
+            let perm = g.ctx.hands.iter().map(|hs| {
+                let at: std::collections::HashMap<u16, usize> = hs.iter().enumerate().map(|(i, &c)| (c, i)).collect();
+                hs.iter().map(|&c| {
+                    let (a, b) = cc[c as usize];
+                    at[&ct[swap_card(a, sw) as usize][swap_card(b, sw) as usize]]
+                }).collect()
+            }).collect();
+            (sw, perm)
+        })
+        .collect()
+}
+
+/// The largest difference, in strategy probability, between hands that are suit twins on `g`'s board, over every
+/// decision before the first card dealt (below a chance node a dealt card tells the twins apart), and the hand pairs
+/// compared (those that are not themselves).
+pub(crate) fn twin_asymmetry(g: &Game) -> (f64, usize) {
+    let swaps = twin_swaps(g);
+    let (mut worst, mut pairs) = (0f64, 0usize);
+    let mut stack = vec![&g.root];
+    while let Some(n) = stack.pop() {
+        let crate::multiway::tree::Node::Action(a) = n else { continue };
+        let nh = g.ctx.hands[a.player].len();
+        let s = a.average_strategy(nh);
+        for (_, perm) in &swaps {
+            for h in (0..nh).filter(|&h| perm[a.player][h] != h) {
+                pairs += 1;
+                for act in 0..a.actions.len() {
+                    worst = worst.max((s[act * nh + h] as f64 - s[act * nh + perm[a.player][h]] as f64).abs());
+                }
+            }
+        }
+        stack.extend(a.children.iter());
+    }
+    (worst, pairs)
+}
+
+/// The twin check (the 2-player GPU's drift guard, for 3-way): `iters` iterations of `spot`'s reduced tree with
+/// `solve` (the backend); `low`: the low-memory last iterate. Suit twins end with the same strategies (within
+/// `twin_tol` in probability, and no further apart than the CPU's own reduced solve leaves them plus `twin_tol`), and
+/// the reduced solve's EVs and gains agree with the backend's and the CPU's full-tree solves within `bar_pct` of the pot.
+pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>, twin_tol: f64, bar_pct: f64) {
+    let run = |mut g: Game, on_backend: bool| {
+        if low {
+            g.set_last_iterate();
+        }
+        if on_backend { solve(&mut g, iters).unwrap() } else { (0..iters).for_each(|_| g.iterate()) }
+        g
+    };
+    let red = run(spot().game(false), true);
+    assert!(!twin_swaps(&red).is_empty(), "{name}: the spot should have suit twins");
+    let cpu_red = run(spot().game(false), false);
+    let (tg, pairs) = twin_asymmetry(&red);
+    let (tc, _) = twin_asymmetry(&cpu_red);
+    eprintln!("twins {name}: {pairs} twin pairs; largest strategy difference backend {tg:.3e}, CPU {tc:.3e}");
+    assert!(pairs > 0, "{name}: no twin hands");
+    assert!(tg <= twin_tol && tg <= tc + twin_tol, "{name}: suit twins drifted apart: {tg:.3e} (CPU {tc:.3e}, bar {twin_tol:.0e})");
+    let full = run(spot().game_full(), true);
+    let cpu_full = run(spot().game_full(), false);
+    assert!(twin_swaps(&full).is_empty(), "{name}: the full tree kept a swap");
+    let pot = red.ctx.cfg.pot as f64 / UNIT as f64;
+    let (ev_r, gain_r) = red.exploitability();
+    for (what, g) in [("backend full tree", &full), ("CPU full tree", &cpu_full)] {
+        let (ev, gain) = g.exploitability();
+        let pct = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
+        let (de, dg) = (pct(&ev_r, &ev), pct(&gain_r, &gain));
+        eprintln!("twins {name}: reduced vs {what}: EV {de:.4} % gain {dg:.4} % of the pot");
+        assert!(de <= bar_pct && dg <= bar_pct, "{name}: reduced vs {what}: EV {de:.4} %, gain {dg:.4} % (bar {bar_pct} %)");
+    }
+}
+
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 mod metal {
     use super::*;
@@ -508,6 +596,31 @@ mod metal {
             let g = turn_iso().game(false);
             assert!(!GpuMultiway::new(&g).unwrap().plan().iso.is_empty(), "the spot should have isomorphic cards");
             check_solve("turn_iso", &|| turn_iso().game(false), 40, false, &solve_to, 0.2);
+        }
+    }
+
+    /// Suit twins on the reduced tree keep one strategy, and the reduced solve matches the full tree (`check_twins`): the
+    /// guard that caught the 2-player GPU's drift on reduced trees, for 3-way. Sums and the low-memory last iterate.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_suit_twins_keep_one_strategy() {
+        if gpu() {
+            check_twins("turn_iso", turn_iso, 40, false, &solve_to, 1e-4, 0.2);
+            check_twins("turn_iso_low_memory", turn_iso, 40, true, &solve_to, 1e-4, 0.2);
+        }
+    }
+
+    /// Whether suit twins drift apart over a longer solve (an experiment: the twin check at 40, 150 and 400 iterations,
+    /// sums and last iterate, on the turn and a flop with suit-symmetric ranges).
+    #[test]
+    #[ignore = "experiment"]
+    fn gpu3_suit_twins_over_time() {
+        let flop_iso = || Spot { board: "Ks 8s 4d", ranges: [range(13, 0.03, true), range(14, 0.025, true), range(15, 0.025, true)], ..flop_label_small() };
+        for iters in [40u32, 150, 400] {
+            for low in [false, true] {
+                check_twins(&format!("turn_iso {iters} low {low}"), turn_iso, iters, low, &solve_to, 1.0, 100.0);
+                check_twins(&format!("flop_iso {iters} low {low}"), flop_iso, iters, low, &solve_to, 1.0, 100.0);
+            }
         }
     }
 
