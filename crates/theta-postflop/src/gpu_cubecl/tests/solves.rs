@@ -3,10 +3,8 @@
 
 use super::*;
 
-/// The CPU kernel's bars of the wgpu kernel's test (`gpu_wgpu::tests::compare`): exploitability and EVs within 0.2 %
-/// of the pot, every average strategy entry within 0.01 on rivers (`strict`), else the reach-weighted mean gap under
-/// 6e-3; and, with gpu-wgpu on, the hand-written WGSL kernel's bits on the same adapter where both compile the
-/// same way.
+/// The CPU kernel's bars (those of the retired WGSL kernel's test): exploitability and EVs within 0.2 % of the pot,
+/// every average strategy entry within 0.01 on rivers (`strict`), else the reach-weighted mean gap under 6e-3.
 fn compare<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<usize>, strict: bool, what: &str) {
     let mut cpu = make();
     for _ in 0..60 {
@@ -29,23 +27,6 @@ fn compare<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<u
         assert!(worst < 1e-2, "{what}: strategy gap {worst}");
     } else {
         assert!(mean < 6e-3, "{what}: mean strategy gap {mean}");
-    }
-    #[cfg(feature = "gpu-wgpu")]
-    {
-        let mut h = make();
-        let mut s = crate::gpu_wgpu::WgpuSolver::with_options(&mut h, units).unwrap();
-        s.iterate(30).unwrap();
-        s.iterate(30).unwrap();
-        s.finish(&mut h).unwrap();
-        let (mut a, mut b) = (vec![], vec![]);
-        bits(&g.root, &mut a);
-        bits(&h.root, &mut b);
-        let same = a.iter().zip(&b).filter(|(p, q)| p == q).count();
-        let rel = a.iter().zip(&b).map(|(p, q)| (f32::from_bits(*p) - f32::from_bits(*q)).abs() / (1.0 + f32::from_bits(*q).abs())).fold(0.0f32, f32::max);
-        eprintln!("{what}: bits vs the hand-written WGSL kernel: {same} of {} entries identical, largest relative difference {rel:.2e}", a.len());
-        if std::env::var("THETA_CUBECL_BITS").is_ok_and(|v| v == "1") {
-            assert_eq!(same, a.len(), "{what}: not bit-identical to the WGSL kernel");
-        }
     }
 }
 

@@ -119,7 +119,7 @@ jobs:
           left=$(git status --porcelain --untracked-files=all)
           if [ -n "$left" ]; then echo "$left"; exit 1; fi
 
-  # The portable GPU kernel (theta-postflop `gpu-wgpu`) on software adapters: Mesa lavapipe on Linux, WARP on Windows
+  # The portable GPU kernel (theta-postflop `gpu-cubecl`, CubeCL's wgpu runtime) on software adapters: Mesa lavapipe on Linux, WARP on Windows
   # (gpu.yml; also runs alone for a push to gpu/**).
   gpu:
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/train-') }}

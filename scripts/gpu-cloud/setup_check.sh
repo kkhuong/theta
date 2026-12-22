@@ -2,7 +2,7 @@
 # Theta's one-command setup checked on a clean rented GPU machine, run INSIDE the pod (scripts/gpu-cloud/README.md,
 # "The setup check"): the bare ubuntu:24.04 image runpod.sh uses, the public mirror cloned at THETA_COMMIT by the start
 # command, then exactly what a user runs, `scripts/setup.sh --yes` (Rust, the Vulkan loader, the NVIDIA user-space
-# libraries of the host driver / the ICD, the gpu-wgpu feature, the build, the tuned build, the adapter check), then
+# libraries of the host driver / the ICD, the gpu-cubecl feature, the build, the tuned build, the adapter check), then
 # `theta tune --quick` and a tiny `postflop_solve` with `device: "gpu_only"` (the GPU or an error, never a silent CPU
 # fallback). Writes results/gpu_cloud_<date>_setup_check/ and prints it as a base64 tarball between the same markers
 # as bench_gpu.sh, so `runpod.sh run --script scripts/gpu-cloud/setup_check.sh` fetches it and terminates the pod.

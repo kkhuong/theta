@@ -253,7 +253,7 @@ pub(super) fn choose_device(
                     },
                 }
             }
-            // Not measured: Metal's built-in rule (exact bunching); the wgpu kernel never without a measurement.
+            // Not measured: Metal's built-in rule (exact bunching); the CubeCL kernel never without a measurement.
             // A valid tuning file without this class (nor a smaller one): the CPU, never a guess.
             None if theta_preflop::tuning::file_valid() => {
                 // A class the file does not have: measured in the background (a longer profile), the CPU until then.
@@ -269,7 +269,7 @@ pub(super) fn choose_device(
                 Some(why) => format!("CPU while the GPU is being measured (the tuning file was not used: {why})"),
                 None => "CPU while the GPU is being measured (first run on this machine; theta tune to do it now)".into(),
             })),
-            // THETA_TUNE=off (tests, benchmarks): Metal's built-in rule (exact bunching); the wgpu kernel never without
+            // THETA_TUNE=off (tests, benchmarks): Metal's built-in rule (exact bunching); the CubeCL kernel never without
             // a measurement.
             None => Device {
                 gpu: exact && cfg!(all(feature = "gpu", target_os = "macos")),
@@ -324,7 +324,7 @@ pub fn gpu_unready_reason() -> Option<String> {
     })
 }
 
-/// Whether the GPU is there, probed once per process: wgpu's probe makes a new instance and enumerates the adapters
+/// Whether the GPU is there, probed once per process: a wgpu probe (CubeCL's wgpu runtime) makes a new instance and enumerates the adapters
 /// each time, and on an NVIDIA container (RTX 4090, driver 580; results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090)
 /// the hundreds of probes of a `theta tune` started failing ("no GPU adapter") while one solve's probe found the GPU.
 fn gpu_available_cached() -> bool {
@@ -415,7 +415,7 @@ fn gpu_identity_probe() -> Option<GpuIdentity> {
         let software = model.to_ascii_lowercase().contains("paravirtual");
         return Some(GpuIdentity { text: format!("Metal: {model}; macOS {os}"), software });
     }
-    #[cfg(any(feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+    #[cfg(feature = "gpu-cubecl")]
     if let Some((text, software)) = theta_postflop::gpu_kernel::portable_identity() {
         return Some(GpuIdentity { text, software });
     }
@@ -448,35 +448,21 @@ pub(super) fn gpu_tree_bytes(est: &theta_postflop::estimate::Estimate, reduced: 
 
 /// Why storage 16bit cannot run on the GPU here (None: it can, on the subtree kernels: native Metal and CubeCL since
 /// 2026-12-21, results/gpu_cubecl_storage_2026-12-21): with bunching (neither subtree kernel takes it with 16-bit rows
-/// yet), on device both (the split engine walks the top tree on the CPU in f32), or on the WGSL kernel.
+/// yet) or on device both (the split engine walks the top tree on the CPU in f32).
 pub(super) fn sixteen_refusal(bunching: bool, both: bool) -> Option<String> {
     if bunching {
         Some("storage 16bit with bunching runs on the CPU kernel only".into())
     } else if both {
         Some("storage 16bit is not on the CPU+GPU split (device gpu runs it)".into())
-    } else if wgsl_family() {
-        Some("the WGSL kernel has no 16-bit storage (THETA_GPU_KERNEL=cubecl or metal runs it)".into())
     } else {
         None
     }
 }
 
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
-fn wgsl_family() -> bool {
-    theta_postflop::gpu_kernel::family() == Ok(theta_postflop::gpu_kernel::Family::Wgsl)
-}
-/// Whether the GPU kernel solves a suit-isomorphic tree as it is: Metal and WGSL; CubeCL expands it to the full tree.
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
-pub(super) fn keeps_reduced_trees() -> bool {
-    theta_postflop::gpu_kernel::family() != Ok(theta_postflop::gpu_kernel::Family::Cubecl)
-}
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+/// Whether the GPU kernel solves a suit-isomorphic tree as it is: every kernel since 2026-12-22 (CubeCL expanded it
+/// before), within [`gpu_solves_reduced`]'s exceptions.
 pub(super) fn keeps_reduced_trees() -> bool {
     true
-}
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
-fn wgsl_family() -> bool {
-    false
 }
 
 /// A run on both: (the GPU's share, the engine's note, (units on the GPU, all units)).
@@ -593,7 +579,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
         }
     }
     // Node locks run on the GPU too (Metal and CubeCL, 2026-12-21: theta-postflop `subtree_plan::lock_entry`); a kernel
-    // that refuses them (the WGSL kernel) gives its reason and the solve runs on the CPU, loudly.
+    // that refuses one gives its reason and the solve runs on the CPU, loudly.
     if spot.device.gpu && spot.device.both.is_none() {
         match spot.engine.gpu_start() {
             Ok(g) => gpu = Some(g),

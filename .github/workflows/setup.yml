@@ -1,10 +1,10 @@
 # The one-command setup (scripts/setup.sh, scripts/setup.ps1; docs/PLATFORMS.md "Setup"): the package logic of every
 # Linux family in its own container (dry runs for each GPU vendor, then real installs of the Vulkan loader and Mesa's
 # software driver, and NVIDIA's libraries extracted from the driver's installer on Ubuntu), a real setup on the Ubuntu
-# runner (lavapipe as the GPU: install, build with gpu-wgpu, a solve that must run on the GPU) and on the Windows
+# runner (lavapipe as the GPU: install, build with gpu-cubecl, a solve that must run on the GPU) and on the Windows
 # runner (DXC download and checksum, build, a solve on WARP), and a dry run on macOS. Called by ci.yml on every push
 # it runs; a push to setup/** (`scripts/ci-branch.sh REF --prefix setup`) runs it alone, plus the cost of the
-# gpu-wgpu feature (clean release builds with and without it; results/setup_2026-12-19).
+# gpu-cubecl feature (clean release builds with and without it; results/setup_2026-12-19 measured the retired gpu-wgpu).
 name: setup
 
 on:
@@ -127,10 +127,10 @@ jobs:
           if (-not (Select-String -Path out.txt -Pattern 'gpu path   ACTIVE' -Quiet)) { exit 1 }
           if (-not (Test-Path target\fast-test\dxcompiler.dll)) { exit 1 }
 
-  # The cost of gpu-wgpu (should it be a default feature?): clean release builds of theta and theta-website without and
+  # The cost of gpu-cubecl (should it be a default feature?): clean release builds of theta and theta-website without and
   # with it, wall time and binary size. Only on setup/** pushes.
   feature-cost:
-    name: gpu-wgpu cost ${{ matrix.os }}
+    name: gpu-cubecl cost ${{ matrix.os }}
     if: startsWith(github.ref, 'refs/heads/setup/')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -143,11 +143,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Fetch the crates
         run: cargo fetch --locked
-      - name: Clean release builds without and with gpu-wgpu (the shipped profile, fat LTO)
+      - name: Clean release builds without and with gpu-cubecl (the shipped profile, fat LTO)
         shell: bash
         run: |
           ext=; [ "$RUNNER_OS" = Windows ] && ext=.exe
-          for f in none gpu-wgpu; do
+          for f in none gpu-cubecl; do
             feat=; [ $f = none ] || feat="--features theta-cli/$f,theta-server/$f"
             s=$(date +%s)
             CARGO_TARGET_DIR=t-$f cargo build --release --locked -p theta-cli -p theta-server $feat
@@ -157,9 +157,9 @@ jobs:
           # What setup adds by default: the copy tuned for this processor and its same-bits check (portable build done).
           s=$(date +%s)
           if [ "$RUNNER_OS" = Windows ]; then
-            dir=$(CARGO_TARGET_DIR=t-gpu-wgpu THETA_FEATURES=theta-cli/gpu-wgpu,theta-server/gpu-wgpu powershell -ExecutionPolicy Bypass -File scripts/build-native.ps1 | tail -1)
+            dir=$(CARGO_TARGET_DIR=t-gpu-cubecl THETA_FEATURES=theta-cli/gpu-cubecl,theta-server/gpu-cubecl powershell -ExecutionPolicy Bypass -File scripts/build-native.ps1 | tail -1)
           else
-            dir=$(CARGO_TARGET_DIR=t-gpu-wgpu THETA_FEATURES=theta-cli/gpu-wgpu,theta-server/gpu-wgpu bash scripts/build-native.sh | tail -1)
+            dir=$(CARGO_TARGET_DIR=t-gpu-cubecl THETA_FEATURES=theta-cli/gpu-cubecl,theta-server/gpu-cubecl bash scripts/build-native.sh | tail -1)
           fi
           e=$(( $(date +%s) - s ))
           echo "$RUNNER_OS native-extra build_and_check_s=$e chosen=$dir" | tee -a cost.txt

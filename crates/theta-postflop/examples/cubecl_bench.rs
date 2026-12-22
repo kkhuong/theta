@@ -1,11 +1,11 @@
-//! The CubeCL prototype of the subtree kernel (`gpu_cubecl`) against the CPU kernel and Theta's hand-written GPU
-//! kernels, same games, same iterations: results/gpu_cubecl_2026-12-20. One path per process (the first build pays the
-//! device and the compile), the games of wgpu_vs_metal (river_srp and friends).
+//! The CubeCL prototype of the subtree kernel (`gpu_cubecl`) against the CPU kernel and the native Metal
+//! kernel (the hand-written WGSL kernel it was also timed against was retired 2026-12-22), same games, same iterations: results/gpu_cubecl_2026-12-20. One path per process (the first build pays the
+//! device and the compile), the games of the retired wgpu_vs_metal example (river_srp and friends).
 //!
-//! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-msl,gpu-cubecl-metal,gpu-cubecl-cuda,gpu,gpu-wgpu]
+//! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-msl,gpu-cubecl-metal,gpu-cubecl-cuda,gpu]
 //!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
 //! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn, flop (Kh7d2c, the small flop of gpu_bench). PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
-//! li | compact (the compact storage, DCFR+ last iterate) | 16 (the 16-bit storage, DCFR with sums; 2026-12-21). PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) | wgpu (hand-written WGSL, feature gpu-wgpu) |
+//! li | compact (the compact storage, DCFR+ last iterate) | 16 (the 16-bit storage, DCFR with sums; 2026-12-21). PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) |
 //! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_min (CubeCL's wgpu runtime on a device Theta requests with no optional
 //! features) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
 //! gpu-cubecl-msl, SPIR-V on Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime) | cc_cuda.
@@ -36,7 +36,7 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
         "river_polar" => (st(&[100.0], &[], true), 100.0, 2, 100.0, ["KK,65s", "QQ"]),
         "river_big" => (st(&[25.0, 33.0, 50.0, 75.0, 100.0, 150.0], &[50.0, 100.0], true), 2000.0, 3, 1000.0, [BB_DEF, BTN_OPEN]),
         "river_wide" => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [ALL, ALL]),
-        // wgpu_bench's small flop (pf_perf, gpu_bench): one 75 % bet per street, no raises, cap 1, stack 3500.
+        // gpu_bench's small flop (pf_perf, gpu_bench): one 75 % bet per street, no raises, cap 1, stack 3500.
         "flop" => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
         _ => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [BB_DEF, BTN_OPEN]),
     };
@@ -163,22 +163,6 @@ impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
     }
 }
 
-#[cfg(feature = "gpu-wgpu")]
-impl Path for theta_postflop::gpu_wgpu::WgpuSolver {
-    fn iterate(&mut self, n: u32) {
-        theta_postflop::gpu_wgpu::WgpuSolver::iterate(self, n).unwrap()
-    }
-    fn sync(&self, g: &mut Game) {
-        self.sync_strategy_sums(g).unwrap()
-    }
-    fn finish(self: Box<Self>, g: &mut Game) {
-        theta_postflop::gpu_wgpu::WgpuSolver::finish(*self, g).unwrap()
-    }
-    fn units(&self) -> usize {
-        theta_postflop::gpu_wgpu::WgpuSolver::units(self)
-    }
-}
-
 fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, String> {
     use theta_postflop::gpu_cubecl::{client, CubeclSolver};
     Ok(match path {
@@ -191,8 +175,6 @@ fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, String> {
         "cc_cuda" => Box::new(CubeclSolver::new(client::<cubecl::cuda::CudaRuntime>(), g)?),
         #[cfg(all(feature = "gpu", target_os = "macos"))]
         "metal_sub" => Box::new(theta_postflop::gpu_subtree::SubtreeSolver::new(g)?),
-        #[cfg(feature = "gpu-wgpu")]
-        "wgpu" => Box::new(theta_postflop::gpu_wgpu::WgpuSolver::new(g)?),
         _ => return Err(format!("path {path:?} is not in this build")),
     })
 }

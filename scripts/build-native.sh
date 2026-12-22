@@ -25,7 +25,7 @@ cd "$ROOT"
 export THETA_DATA_DIR="${THETA_DATA_DIR:-$ROOT/crates/theta-preflop/data}"
 if [ "${1:-}" = "--fast" ]; then export CARGO_PROFILE_RELEASE_LTO=thin; fi
 PACKAGES=(-p theta-cli -p theta-pio -p theta-server)
-# THETA_FEATURES: cargo features for both builds (scripts/setup.sh passes the GPU one, e.g. theta-cli/gpu-wgpu,theta-server/gpu-wgpu).
+# THETA_FEATURES: cargo features for both builds (scripts/setup.sh passes the GPU one, e.g. theta-cli/gpu-cubecl,theta-server/gpu-cubecl).
 [ -n "${THETA_FEATURES:-}" ] && PACKAGES+=(--features "$THETA_FEATURES")
 PORTABLE_DIR="${CARGO_TARGET_DIR:-$ROOT/target}/release"
 NATIVE_DIR="$ROOT/target-native/release"
