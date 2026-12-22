@@ -317,9 +317,9 @@ pub(crate) fn all_in_raises_for_less_are_calls(hand: &mut Hand, posts: &[(usize,
     }
 }
 
-/// Fixed mode, for Bovada, whose "All-in X" (the chips added) stands for an all-in call, bet or raise alike (only
-/// "All-in(raise)" says it raises), and which the reader takes for a call: an all-in call whose street total goes
-/// above the largest total so far is a bet or raise to that total. Raises are street totals already; `posts` are
+/// Fixed mode, for formats with an all-in line the reader takes for a call whatever it was (Bovada's "All-in X",
+/// iPoker text's "Call Allin X", X the chips added; only Bovada's "All-in(raise)" says it raises): an all-in call
+/// whose street total goes above the largest total so far is a bet or raise to that total. Raises are street totals already; `posts` are
 /// the blinds each player posted (index into [`Hand::seats`], hundredths). HRC reads every such line as a call.
 pub(crate) fn all_in_calls_that_raise(hand: &mut Hand, posts: &[(usize, i64)]) {
     if compat::hrc() {

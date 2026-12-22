@@ -448,3 +448,19 @@ fn cake_all_in_for_less_is_a_call() {
     let shove = actions(hand(&import_hands("cake.txt", Compat::Fixed), "7CF1C3A5E800000C"))[0].kind;
     assert_eq!(shove, ActionKind::Raise);
 }
+
+/// iPoker's text export writes "Allin" after the verb ("Call Allin 405", "Raise (NF) Allin 2,200"); HRC drops it, so
+/// no iPoker action was all-in, and a "Call Allin" for more than the bet faced (hand 3513216519: the small blind's 405
+/// more, 430 in all, over a raise to 150) stayed a call. Fixed: the flag is read and that call is a raise to 430.
+#[test]
+fn ipoker_text_all_in_is_read() {
+    let got = |hands: &[Hand], id: &str| -> Vec<(ActionKind, i64, bool)> {
+        actions(hand(hands, id)).iter().map(|a| (a.kind, a.amount, a.all_in)).collect()
+    };
+    let fixed = import_hands("ipoker.txt", Compat::Fixed);
+    let hrc = import_hands("ipoker.txt", Compat::Hrc);
+    assert_eq!(got(&fixed, "3513216519")[2], (ActionKind::Raise, 43_000, true));
+    assert_eq!(got(&hrc, "3513216519")[2], (ActionKind::Call, 40_500, false));
+    assert_eq!(got(&fixed, "3513216600")[0], (ActionKind::Raise, 220_000, true));
+    assert_eq!(got(&hrc, "3513216600")[0], (ActionKind::Raise, 220_000, false));
+}
