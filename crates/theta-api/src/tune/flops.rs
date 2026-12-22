@@ -14,7 +14,8 @@
 //! CPU must beat it by max(5 %, twice the noise) and agree with it on every flop: every hand's postflop EV within the
 //! CPU's own one-step spread (`one_step_spread`: what one more CPU iteration moves the answer; the owner's data rule,
 //! so GPU labels are only used where they are as precise as the CPU's) and within 2 % of the pot (the label bar; the
-//! GPU solves the same tree in f32, the CPU in 16-bit), and the check-down EVs equal. Ties go
+//! GPU solves the same tree in f32, the CPU in 16-bit), and the check-down EVs equal. Agreement is judged on a batch
+//! with every flop on the GPU (the flops a GPU worker takes depend on timing; the choice must hold for any of them). Ties go
 //! to the CPU. The class's size is the GPU's f32 tree (`flop_device::class`): small trees here, which the nearest
 //! smaller size rule carries to bigger ones.
 
@@ -200,6 +201,9 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
         }
         // The data rule: a GPU path agrees only within the CPU's own one-step spread (and the 2 % label bar).
         let spread = one_step_spread(&spot, answers[0].as_deref().unwrap_or(&[]))?;
+        // Agreement is judged on every flop solved on the GPU, not only the flops the GPU worker happened to take
+        // (which depend on timing): a GPU choice must be safe for whichever flops it gets.
+        let gpu_all = if kept.len() > 1 { Some(batch(&spot, "gpu", ROUNDS)?) } else { None };
         let noise = |t: &[f64]| {
             let m = median(&mut t.to_vec());
             let (lo, hi) = t.iter().fold((f64::INFINITY, 0.0f64), |(l, h), &x| (l.min(x), h.max(x)));
@@ -211,7 +215,12 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
         for i in 0..kept.len() {
             let m = median(&mut times[i].clone());
             let (post, down) = gap(answers[0].as_deref().unwrap_or(&[]), answers[i].as_deref().unwrap_or(&[]));
-            let agrees = post <= 0.02 && post <= spread && down <= 1e-6;
+            let (gpu_post, gpu_down) = match (&gpu_all, i) {
+                (Some((_, a, g)), 1..) if *g == FLOPS.len() => gap(answers[0].as_deref().unwrap_or(&[]), a),
+                (Some(_), 1..) => (f64::INFINITY, f64::INFINITY), // some flop refused the GPU: not judged, not chosen
+                _ => (0.0, 0.0),
+            };
+            let agrees = post.max(gpu_post) <= 0.02 && post.max(gpu_post) <= spread && down.max(gpu_down) <= 1e-6;
             let need = super::device::DEVICE_MARGIN.max(2.0 * noise(&times[i]).max(noise(&times[0])));
             let win = 1.0 - m / c;
             // A GPU path that ran every flop on the CPU (refused) measured the CPU: not a GPU win.
@@ -224,6 +233,7 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
                 "noise": (noise(&times[i]) * 1e4).round() / 1e4, "win_vs_cpu": (win * 1e4).round() / 1e4,
                 "margin_needed": if i == 0 { Value::Null } else { json!((need * 1e4).round() / 1e4) },
                 "agrees": agrees, "max_ev_gap_pot": (post * 1e5).round() / 1e5, "flops_on_gpu": on_gpu[i],
+                "gpu_every_flop_max_ev_gap_pot": if i == 0 { Value::Null } else { json!((gpu_post * 1e5).round() / 1e5) },
                 "cpu_one_step_spread_pot": (spread * 1e5).round() / 1e5,
             }));
         }
