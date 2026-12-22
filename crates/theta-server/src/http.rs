@@ -718,9 +718,15 @@ fn legacy_page(path: &str) -> Option<&'static str> {
 
 /// For work on the GUI: with `THETA_WEB_DIR` set to `crates/theta-server/web`, its files are read
 /// from there on every request instead of from the binary, so an edit shows on reload.
+/// Whether `file` (a request path) names a file inside THETA_WEB_DIR: no empty or dot parts, and no `\\` or `:`,
+/// which Windows reads as separators and drives (`a\\..\\..\\x.md`, `C:x.md` left the folder there).
+fn development_path(file: &str) -> bool {
+    !file.split('/').any(|part| part.is_empty() || part.starts_with('.') || part.contains(['\\', ':']))
+}
+
 fn development_file(file: &str, reading: bool) -> Option<Reply> {
     let dir = std::env::var_os("THETA_WEB_DIR")?;
-    if file.split('/').any(|part| part.is_empty() || part.starts_with('.')) {
+    if !development_path(file) {
         return None;
     }
     let content_type = match file.rsplit('.').next()? {
@@ -812,7 +818,17 @@ fn foreign_origin(request: &Request) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{host_name, Hosts, ASSETS};
+    use super::{development_path, host_name, Hosts, ASSETS};
+
+    #[test]
+    fn development_files_stay_in_their_folder() {
+        for ok in ["app/index.html", "app/js/api.js"] {
+            assert!(development_path(ok), "{ok}");
+        }
+        for bad in ["../x.md", "app/../x.md", "a\\..\\..\\x.md", "C:x.md", "app/C:\\x.md", ".git/x", "app//x.js", ""] {
+            assert!(!development_path(bad), "{bad}");
+        }
+    }
     use std::path::Path;
 
     #[test]
