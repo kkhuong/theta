@@ -1289,7 +1289,7 @@ impl Session {
         h.finished = true;
         let t = &h.table;
         let bbf = t.structure.big_blind as f64;
-        let ante_me: i64 = t.log.iter().filter(|a| a.seat == HUMAN && a.kind == Kind::Ante).map(|a| a.amount).sum();
+        let ante_me: i64 = t.ante_paid(HUMAN);
         let net = t.net[HUMAN] as f64 / bbf;
         let (aiev, eq) = match t.allin_street() {
             Some(s) => {
