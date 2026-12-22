@@ -48,6 +48,13 @@
    "args": {
     "handle": "g-inc"
    }
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "g-inc"
+   },
+   "quiet": true
   }
  ]
 }
