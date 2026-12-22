@@ -94,3 +94,31 @@ fn chip_ev_spots_have_no_icm_units() {
     assert!(n["grid"].as_object().unwrap().values().all(|c| c.get("icm_units").is_none()));
     call("postflop_close", json!({"handle": "ev-units-chips"}));
 }
+
+#[test]
+fn saved_icm_spots_keep_their_units_when_loaded() {
+    let dir = std::env::temp_dir().join(format!("theta-ev-units-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("icm.cfr");
+    let mut s = spot("ev-units-save", json!({"model": "icm", "payouts": [50, 30, 20]}));
+    s["save"] = json!(file.to_string_lossy());
+    call("postflop_solve", s);
+    let before = call("postflop_node", json!({"handle": "ev-units-save", "line": "", "hands": true}));
+    call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "ev-units-loaded"}));
+    let after = check_node("ev-units-loaded", "", [30.0, 40.0, 40.0], "oop");
+    assert_eq!(after["ev_units"], before["ev_units"]);
+    // The saved strategies are rounded (f32 on disk): the EVs agree to about 1e-6 relative.
+    for k in ["chips_in_play", "prizes_left", "pot", "table_ev"] {
+        assert!(close(f(&after["icm_units"][k]), f(&before["icm_units"][k]), 1e-4), "{k}: {} vs {}", after["icm_units"], before["icm_units"]);
+    }
+    assert!(close(f(&after["icm_units"]["oop"]["cste"]), f(&before["icm_units"]["oop"]["cste"]), 1e-4));
+    // The same EVs in payout units, cell by cell (a loaded spot used to read its EVs back in chips).
+    for (class, c) in before["grid"].as_object().unwrap() {
+        if let Some(ev) = c["ev"].as_f64() {
+            assert!(close(f(&after["grid"][class]["ev"]), ev, 1e-4), "{class}: {} vs {ev}", after["grid"][class]["ev"]);
+        }
+    }
+    call("postflop_close", json!({"handle": "ev-units-save"}));
+    call("postflop_close", json!({"handle": "ev-units-loaded"}));
+    let _ = std::fs::remove_dir_all(&dir);
+}
