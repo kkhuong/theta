@@ -143,7 +143,8 @@ impl Cache {
     pub fn key(&self, name: &str, args: &Value) -> String {
         let canon = canonical(name, args);
         let post = &canon["postflop"];
-        let leafnet = name == "nash" && (post["type"] == "leafnet" || post == "leafnet");
+        // The answers the leaf nets make: `leafnet`, and `three_way` (the three-player net, also under `realization`).
+        let leafnet = name == "nash" && (post["type"] == "leafnet" || post == "leafnet" || post["three_way"] == true);
         let text = format!(
             "theta solve cache {FORMAT}\n{}\n{}\n{}\n{name}\n{}{}",
             self.version,

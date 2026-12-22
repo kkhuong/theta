@@ -150,7 +150,8 @@ fn hands_and_settings_that_differ_never_share_a_file() {
 #[ignore = "a helper: the_solve_cache_knows_the_leaf_net runs it with its own environment"]
 fn child_solves_through_the_solve_cache() {
     let Ok(out) = std::env::var("THETA_TEST_OUT") else { return };
-    let mut args = spot(json!({"type": "leafnet"}), json!({}));
+    let post = std::env::var("THETA_TEST_POSTFLOP").map_or(json!({"type": "leafnet"}), |p| serde_json::from_str(&p).unwrap());
+    let mut args = spot(post, json!({}));
     args.as_object_mut().unwrap().remove("cache");
     std::fs::write(out, solve(&args).to_string()).unwrap();
 }
@@ -186,4 +187,49 @@ fn the_solve_cache_knows_the_leaf_net() {
     let switched = run(Some(&other));
     assert_ne!(switched["cached"], true, "another net: solved, not the old net's answer");
     assert_ne!(first["ev"], switched["ev"]);
+}
+
+/// The same for the three-player net (`three_way`, named by THETA_LEAFNET3), with the flops valued by the leaf net and
+/// by exact solves: until 2026-12-22 the solve cache's key held no three-player net, and a `three_way` solve under
+/// `realization` no net at all, so a switched net was answered with the old net's solve.
+#[test]
+fn the_solve_cache_knows_the_three_player_net() {
+    use theta_preflop::realize::leafnet::{LeafNet, Mlp};
+    use theta_preflop::realize::leafnet3::INPUTS3;
+    let dir = TempDir::new("leafnet3-identity");
+    let net = |seed: u64, zero: bool| {
+        let mut m = Mlp::new(&[INPUTS3, 8, 8, 1], seed);
+        if zero {
+            m.params.iter_mut().flatten().for_each(|x| *x = 0.0);
+        }
+        LeafNet { mean: vec![0.0; INPUTS3], std: vec![1.0; INPUTS3], nets: vec![m], meta: json!({}) }.to_bytes()
+    };
+    let (zero, other) = (dir.path().join("zero.tdat"), dir.path().join("other.tdat"));
+    std::fs::write(&zero, net(1, true)).unwrap();
+    std::fs::write(&other, net(7, false)).unwrap();
+    let realization = json!({"type": "realization", "three_way": true, "max_spots": 0, "cache_dir": ""});
+    for (k, post) in [json!({"type": "leafnet", "three_way": true}), realization].into_iter().enumerate() {
+        let run = |net: &std::path::Path| -> Value {
+            let out = dir.path().join("out.json");
+            let o = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "child_solves_through_the_solve_cache", "--ignored"])
+                .env("THETA_TEST_OUT", &out)
+                .env("THETA_TEST_POSTFLOP", post.to_string())
+                .env("THETA_CACHE", "on")
+                .env("THETA_CACHE_DIR", dir.path().join(format!("cache{k}")))
+                .env_remove("THETA_LEAFNET")
+                .env("THETA_LEAFNET3", net)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout));
+            serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap()
+        };
+        let (first, again) = (run(&zero), run(&zero));
+        let three = first["realization"]["rounds"][0]["ends"].as_array().unwrap().iter().filter(|e| e["source"] == "leafnet3").count();
+        assert!(three > 0, "{post}: the hand has three-way ends valued by the net");
+        assert_eq!((first["cached"] == true, again["cached"] == true), (false, true), "{post}: the same net: answered from the cache");
+        let switched = run(&other);
+        assert_ne!(switched["cached"], true, "{post}: another three-player net: solved, not the old net's answer");
+        assert_ne!(first["ev"], switched["ev"], "{post}");
+    }
 }
