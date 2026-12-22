@@ -69,6 +69,27 @@ over 96 runs per engine that differ by one part in a million in the starting wei
 
 @@TIMINGS@@
 
+## Suit twins (2026-12-22)
+
+`gpu3_suit_twins_keep_one_strategy` (Metal and CubeCL): on a reduced tree, hands that are suit twins must keep one
+strategy (within 1e-4 in probability, and no further apart than the CPU's own reduced solve plus 1e-4), and the reduced
+solve must match the backend's and the CPU's full-tree solves within 0.2 % of the pot. `gpu3_suit_twins_over_time`
+(ignored, an experiment) runs the check to 400 iterations on the turn and a flop. Raw: `raw/twins_2026-12-22.txt`.
+
+No drift case was found. The largest strategy difference between twins (Metal, the probability of one action):
+
+| spot | 40 | 150 | 400 | CPU at 400 |
+|---|---|---|---|---|
+| turn, sums | 7.2e-7 | 1.6e-6 | 3.5e-5 | 2.1e-6 |
+| turn, last iterate | 7.2e-7 | 2.9e-6 | 4.9e-5 | 4.3e-6 |
+| flop, sums | 4.4e-5 | 4.0e-5 | 4.0e-5 | 4.3e-5 |
+| flop, last iterate | 6.1e-5 | 4.0e-5 | 4.0e-5 | 2.0e-4 |
+
+On the turn the GPU's twin gap grows with the iterations (f32 sums), but it is about 1,000 times smaller than a
+visible change. Reduced and full trees agree on the EVs within 0.4 % of the pot in every run. Before convergence the
+gains differ by up to 2.4 % of the pot (the flop's last iterate at 40 iterations). The CPU's own gap between its
+reduced and full solves was not measured, so that figure has no baseline yet.
+
 ## After this (estimates)
 
 | item | estimate |
