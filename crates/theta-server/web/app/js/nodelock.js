@@ -48,6 +48,18 @@ export const comboText = (c) => c.replace(/[shdc]/g, (x) => '♠♥♦♣'[SUIT_
 
 const STREETS = { 3: 'flop', 4: 'turn', 5: 'river' };
 
+// Hand classes as theta-cards' categories.rs names them (MADE / DRAWS, best first) and their labels.
+const MADE = [['straight_flush', 'Straight flush'], ['quads', 'Quads'], ['full_house', 'Full house'], ['flush', 'Flush'], ['straight', 'Straight'],
+  ['set', 'Set'], ['trips', 'Trips'], ['two_pair', 'Two pair'], ['overpair', 'Overpair'], ['top_pair_top_kicker', 'Top pair, top kicker'],
+  ['top_pair_good_kicker', 'Top pair, good kicker'], ['top_pair_weak_kicker', 'Top pair, weak kicker'], ['pocket_below_top', 'Pocket pair below top pair'],
+  ['middle_pair', 'Middle pair'], ['weak_pair', 'Weak pair'], ['ace_high', 'Ace high'], ['king_high', 'King high'], ['nothing', 'Nothing']];
+const DRAWS = [['combo_draw', 'Combo draw'], ['nut_flush_draw', 'Nut flush draw'], ['flush_draw', 'Flush draw'], ['oesd', 'Open-ended'],
+  ['gutshot', 'Gutshot'], ['backdoor_flush', 'Backdoor flush draw'], ['overcards', 'Overcards']];
+const CLASS_LABEL = new Map([...MADE, ...DRAWS]);
+const CLASS_RANK = new Map([...MADE, ...DRAWS].map(([k], i) => [k, i]));
+/** Rows of a class map in strength order, labelled. */
+const ranked = (m) => [...m].sort(([a], [b]) => (CLASS_RANK.get(a) ?? 99) - (CLASS_RANK.get(b) ?? 99)).map(([k, xs]) => [CLASS_LABEL.get(k) || k, xs]);
+
 /** An action's short name: Check, Call, Fold, All-in, bNN / rNN (% of the pot). */
 export function actName(a) {
   if (a.allin) return 'All-in';
@@ -77,6 +89,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     shares: theory.slice(), pin: null, moved: false,
     paint: deco.map((a, i) => (i === deco.length - 1 ? 1 : 0)),
     painted: new Map(), // key (class "AKs" or combo "AhKh") -> mix by action index
+    inSim: new Set(), // combos the sim already holds nodelocked here (postflop_locks)
     hist: [], hand: null, suits: 'all', study: null, locks: null, busy: false,
   };
 
@@ -95,6 +108,8 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     return x.strategy || new Array(n).fill(0);
   }
   const isPainted = (x) => st.painted.has(x.hand) || st.painted.has(classOf(x.hand));
+  /** Painted here, or nodelocked in the sim already. */
+  const isMarked = (x) => isPainted(x) || st.inSim.has(x.hand);
   const mean = (xs) => {
     const m = new Array(n).fill(0);
     const w = xs.reduce((s, x) => s + x.weight, 0);
@@ -230,7 +245,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
       let x0 = 0;
       const stops = [];
       for (const a of deco) { const v = m[a.index] * 100; if (v <= 0.05) continue; stops.push(`${a.color} ${x0}%`, `${a.color} ${x0 + v}%`); x0 += v; }
-      const some = xs.filter(isPainted).length;
+      const some = xs.filter(isMarked).length;
       const locked = some === xs.length || (st.mode === 'range' && st.moved);
       const partial = !locked && some > 0;
       const c = h('button', { type: 'button', class: 'nl-cell', style: { background: `linear-gradient(to right, ${stops.join(', ')})` },
@@ -270,7 +285,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
       const b = BK.find(([, lo, hi]) => p.equity >= lo && p.equity < hi);
       if (b) add(buckets, b[0]);
     }
-    groups.push(['HANDS', [...made]], ['DRAWS', [...draws]], ['EQUITY', BK.map(([k]) => [k, buckets.get(k) || []]).filter(([, xs]) => xs.length)]);
+    groups.push(['HANDS', ranked(made)], ['DRAWS', ranked(draws)], ['EQUITY', BK.map(([k]) => [k, buckets.get(k) || []]).filter(([, xs]) => xs.length)]);
     const suits = h('div', { class: 'row' }, label('SUITS'), [['all', 'All suits'], ['suited', 'Suited only'], ['offsuit', 'Offsuit only']]
       .map(([v, t]) => h('button', { type: 'button', class: `btn sm${st.suits === v ? ' on' : ''}`, 'aria-pressed': String(st.suits === v), onclick: () => { st.suits = v; draw(); } }, t)));
     return h('div', { class: 'nl-classes' }, suits, groups.map(([t, rows]) => h('div', null, label(t), rows.map(([name, xs]) => {
@@ -289,7 +304,8 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     const card = (t) => h('span', { style: { color: suitCol[t[1]] } }, comboText(t));
     const row = (c) => {
       const x = byHand.get(c);
-      const cards = h('td', { class: 'nl-combo' }, card(c.slice(0, 2)), card(c.slice(2)));
+      const cards = h('td', { class: 'nl-combo' }, card(c.slice(0, 2)), card(c.slice(2)),
+        x && !isPainted(x) && st.inSim.has(x.hand) ? h('span', { class: 'nl-insim', title: 'Nodelocked in the sim' }, lockIcon(10)) : null);
       const dead = onBoard.has(c.slice(0, 2)) || onBoard.has(c.slice(2));
       if (dead || !x) {
         return h('tr', { class: 'nl-out', title: dead ? 'Shares a card with the board' : `Not in ${who}'s range here` }, cards,
@@ -310,6 +326,9 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
 
   async function loadLocks() {
     try { st.locks = await run('postflop_locks', { handle }); } catch { st.locks = { details: [], held: [] }; }
+    const here = (st.locks.details || []).find((d) => d.path === path);
+    st.inSim = new Set(!here ? [] : here.kind === 'all' ? live.map((x) => x.hand) : (here.hands || []).flatMap((c) => [c, c.slice(2) + c.slice(0, 2)]));
+    drawCentre();
     drawRight();
   }
 

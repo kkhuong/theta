@@ -2336,7 +2336,7 @@ dd.im-v-mistake { color: var(--danger); }
 }
 
 /* ---------- nodelock panel (nodelock.js; mockup, branch theta-nodelock-parity) ---------- */
-.nl-dlg { width: min(1400px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+.nl-dlg { width: min(1400px, calc(100vw - 24px)); min-height: min(740px, calc(100vh - 24px)); max-height: calc(100vh - 24px); }
 .nl-dlg > header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .nl-dlg > header h2 { margin: 0; font-size: 18px; }
 .nl-body { display: flex; gap: 14px; padding: 14px; align-items: flex-start; background: var(--surface-2); }
@@ -2369,7 +2369,7 @@ dd.im-v-mistake { color: var(--danger); }
 .nl-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--surface-3); min-width: 40px; }
 .nl-bar > span { height: 100%; }
 .nl-total { height: 14px; }
-.nl-grid { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px; width: 100%; max-width: 640px; margin: 0 auto; }
+.nl-grid { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px; width: 100%; max-width: min(640px, calc(100vh - 260px)); margin: 0 auto; }
 .nl-cell { position: relative; aspect-ratio: 1 / 1; min-width: 0; border: 0; padding: 0; cursor: pointer; overflow: hidden; border-radius: 2px; }
 .nl-cell:hover { outline: 2px solid var(--text); outline-offset: -2px; z-index: 1; }
 .nl-cell.out { background: var(--surface-2); cursor: default; }
@@ -2383,7 +2383,9 @@ dd.im-v-mistake { color: var(--danger); }
 .nl-cbar .nl-bar { height: 14px; }
 .nl-pdot { position: absolute; right: 3px; bottom: 3px; width: 6px; height: 6px; border-radius: 50%; background: #1a1a1a; box-shadow: 0 0 0 1.5px #fff; }
 .nl-combo span + span { margin-left: 1px; }
+.nl-classes { max-height: calc(100vh - 260px); overflow-y: auto; padding-right: 4px; }
 .nl-combo { font-weight: 600; white-space: nowrap; }
+.nl-insim { margin-left: 6px; color: var(--text-3); }
 .nl-ctbl tr.nl-out td { color: var(--text-3); }
 .nl-ctbl tr.nl-out .nl-combo span { opacity: .45; }
 .nl-ctbl tr.nl-on { background: var(--accent-soft, #eef3ff); }
