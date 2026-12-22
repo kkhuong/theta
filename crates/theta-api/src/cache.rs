@@ -82,7 +82,9 @@ const IGNORED: [&str; 12] = [
 const WRITES: [&str; 4] = ["save_viewer", "export", "json_export", "pio_export"];
 
 /// Entry layout; a change makes older entries misses.
-const FORMAT: u64 = 1;
+/// 2: the answer (`json`, `text`) is kept as one string (`body`) with its SHA-256 (`sum`): a damaged entry (a flipped
+/// digit is still JSON) is found and solved again, not served. The tree file's own SHA-256 is `artifact_sum`.
+const FORMAT: u64 = 2;
 
 const DEFAULT_MB: u64 = 2048;
 
@@ -286,9 +288,19 @@ impl Cache {
     fn lookup(&self, name: &str, key: &str, plan: &Plan) -> Option<Output> {
         let path = self.entry(key);
         let bytes = std::fs::read(&path).ok()?;
-        let entry: Value = match serde_json::from_slice(&bytes) {
-            Ok(v) => v,
-            Err(_) => {
+        let entry: Value = match serde_json::from_slice::<Value>(&bytes).ok().and_then(|mut e| {
+            // The answer, checked against its sum, put back where the rest of this function reads it.
+            let body = e["body"].as_str()?;
+            if e["sum"].as_str() != Some(sha256_hex(body.as_bytes()).as_str()) {
+                return None;
+            }
+            let body: Value = serde_json::from_str(body).ok()?;
+            e["json"] = body["json"].clone();
+            e["text"] = body["text"].clone();
+            Some(e)
+        }) {
+            Some(v) => v,
+            None => {
                 self.remove(key);
                 return None;
             }
@@ -305,7 +317,8 @@ impl Cache {
         }
         let artifact = entry["artifact"].as_str().map(|ext| self.artifact(key, ext));
         if let Some(a) = &artifact {
-            if !a.is_file() {
+            let whole = std::fs::read(a).ok().is_some_and(|b| entry["artifact_sum"].as_str() == Some(sha256_hex(&b).as_str()));
+            if !whole {
                 self.remove(key);
                 return None;
             }
@@ -372,6 +385,7 @@ impl Cache {
     ) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let mut ext_stored = Value::Null;
+        let mut artifact_sum = Value::Null;
         if let Some((from, ext, moved)) = artifact {
             let ext = if ext.is_empty() { "theta".to_string() } else { ext };
             let to = self.artifact(key, &ext);
@@ -388,12 +402,14 @@ impl Cache {
                 return Err("could not keep the solved tree".into());
             }
             ext_stored = json!(ext);
+            artifact_sum = std::fs::read(&to).map(|b| json!(sha256_hex(&b))).map_err(|e| e.to_string())?;
         }
+        let body = serde_json::to_string(&json!({"json": json, "text": text})).map_err(|e| e.to_string())?;
         let stored_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let entry = json!({
             "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_preflop::compat::name(),
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
-            "artifact": ext_stored, "json": json, "text": text,
+            "artifact": ext_stored, "artifact_sum": artifact_sum, "sum": sha256_hex(body.as_bytes()), "body": body,
         });
         let tmp = self.dir.join(format!("{key}.json.tmp"));
         std::fs::write(&tmp, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -977,4 +993,8 @@ mod tests {
         unseeded.as_object_mut().unwrap().remove("seed");
         assert_eq!(cache.key("nash", &mc(1)), cache.key("nash", &unseeded), "the default seed is 1");
     }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
