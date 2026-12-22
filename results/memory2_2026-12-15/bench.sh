@@ -15,7 +15,7 @@
 # (Play's exact street re-solve). Every repeat is a fresh process under /usr/bin/time -l; the raw
 # lines (the program's JSON, then wall / user / sys seconds and peak RSS bytes) go to
 # raw/LABEL_CASE.txt. All 11 threads (rayon default). No ante anywhere (postflop trees: the pot is
-# dead money at the root). Take the benchmark lock first (mkdir /Users/kkhuong/Code/.bench_lock).
+# dead money at the root). Take the benchmark lock first (mkdir ~/Code/.bench_lock).
 set -euo pipefail
 BIN=$1 LABEL=$2 CASE=$3 REPS=${4:-3}
 HERE=$(cd "$(dirname "$0")" && pwd)

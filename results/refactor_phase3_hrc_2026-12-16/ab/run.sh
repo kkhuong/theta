@@ -12,13 +12,13 @@
 #   node_hrcz   theta load HAND.hrcz --node 20000              (one node through idx.dat)
 #   node_theta  theta load HAND.theta --node 20000
 # Fingerprint: sha256 of the written file (converts) or of stdout (loads). Writes OUT_DIR/runs.tsv.
-# Takes the shared benchmark lock (/Users/kkhuong/Code/.bench_lock) as scripts/bench.sh does: waits for no
+# Takes the shared benchmark lock (~/Code/.bench_lock) as scripts/bench.sh does: waits for no
 # rustc / cargo and a 1-minute load under BENCH_MAX_LOAD (3); BENCH_NO_WAIT=1 takes the lock as soon as it is free
 # (on a busy machine: base and new still alternate, so the load falls on both alike; meta.txt records it).
 # Settings: THETA_CACHE=off THETA_TUNE=off; HRC mode off (theta's own numbers).
 set -u
 BASE=$1 NEW=$2 HAND=$3 OUT=$4 ROUNDS=${5:-5}
-LOCK=${BENCH_LOCK:-/Users/kkhuong/Code/.bench_lock}
+LOCK=${BENCH_LOCK:-$HOME/Code/.bench_lock}
 MAX_LOAD=${BENCH_MAX_LOAD:-3}
 export THETA_CACHE=off THETA_TUNE=off
 unset THETA_COMPAT

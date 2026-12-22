@@ -6,11 +6,11 @@
 #
 #   scripts/eval-exhaustive.sh            (release build; uses every core)
 #
-# The run is timed, so it takes the shared benchmark lock (as scripts/bench.sh, /Users/kkhuong/Code/.bench_lock or
+# The run is timed, so it takes the shared benchmark lock (as scripts/bench.sh, ~/Code/.bench_lock or
 # $BENCH_LOCK) after building, and releases it when done.
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-LOCK=${BENCH_LOCK:-/Users/kkhuong/Code/.bench_lock}
+LOCK=${BENCH_LOCK:-$HOME/Code/.bench_lock}
 cd "$HERE"
 cargo test --release -p theta-cards --test eval_exhaustive --no-run
 while ! mkdir "$LOCK" 2>/dev/null; do
