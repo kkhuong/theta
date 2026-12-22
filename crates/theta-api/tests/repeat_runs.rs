@@ -299,6 +299,13 @@ fn unstamp(s: &str) -> String {
     }
 }
 
+/// What a fresh run must repeat exactly: a Monte Carlo run on several threads samples differently each time
+/// (cache.rs: only a cache hit repeats it), so it is compared only where the cache answers.
+fn repeatable(mut all: BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+    all.remove("Monte Carlo, 3 threads");
+    all
+}
+
 /// An answer without what may differ between two runs: times, readings of the machine, and what the cache adds.
 fn plain(v: &Value, tmp: &Path, handle: &str) -> Value {
     let timing = |k: &str| {
@@ -460,7 +467,8 @@ fn after_a_cancelled_or_killed_run() {
     let want = reference();
     let p = Place::new("stopped");
     p.all(json!({"cancel": true}));
-    let mut bad = same("after cancelled runs", &want, &p.all(json!({})), "");
+    let want = repeatable(want);
+    let mut bad = same("after cancelled runs", &want, &repeatable(p.all(json!({}))), "");
     // Killed at several moments of a cold run, then run again on what each left behind.
     for wait in [150, 400, 900] {
         let p = Place::new("killed");
@@ -468,7 +476,7 @@ fn after_a_cancelled_or_killed_run() {
         std::thread::sleep(std::time::Duration::from_millis(wait));
         let _ = c.kill();
         let _ = c.wait();
-        bad.extend(same(&format!("after a run killed at {wait} ms"), &want, &p.all(json!({})), ""));
+        bad.extend(same(&format!("after a run killed at {wait} ms"), &want, &repeatable(p.all(json!({}))), ""));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
@@ -477,7 +485,7 @@ fn after_a_cancelled_or_killed_run() {
 /// answer.
 #[test]
 fn damaged_cache_files() {
-    let want = reference();
+    let want = repeatable(reference());
     let mut bad = vec![];
     for (what, damage) in [
         ("cut in half", (|b: &mut Vec<u8>| b.truncate(b.len() / 2)) as fn(&mut Vec<u8>)),
@@ -499,7 +507,7 @@ fn damaged_cache_files() {
             n += 1;
         }
         assert!(n > 20, "{n} files");
-        bad.extend(same(&format!("cache files {what}"), &want, &p.all(json!({})), ""));
+        bad.extend(same(&format!("cache files {what}"), &want, &repeatable(p.all(json!({}))), ""));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
