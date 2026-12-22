@@ -671,6 +671,8 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
                 Err(e) => return Reply::error(400, format!("the request body is not valid JSON: {e}")),
             }
         };
+        // Counted while it runs, so an update asks before its restart stops it.
+        let _calculating = crate::update::Calculating::start();
         return match run_operation(name, &args) {
             Ok(output) => Reply::json(200, &json!({"result": output.json, "text": output.text})),
             Err(Failure::Rejected(message)) => Reply::error(400, message),

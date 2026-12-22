@@ -179,14 +179,37 @@ fn job_runs(id: u64) -> bool {
     theta_api::control::status(id).is_some_and(|status| status["state"] == "running")
 }
 
-/// Calculations a restart would stop: running jobs, and live sessions that are iterating.
+/// Operations answered while the client waits (`POST /api/<operation>`: the app runs nash, load, convert and the
+/// like this way). The guard counts one while it lives.
+static WAITED_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One operation a client is waiting for (see [`running`]); dropped when it is answered or panics.
+pub struct Calculating(());
+
+impl Calculating {
+    pub fn start() -> Calculating {
+        WAITED_ON.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Calculating(())
+    }
+}
+
+impl Drop for Calculating {
+    fn drop(&mut self) {
+        WAITED_ON.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Calculations a restart would stop: running jobs, operations a client is waiting for (they were not counted, so
+/// an update restarted the server in the middle of a solve the app had asked for), and live sessions that are
+/// iterating.
 fn running() -> usize {
+    let waited_on = WAITED_ON.load(std::sync::atomic::Ordering::SeqCst);
     let jobs: Vec<u64> = shared().jobs.clone();
     let jobs = jobs.into_iter().filter(|id| job_runs(*id)).count();
     let live = theta_api::live::summary()["sessions"]
         .as_array()
         .map_or(0, |sessions| sessions.iter().filter(|s| s["state"] == "running" || s["state"] == "building").count());
-    jobs + live
+    jobs + live + waited_on
 }
 
 pub fn status() -> Value {
@@ -378,7 +401,18 @@ pub fn restarted() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::update_rebuilds;
+    use super::{running, update_rebuilds, Calculating};
+
+    /// An operation answered while the client waits (the app's nash, load, convert) was not a running calculation:
+    /// confirming an update restarted the server in the middle of it without the "would be stopped" question.
+    #[test]
+    fn an_operation_a_client_waits_for_is_running() {
+        let before = running();
+        let calculating = Calculating::start();
+        assert_eq!(running(), before + 1);
+        drop(calculating);
+        assert_eq!(running(), before);
+    }
 
     /// A server run from a debug build (or a copy elsewhere) restarted itself after an update: the old program,
     /// still behind, built and restarted again.
