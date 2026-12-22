@@ -1662,7 +1662,9 @@ impl McSolver {
         // into the seed. Until 2026-12-22 every call started the threads' generators from the same seed again, so the
         // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run
         // keeps its seed.
-        let done = self.warm_up + self.iterations;
+        // The deals of a hand read from a file show only in its nodes' counts: the first decision's is mixed in too.
+        let first = self.nodes.iter().find_map(Node::decision).map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
+        let done = self.warm_up + self.iterations + first;
         let seed = if done == 0 { seed } else { seed ^ Rng::for_worker(done, u64::MAX).next_long() };
         self.prepare_runouts();
         let batch = deal_batch();

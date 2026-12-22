@@ -35,3 +35,20 @@ fn a_second_parallel_run_deals_new_hands() {
         assert!((second - first).abs() > 1_000.0, "{threads} threads: the second run summed {second}, the first {first}");
     }
 }
+
+/// A hand read back from its file (no deal count, no generator state) and sampled on with the same seed deals new
+/// hands too: the deals its first decision has seen are mixed into the seed (until 2026-12-22 it dealt the hands the
+/// file was solved with again, the default seed being the same for every call).
+#[test]
+fn a_hand_read_back_deals_new_hands() {
+    for threads in [1, 2] {
+        let mut mc = all_in();
+        mc.run_parallel(20_000, threads, 9);
+        let first = mc.ev_sum()[0];
+        theta_preflop::mc::live::read_back(&mut mc).unwrap();
+        assert_eq!(mc.ev_sum()[0], 0.0);
+        mc.run_parallel(20_000, threads, 9);
+        let second = mc.ev_sum()[0];
+        assert!((second - first).abs() > 1_000.0, "{threads} threads: the run after reading back summed {second}, the first {first}");
+    }
+}
