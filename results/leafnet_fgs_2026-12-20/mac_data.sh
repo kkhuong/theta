@@ -80,6 +80,13 @@ icm $mi $k $mh 100000 $O/data_icm_${m}_w$k.jsonl
   done
 done
 SNAKE=${SNAKE:-snake}
+# The program itself: there, and not older than the code it is built from (an old build lacks the fixes since).
+for b in $(printf "%s" "$LAUNCH" | cut -d'|' -f2 | sort -u); do
+  [ -x "$b/leafnet_data" ] || { echo "pre-flight: no $b/leafnet_data (build it: cargo build --release -p theta-api --example leafnet_data)"; exit 1; }
+  newer=$(find crates/theta-api/examples/leafnet_data.rs crates/theta-api/examples/leafnet_spots crates/theta-preflop/src crates/theta-postflop/src \
+    -newer "$b/leafnet_data" -name '*.rs' 2>/dev/null | head -3)
+  [ -n "$newer" ] && echo "pre-flight: note: $b/leafnet_data is older than $(echo $newer | tr ' ' ',') (rebuild unless that is meant)"
+done
 printf "%s" "$PLAN" | $SNAKE scripts/leafnet_preflight.sn plan || { echo "pre-flight: the plan fails (above); nothing started"; exit 1; }
 existing=$(printf "%s" "$PLAN" | awk '{print $6}' | while read -r f; do [ -s "$f" ] && echo "$f"; done)
 if [ -n "$existing" ]; then
