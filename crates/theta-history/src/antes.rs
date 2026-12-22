@@ -40,7 +40,14 @@ fn of_line(hand: &Hand, line: &str) -> Option<Post> {
         let rest = line[name..].to_lowercase();
         rest.starts_with([' ', ':']).then(|| (seat, rest.trim_start_matches([' ', ':']).to_string()))
     };
-    let (seat, rest) = named(line).or_else(|| named(line.strip_prefix("Player ")?))?;
+    // Bovada names seats by position and marks the hero, whom the parser renames "Hero": "Dealer [ME] : Ante chip 5".
+    let hero = || {
+        let at = line.find(" [ME]")?;
+        let seat = hand.seats.iter().position(|s| s.name == "Hero")?;
+        let rest = line[at + 5..].to_lowercase();
+        rest.starts_with([' ', ':']).then(|| (seat, rest.trim_start_matches([' ', ':']).to_string()))
+    };
+    let (seat, rest) = named(line).or_else(|| named(line.strip_prefix("Player ")?)).or_else(hero)?;
     let what = ["posts ", "post "].iter().find_map(|p| rest.strip_prefix(p)).unwrap_or(&rest);
     let what = what.strip_prefix("the ").unwrap_or(what);
     if let Some(after) = what.strip_prefix("big blind") {
