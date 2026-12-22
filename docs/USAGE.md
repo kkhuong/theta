@@ -97,10 +97,10 @@ a generated one:
   `,` `.` `'` or a space (a lone separator before exactly 3 digits is a thousands separator: `1.234` = 1234),
   `25%` with `prize_pool`. Lines without a place first (headers) are skipped; the places must run from 1st without
   gaps; lines may come in any order.
-- **Standard:** `round(entries x paid_share)` places (Kevin's default 12.5 %, `wsop` 15 %, or `paid_share`), the
+- **Standard:** `round(entries x paid_share)` places (default 12.5 %, `wsop` 15 %, or `paid_share`), the
   whole `prize_pool` paid; the shape is fitted to three real ladders (min cash twice the average buy-in, 1st about
   14 % of a big field, bands from 10th: 10-11, 12-15, then 8s), prizes rounded and 1st takes the rounding.
-- **Multi-flight events** (Kevin's rule): a Day 1 flight is its own tournament: that flight's entries and a standard
+- **Multi-flight events** (our rule): a Day 1 flight is its own tournament: that flight's entries and a standard
   ladder of the prize pool that flight collected (even when Day 2 is not a cash). From Day 2 on, the field is all
   flights combined, with the combined prize pool and the real ladder.
 
@@ -436,8 +436,8 @@ back, with the same numbers, the next time their handle is used.
   chips; 0.01 when a size would otherwise move). GTO Wizard computes raises as exact % (33 % / 55 % of the pot after
   calling) and rounds to 0.05bb: `chip_unit: 5` at 100 chips per bb, with those %, rebuilds its turn raises to the chip
   (the 33.19 % fitted to one node missed eight by up to 0.07bb).
-- **Stopping:** `accuracy` (exploitability in % of the pot; default 0.05 on a flop, 0.5 on a turn or a river: Kevin
-  2026-12-20, results/flop_target_2026-12-20; Fast mode 1.5), `max_iterations` (2000 on a flop, 1200 on a turn or a river: Kevin 2026-12-20), `time_limit`
+- **Stopping:** `accuracy` (exploitability in % of the pot; default 0.05 on a flop, 0.5 on a turn or a river: decided
+  2026-12-20, results/flop_target_2026-12-20; Fast mode 1.5), `max_iterations` (2000 on a flop, 1200 on a turn or a river: decided 2026-12-20), `time_limit`
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
   through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
   `settle` (stop at the target only once the first decisions' frequencies have settled, else flag the answer:
@@ -534,8 +534,8 @@ A player's `ev` and `equity` (also in `values`) are means over his hands weighte
   puts in from the root of the spot. A player who has put $I$ in since the root therefore has
   EV $=$ (its share of the current pot) $- I$; GTO Wizard's EV is that share. At the root, and for a player who has
   put nothing in since, the two are the same.
-- **EQR:** $\mathrm{EQR} = \dfrac{\mathrm{EV} + I}{\mathrm{EQ} \times P}$ with $P$ **GTO Wizard's pot** (Kevin's
-  decision 2026-12-17; measured exactly on GTOW's library, `fixtures/gtow/README.md`): the pot when the street began,
+- **EQR:** $\mathrm{EQR} = \dfrac{\mathrm{EV} + I}{\mathrm{EQ} \times P}$ with $P$ **GTO Wizard's pot** (our
+  decision, 2026-12-17; measured exactly on GTOW's library, `fixtures/gtow/README.md`): the pot when the street began,
   plus the player's own chips on this street, plus those chips once more for the player **facing a bet**
   (`eqr_pot` in the reply, per player; `theta_postflop::eqr::eqr_pot`). With no bet outstanding (a street's first
   decision, after a check) $P$ is the whole pot (`pot`). Facing a bet, $P$ leaves out the bet still to call; the
@@ -597,7 +597,7 @@ at the node, before and after):
   price per action, added as an incentive (value + price x matchup, Pio's `set_incentives_node` semantics, never in the
   reported EVs), tuned between chunks of 10 iterations until the range takes the action as asked; then the node is
   locked at its average strategy and solved on; theta's kernel only).
-- `max_iterations` (default the street's, as `postflop_solve`: 2000 on a flop, 1200 on a turn or a river; Kevin
+- `max_iterations` (default the street's, as `postflop_solve`: 2000 on a flop, 1200 on a turn or a river; decided
   2026-12-20); `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
 - `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
@@ -1075,7 +1075,7 @@ breadth-first kernel's working rows would not fit in half the available memory; 
 neither key. `auto` picks the GPU only where `theta tune` measured it faster on this machine (on an M3 Pro: exact
 bunching); a machine where the GPU is faster gets it from `auto`.
 
-**GPU kernel off the Mac: CubeCL** (Kevin 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
+**GPU kernel off the Mac: CubeCL** (decided 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
 "cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (bounds-checked)"),
 with the wgpu kernel's support below plus, since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21), `storage:
@@ -1094,7 +1094,7 @@ by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR 
 (any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
 on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
 
-**Never silent about the GPU** (Kevin 2026-12-19: users never have to know or decide about the GPU, never wait for it,
+**Never silent about the GPU** (decided 2026-12-19: users never have to know or decide about the GPU, never wait for it,
 and are never left on the CPU silently when a GPU is there):
 - **Hardware is found without a GPU API** (`theta_runtime::sysinfo::gpu_hardware`: Linux `nvidia-smi`,
   `/proc/driver/nvidia/version`, `/sys/class/drm` vendor ids with `lspci` names; macOS the Apple GPU; Windows the video
@@ -1902,7 +1902,7 @@ measured (`measured`), and `batch.device` is new. A format-1 file (CPU and GPU o
 measures again, so auto never picks a mode the file did not measure.
 
 **The device: the fastest path on any machine** (2026-12-19, `results/tune_any_machine_2026-12-19/README.md`;
-Kevin: "never slower" on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
+the "never slower" promise on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
 exact bunching, storage f32 / `-lowmem` / `-compact` / `-16bit` (chip EV and payoffs; 16-bit with bunching runs on the CPU)), `theta tune` races every
 path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Metal's subtree kernel, else its
 breadth-first one; elsewhere the CubeCL kernel on its runtime's device, or the wgpu kernel on the adapter wgpu picks,
@@ -1990,7 +1990,7 @@ the rest. `THETA_TUNE=off` skips the measurement and ignores the file (built-in 
 
 ### Fast mode and Default mode
 
-Two study modes (Kevin's spec, 2026-12-17): **Default** for exact answers at home, **Fast** for answers within a
+Two study modes (specified 2026-12-17): **Default** for exact answers at home, **Fast** for answers within a
 tournament break. The mode is an argument of `postflop_solve` and `nash` (`"mode": "fast" | "default"`, default "default"),
 a CLI flag (`theta postflop solve --mode fast`, `theta nash --mode fast`) and an app setting (Settings → Study mode,
 or the Fast / Default switch in the postflop spot form; remembered on the device). Code: `crates/theta-study/src/mode.rs`
@@ -2000,9 +2000,9 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
 - **Default** is the solve as without a mode: the same arguments give the same answer, bit for bit, and the solve cache
   answers both from one entry. The result only gains `mode` and `accuracy` (below). Its accuracy target, when the call
   gives none: **0.05 % of the pot on a flop**, 0.5 % on a turn or a river (`mode::default_accuracy_pct`; the flop's
-  was 0.5 until 2026-12-20, when Kevin asked for more accuracy: results/flop_target_2026-12-20). The app's postflop
+  was 0.5 until 2026-12-20, when we decided on more accuracy: results/flop_target_2026-12-20). The app's postflop
   form leaves "% of pot" blank for the same default (the placeholder shows it for the board).
-- **Fast, postflop:** stops when exploitability is at most **1.5 % of the pot** (Kevin: "about 1-2 %"), or after
+- **Fast, postflop:** stops when exploitability is at most **1.5 % of the pot** (the spec: about 1-2 %), or after
   **60 seconds** (`time_limit`) with the accuracy it reached. When theta's estimate says the tree would not reach the
   target within a third of that time (the estimate is about 2x optimistic at 1-2 %), it solves a **simpler tree**:
   first at most two bet sizes per street, one raise size and 3 bets + raises per street; then one size on the turn

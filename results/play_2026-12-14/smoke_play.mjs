@@ -3,7 +3,7 @@
 // review, session and history panels. Harness from results/gui_2026-12-14/smoke.mjs.
 // Run: node smoke_play.mjs, with jsdom installed next to it (npm install jsdom@24).
 import { JSDOM } from 'jsdom';
-const WEB = '/Users/kkhuong/Code/theta/crates/theta-server/web/';
+const WEB = new URL('../../crates/theta-server/web/', import.meta.url).pathname;
 const SERVER = 'http://localhost:8797/';
 const realFetch = globalThis.fetch;
 const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: SERVER + 'app/', pretendToBeVisual: true });
