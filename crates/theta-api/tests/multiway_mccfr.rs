@@ -73,3 +73,21 @@ fn mccfr_with_bunching_is_refused() {
     let e = r.expect("no panic").err().expect("an error");
     assert!(e.contains("bunching"), "{e}");
 }
+
+/// MCCFR on the turn (a chance node: the river card is sampled among the cards no player holds): the values add up to
+/// the pot and are close to the full-width solve's.
+#[test]
+fn mccfr_on_the_turn() {
+    let turn = |algorithm: &str, iterations: u32| {
+        let mut a = args(3, algorithm, iterations);
+        a["board"] = json!("Kc Qd 7h 4s");
+        a["bets"] = json!({"bet": [50], "raise": [], "allin": false});
+        a["mccfr_samples"] = json!(500);
+        evs(&solve(a).unwrap(), 3)
+    };
+    let (m, full) = (turn("mccfr", 40), turn("dcfr", 200));
+    assert!((m.iter().sum::<f64>() - 40.0).abs() < 1e-3, "{m:?}");
+    for p in 0..3 {
+        assert!((m[p] - full[p]).abs() < 2.0, "player {p}: mccfr {} vs full width {}", m[p], full[p]);
+    }
+}
