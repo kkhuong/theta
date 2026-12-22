@@ -1240,13 +1240,18 @@ pub fn set_exact_dither(on: bool) {
 /// `floor(x f + u)` with the product and the sum taken exactly (BUGS.md row 7): the default's `(x * f + u).floor()`
 /// in f32 rounds `x f` to 24 bits and then `x f + u` again, so near 65535 only 8 bits of `u` survive (a code goes up
 /// with probability about frac + 1/512, not frac). Here `y = x f` rounded, `e` its exact remainder (`x f = y + e`,
-/// computed in f64, where the 48-bit product is exact; the GPU kernels use `fma(x, f, -y)`, the same bits), and the
-/// step up decided by `frac(y) + e + u >= 1` with exact f32 operations: `d = frac(y) - (1 - u)` is exact for
-/// |y| >= 1 (multiples of 2^-24 under 1), so the probability of each code is exact to the dither's 24 bits; below 1
-/// within 2^-25. The step down (`frac(y) = 0`, `e < 0`, `u < -e`) is the true value just under the integer `y`.
+/// from a fused multiply-add, or in f64 where the 48-bit product is exact; the GPU kernels use `fma(x, f, -y)`: the
+/// same bits), and the step up decided by `frac(y) + e + u >= 1` with exact f32 operations: `d = frac(y) - (1 - u)`
+/// is exact for |y| >= 1 (multiples of 2^-24 under 1), so the probability of each code is exact to the dither's 24
+/// bits; below 1 within 2^-25. The step down (`frac(y) = 0`, `e < 0`, `u < -e`) is the true value just under the integer `y`.
 #[inline]
 pub fn sr16_exact(x: f32, f: f32, u: f32) -> f32 {
     let y = x * f;
+    // The remainder of the product, exact either way (the same bits): a fused multiply-add where the target has one
+    // (one instruction, vectorises), else f64 (no software fma on x86 without FMA).
+    #[cfg(any(target_arch = "aarch64", target_feature = "fma"))]
+    let e = x.mul_add(f, -y);
+    #[cfg(not(any(target_arch = "aarch64", target_feature = "fma")))]
     let e = (x as f64 * f as f64 - y as f64) as f32;
     let fl = y.floor();
     let fr = y - fl;
