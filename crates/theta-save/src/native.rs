@@ -586,15 +586,27 @@ impl Index {
 }
 
 impl Save {
-    /// Writes a `.theta` file through a temporary file next to `path`.
+    /// Writes a `.theta` file through a temporary file next to `path` (named for this process and call, so that two
+    /// writers of one path never share it), synced before it replaces `path`, and removed if anything fails.
     pub fn write_theta_file(&self, path: impl AsRef<std::path::Path>, options: Options) -> Result<(), String> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let path = path.as_ref();
-        let failed = |e: std::io::Error| format!("{}: {e}", path.display());
         let mut temporary = path.as_os_str().to_owned();
-        temporary.push(".tmp");
-        let file = std::fs::File::create(&temporary).map_err(failed)?;
-        self.write_theta(std::io::BufWriter::with_capacity(1 << 20, file), options).map_err(|e| format!("{}: {e}", path.display()))?;
-        std::fs::rename(&temporary, path).map_err(failed)
+        temporary.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let temporary = std::path::PathBuf::from(temporary);
+        let written = (|| -> Result<(), String> {
+            let file = std::fs::File::create(&temporary).map_err(|e| e.to_string())?;
+            let mut buffered = std::io::BufWriter::with_capacity(1 << 20, file);
+            self.write_theta(&mut buffered, options)?;
+            let file = buffered.into_inner().map_err(|e| e.error().to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+            std::fs::rename(&temporary, path).map_err(|e| e.to_string())
+        })();
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(format!("{}: {e}", path.display()));
+        }
+        Ok(())
     }
 }
 
@@ -632,4 +644,34 @@ mod tests {
             assert_eq!(d, &data, "{precision:?}");
         }
     }
+
+    /// Two writers of one path shared the temporary file `<path>.tmp`: their bytes mixed and the mix was renamed in.
+    #[test]
+    fn writers_of_one_path_do_not_share_a_temporary_file() {
+        let td = std::env::temp_dir().join(format!("theta-save-writers-{}", std::process::id()));
+        std::fs::create_dir_all(&td).unwrap();
+        let path = td.join("hand.theta");
+        let save = |n: usize| Save {
+            settings: json!({"n": n, "pad": "x".repeat(200_000 * n)}),
+            state: json!({}),
+            nodes: vec![SavedNode { parent: None, actions: vec![], body: Body::End { data: None } }],
+        };
+        let (a, b) = (save(1), save(2));
+        std::thread::scope(|scope| {
+            for s in [&a, &b] {
+                let path = &path;
+                scope.spawn(move || {
+                    for _ in 0..20 {
+                        s.write_theta_file(path, Options::default()).unwrap();
+                    }
+                });
+            }
+        });
+        let back = Save::read_theta(std::fs::File::open(&path).unwrap()).unwrap();
+        assert!(back == a || back == b);
+        let left: Vec<_> = std::fs::read_dir(&td).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, [std::ffi::OsString::from("hand.theta")], "no temporary file is left");
+        std::fs::remove_dir_all(&td).unwrap();
+    }
+
 }
