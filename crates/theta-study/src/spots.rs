@@ -1147,17 +1147,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let general = payoffs.is_some();
     if let Some(p) = &payoffs {
-        let mut failed: Option<String> = None;
-        e.set_terminal_values(p.start(), |t| match p.outcome_values(t) {
-            Ok(v) => v,
-            Err(err) => {
-                failed.get_or_insert(err);
-                [[0.0; 3]; 2]
-            }
-        })?;
-        if let Some(err) = failed {
-            return Err(format!("equity: {err}"));
-        }
+        set_payoffs(&mut e, p)?;
     }
     if let Some(b) = bunching {
         let (tables, mut info) = bunching::build(b, &a.board, false)?;
@@ -1265,6 +1255,22 @@ pub fn with_presets(args: &Value) -> Result<Value, String> {
 }
 
 /// The settings of a solve, without where it is kept.
+/// Makes the tree's terminals pay the tournament model's values (general-sum).
+fn set_payoffs(e: &mut Engine, p: &icm::Payoffs) -> Result<(), String> {
+    let mut failed: Option<String> = None;
+    e.set_terminal_values(p.start(), |t| match p.outcome_values(t) {
+        Ok(v) => v,
+        Err(err) => {
+            failed.get_or_insert(err);
+            [[0.0; 3]; 2]
+        }
+    })?;
+    match failed {
+        Some(err) => Err(format!("equity: {err}")),
+        None => Ok(()),
+    }
+}
+
 fn spec_of(a: &SolveArgs) -> Value {
     let mut v = json!({"board": a.board, "pot": a.pot, "stack": a.stack, "oop_range": a.oop_range, "ip_range": a.ip_range});
     let m = v.as_object_mut().unwrap();
@@ -2557,9 +2563,17 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let hands = e.hand_order()?;
     // theta-upi's load_tree builds the tree from the session's settings and checks that the file
     // has the same shape, then reads the strategies: the settings come first.
+    // The payout model of the saved spot (its equity and table), for the ICM EV units of postflop_node.
+    let mut payoffs = None;
     if let Some(spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
+        payoffs = match &a.equity {
+            Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack)?),
+            None => None,
+        }
+        .filter(|p| !p.is_chip_ev())
+        .map(Arc::new);
         // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
         // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).
         if !rounding_warnings(&a)?.is_empty() {
@@ -2576,12 +2590,22 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         }
     })?;
     let (pot, stack, board) = read_params(&mut e)?;
+    // A spot saved under a payout model (ICM, bounties): its terminals pay the model's values again, so
+    // EVs read back in payout units (before 2026-12-22 a loaded ICM spot reported chip EVs as "chips").
+    let general = payoffs.is_some();
+    let scale = match &payoffs {
+        Some(p) => {
+            set_payoffs(&mut e, p)?;
+            p.pot_value(pot)?
+        }
+        None => pot,
+    };
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
     let ladders = meta.as_ref().and_then(|m| serde_json::from_value(m["ladders"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, ladders, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None, payoffs: None })
+    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, fast_run: None, payoffs })
 }
 
 #[derive(Deserialize)]
