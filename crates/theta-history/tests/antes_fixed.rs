@@ -155,7 +155,11 @@ fn every_sites_wording() {
                 continue;
             }
             assert_eq!(h.ante_type, AnteType::Regular, "{name}");
-            let bb = h.seats.last().unwrap();
+            // The big blind by the line that posts it (a seat sitting out may come last); XML by the last seat.
+            let posts_bb = h.text.lines().find(|l| l.to_lowercase().contains("big blind") && !l.starts_with("Seat"));
+            let bb = posts_bb
+                .and_then(|l| h.seats.iter().filter(|s| l.contains(s.name.as_str())).max_by_key(|s| s.name.len()))
+                .unwrap_or_else(|| h.seats.last().unwrap());
             let xml = h.text.trim_start().starts_with('<');
             let is_ante = |l: &str| l.to_lowercase().contains("ante") && !l.contains('#') && !l.contains("***") && !l.starts_with("Table") && !l.contains("Level") && !l.contains("ANTE/BLINDS") || xml && (l.contains("type=\"15\"") || l.contains("type=\"ANTE\""));
             let of_bb = |l: &str| if xml { l.contains(&format!("player=\"{}\"", bb.name)) || l.contains(&format!("player=\"{}\"", bb.seat)) } else { l.contains(bb.name.as_str()) };
