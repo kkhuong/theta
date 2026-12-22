@@ -72,12 +72,12 @@ both are about as fast. Neither keeps the old average at full weight.
     the 33 % bet.
   - (b) The stacks edited by +10 % and by -10 % (ICM: the payout stacks too).
   - (c) IP's 75 % bet changed to 100 %.
-- **Chip EV, 8 turns** Ks7d2c4h, Qs8s3s2d, Th9h6c2d, Ah9d4cJs, 8c7c2dKh, Jd5s5h3c, AsKd3h7c, 6h5h4cQd.
+- **Chip EV, 8 turns** (2 players to the flop: BTN vs BB from 8-max) Ks7d2c4h, Qs8s3s2d, Th9h6c2d, Ah9d4cJs, 8c7c2dKh, Jd5s5h3c, AsKd3h7c, 6h5h4cQd.
   - Ranges: GTO Wizard MTTGeneral 40bb BTN vs BB (results/compact_accuracy_2026-12-18), used as the turn ranges
     (an approximation of the flop-checked line).
   - **Ante:** 8-max, ante 0.125bb from every player, taken from the stack (not on top). BTN opens 2.3bb, BB calls.
     The pot is 6.1bb = 610 chips (1bb = 100), with 37.7bb behind. No ante is posted postflop.
-- **ICM, 4 turns** Kh7d2c5s, Qs8s3s2d, Th9h6c2d, Ah9d4cJs.
+- **ICM, 4 turns** (2 players to the flop from a 6-max final table) Kh7d2c5s, Qs8s3s2d, Th9h6c2d, Ah9d4cJs.
   - exp_bench's 6-max final table: payouts 40/25/15/10/6/4. BTN 25bb opens 2.5bb, SB folds, BB 20bb calls.
   - **Ante:** a BB ante of 1bb, posted on top of the blind from the BB's own stack. The pot is 6.5bb = 65 chips
     (1 chip = 0.1bb). BB has 16.5bb behind, BTN 22.5bb, the others 30 / 14.5 / 40 / 12bb.
@@ -159,11 +159,40 @@ Answers:
 
 ## Flops
 
-FLOPS_PLACEHOLDER
+One flop, Ks7d2c, finished before the coordinator paused the sweep at 05:20 to free the machine for merge builds. Th9h6c
+was stopped midway; it is the next run after 07:30 (`flops.sh`).
+- Ranges: narrow (exp_bench's BB defend / BTN open, `THETA_RESOLVE_RANGES=narrow`).
+- Pot and stacks: the 40bb chip-EV ones (ante 0.125bb from every player, from the stack).
+- The light tree; 2 players to the flop (BTN vs BB from 8-max).
+
+| spot | case | cold its | head start | its | its ratio | time ratio | gap after edit/lock % | dEV vs cold % pot (OOP, IP) | freq diff | final gap % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| chip:Ks7d2c | base | 400 | | | | | | | | 0.0490 |
+| chip:Ks7d2c | lock | 340 | theta10 | 0 | 0.00x | 0.00x | 0.0438 | 0.0051, 0.0051 | 0.001 | 0.0438 |
+| chip:Ks7d2c | lock | 340 | gtopen20 | 0 | 0.00x | 0.00x | 0.0438 | 0.0051, 0.0051 | 0.001 | 0.0438 |
+| chip:Ks7d2c | size | 360 | carry20 | 230 | 0.64x | 0.44x | 112.4644 | 0.0048, 0.0048 | 0.004 | 0.0467 |
+| chip:Ks7d2c | stack+ | 450 | carry20 | 240 | 0.53x | 1.02x | 122.1991 | 0.0036, 0.0036 | 0.007 | 0.0485 |
+| chip:Ks7d2c | stack- | 350 | carry20 | 190 | 0.54x | 0.38x | 101.0332 | 0.0069, 0.0069 | 0.003 | 0.0481 |
+
+- Edits on the flop: 0.53x, 0.54x and 0.64x the cold iterations, the same as on the turns.
+- The lock left the old answer at 0.044 % of the pot, inside the 0.05 % target, so neither restart needed an iteration.
+  This is GTOpen's "no restart when the target still holds". Theta's `postflop_lock` always runs at least one chunk,
+  and that chunk's `settle` clears the averages. The re-solve then costs about as much as Theta's restart elsewhere
+  (0.6-0.8x of cold), where it could cost nothing.
+  **Recommended follow-up (not built; study's lock.rs is being changed on theta-nodelock-parity):** measure the gap
+  after the lock before the first chunk, and accept the lock (clear `restart_pending`) when the gap meets the target.
+- Flop wall times are not usable: the load was 57-85 and the same solve ran at 0.4-0.8 s per iteration.
 
 ## Timing on a quiet machine
 
-TIMED_PLACEHOLDER
+`timed.sh` ran under `scripts/bench.sh lock --quiet`, 4 chip turns at 10 threads (`timed/`).
+- The machine never became quiet: load 29-47 after the 30-minute wait, so bench.sh marked the run noisy
+  (`timed/run.log`, `timed/load.txt`).
+- Iterations were identical to the 4-thread sweep, which confirms the counts are deterministic.
+- Per-iteration cost, head start against cold: median 1.01x over the 36 edit pairs of the sweep (range 0.62-2.02x,
+  which is noise). The head start's extra work is the `carry` walk, 0.003-0.3 s in `secs_prep`. So the iteration
+  ratio is the time ratio.
+- A quiet re-timing is still owed (coordinator: after 07:30).
 
 ## Files
 
