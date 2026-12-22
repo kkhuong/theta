@@ -18,8 +18,8 @@
 # KANI_HARNESSES table below whose file is among the files checked (--changed, FILE...) or all of them (--kani),
 # each under its own timeout (KANI_TIMEOUT minutes, default 20; the run counts as failed when it expires) and, on
 # this machine, under the shared benchmark lock (scripts/bench.sh lock) so it never overlaps a timing run (not in CI,
-# where CI=true). A heavy harness (memory or time out of reach for CBMC on the 18 GB Mac or a CI runner; none since
-# the split of 2026-12-22, results/unsafe_gate_2026-12-17) runs only with --kani-heavy. Without Kani installed
+# where CI=true). A heavy harness (over a minute on CI's runner, up to 8: results/unsafe_gate_2026-12-17) runs only
+# with --kani-heavy; CI (kani.yml) passes it. Without Kani installed
 # (~/.kani, `cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup`) the Kani runs are skipped
 # with a notice, not failed (in CI, CI=true, they fail). Each run's summary line ends with its time in seconds.
 #
@@ -37,28 +37,29 @@ HOST=$(rustc -vV | sed -n 's/^host: //p')
 PY=$(command -v snake || command -v python3)
 miri=1; asan=1; kani=1; kani_heavy=0; kani_group=; mode=files; base=origin/main; files=()
 KANI_TIMEOUT=${KANI_TIMEOUT:-20}
-# Kani harnesses: name|crate|file (from theta/)|heavy (1: only with --kani-heavy)|group (a CI job of ci.yml's `kani`
+# Kani harnesses: name|crate|file (from theta/)|heavy (1: locally only with --kani-heavy: over a minute on CI, so
+# not in integrate.sh's --changed runs on the Mac; CI runs every harness)|group (a CI job of ci.yml's `kani`
 # matrix, .github/workflows/kani.yml, runs one group: --kani-group). Keep in step with the `#[kani::proof]` functions
 # and the `kani` fields of safety/unsafe_sites.toml. Split 2026-12-22 into harnesses that each prove one property over
 # a small bounded input (what each proves and its bounds: the doc comments of the `proofs` modules of arena.rs and
 # sweep.rs); the four end-to-end harnesses before them ran out of memory on the Mac or past 60 minutes on CI.
 KANI_HARNESSES=(
   "arena_row_stays_in_its_block|theta-postflop|crates/theta-postflop/src/arena.rs|0|arena"
-  "arena_rows_do_not_overlap|theta-postflop|crates/theta-postflop/src/arena.rs|0|arena"
+  "arena_rows_do_not_overlap|theta-postflop|crates/theta-postflop/src/arena.rs|1|arena"
   "arena_spill_block_holds_its_row|theta-postflop|crates/theta-postflop/src/arena.rs|0|arena"
   "node_boxes_are_aligned_and_in_their_chunk|theta-postflop|crates/theta-postflop/src/arena.rs|0|node-arena"
-  "node_seq_is_aligned_and_in_its_chunk|theta-postflop|crates/theta-postflop/src/arena.rs|0|node-arena"
+  "node_seq_is_aligned_and_in_its_chunk|theta-postflop|crates/theta-postflop/src/arena.rs|1|node-arena"
   "sweep_add_stays_in_bounds|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-reads"
   "sweep_minus_cards_stays_in_bounds|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-reads"
   "sweep_scans_stay_in_bounds_1v1|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
   "sweep_scans_stay_in_bounds_1v2|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
   "sweep_scans_stay_in_bounds_1v3|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
-  "sweep_scans_stay_in_bounds_2v1|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
-  "sweep_scans_stay_in_bounds_2v2|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
-  "sweep_scans_stay_in_bounds_2v3|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
-  "sweep_scans_stay_in_bounds_3v1|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
-  "sweep_scans_stay_in_bounds_3v2|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
-  "sweep_scans_stay_in_bounds_3v3|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
+  "sweep_scans_stay_in_bounds_2v1|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_2v2|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_2v3|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_3v1|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_3v2|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_3v3|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
   "sweep_values_stay_in_bounds_1v1|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
   "sweep_values_stay_in_bounds_1v2|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
   "sweep_values_stay_in_bounds_1v3|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
