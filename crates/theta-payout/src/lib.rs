@@ -7,6 +7,7 @@
 //!   [`quad`] (the integrator and normal distribution they use);
 //! - [`bounty`]: knockout and progressive knockout bounties, mystery bounties;
 //! - [`satellite`]: satellite seats (regular and milestone);
+//! - [`evunits`]: ICM EV units (GTO Wizard's CSTE, CSTE % of pot, TEQ) from a $EV;
 //! - [`ladder`]: payout ladders: the standard ladder of a field and the reader of a pasted lobby table.
 
 // The modules were written inside theta-preflop and name these as `crate::...`.
@@ -17,6 +18,7 @@ pub use theta_runtime::compat::Compat;
 
 pub mod bounty;
 pub mod equity;
+pub mod evunits;
 pub mod ladder;
 pub mod mtt;
 pub mod mtt_de;

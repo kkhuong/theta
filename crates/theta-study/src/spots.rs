@@ -42,6 +42,7 @@ pub use device::{gpu_build_hint, gpu_identity, gpu_ready, gpu_unready_reason, gp
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
+use theta_preflop::evunits;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -79,6 +80,10 @@ struct Spot {
     threads: usize,
     /// Terminals pay a tournament model's values (general-sum): values are in payout units.
     general: bool,
+    /// The tournament model of a general-sum spot built here (not one read from a file): the ICM EV units
+    /// (`icm_units` of postflop_node: $EV against folding, CSTE, CSTE % of pot, TEQ) need its fold values,
+    /// chips in play and prizes left.
+    payoffs: Option<Arc<icm::Payoffs>>,
     /// Each player's best-response gain.
     gaps: [f64; 2],
     /// What "the pot" is worth in the game's units: the pot in chips under chip EV; under a
@@ -877,7 +882,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack)?),
         None => None,
     }
-    .filter(|p| !p.is_chip_ev());
+    .filter(|p| !p.is_chip_ev())
+    .map(Arc::new);
     if payoffs.is_some() && !fast {
         return Err("tournament payoffs (icm, mtt_icm, fgs, bounties, satellites) need algorithm \"theta\" (the default)".into());
     }
@@ -1017,7 +1023,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if a.estimate_only {
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None },
+                          fast_run: None, payoffs: None },
                    json!({"estimate": estimate})));
     }
     if need_mb > limit_mb {
@@ -1144,17 +1150,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let general = payoffs.is_some();
     if let Some(p) = &payoffs {
-        let mut failed: Option<String> = None;
-        e.set_terminal_values(p.start(), |t| match p.outcome_values(t) {
-            Ok(v) => v,
-            Err(err) => {
-                failed.get_or_insert(err);
-                [[0.0; 3]; 2]
-            }
-        })?;
-        if let Some(err) = failed {
-            return Err(format!("equity: {err}"));
-        }
+        set_payoffs(&mut e, p)?;
     }
     if let Some(b) = bunching {
         let (tables, mut info) = bunching::build(b, &a.board, false)?;
@@ -1203,6 +1199,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         upi_touched: false,
         nodelocks: Default::default(),
         fast_run: None,
+        payoffs,
     };
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
@@ -1262,6 +1259,22 @@ pub fn with_presets(args: &Value) -> Result<Value, String> {
 }
 
 /// The settings of a solve, without where it is kept.
+/// Makes the tree's terminals pay the tournament model's values (general-sum).
+fn set_payoffs(e: &mut Engine, p: &icm::Payoffs) -> Result<(), String> {
+    let mut failed: Option<String> = None;
+    e.set_terminal_values(p.start(), |t| match p.outcome_values(t) {
+        Ok(v) => v,
+        Err(err) => {
+            failed.get_or_insert(err);
+            [[0.0; 3]; 2]
+        }
+    })?;
+    match failed {
+        Some(err) => Err(format!("equity: {err}")),
+        None => Ok(()),
+    }
+}
+
 fn spec_of(a: &SolveArgs) -> Value {
     let mut v = json!({"board": a.board, "pot": a.pot, "stack": a.stack, "oop_range": a.oop_range, "ip_range": a.ip_range});
     let m = v.as_object_mut().unwrap();
@@ -2305,6 +2318,12 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             }
         }
     }
+    // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
+    if let (Some(pay), NodeKind::Decision { player: actor, pot, invested, .. }) = (spot.payoffs.clone(), &kind) {
+        if let Err(e) = add_icm_units(&pay, spot.pot, pot + invested[0] + invested[1], *invested, &mut players, *actor, &mut out) {
+            out["icm_units"] = json!({"error": e});
+        }
+    }
     // Ranges per class for both players; the 1326 rows only on request.
     let mut ranges = Map::new();
     for (who, v) in players.iter_mut().enumerate() {
@@ -2331,6 +2350,59 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
     }
     out["players"] = Value::Object(ranges);
     Ok(out)
+}
+
+/// One value in the ICM EV units (theta_preflop::evunits): `ev`, an EV in payout units (null: null),
+/// against `fold`, the same player's value of folding now.
+fn units_json(basis: &evunits::UnitsBasis, ev: &Value, fold: f64) -> Value {
+    match ev.as_f64().map(|x| basis.units(x - fold)) {
+        Some(Ok(u)) => json!({"usd": finite(u.usd), "cste": finite(u.cste), "cste_pot": opt(u.cste_pot), "teq": opt(u.teq)}),
+        _ => Value::Null,
+    }
+}
+
+/// Adds the ICM EV units to a decision's report (GTO Wizard's CSTE, CSTE % of pot, TEQ and $EV against
+/// folding): `icm_units` (the basis: chips in play = every stack + the pot, prizes left, the pot now, the
+/// table $EV = OOP's + IP's $EV here; each player's value of folding now; each player's range in the units),
+/// and `icm_units` on each grid cell, each hand and each class of `class_values`. Nothing for models
+/// without a plain ladder (milestone satellites).
+fn add_icm_units(pay: &icm::Payoffs, spot_pot: f64, pot_now: f64, invested: [f64; 2], players: &mut [Value; 2], actor: usize, out: &mut Value) -> Result<(), String> {
+    let Some(parts) = pay.units_parts(spot_pot) else { return Ok(()) };
+    let (chips, prizes) = parts?;
+    let range_ev = |p: &Value| p["values"]["ev"].as_f64().filter(|x| x.is_finite());
+    // Missing (a player with no range): no table $EV, so no TEQ.
+    let table_ev = range_ev(&players[0]).zip(range_ev(&players[1])).map_or(0.0, |(a, b)| a + b);
+    let basis = evunits::UnitsBasis::new(chips, prizes, pot_now, table_ev)?;
+    let fold = [pay.fold_value(0, invested, pot_now)?, pay.fold_value(1, invested, pot_now)?];
+    out["icm_units"] = json!({
+        "chips_in_play": chips, "prizes_left": prizes, "pot": pot_now, "table_ev": table_ev,
+        "chips_per_payout": basis.chips_per_dollar(),
+        // One payout unit in each unit: every unit is linear in $EV, so a reader converts any EV of this node
+        // (an action's, a combo's) as (EV - fold value) x this.
+        "per_payout": units_json(&basis, &json!(1.0), 0.0),
+        "fold_value": {"oop": fold[0], "ip": fold[1]},
+        "oop": units_json(&basis, &players[0]["values"]["ev"], fold[0]),
+        "ip": units_json(&basis, &players[1]["values"]["ev"], fold[1]),
+        "note": "usd: EV in payout units minus the player's value of folding now; cste = usd x chips_in_play / prizes_left (chips in play: every stack behind plus the pot; prizes left: places 1 to the players left, bounties not included); cste_pot = cste / pot (1 = 100%); teq = usd / table_ev (OOP's + IP's EV here)",
+    });
+    if let Some(grid) = out.get_mut("grid").and_then(Value::as_object_mut) {
+        for cell in grid.values_mut() {
+            cell["icm_units"] = units_json(&basis, &cell["ev"], fold[actor]);
+        }
+    }
+    if let Some(hands) = out.get_mut("hands").and_then(Value::as_array_mut) {
+        for x in hands {
+            x["icm_units"] = units_json(&basis, &x["ev"], fold[actor]);
+        }
+    }
+    for (who, p) in players.iter_mut().enumerate() {
+        if let Some(cv) = p.get_mut("class_values").and_then(Value::as_object_mut) {
+            for v in cv.values_mut() {
+                v["icm_units"] = units_json(&basis, &v["ev"], fold[who]);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn node_text(n: &Value) -> String {
@@ -2519,9 +2591,17 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let hands = e.hand_order()?;
     // theta-upi's load_tree builds the tree from the session's settings and checks that the file
     // has the same shape, then reads the strategies: the settings come first.
+    // The payout model of the saved spot (its equity and table), for the ICM EV units of postflop_node.
+    let mut payoffs = None;
     if let Some(spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
+        payoffs = match &a.equity {
+            Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack)?),
+            None => None,
+        }
+        .filter(|p| !p.is_chip_ev())
+        .map(Arc::new);
         // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
         // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).
         if !rounding_warnings(&a)?.is_empty() {
@@ -2538,6 +2618,16 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         }
     })?;
     let (pot, stack, board) = read_params(&mut e)?;
+    // A spot saved under a payout model (ICM, bounties): its terminals pay the model's values again, so
+    // EVs read back in payout units (before 2026-12-22 a loaded ICM spot reported chip EVs as "chips").
+    let general = payoffs.is_some();
+    let scale = match &payoffs {
+        Some(p) => {
+            set_payoffs(&mut e, p)?;
+            p.pot_value(pot)?
+        }
+        None => pot,
+    };
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
@@ -2545,7 +2635,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let ladders = meta.as_ref().and_then(|m| serde_json::from_value(m["ladders"].clone()).ok()).unwrap_or_default();
     let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
     let nodelocks = lock::Book::with_held(held);
-    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, ladders, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None })
+    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, payoffs })
 }
 
 #[derive(Deserialize)]
@@ -2736,7 +2826,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(), fast_run: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, payoffs: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)
