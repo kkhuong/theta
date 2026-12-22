@@ -157,7 +157,7 @@ fn every_sites_wording() {
             assert_eq!(h.ante_type, AnteType::Regular, "{name}");
             let bb = h.seats.last().unwrap();
             let xml = h.text.trim_start().starts_with('<');
-            let is_ante = |l: &str| l.to_lowercase().contains("ante") && !l.contains('#') && !l.contains("***") && !l.starts_with("Table") || xml && (l.contains("type=\"15\"") || l.contains("type=\"ANTE\""));
+            let is_ante = |l: &str| l.to_lowercase().contains("ante") && !l.contains('#') && !l.contains("***") && !l.starts_with("Table") && !l.contains("Level") && !l.contains("ANTE/BLINDS") || xml && (l.contains("type=\"15\"") || l.contains("type=\"ANTE\""));
             let of_bb = |l: &str| if xml { l.contains(&format!("player=\"{}\"", bb.name)) || l.contains(&format!("player=\"{}\"", bb.seat)) } else { l.contains(bb.name.as_str()) };
             // An XML hand's text is its <game> element alone, without the session's header (tournament, hero): the
             // whole file goes again, and the hand is found by its number.
