@@ -1493,6 +1493,17 @@ impl GpuMultiwayCubecl {
         let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
         let len = p.state_len as usize;
+        Self::build(client, game, df)
+    }
+
+    /// `new` on a client whose double-float the caller has already probed (`gpu_df_cube::df_refusal`; the router does
+    /// once per process).
+    pub(crate) fn new_probed(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
+        let df = std::env::var("THETA_GPU3_DF").map_or(1, |v| v.parse().unwrap_or(1)) > 0;
+        Self::build(client, game, df)
+    }
+
+    fn build(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
         let mut regrets = vec![0f32; len];
         let mut sums = vec![0f32; if p.sums { len } else { 0 }];
         plan::gather_state(game, &p, &mut regrets, &mut sums);

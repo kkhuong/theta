@@ -110,15 +110,25 @@ fn device_refusal() -> Option<String> {
         Ok(Family::Metal) => GpuRun::unavailable_reason(),
         // The device, then whether its compiler keeps double-float sums and products exact.
         #[cfg(feature = "gpu-cubecl")]
-        Ok(Family::Cubecl) => match crate::gpu_cubecl::device() {
-            Ok((client, info)) => crate::gpu_df_cube::df_refusal(&client).map(|why| format!("{}: {why}", info.text())),
-            Err(e) => Some(e),
-        },
+        Ok(Family::Cubecl) => cubecl_refusal(),
         #[cfg(not(feature = "gpu-cubecl"))]
         Ok(Family::Cubecl) => GpuRun::unavailable_reason(),
         Ok(Family::Wgsl) => Some("the WGSL kernel does not run 3-way solves".into()),
         Err(e) => Some(e),
     }
+}
+
+/// The process's CubeCL device (`gpu_cubecl::device`, made once), then whether its compiler keeps double-float sums
+/// and products exact: probed once per process (four canary launches and syncs), not at every check and start.
+#[cfg(feature = "gpu-cubecl")]
+fn cubecl_refusal() -> Option<String> {
+    static PROBE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PROBE
+        .get_or_init(|| match crate::gpu_cubecl::device() {
+            Ok((client, info)) => crate::gpu_df_cube::df_refusal(&client).map(|why| format!("{}: {why}", info.text())),
+            Err(e) => Some(e),
+        })
+        .clone()
 }
 
 #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
@@ -138,7 +148,8 @@ pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
         #[cfg(feature = "gpu-cubecl")]
         name if name.starts_with("cubecl") => {
             let (client, _) = crate::gpu_cubecl::device()?;
-            Ok((name, Box::new(crate::gpu_multiway_cubecl::GpuMultiwayCubecl::new(client, game)?)))
+            // `gpu_refusal` above probed this device's double-float (`cubecl_refusal`): not again.
+            Ok((name, Box::new(crate::gpu_multiway_cubecl::GpuMultiwayCubecl::new_probed(client, game)?)))
         }
         _ => Err("no 3-way GPU kernel in this build".into()),
     }
@@ -214,7 +225,7 @@ mod tests {
         let run = |device: Device, change: &dyn Fn(&mut Game)| {
             let mut g = turn_small().game(false);
             change(&mut g);
-            let r = solve(&mut g, &p, device, &mut |_| {}).unwrap();
+            let r = solve(&mut g, &p, device, &mut || Ok(turn_small().game(false)), &mut |_| {}).unwrap();
             assert_eq!(g.iterations, 10, "{device:?}");
             eprintln!("router {device:?}: {} {:?} ev {:?}", r.backend, r.note, r.outcome.ev);
             r
