@@ -175,7 +175,11 @@ export function fromTurnCards(first, reply, ctx = {}) {
   const rows = cards0.map((c) => {
     const rc = byCard.get(c.card);
     const oop = sideValues(c.ev, c.equity, inv, pot, chip);
-    const ip = sideValues(c.other_ev, c.equity == null ? null : 1 - c.equity, inv, pot, chip);
+    const ipEq = c.equity == null ? null : 1 - c.equity;
+    // IP's own EV (other_ev); reports from before it: the pot minus OOP's, chip EV only.
+    const ip = c.other_ev != null ? sideValues(c.other_ev, ipEq, inv, pot, chip)
+      : { ev: chip && oop.ev != null ? pot - oop.ev : null, eq: ipEq, eqr: null };
+    if (c.other_ev == null) ip.eqr = chip ? eqrOf(ip.ev, ip.eq, pot) : null;
     return {
       id: c.card, cards: [c.card], w: (c.combos || 0) * (rc?.combos || 1), groups: c.groups || cardGroups(board, c.card),
       first: freqsOf(F.acts, c.actions), reply: freqsOf(R.acts, rc?.actions), p: { oop, ip }, settled: null, warn: null,
