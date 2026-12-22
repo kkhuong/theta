@@ -470,7 +470,7 @@ mod tests {
     /// A model whose payouts are not numbers: an error on a fresh hand and on a warm-started one, never "exploitable by 0".
     #[test]
     fn a_hand_with_a_nan_value_is_an_error() {
-        let setup = HandSetup { stacks: vec![1000, 1000], ..HandSetup::default() };
+        let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0);
         let spec = Spec { hand_iters: 50, max_active: 2, ..Spec::new(&[2.0, 1.0], 2000, &setup, 2) };
         let good = EquityModel::Icm { payouts: vec![2.0, 1.0], bounty: None };
         for bad in [f64::NAN, f64::INFINITY] {

@@ -1246,7 +1246,7 @@ mod tests {
         for compressed in [false, true] {
             for before in [0, 10] {
                 let mut g = turn_game();
-                g.set_compression(compressed).unwrap();
+                g.set_compression(compressed);
                 for _ in 0..before {
                     g.iterate();
                 }
