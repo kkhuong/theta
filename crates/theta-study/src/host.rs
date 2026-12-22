@@ -48,6 +48,11 @@ fn host() -> Result<&'static dyn Host, String> {
     HOST.get().copied().ok_or_else(|| "this needs theta-study's host (theta-api: other operations, saved and live Monte Carlo hands), and none is installed".to_string())
 }
 
+/// Whether a host is installed (theta-api installs itself before its first operation).
+pub fn installed() -> bool {
+    HOST.get().is_some()
+}
+
 /// See [`Host::call`].
 pub fn call(operation: &str, args: &Value) -> Result<Output, String> {
     host()?.call(operation, args)
