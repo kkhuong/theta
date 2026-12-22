@@ -1,0 +1,255 @@
+// theta app: the Sims screen for a solved preflop spot (simscreen.js; the redesign's Study and StudyIcm boards): the
+// adapter over the preflop solver's views (solve.js view, handdata.js actionsOf, hand.js) and the preflop panels:
+// Hand (the class's mix, each action's frequency and EV, in ICM as CSTE), Table (every seat: what it did on this
+// line, the blinds posted, the stack behind; the pot), ICM pressure (risk premium and bubble factor between every two
+// players, heat-coloured, the player to act outlined; bubble.js compute) and, with the cEV | ICM | Both switch of the
+// spot card, cEV vs ICM (each action's frequency under ICM and under chip EV, and the hand's; solve.js startCompare).
+// The full browser (locks, the tree, node menu, quiz, exports) is the Lock / Tree tools of the current card.
+//
+//   preflopSims({ edit, classic(path, tab), flop(spotForPostflop) }) -> the sim screen (simscreen.js)
+
+import * as solver from './solve.js';
+import { handTree, joinPath, describeEntry, postflopPlace } from './hand.js';
+import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
+import { seatLabels } from './spot.js';
+import { rangeText } from './range.js';
+import { h, clear, toast, store } from './ui.js';
+import { settings } from './settings.js';
+import { createSimScreen, seg, handPanel } from './simscreen.js';
+import { bb, pct } from './simsmodel.js';
+import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor } from './simspremodel.js';
+import { blindsText } from './tourney.js';
+import { compute as bubbleData } from './bubble.js';
+
+const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
+const lastStep = (path) => { const t = path.slice(1, -1).split(/,\s*(?![^[]*\])/); return t[t.length - 1] || null; };
+
+export function preflopSims({ edit, classic, flop }) {
+  const run0 = solver.current;
+  const spot = run0.spot;
+  const args = spot.args;
+  const chip = args.big_blind || 1;
+  const n = args.stacks.length;
+  const model = args.equity?.model || 'chip_ev';
+  const tournament = model !== 'chip_ev';
+  const f = spot.form || {};
+  let mode = tournament ? 'icm' : 'cev';
+  const startBb = args.stacks.map((s) => s / chip);
+  const seatsOf = (view) => (view.result?.seats ? seatLabels(view.result.seats.length) : spot.seats || seatLabels(n));
+  const seats0 = spot.seats || seatLabels(n);
+  const names = {};
+  (f.names || []).forEach((x, i) => { if (x && seats0[i]) names[seats0[i]] = x; });
+  const stacks = {};
+  seats0.forEach((p, i) => { stacks[p] = startBb[i]; });
+  const compareReady = () => solver.current?.compare?.state === 'idle';
+  const which = () => (tournament && mode === 'cev' && compareReady() ? 'compare' : 'main');
+  const evLabel = () => (tournament && which() === 'main' ? 'CSTE' : 'EV');
+
+  /** The tree and the decision at `path` of a view (main or the chip EV comparison). */
+  async function at(path, w = which()) {
+    const view = await solver.view(path, w);
+    const run = w === 'compare' ? solver.current.compare : solver.current;
+    const tree = handTree(fakeHand(spot, view, `${path}|${run.revision}|sims|${w}`));
+    return { view, tree, node: view.nodes.get(path) || null, seats: seatsOf(view) };
+  }
+  function decision({ view, tree, node, seats }, path) {
+    const acts = actionsOf(spot, tree, node);
+    const state = tree.stateOf(path);
+    const freeCheck = acts.some((a) => a.series === 'check');
+    const list = acts.map((a, i) => {
+      const e = tree.entryOf(path, i);
+      const d = e ? describeEntry(e, chip) : null;
+      const kind = d?.allIn ? 'allin' : actionKind(a);
+      const amount = kind === 'call' ? Math.max(...state.bets) / chip
+        : kind === 'allin' ? (d?.amountBb ?? (state.stacks[node.player] + state.bets[node.player]) / chip) : d?.amountBb;
+      return { token: a.token, kind, amount, frequency: a.frequency, strategy: a.strategy, ev: a.ev, evAvg: a.evAvg, locked: !!node.actions[i].locked };
+    }).filter((a) => !(freeCheck && a.kind === 'fold' && !(a.frequency > 0.0005)));
+    const showEqr = settings.get('preflopEqr') === true;
+    return preflopNode({
+      path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
+      reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
+      scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: list.some((a) => a.locked), reachedText: node.reached_text,
+    });
+  }
+  async function nodeAt(path) {
+    const w = which();
+    const got = await at(path, w);
+    // A decision with everyone else folded (the BB's free check) ends the hand: the BB wins.
+    const alone = got.node ? got.tree.stateOf(path).folded.filter((x) => !x).length <= 1 : false;
+    if (got.node && !alone && !((got.node.street ?? 0) > 0)) return decision(got, path);
+    // The hand ends here, or a flop follows: the table after the action.
+    if (got.node) return preflopEnd({ path, seats: got.seats, bb: chip, state: got.tree.stateOf(path) });
+    const ps = solver.prefixes(path);
+    const parent = ps[ps.length - 2];
+    const up = await at(parent, w);
+    const i = up.node ? up.node.actions.findIndex((a) => a.action === lastStep(path)) : -1;
+    const e = i >= 0 ? up.tree.entryOf(parent, i) : null;
+    if (!e) throw new Error('This line is not in the solve.');
+    return preflopEnd({ path, seats: up.seats, bb: chip, state: e.state });
+  }
+
+  // ---------- the spot card: title, the stage, the blinds; cEV | ICM | Both ----------
+  const anteKind = !(args.ante > 0) ? 'none' : args.ante_type === 'regular' ? 'all' : 'bb';
+  const blinds = blindsText({ sb: args.small_blind, bb: args.big_blind, ante: args.ante || 0, anteKind });
+  const paid = (args.equity?.payouts || []).filter((p) => p > 0).length;
+  const title = spot.quick ? (f.name || 'Tournament spot').replace(/^[a-z0-9_]+: /i, '') : spot.name || `${n}-max`;
+  const num = (x) => Number(x).toLocaleString('en-US');
+  const sub = spot.quick ? `${num(Number(f.left) || n)} of ${Number(f.entries) ? num(f.entries) : '?'} left · ${num((f.payouts || []).filter((p) => p > 0).length || paid)} paid`
+    : tournament ? `${n}-max · ${paid} paid` : `${n}-max · ${bb(Math.min(...startBb))}–${bb(Math.max(...startBb))}`;
+  const modelSeg = tournament ? seg([['cev', 'cEV', 'The same spot solved in chip EV'], ['icm', 'ICM', 'This solve (ICM)'], ['both', 'Both', 'ICM and chip EV side by side']], mode, (v) => setMode(v), { label: 'Model', cls: 'sp-model' }) : null;
+  function setMode(v) {
+    mode = v;
+    if (v !== 'icm' && !solver.current?.compare) solver.startCompare();
+    if (v !== 'icm' && !compareReady()) toast('Solving the spot in chip EV…');
+    reopen();
+  }
+  function reopen() {
+    screen.clearCache();
+    const p = screen.node?.path || '[]';
+    screen.open(p).catch((e) => toast(e.message, 'error'));
+  }
+
+  // ---------- the flop after a call: Postflop with the ranges of this line ----------
+  async function studyFlop(card) {
+    const end = card && screen.line[card.index]?.node;
+    if (!end || end.end !== 'flop' || end.live.length !== 2) { toast('A flop study needs two players with chips behind.'); return; }
+    const ps = solver.prefixes(end.path);
+    const parent = ps[ps.length - 2];
+    const up = await at(parent, 'main');
+    const view = up.view;
+    const i = up.node.actions.findIndex((a) => a.action === lastStep(end.path));
+    const steps = [...lineOf(view.nodes, view.root, parent).slice(0, -1), { node: up.node, taken: i }];
+    const { weights } = rangesAlong(steps, up.tree, spot, n);
+    const st = end.state;
+    const live = up.seats.map((p, k) => k).filter((k) => !st.folded[k]);
+    const [oop, ip] = live.sort((x, y) => postflopPlace(n, args.skip_sb, x) - postflopPlace(n, args.skip_sb, y));
+    flop({
+      pot: st.pot / chip, stack: Math.min(st.stacks[oop], st.stacks[ip]) / chip,
+      oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'),
+      oopSeat: up.seats[oop], ipSeat: up.seats[ip], where: `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`,
+      rake: spot.kind === 'cash' && args.equity?.rake ? args.equity.rake : null,
+    });
+  }
+
+  const adapter = {
+    root: () => '[]',
+    prefixes: (path) => solver.prefixes(path),
+    child: (path, token) => joinPath(path, token),
+    stepOf: (path) => lastStep(path),
+    node: (path) => nodeAt(path),
+    strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
+    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg }),
+    edit,
+    onNode: (nd) => store.set('preflop.simPath', nd.path),
+    cardTools: (nd) => (nd?.type === 'decision' ? [
+      { label: 'Lock', title: 'Lock this decision (the full browser: locks, node menu, best response, quiz)', run: () => classic(nd.path, 'grid') },
+      { label: 'Tree', title: 'The whole decision tree', run: () => classic(nd.path, 'tree') },
+      { label: 'Edit', title: 'Change the spot and solve again', run: () => edit() },
+    ] : []),
+    streetTools: (c) => (c.street === 'FLOP' && c.live?.length === 2 ? [{ label: 'Study the flop', title: 'Postflop with these two ranges, the pot and the stacks', run: () => studyFlop(c) }] : []),
+    panels: [
+      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { evLabel: evLabel() }) },
+      { id: 'table', title: 'Table', column: 'mid', draw: (c) => tablePanel(c) },
+      { id: 'icm', title: 'ICM pressure', tab: 'ICM', column: 'side', when: () => tournament, draw: (c) => pressurePanel(c) },
+      { id: 'both', title: 'cEV vs ICM', tab: 'Both', column: 'mid', when: (nd) => tournament && mode === 'both' && nd.type === 'decision', draw: (c) => bothPanel(c) },
+    ],
+  };
+
+  // ---------- Table ----------
+  function tablePanel(c) {
+    const nd = c.node;
+    const st = nd.state;
+    if (!st) return null;
+    const did = {};
+    for (const s of c.line.slice(0, c.cur)) {
+      if (s.node.type !== 'decision') continue;
+      const a = s.node.actions.find((x) => x.token === s.token);
+      if (a) did[s.node.actor] = a.label;
+    }
+    const sb = args.skip_sb ? null : n - 2;
+    const rows = nd.seats.map((p, i) => {
+      const isActor = nd.type === 'decision' && i === nd.actorIndex;
+      const posted = i === n - 1 ? `Posted ${bb(chip / chip)}` : i === sb ? `Posted ${bb((args.small_blind || 0) / chip)}` : '';
+      const what = isActor ? 'To act' : did[p] || (st.folded[i] ? 'Fold' : posted);
+      return h('tr', { class: `${isActor ? 'sp-actor' : ''}${st.folded[i] ? ' sp-folded' : ''}` },
+        h('td', null, h('b', null, p), names[p] ? h('span', { class: 'sp-name' }, names[p]) : null),
+        h('td', { class: 'sp-did' }, what),
+        h('td', null, st.allIn?.[i] ? 'all-in' : bb(st.stacks[i] / chip)));
+    });
+    return h('div', null,
+      h('div', { class: 'sm-ph' }, h('h2', null, 'Table'), h('span', { class: 'sm-psub' }, `Pot ${bb(st.pot / chip)}`)),
+      h('table', { class: 'sm-tbl sp-table' }, h('tbody', null, rows)));
+  }
+
+  // ---------- ICM pressure ----------
+  let pressure = null;
+  function pressurePanel(c) {
+    const head = h('div', { class: 'sm-ph' }, h('h2', null, 'ICM pressure'), h('span', { class: 'sm-psub', title: 'Row player calling an all-in of the column player: risk premium (the extra equity the call needs over chip EV) and bubble factor' }, 'row vs column · RP · BF'));
+    const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Reading the bubble factors…'));
+    if (!pressure) {
+      const a = { stacks: args.stacks, equity: args.equity, skip_sb: !!args.skip_sb, moving_button: !!args.moving_button, big_blind: chip };
+      pressure = bubbleData(a).catch((e) => { pressure = null; throw e; });
+    }
+    const actor = c.node.type === 'decision' ? c.node.actorIndex : null;
+    pressure.then(({ bf, rp }) => {
+      const rows = pressureRows({ seats: c.node.seats || seats0, stacksBb: startBb, bf: bf.bubble_factors, rp: rp.risk_premiums, actor });
+      const cols = rows.map((r) => r.pos);
+      clear(body, h('div', { class: 'sp-icm-wrap' }, h('table', { class: 'sp-icm', style: { '--n': String(cols.length) } },
+        h('thead', null, h('tr', null, h('th'), cols.map((p) => h('th', null, p)))),
+        h('tbody', null, rows.map((r) => h('tr', { class: r.actor ? 'sp-actor' : '' },
+          h('th', null, h('b', null, r.pos), h('span', null, bb(r.stack))),
+          r.cells.map((x) => (x ? h('td', { title: x.tip, style: { background: pressureColor(x.heat) } }, h('b', null, x.text), h('span', null, x.sub)) : h('td', { class: 'sp-self' })))))))));
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    return h('div', null, head, body);
+  }
+
+  // ---------- cEV vs ICM ----------
+  function bothPanel(c) {
+    const nd = c.node;
+    const head = h('div', { class: 'sm-ph' }, h('h2', null, 'cEV vs ICM'), h('span', { class: 'sm-psub' }, nd.actor));
+    const cmp = solver.current?.compare;
+    if (!cmp || cmp.state !== 'idle') {
+      const p = cmp?.progress;
+      const txt = !cmp ? 'Solving the spot in chip EV…' : cmp.state === 'failed' ? `Chip EV solve failed: ${cmp.error}` : `Solving in chip EV${p?.fraction != null ? ` ${pct(p.fraction, 0)}` : '…'}`;
+      return h('div', null, head, h('p', { class: 'sm-note' }, txt));
+    }
+    const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Reading the chip EV solve…'));
+    const cls = c.sel;
+    at(nd.path, 'compare').then((got) => {
+      if (!got.node) { clear(body, h('p', { class: 'sm-note' }, 'This decision is not in the chip EV tree.')); return; }
+      const other = decision(got, nd.path);
+      const of = (x, a) => x.actions.find((y) => y.token === a.token);
+      const cellA = nd.cells[cls];
+      const cellB = other.cells[cls];
+      clear(body,
+        h('table', { class: 'sm-tbl sp-both' },
+          h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', null, h('span', { class: 'sm-tag sm-tag-s' }, 'ICM')), h('th', null, h('span', { class: 'sm-tag sm-tag-s' }, 'cEV')), h('th', null, 'Δ'))),
+          h('tbody', null, nd.actions.map((a) => {
+            const b = of(other, a);
+            const d = b ? a.freq - b.freq : null;
+            return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(a.freq)), h('td', null, b ? pct(b.freq) : '–'),
+              h('td', null, d == null ? '–' : `${d >= 0 ? '+' : '−'}${pct(Math.abs(d))}`));
+          }))),
+        cls ? h('table', { class: 'sm-tbl sp-both' },
+          h('thead', null, h('tr', null, h('th', null, cls), h('th', null, 'ICM'), h('th', null, 'cEV'))),
+          h('tbody', null, nd.actions.map((a) => {
+            const b = of(other, a);
+            return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label),
+              h('td', null, cellA ? pct(cellA.strategy[a.index] || 0) : '–'), h('td', null, cellB && b ? pct(cellB.strategy[b.index] || 0) : '–'));
+          }))) : null);
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    return h('div', null, head, body);
+  }
+
+  const screen = createSimScreen(adapter);
+  screen.el.classList.add('sp-pre');
+  // The chip EV solve finishing (or moving on): show it where it was asked for.
+  const off = solver.on((what) => {
+    if (what !== 'compare' || mode === 'icm') return;
+    if (compareReady() && mode === 'cev' && evLabel() === 'EV') reopen();
+    else screen.refresh();
+  });
+  const dispose = screen.dispose;
+  screen.dispose = () => { off(); dispose(); };
+  return screen;
+}

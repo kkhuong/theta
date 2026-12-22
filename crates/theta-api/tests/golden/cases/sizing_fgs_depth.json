@@ -1,0 +1,48 @@
+{
+ "about": "sizing_notation and fgs_depth",
+ "steps": [
+  {
+   "op": "sizing_notation",
+   "args": {
+    "preflop": [
+     "2.5 + 1, ai",
+     "3x",
+     "90%",
+     "nonsense"
+    ],
+    "postflop": [
+     "66%, 50g, 2e, 2.5x, 3bb, all-in",
+     "-",
+     "zz"
+    ]
+   }
+  },
+  {
+   "op": "fgs_depth",
+   "args": {
+    "players": 3
+   }
+  },
+  {
+   "op": "fgs_depth",
+   "args": {
+    "players": 6
+   }
+  },
+  {
+   "op": "fgs_depth",
+   "args": {
+    "players": 9,
+    "rules": "2,4,3;5,7,2;2,10,1"
+   }
+  },
+  {
+   "op": "fgs_depth",
+   "args": {
+    "players": 5,
+    "enabled": false,
+    "depth": 2
+   }
+  }
+ ]
+}

@@ -1,0 +1,112 @@
+[
+ {
+  "depth": 25,
+  "nash": {
+   "stacks": [
+    25,
+    25,
+    25,
+    25,
+    25,
+    25,
+    25,
+    25
+   ],
+   "big_blind": 1,
+   "small_blind": 0.5,
+   "ante": 1,
+   "ante_type": "bb_blind_first",
+   "equity": {
+    "model": "chip_ev"
+   },
+   "tree": {
+    "type": "simple",
+    "preflop_sizes": [
+     "2bb",
+     "6bb",
+     "all-in",
+     "all-in"
+    ],
+    "allowed_flats_per_raise": [
+     0,
+     1,
+     1,
+     1,
+     0
+    ]
+   },
+   "engine": "enumerated",
+   "iterations": 1000
+  },
+  "threads": 6,
+  "seconds": 2610.717,
+  "exploitability_bb": [
+   0.0007624379247133106,
+   0.0005365684653604319,
+   0.0019743901411182208,
+   0.0016119903613791564,
+   0.0014202635775184547,
+   0.0015259241786438338,
+   0.0011209615404155215,
+   0.0006116145568135778
+  ],
+  "exploitability_pct_pot": 0.07897560564472883,
+  "decisions": 1408,
+  "version": "theta de3d7a5"
+ },
+ {
+  "depth": 40,
+  "nash": {
+   "stacks": [
+    40,
+    40,
+    40,
+    40,
+    40,
+    40,
+    40,
+    40
+   ],
+   "big_blind": 1,
+   "small_blind": 0.5,
+   "ante": 1,
+   "ante_type": "bb_blind_first",
+   "equity": {
+    "model": "chip_ev"
+   },
+   "tree": {
+    "type": "simple",
+    "preflop_sizes": [
+     "2bb",
+     "6.5bb",
+     "all-in",
+     "all-in"
+    ],
+    "allowed_flats_per_raise": [
+     0,
+     1,
+     1,
+     1,
+     0
+    ]
+   },
+   "engine": "enumerated",
+   "iterations": 1000
+  },
+  "threads": 6,
+  "seconds": 177.192,
+  "exploitability_bb": [
+   0.0011443673731292847,
+   0.001251815933301259,
+   0.0016556091973924936,
+   0.0017240191706733299,
+   0.0014683876260264128,
+   0.0016025691781038631,
+   0.002444063154143805,
+   0.0012353423117730244
+  ],
+  "exploitability_pct_pot": 0.0977625261657522,
+  "decisions": 1408,
+  "version": "theta de3d7a5"
+ }
+]

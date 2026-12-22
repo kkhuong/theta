@@ -1,0 +1,65 @@
+label linux-aarch64
+platform Linux-7.0.0-1020-azure-aarch64-with-glibc2.39
+machine aarch64
+cpus 4
+theta_total 16715808768
+--- /proc/self/cgroup
+0::/system.slice/hosted-compute-agent.service
+--- /proc/meminfo
+MemTotal:       16324032 kB
+MemFree:        11478716 kB
+MemAvailable:   14493744 kB
+Buffers:           71324 kB
+Cached:          3128640 kB
+SwapCached:            0 kB
+Active:          1323276 kB
+Inactive:        2356820 kB
+Active(anon):     538664 kB
+Inactive(anon):        0 kB
+Active(file):     784612 kB
+Inactive(file):  2356820 kB
+Unevictable:       45820 kB
+Mlocked:           42748 kB
+SwapTotal:       3145724 kB
+SwapFree:        3145724 kB
+Zswap:                 0 kB
+Zswapped:              0 kB
+Dirty:            111856 kB
+Writeback:             0 kB
+AnonPages:        526056 kB
+Mapped:           333564 kB
+Shmem:             51076 kB
+KReclaimable:     128476 kB
+Slab:             210624 kB
+SReclaimable:     128476 kB
+SUnreclaim:        82148 kB
+KernelStack:        3920 kB
+ShadowCallStack:     996 kB
+PageTables:         6716 kB
+SecPageTables:         0 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:    11307740 kB
+Committed_AS:    2412280 kB
+VmallocTotal:   135288315904 kB
+VmallocUsed:       36444 kB
+VmallocChunk:          0 kB
+Percpu:             1904 kB
+HardwareCorrupted:     0 kB
+AnonHugePages:         0 kB
+ShmemHugePages:        0 kB
+ShmemPmdMapped:        0 kB
+FileHugePages:    223232 kB
+FilePmdMapped:         0 kB
+CmaTotal:          32768 kB
+CmaFree:         1457152 kB
+Balloon:               0 kB
+GPUActive:             0 kB
+GPUReclaim:            0 kB
+HugePages_Total:       0
+HugePages_Free:        0
+HugePages_Rsvd:        0
+HugePages_Surp:        0
+Hugepagesize:       2048 kB
+Hugetlb:               0 kB

@@ -1,0 +1,264 @@
+{
+  "action_nodes": 837300,
+  "algorithm": "dcfr",
+  "build_seconds": 3.006353416,
+  "compressed": true,
+  "convergence": [
+    {
+      "cpu_seconds": 1421.506633,
+      "iteration": 10,
+      "max_gain": 1.879725425256468,
+      "max_gain_pct_pot": 20.8858380584052,
+      "seconds": 365.343176041
+    }
+  ],
+  "cpu_seconds": 1421.6187869999999,
+  "evaluator": "fast",
+  "iterations": 10,
+  "lines": [],
+  "memory_mb": 1884.6716499328613,
+  "nodes": [
+    {
+      "actions": [
+        "x",
+        "b4.5"
+      ],
+      "frequencies": [
+        0.7466360799123332,
+        0.25336392103819194
+      ],
+      "path": "",
+      "player": "BB",
+      "pot": "9",
+      "range_combos": [
+        388.0,
+        200.0,
+        154.0
+      ]
+    },
+    {
+      "actions": [
+        "x",
+        "b4.5"
+      ],
+      "frequencies": [
+        0.5864901734143495,
+        0.41350981578230855
+      ],
+      "path": "x",
+      "player": "CO",
+      "pot": "9",
+      "range_combos": [
+        289.695,
+        200.0,
+        154.0
+      ]
+    },
+    {
+      "actions": [
+        "x",
+        "b4.5"
+      ],
+      "frequencies": [
+        0.5571502101208482,
+        0.44284980473193253
+      ],
+      "path": "x-x",
+      "player": "BTN",
+      "pot": "9",
+      "range_combos": [
+        289.695,
+        117.298,
+        154.0
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.7024397895931511,
+        0.29756020958915524
+      ],
+      "path": "x-x-b4.5",
+      "player": "BB",
+      "pot": "13.5",
+      "range_combos": [
+        289.695,
+        117.298,
+        68.199
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.5856866166833214,
+        0.41431338217364844
+      ],
+      "path": "x-x-b4.5-f",
+      "player": "CO",
+      "pot": "13.5",
+      "range_combos": [
+        203.493,
+        117.298,
+        68.199
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.8562012901411241,
+        0.14379871303373826
+      ],
+      "path": "x-x-b4.5-c",
+      "player": "CO",
+      "pot": "18",
+      "range_combos": [
+        86.202,
+        117.298,
+        68.199
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.48170934539505994,
+        0.5182906648555359
+      ],
+      "path": "x-b4.5",
+      "player": "BTN",
+      "pot": "13.5",
+      "range_combos": [
+        289.695,
+        82.702,
+        154.0
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.6668021776039893,
+        0.3331978248696675
+      ],
+      "path": "x-b4.5-f",
+      "player": "BB",
+      "pot": "13.5",
+      "range_combos": [
+        289.695,
+        82.702,
+        74.183
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.8398268479538615,
+        0.16017315338719323
+      ],
+      "path": "x-b4.5-c",
+      "player": "BB",
+      "pot": "18",
+      "range_combos": [
+        289.695,
+        82.702,
+        79.817
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.534705574408872,
+        0.4652944259531796
+      ],
+      "path": "b4.5",
+      "player": "CO",
+      "pot": "13.5",
+      "range_combos": [
+        98.305,
+        200.0,
+        154.0
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.4316483919097522,
+        0.5683516058103217
+      ],
+      "path": "b4.5-f",
+      "player": "BTN",
+      "pot": "13.5",
+      "range_combos": [
+        98.305,
+        106.941,
+        154.0
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c"
+      ],
+      "frequencies": [
+        0.732758535788842,
+        0.2672414632133124
+      ],
+      "path": "b4.5-c",
+      "player": "BTN",
+      "pot": "18",
+      "range_combos": [
+        98.305,
+        93.059,
+        154.0
+      ]
+    }
+  ],
+  "players": [
+    {
+      "best_response_gain": 1.6172597001875704,
+      "best_response_gain_pct_pot": 17.969552224306337,
+      "combos": 388.0,
+      "ev": 1.7929800799802766,
+      "name": "BB"
+    },
+    {
+      "best_response_gain": 1.879725425256468,
+      "best_response_gain_pct_pot": 20.8858380584052,
+      "combos": 200.0,
+      "ev": 3.2252069010355067,
+      "name": "CO"
+    },
+    {
+      "best_response_gain": 1.8421745024651943,
+      "best_response_gain_pct_pot": 20.468605582946605,
+      "combos": 154.0,
+      "ev": 3.981709890979413,
+      "name": "BTN"
+    }
+  ],
+  "seconds": 365.474804458,
+  "terminals": 969267,
+  "units": "chips (net: final stack - stack at the flop; sum = pot - rake)"
+}

@@ -1,0 +1,147 @@
+{
+ "about": "postflop_solve (river, turn, estimate), postflop_node by line and Pio path, with hands",
+ "steps": [
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks9d5c2h2d",
+    "pot": 20,
+    "stack": 40,
+    "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
+    "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+    "bets": {
+     "river": {
+      "bet": "50,100",
+      "raise": "100"
+     }
+    },
+    "accuracy": 0.2,
+    "max_iterations": 400,
+    "handle": "g-river"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-river",
+    "line": ""
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-river",
+    "line": "check",
+    "hands": true
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-river",
+    "line": "r:0:c:b20"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-river",
+    "line": "bet 50, raise"
+   }
+  },
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks7s2h5h",
+    "pot": 100,
+    "stack": 200,
+    "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55",
+    "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
+    "bets": {
+     "turn": {
+      "bet": [
+       50
+      ]
+     },
+     "river": {
+      "bet": [
+       75
+      ]
+     }
+    },
+    "max_iterations": 80,
+    "accuracy": 0,
+    "handle": "g-turn"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-turn",
+    "line": "check, check, Ac"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-turn",
+    "line": "bet 50, call, 3d",
+    "hands": true
+   }
+  },
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks7s2h5h",
+    "pot": 100,
+    "stack": 200,
+    "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55",
+    "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
+    "bets": {
+     "turn": {
+      "bet": [
+       50
+      ]
+     },
+     "river": {
+      "bet": [
+       75
+      ]
+     }
+    },
+    "max_iterations": 80,
+    "accuracy": 0,
+    "handle": "g-est",
+    "estimate_only": true
+   }
+  },
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks7s",
+    "pot": 10,
+    "stack": 10,
+    "oop_range": "AA",
+    "ip_range": "KK"
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": ""
+   }
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "all"
+   }
+  }
+ ],
+ "mask": [
+  "available_bytes",
+  "free_bytes",
+  "device_reason"
+ ]
+}

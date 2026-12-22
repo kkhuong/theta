@@ -1,0 +1,55 @@
+     Running unittests src/lib.rs (theta-api/26a65cce99040b8d/out/theta_api-26a65cce99040b8d)
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 566.91s
+     Running tests/branch.rs (theta-api/d785812bf7a48cdc/out/branch-d785812bf7a48cdc)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.92s
+     Running tests/branch_frequency_lock_fixed.rs (theta-api/214c21c7b44f22f7/out/branch_frequency_lock_fixed-214c21c7b44f22f7)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+     Running tests/bunching.rs (theta-api/b34a10cd7f784cb2/out/bunching-b34a10cd7f784cb2)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/bunching_fixed.rs (theta-api/3976401bea1cf4e7/out/bunching_fixed-3976401bea1cf4e7)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/cancel.rs (theta-api/5b7bb7e8fdc85851/out/cancel-5b7bb7e8fdc85851)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+     Running tests/cash_presets.rs (theta-api/51a19e7dd4a93c06/out/cash_presets-51a19e7dd4a93c06)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.36s
+     Running tests/continuation.rs (theta-api/4095125fb51bf51a/out/continuation-4095125fb51bf51a)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.09s
+     Running tests/eq_eqr.rs (theta-api/04682056164c61e9/out/eq_eqr-04682056164c61e9)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.82s
+     Running tests/exploit.rs (theta-api/60b1662641843f4f/out/exploit-60b1662641843f4f)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 58.33s
+     Running tests/fast_mode.rs (theta-api/936ae0eb79cafabf/out/fast_mode-936ae0eb79cafabf)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.70s
+     Running tests/fast_pack.rs (theta-api/6ac83bd471af1aad/out/fast_pack-6ac83bd471af1aad)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.18s
+     Running tests/fgs_depth.rs (theta-api/5a2620abfafdf02e/out/fgs_depth-5a2620abfafdf02e)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/fixed_river_suits.rs (theta-api/3d75b04a083b0d31/out/fixed_river_suits-3d75b04a083b0d31)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.59s
+     Running tests/golden_api.rs (theta-api/07095dc6436cf3bf/out/golden_api-07095dc6436cf3bf)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 249.76s
+     Running tests/golden_formats.rs (theta-api/43f0c67b69a36fe2/out/golden_formats-43f0c67b69a36fe2)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.85s
+     Running tests/golden_ranges.rs (theta-api/4847090908c791d7/out/golden_ranges-4847090908c791d7)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 106.12s
+     Running tests/gpu.rs (theta-api/4b7d2810bec022a0/out/gpu-4b7d2810bec022a0)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/json_export.rs (theta-api/1fb1c51a1d38abaa/out/json_export-1fb1c51a1d38abaa)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+     Running tests/json_export_fixed.rs (theta-api/670476d494545244/out/json_export_fixed-670476d494545244)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+     Running tests/linestats.rs (theta-api/f08efe8d66f07802/out/linestats-f08efe8d66f07802)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.17s
+     Running tests/mc_export.rs (theta-api/029d55235d212ee7/out/mc_export-029d55235d212ee7)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+     Running tests/models_ops.rs (theta-api/705d7a75c1b5f32b/out/models_ops-705d7a75c1b5f32b)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.94s
+     Running tests/multiway_bunching.rs (theta-api/cd14453938771ea3/out/multiway_bunching-cd14453938771ea3)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.63s
+     Running tests/multiway_correctness.rs (theta-api/b1edccc6e8d78d7f/out/multiway_correctness-b1edccc6e8d78d7f)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.01s
+     Running tests/multiway_save.rs (theta-api/eb95a9e812bd8f91/out/multiway_save-eb95a9e812bd8f91)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.21s
+     Running tests/multiway_variants.rs (theta-api/240303d14f1c57b7/out/multiway_variants-240303d14f1c57b7)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+     Running tests/my_hands.rs (theta-api/949f5cb63301fe7d/out/my_hands-949f5cb63301fe7d)

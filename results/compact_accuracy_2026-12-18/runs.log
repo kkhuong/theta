@@ -1,0 +1,51 @@
+server pid 58258 port 57982
+monotone_Qs8s3s f32: 383 it, 0.159% pot, 222.3 s, EV OOP 215.9 IP 394.1
+done Fri Dec 18 04:05:54 PST 2026
+server pid 78477 port 58196
+monotone_Qs8s3s f32: 233 it, 0.298% pot, 72.6 s, EV OOP 212.3 IP 397.7
+monotone_Qs8s3s low_memory: 283 it, 0.249% pot, 94.2 s, EV OOP 212.7 IP 397.3
+monotone_Qs8s3s compact: 433 it, 0.230% pot, 169.4 s, EV OOP 212.6 IP 397.4
+WATCHDOG: swap 10098.88 -> 11279.38 MB, free+inactive 14 %: killing the server
+done Fri Dec 18 04:13:56 PST 2026
+server pid 7813 port 58558
+paired_QsQd5c8h f32: 150 it, 0.257% pot, 10.2 s, EV OOP 209.7 IP 400.3
+paired_QsQd5c8h low_memory: 187 it, 0.260% pot, 9.4 s, EV OOP 209.8 IP 400.2
+paired_QsQd5c8h compact: 233 it, 0.202% pot, 16.5 s, EV OOP 209.7 IP 400.3
+WATCHDOG: swap 10016.75 -> 11334.12 MB, free+inactive 20 %: killing the server
+done Fri Dec 18 04:16:03 PST 2026
+server pid 12577 port 58659
+twotone_low_6h5h4cKd f32: 150 it, 0.271% pot, 5.1 s, EV OOP 294.8 IP 315.2
+twotone_low_6h5h4cKd low_memory: 150 it, 0.296% pot, 6.3 s, EV OOP 294.8 IP 315.2
+twotone_low_6h5h4cKd compact: 333 it, 0.242% pot, 19.8 s, EV OOP 294.9 IP 315.1
+wet_broadway_QhJhTc2s f32: 150 it, 0.282% pot, 6.1 s, EV OOP 182.5 IP 427.5
+wet_broadway_QhJhTc2s low_memory: 187 it, 0.281% pot, 8.1 s, EV OOP 182.8 IP 427.2
+wet_broadway_QhJhTc2s compact: 187 it, 0.246% pot, 9.0 s, EV OOP 182.8 IP 427.2
+deep_spr_Ah9d4c7s_100bb f32: 233 it, 0.275% pot, 7.8 s, EV OOP 172.0 IP 438.0
+deep_spr_Ah9d4c7s_100bb low_memory: 433 it, 0.136% pot, 14.3 s, EV OOP 172.0 IP 438.0
+deep_spr_Ah9d4c7s_100bb compact: 433 it, 0.296% pot, 24.5 s, EV OOP 172.0 IP 438.0
+river_polar_Ks9d5c2h3s f32: 62 it, 0.246% pot, 0.0 s, EV OOP 923.8 IP 1076.2
+river_polar_Ks9d5c2h3s low_memory: 62 it, 0.203% pot, 0.0 s, EV OOP 924.9 IP 1075.1
+river_polar_Ks9d5c2h3s compact: 50 it, 0.274% pot, 0.0 s, EV OOP 924.8 IP 1075.2
+done Fri Dec 18 04:18:25 PST 2026
+server pid 20973 port 58866
+paired_QsQd5c8h f32: 283 it, 0.089% pot, 3.3 s, EV OOP 209.7 IP 400.3
+paired_QsQd5c8h low_memory: 383 it, 0.090% pot, 4.4 s, EV OOP 209.7 IP 400.3
+paired_QsQd5c8h compact: 383 it, 0.097% pot, 5.4 s, EV OOP 209.7 IP 400.3
+twotone_low_6h5h4cKd f32: 283 it, 0.097% pot, 3.2 s, EV OOP 294.9 IP 315.1
+twotone_low_6h5h4cKd low_memory: 383 it, 0.093% pot, 5.1 s, EV OOP 294.9 IP 315.1
+twotone_low_6h5h4cKd compact: 533 it, 0.089% pot, 9.9 s, EV OOP 294.9 IP 315.1
+wet_broadway_QhJhTc2s f32: 383 it, 0.087% pot, 4.5 s, EV OOP 182.8 IP 427.2
+wet_broadway_QhJhTc2s low_memory: 383 it, 0.091% pot, 3.8 s, EV OOP 182.9 IP 427.1
+wet_broadway_QhJhTc2s compact: 433 it, 0.095% pot, 6.9 s, EV OOP 182.9 IP 427.1
+deep_spr_Ah9d4c7s_100bb f32: 483 it, 0.085% pot, 5.1 s, EV OOP 172.0 IP 438.0
+deep_spr_Ah9d4c7s_100bb low_memory: 533 it, 0.099% pot, 6.0 s, EV OOP 172.0 IP 438.0
+deep_spr_Ah9d4c7s_100bb compact: 883 it, 0.099% pot, 21.4 s, EV OOP 172.0 IP 438.0
+river_polar_Ks9d5c2h3s f32: 150 it, 0.092% pot, 0.0 s, EV OOP 925.4 IP 1074.6
+river_polar_Ks9d5c2h3s low_memory: 150 it, 0.057% pot, 0.0 s, EV OOP 926.1 IP 1073.9
+river_polar_Ks9d5c2h3s compact: 187 it, 0.100% pot, 0.0 s, EV OOP 926.2 IP 1073.8
+done Fri Dec 18 04:20:37 PST 2026
+server pid 26590 port 59060
+monotone_Qs8s3s f32: 433 it, 0.083% pot, 66.1 s, EV OOP 212.6 IP 397.4
+monotone_Qs8s3s low_memory: 633 it, 0.082% pot, 96.2 s, EV OOP 212.6 IP 397.4
+monotone_Qs8s3s compact: 583 it, 0.091% pot, 276.4 s, EV OOP 212.6 IP 397.4
+done Fri Dec 18 04:28:17 PST 2026

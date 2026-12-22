@@ -1,0 +1,89 @@
+# Calibration of the settled-root check from long solves (trace.sh): for every candidate rule (band in percentage
+# points, window in checks, iteration floor), where a report at 1.5 % of the pot would have stopped and how far its
+# first-decision frequencies were then from the long solve's final ones.
+# Usage: snake analyze.sn traces/*.json [--target 1.5] [--cap 300] [--smooth 1] [--span 0.5]
+import json, sys, itertools
+
+args = sys.argv[1:]
+def opt(name, default):
+    if name in args:
+        i = args.index(name)
+        v = float(args[i + 1])
+        del args[i:i + 2]
+        return v
+    return default
+TARGET = opt('--target', 1.5)
+CAP = opt('--cap', 300)
+SMOOTH = int(opt('--smooth', 1))
+SPAN = opt('--span', 0.5)
+files = args
+
+def load(path):
+    d = json.load(open(path))
+    # A postflop_solve answer (trace.sh) or its extract in traces/.
+    run = d.get('run', d)
+    checks = {c['iteration']: c['exploitability_pct'] for c in run['checks']}
+    hist = run['settle']['history'] if 'settle' in run else run['history']
+    snaps = [(h['iteration'], [x for dec in h['frequencies'] for x in dec], checks.get(h['iteration'])) for h in hist]
+    return d['board'], snaps, run['iterations'], d['exploitability_pct']
+
+def band(series, its, window, smooth, span):
+    # theta_postflop::settle::window_band: smoothed series, the last `window` values extended back to the latest one at
+    # or before (1 - span) x the last iteration; None when the series does not reach that far.
+    if len(series) < smooth:
+        return None
+    sm = [([sum(series[j][a] for j in range(i + 1 - smooth, i + 1)) / smooth for a in range(len(series[i]))], its[i]) for i in range(smooth - 1, len(series))]
+    if len(sm) < window:
+        return None
+    frm = len(sm) - window
+    if span > 0:
+        cut = int(sm[-1][1] * (1 - span))
+        back = [k for k, x in enumerate(sm) if x[1] <= cut]
+        if not back:
+            return None
+        frm = min(frm, back[-1])
+    tail = sm[frm:]
+    return max(max(x[0][a] for x in tail) - min(x[0][a] for x in tail) for a in range(len(tail[0][0]))) * 100
+
+def err(f, final):
+    return max(abs(x - y) for x, y in zip(f, final)) * 100
+
+rows = []
+traces = [load(p) for p in files]
+print(f'target {TARGET} % of the pot, cap {CAP} iterations, smooth {SMOOTH}')
+print('flop      final_it final_pct | old: it  err_pp | first it with err <= 2 / 3 / 5 pp after it for good')
+for board, snaps, it, pct in traces:
+    final = snaps[-1][1]
+    errs = [(t, err(f, final), e) for t, f, e in snaps]
+    old = next(((t, x) for t, x, e in errs if e is not None and e <= TARGET), None)
+    def good(lim):
+        for i, (t, x, e) in enumerate(errs):
+            if all(y <= lim for _, y, _ in errs[i:]):
+                return t
+    print(f'{board:9s} {it:8d} {pct:9.3f} | {str(old[0]) if old else "-":>7s} {old[1] if old else float("nan"):6.2f} | {good(2)} / {good(3)} / {good(5)}')
+
+print()
+print('rule (band pp, window, floor): per flop stop iteration (err pp at the stop; * = unsettled at the cap) | worst err, mean it, flagged')
+for B, W, M in itertools.product([2.0, 3.0, 4.0, 5.0], [3, 4], [0, 100]):
+    res = []
+    for board, snaps, it, pct in traces:
+        final = snaps[-1][1]
+        stop = None
+        for i, (t, f, e) in enumerate(snaps):
+            if t > CAP:
+                break
+            series = [s[1] for s in snaps[:i + 1]]
+            b = band(series, [s[0] for s in snaps[:i + 1]], W, SMOOTH, SPAN)
+            ok = t >= M and b is not None and b <= B
+            if e is not None and e <= TARGET and ok:
+                stop = (t, err(f, final), False)
+                break
+        if stop is None:
+            last = [s for s in snaps if s[0] <= CAP][-1]
+            stop = (last[0], err(last[1], final), True)
+        res.append(stop)
+    worst = max(r[1] for r in res if not r[2]) if any(not r[2] for r in res) else float('nan')
+    mean_it = sum(r[0] for r in res) / len(res)
+    flagged = sum(r[2] for r in res)
+    cells = ' '.join(f'{r[0]}({r[1]:.1f}{"*" if r[2] else ""})' for r in res)
+    print(f'{B:3.1f} {W} {M:3d}: {cells} | worst {worst:.2f} mean_it {mean_it:.0f} flagged {flagged}')

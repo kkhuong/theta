@@ -1,0 +1,37 @@
+# The spots of the compact accuracy sweep (results/compact_accuracy_2026-12-18). Chips: 1bb = 100.
+# Ante structure: GTO Wizard's MTTGeneral 40.125 library, 8-max, ante 0.125bb from every player (taken from the
+# stack, not on top), already in the 6.1bb flop pot (2 x 2.3 + SB 0.5 + 8 x 0.125); postflop no ante is posted (the
+# pot is dead money at the root). Ranges: BTN open 2.3bb / BB call (ranges_40bb_btn_bb.json).
+import json
+R = json.load(open('ranges_40bb_btn_bb.json'))
+# OOP may lead the flop (33 %: a rare action, the kind of small frequency the sweep compares); no turn or river leads
+# into the flop's aggressor (they cost 20 % of the tree).
+flop_bets = {'oop': {'flop': {'bet': '33', 'raise': 'a', 'donk': '33'}, 'turn': {'bet': '66', 'raise': 'a', 'donk': ''}, 'river': {'bet': '75,a', 'raise': 'a', 'donk': ''}},
+             'ip': {'flop': {'bet': '33,75', 'raise': 'a'}, 'turn': {'bet': '66', 'raise': 'a'}, 'river': {'bet': '75,a', 'raise': 'a'}}}
+def flop(board, stack=3770, **kw):
+    return dict(board=board, pot=610, stack=stack, oop_range={'combos': R['oop_bb']}, ip_range={'combos': R['ip_btn']},
+                bets=flop_bets, cap=3, **kw)
+turn_bets = {'oop': {'turn': {'bet': '33,75', 'raise': 'a', 'donk': '33,75'}, 'river': {'bet': '75,a', 'raise': 'a', 'donk': '75'}},
+             'ip': {'turn': {'bet': '33,75', 'raise': 'a'}, 'river': {'bet': '75,a', 'raise': 'a'}}}
+def turn(board, stack=3770):
+    return dict(board=board, pot=610, stack=stack, oop_range={'combos': R['oop_bb']}, ip_range={'combos': R['ip_btn']}, bets=turn_bets, cap=3)
+spots = {
+    'monotone_Qs8s3s': flop('Qs8s3s'),
+    # Turns after a checked flop (the flop root's ranges): the flop trees of these textures need 1.2-1.5 GB in f32, and
+    # with another agent's 2.6 GB solve running the first one grew swap by 1.2 GB (watchdog, 04:13): turns keep the
+    # sweep within memory. The river still holds nearly all of a turn tree's entries (8 bits in compact).
+    'paired_QsQd5c8h': turn('QsQd5c8h'),
+    'twotone_low_6h5h4cKd': turn('6h5h4cKd'),
+    'wet_broadway_QhJhTc2s': turn('QhJhTc2s'),
+    # 100bb deep, the turn after a checked flop (the flop root's ranges): SPR 16 (the 40bb spots: 6.2). A turn keeps the
+    # sweep's time in the night window (a 100bb flop with these sizes: 3.5 GB in f32, about an hour in three storages).
+    'deep_spr_Ah9d4c7s_100bb': turn('Ah9d4c7s', stack=9770),
+    # A river after the BTN bet flop and turn and the BB called twice: BB's range bluff-catchers, BTN's polar (value +
+    # missed draws). Pot 20bb, 20bb behind. Sizes: BB leads 33 (rare), BTN 75 / 150 / all-in, raises all-in.
+    'river_polar_Ks9d5c2h3s': dict(board='Ks9d5c2h3s', pot=2000, stack=2000,
+        oop_range='KQ,KJ,KT,K8s,K7s,K6s,99,A9s,T9s,J9s,98s,97s,55,A5s,65s,54s,22,A2s,Q9s',
+        ip_range='AK,KK,K9s,99,55,33,22,A4s,64s,QJs,QTs,JTs,T8s,87s,76s,Q8s,J8s,AQo:0.5,AJo:0.5,ATs',
+        bets={'oop': {'river': {'bet': '33', 'raise': 'a'}}, 'ip': {'river': {'bet': '75,150,a', 'raise': 'a'}}}, cap=3),
+}
+json.dump(spots, open('spots.json', 'w'), indent=0)
+print('\n'.join(spots))

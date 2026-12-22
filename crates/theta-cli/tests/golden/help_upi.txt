@@ -1,0 +1,13 @@
+$ theta upi --help
+exit: 0
+--- stdout
+Run PioSOLVER UPI commands read from stdin (or --commands), as theta-upi does, through the API
+
+Usage: theta upi [OPTIONS]
+
+Options:
+      --commands <COMMANDS>  The commands, one per line, instead of stdin
+      --json                 Print a JSON object instead of text
+      --no-tune              Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help                 Print help
+--- stderr

@@ -1,0 +1,11 @@
+load at start { 8.98 11.34 11.74 }
+flop_small dcfr rep 0: 230 it, 85.91s, max rss 1161 MB
+flop_small dcfr-pf rep 0: 220 it, 111.38s, max rss 1161 MB
+flop_small sapcfr+ rep 0: 300 it, 235.76s, max rss 1737 MB
+flop_small sapdcfr+ rep 0: 270 it, 143.40s, max rss 1744 MB
+flop_small apdcfr+ rep 0: 300 it, 234.30s, max rss 2213 MB
+flop_small apcfr+ rep 0: 300 it, 231.74s, max rss 2214 MB
+flop_small pcfr+ rep 0: 300 it, 154.07s, max rss 2214 MB
+flop_small dcfr/li rep 0: 270 it, 106.16s, max rss 2214 MB
+flop_small dcfr+/li rep 0: 270 it, 124.72s, max rss 2214 MB
+load at end { 18.43 15.39 15.63 }

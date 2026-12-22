@@ -1,0 +1,65 @@
+{
+ "about": "mtt_stacks: generate other tables' stacks, summary, warning",
+ "steps": [
+  {
+   "op": "mtt_stacks",
+   "args": {
+    "stacks": [
+     30000,
+     20000,
+     15000,
+     10000,
+     5000
+    ],
+    "big_blind": 1000,
+    "total_chips": 600000
+   }
+  },
+  {
+   "op": "mtt_stacks",
+   "args": {
+    "stacks": [
+     30000,
+     20000,
+     15000
+    ],
+    "average": 20000,
+    "players": 12,
+    "shape": 0.5
+   }
+  },
+  {
+   "op": "mtt_stacks",
+   "args": {
+    "stacks": [
+     30000,
+     20000,
+     15000
+    ],
+    "average": 20000,
+    "players": 12,
+    "randomize": true,
+    "seed": 5,
+    "bounties": [
+     10,
+     5,
+     5
+    ]
+   }
+  },
+  {
+   "op": "mtt_stacks",
+   "args": {
+    "stacks": [
+     30000,
+     20000
+    ],
+    "other_stacks": [
+     10000,
+     50000,
+     40000
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+//! theta-runtime: the runtime foundation (layer 0, docs/ARCHITECTURE.md). Depends on no other theta crate.
+//!
+//! - [`tuning`]: speed knobs and the tuning file (`tuning.json`);
+//! - [`resources`]: threads and the memory budget; [`sysinfo`]: cores, memory, CPU, GPU of this machine;
+//! - [`interrupt`]: cancel tokens and phases of a running calculation; [`control`]: the cancel flag and
+//!   progress function of the operation running on a thread;
+//! - [`registry`]: the resource manager, every in-memory registry with its limits (memory budget, LRU,
+//!   idle expiry);
+//! - [`compat`]: HRC mode: the [`compat::Compat`] value engines take explicitly, and the process-wide mode (`THETA_COMPAT=hrc`) the edges turn into it;
+//! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
+//! - [`cache`]: theta's cache directory;
+//! - [`gains`]: the largest gain of a solve, an error when it is not a finite number;
+//! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to
+//!   deeper calls on the same thread. The crate's only `unsafe` code is in these two (docs/ARCHITECTURE.md).
+//! - [`tempdir`]: temporary folders removed on drop, also on a panic (`theta-test-*`; what every test uses).
+//! - [`x86_level`]: which x86-64 level a build targets, and `select_build`, which starts the x86-64-v3 build next to a
+//!   baseline one (on by default; `THETA_X86_LEVEL=baseline` turns it off; docs/PLATFORMS.md).
+
+pub mod cache;
+pub mod compat;
+pub mod control;
+pub mod gains;
+pub mod interrupt;
+pub mod jmath;
+pub mod programs;
+pub mod os;
+pub mod registry;
+pub mod resources;
+pub mod scoped;
+pub mod sysinfo;
+pub mod tempdir;
+pub mod tuning;
+pub mod x86_level;

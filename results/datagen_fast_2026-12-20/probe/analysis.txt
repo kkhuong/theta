@@ -1,0 +1,90 @@
+24 spots
+
+CPU per spot at the data's rule (2 %, 60 it), seconds, by phase (shares):
+  iterate           66.83 s   82.5 %
+  check              8.20 s   10.1 %
+  curve              4.00 s    4.9 %
+  build              0.06 s    0.1 %
+  checkdown          0.08 s    0.1 %
+  evs (one read)     1.79 s    2.2 %
+  total             80.95 s;  peak RSS of a probe process (one solve at a time) max 1072 MB
+
+rule (target %, max it): CPU s/spot | label RMS / max vs the long solve (share of swing) | reference expl %, per SPR bin
+SPR 0.6-1.5 (5 spots; long solve expl 0.03 %)
+     2.0 %   60 it:    24.6 s (   28 it)  RMS 0.0142  max 0.117  range-mean RMS 0.0038 bias OOP -0.0030 IP -0.0014  expl 0.90 %
+     3.0 %   60 it:    18.3 s (   20 it)  RMS 0.0288  max 0.224  range-mean RMS 0.0054 bias OOP -0.0051 IP -0.0031  expl 1.67 %
+     4.0 %   60 it:    18.3 s (   20 it)  RMS 0.0288  max 0.224  range-mean RMS 0.0054 bias OOP -0.0051 IP -0.0031  expl 1.67 %
+     2.0 %   40 it:    24.6 s (   28 it)  RMS 0.0142  max 0.117  range-mean RMS 0.0038 bias OOP -0.0030 IP -0.0014  expl 0.90 %
+     3.0 %   40 it:    18.3 s (   20 it)  RMS 0.0288  max 0.224  range-mean RMS 0.0054 bias OOP -0.0051 IP -0.0031  expl 1.67 %
+     4.0 %   40 it:    18.3 s (   20 it)  RMS 0.0288  max 0.224  range-mean RMS 0.0054 bias OOP -0.0051 IP -0.0031  expl 1.67 %
+     0.0 %   20 it:    18.3 s (   20 it)  RMS 0.0288  max 0.224  range-mean RMS 0.0054 bias OOP -0.0051 IP -0.0031  expl 1.67 %
+     0.0 %   40 it:    34.8 s (   40 it)  RMS 0.0125  max 0.117  range-mean RMS 0.0018 bias OOP +0.0003 IP -0.0013  expl 0.43 %
+     0.0 %   60 it:    51.3 s (   60 it)  RMS 0.0056  max 0.054  range-mean RMS 0.0008 bias OOP -0.0001 IP -0.0008  expl 0.20 %
+     0.0 %   80 it:    67.7 s (   80 it)  RMS 0.0031  max 0.030  range-mean RMS 0.0005 bias OOP -0.0001 IP -0.0004  expl 0.11 %
+     2.0 %  100 it:    24.6 s (   28 it)  RMS 0.0142  max 0.117  range-mean RMS 0.0038 bias OOP -0.0030 IP -0.0014  expl 0.90 %
+     1.0 %  200 it:    32.5 s (   36 it)  RMS 0.0128  max 0.117  range-mean RMS 0.0019 bias OOP +0.0004 IP -0.0015  expl 0.48 %
+SPR 1.5-3 (5 spots; long solve expl 0.12 %)
+     2.0 %   60 it:    56.9 s (   44 it)  RMS 0.0311  max 0.090  range-mean RMS 0.0159 bias OOP -0.0149 IP -0.0058  expl 1.50 %
+     3.0 %   60 it:    56.9 s (   44 it)  RMS 0.0311  max 0.090  range-mean RMS 0.0159 bias OOP -0.0149 IP -0.0058  expl 1.50 %
+     4.0 %   60 it:    54.2 s (   40 it)  RMS 0.0370  max 0.093  range-mean RMS 0.0247 bias OOP -0.0183 IP -0.0122  expl 1.87 %
+     2.0 %   40 it:    54.2 s (   40 it)  RMS 0.0370  max 0.093  range-mean RMS 0.0247 bias OOP -0.0183 IP -0.0122  expl 1.87 %
+     3.0 %   40 it:    54.2 s (   40 it)  RMS 0.0370  max 0.093  range-mean RMS 0.0247 bias OOP -0.0183 IP -0.0122  expl 1.87 %
+     4.0 %   40 it:    54.2 s (   40 it)  RMS 0.0370  max 0.093  range-mean RMS 0.0247 bias OOP -0.0183 IP -0.0122  expl 1.87 %
+     0.0 %   20 it:    29.9 s (   20 it)  RMS 0.0888  max 0.267  range-mean RMS 0.0592 bias OOP -0.0425 IP -0.0322  expl 6.40 %
+     0.0 %   40 it:    54.2 s (   40 it)  RMS 0.0370  max 0.093  range-mean RMS 0.0247 bias OOP -0.0183 IP -0.0122  expl 1.87 %
+     0.0 %   60 it:    78.5 s (   60 it)  RMS 0.0213  max 0.056  range-mean RMS 0.0126 bias OOP -0.0094 IP -0.0060  expl 0.85 %
+     0.0 %   80 it:   102.8 s (   80 it)  RMS 0.0132  max 0.040  range-mean RMS 0.0066 bias OOP -0.0051 IP -0.0028  expl 0.48 %
+     2.0 %  100 it:    56.9 s (   44 it)  RMS 0.0311  max 0.090  range-mean RMS 0.0159 bias OOP -0.0149 IP -0.0058  expl 1.50 %
+     1.0 %  200 it:    81.2 s (   64 it)  RMS 0.0191  max 0.056  range-mean RMS 0.0088 bias OOP -0.0079 IP -0.0028  expl 0.72 %
+SPR 3-6 (7 spots; long solve expl 0.29 %)
+     2.0 %   60 it:   108.8 s (   60 it)  RMS 0.0178  max 0.210  range-mean RMS 0.0055 bias OOP -0.0033 IP -0.0035  expl 1.38 %
+     3.0 %   60 it:    90.9 s (   49 it)  RMS 0.0244  max 0.279  range-mean RMS 0.0056 bias OOP -0.0036 IP -0.0036  expl 2.14 %
+     4.0 %   60 it:    87.3 s (   46 it)  RMS 0.0260  max 0.279  range-mean RMS 0.0066 bias OOP -0.0043 IP -0.0044  expl 2.43 %
+     2.0 %   40 it:    74.9 s (   40 it)  RMS 0.0303  max 0.279  range-mean RMS 0.0097 bias OOP -0.0044 IP -0.0077  expl 3.13 %
+     3.0 %   40 it:    74.9 s (   40 it)  RMS 0.0303  max 0.279  range-mean RMS 0.0097 bias OOP -0.0044 IP -0.0077  expl 3.13 %
+     4.0 %   40 it:    74.9 s (   40 it)  RMS 0.0303  max 0.279  range-mean RMS 0.0097 bias OOP -0.0044 IP -0.0077  expl 3.13 %
+     0.0 %   20 it:    41.0 s (   20 it)  RMS 0.0850  max 0.539  range-mean RMS 0.0310 bias OOP +0.0011 IP -0.0311  expl 11.04 %
+     0.0 %   40 it:    74.9 s (   40 it)  RMS 0.0303  max 0.279  range-mean RMS 0.0097 bias OOP -0.0044 IP -0.0077  expl 3.13 %
+     0.0 %   60 it:   108.8 s (   60 it)  RMS 0.0178  max 0.210  range-mean RMS 0.0055 bias OOP -0.0033 IP -0.0035  expl 1.38 %
+     0.0 %   80 it:   142.7 s (   80 it)  RMS 0.0119  max 0.135  range-mean RMS 0.0039 bias OOP -0.0025 IP -0.0022  expl 0.85 %
+     2.0 %  100 it:   108.8 s (   60 it)  RMS 0.0178  max 0.210  range-mean RMS 0.0055 bias OOP -0.0033 IP -0.0035  expl 1.38 %
+     1.0 %  200 it:   151.1 s (   83 it)  RMS 0.0107  max 0.135  range-mean RMS 0.0029 bias OOP -0.0021 IP -0.0015  expl 0.82 %
+SPR 6-10 (1 spots; long solve expl 0.94 %)
+     2.0 %   60 it:   147.1 s (   60 it)  RMS 0.0281  max 0.053  range-mean RMS 0.0218 bias OOP +0.0260 IP -0.0167  expl 3.39 %
+     3.0 %   60 it:   147.1 s (   60 it)  RMS 0.0281  max 0.053  range-mean RMS 0.0218 bias OOP +0.0260 IP -0.0167  expl 3.39 %
+     4.0 %   60 it:   147.1 s (   60 it)  RMS 0.0281  max 0.053  range-mean RMS 0.0218 bias OOP +0.0260 IP -0.0167  expl 3.39 %
+     2.0 %   40 it:   105.7 s (   40 it)  RMS 0.0676  max 0.123  range-mean RMS 0.0549 bias OOP +0.0647 IP -0.0429  expl 8.03 %
+     3.0 %   40 it:   105.7 s (   40 it)  RMS 0.0676  max 0.123  range-mean RMS 0.0549 bias OOP +0.0647 IP -0.0429  expl 8.03 %
+     4.0 %   40 it:   105.7 s (   40 it)  RMS 0.0676  max 0.123  range-mean RMS 0.0549 bias OOP +0.0647 IP -0.0429  expl 8.03 %
+     0.0 %   20 it:    64.4 s (   20 it)  RMS 0.1671  max 0.698  range-mean RMS 0.1190 bias OOP +0.1214 IP -0.1165  expl 23.25 %
+     0.0 %   40 it:   105.7 s (   40 it)  RMS 0.0676  max 0.123  range-mean RMS 0.0549 bias OOP +0.0647 IP -0.0429  expl 8.03 %
+     0.0 %   60 it:   147.1 s (   60 it)  RMS 0.0281  max 0.053  range-mean RMS 0.0218 bias OOP +0.0260 IP -0.0167  expl 3.39 %
+     0.0 %   80 it:   188.4 s (   80 it)  RMS 0.0132  max 0.027  range-mean RMS 0.0098 bias OOP +0.0122 IP -0.0064  expl 1.78 %
+     2.0 %  100 it:   188.4 s (   80 it)  RMS 0.0132  max 0.027  range-mean RMS 0.0098 bias OOP +0.0122 IP -0.0064  expl 1.78 %
+     1.0 %  200 it:   271.1 s (  120 it)  RMS 0.0041  max 0.010  range-mean RMS 0.0028 bias OOP +0.0039 IP -0.0006  expl 0.82 %
+SPR 10-15.1 (6 spots; long solve expl 0.68 %)
+     2.0 %   60 it:   104.4 s (   60 it)  RMS 0.0194  max 0.111  range-mean RMS 0.0099 bias OOP +0.0026 IP -0.0063  expl 2.82 %
+     3.0 %   60 it:   104.4 s (   60 it)  RMS 0.0194  max 0.111  range-mean RMS 0.0099 bias OOP +0.0026 IP -0.0063  expl 2.82 %
+     4.0 %   60 it:   104.4 s (   60 it)  RMS 0.0194  max 0.111  range-mean RMS 0.0099 bias OOP +0.0026 IP -0.0063  expl 2.82 %
+     2.0 %   40 it:    71.4 s (   40 it)  RMS 0.0384  max 0.218  range-mean RMS 0.0213 bias OOP +0.0051 IP -0.0198  expl 5.80 %
+     3.0 %   40 it:    71.4 s (   40 it)  RMS 0.0384  max 0.218  range-mean RMS 0.0213 bias OOP +0.0051 IP -0.0198  expl 5.80 %
+     4.0 %   40 it:    71.4 s (   40 it)  RMS 0.0384  max 0.218  range-mean RMS 0.0213 bias OOP +0.0051 IP -0.0198  expl 5.80 %
+     0.0 %   20 it:    38.4 s (   20 it)  RMS 0.1314  max 0.931  range-mean RMS 0.0746 bias OOP +0.0082 IP -0.0739  expl 18.94 %
+     0.0 %   40 it:    71.4 s (   40 it)  RMS 0.0384  max 0.218  range-mean RMS 0.0213 bias OOP +0.0051 IP -0.0198  expl 5.80 %
+     0.0 %   60 it:   104.4 s (   60 it)  RMS 0.0194  max 0.111  range-mean RMS 0.0099 bias OOP +0.0026 IP -0.0063  expl 2.82 %
+     0.0 %   80 it:   137.5 s (   80 it)  RMS 0.0115  max 0.073  range-mean RMS 0.0059 bias OOP +0.0018 IP -0.0030  expl 1.74 %
+     2.0 %  100 it:   141.7 s (   83 it)  RMS 0.0100  max 0.055  range-mean RMS 0.0051 bias OOP +0.0010 IP -0.0032  expl 1.62 %
+     1.0 %  200 it:   226.3 s (  133 it)  RMS 0.0038  max 0.027  range-mean RMS 0.0016 bias OOP +0.0005 IP -0.0005  expl 0.96 %
+SPR 0-99 (24 spots; long solve expl 0.32 %)
+     2.0 %   60 it:    81.0 s (   50 it)  RMS 0.0215  max 0.210  range-mean RMS 0.0104 bias OOP -0.0030 IP -0.0048  expl 1.75 %
+     3.0 %   60 it:    74.4 s (   45 it)  RMS 0.0260  max 0.279  range-mean RMS 0.0106 bias OOP -0.0035 IP -0.0052  expl 2.13 %
+     4.0 %   60 it:    72.8 s (   43 it)  RMS 0.0280  max 0.279  range-mean RMS 0.0138 bias OOP -0.0044 IP -0.0067  expl 2.29 %
+     2.0 %   40 it:    60.5 s (   38 it)  RMS 0.0340  max 0.279  range-mean RMS 0.0199 bias OOP -0.0017 IP -0.0118  expl 3.27 %
+     3.0 %   40 it:    59.2 s (   36 it)  RMS 0.0358  max 0.279  range-mean RMS 0.0200 bias OOP -0.0022 IP -0.0122  expl 3.43 %
+     4.0 %   40 it:    59.2 s (   36 it)  RMS 0.0358  max 0.279  range-mean RMS 0.0200 bias OOP -0.0022 IP -0.0122  expl 3.43 %
+     0.0 %   20 it:    34.3 s (   20 it)  RMS 0.0970  max 0.931  range-mean RMS 0.0547 bias OOP -0.0025 IP -0.0398  expl 10.61 %
+     0.0 %   40 it:    62.7 s (   40 it)  RMS 0.0338  max 0.279  range-mean RMS 0.0199 bias OOP -0.0010 IP -0.0118  expl 3.18 %
+     0.0 %   60 it:    91.0 s (   60 it)  RMS 0.0179  max 0.210  range-mean RMS 0.0093 bias OOP -0.0012 IP -0.0047  expl 1.47 %
+     0.0 %   80 it:   119.4 s (   80 it)  RMS 0.0109  max 0.135  range-mean RMS 0.0051 bias OOP -0.0009 IP -0.0023  expl 0.88 %
+     2.0 %  100 it:    92.0 s (   57 it)  RMS 0.0192  max 0.210  range-mean RMS 0.0087 bias OOP -0.0039 IP -0.0036  expl 1.38 %
+     1.0 %  200 it:   135.6 s (   83 it)  RMS 0.0121  max 0.135  range-mean RMS 0.0045 bias OOP -0.0019 IP -0.0015  expl 0.76 %

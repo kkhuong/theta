@@ -1,0 +1,69 @@
+== postflop_lib_8max_40bb_btn_bb_Ks7d2c.json turn root: board Ks7d2c4h, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"20,50,a","raise":"33.19,55.04,a","donk":"20,50,a"},"river":{"bet":"20,a","raise":"32.75,a","donk":"20,a"}},"ip":{"turn":{"bet":"20,32.94,55.29,82.94,124.71,200,a","raise":"33.19,55.04,a"},"river":{"bet":"50.59,a","raise":"74.79,a"}}} cap 4
+theta solved: 233 iterations, exploitability 0.179% of the pot, 74.3 s
+  (R4.25-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-R9.85: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R4.25-R13.6: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R5.65-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R5.65-R12.2: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R5.65-R16.55: GTOW serves no data here, a line its solution never reaches: not compared)
+  (R1.7-R8.25-R22-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+TREE DIFF (16):
+  X-R17 (BB): theta has an extra action Raise 3111 (33%)
+  X-R10.6 (BB): GTOW R21.2 = 21.2bb vs theta b2046 = 20.46bb
+  X-R10.6 (BB): theta has an extra action Raise 2695 (55%)
+  X-R4.7-R10.6 (BTN): theta has an extra action Raise 2233 (55%)
+  X-R2.8-R10.55 (BTN): theta has an extra action Raise 2406 (55%)
+  X-R4.7-R14.55 (BTN): theta has an extra action Raise 2233 (33%)
+  X-R4.7-R14.55 (BTN): theta has an extra action Raise 3055 (55%)
+  X-R7.05-R14.5 (BTN): theta has an extra action Raise 1998 (33%)
+  X-R7.05-R14.5 (BTN): theta has an extra action Raise 2820 (55%)
+  X-R7.05-R19.5 (BTN): theta has an extra action Raise 2820 (33%)
+  R1.7-R8.25-R16.5 (BTN): theta has an extra action Raise 2211 (33%)
+  X-R1.7-R5.65-R12.2 (BB): theta has an extra action Raise 1750 (33%)
+  X-R1.7-R5.65-R12.2 (BB): theta has an extra action Raise 2470 (55%)
+  X-R1.7-R8.25-R16.5 (BB): theta has an extra action Raise 2211 (33%)
+  X-R1.7-R5.65-R16.55 (BB): theta has an extra action Raise 2471 (33%)
+  X-R2.8-R7.45-R15.15 (BB): theta has an extra action Raise 2075 (33%)
+(--force: comparing anyway)
+
+turn root (BB to act, pot 8.5bb, 297.1 combos reach it): GTOW vs theta, % of the time
+  X 82.7 vs 74.4   R1.7 17.3 vs 25.6   R4.25 0.0 vs 0.0   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 10.62 points (actor's range weights)
+  BB  range  EV  3.63 vs  3.58 bb   EQ 51.1 vs 51.1%   EQR 84 vs 82%   class gaps: EV 0.051bb EQ 0.00pt EQR 1.3pt   combo gaps: EV 0.051bb EQ 0.00pt EQR 1.3pt
+  BTN range  EV  4.87 vs  4.92 bb   EQ 48.9 vs 48.9%   EQR 117 vs 118%   class gaps: EV 0.069bb EQ 0.00pt EQR 1.6pt   combo gaps: EV 0.069bb EQ 0.00pt EQR 1.6pt
+== postflop_lib_8max_40bb_btn_bb_Qs8s3s.json turn root: board Qs8s3s2d, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"20,50,a","raise":"33.19,55.04,a","donk":"20,50,a"},"river":{"bet":"75.29,a","raise":"33.33,a","donk":"75.29,a"}},"ip":{"turn":{"bet":"20,32.94,55.29,82.94,124.71,200,a","raise":"33.19,55.04,a"},"river":{"bet":"100,a","raise":"75.12,a"}}} cap 4
+theta solved: 333 iterations, exploitability 0.157% of the pot, 98.9 s
+  (X-R1.7-R8.25-R22-RAI: GTOW serves no data here, a line its solution never reaches: not compared)
+TREE DIFF (23):
+  X-R17 (BB): theta has an extra action Raise 3111 (33%)
+  X-R10.6 (BB): GTOW R21.2 = 21.2bb vs theta b2046 = 20.46bb
+  X-R10.6 (BB): theta has an extra action Raise 2695 (55%)
+  R4.25-R9.85 (BB): theta has an extra action Raise 2121 (55%)
+  R4.25-R13.6 (BB): theta has an extra action Raise 2122 (33%)
+  R4.25-R13.6 (BB): theta has an extra action Raise 2902 (55%)
+  X-R4.7-R10.6 (BTN): theta has an extra action Raise 2233 (55%)
+  X-R2.8-R10.55 (BTN): theta has an extra action Raise 2406 (55%)
+  X-R4.7-R14.55 (BTN): theta has an extra action Raise 2233 (33%)
+  X-R4.7-R14.55 (BTN): theta has an extra action Raise 3055 (55%)
+  X-R7.05-R14.5 (BTN): theta has an extra action Raise 1998 (33%)
+  X-R7.05-R14.5 (BTN): theta has an extra action Raise 2820 (55%)
+  X-R7.05-R19.5 (BTN): theta has an extra action Raise 2820 (33%)
+  R1.7-R5.65-R12.2 (BTN): theta has an extra action Raise 1750 (33%)
+  R1.7-R5.65-R12.2 (BTN): theta has an extra action Raise 2470 (55%)
+  R1.7-R8.25-R16.5 (BTN): theta has an extra action Raise 2211 (33%)
+  R1.7-R5.65-R16.55 (BTN): theta has an extra action Raise 2471 (33%)
+  R4.25-R9.85-R19.15 (BTN): theta has an extra action Raise 2501 (33%)
+  X-R1.7-R5.65-R12.2 (BB): theta has an extra action Raise 1750 (33%)
+  X-R1.7-R5.65-R12.2 (BB): theta has an extra action Raise 2470 (55%)
+  X-R1.7-R8.25-R16.5 (BB): theta has an extra action Raise 2211 (33%)
+  X-R1.7-R5.65-R16.55 (BB): theta has an extra action Raise 2471 (33%)
+  X-R2.8-R7.45-R15.15 (BB): theta has an extra action Raise 2075 (33%)
+(--force: comparing anyway)
+
+turn root (BB to act, pot 8.5bb, 376.0 combos reach it): GTOW vs theta, % of the time
+  X 97.0 vs 92.5   R1.7 2.2 vs 6.6   R4.25 0.8 vs 0.9   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 4.93 points (actor's range weights)
+  BB  range  EV  3.99 vs  3.96 bb   EQ 53.7 vs 53.7%   EQR 87 vs 87%   class gaps: EV 0.061bb EQ 0.00pt EQR 1.7pt   combo gaps: EV 0.066bb EQ 0.00pt EQR 1.9pt
+  BTN range  EV  4.51 vs  4.54 bb   EQ 46.3 vs 46.3%   EQR 115 vs 115%   class gaps: EV 0.034bb EQ 0.00pt EQR 1.0pt   combo gaps: EV 0.037bb EQ 0.00pt EQR 1.4pt
