@@ -10,23 +10,17 @@
 //! agree with the CPU to float noise (tests: every terminal against `Terminal::eval`, solves against the CPU's), and a
 //! run gives the same bits every time (no atomics on floats; every sum in a fixed order).
 //!
-//! Unsafe gate (safety/unsafe_sites.toml): the Metal encoder calls objc2-metal marks `unsafe` and the views of shared
-//! buffers (`gpu::slice`), one per block with a `SAFETY` note. The safe reference is the CPU engine
-//! (`multiway::Game::iterate`, `exploitability`), which the differential tests compare with.
-#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
-
-use std::ffi::c_void;
-use std::ptr::NonNull;
+//! No `unsafe` here: buffers and command passes are `gpu`'s safe layer (`Shared`, `Pass`), which borrows a buffer for as
+//! long as the GPU may use it. The reference is the CPU engine (`multiway::Game::iterate`, `exploitability`), which the
+//! differential tests compare with.
+#![forbid(unsafe_code)]
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
-use objc2_metal::{
-    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompileOptions, MTLComputeCommandEncoder,
-    MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary, MTLSize,
-};
+use objc2_metal::{MTLCommandQueue, MTLCompileOptions, MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary};
 
-use crate::gpu::{buffer, slice, zeros, Buffer, Pipeline};
+use crate::gpu::{Bind, Pass, Pipeline, Shared};
 use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
 
@@ -38,41 +32,43 @@ pub(crate) const DF_HEADER: &str = include_str!("gpu_df.metal");
 const SCRATCH_BYTES: usize = 256 << 20;
 
 struct Bufs {
-    kind: Buffer,
-    player: Buffer,
-    par: Buffer,
-    edge: Buffer,
-    fc: Buffer,
-    nch: Buffer,
-    soff: Buffer,
-    rr: Buffer,
-    nz: Buffer,
-    nzi: Buffer,
-    vs: Buffer,
-    cf: Buffer,
-    ioff: Buffer,
-    iso: Buffer,
-    perm: Buffer,
-    list: Buffer,
-    tpay: Buffer,
-    tctx: Buffer,
-    utab: Buffer,
-    ctxs: Buffer,
-    gstr: Buffer,
-    hg: Buffer,
-    seg: Buffer,
-    sego: Buffer,
-    cstr: Buffer,
-    hcombo: Buffer,
-    cidx: Buffer,
-    cc: Buffer,
-    tab: Buffer,
-    atab: Buffer,
-    reach: Buffer,
-    val: Buffer,
-    regrets: Buffer,
-    ssum: Buffer,
-    strat: Buffer,
+    kind: Shared<u32>,
+    player: Shared<u32>,
+    par: Shared<u32>,
+    edge: Shared<u32>,
+    fc: Shared<u32>,
+    nch: Shared<u32>,
+    soff: Shared<u32>,
+    rr: Shared<u32>,
+    nz: Shared<u32>,
+    nzi: Shared<u32>,
+    vs: Shared<u32>,
+    cf: Shared<f32>,
+    ioff: Shared<u32>,
+    iso: Shared<u32>,
+    perm: Shared<u32>,
+    list: Shared<u32>,
+    tpay: Shared<u32>,
+    tctx: Shared<u32>,
+    utab: Shared<f32>,
+    ctxs: Shared<u32>,
+    gstr: Shared<u16>,
+    hg: Shared<u16>,
+    seg: Shared<u32>,
+    sego: Shared<u32>,
+    cstr: Shared<u16>,
+    hcombo: Shared<u16>,
+    cidx: Shared<u16>,
+    cc: Shared<u16>,
+    tab: Shared<f32>,
+    atab: Shared<f32>,
+    rank: Shared<u16>,
+    rofs: Shared<u32>,
+    reach: Shared<f32>,
+    val: Shared<f32>,
+    regrets: Shared<f32>,
+    ssum: Shared<f32>,
+    strat: Shared<f32>,
 }
 
 /// A 3-player game on the GPU.
@@ -82,6 +78,7 @@ pub struct GpuMultiway {
     avg: Pipeline,
     down: Pipeline,
     term: Pipeline,
+    term3: Pipeline,
     up: Pipeline,
     b: Bufs,
     plan: Plan3,
@@ -139,67 +136,56 @@ impl GpuMultiway {
                 limit >> 20
             ));
         }
-        let mut regrets = zeros(&dev, p.state_len as usize * 4)?;
-        let mut ssum = zeros(&dev, if p.sums { p.state_len as usize * 4 } else { 4 })?;
-        {
-            // SAFETY: new buffers of ours of `state_len` floats (the sums: `state_len` with sums, else one), used by no
-            // command yet; these two views are the only references to them until the block ends.
-            let r: &mut [f32] = unsafe { slice(&mut regrets, p.state_len as usize) };
-            let sl = if p.sums { p.state_len as usize } else { 0 };
-            // SAFETY: as above.
-            let s: &mut [f32] = unsafe { slice(&mut ssum, sl) };
-            plan::gather_state(game, &p, r, s);
+        let mut regrets = Shared::zeros(&dev, p.state_len as usize)?;
+        // Without sums (the last iterate) the kernels still get a buffer to bind.
+        let mut ssum = Shared::zeros(&dev, if p.sums { p.state_len as usize } else { 1 })?;
+        plan::gather_state(game, &p, regrets.view(), if p.sums { ssum.view() } else { &mut [] });
+        let mut reach = Shared::zeros(&dev, p.reach_len as usize)?;
+        for q in 0..3 {
+            let o = p.rr[q] as usize;
+            reach.view()[o..o + p.init[q].len()].copy_from_slice(&p.init[q]);
         }
-        let mut reach = zeros(&dev, p.reach_len as usize * 4)?;
-        let mut nz = zeros(&dev, p.nodes as usize * 3 * 4)?;
-        {
-            // SAFETY: new buffers of ours (`reach_len` floats, `nodes * 3` u32), used by no command yet; the only views.
-            let r: &mut [f32] = unsafe { slice(&mut reach, p.reach_len as usize) };
-            for q in 0..3 {
-                let o = p.rr[q] as usize;
-                r[o..o + p.init[q].len()].copy_from_slice(&p.init[q]);
-            }
-            // SAFETY: as above.
-            let z: &mut [u32] = unsafe { slice(&mut nz, p.nodes as usize * 3) };
-            z[..3].copy_from_slice(&p.root_nz());
-        }
+        let mut nz = Shared::zeros(&dev, p.nodes as usize * 3)?;
+        nz.view()[..3].copy_from_slice(&p.root_nz());
         let ctx_words: Vec<u32> = p.ctxs.iter().flat_map(|c| [c.goff, c.ng, c.hgoff, c.segoff]).collect();
         let b = Bufs {
-            kind: buffer(&dev, &p.kind)?,
-            player: buffer(&dev, &p.player)?,
-            par: buffer(&dev, &p.par)?,
-            edge: buffer(&dev, &p.edge)?,
-            fc: buffer(&dev, &p.fc)?,
-            nch: buffer(&dev, &p.nch)?,
-            soff: buffer(&dev, &p.soff)?,
-            rr: buffer(&dev, &p.rr)?,
+            kind: Shared::new(&dev, &p.kind)?,
+            player: Shared::new(&dev, &p.player)?,
+            par: Shared::new(&dev, &p.par)?,
+            edge: Shared::new(&dev, &p.edge)?,
+            fc: Shared::new(&dev, &p.fc)?,
+            nch: Shared::new(&dev, &p.nch)?,
+            soff: Shared::new(&dev, &p.soff)?,
+            rr: Shared::new(&dev, &p.rr)?,
             nz,
-            nzi: buffer(&dev, &p.nzi)?,
-            vs: buffer(&dev, &p.vs)?,
-            cf: buffer(&dev, &p.cf)?,
-            ioff: buffer(&dev, &p.ioff)?,
-            iso: buffer(&dev, &p.iso)?,
-            perm: buffer(&dev, &p.perm)?,
-            list: buffer(&dev, &p.list)?,
-            tpay: buffer(&dev, &p.tpay)?,
-            tctx: buffer(&dev, &p.tctx)?,
-            utab: buffer(&dev, &p.utab)?,
-            ctxs: buffer(&dev, &ctx_words)?,
-            gstr: buffer(&dev, &p.gstr)?,
-            hg: buffer(&dev, &p.hg)?,
-            seg: buffer(&dev, &p.seg)?,
-            sego: buffer(&dev, &p.sego)?,
-            cstr: buffer(&dev, &p.cstr)?,
-            hcombo: buffer(&dev, &p.hcombo)?,
-            cidx: buffer(&dev, &p.cidx)?,
-            cc: buffer(&dev, &p.cc)?,
-            tab: zeros(&dev, (slots as usize * p.term_table_floats() * 4).max(4))?,
-            atab: zeros(&dev, (slots as usize * p.total_floats() * 4).max(4))?,
+            nzi: Shared::new(&dev, &p.nzi)?,
+            vs: Shared::new(&dev, &p.vs)?,
+            cf: Shared::new(&dev, &p.cf)?,
+            ioff: Shared::new(&dev, &p.ioff)?,
+            iso: Shared::new(&dev, &p.iso)?,
+            perm: Shared::new(&dev, &p.perm)?,
+            list: Shared::new(&dev, &p.list)?,
+            tpay: Shared::new(&dev, &p.tpay)?,
+            tctx: Shared::new(&dev, &p.tctx)?,
+            utab: Shared::new(&dev, &p.utab)?,
+            ctxs: Shared::new(&dev, &ctx_words)?,
+            gstr: Shared::new(&dev, &p.gstr)?,
+            hg: Shared::new(&dev, &p.hg)?,
+            seg: Shared::new(&dev, &p.seg)?,
+            sego: Shared::new(&dev, &p.sego)?,
+            rank: Shared::new(&dev, &p.rank)?,
+            rofs: Shared::new(&dev, &p.rofs)?,
+            cstr: Shared::new(&dev, &p.cstr)?,
+            hcombo: Shared::new(&dev, &p.hcombo)?,
+            cidx: Shared::new(&dev, &p.cidx)?,
+            cc: Shared::new(&dev, &p.cc)?,
+            tab: Shared::zeros(&dev, (slots as usize * p.term_table_floats()).max(1))?,
+            atab: Shared::zeros(&dev, (slots as usize * p.total_floats()).max(1))?,
             reach,
-            val: zeros(&dev, p.value_len as usize * 4)?,
+            val: Shared::zeros(&dev, p.value_len as usize)?,
             regrets,
             ssum,
-            strat: zeros(&dev, p.state_len as usize * 4)?,
+            strat: Shared::zeros(&dev, p.state_len as usize)?,
         };
         Ok(GpuMultiway {
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
@@ -207,12 +193,13 @@ impl GpuMultiway {
             avg: pipe("avg")?,
             down: pipe("down")?,
             term: pipe("term")?,
+            term3: pipe("term3")?,
             up: pipe("up")?,
             b,
             state: PassState::new(game.iterations),
             plan: p,
             slots,
-            tg_term: 128,
+            tg_term: 64,
             tg_down: 128,
             tg_hand: 64,
             profile: None,
@@ -254,55 +241,70 @@ impl GpuMultiway {
         self.profile
     }
 
-    fn run(&mut self, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) {
-        let cb = self.queue.commandBuffer().expect("Metal command buffer");
-        let enc = cb.computeCommandEncoder().expect("Metal encoder");
+    /// One command buffer of passes (`f`), waited for. `last`: the traverser whose root values the passes end by
+    /// writing (`None`: not checked). Those values are marked unwritten first and checked after (`gpu_fault`): a command
+    /// that was skipped or broke is an error even when the device reports nothing, as are the device's own errors.
+    fn run(&mut self, last: Option<u32>, f: impl FnOnce(&Plan3, &mut dyn Dispatch, &mut PassState)) -> Result<(), String> {
+        let root = last.map(|t| {
+            let at = self.plan.vs[0] as usize;
+            at..at + self.plan.n[t as usize] as usize
+        });
+        if let Some(r) = root.clone() {
+            self.b.val.view()[r].fill(crate::gpu_fault::UNWRITTEN);
+        }
         let mut e = Enc {
             b: &self.b,
-            queue: &self.queue,
-            cb,
-            enc,
+            pass: Pass::new(&self.queue)?,
+            failed: None,
             slots: self.slots,
-            pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up],
+            pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3],
             tg: [self.tg_term, self.tg_down, self.tg_hand],
             profile: self.profile.as_mut(),
         };
         f(&self.plan, &mut e, &mut self.state);
-        e.finish();
+        let Enc { pass, failed, .. } = e;
+        if let Some(why) = failed {
+            return Err(why);
+        }
+        pass.finish()?;
+        match root {
+            Some(r) => crate::gpu_fault::written(&self.b.val.view()[r], "the root's values"),
+            None => Ok(()),
+        }
     }
 
-    /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`).
-    pub fn iterate(&mut self, count: u32) {
+    /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`). After an error the state is
+    /// not to be used (part of an iteration may have run).
+    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
         for _ in 0..count {
-            self.run(|p, d, s| plan::iterate(p, d, s));
+            // The passes end with the last traverser's `up` at the root.
+            self.run(Some(2), |p, d, s| plan::iterate(p, d, s))?;
         }
+        Ok(())
     }
 
     /// Each player's EV under the average strategies and best-response gain against the others' (the CPU's
     /// `exploitability`, from the GPU's f32 values; `norm[p]` = `Game::norm(p)`).
-    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> (Vec<f64>, Vec<f64>) {
-        let ev = self.mode_values(1);
-        let br = self.mode_values(2);
+    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let ev = self.mode_values(1)?;
+        let br = self.mode_values(2)?;
         let ev: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &ev[p])).collect();
         let br: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &br[p])).collect();
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        (ev, gain)
+        Ok((ev, gain))
     }
 
     /// The root value rows of every traverser under `mode` (1 average strategy, 2 best response).
-    fn mode_values(&mut self, mode: u32) -> [Vec<f32>; 3] {
+    fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], String> {
         let mut out: [Vec<f32>; 3] = Default::default();
         let vs0 = self.plan.vs[0] as usize;
         // The average strategy, then each traverser's pass in its own command buffer (the root row read after it).
         for trav in 0..3u32 {
-            self.run(|p, d, s| plan::values_one(p, d, s, mode, trav));
+            self.run(Some(trav), |p, d, s| plan::values_one(p, d, s, mode, trav))?;
             let n = self.plan.n[trav as usize] as usize;
-            // SAFETY: the command buffer that wrote the value buffer completed (`run` waits); this view of our own
-            // buffer is the only one and ends here; `vs[0] + n <= value_len` by the plan's layout.
-            let v: &mut [f32] = unsafe { slice(&mut self.b.val, vs0 + n) };
-            out[trav as usize] = v[vs0..vs0 + n].to_vec();
+            out[trav as usize] = self.b.val.view()[vs0..vs0 + n].to_vec();
         }
-        out
+        Ok(out)
     }
 
     /// One terminal's values for traverser `trav` under the given reaches (tests and kernel timing): the terminal at
@@ -311,83 +313,61 @@ impl GpuMultiway {
     pub fn eval_terminal(&mut self, at: u32, trav: u32, reach: [&[f32]; 3]) -> Vec<f32> {
         let v = self.plan.list[at as usize] as usize;
         assert!(self.plan.kind[v] == plan::TERM, "list entry {at} is not a terminal");
-        {
-            let len = self.plan.reach_len as usize;
-            // SAFETY: no command buffer of ours runs (each `run` waits); this view of our own reach buffer (`reach_len`
-            // floats) is the only one and ends with the block; rows `rr + n[q] <= reach_len` by the plan's layout.
-            let r: &mut [f32] = unsafe { slice(&mut self.b.reach, len) };
-            for q in 0..3 {
-                let o = self.plan.rr[v * 3 + q] as usize;
-                r[o..o + reach[q].len()].copy_from_slice(reach[q]);
-            }
-            let nodes = self.plan.nodes as usize * 3;
-            // SAFETY: as above, our own `nz` buffer of `nodes * 3` u32.
-            let z: &mut [u32] = unsafe { slice(&mut self.b.nz, nodes) };
-            for q in 0..3 {
-                z[self.plan.nzi[v * 3 + q] as usize] = reach[q].iter().any(|&x| x != 0.0) as u32;
-            }
+        for q in 0..3 {
+            let o = self.plan.rr[v * 3 + q] as usize;
+            self.b.reach.view()[o..o + reach[q].len()].copy_from_slice(reach[q]);
+            self.b.nz.view()[self.plan.nzi[v * 3 + q] as usize] = reach[q].iter().any(|&x| x != 0.0) as u32;
         }
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
-        self.run(|_, d, _| d.term(&base));
+        let full = self.plan.term.iter().zip(&self.plan.term3).any(|(r, &m)| m <= at && at < r.1);
+        self.run(None, |_, d, _| if full { d.term3(&base) } else { d.term(&base) }).expect("the terminal kernel");
         let n = self.plan.n[trav as usize] as usize;
         let o = self.plan.vs[v] as usize;
-        // SAFETY: the command buffer completed (`run` waits); the only view of our own value buffer, ending here;
-        // `vs[v] + n <= value_len` by the plan's layout.
-        let val: &mut [f32] = unsafe { slice(&mut self.b.val, o + n) };
-        val[o..o + n].to_vec()
+        self.b.val.view()[o..o + n].to_vec()
     }
 
     /// Copy the GPU's regrets, strategy sums and iteration count back into `game` (the game it was built from).
-    pub fn write_back(&mut self, game: &mut Game) {
-        let len = self.plan.state_len as usize;
-        let sl = if self.plan.sums { len } else { 0 };
-        // SAFETY: every command buffer of ours completed (`run` waits); these views of our own two buffers are the only
-        // ones and end with this function; lengths within the buffers (`state_len` floats each, sums: 0 without).
-        let r: &mut [f32] = unsafe { slice(&mut self.b.regrets, len) };
-        // SAFETY: as above.
-        let s: &mut [f32] = unsafe { slice(&mut self.b.ssum, sl) };
-        plan::scatter_state(game, &self.plan, r, s);
+    pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+        crate::gpu_fault::copy_back()?;
+        let sums: &mut [f32] = if self.plan.sums { self.b.ssum.view() } else { &mut [] };
+        plan::scatter_state(game, &self.plan, self.b.regrets.view(), sums);
         game.iterations = self.state.iteration;
+        Ok(())
     }
 }
 
 /// One command buffer's encoder, dispatching the plan's passes.
 struct Enc<'a> {
     b: &'a Bufs,
-    queue: &'a Retained<ProtocolObject<dyn MTLCommandQueue>>,
-    cb: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
-    enc: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
+    pass: Pass<'a>,
+    /// The first error (a profiled cut that failed): later dispatches are skipped and `run` returns it.
+    failed: Option<String>,
     slots: u32,
-    pipes: [&'a Pipeline; 5],
+    pipes: [&'a Pipeline; 6],
     tg: [usize; 3],
     profile: Option<&'a mut Profile>,
 }
 
-impl Enc<'_> {
-    fn bind(&self, pipe: usize, p: &Params, bufs: &[&Buffer]) {
-        self.enc.setComputePipelineState(self.pipes[pipe]);
-        // SAFETY: copies `size_of::<Params>()` bytes of the live `p` into the command (setBytes copies at once);
-        // `Params` is `repr(C)` plain 32-bit numbers, as the shader's `P` declares them.
-        unsafe { self.enc.setBytes_length_atIndex(NonNull::from(p).cast::<c_void>(), std::mem::size_of::<Params>(), 0) };
-        for (i, b) in bufs.iter().enumerate() {
-            // SAFETY: binds a live buffer of ours at offset 0 to slot i + 1, as the kernel declares its arguments; the
-            // kernels read and write within the lengths the plan gave the buffers.
-            unsafe { self.enc.setBuffer_offset_atIndex(Some(*b), 0, i + 1) };
+impl<'a> Enc<'a> {
+    /// Binds `pipe`; false after an error (nothing more is dispatched).
+    fn bind(&mut self, pipe: usize, p: &Params, bufs: &[&'a dyn Bind]) -> bool {
+        if self.failed.is_some() {
+            return false;
         }
+        self.pass.bind(self.pipes[pipe], &p.words(), bufs);
+        true
     }
 
     /// The profiled kind's command buffer ends here (profiling only).
     fn cut(&mut self, kind: usize) {
         let Some(prof) = self.profile.as_deref_mut() else { return };
-        self.enc.endEncoding();
-        self.cb.commit();
-        self.cb.waitUntilCompleted();
-        // SAFETY: `GPUStartTime` / `GPUEndTime` are `CFTimeInterval` (f64) properties without arguments of a live command
-        // buffer of ours, read after it completed (objc2-metal declares them only behind a feature).
-        let a: f64 = unsafe { objc2::msg_send![&*self.cb, GPUStartTime] };
-        // SAFETY: as above.
-        let z: f64 = unsafe { objc2::msg_send![&*self.cb, GPUEndTime] };
-        let t = z - a;
+        let t = match self.pass.cut() {
+            Ok(t) => t,
+            Err(e) => {
+                self.failed = Some(e);
+                return;
+            }
+        };
         match kind {
             0 => prof.rm += t,
             1 => prof.down += t,
@@ -395,28 +375,30 @@ impl Enc<'_> {
             _ => prof.up += t,
         }
         prof.dispatches += 1;
-        self.cb = self.queue.commandBuffer().expect("Metal command buffer");
-        self.enc = self.cb.computeCommandEncoder().expect("Metal encoder");
     }
 
     fn grid(&self, x: u32, y: u32, tgx: usize) {
-        self.enc.dispatchThreads_threadsPerThreadgroup(
-            MTLSize { width: x as usize, height: y as usize, depth: 1 },
-            MTLSize { width: tgx.min(x as usize).max(1), height: 1, depth: 1 },
-        );
+        self.pass.threads(x as usize, y as usize, tgx);
     }
 
     fn groups(&self, count: u32, tg: usize) {
-        self.enc.dispatchThreadgroups_threadsPerThreadgroup(
-            MTLSize { width: count as usize, height: 1, depth: 1 },
-            MTLSize { width: tg, height: 1, depth: 1 },
-        );
+        self.pass.groups(count as usize, tg);
     }
 
-    fn finish(self) {
-        self.enc.endEncoding();
-        self.cb.commit();
-        self.cb.waitUntilCompleted();
+    fn terminals(&mut self, pipe: usize, p: &Params) {
+        let b = self.b;
+        if !self.bind(
+            pipe,
+            p,
+            &[
+                &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.utab, &b.ctxs, &b.gstr, &b.hg, &b.seg, &b.sego,
+                &b.cstr, &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.atab, &b.nzi, &b.rank, &b.rofs,
+            ],
+        ) {
+            return;
+        }
+        self.groups(p.count, self.tg[0]);
+        self.cut(2);
     }
 }
 
@@ -427,49 +409,51 @@ impl Dispatch for Enc<'_> {
 
     fn rm(&mut self, p: &Params) {
         let b = self.b;
-        self.bind(0, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat]);
+        if !self.bind(0, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat]) {
+            return;
+        }
         self.grid(p.maxn, p.count, self.tg[2]);
         self.cut(0);
     }
 
     fn avg(&mut self, p: &Params) {
         let b = self.b;
-        self.bind(1, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat, &b.ssum]);
+        if !self.bind(1, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat, &b.ssum]) {
+            return;
+        }
         self.grid(p.maxn, p.count, self.tg[2]);
         self.cut(0);
     }
 
     fn down(&mut self, p: &Params) {
         let b = self.b;
-        self.bind(2, p, &[&b.list, &b.kind, &b.par, &b.edge, &b.player, &b.soff, &b.rr, &b.nz, &b.strat, &b.reach, &b.hcombo, &b.cc]);
+        if !self.bind(2, p, &[&b.list, &b.kind, &b.par, &b.edge, &b.player, &b.soff, &b.rr, &b.nz, &b.strat, &b.reach, &b.hcombo, &b.cc]) {
+            return;
+        }
         self.groups(p.count, self.tg[1]);
         self.cut(1);
     }
 
     fn term(&mut self, p: &Params) {
-        let b = self.b;
-        self.bind(
-            3,
-            p,
-            &[
-                &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.utab, &b.ctxs, &b.gstr, &b.hg, &b.seg, &b.sego,
-                &b.cstr, &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.atab, &b.nzi,
-            ],
-        );
-        self.groups(p.count, self.tg[0]);
-        self.cut(2);
+        self.terminals(3, p);
+    }
+
+    fn term3(&mut self, p: &Params) {
+        self.terminals(5, p);
     }
 
     fn up(&mut self, p: &Params) {
         let b = self.b;
-        self.bind(
+        if !self.bind(
             4,
             p,
             &[
                 &b.list, &b.kind, &b.player, &b.fc, &b.nch, &b.soff, &b.rr, &b.nz, &b.strat, &b.regrets, &b.ssum, &b.reach, &b.val,
                 &b.vs, &b.edge, &b.cf, &b.ioff, &b.iso, &b.perm, &b.hcombo, &b.cc, &b.nzi,
             ],
-        );
+        ) {
+            return;
+        }
         let n = [p.n0, p.n1, p.n2][p.trav as usize];
         self.grid(n, p.count, self.tg[2]);
         self.cut(3);
@@ -491,41 +475,36 @@ fn compile_df(dev: &Device, df: u32, src: &str, what: &str) -> Result<Library, S
 }
 
 /// The double-float canary: sums `xs` in one GPU thread with the header's `Acc` (DF 1), returning (hi, lo).
+#[cfg(test)]
 pub(crate) fn df_canary(xs: &[f32]) -> Result<(f32, f32), String> {
-    const SRC: &str = "kernel void canary(device const float *x [[buffer(0)]], device float *out [[buffer(1)]], \
-        constant uint &n [[buffer(2)]]) { Acc a = acc0(); for (uint i = 0; i < n; i++) add(a, x[i]); R r = sum(a); \
-        out[0] = r.hi; out[1] = r.lo; }";
+    let r = df_kernel("Acc a = acc0(); for (uint i = 0; i < n; i++) add(a, x[i]); R r = sum(a); out[0] = r.hi; out[1] = r.lo;", xs, 2)?;
+    Ok((r[0], r[1]))
+}
+
+/// The header's products (DF 1) of each (a.hi, a.lo, b.hi, b.lo) of `xs`: (hi, lo) of `a * b`, then of `mulf(a, b.hi)`.
+#[cfg(test)]
+pub(crate) fn df_products(xs: &[f32]) -> Result<Vec<f32>, String> {
+    let body = "for (uint i = 0; i < n; i += 4) { R a = R{x[i], x[i + 1]}, b = R{x[i + 2], x[i + 3]}; R p = a * b, m = mulf(a, b.hi); \
+        out[i] = p.hi; out[i + 1] = p.lo; out[i + 2] = m.hi; out[i + 3] = m.lo; }";
+    df_kernel(body, xs, xs.len())
+}
+
+/// `body` (reads `x[0 .. n]`, writes `out[0 .. outs]`) in one GPU thread over the double-float header.
+#[cfg(test)]
+fn df_kernel(body: &str, xs: &[f32], outs: usize) -> Result<Vec<f32>, String> {
+    let src = format!("kernel void canary(constant uint &n [[buffer(0)]], device const float *x [[buffer(1)]], device float *out [[buffer(2)]]) {{ {body} }}");
     let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
-    let lib = compile_df(&dev, 1, SRC, "df canary")?;
+    let lib = compile_df(&dev, 1, &src, "df canary")?;
     let f = lib.newFunctionWithName(&NSString::from_str("canary")).ok_or("no kernel canary")?;
     let pipe: Pipeline = dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline: {}", e.localizedDescription()))?;
-    let x = buffer(&dev, xs)?;
-    let mut out = zeros(&dev, 8)?;
-    let n = buffer(&dev, &[xs.len() as u32])?;
+    let x = Shared::new(&dev, xs)?;
+    let mut out = Shared::<f32>::zeros(&dev, outs)?;
     let queue = dev.newCommandQueue().ok_or("no Metal command queue")?;
-    let cb = queue.commandBuffer().ok_or("no Metal command buffer")?;
-    let enc = cb.computeCommandEncoder().ok_or("no Metal encoder")?;
-    enc.setComputePipelineState(&pipe);
-    // SAFETY: three live buffers of ours bound at the indices the kernel declares; it reads `n` floats of `x` (its
-    // length) and writes two of `out` (8 bytes).
-    unsafe {
-        enc.setBuffer_offset_atIndex(Some(&x), 0, 0);
-    }
-    // SAFETY: as above.
-    unsafe {
-        enc.setBuffer_offset_atIndex(Some(&out), 0, 1);
-    }
-    // SAFETY: as above.
-    unsafe {
-        enc.setBuffer_offset_atIndex(Some(&n), 0, 2);
-    }
-    enc.dispatchThreads_threadsPerThreadgroup(MTLSize { width: 1, height: 1, depth: 1 }, MTLSize { width: 1, height: 1, depth: 1 });
-    enc.endEncoding();
-    cb.commit();
-    cb.waitUntilCompleted();
-    // SAFETY: the command buffer completed; the only view of our own 8-byte buffer, ending here.
-    let r: &mut [f32] = unsafe { slice(&mut out, 2) };
-    Ok((r[0], r[1]))
+    let mut pass = Pass::new(&queue)?;
+    pass.bind(&pipe, &[xs.len() as u32], &[&x, &out]);
+    pass.threads(1, 1, 1);
+    pass.finish()?;
+    Ok(out.view().to_vec())
 }
 
 impl plan::Solver3 for GpuMultiway {
@@ -533,15 +512,13 @@ impl plan::Solver3 for GpuMultiway {
         GpuMultiway::iteration(self)
     }
     fn iterate(&mut self, count: u32) -> Result<(), String> {
-        GpuMultiway::iterate(self, count);
-        Ok(())
+        GpuMultiway::iterate(self, count)
     }
     fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
-        Ok(GpuMultiway::exploitability(self, game, norm))
+        GpuMultiway::exploitability(self, game, norm)
     }
     fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
-        GpuMultiway::write_back(self, game);
-        Ok(())
+        GpuMultiway::write_back(self, game)
     }
 }
 
@@ -563,4 +540,82 @@ pub fn run(
     }
     let mut g = GpuMultiway::new(game)?;
     plan::run(&mut g, game, plan, cpu_final, on_check)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Profiling (a command buffer per dispatch) changes no bit and times every kernel kind.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_profile_gives_the_same_bits() {
+        if !GpuMultiway::available() {
+            return;
+        }
+        let g = crate::gpu_multiway_check::river_growing().game(false);
+        let run = |profile: bool| {
+            let mut s = GpuMultiway::new(&g).unwrap();
+            s.set_profile(profile);
+            s.iterate(2).unwrap();
+            (s.b.regrets.view().iter().map(|x| x.to_bits()).collect::<Vec<_>>(), s.profile())
+        };
+        let ((plain, none), (profiled, times)) = (run(false), run(true));
+        assert!(none.is_none() && plain == profiled);
+        let t = times.unwrap();
+        assert!(t.dispatches > 0 && [t.rm, t.down, t.term, t.up].iter().all(|x| x.is_finite() && *x > 0.0), "{t:?}");
+    }
+
+    /// The GPU's largest gain against the CPU's of the same strategy (the state written back at the same iteration, so
+    /// how far a last iterate moves does not enter): f32 evaluation and, for 16-bit games, the re-encoding. Where
+    /// `gpu_multiway_plan::agree`'s bar comes from.
+    #[test]
+    #[ignore = "a measurement (minutes), not a check"]
+    fn gpu3_gain_against_the_cpus_of_the_same_strategy() {
+        use crate::gpu_multiway_check as c;
+        let mut all: Vec<(f64, f64, f64, String)> = vec![];
+        for (name, spot, seeds, iters) in [
+            ("river_wide", c::river_wide as fn() -> c::Spot, 12u64, &[1u32, 5, 20, 60, 200][..]),
+            ("river_growing", c::river_growing, 6, &[1, 5, 20, 60, 200]),
+            ("river_stress", c::river_stress, 6, &[1, 5, 20, 60, 200]),
+            ("turn_small", c::turn_small, 2, &[1, 5, 20, 60]),
+            ("turn_iso", c::turn_iso, 2, &[1, 5, 20, 60]),
+            ("flop_label_small", c::flop_label_small, 1, &[1, 5, 12]),
+        ] {
+            for (low, packed) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut worst = (0f64, 0f64);
+                for seed in 0..seeds {
+                    let mut g = spot().game(packed);
+                    if low {
+                        g.set_last_iterate();
+                    }
+                    let mut rng = c::Rng(0x9e37_79b9_7f4a_7c15 ^ (seed << 32 | 1));
+                    if seed != 0 {
+                        for x in g.ctx.init.iter_mut().flat_map(|r| r.iter_mut()) {
+                            *x *= 1.0 + 1e-6 * (rng.next() - 0.5);
+                        }
+                    }
+                    let pot = g.ctx.cfg.pot as f64 / crate::multiway::tree::UNIT as f64;
+                    let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
+                    let mut s = GpuMultiway::new(&g).unwrap();
+                    for &it in iters {
+                        s.iterate(it - s.iteration()).unwrap();
+                        let (ev, gain) = s.exploitability(&g, &norm).unwrap();
+                        s.write_back(&mut g).unwrap();
+                        let (cev, cgain) = g.exploitability();
+                        let pct = |x: f64| 100.0 * x / pot;
+                        let (a, b) = (pct(plan::largest_gain(&ev, &gain).unwrap()), pct(plan::largest_gain(&cev, &cgain).unwrap()));
+                        worst = (worst.0.max(b - a), worst.1.max(a - b));
+                        all.push((b - a, a, b, format!("{name} low {low} 16-bit {packed} seed {seed} iteration {it}")));
+                    }
+                }
+                eprintln!("gain of the same strategy, {name} low {low} 16-bit {packed}: CPU over GPU at most {:.5}, GPU over CPU {:.5} % of the pot", worst.0, worst.1);
+            }
+        }
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (d, a, b, what) in all.iter().take(8) {
+            eprintln!("gain of the same strategy, largest: {d:.5} (GPU {a:.4}, CPU {b:.4}) {what}");
+        }
+        eprintln!("gain of the same strategy: {} comparisons", all.len());
+    }
 }

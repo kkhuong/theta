@@ -187,6 +187,16 @@ impl Engine {
         self.game(f)
     }
 
+    /// `Game::state_fingerprint`: equal numbers, an untouched game.
+    pub fn state(&self) -> Result<u64, String> {
+        self.game(|g| g.state_fingerprint())
+    }
+
+    /// Everything attached to `from`'s game, set on this one too (`Game::attach_from`).
+    pub fn attach_from(&self, from: &Engine) -> Result<(), String> {
+        from.game(|f| self.game(|g| g.attach_from(f)))??
+    }
+
     fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
         self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
     }
@@ -583,7 +593,7 @@ impl Engine {
 // results/gpu_xplat_2026-12-19), with copies of the rows instead of shared arenas and no breadth-first fallback.
 //
 // theta-postflop's Metal loop (`gpu_kernel::GpuRun`: the faster kernel that takes the tree, the breadth-first `gpu::GpuSolver`
-// or the subtree-major `gpu_subtree::SubtreeSolver` where only it fits, results/gpu_speed_2026-12-20): the same DCFR as
+// or the subtree-major `gpu_subtree::SubtreeSolver` on small rivers and where only it fits, results/gpu_speed_2026-12-20): the same DCFR as
 // `Game::iterate` on the GPU, or DCFR+ for the last iterate without strategy sums (low_memory and the compact storage,
 // results/gpu_compact_2026-12-18), node locks included (2026-12-21), for trees without 16-bit storage (chip EV or payoff tables, exact bunching
 // on the breadth-first kernel); `gpu_iterate` runs n iterations there
@@ -686,6 +696,12 @@ impl Engine {
         match gpu {}
     }
 
+    /// The built game as before its first iteration (`Game::restart_solve`): after a GPU step that failed and may have
+    /// left the rows half updated.
+    pub(super) fn restart_solve(&self) -> Result<(), String> {
+        self.game(|g| g.restart_solve())?
+    }
+
     /// Which GPU kernel a run uses ("breadth_first" or "subtree") and why, for the answer's `run`.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
     pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
@@ -740,10 +756,11 @@ impl Engine {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn both_iterate(&self, b: &mut Both, n: u64) -> Result<(), String> {
         self.game(|g| {
-            b.iterate(g, n as u32);
-            b.sync_strategy_sums(g);
+            b.iterate(g, n as u32)?;
+            b.sync_strategy_sums(g)?;
             g.park_last_iterate();
-        })
+            Ok(())
+        })?
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn both_iterate(&self, b: &mut Both, _n: u64) -> Result<(), String> {
@@ -754,9 +771,10 @@ impl Engine {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn both_finish(&self, b: Both) -> Result<(), String> {
         self.game(|g| {
-            b.finish(g);
+            b.finish(g)?;
             g.park_last_iterate();
-        })
+            Ok(())
+        })?
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn both_finish(&self, b: Both) -> Result<(), String> {

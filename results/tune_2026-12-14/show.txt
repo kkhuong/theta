@@ -1,4 +1,4 @@
-tuning file: /Users/kkhuong/Library/Application Support/theta/tuning.json (valid)
+tuning file: ~/Library/Application Support/theta/tuning.json (valid)
 tuned at 1797314654 (Unix time), profile "thorough", 326.9 s
 machine: Apple M3 Pro, 11 cores (5 performance), 18 GB, macos aarch64, GPU Apple M3 Pro, 14 cores; theta 0.1.0 release 1
 threads.mc         11 (tuning file, x1 vs default)

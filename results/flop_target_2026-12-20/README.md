@@ -1,15 +1,15 @@
 # Flop accuracy target: 0.05 % of the pot (2026-12-20; measured as 0.22 %, branch theta-flop-target)
 
-**Decision, later the same day** (Kevin: "for flops i think we do 0.05%"): the flop default is **0.05 %** of the pot,
+**Decision, later the same day**: the flop default is **0.05 %** of the pot,
 not the 0.22 % measured below. The table shows why: at 0.22 % the K72 BB root is still 41.5 points off the converged
 answer; it needs about 0.05 % to settle (about 1,300 iterations, roughly 9x the 0.5 % time). Turns and rivers stay
 0.5 %, Fast mode 1.5 %. With it the default `max_iterations` went from 1000 on every street to **2000 on a flop and
-1200 on a turn or river** (Kevin: "2000 iteration cap for flop, turns and rivers at 1200"), so K72's ~1,300 fit under
+1200 on a turn or river** (decided the same day), so K72's ~1,300 fit under
 the cap. The measurements below are of the 0.22 % version and were not rerun at 0.05 %.
 
 ## As measured: 0.22 %
 
-Kevin (2026-12-20): "lets go for more accuracy then, like 0.22% target", after results/sims_settled_2026-12-20
+Decided 2026-12-20: more accuracy, with a target of about 0.22 %, after results/sims_settled_2026-12-20
 showed the 40bb SRP K72r flop's BB root checking 44 % at the 0.5 % default and 94 % at 0.03 %.
 
 **Ante structure.** GTO Wizard library structure, **0.125bb ante from every player, from the stack** (40.125bb
@@ -37,7 +37,7 @@ and bet sizes of the built-in pack `mtt-40bb` (fixtures/gtow/preflop_lib_8max_40
 ## Measurement
 
 `crates/theta-api/examples/flop_target_eval.rs` (release, CPU, no GPU feature), `THETA_TUNE=off`,
-`THETA_CACHE=off`, **6 solver threads under `nice -n 20`** (Kevin was playing on this Mac; load average 40-60 from
+`THETA_CACHE=off`, **6 solver threads under `nice -n 20`** (this Mac was in use; load average 40-60 from
 other work, 11:06-11:53 and a second pass at about 12:00; not under `scripts/bench.sh lock`). Each flop solved as the
 app's Sims solves it (`postflop_solve`, `settle: "early"`) to 0.5 % and 0.22 %, and to 0.03 % without the settled
 check as the reference. Nodes: the root (BB) and BTN's first decision after a check. `max pp`: the largest

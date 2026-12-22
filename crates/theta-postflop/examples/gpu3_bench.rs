@@ -3,78 +3,18 @@
 //!
 //!     cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- CLASS [GPU_ITERS] [CPU_ITERS]
 //!
-//! CLASS: river | turn | flop | label (the leaf-net label tree: flop 33 %, turn and river check or all-in, all-in
+//! CLASS: river | river_growing (the second opponent's range the larger) | turn | flop | label (the leaf-net label tree: flop 33 %, turn and river check or all-in, all-in
 //! raises, cap 2, 16-bit storage, ~1,000 hands over three players) | label_wide (~1,400 hands). Env: CPU1=0 skips the
 //! one-thread timing, CPU=0 every CPU timing, THETA_GPU3_DF=0 the f32 terminal sums, TG=term,down,hand threadgroup
-//! widths, PROFILE=1 per-kernel GPU times (a command buffer per dispatch: slower), BOARD=... another board.
+//! widths, PROFILE=1 per-kernel GPU times (a command buffer per dispatch: slower), BOARD=... another board,
+//! WHOLE=ITERS:EVERY one whole GPU solve instead (set-up, iterations, a check every EVERY, write-back, the CPU's final
+//! evaluation).
 
-use std::sync::Arc;
+mod gpu3_common;
+
+use gpu3_common::game;
 use std::time::Instant;
-use theta_postflop::cards::parse_board;
 use theta_postflop::gpu_multiway::GpuMultiway;
-use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
-use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::Game;
-use theta_postflop::multiway::tree::{StreetMenu, TreeConfig, UNIT};
-
-struct ChipEv;
-impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
-        Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
-    }
-    fn chip_ev(&self) -> bool {
-        true
-    }
-}
-
-fn rnd(seed: u64) -> f32 {
-    let mut x = seed.wrapping_mul(0x9e3779b97f4a7c15) ^ 0x2545f4914f6cdd1d;
-    for _ in 0..4 {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-    }
-    (x >> 40) as f32 / (1u64 << 24) as f32
-}
-
-/// About `density` of the combos, weights in (0.2, 1].
-fn range(seed: u64, density: f32) -> Vec<f32> {
-    (0..1326u64).map(|c| if rnd(seed * 7919 + c) < density { 0.2 + 0.8 * rnd(seed * 104729 + c) } else { 0.0 }).collect()
-}
-
-fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetMenu {
-    StreetMenu { bet: bet.to_vec(), raise: raise.to_vec(), allin }
-}
-
-fn game(class: &str) -> Game {
-    let board_env = std::env::var("BOARD").ok();
-    let (board, pot, stacks, menus, cap, dens, compress): (&str, f64, [f64; 3], [StreetMenu; 3], u32, [f32; 3], bool) = match class {
-        "river" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.35, 0.25, 0.2], false),
-        "turn" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], true), menu(&[75.0], &[], true)], 2, [0.3, 0.2, 0.15], false),
-        "flop" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 50.0], [menu(&[50.0], &[], true), menu(&[75.0], &[], true), menu(&[], &[], true)], 1, [0.12, 0.1, 0.08], false),
-        "label" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 90.0], [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)], 2, [0.40, 0.25, 0.12], true),
-        "label_wide" => ("Kd 8s 3h", 10.0, [60.0, 60.0, 60.0], [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)], 2, [0.5, 0.35, 0.2], true),
-        _ => panic!("class: river | turn | flop | label | label_wide"),
-    };
-    let board = board_env.as_deref().unwrap_or(board);
-    let u = |x: f64| (x * UNIT as f64).round() as i64;
-    let st: Vec<i64> = stacks.iter().map(|&s| u(s)).collect();
-    let cfg = TreeConfig {
-        board: parse_board(board).unwrap(),
-        pot: u(pot),
-        stacks: st.clone(),
-        menus: vec![menus.clone(); 3],
-        cap,
-        allin_threshold: 0.0,
-        caps: Default::default(),
-        round_to: UNIT,
-        sit_out: vec![false; 3],
-        iso_swaps: [true; 6],
-    };
-    let ranges: Vec<Vec<f32>> = (0..3).map(|p| range(p as u64 + 1, dens[p])).collect();
-    let payoff = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: st, pot: u(pot), rake: None, baseline: stacks.to_vec() };
-    Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 12 << 30, Some(compress)).unwrap()
-}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -91,6 +31,30 @@ fn main() {
         g.memory_bytes >> 20,
         if g.packed { "16-bit" } else { "f32" }
     );
+    if let Some(w) = env("WHOLE") {
+        let (iters, every) = w.split_once(':').map(|(a, b)| (a.parse::<u32>().unwrap(), b.parse::<u32>().unwrap())).unwrap();
+        let mut g = g;
+        let t = Instant::now();
+        let (backend, mut s) = theta_postflop::gpu_multiway_route::start(&g).unwrap();
+        let setup = t.elapsed().as_secs_f64();
+        let norm: Vec<Vec<f64>> = (0..3).map(|q| g.norm(q)).collect();
+        let mut gain = vec![];
+        for _ in 0..iters / every {
+            s.iterate(every).unwrap();
+            gain = s.exploitability(&g, &norm).unwrap().1;
+        }
+        s.write_back(&mut g).unwrap();
+        drop(s);
+        let solved = t.elapsed().as_secs_f64();
+        let cpu = g.exploitability().1.iter().cloned().fold(0.0, f64::max);
+        let whole = t.elapsed().as_secs_f64();
+        println!(
+            "whole {class} {backend}: {whole:.3} s ({iters} iterations, a check every {every}, set-up {setup:.3} s, the CPU's final evaluation {:.3} s), largest gain {:.4} chips (CPU {cpu:.4})",
+            whole - solved,
+            gain.iter().cloned().fold(0.0, f64::max)
+        );
+        return;
+    }
     // GPU.
     let t0 = Instant::now();
     let mut s = GpuMultiway::new(&g).unwrap();
@@ -107,14 +71,19 @@ fn main() {
         p.levels.len(),
         s.slots()
     );
-    s.iterate(1); // warm-up (shader compile, first touches)
+    let mut live = [0usize; 4];
+    for i in p.term.iter().flat_map(|&(a, b)| a..b) {
+        live[g.ctx.folded[p.tpay[i as usize] as usize].iter().filter(|f| !**f).count()] += 1;
+    }
+    println!("gpu: terminals with 1 / 2 / 3 hands live: {} / {} / {}; {} MB of strength ranks", live[1], live[2], live[3], p.rank.len() >> 19);
+    s.iterate(1).unwrap(); // warm-up (shader compile, first touches)
     let t = Instant::now();
-    s.iterate(gpu_iters);
+    s.iterate(gpu_iters).unwrap();
     let gpu_s = t.elapsed().as_secs_f64() / gpu_iters as f64;
     println!("gpu: {:.4} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, env("THETA_GPU3_DF").as_deref() != Some("0"));
     if env("PROFILE").as_deref() == Some("1") {
         s.set_profile(true);
-        s.iterate(1);
+        s.iterate(1).unwrap();
         let pr = s.profile().unwrap();
         let tot = pr.rm + pr.down + pr.term + pr.up;
         println!(
@@ -124,7 +93,7 @@ fn main() {
     }
     let t = Instant::now();
     let norm: Vec<Vec<f64>> = (0..3).map(|q| g.norm(q)).collect();
-    let (_, gain) = s.exploitability(&g, &norm);
+    let (_, gain) = s.exploitability(&g, &norm).unwrap();
     println!("gpu: exploitability check {:.3} s (largest gain {:.4} chips)", t.elapsed().as_secs_f64(), gain.iter().cloned().fold(0.0, f64::max));
     if env("CPU").as_deref() == Some("0") {
         return;

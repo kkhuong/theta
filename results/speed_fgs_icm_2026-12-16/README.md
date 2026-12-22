@@ -1,7 +1,7 @@
 # Speed experiments: FGS, enumerated preflop, DE-ICM (2026-12-16)
 
-Three speed experiments Kevin approved, plus the benchmark tooling they needed. They are judged by
-ARCHITECTURE.md principle 8 (the accuracy contract), including its iterative-solver bar, which Kevin added
+Three speed experiments the owner approved, plus the benchmark tooling they needed. They are judged by
+ARCHITECTURE.md principle 8 (the accuracy contract), including its iterative-solver bar, which was added
 during this work (main 1401307). Branch `theta-speed-fgs-icm` (slot b), rebased on main 1401307.
 
 Machine: M3 Pro (5 P + 6 E cores), 18 GB, macOS 26.5, shared with two other agents' builds (load 10-100, swap in
@@ -159,7 +159,7 @@ Final code: main 1401307 plus the tooling commits, the DE-ICM commit and docs. G
 | full suite (`cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast`, 3 test threads) | 1115 tests: **1114 passed**, 1 failed, 14 skipped (see below) |
 | HRC-mode fixtures (in the suite, bit-exact) | passed: `nash_fixtures`, `review_fixtures`, `mc_fixtures`, `fgs_batch` (classic vs batched bit for bit) and the others |
 | doctests (`cargo test --profile fast-test --doc --workspace`) | all ok |
-| `scripts/slot.sh verify b` | the test binaries name only `/Users/kkhuong/code-wt-theta-b` |
+| `scripts/slot.sh verify b` | the test binaries name only `~/code-wt-theta-b` |
 | theta-check river_polar, river_srp, turn_srp | PASS (value diffs 0.001 / 0.070 / 0.010 % pot) |
 | `scripts/check-docs.sh` | docs cover every operation and command |
 | DE-ICM tests (`mtt_de::tests`, incl. the new window test) | pass |
@@ -169,7 +169,7 @@ leaf net) prints a wall-clock time in its realization text ("sampling 0.0 s" rec
 the golden normalisation doesn't mask it. It fails only on timing, so it is flaky on a loaded machine. No golden
 was re-recorded on this branch (DE-ICM changes no answer).
 
-## Decisions for Kevin
+## Decisions for the owner
 
 - None needed to merge: DE-ICM is bit-identical on everything measured, and the tooling changes no answers.
 - Experiment 1 is logged at 3-8 % on the solves that matter. Reviving it would need a different kernel (e.g. a

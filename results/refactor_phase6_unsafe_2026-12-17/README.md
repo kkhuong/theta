@@ -8,7 +8,7 @@ four other agents (load 40-180 through the night). Correctness with the `fast-te
 
 | Site (main) | Count | Outcome |
 |---|---|---|
-| `theta-postflop/src/fast.rs` | 14 | **Kept unchecked, as a sanctioned exception, moved** to `theta-postflop/src/sweep.rs` (a child module of fast.rs, allowed in check-arch): `showdown_into`, unchanged code, with a `SAFETY` note on every block and a `debug_assert!` on every read. The test-only batch twin (`showdown_batch`, 5 blocks) is safe code now. The bounds-checked `showdown_into` (same bits) cost K72r 2.9 % CPU; Kevin's rule: 2 % or more keeps the unchecked reads. A/B below |
+| `theta-postflop/src/fast.rs` | 14 | **Kept unchecked, as a sanctioned exception, moved** to `theta-postflop/src/sweep.rs` (a child module of fast.rs, allowed in check-arch): `showdown_into`, unchanged code, with a `SAFETY` note on every block and a `debug_assert!` on every read. The test-only batch twin (`showdown_batch`, 5 blocks) is safe code now. The bounds-checked `showdown_into` (same bits) cost K72r 2.9 % CPU; our rule: 2 % or more keeps the unchecked reads. A/B below |
 | `theta-server/src/shutdown.rs` | 10 | **Moved** to `theta-runtime/src/os.rs` (`os::on_stop`: SIGINT / SIGTERM / SIGHUP through a pipe and a thread, Windows console events; same messages, same exit codes); theta-server keeps writing the live hands. theta-server drops libc, theta-runtime gains it (Unix) |
 | `theta-pio/src/session.rs` | 8 | **Moved** verbatim to `theta-pio/src/os.rs` (memory queries, the cycle counter, `strerror`). Not made safe: Rust's `io::Error` text differs from the C library's `strerror` on Windows, and UPI prints it |
 | `theta-runtime/src/sysinfo.rs` | 7 | **Moved** to `theta-runtime/src/os.rs` (`os::platform`: sysctl, Mach, kernel32, `/proc`; `os::process_cpu_seconds`); sysinfo keeps the policy |
@@ -57,7 +57,7 @@ k72r per repeat (wall / CPU): base 121.70 / 1160.6, 124.49 / 1157.4, 131.05 / 11
 137.32 / 1192.5, 132.78 / 1183.0. The CPU time is higher in every repeat of `new` (the wall clock is noisier). Turn CPU
 medians from `ab/ab_turn/*/summary.tsv`. Raw: `ab/`.
 
-Decision (Kevin's rule, 2026-12-17: unchecked stays if it is 2 % or more faster on K72r): keep the unchecked reads,
+Decision (our rule, 2026-12-17: unchecked stays if it is 2 % or more faster on K72r): keep the unchecked reads,
 fenced in `sweep.rs`. A middle ground (lengths asserted once, iterators so LLVM drops the checks) was what `new`
 already was for the card and W / upto reads; the remaining checks (`same[h]`, `out[h]`, `reach_o[...]`, `theirs[j]`)
 cannot be dropped that way, so it was not tried separately.

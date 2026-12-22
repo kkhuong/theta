@@ -213,14 +213,14 @@ export function describeEntry(entry, bigBlind) {
 // ---- replaying a line on the table ----
 
 /**
- * The table before the first decision: blinds, antes and straddles posted.
+ * The table before the first decision: blinds, antes, straddles and a splash pot posted.
  * { stacks, start, bets (this street), paid (earlier streets and antes), folded, allIn, pot, street,
  *   last: [{ player, kind, amount, street }], dead }
  */
 export function initialState(args) {
   const stacks = [...(args.stacks || [])];
   const n = stacks.length;
-  const state = { start: [...stacks], stacks, bets: new Array(n).fill(0), paid: new Array(n).fill(0), folded: new Array(n).fill(false), allIn: new Array(n).fill(false), street: 0, dead: 0, history: [] };
+  const state = { start: [...stacks], stacks, bets: new Array(n).fill(0), paid: new Array(n).fill(0), folded: new Array(n).fill(false), allIn: new Array(n).fill(false), street: 0, dead: 0, history: [], skipSb: !!args.skip_sb };
   if (n < 2) return finish(state);
   const bb = n - 1;
   const sb = args.skip_sb ? null : n - 2;
@@ -245,6 +245,8 @@ export function initialState(args) {
     for (let seat = 0; seat < n; seat++) post(seat, ante, state.paid);
     blinds();
   }
+  // A splash pot: dead money nobody pays (crates/theta-preflop/src/betting.rs, HandSetup::splash).
+  if (args.splash > 0) state.dead += args.splash;
   const straddle = (seat, to) => post(seat, to - state.bets[seat], state.bets);
   const button = Math.max(0, n - (args.skip_sb || n === 2 ? 2 : 3));
   if (args.straddle === 'single') straddle(0, 2 * args.big_blind);
@@ -258,6 +260,12 @@ function finish(state) {
   state.pot = state.dead + state.bets.reduce((a, b) => a + b, 0) + state.paid.reduce((a, b) => a + b, 0);
   return state;
 }
+
+/** The seat that acts first after the flop (theta-preflop's `first_after_flop`): the small blind; the big blind heads-up and with a dead small blind. */
+export const firstAfterFlop = (n, skipSb) => (n === 2 || skipSb ? n - 1 : n - 2);
+
+/** A seat's place in the order of play after the flop: 0 acts first, the button last. */
+export const postflopPlace = (n, skipSb, seat) => (seat + n - firstAfterFlop(n, skipSb)) % n;
 
 const copy = (s) => ({ ...s, stacks: [...s.stacks], bets: [...s.bets], paid: [...s.paid], folded: [...s.folded], history: [...s.history] });
 
@@ -311,7 +319,7 @@ function replayUnknown(start, line, street) {
   const n = state.stacks.length;
   let actor = 0;
   let acted = 0;
-  const postflopFirst = n === 2 ? 1 : Math.max(0, n - 2);
+  const postflopFirst = firstAfterFlop(n, state.skipSb);
   for (const token of labelTokens(line)) {
     let guard = 0;
     while ((state.folded[actor] || state.stacks[actor] <= 0) && guard++ < n) actor = (actor + 1) % n;

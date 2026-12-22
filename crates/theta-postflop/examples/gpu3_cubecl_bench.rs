@@ -75,6 +75,7 @@ fn main() {
     let t0 = Instant::now();
     let mut s = GpuMultiwayCubecl::new(client, &g).unwrap();
     let setup = t0.elapsed().as_secs_f64();
+    s.set_split(env("SPLIT").as_deref() != Some("0"));
     if let Some(tg) = env("TG") {
         let v: Vec<usize> = tg.split(',').map(|x| x.parse().unwrap()).collect();
         s.set_threadgroups(v[0], v[1], v[2]);

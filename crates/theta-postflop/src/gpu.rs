@@ -38,6 +38,7 @@ use objc2_metal::{
 };
 
 use crate::arena::BlockRef;
+use crate::gpu_submit::{command_buffer, commit, CommandBuffer, Submitted};
 use crate::tree::Node;
 use crate::Game;
 
@@ -1254,6 +1255,186 @@ pub(crate) unsafe fn slice<T: Copy>(b: &mut Buffer, len: usize) -> &mut [T] {
     unsafe { std::slice::from_raw_parts_mut(b.contents().as_ptr() as *mut T, len) }
 }
 
+// ---------------------------------------------------------------- the safe layer (2026-12-21)
+//
+// Buffers and command passes for kernels that need no `unsafe` of their own (gpu_multiway.rs). The CPU sees a
+// `Shared` buffer's contents only through `&mut` (`view`); a `Pass` borrows every buffer it binds and has waited for
+// the GPU whenever a borrow can end (`cut` and `finish` wait; a pass that never got there never committed anything).
+// So no CPU view overlaps the GPU's use, by the borrow checker. What a kernel does inside its buffers is the
+// shader's: a wrapper cannot check its indexing.
+
+mod plain {
+    /// Element types of [`super::Shared`]: numbers, any bit pattern valid. Sealed (this module is private).
+    pub trait Plain: Copy + Default {}
+    impl Plain for u16 {}
+    impl Plain for u32 {}
+    impl Plain for f32 {}
+}
+use plain::Plain;
+
+/// A CPU-visible Metal buffer of ours holding `len` `T`s.
+pub(crate) struct Shared<T: Plain> {
+    b: Buffer,
+    len: usize,
+    _t: std::marker::PhantomData<T>,
+}
+
+impl<T: Plain> Shared<T> {
+    pub(crate) fn new(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Self, String> {
+        Ok(Shared { b: buffer(dev, data)?, len: data.len(), _t: std::marker::PhantomData })
+    }
+
+    /// `len` zeros.
+    pub(crate) fn zeros(dev: &ProtocolObject<dyn MTLDevice>, len: usize) -> Result<Self, String> {
+        let bytes = len.checked_mul(std::mem::size_of::<T>()).ok_or("Metal: buffer size overflow")?;
+        Ok(Shared { b: zeros(dev, bytes)?, len, _t: std::marker::PhantomData })
+    }
+
+    /// The contents; every index is checked against the buffer's length by the slice.
+    pub(crate) fn view(&mut self) -> &mut [T] {
+        // SAFETY: `&mut self` excludes any other view and any `Pass` that bound the buffer (it holds a borrow until it
+        // has waited for the GPU); `self.b` is private and never handed out; `T` is a sealed number type.
+        unsafe { slice(&mut self.b, self.len) }
+    }
+}
+
+/// A [`Shared`] buffer of any element type, to bind.
+pub(crate) trait Bind {
+    #[doc(hidden)]
+    fn raw(&self) -> BindRef<'_>;
+}
+
+/// The Metal buffer behind a [`Bind`]; opaque outside this module.
+pub(crate) struct BindRef<'b>(&'b Buffer);
+
+impl<T: Plain> Bind for Shared<T> {
+    fn raw(&self) -> BindRef<'_> {
+        BindRef(&self.b)
+    }
+}
+
+/// The GPU seconds of a completed command buffer (0 before it completed).
+fn gpu_seconds(cb: &ProtocolObject<dyn MTLCommandBuffer>) -> f64 {
+    // SAFETY: `GPUStartTime` is a `CFTimeInterval` (f64) property without arguments that every MTLCommandBuffer has,
+    // readable at any time (objc2-metal declares it only behind a feature); `cb` is live.
+    let start: f64 = unsafe { objc2::msg_send![cb, GPUStartTime] };
+    // SAFETY: as above, `GPUEndTime`.
+    let end: f64 = unsafe { objc2::msg_send![cb, GPUEndTime] };
+    end - start
+}
+
+/// One command buffer and its compute encoder, borrowing what it binds until the GPU is done with it. Committed and
+/// waited for through `gpu_submit` (`cut`, `finish`), which reads the command's status: a failed command is an error.
+pub(crate) struct Pass<'a> {
+    queue: &'a ProtocolObject<dyn MTLCommandQueue>,
+    /// `None` once committed (after a failed `cut`, no new one).
+    cb: Option<CommandBuffer>,
+    enc: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
+    /// The encoder still takes commands (Metal aborts the process when an open one is released, or one is used after
+    /// it ended).
+    open: bool,
+    /// The bound pipeline's largest threadgroup; `None`: nothing bound, no dispatch allowed.
+    max_width: Option<usize>,
+}
+
+/// Metal's compute argument table: 31 buffer slots, the first ours for the parameters.
+const PASS_BUFFERS: usize = 30;
+/// The most bytes `setBytes` takes.
+const PASS_PARAM_BYTES: usize = 4096;
+
+impl<'a> Pass<'a> {
+    pub(crate) fn new(queue: &'a ProtocolObject<dyn MTLCommandQueue>) -> Result<Pass<'a>, String> {
+        let cb = command_buffer(queue)?;
+        let enc = cb.computeCommandEncoder().ok_or("Metal: no compute encoder (out of memory, or the device is gone)")?;
+        Ok(Pass { queue, cb: Some(cb), enc, open: true, max_width: None })
+    }
+
+    /// The next dispatches run `pipe` with `params` at index 0 and `bufs` from index 1.
+    pub(crate) fn bind(&mut self, pipe: &Pipeline, params: &[u32], bufs: &[&'a dyn Bind]) {
+        let bytes = std::mem::size_of_val(params);
+        assert!((1..=PASS_PARAM_BYTES).contains(&bytes), "{bytes} bytes of kernel parameters (1 to {PASS_PARAM_BYTES})");
+        assert!(bufs.len() <= PASS_BUFFERS, "{} buffers bound, at most {PASS_BUFFERS}", bufs.len());
+        assert!(self.open, "a pass used after it was committed");
+        self.enc.setComputePipelineState(pipe);
+        self.max_width = Some(pipe.maxTotalThreadsPerThreadgroup());
+        let at = NonNull::from(params).cast::<c_void>();
+        // SAFETY: copies the live slice's own size into the command at once: 1 to 4096 bytes, asserted above, as
+        // `setBytes` requires, at slot 0; the encoder is open (asserted).
+        unsafe { self.enc.setBytes_length_atIndex(at, bytes, 0) };
+        for (i, b) in bufs.iter().enumerate() {
+            let BindRef(raw) = b.raw();
+            // SAFETY: a live buffer of ours at offset 0, in slot 1 to 30 (`bufs.len()` asserted above; Metal has 31); the
+            // pass borrows it for `'a` and the command buffer retains it.
+            unsafe { self.enc.setBuffer_offset_atIndex(Some(raw), 0, i + 1) };
+        }
+    }
+
+    /// The threadgroup width to use: `width`, within what the bound pipeline allows.
+    fn width(&self, width: usize) -> usize {
+        assert!(self.open, "a pass used after it was committed");
+        let max = self.max_width.expect("a dispatch before any pipeline is bound");
+        assert!(width > 0, "a threadgroup of no threads");
+        width.min(max)
+    }
+
+    /// `x * y` threads in groups of `width` along x (none: nothing runs).
+    pub(crate) fn threads(&self, x: usize, y: usize, width: usize) {
+        let width = self.width(width);
+        if x == 0 || y == 0 {
+            return;
+        }
+        self.enc.dispatchThreads_threadsPerThreadgroup(
+            MTLSize { width: x, height: y, depth: 1 },
+            MTLSize { width: width.min(x), height: 1, depth: 1 },
+        );
+    }
+
+    /// `count` threadgroups of `width` threads (none: nothing runs).
+    pub(crate) fn groups(&self, count: usize, width: usize) {
+        let width = self.width(width);
+        if count == 0 {
+            return;
+        }
+        self.enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: count, height: 1, depth: 1 }, MTLSize { width, height: 1, depth: 1 });
+    }
+
+    /// Run what was dispatched so far, wait, and go on in a new command buffer; the GPU seconds it took. On an error
+    /// the pass takes no more commands.
+    pub(crate) fn cut(&mut self) -> Result<f64, String> {
+        let done = self.run()?;
+        let took = gpu_seconds(done.buffer());
+        *self = Pass::new(self.queue)?;
+        Ok(took)
+    }
+
+    /// Run what was dispatched and wait for it.
+    pub(crate) fn finish(mut self) -> Result<(), String> {
+        self.run().map(drop)
+    }
+
+    /// Commits the command buffer and waits for it (`Submitted::wait` reads its status and error).
+    fn run(&mut self) -> Result<Submitted, String> {
+        self.close();
+        let cb = self.cb.take().ok_or("a pass committed twice")?;
+        let mut done = commit(cb);
+        done.wait()?;
+        Ok(done)
+    }
+
+    fn close(&mut self) {
+        if std::mem::take(&mut self.open) {
+            self.enc.endEncoding();
+        }
+    }
+}
+
+/// A pass dropped before `finish` (a panic or an error while encoding) ends its encoder and commits nothing.
+impl Drop for Pass<'_> {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
 const ACTION: u32 = 0;
 const CHANCE: u32 = 1;
 const FOLD: u32 = 2;
@@ -1612,11 +1793,10 @@ impl GpuSolver {
         let reduced = game.is_isomorphic();
         let mut nmask = vec![0u32; nn];
         if reduced {
-            let sym = game.t.sym_pairs();
             for (v, &(node, par, ..)) in order.iter().enumerate() {
                 nmask[v] = match node {
-                    Node::Action(a) => crate::subtree_plan::board_sym_mask(&a.board, &sym),
-                    Node::Chance(c) => crate::subtree_plan::board_sym_mask(&c.board, &sym),
+                    Node::Action(a) => crate::subtree_plan::board_sym_mask(&a.board, &game.t),
+                    Node::Chance(c) => crate::subtree_plan::board_sym_mask(&c.board, &game.t),
                     _ => nmask[par as usize],
                 };
             }
@@ -1954,12 +2134,25 @@ impl GpuSolver {
             + self.b.ps_seg.length()
     }
 
-    /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode.
-    pub fn iterate(&mut self, count: u32) {
-        let mut cb = self.queue.commandBuffer().expect("Metal command buffer");
-        let mut enc = cb.computeCommandEncoder().expect("Metal encoder");
+    /// The root's value row (node 0's, our own buffer), which every pass ends by writing.
+    fn root_values(&mut self) -> &mut [f32] {
+        let len = self.n[1] as usize;
+        // SAFETY: `cfv` is our own shared buffer of a `maxh` row per node, node 0's first; `iterate` calls this before
+        // it commits and after it waited, so no command runs while the slice lives.
+        unsafe { slice(&mut self.b.cfv, len) }
+    }
+
+    /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode. An error (a
+    /// command failed, or left no trace of having run: `crate::gpu_fault`) leaves the rows unusable.
+    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+        if count == 0 {
+            return Ok(());
+        }
+        self.root_values().fill(crate::gpu_fault::UNWRITTEN);
+        let mut cb = command_buffer(&self.queue)?;
+        let mut enc = cb.computeCommandEncoder().ok_or("Metal: no command encoder")?;
         // Profiling (`set_profile`): each phase in a command buffer of its own, timed by the GPU.
-        let mut marks: Vec<(Retained<ProtocolObject<dyn MTLCommandBuffer>>, usize)> = vec![];
+        let mut marks: Vec<(Submitted, usize)> = vec![];
         let tgw = self.tg_width;
         macro_rules! set {
             ($i:expr, $b:expr) => {
@@ -1991,10 +2184,9 @@ impl GpuSolver {
             ($ph:expr) => {
                 if self.profile.is_some() {
                     enc.endEncoding();
-                    cb.commit();
-                    marks.push((cb, $ph));
-                    cb = self.queue.commandBuffer().expect("Metal command buffer");
-                    enc = cb.computeCommandEncoder().expect("Metal encoder");
+                    marks.push((commit(cb), $ph));
+                    cb = command_buffer(&self.queue)?;
+                    enc = cb.computeCommandEncoder().ok_or("Metal: no command encoder")?;
                 }
             };
         }
@@ -2209,17 +2401,14 @@ impl GpuSolver {
             }
         }
         enc.endEncoding();
-        cb.commit();
-        cb.waitUntilCompleted();
+        commit(cb).wait()?;
         if let Some(prof) = self.profile.as_mut() {
-            for (c, ph) in &marks {
-                c.waitUntilCompleted();
-                // SAFETY: `GPUStartTime` / `GPUEndTime` are `CFTimeInterval` (f64) properties without arguments of a live
-                // command buffer of ours, read after it completed (objc2-metal declares them only behind a feature).
-                let (a, z): (f64, f64) = unsafe { (objc2::msg_send![&**c, GPUStartTime], objc2::msg_send![&**c, GPUEndTime]) };
-                prof[*ph] += z - a;
+            for (c, ph) in &mut marks {
+                c.wait()?;
+                prof[*ph] += gpu_seconds(c.buffer());
             }
         }
+        crate::gpu_fault::written(self.root_values(), "the root's values")
     }
 
     /// Copy the GPU's regrets, strategy sums and iteration count back into `game` (the same
@@ -2232,11 +2421,12 @@ impl GpuSolver {
     /// matrices) are released first, then the regrets and strategy sums go back into the game, so
     /// the game's regrets come back in the room those buffers held (the peak stays at the
     /// solve's own).
-    pub fn finish(mut self, game: &mut Game) {
+    pub fn finish(mut self, game: &mut Game) -> Result<(), String> {
         for b in [&mut self.b.cfv, &mut self.b.reach, &mut self.b.strat, &mut self.b.scratch, &mut self.b.bmat] {
-            *b = zeros(&self.dev, 16).expect("Metal: buffer allocation failed");
+            *b = zeros(&self.dev, 16)?;
         }
         self.copy_back(game, true);
+        Ok(())
     }
 
     /// Only the strategy sums and the iteration count (what the CPU's readers use: average

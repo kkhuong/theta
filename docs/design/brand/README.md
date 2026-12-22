@@ -1,8 +1,8 @@
 # Theta brand
 
-**Theta Solver** is the product name now (Kevin, 2026-12-20): the app and its website. The **Theta Poker** wordmarks
+**Theta Solver** is the product name now (decided 2026-12-20): the app and its website. The **Theta Poker** wordmarks
 are kept beside it so the app can switch back with one line (below). The engine stays **theta**. Program names, the
-desktop app's name, its window title and the page `<title>` stay `theta` (`programs.toml`), as Kevin decided on
+desktop app's name, its window title and the page `<title>` stay `theta` (`programs.toml`), as decided on
 2026-12-18, whatever the brand.
 
 The mark is a bird whose body is a θ (B4 from the 2026-12-18 logo rounds): a blue θ body with a white bar, a white

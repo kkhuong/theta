@@ -14,7 +14,7 @@ classes, cards, bounties) and theta-runtime (HRC mode) only.
 | `tracker` | Hold'em Manager 2 and PokerTracker 4: the SQL HRC sends and the conversion of their rows into hands (`tracker_import`; `crates/theta-tracker` runs the SQL) |
 | `writer` | Hand histories written by theta (self-play `hand_histories`, Play's hand log) in PokerStars' format |
 | `view` | The JSON view of a hand (`import_hands`, `tracker_import`, My Hands), its one-line summary, the reading of a request's text or file |
-| `vault` | The VAULT reader: Kevin's hand database (SQLite, `hands` table, one JSON hand per row), opened read-only through `sqlite3` |
+| `vault` | The VAULT reader: the owner's hand database (SQLite, `hands` table, one JSON hand per row), opened read-only through `sqlite3` |
 
 Users: theta-study (the review of imported hands, My Hands, the VAULT model builder), theta-library (HRC's number
 text), theta-api (the `import_hands`, `tracker_import` and `review_hands` operations). The FGS review in theta-preflop

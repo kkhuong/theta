@@ -182,9 +182,9 @@ fn main() {
                 tb = t0.elapsed().as_secs_f64();
                 // Warm-up (pipeline, first touches), and when auto the calibration (iterations 2-8): only the share kept is
                 // timed.
-                both.iterate(&mut g, if share.is_none() { 8 } else { 1 });
+                both.iterate(&mut g, if share.is_none() { 8 } else { 1 }).unwrap();
                 let t0 = Instant::now();
-                both.iterate(&mut g, iters - 1);
+                both.iterate(&mut g, iters - 1).unwrap();
                 tg = t0.elapsed().as_secs_f64();
                 bytes = both.bytes();
                 units = both.units().1;
@@ -199,13 +199,13 @@ fn main() {
                     ph[2],
                     both.note().map(|n| format!("; {n}")).unwrap_or_default()
                 );
-                both.finish(&mut g);
+                both.finish(&mut g).unwrap();
             } else if subtree {
                 let mut gpu = SubtreeSolver::with_options(&mut g, !copy, std::env::var("GPU_SUBTREE_UNITS").ok().and_then(|u| u.parse().ok())).unwrap();
                 tb = t0.elapsed().as_secs_f64();
-                gpu.iterate(1); // warm-up (pipeline, first touches)
+                gpu.iterate(1).unwrap(); // warm-up (pipeline, first touches)
                 let t0 = Instant::now();
-                gpu.iterate(iters - 1);
+                gpu.iterate(iters - 1).unwrap();
                 tg = t0.elapsed().as_secs_f64();
                 bytes = gpu.bytes();
                 units = gpu.units(); eprintln!("cut {:?}, {} threads", gpu.cut(), gpu.threads());
@@ -222,9 +222,9 @@ fn main() {
                 let profile = std::env::var("GPU_PROFILE").is_ok_and(|v| v == "1");
                 gpu.set_profile(profile);
                 tb = t0.elapsed().as_secs_f64();
-                gpu.iterate(1); // warm-up (shader pipelines, first touches)
+                gpu.iterate(1).unwrap(); // warm-up (shader pipelines, first touches)
                 let t0 = Instant::now();
-                gpu.iterate(iters - 1);
+                gpu.iterate(iters - 1).unwrap();
                 tg = t0.elapsed().as_secs_f64();
                 bytes = gpu.bytes();
                 eprintln!("prefix-sum layouts {} KB", gpu.layout_bytes() >> 10);
@@ -232,7 +232,7 @@ fn main() {
                     let n = iters as f64;
                     println!("{name} profile ms/iteration: reach {:.4}, terminals {:.4}, values {:.4} (each phase its own command buffer)", 1e3 * p[0] / n, 1e3 * p[1] / n, 1e3 * p[2] / n);
                 }
-                gpu.finish(&mut g);
+                gpu.finish(&mut g).unwrap();
             }
             (eg, vg) = (gain(&g), g.ev_fast());
         }

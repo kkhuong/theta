@@ -1386,6 +1386,8 @@ fn v4_small_lane_splits_on_width() {
             same: [vec![-1], vec![-1]],
             card_hands: [vec![vec![]; NUM_CARDS], vec![vec![]; NUM_CARDS]],
             suit_perm: [vec![], vec![]],
+            sym: [false; 6],
+            root_cards: 5,
             fast_iso: false,
             bunching: None,
         };

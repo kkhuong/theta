@@ -40,9 +40,9 @@ It also runs the bounds-checked shader A/B (`THETA_WGPU_CHECKED=1` against the u
 `create_shader_module_trusted` gives since 2026-12-20) and the small flop on the GPU with its sums-sync time and peak
 RSS (results/gpu_wgpu_fixes_2026-12-20).
 
-## Budget and stops (Kevin's rule)
+## Budget and stops (our rule)
 
-- $30 in all for these sessions (Kevin raised it from $15 to $25, then $30, on 2026-12-20; `THETA_GPU_BUDGET` overrides).
+- $30 in all for these sessions (the owner raised it from $15 to $25, then $30, on 2026-12-20; `THETA_GPU_BUDGET` overrides).
 - The guard measures spending **on the account**: spent = `THETA_GPU_DEPOSITED` (everything ever deposited on the
   Runpod account, default 30) minus the current balance (GraphQL `clientBalance`, the same read as `balance`), never
   less than the ledger's total. Raise `THETA_GPU_DEPOSITED` with every top-up, or the guard undercounts by the
@@ -117,7 +117,11 @@ records the host in `.bad_hosts.tsv` as "slow network", and retries elsewhere. A
 Cloud results cost money, so they are kept and committed: raw logs, timings, failed runs and machine info included.
 
 - **Write everything under `/root/out`** in an ssh box, or name another folder with `--results DIR` at launch. Anything
-  outside that folder is not copied. Start each job by writing the machine info there (nvidia-smi, CPU, compiler).
+  outside that folder is not copied.
+- **The machine is recorded first**, in `pod_machine.txt` in that folder: CPU model, threads and the container's CPU
+  quota, memory, GPU and driver, commit, the hash of a small `--code` patch, the Mac commit it was launched from. The
+  compiler is added at the first copy after its install. A script pod prints it in its log. A folder that holds only this
+  file counts as empty.
 - **During the run** the launcher copies that folder to `results/gpu_cloud/pods/POD/` every 2 minutes
   (`THETA_SYNC_SECS`). For a script pod it saves the pod's log.
 - **Before terminating**, `terminate`, `run` and `cleanup` copy it once more and compare every file with the pod's

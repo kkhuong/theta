@@ -251,8 +251,11 @@ pub(crate) enum Prepared {
 /// `nash` up to the first iteration of the enumerated engine.
 pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
-    if a.stacks.iter().chain([&a.big_blind, &a.small_blind, &a.ante]).any(|x| !x.is_finite()) {
+    if a.stacks.iter().chain([&a.big_blind, &a.small_blind, &a.ante, &a.splash]).any(|x| !x.is_finite()) {
         return Err("amounts must be finite numbers".into());
+    }
+    if a.splash < 0.0 {
+        return Err("splash: the splash pot must be 0 or more chips".into());
     }
     let mut setup =
         HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
@@ -269,6 +272,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         StraddleKind::Double => Straddle::Double,
         StraddleKind::Button => Straddle::Button,
     };
+    setup.splash = units(a.splash);
     setup.caps = caps::of_arguments(&a.tree, &a.postflop)?;
     let auto_depth = fgsdepth::of_arguments(&a.equity, a.stacks.len())?;
     let mut model = a.equity.into_model()?;

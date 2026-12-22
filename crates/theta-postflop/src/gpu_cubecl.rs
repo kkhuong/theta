@@ -1717,6 +1717,46 @@ impl DeviceInfo {
     }
 }
 
+/// A device buffer of four-byte elements with its length, for the CubeCL kernels. The fields are private and the only
+/// constructor uploads exactly `len` elements, so the length [`CubeBuf::arg`] states is always the buffer's own.
+pub(crate) struct CubeBuf {
+    h: cubecl::server::Handle,
+    len: usize,
+}
+
+impl CubeBuf {
+    /// Uploads the words `f(0) .. f(n - 1)` (one zero word for `n` = 0), written straight into the upload's bytes.
+    pub(crate) fn from_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
+        use rayon::prelude::*;
+        let len = n.max(1);
+        let mut bytes = vec![0u8; len * 4];
+        bytes[..n * 4].par_chunks_mut(1 << 20).enumerate().for_each(|(c, out)| {
+            for (i, w) in out.chunks_exact_mut(4).enumerate() {
+                w.copy_from_slice(&f((c << 18) + i).to_le_bytes());
+            }
+        });
+        CubeBuf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)), len }
+    }
+
+    /// Elements (at least 1).
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+
+    /// The whole buffer, as f32.
+    pub(crate) fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
+        let bytes = client.read_one(self.h.clone()).map_err(|e| format!("CubeCL: {e:?}"))?;
+        Ok(bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+    }
+
+    /// The buffer as a launch argument.
+    pub(crate) fn arg(&self) -> BufferArg {
+        // SAFETY: `from_words` made the handle from exactly `len` four-byte elements, nothing resizes it, and the
+        // fields are private.
+        unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len) }
+    }
+}
+
 /// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
 /// (feature `gpu-cubecl-metal`), else its wgpu runtime; elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
 /// starts, else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`).
@@ -1787,6 +1827,15 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
         Err(failed.join("; "))
     })
     .clone()
+}
+
+/// `f`, a panic of the CubeCL runtime (some report a lost device or a failed allocation so) returned as an error. The
+/// solver is not used again after one (`gpu_kernel::GpuRun::failed`).
+fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        Err(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message")))
+    })
 }
 
 /// Polls a future that the runtimes resolve without an executor.
@@ -1989,8 +2038,36 @@ impl CubeclSolver {
         4 * (self.tab_len + self.plan.entries.max(1) + self.ssum_len + self.vrow_len + self.fp8_len + self.sc8_len + self.bmat_len)
     }
 
-    /// `count` iterations: four launches each (both traversers, the units then the top tree), then waits for them.
+    /// `count` iterations: four launches each (both traversers, the units then the top tree), then waits for them. An
+    /// error (the device's, a panic of the runtime, or no trace of the work: `crate::gpu_fault`) leaves the rows
+    /// unusable.
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+        use crate::gpu_fault::{next, written, Fault, INJECTED, UNWRITTEN};
+        if count == 0 {
+            return Ok(());
+        }
+        let fault = next();
+        no_panic(|| {
+            // The value rows are rewritten by every pass: a fresh buffer of marks, checked after the step.
+            self.vrow = self.client.create_from_slice(&bytes_f32(&vec![UNWRITTEN; self.vrow_len]));
+            if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
+                self.launch(count);
+            }
+            block_on(self.client.sync()).map_err(|e| format!("CubeCL: {e:?}"))?;
+            if matches!(fault, Some(Fault::Error | Fault::LateError)) {
+                return Err(format!("CubeCL: {INJECTED}"));
+            }
+            let rows = f32_of(&self.client.read_one(self.vrow.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
+            // The last pass is player 1's: every unit root's row, and the tree root's.
+            let top = (!self.plan.single).then_some(0u32);
+            self.plan.units.iter().copied().chain(top).try_for_each(|v| {
+                let at = self.plan.nodes[v as usize].vslot as usize * self.plan.maxh;
+                written(&rows[at..at + self.plan.n[1] as usize], "the subtrees' values")
+            })
+        })
+    }
+
+    fn launch(&mut self, count: u32) {
         let units = self.plan.units.len() as u32;
         let s = self.shape;
         for _ in 0..count {
@@ -2067,11 +2144,14 @@ impl CubeclSolver {
                 }
             }
         }
-        block_on(self.client.sync()).map_err(|e| format!("CubeCL: {e:?}"))
     }
 
     /// The regrets, sums and iteration count back into `game`.
     pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
+        no_panic(|| self.read_back(game))
+    }
+
+    fn read_back(&self, game: &mut Game) -> Result<(), String> {
         let mut r = f32_of(&self.client.read_one(self.regrets.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
         r.truncate(self.plan.entries);
         let s = if self.plan.li {

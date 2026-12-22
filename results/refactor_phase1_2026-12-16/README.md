@@ -28,7 +28,7 @@ theta-core, theta-postflop and theta-multiway re-export the modules under their 
 helpers stay where they were on top of theta-cards: `river_strength_pos` and the river order (theta-postflop
 `river_order.rs`), `pio_cats`' 3- and 4-card board words and classifier (theta-upi).
 
-## Disagreements found (kept as they were, for Kevin)
+## Disagreements found (kept as they were, for the owner)
 
 1. **Card text.** theta-core's reader (HRC) accepts a suit only in lower case (`"AS"` is not a card);
    theta-postflop's / theta-multiway's (hiros) accept either case, and cut a non-ASCII character to its low byte
@@ -134,7 +134,7 @@ Memory: peak RSS is flagged for the tiny processes (river, river2k, play_river: 
 in both builds): theta-postflop's processes now read the evaluator's 512 KB seven-card table, which is part of the
 binary (clean, file-backed, shared between processes) and counts in RSS once touched; its old evaluator computed
 without a table. `save` was +2.3 % in the A/B and -0.1 % in the full run (noise). Decide whether RSS of the table
-pages should count against the 2 % rule (Kevin).
+pages should count against the 2 % rule (the owner's call).
 
 
 ## Architecture checklist

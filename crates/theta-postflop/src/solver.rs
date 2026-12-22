@@ -20,6 +20,9 @@ pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
+#[path = "problem.rs"]
+mod problem;
+
 #[path = "model_lock.rs"]
 pub mod model_lock;
 
@@ -66,6 +69,9 @@ pub struct Game {
     /// `iterate` (`restart_averaging(10)`), so until then the readers show the strategies as
     /// they were solved (a "stale" view a front end can still browse).
     restart_pending: bool,
+    /// How often the averages started again (`restart_averaging`), so that a solve stopped at the same iteration
+    /// number after a change is told from an untouched one (`state_fingerprint`).
+    restarts: u32,
 }
 
 /// A new `Game::tree_stamp`.
@@ -106,6 +112,11 @@ pub struct Tables {
     /// of `p` with those two suits swapped, or `None` when `p`'s range is not symmetric under
     /// the swap.
     pub suit_perm: [Vec<Option<Vec<u32>>>; 2],
+    /// The suit pairs (`tree::SUIT_PAIRS`) under whose swap the starting problem maps onto itself: both ranges and
+    /// the starting board (`tree::board_pairs`). `tree::live_pairs` says which of them a later node keeps.
+    pub sym: [bool; 6],
+    /// Cards of the starting board: a node's `board[root_cards..]` were dealt in the tree.
+    pub root_cards: usize,
     /// Suit isomorphism in the fast DCFR (`Game::set_fast_isomorphism`).
     pub fast_iso: bool,
     /// Bunching weights of every board (`Game::set_bunching`); `None` = folded cards random.
@@ -113,9 +124,9 @@ pub struct Tables {
 }
 
 impl Tables {
-    /// The suit pairs (`tree::SUIT_PAIRS`) both ranges are symmetric under.
+    /// `Tables::sym`.
     pub fn sym_pairs(&self) -> [bool; 6] {
-        std::array::from_fn(|k| self.suit_perm[0][k].is_some() && self.suit_perm[1][k].is_some())
+        self.sym
     }
 }
 
@@ -216,7 +227,9 @@ impl Game {
         }
         let suit_perm = [0, 1].map(|p| fast::suit_perms(&hands[p], &weights[p]));
         let sym: [bool; 6] = std::array::from_fn(|k| suit_perm[0][k].is_some() && suit_perm[1][k].is_some());
+        let sym = crate::tree::board_pairs(&cfg.board, &sym);
         let iso = (isomorphic && cfg.board.len() < 5).then_some(sym);
+        let root_cards = cfg.board.len();
         let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).build();
         let reduced = has_mirrors(&root);
         Ok(Game {
@@ -227,6 +240,8 @@ impl Game {
                 same,
                 card_hands,
                 suit_perm,
+                sym,
+                root_cards,
                 fast_iso: false,
                 bunching: None,
             },
@@ -244,6 +259,7 @@ impl Game {
             compact_sums: false,
             trust: None,
             restart_pending: false,
+            restarts: 0,
         })
     }
 
@@ -391,6 +407,63 @@ impl Game {
             self.restart_averaging(10);
             self.clear_trust_sums();
         }
+    }
+
+    /// Forget everything solved and start again at iteration 0: every regret and strategy sum 0, whatever the rows held
+    /// (a GPU step that failed halfway may have left anything in them, `gpu_fault`). The tree, ranges, payoffs, kernel
+    /// options and strategy locks stay, so the next solve is a fresh one of the same game. Refused where a decision's
+    /// strategy lives in its rows only: a whole-node lock (`ActionNode::locked`) or frozen hands.
+    pub fn restart_solve(&mut self) -> Result<(), String> {
+        fn holds_rows(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.locked || a.extra.as_ref().is_some_and(|x| x.frozen.is_some()) || a.children.iter().any(holds_rows),
+                Node::Chance(c) => c.built_children().iter().any(holds_rows),
+                _ => false,
+            }
+        }
+        fn zero(n: &mut Node, hands: [usize; 2]) {
+            match n {
+                Node::Action(a) => {
+                    // The node itself, so the lock and the rows borrow as separate fields.
+                    let a = &mut **a;
+                    match a.packed.as_deref_mut() {
+                        Some(pk) => pk.zero(),
+                        None => {
+                            let m = a.children.len() * hands[a.player];
+                            if a.regrets.len() != m {
+                                a.regrets = Row::zeros(m);
+                            }
+                            a.regrets.fill(0.0);
+                            a.strat_sum.fill(0.0);
+                            // A strategy lock's rows, where `lock_strategy` puts them on a fresh game: the sums, or a
+                            // last-iterate game's regrets (it keeps no sums).
+                            if let Some(l) = crate::tree::lock_of(&a.extra) {
+                                let n = hands[a.player];
+                                let rows = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
+                                for (i, x) in rows.iter_mut().enumerate().filter(|(i, _)| l.mask[i % n]) {
+                                    *x = l.strategy[i];
+                                }
+                            }
+                        }
+                    }
+                    a.children.iter_mut().for_each(|c| zero(c, hands));
+                }
+                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| zero(c, hands)),
+                _ => {}
+            }
+        }
+        if self.trust.is_some() {
+            return Err("cannot start this solve again: it plays against a trusted read (set it again)".into());
+        }
+        if holds_rows(&self.root) {
+            return Err("cannot start this solve again: a locked decision's strategy is in the rows to clear (build the tree again)".into());
+        }
+        self.unpark_last_iterate();
+        zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
+        self.kernel.aux = None;
+        self.iteration = 0;
+        self.restart_pending = false;
+        Ok(())
     }
 
     /// The plain DCFR iteration (`KernelOptions::default()`).
@@ -1181,6 +1254,7 @@ impl Game {
         }
         walk(&mut self.root);
         self.iteration = self.iteration.min(restart_at);
+        self.restarts += 1;
     }
 
     /// Remove the lock at `path` (true if there was one). Its hands learn again from their

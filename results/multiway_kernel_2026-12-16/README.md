@@ -1,6 +1,6 @@
 # 3-way showdown kernel, 2026-12-16
 
-Stream "3-way kernel" (Kevin approved 2026-12-16): make theta's 3-player postflop solves faster, mainly the showdown
+Stream "3-way kernel" (the owner approved 2026-12-16): make theta's 3-player postflop solves faster, mainly the showdown
 kernel (`theta_postflop::multiway::showdown`, 87 % of a turn solve's samples in refactor phase 2), inside
 ARCHITECTURE.md principle 8. Branch `theta-3way-kernel` (slot a) on main 6f53b7b, rebased on 2081175. Machine: M3 Pro (5 P + 6 E cores),
 18 GB, shared with four other agents (load 15-80 most of the evening). Correctness with the `fast-test` profile,
@@ -170,7 +170,7 @@ code is not touched by this stream.
 - A GPU (Metal) path: not attempted. A terminal now costs 5-35 us on one core, its work is a strength-ordered sweep
   with data-dependent card rows, and a walk evaluates tens of thousands of them per traverser from many parallel
   subtrees; a Metal kernel would first need the walk to batch terminals across the tree (per river board) into one
-  dispatch. Kevin's rule (GPU only where it measurably wins, against a finished CPU path) is for a later stream.
+  dispatch. Our rule (GPU only where it measurably wins, against a finished CPU path) is for a later stream.
 - Vectorising the old O(52) loop (dense SIMD over the 52 cards): the earlier sparse loop had already measured 1.4x
   faster than the dense one (docs/reference/multiway.md, 2026-12-14); the new kernels remove the loop instead.
 
@@ -182,7 +182,7 @@ code is not touched by this stream.
     snake results/multiway_kernel_2026-12-16/pool.sn OUT/old OUT/new
     target/release/examples/multiway_kernel_bench results/refactor_phase2_2026-12-16/3way/inputs/turn_srp3.json 10 2 10000
 
-## Decisions for Kevin
+## Decisions for the owner
 
 1. **Time estimate.** `estimate_only`'s `est_cpu_seconds_per_iteration` (and `est_seconds`) now overstate a
    full-traversal 3-way solve about 2.5x (chip EV) to 4x (ICM / bounties). Recalibrating the constants changes the
