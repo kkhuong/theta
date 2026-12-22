@@ -3,8 +3,8 @@
 # BB's first action (check %), BTN's split after BB checks (check / b20 / b33 / b55 / b83 / b125 / all-in; the old
 # tree has b20 / b33 / b75), BB's root EV in % of the pot (theta: the report's oop.ev / 610 chips; GTO Wizard: the
 # fixture's BB range EV / 6.1bb), and each flop's iterations, seconds and settled flag.
-import json, sys
-FX = '/Users/kkhuong/code-wt-theta-b/theta/fixtures/gtow/postflop_lib_8max_40bb_btn_bb_%s.json'
+import os, json, sys
+FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../fixtures/gtow/postflop_lib_8max_40bb_btn_bb_%s.json')
 SIX = ['Ks7d2c', 'Ah9d4c', 'Qs8s3s', 'QsQd5c', 'Th9h6c', '6d5c4h']
 POT = 610
 

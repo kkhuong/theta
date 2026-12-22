@@ -2,8 +2,8 @@
 # post.sh NAME: compare NAME.json with Octopi's library, summarise it and keep the realization part.
 set -e
 cd "$(dirname "$0")"
-LIB=/Users/kkhuong/Code/poker-coach/reports/charts/octopi/octopi_cev_8max_20bb.json
-CMP=/Users/kkhuong/Code/poker-coach/tools/experiments/octopi_match/compare.js
+LIB=$HOME/Code/poker-coach/reports/charts/octopi/octopi_cev_8max_20bb.json
+CMP=$HOME/Code/poker-coach/tools/experiments/octopi_match/compare.js
 node "$CMP" "$1.json" "$LIB" --out "compare_$1.json" > "compare_$1.txt"
 node summary.js "compare_$1.json" "$1"
 node -e '
