@@ -155,7 +155,7 @@ fn a_nan_ends_the_solve_with_an_error() {
     for storage in ["f32", "16bit"] {
         for before in [0, 20] {
             let req = json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 200, "oop_range": "AA,KQs,JTs,55", "ip_range": "KK,AQs,T9s,44",
-                "storage": storage, "threads": 1, "iterations": before, "accuracy": 0.0, "device": "cpu"});
+                "storage": storage, "threads": 1, "max_iterations": before, "accuracy": 0.0, "device": "cpu"});
             let mut a: SolveArgs = crate::parse(&req).unwrap();
             a.build_only = before == 0;
             let (mut spot, _) = build_and_solve(&a, None).unwrap();
