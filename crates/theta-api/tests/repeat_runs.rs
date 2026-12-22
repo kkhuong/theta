@@ -175,7 +175,7 @@ fn cases() -> Vec<Case> {
             ("payout_ladder", json!({"text": "1  $1,000\n2  $600\n3-4  $200"})),
             ("mtt_stacks", json!({"stacks": [30000, 20000, 15000], "average": 20000, "players": 12, "randomize": true, "seed": 5})),
             ("fgs_depth", json!({"players": 5})),
-            ("bubble_factors", json!({"stacks": [20, 15, 10], "payouts": [50, 30]})),
+            ("bubble_factors", json!({"stacks": [20, 15, 10], "big_blind": 1, "equity": icm.clone()})),
             ("bunching", json!({"path": "{FIX}/mc_hu_simple_tree.hrcz", "node": 0})),
             ("filter_by_edge", json!({"path": "{FIX}/mc_hu_simple_tree.hrcz", "node": 0})),
             ("ev_graph", json!({"path": "{FIX}/mc_hu_simple_tree.hrcz", "node": 0}))]),
@@ -281,6 +281,18 @@ fn place(v: &Value, tmp: &Path, handle: &str) -> Value {
     }
 }
 
+/// A ladder's cache folder is named by the time it was made ("h_ladder-1797944123"): the number goes.
+fn unstamp(s: &str) -> String {
+    match s.find("_ladder-") {
+        Some(at) => {
+            let start = at + "_ladder-".len();
+            let end = s[start..].find(|c: char| !c.is_ascii_digit()).map_or(s.len(), |n| start + n);
+            format!("{}N{}", &s[..start], &s[end..])
+        }
+        None => s.to_string(),
+    }
+}
+
 /// An answer without what may differ between two runs: times, readings of the machine, and what the cache adds.
 fn plain(v: &Value, tmp: &Path, handle: &str) -> Value {
     let timing = |k: &str| {
@@ -291,7 +303,7 @@ fn plain(v: &Value, tmp: &Path, handle: &str) -> Value {
     match v {
         Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| !timing(k)).map(|(k, x)| (k.clone(), plain(x, tmp, handle))).collect::<Map<_, _>>()),
         Value::Array(a) => Value::Array(a.iter().map(|x| plain(x, tmp, handle)).collect()),
-        Value::String(s) => json!(s.replace(handle, "h").replace(&*tmp.to_string_lossy(), "{TMP}")),
+        Value::String(s) => json!(unstamp(&s.replace(handle, "h").replace(&*tmp.to_string_lossy(), "{TMP}"))),
         _ => v.clone(),
     }
 }
