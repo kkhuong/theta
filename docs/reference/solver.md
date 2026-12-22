@@ -97,9 +97,22 @@ every case tried (field sizes 100-2,500, stack ratios 2-1e8, small stacks in the
 `THETA_DEICM_WINDOW=paper` keeps the whole window (a comparison switch). Measurements:
 `results/speed_fgs_icm_2026-12-16/README.md`.
 
+The step size depends on the number of players left, those at the table included (it halves past 50, 200 and 1000), so
+a bust at the table can change the grid while the players elsewhere stay the same. The stored field is therefore kept
+under its whole grid (step, left end, node count) besides the prizes, the other stacks and the scale. Until 2026-12-21
+the grid was missing from that key: with 201 to 206 players left and a table of six, say, hands with a bust and hands
+without one read whichever grid was worked out first, and their equities were off by 2 to 40 % in the hands measured so
+far (on an artificial payout ladder that pays about nine of ten players left). The stored
+fields live as long as the program, so in a long-running app a solve a little below a step could also read the grid of
+an earlier solve above it (196 elsewhere: a table of six, then a table of four with the same chips). MTT ICM solves
+made before that date with 201-209 or 1001-1009 players left (51-59 with `"method": "de"`), or solved in the same
+session as one of these with the same players elsewhere, should be run again (tests
+`busts_across_a_step_size_keep_each_tables_equities`, `two_prize_lists_and_two_table_totals_do_not_mix`,
+`values_do_not_depend_on_the_calls_before`).
+
 A GPU (Metal) path was considered and left out: Metal has no double precision, and running the threshold solver's
 sums, or just storing the ICM values, in single precision moved solved FGS strategies by up to 0.2-0.5 for single
-hand classes (results/batch_2026-12-14.md), where Kevin's rule asks for identical strategies to 4 decimals.
+hand classes (results/batch_2026-12-14.md), where our rule asks for identical strategies to 4 decimals.
 
 ## Data files
 
@@ -774,8 +787,8 @@ its row, written from and installed into the tree's arenas, so files from before
 ## Postflop storage layout and the Pio boundary
 
 theta's postflop engine (`theta_postflop`) has its own memory layout (stream W31, 2026-12-15,
-`results/layout_2026-12-15/README.md`; Kevin: "theta is a separate product and should not look
-like HRC or Pio, just that we need compatibility").
+`results/layout_2026-12-15/README.md`; theta is a separate product that should not look
+like HRC or Pio; it only has to stay compatible with them).
 
 - **One arena per tree.** All regrets live in one allocation and all strategy sums in another (with
   16-bit storage: one `i16` and one `u16` allocation), sized from the exact count of the tree

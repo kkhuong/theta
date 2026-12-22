@@ -52,13 +52,12 @@ pub(crate) fn kernels() -> Vec<Kernel> {
     if crate::gpu::GpuSolver::available() {
         v.push(("metal breadth-first", |g, n| {
             let mut s = crate::gpu::GpuSolver::new(g)?;
-            s.iterate(n);
-            s.finish(g);
-            Ok(())
+            s.iterate(n)?;
+            s.finish(g)
         }));
         v.push(("metal subtree", |g, n| {
             let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
-            s.iterate(n);
+            s.iterate(n)?;
             s.finish(g);
             Ok(())
         }));

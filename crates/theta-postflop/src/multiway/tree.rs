@@ -75,7 +75,7 @@ pub struct TreeConfig {
 }
 
 /// The six transpositions of two suits.
-pub const SWAPS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+pub use crate::tree::SUIT_PAIRS as SWAPS;
 
 /// A card under a suit swap.
 #[inline]
@@ -537,10 +537,10 @@ impl<'a> Builder<'a> {
         for &c in &s.board {
             used |= 1 << c;
         }
-        // Swaps that fix the board (as a set) and every range.
-        let swaps: Vec<usize> = (0..6)
-            .filter(|&sw| self.cfg.iso_swaps[sw] && s.board.iter().all(|&c| used >> swap_card(c, sw) & 1 != 0))
-            .collect();
+        // The heads-up tree's rule: swaps that fix the starting board and every range, and touch no card dealt since.
+        let root = self.cfg.board.len();
+        let live = crate::tree::live_pairs(&s.board[root..], &crate::tree::board_pairs(&s.board[..root], &self.cfg.iso_swaps));
+        let swaps: Vec<usize> = (0..6).filter(|&sw| live[sw]).collect();
         let mut cards: Vec<Card> = vec![];
         let mut iso = vec![];
         for c in (0..52u8).filter(|c| used >> c & 1 == 0) {

@@ -1,6 +1,6 @@
 # The subtree kernel on Linux and Windows GPUs: wgpu (2026-12-19, slot b)
 
-Kevin: "merge kernels, ideally on all platforms". Slot a merges the Metal subtree-major kernel
+The decision: merge the kernels, ideally on all platforms. Slot a merges the Metal subtree-major kernel
 (results/gpu_subtree_2026-12-18) as theta's `device: "gpu"` kernel on macOS; this note is the same kernel for NVIDIA,
 AMD and Intel GPUs on Linux and Windows: theta-postflop `gpu_wgpu` (feature `gpu-wgpu`, off by default), opt-in only.
 
@@ -137,7 +137,7 @@ Nothing here is a speed claim: lavapipe and WARP run on the CPU, and wgpu's Meta
 (the native Metal kernel is). `device: "auto"` never picks this kernel without a measurement: theta tune's device
 classes decide per machine.
 
-**The plan for the real-GPU measurement** (ROADMAP, cross-platform item 3; within Kevin's $15 budget, cost shown
+**The plan for the real-GPU measurement** (ROADMAP, cross-platform item 3; within the $15 budget, cost shown
 before the run, auto-terminating; not done). 2026-12-19: it runs on a rented Runpod GPU instead of AWS,
 automated by `scripts/gpu-cloud/` (bench_gpu.sh in the pod, runpod.sh on the Mac; scripts/gpu-cloud/README.md), with
 the timings from the new `wgpu_bench` example; the steps below stay the plan:

@@ -1,6 +1,6 @@
 # The subtree kernel's first support: the compact storage's 8-bit rows (2026-12-19, slot a)
 
-Kevin (2026-12-19, "build the right supports"): the subtree kernel should take what still falls back to the
+Decided 2026-12-19: build the missing supports. The subtree kernel should take what still falls back to the
 breadth-first `GpuSolver`, one support per branch, compact storage first. Branch theta-gpu-subtree-compact2, on top of
 theta-gpu-subtree-plan, where the Metal kernel builds from `subtree_plan::Plan` (the host side shared with slot b's
 wgpu kernel). **Ante structure**: none; every spot starts postflop, with the pot as dead money at the root (1000

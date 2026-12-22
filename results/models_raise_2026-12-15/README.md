@@ -56,7 +56,7 @@ The pool defends small opens and folds to big raises, as expected; by raiser the
 points). Facing a 3-bet (any position, base fold 48.9 %, n 1,218): a 3-bet of 20-35 % of the stack is folded to
 60.1 % and jammed over 17.0 %; a 3-bet shove (60 %+) is called 52.6 %.
 
-Hero (Kevin's own hands), BB facing one raise, by hand group (fold / call / raise+all-in %): pairs 15 / 39 / 46
+Hero, BB facing one raise, by hand group (fold / call / raise+all-in %): pairs 15 / 39 / 46
 (n 41), offsuit aces 47 / 24 / 29 (70), offsuit broadway 49 / 47 / 4 (45), suited connectors 48 / 52 / 0 (23),
 offsuit other 86 / 13 / 2 (399).
 

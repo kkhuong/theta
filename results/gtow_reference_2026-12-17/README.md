@@ -1,8 +1,8 @@
 # theta vs GTO Wizard: the reference set and the first comparison (2026-12-17, slot a)
 
-Kevin's request (2026-12-17): a reference set of GTO Wizard (GTOW) solutions with per-hand EV, EQ and EQR, saved so
+The request (2026-12-17): a reference set of GTO Wizard (GTOW) solutions with per-hand EV, EQ and EQR, saved so
 theta can be tested against it now and later, the way the Octopi data was used (`results/octopi20_2026-12-14/`).
-Library solutions only (Kevin, the same day): no custom solve was run. Data and definitions: `fixtures/gtow/README.md`.
+Library solutions only (decided the same day): no custom solve was run. Data and definitions: `fixtures/gtow/README.md`.
 Tool: `scripts/compare_gtow.js`. Output: `compare_gtow.txt` / `.json` (rivers and push/fold), `compare_gtow_turn.txt` /
 `.json` (two turns).
 
@@ -27,7 +27,7 @@ GTOW's catalog gives the library's accuracy: 0.3% of the pot (8-max), 0.2-0.3% (
   0.3-1.0 points per combo. **Where a bet is outstanding GTOW uses a different P** (measured exactly on 8 nodes): the
   street's starting pot + the player's chips on this street, + those chips once more for the player facing the bet.
   theta divides by the whole pot. Ks7d2c river, BTN bets 4.3 into 8.5: BB's EQR is 71% in GTOW, 47% in theta (same EV
-  2.15 / 2.14bb, same EQ 35.4%). In GTOW's definition theta gives 71% too. Open question for Kevin: switch theta's
+  2.15 / 2.14bb, same EQ 35.4%). In GTOW's definition theta gives 71% too. Open question for the owner: switch theta's
   displayed EQR to GTOW's pot rule where a bet is outstanding (the app promises "the GTO Wizard way"), or keep the
   whole pot and say so.
 - **Preflop EQR**: **GTOW has none.** Its API sends `hand_eqs` / `hand_eqrs` = 0 at every preflop node (8-max library,
@@ -66,7 +66,7 @@ the pot, 0.1-0.2 s each):
 | Ah9d4c Js 2h | **same** (14 decisions) | 5.310 / 3.190 | 0.017 / 0.011 | 0.9 / 0.5 | max 6.3 (two re-raise sizes, 40.7 combos) |
 
 - Numbers above were compared with `--force` on the four rivers whose tree differs; nodes at or below the differing
-  node are left out automatically (`not compared`). Without `--force` the tool stops at the tree diff, as Kevin asked.
+  node are left out automatically (`not compared`). Without `--force` the tool stops at the tree diff, as asked.
 - Ranges' EV and EQ agree to 0.01bb / 0.01 points at every root and to a few hundredths at the nodes below. Per-class
   strategies differ by 2-6 points on average (river mixes are not unique: equal-EV hands can mix differently) while
   the actions' totals agree within 1 point at the busy nodes. The large gaps are at nodes reached by under one combo

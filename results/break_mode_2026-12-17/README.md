@@ -9,7 +9,7 @@
 
 # Break mode / Home mode and break packs (2026-12-17, slot a, branch theta-break-mode)
 
-Kevin's spec (2026-12-17, docs/ROADMAP.md "Study speed"): on a tournament break fast answers (a few minutes at most),
+The spec (2026-12-17, docs/ROADMAP.md "Study speed"): on a tournament break fast answers (a few minutes at most),
 at home exact ones. Built: the study mode (`mode: "break" | "home"` on `postflop_solve` and `nash`, CLI `--mode`,
 app setting), Exact, and break packs (`break_pack`, `theta break-pack`). How to use it: docs/USAGE.md §15 "Break mode
 and Home mode" and "Break packs"; code `crates/theta-study/src/mode.rs`, `packs.rs`, `spots.rs`
@@ -91,7 +91,7 @@ What it says:
   so in the answer ("simpler tree: ..."), and Exact gives the full tree's answer.
 - **Preflop:** 150 iterations halve the time at 1.6 % of the pot on this MTT spot (EVs within 0.002 % of the prize
   pool, opens within 0.6 points). Fictitious play is uneven: 100 iterations gave 3.4 %, 120 gave 2.6 %, 200 gave 1.0 %;
-  on 6-max 25bb chip EV (bench `nash6`) 100 gave 2.5 %, 150 0.45 %, 200 0.09 %. 150 is the smallest count in Kevin's
+  on 6-max 25bb chip EV (bench `nash6`) 100 gave 2.5 %, 150 0.45 %, 200 0.09 %. 150 is the smallest count inside the spec's
   1-2 % on both.
 - **Instant answers come from break packs,** not from Break mode: a spot solved overnight is answered from the cache in
   well under a second (the reopen of a 40bb SRP flop's 16-bit tree takes about 4 s in the app), at Home accuracy.
@@ -132,7 +132,7 @@ What it says:
   the cache, accurate to 0.48 % of the pot" (most of it is reopening the 16-bit tree; the Break solve of the same
   spot would take about 30 s, the Home solve about 50 s).
 
-## Defaults chosen here (Kevin's call; listed in the report as questions)
+## Defaults chosen here (the owner's call; listed in the report as questions)
 
 1. Break's postflop target **1.5 % of the pot** (spec: "about 1-2 %"); the solve stops at the first check at or
    below it (measured 0.8-1.3 %).

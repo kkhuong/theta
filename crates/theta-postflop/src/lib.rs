@@ -25,10 +25,18 @@ pub mod payoff;
 pub mod multiway;
 /// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
 pub mod realize;
+pub mod realize3;
 /// The compact storage's shared river subtrees: one shape per river deal, each card's rows.
 pub mod rivers;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu;
+/// Commits Metal command buffers and waits for them, their status and error checked (the only place that does).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub(crate) mod gpu_submit;
+/// A failed GPU step never passes for one that ran: the proof-of-work marks, and injected failures for the tests.
+/// Built with every kernel family: Metal, CubeCL, and the WGSL kernel CI still compiles (`gpu-wgpu`).
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl", feature = "gpu-wgpu"))]
+pub mod gpu_fault;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
@@ -67,6 +75,9 @@ pub mod gpu_multiway;
 /// Tests: the 3-way GPU kernels against the CPU engine (every terminal, solves), backend-agnostic (Metal, CubeCL).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_multiway_check;
+/// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu_fault_tests;
 pub mod kernel;
 /// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod ladder;
