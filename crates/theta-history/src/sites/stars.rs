@@ -167,7 +167,12 @@ impl Stars {
             let mut m = self.dealt.matcher(line);
             if m.matches() {
                 let player = find(&hand.seats, m.group(1).unwrap_or(""))?;
-                hand.hero = Some(player);
+                // HRC takes the last "Dealt to" for the hero. A history that deals every player (theta's Play
+                // exports: "Hero" first, then "theta"; HRC's self-play files) would then review the last seat;
+                // fixed, the first is the hero and the others only get their cards.
+                if compat::hrc() || hand.hero.is_none() {
+                    hand.hero = Some(player);
+                }
                 hand.seats[player].cards = cards(m.group(2))?;
             }
         }

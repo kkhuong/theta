@@ -416,7 +416,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         postflop_done,
         mistakes.len(),
         total_loss,
-        total_loss / hands.len() as f64 * 100.0
+        per_100(total_loss, &replays)
     );
     for m in mistakes.iter().take(10) {
         text.push_str(&format!(
@@ -435,7 +435,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     Ok(Output {
         json: json!({"hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
-                     "loss_per_100": r3(total_loss / hands.len() as f64 * 100.0), "decisions": decisions, "mistakes": mistakes,
+                     "loss_per_100": r3(per_100(total_loss, &replays)), "decisions": decisions, "mistakes": mistakes,
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
                      "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"}),
         text,
@@ -1343,8 +1343,22 @@ fn same_combo(a: &str, b: &str) -> bool {
     a == b || (a.len() == 4 && b.len() == 4 && a[..2] == b[2..] && a[2..] == b[..2])
 }
 
+/// Loss per 100 hands over the hands with a hero (the replays): a hand without one has no decision to grade, and the
+/// trend counts the same hands, so the total and the trend agree.
+fn per_100(loss: f64, replays: &[Value]) -> f64 {
+    loss / replays.len().max(1) as f64 * 100.0
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn loss_per_100_counts_hero_hands_like_the_trend() {
+        // Two hero hands (2 bb lost) among four hands read: 100 bb / 100, not 50.
+        let replays = vec![serde_json::json!({"loss_bb": 2.0}), serde_json::json!({"loss_bb": 0.0})];
+        assert_eq!(super::per_100(2.0, &replays), 100.0);
+        assert_eq!(super::per_100(0.0, &[]), 0.0);
+    }
+
     use super::*;
 
     /// The first fixture hand of the golden tests (crates/theta-api/tests/data/my_hands.txt) as import_hands
