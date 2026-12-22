@@ -4,7 +4,7 @@
 #
 #   scripts/bench.sh list
 #   scripts/bench.sh run BIN_DIR OUT_DIR [--reps 3] [--only a,b] [--skip a,b] [--skip-long]
-#   scripts/bench.sh compare [--tol] BASELINE_DIR NEW_DIR
+#   scripts/bench.sh compare [--tol] [--warn-perf] BASELINE_DIR NEW_DIR
 #   scripts/bench.sh ab BASE_BIN_DIR NEW_BIN_DIR OUT_DIR [run options]
 #   scripts/bench.sh lock [--quiet] [--] CMD [ARGS]   run CMD holding the lock (a build, then `bench.sh run` inside
 #                                              it); --quiet: wait for a quiet machine before CMD (CMD measures itself)
@@ -39,7 +39,8 @@
 #
 # compare: per case, flags median wall time more than 3 % above the baseline, median peak RSS more than 2 %
 # above it, a changed answer (mc6, multi-threaded Monte Carlo, excepted) and cases missing on either side;
-# exit 1 when anything is flagged. Two modes for the answers:
+# exit 1 when anything is flagged (--warn-perf: time and memory only warn, printed WARN-TIME / WARN-MEMORY, and never
+# set the exit status; answers, missing cases and unstable repeats still do). Two modes for the answers:
 #   exact (default): any fingerprint change is flagged. For refactor moves, which keep the same bits.
 #   --tol: the first repeat's outputs in each side's raw/ are compared number by number within the bars of
 #     docs/ARCHITECTURE.md principle 8 (preflop EVs 1e-9 relative, strategies 1e-6, range texts one unit of
@@ -538,7 +539,8 @@ cmd_ab() {
   release_lock
   snake "$UTIL" summarize "$out/base" > /dev/null
   snake "$UTIL" summarize "$out/new" > /dev/null
-  snake "$UTIL" compare --tol "$out/base" "$out/new"
+  # BENCH_WARN_PERF=1 (the nightly): a speed or memory change only warns; a changed answer still exits 1
+  snake "$UTIL" compare --tol ${BENCH_WARN_PERF:+--warn-perf} "$out/base" "$out/new"
 }
 
 case ${1:-} in

@@ -51,9 +51,12 @@ grep -E '^  |^same-bits' "$OUT/build.log" > "$OUT/same_bits.txt" || true
 cat "$OUT/same_bits.txt"
 echo "== timing: scripts/bench.sh ab (base = baseline, new = x86-64-v3)"
 export BENCH_ANYTIME=${BENCH_ANYTIME:-1}
-"$ROOT/scripts/bench.sh" ab "$BASE" "$V3" "$OUT" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} | tee "$OUT/ab.txt"
+# Only a changed answer (or a missing case / unstable repeat) fails the run; speed and memory changes warn (WARN-TIME,
+# WARN-MEMORY in the tables), are recorded, and leave the exit status alone.
+rc=0
+BENCH_WARN_PERF=1 "$ROOT/scripts/bench.sh" ab "$BASE" "$V3" "$OUT" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} | tee "$OUT/ab.txt" || rc=1
 echo "== exact answers: scripts/bench.sh compare (any changed fingerprint is flagged)"
-"$ROOT/scripts/bench.sh" compare "$OUT/base" "$OUT/new" | tee "$OUT/compare_exact.txt" || true
+"$ROOT/scripts/bench.sh" compare --warn-perf "$OUT/base" "$OUT/new" | tee "$OUT/compare_exact.txt" || rc=1
 cpu=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo 2>/dev/null | head -1)
 [ -n "$cpu" ] || cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)
 {
@@ -70,3 +73,4 @@ cpu=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo 2>/dev/null | head -1)
   echo; echo "## Verdict"; echo; echo "(to write: per case faster / slower, and whether THETA_X86_LEVEL=auto becomes the default)"
 } > "$OUT/README.md"
 echo "== written $OUT/README.md"
+exit $rc

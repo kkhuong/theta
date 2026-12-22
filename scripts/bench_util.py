@@ -91,9 +91,12 @@ def read_summary(d):
     return s
 
 
-def compare(base, new, tol=False):
+def compare(base, new, tol=False, warn_perf=False):
+    """Flags (exit 1): changed answers, missing cases, unstable repeats; with warn_perf, time and memory are only
+    warnings (printed as WARN-TIME / WARN-MEMORY, counted separately, never the exit status)."""
     a, b = read_summary(base), read_summary(new)
     flags = 0
+    warns = 0
     print(f"{'case':14} {'base wall':>10} {'new wall':>10} {'time':>8} {'base RSS':>9} {'new RSS':>9} {'mem':>8}  verdict")
     for c in list(a) + [c for c in b if c not in a]:
         if c not in a or c not in b:
@@ -104,10 +107,11 @@ def compare(base, new, tol=False):
         dt = y["wall"] / x["wall"] - 1 if x["wall"] > 0 else 0.0
         dm = y["rss"] / x["rss"] - 1 if x["rss"] > 0 else 0.0
         bad = []
+        warn = []
         if dt > TIME_TOL and y["wall"] - x["wall"] >= TIME_FLOOR_S:
-            bad.append("TIME")
+            (warn if warn_perf else bad).append("WARN-TIME" if warn_perf else "TIME")
         if dm > MEM_TOL and y["rss"] - x["rss"] >= MEM_FLOOR_MB:
-            bad.append("MEMORY")
+            (warn if warn_perf else bad).append("WARN-MEMORY" if warn_perf else "MEMORY")
         note = ""
         if c in NONDET:
             pass
@@ -127,9 +131,14 @@ def compare(base, new, tol=False):
         if c not in NONDET and y["stable"] == "NO":
             bad.append("UNSTABLE")
         flags += bool(bad)
-        print(f"{c:14} {x['wall']:10.3f} {y['wall']:10.3f} {dt*100:+7.1f}% {x['rss']:9.1f} {y['rss']:9.1f} {dm*100:+7.1f}%  {' '.join(bad) or 'ok'}{'  ' + note if note else ''}")
+        warns += bool(warn)
+        print(f"{c:14} {x['wall']:10.3f} {y['wall']:10.3f} {dt*100:+7.1f}% {x['rss']:9.1f} {y['rss']:9.1f} {dm*100:+7.1f}%  {' '.join(bad + warn) or 'ok'}{'  ' + note if note else ''}")
     what = "answers outside principle 8's bars (raw outputs, number by number)" if tol else "any fingerprint change"
-    print(f"\n{flags} case(s) flagged (time > {TIME_TOL*100:.0f} %, memory > {MEM_TOL*100:.0f} %, {what}; mc6 answers not compared)")
+    if warn_perf:
+        print(f"\n{flags} case(s) FAILED ({what}; mc6 answers not compared)")
+        print(f"{warns} case(s) WARNING: speed (time > {TIME_TOL*100:.0f} %) or memory (> {MEM_TOL*100:.0f} %) worse; recorded, not a failure")
+    else:
+        print(f"\n{flags} case(s) flagged (time > {TIME_TOL*100:.0f} %, memory > {MEM_TOL*100:.0f} %, {what}; mc6 answers not compared)")
     return 1 if flags else 0
 
 
@@ -350,8 +359,8 @@ def main():
     elif cmd == "summarize":
         summarize(sys.argv[2])
     elif cmd == "compare":
-        args = [a for a in sys.argv[2:] if a != "--tol"]
-        sys.exit(compare(args[0], args[1], tol="--tol" in sys.argv))
+        args = [a for a in sys.argv[2:] if a not in ("--tol", "--warn-perf")]
+        sys.exit(compare(args[0], args[1], tol="--tol" in sys.argv, warn_perf="--warn-perf" in sys.argv))
     else:
         sys.exit(f"unknown command {cmd}")
 
