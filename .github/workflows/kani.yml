@@ -26,9 +26,9 @@ jobs:
     name: kani ${{ matrix.group }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    # A heavy group may fail without failing the workflow; the others must pass. None is heavy since the split of
-    # 2026-12-22. A group whose harnesses cannot prove in a few minutes on this runner is split again or marked heavy
-    # (then it runs with --kani-heavy here and continue-on-error).
+    # Every harness runs here (--kani-heavy: also those too slow for the Mac's integrate.sh). `heavy: true` would let
+    # a group fail without failing the workflow; none is since the split of 2026-12-22 (all 25 prove, the longest in
+    # 7.6 min: run 51187233293). A harness that cannot prove in a few minutes here is split again.
     continue-on-error: ${{ matrix.heavy }}
     strategy:
       fail-fast: false
@@ -58,10 +58,9 @@ jobs:
       - name: Prove group ${{ matrix.group }}
         env:
           KANI_TIMEOUT: "15"
-          HEAVY: ${{ matrix.heavy && '--kani-heavy' || '' }}
         run: |
           set -o pipefail
-          bash scripts/unsafe-checks.sh --kani-group ${{ matrix.group }} $HEAVY 2>&1 | tee kani.log
+          bash scripts/unsafe-checks.sh --kani-group ${{ matrix.group }} --kani-heavy 2>&1 | tee kani.log
           rc=${PIPESTATUS[0]}
           { echo "### kani ${{ matrix.group }}"; echo '```'; grep -E '^(PASS|FAIL)  ' kani.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
