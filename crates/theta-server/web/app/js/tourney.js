@@ -23,6 +23,9 @@
 // Units: chips everywhere (blinds, ante, payouts in the prize pool's currency); the table's and the
 // field's stacks in chips or in big blinds (form.unit), sent as chips.
 
+/** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked. */
+export const sbFieldState = (form) => ({ disabled: !!form.skipSb, title: form.skipSb ? 'Dead small blind: no small blind is posted' : '' });
+
 /** Seat names counted back from the BB: n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB
  * (heads-up: SB, BB). Ten or more players add U10, U11 ... before U9. */
 const OUR_SEATS = ['U9', 'U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];

@@ -27,7 +27,7 @@ import { bettingSection, defaultBet, setBetFrom } from './treeform.js';
 import { mttSection } from './mttstacks.js';
 import { pickStructure, loadStructureFile, saveStructureAs } from './structpick.js';
 import { quickForm, quickSpot } from './tourneyform.js';
-import { defaultQuick, formFromSpotFile, seatLabels as quickLabels } from './tourney.js';
+import { defaultQuick, formFromSpotFile, seatLabels as quickLabels, sbFieldState } from './tourney.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite']];
 const MODEL_TOPIC = { chip: 'chipev', icm: 'icm', fgs: 'fgs', satellite: 'satellite' };
@@ -46,7 +46,7 @@ const check = (label, checked, onChange, title) => h('label', { class: 'check', 
 const splashField = (f, unit, onChange) => h('label', { class: 'fld', title: 'Splash pot: money the card room adds to the pot before the deal. Nobody pays it; the winner of the hand takes it, a walk included. Raked with the pot.' }, h('span', { class: 'fld-l' }, `Splash (${unit})`),
   num(f.splash || '', { min: 0, step: unit === 'bb' ? 0.5 : 1, label: 'Splash pot', placeholder: '0', onInput: (v) => { f.splash = v ?? 0; onChange(); } }));
 /** The note beside "More table settings" (what is set inside), and its refresh while the section's fields change. */
-const moreNote = (f) => [f.straddle !== 'off' && f.straddle ? `${f.straddle} straddle` : '', Number(f.splash) > 0 ? `splash ${fmt.num(Number(f.splash), 2)} bb` : '', f.skipSb ? 'dead SB' : '', f.movingButton ? 'moving button' : '', Number(f.chipBB) > 0 ? 'chips' : ''].filter(Boolean).join(', ');
+const moreNote = (f) => [f.straddle !== 'off' && f.straddle ? `${f.straddle} straddle` : '', Number(f.splash) > 0 ? `splash ${fmt.num(Number(f.splash), 2)} bb` : '', f.movingButton ? 'moving button' : '', Number(f.chipBB) > 0 ? 'chips' : ''].filter(Boolean).join(', ');
 function refreshMoreNote(f) {
   const d = [...document.querySelectorAll('details.sec-more')].find((x) => x.querySelector('summary')?.firstChild?.textContent === 'More table settings');
   if (!d) return;
@@ -442,8 +442,9 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       sec('Preset', presets, field('Name of this spot', text(f.name, { label: 'Name of this spot', placeholder: PRESETS[f.preset]?.title || 'Tournament spot', onInput: (v) => { f.name = v; saveForms(); } }))),
       sec(['Table', h('span', { class: 'row', style: { gap: '4px' } }, button('From a hand history…', () => pasteHistory(f), { kind: 'ghost sm', title: 'Fill stacks, blinds, antes and bounties from a pasted hand history' }), players)],
         seatsTable(f, { bounties: f.bountyMode === 'pko' }), ...tableTools(f, 20),
-        h('div', { class: 'grid2' }, field('Small blind (bb)', num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })),
+        h('div', { class: 'grid2' }, field('Small blind (bb)', Object.assign(num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } }), sbFieldState(f))),
           field('Ante (bb)', num(f.ante, { min: 0, step: 0.05, label: 'Ante', onInput: (v) => { f.ante = v; saveForms(); } }))),
+        check('Dead small blind', f.skipSb, (v) => { f.skipSb = v; saveForms(); drawForm(); }, 'No small blind this hand (skip_sb)'),
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
         f.anteMode === 'bb' ? between(h('span', { class: 'fld-l' }, 'The big blind posts'), segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbAnteOrder || 'blind_first', (v) => { f.bbAnteOrder = v; saveForms(); drawForm(); }, { small: true, label: 'Big blind ante order' })) : null,
         h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${fmt.num(f.ante, 2)} bb for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from their stack.` : 'No ante.'),
@@ -454,9 +455,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
           h('div', { class: 'grid2' },
             field('Big blind in chips', num(f.chipBB, { min: 0, step: 1, label: 'Big blind in chips', onInput: (v) => { f.chipBB = v ?? ''; saveForms(); refreshMoreNote(f); } }), 'shows a chips column; blank: none')),
           h('div', { class: 'grid2' },
-            check('Dead small blind', f.skipSb, (v) => { f.skipSb = v; saveForms(); drawForm(); }, 'No small blind this hand (skip_sb)'),
             check('Moving button', f.movingButton, (v) => { f.movingButton = v; saveForms(); }, 'ICM: how the blinds move after a bust-out; off is the dead button rule')),
-          h('button', { type: 'button', class: 'btn ghost sm', style: { alignSelf: 'flex-start' }, onclick: () => { Object.assign(f, { straddle: 'off', splash: 0, skipSb: false, movingButton: false, chipBB: '' }); saveForms(); drawForm(); } }, 'Reset these'))),
+          h('button', { type: 'button', class: 'btn ghost sm', style: { alignSelf: 'flex-start' }, onclick: () => { Object.assign(f, { straddle: 'off', splash: 0, movingButton: false, chipBB: '' }); saveForms(); drawForm(); } }, 'Reset these'))),
       sec(['Payouts', helpLink(MODEL_TOPIC[f.model], 'this payout model')], model, ...modelFields, bubble.text && !typed ? h('p', { class: 'small muted' }, bubble.text) : null,
         f.model !== 'chip' ? between(h('span', { class: 'fld-l' }, 'Bounties ', f.bountyMode !== 'none' ? helpLink(f.bountyMode === 'mystery' ? 'mystery' : 'pko', 'bounties') : null), bountySel) : null, ...bountyFields,
         (f.model === 'icm' || (f.model === 'satellite' && !f.satFgs)) ? mttSection({ form: f, onChange: saveForms, redraw: () => drawForm() }) : null),
