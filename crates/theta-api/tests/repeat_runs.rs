@@ -68,6 +68,10 @@ const NOT_SOLVING: &[(&str, &str)] = &[
     ("model_delete", "deletes a model"),
     ("model_from_vault", "counts hands in a database"),
     ("my_hands", "postflop_solve of an imported hand; my_hands.rs"),
+    ("practice_round", "deals a round from a my_hands result; nothing is solved"),
+    ("practice_grade", "grades a pick with a my_hands result's EVs; nothing is solved"),
+    ("practice_score", "sums practice_grade answers"),
+    ("postflop_incentives", "sets or lists a spot's incentives without solving (postflop_resolve solves on)"),
     ("review_hands", "fixed push/fold solves of imported hands; the nash cases' engine"),
     ("hand_histories", "deals from a saved hand, seeded; selfplay.rs"),
 ];
