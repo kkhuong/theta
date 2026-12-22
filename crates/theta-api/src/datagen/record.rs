@@ -462,7 +462,7 @@ pub fn label_schema() -> Value {
         "outputs.players[].snap": {"unit": "as ev", "what": "EV per combo at the check nearest half the iterations (outputs.snap_iteration)"},
         "outputs.players[].chip_ev": {"unit": "chips", "what": "ICM spots: chip EV per combo of the same strategies"},
         "outputs.root.strategy": {"dtype": "u16", "what": "out of position's first decision: actions x combos (action-major)"},
-        "outputs.root.action_ev": {"unit": "chips", "what": "chip EV per action and combo (action-major)"},
+        "outputs.root.action_ev": {"unit": "as ev", "what": "EV per action and combo (action-major); strategy-weighted, out of position's give its ev"},
         "outputs.root.replies[]": {"what": "in position's reply after each out-of-position action: strategy (u16) and action_ev"},
         "inputs.solver_ranges": {"what": "the 1,326 weights the solver read (after the floor), per player"},
     })

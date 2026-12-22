@@ -88,7 +88,7 @@ draw's version and provenance). Derived numbers (ICM equities, risk premiums, EQ
 in the theta-cards-v1 order (1,176 on a flop), per player: `ev`, `checkdown`, `br` (best response against the
 other's strategy; br - ev is the error bar), `snap` (EV at the check nearest half the iterations), `chip_ev` (ICM
 spots); range totals and the player's exploitability; `root` (out of position's first decision and in position's
-reply to each action: u16 strategies and chip EV per action); `exploitability_pct`, the check `curve`,
+reply to each action: u16 strategies and EV per action, in the units of `ev`); `exploitability_pct`, the check `curve`,
 `iterations`, `converged`, `retried`, `seconds`, peak memory, tree bytes. Values are chips; under ICM chips of a
 pot-sized swing ($ = v * swing / pot + lose). A failed solve is kept with `error`, an unconverged one with
 `converged: false`: never dropped, so the data is not biased towards easy spots. Imports carry `level: class` (169

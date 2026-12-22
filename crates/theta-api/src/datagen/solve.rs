@@ -60,7 +60,8 @@ pub struct PlayerOut {
 }
 
 /// Out of position's first decision and in position's reply to each of its actions: strategies (u16, 1/65,535,
-/// action-major: actions x combos) and chip EV per action and combo (f32, action-major).
+/// action-major: actions x combos) and the EV per action and combo in the units of `ev` (f32, action-major; under ICM
+/// chips of a pot-sized swing, the payoff the strategies were solved for).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RootOut {

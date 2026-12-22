@@ -396,8 +396,8 @@ pub struct FlopFull {
 }
 
 /// The first decisions: out of position's root and in position's reply to each of its actions. Strategies are
-/// action-major (actions x the player's hands, `FlopFull::combos` order); action EVs are chip EVs per hand at each
-/// child (`Game::node_ev_weight_at`).
+/// action-major (actions x the player's hands, `FlopFull::combos` order); action EVs are per hand at each child
+/// (`Game::node_hand_evs`), in the units of `FlopFull::ev` (chips; under ICM chips of a pot-sized swing).
 #[derive(Clone, Debug, Default)]
 pub struct FlopRoot {
     pub actions: Vec<String>,
@@ -513,19 +513,21 @@ fn solve_flop_full_with(
     let checkdown_total = { let t = check.ev_fast(); [map(0, t[0]), map(1, t[1])] };
     let per = game.exploitability_per_player();
     let exploitability_per_player = [0, 1].map(|p| if icm.is_some() { per[p] * pot / swing[p] } else { per[p] });
-    // The first decisions (chip EVs per action: `node_ev_weight_at` walks chip payoffs).
+    // The first decisions. Action EVs in the payoff the strategies were solved for, mapped as `ev` (under ICM a
+    // chip EV per action would not be what the strategy weighs: sum over a of strategy x action EV is `ev`).
+    let action_evs = |path: &str, p: usize| -> Result<Vec<f64>, String> { Ok(game.node_hand_evs(path, p)?.0.into_iter().map(|x| map(p, x)).collect()) };
     let mut root = FlopRoot::default();
     let (_, strategy) = game.strategy_at("r:0")?;
     root.actions = game.children_at("r:0")?;
     root.strategy = strategy;
     for a in root.actions.clone() {
         let path = format!("r:0:{a}");
-        root.action_ev.extend(game.node_ev_weight_at(&path, 0)?.0);
+        root.action_ev.extend(action_evs(&path, 0)?);
         if let Ok((1, s)) = game.strategy_at(&path) {
             let replies = game.children_at(&path)?;
             let mut evs = Vec::new();
             for r in &replies {
-                evs.extend(game.node_ev_weight_at(&format!("{path}:{r}"), 1)?.0);
+                evs.extend(action_evs(&format!("{path}:{r}"), 1)?);
             }
             root.replies.push((a, replies, s, evs));
         }
@@ -810,6 +812,29 @@ mod tests {
         assert!(if flop_gpu_ready().is_ok() { why.contains("compatible") } else { !why.is_empty() }, "{why}");
         assert!(bits(&cpu.evs) == bits(&gpu.evs) && !bits(&cpu.evs).is_empty());
         assert!(solve(FlopDevice::Gpu, "KhKh2c").is_err());
+    }
+
+    /// Leaf-net records (`solve_flop_full`): the root action EVs are in the units of `ev`, so for every out of
+    /// position hand the strategy-weighted action EVs give its EV, under chips and under ICM (they were chip EVs:
+    /// under ICM the sum missed `ev` by the ICM tax).
+    #[test]
+    #[cfg_attr(miri, ignore = "a flop solve")]
+    fn root_action_evs_are_in_the_units_of_ev() {
+        let ranges: Vec<f32> = (0..1326).map(|i| if i % 7 == 0 { 1.0 } else if i % 7 == 1 { 0.5 } else { 0.0 }).collect();
+        let icm = FlopIcm { behind: [20.0, 30.0], others: vec![25.0, 12.0], payouts: vec![0.5, 0.3, 0.2] };
+        let (pot, eff) = (6.0, 20.0);
+        for payoff in [FlopPayoff::Chips, FlopPayoff::Icm(&icm)] {
+            let f = solve_flop_full(FlopDevice::Cpu, "Kh7d2c", pot, eff, &bets(), [&ranges, &ranges], 0.0, 40, payoff).unwrap();
+            let n = f.combos[0].len();
+            let a = f.root.actions.len();
+            assert!(a >= 2 && f.root.strategy.len() == a * n && f.root.action_ev.len() == a * n);
+            let mut worst = 0.0f64;
+            for h in 0..n {
+                let sum: f64 = (0..a).map(|k| f.root.strategy[k * n + h] as f64 * f.root.action_ev[k * n + h]).sum();
+                worst = worst.max((sum - f.ev[0][h]).abs());
+            }
+            assert!(worst < 1e-3 * pot, "{payoff:?}: strategy x action EVs miss ev by {worst}");
+        }
     }
 
     #[test]
