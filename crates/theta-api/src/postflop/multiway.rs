@@ -581,7 +581,23 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         }
         Ok(out)
     };
-    rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?.install(run)
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+    // A GPU failure injected by a test on this thread (theta-postflop `gpu_fault`, thread-local) goes with the solve
+    // into the pool's thread, and what is left of it comes back.
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl", feature = "gpu-wgpu"))]
+    {
+        use theta_postflop::gpu_fault::inject;
+        let carried = inject(None);
+        let (r, left) = pool.install(|| {
+            inject(carried);
+            let r = run();
+            (r, inject(None))
+        });
+        inject(left);
+        r
+    }
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl", feature = "gpu-wgpu")))]
+    pool.install(run)
 }
 
 /// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
