@@ -94,7 +94,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`model_save`](#model_save) | Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: {position: {spot: {fold, call, raise, allin, raise_to_bb, raise_x}}}, postflop: {street: {cbet, lead, stab, fold_to_bet, raise_vs_bet, fold_to_raise, reraise, bet_size_pct, raise_size_pct}}}; a number is a frequency 0..1 (sizes in bb, x or % of the pot) or {value, evidence: measured\|estimated, n}. |
 | [`model_copy`](#model_copy) | Player models: copy a profile (a preset too) under a new name, to edit it. |
 | [`model_delete`](#model_delete) | Player models: delete a saved profile (presets cannot be deleted). |
-| [`model_from_vault`](#model_from_vault) | Player models: build a profile from VAULT (Kevin's hand database, hand-vault; opened read-only, never written) for one player or a population (every opponent), optionally by site, format, tournament type, table size, stack depth and date: preflop frequencies by position and spot and postflop tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are left out: equilibrium). |
+| [`model_from_vault`](#model_from_vault) | Player models: build a profile from VAULT (the owner's hand database, hand-vault; opened read-only, never written) for one player or a population (every opponent), optionally by site, format, tournament type, table size, stack depth and date: preflop frequencies by position and spot and postflop tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are left out: equilibrium). |
 | [`preflop_trust`](#preflop_trust) | Trust the read before the flop (restricted Nash response, after GTOpen's preflop hero mode): solve a hand of the enumerated engine (nash arguments under hand, with models on seats) where each modelled seat other than the hero plays its model with probability trust and otherwise adapts freely. sweep solves the levels 1, .9, .8, .7, .5, .25, 0 (or a list), each warm-started from the last, and gives the hero's EV against the reads, the mixture and adapting seats (and the worst case heads-up in chip EV) at each. |
 | [`postflop_play_as_model`](#postflop_play_as_model) | Play as model on a solved heads-up postflop spot (theta's kernel): lock a player model's postflop tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) onto every decision of one player, each node fitted from the solved strategy (the bet share scaled to the model's number, on the size nearest its usual size), then solve again. |
 
@@ -2474,7 +2474,7 @@ Player models: delete a saved profile (presets cannot be deleted).
 
 ## model_from_vault
 
-Player models: build a profile from VAULT (Kevin's hand database, hand-vault; opened read-only, never written) for one player or a population (every opponent), optionally by site, format, tournament type, table size, stack depth and date: preflop frequencies by position and spot and postflop tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are left out: equilibrium). Study only: no HUD, no live use. save stores it as a model.
+Player models: build a profile from VAULT (the owner's hand database, hand-vault; opened read-only, never written) for one player or a population (every opponent), optionally by site, format, tournament type, table size, stack depth and date: preflop frequencies by position and spot and postflop tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are left out: equilibrium). Study only: no HUD, no live use. save stores it as a model.
 
 `theta --json call model_from_vault '{..}'` · `POST /api/model_from_vault` · MCP tool `model_from_vault`
 
@@ -2482,7 +2482,7 @@ Player models: build a profile from VAULT (Kevin's hand database, hand-vault; op
 |---|---|---|---|---|
 | `db` | string |  |  | VAULT's database (default: VAULT_DB, else ~/Library/Application Support/Hand Vault/hand-vault.db). |
 | `player` | string |  |  | One player's name as the site writes it. Leave out for the population. |
-| `include_hero` | boolean |  | `false` | Population: count the hero (Kevin) too. |
+| `include_hero` | boolean |  | `false` | Population: count the hero too. |
 | `site` | string |  |  | acr, gg, ... (the hand's site). |
 | `format` | string |  |  | mtt or cash. |
 | `tour_type` | string |  |  | NORMAL, SAT, PKO, MBPKO ... (VAULT's tournament type). |

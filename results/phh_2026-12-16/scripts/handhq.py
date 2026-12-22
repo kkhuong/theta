@@ -36,7 +36,7 @@ def size_bucket(x):
     return min(int(x // 5) * 5, 300)
 
 
-LOCK = '/Users/kkhuong/Code/.bench_lock'
+LOCK = os.path.expanduser('~/Code/.bench_lock')
 
 
 def work(args):

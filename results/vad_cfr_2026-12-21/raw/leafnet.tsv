@@ -1,0 +1,11 @@
+n	flop	spr	config	it_target	expl_budget_pct	last_it	last_pct
+0	Kc9d5c	6.20	dcfr+	45	1.137	60	1.137
+0	Kc9d5c	6.20	dcfr	50	1.374	60	1.374
+0	Kc9d5c	6.20	pcfr+	85	3.066	85	1.928
+0	Kc9d5c	6.20	vad-cfr{warmup=0}	65	2.092	65	1.811
+0	Kc9d5c	6.20	vad-cfr{warmup=50;initial_optimism=0}	55	1.337	60	1.337
+1	Jc7c6d	6.37	dcfr+	40	1.325	60	1.325
+1	Jc7c6d	6.37	dcfr	40	0.703	60	0.703
+1	Jc7c6d	6.37	pcfr+	75	2.539	75	1.805
+1	Jc7c6d	6.37	vad-cfr{warmup=0}	55	1.583	60	1.583
+1	Jc7c6d	6.37	vad-cfr{warmup=50;initial_optimism=0}	55	0.885	60	0.885
