@@ -13,7 +13,9 @@
 //! - from 10th on, `min + (p9 - min) x ((9/i)^a - (9/n)^a) / (1 - (9/n)^a)` with `a` = [`TAIL_POWER`],
 //!   which falls to the min cash at the last place paid;
 //! - the min cash is twice the average buy-in (prize pool / entries), as all three ladders pay, but at
-//!   most half of an even share (`pool / paid / 2`) so a field that pays many places stays decreasing;
+//!   most half of an even share (`pool / paid / 2`) so a field that pays many places stays decreasing, and
+//!   where that would still pay more than the 9th place the pool leaves (few entries, many paid) every place from
+//!   9th on pays the same;
 //! - 9th place is what makes the sum the prize pool (the sum is linear in it);
 //! - places from 10th on are paid in bands as lobbies do (10-11, 12-15, then bands of 8 up to 79th,
 //!   then bands of about a quarter of the first place of the band), each band the mean of the curve
@@ -66,6 +68,12 @@ fn curve(entries: usize, pool: f64, paid: usize) -> Vec<f64> {
     let tail: Vec<f64> = (10..=paid).map(|i| (libm::pow(9.0 / i as f64, TAIL_POWER) - z) / (1.0 - z)).collect();
     // pool = p9 * (sum FT + sum tail) + min * sum (1 - tail)
     let p9 = (pool - min * tail.iter().map(|t| 1.0 - t).sum::<f64>()) / (FINAL_TABLE.iter().sum::<f64>() + tail.iter().sum::<f64>());
+    if p9 < min {
+        // Few entries paying many places (WSOP's 15 % with 64 to 77 entries): two buy-ins from 10th on would pay more
+        // than the 9th place the pool leaves. Every place from 9th on then pays the same.
+        let p9 = pool / (FINAL_TABLE.iter().sum::<f64>() + (paid - 9) as f64);
+        return FINAL_TABLE.iter().map(|r| p9 * r).chain(std::iter::repeat_n(p9, paid - 9)).collect();
+    }
     FINAL_TABLE.iter().map(|r| p9 * r).chain(tail.iter().map(|t| min + (p9 - min) * t)).collect()
 }
 
@@ -201,7 +209,23 @@ fn places(line: &str) -> Option<(usize, usize, &str)> {
         Some((v, used))
     };
     let (a, mut used) = num(t)?;
-    // A thousands group right after the place ("1,234" alone on a line) is no place.
+    // A thousands group right after the place ("1,234" alone on a line) is no place: a number in groups of three with
+    // no other digits on the line (a count of entries, a prize pool).
+    {
+        let mut r = &t[used..];
+        let mut groups = 0;
+        while let Some(sep) = r.chars().next().filter(|c| matches!(c, ',' | '.' | '\'' | '’')) {
+            let digits = r[sep.len_utf8()..].chars().take_while(char::is_ascii_digit).count();
+            if digits != 3 {
+                break;
+            }
+            r = &r[sep.len_utf8() + 3..];
+            groups += 1;
+        }
+        if groups > 0 && !r.chars().any(|c| c.is_ascii_digit()) {
+            return None;
+        }
+    }
     let mut b = a;
     let after = &t[used..];
     let trimmed = after.trim_start();

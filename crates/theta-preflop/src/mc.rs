@@ -1667,6 +1667,14 @@ impl McSolver {
     /// exactly the sequence it dealt before the batches.
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
+        // A later run on the same hand (after locks, a branch, a step) draws new numbers: the deals so far are mixed
+        // into the seed. Until 2026-12-22 every call started the threads' generators from the same seed again, so the
+        // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run
+        // keeps its seed.
+        // The deals of a hand read from a file show only in its nodes' counts: the first decision's is mixed in too.
+        let first = self.nodes.iter().find_map(Node::decision).map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
+        let done = self.warm_up + self.iterations + first;
+        let seed = if done == 0 { seed } else { seed ^ Rng::for_worker(done, u64::MAX).next_long() };
         self.prepare_runouts();
         let batch = deal_batch();
         let threads = (threads.max(1) as u64).min(iterations.div_ceil(batch).max(1));
@@ -1827,6 +1835,15 @@ impl McSolver {
             worker.buffer.resize(((at + 2 * n) << 1).next_power_of_two(), 0.0);
         }
         d.current(bucket, &mut worker.buffer[at..at + n], self.setup.compat);
+        // A hand whose every action is locked learns nothing here, so it is not explored: it plays its lock (until
+        // 2026-12-22 it took a random action now and then, 0.6 % of deals at 20,000 visits, and the others learnt
+        // against that). HRC explores it.
+        if d.is_locked() && !self.setup.compat.is_hrc() {
+            let total: f64 = d.locks.iter().flatten().map(|f| f[bucket]).sum();
+            if total >= 1.0 || d.locks.iter().all(Option::is_some) {
+                return self.sample(worker, at, n, f64::INFINITY);
+            }
+        }
         self.sample(worker, at, n, d.store.data[0].get())
     }
 
@@ -2031,6 +2048,14 @@ impl McSolver {
     pub fn restart_count(&mut self) {
         self.iterations = 0;
         self.ev_sum.iter_mut().for_each(|s| *s = 0.0);
+    }
+
+    /// The seats' EVs and the deal count start again here (the deals so far were played in another game: before the
+    /// nodelocks of a call); what the nodes learnt and their update counts stay, and the generators of later runs go
+    /// on from the deals so far ([`Self::run_parallel`], the extra runouts).
+    pub fn count_evs_from_here(&mut self) {
+        self.warm_up += self.iterations;
+        self.restart_count();
     }
 
     /// The deals so far were a warm-up, played at other values than the hand's (the rounds of the realization): the
