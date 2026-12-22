@@ -1332,7 +1332,7 @@ pub fn level_text(s: &Structure) -> String {
     format!("blinds {}/{}{ante}", s.small_blind, s.big_blind)
 }
 
-/// Blinds in the one compact form the UI writes everywhere (Kevin 2026-12-18): a BB ante `100/200(200)`, an
+/// Blinds in the one compact form the UI writes everywhere (the owner 2026-12-18): a BB ante `100/200(200)`, an
 /// ante from every player `100(25)/200(25)`, none `100/200`. Chips with thousands separators.
 pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
     fn chips(x: i64) -> String {

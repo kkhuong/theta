@@ -70,7 +70,7 @@ pub const MAC_COMPRESSOR_SWAP_SHARE: f64 = 0.4;
 /// for a growing allocation went at 1.3-1.5 (14:36 run), and at 2 a compressed idle page frees half of itself.
 pub const MAC_MAX_RATIO: f64 = 2.0;
 
-/// Pages macOS can give a new allocation without swapping (2026-12-18; Kevin: compressing other programs' idle
+/// Pages macOS can give a new allocation without swapping (2026-12-18; the owner: compressing other programs' idle
 /// pages is fine, growing swap is not): free (with speculative) + purgeable + the file-backed pages above
 /// `vm.vm_page_filecache_min` (dropped) + the other inactive pages x (1 - 1/r) (compressed at the compressor's ratio
 /// r, at most `MAC_MAX_RATIO`), as many as the compressor has room for in core (up to `MAC_COMPRESSOR_SWAP_SHARE` of

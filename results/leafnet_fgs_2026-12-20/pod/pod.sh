@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runpod CPU pods for the FGS leaf-net work (on the Mac). scripts/gpu-cloud/runpod.sh does GPU pods from the public
-# mirror; this launches CPU pods that run job.sh with the branch's patch. Kevin's standing rules: <= 150 min per pod,
+# mirror; this launches CPU pods that run job.sh with the branch's patch. the owner's standing rules: <= 150 min per pod,
 # $15 in all (results/gpu_cloud/ledger.tsv, shared with runpod.sh: its guard counts these pods too), the key in
 # ~/.runpod/key never printed, in argv, a URL, the ledger or the pod.
 #

@@ -282,7 +282,7 @@ say ""
 # ---------------------------------------------------------------------------------------------
 say "== 5 size: source files over 3,000 lines (split where natural, phase 6) =="
 # Documented exceptions: file@reason. Each is listed in the report but not counted.
-SIZE_EXCEPTIONS='crates/theta-pio/src/session.rs@the Pio command layer (UPI), compatibility code that changes rarely: stays one file (Kevin 2026-12-16, docs/REFACTOR_2026-12.md "Phase 6 additions")'
+SIZE_EXCEPTIONS='crates/theta-pio/src/session.rs@the Pio command layer (UPI), compatibility code that changes rarely: stays one file (the owner 2026-12-16, docs/REFACTOR_2026-12.md "Phase 6 additions")'
 : > "$TMPL"
 find crates/*/src -name '*.rs' -not -path '*/target*' | xargs wc -l | awk '$2 != "total" && $1 > 3000 {print $2 " " $1}' | sort -k2 -rn |
   while read -r f n; do
@@ -339,7 +339,7 @@ say "  count: $N_PROG"
 say ""
 
 say "== 8 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
-# Kevin 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
+# the owner 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
 # compared with the merge base of HEAD and origin/main (main where there is no origin).
 PY=$(command -v snake || command -v python3 || true)
 if [ -z "$PY" ]; then

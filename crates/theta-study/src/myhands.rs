@@ -15,7 +15,7 @@
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
 //! - Tournament hands under ICM (after GTOpen issue #216): with `payouts` (two prizes or more) the
 //!   flop is solved with the payouts and the hand's stacks (`postflop_solve`'s `equity` and
-//!   `table`; `postflop_icm`, on by default then, Kevin 2026-12-16; `false` for chip EV), so the
+//!   `table`; `postflop_icm`, on by default then, the owner 2026-12-16; `false` for chip EV), so the
 //!   EVs and losses are prize money; `loss_bb` is the loss in big blinds at the pot's prize value
 //!   per chip (`pot_value / pot`), and `loss` / `ev_loss` the prize amounts.
 //!

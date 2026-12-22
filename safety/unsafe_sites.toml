@@ -1,4 +1,4 @@
-# The unsafe gate (Kevin, 2026-12-17; docs/ROADMAP.md, "Order after the refactor", item 1; how to add a site:
+# The unsafe gate (the owner, 2026-12-17; docs/ROADMAP.md, "Order after the refactor", item 1; how to add a site:
 # docs/agents.md section 9). Every `unsafe` site of theta (blocks, `unsafe fn` / `impl` / `trait`, `#[unsafe(..)]`
 # attributes and FFI declaration blocks) is listed here by file and item (the path of enclosing modules, impls and
 # functions: `<Row as Deref>::deref`, `stop::install`, `platform::extern` for an `extern "C" { .. }` block), unless

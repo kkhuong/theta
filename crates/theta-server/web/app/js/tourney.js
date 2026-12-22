@@ -32,7 +32,7 @@ export const seatLabels = (n) => {
   return [...extra, ...OUR_SEATS.slice(Math.max(0, 9 - n))];
 };
 
-/** Kevin's default share of the field paid, and WSOP's. */
+/** The owner's default share of the field paid, and WSOP's. */
 export const PAID_SHARE = 12.5;
 export const WSOP_SHARE = 15;
 export const MAX_SEATS = 10;
@@ -250,7 +250,7 @@ export function chipsShort(x) {
   return t(v);
 }
 
-/** The blinds in Kevin's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none. */
+/** The blinds in the owner's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none. */
 export function blindsText({ sb, bb, ante = 0, anteKind = 'bb' }) {
   const a = Number(ante) > 0 && anteKind !== 'none' ? chipsShort(ante) : null;
   if (!a) return `${chipsShort(sb)}/${chipsShort(bb)}`;

@@ -26,7 +26,7 @@
 //! 75 %, river check / all-in, 2 % of the pot or 60 iterations). The line holds the inputs and,
 //! per player (out of position first) and class, the postflop minus check-down value (share of the
 //! pot) and the class's weight on the board. It waits while `theta tune` runs or while swap grows
-//! by 256 MB or more in a minute (Kevin's rule: never grow swap), while less than LEAFNET_MIN_FREE_PCT (10) % of
+//! by 256 MB or more in a minute (the owner's rule: never grow swap), while less than LEAFNET_MIN_FREE_PCT (10) % of
 //! memory is free and while the output's disk has less than LEAFNET_MIN_DISK_GB (25) GB free. A stop at any moment
 //! loses at most the spot being solved: lines are written whole, and a half-written last line is dropped on resume.
 
@@ -159,7 +159,7 @@ fn main() {
                 continue;
             }
             last_swap = s;
-            // Kevin's machine rules: at least LEAFNET_MIN_FREE_PCT (10) % of memory free and LEAFNET_MIN_DISK_GB (25)
+            // The owner's machine rules: at least LEAFNET_MIN_FREE_PCT (10) % of memory free and LEAFNET_MIN_DISK_GB (25)
             // free on the output's disk, else wait.
             if let Some(f) = memory_free_share().filter(|&f| f * 100.0 < min_free_pct) {
                 eprintln!("memory {:.0} % free (< {min_free_pct} %): waiting", f * 100.0);

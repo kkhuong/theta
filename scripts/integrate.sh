@@ -43,12 +43,12 @@
 #      a failed local gate (anything but the public CI) is bisected with the local gates alone, no CI per prefix;
 #      then the round without that branch is merged again from its base and gated whole, CI included;
 #   4. with --push: git push origin main of the passing result. The summary lists every branch's outcome.
-#   5. after a push (here and in `--gates-only --push`): the public mirror (Kevin 2026-12-18; github.com/kkhuong/theta,
+#   5. after a push (here and in `--gates-only --push`): the public mirror (the owner 2026-12-18; github.com/kkhuong/theta,
 #      remote mirror-theta, free CI on every change): `git subtree split --prefix=theta`, scripts/secret-scan.sh on
 #      the commits the mirror does not have yet, then git push mirror-theta SPLIT:main. Skipped at once when the
 #      mirror's tree already equals theta/'s. A mirror failure leaves the merge as it is ("FAIL  mirror" in the
 #      summary, exit code unchanged); the next push retries, since the split always holds all of theta's history.
-# Parking (Kevin 2026-12-20): while a train waits for its public CI it releases the lock (local main back to the
+# Parking (the owner 2026-12-20): while a train waits for its public CI it releases the lock (local main back to the
 # round's base, state in ~/Code/.integrate_parked), so a docs-only train whose files the parked train does not touch
 # can merge and push meanwhile; other branches wait in the queue. When CI ends the parked train takes the lock back;
 # if only such docs commits landed, it merges main into its tested result and pushes without re-gating, otherwise
@@ -57,7 +57,7 @@
 # Fix a failed branch in its slot and queue it again. If two rounds blame their first branch for the same gate, the
 # run gates main alone; when main itself fails it stops (fix main, then `--gates-only --push`).
 #
-# Risk tiers (Kevin 2026-12-17, by risk since 2026-12-20: "be smart on what to test"): the diff to be pushed
+# Risk tiers (the owner 2026-12-17, by risk since 2026-12-20: "be smart on what to test"): the diff to be pushed
 # (origin/main..result) picks the gates by what its files can break; the run prints the tier and the file that
 # decided it (the highest tier of any file wins; paths outside theta/ do not count). tier_of() below is the table,
 # its cases are TIER_CASES (`--self-test`, also in CI's lint job and at the start of every train: if it fails,
@@ -87,7 +87,7 @@
 #   full-local  (--tier full-local; the nightly; the "is main itself bad" check) every gate on this Mac: check-arch,
 #            the build, check-docs, the nextest suite with the doctests beside it, stale paths, theta-check
 #            (river_polar river_srp turn_srp), the app smoke, the unsafe heavy checks (Miri, ASan, Kani's light ones).
-# No test twice (Kevin 2026-12-20): theta-check runs in the public CI, not here (here only when CI is unavailable,
+# No test twice (the owner 2026-12-20): theta-check runs in the public CI, not here (here only when CI is unavailable,
 # exit 3, or INTEGRATE_CI=off: then the whole suite and theta-check run here instead).
 # After the merge, main's push runs what the train did not wait for (Windows, Linux arm64, gpu incl. WARP, setup,
 # perf, satellites, windows-gnu, x86-64-v3), and the nightly schedule everything (Intel macOS, Miri / ASan on every
@@ -152,7 +152,7 @@ case $mode in
 esac
 
 # ------------------------------------------------------------------ tiers
-# Risk tiers (Kevin 2026-12-20: "be smart on what to test"; the header's table): what a path can break decides the
+# Risk tiers (the owner 2026-12-20: "be smart on what to test"; the header's table): what a path can break decides the
 # gates. tier_of PATH (theta-relative) prints docs, scripts, web, code or full. Order matters: the first match wins.
 # A path is docs-tier only if no build, test or gate reads it; when unsure, code.
 TIER_RANK_docs=0 TIER_RANK_scripts=1 TIER_RANK_web=2 TIER_RANK_code=3 TIER_RANK_full=4 TIER_RANK_full_local=5
@@ -325,7 +325,7 @@ pending_refuse() { # WHAT: exits when an unverified merge is pending
 }
 pending_write() { # BASE TIP WHAT GATE
   # Only theta/ needs theta's gates: commits between BASE and TIP that change nothing under theta/ (another project's,
-  # e.g. hiros-rs committed on local main and not pushed yet) are not unverified theta work (Kevin 2026-12-18).
+  # e.g. hiros-rs committed on local main and not pushed yet) are not unverified theta work (the owner 2026-12-18).
   if git -C "$CODE" diff --quiet "$1" "$2" -- theta 2>/dev/null; then
     echo "   local main is past the last verified commit only outside theta/: nothing unverified for theta" >&2
     return 0
@@ -501,7 +501,7 @@ stale_paths() {
   scripts/slot.sh verify main >>"$LOG" 2>&1 || { gate_fail "stale paths: scripts/slot.sh clean main, then --gates-only"; return 1; }
   gate_pass "no other checkout's path in the build"
 }
-# Quarantined (known flaky) gates (Kevin 2026-12-20: one flake must not fail a 45-minute train): retried once; a pass
+# Quarantined (known flaky) gates (the owner 2026-12-20: one flake must not fail a 45-minute train): retried once; a pass
 # on the retry is reported as FLAKY and does not block. Add a gate here only with the flake's evidence in a results
 # note, and fix the flake later. app smoke: "server did not start" (2026-12-20, a README-only train failed on it).
 QUARANTINE="app smoke"
@@ -566,7 +566,7 @@ affected() {
   scripts/test-affected.sh origin/main >>"$LOG" 2>&1 || { gate_fail "affected tests ($(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//'))"; return 1; }
   gate_pass "affected tests: $(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//')"
 }
-# The heavy gate (Kevin 2026-12-18): the public CI on exactly this commit (scripts/ci-branch.sh: theta/ split, secret
+# The heavy gate (the owner 2026-12-18): the public CI on exactly this commit (scripts/ci-branch.sh: theta/ split, secret
 # scan, pushed to the mirror as ci/train-<sha>, waited for). Started before the local gates (ci_start), waited for
 # after them (ci_wait). INTEGRATE_CI=off, or CI unavailable (exit 3: no gh / remote, push refused, no run, timeout):
 # the whole suite runs here instead.
@@ -611,7 +611,7 @@ ci_wait() {
   esac
 }
 ci_abort() { [ -z "$CI_PID" ] || { kill "$CI_PID" 2>/dev/null; wait "$CI_PID" 2>/dev/null || true; CI_PID=; }; }
-# Parking (Kevin 2026-12-20: a docs-only train may cut in front of a train waiting on CI, if it touches none of that
+# Parking (the owner 2026-12-20: a docs-only train may cut in front of a train waiting on CI, if it touches none of that
 # train's files). The first gate of a round with --push, once its local gates passed and only its public CI is left:
 # local main goes back to the round's base (git reset --keep: local main never holds merges whose gates have not
 # passed while the lock is free), the state goes to ~/Code/.integrate_parked (pid, base, the tested tip, branches),
@@ -729,7 +729,7 @@ gates() { # TIER [nightly]
       web) syntax_check && build_bins && stale_paths && app_smoke all || rc=1 ;;
       full-local) build_bins && check_docs && suite && stale_paths && theta_check \
               && app_smoke "$([ "${2:-}" = nightly ] && echo all)" && unsafe_heavy || rc=1 ;;
-      # theta-check is not run here: the public CI runs it (Kevin 2026-12-20: no test twice).
+      # theta-check is not run here: the public CI runs it (the owner 2026-12-20: no test twice).
       code|full) ci_start "$1"
             syntax_check && build_bins && check_docs && affected && stale_paths && app_smoke && unsafe_heavy && ci_wait || rc=1
             ci_abort ;;
@@ -771,7 +771,7 @@ main_ci_check() {
 case $mode in train|queue|gates|nightly) main_ci_check ;; esac
 main_ci_note() { [ -z "$MAIN_CI_WARN" ] || summary+=("WARN  $MAIN_CI_WARN"); }
 
-# A docs or scripts train's push skips main's CI as well (Kevin 2026-12-20: "doc-only merges skip CI entirely"):
+# A docs or scripts train's push skips main's CI as well (the owner 2026-12-20: "doc-only merges skip CI entirely"):
 # `[skip ci]` goes into the last merge's message, the head commit of the push (GitHub skips push-triggered runs
 # for it). Only when this run made that commit (HEAD is the round's last merge) and the mirror's main already has
 # everything else of theta/ (otherwise the push would also carry other, gated commits whose CI must run). Amended
@@ -983,7 +983,7 @@ while [ ${#pending[@]} -gt 0 ] || [ ${#after_docs[@]} -gt 0 ]; do
   fi
   # Bisect for the first failing prefix: prefix lo passes (lo = 0: the round's base), prefix hi fails.
   # A failed local gate (check-arch, the build, affected tests, app smoke, ...; not the public CI) is hunted with the
-  # local gates alone (Kevin 2026-12-20: 2026-12-20 a check-arch failure cost three 50-minute CI runs of prefixes):
+  # local gates alone (the owner 2026-12-20: 2026-12-20 a check-arch failure cost three 50-minute CI runs of prefixes):
   # the prefixes then pass no CI, so none counts as verified; once the failing branch is found, the rest of the round
   # is merged again from its base and gated whole, CI included.
   local_bisect=

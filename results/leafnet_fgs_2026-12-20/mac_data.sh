@@ -2,8 +2,8 @@
 # The leaf-net training data on the Mac instead of Runpod (results/datagen_fast_2026-12-20, "Mac plan"): free, unattended,
 # resumable. Half the workers FGS, half ICM, one solver thread each, all under nice -n 20.
 #   [GPU=0|1] bash results/leafnet_fgs_2026-12-20/mac_data.sh night|day|max   (or switch live with mac_mode.sh)      (from theta/, BIN = release examples folder)
-# night: 8 workers (8 threads of 11 cores) until 08:00; day (Kevin playing): 4 workers until 22:00; max (the whole Mac,
-# Kevin 2026-12-20): 10 workers until 08:00 (UNTIL=HH:MM to change). Each mode has its
+# night: 8 workers (8 threads of 11 cores) until 08:00; day (the owner playing): 4 workers until 22:00; max (the whole Mac,
+# the owner 2026-12-20): 10 workers until 08:00 (UNTIL=HH:MM to change). Each mode has its
 # own spot numbers (night FGS 6,000,000 / ICM 7,000,000; day 6,500,000 / 7,500,000) and its own files in mac_data/, so
 # the two never collide, and the worker count of a mode is fixed (WORKERS file): a spot's number decides the spot, and
 # a resumed worker goes on after its own last line, so re-running the same mode next time continues where it stopped.
@@ -25,7 +25,7 @@ BIN=${BIN:-$HOME/Code/.theta-target-datagen/release/examples}
 case ${1:?night, day or max} in
   night) w=${WORKERS:-8}; fo=6000000; io=7000000; until=08:00 ;;
   day) w=${WORKERS:-4}; fo=6500000; io=7500000; until=22:00 ;;
-  max) w=${WORKERS:-10}; fo=8000000; io=8500000; until=${UNTIL:-08:00} ;;  # the whole Mac: 10 of 11 cores (Kevin 2026-12-20); GPU=1 adds the GPU
+  max) w=${WORKERS:-10}; fo=8000000; io=8500000; until=${UNTIL:-08:00} ;;  # the whole Mac: 10 of 11 cores (the owner 2026-12-20); GPU=1 adds the GPU
   *) echo "night, day or max"; exit 1 ;;
 esac
 gpu=${GPU:-${gpu_default:-0}}

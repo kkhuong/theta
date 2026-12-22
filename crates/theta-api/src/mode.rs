@@ -1,4 +1,4 @@
-//! The study mode around the solve cache (theta-study's `mode`: Fast or Default, Kevin's spec 2026-12-17). Only the
+//! The study mode around the solve cache (theta-study's `mode`: Fast or Default, the owner's spec 2026-12-17). Only the
 //! orchestration is here: which arguments run, the Fast question's look-up of the Default answer in the cache, and
 //! the schema. What each mode means is theta-study's.
 

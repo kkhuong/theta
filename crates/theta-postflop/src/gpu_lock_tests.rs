@@ -7,7 +7,7 @@
 //! Each test solves the same locked game on the CPU and on each kernel from the same start and checks: exploitability
 //! and EVs within the GPU tests' bar (0.2 % of the pot after the same iterations; the last iterate: within 1.5x the
 //! CPU's exploitability plus 0.02 % of the pot), and the locked and frozen hands' rows untouched bit for bit (the
-//! locked frequencies exact). The WGSL kernel refuses locks (Kevin 2026-12-20: no new features there).
+//! locked frequencies exact). The WGSL kernel refuses locks (the owner 2026-12-20: no new features there).
 
 use crate::cards::parse_board;
 use crate::range::Range;

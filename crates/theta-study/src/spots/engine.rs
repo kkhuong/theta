@@ -589,7 +589,7 @@ impl Engine {
 // ------------------------------------------------------------ the GPU (feature `gpu`, macOS; `gpu-cubecl` elsewhere)
 //
 // Off macOS `GpuRun` is the same subtree walk written in CubeCL (feature `gpu-cubecl`: CUDA, else Vulkan / DX12 through
-// wgpu; Kevin 2026-12-20), or the hand-written WGSL kernel (`gpu-wgpu`, `THETA_GPU_KERNEL=wgsl`,
+// wgpu; the owner 2026-12-20), or the hand-written WGSL kernel (`gpu-wgpu`, `THETA_GPU_KERNEL=wgsl`,
 // results/gpu_xplat_2026-12-19), with copies of the rows instead of shared arenas and no breadth-first fallback.
 //
 // theta-postflop's Metal loop (`gpu_kernel::GpuRun`: the faster kernel that takes the tree, the breadth-first `gpu::GpuSolver`

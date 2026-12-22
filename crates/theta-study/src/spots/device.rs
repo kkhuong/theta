@@ -18,7 +18,7 @@ pub(super) struct Device {
     pub(super) class: Option<String>,
     pub(super) tree_bytes: u64,
     /// A GPU is there but this solve runs on the CPU for a reason other than auto having measured the CPU faster: the
-    /// answer's `warnings`, `run.device_warning`, stderr once per process, the app's device badge (Kevin 2026-12-19:
+    /// answer's `warnings`, `run.device_warning`, stderr once per process, the app's device badge (the owner 2026-12-19:
     /// never silently use the CPU when a GPU is available).
     pub(super) warning: Option<String>,
     /// `device: "gpu_only"`: refuse rather than fall back to the CPU (benchmarks, scripts).

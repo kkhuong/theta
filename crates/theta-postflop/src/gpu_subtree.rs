@@ -1566,7 +1566,7 @@ mod tests {
     use crate::range::Range;
     use crate::tree::TreeConfig;
 
-    /// The reduced (suit-isomorphic) tree on the subtree kernel (Kevin 2026-12-20: "let gpu have these savings too"):
+    /// The reduced (suit-isomorphic) tree on the subtree kernel (the owner 2026-12-20: "let gpu have these savings too"):
     /// solved as it is, left-out cards read through their twins (`Plan::mir`) as the CPU does, it tracks the CPU's
     /// reduced solve, the CPU's full solve and the expanded GPU solve (exploitability and EVs within 0.2 % of the pot)
     /// and holds less GPU memory. Paired rainbow and trips flops, a paired flop of other ranks, two-tone turns; f32 and

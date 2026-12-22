@@ -1,4 +1,4 @@
-//! Study mode: **Fast** or **Default** (Kevin's spec, 2026-12-17; docs/ROADMAP.md "Study speed").
+//! Study mode: **Fast** or **Default** (the owner's spec, 2026-12-17; docs/ROADMAP.md "Study speed").
 //!
 //! - **Default** is today's exact solve: nothing changes, the same arguments give the same answer as a call without
 //!   a mode (the solve cache answers both from one entry).
@@ -7,7 +7,7 @@
 //!   reached ("accurate to 1.4 % of the pot"). A Fast question that was solved before in Default mode (a fast pack,
 //!   [`crate::packs`]) is answered by that Default answer from the solve cache, at once.
 //!
-//! The defaults below are Kevin's call where his spec left a number open; each is listed in
+//! The defaults below are the owner's call where their spec left a number open; each is listed in
 //! `results/break_mode_2026-12-17/README.md` with the measurement behind it. An explicit argument (`accuracy`,
 //! `time_limit`, `iterations`) always wins over the mode's default.
 //!
@@ -27,11 +27,11 @@
 
 use serde_json::{json, Map, Value};
 
-/// Fast: stop when exploitability is at most this % of the pot (Kevin: "about 1-2 %").
+/// Fast: stop when exploitability is at most this % of the pot (the owner: "about 1-2 %").
 pub const FAST_ACCURACY_PCT: f64 = 1.5;
 /// Default: postflop_solve's default accuracy (% of the pot) on a turn or a river.
 pub const HOME_ACCURACY_PCT: f64 = 0.5;
-/// Default: postflop_solve's default accuracy (% of the pot) on a flop (Kevin 2026-12-20, "lets go for more accuracy
+/// Default: postflop_solve's default accuracy (% of the pot) on a flop (the owner 2026-12-20, "lets go for more accuracy
 /// then, like 0.22% target"; then "for flops i think we do 0.05%", the same day: the 40bb SRP K72r BB root needs
 /// about 0.05 % to settle, about 1,300 iterations, roughly 9x the 0.5 % time): at 0.5 % a flop's first decisions are still far from the converged answer (the 40bb SRP
 /// K72r root checks 44 % at 0.5 %, 94 % at 0.03 %: results/sims_settled_2026-12-20); measured in
@@ -48,11 +48,11 @@ pub fn default_accuracy_pct(cards: usize) -> f64 {
     }
 }
 
-/// Default mode's iteration cap on a flop (Kevin 2026-12-20: "2000 iteration cap for flop, turns and rivers at
+/// Default mode's iteration cap on a flop (the owner 2026-12-20: "2000 iteration cap for flop, turns and rivers at
 /// 1200"; it was 1000 on every street): the 40bb SRP K72r flop needs about 1,300 iterations to reach
 /// [`FLOP_ACCURACY_PCT`] (results/flop_target_2026-12-20).
 pub const FLOP_MAX_ITERATIONS: u64 = 2000;
-/// The iteration cap on a turn or a river (Kevin 2026-12-20).
+/// The iteration cap on a turn or a river (the owner 2026-12-20).
 pub const HOME_MAX_ITERATIONS: u64 = 1200;
 
 /// postflop_solve's `max_iterations` when the call gives none, for a board of `cards` cards:

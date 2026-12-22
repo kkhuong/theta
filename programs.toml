@@ -1,4 +1,4 @@
-# The names of theta's programs, in one place (Kevin 2026-12-17).
+# The names of theta's programs, in one place (the owner 2026-12-17).
 #
 # A program's name is the prefix, a dash and its suffix (an empty suffix: the prefix alone). To rename them all
 # (say to "studio"): change `prefix` here and run `scripts/rename-programs.sh`. It rewrites every place that holds
@@ -7,7 +7,7 @@
 # what it changed. `scripts/rename-programs.sh --check` (a group of scripts/check-arch.sh) fails when any program
 # name in the repo disagrees with this file.
 #
-# What a rename never touches (Kevin's rule): crate names (theta-api, theta-server, ...) and the paths
+# What a rename never touches (the owner's rule): crate names (theta-api, theta-server, ...) and the paths
 # crates/theta-*, the `.theta` file format, THETA_* environment variables, data folders (~/.theta-release,
 # .theta-target-*), and the prose "Theta Solver".
 

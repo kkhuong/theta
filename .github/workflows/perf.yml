@@ -1,4 +1,4 @@
-# Speed-regression check on every OS (Kevin 2026-12-20: "Windows speed still important because we care about Windows
+# Speed-regression check on every OS (the owner 2026-12-20: "Windows speed still important because we care about Windows
 # users too"; GitHub's minutes are free for the public repository). One job per runner type times a few small fixed
 # solves (scripts/perf-ci.sh: scripts/bench.sh cases in rounds, the calibration workload scripts/perf_calib.rs timed
 # after every round), divides each solve's time by the calibration's, and compares that with the baseline of the same
@@ -7,7 +7,7 @@
 # row a warning annotation; the table is in the job summary, the numbers in the artifact perf-NAME.
 # Called by ci.yml on pushes to main and on demand; runs alone for a push to perf/** (`scripts/ci-branch.sh REF
 # --prefix perf`). Rebaseline: `gh workflow run perf.yml -R kkhuong/theta --ref main -f rebaseline=true`; the run's
-# artifact perf-baseline holds the new baseline.json, which Kevin or an agent commits to results/perf_ci/ (nothing is
+# artifact perf-baseline holds the new baseline.json, which the owner or an agent commits to results/perf_ci/ (nothing is
 # committed or opened automatically). docs/PLATFORMS.md "Speed regressions in CI".
 name: perf
 

@@ -545,7 +545,7 @@ mod tests {
         assert!(t.finished);
     }
 
-    /// The default BB ante (`Bb`, the live preset) is posted blind first (Kevin 2026-12-16, the 2024 TDA
+    /// The default BB ante (`Bb`, the live preset) is posted blind first (the owner 2026-12-16, the 2024 TDA
     /// order): a big blind with 1.5bb at a 1bb blind + 1bb ante posts a live 1bb blind and 0.5bb of ante;
     /// ante first (`BbAnteFirst`) it posts the whole 1bb ante and 0.5bb of blind.
     #[test]
