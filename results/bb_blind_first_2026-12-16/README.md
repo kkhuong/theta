@@ -1,6 +1,6 @@
 # BB ante: blind first by default (2026-12-16)
 
-Kevin's request (2026-12-16): the rooms he plays post the big blind first, then the BB ante (the 2024 TDA
+The request (2026-12-16): the rooms we target post the big blind first, then the BB ante (the 2024 TDA
 recommendation). theta's default BB-ante order is now **blind first**; **ante first** stays an option everywhere.
 A deliberate, approved external change.
 

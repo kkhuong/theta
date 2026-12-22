@@ -121,6 +121,45 @@ fn the_default_solve_reports_its_checks_and_takes_the_guard_on_request() {
     assert!(theta_api::call("postflop_solve", &toy(json!({"spike_grace": -1}))).is_err());
 }
 
+/// The device's message and the guard's flag stay apart: a solve asked for the GPU that falls back to the CPU (`prune`
+/// is CPU only) says so in run.device_warning alone, and accuracy_warning is the guard's, the same as the CPU solve's;
+/// absent when the solve did not spike. (The device's message needs a GPU in the machine; the rest holds anywhere.)
+#[test]
+fn a_device_message_is_never_the_accuracy_warning() {
+    let gpu_here = theta_study::spots::gpu_ready() || !theta_runtime::sysinfo::gpu_hardware().is_empty();
+    // Without the wall-clock field, which differs from run to run.
+    let flag = |v: &Value| {
+        let mut w = v.get("accuracy_warning").cloned();
+        if let Some(m) = w.as_mut().and_then(Value::as_object_mut) {
+            assert!(m.remove("grace_seconds").is_some());
+        }
+        w
+    };
+    let (mut flagged, mut clean) = (0, 0);
+    for cap in (60..=300).step_by(20) {
+        // Grace 0: a spike at the cap is flagged at once.
+        let on = |device: &str| solve(toy(json!({"low_memory": true, "prune": true, "spike_grace": 0, "max_iterations": cap, "device": device}))).0;
+        let (cpu, fell_back) = theta_study::spots::with_device_warnings(|| (on("cpu"), on("gpu")));
+        assert_eq!(fell_back["run"]["device"], "cpu", "{}", fell_back["run"]);
+        assert!(cpu["run"].get("device_warning").is_none(), "{}", cpu["run"]);
+        match fell_back["run"].get("device_warning") {
+            Some(w) => assert!(gpu_here && w.as_str().unwrap().starts_with("GPU not used"), "{w}"),
+            None => assert!(!gpu_here, "a GPU left unused: {}", fell_back["run"]),
+        }
+        assert_eq!(flag(&fell_back["run"]), flag(&cpu["run"]), "cap {cap}");
+        assert_eq!(flag(&fell_back), flag(&cpu), "cap {cap}");
+        match fell_back["run"].get("accuracy_warning") {
+            Some(w) => {
+                assert_eq!(w["kind"], "spike", "{w}");
+                flagged += 1;
+            }
+            None => clean += 1,
+        }
+    }
+    println!("GPU here: {gpu_here}; {flagged} caps flagged, {clean} clean");
+    assert!(flagged > 0 && clean > 0, "both cases must occur: {flagged} flagged, {clean} clean");
+}
+
 /// As a job: the progress has the checks so far, the latest check's state with the guard on, and at the end the flag.
 #[test]
 fn progress_has_the_checks() {

@@ -30,6 +30,6 @@
   "rounds": 2,
   "max_spots": 2,
   "round_iterations": 5000000,
-  "cache_dir": "/private/tmp/claude-501/-Users-kkhuong-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/cache"
+  "cache_dir": "/private/tmp/claude-501/-Users-USER-Code/ab5b5f07-6615-4d5d-aad7-70255d9ab2ce/scratchpad/cache"
  }
 }

@@ -102,6 +102,9 @@ struct Spot {
 struct FastRun {
     /// The spec without the mode's own settings (mode, accuracy, time_limit), as a Default call's would be.
     question: Value,
+    /// The game as the Fast solve left it (theta-postflop `Game::state_fingerprint`): a nodelock, a player model,
+    /// trust, more iterations or anything else since then makes it another game.
+    state: u64,
     done: u64,
     tree: Value,
     estimate: Option<Value>,
@@ -267,6 +270,8 @@ fn new_handle() -> String {
 fn register(handle: Option<String>, spot: Spot) -> String {
     let handle = handle.filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     let bytes = spot.resident_bytes();
+    // The handle's old spot is gone, and the player model on it.
+    as_model::forget(&handle);
     spots().insert(handle.clone(), Arc::new(Mutex::new(spot)), bytes);
     make_room(Some(&handle));
     handle
@@ -789,7 +794,7 @@ pub fn solve_schema() -> Value {
                                     "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
             "bunching": bunching::schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
-                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal, cubecl or wgsl where several are built) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it on Metal and WGSL; the full tree on CubeCL, with bunching or on device both; about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (compact on Metal only; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (16bit, another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
+                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal, cubecl or wgsl where several are built; node locks on Metal and CubeCL, not on wgsl or both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it on Metal and WGSL; the full tree on CubeCL, with bunching or on device both; about 3x its memory), in f32 storage (dcfr), storage 16bit (dcfr on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
@@ -1037,28 +1042,45 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
     let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
     // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
-    // with bunching and on device both (the CPU+GPU split), which expand it.
-    let gpu_reduced = isomorphic && bunching.is_none() && a.device.as_deref() != Some("both");
-    let last_iterate = low_memory.then(|| {
+    // with bunching, on device both (the CPU+GPU split) and on the CubeCL kernel, which expand it.
+    let requested = device::requested_device(a.device.as_deref());
+    let gpu_reduced = isomorphic && device::gpu_solves_reduced(bunching.is_some(), &requested, sixteen, device::keeps_reduced_trees());
+    let last_iterate_on = |reduced: bool| {
         // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
         // lever only.)
         let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0);
-        let storage_bytes = match (compact, gpu_reduced) {
+        let storage_bytes = match (compact, reduced) {
             (true, true) => est.bytes_isomorphic_compact_levers[at],
             (true, false) => est.bytes_compact_levers[at],
             (false, true) => est.bytes_isomorphic_low_memory,
             (false, false) => est.bytes_low_memory,
         };
-        let count = if gpu_reduced { &est.count_isomorphic } else { &est.count };
+        let count = if reduced { &est.count_isomorphic } else { &est.count };
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
-    });
-    let gpu_tree_bytes = if gpu_reduced { est.bytes_isomorphic } else { est.bytes_uncompressed };
-    let mut device = choose_device(if sixteen || compact_avg { Some("cpu") } else { a.device.as_deref() }, fast, bunching, gpu_tree_bytes as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
-    let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
-    let strict = REQUIRED.with(|r| r.get()) || a.device.as_deref() == Some("gpu_only");
-    if sixteen {
+    };
+    let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
+    let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
+    // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
+    // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
+    let sixteen_why = sixteen.then(|| device::sixteen_refusal(bunching.is_some(), requested == "both")).flatten();
+    let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
+    // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
+    let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only".to_string()));
+    let mut device = choose_device(
+        if cpu_why.is_some() { Some("cpu") } else { a.device.as_deref() },
+        fast,
+        bunching,
+        gpu_tree_bytes as u64,
+        limit_mb,
+        board_cards,
+        payoffs.is_some(),
+        last_iterate.or(sixteen_gpu),
+        a.gpu_share,
+    )?;
+    let asked = Some(requested.as_str()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let strict = REQUIRED.with(|r| r.get()) || requested == "gpu_only";
+    if let Some(why) = cpu_why {
         if let Some(d) = asked {
-            let why = format!("storage {} runs on the CPU kernel only", storage.name());
             if strict {
                 return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
             }
@@ -1072,6 +1094,14 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
         }
         device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+    }
+    if device.both.is_some() && gpu_reduced {
+        // Auto picked both from the reduced tree's size: the split expands it, so the full one must fit.
+        let need = if low_memory { last_iterate_on(false).1 as f64 } else { est.bytes_uncompressed as f64 * 1.5 } / 1e6;
+        if need > limit_mb {
+            let why = format!("the CPU+GPU split needs the full tree and its working rows, about {need:.0} MB, over the memory limit {limit_mb:.0} MB");
+            device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+        }
     }
     if device.gpu && (!gpu_reduced || device.both.is_some()) {
         // A GPU run that needs the full tree (bunching, device both): build it so, rather than build the reduced one
@@ -1178,7 +1208,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
     if quick && run.get("spike_guard").is_none() {
-        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
+        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
     }
     Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
 }
@@ -1378,13 +1408,56 @@ fn available_memory_mb(e: &mut Engine) -> Option<f64> {
 }
 
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
-    let run = run_solver_loop(spot, limits, handle, memory);
+    let started = Instant::now();
+    let run = match run_solver_loop(spot, limits, handle, memory.clone(), None) {
+        Err(Stopped::GpuFailed(why)) => after_gpu_failure(spot, limits, handle, memory, started, why),
+        Err(Stopped::Error(e)) => Err(e),
+        Ok(run) => Ok(run),
+    };
     // The solve's threads (kept from chunk to chunk) go with the call, also on an error.
     spot.engine.release_pool();
     run
 }
 
-fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
+/// Why a solve loop ended without an answer.
+enum Stopped {
+    Error(String),
+    /// A GPU step failed (its error, or no trace of its work: theta-postflop `gpu_fault`): the rows are not to be used.
+    GpuFailed(String),
+}
+
+impl From<String> for Stopped {
+    fn from(e: String) -> Stopped {
+        Stopped::Error(e)
+    }
+}
+
+/// The GPU failed in a solve: the game starts again from scratch (never from rows it left half updated) and is solved
+/// on the CPU, the answer saying so; a device that was required (`gpu_only`, [`with_required_device`]) is an error.
+fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, started: Instant, why: String) -> Result<Value, String> {
+    let device = if spot.device.strict { "gpu_only" } else { spot.device.name() };
+    spot.engine.restart_solve().map_err(|e| format!("the GPU failed during the solve ({why}); {e}"))?;
+    spot.iterations = 0;
+    spot.results = spot_results(spot)?;
+    if spot.device.strict || device::REQUIRED.with(|r| r.get()) {
+        return Err(format!("{}{device}: the GPU failed during the solve: {why}", device::DEVICE_REFUSED));
+    }
+    let lost = started.elapsed();
+    let again = RunLimits { start_at: 0, time_limit: limits.time_limit.map(|t| (t - lost.as_secs_f64()).max(0.0)), settle: limits.settle.clone(), ..*limits };
+    let note = format!("the GPU failed during the solve ({why}); solved again from the start on the CPU");
+    let mut run = match run_solver_loop(spot, &again, handle, memory, Some(note)) {
+        Ok(run) => run,
+        Err(Stopped::Error(e) | Stopped::GpuFailed(e)) => return Err(e),
+    };
+    run["gpu_failure"] = json!({"device": device, "error": why, "lost_ms": lost.as_millis() as u64});
+    if let Some(t) = limits.time_limit {
+        run["time_limit_s"] = json!(t);
+    }
+    Ok(run)
+}
+
+/// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
+fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, gpu_failed: Option<String>) -> Result<Value, Stopped> {
     use theta_postflop::convergence::{Ending, Guard, Limit, State};
     use theta_postflop::settle::Settle;
     let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
@@ -1444,9 +1517,16 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             p(&m);
         }
     };
-    // The GPU, when the spot was built for it and has no locks (a lock moves it to the CPU).
-    // The GPU or both, when the spot was built for it (a lock or a refusal moves it to the CPU, with the reason).
-    let (mut gpu, mut both) = if spot.fast && max > 0 { device::start(spot)? } else { (None, None) };
+    // The GPU or both, when the spot was built for it (node locks on the GPU; a refusal, or a lock under device both,
+    // moves it to the CPU, with the reason).
+    let (mut gpu, mut both) = if gpu_failed.is_some() {
+        spot.device.solve_note = gpu_failed;
+        (None, None)
+    } else if spot.fast && max > 0 {
+        device::start(spot)?
+    } else {
+        (None, None)
+    };
     let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
     while done < cap && !(done > 0 && results.exploitability <= target && settle.may_stop_at_target()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
@@ -1480,19 +1560,15 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             spot.engine.iterate(chunk)
         };
         iterate_ms += iter_started.elapsed().as_secs_f64() * 1000.0;
-        let step = step.and_then(|_| spot_results(spot));
-        match step {
-            Ok(r) => results = r,
-            Err(e) => {
-                // The regrets go back into the game before the error is reported.
-                if let Some(g) = gpu.take() {
-                    spot.engine.gpu_finish(g)?;
-                }
-                if let Some(b) = both.take() {
-                    spot.engine.both_finish(b)?;
-                }
-                return Err(e);
-            }
+        if gpu.is_some() || both.is_some() {
+            step.map_err(Stopped::GpuFailed)?;
+        } else {
+            step?;
+        }
+        results = spot_results(spot)?;
+        // The CPU's own check of the strategy the GPU left: a number, or the rows hold something that is none.
+        if (gpu.is_some() || both.is_some()) && !(results.exploitability.is_finite() && results.ev.iter().all(|x| x.is_finite())) {
+            return Err(Stopped::GpuFailed(format!("its strategy's exploitability is not a number ({})", results.exploitability)));
         }
         done += chunk;
         let state = guard.record(done, results.exploitability / scale * 100.0);
@@ -1520,12 +1596,12 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         }
     }
     if let Some(g) = gpu.take() {
-        spot.engine.gpu_finish(g)?;
+        spot.engine.gpu_finish(g).map_err(Stopped::GpuFailed)?;
     }
     // Both: the share it ran at and why it calibrated or clamped, before the run is handed back.
     let both_info = both.as_ref().map(device::both_info);
     if let Some(b) = both.take() {
-        spot.engine.both_finish(b)?;
+        spot.engine.both_finish(b).map_err(Stopped::GpuFailed)?;
     }
     let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
     let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
@@ -1541,7 +1617,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "cancelled": cancelled,
         "estimate": est,
         "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
-        "device_note": spot.device.note,
+        "device_note": spot.device.solve_note.as_ref().or(spot.device.note.as_ref()),
         "checks": crate::spike_guard::checks_json(&gr.checks),
         "check_times": timeline,
         "iterate_ms": iterate_ms.round(),
@@ -1553,7 +1629,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
     }
     // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
-    if let Some(w) = spot.device.warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
+    let device_warning = spot.device.solve_note.as_deref().and_then(device::loud).or_else(|| spot.device.warning.clone());
+    if let Some(w) = device_warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
         run["device_warning"] = json!(w);
         device::warn_once(w);
     }
@@ -1731,7 +1808,8 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
 /// "Exact" after Fast (crate::mode): a Default solve whose handle holds a Fast solve of the same question on the
 /// same tree continues it from where it stopped. The chunks and the points where exploitability is measured are
 /// the ones a Default solve from scratch goes through, so the answer is the same (tests/fast_mode.rs), sooner.
-/// None when there is nothing to continue (another question, a simpler tree, locks, the GPU, Pio's algorithms).
+/// None when there is nothing to continue (another question, a simpler tree, anything changed on the spot since, the
+/// GPU, Pio's algorithms).
 fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> {
     let Some(found) = spots().get(handle) else { return Ok(None) };
     let question = fast_question(&spec_of(a));
@@ -1739,10 +1817,9 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
         let s = found.lock().unwrap();
         let fits = s.fast_run.as_ref().is_some_and(|b| b.question == question)
             && s.fast
-            && s.locked.is_empty()
             && !s.upi_touched
             && !s.device.gpu
-            && s.engine.trust().is_ok_and(|t| t.is_none());
+            && s.fast_run.as_ref().is_some_and(|b| s.engine.state().is_ok_and(|now| now == b.state));
         if !fits {
             return Ok(None);
         }

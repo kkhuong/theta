@@ -1,6 +1,6 @@
 # Warm start from a coarse solve (2026-12-18, slot b, branch theta-warm-start)
 
-The second of the three engine items Kevin queued after the spike guard (docs/ROADMAP.md, "Next three", item 2):
+The second of the three engine items the owner queued after the spike guard (docs/ROADMAP.md, "Next three", item 2):
 solve a lighter tree of the same postflop spot first (fewer bet sizes), map its regrets onto the full tree, finish
 exactly on the full tree. Goal: 1.5-2x fewer iterations to the same exploitability on GTO Wizard-sized trees; keep it
 only if the total time (coarse solve + mapping + full solve) falls. Answers stay exact: the full tree is solved to its

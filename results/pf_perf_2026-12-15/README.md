@@ -1,10 +1,10 @@
 # Postflop engine performance, 2026-12-15 (stream W29 "pf-perf")
 
-Kevin's direction: optimise theta's postflop engine for speed and memory layout; only the externals (UPI output,
+Our direction: optimise theta's postflop engine for speed and memory layout; only the externals (UPI output,
 `.theta` / Pio saves, theta-api / CLI / MCP results) must stay compatible. Branch `worktree-agent-a1c4010a88116dace`.
 
 Machine: M3 Pro (5 P + 6 E cores), 18 GB, macOS, shared with the preflop stream W30 and other agents. Every timing
-ran under the benchmark lock (`/Users/kkhuong/Code/.bench_lock`) and, for the final table, in a quiet window
+ran under the benchmark lock (`~/Code/.bench_lock`) and, for the final table, in a quiet window
 (`quiet.sh`: no rustc running, 1-minute load under 3). Release builds (fat LTO), all 11 threads, fresh processes,
 medians of 3. **No ante anywhere**: postflop trees, the pot is dead money at the root.
 
@@ -16,7 +16,7 @@ medians of 3. **No ante anywhere**: postflop trees, the pot is dead money at the
     # copy the three binaries into a folder, then per case (3 fresh processes each):
     results/pf_perf_2026-12-15/quiet.sh      # waits for a quiet machine and takes the lock
     results/pf_perf_2026-12-15/bench.sh BIN_DIR LABEL k72r 3     # also turn, river, river2k, report, save, play_turn, play_river
-    rmdir /Users/kkhuong/Code/.bench_lock
+    rmdir ~/Code/.bench_lock
     snake results/pf_perf_2026-12-15/summary.py base final         # the table below
     snake results/pf_perf_2026-12-15/compare.py raw/base_k72r.fingerprint raw/final_k72r.fingerprint 1000
 
@@ -90,7 +90,7 @@ Steps on K72r (one process each, CPU s): before 1350 -> 1, 2: 1242 -> 3: 1183 ->
 + 4, `final` = the committed branch (t5 + docs). A new binary's first launch is slower on macOS (it is scanned): every
 binary was run once before timing (one such outlier, `t2_turn.txt`'s first line, 3.3 s, was before this rule).
 
-## Portability (Kevin's rule, 2026-12-15)
+## Portability (our rule, 2026-12-15)
 
 Every kept change is plain Rust with no target-specific code: no intrinsics, no `cfg(target_arch)`, no allocator
 assumptions, so it builds and behaves the same on x86_64 and aarch64 under Linux, Windows and macOS.

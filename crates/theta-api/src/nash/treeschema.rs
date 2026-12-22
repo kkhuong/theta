@@ -198,6 +198,7 @@ fn leafnet_schema() -> Value {
             "round_iterations": {"type": "integer", "minimum": 0, "description": "Deals sampled before each table computation (default: iterations)."},
             "cache_dir": {"type": "string", "description": "Where round tables are cached (\"\" for none)."},
             "average": {"type": "boolean", "default": false, "description": "Each round's table is the average of the rounds so far (round r weighted r)."},
+            "three_way": {"type": "boolean", "default": false, "description": "Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the heads-up ends of their kind. Experimental (docs/reference/leafnet.md, \"The three-player net\"; THETA_LEAFNET3 names the net file)."},
             "icm": {"type": "boolean", "default": false, "description": "Under a tournament model (icm, mtt_icm, fgs, bounties): value the heads-up ends with the tournament leaf net, trained on exact flop solves under tournament payoffs and fed each end's payoff pressure read off the model's value of the stacks after the hand (what winning or losing the stacks behind adds or costs against a pot share), instead of the chip net's values taken as shares of the pot's prize-money swing. Without a tournament net (THETA_LEAFNET_TOUR or a shipped one): the ICM net, plain ICM only. Experimental (docs/reference/leafnet.md, \"The tournament net\")."},
         }
     })
@@ -265,6 +266,11 @@ fn realization_schema() -> Value {
                                         (fictitious play over the tables; overrides damping). Each round solves another \
                                         draw of flops, so the average covers more of the 44. The output reports each \
                                         round's change (convergence)."},
+            "three_way": {"type": "boolean", "default": false,
+                          "description": "Value the pots three players see the flop of with chips behind with the \
+                                          three-player leaf net (learned from exact three-way flop solves; chip EV only) \
+                                          instead of the mean of the heads-up ends of their kind. Experimental \
+                                          (docs/reference/leafnet.md, \"The three-player net\"; THETA_LEAFNET3 names the net file)."},
             "tournament": {"type": "boolean", "default": false,
                            "description": "Under a tournament model (icm, mtt_icm, fgs, bounties): each flop solve pays its \
                                            terminals what the model says the stacks after the hand are worth (for FGS: \

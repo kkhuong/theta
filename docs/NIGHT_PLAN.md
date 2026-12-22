@@ -1,6 +1,6 @@
 # Night of 2026-12-14 (03:15–10:00): theta to a working version
 
-Kevin's goal: theta works for preflop, postflop, ChipEV + ICM + FGS; best of pie-rs (HRC) and hiros-rs (Pio);
+The goal: theta works for preflop, postflop, ChipEV + ICM + FGS; best of pie-rs (HRC) and hiros-rs (Pio);
 hardware-optimised; builds and runs on macOS, Linux, other Unix, Windows; correct (tested); usable through CLI, GUI,
 MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 
@@ -28,17 +28,17 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 
 ## Added during the night
 
-- 03:50 postflop ICM (Kevin): engine adds general-sum terminal payoffs (ChipEV or ICM); api exposes `equity: {model, payouts, stacks}` on postflop_solve.
-- 03:55 multiway postflop (Kevin): new stream W5.
-- 04:00 cash rake + Washington rules (Kevin): exist preflop in theta-api/src/cash.rs (wa-1-3, wa-3-5-10) and theta-core/src/tree/caps.rs; engine adds rake + the same caps to the HU postflop tree; api adds rake/caps/cash preset to postflop_solve; multiway adds both.
-- 04:10 KO/PKO bounties postflop (Kevin): terminal values come from theta-core's Valuation (ChipEV+rake / ICM / MTT / FGS / KO / PKO from final stacks + busted_by); engine takes a per-terminal per-player value table; api and multiway build it; `equity` JSON identical to nash's.
-- 04:20 satellites pre+postflop (Kevin): regular = flat-payout ICM (theta_core::satellite::payouts, done, tested); milestone/American = satellite::milestone_values (done, tested), EquityModel::Milestone variant to wire after the api stream (main session); api adds `model: satellite` sugar.
-- 04:20 after everything (Kevin): refactor, clean, optimise; all cores with a threads setting; memory-efficient. One shared threads/memory setting across binaries.
-- 04:35 GTOW range import (Kevin): theta_library::gtow (text, 1326 arrays, saved kk/1 trees; range at any line by actor), tested; api exposes `gtow_range` and GTOW ranges as postflop_solve inputs.
+- 03:50 postflop ICM: engine adds general-sum terminal payoffs (ChipEV or ICM); api exposes `equity: {model, payouts, stacks}` on postflop_solve.
+- 03:55 multiway postflop: new stream W5.
+- 04:00 cash rake + Washington rules: exist preflop in theta-api/src/cash.rs (wa-1-3, wa-3-5-10) and theta-core/src/tree/caps.rs; engine adds rake + the same caps to the HU postflop tree; api adds rake/caps/cash preset to postflop_solve; multiway adds both.
+- 04:10 KO/PKO bounties postflop: terminal values come from theta-core's Valuation (ChipEV+rake / ICM / MTT / FGS / KO / PKO from final stacks + busted_by); engine takes a per-terminal per-player value table; api and multiway build it; `equity` JSON identical to nash's.
+- 04:20 satellites pre+postflop: regular = flat-payout ICM (theta_core::satellite::payouts, done, tested); milestone/American = satellite::milestone_values (done, tested), EquityModel::Milestone variant to wire after the api stream (main session); api adds `model: satellite` sugar.
+- 04:20 after everything: refactor, clean, optimise; all cores with a threads setting; memory-efficient. One shared threads/memory setting across binaries.
+- 04:35 GTOW range import: theta_library::gtow (text, 1326 arrays, saved kk/1 trees; range at any line by actor), tested; api exposes `gtow_range` and GTOW ranges as postflop_solve inputs.
 - 04:35 test failures explained (platform): theta lacked .cargo/config.toml THETA_COMPAT=hrc (pie had PIE_COMPAT); added, plus .githooks/pre-commit and pie's docs.
-- 04:45 GUI (Kevin): range viewers, easy to use, modern, not AI-looking; new stream W6 owns theta-server/web.
-- 05:00 documentation rule (Kevin): docs/USAGE.md task guide, docs/reference/* (pie README split), scripts/check-docs.sh; every stream documents its features.
-- 05:10 range editor (Kevin) and node locking pre+postflop+multiway (Kevin): gui, api, engine, multiway briefed.
+- 04:45 GUI: range viewers, easy to use, modern, not AI-looking; new stream W6 owns theta-server/web.
+- 05:00 documentation rule: docs/USAGE.md task guide, docs/reference/* (pie README split), scripts/check-docs.sh; every stream documents its features.
+- 05:10 range editor and node locking pre+postflop+multiway: gui, api, engine, multiway briefed.
 - 06:30 all of W1-W6 done; full suite 808 passed / 0 failed; 20bb Octopi check done (theta = pie within noise). New: W7 realize (exact postflop values into preflop: equity-realization tables from theta-postflop/multiway, iterated), W8 perf (MC work-stealing for P/E cores, one threads/memory setting, clean-up).
 
 ## Morning summary (2026-12-14, 09:00)
@@ -52,7 +52,7 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 - 20bb ChipEV vs Octopi/GTOW: theta = pie within Monte Carlo noise (results/octopi20_2026-12-14).
 - Experimental: exact postflop realization in preflop moves the blinds the wrong way so far (results/realize_2026-12-14).
 - Open: visual pass of the GUI (no browser tonight); first public release (repo kkhuong/theta not created); Linux test
-  counts with the final tree (CI); ~200 MB of profiler logs in pushed history (rewrite needs a force push: Kevin's call).
+  counts with the final tree (CI); ~200 MB of profiler logs in pushed history (rewrite needs a force push: the owner's call).
 
 ## Design note (2026-12-14 night, W23 "gtopen"): a learned leaf value net vs theta's realization model
 

@@ -213,7 +213,7 @@ export function describeEntry(entry, bigBlind) {
 // ---- replaying a line on the table ----
 
 /**
- * The table before the first decision: blinds, antes and straddles posted.
+ * The table before the first decision: blinds, antes, straddles and a splash pot posted.
  * { stacks, start, bets (this street), paid (earlier streets and antes), folded, allIn, pot, street,
  *   last: [{ player, kind, amount, street }], dead }
  */
@@ -245,6 +245,8 @@ export function initialState(args) {
     for (let seat = 0; seat < n; seat++) post(seat, ante, state.paid);
     blinds();
   }
+  // A splash pot: dead money nobody pays (crates/theta-preflop/src/betting.rs, HandSetup::splash).
+  if (args.splash > 0) state.dead += args.splash;
   const straddle = (seat, to) => post(seat, to - state.bets[seat], state.bets);
   const button = Math.max(0, n - (args.skip_sb || n === 2 ? 2 : 3));
   if (args.straddle === 'single') straddle(0, 2 * args.big_blind);

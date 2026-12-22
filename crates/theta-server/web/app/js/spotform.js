@@ -42,6 +42,20 @@ export function helpLink(topic, what = 'this') {
 const sec = (title, ...children) => h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, ...[].concat(title)), ...children);
 const more = (title, note, open, ...children) => h('details', { class: 'sec-more', open: !!open }, h('summary', null, title, note ? h('span', { class: 'small faint' }, ` ${note}`) : null), h('div', { class: 'sec-more-b' }, ...children));
 const check = (label, checked, onChange, title) => h('label', { class: 'check', title: title || null }, h('input', { type: 'checkbox', checked: !!checked, onchange: (e) => onChange(e.target.checked) }), label);
+/** The splash pot field (a tooltip, no prose): bb in a tournament, $ in a cash game. */
+const splashField = (f, unit, onChange) => h('label', { class: 'fld', title: 'Splash pot: money the card room adds to the pot before the deal. Nobody pays it; the winner of the hand takes it, a walk included. Raked with the pot.' }, h('span', { class: 'fld-l' }, `Splash (${unit})`),
+  num(f.splash || '', { min: 0, step: unit === 'bb' ? 0.5 : 1, label: 'Splash pot', placeholder: '0', onInput: (v) => { f.splash = v ?? 0; onChange(); } }));
+/** The note beside "More table settings" (what is set inside), and its refresh while the section's fields change. */
+const moreNote = (f) => [f.straddle !== 'off' && f.straddle ? `${f.straddle} straddle` : '', Number(f.splash) > 0 ? `splash ${fmt.num(Number(f.splash), 2)} bb` : '', f.skipSb ? 'dead SB' : '', f.movingButton ? 'moving button' : '', Number(f.chipBB) > 0 ? 'chips' : ''].filter(Boolean).join(', ');
+function refreshMoreNote(f) {
+  const d = [...document.querySelectorAll('details.sec-more')].find((x) => x.querySelector('summary')?.firstChild?.textContent === 'More table settings');
+  if (!d) return;
+  const summary = d.querySelector('summary');
+  let note = summary.querySelector('span');
+  const text = moreNote(f);
+  if (!note) { note = h('span', { class: 'small faint' }); summary.append(note); }
+  note.textContent = text ? ` ${text}` : '';
+}
 const between = (...c) => h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, ...c);
 
 /** A tournament or cash form from nash arguments (a .json setup, an imported hand). */
@@ -55,6 +69,7 @@ export async function formFromArgs(kind, a, name = '') {
     const f = { ...defaultCashForm(), preset: null, name: name || 'Cash game', players: n, stacks: a.stacks.map(Number), bb, sb: a.small_blind, stack: a.stacks[0], bet };
     f.thirdBlind = false;
     f.straddle = a.straddle === 'button' ? 'button' : a.straddle && a.straddle !== 'off';
+    f.splash = Number(a.splash) || 0;
     if (eq.rake) { f.rake = eq.rake.fraction * 100; f.rakeCap = eq.rake.cap; f.rakeType = eq.rake.type || 'full'; } else f.rake = 0;
     f.engine = a.engine === 'monte_carlo' ? 'full' : 'preflop';
     if (a.engine === 'monte_carlo' && a.iterations) f.samples = a.iterations;
@@ -68,6 +83,7 @@ export async function formFromArgs(kind, a, name = '') {
   f.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';
   f.bbAnteOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
   f.straddle = a.straddle || 'off';
+  f.splash = Math.round(((Number(a.splash) || 0) / bb) * 1000) / 1000;
   f.skipSb = !!a.skip_sb;
   f.movingButton = !!a.moving_button;
   f.left = n;
@@ -431,15 +447,17 @@ export function createSpotForm({ onChange = () => {} } = {}) {
           field('Ante (bb)', num(f.ante, { min: 0, step: 0.05, label: 'Ante', onInput: (v) => { f.ante = v; saveForms(); } }))),
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
         f.anteMode === 'bb' ? between(h('span', { class: 'fld-l' }, 'The big blind posts'), segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbAnteOrder || 'blind_first', (v) => { f.bbAnteOrder = v; saveForms(); drawForm(); }, { small: true, label: 'Big blind ante order' })) : null,
-        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${Number(Number(f.ante || 0).toFixed(4))} bb for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from their stack.` : 'No ante.'),
-        more('More table settings', [f.straddle !== 'off' && f.straddle ? `${f.straddle} straddle` : '', f.skipSb ? 'dead SB' : '', f.movingButton ? 'moving button' : '', Number(f.chipBB) > 0 ? 'chips' : ''].filter(Boolean).join(', '), false,
+        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${Number(Number(f.ante || 0).toFixed(4))} bb for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${Number(Number(f.ante || 0).toFixed(4))} bb, from their stack.` : 'No ante.'),
+        more('More table settings', moreNote(f), false,
           h('div', { class: 'grid2' },
-            field('Straddle', select([['off', 'None'], ['single', 'Single (2 bb)'], ['double', 'Double (2 and 4 bb)'], ['button', 'Button (2 bb)']], f.straddle || 'off', (v) => { f.straddle = v; saveForms(); }, { label: 'Straddle' })),
-            field('Big blind in chips', num(f.chipBB, { min: 0, step: 1, label: 'Big blind in chips', onInput: (v) => { f.chipBB = v ?? ''; saveForms(); } }), 'shows a chips column; blank: none')),
+            field('Straddle', select([['off', 'None'], ['single', 'Single (2 bb)'], ['double', 'Double (2 and 4 bb)'], ['button', 'Button (2 bb)']], f.straddle || 'off', (v) => { f.straddle = v; saveForms(); refreshMoreNote(f); }, { label: 'Straddle' })),
+            splashField(f, 'bb', () => { saveForms(); refreshMoreNote(f); })),
+          h('div', { class: 'grid2' },
+            field('Big blind in chips', num(f.chipBB, { min: 0, step: 1, label: 'Big blind in chips', onInput: (v) => { f.chipBB = v ?? ''; saveForms(); refreshMoreNote(f); } }), 'shows a chips column; blank: none')),
           h('div', { class: 'grid2' },
             check('Dead small blind', f.skipSb, (v) => { f.skipSb = v; saveForms(); drawForm(); }, 'No small blind this hand (skip_sb)'),
             check('Moving button', f.movingButton, (v) => { f.movingButton = v; saveForms(); }, 'ICM: how the blinds move after a bust-out; off is the dead button rule')),
-          h('button', { type: 'button', class: 'btn ghost sm', style: { alignSelf: 'flex-start' }, onclick: () => { Object.assign(f, { straddle: 'off', skipSb: false, movingButton: false, chipBB: '' }); saveForms(); drawForm(); } }, 'Reset these'))),
+          h('button', { type: 'button', class: 'btn ghost sm', style: { alignSelf: 'flex-start' }, onclick: () => { Object.assign(f, { straddle: 'off', splash: 0, skipSb: false, movingButton: false, chipBB: '' }); saveForms(); drawForm(); } }, 'Reset these'))),
       sec(['Payouts', helpLink(MODEL_TOPIC[f.model], 'this payout model')], model, ...modelFields, bubble.text && !typed ? h('p', { class: 'small muted' }, bubble.text) : null,
         f.model !== 'chip' ? between(h('span', { class: 'fld-l' }, 'Bounties ', f.bountyMode !== 'none' ? helpLink(f.bountyMode === 'mystery' ? 'mystery' : 'pko', 'bounties') : null), bountySel) : null, ...bountyFields,
         (f.model === 'icm' || (f.model === 'satellite' && !f.satFgs)) ? mttSection({ form: f, onChange: saveForms, redraw: () => drawForm() }) : null),
@@ -478,7 +496,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         seatsTable(f, { unit: '$' }), ...tableTools(f, f.stack || 100 * f.bb),
         h('div', { class: 'row', style: { alignItems: 'flex-end' } }, field('Stack for every seat ($)', everyone), button('Give everyone this stack', () => { f.stacks = f.stacks.map(() => Number(f.stack) || 0); edited(f); }, { kind: 'sm' })),
         h('div', { class: 'grid2' }, field('Small blind ($)', num(f.sb, { min: 0, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })), field('Big blind ($)', num(f.bb, { min: 0, label: 'Big blind', onInput: (v) => { f.bb = v; saveForms(); } }))),
-        h('div', { class: 'grid2', style: { alignItems: 'end' } }, check('Third blind of 2 bb', f.thirdBlind, (v) => { f.thirdBlind = v; saveForms(); drawForm(); }, 'A forced third blind (3-5-10 style)'), field('Straddle', straddle))),
+        h('div', { class: 'grid2', style: { alignItems: 'end' } }, check('Third blind of 2 bb', f.thirdBlind, (v) => { f.thirdBlind = v; saveForms(); drawForm(); }, 'A forced third blind (3-5-10 style)'), field('Straddle', straddle)),
+        h('div', { class: 'grid2' }, splashField(f, '$', saveForms), h('span'))),
       sec(['Rake and caps', helpLink('rake', 'rake'), helpLink('caps', 'bet caps')],
         h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, label: 'Rake', onInput: (v) => { f.rake = v; saveForms(); } })), field('Rake cap ($)', num(f.rakeCap, { min: 0, label: 'Rake cap', onInput: (v) => { f.rakeCap = v; saveForms(); } }))),
         field('Rake rule', select([['no_flop_no_drop', 'No flop, no drop'], ['full', 'Every pot'], ['gg_network', 'GG network']], f.rakeType, (v) => { f.rakeType = v; saveForms(); }, { label: 'Rake rule' })),
@@ -546,7 +565,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const ante = a.ante ? `, ante ${toBb(a.ante, bb)} bb (${a.ante_type === 'bb_blind_first' ? 'BB ante' : a.ante_type === 'bb_ante_first' ? 'BB ante, ante first' : 'everyone'})` : '';
     const model = { chip_ev: 'Chip EV', icm: 'ICM', mtt_icm: 'MTT ICM', fgs: 'FGS', satellite: 'Satellite' }[a.equity?.model] || a.equity?.model;
     const tree = !a.tree || a.tree.type === 'push_fold' ? 'push/fold' : a.tree.type === 'script' ? 'scripted tree' : 'full tree';
-    const extras = [a.straddle && a.straddle !== 'off' ? `${a.straddle} straddle` : '', a.skip_sb ? 'dead SB' : ''].filter(Boolean).join(', ');
+    const extras = [a.straddle && a.straddle !== 'off' ? `${a.straddle} straddle` : '', a.splash > 0 ? `splash ${fmt.num(a.splash / bb, 2)} bb` : '', a.skip_sb ? 'dead SB' : ''].filter(Boolean).join(', ');
     return `${a.stacks.length}-handed, ${stacks} bb${ante}${extras ? `, ${extras}` : ''}, ${model}${a.equity?.rake ? ', raked' : ''}, ${tree}${spot.engine === 'monte_carlo' ? ' (Monte Carlo)' : ' (exact)'}`;
   }
 

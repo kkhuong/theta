@@ -1,6 +1,6 @@
 # Speed pass, night of 2026-12-17 (slot b, branch theta-speed-1)
 
-Kevin approved the whole micro-optimisation pass (2026-12-17; docs/ROADMAP.md, "Order after the refactor", item 2).
+The owner approved the whole micro-optimisation pass (2026-12-17; docs/ROADMAP.md, "Order after the refactor", item 2).
 Priorities, in order: (1) postflop memory for GTO Wizard-exact trees, (2) the range-table layout for FGS and
 enumerated preflop, (3) gate 0 of the GTOpen sampling idea, (4) build-level wins (PGO, target-cpu=native), (5)
 profile-driven micro work. Machine: M3 Pro (5 P + 6 E cores), 18 GB, macOS, shared with other agents all night
@@ -149,12 +149,12 @@ about 12.4 GB.
 **Run end to end on this machine tonight: no.** The first attempt (18:54-18:55, all 11 threads,
 `memory_mb` 16500) had a watchdog killing the solve when swap grew by 1 GB: other processes held 10-11 GB (4.5 GB
 wired, editors, other agents' runs), only ~7 GB were free, and the solve's pages pushed swap from 6.1 to 7.3 GB in
-50 s. Kevin's rule is no swap growth, so it was stopped. The retry in the night window (22:06, under the bench lock,
+50 s. Our rule is no swap growth, so it was stopped. The retry in the night window (22:06, under the bench lock,
 no builds running) stopped the same way after 40 s (swap 5.8 -> 7.8 GB while the solve's pages were first
 touched). At that time the machine's 18 GB held about 4 GB wired and 12 GB of other programs (a node process
 2.7 GB, VS Code 3 GB, Chrome 2.5 GB, the agents' own processes), so about 5-7 GB were free: the compact tree needs a
 machine with ~13-14 GB free, which this Mac is only with those programs closed. Not tried with them closed (that
-is Kevin's call).
+is the owner's call).
 
 Two findings on the way:
 - `postflop_solve` with `save` (compare_gtow's default) held the whole compressed file in memory before writing

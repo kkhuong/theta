@@ -293,7 +293,7 @@ Settled in phase 1 of the cross-platform plan (docs/ROADMAP.md); measured in pha
 | desktop app | needs its own v3 build and the same launcher (it embeds the server) | free |
 
 The v3 build is the upper bound of what dispatch could gain, with no `unsafe`, so it is what phase 2 measures first;
-if it is not about 2 % faster anywhere, neither is dispatch, and both are dropped (Kevin's rule: keep only what
+if it is not about 2 % faster anywhere, neither is dispatch, and both are dropped (our rule: keep only what
 measures faster). If it is faster, phase 2 decides between shipping the two builds and moving the winning loops to
 dispatch.
 
@@ -348,7 +348,7 @@ both with the benchmark examples (fat LTO, as shipped), stops unless `same-bits.
 bash's `time` since 2026-12-18), then `bench.sh compare` in exact mode, and writes `OUT_DIR/README.md` with the machine
 and the medians. It decided the default below (2026-12-20).
 
-**In CI, nightly** (Kevin 2026-12-18: Windows speed is measured in CI; Linux will also get a rented session): the
+**In CI, nightly** (decided 2026-12-18: Windows speed is measured in CI; Linux will also get a rented session): the
 `x86-nightly` job (windows-2025 and ubuntu-24.04, cron 07:40 UTC, never on a push) runs `scripts/ci-x86-nightly.sh`:
 `x86-ab.sh` (same bits first, then the two builds alternating), then a large-pages trial on the portable build
 (Linux: transparent huge pages `always` against the runner's default, rounds alternated; Windows: mimalloc's large OS
@@ -444,7 +444,7 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` |
 | others | None | None |
 
-**macOS: what the machine gives without swapping** (2026-12-18, results/arena_storage_2026-12-18; Kevin: compressing
+**macOS: what the machine gives without swapping** (2026-12-18, results/arena_storage_2026-12-18; our rule: compressing
 other programs' idle pages is normal and fine, growing swap is not). `sysinfo::mac_available`: free (with speculative)
 + purgeable + the file-backed pages above `vm.vm_page_filecache_min` (XNU drops file pages only above that floor,
 about a quarter of this Mac's RAM, and it moves) + the other inactive pages x (1 - 1/r), r the compressor's ratio (at
@@ -569,22 +569,27 @@ section 9):
   vs 150 MB for its compact CPU solve) mean the compact storage saves no memory there. Where the time goes (flop:
   terminals 65 %, reach rows 17 %, values 13 %) and what would beat the CPU on chip EV (a subtree-major kernel)
   are in that README.
-- **Two kernels; the subtree-major one is the default** (merged 2026-12-19, `results/gpu_subtree_2026-12-18/README.md`
-  and its `merge/`). `device: "gpu"` runs `theta_postflop::gpu_kernel::GpuRun`, which picks:
+- **Two kernels; the faster one runs** (subtree kernel merged 2026-12-19, `results/gpu_subtree_2026-12-18/README.md`
+  and its `merge/`; routing re-measured 2026-12-20, `results/gpu_speed_2026-12-20/README.md`). `device: "gpu"` runs
+  `theta_postflop::gpu_kernel::GpuRun`, which picks:
+  - the **breadth-first** kernel (`gpu::GpuSolver`, the design above) wherever it measured faster
+    (`gpu_kernel::subtree_slower`): since its prefix-sum showdowns (`term_ps`) turns and river trees of
+    `MIN_BREADTH_FIRST_RIVER_NODES` = 64 nodes or more in f32, low_memory and compact storage (smaller river trees run
+    on the subtree kernel, faster there), as well as flop trees (the subtree kernel's top tree is walked by one threadgroup) and ranges
+    under 64 hands; and for what the subtree kernel does not take yet (exact bunching);
   - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): the tree cut into units of about equal work, one
     threadgroup walking each unit depth-first with the terminal sweep fused in, then one threadgroup over the nodes
-    above the cut. f32 storage with sums (DCFR) or without (low_memory, DCFR+), chip EV, rake, ICM and bounty payoff
-    tables, chance nodes. 1.3-3.2x the breadth-first kernel and about 16x less GPU working memory on a turn (1.8 vs
-    29.6 MB); against the CPU (11 threads) it ties river_srp, wins bigger rivers 1.9x and is 0.77x on the turn;
-  - the **breadth-first** kernel (`gpu::GpuSolver`, the design above) for what the subtree kernel does not take yet
-    (exact bunching) and where it measured faster: ranges under 64 hands (river_polar: subtree 0.43x, a 32-thread
-    group scans 52 card segments one by one) and flop trees (0.63-0.67x: one threadgroup walks the 1036-node top
-    tree). The compact storage's 8-bit rows run on the subtree kernel since 2026-12-19 (results/
-    gpu_subtree_compact_2026-12-19): river 2.2x and turn 1.24x the breadth-first kernel, and 1.4-2.5x this Mac's CPU.
+    above the cut. f32 storage with sums (DCFR) or without (low_memory, DCFR+), the compact storage's 8-bit rows, the
+    16-bit storage (2026-12-21, results/gpu_cubecl_storage_2026-12-21: the CPU's rounding bit for bit per row), chip
+    EV, rake, ICM and bounty payoff tables, chance nodes. About 16x less GPU working memory than the breadth-first
+    kernel (1.8 vs 29.6 MB on a turn), so it runs where the breadth-first kernel's working rows
+    (`gpu_kernel::breadth_first_bytes`, an upper bound of `GpuSolver::bytes`) would not fit half the available memory,
+    and `run.gpu_kernel_note` says so. The CPU+GPU split (device both) always uses it.
 
-  The answer's `run.gpu_kernel` is `subtree` or `breadth_first`, with `run.gpu_kernel_note` giving the reason for the
-  fallback; locks, 16-bit storage, separable / marginal bunching and other CFR variants solve on the CPU
-  (`run.device_note`), as before. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
+  The answer's `run.gpu_kernel` is `breadth_first` or `subtree`, with `run.gpu_kernel_note` giving the reason; separable / marginal bunching and other CFR variants solve on the CPU
+  (`run.device_note`), as before. Storage 16bit (2026-12-21) always takes the subtree kernel (the breadth-first one
+  refuses it); auto sends it to the GPU only for a class (`chipev-16bit`, `payoffs-16bit`) `theta tune` measured faster;
+  16-bit with bunching, with node locks or on device both solves on the CPU. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
   **Suit symmetry on the GPU** (2026-12-20, results/gtopen_port_2026-12-20): all three kernels (breadth-first and
@@ -595,7 +600,9 @@ section 9):
   `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target), `GPU_PS=0`
   the breadth-first kernel's terminals before `term_ps`, `GPU_BUILDS=N` times N set-ups in a row. Since `term_ps` the
   breadth-first kernel measured faster than the subtree one on river_srp (0.097 vs 0.156 ms) and turn_srp (1.98 vs
-  2.97 ms) at ~16x the GPU memory; the routing is not changed yet (results/gtopen_port_2026-12-20). Keeping the GPU
+  2.97 ms) at ~16x the GPU memory; the routing follows since 2026-12-20 (results/gpu_speed_2026-12-20: turns 1.0-2.1x,
+  141-node rivers 1.0-1.28x on the breadth-first kernel; 33-node rivers 0.68-0.97x, so those stay on the subtree kernel). `BOARD=`,
+  `MENU=big` and `RANGES=wide` run gpu_bench's trees on other boards, menus and ranges. Keeping the GPU
   set-up between flops (GTOpen 1.55.1) gains nothing measurable on Metal: Metal caches compiled shaders itself, and a
   flop's set-up is the CPU's table building (same README).
 - **CPU and GPU on one solve** (`device: "both"`, engine `theta_postflop::gpu_split`, 2026-12-19): each pass the
@@ -636,12 +643,12 @@ buffers, launches kernels and waits for them.
   (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
   speed, the same bits as the copied path (`results/layout_2026-12-15`).
 - **Not yet**: big flops (the GPU still keeps the current strategy, 4 bytes per entry, plus reaches and a value row
-  per node), locks, 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
+  per node), 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
   first left out as a large dependency for machines whose CPUs have more cores; 2026-12-19 it carries the subtree
   kernel behind its own off-by-default feature, because it is the one backend testable on GPU-less CI.)
 - **Vulkan / DX12 (Linux, Windows)**: the subtree kernel through wgpu, next section.
 
-### GPU kernels off the Mac: CubeCL (Kevin's decision 2026-12-20)
+### GPU kernels off the Mac: CubeCL (decided 2026-12-20)
 
 **Native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else** (NVIDIA through CUDA or Vulkan, AMD,
 Intel), replacing the hand-written WGSL kernel below. theta-postflop's `gpu_cubecl` (feature `gpu-cubecl`) is the
@@ -677,9 +684,22 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **`theta tune` and observed.json learn it like the other kernels**: the GPU identity in the tuning fingerprint is
   "CubeCL cuda: NVIDIA GeForce RTX 4090" (kernel, runtime, device), and the features list has `gpu-cubecl`, so a
   measurement of another kernel or runtime is redone; auto picks CubeCL only for a class it measured faster.
-- **Supported** (as the WGSL kernel): chip EV with rake, ICM and bounty payoff tables, DCFR (f32 with sums) and
-  low_memory (DCFR+ last iterate), chance nodes, rivers and turns. **Refused with the reason** (CPU solve): bunching,
-  the compact and 16-bit storages, locks; `device: "both"` is Metal-only (the CPU+GPU split needs shared memory).
+- **Supported**: chip EV with rake, ICM and bounty payoff tables, DCFR (f32 with sums) and low_memory (DCFR+ last
+  iterate), chance nodes, rivers and turns, node locks (2026-12-21, below); since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21) the compact
+  storage (bit-identical to the native Metal kernel), exact bunching (a direct loop over the opponent's hands per
+  board matrix) and the 16-bit storage (regret and sum of an entry in one u32 word). **Refused with the reason** (CPU
+  solve): separable / marginal bunching, 16-bit with bunching or with locks; `device: "both"` is Metal-only (the CPU+GPU split needs shared memory).
+- **Node locks** (2026-12-21, Metal breadth-first and subtree, CubeCL; the WGSL kernel refuses them): the host plan
+  carries each locked decision's entry (`subtree_plan::lock_entry`: a flag per hand, learns / frozen / plays the
+  locked row, then the locked rows), read where the strategy is formed and where the traverser's rows are updated,
+  as the CPU's `fast::action_down` / `action_up`: a locked hand plays its row and keeps its regrets and sums, a
+  frozen hand (theta-pio's `combo_lock_node`) plays its regret match and does not learn, a locked node updates
+  nothing. The lock path is compiled in only for a tree that has a lock (Metal `LOCKS`, CubeCL `Shape::locks`), so
+  unlocked solves run the same kernels as before. A lock set mid-solve restarts the averages before the GPU takes
+  the sums (`Game::settle`), as the CPU's `iterate`. Per-action incentives (theta-pio's `set_incentives_node`) are
+  refused with the reason (every GPU kernel ignored them silently before 2026-12-21). Differential tests:
+  `theta-postflop` `gpu_lock_tests` (every kernel against the CPU's locked solve; locked and frozen rows unchanged
+  bit for bit).
 - **Shared memory**: none. CubeCL has no API to import host memory, so the rows are copied to the device and back at
   `sync_strategy_sums` / `finish`, as the WGSL kernel does (Theta's sharing rule is reachable only through native
   Metal).
@@ -715,15 +735,15 @@ agent; each item lands as its own small branch with the CPU bars, the differenti
 | 1 | Node and layout caching (the native kernel's last speed gap) | node records and terminal coefficients in workgroup memory for a unit that fits (NCAP), the fold layout and the unit's showdown layout in registers, the top walk's unit rows prefetched | 1 | **done, opt-in** (`THETA_CUBECL_CACHE=1`, branch theta-cubecl-cache): bit-identical to native Metal with the plane sweep; on by default after the quiet Mac A/B (`results/gpu_cubecl_2026-12-20/run_cache.sh`); refused on WARP (wrong turn values there only; D3D12 hardware unverified) |
 | 2 | Bounds checks per backend | the table above; `shader_bounds` moved to `subtree_plan` | 0.5 | theta-wgpu-unchecked merged |
 | 3 | Suit-isomorphic trees | the kernel side of theta-gpu-iso (its `subtree_plan` changes and the WGSL kernel's iso reads, ported to `#[cube]`) | 0.5-1 | theta-gpu-iso merged |
-| 4 | Compact storage (8-bit rows) | `rows8` plans: the 8-bit decode in regret matching, the per-row scale, the left-out hands (`lt8`), the DCFR+ encoder with its seed and per-hand guard (`encode8`), byte writes through u32 words | 1.5-2 | 1 |
+| 4 | Compact storage (8-bit rows) | `rows8` plans: the 8-bit decode in regret matching, the per-row scale, the left-out hands (`lt8`), the DCFR+ encoder with its seed and per-hand guard (`encode8`), byte writes through u32 words | 1.5-2 | **done** 2026-12-21 (branch theta-gpu-cubecl-storage): bit-identical to native Metal on every lever |
 | 5 | Flop trees | the plan already cuts flops; tests and a Mac A/B on gpu_bench's small flop (on Metal the subtree kernel's serial top walk lost to breadth-first, 0.63-0.67x: a parallel top walk or a CPU top walk) | 1-2 | 1 |
-| 6 | Exact bunching | not on any subtree kernel yet (Metal runs it breadth-first): the bunching weights in the sweep, first on CubeCL, then the same in the native kernel | 2-3 | 1 |
+| 6 | Exact bunching | on CubeCL as a direct loop per terminal over the opponent's hands and the board's weight matrix (`subtree_plan::bunching_tables`); the native Metal subtree kernel still refuses it (Metal runs it breadth-first) | 2-3 | **done on CubeCL** 2026-12-21 |
 | 7 | Batch mode (the batch report's GPU worker) | its gates (`report_with_a_gpu_worker`) opened to the portable family | 0.5 | — |
 | 8 | Both (CPU+GPU split) | a split with copies: per pass the GPU's unit rows to the host and back, or the CPU's units' rows to the device; worth it only where PCIe is fast enough (measure) | 2-3 | NVIDIA measurements |
 | 9 | Trees larger than the card's memory: host-paged turn groups (GTOpen PR #255, below) | discrete NVIDIA / AMD cards only; see the next paragraph | 5-8 | 3-6, NVIDIA run |
 | 10 | Remove the WGSL kernel | once CubeCL is within 5 % of it (or faster) on Vulkan, DX12 and lavapipe CI, with items 1-4 done | 0.5 | 1-4, NVIDIA run |
 
-**Item 9: big flops on discrete cards** (Kevin approved adding it 2026-12-20; plan only, nothing implemented). Source:
+**Item 9: big flops on discrete cards** (approved 2026-12-20; plan only, nothing implemented). Source:
 GTOpen PR #255 (github.com/MatthewPDingle/GTOpen/pull/255, open, Apache-2.0, head 2c59dc8: `crates/solver/src/gpu/paging.rs`,
 `crates/solver/src/compact.rs`), "Host-paged turn groups and a compact host store". Its design:
 - the turn groups whose regret and strategy arenas do not fit on the device stay in page-locked host memory; the device
@@ -763,12 +783,12 @@ copied, per the outside-code rule):
 
 `examples/cubecl_bench.rs` times the CubeCL kernel against the hand-written kernels. Verdict at the time: keep the
 hand-written Metal and WGSL kernels; CubeCL's Metal kernel gives the native kernel's exact bits but is 1.02-1.45x
-slower; CubeCL-CUDA is the fastest NVIDIA path measured (0.5-1.0x the WGSL kernel's time). Kevin's decision above
+slower; CubeCL-CUDA is the fastest NVIDIA path measured (0.5-1.0x the WGSL kernel's time). The decision above
 keeps the Mac on native Metal and moves the rest to CubeCL. Details: results/gpu_cubecl_2026-12-20/README.md.
 
 ### Portable GPU kernel (wgpu: Linux, Windows; 2026-12-19)
 
-**Being replaced by CubeCL** (above, Kevin 2026-12-20): a build with both features runs CubeCL unless
+**Being replaced by CubeCL** (above, decided 2026-12-20): a build with both features runs CubeCL unless
 `THETA_GPU_KERNEL=wgsl`; this kernel is removed once CubeCL reaches parity (parity item 10).
 
 theta-postflop's `gpu_wgpu` (feature `gpu-wgpu`, off by default; theta-api, theta-study, theta-cli and theta-website pass
@@ -817,7 +837,7 @@ mirror at a commit, builds `--release --features gpu-wgpu`, runs the kernel's te
 (`wgpu_bench` example: `cargo run --release -p theta-postflop --features gpu-wgpu --example wgpu_bench -- SPOT
 [iterations] [plain|icm] [f32|li]`), and prints `results/gpu_cloud_<date>_<gpu>/` as a base64 tarball between
 markers in its log. `scripts/gpu-cloud/runpod.sh` (on the Mac) shows prices and balance, launches only with `--yes`
-under Kevin's **$30 budget** (worst-case cost and the account's spending, deposited minus balance, shown first;
+under the owner's **$30 budget** (worst-case cost and the account's spending, deposited minus balance, shown first;
 refused past $30; the per-run ledger is `results/gpu_cloud/ledger.tsv`), and stops every pod three ways: the
 container's `timeout` with terminate-on-exit, Runpod's `stopAt`, and a local watchdog; `run` always terminates and records the cost. Commands, the console settings and how results come back:
 scripts/gpu-cloud/README.md. Postflop spots, no ante; the dead money is in the pot. Runpod containers get only the
@@ -828,7 +848,7 @@ lacks the GPU feature or the machine lacks an adapter.
 
 ## Speed regressions in CI (2026-12-20)
 
-Kevin 2026-12-20: "Windows speed still important because we care about Windows users too". GitHub's minutes are free
+Decided 2026-12-20: Windows speed matters too, because Theta has Windows users. GitHub's minutes are free
 for the public repository, so every push to main times a few solves on four runner types and flags a clear slowdown
 the day it lands. Files: `.github/workflows/perf.yml` (called by ci.yml), `scripts/perf-ci.sh` (the measurement),
 `scripts/perf_calib.rs` (the calibration workload), `scripts/perf_ci.py` (comparison and rebaseline),
@@ -874,7 +894,7 @@ the programs do not build or a script breaks.
 
 **Rebaseline** after an intended speed change, a runner image or compiler change that moves every case, or to add a
 processor: `gh workflow run perf.yml -R kkhuong/theta --ref main -f rebaseline=true` (dispatching needs the repository
-owner's rights: Kevin's `gh`, or Actions > perf > Run workflow on github.com; the agents' token gets HTTP 403). Its `rebaseline` job merges the
+owner's rights: their own `gh`, or Actions > perf > Run workflow on github.com; the agents' token gets HTTP 403). Its `rebaseline` job merges the
 four new results into the committed baseline (other processors kept) and uploads `baseline.json` as the artifact
 `perf-baseline`; commit it to `results/perf_ci/baseline.json` by hand (nothing is committed or opened
 automatically). Several runs can be merged locally: `snake scripts/perf_ci.py rebaseline --baseline
@@ -911,7 +931,7 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Desktop app (Tauri) | WKWebView | webkit2gtk-4.1 (CI `satellites`) | WebView2 (built into Windows 11; Windows 10 needs Microsoft's runtime) | the server runs in the app's process, so the x86-64-v3 switch needs its own app build (ranked 1) |
 | GPU | Metal (heads-up DCFR, `--features gpu`) | the subtree kernel in CubeCL (`--features gpu-cubecl`: Vulkan; `gpu-cubecl-cuda`: CUDA first; 2026-12-20), tested on lavapipe in CI, RTX 4090 measured in the evaluation; the hand-written WGSL kernel (`gpu-wgpu`, `THETA_GPU_KERNEL=wgsl`) until parity | the same through Vulkan or DX12 (DXC), tested on WARP in CI | correct everywhere; speed off macOS unmeasured: phase 3 |
 
-**Numbers of this Mac in the code** (2026-12-18; per-machine values belong in the tuning file, Kevin). `theta tune`'s
+**Numbers of this Mac in the code** (2026-12-18; per-machine values belong in the tuning file). `theta tune`'s
 quick profile runs by itself before the first solve on a machine (about 15 s; not under `THETA_TUNE=off`, as in tests
 and CI) and saves the thread counts of the main parts, the CPU/GPU crossover per tree class, and the one-thread speeds
 `mc_estimate_scale` and `postflop_estimate_scale` (this machine's time over the M3 Pro's). What still rests on the
@@ -947,7 +967,7 @@ M3 Pro:
    `set_mempolicy`). arena.rs, after item 3 (hardware).
 6. **Windows memory limits of job objects** (containers, sandboxes): `QueryInformationJobObject` for the job's
    limit, as the cgroup limit on Linux. os.rs / sysinfo.rs, after item 3 (hardware or a Windows container in CI).
-7. **The same last bits on every OS** (Issues, 4). **Done 2026-12-18 except DE-ICM** (Kevin's OK, golden re-recorded):
+7. **The same last bits on every OS** (Issues, 4). **Done 2026-12-18 except DE-ICM** (the owner's OK, golden re-recorded):
    the ICM leaf net's `tanh` (theta's own `tanh_det`: plain IEEE arithmetic, error under 2e-7, its bits pinned in a
    test that CI runs on every platform) and `ln` (`libm` crate), the DCFR+ / PDCFR+ discount `pow` (`jmath`), the multiway
    discount (`x * sqrt(x)`), the convergence model's `ln` / `exp` (`jmath`), Play's bet-size distance `ln` (`jmath`)

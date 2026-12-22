@@ -294,7 +294,7 @@ not show).
 Players with 500+ hands at one site and stake: 32,751; median VPIP 18-25% and PFR 10-17% (`handhq_pool_composition.csv`).
 VPIP 40%+ players play 2-5% of these players' hands. bb/100 by type is in finding 15 (`handhq_winrates_by_type.csv`).
 
-## 3. What transfers to Kevin's game (MTTs, 2026)
+## 3. What transfers to today's MTTs (2026)
 
 **Does not transfer** (do not use these numbers as reads):
 - Any frequency or range as such: 2009 cash, 100bb+ effective (iPoker stacks unknown), rake, **no antes** (except
@@ -308,18 +308,18 @@ VPIP 40%+ players play 2-5% of these players' hands. bb/100 by type is in findin
 against VAULT; [PHH HandHQ] + [Reasoning]):
 - **Big bets get too many folds, and humans' big river bets are value-heavy** (findings 11-13): pure bluffs need 50%
   folds at b100 and the pool gave 67-69%; called overbets were 14-19% air with 40-48% straights+. Both shrink only a
-  little from 25NL to 1000NL. For Kevin: (a) his own leak "river overbets almost all value" is the human default and
+  little from 25NL to 1000NL. For an MTT regular: (a) river overbets that are almost all value are the human default and
   this pool punished it by folding; the fix (more overbet bluffs) is supported. (b) Against a human's river
   check-raise or overbet, fold more of the bluff-catchers (check-raises were 6-7% air).
 - **The BB over-folds to steals and the ante did not change that** (finding 9: 68.8% on ante tables vs 41.7% for
-  Pluribus). This matches his VAULT pool read (opponents fold 44% to a BTN min-raise at 13-25bb, theory 7-17%) and
+  Pluribus). This matches our VAULT pool read (opponents fold 44% to a BTN min-raise at 13-25bb, theory 7-17%) and
   backs Leak 2 (steal more at 12-35bb), with the size caveat: MTT steals are 2-2.2bb, not 3bb.
 - **OOP c-bet overuse** (67-68% vs Pluribus's 35%) and **flop donks at low stakes** (18.5% at 25NL): versus
   recreational OOP c-bettors, float and raise more in position; donk-bets are a low-stakes habit, not a reg habit.
 - **Texture-blind c-betting**: the pool's c-bet changes 10-14 points across textures (Pluribus 33-77), so the
   pool's c-bet range on low connected boards is weak; raise those more.
 
-Next step to make any of this usable: compare each "might transfer" stat with Kevin's VAULT pool (same definitions in
+Next step to make any of this usable: compare each "might transfer" stat with our VAULT pool (same definitions in
 `scripts/handhq.py`) before turning it into a rule in `poker-coach/player/leaks.md`.
 
 ## 4. Uses for theta
