@@ -239,3 +239,27 @@ fn show_strategy_masks_by_the_trees_ranges() {
     let live = |t: &str| nums(t).iter().map(|r| r.iter().filter(|x| **x != 0.0).count()).collect::<Vec<_>>();
     assert_eq!(live(&before), live(&run(&mut s, "show_strategy r:0")));
 }
+
+/// `calc_global_freq` on a solved river: OOP checks (its only action) and IP bets the set and half its air, so
+/// the line r:0:c:b100 is reached 75 % of the time (both combos of IP hold no card of OOP's AcQh). On origin/main
+/// (2026-12-22) it printed `nan` under auto/v4_small, "frequency is undefined" under v4_large, and under pio_cfr
+/// and original_pio it panicked ("PioSOLVER itself crashes here"), which in theta-upi resets the whole session and
+/// drops the solved tree. `calc_line_freq` and `calc_matchups_line` behave the same. The code reproduces traces of
+/// Pio's internals (zero reach planes, null tables); see audit-pio.md. Ignored until fixed.
+#[test]
+#[ignore = "BUG (audit-pio): calc_global_freq / calc_line_freq do not answer on a solved river"]
+fn global_freq_on_a_solved_river() {
+    let mut bad = vec![];
+    for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {
+        let mut s = polar(alg);
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut s, "calc_global_freq r:0:c:b100")));
+        match r {
+            Ok(t) => match t.trim().parse::<f64>() {
+                Ok(x) if (x - 0.75).abs() < 0.03 => {}
+                _ => bad.push(format!("{alg}: {}", t.trim())),
+            },
+            Err(_) => bad.push(format!("{alg}: panic")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
