@@ -1,7 +1,7 @@
 //! PartyPoker tournaments: the format with "Trny:" and "Blinds(..)" in the
 //! header (`C_nF_`) and the "Tourney Texas Holdem Game Table" format (`C_nH_`).
 
-use super::{actor, action, empty_seats, find, from_button, index_of, order, put, street_from_zero, substring, Parser, State};
+use super::{actor, action, empty_seats, find, from_button, index_of, order, put, raises_to_totals, street_from_zero, substring, Parser, State};
 use theta_preflop::betting::ActionKind;
 use crate::jdate::{SimpleDateFormat, StrictFormat};
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
@@ -21,6 +21,8 @@ pub(crate) struct Party {
     buy_in: Pattern,
     zone: Pattern,
     date: SimpleDateFormat,
+    /// Blind posts, read in fixed mode only (HRC reads none in this format).
+    post: Pattern,
 }
 
 impl Party {
@@ -43,6 +45,7 @@ impl Party {
             buy_in: Pattern::new(r".*?NL ?Texas Hold\'em [^\d]*([\d\.]+) (?:USD|EUR) Buy-in", f),
             zone: Pattern::new(" [A-Z]{2,4} ", 0),
             date: SimpleDateFormat::new("EEEE,MMMM dd,HH:mm:ss yyyy"),
+            post: Pattern::new(r"^([^\t\n\x0B\f\r]+?) posts (?:small|big) blind \[([\d\,\.]+)\]", MULTILINE),
         }
     }
 }
@@ -121,6 +124,16 @@ impl Parser for Party {
                 hand.seats[player].cards = cards(m.group(2))?;
             }
         }
+
+        // "raises [900]" and "is all-In  [425]" are what the player adds.
+        let mut posts = Vec::new();
+        let mut m = self.post.matcher(text);
+        while m.find() {
+            if let Some(p) = hand.seats.iter().position(|s| Some(s.name.as_str()) == m.group(1)) {
+                posts.push((p, (amount(m.group(2))? * 100.0).round() as i64));
+            }
+        }
+        raises_to_totals(&mut hand, &posts);
 
         let mut m = self.buy_in.matcher(text);
         if m.looking_at() {

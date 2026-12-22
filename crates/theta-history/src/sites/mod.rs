@@ -239,6 +239,47 @@ pub(crate) fn substring(text: &str, begin: i64, end: i64) -> Thrown<&str> {
     Ok(&text[begin as usize..end as usize])
 }
 
+/// Fixed mode, for the formats whose raises give the chips the player adds ("raises [600]" on 888 and on
+/// PartyPoker's "Trny:" format, where a big blind of 200 that raises to 600 prints 400): turns each raise into
+/// the street total it makes, which is what the model promises and what every reader of a raise's amount uses
+/// (My Hands' pots and stacks, the replay's "raises to"). `posts` are the blinds each player posted (index into
+/// [`Hand::seats`], hundredths), which count towards the preflop total; antes do not. An all-in that makes no
+/// more than the largest total so far is a call of what it adds (PartyPoker's "is all-In" is printed for both).
+/// HRC keeps the printed amounts; so does HRC mode.
+pub(crate) fn raises_to_totals(hand: &mut Hand, posts: &[(usize, i64)]) {
+    if compat::hrc() {
+        return;
+    }
+    let mut street = vec![0i64; hand.seats.len()];
+    for &(p, chips) in posts {
+        if let Some(s) = street.get_mut(p) {
+            *s += chips;
+        }
+    }
+    for event in hand.events.iter_mut() {
+        match event {
+            Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
+            Event::Action(a) => {
+                let Some(before) = street.get(a.player).copied() else { continue };
+                let most = street.iter().copied().max().unwrap_or(0);
+                match a.kind {
+                    ActionKind::Call => street[a.player] += a.amount,
+                    ActionKind::Raise => {
+                        let total = before + a.amount;
+                        if a.all_in && total <= most {
+                            a.kind = ActionKind::Call;
+                        } else {
+                            a.amount = total;
+                        }
+                        street[a.player] = total;
+                    }
+                    ActionKind::Fold | ActionKind::Check => {}
+                }
+            }
+        }
+    }
+}
+
 /// Street number of a board line in the parsers that count from 0: flop 0, turn 1, river 2.
 pub(crate) fn street_from_zero(name: &str) -> i32 {
     match name.chars().next() {

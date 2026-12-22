@@ -180,3 +180,97 @@ fn unexpected_ipoker_xml_hand_is_skipped() {
     let _guard = mode(Compat::Hrc);
     assert!(history::import(&sample("ipoker_abort.xml")).is_err());
 }
+
+/// 888 and PartyPoker's "Trny:" format print what a raise adds ("raises [400]" by a big blind of 200 makes 600;
+/// in 888's own limit hands a big blind of $0.12 "raises [$0.12]" to $0.24). Fixed, a raise's amount is the street
+/// total it makes, as in every other format; HRC keeps the printed number.
+#[test]
+fn raises_that_print_the_chips_added_are_street_totals() {
+    let pacific = "\
+#Game No : 370519900
+***** 888poker Hand History for Game 370519900 *****
+100/200 Blinds No Limit Holdem - *** 12 01 2013 21:00:00
+Tournament #12345678 $5 + $0.50 - Table #1 9 Max (Real Money)
+Seat 1 is the button
+Total number of players : 3
+Seat 1: alpha ( 5,000 )
+Seat 2: Hero ( 5,000 )
+Seat 5: bravo ( 5,000 )
+Hero posts small blind [100]
+bravo posts big blind [200]
+** Dealing down cards **
+Dealt to Hero [ Ah, Kd ]
+alpha raises [500]
+Hero raises [1,400]
+bravo folds
+alpha calls [1,000]
+** Dealing flop ** [ 2c, 7d, 9h ]
+Hero bets [1,000]
+alpha raises [3,000]
+Hero calls [2,000]
+** Summary **
+alpha collected [ 8,200 ]
+";
+    let party = "\
+#Game No : 5584423700
+***** Hand History for Game 5584423700 *****
+NL Texas Hold'em $20 USD Buy-in Trny:28523841 Level:6 Blinds-Antes(200/400 -50) - Sunday, July 01, 14:50:30 EDT 2007
+Table Speed #1250233 (Real Money)
+Seat 5 is the button
+Total number of players : 3
+Seat 1: alpha ( 2,525 )
+Seat 5: bravo_x ( 6,925 )
+Seat 8: Hero ( 3,000 )
+Trny:28523841 Level:6
+Blinds-Antes(200/400 -50)
+alpha posts ante [50]
+bravo_x posts ante [50]
+Hero posts ante [50]
+Hero posts small blind [200].
+alpha posts big blind [400].
+** Dealing down cards **
+Dealt to Hero [  9s 9c ]
+bravo_x raises [800]
+Hero raises [2,000]
+alpha is all-In  [2,075]
+bravo_x is all-In  [6,075]
+Hero is all-In  [750]
+** Dealing Flop ** [ 2c, 7d, 4h ]
+** Dealing Turn ** [ Ks ]
+** Dealing River ** [ 3s ]
+";
+    let pacific_fixed = import(pacific, Compat::Fixed).hands;
+    let party_fixed = import(party, Compat::Fixed).hands;
+    let (p, q) = (&pacific_fixed[0], &party_fixed[0]);
+    let seat = |h: &Hand, name: &str| h.seats.iter().position(|s| s.name == name).unwrap();
+    let (alpha, hero, bravo) = (seat(p, "alpha"), seat(p, "Hero"), seat(p, "bravo"));
+    assert_eq!(
+        amounts(p),
+        [
+            (alpha, ActionKind::Raise, 50_000),
+            (hero, ActionKind::Raise, 150_000), // 100 posted + 1,400
+            (bravo, ActionKind::Fold, 0),
+            (alpha, ActionKind::Call, 100_000),
+            (hero, ActionKind::Raise, 100_000),
+            (alpha, ActionKind::Raise, 300_000),
+            (hero, ActionKind::Call, 200_000),
+        ]
+    );
+    let (alpha, bravo, hero) = (seat(q, "alpha"), seat(q, "bravo_x"), seat(q, "Hero"));
+    assert_eq!(
+        amounts(q),
+        [
+            (bravo, ActionKind::Raise, 80_000),
+            (hero, ActionKind::Raise, 220_000),  // 200 posted + 2,000
+            (alpha, ActionKind::Raise, 247_500), // 400 posted + 2,075, all-in
+            (bravo, ActionKind::Raise, 687_500), // 800 + 6,075, all-in
+            (hero, ActionKind::Call, 75_000),    // 2,200 + 750 = 2,950: an all-in call
+        ]
+    );
+    assert!(actions(q)[4].all_in);
+    // HRC: the printed numbers.
+    let pacific_hrc = import(pacific, Compat::Hrc).hands;
+    assert_eq!(amounts(&pacific_hrc[0])[1], (seat(&pacific_hrc[0], "Hero"), ActionKind::Raise, 140_000));
+    let party_hrc = import(party, Compat::Hrc).hands;
+    assert_eq!(amounts(&party_hrc[0])[4], (seat(&party_hrc[0], "Hero"), ActionKind::Raise, 75_000));
+}
