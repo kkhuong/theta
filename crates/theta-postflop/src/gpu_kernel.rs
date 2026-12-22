@@ -721,7 +721,7 @@ mod tests {
                 let s = GpuSolver::new(&mut g).unwrap();
                 let got = s.bytes() as u64;
                 assert!(want >= got && want <= 3 * got, "{board} {what}: estimate {want} vs held {got}");
-                s.finish(&mut g);
+                s.finish(&mut g).unwrap();
             }
         }
     }

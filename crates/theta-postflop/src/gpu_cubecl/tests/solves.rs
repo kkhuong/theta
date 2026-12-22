@@ -176,7 +176,7 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         if native {
             let mut g = make();
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut g, false, None).unwrap();
-            m.iterate(20);
+            m.iterate(20).unwrap();
             m.finish(&mut g);
             let mut b = vec![];
             bits(&g.root, &mut b);
@@ -394,7 +394,7 @@ fn gpu_cubecl_metal_compact_is_the_native_kernels_bits() {
             s.finish(&mut a).unwrap();
             let mut b = li_game_with(board, true, levers, 1.0);
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut b, false, None).unwrap();
-            m.iterate(iters);
+            m.iterate(iters).unwrap();
             m.finish(&mut b);
             let (mut x, mut y) = (vec![], vec![]);
             bits_c(&a.root, &mut x);
@@ -493,7 +493,7 @@ fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
             s.finish(&mut a).unwrap();
             let mut b = game16(board, 1.0);
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut b, false, None).unwrap();
-            m.iterate(iters);
+            m.iterate(iters).unwrap();
             m.finish(&mut b);
             let (mut x, mut y) = (vec![], vec![]);
             bits_c(&a.root, &mut x);
