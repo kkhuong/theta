@@ -1004,12 +1004,12 @@ impl SubtreeSolver {
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline walk: {}", e.localizedDescription()))
         };
         // One hand per thread, or the fewest per thread a 1024-thread group allows (1081 hands: 544 threads x 2).
-        let hpt = maxh.div_ceil(1024);
+        let mut hpt = maxh.div_ceil(1024);
         let mut tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let mut walk = compile(tg, hpt)?;
         if walk.maxTotalThreadsPerThreadgroup() < tg {
             tg = (walk.maxTotalThreadsPerThreadgroup() / 32 * 32).max(32);
-            let hpt = maxh.div_ceil(tg);
+            hpt = maxh.div_ceil(tg);
             if hpt > 4 {
                 return Err(format!("Metal: {tg} threads per threadgroup is too few for {maxh} hands"));
             }
@@ -1017,6 +1017,38 @@ impl SubtreeSolver {
             if walk.maxTotalThreadsPerThreadgroup() < tg {
                 return Err("Metal: the subtree kernel's threadgroup does not fit".into());
             }
+        }
+        // The bounds layer (`subtree_plan::bounds`, shared with CubeCL; Metal's buffer layout): every index the
+        // shader computes from the plan stays inside its buffer, checked before any buffer is made. Reduced trees
+        // (mirrors) wait for the mirror bounds there.
+        if plan.orb.is_empty() && plan.mir.is_empty() {
+            use crate::subtree_plan::bounds;
+            let limits = bounds::Limits {
+                tg,
+                hpt,
+                maxh,
+                amax,
+                dmax: depth + 2,
+                levels: drel,
+                li,
+                r8: r8rows,
+                r16: r16rows,
+                bx: false,
+                locks: !plan.lk.is_empty(),
+                metal_layout: true,
+            };
+            let lens = bounds::Lens {
+                regrets: entries,
+                ssum: match &shared {
+                    Some([_, s]) => s.len(),
+                    None => if li { 0 } else { entries },
+                },
+                vrow: slots as usize * maxh,
+                fp8: if r16rows { plan.fp16_len } else { fp8_len },
+                sc8: if r16rows { rows16 } else { rows8 },
+                bmat: 0,
+            };
+            bounds::check(&plan, &limits, None, lens)?;
         }
         let regrets = match (&shared, &shared_li) {
             (Some([r, _]), _) => wrap(&dev, r).ok_or("Metal: no-copy buffer failed")?,
