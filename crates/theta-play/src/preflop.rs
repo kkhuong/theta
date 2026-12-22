@@ -10,6 +10,7 @@
 
 use theta_preflop::play_matrix::{MGame, Matrix};
 use crate::rules::{Move, Structure, Table};
+use crate::session::THETA;
 use crate::tree::{self, StreetTree};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
@@ -143,8 +144,14 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
 /// Map the table's preflop line onto the blueprint: per action, the blueprint child taken
 /// (`mapped` is true where a size was not in the blueprint). Seats are relative to the button
 /// (the blueprint's seat 0 is the button).
-pub fn map_line(b: &Blueprint, t: &Table) -> Vec<(usize, bool)> {
+///
+/// `own`: the blueprint action theta (seat [`THETA`]) took at each of its preflop moves, in order. Its raises are scaled
+/// to the table ([`translate`]), so the nearest size can be another action than the one it played (a 3-bet over a big
+/// open is nearer to the blueprint's all-in): the action it took decides, and the nearest size only where none is known
+/// (a session saved before 2026-12-21) or the scaled raise became an all-in.
+pub fn map_line(b: &Blueprint, t: &Table, own: &[Option<usize>]) -> Vec<(usize, bool)> {
     let mut out = vec![];
+    let mut own = own.iter();
     let mut i = 0;
     // Table chips to the blueprint's (a tournament's blinds are not the blueprint's).
     let scale = b.root.structure.big_blind as f64 / t.structure.big_blind as f64;
@@ -153,6 +160,13 @@ pub fn map_line(b: &Blueprint, t: &Table) -> Vec<(usize, bool)> {
             break;
         }
         let moves = &b.tree.moves[i];
+        let took = if act.seat == THETA { own.next().copied().flatten() } else { None };
+        let raise = matches!(act.kind, crate::rules::Kind::Bet | crate::rules::Kind::Raise) && !act.allin;
+        if let Some(a) = took.filter(|&a| raise && matches!(moves.get(a), Some(Move::RaiseTo(_)))) {
+            out.push((a, false));
+            i = b.tree.nodes[i].children[a];
+            continue;
+        }
         let mv = match act.kind {
             crate::rules::Kind::Fold => Move::Fold,
             crate::rules::Kind::Check => Move::Check,

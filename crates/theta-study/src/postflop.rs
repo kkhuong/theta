@@ -739,7 +739,8 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
         let k = action_index(&actions, v)?;
         let strategy: Vec<f64> = d.strategy.iter().map(|r| r[i]).collect();
         let evs: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
-        let g = grade(&strategy, &evs, k, n["pot"].as_f64().unwrap_or(0.0));
+        // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
+        let g = grade(&strategy, &evs, k, n["pot_value"].as_f64().or_else(|| n["pot"].as_f64()).unwrap_or(0.0));
         text = format!(
             "{}\nYou: {} -> {} (solver plays it {:.0}%, EV loss {:.2}). Solver: {}",
             text,

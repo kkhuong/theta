@@ -33,6 +33,12 @@ export function signedAmount(bbValue, unit = 'bb', bigBlind = 200, d = 1) {
   return `${v > 1e-9 ? '+' : v < -1e-9 ? '−' : ''}${s}`;
 }
 
+/** A session total, whose hands had different big blinds: the server's sum in the unit shown. */
+export function sessionAmount(bbValue, chips, unit = 'bb', d = 1, sign = true) {
+  if (unit === 'chips') return sign ? signedAmount(chips, 'chips', 1) : amount(chips, 'chips', 1);
+  return sign ? signedAmount(bbValue, 'bb', 1, d) : amount(bbValue, 'bb', 1, d);
+}
+
 /** Milliseconds as m:ss. */
 export function clock(ms) {
   const s = Math.max(0, Math.ceil((ms || 0) / 1000));
@@ -276,13 +282,21 @@ export function kindOf(label) {
   return { kind: 'fold', label };
 }
 
-/** A review label in our notation: postflop bets bNN (amount), raises rNN (amount), preflop "Raise 2.3bb". */
-export function reviewLabel(label, d, unit = 'bb', big = 200) {
+/** The table move the human made, null where theta's nearest size stands for it. */
+export const chosenMove = (d) => (d.mapped ? null : d.moves?.[d.chosen] ?? null);
+
+/**
+ * A review label in our notation: postflop bets bNN (amount), raises rNN (amount), preflop "Raise 2.3bb". `move`: the
+ * table's move, whose chips are exact (the label's bb have one decimal). NN of a raise: % of the pot after calling, over
+ * the bet it raises: the human's own chips on the street plus the chips to call.
+ */
+export function reviewLabel(label, d, unit = 'bb', big = 200, move = null) {
   const k = kindOf(label);
+  if (move?.type === 'raise_to' && move.to > 0) k.size = move.to / big;
   const amt = (x) => amount(x, unit, big);
   if ((k.kind === 'bet' || k.kind === 'raise') && d.street > 0) {
     if (!(d.to_call_bb > 0)) return `b${Math.round((k.size / d.pot_bb) * 100)} (${amt(k.size)})`;
-    return `r${Math.round(((k.size - d.to_call_bb) / (d.pot_bb + d.to_call_bb)) * 100)} (${amt(k.size)})`;
+    return `r${Math.round(((k.size - (d.street_bet_bb || 0) - d.to_call_bb) / (d.pot_bb + d.to_call_bb)) * 100)} (${amt(k.size)})`;
   }
   if (k.kind === 'raise') return `Raise ${amt(k.size)}`;
   if (k.kind === 'bet') return `Bet ${amt(k.size)}`;
