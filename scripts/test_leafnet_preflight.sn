@@ -140,6 +140,10 @@ class Truth(unittest.TestCase):
         self.assertEqual(pf.check_truth([files.write("t.jsonl", [{"n": 1, "truth_settings": s8}, {"n": 2, "truth_settings": s8}])])[0], [])
         self.assertTrue(pf.check_truth([files.write("t2.jsonl", [{"n": 1, "truth_settings": s8}, {"n": 2, "truth_settings": s4}])])[0])
         self.assertTrue(pf.check_truth([files.write("t3.jsonl", [{"n": 1}])])[0])
+        # leafnet_fgs_eval lines: each case has its own table; the solve settings must agree.
+        g = {"flops": 6, "target_pct": 2.0, "fgs_depth": 2, "stacks_bb": [30.0] * 8}
+        self.assertEqual(pf.check_truth([files.write("e.jsonl", [{"case": "a", "settings": g}, {"case": "b", "settings": dict(g, stacks_bb=[20.0] * 8)}])])[0], [])
+        self.assertTrue(pf.check_truth([files.write("e2.jsonl", [{"case": "a", "settings": g}, {"case": "b", "settings": dict(g, flops=4)}])])[0])
 
 
 if __name__ == "__main__":

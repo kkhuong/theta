@@ -5,7 +5,7 @@ before hours of solving or a net trained on it.
   snake scripts/leafnet_preflight.sn data  FILE...         heads-up label files (leafnet_data, CPU or GPU)
   snake scripts/leafnet_preflight.sn data3 FILE...         3-way label files (leafnet3_data)
   snake scripts/leafnet_preflight.sn train [--tour] FILE...  the files a leafnet_train run would read
-  snake scripts/leafnet_preflight.sn truth FILE...         accuracy-test truth files (leafnet_icm_eval)
+  snake scripts/leafnet_preflight.sn truth FILE...         accuracy-test truth files (leafnet_icm_eval, leafnet_fgs_eval)
 
 A PLAN line is `kind offset worker workers count file` (kind: chip, icm, fgs or 3way): worker `worker` of `workers` makes
 spots offset + worker + i * workers for i < count. Exit 1 on a problem (each printed as `FAIL ...`), 0 otherwise;
@@ -198,9 +198,14 @@ def check_truth(paths):
     fails, notes = [], []
     for path in paths:
         lines, _ = read(path)
-        settings = {json.dumps(l.get("truth_settings"), sort_keys=True) for l in lines}
+        # leafnet_icm_eval lines: `truth_settings`; leafnet_fgs_eval lines (leafnet_tour_eval's input): `settings`.
+        key = "settings" if lines and "truth_settings" not in lines[0] and "settings" in lines[0] else "truth_settings"
+        # The case's own table (stacks, payouts, ante, blinds) differs by case; the solve settings must not.
+        table = {"stacks_bb", "payouts", "ante", "blinds", "max_active"}
+        solve = lambda v: {k: x for k, x in v.items() if k not in table} if isinstance(v, dict) else v
+        settings = {json.dumps(solve(l.get(key)), sort_keys=True) for l in lines}
         if "null" in settings:
-            fails.append(f"{path}: {sum(1 for l in lines if 'truth_settings' not in l)} of {len(lines)} lines without their "
+            fails.append(f"{path}: {sum(1 for l in lines if key not in l)} of {len(lines)} lines without their "
                          "settings: reuse only with LEAFNET_LEGACY_TRUTH=1 at the settings they were solved at, or start a new file")
             settings.discard("null")
         if len(settings) > 1:
