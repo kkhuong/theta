@@ -112,6 +112,13 @@ fn spot_rows(l: &serde_json::Value, holdout: bool, o: &RowOpts) -> (Vec<Row>, us
 /// line has tournament payouts, else the chip net. Returns (icm, inputs).
 fn net_inputs(lines: &[serde_json::Value], tour: bool) -> Result<(bool, usize), String> {
     let icm = lines.iter().any(|l| l.get("icm").is_some() || l.get("tour").is_some());
+    // The ICM net's inputs are ICM features: an FGS line (`tour`) has none, and training it with features 0 would teach
+    // its FGS values as those of a chip game.
+    if !tour {
+        if let Some(l) = lines.iter().find(|l| l.get("tour").is_some()) {
+            return Err(format!("spot {} has FGS payoffs (`tour`): train the tournament net (LEAFNET_TOUR=1) or leave the FGS files out", l["n"]));
+        }
+    }
     Ok((icm, if tour { INPUTS_TOUR } else if icm { INPUTS_ICM } else { INPUTS }))
 }
 
@@ -383,4 +390,19 @@ mod tests {
         }
     }
 
+    /// FGS lines (`tour`) carry no ICM features: without LEAFNET_TOUR=1 they would train the ICM net as if their
+    /// tournament were a chip game (features 0). The trainer refuses.
+    #[test]
+    fn fgs_lines_need_the_tournament_net() {
+        let mut fgs = chip_line(serde_json::json!(0.3));
+        fgs["tour"] = serde_json::json!({"features": [[0.1, -0.2, 0.05, -0.1], [0.0, -0.3, 0.0, -0.15]], "model": "fgs"});
+        let mut icm = chip_line(serde_json::json!(0.3));
+        icm["icm"] = serde_json::json!({"features": [-0.2, -0.4], "behind": [30.0, 40.0], "others": [20.0], "payouts": [0.6, 0.4]});
+        let chip = chip_line(serde_json::json!(0.3));
+        assert!(net_inputs(&[chip.clone(), fgs.clone()], false).is_err(), "FGS lines trained as the ICM net");
+        assert_eq!(net_inputs(&[chip.clone(), fgs], true), Ok((true, INPUTS_TOUR)));
+        assert_eq!(net_inputs(&[chip.clone(), icm.clone()], false), Ok((true, INPUTS_ICM)));
+        assert_eq!(net_inputs(&[chip.clone(), icm], true), Ok((true, INPUTS_TOUR)));
+        assert_eq!(net_inputs(&[chip], false), Ok((false, INPUTS)));
+    }
 }
