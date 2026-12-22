@@ -16,6 +16,32 @@ use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::mc::{McSolver, NodeKind, TreeNode};
 use serde_json::{json, Value};
 
+/// Write `path` through a temporary file of its own (named for the process and the call, so two writers of one
+/// path never share one), synced before it is renamed into place and removed if anything fails: a reader sees the
+/// old file or the whole new one, never a mix.
+pub fn write_file_atomically(
+    path: &std::path::Path,
+    write: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<(), String>,
+) -> Result<(), String> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let temporary = std::path::PathBuf::from(temporary);
+    let written = (|| -> Result<(), String> {
+        let file = std::fs::File::create(&temporary).map_err(|e| e.to_string())?;
+        let mut buffered = std::io::BufWriter::with_capacity(1 << 20, file);
+        write(&mut buffered)?;
+        let file = buffered.into_inner().map_err(|e| e.error().to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        std::fs::rename(&temporary, path).map_err(|e| e.to_string())
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("{}: {e}", path.display()));
+    }
+    Ok(())
+}
+
 /// A node's record in `nodedata.dat` when the node is a decision.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionData {
