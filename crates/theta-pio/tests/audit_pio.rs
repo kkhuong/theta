@@ -263,3 +263,31 @@ fn global_freq_on_a_solved_river() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// `kill_branch` takes an action out of the solve: Pio's solver never plays a dead branch. On origin/main
+/// (2026-12-22) it answered "kill_branch ok!" and only set a flag no walk reads: IP still bet 75 % at r:0:c.
+#[test]
+#[ignore = "BUG (audit-pio): kill_branch is acknowledged but the solve ignores it"]
+fn kill_branch_takes_the_action_out_of_the_solve() {
+    let mut bad = vec![];
+    for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {
+        let mut s = Session::new();
+        for l in [
+            "set_threads 2", "set_range OOP AcQh", "set_range IP KhKs,6c5d", "set_board KcQd7h4s2c",
+            "set_pot 0 0 100", "set_eff_stack 100", "set_bet_sizes oop,river,bet,", "set_bet_sizes ip,river,bet,100",
+            "set_bet_sizes oop,river,raise,", "set_bet_sizes ip,river,raise,", &format!("set_algorithm {alg}"),
+        ] {
+            run(&mut s, l);
+        }
+        assert!(run(&mut s, "build_tree").starts_with("build_tree ok"));
+        assert_eq!(run(&mut s, "kill_branch r:0:c:b100"), "kill_branch ok!\n");
+        run(&mut s, "go 300 steps");
+        run(&mut s, "wait_for_solver");
+        let st = nums(&run(&mut s, "show_strategy r:0:c"));
+        let bet: f64 = st[1].iter().sum();
+        if bet > 0.01 {
+            bad.push(format!("{alg}: IP still bets (sum of bet column {bet:.3})"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
