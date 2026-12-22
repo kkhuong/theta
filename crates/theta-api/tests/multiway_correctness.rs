@@ -900,3 +900,19 @@ fn four_way_river_with_rake() {
         assert!(g > -1e-3 && g < 2.0, "player {p} gain {g}");
     }
 }
+
+/// Boards with many ties (a board that plays for most hands, a double-paired board, a four-flush): every evaluator,
+/// and the default dispatch, equal brute force, three players, chip EV with side pots and rake, and ICM.
+#[test]
+fn evaluators_match_brute_force_on_tied_boards() {
+    let ranges = ["22+,A2s+,K9s+,QTs,JTs,ATo+,KJo+,QJo", "33+,A5s+,KTs+,Q9s+,J9s+,T9s,A9o+,KTo+,QTo+,JTo", "22-99,A2s-A9s,K2s+,54s,65s,76s,A2o-A9o,K9o+"];
+    for board in ["Ac Ad Kh Kd Qc", "9h 9c 5d 5s 2c", "Ah Kh 8h 4h 2c", "Ts Js Qs Ks As"] {
+        let mut chips = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], ranges);
+        chips["board"] = json!(board);
+        chips["rake"] = json!({"fraction": 0.05, "cap": 3});
+        check_evaluators(chips, None);
+        let mut icm = spot(json!({"model": "icm", "payouts": [50, 30, 20]}), [40.0, 100.0, 70.0], ranges);
+        icm["board"] = json!(board);
+        check_evaluators(icm, None);
+    }
+}
