@@ -1,5 +1,5 @@
 #!/bin/bash
-# Phase 3 (Pio part) A/B, all under one hold of the shared benchmark lock (/Users/kkhuong/Code/.bench_lock):
+# Phase 3 (Pio part) A/B, all under one hold of the shared benchmark lock (~/Code/.bench_lock):
 #   1. scripts/bench.sh run of the base and the new build alternately, old, new, old, new: the postflop cases (the
 #      branch changes postflop and Pio code only), 2 repeats each, into ab/{old,new}_{1,2}/;
 #   2. compressed_ab.sh: the 16-bit heads-up solves the suite does not run (turn_srp 3 repeats, K72r flop_srp20 1),
@@ -12,7 +12,7 @@ set -u
 OLD=$1 NEW=$2
 HERE=$(cd "$(dirname "$0")" && pwd)
 THETA=$(cd "$HERE/../.." && pwd)
-LOCK=/Users/kkhuong/Code/.bench_lock
+LOCK=$HOME/Code/.bench_lock
 OWNER="phase3-pio ab.sh $$ $(date +%s)"
 until mkdir "$LOCK" 2>/dev/null; do sleep 30; done
 echo "$OWNER" > "$LOCK/owner"
