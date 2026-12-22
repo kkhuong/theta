@@ -130,6 +130,15 @@ pub(crate) fn spots() -> Vec<Spot> {
             g
         })),
     ];
+    // Ranges under a threadgroup (6 and 12 combos), and 6 combos against a wide range.
+    v.push(("river, tiny ranges", Box::new(game("Ks 7d 2c 5h 9s", 150.0, "AA", "QQ,JJ"))));
+    v.push(("turn, 6 combos vs wide", Box::new(game("Ks 7d 2c 5h", 150.0, "AA", WIDE))));
+    // A bounty: the player who busts the other gets 40 on top of the chips (not zero-sum), stacks unequal.
+    v.push(("turn, bounty payoffs, unequal stacks", Box::new(move || {
+        let mut g = game("Ks 7d 2c 5h", 150.0, NARROW, FRACT)();
+        g.set_utility([150.0, 260.0], |p, fin| fin[p] + if fin[1 - p] <= 0.0 { 40.0 } else { 0.0 }).unwrap();
+        g
+    })));
     v.push(("low_memory river, narrow OOP vs wide IP", li(Box::new(game("Ks 7d 2c 5h 9s", 150.0, NARROW, WIDE)))));
     v.push(("low_memory turn, wide OOP vs fractional IP", li(Box::new(game("Qh Jd 4c 4s", 150.0, WIDE, FRACT)))));
     v.push(("low_memory flop with runouts", li(Box::new(game("Ks 7d 2c", 40.0, NARROW, FRACT)))));
