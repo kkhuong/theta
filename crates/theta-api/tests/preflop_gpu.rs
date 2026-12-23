@@ -96,6 +96,8 @@ fn gpu_matches_the_cpu() {
         "skip_sb": true, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "iterations": 150});
     for base in [spot(None), icm.take()] {
         let mut a = base.clone();
+        // The kernel reads the plain three-way tables: the bunching effect (on by default) keeps a solve on the CPU.
+        a["bunching"] = json!("none");
         a["device"] = json!("cpu");
         let cpu = solve(&a).unwrap();
         a["device"] = json!("gpu_only");
