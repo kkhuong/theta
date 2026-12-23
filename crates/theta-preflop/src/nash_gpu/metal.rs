@@ -122,9 +122,18 @@ struct Slot;
 
 impl Slot {
     fn claim() -> Result<Slot, String> {
-        LIVE.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < MAX_CONTEXTS).then_some(n + 1))
-            .map(|_| Slot)
-            .map_err(|n| format!("Metal: {n} preflop GPU contexts already in use (92 MB each, at most {MAX_CONTEXTS})"))
+        let mut n = LIVE.load(Ordering::Acquire);
+        loop {
+            if n >= MAX_CONTEXTS {
+                return Err(format!(
+                    "Metal: {n} preflop GPU contexts already in use (92 MB each, at most {MAX_CONTEXTS})"
+                ));
+            }
+            match LIVE.compare_exchange_weak(n, n + 1, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return Ok(Slot),
+                Err(now) => n = now,
+            }
+        }
     }
 }
 
@@ -135,6 +144,7 @@ impl Drop for Slot {
 }
 
 /// Contexts alive now (tests).
+#[cfg(test)]
 pub fn live_contexts() -> usize {
     LIVE.load(Ordering::Acquire)
 }

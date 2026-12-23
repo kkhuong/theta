@@ -165,10 +165,12 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
 - **On the GPU** (enumerated engine, 2026-12-22): `device` (`auto` default, `cpu`, `gpu`, `gpu_only`; else
   `THETA_DEVICE`) runs each iteration's three-way updates (the showdown tables and card-removal weights of three-player
   pots, about 90 % of a 6-max push/fold solve's time) on the Apple GPU (Metal; build feature `gpu`), the tree walks
-  and the algorithm on the CPU. Class `preflop.nash/<players>/preflop/<size>/<chipev|icm>/none/f32`; `auto` takes the
-  GPU only where `theta tune` measured it faster (6-max chip EV and 6-handed ICM in the default profile; 3- and
-  9-handed in `--thorough`). The kernel works in double-float (about 48 bits), so answers match the CPU's to rounding
-  (EVs within 1e-6 of the largest EV in the tests; `results/preflop_gpu_2026-12-22`). Refused: HRC's mode (exact
+  and the algorithm on the CPU. Class `preflop.nash/<players>/preflop/<size>/<chipev|icm>/none/f32`; `auto` stays on
+  the CPU for now: the GPU is opt-in (`theta tune` measures 6-max chip EV and 6-handed ICM, 3- and 9-handed in
+  `--thorough`, and records `gpu_faster`, but keeps the CPU). The kernel works in double-float (about 48 bits): with
+  CFR+, and with fictitious play on push/fold trees, answers match the CPU's to rounding (EVs within 1e-13 of the
+  largest EV); fictitious play on raise trees can split a near tie the other way once the last bits differ and then
+  follows its own path (EVs about 1e-4 apart after 100 iterations; `results/preflop_gpu_2026-12-22`). Refused: HRC's mode (exact
   bits), the Monte Carlo engine (the CPU only; a `device` other than `auto` / `cpu` is an error there), a machine
   without Metal. `gpu_only` makes a refusal or a GPU failure an error; under `gpu` / `auto` a GPU failure mid-solve
   goes on on the CPU from that iteration (nothing of the failed step is used) and `run.gpu_failure` says so. The
@@ -1998,7 +2000,7 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
 | `batch.device` | `THETA_BATCH_DEVICE` (`cpu`/`both`) | CPU workers only | `postflop_report` `device: auto`: `{"flop": "both"}` runs a GPU worker beside the CPU worker (measured on a 4-flop report, `theta tune` and `--thorough`; not by `--quick`) |
-| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; measured by `theta tune`), `preflop.mc` / `preflop.fgs` (the CPU, `preflop.mc/*`, until they have a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact`; storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
+| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; measured by `theta tune`, the CPU kept: the GPU is opt-in), `preflop.mc` / `preflop.fgs` (the CPU, `preflop.mc/*`, until they have a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact`; storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,

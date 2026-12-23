@@ -566,3 +566,52 @@ fn metal_contexts_are_capped() {
         "every context given back when its thread ended"
     );
 }
+
+/// A raise tree (opens to 2.2bb or all-in, 3-handed 25bb, BB ante 1bb first, from the stack, chip EV). CFR+ (no best
+/// response, so no near-tie can flip): EVs within [`SOLVE_EV_TOLERANCE`]. Fictitious play's best response can take the
+/// other branch of a near tie once the last bits differ, so its gap is reported, not held to the bar
+/// (results/preflop_gpu_2026-12-22).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "Metal")]
+fn raise_trees_match_the_cpu() {
+    use crate::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
+    let _gpu = gpu_tests();
+    if ready().is_err() {
+        return;
+    }
+    let mut setup =
+        HandSetup::new(vec![250_000; 3], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+    setup.ante_type = AnteType::BigBlindAnteFirst;
+    let rules = TreeRules::Simple(SimpleRules {
+        sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
+        ..SimpleRules::default()
+    });
+    for algorithm in [
+        AlgorithmKind::CfrPlus { seed: 1 },
+        AlgorithmKind::FictitiousPlay,
+    ] {
+        let mut cpu = Solver::with_rules(
+            setup.clone(),
+            EquityModel::ChipEv { rake: None },
+            3,
+            algorithm,
+            &rules,
+            CheckRules::app(false),
+        )
+        .unwrap();
+        let mut gpu = cpu.clone();
+        gpu.use_gpu(true).unwrap();
+        cpu.iterate(150).unwrap();
+        gpu.iterate(150).unwrap();
+        assert!(gpu.gpu().unwrap().batches > 0);
+        let (strat, ev, ex) = gaps(&cpu, &gpu);
+        eprintln!("chip3_raise {algorithm:?} 150 it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}");
+        if matches!(algorithm, AlgorithmKind::CfrPlus { .. }) {
+            assert!(
+                ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE,
+                "CFR+: EV gap {ev:e}, exploitability gap {ex:e}"
+            );
+        }
+    }
+}
