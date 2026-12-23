@@ -52,6 +52,8 @@ fn raise_tree(bunching: Bunching) -> Solver {
 fn third_player_who_folded_is_a_folder() {
     let mut s = raise_tree(Bunching::Folded);
     s.iterate(40).unwrap();
+    // The tables are refreshed before each iteration's update; refresh them for the strategies as they are now.
+    s.refresh_bunching().unwrap();
     let mut checked = 0;
     for (index, node) in s.nodes.iter().enumerate() {
         let NodeKind::End(end) = &node.kind else {
@@ -81,7 +83,7 @@ fn third_player_who_folded_is_a_folder() {
             "{}: the third player put chips in before folding",
             node.path_string()
         );
-        // The range the table was built from: the product of the actions' frequencies at the last refresh.
+        // The range the table was built from: the product of the actions' frequencies (within the refresh tolerance).
         let mut want = vec![1.0; N];
         for &(d, child) in actions {
             let d = s.nodes[d].decision().unwrap();
@@ -108,5 +110,20 @@ fn third_player_who_folded_is_a_folder() {
     for p in 0..3 {
         let x = s.exploitability(p).unwrap();
         assert!(x.is_finite(), "player {p}: {x}");
+    }
+}
+
+/// With the bunching effect on, a raise tree's totals (`Solver::ev`, exploitability) used HRC's strict check that
+/// a decision's children do not outweigh it, which the bunched two-way showdowns' joint weights break by a few
+/// per cent ("children outweigh the node: 0.0536 > 0.0519" on theta-batch-1222e): the totals now take the same
+/// loose bound as the per-class weights.
+#[test]
+fn raise_tree_totals_with_bunching() {
+    let mut s = raise_tree(Bunching::Folded);
+    s.iterate(40).unwrap();
+    for p in 0..3 {
+        let ev = s.ev(p).unwrap();
+        let x = s.exploitability(p).unwrap();
+        assert!(ev.is_finite() && x.is_finite(), "player {p}: ev {ev}, exploitability {x}");
     }
 }
