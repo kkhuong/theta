@@ -71,6 +71,10 @@ pub fn split_below() -> usize {
 pub enum CfrVariant {
     #[default]
     Dcfr,
+    /// `Dcfr` with averaging weights `t^3` / `t^4` in place of `t^2` (results/averaging_weight_2026-12-23; the idea of
+    /// raising it on heads-up flops and turns: GTOpen 1.66.1, re-implemented).
+    DcfrG3,
+    DcfrG4,
     DcfrPf,
     Linear,
     DcfrPlus,
@@ -94,8 +98,10 @@ pub(crate) enum Si {
 }
 
 impl CfrVariant {
-    pub const ALL: [CfrVariant; 12] = [
+    pub const ALL: [CfrVariant; 14] = [
         CfrVariant::Dcfr,
+        CfrVariant::DcfrG3,
+        CfrVariant::DcfrG4,
         CfrVariant::DcfrPf,
         CfrVariant::Linear,
         CfrVariant::DcfrPlus,
@@ -113,6 +119,8 @@ impl CfrVariant {
     pub fn name(self) -> &'static str {
         match self {
             CfrVariant::Dcfr => "dcfr",
+            CfrVariant::DcfrG3 => "dcfr-g3",
+            CfrVariant::DcfrG4 => "dcfr-g4",
             CfrVariant::DcfrPf => "dcfr-pf",
             CfrVariant::Linear => "linear",
             CfrVariant::DcfrPlus => "dcfr+",
@@ -194,6 +202,8 @@ impl CfrVariant {
         let base = Step { pos: 1.0, neg: 0.0, strat: 1.0, clip: false, predictive: false, hat: 1.0, pred: 1.0, inst: 1.0, adaptive: None };
         match self {
             CfrVariant::Dcfr => Step { pos: alpha(1.5), neg: dcfr_neg, strat: gamma(2), ..base },
+            CfrVariant::DcfrG3 => Step { pos: alpha(1.5), neg: dcfr_neg, strat: gamma(3), ..base },
+            CfrVariant::DcfrG4 => Step { pos: alpha(1.5), neg: dcfr_neg, strat: gamma(4), ..base },
             CfrVariant::DcfrPf => {
                 // postflop-solver counts from 0: its iteration `it = t - 1`.
                 let it = t as u32 - 1;
