@@ -170,41 +170,56 @@ fn hands() -> Vec<Value> {
     ]
 }
 
-#[test]
-fn monte_carlo_parts_equal_the_whole() {
+/// One hand of [`hands`] per test (they run side by side under nextest; as one test it was among the suite's slowest
+/// and its largest, up to 3.6 GB). Hand 0 draws the selections the single test drew; the others from seeds of their own.
+fn monte_carlo_parts_equal_the_whole(h: usize) {
     let td = theta_runtime::tempdir::TempDir::new("selection");
-    let mut rng = Random(0x5eed_1234_9876);
-    for (h, hand) in hands().into_iter().enumerate() {
-        let file = scratch(&td, &format!("hand{h}.hrcz"));
-        let detail = json!(["evs", "reach", "locks"]);
-        // nash: the result of the run that built the hand.
-        let built = with(&with(&hand, "save", json!(file)), "detail", detail.clone());
-        let whole = call("nash", &built);
-        for round in 0..3 {
-            let (open, selected, depth, arg) = random_selection(&mut rng, &whole);
-            let part = call("nash", &with(&with(&hand, "detail", detail.clone()), "nodes", arg));
-            agrees(&whole, &part, &open, selected.as_deref(), depth, &format!("hand {h} nash {round}"));
+    let mut rng = Random(0x5eed_1234_9876 ^ (h as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let hand = hands().swap_remove(h);
+    let file = scratch(&td, &format!("hand{h}.hrcz"));
+    let detail = json!(["evs", "reach", "locks"]);
+    // nash: the result of the run that built the hand.
+    let built = with(&with(&hand, "save", json!(file)), "detail", detail.clone());
+    let whole = call("nash", &built);
+    for round in 0..3 {
+        let (open, selected, depth, arg) = random_selection(&mut rng, &whole);
+        let part = call("nash", &with(&with(&hand, "detail", detail.clone()), "nodes", arg));
+        agrees(&whole, &part, &open, selected.as_deref(), depth, &format!("hand {h} nash {round}"));
+    }
+    // load, with and without detail, full, a display unit and a runout.
+    let views = [
+        json!({"detail": detail, "display": "table_equity"}),
+        json!({"full": true}),
+        json!({"detail": ["reach"], "runout": "2d"}),
+        json!({}),
+    ];
+    for (v, view) in views.iter().enumerate() {
+        if view.get("runout").is_some() && hand.get("subtree").is_none() {
+            continue;
         }
-        // load, with and without detail, full, a display unit and a runout.
-        let views = [
-            json!({"detail": detail, "display": "table_equity"}),
-            json!({"full": true}),
-            json!({"detail": ["reach"], "runout": "2d"}),
-            json!({}),
-        ];
-        for (v, view) in views.iter().enumerate() {
-            if view.get("runout").is_some() && hand.get("subtree").is_none() {
-                continue;
-            }
-            let base = with(view, "path", json!(file));
-            let whole = call("load", &base);
-            for round in 0..4 {
-                let (open, selected, depth, arg) = random_selection(&mut rng, &whole);
-                let part = call("load", &with(&base, "nodes", arg));
-                agrees(&whole, &part, &open, selected.as_deref(), depth, &format!("hand {h} load view {v} round {round}"));
-            }
+        let base = with(view, "path", json!(file));
+        let whole = call("load", &base);
+        for round in 0..4 {
+            let (open, selected, depth, arg) = random_selection(&mut rng, &whole);
+            let part = call("load", &with(&base, "nodes", arg));
+            agrees(&whole, &part, &open, selected.as_deref(), depth, &format!("hand {h} load view {v} round {round}"));
         }
     }
+}
+
+#[test]
+fn monte_carlo_parts_equal_the_whole_0() {
+    monte_carlo_parts_equal_the_whole(0);
+}
+
+#[test]
+fn monte_carlo_parts_equal_the_whole_1() {
+    monte_carlo_parts_equal_the_whole(1);
+}
+
+#[test]
+fn monte_carlo_parts_equal_the_whole_2() {
+    monte_carlo_parts_equal_the_whole(2);
 }
 
 #[test]

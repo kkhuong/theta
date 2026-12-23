@@ -49,58 +49,69 @@ fn check_evaluators(args: Value, expect_separable: Option<bool>) {
     }
     let g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
     let hands = &g.ctx.hands;
+    // The reaches drawn in the order one loop drew them (end by end, traverser by traverser), then the ends checked on
+    // every core: the same inputs as one thread, a fraction of the time (this check was among the suite's slowest).
     let mut rng = Rng(0x9e3779b97f4a7c15);
-    let mut tested = 0;
+    let mut jobs = vec![];
     for (pay, folded) in g.ctx.payoffs.iter().zip(&g.ctx.folded) {
         for trav in 0..3 {
             let reach: Vec<Vec<f32>> = hands.iter().map(|h| h.iter().map(|_| if rng.next() < 0.15 { 0.0 } else { rng.next() }).collect()).collect();
-            let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
-            let zero = vec![0u16; 1326];
-            let showdown = folded.iter().filter(|f| !**f).count() > 1;
-            let t = Terminal {
-                trav,
-                hands,
-                strength: if showdown { &strength } else { &zero },
-                n_strength: if showdown { ns } else { 1 },
-                reach: &refs,
-                table: pay,
-                folded,
-                board: bm,
-                order: None,
-            };
-            let n = hands[trav].len();
-            let mut brute = vec![0f32; n];
-            t.brute(&mut brute);
-            let mut got = vec![0f32; n];
-            if t.separable() {
-                t.fast(&mut got);
-            } else {
-                if let Some(true) = expect_separable {
-                    panic!("chip EV payoff should be separable");
-                }
-                t.general(&mut got);
-            }
-            let mut general = vec![0f32; n];
-            t.general(&mut general);
-            // The default dispatch (fast, semi-separable or folded-traverser paths).
-            let mut dispatch = vec![0f32; n];
-            t.eval(Kind::Fast, &mut dispatch);
-            // The kernels before 2026-12-16 (results/multiway_kernel_2026-12-16).
-            let mut reference = vec![0f32; n];
-            t.eval_reference(&mut reference);
-            let scale = brute.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
-            for h in 0..n {
-                assert!((dispatch[h] - reference[h]).abs() <= 1e-6 * scale, "end {folded:?} trav {trav} hand {h}: {} vs reference {}", dispatch[h], reference[h]);
-            }
-            for h in 0..n {
-                assert!((got[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h}: {} vs brute {}", got[h], brute[h]);
-                assert!((general[h] - brute[h]).abs() <= 2e-4 * scale, "general: {} vs {}", general[h], brute[h]);
-                assert!((dispatch[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h} dispatch: {} vs {}", dispatch[h], brute[h]);
-            }
-            tested += 1;
+            jobs.push((pay, folded, trav, reach));
         }
     }
-    assert!(tested > 10);
+    let check = |(pay, folded, trav, reach): &(&Vec<f32>, &Vec<bool>, usize, Vec<Vec<f32>>)| {
+        let (pay, folded, trav) = (*pay, *folded, *trav);
+        let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
+        let zero = vec![0u16; 1326];
+        let showdown = folded.iter().filter(|f| !**f).count() > 1;
+        let t = Terminal {
+            trav,
+            hands,
+            strength: if showdown { &strength } else { &zero },
+            n_strength: if showdown { ns } else { 1 },
+            reach: &refs,
+            table: pay,
+            folded,
+            board: bm,
+            order: None,
+        };
+        let n = hands[trav].len();
+        let mut brute = vec![0f32; n];
+        t.brute(&mut brute);
+        let mut got = vec![0f32; n];
+        if t.separable() {
+            t.fast(&mut got);
+        } else {
+            if let Some(true) = expect_separable {
+                panic!("chip EV payoff should be separable");
+            }
+            t.general(&mut got);
+        }
+        let mut general = vec![0f32; n];
+        t.general(&mut general);
+        // The default dispatch (fast, semi-separable or folded-traverser paths).
+        let mut dispatch = vec![0f32; n];
+        t.eval(Kind::Fast, &mut dispatch);
+        // The kernels before 2026-12-16 (results/multiway_kernel_2026-12-16).
+        let mut reference = vec![0f32; n];
+        t.eval_reference(&mut reference);
+        let scale = brute.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
+        for h in 0..n {
+            assert!((dispatch[h] - reference[h]).abs() <= 1e-6 * scale, "end {folded:?} trav {trav} hand {h}: {} vs reference {}", dispatch[h], reference[h]);
+        }
+        for h in 0..n {
+            assert!((got[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h}: {} vs brute {}", got[h], brute[h]);
+            assert!((general[h] - brute[h]).abs() <= 2e-4 * scale, "general: {} vs {}", general[h], brute[h]);
+            assert!((dispatch[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h} dispatch: {} vs {}", dispatch[h], brute[h]);
+        }
+    };
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    std::thread::scope(|scope| {
+        for chunk in jobs.chunks(jobs.len().div_ceil(cores).max(1)) {
+            scope.spawn(move || chunk.iter().for_each(check));
+        }
+    });
+    assert!(jobs.len() > 10);
 }
 
 /// The showdown kernels against the reference kernels (before 2026-12-16) at every end of a river tree
