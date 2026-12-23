@@ -91,41 +91,67 @@ fn f64_bits(w: &[f64]) -> String {
     hash(&w.iter().map(|x| x.to_bits().to_string()).collect::<Vec<_>>().join(","))
 }
 
-/// Everything each parser makes of `s`, as one text; `None` when no parser accepts it.
-fn outputs(s: &str) -> Option<String> {
+/// Everything each parser makes of each text, as one text per input; `None` when no parser accepts it.
+///
+/// The texts are split over every core. HRC's parsers read the process-wide compat mode, so it is set once per
+/// phase (HRC, fixed, then HRC again for the Pio parsers), before that phase's threads start, and no thread changes
+/// it: each text's output is the same as one thread made (the golden file is unchanged). As one thread this test
+/// was minutes of the suite's slowest tail on a busy Mac.
+fn all_outputs(texts: &[String]) -> Vec<Option<String>> {
     use theta_preflop::compat::{set, Compat};
-    use theta_preflop::range::{format_combo_range, format_range, parse_combo_range_checked, parse_range};
-    let mut o = String::new();
-    let mut any = false;
+    let mut parts: Vec<(String, bool)> = vec![(String::new(), false); texts.len()];
     for mode in [Compat::Hrc, Compat::Fixed] {
         set(mode);
-        match parse_range(s, theta_preflop::compat::mode()) {
-            Some(r) => {
-                any = true;
-                let text = format_range(&r);
-                let back = parse_range(&text, theta_preflop::compat::mode()).map(|b| f32_bits(&b));
-                let _ = write!(o, "hrc[{}]={}|{}|{:?};", theta_preflop::compat::name(), f32_bits(&r), text, back == Some(f32_bits(&r)));
-            }
-            None => o.push_str("hrc=none;"),
-        }
-        let _ = write!(o, "warn={:?};", theta_preflop::range_warn::warnings(s, theta_preflop::compat::mode()));
-        match parse_combo_range_checked(s) {
-            Ok(Some(w)) => {
-                any = true;
-                let text = format_combo_range(&w, 4);
-                let back = parse_combo_range_checked(&text).ok().flatten().map(|b| f64_bits(&b));
-                let _ = write!(o, "combo={}|{}|{};", f64_bits(&w), hash(&text), back == Some(f64_bits(&w)));
-            }
-            Ok(None) => o.push_str("combo=none;"),
-            Err(e) => {
-                let _ = write!(o, "combo=err {e};");
-            }
-        }
+        on_every_core(texts, &mut parts, mode_part);
     }
     set(Compat::Hrc);
+    on_every_core(texts, &mut parts, pio_part);
+    parts.into_iter().map(|(o, any)| any.then_some(o)).collect()
+}
+
+/// `f(text, part)` for each text and its part, the texts in contiguous chunks, one per core.
+fn on_every_core(texts: &[String], parts: &mut [(String, bool)], f: fn(&str, &mut (String, bool))) {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let chunk = texts.len().div_ceil(cores).max(1);
+    std::thread::scope(|scope| {
+        for (ts, ps) in texts.chunks(chunk).zip(parts.chunks_mut(chunk)) {
+            scope.spawn(move || ts.iter().zip(ps.iter_mut()).for_each(|(t, p)| f(t, p)));
+        }
+    });
+}
+
+/// HRC's two range syntaxes in the process's current compat mode.
+fn mode_part(s: &str, (o, any): &mut (String, bool)) {
+    use theta_preflop::range::{format_combo_range, format_range, parse_combo_range_checked, parse_range};
+    match parse_range(s, theta_preflop::compat::mode()) {
+        Some(r) => {
+            *any = true;
+            let text = format_range(&r);
+            let back = parse_range(&text, theta_preflop::compat::mode()).map(|b| f32_bits(&b));
+            let _ = write!(o, "hrc[{}]={}|{}|{:?};", theta_preflop::compat::name(), f32_bits(&r), text, back == Some(f32_bits(&r)));
+        }
+        None => o.push_str("hrc=none;"),
+    }
+    let _ = write!(o, "warn={:?};", theta_preflop::range_warn::warnings(s, theta_preflop::compat::mode()));
+    match parse_combo_range_checked(s) {
+        Ok(Some(w)) => {
+            *any = true;
+            let text = format_combo_range(&w, 4);
+            let back = parse_combo_range_checked(&text).ok().flatten().map(|b| f64_bits(&b));
+            let _ = write!(o, "combo={}|{}|{};", f64_bits(&w), hash(&text), back == Some(f64_bits(&w)));
+        }
+        Ok(None) => o.push_str("combo=none;"),
+        Err(e) => {
+            let _ = write!(o, "combo=err {e};");
+        }
+    }
+}
+
+/// The Pio / hiros combo syntax (postflop and multiway parse the same way; both are recorded).
+fn pio_part(s: &str, (o, any): &mut (String, bool)) {
     match theta_postflop::range::Range::parse(s) {
         Ok(r) => {
-            any = true;
+            *any = true;
             let text = r.to_text();
             let back = theta_postflop::range::Range::parse(&text).map(|b| f32_bits(&b.0)).ok();
             let _ = write!(o, "pio={}|{}|{}|{};", f32_bits(&r.0), hash(&text), r.combos(), back == Some(f32_bits(&r.0)));
@@ -142,7 +168,6 @@ fn outputs(s: &str) -> Option<String> {
             let _ = write!(o, "mw=err {e};");
         }
     }
-    any.then_some(o)
 }
 
 fn escape(s: &str) -> String {
@@ -176,7 +201,8 @@ fn range_texts_parse_and_print_as_before() {
     // repository do not change the test.
     let list = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/ranges_inputs.json");
     let texts: Vec<String> = if std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1") {
-        let texts: Vec<String> = inputs().into_iter().filter(|s| outputs(s).is_some()).collect();
+        let all: Vec<String> = inputs().into_iter().collect();
+        let texts: Vec<String> = all.iter().zip(all_outputs(&all)).filter(|(_, o)| o.is_some()).map(|(s, _)| s.clone()).collect();
         std::fs::write(&list, serde_json::to_string_pretty(&texts).unwrap() + "\n").unwrap();
         texts
     } else {
@@ -184,10 +210,10 @@ fn range_texts_parse_and_print_as_before() {
     };
     let mut out = String::new();
     let mut n = 0;
-    for s in texts {
-        if let Some(o) = outputs(&s) {
+    for (s, o) in texts.iter().zip(all_outputs(&texts)) {
+        if let Some(o) = o {
             n += 1;
-            let _ = writeln!(out, "{}\t{}\t{}", hash(&s), escape(&s), hash(&o));
+            let _ = writeln!(out, "{}\t{}\t{}", hash(s), escape(s), hash(&o));
         }
     }
     assert!(n > 500, "only {n} range texts found");
