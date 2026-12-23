@@ -86,7 +86,7 @@ api() {
   # The key reaches curl as a config file on a file descriptor: not in argv (ps), not in the environment.
   if [ -n "$body" ]; then
     code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
-      -H 'Content-Type: application/json' --data-binary "$body" "$url") || { rm -f "$out"; return 1; }
+      -H 'Content-Type: application/json' --data-binary @<(printf %s "$body") "$url") || { rm -f "$out"; return 1; }
   else
     code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
       "$url") || { rm -f "$out"; return 1; }
