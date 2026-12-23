@@ -16,16 +16,34 @@ every folder's hand from its fold range, 2,000,000 deals per hand, standard erro
 
 | BB hand | plain (no folders) | MC with folders | model, first order (v1 table) | model, second order (v2, ships) |
 |---|---|---|---|---|
-| TT  | 0.7197 | 0.6958 | 0.6977 | V2_TT |
-| AA  | 0.8615 | 0.8741 | 0.8719 | V2_AA |
-| 22  | 0.4535 | 0.4360 | 0.4422 | V2_22 |
-| 44  | 0.6067 | 0.5585 | 0.5636 | V2_44 |
-| A5s | 0.4844 | 0.4850 | 0.4836 | V2_A5s |
-| KQo | 0.4607 | 0.4839 | 0.4832 | V2_KQo |
-| 76s | 0.4402 | 0.4077 | 0.4140 | V2_76s |
-| A9o | 0.5721 | 0.5940 | 0.5910 | V2_A9o |
+| TT  | 0.7197 | 0.6958 | 0.6977 | 0.6958 |
+| AA  | 0.8615 | 0.8741 | 0.8719 | 0.8722 |
+| 22  | 0.4535 | 0.4360 | 0.4422 | 0.4353 |
+| 44  | 0.6067 | 0.5585 | 0.5636 | 0.5580 |
+| A5s | 0.4844 | 0.4850 | 0.4836 | 0.4851 |
+| KQo | 0.4607 | 0.4839 | 0.4832 | 0.4869 |
+| 76s | 0.4402 | 0.4077 | 0.4140 | 0.4111 |
+| A9o | 0.5721 | 0.5940 | 0.5910 | 0.5925 |
 
-The plain table matches the MC without folders to 0.0003 (a check of the sampler).
+The plain table matches the MC without folders to 0.0003 (a check of the sampler). The second-order model is
+within 0.002 of the Monte Carlo for every hand but two (KQo +0.003, 76s +0.003); the first-order model recovered
+65-90 % of the shift for the small pairs and connectors, which is why the table was regenerated with the board's
+rank moments (6.9 MB instead of 2 MB).
+
+The two parts separately (Monte Carlo with the folders' cards put back for the board, so only whom the big blind
+meets is conditioned; against the model without its board part):
+
+| BB hand | MC range only | model range only |
+|---|---|---|
+| TT | 0.7104 | 0.7107 |
+| AA | 0.8677 | 0.8672 |
+| 22 | 0.4720 | 0.4710 |
+| 44 | 0.5884 | 0.5893 |
+| A5s | 0.4827 | 0.4828 |
+| KQo | 0.4606 | 0.4603 |
+| 76s | 0.4316 | 0.4317 |
+| A9o | 0.5839 | 0.5828 |
+
 
 ## 2. Against GTO Wizard: call vs jam
 
@@ -68,7 +86,24 @@ and stay local.
 
 ## 3. Speed
 
-TIMING_TABLE
+Wall time of one `theta call nash` (enumerated push/fold, chip EV, everyone 20bb, ante 0.125bb from every player
+from the stack, so 20bb behind after posting; 300 iterations; solve cache off), three runs each, the median.
+Fast-test build (not release), 2026-12-22 21:47, on a heavily loaded Mac (load average about 50; other agents'
+builds and solves running): **noisy**. Rerun with `scripts/bench.sh` in the night window with a release build
+for clean numbers.
+
+| players | `bunching: none` (s) | `bunching: folded` (s) | added |
+|---|---|---|---|
+| 6 | 1.75 (1.62-4.06) | 5.08 (4.86-5.41) | +3.3 s |
+| 8 | 4.22 (3.28-4.28) | 8.57 (8.30-9.33) | +4.4 s |
+| 9 | 11.90 (8.17-14.11) | 16.69 (14.08-17.02) | +4.8 s |
+
+The cost is the folders' tables: one per set of folders (shared by its showdowns), rebuilt when a folder's range
+moves by more than 0.002 in some hand class. Before that change (every table rebuilt before every iteration, one
+per showdown) the first runs were 15.1 s (8 players) and 16.2 s (9 players) against 4.6 and 9.8 s without. The
+added time is roughly a fixed few seconds per solve, so it matters most for small, fast solves; possible next
+steps: build the tables at a coarser schedule early on (fictitious play's ranges move most in the first
+iterations), or reuse tables between solves with the same fold ranges.
 
 ## 4. What is not covered
 
