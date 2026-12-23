@@ -27,6 +27,7 @@ mod mode;
 mod nash;
 pub mod play;
 mod play_ops;
+mod study_ops;
 pub mod postflop;
 use theta_study::spots::bunching as postflop_bunching;
 mod review;
@@ -372,203 +373,13 @@ pub fn operations() -> Vec<Operation> {
     ];
     list.extend(gui::operations());
     list.extend(simslib::operations());
-    list.extend(postflop_study_operations());
+    list.extend(study_ops::operations());
     list.extend(postflop::exploit_operations());
     list.extend(play_ops::operations());
     list.extend(models::operations());
     cache::document(&mut list);
     mode::document(&mut list);
     list
-}
-
-/// The study tools on solved postflop spots (postflop_study.rs).
-fn postflop_study_operations() -> Vec<Operation> {
-    vec![
-        Operation {
-            name: "hand_categories",
-            description: "Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, \
-                          two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush \
-                          draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, \
-                          its breakdown by category (combos and share).",
-            input_schema: theta_study::postflop::categories_schema(),
-        },
-        Operation {
-            name: "postflop_study",
-            description: "Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): \
-                          both players' equity distribution (every combo sorted by equity, with its EV and category), \
-                          equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each \
-                          one's share, equity and EV and how often the player to act takes each action there, range and \
-                          nut advantage, and a short summary in words.",
-            input_schema: theta_study::postflop::study_schema(),
-        },
-        Operation {
-            name: "postflop_quiz",
-            description: "Trainer: deal a hand from the range of the player to act at a decision of a solved postflop \
-                          spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency \
-                          for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, \
-                          close, mistake).",
-            input_schema: theta_study::postflop::quiz_schema(),
-        },
-        Operation {
-            name: "postflop_report",
-            description: "Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set \
-                          of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and \
-                          low accuracy, then OOP's first action and IP's reply to a check (c-bet frequency and size) per \
-                          flop, overall and by texture (high card, paired, suits, connected). Run it as a job (progress \
-                          per flop with the partial table); estimate_only first gives the time; reports are cached in \
-                          memory.",
-            input_schema: theta_study::postflop::report_schema(),
-        },
-        Operation {
-            name: "my_hands",
-            description: "Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call \
-                          decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and heads-up \
-                          postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). \
-                          Returns every graded decision, the mistakes worst first with their bb cost, leaks by street, spot, \
-                          line, hand class and position, the hero's stats beside the solve's on the same decisions, the \
-                          loss by day and each hand's replay data. Run it as a job.",
-            input_schema: theta_study::myhands::schema(),
-        },
-        Operation {
-            name: "practice_round",
-            description: "Practice (after GTOpen 1.60): from a my_hands result, the leaks (decisions grouped by spot, hand class, \
-                          position, street or line, EV lost worst first) and a round of hands to play again from one leak or \
-                          all: the misses mixed with decisions played right, shuffled by seed; `only` deals given hands again \
-                          (Repeat my misses). Each hand has the table as faced and the choices most aggressive first; its \
-                          answer is for practice_grade. Nothing is solved.",
-            input_schema: theta_study::practice::round_schema(),
-        },
-        Operation {
-            name: "practice_grade",
-            description: "Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it \
-                          takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and \
-                          cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table.",
-            input_schema: theta_study::practice::grade_schema(),
-        },
-        Operation {
-            name: "practice_score",
-            description: "Practice: a round's score from its practice_grade answers (the first answer of each hand): hands \
-                          played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses \
-                          to deal again.",
-            input_schema: theta_study::practice::score_schema(),
-        },
-        Operation {
-            name: "postflop_best_size",
-            description: "Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's \
-                          first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached \
-                          flop report. Per flop the best size and the tie band (sizes within the two solves' combined \
-                          exploitability: the solves cannot separate them); the best-size mix and the EV lost by always \
-                          using one size. refine adds the sizes halfway to the best size's neighbours. Run it as a job.",
-            input_schema: theta_study::best_size::schema(),
-        },
-        Operation {
-            name: "postflop_auto_sizing",
-            description: "Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with a rich menu (default bets b20 \
-                          b25 b33 b50 b70 b75 b80 b100 b125 b150 b200 and all-in; first raises r33 r55 r83 r120 and all-in, rNN = the call \
-                          plus NN% of the pot after calling; or a GTO Wizard library preset), keep the best max_bets / max_raises sizes \
-                          per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the \
-                          reduced strategy, the opponent best-responding), re-solve and repeat until stable. Returns the chosen sizes \
-                          with how often each is used, the EV lost per player in bb and % of the pot against the rich tree, both \
-                          solves' exploitability and the time; the simplified solve stays open (handle). Chip EV. Run it as a job.",
-            input_schema: theta_study::spots::auto_sizing::schema(),
-        },
-        Operation {
-            name: "postflop_patterns",
-            description: "Study patterns of one spot family for agents: how c-bet (and lead) frequency and size, EV, EQ and EQR \
-                          change by flop texture, then by turn card and river card. level flop (default): a postflop_report \
-                          over a flop set (flops44, quick, subsetN, flops1755 or a list; cached) grouped into texture \
-                          classes (A-high .. low, paired, rainbow / two-tone / monotone, connected, and pairs of them such as \
-                          \"A-high rainbow\" or \"low connected\"): per class OOP's first action and IP's after OOP checks \
-                          (share of each bNN size, check, all-in, and bet total) and both players' EV, EQ, EQR; pattern rows \
-                          (\"IP (after OOP checks) bets b33 62% of the time on A-high rainbow flops (41% on all flops)\"). \
-                          level turn with flop_class (and line, default check / IP's most used bet / call): the class's \
-                          flops solved (solve cache) and every turn card grouped (overcard, pairs_top, pairs_lower, flush, \
-                          straight, blank); level river with turn_class (and turn_line): every river card after those turn \
-                          cards. Compact JSON (classes, patterns, overall, next) plus a text table. Small trees and low \
-                          accuracy keep it quick; run it as a job.",
-            input_schema: theta_study::patterns::schema(),
-        },
-        Operation {
-            name: "report_queue",
-            description: "Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself \
-                          when the ones before it are done), remove takes a waiting one out, stop stops the running one only \
-                          (the next then starts), list shows running / waiting / finished, result returns a finished report. \
-                          estimate: \"Takes about\" (the pace of the newest report of the same spot times the flops asked for) \
-                          or \"Takes roughly\" (any spot's pace); nothing before the first report. The waiting reports and the \
-                          paces are kept in report_queue.json in the solve cache's directory.",
-            input_schema: theta_study::report_queue::schema(),
-        },
-        Operation {
-            name: "postflop_report_save",
-            description: "Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's \
-                          answer), then the turn and river reports made from it, with the arguments it was run with, so an \
-                          expensive report is opened later and never solved again.",
-            input_schema: theta_study::report_file::save_schema(),
-        },
-        Operation {
-            name: "postflop_report_load",
-            description: "Open a report file written by postflop_report_save: the flop report as postflop_report returned it, \
-                          the turn and river reports, the arguments it was run with, its title and when it was saved.",
-            input_schema: theta_study::report_file::load_schema(),
-        },
-        Operation {
-            name: "file_kind",
-            description: "What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, \
-                          .hrcv), postflop (a heads-up tree: .theta, .cfr), multiway (.theta), report (.theta of \
-                          postflop_report_save), setup (a hand config .json), or null for a file theta does not open. Reads \
-                          only the file's first bytes.",
-            input_schema: theta_study::report_file::kind_schema(),
-        },
-        Operation {
-            name: "fast_pack",
-            description: "Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that \
-                          during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, \
-                          \"Fast packs\"). list: the built-in packs and how many spots are ready; show: a pack's spots and their \
-                          arguments; status; run (a job: solves the spots not ready yet); clear. A pack is a built-in name \
-                          (mtt-40bb), a .json file or an object {name, title, items: [{label, operation, args, boards | flops}]}. \
-                          Answers are misses again after theta is rebuilt or updated: run the pack again.",
-            input_schema: theta_study::packs::schema(),
-        },
-        Operation {
-            name: "spot_fingerprint",
-            description: "The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments \
-                          normalised as the solve cache does (defaults filled in, range texts without spaces) without those \
-                          that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). \
-                          A client keeps the fingerprint of the arguments it solved with and asks again when its form \
-                          changes: with result (that fingerprint) the answer says whether the form's spot is still the \
-                          result's (stale: false) or not (stale: true), so an edited spot never sits beside an old answer \
-                          unmarked.",
-            input_schema: cache::fingerprint_schema(),
-        },
-        Operation {
-            name: "preflop_memory",
-            description: "Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will \
-                          solve on the GPU or the CPU. Monte Carlo trees are counted, not built; enumerated trees are counted \
-                          (tree_preview) and priced per node. theta's preflop engines solve on the CPU (the Metal path is the \
-                          postflop kernel only), so solve_on is \"cpu\" with the reason; fits says whether the RAM is enough.",
-            input_schema: nash::preview::memory_schema(),
-        },
-        Operation {
-            name: "postflop_turn_cards",
-            description: "A turn decision read by what the turn card did to the flop (GTOpen's Turn cards view): every turn \
-                          card is an overcard, pairs the top card, pairs a lower card, a flush card (3rd or 4th of a suit), a \
-                          straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the \
-                          actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every \
-                          card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card.",
-            input_schema: theta_study::turn_cards::schema(),
-        },
-        Operation {
-            name: "tune",
-            description: "Measure theta's speed-only settings on this machine (threads of each part, Monte Carlo deal \
-                          batch, FGS chunk, ICM and DE-ICM lanes, the postflop kernel's thread split, CPU or GPU per \
-                          postflop tree class) and save the fastest values that give the same answers to the tuning \
-                          file, which every later call uses when a setting is not given or is auto (an explicit \
-                          argument or environment variable wins). Runs by itself (quick profile, ~15 s) before the \
-                          first solve on a machine or a new theta version unless THETA_TUNE=off. show: the file and \
-                          every knob's value and source; reset: delete the file. docs/USAGE.md §15.",
-            input_schema: tune::schema(),
-        },
-    ]
 }
 
 /// The text of a hand-history file (UTF-8, UTF-16 with a byte order mark, else Windows-1252),
