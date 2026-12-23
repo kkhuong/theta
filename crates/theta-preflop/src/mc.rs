@@ -1665,6 +1665,21 @@ impl McSolver {
     /// of them than slow ones instead of waiting for them. Each thread keeps
     /// its own generator (`Rng::for_worker(seed, t)`), so one thread deals
     /// exactly the sequence it dealt before the batches.
+    /// The seed [`Self::run_parallel`] starts its threads' generators from: `seed` itself on a hand that has dealt nothing,
+    /// else `seed` mixed with the deals so far (those of this run, before a restart of the count, and those a hand read
+    /// from its file shows in its first decision's count), so a later run deals new hands. A test can check it directly:
+    /// with several threads the hands a run deals depend on how the threads share the batches, so its sums are no
+    /// test of the seed.
+    pub fn run_seed(&self, seed: u64) -> u64 {
+        let first = self.nodes.iter().find_map(Node::decision).map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
+        let done = self.warm_up + self.iterations + first;
+        if done == 0 {
+            seed
+        } else {
+            seed ^ Rng::for_worker(done, u64::MAX).next_long()
+        }
+    }
+
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
         // A later run on the same hand (after locks, a branch, a step) draws new numbers: the deals so far are mixed
@@ -1672,9 +1687,7 @@ impl McSolver {
         // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run
         // keeps its seed.
         // The deals of a hand read from a file show only in its nodes' counts: the first decision's is mixed in too.
-        let first = self.nodes.iter().find_map(Node::decision).map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
-        let done = self.warm_up + self.iterations + first;
-        let seed = if done == 0 { seed } else { seed ^ Rng::for_worker(done, u64::MAX).next_long() };
+        let seed = self.run_seed(seed);
         self.prepare_runouts();
         let batch = deal_batch();
         let threads = (threads.max(1) as u64).min(iterations.div_ceil(batch).max(1));
