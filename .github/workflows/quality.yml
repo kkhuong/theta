@@ -50,6 +50,12 @@ jobs:
         run: |
           base=results/quality_suite/baseline-linux-x86_64.json
           [ -f "$base" ] || base=results/quality_suite/baseline-macos-aarch64.json
+          if [ ! -f "$base" ]; then
+            # No baseline committed yet: nothing to compare (the artifact's summary.json is the first one).
+            msg="no baseline (results/quality_suite/baseline-linux-x86_64.json or -macos-aarch64.json): run recorded, not compared"
+            echo "::notice::$msg"; { echo '### Quality suite'; echo; echo "$msg"; echo; cat quality-out/summary.md; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           status=0
           target/release/examples/quality_suite compare "$base" quality-out > quality-out/compare.md || status=$?
           cat quality-out/compare.md
