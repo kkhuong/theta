@@ -7,7 +7,7 @@ import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { limitArgs } from './postflopform.js';
 import {
-  PRESETS, BET_MENU, RAISE_MENU, STREETS, streetLabel, boardStreet, defaultState, cleanState, requestOf, buildResult,
+  PRESETS, BET_MENU, RAISE_MENU, THETA_BETS, THETA_RAISES, STREETS, streetLabel, boardStreet, defaultState, cleanState, requestOf, buildResult,
 } from './autosizingmodel.js';
 
 const STATE_KEY = 'autosizing.state';
@@ -54,8 +54,8 @@ export function autoSizingPage() {
   const maxBody = h('div', { class: 'as-body' });
   const dropBody = h('div', { class: 'as-body as-drop' });
 
-  const chip = (label, on, dim, onclick) => {
-    const b = h('button', { type: 'button', class: `as-chip${on ? ' on' : ''}${dim ? ' dim' : ''}`, 'aria-pressed': String(on), title: dim ? 'The preset\'s menu. Click to edit as a custom menu.' : null }, label);
+  const chip = (label, on, tip, onclick) => {
+    const b = h('button', { type: 'button', class: `as-chip${on ? ' on' : ''}${tip ? ' dim' : ''}`, 'aria-pressed': String(on), title: tip }, label);
     b.addEventListener('click', onclick);
     return b;
   };
@@ -65,15 +65,20 @@ export function autoSizingPage() {
     state.preset = 'custom';
     preset.value = 'custom';
   }
+  /** The sizes the chips show: the custom menu, a preset's own last run, Theta's own list; another preset's is known only after its run. */
+  function menuNow() {
+    if (state.custom) return { bets: state.bets, raises: state.raises };
+    if (result?.preset === state.preset) return { bets: BET_MENU.filter((x) => result.menu.bets.includes(`b${x}`)), raises: RAISE_MENU.filter((x) => result.menu.raises.includes(`r${x}`)) };
+    return state.preset === 'theta' ? { bets: THETA_BETS, raises: THETA_RAISES } : null;
+  }
   function drawMenu() {
     const dim = !state.custom;
-    // A preset shows the menu of its last run; before one, the chips that custom would start from.
-    const shown = dim && result?.menu?.bets.length ? result.menu : null;
-    const on = (list, label, v) => (shown ? shown[label].includes(`${label === 'bets' ? 'b' : 'r'}${v}`) : list.includes(v));
+    const now = menuNow();
+    const tip = !dim ? null : now ? 'The preset\'s menu. Click to edit as a custom menu.' : 'The preset\'s sizes show after a run. Click to start a custom menu.';
     const row = (title, key, menu, letter) => [
       h('div', { class: 'small muted' }, title),
-      h('div', { class: 'as-chips' }, menu.map((v) => chip(`${letter}${v}`, on(state[key], key, v), dim, () => {
-        if (dim) { if (shown) { state.bets = BET_MENU.filter((x) => shown.bets.includes(`b${x}`)); state.raises = RAISE_MENU.filter((x) => shown.raises.includes(`r${x}`)); } toCustom(); }
+      h('div', { class: 'as-chips' }, menu.map((v) => chip(`${letter}${v}`, !!now?.[key].includes(v), tip, () => {
+        if (dim) { state.bets = [...(now?.bets || [])]; state.raises = [...(now?.raises || [])]; toCustom(); }
         const i = state[key].indexOf(v);
         if (i >= 0) state[key].splice(i, 1); else { state[key].push(v); state[key].sort((a, b) => a - b); }
         save();
@@ -121,10 +126,9 @@ export function autoSizingPage() {
   const chosenHead = h('span', { class: 'kv-row small' });
   const chosenBody = h('div', { class: 'as-body flush' });
   const playersBody = h('div', { class: 'as-body flush' });
-  const gapsEl = h('p', { class: 'small faint', hidden: true });
   const chosenPanel = panel('Chosen sizes', null, chosenBody, chosenHead);
   const playersPanel = panel('EV by player', null, playersBody);
-  const right = h('div', { class: 'as-col as-right' }, strip, chosenPanel, playersPanel, gapsEl);
+  const right = h('div', { class: 'as-col as-right' }, strip, chosenPanel, playersPanel); // cells the answer cannot fill are left out; docs/USAGE.md lists them
   right.hidden = true;
   const empty = h('p', { class: 'muted as-empty' }, 'Run to choose sizes for this spot.');
 
@@ -150,7 +154,6 @@ export function autoSizingPage() {
     clear(playersBody, h('table', { class: 'as-table' },
       h('thead', null, h('tr', null, th('Player'), th('EV, full menu', null, 'num'), th('EV, chosen', null, 'num'), th('EV lost', null, 'num'), th('% of pot', null, 'num'))),
       h('tbody', null, r.players.map((p) => h('tr', null, h('td', null, p.player), h('td', { class: 'num' }, p.full || ''), h('td', { class: 'num' }, p.chosen || ''), h('td', { class: 'num' }, p.lost || ''), h('td', { class: 'num' }, p.lostPot || ''))))));
-    gapsEl.hidden = true; // the cells the answer cannot fill are left out; docs/USAGE.md lists them
     dropPanel.hidden = !r.dropped.length;
     drawDropped();
     drawMenu();
@@ -173,6 +176,7 @@ export function autoSizingPage() {
     let req;
     try { req = requestOf(form, state, limitArgs(form)); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     const started = Date.now();
+    const askedPreset = req.preset ? state.preset : null; // the settings can change while it runs
     runBtn.textContent = 'Stop';
     pb.el.hidden = false;
     pb.set(null, '0 s');
@@ -182,7 +186,7 @@ export function autoSizingPage() {
     try {
       const r = await job.promise;
       ran = { board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack };
-      result = { raw: r, built: buildResult(r, { pos, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), menu: null };
+      result = { raw: r, built: buildResult(r, { pos, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), preset: askedPreset };
       result.menu = result.built.menu;
       empty.hidden = true;
       right.hidden = false;

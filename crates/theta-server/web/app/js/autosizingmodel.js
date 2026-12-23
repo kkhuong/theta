@@ -132,9 +132,16 @@ export function nodes(n) {
   if (n >= 1e4) return `${Math.round(n / 1e3)}k`;
   return String(Math.round(n));
 }
-const pctPot = (x, d = 2) => (num(x) == null ? null : `${Math.abs(x) < 0.005 ? '0.00' : x.toFixed(d)}%`);
+const pctPot = (x, d = 2) => {
+  if (num(x) == null) return null;
+  const t = Math.abs(x).toFixed(d);
+  return `${x < 0 && Number(t) > 0 ? '−' : ''}${t}%`;
+};
 /** Chip EVs to three decimals (the operation rounds to three): 3.524bb, 0.021bb. */
-const bb3 = (x) => `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(3).replace(/\.?0+$/, '')}bb`;
+const bb3 = (x) => {
+  const t = Math.abs(x).toFixed(3).replace(/\.?0+$/, '');
+  return `${x < 0 && t !== '0' ? '−' : ''}${t}bb`;
+};
 const seconds = (s) => (num(s) == null ? null : `${Math.round(s)} s`);
 
 /** The last round of the last stage that chose this slot: its measured nodelocked loss and dropped sizes. */

@@ -962,8 +962,8 @@ one call:
   The spot is the Postflop page's saved form (chip EV; an ICM form is refused); the screen runs the operation as a job.
   A one-line settings bar holds the preset (Theta, the GTOW libraries per pot type, Custom), the streets (default the
   board's street) and Run, with the elapsed time while it runs (the operation reports no stage, so there is no
-  "flop bets, round 1" line). The left column has the size menu chips (a preset shows the menu of its last run; a click
-  turns it into a Custom menu sent as `bets` / `raises`, all-in always added), the max-sizes grid (`max_bets`,
+  "flop bets, round 1" line). The left column has the size menu chips (Theta shows its own list, another preset the menu of its
+  last run and none before one; a click turns it into a Custom menu sent as `bets` / `raises`, all-in always added), the max-sizes grid (`max_bets`,
   `max_raises`: one value each for every street, the operation has no per-street value and no re-raise count, re-raises
   are all-in only; the Single switch per street is `single`) and the dropped sizes (from the last round's `dropped`, by EV
   lost). The right column has a stat strip (exploitability of the full menu and the chosen sizes, tree nodes, time,
