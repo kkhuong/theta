@@ -17,6 +17,7 @@ use theta_runtime::device::{Choice, Class, Context, Decision, Refusals};
 /// is built), and the solve's exploitability target as the extra `target=<% of the pot>`: how close a GPU answer must
 /// come to the CPU's depends on how far the solve goes (the one-step spread rule of `theta tune`), so a measurement at
 /// the rounds' 2 % says nothing of labels at 0.05 % (that class then runs on the CPU until it is measured).
+#[allow(clippy::too_many_arguments)]
 pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets, ranges: [&[f32]; 2], tournament: bool, target_pct: f64) -> Result<Class, String> {
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let cfg = TreeConfig { board: crate::cards::parse_board(board)?, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, sizes: sizes(bets), ..Default::default() };

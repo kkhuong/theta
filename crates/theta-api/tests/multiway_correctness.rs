@@ -967,7 +967,7 @@ fn four_way_river_with_rake() {
     });
     let r = theta_api::postflop::multiway::solve(args).unwrap();
     let ev: f64 = (0..4).map(|p| r["players"][p]["ev"].as_f64().unwrap()).sum();
-    assert!(ev < 40.0 - 1e-6 && ev >= 40.0 - 3.0 - 1e-6, "values add up to the pot minus the rake: {ev}");
+    assert!((40.0 - 3.0 - 1e-6..40.0 - 1e-6).contains(&ev), "values add up to the pot minus the rake: {ev}");
     for p in 0..4 {
         let g = r["players"][p]["best_response_gain"].as_f64().unwrap();
         assert!(g > -1e-3 && g < 2.0, "player {p} gain {g}");

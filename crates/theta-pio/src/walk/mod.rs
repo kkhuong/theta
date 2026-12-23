@@ -871,13 +871,13 @@ pub(crate) fn v4_show_anchor(g: &Tables, node: &mut Node, pio: &PioNodes, dead: 
                                 out[1] = w1;
                             } else {
                                 let mut words = [0u16; 15];
-                                for k in 0..n_word {
-                                    words[k] = row.anchor_word[k * n + h];
+                                for (k, w) in words.iter_mut().enumerate().take(n_word) {
+                                    *w = row.anchor_word[k * n + h];
                                 }
                                 decode_wide(&words[..n_word], row.anchor_byte[h], &mut out[..n_act]);
                             }
-                            for k in 0..n_act {
-                                a.strat_sum[k * n + h] = out[k];
+                            for (k, &o) in out.iter().enumerate().take(n_act) {
+                                a.strat_sum[k * n + h] = o;
                             }
                         }
                         shown = true;

@@ -10,6 +10,9 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use theta_pio::{Outcome, Session};
 
+/// A decision's nodelock as stored: the strategy per hand and action, and which hands are nodelocked.
+pub type NodeLock = (Vec<Vec<f64>>, Vec<bool>);
+
 pub(crate) const NUM_COMBOS: usize = 1326;
 
 /// One engine session: one tree at a time, as in Pio.
@@ -510,7 +513,7 @@ impl Engine {
     /// The `lock_strategy` nodelock at `path` as `fast_lock` takes it back: action-major rows in Pio's 1326-hand
     /// order and the nodelocked hands (Pio's `show_locked_combos`); `None` when the decision has none. Below a card an
     /// isomorphic build left out, the twin's lock read through the suit swap, so a restore gives the same lock.
-    pub fn lock_at(&self, path: &str) -> Result<Option<(Vec<Vec<f64>>, Vec<bool>)>, String> {
+    pub fn lock_at(&self, path: &str) -> Result<Option<NodeLock>, String> {
         self.game_at(path, |g| {
             let v = g.walk_path(path)?;
             let tp::tree::Node::Action(a) = v.node else {

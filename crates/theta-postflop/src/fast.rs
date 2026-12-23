@@ -1280,8 +1280,8 @@ mod tests {
                 for _ in 0..10 {
                     g.iterate();
                 }
-                assert!(!(g.exploitability_fast().0 <= 1e9), "16-bit {compressed}, after {before}: a target is met");
-                assert!(!(g.exploitability().0 <= 1e9), "16-bit {compressed}, after {before}: a target is met (reference walk)");
+                assert!(!matches!(g.exploitability_fast().0.partial_cmp(&1e9), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)), "16-bit {compressed}, after {before}: a target is met");
+                assert!(!matches!(g.exploitability().0.partial_cmp(&1e9), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)), "16-bit {compressed}, after {before}: a target is met (reference walk)");
             }
         }
     }

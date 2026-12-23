@@ -392,13 +392,13 @@ impl Generator {
             // any total, and fewer chips than the table holds gave the other tables negative stacks. Fixed: the
             // total must exceed the table's chips.
             let table = if compat.is_hrc() { active_average / 100.0 * n as f64 } else { sum as f64 };
-            if !(total as f64 - table > 0.0) {
+            if (total as f64 - table).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
                 return Err("Total Chips is too small".into());
             }
         }
         if let Some(average) = g.average {
             let table = if compat.is_hrc() { active_average / 100.0 * n as f64 } else { sum as f64 };
-            if !(100.0 * average * g.players as f64 - table > 0.0) {
+            if (100.0 * average * g.players as f64 - table).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
                 return Err("Chip Avg. is too small".into());
             }
         }

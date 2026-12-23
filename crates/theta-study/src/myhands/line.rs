@@ -114,7 +114,7 @@ pub fn push_fold_decision(h: &Value, hero: usize, antes: &[f64]) -> Result<(), &
 pub fn prizes_per_bb(h: &Value, payouts: &[f64], hero: usize, opponent: usize, posted: &[f64]) -> Option<f64> {
     let bb = h["big_blind"].as_f64().filter(|x| *x > 0.0)?;
     let pot: f64 = posted.iter().sum();
-    if !(pot > 0.0) || hero == opponent {
+    if pot.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) || hero == opponent {
         return None;
     }
     let after = |winner: usize| -> Vec<f64> {

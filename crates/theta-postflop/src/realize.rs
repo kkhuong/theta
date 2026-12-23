@@ -755,7 +755,7 @@ fn subgame_samples(game: &Game, o: &SubOptions) -> Result<Vec<SubSample>, String
                 (a.invested, a.pot + a.invested[0] + a.invested[1], crate::cards::board_str(&node.board), node.reach.clone())
             };
             let behind = game.cfg.eff_stack - invested[0].max(invested[1]);
-            if !(behind > 0.0) {
+            if behind.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
                 continue;
             }
             // Check-down of the node: its ranges on its board, no bets.
@@ -780,7 +780,7 @@ fn subgame_samples(game: &Game, o: &SubOptions) -> Result<Vec<SubSample>, String
                     check.t.hands[p].iter().zip(&down).map(|(&(x, y), &d)| (crate::cards::combo_index(x, y), d)).collect();
                 let (mut num, mut den) = (0.0, 0.0);
                 for (h, &(x, y)) in game.t.hands[p].iter().enumerate() {
-                    if !(w[h] > 0.0) || !ev[h].is_finite() || !br[h].is_finite() {
+                    if w[h].partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) || !ev[h].is_finite() || !br[h].is_finite() {
                         continue;
                     }
                     num += w[h] * (br[h] - ev[h]);
@@ -1086,7 +1086,7 @@ mod tests {
         let r = [Range::parse("AA-99,AK,AQ,KQ").unwrap(), Range::parse("JJ-66,AJ,KJ,QJ,JT").unwrap()];
         let solve = |device| solve_flop_evs_on(device, "Ks 7d 2c", 10.0, 20.0, &bets(), [&r[0].0, &r[1].0], 0.0, 60, FlopPayoff::Chips);
         POISON_CHECK.with(|n| n.set(true));
-        let why = solve(FlopDevice::Cpu).err().expect("refused");
+        let why = solve(FlopDevice::Cpu).expect_err("refused");
         assert!(why.contains("not a number"), "{why}");
         let cpu = solve(FlopDevice::Cpu).unwrap();
         assert!(cpu.evs.exploitability.is_finite());

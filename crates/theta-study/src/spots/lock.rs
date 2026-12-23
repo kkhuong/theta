@@ -728,7 +728,7 @@ fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: &mut Edit) 
     }
     let mut out = Vec::new();
     for p in todo {
-        if spot.locked.iter().any(|l| *l == p) {
+        if spot.locked.contains(&p) {
             continue;
         }
         edit.remember(spot, &p)?;
