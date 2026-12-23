@@ -1,0 +1,60 @@
+# Landing the zero-reach fix (2026-12-23)
+
+Branch `theta-cloud-zero-reach-land-1223`, from origin/main (0cc292bc). Settings: fast-test profile, Linux x86-64, 4
+cores; ante structure of each case as the golden cases define it (no solver setting changed).
+
+## What merged
+
+- `theta-zero-reach-fix` (2-player CFR walks update the traverser's own decisions below nodes the opponent no longer
+  reaches; results/b200_stall_2026-12-23, results/zero_reach_fix_2026-12-23).
+- `theta-multiway-zero-reach` (the same fix for the 3-way solver on CPU, Metal and CubeCL, including its two approved
+  test changes: `multiway_correctness::isomorphism_same_values` at 12 iterations, and the low-memory `check_twins`
+  bar against the CPU's own spread; its `postflop_multiway` golden re-record, commit 62c095d, kept as it is).
+  results/multiway_zero_reach_2026-12-23.
+- `theta-quality-zero-reach` (the quality-suite A/B and the new b200 stall spot). results/quality_zero_reach_2026-12-23.
+- No merge conflicts. No other test relaxed.
+
+## Goldens traced (13 `golden_api` cases)
+
+Method: the merged tree fails exactly these 13 cases (plus `postflop_multiway`, already re-recorded by the 3-way
+branch). The same tree with only `crates/theta-postflop/src` checked out at origin/main matches **all 13 old goldens
+again** (only `postflop_multiway` differs, as the 3-way re-record predicts). So each difference comes from the fix.
+Each was re-recorded in its own commit (f472fa0a). One line each:
+
+- `my_hands`: C-bet flop solve frequency 37.0 % to 37.9 %; reason texts move by up to 0.26 bb (the hero's spot is solved by the 2-player solver).
+- `my_hands_icm`: the same spot with ICM; the hero hand's bet mix 27.4 % to 21.3 % and the EVs of its actions move most (largest: a low-frequency action's EV, -93 to -206 chips of ICM value): a single-hand mixed spot that the frozen strategy sums had left unsettled; a `who` breakdown key appears or disappears with the new mix.
+- `play_session`: Theta's own postflop decisions re-solved; action frequencies move by under one point (fold 95.9 % to 95.1 %), movement figures by up to 2 pp, grid hashes change.
+- `play_tournament`: the river median exploitability figure 5.98 % to 5.52 % (lower, as the fix predicts).
+- `postflop_auto_sizing`: EVs move by up to 2.4e-5 chips (grid action EVs only).
+- `postflop_patterns`: pattern percentages move by about a point; two pattern lines swap order (equal-ranked scores 0.72 and 0.19 trade places) so their text fields differ.
+- `postflop_raise_levels`: numbers move by up to 6e-7.
+- `postflop_report`: root movement figures move by up to 1.8 pp and the in-short lines' percentages by one point.
+- `postflop_report_settle_off`: one EV moves by 1e-8.
+- `postflop_save_load`: game values move by 2e-4 chips; saved file sizes change (180,630 to 174,380 bytes), because the compact save stores sums that are no longer frozen at zero; grid EVs at low-reach nodes move by up to 2.8.
+- `postflop_solve_node`: root game value 82.9125 to 82.9126; per-hand EVs at deeper nodes move by up to 1.3 chips.
+- `postflop_turn_cards`: OOP EV 8.896 to 8.902; per-turn-card EVs move by up to 0.45.
+- `study_modes`: exploitability figures move by up to 0.007 % of the pot; EVs by 5e-4.
+
+The largest single moves are EVs of low-frequency actions or of hands at nodes the opponent rarely reaches, which is
+where the old frozen sums were wrong. No case changed in structure beyond the keys and orderings noted above.
+
+## Accuracy
+
+No default solve missed its exploitability target within its cap because of the fix: the quality suite (Mac A/B,
+results/quality_zero_reach_2026-12-23) reaches every spot's target (the stall spot 6.71 % to 0.20 %), and the CPU suites
+pass. **No iteration cap was raised**; no target or tolerance changed; no test iterations cut.
+
+## Quality baseline
+
+`results/quality_suite/baseline-macos-aarch64.json` re-recorded (own commit) from the fix build's Mac A/B run (48 spots
+plus the new `3bp_co_btn_Ts8c4d_b80_b200`). The 4 preflop flags on base come from earlier preflop merges, not the fix
+(results/quality_zero_reach_2026-12-23). `3way_turn_Kh7d2c5s` and `3way_river_Kh7d2c5s9h` keep their 2026-12-22 entries
+(unfixed 3-way solver): they need a Mac re-run with the 3-way fix.
+
+## Tests
+
+- `cargo test --profile fast-test -p theta-postflop -p theta-api -p theta-preflop --no-fail-fast`: all pass except
+  `golden_api` shard 0 (`models_vault`: the `sqlite3` program was missing in the container); after installing it,
+  `golden_api` passes 6 of 6.
+- `scripts/pre-ci.sh`: see below.
+- Not run here: Metal (no Mac); the Metal checks stay owed. CubeCL on NVIDIA not run in this task.
