@@ -209,7 +209,8 @@ mod tests {
     /// slope flattens (CFR's usual shape) and one that steepens, with fewer checks; never earlier.
     #[test]
     fn same_stop_with_fewer_checks() {
-        let curves: Vec<(&str, Box<dyn Fn(u64) -> f64>)> = vec![
+        type Curve = Box<dyn Fn(u64) -> f64>;
+        let curves: Vec<(&str, Curve)> = vec![
             ("t^-1", Box::new(|t| 100.0 / t as f64)),
             ("t^-0.7", Box::new(|t| 40.0 * (t as f64).powf(-0.7))),
             ("t^-1.6", Box::new(|t| 900.0 * (t as f64).powf(-1.6))),
