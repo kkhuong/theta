@@ -337,8 +337,9 @@ export function createStudy({ onFilter } = {}) {
   let blkAction = null;
   let blkShow = store.get('study.blkShow', 'freq');
   let blkCard = null;
-  const pts = (f) => fmt.signed(f * 100, 0);
-  const evd = (v) => (v == null ? '–' : fmt.signed(v, 1));
+  const zero = (t) => (/[1-9]/.test(t) ? t : t.replace(/^[+−]/, '')); // no "−0" or "+0.0"
+  const pts = (f) => zero(fmt.signed(f * 100, 0));
+  const evd = (v) => (v == null ? '–' : zero(fmt.signed(v, 1)));
   function drawBlockers() {
     const hands = (node?.hands || []).filter((x) => x.weight > 0);
     const opp = node?.player === 'OOP' ? 'ip' : 'oop';
@@ -354,7 +355,7 @@ export function createStudy({ onFilter } = {}) {
     const text = (c) => {
       const v = gridValue(c, blkShow, blkAction);
       if (v == null) return '';
-      return blkShow === 'ev' ? fmt.signed(v, 1) : blkShow === 'value' ? fmt.pct(v) : pts(v);
+      return blkShow === 'ev' ? evd(v) : blkShow === 'value' ? fmt.pct(v) : pts(v);
     };
     const color = (c) => {
       const v = gridValue(c, blkShow, blkAction);
@@ -390,7 +391,7 @@ export function createStudy({ onFilter } = {}) {
     const showSeg = h('div', { class: 'row st-bk-ctl' }, h('span', { class: 'small muted' }, 'Show'),
       segmented([['freq', 'Frequency Δ', 'How much more or less often the combos holding the card take the action, in points'], ['ev', 'EV Δ', 'The action\'s EV for the combos holding the card minus the range\'s, in bb'], ['value', 'Blocks value', 'Share of the other range\'s value hands the card removes']],
         blkShow, (v) => { blkShow = v; store.set('study.blkShow', v); drawBlockers(); }, { label: 'Blockers grid shows', small: true }));
-    const legend = h('div', { class: 'st-bk-key small muted' }, h('span', null, blkShow === 'value' ? 'removes less' : 'less often'), h('span', { class: 'st-bk-bar', 'aria-hidden': 'true' }), h('span', null, blkShow === 'value' ? 'removes more' : 'more often'));
+    const legend = h('div', { class: 'st-bk-key small muted' }, h('span', null, blkShow === 'value' ? 'removes less' : blkShow === 'ev' ? 'less EV' : 'less often'), h('span', { class: 'st-bk-bar', 'aria-hidden': 'true' }), h('span', null, blkShow === 'value' ? 'removes more' : blkShow === 'ev' ? 'more EV' : 'more often'));
 
     // ---- the selected card's panel
     const cardPanel = () => {

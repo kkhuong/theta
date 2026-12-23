@@ -2020,8 +2020,9 @@ on to see how the other player adapted.
   the time), shown as what the call gains over the fold: **Ahead** (`value`), **Catches up** (`draw`), **Chops**
   (`split`, shown only when nonzero somewhere), **Loses** (`pays`) and **Loses later** (`bloat`), which add to
   Call − Fold = EV(call) − EV(fold) (the Parts check tile is the largest gap). Tiles: Call − Fold, pot odds, EQR needed
-  (pot odds over EQ), best action, parts check. Below: the selected class's parts with bars, the table by hand class
-  (combos, how often it folds and calls, the five parts, Call − Fold) and the 13 x 13 grid coloured by Call − Fold
+  (pot odds over EQ), best action, parts check. EQR (call) is the call's own EQR, what it brings back over EQ times the pot
+  with the call in it, so it compares with EQR needed; under ICM both and the pot odds are left blank. Below: the selected class's parts with bars, the table by hand class
+  (its combos in small type, how often it calls, the five parts, Call − Fold, to one decimal; two and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
   (green: the call gains); click a cell to select the class. Chops needed no engine change: `postflop_why` already
   splits the same-hand ties out as the `split` part (GTOpen 1.56.1's idea).
 - **Cell height** (`H`, toolbar): Weight (the hand's weight), Normalized (relative to the heaviest hand, for thin

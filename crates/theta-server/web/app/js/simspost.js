@@ -13,7 +13,7 @@ import { run } from './api.js';
 import { h, clear, toast, kv } from './ui.js';
 import { createSimScreen, seg, cardChip, handPanel, ev2, pc1 } from './simscreen.js';
 import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
-import { foldModel, potOdds, eqrNeeded, bestOfTwo } from './foldmodel.js';
+import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
@@ -292,7 +292,6 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
 
   // ---------- Fold ----------
 
-  let foldHover = null;
   /** The fold side of a call: Call - Fold split into ahead, catches up, chops, loses, loses later (foldmodel.js). */
   function foldPanel(c) {
     const n = c.node;
@@ -314,8 +313,11 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const v = m.classes.get(cls);
     const rawIdx = (a) => (n.raw?.actions || []).findIndex((x) => x.token === a.token);
     const cell = n.cells?.[cls];
-    const odds = potOdds(n.pot, n.toCall);
+    // Pot odds and EQR are chip EV: under ICM the break-even call also pays the risk premium, so they are left blank.
+    const chips = model !== 'icm';
+    const odds = chips ? potOdds(n.pot, n.toCall) : null;
     const need = eqrNeeded(odds, cell?.equity);
+    const got = chips && v ? eqrOfCall(v.gain, n.pot, n.toCall, cell?.equity) : null;
     const evOf = (a) => cell?.actionEv?.[rawIdx(a)];
     const num = (x) => (x == null ? '–' : signed(x).replace('bb', ''));
     const tone = (x) => (x == null ? '' : x > 0.005 ? 'sm-good' : x < -0.005 ? 'sm-bad' : '');
@@ -328,19 +330,21 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       tile('Parts check', m.gap.toFixed(3), 'Largest difference between a combo\'s parts and its Call − Fold, in bb'));
     const facts = v ? h('div', { class: 'sm-fold-facts' },
       kvRow('Fold, call', `${pct(v.fold)}, ${pct(v.call)}`, `${cls} folds ${pct(v.fold)} of the time and calls ${pct(v.call)} of the time`),
-      kvRow('EQ', pc1(cell?.equity)), kvRow('EQR (call)', cell?.eqr != null ? pc1(cell.eqr) : '–'),
+      kvRow('EQ', pc1(cell?.equity)), kvRow('EQR (call)', pc1(got), 'What the call brings back over EQ times the pot with the call in it'),
       kvRow('EV Fold', evOf(fold) != null ? signed(evOf(fold)) : '–'), kvRow('EV Call', evOf(call) != null ? signed(evOf(call)) : '–')) : h('p', { class: 'sm-note' }, `${cls} is not in the range here`);
     // The selected class's parts, a bar each (bars share one scale).
     const maxPart = Math.max(1e-9, ...(v ? m.parts.map((p) => Math.abs(v.parts[p.key])) : [0]), ...(v ? [Math.abs(v.gain)] : [0]));
     const partsTbl = v ? h('table', { class: 'sm-tbl sm-fold-parts' }, h('tbody', null,
       m.parts.map((p) => h('tr', null, h('td', { title: p.tip }, p.label), h('td', { class: 'sm-fold-bar' }, barOf(v.parts[p.key], maxPart)), h('td', { class: tone(v.parts[p.key]) }, num(v.parts[p.key])))),
       h('tr', { class: 'sm-why-gain' }, h('td', null, 'Call − Fold'), h('td', { class: 'sm-fold-bar' }, barOf(v.gain, maxPart)), h('td', { class: tone(v.gain) }, num(v.gain))))) : null;
-    // By kind of hand.
+    // By kind of hand: one decimal and only the call share, so the columns fit the panel (the rest is in the tooltips).
+    const one = (x) => signed(x, 1).replace('bb', '');
+    const part = (label, x) => h('td', { class: tone(x), title: `${label} ${signed(x)}` }, one(x));
     const kindTbl = h('table', { class: 'sm-tbl sm-fold-kinds' },
-      h('thead', null, h('tr', null, h('th', null, 'Hand class'), h('th', { title: 'Combos' }, 'Combos'), h('th', { title: 'How often the class folds, calls' }, 'Fold, call'), m.parts.map((p) => h('th', { title: p.tip }, p.label)), h('th', null, 'Call − Fold'))),
+      h('thead', null, h('tr', null, h('th', null, 'Hand class'), h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: p.tip }, p.label)), h('th', null, 'Call − Fold'))),
       h('tbody', null, m.kinds.map((k) => h('tr', null,
-        h('td', null, k.kind), h('td', null, (Math.round(k.combos * 10) / 10).toString()), h('td', null, `${pct(k.fold, 0)}, ${pct(k.call, 0)}`),
-        m.parts.map((p) => h('td', { class: tone(k.parts[p.key]) }, num(k.parts[p.key]))), h('td', { class: tone(k.gain) }, num(k.gain))))));
+        h('td', { title: `${Math.round(k.combos * 10) / 10} combos` }, k.kind, ' ', h('small', null, (Math.round(k.combos * 10) / 10).toString())), h('td', { title: `Folds ${pct(k.fold)} of the time, calls ${pct(k.call)} of the time` }, pct(k.call, 0)),
+        m.parts.map((p) => part(p.label, k.parts[p.key])), part('Call − Fold', k.gain)))));
     // The grid, coloured by Call - Fold.
     const grid = h('div', { class: 'sm-fold-grid', role: 'group', 'aria-label': 'Call minus fold by hand class' }, CLASS_NAMES.map((name) => {
       const x = m.classes.get(name);
@@ -350,7 +354,6 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       return b;
     }));
     const key = h('div', { class: 'sm-runkey' }, h('span', null, `${signed(-m.maxAbs)}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, signed(m.maxAbs)));
-    void foldHover;
     return h('div', null, h('div', { class: 'sm-why-t' }, `${cls}, ${n.actor} facing ${bb(n.toCall)}`),
       tiles, facts, partsTbl, h('div', { class: 'sm-why-t' }, 'By hand class'), kindTbl, grid, key,
       m.aside ? h('p', { class: 'sm-note' }, 'Call played half the time in a private copy (it is under 5% of the time here)') : null);

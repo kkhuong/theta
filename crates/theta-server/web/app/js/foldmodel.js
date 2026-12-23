@@ -9,6 +9,7 @@
 //   foldModel(why, classOf) -> { classes: Map, kinds: [], parts, showChops, gap, maxAbs }
 //   potOdds(pot, toCall) -> share of the pot the call must win
 //   eqrNeeded(odds, eq) -> the call's EQR where Call - Fold = 0
+//   eqrOfCall(gain, pot, toCall, eq) -> the call's EQR on that same pot (the node's EQR leaves the bet out of its pot)
 
 /** The five parts in the order shown, with the postflop_why part each reads. */
 export const FOLD_PARTS = [
@@ -82,6 +83,14 @@ export function potOdds(pot, toCall) {
 /** The EQR where the call breaks even with the fold: pot odds over EQ. */
 export function eqrNeeded(odds, eq) {
   return odds != null && eq > 0 ? odds / eq : null;
+}
+
+/**
+ * The call's own EQR: what it brings back (Call - Fold plus the chips it puts in) over EQ times the pot with the call in
+ * it. Comparable with eqrNeeded: equal exactly where Call - Fold is 0. Chip EV only.
+ */
+export function eqrOfCall(gain, pot, toCall, eq) {
+  return gain != null && eq > 0 && pot + toCall > 0 ? (gain + toCall) / (eq * (pot + toCall)) : null;
 }
 
 /** The sign of Call - Fold in a word for the tile: the better of the two actions. */
