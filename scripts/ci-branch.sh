@@ -19,6 +19,7 @@
 # minutes): for iterating on that kernel without the whole CI. --prefix setup pushes `setup/NAME`, which runs only
 # setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-cubecl feature's build cost).
 # --prefix perf pushes `perf/NAME`, which runs only perf.yml (the speed-regression check on four OSes, ~10 minutes).
+# --prefix kani pushes `kani/NAME`, which runs only kani.yml (the Kani proofs of the unsafe code, ~15-20 minutes).
 #
 # Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished
 # run ("known failure on main", printed). 1: a new failure (the failing jobs are listed; logs:
@@ -59,7 +60,7 @@ git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null && 
 if [ -x "$CODE/theta/scripts/path-scan.sh" ] && git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null; then
   (cd "$CODE" && "$CODE/theta/scripts/path-scan.sh" "refs/remotes/$MIRROR/main" "$split") || { echo "ci-branch: refused, nothing pushed" >&2; exit 1; }
 fi
-case $prefix in ci|gpu|setup|perf) ;; *) echo "ci-branch: --prefix ci, gpu, setup or perf" >&2; exit 2 ;; esac
+case $prefix in ci|gpu|setup|perf|kani) ;; *) echo "ci-branch: --prefix ci, gpu, setup, perf or kani" >&2; exit 2 ;; esac
 git -C "$CODE" push -q -f "$MIRROR" "$split:refs/heads/$prefix/$name" || unavailable "push to $MIRROR $prefix/$name failed"
 echo "ci-branch: pushed $(git -C "$CODE" rev-parse --short "$split") as $prefix/$name; waiting for its run"
 cleanup() { [ $keep = 1 ] || git -C "$CODE" push -q "$MIRROR" ":refs/heads/$prefix/$name" 2>/dev/null || true; }
