@@ -189,11 +189,11 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
         let need = super::device::DEVICE_MARGIN.max(2.0 * noise(&times[0]).max(noise(&times[1])));
         let win = 1.0 - g / c;
         let agrees = gap <= nash_gpu::SOLVE_EV_TOLERANCE;
-        let choice = if agrees && win >= need {
-            json!("gpu")
-        } else {
-            json!("cpu")
-        };
+        // Measured and recorded, but the CPU stays the choice: the GPU is opt-in (`device: "gpu"`) while fictitious
+        // play's best response can take the other side of a near tie once the last bits differ (raise trees: EVs about
+        // 1e-4 apart after 100 iterations, results/preflop_gpu_2026-12-22), and a class covers every tree.
+        let faster = agrees && win >= need;
+        let choice = json!("cpu");
         let ms = |t: &[f64]| {
             t.iter()
                 .map(|x| (x * 1e4).round() / 10.0)
@@ -205,7 +205,8 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
             "choice": choice, "iterations": ITERATIONS, "players": players, "payoff": if icm { "icm 50/30/20" } else { "chip EV" },
             "stacks_bb": 12, "ante": "BB ante 1bb, posted first, from the stack",
             "cpu_runs_ms": ms(&times[0]), "gpu_runs_ms": ms(&times[1]), "win_vs_cpu": (win * 1e4).round() / 1e4,
-            "margin_needed": (need * 1e4).round() / 1e4, "agrees": agrees, "max_ev_gap": gap,
+            "margin_needed": (need * 1e4).round() / 1e4, "agrees": agrees, "gpu_faster": faster,
+            "note": "the GPU is opt-in (device gpu): fictitious play near ties, results/preflop_gpu_2026-12-22", "max_ev_gap": gap,
         }));
     }
     merge(s, "device", table, costs, detail);
@@ -243,9 +244,9 @@ mod tests {
         inject(Some((2, Fault::Error)));
         let r = timed(&base, 3, || Ok(()));
         inject(None);
-        let gpu_failed = r
-            .expect("the calibration goes on")
-            .expect_err("the GPU failed");
+        let Err(gpu_failed) = r.expect("the calibration goes on") else {
+            panic!("the GPU did not fail");
+        };
         assert!(
             gpu_failed.contains("the GPU failed at iteration"),
             "{gpu_failed}"
