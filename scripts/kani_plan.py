@@ -6,7 +6,9 @@
         every harness. --base REF: those whose covered code changed since the merge base with REF (the working tree
         included). --files F...: those covering any of these files (each taken as changed throughout). --light:
         leave out the heavy ones (over HEAVY_SECONDS on CI). --match: only the names matching REGEX.
-    snake scripts/kani_plan.py plan [--all | --base REF] [--match REGEX] [--max-jobs N] [--lanes L]
+        --passed FILE (also for plan): leave out the harnesses whose `NAME FINGERPRINT` line is in FILE (proved
+        before on this exact code: CI keeps the passes in its cache).
+    snake scripts/kani_plan.py plan [--all | --base REF] [--match REGEX] [--passed FILE] [--max-jobs N] [--lanes L]
         a GitHub Actions matrix (JSON, one line) that spreads the selected harnesses over at most N jobs (default 6)
         of L parallel provers each (default 4; `cargo kani -j L`) by measured time, longest first onto the least
         loaded lane: {"include": [{"job": "1", "harnesses": "a b", "seconds": 120}, ...]}; `{"include": []}` when
@@ -14,6 +16,9 @@
     snake scripts/kani_plan.py report LOG [NAME...]
         PASS / FAIL lines, with seconds, from the output of `cargo kani --output-format terse -j N` (unsafe-checks.sh
         runs it); exit 1 if a harness failed, or if one of the NAMEs expected did not report.
+    snake scripts/kani_plan.py fingerprint [NAME...]
+        `NAME FINGERPRINT` per harness (all, or the NAMEs): a hash of the global files, the files it covers whole,
+        and every line of its covered items that `--base` would count as a change to it (`fingerprint` below).
     snake scripts/kani_plan.py check
         the manifest against the code: every `#[kani::proof]` / `#[kani::proof_for_contract]` function listed once,
         every listed harness present, every covered item present in its file.
@@ -30,6 +35,7 @@ by a change to that item, to anything inside it, or to anything around it (an en
 top level); `FILE::PATH#contract` only by its attributes and signature (the `stub_verified` harnesses use the proved
 contract, not the body); `FILE` alone by any change to the file. A change to a file in GLOBAL runs every harness.
 """
+import hashlib
 import json
 import os
 import re
@@ -290,6 +296,73 @@ def hit(cover, f, path, line, it):
     return cpath.startswith(path + "::")
 
 
+# ---------------------------------------------------------------------------------------------------- fingerprints
+
+_lines_cache = {}
+
+
+def file_lines(f, src):
+    """[(line number, text, item path, item)] of the lines with code in a Rust file (comment-only and blank lines
+    left out), each with the innermost item around it."""
+    if f not in _lines_cache:
+        its, blank = items(src), blank_lines(src)
+        out = []
+        for i, ln in enumerate(src.split("\n"), 1):
+            if i in blank:
+                continue
+            it = innermost(its, i)
+            out.append((i, ln, it["path"] if it else "", it))
+        _lines_cache[f] = out
+    return _lines_cache[f]
+
+
+def global_files(m):
+    out = []
+    for g in m.get("global", []):
+        full = os.path.join(THETA, g.rstrip("/"))
+        if os.path.isdir(full):
+            out += sorted(os.path.relpath(os.path.join(d, x), THETA) for d, _, xs in os.walk(full) for x in xs)
+        else:
+            out.append(g.rstrip("/"))
+    return out
+
+
+def fingerprint(m, h):
+    """A hash of everything a harness proves over: the GLOBAL files whole, each `FILE` cover whole, and of the other
+    covered files every code line a change to which would select the harness (`hit`, as `list --base` decides: the
+    covered items, their enclosing items' own lines, the file's top level; for `#contract` covers the attributes and
+    signature only). Equal fingerprints: the code it proved is unchanged, so its proof stands (CI's cache of passes,
+    `--passed`)."""
+    d = hashlib.sha256()
+    d.update(f"harness {h['crate']} {h['path']}\n".encode())
+    glob = global_files(m)
+    files = sorted({c.partition("::")[0] for c in h["covers"]})
+    for f in glob + [f for f in files if f not in glob]:
+        d.update(f"== {f}\n".encode())
+        try:
+            with open(os.path.join(THETA, f), encoding="utf-8", errors="replace") as fh:
+                src = fh.read()
+        except FileNotFoundError:
+            d.update(b"(missing)\n")
+            continue
+        if f in glob or not f.endswith(".rs") or f in h["covers"]:
+            d.update(src.encode())
+            continue
+        covers = [c for c in h["covers"] if c.partition("::")[0] == f]
+        for i, ln, path, it in file_lines(f, src):
+            if any(hit(c, f, path, i, it) for c in covers):
+                d.update(ln.encode() + b"\n")
+    return d.hexdigest()[:20]
+
+
+def passed_set(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return {tuple(ln.split()[:2]) for ln in fh if len(ln.split()) >= 2}
+    except FileNotFoundError:
+        return set()
+
+
 def select(m, harnesses, base=None, files=None):
     if base is None and files is None:
         return harnesses
@@ -507,6 +580,13 @@ def main(argv):
         if "--match" in argv:
             pat = re.compile(argv[argv.index("--match") + 1])
             sel = [h for h in sel if pat.search(h["name"])]
+        if "--passed" in argv:
+            done = passed_set(argv[argv.index("--passed") + 1])
+            keep = [h for h in sel if (h["name"], fingerprint(m, h)) not in done]
+            if len(keep) < len(sel):
+                print(f"kani plan: {len(sel) - len(keep)} harnesses proved before on this exact code (--passed): "
+                      + " ".join(h["name"] for h in sel if h not in keep), file=sys.stderr)
+            sel = keep
         if cmd == "list":
             for h in sel:
                 print(f"{h['name']}\t{h['crate']}\t{h['path']}\t{h['seconds']}")
@@ -528,6 +608,15 @@ def main(argv):
         return rc
     if cmd == "check":
         return check(m, harnesses)
+    if cmd == "fingerprint":
+        want = set(argv[2:])
+        unknown = want - {h["name"] for h in harnesses}
+        if unknown:
+            sys.exit(f"kani_plan: no harness {' '.join(sorted(unknown))} in {MANIFEST}")
+        for h in harnesses:
+            if not want or h["name"] in want:
+                print(f"{h['name']} {fingerprint(m, h)}")
+        return 0
     if cmd == "reach":
         return reach(m, harnesses, argv[2], set(argv[3:]))
     print(__doc__)

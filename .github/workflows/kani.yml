@@ -4,7 +4,10 @@
 #
 # The `plan` job picks the harnesses (all of them, or with `base` only those whose covered code changed since that
 # commit: scripts/kani_plan.py) and spreads them over at most 6 jobs of 4 provers each by measured time, longest
-# first, so the whole run takes about as long as its slowest job; nothing to prove, no prover job. Called by ci.yml
+# first, so the whole run takes about as long as its slowest job; nothing to prove, no prover job. A harness already
+# proved on exactly this code is left out too: every prover job that passes records its harnesses' fingerprints
+# (`kani_plan.py fingerprint`: a hash of the code each one covers), the `record` job adds them to the cache
+# `kani-passed-*`, and the next plan skips those (`--passed`). `force` (on demand) proves everything. Called by ci.yml
 # (weekly and on demand: everything; a pull request and main's push: what changed), and on its own for a push to
 # kani/** (`scripts/ci-branch.sh REF --prefix kani`), which runs every harness and nothing else. GitHub's
 # ubuntu-24.04 runner for a public repository has 4 CPUs and 16 GB.
@@ -20,6 +23,11 @@ on:
         type: string
         default: ""
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Prove every harness, also those proved before on the same code"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,6 +54,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: ${{ inputs.base != '' && '0' || '1' }}
+      - name: The harnesses proved before (fingerprints)
+        if: ${{ !inputs.force }}
+        uses: actions/cache/restore@v4
+        with:
+          path: kani-passed.txt
+          key: kani-passed-${{ github.run_id }}
+          restore-keys: kani-passed-
       - id: plan
         env:
           BASE: ${{ inputs.base }}
@@ -53,6 +68,7 @@ jobs:
           python3 scripts/kani_plan.py check
           # A base that is not in the history (a force-push, a new branch: 000...) runs everything.
           if [ -n "$BASE" ] && git rev-parse -q --verify "$BASE^{commit}" > /dev/null; then sel=(--base "$BASE"); else sel=(--all); fi
+          [ ! -f kani-passed.txt ] || sel+=(--passed kani-passed.txt)
           m=$(python3 scripts/kani_plan.py plan "${sel[@]}" --max-jobs 6 --lanes 4)
           echo "matrix=$m" >> "$GITHUB_OUTPUT"
           if [ "$m" = '{"include":[]}' ]; then echo "any=false" >> "$GITHUB_OUTPUT"; else echo "any=true" >> "$GITHUB_OUTPUT"; fi
@@ -99,3 +115,46 @@ jobs:
         env:
           HARNESSES: ${{ matrix.harnesses }}
         run: python3 scripts/kani_plan.py reach target/kani $HARNESSES
+      - name: Record the proved harnesses' fingerprints
+        env:
+          HARNESSES: ${{ matrix.harnesses }}
+        run: python3 scripts/kani_plan.py fingerprint $HARNESSES > passed-${{ matrix.job }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kani-passed-${{ matrix.job }}
+          path: passed-${{ matrix.job }}.txt
+          retention-days: 1
+
+  # The passes of this run (the prover jobs that succeeded) join the cache of fingerprints, for the next plan.
+  record:
+    needs: [plan, kani]
+    if: ${{ always() && needs.plan.outputs.any == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: kani-passed.txt
+          key: kani-passed-${{ github.run_id }}
+          restore-keys: kani-passed-
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kani-passed-*
+          path: new
+          merge-multiple: true
+      - id: merge
+        run: |
+          shopt -s nullglob
+          new=(new/*.txt)
+          if [ ${#new[@]} = 0 ]; then echo "no prover job passed: nothing to record"; echo "save=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          touch kani-passed.txt
+          # Newest first, one line per fingerprint, at most 20000 lines (about 1 MB).
+          cat "${new[@]}" kani-passed.txt | awk 'NF >= 2 && !seen[$0]++' | head -n 20000 > merged.txt
+          mv merged.txt kani-passed.txt
+          echo "recorded $(cat "${new[@]}" | wc -l) passes; $(wc -l < kani-passed.txt) in the cache"
+          echo "save=true" >> "$GITHUB_OUTPUT"
+      - if: steps.merge.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: kani-passed.txt
+          key: kani-passed-${{ github.run_id }}-${{ github.run_attempt }}

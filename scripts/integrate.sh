@@ -690,13 +690,40 @@ server_tests() {
     || { gate_fail "theta-website tests ($(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//'))"; return 1; }
   gate_pass "theta-website tests: $(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//')"
 }
+# The unsafe heavy checks (Miri, ASan, Kani's light harnesses: up to two hours) run once per content: a pass records
+# a hash in $UNSAFE_CACHE (one per line), and a later run with the same hash skips them ("cached pass"). The hash
+# covers the changed modules' names (what --changed checks), the content of every module with unsafe sites
+# (check_unsafe.py files), the check scripts and manifests, Cargo.lock, rust-toolchain.toml and the toolchains
+# (stable, nightly for Miri, cargo-kani). INTEGRATE_UNSAFE_CACHE=off always runs them.
+UNSAFE_CACHE=${INTEGRATE_UNSAFE_CACHE:-$CODE/.theta-unsafe-cache}
+unsafe_modules() { snake scripts/check_unsafe.py modules --base origin/main; }
+unsafe_files() { snake scripts/check_unsafe.py files; }
+unsafe_tools() { rustc -V 2>&1; rustup run nightly rustc -V 2>&1; cargo kani --version 2>&1; }
+unsafe_hash() { # CHANGED-MODULES: run in $THETA
+  local f
+  { echo "changed: $1"; echo "checks: --changed"
+    for f in $(unsafe_files | sort) scripts/unsafe-checks.sh scripts/check_unsafe.py scripts/kani_plan.py \
+        safety/unsafe_sites.toml safety/kani_harnesses.toml Cargo.lock rust-toolchain.toml; do
+      [ -f "$f" ] && { echo "== $f"; cat "$f"; }
+    done
+    unsafe_tools
+  } | shasum -a 256 | cut -c1-16
+}
+unsafe_heavy_run() { # CHANGED-MODULES
+  wait_bench
+  scripts/unsafe-checks.sh --changed origin/main >>"$LOG" 2>&1 || { gate_fail "unsafe heavy checks: Miri / ASan / Kani on $1 (see log)"; return 1; }
+  gate_pass "unsafe heavy checks (Miri, ASan, Kani where installed): $1"
+}
 unsafe_heavy() {
   step "unsafe heavy checks"
-  local umods; umods=$(snake scripts/check_unsafe.py modules --base origin/main)
+  local umods h; umods=$(unsafe_modules | tr '\n' ' ' | sed 's/ $//')
   if [ -z "$umods" ]; then gate_pass "unsafe heavy checks: no module with unsafe sites changed"; return 0; fi
-  wait_bench
-  scripts/unsafe-checks.sh --changed origin/main >>"$LOG" 2>&1 || { gate_fail "unsafe heavy checks: Miri / ASan / Kani on $(echo $umods) (see log)"; return 1; }
-  gate_pass "unsafe heavy checks (Miri, ASan, Kani where installed): $(echo $umods)"
+  if [ "${INTEGRATE_UNSAFE_CACHE:-}" = off ]; then unsafe_heavy_run "$umods"; return; fi
+  h=$(unsafe_hash "$umods")
+  if grep -qx "$h" "$UNSAFE_CACHE" 2>/dev/null; then gate_pass "unsafe heavy: cached pass for $h ($umods)"; return 0; fi
+  unsafe_heavy_run "$umods" || return 1
+  echo "$h" >>"$UNSAFE_CACHE"
+  echo "unsafe heavy: recorded the pass of $h in $UNSAFE_CACHE" >>"$LOG"
 }
 # INTEGRATE_FAKE_GATES=1 (scripted tests of the train machinery in a scratch repository only: refused for the real
 # ~/Code): every local gate passes after INTEGRATE_FAKE_SLEEP seconds (default 1); INTEGRATE_CI_CMD stands in for
@@ -711,9 +738,14 @@ if [ "${INTEGRATE_FAKE_GATES:-0}" = 1 ]; then
     fi
     gate_pass "$1 (fake)"
   }
-  for g in check_arch build_bins check_docs affected stale_paths app_smoke unsafe_heavy theta_check suite server_tests; do
+  for g in check_arch build_bins check_docs affected stale_paths app_smoke unsafe_heavy_run theta_check suite server_tests; do
     eval "$g() { fake_gate $g; }"
   done
+  # The unsafe heavy cache runs for real over fakes: every crates/ file that says "unsafe" counts as changed and as a
+  # module with unsafe sites; no toolchain in the hash.
+  unsafe_modules() { git grep -l unsafe -- crates; }
+  unsafe_files() { git grep -l unsafe -- crates; }
+  unsafe_tools() { echo fake; }
 fi
 gates() { # TIER [nightly]
   GATE_FAIL=

@@ -636,8 +636,16 @@ not depend on the machine.
   on macOS) and the `kani` job (`.github/workflows/kani.yml`: ubuntu-24.04, Kani 0.68.0 pinned; a plan job picks
   the harnesses and spreads them by measured time over up to 6 jobs of 4 provers, 15 min per harness: every harness
   on the Monday schedule, workflow_dispatch and a push to kani/** (`scripts/ci-branch.sh REF --prefix kani`); only
-  the harnesses whose covered code changed on a pull request and on main's push, after the merge). A failure fails
-  the workflow. check-arch group 8 (`scripts/check_unsafe.py`, `scripts/kani_plan.py check`) runs in the `test`
+  the harnesses whose covered code changed on a pull request and on main's push, after the merge; and never one
+  already proved on exactly the same code: each passing prover job records its harnesses' fingerprints, `kani_plan.py
+  fingerprint`, a hash of the code each covers, in the Actions cache `kani-passed-*`, and the plan leaves those out,
+  `--passed`; dispatch kani.yml with `force` to prove everything). A failure fails the workflow.
+  **integrate.sh caches the local unsafe heavy checks** (2026-12-22; Miri, ASan and Kani took 1.8 hours in one
+  train): a pass records a hash in `~/Code/.theta-unsafe-cache` (one per line) of the changed modules' names, the
+  content of every module with unsafe sites (`check_unsafe.py files`), the check scripts, both manifests, Cargo.lock
+  and the toolchains (stable, nightly, cargo-kani); a train with the same hash logs "unsafe heavy: cached pass for
+  HASH" and skips them. `INTEGRATE_UNSAFE_CACHE=off` always runs them; deleting the file clears the cache
+  (`scripts/test-integrate.sh` scenario 8 tests it). check-arch group 8 (`scripts/check_unsafe.py`, `scripts/kani_plan.py check`) runs in the `test`
   job's check-arch step. Keep the harness list in step across the unsafe_sites.toml `kani` fields and
   `safety/kani_harnesses.toml`.
 
