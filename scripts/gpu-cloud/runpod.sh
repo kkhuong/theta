@@ -303,7 +303,7 @@ resolve_code() {
   PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' ${excl[@]+"${excl[@]}"} | gzip -9 | base64 | tr -d '\n')
   if [ ${#PATCH_B64} -gt 81920 ]; then
     # Too big for the pod's environment: an ssh box takes it over ssh once ready (`push_patch`); a script pod cannot.
-    [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 80 KB): leave paths out with THETA_CODE_EXCLUDE="results", or push the branch with ci-branch.sh and pass --commit"
+    [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 80 KB): leave paths out with THETA_CODE_EXCLUDE=results, or push the branch with ci-branch.sh and pass --commit"
     PATCH_FILE=$(mktemp); echo "$PATCH_B64" | base64 -d > "$PATCH_FILE"; PATCH_B64=""
     note "code: the patch goes over ssh once the box is ready ($(wc -c < "$PATCH_FILE") bytes gzip)"
   fi
