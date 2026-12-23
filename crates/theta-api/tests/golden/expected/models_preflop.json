@@ -22,6 +22,7 @@
           0.0
         ],
         "iterations": 150,
+        "bunching": "folded",
         "nodes": [
           {
             "path": "[]",
@@ -373,6 +374,7 @@
           0.0
         ],
         "iterations": 150,
+        "bunching": "folded",
         "nodes": [
           {
             "path": "[]",
@@ -775,6 +777,7 @@
             0.000924446745
           ],
           "iterations": 450,
+          "bunching": "folded",
           "nodes": [
             {
               "path": "[]",
@@ -1119,6 +1122,7 @@
             9.50550587e-6
           ],
           "iterations": 150,
+          "bunching": "folded",
           "nodes": [
             {
               "path": "[]",
