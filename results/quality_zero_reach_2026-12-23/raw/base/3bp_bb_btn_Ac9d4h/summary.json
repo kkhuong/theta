@@ -1,0 +1,32 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "3bp_bb_btn_Ac9d4h": {
+      "name": "3bp_bb_btn_Ac9d4h",
+      "group": "3bp",
+      "op": "postflop_solve",
+      "exploitability": 0.20241699252624637,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 187.0,
+      "solve_s": 76.533166042,
+      "fingerprint": {
+        "/game_value/oop": 135.61950702495747,
+        "/game_value/ip": 89.3804945630389,
+        "/root/actions/*/frequency#0": 0.042296609302186275,
+        "/root/actions/*/frequency#1": 0.7644601248413603,
+        "/root/actions/*/frequency#2": 0.19324052727998292,
+        "/root/actions/*/frequency#3": 2.732078294505971e-6
+      },
+      "peak_rss_bytes": 486932480.0,
+      "time_spread": null,
+      "solve_s_all": [
+        76.533166042
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}
