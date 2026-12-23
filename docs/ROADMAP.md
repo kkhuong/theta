@@ -83,9 +83,11 @@ Not scheduled yet:
   picks the CPU by default; the user can always force the CPU (`THETA_DEVICE=cpu`). Phase 1 (branch
   `theta-gpu-everywhere-1`): one device decision and tuned-file format 3 for every path (`theta_runtime::device`), the
   shared CPU+GPU worker queue, realization rounds and leaf-net labels on Metal or CubeCL where measured faster and
-  within the CPU's one-step spread. **Preflop next** (plan item 9): the classes `preflop.mc`, `preflop.nash`,
-  `preflop.fgs` exist and answer "the CPU: no preflop GPU kernel yet" (`theta_runtime::device::decide_preflop`, the
-  hook a kernel replaces with its own refusals). Start from GTOpen's preflop Monte Carlo on the GPU (its 1.61, 1.63 and
+  within the CPU's one-step spread. **Preflop** (plan item 9): the first preflop kernel landed 2026-12-22 (branch
+  `theta-preflop-gpu`, class `preflop.nash`): the enumerated engine's three-way updates of each iteration on Metal in
+  double-float (theta-preflop `nash_gpu`; results/preflop_gpu_2026-12-22, design note for the rest in
+  handoff theta-2026-12-22/preflop-gpu.md); CubeCL for it, `preflop.mc` and `preflop.fgs` still answer "the CPU: no
+  preflop GPU kernel yet" (`theta_runtime::device::decide_preflop`). Monte Carlo: start from GTOpen's preflop Monte Carlo on the GPU (its 1.61, 1.63 and
   1.64: packed sample tables, equal ranges built once, big games in parts, one piece or parts chosen by the game's
   size), done Theta's way, with credit and a NOTICE entry if any code is copied (Apache-2.0).
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
@@ -432,7 +434,8 @@ Not scheduled yet:
 
 ## Future work (backburner)
 
-- **Preflop on the GPU (decided 2026-12-21: backburner, may revisit).** Written assessment, nothing built
+- **Preflop on the GPU (decided 2026-12-21: backburner; reversed 2026-12-22 by "GPU everywhere": the enumerated
+  engine's three-way updates run on Metal since then, above).** The 2026-12-21 assessment, kept for the other engines
   (results/preflop_speed_2026-12-20/README.md):
   - FGS / ICM and enumerated FP / CFR+ need f64 to meet ARCHITECTURE principle 8's bars. Apple GPUs have no f64
     (paired-f32 emulation costs ~10-20x per operation); consumer NVIDIA cards run f64 at 1/64 rate; only data-centre

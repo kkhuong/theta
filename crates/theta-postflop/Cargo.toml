@@ -26,7 +26,7 @@ libc = "0.2"
 [features]
 # Metal (Apple GPU) prototype of the DCFR loop (`gpu` module, macOS only). Off by default:
 # Linux and Windows builds never see these dependencies.
-gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
+gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/metal"]
 # (The CUDA / HIP runtime layer `gpu_rt`, feature `gpu-rt`, was removed 2026-12-22: never run on real hardware and no
 # solver used it; CubeCL's CUDA runtime is Theta's CUDA path.)
 # (The hand-written WGSL kernel, feature `gpu-wgpu`, was retired 2026-12-22: Theta's GPU paths are native Metal on the

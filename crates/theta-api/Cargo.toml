@@ -41,7 +41,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 [features]
 # postflop_solve on the Apple GPU (Metal; theta-postflop's `gpu` module) for river and turn trees:
 # `device: "auto" | "cpu" | "gpu"`. Off by default; macOS only (other systems ignore it).
-gpu = ["theta-postflop/gpu", "theta-study/gpu"]
+gpu = ["theta-postflop/gpu", "theta-study/gpu", "theta-preflop/gpu"]
 # postflop_solve on the CubeCL kernel: the GPU path off macOS (NVIDIA, AMD, Intel; the owner 2026-12-20). `gpu-cubecl`:
 # Vulkan / DX12 through CubeCL's wgpu runtime; `gpu-cubecl-cuda` adds CUDA (NVIDIA; bundled LLVM, a bigger build), tried
 # first; `gpu-cubecl-metal`: CubeCL's native Metal runtime, for THETA_GPU_KERNEL=cubecl on a Mac (comparison only).
