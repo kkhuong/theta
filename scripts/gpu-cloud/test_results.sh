@@ -82,7 +82,7 @@ mv "$T/rustc" "$T/bin/rustc"; "$R" fetch p1 >> "$T/out" 2>&1; rm "$T/bin/rustc"
 grep -q '^cpu_model: ' "$T/first" && grep -q '^cpu_threads: ' "$P" && grep -q '^gpu: ' "$P" && grep -q '^commit: ' "$P" && grep -q '^rustc' "$P" && [ ! -e "$P.1.old" ]; ok $? "the machine record comes with every copy, survives a cleared folder and gains the compiler"
 
 mkdir -p "$HOME/.ssh"; echo "ssh-ed25519 AAAA" > "$HOME/.ssh/id_ed25519.pub"
-THETA_GPU_DEPOSITED=30 "$R" launch --ssh --commit abc --results "$T/other" --dry-run --yes > "$T/out" 2>&1
+THETA_GPU_DEPOSITED=30 "$R" launch --ssh --commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --results "$T/other" --dry-run --yes > "$T/out" 2>&1
 # The pod's own command, taken from the request: it parses, and its machine step runs (its /root paths moved here).
 sed -n '/"cmd": \[/{n;p;}' "$T/out" | jq -r . > "$T/cmd"
 grep -o 'echo [A-Za-z0-9+/=]* | base64 -d > /root/machine_info.sh; bash /root/machine_info.sh .* | sed s/^/THETA-MACHINE:/;' "$T/cmd" | sed "s#/root/machine_info.sh#$T/mi.sh#g; s#/THETA-MACHINE:/#'/THETA-MACHINE:/'#" > "$T/step"
