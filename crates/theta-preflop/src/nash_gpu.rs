@@ -604,7 +604,18 @@ pub const GPU_MIN_WORK: u64 = 0;
 
 /// A flush's work in class pairs ([`GPU_MIN_WORK`]).
 pub fn work(batch: &Batch) -> u64 {
-    batch.heads.iter().map(|h| h.n_changed as u64 * if h.kind == TABLE { h.n_present as u64 } else { N as u64 }).sum()
+    batch
+        .heads
+        .iter()
+        .map(|h| {
+            h.n_changed as u64
+                * if h.kind == TABLE {
+                    h.n_present as u64
+                } else {
+                    N as u64
+                }
+        })
+        .sum()
 }
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]

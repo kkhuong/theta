@@ -68,7 +68,12 @@ impl Spot {
 }
 
 fn spots(profile: Profile) -> Vec<Spot> {
-    let s = |players, icm, tree, cfr| Spot { players, icm, tree, cfr };
+    let s = |players, icm, tree, cfr| Spot {
+        players,
+        icm,
+        tree,
+        cfr,
+    };
     let mut v = vec![
         s(6, false, TreeKind::PushFold, false),
         s(6, true, TreeKind::PushFold, false),
@@ -88,9 +93,16 @@ fn spots(profile: Profile) -> Vec<Spot> {
 /// The spot's solver: `players` at 12bb push/fold or 25bb on a 2.2bb / all-in tree (blinds 5,000 / 10,000), a BB ante
 /// of 1bb posted first, from the stack; ICM 50/30/20 or chip EV; the bunching effect as the default has it.
 pub(crate) fn spot(sp: Spot) -> Result<Solver, String> {
-    let Spot { players, icm, tree, .. } = sp;
-    let stack = if tree == TreeKind::Raise { 250_000 } else { 120_000 };
-    let mut setup = HandSetup::new(vec![stack; players], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+    let Spot {
+        players, icm, tree, ..
+    } = sp;
+    let stack = if tree == TreeKind::Raise {
+        250_000
+    } else {
+        120_000
+    };
+    let mut setup =
+        HandSetup::new(vec![stack; players], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
     setup.ante_type = AnteType::BigBlindAnteFirst;
     let model = if icm {
         EquityModel::Icm {
@@ -107,7 +119,14 @@ pub(crate) fn spot(sp: Spot) -> Result<Solver, String> {
             ..SimpleRules::default()
         }),
     };
-    let mut s = Solver::with_rules(setup, model, 3, sp.algorithm(), &rules, CheckRules::app(false))?;
+    let mut s = Solver::with_rules(
+        setup,
+        model,
+        3,
+        sp.algorithm(),
+        &rules,
+        CheckRules::app(false),
+    )?;
     s.set_bunching(Bunching::default_for(Compat::Fixed))?;
     Ok(s)
 }
@@ -259,7 +278,10 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
         let faster = agrees && win >= need;
         let pick = if faster { "gpu" } else { "cpu" };
         let choice = json!(if AUTO_MAY_CHOOSE_GPU { pick } else { "cpu" });
-        let flushes = answers[1].gpu().map_or(json!(null), |g| json!({"gpu": g.batches, "cpu_sparse": g.cpu_flushes, "min_work": g.min_work}));
+        let flushes = answers[1].gpu().map_or(
+            json!(null),
+            |g| json!({"gpu": g.batches, "cpu_sparse": g.cpu_flushes, "min_work": g.min_work}),
+        );
         let ms = |t: &[f64]| {
             t.iter()
                 .map(|x| (x * 1e4).round() / 10.0)
@@ -297,7 +319,15 @@ mod tests {
             assert!(s.gpu_exact(), "{sp:?}: only exact classes are measured");
             let class = s.gpu_class();
             assert_eq!(class.path, "preflop.nash");
-            assert!(class.key().ends_with(&format!("+alg={}+tree={}", nash_gpu::algorithm_name(sp.algorithm()), sp.tree.name())), "{}", class.key());
+            assert!(
+                class.key().ends_with(&format!(
+                    "+alg={}+tree={}",
+                    nash_gpu::algorithm_name(sp.algorithm()),
+                    sp.tree.name()
+                )),
+                "{}",
+                class.key()
+            );
         }
     }
 

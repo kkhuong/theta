@@ -11,7 +11,14 @@ use theta_runtime::compat::Compat;
 
 /// A push/fold fictitious-play class without bunching (the tests' plain class).
 fn pf_class(players: usize, bytes: usize, icm: bool) -> Class {
-    class(players, bytes, icm, TreeKind::PushFold, AlgorithmKind::FictitiousPlay, crate::bunching::Bunching::None)
+    class(
+        players,
+        bytes,
+        icm,
+        TreeKind::PushFold,
+        AlgorithmKind::FictitiousPlay,
+        crate::bunching::Bunching::None,
+    )
 }
 
 fn table() -> &'static preflop3::Table {
@@ -306,7 +313,10 @@ fn refusals_and_gpu_only() {
     let _serial = theta_runtime::tuning::device_test_guard();
     assert!(refusal(Compat::Hrc).unwrap().contains("HRC"));
     let c = pf_class(6, 1 << 20, false);
-    assert_eq!(c.key(), "preflop.nash/6/preflop/small/chipev/none/f32+alg=fp+tree=pushfold");
+    assert_eq!(
+        c.key(),
+        "preflop.nash/6/preflop/small/chipev/none/f32+alg=fp+tree=pushfold"
+    );
     assert_eq!(
         pf_class(9, 1 << 20, true).key(),
         "preflop.nash/9/preflop/small/icm/none/f32+alg=fp+tree=pushfold"
@@ -357,17 +367,38 @@ fn bunching_is_no_refusal() {
     use crate::bunching::Bunching;
     use theta_runtime::device::Choice;
     let _serial = theta_runtime::tuning::device_test_guard();
-    let c = class(3, 1 << 20, false, TreeKind::PushFold, AlgorithmKind::FictitiousPlay, Bunching::Folded);
-    assert_eq!(c.key(), "preflop.nash/3/preflop/small/chipev/folded/f32+alg=fp+tree=pushfold");
+    let c = class(
+        3,
+        1 << 20,
+        false,
+        TreeKind::PushFold,
+        AlgorithmKind::FictitiousPlay,
+        Bunching::Folded,
+    );
+    assert_eq!(
+        c.key(),
+        "preflop.nash/3/preflop/small/chipev/folded/f32+alg=fp+tree=pushfold"
+    );
     match ready() {
-        Ok(()) => assert_eq!(decide("gpu_only", &c, Compat::Fixed, true).unwrap().choice, Choice::Gpu),
-        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true).unwrap_err().contains(&why)),
+        Ok(()) => assert_eq!(
+            decide("gpu_only", &c, Compat::Fixed, true).unwrap().choice,
+            Choice::Gpu
+        ),
+        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true)
+            .unwrap_err()
+            .contains(&why)),
     }
     for (name, setup, _, model) in bunched_spots_all() {
         let mut s = Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap();
         s.set_bunching(Bunching::Folded).unwrap();
-        assert!(s.has_bunched_ends(), "{name}: the bunching effect applies to some two-way showdown");
-        assert!(!s.flush_reads_bunched(), "{name}: a flushed end reads a bunched table");
+        assert!(
+            s.has_bunched_ends(),
+            "{name}: the bunching effect applies to some two-way showdown"
+        );
+        assert!(
+            !s.flush_reads_bunched(),
+            "{name}: a flushed end reads a bunched table"
+        );
         assert!(s.gpu_class().key().contains("/folded/"), "{name}");
         match ready() {
             Ok(()) => s.use_gpu(true).unwrap(),
@@ -383,7 +414,11 @@ fn classes_split_by_tree_and_algorithm() {
     use crate::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
     let cfr = AlgorithmKind::CfrPlus { seed: 1 };
     let fp = AlgorithmKind::FictitiousPlay;
-    assert!(exact(TreeKind::PushFold, fp) && exact(TreeKind::PushFold, cfr) && exact(TreeKind::Raise, cfr));
+    assert!(
+        exact(TreeKind::PushFold, fp)
+            && exact(TreeKind::PushFold, cfr)
+            && exact(TreeKind::Raise, cfr)
+    );
     assert!(!exact(TreeKind::Raise, fp));
     let setup = HandSetup::new(vec![250_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
     let raise = TreeRules::Simple(SimpleRules {
@@ -396,11 +431,26 @@ fn classes_split_by_tree_and_algorithm() {
         (raise.clone(), cfr, "+alg=cfrplus+tree=raise", true),
         (raise.clone(), fp, "+alg=fp+tree=raise", false),
     ] {
-        let s = Solver::with_rules(setup.clone(), EquityModel::ChipEv { rake: None }, 3, algorithm, &rules, CheckRules::app(false)).unwrap();
+        let s = Solver::with_rules(
+            setup.clone(),
+            EquityModel::ChipEv { rake: None },
+            3,
+            algorithm,
+            &rules,
+            CheckRules::app(false),
+        )
+        .unwrap();
         let k = s.gpu_class().key();
-        assert!(k.starts_with("preflop.nash/3/preflop/") && k.ends_with(key), "{k}");
+        assert!(
+            k.starts_with("preflop.nash/3/preflop/") && k.ends_with(key),
+            "{k}"
+        );
         assert_eq!(s.gpu_exact(), is_exact, "{k}");
-        assert_eq!(theta_runtime::device::Class::parse(&k).unwrap().key(), k, "the key reads back");
+        assert_eq!(
+            theta_runtime::device::Class::parse(&k).unwrap().key(),
+            k,
+            "the key reads back"
+        );
     }
 }
 
@@ -411,16 +461,43 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
     use theta_runtime::device::Choice;
     let _serial = theta_runtime::tuning::device_test_guard();
     let bunching = crate::bunching::Bunching::Folded;
-    let fp_raise = class(6, 1 << 20, false, TreeKind::Raise, AlgorithmKind::FictitiousPlay, bunching);
-    let cfr_raise = class(6, 1 << 20, false, TreeKind::Raise, AlgorithmKind::CfrPlus { seed: 1 }, bunching);
+    let fp_raise = class(
+        6,
+        1 << 20,
+        false,
+        TreeKind::Raise,
+        AlgorithmKind::FictitiousPlay,
+        bunching,
+    );
+    let cfr_raise = class(
+        6,
+        1 << 20,
+        false,
+        TreeKind::Raise,
+        AlgorithmKind::CfrPlus { seed: 1 },
+        bunching,
+    );
     let table = serde_json::json!({ fp_raise.key(): "gpu", cfr_raise.key(): "gpu" });
     theta_runtime::tuning::with_override("device", table, || {
         let d = decide("auto", &fp_raise, Compat::Fixed, false).unwrap();
         assert_eq!(d.choice, Choice::Cpu, "{d:?}");
-        assert!(d.note.as_deref().is_some_and(|n| n.contains("raise tree")), "{d:?}");
+        assert!(
+            d.note.as_deref().is_some_and(|n| n.contains("raise tree")),
+            "{d:?}"
+        );
         if ready().is_ok() {
-            assert_eq!(decide("auto", &cfr_raise, Compat::Fixed, true).unwrap().choice, Choice::Gpu);
-            assert_eq!(decide("gpu", &fp_raise, Compat::Fixed, false).unwrap().choice, Choice::Gpu);
+            assert_eq!(
+                decide("auto", &cfr_raise, Compat::Fixed, true)
+                    .unwrap()
+                    .choice,
+                Choice::Gpu
+            );
+            assert_eq!(
+                decide("gpu", &fp_raise, Compat::Fixed, false)
+                    .unwrap()
+                    .choice,
+                Choice::Gpu
+            );
         }
     });
 }
@@ -430,9 +507,14 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
 /// two-way showdowns with folders (the bunching effect).
 fn bunched_spots_all() -> Vec<(&'static str, HandSetup, usize, EquityModel)> {
     use crate::betting::AnteType;
-    let fixed = |stacks: Vec<i64>, ante: i64| HandSetup::new(stacks, 10_000, 5_000, ante).with_compat(Compat::Fixed);
+    let fixed = |stacks: Vec<i64>, ante: i64| {
+        HandSetup::new(stacks, 10_000, 5_000, ante).with_compat(Compat::Fixed)
+    };
     let chip = EquityModel::ChipEv { rake: None };
-    let icm = |n: usize| EquityModel::Icm { payouts: [50.0, 30.0, 20.0, 10.0, 5.0][..n.min(5)].to_vec(), bounty: None };
+    let icm = |n: usize| EquityModel::Icm {
+        payouts: [50.0, 30.0, 20.0, 10.0, 5.0][..n.min(5)].to_vec(),
+        bounty: None,
+    };
     let mut chip3 = fixed(vec![100_000, 100_000, 100_000], 10_000);
     chip3.ante_type = AnteType::BigBlindAnteFirst;
     let icm3 = fixed(vec![150_000, 90_000, 60_000], 1_250);
@@ -440,7 +522,12 @@ fn bunched_spots_all() -> Vec<(&'static str, HandSetup, usize, EquityModel)> {
     chip6.ante_type = AnteType::BigBlindAnteFirst;
     let icm6 = fixed(vec![150_000, 90_000, 60_000, 120_000, 80_000, 100_000], 0);
     let chip9 = fixed(vec![120_000; 9], 1_250);
-    let mut icm9 = fixed(vec![150_000, 90_000, 60_000, 120_000, 80_000, 100_000, 130_000, 70_000, 110_000], 10_000);
+    let mut icm9 = fixed(
+        vec![
+            150_000, 90_000, 60_000, 120_000, 80_000, 100_000, 130_000, 70_000, 110_000,
+        ],
+        10_000,
+    );
     icm9.ante_type = AnteType::BigBlindAnteFirst;
     vec![
         ("chip3_bbante", chip3, 200, chip.clone()),
@@ -748,7 +835,7 @@ fn raise_trees_match_the_cpu() {
 #[test]
 #[cfg_attr(miri, ignore = "Metal")]
 fn bunched_flushes_match_the_twin_bit_for_bit() {
-    use crate::nash::gpu_capture;
+    use crate::nash::gpu::capture as gpu_capture;
     let _gpu = gpu_tests();
     if ready().is_err() {
         eprintln!("no Metal device; skipping");
@@ -757,7 +844,10 @@ fn bunched_flushes_match_the_twin_bit_for_bit() {
     let tables = DfTables::new(table());
     let (mut checked, mut worst) = (0usize, 0.0f64);
     for (name, setup, _, model) in bunched_spots_all() {
-        for algorithm in [AlgorithmKind::FictitiousPlay, AlgorithmKind::CfrPlus { seed: 1 }] {
+        for algorithm in [
+            AlgorithmKind::FictitiousPlay,
+            AlgorithmKind::CfrPlus { seed: 1 },
+        ] {
             let mut s = Solver::new(setup.clone(), model.clone(), 3, algorithm).unwrap();
             s.set_bunching(crate::bunching::Bunching::Folded).unwrap();
             s.use_gpu(true).unwrap();
@@ -775,17 +865,33 @@ fn bunched_flushes_match_the_twin_bit_for_bit() {
                     let len = if h.kind == TABLE { N * OUT } else { N * 2 };
                     let twin = reference_task(&f.batch, &tables, t);
                     let gpu = &f.raw[h.out as usize..][..len];
-                    let differ = gpu.iter().zip(&twin).filter(|(a, b)| a[0].to_bits() != b[0].to_bits() || a[1].to_bits() != b[1].to_bits()).count();
+                    let differ = gpu
+                        .iter()
+                        .zip(&twin)
+                        .filter(|(a, b)| {
+                            a[0].to_bits() != b[0].to_bits() || a[1].to_bits() != b[1].to_bits()
+                        })
+                        .count();
                     assert_eq!(differ, 0, "{name} {algorithm:?}: task {t}: {differ} of {len} results differ from the twin");
                     // The twin against the engine's f64 task: the task packed alone is the captured one (same
                     // lists, same hands), so the twin's results unpack against it.
                     let job = [f.jobs[t]];
                     let sub = Batch::pack(&as_jobs(&f.lists, &job));
                     sub.check().unwrap();
-                    assert_eq!((sub.heads[0].n_changed, sub.heads[0].n_present), (h.n_changed, h.n_present));
-                    assert_eq!(&sub.hands[..], &f.batch.hands[h.hands as usize..][..sub.hands.len()]);
+                    assert_eq!(
+                        (sub.heads[0].n_changed, sub.heads[0].n_present),
+                        (h.n_changed, h.n_present)
+                    );
+                    assert_eq!(
+                        &sub.hands[..],
+                        &f.batch.hands[h.hands as usize..][..sub.hands.len()]
+                    );
                     let got = sub.unpack(&twin).unwrap();
-                    worst = worst.max(worst_gap(&got, &cpu(&f.lists, &job, false), &cpu(&f.lists, &job, true)));
+                    worst = worst.max(worst_gap(
+                        &got,
+                        &cpu(&f.lists, &job, false),
+                        &cpu(&f.lists, &job, true),
+                    ));
                     checked += 1;
                 }
             }
@@ -808,7 +914,10 @@ fn bunched_whole_solves_match_the_cpu() {
         return;
     }
     for (name, setup, iterations, model) in bunched_spots_all() {
-        for algorithm in [AlgorithmKind::FictitiousPlay, AlgorithmKind::CfrPlus { seed: 1 }] {
+        for algorithm in [
+            AlgorithmKind::FictitiousPlay,
+            AlgorithmKind::CfrPlus { seed: 1 },
+        ] {
             let mut cpu = Solver::new(setup.clone(), model.clone(), 3, algorithm).unwrap();
             cpu.set_bunching(crate::bunching::Bunching::Folded).unwrap();
             let mut gpu = cpu.clone();
@@ -817,10 +926,16 @@ fn bunched_whole_solves_match_the_cpu() {
             cpu.iterate(iterations).unwrap();
             gpu.iterate(iterations).unwrap();
             let state = gpu.gpu().unwrap();
-            assert!(state.on && state.failure.is_none() && state.batches > 0 && state.cpu_flushes == 0, "{name}: {state:?}");
+            assert!(
+                state.on && state.failure.is_none() && state.batches > 0 && state.cpu_flushes == 0,
+                "{name}: {state:?}"
+            );
             let (strat, ev, ex) = gaps(&cpu, &gpu);
             eprintln!("bunched {name} {algorithm:?} {iterations} it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}");
-            assert!(ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE, "{name} {algorithm:?}: EV gap {ev:e}, exploitability gap {ex:e}");
+            assert!(
+                ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE,
+                "{name} {algorithm:?}: EV gap {ev:e}, exploitability gap {ex:e}"
+            );
         }
     }
 }
@@ -846,12 +961,19 @@ fn sparse_flushes_stay_on_the_cpu() {
     all_cpu.iterate(20).unwrap();
     let g = all_cpu.gpu().unwrap();
     assert!(g.batches == 0 && g.cpu_flushes > 0, "{name}: {g:?}");
-    assert_eq!(gaps(&cpu, &all_cpu), (0.0, 0.0, 0.0), "{name}: the CPU's answer");
+    assert_eq!(
+        gaps(&cpu, &all_cpu),
+        (0.0, 0.0, 0.0),
+        "{name}: the CPU's answer"
+    );
     let mut mixed = base.clone();
     mixed.use_gpu(true).unwrap();
     assert_eq!(mixed.gpu().unwrap().min_work, GPU_MIN_WORK);
     mixed.iterate(20).unwrap();
     let (_, ev, ex) = gaps(&cpu, &mixed);
-    eprintln!("{name}: default threshold {GPU_MIN_WORK}: {:?}; EV gap {ev:e}, exploitability gap {ex:e}", mixed.gpu().unwrap());
+    eprintln!(
+        "{name}: default threshold {GPU_MIN_WORK}: {:?}; EV gap {ev:e}, exploitability gap {ex:e}",
+        mixed.gpu().unwrap()
+    );
     assert!(ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE);
 }
