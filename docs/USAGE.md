@@ -2410,7 +2410,7 @@ against the reads, against the mixture, against adapting seats, and (heads-up, c
 
 **Play as model after the flop** (`postflop_play_as_model`; Postflop page, Play as model box). A model's postflop
 tendencies are locked onto every decision of one player of a solved spot (theta's kernel), fitted from the solved
-strategy, and the spot is solved again (`max_iterations` default the street's: 2000 on a flop, 1200 on a turn or a
+strategy (on all cores: each deal's subtree in parallel, the same locks as one thread's walk), and the spot is solved again (`max_iterations` default the street's: 2000 on a flop, 1200 on a turn or a
 river). Where the model (with the user's own nodelocks) fixes every decision of that player, the other player's
 answer is his exact best response, written in one walk over all cores (`run.exact_best_response: true`, no
 iterations; his EV is then the best-response value; results/model_lock_br_2026-12-22); where it leaves a decision

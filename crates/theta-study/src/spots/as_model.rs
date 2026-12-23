@@ -107,7 +107,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
 /// `p`, it is the exact best response, written in one walk (theta-postflop `Game::install_best_response`): no
 /// iterations, and the hero's EV is the best-response value. Before (results/model_lock_br_2026-12-22), the spot was
 /// solved again from the equilibrium's regrets and stopped at `accuracy`, the hero up to twice that below his best
-/// response. Elsewhere (a decision the model leaves free, a trusted read) it is solved again as before.
+/// response. Elsewhere (a decision the model leaves free, a trusted read) it is solved again, the other player's
+/// regrets from nothing (GTOpen's cold-hero restart, `Game::restart_cold_hero`): from the equilibrium's regrets he
+/// needed 2-3x the iterations and stopped with his EV further from his answer (results/cold_hero_2026-12-22).
 fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, check_every: Option<u64>, handle: &str) -> Result<Value, String> {
     let started = std::time::Instant::now();
     match spot.engine.with_game(|g| g.install_best_response(1 - p))? {
@@ -119,6 +121,7 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
                       "exploitability_pct": pct, "cancelled": false, "device": "cpu", "exact_best_response": true}))
         }
         Err(why) => {
+            spot.engine.with_game(|g| g.restart_cold_hero(1 - p))??;
             let mut run = run_solver(spot, accuracy, max_iterations, check_every, Some(handle))?;
             run["exact_best_response"] = json!(false);
             run["exact_best_response_refused"] = json!(why);

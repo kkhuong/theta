@@ -1281,6 +1281,56 @@ impl Game {
         self.restarts += 1;
     }
 
+    /// GTOpen's cold-hero restart (github.com/MatthewPDingle/GTOpen, Apache-2.0, crates/solver/src/warm.rs
+    /// `restart_after_locks` with a player model: `Kept::forgot`; the idea reimplemented here): after the other player's
+    /// game changed (a player model or a trusted read on him), `hero`'s regrets start from nothing, every average
+    /// starts again (locked hands keep their rows, as `restart_averaging`) and the DCFR clock goes back to 0. The
+    /// other player keeps his regrets where he is free. Regrets that speak for the equilibrium slow the hero's way to
+    /// his answer against the read; from nothing he finds it sooner (measured: results/cold_hero_2026-12-22). A
+    /// decision of the hero whose strategy lives in its rows (a whole-node lock, frozen hands) keeps them. Replaces a
+    /// pending restart (`restart_pending`).
+    pub fn restart_cold_hero(&mut self, hero: usize) -> Result<(), String> {
+        fn walk(n: &mut Node, hero: usize) {
+            match n {
+                Node::Action(a) => {
+                    if a.player == hero && !a.locked && a.frozen().is_none() {
+                        match a.packed.as_deref_mut() {
+                            Some(pk) => {
+                                let zero = vec![0f32; pk.entries()];
+                                pk.store_regrets(&zero, 0);
+                            }
+                            None => a.regrets.fill(0.0),
+                        }
+                    }
+                    a.children.iter_mut().for_each(|c| walk(c, hero));
+                }
+                // Shared river subtrees (compact storage): their 8-bit rows are the regrets of both players' river
+                // decisions under one deal; built for good first (below).
+                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| walk(c, hero)),
+                _ => {}
+            }
+        }
+        if hero > 1 {
+            return Err("hero: 0 (OOP) or 1 (IP)".into());
+        }
+        if self.t.fast_iso {
+            self.sync_isomorphic();
+        }
+        self.unshare_rivers();
+        // A parked low-memory game holds its regrets in the sums: back where the walk zeroes them, parked again after.
+        let parked = self.parked;
+        self.unpark_last_iterate();
+        walk(&mut self.root, hero);
+        self.restart_averaging(0);
+        self.clear_trust_sums();
+        self.kernel.aux = None;
+        self.restart_pending = false;
+        if parked {
+            self.park_last_iterate();
+        }
+        Ok(())
+    }
+
     /// Remove the lock at `path` (true if there was one). Its hands learn again from their
     /// regrets; the strategy sums keep the locked rows as history.
     pub fn unlock_strategy(&mut self, path: &str) -> Result<bool, String> {

@@ -222,7 +222,12 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
   all of it on the size nearest the model's usual size; then the fold share of what does not raise, likewise. Hands keep
   the solved strategy's order of preference; the locks are suit-symmetric, so a suit-isomorphic tree stays reduced.
 - A decision without a number for it stays free (it adapts). The user's own node locks are left as they are.
-- Then the spot is solved again (`max_iterations` 0: lock only, `postflop_resolve` later). `postflop_locks` returns the
+- Then the spot is solved again (`max_iterations` 0: lock only, `postflop_resolve` later): where the model fixes every
+  decision, the other player's exact best response in one walk; where it leaves one free, the other player's regrets
+  start from nothing (GTOpen's cold-hero restart, `Game::restart_cold_hero`; the averages and the DCFR clock restart
+  too, the modelled player keeps his regrets where he is free), as at each `postflop_trust` level below 1
+  (results/cold_hero_2026-12-22). The fit runs on all cores (each deal's subtree in parallel, the same locks as one
+  thread). `postflop_locks` returns the
   model (`model`: player, name, decisions locked, free, by kind, the evidence used); `postflop_trust` treats the
   modelled player as the read (the hero is the other player). `off: true` removes the model's locks.
 - **Reports**: `postflop_report` `villain_model: {model, player, aggressor, trust}` solves every flop with the model on
