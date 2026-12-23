@@ -48,6 +48,10 @@ impl Game {
         self.unshare_rivers();
         // A decision of the reduced tree stands for its suit twins, whose paths the walk never names: a `skip` that
         // leaves out one twin and not another (the user's nodelock on the 5h turn, not the 5d) needs the full tree.
+        // A dead-card river stands for other cards (`Builder::dead_rivers`), whose boards a model may read: full tree.
+        if super::symmetry::has_dead_rivers(&self.root) {
+            self.expand_isomorphic();
+        }
         if self.reduced {
             let perms = suit_perms(&self.t.sym);
             if !perms.is_empty() && skip_splits_twins(&self.root, player, &mut vec![("r:0".to_string(), None)], &perms, skip) {

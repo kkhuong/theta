@@ -1495,6 +1495,9 @@ impl GpuSolver {
                     // The cards left out (suit isomorphism): each reads its representative's value row with the
                     // traverser's hands permuted (`fast::chance_sum`'s mirrors).
                     for m in ch.mirrors.iter() {
+                        if m.pair == crate::tree::IDENTITY_PAIR {
+                            return Err("the GPU does not solve a tree with dead-card rivers (THETA_DEAD_RIVERS)".into());
+                        }
                         mirrors.push((v as u32, m.rep as u32, m.pair as u32, m.card as u32));
                     }
                 }
