@@ -72,6 +72,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`practice_grade`](#practice_grade) | Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table. |
 | [`practice_score`](#practice_score) | Practice: a round's score from its practice_grade answers (the first answer of each hand): hands played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses to deal again. |
 | [`postflop_best_size`](#postflop_best_size) | Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. |
+| [`postflop_auto_sizing`](#postflop_auto_sizing) | Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with a rich menu (default bets b20 b25 b33 b50 b70 b75 b80 b100 b125 b150 b200 and all-in; first raises r33 r55 r83 r120 and all-in, rNN = the call plus NN% of the pot after calling; or a GTO Wizard library preset), keep the best max_bets / max_raises sizes per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the reduced strategy, the opponent best-responding), re-solve and repeat until stable. |
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
 | [`postflop_report_save`](#postflop_report_save) | Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again. |
 | [`postflop_report_load`](#postflop_report_load) | Open a report file written by postflop_report_save: the flop report as postflop_report returned it, the turn and river reports, the arguments it was run with, its title and when it was saved. |
@@ -2162,6 +2163,33 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 | `refine` | boolean |  | `false` | Per flop, also solve halfway between the best size and each neighbour. |
 | `threads` | integer |  |  |  |
 | `size_menu` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone. |
+
+
+## postflop_auto_sizing
+
+Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with a rich menu (default bets b20 b25 b33 b50 b70 b75 b80 b100 b125 b150 b200 and all-in; first raises r33 r55 r83 r120 and all-in, rNN = the call plus NN% of the pot after calling; or a GTO Wizard library preset), keep the best max_bets / max_raises sizes per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the reduced strategy, the opponent best-responding), re-solve and repeat until stable. Returns the chosen sizes with how often each is used, the EV lost per player in bb and % of the pot against the rich tree, both solves' exploitability and the time; the simplified solve stays open (handle). Chip EV. Run it as a job.
+
+`theta --json call postflop_auto_sizing '{..}'` · `POST /api/postflop_auto_sizing` · MCP tool `postflop_auto_sizing`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `spot` | object | yes |  | postflop_solve's arguments (board, pot, stack, ranges; bets for the streets not chosen here, cap, chip_unit, rake...). Chip EV only. |
+| `streets` | any |  |  | The streets to choose sizes for, in order: "flop", "turn", "river" or a list (default: the board's street). Each later street is chosen with the earlier ones' sizes; every street rich at once would build a far bigger tree. |
+| `preset` | "theta" \| "gtow_mtt8_100" \| "gtow_mtt8_40" \| "gtow_mtt8_20" \| "gtow_hu_60" \| "gtow_simple" |  | `"theta"` | The rich menus per street. theta: bets "20,25,33,50,70,75,80,100,125,150,200,a", raises "33,55,83,120,a" on every street, one size per slot on the river. gtow_*: GTO Wizard's library menus (MTT 8-max 100/40/20bb, heads-up 60bb; per pot_type), the river one size per slot. gtow_simple: one size per slot on every street. |
+| `pot_type` | "srp" \| "3bp" \| "4bp" |  | `"srp"` | Which of a gtow_* preset's menus. |
+| `bets` | string \| array |  |  | The bet (and donk) menu on every focus street, % of the pot, "a" for all-in; replaces the preset's. |
+| `raises` | string \| array |  |  | The first-raise menu on every focus street, the call plus % of the pot after calling, "a" for all-in; replaces the preset's. Re-raises are all-in only. |
+| `single` | any |  |  | Streets that keep one size per slot (a dynamic size, chosen per spot), beside the all-in: "river" (default from the preset), a list, or [] for none. |
+| `allin` | "always" \| "choose" |  | `"always"` | always: the all-in stays in every menu and does not count toward max_bets / max_raises (GTO Wizard's trees); choose: it is a size like the others. |
+| `max_bets` | integer |  | `2` | Bet sizes kept per slot (all-in counts as one). |
+| `max_raises` | integer |  | `1` | First-raise sizes kept per slot (all-in counts as one). |
+| `rounds` | integer |  | `2` | Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree. |
+| `accuracy` | number |  |  | Every solve's target, % of the pot (default: the spot's, else 0.5). |
+| `max_iterations` | integer |  |  |  |
+| `bb` | number |  | `1` | Chips per big blind, for the bb figures. |
+| `min_use` | number |  | `0.002` | Sizes used less than this share of the slot's decisions are dropped before any measure. |
+| `handle` | string |  |  | The simplified solve's handle (default: a new one). |
+| `choose_raises` | boolean |  | `true` | Also choose the first-raise sizes (false: the focus streets raise r55 or all-in, the bet stage's menu). |
 
 
 ## report_queue

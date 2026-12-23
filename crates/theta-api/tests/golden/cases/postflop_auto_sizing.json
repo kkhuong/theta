@@ -1,5 +1,5 @@
 {
- "about": "postflop_auto_sizing on a small river (pot 20, stack 40, no ante: a synthetic spot): bets from b33 / b75 / b150 / all-in, first raises r55 / all-in, one size each, one round; then the simplified solve's root (its handle stays open)",
+ "about": "postflop_auto_sizing on a small river (pot 20, stack 40, no ante: a synthetic spot): bets from b33 / b75 / b150 / all-in, first raises r55 / all-in, one size each beside the all-in (kept by default), one round; then the simplified solve's root (its handle stays open)",
  "steps": [
   {
    "op": "postflop_auto_sizing",
