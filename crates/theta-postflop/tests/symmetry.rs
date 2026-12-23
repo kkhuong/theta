@@ -88,11 +88,11 @@ fn attach(games: &mut [Game; 2], r: &mut Rng) -> String {
             let share = r.unit() as f32;
             let keep = path.clone();
             for g in games.iter_mut() {
-                g.lock_player_with(p, &|x| x == keep, &mut |node, avg, _| {
+                g.lock_player_with(p, &|x| x == keep, &|node, avg, _| {
                     // The first action with `share`, the rest as solved.
                     let k = node.tokens.len();
                     let h = avg.len() / k;
-                    Some((0..avg.len()).map(|i| if i < h { share } else { (1.0 - share) * (avg[i] + 0.1) }).collect())
+                    (Some((0..avg.len()).map(|i| if i < h { share } else { (1.0 - share) * (avg[i] + 0.1) }).collect()), ())
                 })
                 .unwrap();
             }
