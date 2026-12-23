@@ -128,6 +128,17 @@ fn menu(name: &str) -> Menu {
 
 /// `name`'s menu for a flop pot of `pot_bb`, without flop bets below the 1bb minimum bet (b15 into a 4.5bb pot is 0.68bb).
 fn legal_menu(name: &str, pot_bb: f64) -> Menu {
+    // Flop sizes in bb (`x:1.1bb+33/75/75`) become % of this pot.
+    let name = &match name.split_once('/') {
+        Some((flop, rest)) if flop.contains("bb") => {
+            let sizes: Vec<String> = flop.trim_start_matches("x:").split('+').map(|s| match s.strip_suffix("bb") {
+                Some(bb) => format!("{}", bb.parse::<f64>().unwrap() / pot_bb * 100.0),
+                None => s.to_string(),
+            }).collect();
+            format!("x:{}/{rest}", sizes.join("+"))
+        }
+        _ => name.to_string(),
+    };
     let mut mn = menu(name);
     let had = mn.bets[0].len();
     mn.bets[0].retain(|pct| pct / 100.0 * pot_bb >= 1.0 - 1e-9);
@@ -260,6 +271,7 @@ fn flop(args: &[String]) {
     let max: u32 = opt(args, "--max-iters").map(|x| x.parse().unwrap()).unwrap_or(2000);
     let low = args.iter().any(|a| a == "--low-memory");
     let c16 = args.iter().any(|a| a == "--compressed"); // 16-bit storage
+    let ip_only = args.iter().any(|a| a == "--ip-bets-only");
     let every: u32 = opt(args, "--every").map(|x| x.parse().unwrap()).unwrap_or(10);
     let pot = spot.pot_bb * BB;
     let mut out = std::fs::OpenOptions::new().create(true).append(true)
@@ -270,7 +282,11 @@ fn flop(args: &[String]) {
     for name in &trees {
         let mn = legal_menu(name, spot.pot_bb);
         let t0 = Instant::now();
-        let mut g = build_as(spot, config(spot, spot.board, spot.pot_bb, spot.stack_bb, &mn, 0), low, c16);
+        let mut cfg = config(spot, spot.board, spot.pot_bb, spot.stack_bb, &mn, 0);
+        if ip_only {
+            cfg.sizes[0][0].bet = vec![]; // OOP checks to the raiser (or jams): isolates IP's bet size
+        }
+        let mut g = build_as(spot, cfg, low, c16);
         let build_s = t0.elapsed().as_secs_f64();
         let (it, e, secs) = solve(&mut g, pct, max, every);
         let mut line = measure(&g, pot);
@@ -278,6 +294,7 @@ fn flop(args: &[String]) {
         let mem = g.memory_bytes();
         // Flop betting frequencies (b<chips>): OOP first to act, IP after a check.
         let (oop_root, ip_after_check) = (freqs(&g, "r:0"), freqs(&g, "r:0:c"));
+        let by_suit = if ip_only { suit_detail(&g) } else { Value::Null };
         let mut keep_rich: Option<[f64; 2]> = None;
         if loss_on && name == "RICH" {
             let (_, br) = g.exploitability_fast();
@@ -309,6 +326,8 @@ fn flop(args: &[String]) {
         o.insert("build_s".into(), json!(build_s));
         o.insert("threads".into(), json!(rayon::current_num_threads()));
         o.insert("low_memory".into(), json!(low));
+        o.insert("ip_bets_only".into(), json!(ip_only));
+        o.insert("by_suit".into(), by_suit);
         o.insert("oop_root".into(), oop_root);
         o.insert("ip_after_check".into(), ip_after_check);
         o.insert("compressed_16bit".into(), json!(c16));
@@ -668,4 +687,46 @@ fn freqs(g: &Game, path: &str) -> Value {
         m.insert(t.clone(), json!((f * 10000.0).round() / 10000.0));
     }
     Value::Object(m)
+}
+
+/// Strategy at `path` split by how many cards of the flop's main suit the hand holds: {"0": {share, actions}, ..}.
+fn freqs_by_suit(g: &Game, path: &str) -> Value {
+    let (p, row) = g.strategy_at(path).unwrap();
+    let toks = g.children_at(path).unwrap();
+    let board = &g.cfg.board;
+    let main = (0..4u8).max_by_key(|&s| board.iter().filter(|&&c| suit_of(c) == s).count()).unwrap();
+    let (w, hands) = (&g.t.weights[p], &g.t.hands[p]);
+    let nh = w.len();
+    let mut tot = [0f64; 3];
+    let mut act = vec![[0f64; 3]; toks.len()];
+    for h in 0..nh {
+        let (a, b) = hands[h];
+        if board.contains(&a) || board.contains(&b) {
+            continue;
+        }
+        let n = (suit_of(a) == main) as usize + (suit_of(b) == main) as usize;
+        tot[n] += w[h] as f64;
+        for k in 0..toks.len() {
+            act[k][n] += w[h] as f64 * row[k * nh + h] as f64;
+        }
+    }
+    let all: f64 = tot.iter().sum();
+    let mut out = serde_json::Map::new();
+    for n in 0..3 {
+        let a: serde_json::Map<String, Value> = toks.iter().enumerate().map(|(k, t)| (t.clone(), json!(act[k][n] / tot[n]))).collect();
+        out.insert(n.to_string(), json!({"range_share": tot[n] / all, "actions": a}));
+    }
+    Value::Object(out)
+}
+
+/// IP's bet decision after a check and OOP's answer to each IP flop bet, by suit holding. OOP has no sized lead, so its
+/// range after the check is (apart from a jam) its whole range.
+fn suit_detail(g: &Game) -> Value {
+    let mut out = serde_json::Map::new();
+    out.insert("ip_after_check".into(), freqs_by_suit(g, "r:0:c"));
+    for t in g.children_at("r:0:c").unwrap().iter().filter(|t| t.starts_with('b')) {
+        let path = format!("r:0:c:{t}");
+        out.insert(format!("oop_vs_{t}"), json!({"all": freqs(g, &path), "by_suit": freqs_by_suit(g, &path)}));
+    }
+    Value::Object(out)
 }
