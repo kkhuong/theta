@@ -88,7 +88,8 @@ Test runs (raw logs not kept in the repo). All went through the gate (`gate.sh`)
 `CARGO_TARGET_DIR=~/Code/.theta-target-theta-dead-rivers-gpu`, and `THETA_GPU_TEST=1` for the GPU ones:
 - `cargo nextest run --profile fast-test --cargo-profile fast-test -p theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib -E 'test(/dead_river|bad_mirror_tables|checked_reduced_runs|reduced_trees_match|breadth_first_bounds|plan_with_an_index|every_plan_the_solver|subtree_plan::|gpu::tests::/)'`:
   26 run, 26 passed (1,003 s)
-- the same features, `--lib -- dead_river`: 2 run, 2 passed (the every-kernel test and the nodelocked one, final form)
+- the same features, `--lib -- dead_river`: 3 run, 3 passed (the every-kernel test, the nodelocked one in its final
+  form, the first-iterations one)
 - `-p theta-postflop --lib` filtered on `dead_river|symmetry|model_lock|save::|bunching|lock|expand|iso`, GPU on:
   43 run, 42 passed. The one failure was the first form of the nodelocked GPU test, on breadth-first (above); it was
   rewritten and passes.
@@ -117,8 +118,9 @@ tree before planning, as they do for suit isomorphism.
 
 ## 4. Measured
 
-`speed_exp dead SPOTS ID --device cpu|metal` (this branch; `--device` is new), off then on, solving to 0.05 % of
-the pot, checking every 10 iterations. Raw JSON lines in raw/dead_*_{cpu,metal}.jsonl. Spots: a narrow 4-bet pot
+`speed_exp dead SPOTS ID --device cpu|metal|cubecl` (this branch; `--device` is new), off then on, solving to 0.05 % of
+the pot, checking every 10 iterations. Raw JSON lines in raw/dead_*_{cpu,metal,cubecl}.jsonl (Metal = the subtree kernel; CubeCL on its native Metal
+runtime). Spots: a narrow 4-bet pot
 (QQ+, AK, A5s vs QQ+, AK, Ks7d2c, 15bb behind into 44bb) and a tight 3-bet pot (TT+, AQ+, KQs vs 99+, AJ+, KQ,
 Ah9d4c), both from results/speed_exp_2026-12-22/narrow_spots.json (illustrations, not library spots), and the
 library spot 3bp_a94r (BB 3-bet vs BTN, 40bb, results/flop_target_2026-12-20/spots.json). Exploitability in % of the
@@ -130,14 +132,20 @@ pot, EVs in chips (100 = 1bb). No antes in these postflop spots.
 | 4bp_k72r_narrow | cpu | on | 90 | 0.048756 | 1966.9226 | 2433.0774 | 54672 | 1034140 | 18668 | 11908 | 0.79 | 0.0088 |
 | 4bp_k72r_narrow | metal | off | 90 | 0.049091 | 1966.9180 | 2433.0819 | 88564 | 1671676 | 30576 | 0 | 5.21 | 0.0579 |
 | 4bp_k72r_narrow | metal | on | 90 | 0.048505 | 1966.9230 | 2433.0770 | 54672 | 1034140 | 18668 | 11908 | 3.76 | 0.0418 |
+| 4bp_k72r_narrow | cubecl | off | 90 | 0.049091 | 1966.9180 | 2433.0819 | 88564 | 1671676 | 30576 | 0 | 3.22 | 0.0358 |
+| 4bp_k72r_narrow | cubecl | on | 90 | 0.048505 | 1966.9230 | 2433.0770 | 54672 | 1034140 | 18668 | 11908 | 3.12 | 0.0347 |
 | 3bp_a94r_tight | cpu | off | 230 | 0.046388 | 978.2467 | 1011.7533 | 231448 | 11802824 | 58800 | 0 | 8.80 | 0.0383 |
 | 3bp_a94r_tight | cpu | on | 230 | 0.046388 | 978.2467 | 1011.7533 | 160347 | 8187668 | 40475 | 18325 | 5.97 | 0.0260 |
 | 3bp_a94r_tight | metal | off | 240 | 0.049103 | 978.2442 | 1011.7558 | 231448 | 11802824 | 58800 | 0 | 18.13 | 0.0755 |
 | 3bp_a94r_tight | metal | on | 260 | 0.047375 | 978.2343 | 1011.7656 | 160347 | 8187668 | 40475 | 18325 | 15.61 | 0.0600 |
+| 3bp_a94r_tight | cubecl | off | 230 | 0.049638 | 978.2470 | 1011.7529 | 231448 | 11802824 | 58800 | 0 | 10.67 | 0.0464 |
+| 3bp_a94r_tight | cubecl | on | 270 | 0.046661 | 978.2306 | 1011.7694 | 160347 | 8187668 | 40475 | 18325 | 10.27 | 0.0380 |
 | 3bp_a94r | cpu | off | 150 | 0.048024 | 1219.9287 | 770.0713 | 231448 | 65906280 | 58800 | 0 | 31.52 | 0.2101 |
 | 3bp_a94r | cpu | on | 150 | 0.048024 | 1219.9287 | 770.0713 | 231448 | 65906280 | 58800 | 0 | 36.48 | 0.2432 |
 | 3bp_a94r | metal | off | 150 | 0.048094 | 1219.9291 | 770.0709 | 231448 | 65906280 | 58800 | 0 | 26.45 | 0.1764 |
 | 3bp_a94r | metal | on | 150 | 0.048094 | 1219.9291 | 770.0709 | 231448 | 65906280 | 58800 | 0 | 26.67 | 0.1778 |
+| 3bp_a94r | cubecl | off | 150 | 0.048043 | 1219.9291 | 770.0709 | 231448 | 65906280 | 58800 | 0 | 32.75 | 0.2184 |
+| 3bp_a94r | cubecl | on | 150 | 0.048043 | 1219.9291 | 770.0709 | 231448 | 65906280 | 58800 | 0 | 31.52 | 0.2102 |
 
 **Seconds are noisy:** other agents' builds ran throughout (load average 20 to 34 on 11 cores). Judge by the exact
 columns.
@@ -149,6 +157,18 @@ columns.
   to the unmerged one. EVs differ by at most 0.0005 % of the pot, exploitability at the stop by at most 0.002 % of
   the pot. On the tight 3-bet pot the merged solve crossed 0.05 % at 260 iterations instead of 240 (two checks
   later, f32 noise at the stopping line: 0.047 vs 0.049 % at the stop). Time 0.72x and 0.86x (noisy).
+- **CubeCL: the same.** The 4-bet pot gives the same numbers as Metal subtree. On the tight 3-bet pot the merged
+  solve stopped at 270 iterations instead of 230. Time 0.97x and 0.96x (noisy; CubeCL's per-iteration cost here is
+  dominated by launches, not tree size).
+- **Why the GPU's merged and unmerged runs stop at different iterations:** f32 drift, not the merge. A probe on a
+  copy of the tight 3-bet pot (raw/tight_drift_by_iteration.txt) gives the same numbers merged and unmerged after 1
+  iteration on every kernel, and numbers within 1e-8 of the pot after 2. After that the f32 runs drift apart
+  chaotically. By 100 iterations the CPU (f64 sums) is at 4.53 chips, merged and unmerged alike. The GPU runs land
+  between 4.09 and 5.96, and in that probe the merged runs landed closer to the CPU than the unmerged ones (Metal
+  subtree 4.21 vs 5.42). In speed_exp, on the tight 3-bet pot, both GPU kernels' merged runs happened to land on the
+  slow side. The new test `dead_river_trees_match_the_unmerged_tree_in_the_first_iterations` pins the early
+  agreement (1e-6 of the pot) on every kernel. The GPU's drift from the CPU on unmerged trees (5.96 vs 4.53 at 100
+  iterations on breadth-first) predates this branch.
 - **The library spot does not merge.** 3bp_a94r's wide ranges hold a card of every rank, so no river is dead: zero
   dead mirrors, the same tree, the same answers on and off (CPU and Metal bit for bit). The time differences (1.16x
   CPU, 1.01x Metal) are noise on an identical tree. The merge pays only where both ranges leave whole ranks out:
@@ -161,8 +181,9 @@ columns.
 For:
 - **Lossless on the CPU, shown bit for bit:** the same iterations, exploitability and EVs on every spot measured
   here and in speed_exp_2026-12-22, plus the `dead_rivers_are_lossless` tests.
-- **The GPU now takes it.** All three kernels solve merged trees within the existing GPU-vs-CPU bars, the bounds
-  layer checks the new identity row, and the broken-table tests cover it.
+- **The GPU now takes it.** All three kernels solve merged trees within the existing GPU-vs-CPU bars, and agree with
+  their unmerged solves to 1e-6 of the pot before f32 drift sets in. The bounds layer checks the new identity row,
+  and the broken-table tests cover it.
 - **It composes:** suit isomorphism, nodelocks (now cheaper: a lock above the rivers keeps the merge, where before
   every lock on a dead-river tree expanded the whole tree), player models, the subtree plan, 16-bit storage, Pio
   `.cfr` (byte-identical) and theta's native saves (now recorded in the file).

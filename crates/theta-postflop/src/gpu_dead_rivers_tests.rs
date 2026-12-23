@@ -209,3 +209,59 @@ fn dead_river_trees_with_a_nodelock_match_the_unmerged_tree() {
         }
     }
 }
+
+/// A tighter check than the bars, where f32 rounding has not compounded yet: a tight 3-bet pot on Ah9d4c (TT+, AQ+, KQs
+/// vs 99+, AJ+, KQ), flop bets, merged and unmerged, after 1 and 2 iterations on each kernel: exploitability and EVs
+/// within 1e-6 of the pot of each other (measured: equal after 1, about 1e-8 of the pot after 2). Later the f32 runs
+/// drift apart chaotically, merged or not, as each drifts from the CPU (results/dead_rivers_gpu_2026-12-23).
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn dead_river_trees_match_the_unmerged_tree_in_the_first_iterations() {
+    let mk = |dead: bool| {
+        let mut cfg = TreeConfig {
+            board: parse_board("Ah9d4c").unwrap(),
+            pot: 1990.0,
+            eff_stack: 3080.0,
+            cap: 2,
+            ..Default::default()
+        };
+        for p in 0..2 {
+            for (st, b) in [Some(25.0), Some(50.0), None].into_iter().enumerate() {
+                cfg.sizes[p][st].bet = b.into_iter().collect();
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = [
+            Range::parse("TT+,AQs+,AQo+,KQs").unwrap(),
+            Range::parse("99+,AJs+,AJo+,KQs,KQo").unwrap(),
+        ];
+        let opts = BuildOptions {
+            compressed: false,
+            isomorphic: true,
+        };
+        let g = Game::with_dead_rivers(cfg, [&r[0], &r[1]], opts, dead).unwrap();
+        assert_eq!(identity_mirrors(&g.root) > 0, dead);
+        g
+    };
+    for (name, run) in gpu_check::kernels() {
+        for n in [1u32, 2] {
+            let (mut x, mut y) = (mk(true), mk(false));
+            run(&mut x, n).unwrap_or_else(|e| panic!("{name}: {e}"));
+            run(&mut y, n).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let tol = 1e-6 * x.cfg.pot;
+            let (ex, ey) = (x.exploitability_fast().0, y.exploitability_fast().0);
+            let (vx, vy) = (x.ev_fast(), y.ev_fast());
+            eprintln!(
+                "{name}, {n} iterations: merged {ex:.6} unmerged {ey:.6}, EV {vx:?} vs {vy:?}"
+            );
+            assert!(
+                (ex - ey).abs() < tol,
+                "{name}, {n} iterations: exploitability merged {ex} vs unmerged {ey}"
+            );
+            assert!(
+                (0..2).all(|p| (vx[p] - vy[p]).abs() < tol),
+                "{name}, {n} iterations: EV {vx:?} vs {vy:?}"
+            );
+        }
+    }
+}
