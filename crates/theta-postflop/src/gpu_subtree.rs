@@ -957,6 +957,9 @@ impl SubtreeSolver {
                 rows16: true,
             },
         )?;
+        // Tests break one table entry here, to see the bounds check refuse the plan before any launch.
+        #[cfg(test)]
+        let plan = tests::tamper(plan);
         let fp8_len = shared_fp8.as_ref().map_or(plan.fp8_len, |q| q.len());
         let rows8 = plan.sc8.len();
         let rows16 = plan.sc16.len();
@@ -1031,9 +1034,14 @@ impl SubtreeSolver {
             }
         }
         // The bounds layer (`subtree_plan::bounds`, shared with CubeCL; Metal's buffer layout): every index the
-        // shader computes from the plan stays inside its buffer, checked before any buffer is made. Reduced trees
-        // (mirrors) wait for the mirror bounds there.
-        if plan.orb.is_empty() && plan.mir.is_empty() {
+        // shader computes from the plan stays inside its buffer, checked before any buffer is made, reduced trees
+        // included (`bounds::mirrors`: the orbit table `orb`, the suit permutations `perm`, the mirror lists `mir`,
+        // which the MIRRORS shader indexes as CubeCL's kernel does).
+        #[cfg(test)]
+        let checked = !tests::UNCHECKED.get();
+        #[cfg(not(test))]
+        let checked = true;
+        if checked {
             use crate::subtree_plan::bounds;
             let limits = bounds::Limits {
                 tg,
@@ -1577,6 +1585,175 @@ mod tests {
     use crate::cards::parse_board;
     use crate::range::Range;
     use crate::tree::TreeConfig;
+    use std::cell::{Cell, RefCell};
+
+    /// A change to a plan, made once.
+    type Tamper = Box<dyn FnOnce(&mut Plan)>;
+
+    thread_local! {
+        /// Skip the bounds check (`build`): the path before reduced trees were checked, for the same-bits test.
+        pub(super) static UNCHECKED: Cell<bool> = const { Cell::new(false) };
+        /// A change to the next plan `build` makes (one entry out of range), taken by that build.
+        static TAMPER: RefCell<Option<Tamper>> = RefCell::new(None);
+    }
+
+    pub(super) fn tamper(mut plan: Plan) -> Plan {
+        if let Some(f) = TAMPER.with(|t| t.borrow_mut().take()) {
+            f(&mut plan);
+        }
+        plan
+    }
+
+    fn reduced_game(board: &str, li: bool) -> Game {
+        let flop = board.len() == 6;
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap();
+        let g = if li {
+            let mut g = crate::tree::build_without_sums(build);
+            g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        } else {
+            build()
+        };
+        assert!(g.is_isomorphic(), "{board}: not a reduced tree");
+        g
+    }
+
+    /// A reduced tree's plan with one orbit, permutation or mirror entry out of range is refused by the bounds check
+    /// before any buffer is made or any command runs (before 2026-12-22 the native Metal kernel skipped the check for
+    /// reduced trees and launched them unchecked: the shader would have read past `MRrow`, `orb`, `perm` or `mir`).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn reduced_plans_with_bad_mirror_tables_are_refused_before_launch() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        use crate::subtree_plan::{ACTION, CHANCE};
+        fn masked(p: &Plan) -> Option<usize> {
+            p.nodes.iter().position(|g| g.kp & 15 == ACTION && g.lc & 63 != 0)
+        }
+        fn listed(p: &Plan) -> Option<usize> {
+            p.nodes.iter().position(|g| g.kp & 15 == CHANCE && g.lc & 0xFF_FFFF != 0)
+        }
+        // The first mirror list with an entry: its start.
+        fn entry(p: &Plan) -> Option<usize> {
+            let v = listed(p)?;
+            let ms = (p.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+            (p.mir[ms] > 0).then_some(ms + 1)
+        }
+        type Breaker = fn(&mut Plan) -> bool;
+        let cases: [(&str, Breaker); 8] = [
+            ("an orbit entry past the row", |p| {
+                if masked(p).is_none() || p.orb.is_empty() {
+                    return false;
+                }
+                let i = p.orb.len() - 1;
+                p.orb[i] = p.maxh as u32;
+                true
+            }),
+            ("an orbit table too short for a decision's mask", |p| {
+                if masked(p).is_none() {
+                    return false;
+                }
+                p.orb.truncate(64 * p.maxh);
+                true
+            }),
+            ("a suit permutation entry past the row", |p| {
+                if listed(p).is_none() {
+                    return false;
+                }
+                p.perm[0] = p.maxh as u32;
+                true
+            }),
+            ("a permutation table too short", |p| {
+                if listed(p).is_none() {
+                    return false;
+                }
+                p.perm.truncate(6 * p.maxh);
+                true
+            }),
+            ("a mirror list past the table", |p| {
+                let Some(v) = listed(p) else { return false };
+                p.nodes[v].lc = (p.nodes[v].lc & !0xFF_FFFF) | (p.mir.len() as u32 + 1);
+                true
+            }),
+            ("a mirror list's count past the table", |p| {
+                let Some(v) = listed(p) else { return false };
+                let ms = (p.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+                p.mir[ms] = p.mir.len() as u32;
+                true
+            }),
+            ("a mirror entry's suit pair", |p| {
+                let Some(e) = entry(p) else { return false };
+                p.mir[e] = (p.mir[e] & !0xFF00) | (6 << 8);
+                true
+            }),
+            ("a mirror entry's card", |p| {
+                let Some(e) = entry(p) else { return false };
+                p.mir[e] = (p.mir[e] & 0xFFFF) | (52 << 16);
+                true
+            }),
+        ];
+        // A reduced turn (orbits and mirror lists), on f32 and low_memory rows, and a paired flop.
+        let mut seen = [false; 8];
+        for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false)] {
+            // The unbroken plan builds (and passes the check).
+            SubtreeSolver::with_options(&mut reduced_game(board, li), false, Some(5)).unwrap_or_else(|e| panic!("{board} li {li}: {e}"));
+            for (k, (what, f)) in cases.iter().enumerate() {
+                let broke = std::rc::Rc::new(Cell::new(false));
+                let (b, f) = (broke.clone(), *f);
+                TAMPER.with(|t| *t.borrow_mut() = Some(Box::new(move |p: &mut Plan| b.set(f(p)))));
+                let r = SubtreeSolver::with_options(&mut reduced_game(board, li), false, Some(5));
+                TAMPER.with(|t| t.borrow_mut().take());
+                if !broke.get() {
+                    continue;
+                }
+                seen[k] = true;
+                match r {
+                    Ok(_) => panic!("{board} li {li}: {what}: a broken plan was accepted"),
+                    Err(e) => assert!(e.contains("kernel's bounds"), "{board} li {li}: {what}: refused for another reason: {e}"),
+                }
+            }
+        }
+        for (k, (what, _)) in cases.iter().enumerate() {
+            assert!(seen[k], "{what}: nothing to break in any plan");
+        }
+    }
+
+    /// The check reads the plan only: a reduced tree solved with it gives the same bits as without it (the path before),
+    /// regrets and strategy sums after 30 iterations, on f32 and low_memory rows, a turn and a flop.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn checked_reduced_runs_give_the_same_bits() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false)] {
+            let run = |unchecked: bool| {
+                UNCHECKED.set(unchecked);
+                let mut g = reduced_game(board, li);
+                let s = SubtreeSolver::with_options(&mut g, false, Some(5));
+                UNCHECKED.set(false);
+                let mut s = s.unwrap();
+                s.iterate(30).unwrap();
+                s.finish(&mut g);
+                let Node::Action(a) = &g.root else { panic!("{board}: the root is no decision") };
+                let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                (bits(&a.regrets), bits(&a.strat_sum), g.exploitability_fast().0.to_bits())
+            };
+            assert!(run(false) == run(true), "{board} li {li}: the checked run differs");
+        }
+    }
 
     /// The reduced (suit-isomorphic) tree on the subtree kernel (the owner 2026-12-20: "let gpu have these savings too"):
     /// solved as it is, left-out cards read through their twins (`Plan::mir`) as the CPU does, it tracks the CPU's
