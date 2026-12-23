@@ -631,6 +631,9 @@ struct SolveArgs {
     algorithm: Option<String>,
     #[serde(default)]
     isomorphic: Option<bool>,
+    /// Not an input: a native save's dead-card river setting, forced on the rebuilt tree (`load_native`).
+    #[serde(skip)]
+    dead_rivers: Option<bool>,
     #[serde(default)]
     save: Option<String>,
     #[serde(default)]
@@ -911,6 +914,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
     let isomorphic = fast && a.isomorphic.unwrap_or(true);
     e.set_isomorphic_build(isomorphic);
+    e.set_dead_rivers(a.dead_rivers);
     e.set_defer_v4_payload(fast);
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     let exact_sizes = !rounding_warnings(a)?.is_empty();
@@ -2648,6 +2652,8 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let mut a: SolveArgs = crate::parse(&spec)?;
     a.build_only = true;
     a.isomorphic = Some(index.meta["isomorphic"].as_bool().unwrap_or(true));
+    // Built as it was saved (a file from before dead-card rivers, or saved without them, has none).
+    a.dead_rivers = Some(index.dead_rivers());
     let (mut spot, _) = build_and_solve(&a, None)?;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);

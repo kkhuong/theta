@@ -426,6 +426,12 @@ impl Engine {
         self.session.set_isomorphic_build(on);
     }
 
+    /// An isomorphic `build_tree` merges dead-card rivers or not (`Session::set_dead_rivers`; `None`: as
+    /// `THETA_DEAD_RIVERS` says).
+    pub fn set_dead_rivers(&mut self, on: Option<bool>) {
+        self.session.set_dead_rivers(on);
+    }
+
     /// `build_tree` leaves out the Pio v4 walks' payload (the fast kernel never reads it).
     pub fn set_defer_v4_payload(&mut self, on: bool) {
         self.session.set_defer_v4_payload(on);

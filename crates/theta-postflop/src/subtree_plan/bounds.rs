@@ -19,7 +19,7 @@
 //! when the unit fits `ncap`, the prefetched rows `li < wrows`), private arrays (`codes`, `buf`, `sb` of `amax * hpt`
 //! entries, read for `a < na <= amax`), the sweep's chunks (`i < ns`, chunk `< tg`, group `< ng`).
 
-use super::{BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LOCK, NONE, R8, SHOW, UNIT_ROOT};
+use super::{BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LOCK, NONE, PERM_ROWS, R8, SHOW, UNIT_ROOT};
 
 /// The kernel's launch shape, as far as the check needs it (CubeCL: its `Shape`).
 #[derive(Clone, Copy, Debug)]
@@ -281,7 +281,8 @@ fn decision(plan: &Plan, s: &Limits, g: &GNode, na: usize, n: [usize; 2], lens: 
 /// A reduced tree's twin reads (CubeCL's `Shape::mr`, the retired WGSL kernel's `MRSIZE > 1`; 2026-12-22): a decision
 /// whose orbit mask `lc & 63` != 0 reads `orb[(ct * 64 + mask) * maxh + h]` (ct < 2, h < maxh), each entry a workgroup
 /// row index < maxh; a chance node's list `lc & 0xFF_FFFF` != 0 reads `mir[ml - 1]` = count and `mir[ml .. ml + count]`,
-/// each entry's suit pair `(e >> 8) & 255` < 6 picks `perm[(ct * 6 + pair) * maxh + h]`, each entry < maxh, and its card
+/// each entry's suit pair `(e >> 8) & 255` < `PERM_ROWS` (7: the six swaps and a dead-card river's identity) picks
+/// `perm[(ct * PERM_ROWS + pair) * maxh + h]`, each entry < maxh, and its card
 /// `e >> 16` < 52. A full tree (no `orb`, no `mir`) reads none of them.
 fn mirrors(plan: &Plan) -> Result<(), String> {
     if plan.orb.is_empty() && plan.mir.is_empty() {
@@ -289,7 +290,7 @@ fn mirrors(plan: &Plan) -> Result<(), String> {
     }
     let maxh = plan.maxh;
     let fail = |what: String| Err(format!("the subtree kernel's bounds: {what}"));
-    let perm_ok = plan.perm.len() >= 2 * 6 * maxh && plan.perm.iter().all(|&x| (x as usize) < maxh);
+    let perm_ok = plan.perm.len() >= 2 * PERM_ROWS * maxh && plan.perm.iter().all(|&x| (x as usize) < maxh);
     let orb_ok = plan.orb.len() >= 2 * 64 * maxh && plan.orb.iter().all(|&x| (x as usize) < maxh);
     let tables: [(&str, &[GNode]); 2] = [("nodes", &plan.nodes), ("top", if plan.single { &[] } else { &plan.topt })];
     for (name, t) in tables {
@@ -307,8 +308,8 @@ fn mirrors(plan: &Plan) -> Result<(), String> {
                     let Some(list) = plan.mir.get(ms + 1..ms + 1 + mc as usize) else {
                         return fail(format!("{name} node {v}: mirror list {ms} (+{mc}) of {}", plan.mir.len()));
                     };
-                    if let Some(e) = list.iter().find(|&&e| (e >> 8) & 255 >= 6 || e >> 16 >= 52) {
-                        return fail(format!("{name} node {v}: mirror entry {e:#x} (suit pair >= 6 or card >= 52)"));
+                    if let Some(e) = list.iter().find(|&&e| (e >> 8) & 255 >= PERM_ROWS as u32 || e >> 16 >= 52) {
+                        return fail(format!("{name} node {v}: mirror entry {e:#x} (suit pair >= {PERM_ROWS} or card >= 52)"));
                     }
                     if !list.is_empty() && !perm_ok {
                         return fail(format!("{name} node {v}: perm of {} entries for maxh {maxh}, or an entry >= maxh", plan.perm.len()));

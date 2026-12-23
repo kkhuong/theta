@@ -120,3 +120,128 @@ fn merge_keeps_flush_suits_and_live_cards() {
     assert_eq!(kept, vec![c("8c"), c("8d"), c("9c")]);
     assert_eq!(m.len(), 2);
 }
+
+/// `turn()`'s spot built by `Game::with_dead_rivers` (no environment variable): isomorphic, the merge on or off.
+fn built(board: &str, dead: bool) -> Game {
+    let (mut cfg, r) = turn();
+    cfg.board = parse_board(board).unwrap();
+    Game::with_dead_rivers(cfg, [&r[0], &r[1]], BuildOptions::default(), dead).unwrap()
+}
+
+/// (suit-swap mirrors, identity mirrors) over the tree.
+fn mirror_kinds(n: &Node) -> (usize, usize) {
+    match n {
+        Node::Action(a) => a.children.iter().map(mirror_kinds).fold((0, 0), |x, y| (x.0 + y.0, x.1 + y.1)),
+        Node::Chance(c) => {
+            let ids = c.mirrors.iter().filter(|m| m.pair == IDENTITY_PAIR).count();
+            c.built_children().iter().map(mirror_kinds).fold((c.mirrors.len() - ids, ids), |x, y| (x.0 + y.0, x.1 + y.1))
+        }
+        _ => (0, 0),
+    }
+}
+
+/// On top of suit isomorphism: a rainbow turn (both kinds of mirror, suit swaps and the identity) and a two-tone turn
+/// (two spades: spade rivers can make a flush and stay built) give the full (non-isomorphic) build's answer.
+#[test]
+fn dead_rivers_compose_with_suit_isomorphism() {
+    for board in ["Ks7d2c4h", "Ks7s2c4h"] {
+        let mut on = built(board, true);
+        let (swaps, ids) = mirror_kinds(&on.root);
+        assert!(ids > 0, "{board}: no dead-card river");
+        if board == "Ks7d2c4h" {
+            assert!(swaps > 0, "{board}: no suit-swap mirror");
+        }
+        // Spade rivers stay built on the two-tone turn: no identity mirror stands for a spade.
+        fn no_spade(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.children.iter().all(no_spade),
+                Node::Chance(c) => c.mirrors.iter().all(|m| m.pair != IDENTITY_PAIR || m.card & 3 != 3) && c.built_children().iter().all(no_spade),
+                _ => true,
+            }
+        }
+        if board == "Ks7s2c4h" {
+            assert!(no_spade(&on.root), "{board}: a spade river was merged");
+        }
+        let (cfg, r) = {
+            let (mut cfg, r) = turn();
+            cfg.board = parse_board(board).unwrap();
+            (cfg, r)
+        };
+        let mut full = Game::new(cfg, [&r[0], &r[1]]).unwrap();
+        for _ in 0..100 {
+            on.iterate();
+            full.iterate();
+        }
+        let pot = full.cfg.pot;
+        let (a, b) = (on.exploitability_fast().0, full.exploitability_fast().0);
+        assert!((a - b).abs() < 1e-5 * pot, "{board}: merged {a} vs full {b}");
+        let (va, vb) = (on.ev_fast(), full.ev_fast());
+        assert!((0..2).all(|p| (va[p] - vb[p]).abs() < 1e-5 * pot), "{board}: EV {va:?} vs {vb:?}");
+    }
+}
+
+/// A nodelock above the river deals (the turn's first decision) on a merged game: the game is expanded to the full
+/// tree first (`Game::attach_at`), and the answer is the full build's with the same lock.
+#[test]
+fn dead_rivers_with_a_nodelock() {
+    let lock = |g: &mut Game| {
+        let n = g.t.hands[0].len();
+        let na = match g.walk_path("r:0").unwrap().node {
+            Node::Action(a) => a.actions.len(),
+            _ => panic!("not a decision"),
+        };
+        // Check with every hand.
+        let mut st = vec![0.0f32; na * n];
+        st[..n].fill(1.0);
+        g.lock_strategy("r:0", &st, None).unwrap();
+    };
+    let mut on = built("Ks7d2c4h", true);
+    let mut off = built("Ks7d2c4h", false);
+    lock(&mut on);
+    lock(&mut off);
+    assert!(!on.has_dead_rivers(), "the lock kept the merged tree");
+    for _ in 0..100 {
+        on.iterate();
+        off.iterate();
+    }
+    let pot = on.cfg.pot;
+    let (a, b) = (on.exploitability_fast().0, off.exploitability_fast().0);
+    assert!((a - b).abs() < 1e-5 * pot, "locked: merged {a} vs unmerged {b}");
+    let (va, vb) = (on.ev_fast(), off.ev_fast());
+    assert!((0..2).all(|p| (va[p] - vb[p]).abs() < 1e-5 * pot), "locked EV {va:?} vs {vb:?}");
+}
+
+/// theta's native save of a merged game: the meta says `dead_rivers`, the file opens into a merged game of the same
+/// settings with the same numbers (bit for bit), and a game built without the merge refuses it with the reason (and
+/// the reverse). A save without dead rivers has no such key.
+#[test]
+fn dead_rivers_native_save_round_trip() {
+    use theta_postflop::save;
+    let mut g = built("Ks7d2c4h", true);
+    for _ in 0..40 {
+        g.iterate();
+    }
+    let mut file = std::io::Cursor::new(Vec::new());
+    save::save(&g, "{}", &mut file, save::Options::default()).unwrap();
+    file.set_position(0);
+    assert!(save::Index::read(&mut file).unwrap().dead_rivers());
+    let mut fresh = built("Ks7d2c4h", true);
+    file.set_position(0);
+    save::install(&mut fresh, &mut file).unwrap();
+    assert!(fresh.has_dead_rivers());
+    assert_eq!(fresh.exploitability_fast().0.to_bits(), g.exploitability_fast().0.to_bits());
+    assert_eq!(fresh.ev_fast().map(f64::to_bits), g.ev_fast().map(f64::to_bits));
+    file.set_position(0);
+    let e = save::install(&mut built("Ks7d2c4h", false), &mut file).expect_err("an unmerged game took a merged file");
+    assert!(e.contains("dead-card rivers on"), "{e}");
+    // A save without the merge: no key, and a merged game refuses it.
+    let off = built("Ks7d2c4h", false);
+    let mut file = std::io::Cursor::new(Vec::new());
+    save::save(&off, "{}", &mut file, save::Options::default()).unwrap();
+    file.set_position(0);
+    let index = save::Index::read(&mut file).unwrap();
+    assert!(!index.dead_rivers() && index.meta["dead_rivers"].is_null());
+    file.set_position(0);
+    let e = save::install(&mut built("Ks7d2c4h", true), &mut file).expect_err("a merged game took an unmerged file");
+    assert!(e.contains("dead-card rivers off"), "{e}");
+}

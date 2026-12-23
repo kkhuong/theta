@@ -100,6 +100,12 @@ impl Game {
         !self.reduced || (walk(self, &self.root) && !(has_dead_rivers(&self.root) && attached(&self.root)))
     }
 
+    /// Whether the reduced tree holds dead-card rivers (`Builder::dead_rivers`, `THETA_DEAD_RIVERS`): a native save
+    /// records it (`save::save`'s meta `dead_rivers`), and its file installs only into a game built the same way.
+    pub fn has_dead_rivers(&self) -> bool {
+        self.reduced && has_dead_rivers(&self.root)
+    }
+
     /// `attachments_symmetric`, or the full tree.
     pub(crate) fn expand_if_asymmetric(&mut self) {
         if !self.attachments_symmetric() {

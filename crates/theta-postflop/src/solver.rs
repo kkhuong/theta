@@ -172,21 +172,27 @@ impl Game {
     /// The full tree (every turn and river card), f32 storage: what theta-pio (UPI, the Pio walks)
     /// use. `with_options(cfg, ranges, BuildOptions::default())` is the smaller isomorphic build.
     pub fn new(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
-        Game::build(cfg, ranges, false, false)
+        Game::build(cfg, ranges, false, false, None)
     }
 
     /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage).
     pub fn with_options(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic)
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, None)
+    }
+
+    /// `with_options` with the dead-card river merge (`tree::Builder::dead_rivers`) on or off whatever
+    /// `THETA_DEAD_RIVERS` says (tests and measurements; only an isomorphic build merges).
+    pub fn with_dead_rivers(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions, dead: bool) -> Result<Game, String> {
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))
     }
 
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
     /// allocating the f32 vectors): about half the memory of `new`.
     pub fn new_compressed(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
-        Game::build(cfg, ranges, true, false)
+        Game::build(cfg, ranges, true, false, None)
     }
 
-    fn build(cfg: TreeConfig, ranges: [&Range; 2], compressed: bool, isomorphic: bool) -> Result<Game, String> {
+    fn build(cfg: TreeConfig, ranges: [&Range; 2], compressed: bool, isomorphic: bool, dead: Option<bool>) -> Result<Game, String> {
         if !(3..=5).contains(&cfg.board.len()) {
             return Err("board must have 3 to 5 cards".into());
         }
@@ -238,7 +244,7 @@ impl Game {
         let root_cards = cfg.board.len();
         // Dead-card rivers: an experiment, off unless THETA_DEAD_RIVERS=1 (`Builder::dead_rivers`,
         // results/speed_exp_2026-12-22). Only with an isomorphic build, whose readers know mirrors.
-        let dead = isomorphic && cfg.board.len() < 5 && std::env::var("THETA_DEAD_RIVERS").is_ok_and(|v| v == "1");
+        let dead = isomorphic && cfg.board.len() < 5 && dead.unwrap_or_else(|| std::env::var("THETA_DEAD_RIVERS").is_ok_and(|v| v == "1"));
         let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).dead_rivers(dead).build();
         let reduced = has_mirrors(&root);
         Ok(Game {
