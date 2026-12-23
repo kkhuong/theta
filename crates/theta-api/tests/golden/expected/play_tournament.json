@@ -887,7 +887,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -897,7 +897,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1141,7 +1141,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1151,7 +1151,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1387,7 +1387,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1397,7 +1397,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1627,7 +1627,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1637,7 +1637,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1867,7 +1867,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1877,7 +1877,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1997,7 +1997,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2007,7 +2007,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2083,7 +2083,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2093,7 +2093,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
