@@ -17,12 +17,16 @@
 //! calling (PioSOLVER's and GTO Wizard's convention, `tests/sizing_rules.rs` in theta-postflop). Re-raises (the
 //! second raise of a street and later) are all-in only in every tree here. Streets after the focus ones keep the
 //! spot's own menus. Chip EV, f32 storage.
+//!
+//! Every solve also says how its first decisions play ([`decisions_json`]: both players' EV, EQ and EQR and how often
+//! each action is taken, read by `postflop_node`'s own reader), and every slot its whole split ([`shares`]).
 
 use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
 use theta_postflop::tree::{Action, ActionNode, Node};
 use theta_postflop::Game;
+use theta_runtime::control;
 
 const STREET_NAMES: [&str; 3] = ["flop", "turn", "river"];
 /// GTO Wizard's library and the owner's list (2026-12-22): small b20 / b25 for 3-bet pots, b70 / b80 beside b75.
@@ -327,6 +331,8 @@ fn scale(s: Size, allin_pct: f64) -> f64 {
 /// One decision of a slot, as the walks find it.
 struct Seen {
     slot: Slot,
+    /// The decision's actions.
+    actions: Vec<Action>,
     /// Per action: the menu size it plays (None: check, call, fold).
     sizes: Vec<Option<Size>>,
     /// The all-in's % of the pot at this decision.
@@ -347,6 +353,14 @@ struct St {
     bets: u32,
     last: Option<usize>,
     prev: Option<usize>,
+}
+
+/// The menu size a bet of `pct` % of the pot came from: the nearest one (chips are rounded to the spot's unit).
+fn menu_size(menu: &[Size], pct: f64) -> Option<Size> {
+    menu.iter()
+        .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None })
+        .min_by(|x, y| (x - pct).abs().partial_cmp(&(y - pct).abs()).unwrap())
+        .map(Size::Pct)
 }
 
 /// The decision's slot and each action's menu size, when it is in `menus`.
@@ -393,13 +407,7 @@ fn classify(
         .iter()
         .map(|x| match *x {
             Action::Bet(t) if t >= all_in - 1e-6 => Some(Size::AllIn),
-            Action::Bet(t) => {
-                let pct = pct_of(t);
-                menu.iter()
-                    .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None })
-                    .min_by(|x, y| (x - pct).abs().partial_cmp(&(y - pct).abs()).unwrap())
-                    .map(Size::Pct)
-            }
+            Action::Bet(t) => menu_size(menu, pct_of(t)),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -471,6 +479,7 @@ fn walk_seen(
                     * reach[1].iter().map(|&x| x as f64).sum::<f64>();
                 out.push(Seen {
                     slot,
+                    actions: a.actions.iter().copied().collect(),
                     sizes,
                     allin_pct,
                     passive: passive_action(&a.actions),
@@ -630,6 +639,85 @@ fn reduced_row(seen: &Seen, nh: usize, removed: &[Size]) -> Vec<f32> {
     row
 }
 
+/// How a slot's decisions split, as shares of them (each decision weighted by its chance and both players' reach, each
+/// hand by its reach): the bet or raise sizes, and the rest (check, call, fold). Together they add up to 1.
+#[derive(Clone, Debug, Default)]
+struct Shares {
+    /// Ascending, the all-in last.
+    sizes: Vec<(Size, f64)>,
+    rest: BTreeMap<&'static str, f64>,
+}
+
+impl Shares {
+    /// Most aggressive first: the all-in, the sizes big to small, call or check, fold.
+    fn split_json(&self, kind: Kind) -> Value {
+        let sizes = self
+            .sizes
+            .iter()
+            .rev()
+            .map(|(s, u)| (label(kind, *s), r3(*u)));
+        let rest = ["call", "check", "fold"]
+            .iter()
+            .filter_map(|k| Some((k.to_string(), r3(*self.rest.get(k)?))));
+        Value::Object(sizes.chain(rest).collect())
+    }
+}
+
+/// The [`Shares`] of every slot in `seen`. A slot whose player never gets there with a hand has none.
+fn shares(seen: &[Seen]) -> BTreeMap<Slot, Shares> {
+    /// The sums behind [`Shares`], before the division by `total`; sizes by name.
+    #[derive(Default)]
+    struct Sums {
+        total: f64,
+        sizes: BTreeMap<String, (Size, f64)>,
+        rest: BTreeMap<&'static str, f64>,
+    }
+    let mut by: BTreeMap<Slot, Sums> = BTreeMap::new();
+    for s in seen {
+        let nh = s.reach.len();
+        let mass: f64 = s.reach.iter().map(|&x| x as f64).sum();
+        if mass <= 0.0 {
+            continue;
+        }
+        let sums = by.entry(s.slot).or_default();
+        sums.total += s.weight;
+        for (a, size) in s.sizes.iter().enumerate() {
+            let f: f64 = (0..nh)
+                .map(|h| s.reach[h] as f64 * s.avg[a * nh + h] as f64)
+                .sum::<f64>()
+                / mass;
+            let sum = match (size, s.actions[a]) {
+                (Some(size), _) => {
+                    &mut sums
+                        .sizes
+                        .entry(label(s.slot.kind, *size))
+                        .or_insert((*size, 0.0))
+                        .1
+                }
+                (None, Action::Check) => sums.rest.entry("check").or_default(),
+                (None, Action::Call) => sums.rest.entry("call").or_default(),
+                (None, _) => sums.rest.entry("fold").or_default(),
+            };
+            *sum += f * s.weight;
+        }
+    }
+    by.into_iter()
+        .filter(|(_, sums)| sums.total > 0.0)
+        .map(|(slot, Sums { total, sizes, rest })| {
+            let mut sizes: Vec<(Size, f64)> =
+                sizes.into_values().map(|(s, u)| (s, u / total)).collect();
+            sizes.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+            (
+                slot,
+                Shares {
+                    sizes,
+                    rest: rest.into_iter().map(|(k, u)| (k, u / total)).collect(),
+                },
+            )
+        })
+        .collect()
+}
+
 /// The opponent's best-response value (chips per hand pair) against the current strategies.
 fn br_value(g: &Game, o: usize) -> Result<f64, String> {
     let (ev, w) = g.node_hand_values("r:0", o, true)?;
@@ -645,8 +733,8 @@ fn br_value(g: &Game, o: usize) -> Result<f64, String> {
 /// One slot's choice on a solved game.
 struct Choice {
     kept: Vec<Size>,
-    /// Use of every menu size present (share of the slot's decisions, reach weighted).
-    usage: Vec<(Size, f64)>,
+    /// How the slot's decisions split; its sizes are the use of every menu size present.
+    split: Shares,
     /// Sizes dropped in order with the slot's loss (chips) when dropped.
     dropped: Vec<(Size, f64, &'static str)>,
     /// The player's loss with every dropped size removed at once (chips).
@@ -663,6 +751,7 @@ fn choose(
 ) -> Result<BTreeMap<Slot, Choice>, String> {
     let seen = collect(g, menus);
     let base_br = [br_value(g, 0)?, br_value(g, 1)?];
+    let split = shares(&seen);
     let mut out = BTreeMap::new();
     for &slot in focus {
         let idx: Vec<usize> = (0..seen.len()).filter(|&i| seen[i].slot == slot).collect();
@@ -670,32 +759,8 @@ fn choose(
             continue;
         }
         let nh = g.t.hands[slot.player].len();
-        // Use per size: reach-weighted frequency over the slot's decisions.
-        let mut used: BTreeMap<String, (Size, f64)> = BTreeMap::new();
-        let mut total = 0.0;
-        for &i in &idx {
-            let s = &seen[i];
-            let mass: f64 = s.reach.iter().map(|&x| x as f64).sum();
-            if mass <= 0.0 {
-                continue;
-            }
-            total += s.weight;
-            for (a, size) in s.sizes.iter().enumerate() {
-                let Some(size) = size else { continue };
-                let f: f64 = (0..nh)
-                    .map(|h| s.reach[h] as f64 * s.avg[a * nh + h] as f64)
-                    .sum::<f64>()
-                    / mass;
-                used.entry(label(slot.kind, *size))
-                    .or_insert((*size, 0.0))
-                    .1 += f * s.weight;
-            }
-        }
-        let mut usage: Vec<(Size, f64)> = used
-            .into_values()
-            .map(|(s, u)| (s, if total > 0.0 { u / total } else { 0.0 }))
-            .collect();
-        usage.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        let split = split.get(&slot).cloned().unwrap_or_default();
+        let usage = split.sizes.clone();
         let max = max_of(slot);
         let mut kept: Vec<Size> = usage.iter().map(|u| u.0).collect();
         // With `allin_always` the all-in stays in every menu (GTO Wizard's trees): never dropped, not counted.
@@ -705,6 +770,7 @@ fn choose(
         let mut dropped = vec![];
         let o = 1 - slot.player;
         let measure = |g: &mut Game, removed: &[Size]| -> Result<f64, String> {
+            check_cancel()?;
             let mut rows: Vec<Option<Vec<f32>>> = vec![None; seen.len()];
             for &i in &idx {
                 rows[i] = Some(reduced_row(&seen[i], nh, removed));
@@ -756,7 +822,7 @@ fn choose(
             slot,
             Choice {
                 kept,
-                usage,
+                split,
                 dropped,
                 loss,
             },
@@ -797,13 +863,15 @@ fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
 }
 
 /// A solve's figures (the tree itself is dropped as soon as its sizes are chosen: one big tree in memory at a time).
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Figures {
     ev: [f64; 2],
     exploitability_pct: f64,
     iterations: u64,
     seconds: f64,
     nodes: f64,
+    /// [`decisions_json`] of the solve.
+    decisions: Value,
 }
 
 struct Solved {
@@ -811,18 +879,192 @@ struct Solved {
     fig: Figures,
 }
 
-fn solve(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Result<Solved, String> {
+/// Ends the operation once it is cancelled: a solve cut short has no sizes to compare, so there is no result to return.
+fn check_cancel() -> Result<(), String> {
+    match control::current() {
+        Some(c) if c.cancel.load(std::sync::atomic::Ordering::Relaxed) => {
+            Err(theta_runtime::interrupt::STOPPED.into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Which solve of the run this is, for its progress reports.
+#[derive(Clone, Copy)]
+struct Step {
+    /// The street and stage ("bets", "raises") whose sizes are being chosen; none for the last solve, with the chosen sizes.
+    choosing: Option<(usize, &'static str)>,
+    round: usize,
+    rounds: usize,
+    /// 1-based, of at most `steps` (rounds that agree early skip the rest of their stage's).
+    step: usize,
+    steps: usize,
+}
+
+/// How much of a solve is done, 0 to 1, never going back: the way its exploitability has come to the target on a log
+/// scale (it falls about as a power of the iterations), or the share of the iteration cap where that is more. The cap
+/// alone says little: most solves reach the target long before it.
+struct SolveDone {
+    accuracy: f64,
+    /// The first exploitability reported, % of the pot.
+    first: Option<f64>,
+    done: f64,
+}
+
+impl SolveDone {
+    fn after(&mut self, v: &Value) -> f64 {
+        let capped = v["fraction"].as_f64().unwrap_or(0.0);
+        let way = match v["exploitability_pct"].as_f64().filter(|x| *x > 0.0) {
+            Some(x) if self.accuracy > 0.0 => {
+                let first = *self.first.get_or_insert(x);
+                if first > self.accuracy {
+                    (first / x).ln() / (first / self.accuracy).ln()
+                } else {
+                    0.0
+                }
+            }
+            _ => 0.0,
+        };
+        self.done = self.done.max(capped).max(way).clamp(0.0, 1.0);
+        self.done
+    }
+}
+
+impl Step {
+    fn name(&self) -> String {
+        match self.choosing {
+            Some((street, stage)) => {
+                let s = STREET_NAMES[street];
+                format!(
+                    "{}{} {stage}, round {} of {}",
+                    s[..1].to_uppercase(),
+                    &s[1..],
+                    self.round,
+                    self.rounds
+                )
+            }
+            None => "Chosen sizes".into(),
+        }
+    }
+
+    /// `v` (a solver's progress report) with where the run is: `auto_sizing`, its `fraction` over the whole run.
+    /// `inner`: how much of this step's solve is done.
+    fn mark(&self, v: &Value, part: &str, inner: f64) -> Value {
+        let mut v = v.clone();
+        v["auto_sizing"] = json!({
+            "street": self.choosing.map(|(s, _)| STREET_NAMES[s]), "stage": self.choosing.map_or("chosen", |(_, k)| k),
+            "round": self.round, "rounds": self.rounds, "part": part, "step": self.step, "steps": self.steps,
+            "fraction": r3((self.step as f64 - 1.0 + inner) / self.steps as f64),
+        });
+        v["status"] = json!(match v["status"].as_str().filter(|_| part == "solve") {
+            Some(s) => format!("{}: {s}", self.name()),
+            None => format!("{}: measuring the sizes", self.name()),
+        });
+        v
+    }
+
+    /// Runs `f`, a solve to `accuracy` % of the pot, with its progress reports marked with this step.
+    fn under<R>(self, accuracy: f64, f: impl FnOnce() -> R) -> R {
+        let Some(c) = control::current() else {
+            return f();
+        };
+        let progress = c.progress.clone().map(|p| -> control::ProgressFn {
+            let done = std::sync::Mutex::new(SolveDone {
+                accuracy,
+                first: None,
+                done: 0.0,
+            });
+            std::sync::Arc::new(move |v: &Value| {
+                let inner = done.lock().unwrap().after(v);
+                p(&self.mark(v, "solve", inner))
+            })
+        });
+        control::under(
+            control::Control {
+                cancel: c.cancel.clone(),
+                progress,
+            },
+            f,
+        )
+    }
+
+    /// Reports that the solve is done and its sizes are being measured.
+    fn measuring(&self) {
+        if let Some(p) = control::current().and_then(|c| c.progress) {
+            p(&self.mark(
+                &json!({"phase": "postflop", "building": false}),
+                "measure",
+                1.0,
+            ));
+        }
+    }
+}
+
+/// How the solve plays its first decisions (`settle::DECISIONS`: the root, and IP's after a check): each player's EV
+/// (bb and % of the pot), EQ and EQR there, and how often the player to act takes each action. All of it is
+/// `postflop_node`'s reading of the same node ([`node_report`]); a player with no hands there has nulls.
+fn decisions_json(
+    spot: &mut Spot,
+    menus: &BTreeMap<Slot, Vec<Size>>,
+    bb: f64,
+) -> Result<Value, String> {
+    let street = crate::mode::board_cards(&spot.board) - 3;
+    let root_pot = spot.pot;
+    let mut out = vec![];
+    for path in settled::tracked_decisions(spot, false) {
+        let n = node_report(spot, &path, vec![], false)?;
+        let player = usize::from(n["player"] == "IP");
+        let menu = menus.get(&Slot {
+            street,
+            player,
+            kind: Kind::Bet,
+        });
+        let actions: Vec<Value> = n["actions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|a| {
+                // A size by its menu name, as in `chosen` (b33 of 5.5 is 1.82 chips, 33.1 % of the pot).
+                let size = match (a["allin"] == true, a["pct_pot"].as_f64()) {
+                    (true, _) => json!("allin"),
+                    (_, Some(pct)) => menu.and_then(|m| menu_size(m, pct)).map_or_else(|| a["size"].clone(), |s| json!(label(Kind::Bet, s))),
+                    _ => a["action"].clone(),
+                };
+                json!({"action": a["action"], "size": size, "amount_bb": a["amount"].as_f64().map(|x| r3(x / bb)), "frequency": a["frequency"].as_f64().map(r4)})
+            })
+            .collect();
+        let values = |who: &str| {
+            let v = &n["players"][who]["values"];
+            let ev = v["ev"].as_f64();
+            json!({"ev_bb": ev.map(|x| r3(x / bb)), "ev_pct_pot": ev.map(|x| r3(x / root_pot * 100.0)), "eq": v["eq"].as_f64().map(r4), "eqr": v["eqr"].as_f64().map(r4)})
+        };
+        out.push(json!({"path": path, "player": n["player"], "oop": values("oop"), "ip": values("ip"), "actions": actions}));
+    }
+    Ok(json!(out))
+}
+
+fn solve(
+    base: &Value,
+    menus: &BTreeMap<Slot, Vec<Size>>,
+    bb: f64,
+    step: Step,
+) -> Result<Solved, String> {
+    check_cancel()?;
     let t = Instant::now();
     let v = spot_with(base, menus);
     let a: SolveArgs = crate::parse(&v)?;
-    let (spot, info) = build_and_solve(&a, None)?;
+    let (mut spot, info) = step.under(a.accuracy.unwrap_or(0.0), || build_and_solve(&a, None))?;
+    check_cancel()?;
+    let seconds = t.elapsed().as_secs_f64();
+    let decisions = decisions_json(&mut spot, menus, bb)?;
     let r = &spot.results;
     let fig = Figures {
         ev: r.ev,
         exploitability_pct: r.exploitability / spot.scale * 100.0,
         iterations: spot.iterations,
-        seconds: t.elapsed().as_secs_f64(),
+        seconds,
         nodes: info["tree"]["nodes"].as_f64().unwrap_or(0.0),
+        decisions,
     };
     Ok(Solved { spot, fig })
 }
@@ -960,11 +1202,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
     // Menus of every focus slot: rich bets (and donks after the root street), stage raises.
     let mut picks: BTreeMap<Slot, Vec<Size>> = BTreeMap::new();
     let mut stages = vec![];
-    for &street in &streets {
-        for stage in ["bets", "raises"] {
-            if stage == "raises" && !choose_raises {
-                continue;
-            }
+    let stage_names: &[&'static str] = if choose_raises {
+        &["bets", "raises"]
+    } else {
+        &["bets"]
+    };
+    let steps = streets.len() * stage_names.len() * rounds + 1;
+    for (si, &street) in streets.iter().enumerate() {
+        for (ki, &stage) in stage_names.iter().enumerate() {
             let mut menus: BTreeMap<Slot, Vec<Size>> = picks.clone();
             let mut focus = vec![];
             for p in 0..2 {
@@ -1002,7 +1247,15 @@ pub fn run(args: &Value) -> Result<Output, String> {
             let mut rich: Option<Figures> = None;
             let mut prev: Option<BTreeMap<Slot, Vec<Size>>> = None;
             for round in 1..=rounds {
-                let solved = solve(&base, &menus)?;
+                let step = Step {
+                    choosing: Some((street, stage)),
+                    round,
+                    rounds,
+                    step: (si * stage_names.len() + ki) * rounds + round,
+                    steps,
+                };
+                let solved = solve(&base, &menus, bb, step)?;
+                step.measuring();
                 let choice = solved.spot.engine.with_game(|g| {
                     g.sync_isomorphic();
                     choose(g, &menus, &focus, max_of, min_use, allin_always)
@@ -1025,7 +1278,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                     next.insert(*s, with_neighbours(k, &rich_menus[s]));
                 }
                 if rich.is_none() {
-                    rich = Some(solved.fig);
+                    rich = Some(solved.fig.clone());
                 }
                 drop(solved);
                 prev = Some(chosen);
@@ -1058,7 +1311,18 @@ pub fn run(args: &Value) -> Result<Output, String> {
         }
     }
     // The simplified tree.
-    let simple = solve(&base, &picks)?;
+    let simple = solve(
+        &base,
+        &picks,
+        bb,
+        Step {
+            choosing: None,
+            round: 1,
+            rounds: 1,
+            step: steps,
+            steps,
+        },
+    )?;
     let mut stage_json = vec![];
     let mut text_rows = vec![];
     for (street, stage, rich, rounds) in &stages {
@@ -1080,43 +1344,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
         .map(|(s, k)| json!({"street": STREET_NAMES[s.street], "player": if s.player == 0 { "OOP" } else { "IP" }, "kind": format!("{:?}", s.kind).to_lowercase(),
                             "sizes": k.iter().map(|x| label(s.kind, *x)).collect::<Vec<_>>()}))
         .collect();
-    // Use of the chosen sizes in the simplified solve.
-    let usage = simple.spot.engine.with_game(|g| {
+    // Use of the chosen sizes, and the whole split of their decisions, in the simplified solve.
+    let split = simple.spot.engine.with_game(|g| {
         g.sync_isomorphic();
-        let seen = collect(g, &picks);
-        let mut by: BTreeMap<Slot, BTreeMap<String, f64>> = BTreeMap::new();
-        let mut totals: BTreeMap<Slot, f64> = BTreeMap::new();
-        for s in &seen {
-            let nh = g.t.hands[s.slot.player].len();
-            let mass: f64 = s.reach.iter().map(|&x| x as f64).sum();
-            if mass <= 0.0 {
-                continue;
-            }
-            *totals.entry(s.slot).or_default() += s.weight;
-            for (a, size) in s.sizes.iter().enumerate() {
-                if let Some(size) = size {
-                    let f: f64 = (0..nh)
-                        .map(|h| s.reach[h] as f64 * s.avg[a * nh + h] as f64)
-                        .sum::<f64>()
-                        / mass;
-                    *by.entry(s.slot)
-                        .or_default()
-                        .entry(label(s.slot.kind, *size))
-                        .or_default() += f * s.weight;
-                }
-            }
-        }
-        by.into_iter()
-            .map(|(s, m)| {
-                let t = totals[&s];
-                (
-                    s,
-                    m.into_iter()
-                        .map(|(k, v)| (k, if t > 0.0 { v / t } else { 0.0 }))
-                        .collect::<BTreeMap<_, _>>(),
-                )
-            })
-            .collect::<BTreeMap<Slot, BTreeMap<String, f64>>>()
+        shares(&collect(g, &picks))
     })?;
     let chosen_json: Vec<Value> = chosen_json
         .into_iter()
@@ -1126,11 +1357,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
                     && (if s.player == 0 { "OOP" } else { "IP" }) == c["player"]
                     && format!("{:?}", s.kind).to_lowercase() == c["kind"]
             });
-            if let Some(u) = slot.and_then(|s| usage.get(s)) {
-                c["use"] = json!(u
+            if let Some((s, u)) = slot.and_then(|s| Some((s, split.get(s)?))) {
+                let by_name: BTreeMap<String, f64> = u
+                    .sizes
                     .iter()
-                    .map(|(k, v)| (k.clone(), json!((v * 1000.0).round() / 1000.0)))
-                    .collect::<Map<String, Value>>());
+                    .map(|(x, v)| (label(s.kind, *x), *v))
+                    .collect();
+                c["use"] = Value::Object(by_name.into_iter().map(|(k, v)| (k, r3(v))).collect());
+                c["split"] = u.split_json(s.kind);
             }
             c
         })
@@ -1210,6 +1444,11 @@ fn r3(x: f64) -> Value {
     }
 }
 
+/// Shares and equities (0 to 1) to four decimals: hundredths of a percent.
+fn r4(x: f64) -> Value {
+    finite((x * 1e4).round() / 1e4)
+}
+
 fn ev_json(ev: [f64; 2], pot: f64, bb: f64) -> Value {
     json!({"oop_bb": r3(ev[0] / bb), "ip_bb": r3(ev[1] / bb), "oop_pct_pot": r3(ev[0] / pot * 100.0), "ip_pct_pot": r3(ev[1] / pot * 100.0)})
 }
@@ -1219,7 +1458,7 @@ fn ev_lost_json(lost: [f64; 2], pot: f64, bb: f64) -> Value {
 }
 
 fn solved_json(s: &Figures, pot: f64, bb: f64) -> Value {
-    json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes})
+    json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions})
 }
 
 fn round_json(
@@ -1239,7 +1478,8 @@ fn round_json(
                 "slot": slot.name(),
                 "menu": menus[slot].iter().map(|x| label(slot.kind, *x)).collect::<Vec<_>>(),
                 "kept": c.kept.iter().map(|x| label(slot.kind, *x)).collect::<Vec<_>>(),
-                "use": c.usage.iter().map(|(x, u)| (label(slot.kind, *x), r3(*u))).collect::<Map<String, Value>>(),
+                "use": c.split.sizes.iter().map(|(x, u)| (label(slot.kind, *x), r3(*u))).collect::<Map<String, Value>>(),
+                "split": c.split.split_json(slot.kind),
                 "dropped": c.dropped.iter().map(|(x, l, why)| json!({"size": label(slot.kind, *x), "ev_lost_bb": r3(*l / bb), "ev_lost_pct_pot": r3(*l / pot * 100.0), "why": why})).collect::<Vec<_>>(),
                 "nodelocked_loss_bb": r3(c.loss / bb),
                 "nodelocked_loss_pct_pot": r3(c.loss / pot * 100.0),

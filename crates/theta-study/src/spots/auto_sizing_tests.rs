@@ -300,6 +300,7 @@ fn a_dropped_size_with_nothing_kept_goes_to_the_call() {
             player: 1,
             kind: Kind::Raise,
         },
+        actions: facing.to_vec(),
         sizes: vec![None, None, Some(Size::Pct(55.0)), Some(Size::AllIn)],
         allin_pct: 200.0,
         passive: passive_action(&facing),
@@ -318,4 +319,82 @@ fn a_dropped_size_with_nothing_kept_goes_to_the_call() {
         (row[6] - 0.6).abs() < 1e-6 && (row[7] - 0.4).abs() < 1e-6 && row[0] == 0.1,
         "{row:?}"
     );
+}
+
+/// A decision a player never gets to with a hand (OOP nodelocked to bet everything, so nothing checks): that player's
+/// EV, EQ and EQR are null, never a made-up number, and the decision before it is still read.
+#[test]
+fn a_player_with_no_hands_left_has_no_figures() {
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 40, "threads": 1, "max_iterations": 20, "storage": "f32", "device": "cpu",
+                      "oop_range": "AA,KK,QJs", "ip_range": "QQ,JJ,AKs", "bets": {"river": {"bet": "75", "raise": ""}}});
+    let a: SolveArgs = crate::parse(&spot).unwrap();
+    let (mut sp, _) = build_and_solve(&a, None).unwrap();
+    let kids = sp.children("r:0").unwrap();
+    let rows: Vec<Vec<f64>> = kids
+        .iter()
+        .map(|k| vec![f64::from(u8::from(k.starts_with('b'))); NUM_COMBOS])
+        .collect();
+    sp.engine.fast_lock("r:0", &rows, None).unwrap();
+    let d = decisions_json(&mut sp, &BTreeMap::new(), 1.0).unwrap();
+    let freq = |i: usize, k: usize| d[i]["actions"][k]["frequency"].as_f64();
+    assert_eq!((freq(0, 0), freq(0, 1)), (Some(0.0), Some(1.0)), "{d}");
+    assert!(
+        d[0]["oop"]["eqr"].is_number() && d[0]["ip"]["ev_bb"].is_number(),
+        "{d}"
+    );
+    assert_eq!(d[1]["path"], "r:0:c");
+    for k in ["ev_bb", "ev_pct_pot", "eq", "eqr"] {
+        assert!(d[1]["oop"][k].is_null(), "{k}: {d}");
+        assert!(
+            d[1]["ip"][k].is_null(),
+            "{k}: against no hands there is nothing to win or realise: {d}"
+        );
+    }
+}
+
+/// A slot whose player has no reach has no split: no division by zero, and the other slots keep theirs.
+#[test]
+fn a_slot_without_reach_has_no_split() {
+    let slot = |player| Slot {
+        street: 2,
+        player,
+        kind: Kind::Bet,
+    };
+    let seen = |player, reach: Vec<f32>, weight| Seen {
+        slot: slot(player),
+        actions: vec![Action::Check, Action::Bet(15.0)],
+        sizes: vec![None, Some(Size::Pct(75.0))],
+        allin_pct: 200.0,
+        passive: 0,
+        weight,
+        avg: vec![0.75, 0.25, 0.25, 0.75],
+        reach,
+    };
+    let s = shares(&[
+        seen(0, vec![0.0, 0.0], 0.0),
+        seen(1, vec![1.0, 0.0], 1.0),
+        seen(1, vec![0.0, 1.0], 3.0),
+    ]);
+    assert!(!s.contains_key(&slot(0)));
+    // The two decisions weighted 1 to 3: bets 25 % and 75 % of the time.
+    let split = s[&slot(1)].split_json(Kind::Bet);
+    assert_eq!(split, json!({"b75": 0.625, "check": 0.375}));
+}
+
+/// The progress of a solve: exploitability half way (on a log scale) from the first check to the target is half done;
+/// a spike does not take it back; the iteration cap counts where it is nearer.
+#[test]
+fn a_solves_progress_follows_its_exploitability() {
+    let mut d = SolveDone {
+        accuracy: 0.5,
+        first: None,
+        done: 0.0,
+    };
+    let mut at =
+        |pct: f64, share: f64| d.after(&json!({"exploitability_pct": pct, "fraction": share}));
+    assert_eq!(at(50.0, 0.0), 0.0);
+    assert!((at(5.0, 0.01) - 0.5).abs() < 1e-9);
+    assert!((at(20.0, 0.02) - 0.5).abs() < 1e-9);
+    assert_eq!(at(3.0, 0.9), 0.9);
+    assert_eq!(at(0.4, 0.95), 1.0);
 }

@@ -953,7 +953,19 @@ one call:
   other's lost sizes), `rich` / `simplified` (EV, exploitability % of the pot, iterations, seconds, nodes; the
   exploitabilities are the EV figures' error bars), `stages` (per street and stage the rich solve, the EV lost against
   it, and per round each slot's menu, use, the sizes dropped with the nodelocked EV loss of each), `seconds`, and a
-  short text table.
+  short text table. Two readings compare the menus (2026-12-23):
+  - `decisions`, in every solve (`rich`, `simplified`, each stage's `rich`, each round's `solve`): the root (`r:0`) and
+    IP's decision after a check (`r:0:c`), each with `player` (who acts), `oop` and `ip` (`ev_bb`, `ev_pct_pot`, `eq`,
+    `eqr`; EQ and EQR as 0 to 1) and `actions` (`action`, `size` by its menu name or `check`, `amount_bb`,
+    `frequency`). They are `postflop_node`'s values at that node of that solve. A player with no hands left at a
+    decision has nulls there. Further decisions: `postflop_node` on `handle`.
+  - `split`, beside `use` in `chosen` and in each round's slots: how all of the slot's decisions split, most aggressive
+    first (`allin`, sizes big to small, `call` or `check`, `fold`), adding up to 1. A slot nobody gets to has none (the
+    raises where every bet is all-in).
+
+  As a job its progress is each solve's own plus `auto_sizing` (`street`, `stage` `bets` / `raises` / `chosen`, `round`
+  of `rounds`, `part` `solve` / `measure`, `step` of at most `steps`, `fraction` of the whole run). A cancel ends it
+  with the error "stopped before there was a result": solves cut short have no sizes to compare.
 
     theta --json call postflop_auto_sizing '{"spot":{"board":"Ks7d2c","pot":5.5,"stack":97.5,"oop_range":"...","ip_range":"...",
       "bets":{"turn":{"bet":"75,a","raise":"a"},"river":{"bet":"75,a","raise":"a"}}},"max_bets":2,"max_raises":1}'
@@ -961,17 +973,19 @@ one call:
 - **Auto sizes screen** (web app, Sims > Postflop > Auto sizes; 2026-12-23): the front end of `postflop_auto_sizing`.
   The spot is the Postflop page's saved form (chip EV; an ICM form is refused); the screen runs the operation as a job.
   A one-line settings bar holds the preset (Theta, the GTOW libraries per pot type, Custom), the streets (default the
-  board's street) and Run, with the elapsed time while it runs (the operation reports no stage, so there is no
-  "flop bets, round 1" line). The left column has the size menu chips (a preset shows the menu of its last run; a click
-  turns it into a Custom menu sent as `bets` / `raises`, all-in always added), the max-sizes grid (`max_bets`,
-  `max_raises`: one value each for every street, the operation has no per-street value and no re-raise count, re-raises
-  are all-in only; the Single switch per street is `single`) and the dropped sizes (from the last round's `dropped`, by EV
-  lost). The right column has a stat strip (exploitability of the full menu and the chosen sizes, tree nodes, time,
-  Open solve for `handle`), the chosen sizes table (per decision the sizes most aggressive first, each chip with its
-  `use` as "X% of the time", a range bar of those shares, EV lost and % of pot from the slot's `nodelocked_loss_bb` /
-  `_pct_pot` of the last round) and EV by player (`rich.ev`, `simplified.ev`, `ev_lost`). Cells the answer cannot
-  fill are left out: the check, call and fold split of the range bar (only the size shares are drawn), EQ and EQR per
-  player, the ante, a progress stage, and the mockup's Auto sizes toggle and Save preset button. The model is
+  board's street) and Run / Stop, with the progress of the whole run (stage and round, exploitability, time). Blank
+  accuracy, iterations and threads on the form leave the operation's defaults. The left column has the size menu chips
+  (a preset shows the menu of its last run; a click turns it into a Custom menu sent as `bets` / `raises`, all-in always
+  added), the max-sizes grid (`max_bets`, `max_raises`: one value each for every street, the operation has no per-street
+  value and no re-raise count, re-raises are all-in only; the Single switch per street is `single`) and the dropped sizes
+  (from the last round's `dropped`, by EV lost). The right column shows the spot before a run, then a stat strip
+  (exploitability of the full menu and the chosen sizes, tree nodes, time, Open solve for `handle`) and three tables:
+  **Chosen sizes** (per decision the actions most aggressive first, each with its share as "X% of the time" and as a range
+  bar, from `split`; EV lost and % of pot from the slot's `nodelocked_loss_bb` / `_pct_pot` of the last round; decisions
+  nobody gets to are left out), **First decisions** (`decisions`: how the range splits with the full menu and with the
+  chosen sizes, for OOP's first decision and IP's after a check) and **EV, EQ, EQR** (both players at those decisions,
+  full menu and chosen, and the EV lost at the root). On a phone the results come first and each table row is a small
+  card. Not on the screen: the ante (the operation takes the pot as given) and saving a preset. The model is
   `web/app/js/autosizingmodel.js`, tested by `crates/theta-server/tests/auto_sizing_model.mjs`.
 
 - **Size conventions** (checked chip by chip in theta-postflop's `tests/sizing_rules.rs`, 2026-12-22): `bNN` puts in
