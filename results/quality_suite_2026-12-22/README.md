@@ -22,7 +22,19 @@ window; outside the lock every row is marked noisy and only reported.
 
 ## Spots
 
-SPOTS
+| group | spots | what |
+|---|---|---|
+| srp100 | 13 | 2 players to the flop, single-raised pots, 100bb: BTN vs BB on 8 boards, CO vs BTN on 3, a cash spot with the 3-5-10 rake preset (10 %, $6 cap) and one with the bunching effect |
+| 3bp | 6 | 2 players to the flop, 3-bet pots, 100bb |
+| srp40 | 4 | 2 players to the flop, single-raised pots, 40bb |
+| turn | 6 | turn roots |
+| river | 6 | river roots, one polar |
+| icm | 4 | ICM with real payout ladders: a 9-left final table, 3 left, an MTT bubble with a 15-paid ladder |
+| 3way | 4 | 3 players to the flop, turn and river (multiway solver) |
+| nodelock | 4 | nodelocked spots: a frequency nodelock, strategy nodelocks, a river overfold |
+| preflop | 5 | preflop: push/fold heads-up and ICM, a raise tree, FGS |
+
+52 spots. Each spot's `about` in spots.json says the line, ranges, stacks and ante (BB ante 1bb first, from the stack, where there is one).
 
 ## Baseline run
 
