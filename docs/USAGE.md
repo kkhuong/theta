@@ -889,6 +889,50 @@ one call:
 
     theta --json call postflop_best_size '{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","sizes":[33,50,75]}'
 
+- `postflop_auto_sizing` (2026-12-22): automatic bet and raise sizes, GTO Wizard's dynamic sizing done Theta's way.
+  `spot` is `postflop_solve`'s arguments (chip EV). Per **slot** (street x player x kind: `bet`, `donk` (OOP leading
+  into the previous street's aggressor), `raise` (the street's first raise)) the spot is solved with a rich menu,
+  each size ranked by use and by the EV its player loses when it is removed, and the best `max_bets` (default 2) /
+  `max_raises` (default 1) kept, beside the all-in (`allin`: `"always"`, the default, keeps it in every menu
+  uncounted, as GTO Wizard's trees do; `"choose"` makes it a size like the others). `single` streets keep one size per
+  slot, GTO Wizard's dynamic river (default `"river"`; `[]` for none). The loss is measured: the slot's decisions are nodelocked to
+  the strategy without the size (its share moved to the nearest kept size) and the opponent best-responds; sizes are
+  dropped one at a time, cheapest first. Then the tree is solved again with the kept sizes and their menu neighbours
+  and the sizes chosen again, until two rounds agree (`rounds`, default 2). Bets are chosen first (raises meanwhile
+  r55 or all-in), then raises with the chosen bets; re-raises are all-in only. `preset` sets the rich menus per
+  street: `theta` (default: bets `"20,25,33,50,70,75,80,100,125,150,200,a"`, raises `"33,55,83,120,a"`, the river
+  single-size), the GTO Wizard library menus `gtow_mtt8_100` / `gtow_mtt8_40` / `gtow_mtt8_20` (MTT 8-max chip EV) and
+  `gtow_hu_60` (heads-up 60bb), each for `pot_type` `srp` / `3bp` (and `4bp` at 100bb), or `gtow_simple` (one size
+  per slot on every street). `bets` / `raises` replace the preset's menus on every focus street. `streets` (default the board's
+  street; `["flop", "turn"]` chooses the turn with the flop's chosen sizes: every street rich at once builds a far
+  bigger tree), `accuracy` (every solve's target, default 0.5 % of the pot), `bb` (chips per big blind, for the bb
+  figures), `min_use` (sizes under this share are dropped unmeasured, default 0.002), `choose_raises`, `handle` (the
+  simplified solve stays open under it). Streets after the chosen ones keep the spot's `bets`. Every solve uses f32
+  storage and `chip_unit` 0.01 unless the spot gives one. Result: `chosen` (per slot the sizes and how often each is
+  used in the simplified solve, `use`), `ev_lost` (EV in the first rich tree minus EV in the simplified tree, per
+  player, in bb and % of the pot: positive = that player is worse off; small negatives are a player gaining from the
+  other's lost sizes), `rich` / `simplified` (EV, exploitability % of the pot, iterations, seconds, nodes; the
+  exploitabilities are the EV figures' error bars), `stages` (per street and stage the rich solve, the EV lost against
+  it, and per round each slot's menu, use, the sizes dropped with the nodelocked EV loss of each), `seconds`, and a
+  short text table.
+
+    theta --json call postflop_auto_sizing '{"spot":{"board":"Ks7d2c","pot":5.5,"stack":97.5,"oop_range":"...","ip_range":"...",
+      "bets":{"turn":{"bet":"75,a","raise":"a"},"river":{"bet":"75,a","raise":"a"}}},"max_bets":2,"max_raises":1}'
+
+- **Size conventions** (checked chip by chip in theta-postflop's `tests/sizing_rules.rs`, 2026-12-22): `bNN` puts in
+  NN % of the pot before the bet: the spot's `pot` (dead money: blinds, antes, earlier streets) plus every chip put in
+  since the root. `rNN` (a `raise` size) is the call plus NN % of the pot after calling: raise to = the bet faced +
+  NN/100 x (pot + call), PioSOLVER's and GTO Wizard's convention (GTO Wizard's library: pot 7.3 with a 1.2 bet in it,
+  raise to 4 = r33). A raise as a multiple of the bet is that % for one bet size only: Nx against a bet of b (share of
+  the pot) is r = (N - 1) b / (1 + 2b), so 2.5x / 3x / 4x a b33 bet are r30 / r40 / r60 and 3x a b75 bet is r60.
+  `postflop_node` and the app show bets as `bNN` and raises as `rNN` with the raise-to on the street (`street_to`; the
+  JSON's `to` counts from the root), all-in as All-in, the most aggressive action first. Totals are rounded to
+  `chip_unit` (whole chips by default, hundredths where whole chips would move a first-street bet by more than 3 %).
+  The all-in is the exact `stack` (before 2026-12-22 a fractional stack built a tree whose all-in was its whole
+  chips, 97.5 -> 97; Pio's algorithms still do, with a warning). `allin_threshold` (Pio) and `allin_commit` (GTO
+  Wizard) as above. No-limit's minimum raise is applied only with `caps.min_bet` (Pio's trees allow a raise below it,
+  e.g. r33 against a 2x-pot bet raises by less than the bet).
+
 **Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes by the file's extension:
 - `.theta` (or no extension): theta's own save. The settings (board, ranges, sizes, rake, caps, payoffs) are inside
   the file, and every regret and strategy sum and strategy lock of the (isomorphic) tree, compressed: `postflop_load`

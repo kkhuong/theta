@@ -207,7 +207,8 @@ values are in payout units and each player's `gain` is reported. 3-way pots: `po
 after lock edits made with `max_iterations: 0`); `postflop_lock` takes `fit` (`ev`, `scale`, `exploit`) and
 `freeze_line`. Hand histories: `my_hands` (every hero decision graded against theta's solves, mistakes in bb, leaks,
 stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
-`postflop_best_size`. docs/USAGE.md §9 "Exploit tools", §13.
+`postflop_best_size`; tree sizes: `postflop_auto_sizing` (the best 1-2 bet and raise sizes per street and player from a rich
+menu, with the EV lost; a job). docs/USAGE.md §9 "Exploit tools", §13.
 
 **Play vs theta.** `play_new` starts a heads-up game against theta (study and sparring only), `play_act` makes the
 human's move (`action`, `to` / `to_bb`; `deal` for the next hand) and returns the table after theta's answers,

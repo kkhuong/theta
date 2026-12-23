@@ -16,6 +16,8 @@
 
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 pub mod as_model;
+/// `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing).
+pub mod auto_sizing;
 /// The `bunching` argument (was theta-api's `postflop_bunching.rs`).
 pub mod bunching;
 mod engine;

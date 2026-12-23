@@ -1,0 +1,283 @@
+//! postflop_auto_sizing: a toy spot whose best size brute force finds, a rich tree the simplified one matches, raise
+//! sizes against a bet, and the slot walk's chip arithmetic. Synthetic river spots, no ante.
+
+use super::*;
+
+fn chosen(out: &Output, street: &str, player: &str, kind: &str) -> Vec<String> {
+    out.json["chosen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["street"] == street && c["player"] == player && c["kind"] == kind)
+        .map(|c| {
+            c["sizes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// OOP holds the nuts (sets of kings) or air (QJs), IP only bluff catchers (AK): a polar range against bluff catchers
+/// wins more with every bigger bet, so of b33 / b75 / b150 / all-in (200 %) the best single OOP bet is the all-in.
+/// Brute force: each size alone in its own solve; the size postflop_auto_sizing keeps has the highest OOP EV.
+#[test]
+fn toy_polar_spot_keeps_the_size_brute_force_finds() {
+    let spot = json!({"board": "Ks7d2c4h9s", "pot": 20, "stack": 40, "oop_range": "KK,QJs", "ip_range": "AK", "threads": 2, "accuracy": 0.1, "max_iterations": 2000});
+    let out = run(&json!({"spot": spot, "bets": "33,75,150,a", "raises": "a", "max_bets": 1, "max_raises": 1, "rounds": 2, "allin": "choose"})).unwrap();
+    let pick = chosen(&out, "river", "OOP", "bet");
+    assert_eq!(pick.len(), 1, "{}", out.text);
+    let ip_pick = chosen(&out, "river", "IP", "bet");
+    let ip_menu = ip_pick
+        .iter()
+        .map(|s| {
+            if s == "allin" {
+                "a".to_string()
+            } else {
+                s.trim_start_matches('b').to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut best = (String::new(), f64::NEG_INFINITY);
+    let mut evs = vec![];
+    for (size, name) in [
+        ("33", "b33"),
+        ("75", "b75"),
+        ("150", "b150"),
+        ("a", "allin"),
+    ] {
+        let mut s = spot.clone();
+        s["bets"] = json!({"oop": {"river": {"bet": size, "raise": "a"}}, "ip": {"river": {"bet": ip_menu, "raise": "a"}}});
+        s["chip_unit"] = json!(0.01);
+        let a: SolveArgs = crate::parse(&s).unwrap();
+        let (sp, _) = build_and_solve(&a, None).unwrap();
+        evs.push((name, sp.results.ev[0]));
+        if sp.results.ev[0] > best.1 {
+            best = (name.to_string(), sp.results.ev[0]);
+        }
+    }
+    let picked_ev = evs.iter().find(|e| e.0 == pick[0]).unwrap().1;
+    // Within the solves' accuracy (0.1 % of the pot each) of the best.
+    assert!(
+        best.1 - picked_ev <= 0.05,
+        "picked {pick:?} ({picked_ev}) vs best {best:?}; {evs:?}\n{}",
+        out.text
+    );
+    assert_eq!(pick[0], "allin", "{evs:?}\n{}", out.text);
+}
+
+/// b70 / b75 / b80 are nearly one size: keeping two of three loses next to nothing, and the EV lost the output reports
+/// (rich solve minus simplified solve) is within both solves' exploitability.
+#[test]
+fn near_sizes_simplify_within_the_tolerance() {
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 40, "threads": 2, "accuracy": 0.2, "max_iterations": 1500,
+                      "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s"});
+    let out = run(&json!({"spot": spot, "bets": "70,75,80", "raises": "a", "max_bets": 2, "rounds": 1, "choose_raises": false, "single": [], "allin": "choose"})).unwrap();
+    assert_eq!(chosen(&out, "river", "OOP", "bet").len(), 2, "{}", out.text);
+    let tol = out.json["rich"]["exploitability_pct"].as_f64().unwrap()
+        + out.json["simplified"]["exploitability_pct"]
+            .as_f64()
+            .unwrap()
+        + 0.1;
+    for p in ["oop_pct_pot", "ip_pct_pot"] {
+        let lost = out.json["ev_lost"][p].as_f64().unwrap();
+        assert!(lost.abs() <= tol, "{p}: {lost} > {tol}\n{}", out.text);
+    }
+    // The nodelocked measure of every slot is small too.
+    for r in out.json["stages"][0]["rounds"][0]["slots"]
+        .as_array()
+        .unwrap()
+    {
+        assert!(r["nodelocked_loss_pct_pot"].as_f64().unwrap() <= 0.5, "{r}");
+    }
+}
+
+/// The river keeps one dynamic size per slot by default (GTO Wizard's river), beside an all-in that is always there
+/// and not counted: max_bets 2 still keeps one % size.
+#[test]
+fn river_is_single_size_with_the_all_in_beside_it() {
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 40, "threads": 2, "accuracy": 0.3, "max_iterations": 800,
+                      "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s"});
+    let out = run(&json!({"spot": spot, "bets": "33,75,125", "raises": "a", "max_bets": 2, "rounds": 1, "choose_raises": false})).unwrap();
+    for who in ["OOP", "IP"] {
+        let pick = chosen(&out, "river", who, "bet");
+        let pcts = pick.iter().filter(|s| s.as_str() != "allin").count();
+        assert!(pcts <= 1, "{who}: {pick:?}\n{}", out.text);
+    }
+    let menus = &out.json["settings"]["menus"][0];
+    assert_eq!(menus["single_size"], json!(true));
+    assert_eq!(menus["bets"], json!(["b33", "b75", "b125", "allin"]));
+}
+
+/// The presets' menus: GTO Wizard's deep raise menu, the 20bb 3-bet pot's small raises, the river single-size.
+#[test]
+fn presets_hold_the_library_menus() {
+    let p = preset_menus("gtow_mtt8_100", "srp").unwrap();
+    assert_eq!(p[0].bet, "33,66,100,150");
+    assert_eq!(p[0].raise, "33,55,83,120");
+    assert!(!p[0].single && !p[1].single && p[2].single);
+    assert_eq!(
+        preset_menus("gtow_mtt8_20", "3bp").unwrap()[0].raise,
+        "25,40"
+    );
+    let t = preset_menus("theta", "srp").unwrap();
+    assert_eq!(t[0].raise, "33,55,83,120,a");
+    assert!(t[0].bet.contains("70") && t[0].bet.contains("80"));
+    assert!(preset_menus("gtow_mtt8_40", "4bp").is_err());
+    assert!(preset_menus("nope", "srp").is_err());
+    for name in PRESETS {
+        for pt in ["srp", "3bp"] {
+            if let Ok(m) = preset_menus(name, pt) {
+                for st in m {
+                    for menu in [st.bet, st.lead, st.raise] {
+                        parse_menu(&json!(menu), name).unwrap();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Raises against a bet: OOP's only bet is b50 (10 into 20); IP's first raise is chosen from r33 / r55 / r100 /
+/// all-in. The kept raise is in the simplified tree at the chips the convention gives: the call (10) plus the % of
+/// the pot after calling (40): r33 = 23.2, r55 = 32, r100 = 50, all-in 40.
+#[test]
+fn raise_sizes_against_a_bet() {
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 20, "stack": 100, "threads": 2, "accuracy": 0.3, "max_iterations": 1500,
+                      "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s,65s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s"});
+    let out = run(&json!({"spot": spot, "bets": "50", "raises": "33,55,100,a", "max_bets": 1, "max_raises": 1, "rounds": 1, "handle": "auto-raise-test", "allin": "choose"})).unwrap();
+    let ip_raise = chosen(&out, "river", "IP", "raise");
+    assert_eq!(ip_raise.len(), 1, "{}", out.text);
+    let stage = out.json["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["stage"] == "raises")
+        .unwrap();
+    let slot = stage["rounds"][0]["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["slot"] == "river IP raise")
+        .unwrap();
+    assert_eq!(slot["dropped"].as_array().unwrap().len(), 3, "{slot}");
+    assert_eq!(slot["menu"], json!(["r33", "r55", "r100", "allin"]));
+    let want = match ip_raise[0].as_str() {
+        "r33" => 23.2,
+        "r55" => 32.0,
+        "r100" => 50.0,
+        _ => 100.0,
+    };
+    let (_, h) = spot_for(&Some("auto-raise-test".into()), &None).unwrap();
+    let mut sp = h.lock().unwrap();
+    let kids = sp.children("r:0:b10").unwrap();
+    let totals: Vec<f64> = kids
+        .iter()
+        .filter_map(|k| k.strip_prefix('b')?.parse::<f64>().ok())
+        .collect();
+    assert!(
+        totals.iter().any(|t| (t - want).abs() < 1e-6),
+        "{kids:?} want {want}"
+    );
+    drop(sp);
+    let _ = close(&json!({"handle": "auto-raise-test"}));
+}
+
+/// The slot walk's chip arithmetic: a decision's bets map back to the menu sizes they came from (bets on the pot,
+/// raises on the pot after calling), the all-in by the stack.
+#[test]
+fn classify_maps_actions_back_to_menu_sizes() {
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 600, "stack": 9000, "threads": 1, "max_iterations": 1, "storage": "f32",
+                      "oop_range": "AA,KK", "ip_range": "QQ,JJ", "bets": {"river": {"bet": "20,33,75,a", "raise": "33,55 | a"}}});
+    let a: SolveArgs = crate::parse(&spot).unwrap();
+    let (sp, _) = build_and_solve(&a, None).unwrap();
+    let mut menus = BTreeMap::new();
+    let bet = vec![
+        Size::Pct(20.0),
+        Size::Pct(33.0),
+        Size::Pct(75.0),
+        Size::AllIn,
+    ];
+    let raise = vec![Size::Pct(33.0), Size::Pct(55.0), Size::AllIn];
+    for p in 0..2 {
+        menus.insert(
+            Slot {
+                street: 2,
+                player: p,
+                kind: Kind::Bet,
+            },
+            bet.clone(),
+        );
+        menus.insert(
+            Slot {
+                street: 2,
+                player: p,
+                kind: Kind::Raise,
+            },
+            raise.clone(),
+        );
+    }
+    let seen = sp.engine.with_game(|g| collect(g, &menus)).unwrap();
+    // OOP's bet at the root, IP's bet after a check, and IP's raise against each of OOP's four bets but the all-in
+    // (three), OOP's raise against IP's three bets: 1 + 1 + 3 + 3.
+    assert_eq!(seen.len(), 8);
+    assert_eq!(
+        seen[0].slot,
+        Slot {
+            street: 2,
+            player: 0,
+            kind: Kind::Bet
+        }
+    );
+    assert_eq!(
+        seen[0].sizes,
+        vec![
+            None,
+            Some(Size::Pct(20.0)),
+            Some(Size::Pct(33.0)),
+            Some(Size::Pct(75.0)),
+            Some(Size::AllIn)
+        ]
+    );
+    let raises: Vec<&Seen> = seen.iter().filter(|s| s.slot.kind == Kind::Raise).collect();
+    assert_eq!(raises.len(), 6);
+    for r in raises {
+        assert_eq!(
+            r.sizes,
+            vec![
+                None,
+                None,
+                Some(Size::Pct(33.0)),
+                Some(Size::Pct(55.0)),
+                Some(Size::AllIn)
+            ]
+        );
+    }
+}
+
+#[test]
+fn neighbours_of_the_kept_sizes() {
+    let m = vec![
+        Size::Pct(20.0),
+        Size::Pct(33.0),
+        Size::Pct(50.0),
+        Size::Pct(75.0),
+        Size::AllIn,
+    ];
+    assert_eq!(
+        with_neighbours(&[Size::Pct(50.0)], &m),
+        vec![Size::Pct(33.0), Size::Pct(50.0), Size::Pct(75.0)]
+    );
+    assert_eq!(
+        with_neighbours(&[Size::Pct(20.0), Size::AllIn], &m),
+        vec![
+            Size::Pct(20.0),
+            Size::Pct(33.0),
+            Size::Pct(75.0),
+            Size::AllIn
+        ]
+    );
+}

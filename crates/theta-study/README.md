@@ -11,6 +11,7 @@ schemas and wrap their `Output`.
 | `report_summary` | A report's "In short" sentences |
 | `flopsets` | The 1,755 strategically different flops and their subsets |
 | `best_size` | `postflop_best_size`: reports of the same spot with each size |
+| `spots::auto_sizing` | `postflop_auto_sizing`: the best bet and raise sizes per street, player and kind from a rich menu (nodelocked EV loss, rounds) |
 | `turn_cards` | `postflop_turn_cards`: the strategy by turn card, grouped by what the card does |
 | `report_queue` | `report_queue`: reports run one after another, kept across runs |
 | `myhands` | `my_hands`: the hero's imported hands graded against theta's solves |
