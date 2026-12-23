@@ -668,7 +668,7 @@ pub(super) fn average_into(strat_sum: &[f32], n: usize, out: &mut [f32]) {
 
 pub(super) use crate::tree::{swap_suits, SUIT_PAIRS};
 
-/// `Tables::suit_perm` of one player.
+/// `Tables::suit_perm` of one player: one entry per `SUIT_PAIRS`, then the identity (`tree::IDENTITY_PAIR`).
 pub(super) fn suit_perms(hands: &[(Card, Card)], weights: &[f32]) -> Vec<Option<Vec<u32>>> {
     let mut lookup = vec![u32::MAX; crate::cards::NUM_COMBOS];
     for (i, &(a, b)) in hands.iter().enumerate() {
@@ -687,6 +687,7 @@ pub(super) fn suit_perms(hands: &[(Card, Card)], weights: &[f32]) -> Vec<Option<
             }
             Some(perm)
         })
+        .chain(std::iter::once(Some((0..hands.len() as u32).collect())))
         .collect()
 }
 
@@ -759,9 +760,9 @@ struct Frame {
 }
 
 impl Frame {
-    /// This frame followed by the swap of `SUIT_PAIRS[pair]`.
+    /// This frame followed by the swap of `SUIT_PAIRS[pair]` (none for `tree::IDENTITY_PAIR`).
     fn then_swap(g: &Tables, prev: Option<&Frame>, pair: u8) -> Frame {
-        let sp = SUIT_PAIRS[pair as usize];
+        let sp = crate::tree::pair_suits(pair);
         let mut cards = [0u8; 52];
         for c in 0..52u8 {
             let x = prev.map_or(c, |f| f.cards[c as usize]);
