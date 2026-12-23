@@ -12697,6 +12697,36 @@ mod tests {
         assert!((one * 44.0 - 0.25).abs() < 1e-6, "{one}");
     }
 
+    /// Through a dealt card the frequency includes the card's probability with card removal (per matchup, 1 / the
+    /// cards neither hand nor the board holds): the cards' frequencies add up to the line that skips the card, for
+    /// ranges whose combos block river cards unevenly. Checked 2026-12-22 (follow-up of audit-pio bug 7): consistent;
+    /// not checked against PioSOLVER itself (no copy here).
+    #[test]
+    fn line_frequencies_add_up_over_the_dealt_cards() {
+        let mut s = Session::new();
+        for l in [
+            "set_algorithm pio_cfr", "set_range OOP AA,QhJh,5c5d,9h8h", "set_range IP KK,QQ,JhTh,6h6s", "set_board AcKd2h4s",
+            "set_pot 100", "set_eff_stack 100", "set_bet_sizes oop,turn,bet,100", "set_bet_sizes oop,river,bet,100",
+        ] {
+            text(s.execute(l));
+        }
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        text(s.execute("go 30 steps"));
+        text(s.execute("wait_for_solver"));
+        let board = ["Ac", "Kd", "2h", "4s"];
+        let cards: Vec<String> = "AKQJT98765432"
+            .chars()
+            .flat_map(|r| "shdc".chars().map(move |u| format!("{r}{u}")))
+            .filter(|c| !board.contains(&c.as_str()))
+            .collect();
+        assert_eq!(cards.len(), 48);
+        for (line, tail) in [("r:0:c:c", ""), ("r:0:c:c:c", ":c"), ("r:0:c:c:b100", ":b100")] {
+            let all = num(&text(s.execute(&format!("calc_global_freq {line}"))));
+            let sum: f64 = cards.iter().map(|c| num(&text(s.execute(&format!("calc_global_freq r:0:c:c:{c}{tail}"))))).sum();
+            assert!((sum - all).abs() < 1e-6 * all.max(1e-9), "{line}: the cards add up to {sum}, the line is {all}");
+        }
+    }
+
     /// Ranges that block each other have no matchup: the frequency is undefined (an error, not a panic).
     #[test]
     fn line_frequency_without_matchups_is_an_error() {
