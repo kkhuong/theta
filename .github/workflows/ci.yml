@@ -403,6 +403,8 @@ jobs:
         run: bash scripts/path-scan.sh --self-test
       - name: The merge train's parking scenarios (scripts/test-integrate.sh, fake gates, about 90 s)
         run: bash scripts/test-integrate.sh
+      - name: unsafe-checks.sh's Kani step at any hour (scripts/test-unsafe-checks.sh, a fake cargo-kani, seconds)
+        run: bash scripts/test-unsafe-checks.sh
       - run: cargo fmt --all --check
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness
@@ -443,35 +445,19 @@ jobs:
         timeout-minutes: 330
         run: bash scripts/unsafe-checks.sh --asan-suite
 
-  # Whether a pull request touches a file with unsafe sites (scripts/check_unsafe.py modules): gates the Kani job.
-  unsafe-changed:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      changed: ${{ steps.diff.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: diff
-        run: |
-          files=$(python3 scripts/check_unsafe.py modules --base "origin/${{ github.base_ref }}")
-          echo "$files"
-          if [ -n "$files" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
-
-  # Kani (CBMC) proof harnesses (.github/workflows/kani.yml: one job per group of scripts/unsafe-checks.sh's
-  # KANI_HARNESSES, each harness under 15 minutes). Weekly, on demand, and on a pull request that touches a file with
-  # unsafe sites; `scripts/ci-branch.sh REF --prefix kani` runs it alone. Until 2026-12-22 four end-to-end harnesses,
-  # all continue-on-error: the two sweep ones ran past 60 minutes here (2026-12-21) and the arena ones out of memory
-  # on the Mac; split since into small ones that each prove one property (results/unsafe_gate_2026-12-17/README.md).
+  # Kani (CBMC) proof harnesses (.github/workflows/kani.yml: a plan job, then the harnesses spread over up to 6 jobs
+  # by measured time). Weekly and on demand: every harness. A pull request and main's push (after a merge, off the
+  # merge path): only the harnesses whose covered code changed (safety/kani_harnesses.toml; none, no prover job).
+  # `scripts/ci-branch.sh REF --prefix kani` runs it alone. History: until 2026-12-22 four end-to-end harnesses ran
+  # past 60 minutes or out of memory; split into 25 (results/unsafe_gate_2026-12-17), then into 58 with function
+  # contracts and run by what changed (results/kani_speed_2026-12-22).
   kani:
-    needs: unsafe-changed
-    # A skipped `needs` job skips this one unless always() is used.
     if: >-
-      always() && (github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && needs.unsafe-changed.outputs.changed == 'true'))
+      github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     uses: ./.github/workflows/kani.yml
+    with:
+      base: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event_name == 'push' && github.event.before) || '' }}
 
   # After a merge, main's push runs everything the train did not wait for (the owner 2026-12-20). This job makes a failure
   # there loud: a table of every job group's result in the run's summary and an error annotation naming the failed
@@ -479,7 +465,7 @@ jobs:
   # it or report it (docs/agents.md section 9). A new per-push job belongs in `needs` here.
   main-report:
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
-    needs: [test, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks]
+    needs: [test, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks, kani]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -9,7 +9,8 @@
 # 4. a parked train killed: its branch back in the queue, local main clean; 5. a failed local gate bisected without
 # CI, the rest of the round gated whole once; 6. a mixed train pushes its docs-only branch first; 7. a branch that
 # conflicts only with an earlier branch of its train is deferred to the next one, its waiter waiting; 8. a refusal by
-# scripts/pre-ci.sh of the train result: nothing pushed, local main restored to where the run started.
+# scripts/pre-ci.sh of the train result: nothing pushed, local main restored to where the run started; 9. the unsafe
+# heavy checks' cache: a pass, a skip on unchanged content, a rerun after a one-byte change.
 # Exit 0 when every check passes. The scratch repository is left in $TMPDIR for reading.
 set -u
 I=${1:-$(cd "$(dirname "$0")" && pwd)/integrate.sh}
@@ -120,6 +121,19 @@ check "refused (exit 1, pre-ci named)" "grep -q 'pre-ci refused the push' $S/c8.
 check "local main unchanged" "[ \"\$(git -C $S/code rev-parse HEAD)\" = $before ]"
 check "origin/main unchanged" "[ \"\$(git -C $S/code rev-parse origin/main)\" = $obefore ]"
 check "c8 recorded as not merged, no pending file" "grep -q 'refused by pre-ci' $S/c8.out && [ ! -f $S/code/.integrate_pending ]"
+
+echo "== scenario 9: the unsafe heavy checks run once per content: a pass, a cached skip, a rerun after a one-byte change"
+git checkout -q main; git reset -q --hard origin/main
+echo 'pub fn u(p: *const u8) -> u8 { unsafe { *p } }' > theta/crates/x/src/u.rs
+git add theta/crates/x/src/u.rs; git commit -qm "theta: an unsafe module"; git push -q origin main
+rm -f "$S/code/.theta-unsafe-cache"
+bash "$I" --gates-only --tier full-local --skip-check > "$S/u1.out" 2>&1; echo "rc=$?" >> "$S/u1.out"
+check "first run: the checks ran, passed and were recorded" "grep -q 'rc=0' $S/u1.out && grep -q 'PASS  unsafe_heavy_run (fake)' $S/u1.out && [ \$(wc -l < $S/code/.theta-unsafe-cache) = 1 ]"
+bash "$I" --gates-only --tier full-local --skip-check > "$S/u2.out" 2>&1; echo "rc=$?" >> "$S/u2.out"
+echo '// one byte' >> theta/crates/x/src/u.rs; git commit -qam "theta: change the unsafe module"; git push -q origin main
+bash "$I" --gates-only --tier full-local --skip-check > "$S/u3.out" 2>&1; echo "rc=$?" >> "$S/u3.out"
+check "unchanged content: cached pass, the checks not run" "grep -q 'rc=0' $S/u2.out && grep -q 'unsafe heavy: cached pass for' $S/u2.out && ! grep -q 'unsafe_heavy_run' $S/u2.out"
+check "one byte changed: the checks ran again, a second hash recorded" "grep -q 'rc=0' $S/u3.out && grep -q 'PASS  unsafe_heavy_run (fake)' $S/u3.out && [ \$(sort -u $S/code/.theta-unsafe-cache | wc -l) = 2 ]"
 
 echo "logs: $S"
 exit $fail

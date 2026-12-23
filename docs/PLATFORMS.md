@@ -177,8 +177,9 @@ Scripts (all in `scripts/`):
   x86-64-v3 build's answers against the baseline's, the solver crates' tests on it, and `THETA_X86_LEVEL=auto` under `strace`),
   `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy checks:
   `unsafe-checks` (nightly Miri and AddressSanitizer on ubuntu-24.04 and macos-15 for every push to main, the weekly
-  schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (one job per proof harness,
-  ubuntu-24.04: weekly, on demand and on pull requests that touch unsafe code; docs/agents.md section 9).
+  schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (the proof harnesses spread over up to
+  6 jobs by measured time, ubuntu-24.04: all of them weekly and on demand, the ones whose covered code changed on pull
+  requests and on main's push; docs/agents.md section 9).
 
 ## Linux test run (Docker)
 

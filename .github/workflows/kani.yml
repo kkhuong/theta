@@ -1,20 +1,42 @@
-# Kani (CBMC) proof harnesses of theta's unsafe code: the `#[kani::proof]` functions of theta-postflop (arena.rs,
-# sweep.rs), listed with their groups in scripts/unsafe-checks.sh (KANI_HARNESSES) and named in the `kani` fields of
-# safety/unsafe_sites.toml. One job per group; each harness runs under its own 15-minute limit (each proves in well
-# under that: results/unsafe_gate_2026-12-17/README.md, "Kani"). Called by ci.yml (weekly, on demand, and on a pull
-# request that touches a file with unsafe sites), and runs on its own for a push to kani/**
-# (`scripts/ci-branch.sh REF --prefix kani`), which runs nothing else. GitHub's ubuntu-24.04 runner for a public
-# repository has 4 CPUs and 16 GB.
+# Kani (CBMC) proof harnesses of theta's unsafe code: the `#[kani::proof]` / `#[kani::proof_for_contract]` functions
+# of theta-postflop (arena.rs, sweep.rs), listed with the code each covers and its time in safety/kani_harnesses.toml
+# and named in the `kani` fields of safety/unsafe_sites.toml (results/kani_speed_2026-12-22, results/unsafe_gate_2026-12-17).
+#
+# The `plan` job picks the harnesses (all of them, or with `base` only those whose covered code changed since that
+# commit: scripts/kani_plan.py) and spreads them over at most 6 jobs of 4 provers each by measured time, longest
+# first, so the whole run takes about as long as its slowest job; nothing to prove, no prover job. A harness already
+# proved on exactly this code is left out too: every prover job that passes records its harnesses' fingerprints
+# (`kani_plan.py fingerprint`: a hash of the code each one covers), the `record` job adds them to the cache
+# `kani-passed-*`, and the next plan skips those (`--passed`). `force` (on demand) proves everything. Called by ci.yml
+# (weekly and on demand: everything; a pull request and main's push: what changed), and on its own for a push to
+# kani/** (`scripts/ci-branch.sh REF --prefix kani`), which runs every harness and nothing else. GitHub's
+# ubuntu-24.04 runner for a public repository has 4 CPUs and 16 GB.
 name: kani
 
 on:
   push:
     branches: ["kani/**"]
   workflow_call:
+    inputs:
+      base:
+        description: "Run only the harnesses whose covered code changed since this commit (empty: all of them)"
+        type: string
+        default: ""
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Prove every harness, also those proved before on the same code"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+# A newer push to the same kani/** branch (or pull request) replaces the older run; main's and the weekly runs are
+# never cancelled. Its own group, so a run called by ci.yml never waits for or cancels ci.yml's.
+concurrency:
+  group: kani-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name != 'schedule' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -22,23 +44,46 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
-  kani:
-    name: kani ${{ matrix.group }}
+  plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    # Every harness runs here (--kani-heavy: also those too slow for the Mac's integrate.sh). `heavy: true` would let
-    # a group fail without failing the workflow; none is since the split of 2026-12-22 (all 25 prove, the longest in
-    # 7.6 min: run 51187233293). A harness that cannot prove in a few minutes here is split again.
-    continue-on-error: ${{ matrix.heavy }}
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      any: ${{ steps.plan.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ inputs.base != '' && '0' || '1' }}
+      - name: The harnesses proved before (fingerprints)
+        if: ${{ !inputs.force }}
+        uses: actions/cache/restore@v4
+        with:
+          path: kani-passed.txt
+          key: kani-passed-${{ github.run_id }}
+          restore-keys: kani-passed-
+      - id: plan
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          python3 scripts/kani_plan.py check
+          # A base that is not in the history (a force-push, a new branch: 000...) runs everything.
+          if [ -n "$BASE" ] && git rev-parse -q --verify "$BASE^{commit}" > /dev/null; then sel=(--base "$BASE"); else sel=(--all); fi
+          [ ! -f kani-passed.txt ] || sel+=(--passed kani-passed.txt)
+          m=$(python3 scripts/kani_plan.py plan "${sel[@]}" --max-jobs 6 --lanes 4)
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          if [ "$m" = '{"include":[]}' ]; then echo "any=false" >> "$GITHUB_OUTPUT"; else echo "any=true" >> "$GITHUB_OUTPUT"; fi
+          python3 scripts/kani_plan.py list "${sel[@]}" | cut -f1,4 | sed 's/^/  /'
+          { echo "### kani plan (${sel[*]})"; echo '```'; python3 -m json.tool <<< "$m"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  kani:
+    name: kani ${{ matrix.job }}
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { group: arena, heavy: false }
-          - { group: node-arena, heavy: false }
-          - { group: sweep-reads, heavy: false }
-          - { group: sweep-scans, heavy: false }
-          - { group: sweep-values, heavy: false }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -55,12 +100,61 @@ jobs:
           if ! command -v cargo-kani > /dev/null; then cargo install --locked kani-verifier --version 0.68.0; fi
           cargo kani setup
           cargo kani --version
-      - name: Prove group ${{ matrix.group }}
+      - name: Prove ${{ matrix.harnesses }}
         env:
           KANI_TIMEOUT: "15"
+          HARNESSES: ${{ matrix.harnesses }}
         run: |
           set -o pipefail
-          bash scripts/unsafe-checks.sh --kani-group ${{ matrix.group }} --kani-heavy 2>&1 | tee kani.log
+          args=(); for h in $HARNESSES; do args+=(--kani-harness "$h"); done
+          bash scripts/unsafe-checks.sh --kani-jobs 4 "${args[@]}" 2>&1 | tee kani.log
           rc=${PIPESTATUS[0]}
-          { echo "### kani ${{ matrix.group }}"; echo '```'; grep -E '^(PASS|FAIL)  ' kani.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### kani ${{ matrix.job }}"; echo '```'; grep -E '^(PASS|FAIL)  ' kani.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
+      - name: Every line each harness runs is in code it covers (safety/kani_harnesses.toml)
+        env:
+          HARNESSES: ${{ matrix.harnesses }}
+        run: python3 scripts/kani_plan.py reach target/kani $HARNESSES
+      - name: Record the proved harnesses' fingerprints
+        env:
+          HARNESSES: ${{ matrix.harnesses }}
+        run: python3 scripts/kani_plan.py fingerprint $HARNESSES > passed-${{ matrix.job }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kani-passed-${{ matrix.job }}
+          path: passed-${{ matrix.job }}.txt
+          retention-days: 1
+
+  # The passes of this run (the prover jobs that succeeded) join the cache of fingerprints, for the next plan.
+  record:
+    needs: [plan, kani]
+    if: ${{ always() && needs.plan.outputs.any == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: kani-passed.txt
+          key: kani-passed-${{ github.run_id }}
+          restore-keys: kani-passed-
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kani-passed-*
+          path: new
+          merge-multiple: true
+      - id: merge
+        run: |
+          shopt -s nullglob
+          new=(new/*.txt)
+          if [ ${#new[@]} = 0 ]; then echo "no prover job passed: nothing to record"; echo "save=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          touch kani-passed.txt
+          # Newest first, one line per fingerprint, at most 20000 lines (about 1 MB).
+          cat "${new[@]}" kani-passed.txt | awk 'NF >= 2 && !seen[$0]++' | head -n 20000 > merged.txt
+          mv merged.txt kani-passed.txt
+          echo "recorded $(cat "${new[@]}" | wc -l) passes; $(wc -l < kani-passed.txt) in the cache"
+          echo "save=true" >> "$GITHUB_OUTPUT"
+      - if: steps.merge.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: kani-passed.txt
+          key: kani-passed-${{ github.run_id }}-${{ github.run_attempt }}
