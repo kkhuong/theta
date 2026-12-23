@@ -151,10 +151,11 @@ impl Cache {
         // The answers the leaf nets make: `leafnet`, and `three_way` (the three-player net, also under `realization`).
         let leafnet = name == "nash" && (post["type"] == "leafnet" || post == "leafnet" || post["three_way"] == true);
         let text = format!(
-            "theta solve cache {FORMAT}\n{}\n{}\n{}\n{name}\n{}{}",
+            "theta solve cache {FORMAT}\n{}\n{}\n{}\n{}\n{name}\n{}{}",
             self.version,
             self.build,
             theta_preflop::compat::name(),
+            rounding_identity(),
             serde_json::to_string(&canon).unwrap_or_default(),
             if leafnet { format!("\n{}", theta_preflop::realize::leafnet::identity()) } else { String::new() }
         );
@@ -806,4 +807,16 @@ fn sha256_hex(bytes: &[u8]) -> String {
 fn unique() -> String {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     format!("{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The process-wide 16-bit rounding settings that change answers but are not call arguments (`THETA_STOCHASTIC_ROUNDING`,
+/// `THETA_MULTIWAY_STOCHASTIC`, `THETA_EXACT_DITHER`), part of every key: a run with one of them changed must not be
+/// answered from a run without it (the 3-player rows round stochastically by default since 2026-12-22).
+pub fn rounding_identity() -> String {
+    format!(
+        "rounding {} {} exact {}",
+        theta_postflop::tree::rounding_name(),
+        theta_postflop::multiway::tree::rounding_name(),
+        theta_postflop::tree::exact_dither() as u8
+    )
 }
