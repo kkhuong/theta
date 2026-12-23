@@ -6,7 +6,7 @@
 //! (default 3) solves each on the CPU (the Nash workload's threads, every core by default) and with the three-way
 //! updates on the GPU, alternating, from the same built tree; medians, the speed-up, the largest gap of every player's
 //! EV and exploitability (relative to the largest EV), and the three-way tasks per iteration. One line per spot, as
-//! TSV, then a Markdown table.
+//! TSV, then a Markdown table. `NASH_GPU_BENCH_ITERATIONS=N` overrides every spot's iterations.
 //!
 //! Spots (blinds 50/100; BB ante of 1bb posted first, from the stack, as the bench's nash6): `nash6` (6-max 25bb,
 //! 2.2bb / all-in tree, 300 iterations, chip EV: `scripts/bench.sh`'s nash6), `nash6_cfr` (the same, CFR+), `pf6`
@@ -129,6 +129,7 @@ fn main() {
     let mut md = vec!["| spot | players | iterations | CPU s (median) | GPU s (median) | GPU / CPU speed-up | GPU cold s | max EV gap | tasks / iteration | density |".to_string(), "|---|---|---|---|---|---|---|---|---|---|".to_string()];
     for name in &names {
         let (base, iterations) = spot(name);
+        let iterations = std::env::var("NASH_GPU_BENCH_ITERATIONS").ok().and_then(|s| s.parse().ok()).unwrap_or(iterations);
         let (cold, _) = solve(&base, iterations, true);
         let _ = solve(&base, iterations, false);
         let (mut c, mut g) = (Vec::new(), Vec::new());
