@@ -95,3 +95,29 @@ review by reading did not find them. Next steps: reproduce item 1 on a pod or wi
 `any_reach` call in the CubeCL `visit` / `walk` (flag rotation, barrier placement) and the unit / chunk cut handling
 for subtrees now walked without opponent reach; trace and re-record `golden_cli postflop_solve_json` (and run
 `cargo test -p theta-cli` for any other CLI golden); then repeat phase 2.
+
+## After the failed run: what the failures were (branch theta-zero-reach-cubecl-fix)
+
+Run on Linux with lavapipe (Mesa's software Vulkan), where item 1 reproduces to the last digit.
+
+1. **The bunching test on lavapipe was the test, not the kernel.** The line above reads the numbers the wrong way round: the
+   test prints the CPU first, so the CPU ended at 0.771 and CubeCL at 0.412. The spot (Ks 7d 2c 5h, last iterate, no strategy
+   sums) is decided by rounding from about iteration 20. Exploitability in chips of a 100-chip pot, no ante:
+
+   | iteration | CubeCL | CPU | CPU, pot moved by +1e-6, -1e-6, +3e-6, +1e-5 of itself |
+   |---|---|---|---|
+   | 5 | 28.3087 | 28.3088 | 28.3088, 28.3089, 28.3087, 28.3084 |
+   | 10 | 9.2594 | 9.2598 | 9.2597, 9.2599, 9.2596, 9.2589 |
+   | 20 | 4.243 | 4.258 | 4.258, 4.258, 4.246, 4.299 |
+   | 40 | 1.467 | 1.104 | 1.154, 1.111, 1.316, 2.032 |
+   | 60 | 1.094 | 7.003 | 0.492, 7.424, 0.628, 0.794 |
+   | 80 | 0.412 | 0.771 | 0.256, 0.807, 0.250, 0.333 |
+   | 100 | 0.256 | 0.333 | 0.184, 0.296, 0.170, 0.218 |
+
+   The test now compares this one case at iteration 10 with a bar of 0.01 (it was 80 iterations and 0.2 plus a tenth of the
+   exploitability). The other three cases keep their 80 iterations and bars.
+2. **The bit differences on Windows WARP are not explained yet.** They do not reproduce on lavapipe. The fix had put a second
+   `any_reach` (a workgroup barrier) inside a condition; it is one check of both players' reach now, with the barriers in
+   the places they had before the fix and the same answers. Whether that was the cause only a WARP run can tell.
+3. `golden_cli postflop_solve_json` re-recorded in its own commit. The old file held the stall itself: 200 iterations,
+   6.01 % of the pot, not converged. Now 20 iterations, 0.075 %, converged.
