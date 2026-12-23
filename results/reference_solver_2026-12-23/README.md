@@ -52,7 +52,8 @@ strategy it produced.
 - It must equal the engine's f32 `exploitability_fast`: the documented f32 bar `1e-3 x pot` (measured worst 1.8e-4 chips).
 - It must reach the target: 0.2 % of the pot on rivers, 0.5 % on turns (0.1 % on the nodelock repro), else the strategy is wrong however
   the engine's own reader reads it (this is the check that fails when the engine's walk and its reader agree on a stale strategy).
-- Walks: `fast::walk` (default DCFR), the f64 reference walk `iterate_reference` (unlocked spots only: it ignores per-hand strategy locks, F2),
+- Walks: `fast::walk` (default DCFR), the f64 reference walk `iterate_reference` (it ignores per-hand strategy locks, F2, so the repro, narrow and heavy-sweep
+  families run it on unlocked spots only),
   the fast DCFR on the isomorphic build, `walk_k` with the variants Linear, DCFR+, PCFR+ (heavy sweep: PDCFR+ too).
 - Spot families that make a line one player's whole range has left (zero reach): a nodelock that folds every hand of one player at a
   decision facing a bet (at the start or after 10 iterations); the first decision locked to a mixed row that bets big (before or after 10
@@ -87,7 +88,7 @@ CI-sized tests, and restores the tree. Result of `mutations/last_run.txt`, all 7
 |---|---|---|
 | m1 | the zero-reach shortcut is back in `fast::walk` (`zero_opponent` returns at once) | step agreement; the nodelock repro (2.92 % of the pot, the 128.7 chips of the fix's README, read independently as 128.68); narrow low-SPR locked turns (seeds 8 and 11 of `narrow_low_spr_turns_with_a_locked_first_decision`: 2.5 and 2.6 % of the pot after 1500 iterations, 3.6 % on seed 12) |
 | m2 | the same in `walk_k` (the variants) | the nodelock repro; narrow low-SPR locked turns |
-| m3 | the same in the f64 walk (`solver::cfr`) | step agreement (the f64 walk is not run on locked spots) |
+| m3 | the same in the f64 walk (`solver::cfr`) | step agreement (the f64 walk is not run on the nodelock repro or the narrow turns) |
 | m4 | a wrong card-removal term: `fold_into` drops the "same combo of the opponent" add-back | step agreement; the nodelock repro; narrow turns |
 | m5 | the zero-reach shortcut is back in the 3-way solver (`multiway/solver.rs` `cfr`) | random 3-way rivers; step agreement; the zero-reach river; 3-way turns |
 | m6 | a wrong chance weight in the 3-way solver (`1 / (cards left + 1)`) | 3-way turns |
@@ -117,9 +118,9 @@ To reproduce: `cargo run -p theta-postflop --profile fast-test --features refere
 | CubeCL on lavapipe, 3 players | SKIPPED by the engine: the 3-way solver's double-float probe refuses the wgpu device's compiler ("the device's compiler breaks double-float sums"), so no 3-way solve runs there (the router never sends one); the 3-way CubeCL is checked on CUDA below |
 | CubeCL on NVIDIA L4 (Runpod, secure cloud, driver 595.112.07, commit = mirror 459aee498f36 + this branch's patch; `results/reference_solver_cloud_2026-12-23_nvidia_l4`), 2 players | CUDA runtime and wgpu-over-Vulkan runtime, 7 spots x 300 iterations each: reference exploitability = engine's f64 reading = engine's f32 reading to 1e-4 chips on every spot (CUDA: 0.11601 / 0.11607 / 0.11605 on the nodelock repro, 0.15304 / 0.15311 / 0.15317 on the narrow low-SPR turn; Vulkan 0.11703 / 0.11708 / 0.11709), every spot within 0.014 % of the pot, the zero-reach spots included. 9.4 s (CUDA) and 10.3 s (Vulkan) for the 7 spots |
 | CubeCL CUDA on NVIDIA L4, 3 players | 3 spots x 400 iterations (Dcfr, Fast evaluator): the reference's per-player gains equal the engine's to the printed 3 digits (e.g. river 1 pot 30: `[0.019, 0.210, 0.293]` both; zero-reach river pot 10: `[0.188, 0.071, 0.115]` both), all under 0.03 % of the pot. The 4th spot (first decision locked to check) is REFUSED by the GPU solver ("node locks run on the CPU: the 3-way GPU kernel has no locks yet"), so the GPU twin of F1 cannot be checked. The wgpu/Vulkan runtime is refused by the 3-way solver's double-float probe on the L4 too |
-| Metal (2 players: breadth-first and subtree; 3 players) | PENDING on the owner's Mac: Metal is not in the cloud. Command below |
+| Metal (2 players: breadth-first and subtree; 3 players) | PENDING on the Mac: Metal is not in the cloud. Command below |
 
-### The command for the owner's Mac (Metal, and CubeCL on Metal)
+### The command for the Mac (Metal, and CubeCL on Metal)
 
 ```
 cd ~/Code/theta
@@ -142,7 +143,7 @@ the reference, which lets locked hands keep their row, reads 0.005. Consequences
 under that number on a locked 3-way game (a plan with `stop_at_target` runs to its cap), and Metal / CubeCL twins copy the convention. Test:
 `reference::tests::three::the_3way_best_response_honours_nodelocks` (`#[ignore]`, fails today with that message; run with `-- --ignored`). Not fixed:
 the fix touches the CPU walk and both GPU twins and changes numbers recorded in the zero-reach results, which is not small. The reference
-supports both conventions (`honour_locks`), and the agreement checks use the engine's.
+supports both conventions (`honour_locks`), and the agreement checks accept either until the fix is in.
 
 **F2. `Game::iterate_reference` (the f64 walk) ignores per-hand strategy locks.** Its regret match is the unlocked one; the lock only sets the strategy sums. On
 a locked spot it plays something else than the lock and its exploitability reads negative (e.g. -6.74 chips on a river with a locked mixed row) because the
@@ -184,3 +185,37 @@ broken in this shell: `logs_raw` puts a process substitution in an array, so cur
 Total **$0.31**. Both are terminated (`runpod.sh status` at the end lists only a pod of another session, `theta-bench-20261223-164542`, which this task did not start and did not touch).
 `results/gpu_cloud/ledger.tsv` has the two rows. The key was written to `~/.runpod/key` with umask 077 for the session only (removed at the end), never printed,
 never in argv, never sent to a pod. Raw: `results/reference_solver_cloud_2026-12-23_nvidia_l4` (second run) and `..._l4_run1`.
+
+## Independent review (2026-12-23)
+
+Reviewed at 872116ef1 (only what it adds to `theta-multiway-zero-reach`) by a session that did not write it. The evaluator, card removal,
+chance weights, side pots, CFR and best responses were read line by line: **no error found in the reference.** Fixed:
+
+1. **Checks that could pass without checking.** A nodelock that was refused left an unlocked spot, which passed; a 3-way run that failed
+   to start was printed as "skipped" and passed; a GPU kernel that refused an unlocked spot passed. All of them fail now (2 players on the
+   GPU: with `THETA_GPU_TEST=1`). Nothing had been hiding: every lock is applied and no run is refused.
+2. **A clash with F1's fix.** The 3-way checks demanded the old best response (a locked hand may deviate), so they would have failed as soon
+   as `theta-3way-nodelocks` merged. They accept either convention now, a whole gain vector at a time. `theta-3way-nodelocks-ref` (67e582888) is
+   the follow-up: one convention, F1's test no longer ignored. Merging it after this branch conflicts in `gpu_tests.rs` and `runpod.sh`,
+   and `checks3.rs` merges into code that does not compile. Resolution (tried in a throwaway merge): `runpod.sh`, keep
+   the side already merged once `theta-gpu-twins-1223` is in (it has both of the follow-up's fixes); `checks3.rs` and `gpu_tests.rs`, take
+   the follow-up's file and put back only the "lock was not applied" checks (`run3_game`; both tests of `gpu_tests.rs`).
+3. **`mutations/run.sh` ran `git checkout -- crates`**, which throws away any uncommitted work in `crates/`. It reverses its patch now.
+4. `runpod.sh fetch` refused this work's own results folder; `gpu.yml` had the 3-way step's comment above the wrong step; one clippy warning
+   in the Metal part.
+
+Results (Linux, `fast-test`):
+
+| check | result |
+|---|---|
+| `reference::` tests | 19 pass, 1 ignored (F1); with `theta-3way-nodelocks` merged, all 20 pass, F1's included |
+| sweep, 2 players, seeds 1-12 | 534 spot-walks and 10 value checks, 0 failures |
+| sweep, 3 players, seeds 1-8 | 288 runs, 0 failures |
+| mutations | all 7 caught, the tree clean afterwards |
+| CubeCL on lavapipe, `reference::gpu_tests` | 2 players: 7 of 7 spots, the reference equals the engine to 1e-4 chips, worst 0.014 % of the pot; 3 players: refused by the double-float probe, as before |
+| type check for `aarch64-apple-darwin`, `gpu,gpu-cubecl,reference` | no error |
+
+`check-arch.sh --strict` 0 violations, secret and path scans clean, merges cleanly with main, `theta-zero-reach-cubecl-fix`,
+`theta-3way-nodelocks` and `theta-gpu-twins-1223` (`runpod.sh` and the ledger included).
+
+**Owed on the Mac:** the two commands under "The command for the Mac" (no Metal kernel has been judged by the reference yet).
