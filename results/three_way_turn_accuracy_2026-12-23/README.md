@@ -47,8 +47,8 @@ The old 3-way walk skipped the traverser's own decisions below any line an oppon
 sums, so the average stalled (the repro river sat at 0.66 % where the fix reaches 0.037 %). The turn tree (b33/b75,
 all-in, raises none) is full of such lines (folded opponents), hence the plateau at 0.72 %. Checks on this spot:
 
-- **f32 vs 16-bit**: both converge; 16-bit is 8-14 % worse between 350 and 400 iterations and lags f32 slightly late
-  (0.189 vs 0.223 at 600 shows the noise goes both ways), so storage is not the cause. Both cross 0.5 % by 375.
+- **f32 vs 16-bit**: both converge; 16-bit reads 4-10 % higher between 350 and 400 iterations and lower than f32
+  from 425 on (0.189 against 0.223 at 600), so storage is not the cause. Both cross 0.5 % by 375.
 - **Which player**: the table is the largest player's gain; per-player gains are not in the API answer, and since the
   maximum falls smoothly 1/iteration-like (no flat stretch after iteration 75), no single stalled player is visible.
 - **Discounting**: the default DCFR; curve is monotone after the early plateau (iterations 25-50 at 17 %, the
@@ -57,7 +57,7 @@ all-in, raises none) is full of such lines (folded opponents), hence the plateau
 
 ## Cap proposal
 
-None. The turn's cap of 600 now has 2x headroom (0.485 % at 375, 0.19 % at 600), the target stays 0.5 %.
+None. The turn's cap of 600 now has 1.6x headroom (0.485 % at 375, 0.19 % at 600), the target stays 0.5 %.
 
 ## Reproduce
 
@@ -75,3 +75,17 @@ fixed Metal kernel matches the CPU (results/multiway_zero_reach_2026-12-23), so 
 ## Runpod
 
 None used ($0).
+
+## Independent review (2026-12-23)
+
+Reviewed at e55fcb5e2 (only what it adds to `theta-multiway-zero-reach`: one example and this folder) by a session that did not write it.
+
+- The example builds without warnings and touches no solver code.
+- **Reproduced:** the river curves, 16-bit and f32, are identical to every printed digit at 50 to 400 iterations. The turn curve (16-bit, 400 iterations)
+  too: 0.4850 % at 375.
+- **Corrected here:** the 16-bit to f32 comparison (4-10 % higher between 350 and 400 iterations, lower from 425 on; it said 8-14 %)
+  and the cap's headroom (600 / 375 = 1.6x; it said 2x). The conclusion, no cap raise, stands.
+- The two flops (55 minutes) were not solved again. The Metal command above has not been run.
+
+Checks: `check-arch.sh --strict` 0 violations, secret and path scans clean, merges cleanly with main, `theta-zero-reach-cubecl-fix` and
+`theta-3way-nodelocks`.
