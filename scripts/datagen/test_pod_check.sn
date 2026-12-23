@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 POD = os.path.join(os.path.dirname(HERE), "gpu-cloud", "datagen_pod.sh")
 TOKEN = "hf_" + "podTOKEN987654321"  # split: a fake token, kept out of the secret scan
 SEEN = []
+PRIVATE = True  # what the mock says about the dataset; test_a_public_dataset_fails sets it False
 
 
 class Hub(http.server.BaseHTTPRequestHandler):
@@ -36,6 +37,8 @@ class Hub(http.server.BaseHTTPRequestHandler):
             return self.reply(200, {"name": "owner", "auth": {"accessToken": {"fineGrained": {"scoped": [{"entity": {"type": "dataset", "name": "owner/data"}, "permissions": ["repo.content.read", "repo.write"]}]}}}})
         if self.path == "/api/datasets/owner/data/tree/main":
             return self.reply(200, [{"type": "file", "path": "README.md"}])
+        if self.path == "/api/datasets/owner/data":
+            return self.reply(200, {"id": "owner/data", "private": PRIVATE})
         self.reply(404, {})
 
     def do_POST(self):
@@ -77,6 +80,7 @@ class PodCheck(unittest.TestCase):
         self.assertIn("PASS whoami: account owner; scoped to dataset owner/data", out)
         self.assertIn("PASS scope: includes dataset owner/data", out)
         self.assertIn("PASS read: owner/data lists 1 top-level entries", out)
+        self.assertIn("PASS private: owner/data is a private dataset", out)
         self.assertIn("PASS write probe", out)
         self.assertTrue(all(TOKEN not in s[1] for s in SEEN))
         self.assertFalse(any("/commit/" in s[1] for s in SEEN))
@@ -94,6 +98,18 @@ class PodCheck(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("FAIL scope: dataset kkhuong/theta", out)
         self.assertNotIn(TOKEN, out)
+
+    def test_a_public_dataset_fails_unless_allowed(self):
+        global PRIVATE
+        PRIVATE = False
+        try:
+            code, out = self.run_check(TOKEN)
+            self.assertNotEqual(code, 0, out)
+            self.assertIn("FAIL private: owner/data is not private", out)
+            code, out = self.run_check(TOKEN, THETA_DATAGEN_ALLOW_PUBLIC="1")
+            self.assertEqual(code, 0, out)
+        finally:
+            PRIVATE = True
 
     def test_a_rejected_token_fails_without_echoing_it(self):
         code, out = self.run_check("hf_wrongTOKEN000000")

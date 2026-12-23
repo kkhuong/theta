@@ -55,11 +55,44 @@ check_secret() {
   fi
   out=$(hf GET "/api/datasets/$HF_DATASET/tree/main"); code=${out##*$'\n'}; body=${out%$'\n'*}
   if [ "$code" = 200 ]; then pass "read: $HF_DATASET lists $(printf '%s' "$body" | jq 'length' 2>/dev/null) top-level entries"; else fail "read: $HF_DATASET file list: HTTP $code"; fi
+  # The dataset must be private (owner decision: training data stays private until published on purpose).
+  out=$(hf GET "/api/datasets/$HF_DATASET"); code=${out##*$'\n'}; body=${out%$'\n'*}
+  if [ "$code" = 200 ]; then
+    case $(printf '%s' "$body" | jq -r '.private' 2>/dev/null) in
+      true) pass "private: $HF_DATASET is a private dataset" ;;
+      *) if [ "${THETA_DATAGEN_ALLOW_PUBLIC:-0}" = 1 ]; then pass "private: $HF_DATASET is PUBLIC (allowed by THETA_DATAGEN_ALLOW_PUBLIC=1)"; else fail "private: $HF_DATASET is not private (make it private, or THETA_DATAGEN_ALLOW_PUBLIC=1 on purpose)"; fi ;;
+    esac
+  else
+    fail "private: dataset info: HTTP $code"
+  fi
   if [ "${THETA_DATAGEN_WRITE_PROBE:-0}" = 1 ]; then
     out=$(hf POST "/api/datasets/$HF_DATASET/preupload/main" '{"files":[{"path":"control/write-probe.txt","size":5,"sample":"cHJvYmU="}]}'); code=${out##*$'\n'}
     if [ "$code" = 200 ]; then pass "write probe: preupload accepted; nothing committed"; else fail "write probe: HTTP $code"; fi
   fi
 }
+
+# Step 1b, guards before any build or spend: low memory (MemAvailable under THETA_DATAGEN_MIN_MEM_GB, default 8: a
+# flop solve of a wide spot needs several GB, and an out-of-memory kill loses the open shard) stops the pod with exit
+# 10; the worker gets --stop-at (this pod's minutes from THETA_BENCH_MINUTES, less 3) so it closes and uploads its
+# partial shard before runpod.sh's hard stop (timeout, terminateOnExit, watchdog) ends the pod.
+# THETA_DATAGEN_PLAN_ONLY=1 prints the plan and stops (tests; THETA_DATAGEN_MEMINFO overrides /proc/meminfo).
+STOP=()
+if [ "${1:-}" != --check-secret ]; then
+  MIN_MEM_GB=${THETA_DATAGEN_MIN_MEM_GB:-8}
+  mem_kb=$(awk '/^MemAvailable:/ { print $2 }' "${THETA_DATAGEN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
+  case ${mem_kb:-} in
+    ''|*[!0-9]*) echo "FAIL memory guard: MemAvailable unreadable; stopping"; exit 10 ;;
+  esac
+  if [ "$mem_kb" -lt $((MIN_MEM_GB * 1024 * 1024)) ]; then
+    echo "FAIL memory guard: MemAvailable $((mem_kb / 1024)) MB is under THETA_DATAGEN_MIN_MEM_GB=$MIN_MEM_GB GB; stopping"; exit 10
+  fi
+  echo "PASS memory guard: MemAvailable $((mem_kb / 1024)) MB"
+  case ${THETA_BENCH_MINUTES:-} in
+    ''|*[!0-9]*) ;;
+    *) [ "$THETA_BENCH_MINUTES" -gt 3 ] && STOP=(--stop-at "$(( $(date +%s) + (THETA_BENCH_MINUTES - 3) * 60 ))") ;;
+  esac
+  if [ "${THETA_DATAGEN_PLAN_ONLY:-0}" = 1 ]; then echo "PLAN stop-at: ${STOP[1]:-none}"; exit 0; fi
+fi
 
 check_secret
 if [ "$FAILS" -gt 0 ]; then echo "THETA-DATAGEN-SECRET FAIL"; exit 6; fi
@@ -94,4 +127,4 @@ MAX=()
 [ -n "${THETA_DATAGEN_MAX_SPOTS:-}" ] && MAX=(--max-spots "$THETA_DATAGEN_MAX_SPOTS")
 THETA_GIT_SHA=$(git rev-parse HEAD) exec target/release/theta datagen worker \
   --mix "${THETA_DATAGEN_MIX:?THETA_DATAGEN_MIX}" --block "${THETA_DATAGEN_BLOCK:-1}" --slot "${THETA_DATAGEN_SLOT:-0}" --of "${THETA_DATAGEN_OF:-1}" \
-  --work /root/datagen --machine "${THETA_DATAGEN_MACHINE:-runpod}" --device "${THETA_DATAGEN_DEVICE:-cpu}" "${TARGET[@]}" "${MAX[@]}"
+  --work /root/datagen --machine "${THETA_DATAGEN_MACHINE:-runpod}" --device "${THETA_DATAGEN_DEVICE:-cpu}" "${TARGET[@]}" "${MAX[@]}" "${STOP[@]}"
