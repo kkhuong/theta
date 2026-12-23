@@ -252,7 +252,7 @@ mod tests {
         let never = AtomicBool::new(false);
         let out = run(40, plan(3, true), &never, |k, w| {
             assert_eq!(current(), Some(w));
-            std::thread::sleep(std::time::Duration::from_micros(if w == Worker::Gpu { 200 } else { 500 }));
+            std::thread::sleep(std::time::Duration::from_millis(if w == Worker::Gpu { 3 } else { 30 }));
             Job::Done(k * 10)
         }, |_| {});
         assert!(out.failure.is_none() && !out.stopped);
@@ -307,7 +307,7 @@ mod tests {
                 Job::Refused(format!("job {k}: tiny ranges"))
             }
             Worker::Cpu => {
-                std::thread::sleep(std::time::Duration::from_millis(1));
+                std::thread::sleep(std::time::Duration::from_millis(30));
                 Job::Done(k)
             }
         }, |_| {});

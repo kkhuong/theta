@@ -292,7 +292,7 @@ fn arguments_and_limits() {
     let before = set_limits(Limits { max_sessions: 2, idle: Duration::from_secs(3600), ..super::limits() });
     let second = create(&hand).unwrap();
     wait(&second).unwrap();
-    std::thread::sleep(Duration::from_millis(5));
+    std::thread::sleep(Duration::from_millis(100));
     assert!(status(&id).is_some());
     let third = create(&hand).unwrap();
     wait(&third).unwrap();

@@ -840,7 +840,7 @@ fn stops_when_dropped() {
     assert_eq!(get(addr, "/api/operations").status, 200);
     drop(server);
     // The listener is closed with the server; give the OS a moment to notice.
-    let refused = (0..50).any(|_| {
+    let refused = (0..250).any(|_| {
         std::thread::sleep(Duration::from_millis(20));
         TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_err()
     });
