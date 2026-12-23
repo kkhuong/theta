@@ -707,7 +707,7 @@ fn run(args: &[String]) {
             let locked = f
                 .lock_player_with(p, &|_| false, &|n, _avg, _reach| {
                     let mut tr = shared.lock().unwrap();
-                    match tr.rows(n.path, p, &n.tokens, nh) {
+                    match tr.rows(n.path, p, n.tokens, nh) {
                         Ok(r) => {
                             tr.mapped += 1;
                             (Some(r), ())
