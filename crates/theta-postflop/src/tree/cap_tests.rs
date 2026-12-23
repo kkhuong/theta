@@ -69,5 +69,5 @@ fn total_cap_stops_raises() {
     // Bets 50 and 150 -> 50 and 100; all-in -> 100.
     assert_eq!(a.actions, vec![Action::Check, Action::Bet(50.0), Action::Bet(100.0)]);
     let Node::Action(b) = &a.children[2] else { panic!() };
-    assert_eq!(b.actions, vec![Action::Check, Action::Bet(50.0), Action::Bet(100.0)].iter().copied().filter(|_| false).chain([Action::Fold, Action::Call]).collect::<Vec<_>>());
+    assert_eq!(b.actions, vec![Action::Fold, Action::Call]);
 }
