@@ -13,6 +13,7 @@ schemas and wrap their `Output`.
 | `best_size` | `postflop_best_size`: reports of the same spot with each size |
 | `spots::auto_sizing` | `postflop_auto_sizing`: the best bet and raise sizes per street, player and kind from a rich menu (nodelocked EV loss, rounds) |
 | `turn_cards` | `postflop_turn_cards`: the strategy by turn card, grouped by what the card does |
+| `patterns` | `postflop_patterns`: study patterns of a spot family: a flop report by texture class, then the class's flops solved and their turn and river cards grouped (frequencies by size, EV, EQ, EQR, pattern sentences) |
 | `report_queue` | `report_queue`: reports run one after another, kept across runs |
 | `myhands` | `my_hands`: the hero's imported hands graded against theta's solves |
 | `linestats` | `line_stats`, `line_stats_control`: HRC's Line EV Sampling of a saved Monte Carlo hand (the sampling, its sessions, the panel's text; theta-api opens the hand) |

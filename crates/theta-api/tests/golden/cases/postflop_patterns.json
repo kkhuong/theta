@@ -1,0 +1,241 @@
+{
+ "about": "postflop_patterns: flop classes and pattern rows, the turn and river drill-downs, and the errors (no ante; pot 10, stack 20)",
+ "steps": [
+  {
+   "op": "postflop_patterns",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 20,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 0,
+     "max_iterations": 6,
+     "settle": false,
+     "bets": {
+      "flop": {
+       "bet": "33,75",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "75",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     [
+      "Kh7d2c",
+      2
+     ],
+     [
+      "Kc9c5d",
+      1
+     ],
+     [
+      "9h8h4c",
+      1
+     ]
+    ],
+    "lead_raise": "",
+    "device": "cpu"
+   }
+  },
+  {
+   "op": "postflop_patterns",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 20,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 0,
+     "max_iterations": 6,
+     "settle": false,
+     "bets": {
+      "flop": {
+       "bet": "33,75",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "75",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     [
+      "Kh7d2c",
+      2
+     ],
+     [
+      "Kc9c5d",
+      1
+     ],
+     [
+      "9h8h4c",
+      1
+     ]
+    ],
+    "lead_raise": "",
+    "device": "cpu",
+    "level": "turn",
+    "flop_class": "K-high",
+    "line": "check, check"
+   }
+  },
+  {
+   "op": "postflop_patterns",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 20,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 0,
+     "max_iterations": 6,
+     "settle": false,
+     "bets": {
+      "flop": {
+       "bet": "33,75",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "75",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     [
+      "Kh7d2c",
+      2
+     ],
+     [
+      "Kc9c5d",
+      1
+     ],
+     [
+      "9h8h4c",
+      1
+     ]
+    ],
+    "lead_raise": "",
+    "device": "cpu",
+    "level": "river",
+    "flop_class": "K-high",
+    "line": "check, check",
+    "turn_class": "overcard",
+    "turn_line": "check, check",
+    "max_flops": 1,
+    "max_turn_cards": 1
+   }
+  },
+  {
+   "op": "postflop_patterns",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 20,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 0,
+     "max_iterations": 6,
+     "settle": false,
+     "bets": {
+      "flop": {
+       "bet": "33,75",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "75",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     [
+      "Kh7d2c",
+      2
+     ],
+     [
+      "Kc9c5d",
+      1
+     ],
+     [
+      "9h8h4c",
+      1
+     ]
+    ],
+    "lead_raise": "",
+    "device": "cpu",
+    "level": "turn",
+    "flop_class": "monotone"
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_patterns",
+   "args": {
+    "spot": {
+     "pot": 10,
+     "stack": 20,
+     "oop_range": "AA,KK,AK,KQs,98s",
+     "ip_range": "QQ,JJ,AK,AQs,T9s",
+     "accuracy": 0,
+     "max_iterations": 6,
+     "settle": false,
+     "bets": {
+      "flop": {
+       "bet": "33,75",
+       "raise": ""
+      },
+      "turn": {
+       "bet": "75",
+       "raise": ""
+      },
+      "river": {
+       "bet": "",
+       "raise": ""
+      }
+     }
+    },
+    "flops": [
+     [
+      "Kh7d2c",
+      2
+     ],
+     [
+      "Kc9c5d",
+      1
+     ],
+     [
+      "9h8h4c",
+      1
+     ]
+    ],
+    "lead_raise": "",
+    "device": "cpu",
+    "level": "river",
+    "flop_class": "K-high"
+   },
+   "error": true
+  }
+ ]
+}

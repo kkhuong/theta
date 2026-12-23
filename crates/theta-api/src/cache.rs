@@ -1,7 +1,7 @@
 //! Solve cache on disk: a repeated question is answered from the last answer.
 //!
 //! [`crate::call`] passes the solving operations through [`through`]: `nash` (enumerated and
-//! Monte Carlo), `postflop_solve`, `postflop_solve_multiway` and `postflop_report`. The key is a
+//! Monte Carlo), `postflop_solve`, `postflop_solve_multiway`, `postflop_report` and `postflop_patterns`. The key is a
 //! SHA-256 of
 //!
 //! - the operation's arguments that can change the result, normalised: object keys sorted,
@@ -60,7 +60,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// The operations the cache answers.
-pub const OPERATIONS: [&str; 4] = ["nash", "postflop_solve", "postflop_solve_multiway", "postflop_report"];
+pub const OPERATIONS: [&str; 5] = ["nash", "postflop_solve", "postflop_solve_multiway", "postflop_report", "postflop_patterns"];
 
 /// Top-level arguments that do not change a result.
 const IGNORED: [&str; 12] = [
@@ -741,7 +741,7 @@ pub fn fingerprint_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["operation", "args"],
         "properties": {
-            "operation": {"type": "string", "description": "The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report (any operation)."},
+            "operation": {"type": "string", "description": "The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report, postflop_patterns (any operation)."},
             "args": {"type": "object", "description": "Its arguments, as a solve call or the spot form sends them."},
             "result": {"type": "string", "description": "The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale)."},
         }
