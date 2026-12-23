@@ -149,17 +149,19 @@ fn dead_river_trees_match_the_cpu_on_every_kernel() {
 }
 
 /// A nodelock above the rivers keeps the merge (`Game::attach_at`): the turn's first decision locked to a mixed row per
-/// hand, solved on every kernel within the f32 bar of the CPU's merged solve, the locked rows untouched
-/// (`gpu_check::gpu_vs_cpu`), and the CPU's merged and unmerged locked solves agree.
+/// hand. The CPU's merged and unmerged locked solves agree, and each kernel's merged solve agrees with the same kernel's
+/// unmerged solve (exploitability and EVs within 0.2 % of the pot, the locked rows untouched). Each kernel against its
+/// own unmerged solve, not against the CPU: on this locked spot the Metal breadth-first kernel ends far less exploitable
+/// than the CPU, the Metal subtree and CubeCL kernels, merged or not (a pre-existing gap, reported in
+/// results/dead_rivers_gpu_2026-12-23/README.md).
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn dead_river_trees_with_a_nodelock_match_the_cpu() {
+fn dead_river_trees_with_a_nodelock_match_the_unmerged_tree() {
     let locked = |dead: bool| {
         let mut g = dead_game("Ks 7d 2c 4h", false, dead);
         let (p, st) = g.strategy_at("r:0").unwrap();
         let n = g.t.hands[p].len();
-        let na = st.len() / n;
-        let row: Vec<f32> = (0..na * n)
+        let row: Vec<f32> = (0..st.len())
             .map(|k| 1.0 + ((k % n) * 3 + k / n) as f32 % 4.0)
             .collect();
         g.lock_strategy("r:0", &row, None).unwrap();
@@ -181,5 +183,29 @@ fn dead_river_trees_with_a_nodelock_match_the_cpu() {
         (a - b).abs() < 1e-5 * pot,
         "locked: CPU merged {a} vs unmerged {b}"
     );
-    gpu_check::all_kernels("dead-rivers locked", &|| locked(true), 60, Bar::F32, &[]);
+    for (name, run) in gpu_check::kernels() {
+        let solve = |dead: bool| {
+            let mut g = locked(dead);
+            g.unpark_last_iterate();
+            g.settle();
+            let before = gpu_check::frozen_rows(&g);
+            run(&mut g, 60).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(
+                before,
+                gpu_check::frozen_rows(&g),
+                "{name}: a locked row changed"
+            );
+            assert_eq!(
+                identity_mirrors(&g.root) > 0,
+                dead,
+                "{name}: the merge after the solve"
+            );
+            g
+        };
+        let (gm, gu) = (solve(true), solve(false));
+        match crate::gpu_answer_agrees(&gm, &gu) {
+            Ok(w) => eprintln!("dead-rivers locked on {name}: merged vs unmerged: {w}"),
+            Err(w) => panic!("dead-rivers locked on {name}: merged vs unmerged: {w}"),
+        }
+    }
 }

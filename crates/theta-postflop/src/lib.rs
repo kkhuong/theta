@@ -120,7 +120,7 @@ pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};
 
 /// The GPU tests' bar for a GPU answer against the CPU's (`gpu`, `gpu_subtree`), f32 with sums: after the
 /// same iterations, exploitability and both EVs within 0.2 % of the pot.
-#[cfg(all(test, feature = "gpu", target_os = "macos"))]
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String> {
     let (eg, ec) = (gpu.exploitability_fast().0, cpu.exploitability_fast().0);
     let (vg, vc) = (gpu.ev_fast(), cpu.ev_fast());
