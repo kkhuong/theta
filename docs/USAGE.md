@@ -136,8 +136,10 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
     with those four cards out of the deck (exact over each folder's 1326 combos, folders independent of each
     other), and the board's outcome probabilities are reweighted by how often the folders hold each rank (second
     order in the board's rank moments, enumerated exactly per matchup). It works the same with tournament payouts
-    (ICM): it changes who meets whom and the board, not how chips turn into prize money. Three-way showdowns keep
-    the plain table. Details and the check against an
+    (ICM): it changes who meets whom and the board, not how chips turn into prize money. A player who raised or
+    called and then folded before a two-way showdown counts as a folder too (with their raise-then-fold range).
+    Three-way showdowns keep the plain table (no model cheap enough was accurate enough:
+    `results/bunching_3way_2026-12-22/`). Details and the check against an
     independent Monte Carlo and GTO Wizard: [solver reference](reference/solver.md), "The bunching effect", and
     `results/pushfold_bunching_2026-12-22/`.
   - **Cost:** the folders' tables follow the strategies; they are rebuilt whenever a folder's range moved by more

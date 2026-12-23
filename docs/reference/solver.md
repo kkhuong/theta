@@ -236,8 +236,17 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   one thread, so the numbers do not depend on the thread count), shared by every showdown with those folders, which
   then recompute their tables from their players' reach. Fictitious play moves the ranges less every iteration, so
   late iterations rebuild little.
-- **Left out.** Three-way showdowns, and two-way showdowns after a third player put chips in and folded, keep the
-  plain tables. With no folder (heads-up, or a showdown nobody folded before) nothing changes, to the last bit.
+- **A third player who put chips in.** A two-way showdown after a third player raised (or called) and then folded
+  counts that player as a folder whose range is the product of their actions on the way (the raise or call
+  frequency, then the fold frequency), next to the players who only folded (since 2026-12-22, branch
+  `theta-bunching-3way`). The hand weights there still come from the three players' exact card removal.
+- **Left out: three-way showdowns** keep the plain three-way table. Against an independent Monte Carlo (8-max 20bb,
+  big blind facing a CO jam and a BTN call after four folds and the SB's fold) the folders move the big blind's
+  three-way equity by 0.002-0.008; the cheapest model a solver can afford per end node (each class's outcome
+  distribution fitted to the two-way bunched shifts of its three pairwise results, aggregated over the ranges)
+  missed the Monte Carlo by up to 0.0044, and even the per-deal fit (too slow for the solver) by up to 0.0027:
+  `results/bunching_3way_2026-12-22/`. With no folder (heads-up, or a showdown nobody folded before) nothing
+  changes, to the last bit.
 
 Checks: `crates/theta-preflop/src/bunching.rs` tests (inclusion-exclusion against brute force, random folders change
 nothing, the board table sums to zero), `crates/theta-preflop/tests/pushfold_bunching.rs` (heads-up unchanged,
