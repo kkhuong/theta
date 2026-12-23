@@ -33,7 +33,7 @@ jobs:
   quality:
     name: quality linux-x86_64
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 300  # 52 spots at 4 threads; about 2 h on the loaded Mac, the 6 h runner limit leaves room
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
