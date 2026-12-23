@@ -103,6 +103,40 @@ pub struct Status {
     pub pending_shards: u64,
     #[serde(default)]
     pub last_error: Option<String>,
+    /// What this machine costs per hour (US dollars; from THETA_DATAGEN_USD_PER_HOUR, set by runpod.sh from the pod's
+    /// price) and what this run has cost so far (rate x run time): the fleet page shows spend and cost per 1,000
+    /// records. None when the rate is not known (a Mac, a dry run).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usd_per_hour: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd_run: Option<f64>,
+}
+
+/// The hourly price from an environment value: a finite number from 0 to 100, else None (never a guess).
+pub fn parse_usd_per_hour(v: Option<&str>) -> Option<f64> {
+    let x: f64 = v?.trim().parse().ok()?;
+    (x.is_finite() && (0.0..=100.0).contains(&x)).then_some(x)
+}
+
+/// A run's cost so far: rate x seconds / 3,600, in dollars rounded to a cent tenth.
+pub fn run_cost_usd(rate: f64, started: f64, heartbeat: f64) -> f64 {
+    (rate * (heartbeat - started).max(0.0) / 3600.0 * 1000.0).round() / 1000.0
+}
+
+#[cfg(test)]
+mod spend_tests {
+    use super::*;
+    #[test]
+    fn the_hourly_price_is_read_strictly_and_the_cost_follows_the_run_time() {
+        assert_eq!(parse_usd_per_hour(Some("0.39")), Some(0.39));
+        assert_eq!(parse_usd_per_hour(Some(" 2 ")), Some(2.0));
+        for bad in ["", "abc", "-1", "NaN", "inf", "1000"] {
+            assert_eq!(parse_usd_per_hour(Some(bad)), None, "{bad}");
+        }
+        assert_eq!(parse_usd_per_hour(None), None);
+        assert_eq!(run_cost_usd(1.2, 100.0, 100.0 + 1800.0), 0.6);
+        assert_eq!(run_cost_usd(1.2, 100.0, 50.0), 0.0);
+    }
 }
 
 /// What one run did.
@@ -158,6 +192,7 @@ impl Run<'_> {
         self.status.heartbeat = now();
         let elapsed = (self.status.heartbeat - self.status.started).max(1.0);
         self.status.rate_per_hour = (self.status.done_run as f64) * 3600.0 / elapsed;
+        self.status.cost_usd_run = self.status.usd_per_hour.map(|r| run_cost_usd(r, self.status.started, self.status.heartbeat));
         self.status.pending_shards = ready_shards(&self.ready(), self.o, &self.mix.tags.path()).len() as u64;
         let p = self.status_local();
         std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
@@ -307,6 +342,8 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
             uploaded_shards_run: 0,
             pending_shards: 0,
             last_error: None,
+            usd_per_hour: parse_usd_per_hour(std::env::var("THETA_DATAGEN_USD_PER_HOUR").ok().as_deref()),
+            cost_usd_run: None,
         },
         uploaded: vec![],
         device: device.into(),

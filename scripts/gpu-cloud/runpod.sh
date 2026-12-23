@@ -256,7 +256,7 @@ pod_body() { # name stop_at
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
     --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
     --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" \
-    --arg hfsecret "$HF_SECRET" --arg hfds "$HF_DATASET_POD" \
+    --arg hfsecret "$HF_SECRET" --arg hfds "$HF_DATASET_POD" --arg usdhr "${POD_RATE:-}" \
     --arg from "$(git -C "$THETA" rev-parse HEAD 2>/dev/null || echo unknown)$([ -z "$(git -C "$THETA" status --porcelain -- . 2>/dev/null | head -1)" ] || echo ' (uncommitted changes)')" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
@@ -267,7 +267,8 @@ pod_body() { # name stop_at
             THETA_BENCH_SKIP_MAIN: $skip, THETA_MIN_MBPS: $mbps, THETA_LAUNCHED_FROM: $from} + (if $pub != "" then {PUBLIC_KEY: $pub} else {} end)
             + (if $patch != "" then {THETA_PATCH_B64: $patch} else {} end)
             + (if $hfsecret != "" then {HF_TOKEN: ("{{ RUNPOD_SECRET_" + $hfsecret + " }}"), HF_DATASET: $hfds} else {} end)
-            + ($ENV | with_entries(select(.key | startswith("THETA_DATAGEN_"))))),
+            + ($ENV | with_entries(select(.key | startswith("THETA_DATAGEN_"))))
+            + (if $usdhr != "" then {THETA_DATAGEN_USD_PER_HOUR: $usdhr} else {} end)),
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
     } + (if $cpu != "" then {cpu: {id: $cpu, vcpuCount: $vcpu}} else {gpu: {id: $gpu, count: 1}} end)'
@@ -311,6 +312,7 @@ cmd_launch() {
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
   # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
   r=$(DRY=0 rate) || die "$(machine) is not offered (runpod.sh price --all / price --cpu)"
+  POD_RATE=$r  # the pod's price per hour: the datagen worker's status file reports spend from it
   est=$(awk -v r="$r" -v m="$MINUTES" 'BEGIN { printf "%.2f", r * (m + 30) / 60 }')
   # The guard counts the account's spending (deposited - balance), not the ledger: ledger rows on unmerged branches
   # are invisible here (it said $1.84 when the account had spent ~$8.95, 2026-12-20). An unreadable balance refuses.
