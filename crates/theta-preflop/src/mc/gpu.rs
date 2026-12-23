@@ -112,9 +112,17 @@ impl McSolver {
     /// The device class of this hand (`preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+tree=<pushfold|raise>`): the
     /// size from the tree's memory, `tree` pushfold when every decision has two actions.
     pub fn gpu_class(&self) -> theta_runtime::device::Class {
-        let tournament = !matches!(self.valuation.model, crate::nash::EquityModel::ChipEv { .. });
-        let push = self.nodes.iter().filter_map(Node::decision).all(|d| d.children.len() <= 2);
-        g::class(self.setup.players(), self.allocated_bytes(), tournament).with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }))
+        let tournament = !matches!(
+            self.valuation.model,
+            crate::nash::EquityModel::ChipEv { .. }
+        );
+        let push = self
+            .nodes
+            .iter()
+            .filter_map(Node::decision)
+            .all(|d| d.children.len() <= 2);
+        g::class(self.setup.players(), self.allocated_bytes(), tournament)
+            .with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }))
     }
 
     /// The device of this hand's sampling (class [`Self::gpu_class`]): the shared decision with this engine's refusals
@@ -129,13 +137,23 @@ impl McSolver {
         }
         let mut run = theta_runtime::device::RunDevice::of(&d);
         if d.choice.uses_gpu() {
-            run.gpu_kernel = Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "metal-mc" } else { "cubecl-mc" }.into());
+            run.gpu_kernel = Some(
+                if cfg!(all(feature = "gpu", target_os = "macos")) {
+                    "metal-mc"
+                } else {
+                    "cubecl-mc"
+                }
+                .into(),
+            );
         }
         if let Some(w) = &run.device_warning {
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| eprintln!("theta: {w}"));
         }
-        let shown = requested != "auto" || d.choice.uses_gpu() || run.device_note.is_some() || run.device_warning.is_some();
+        let shown = requested != "auto"
+            || d.choice.uses_gpu()
+            || run.device_note.is_some()
+            || run.device_warning.is_some();
         self.run_device = shown.then_some(run);
         Ok(())
     }
@@ -164,7 +182,13 @@ impl McSolver {
         }
         g::ready().map_err(refuse)?;
         let plan = std::sync::Arc::new(self.gpu_plan()?);
-        self.gpu = Some(Box::new(GpuPath { plan, strict, failure: None, device: String::new(), deals: 0 }));
+        self.gpu = Some(Box::new(GpuPath {
+            plan,
+            strict,
+            failure: None,
+            device: String::new(),
+            deals: 0,
+        }));
         Ok(())
     }
 

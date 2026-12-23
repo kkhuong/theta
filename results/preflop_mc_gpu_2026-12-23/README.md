@@ -58,21 +58,24 @@ one stream per deal. So GPU and CPU runs are two *samples* of the same estimator
 twin (same deal stream by construction), and the twin vs the CPU engine's `Store::update` on identical inputs
 (the apply step is shared code).
 
-**Batch size and staleness.** The first batches are small (1024) and grow with the deals already done
-(`done / 8`, at most `mc.gpu_batch`, default 32768), so regrets are never more than ~12 % of history stale: at the start
-(all strategies uniform) many threads would otherwise play a stale uniform strategy.
+**Batch size and staleness.** The first batches are small (1024) and grow with the deals already done (`done / 32`, at most
+`THETA_MC_GPU_BATCH`, default 16,384), so the regrets a batch reads are never more than ~3 % of the history stale: at the start
+(all strategies uniform) many threads would otherwise play a stale uniform strategy. Measured, not assumed: with `done / 8` and
+32,768 the 3-handed raise tree's strategies sat 0.26-0.27 from the CPU's against the CPU's own 0.21-0.23 spread; with batches of
+1,024 or 4,096 they were inside it (`explore_batch_caps`, kept as an ignored test). No new tuning knob (the goldens list the
+knobs): an environment variable.
 
 **Backends move arrays and run the kernel; one host plan.** `mc_gpu::Plan` (static) / `Snapshot` (per batch) /
 `Launch` / `BatchOut` are shared; `Backend::run` is the only per-backend function. Three implementations: the
 safe Rust twin `reference` (any machine, CI), CubeCL (`gpu-cubecl`, CUDA / Vulkan / DX12 through theta-postflop's
-`gpu_cubecl::device`, one `#[cube]` kernel), native Metal (`gpu`, macOS, `mc.metal`, never run off a Mac in this
+`theta_runtime::cubecl_device::device`, one `#[cube]` kernel), native Metal (`gpu`, macOS, `mc.metal`, never run off a Mac in this
 session). Macs use native Metal over CubeCL (`THETA_GPU_KERNEL=cubecl` forces CubeCL there, as for postflop).
 
 **Safety layer.** `Plan::check` validates every index the kernel can read (child ids, offsets, end tables, order
 lists, action counts, stack depth, sizes against u32) before any launch; `Snapshot::check` the snapshot's lengths;
 launch faults (stack overflow, dealing that cannot find a free card, log overflow) come back as flags and are an
 error, never a result: a batch that overflowed the log is rerun with a bigger log (nothing was applied from it).
-No new `unsafe` (CubeCL buffers go through theta-postflop's existing `CubeBuf`, made `pub`; Metal through
+No new `unsafe` (CubeCL buffers go through the existing `CubeBuf`, which moved to theta-runtime with the device choice; Metal through
 theta-runtime's existing submit helpers).
 
 **Refusals and fallbacks** exactly like `preflop.nash`: HRC/Pio compatibility modes (they promise HRC's bits), node
@@ -91,4 +94,37 @@ once) and the per-batch snapshot; equal ranges built once → the 1326-combo cla
 → batches (the log is bounded and regrown, the batch size adapts); one piece or parts by the game's size → the batch
 size by deals done and tree size. No code was copied; no NOTICE entry.
 
-(The rest of this file is filled in as the work is done.)
+
+### 1.4 Deviations from the design as first written (found while building)
+
+- **The device plumbing moved to theta-runtime.** The first version of the CubeCL backend used theta-postflop's device choice
+  and `CubeBuf`; `scripts/check-arch.sh` forbids an engine depending on another engine, so `device()`, `pick_adapter`,
+  `DeviceInfo` and `CubeBuf` (with its one unsafe call) moved to `theta_runtime::cubecl_device` (feature `cubecl`) and
+  theta-postflop re-exports them: no behaviour change, the unsafe-gate entry follows the file.
+- **GTOpen was not read** (no `vendor/` in the cloud checkout), see 1.3.
+- **Batches are `done / 32`, not `done / 8`** (above).
+- **Denormal regrets are zero for the kernel.** A GPU may flush an f32 denormal to zero and the twin must not differ: the
+  snapshot writes `|r| < f32::MIN_POSITIVE` as 0. Found as a one-in-a-thousand log mismatch on lavapipe.
+- **`strength` of a flush needs the CPU evaluator's hash, not the rank mask**: the evaluator compresses a suit's rank bits to
+  bit `4r mod 13`; the twin does the same (`strength7_is_the_cpu_evaluator`: 600,000 random seven-card sets, every category).
+
+## 2. What exists
+
+| piece | where | tested against |
+|---|---|---|
+| host plan, snapshot, checks, canonical order, device decision | `theta-preflop/src/mc_gpu.rs` | damaged plans are refused (`the_plan_of_every_spot_checks_and_a_damaged_one_does_not`) |
+| the kernel's solver side: plan from the tree, snapshot, apply, `use_gpu`, `sample_deals`, `choose_device`, fallback | `theta-preflop/src/mc/gpu.rs` | the whole-run tests below |
+| safe Rust twin (the kernel's spec) | `mc_gpu/reference.rs` | CPU evaluator (600 k sets), the CPU engine's spread, determinism |
+| CubeCL kernel | `mc_gpu/cubecl_backend.rs` | the twin, entry for entry and bit for bit |
+| Metal kernel `mc.metal` + host | `mc_gpu/mc.metal`, `mc_gpu/metal.rs` | the twin **as C++ on any machine** (`metal_shim/`); the Metal host was only type-checked (aarch64-apple-darwin) |
+| CubeCL device and buffers (moved) | `theta-runtime/src/cubecl_device.rs` | upload round trip, adapter rule |
+| `theta tune`'s `preflop.mc` classes | `theta-api/src/tune/preflop_mc.rs` | `spots_are_what_the_notes_say`-style checks of the existing tune tests; measured on a machine with a device |
+| the `monte_carlo` engine's `device` argument and `run` block | `theta-api/src/nash/montecarlo.rs`, `nash.rs` | `tests/preflop_gpu.rs::monte_carlo_device` |
+| accuracy spots and measures, the bench | `mc_gpu/accuracy.rs`, `examples/mc_gpu_bench.rs` | |
+| pod script and bundle | `scripts/gpu-cloud/bench_mc_gpu.sh`, `make_bundle.sh`, `runpod.sh --bundle` | one pod (section 6) |
+
+**Refusals** (`McSolver::gpu_refusal`, `mc_gpu::refusal`): HRC mode, a subtree (postflop) calculation, equity realization, an
+abstraction other than the 169 classes, more than 16 runouts or 10 seats, a decision after the flop, node locks or frequency
+targets, a store other than the preflop one, more than 16 actions at a decision, a tree deeper than 64 nodes (`Plan::check`), no device,
+a build without a kernel. `gpu` falls back to the CPU with the reason in `run.device_note` / `device_warning`; `gpu_only` is an error;
+a failure mid-run (a launch that errors or a fault flag) goes on on the CPU from that batch when not strict.

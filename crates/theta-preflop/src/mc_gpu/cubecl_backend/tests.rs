@@ -2,10 +2,9 @@
 //! `THETA_GPU_TEST=1` (the CI sets it, as the postflop kernel's tests do: a missing adapter then fails).
 
 use super::*;
-use crate::mc_gpu::accuracy;
 use crate::mc_gpu::tests::{
     device_every_sampling_mode, device_full_log_is_a_fault, device_log_is_the_twins,
-    device_runs_are_the_twins, plan_of,
+    device_runs_are_the_twins,
 };
 
 fn backend() -> Option<CubeclBackend> {
