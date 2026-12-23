@@ -16,6 +16,12 @@ use crate::Game;
 pub(crate) enum Bar<'a> {
     /// f32 with strategy sums: exploitability and EVs within 0.2 % of the pot, frequencies within 1 point.
     F32,
+    /// [`Bar::F32`] without the frequency bar, for a kernel whose terminal sums fell back to plain f32 (`f32_sums`): a
+    /// hand facing no compatible reach then has regrets of about 1e-6 where the CPU's f64 sums give exactly 0, regret
+    /// matching turns that residue into a pure strategy, and the solve can settle on another, equally good equilibrium.
+    /// Only for a spot where a CPU solve with f32 terminal sums does the same; the caller also checks that the
+    /// exploitability keeps falling with the CPU's.
+    F32Sums,
     /// The last iterate (low_memory, compact): exploitability within 1.5x the CPU's plus 0.02 % of the pot, EVs within
     /// 0.5 % of the pot, frequencies within 5 points.
     LastIterate,
@@ -85,6 +91,20 @@ pub(crate) fn kernels() -> Vec<Kernel> {
     v
 }
 
+/// Why kernel `name` solves `game` with plain f32 terminal sums (None: the split, double-float ones). CubeCL falls back
+/// to f32 where the device's compiler breaks double-float arithmetic (`gpu_df_cube::df_refusal`: Vulkan on NVIDIA,
+/// lavapipe, wgpu on Metal); Metal's kernels and CUDA run the split sums. A device that cannot be opened: None, the
+/// check itself then reports it.
+#[allow(unused_variables)]
+pub(crate) fn f32_sums(name: &str, game: &mut Game) -> Option<String> {
+    #[cfg(feature = "gpu-cubecl")]
+    if name == "cubecl" {
+        let (client, _) = crate::gpu_cubecl::device().ok()?;
+        return crate::gpu_cubecl::CubeclSolver::new(client, game).ok()?.sums_note().map(str::to_string);
+    }
+    None
+}
+
 /// [`gpu_vs_cpu`] on every kernel of [`kernels`]; a kernel whose refusal is listed in `refused` (its name and a part
 /// of the reason) is skipped, any other refusal fails. Returns the gaps by kernel.
 pub(crate) fn all_kernels(class: &str, make: &dyn Fn() -> Game, iters: u32, bar: Bar, refused: &[(&str, &str)]) -> Vec<(&'static str, Gap)> {
@@ -144,6 +164,7 @@ pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, r
     let pot = cpu.cfg.pot;
     let (ok, ref_freq) = match bar {
         Bar::F32 => ((eg - ec).abs() < 2e-3 * pot && ev < 2e-3 * pot && freq <= 1.0, None),
+        Bar::F32Sums => ((eg - ec).abs() < 2e-3 * pot && ev < 2e-3 * pot, None),
         Bar::LastIterate => (eg <= 1.5 * ec + 2e-4 * pot && ev < 5e-3 * pot && freq <= 5.0, None),
         Bar::Reference(_) => {
             let o = reference.expect("Bar::Reference needs the reference solve");

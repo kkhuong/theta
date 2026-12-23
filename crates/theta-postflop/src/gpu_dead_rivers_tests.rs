@@ -82,6 +82,60 @@ pub(crate) fn identity_mirrors(n: &Node) -> usize {
     }
 }
 
+/// The last iterate against the CPU's, on average over five stops (280 to 320 iterations). One stop is a coin toss: the
+/// last iterate's exploitability swings with one bit of rounding (on the turn, 290 iterations, the CPU gives 4.8 and
+/// the CPU with IP's weights moved by 2^-22 gives 11.5), so `Bar::LastIterate`'s limits (1.5x the CPU's + 0.02 % of the
+/// pot; EVs within 0.5 % of the pot, frequencies within 5 points) hold the mean exploitability, and every stop's EVs
+/// and frequencies. The tree must still be merged at each stop.
+fn last_iterate_on_average(class: &str, make: &dyn Fn() -> Game, (name, run): gpu_check::Kernel) {
+    let (mut cpu, mut g) = (make(), make());
+    g.unpark_last_iterate();
+    g.settle();
+    let pot = cpu.cfg.pot;
+    let stops = [280u32, 290, 300, 310, 320];
+    let (mut done, mut sum) = (0, (0.0, 0.0));
+    for stop in stops {
+        for _ in done..stop {
+            cpu.iterate();
+        }
+        run(&mut g, stop - done).unwrap_or_else(|e| panic!("{class} on {name}: refused: {e}"));
+        done = stop;
+        assert!(identity_mirrors(&g.root) > 0, "{class} on {name}: the GPU expanded the merged tree");
+        g.unpark_last_iterate();
+        assert_eq!(g.iteration, cpu.iteration, "{class} on {name}: iterations");
+        let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
+        let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
+        let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
+        let freq = gpu_check::freq_gap(&cpu, &g);
+        eprintln!("{class} on {name}, {stop} iterations: exploitability CPU {ec:.5} GPU {eg:.5}, EV gap {ev:.5}, frequencies {freq:.3} points");
+        assert!(ev < 5e-3 * pot && freq <= 5.0, "{class} on {name}, {stop} iterations: EV gap {ev}, frequencies {freq} points");
+        sum = (sum.0 + ec / stops.len() as f64, sum.1 + eg / stops.len() as f64);
+    }
+    eprintln!("{class} on {name}: mean exploitability CPU {:.5} GPU {:.5}", sum.0, sum.1);
+    assert!(sum.1 <= 1.5 * sum.0 + 2e-4 * pot, "{class} on {name}: mean exploitability CPU {} GPU {}", sum.0, sum.1);
+}
+
+/// For a kernel with f32 terminal sums, where the frequency bar does not hold: its solve is as good as the CPU's, not
+/// stuck beside it. After 400 iterations its exploitability (the CPU's f64 best response of the kernel's strategy) is
+/// at most 1.5x the CPU's + 0.005 % of the pot, and the EVs are within 0.005 % of the pot.
+fn equally_good_later(class: &str, make: &dyn Fn() -> Game, (name, run): gpu_check::Kernel) {
+    const ITERS: u32 = 400;
+    let mut cpu = make();
+    for _ in 0..ITERS {
+        cpu.iterate();
+    }
+    let mut g = make();
+    g.unpark_last_iterate();
+    g.settle();
+    run(&mut g, ITERS).unwrap_or_else(|e| panic!("{class} on {name}: {e}"));
+    let pot = cpu.cfg.pot;
+    let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
+    let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
+    let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
+    eprintln!("{class} on {name}, {ITERS} iterations: exploitability CPU {ec:.5} GPU {eg:.5}, EV gap {ev:.5}, frequencies {:.3} points", gpu_check::freq_gap(&cpu, &g));
+    assert!(eg <= 1.5 * ec + 5e-5 * pot && ev < 5e-5 * pot, "{class} on {name}, {ITERS} iterations: exploitability CPU {ec} GPU {eg}, EV gap {ev}");
+}
+
 /// Every kernel on the merged tree, a turn and a flop, f32 with sums and the last iterate: within the bar of the CPU's
 /// solve of the same merged tree (`gpu_check::gpu_vs_cpu`) and of the CPU's solve of the full build, and the tree is
 /// still merged after the GPU solve (solved as it is, not expanded).
@@ -118,6 +172,22 @@ fn dead_river_trees_match_the_cpu_on_every_kernel() {
                 "{class}: CPU merged {e_on} vs full {e_off}"
             );
             for k in gpu_check::kernels() {
+                if li {
+                    last_iterate_on_average(&class, &make_on, k);
+                    continue;
+                }
+                // Split terminal sums (Metal, CUDA) keep the strict bar. With f32 sums (Vulkan: the device's compiler
+                // breaks double-float arithmetic) this spot settles on another equilibrium, 5 points away and equally
+                // good, and so does the CPU with f32 terminal sums: there the solve's quality is checked instead.
+                let note = gpu_check::f32_sums(k.0, &mut make_on());
+                let bar = match (&note, bar) {
+                    (Some(why), Bar::F32) => {
+                        eprintln!("{class} on {}: exploitability and EVs only, no frequency bar: {why}", k.0);
+                        equally_good_later(&class, &make_on, k);
+                        Bar::F32Sums
+                    }
+                    _ => bar,
+                };
                 let gap = gpu_check::gpu_vs_cpu(&class, &make_on, &mut cpu_on, None, iters, k, bar)
                     .unwrap_or_else(|e| panic!("{class} on {}: refused: {e}", k.0));
                 // Against the full build, and still merged afterwards.
