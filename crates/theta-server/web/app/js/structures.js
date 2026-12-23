@@ -31,7 +31,7 @@ export async function pickStructure() {
   let shown = [];
   let at = 0;
   let resolveWith = null;
-  const bounty = (s) => ({ ko: ' · KO', pko: ' · PKO' }[s.bounty_type] || '');
+  const bounty = (s) => ({ ko: ', KO', pko: ', PKO' }[s.bounty_type] || '');
   function draw() {
     const q = filter.value.trim().toLowerCase();
     shown = all.filter((s) => !q || s.path.toLowerCase().includes(q));

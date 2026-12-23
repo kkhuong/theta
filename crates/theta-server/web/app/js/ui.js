@@ -329,3 +329,19 @@ export const bus = {
 
 /** Hand-offs between pages: a range sent to the editor, ranges sent to the postflop builder. */
 export const handoff = { editor: null, postflop: null, ranges: [], review: null };
+
+/**
+ * kv(['Pot', '5.9bb'], ['Eff', '96.8bb'], 'Chip EV'): a row of label–value facts (.kv-row), spaced apart with no glyph between them.
+ * A pair is [label, value]; a bare string or Node is a value without a label. Pairs with an empty value are skipped.
+ * An array as the only argument is taken as the list of pairs.
+ */
+export function kv(...pairs) {
+  const list = pairs.length === 1 && Array.isArray(pairs[0]) && Array.isArray(pairs[0][0]) ? pairs[0] : pairs;
+  const items = [];
+  for (const p of list) {
+    const [k, v] = Array.isArray(p) ? p : [null, p];
+    if (v === null || v === undefined || v === false || v === '') continue;
+    items.push(h('span', { class: 'kv-i' }, k ? [h('span', { class: 'kv-k' }, k), ' '] : null, h('span', { class: 'kv-v' }, v)));
+  }
+  return h('span', { class: 'kv-row' }, items);
+}

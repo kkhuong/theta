@@ -51,11 +51,11 @@ export function leakRows(leaks) {
   const top = Math.max(1e-9, ...list.map((l) => l.loss_bb || 0));
   return list.map((l) => ({
     key: l.key,
-    label: l.key,
+    label: String(l.key || '').split(' · ').join(', '),
     misses: `${l.misses}/${l.decisions}`,
     lost: bb(l.loss_bb),
     bar: Math.max(0, Math.min(100, ((l.loss_bb || 0) / top) * 100)),
-    tip: `${l.key}: ${l.misses} misses in ${l.decisions} decisions, ${bb(l.loss_bb)} lost (${bb(l.loss_per_decision)} a decision)`,
+    tip: `${String(l.key || '').split(' · ').join(', ')}: ${l.misses} misses in ${l.decisions} decisions, ${bb(l.loss_bb)} lost (${bb(l.loss_per_decision)} a decision)`,
   }));
 }
 
@@ -112,8 +112,8 @@ export function spotCard(item) {
   const date = String(item.date || '').slice(0, 10);
   return {
     title: item.villain ? `${item.seat} vs ${item.villain}` : item.seat,
-    sub: `${item.players || 2}-max · ${item.answer?.units === 'prizes' ? 'ICM' : 'chip EV'}`,
-    date: date ? `${date} · your hand` : 'your hand',
+    sub: `${item.players || 2}-max, ${item.answer?.units === 'prizes' ? 'ICM' : 'chip EV'}`,
+    date: date ? `${date}, your hand` : 'your hand',
   };
 }
 
@@ -162,9 +162,9 @@ export function verdict(g) {
   if (!g) return null;
   const cost = g.loss_bb;
   const line = `Theta: ${(g.theta_does || []).join(', ')}`;
-  const table = g.table ? `${g.table.action}${g.table.loss_bb > 0 ? ` · −${bb(g.table.loss_bb)}` : ''}` : '';
+  const table = g.table ? `${g.table.action}${g.table.loss_bb > 0 ? ` −${bb(g.table.loss_bb)}` : ''}` : '';
   if (g.as_theta) return { ok: true, text: 'As Theta', line, table };
-  return { ok: false, text: cost != null ? `Miss · −${bb(cost)}` : 'Miss', line, table };
+  return { ok: false, text: cost != null ? `Miss −${bb(cost)}` : 'Miss', line, table };
 }
 
 /** The hand's values: EV with Theta's mix, EQ, EQR (a call faced), pot odds. */

@@ -15,7 +15,7 @@
 //   srcBadge(entry), stateEl(entry), miniGrid(grid, size), lens(size)
 
 import { run, fs } from './api.js';
-import { h, clear, toast, store, dialog } from './ui.js';
+import { h, clear, toast, store, dialog, kv as kvRow } from './ui.js';
 import { settings } from './settings.js';
 import * as desktop from './desktop.js';
 import { setCrumbs } from './main.js';
@@ -54,7 +54,7 @@ export async function librarySummary() {
 
 export function srcBadge(e) {
   if (e.source === 'theta') return h('span', { class: 'lb-src theta', title: 'Solved by Theta' }, 'Theta');
-  return h('span', { class: 'lb-src ref', title: `Reference · read-only · ${e.pack} · your folder (not shipped with Theta)` }, e.source_label);
+  return h('span', { class: 'lb-src ref', title: `Reference, read-only\n${e.pack}\nYour folder (not shipped with Theta)` }, e.source_label);
 }
 
 export function stateEl(e) {
@@ -133,7 +133,7 @@ export async function resolveSpot(e) {
     }
     if (e.state === 'remote') { toast(`${e.title} is not downloaded yet.`); return; }
     const cfg = await run('hand_config', { path: e.path });
-    store.set('library.resolve', { nash: cfg.nash, name: `${e.title} · ${e.depth}bb`, entry: e, form: true });
+    store.set('library.resolve', { nash: cfg.nash, name: `${e.title} ${e.depth}bb`, entry: e, form: true });
     location.hash = '#/preflop';
   } catch (err) { toast(err.message, 'error'); }
 }
@@ -273,7 +273,7 @@ export function libraryPage() {
         state.sources = next.length === all.length ? [] : next;
         save(); load();
       });
-      return h('label', { class: 'la-srcrow', title: s.reference ? 'Reference · read-only · from your folder' : 'Solved by Theta' }, box, s.label, h('span', { class: 'la-n' }, s.count.toLocaleString('en-US')));
+      return h('label', { class: 'la-srcrow', title: s.reference ? 'Reference, read-only, from your folder' : 'Solved by Theta' }, box, s.label, h('span', { class: 'la-n' }, s.count.toLocaleString('en-US')));
     });
     const special = (label, icon, count, flag) => h('button', {
       type: 'button', class: `la-node${state[flag] ? ' on' : ''}`,
@@ -300,7 +300,7 @@ export function libraryPage() {
   function spotRow(e) {
     const tr = h('tr', { class: e.id === state.selected ? 'on' : '', tabindex: '0', 'aria-selected': e.id === state.selected ? 'true' : 'false' },
       h('td', { class: 'la-starcell' }, starBtn(e, async (x) => { await toggleFavourite(x); load(); })),
-      h('td', null, h('div', { class: 'lb-spot' }, `${e.title}`), h('div', { class: 'lb-sub' }, `${e.sub} · ${e.depth}bb`)),
+      h('td', null, h('div', { class: 'lb-spot' }, `${e.title}`), h('div', { class: 'lb-sub' }, `${e.sub} ${e.depth}bb`)),
       h('td', null, srcBadge(e)),
       h('td', { class: 'num', title: 'Exploitability, % of the pot' }, e.expl_text),
       h('td', { class: 'lb-sub', title: e.ante_text }, e.ante_short),
@@ -331,8 +331,8 @@ export function libraryPage() {
         : h('table', { class: 'lb-tbl' },
           h('thead', null, h('tr', null, h('th', { 'aria-label': 'Favourite' }), h('th', null, 'Spot'), h('th', null, 'Source'), h('th', { class: 'num', title: 'Exploitability, % of the pot' }, 'Expl'), h('th', null, 'Ante'), h('th'))),
           h('tbody', null, rows, rows.length ? null : near))));
-    countEl.textContent = `${(data?.total ?? 0).toLocaleString('en-US')} spots · ${(data?.sources || []).filter((s) => s.count > 0).length} sources`;
-    setCrumbs(['Library', '#/library'], [state.query.trim() || crumbText().join(' · ')]);
+    clear(countEl, kvRow(['Spots', (data?.total ?? 0).toLocaleString('en-US')], ['Sources', String((data?.sources || []).filter((s) => s.count > 0).length)]));
+    setCrumbs(['Library', '#/library'], [state.query.trim() || crumbText().join(' › ')]);
   }
 
   // ---------- the detail ----------
@@ -341,7 +341,7 @@ export function libraryPage() {
     const row = (k, v, tip) => [h('dt', null, k), h('dd', { title: tip || null }, v)];
     return h('dl', { class: 'lb-kv' },
       row('Source', srcBadge(e), e.pack),
-      row('Format', [e.format_label, e.stage_label, e.players_label, `${e.depth}bb`].filter(Boolean).join(' · ')),
+      row('Format', [e.format_label, e.stage_label, e.players_label, `${e.depth}bb`].filter(Boolean).join(', ')),
       row('Expl', e.expl_text, 'Exploitability, % of the pot'),
       row('Ante', e.ante_text),
       row('Tree', e.tree || '—'),
@@ -358,8 +358,8 @@ export function libraryPage() {
     } }, 'Remove') : null;
     clear(detailEl,
       h('div', { class: 'la-dh' },
-        h('div', { class: 'lb-ph' }, h('h2', null, `${e.title} · ${e.depth}bb`), starBtn(e, async (x) => { await toggleFavourite(x); load(); })),
-        h('span', { class: 'lb-small lb-muted' }, [e.sub, e.format_label, e.stage_label, e.players_label].filter(Boolean).join(' · '))),
+        h('div', { class: 'lb-ph' }, h('h2', null, `${e.title} ${e.depth}bb`), starBtn(e, async (x) => { await toggleFavourite(x); load(); })),
+        h('span', { class: 'lb-small lb-muted' }, kvRow(e.sub, e.format_label, e.stage_label, e.players_label))),
       h('div', { class: 'la-btns' },
         h('button', { type: 'button', class: 'lb-btn pri', onclick: () => openSpot(e) }, 'Open'),
         h('button', { type: 'button', class: 'lb-btn', title: e.read_only ? 'Solve this spot with Theta, the line locked to the pack\'s ranges' : 'This spot\'s tree in the spot form', onclick: () => resolveSpot(e) }, 'Re-solve…'),
@@ -392,7 +392,7 @@ export function libraryPage() {
     }, h('span', { class: 'lb-row-t' }, n.label), h('span', { class: 'lb-row-r' }, `${n.count.toLocaleString('en-US')} ›`)))) : null;
     const rows = (sel.players || state.query.trim() || state.favourites) ? [...(data?.spots || []), ...(data?.near || []).flatMap((g) => g.spots)].slice(0, 60).map((e) => {
       const a = h('a', { class: 'lb-prow', href: '#/library' }, miniGrid(decodeChart(e.chart), 56),
-        h('span', { class: 'lb-row-main' }, h('span', { class: 'lb-row-t' }, e.title), h('span', { class: 'lb-row-s' }, `${e.sub} · ${e.depth}bb`),
+        h('span', { class: 'lb-row-main' }, h('span', { class: 'lb-row-t' }, e.title), h('span', { class: 'lb-row-s' }, `${e.sub} ${e.depth}bb`),
           h('span', { class: 'lb-set' }, srcBadge(e), h('span', null, e.read_only ? e.version : `Expl ${e.expl_text}`))),
         h('span', { class: 'lb-pr' }, starBtn(e, async (x) => { await toggleFavourite(x); load(); }), stateEl(e)));
       a.addEventListener('click', (ev) => { ev.preventDefault(); openSpot(e); });
@@ -428,7 +428,7 @@ export function libraryPage() {
     spotScreen = referenceScreen(e, folders);
     spotScreen.below = () => settingsStrip(e, { resolve: () => resolveSpot(e), onFavourite: async (x) => { await toggleFavourite(x); spotScreen.refresh(); } });
     clear(spotHost, spotScreen.el);
-    setCrumbs(['Library', '#/library'], [`${e.title} · ${e.depth}bb`]);
+    setCrumbs(['Library', '#/library'], [`${e.title} ${e.depth}bb`]);
     await spotScreen.open(e.line).catch((err) => toast(err.message, 'error'));
   }
   function showBrowser() {
@@ -476,7 +476,7 @@ function referenceScreen(e, folders) {
     stepOf: (line) => { const t = tokensOf(line); return t[t.length - 1] || null; },
     node: (line) => nodeAt(line),
     strip: (line, cur) => preflopStrip(line, { cur, stacks }),
-    spot: () => ({ title: `${e.title} · ${e.depth}bb`, sub: [e.format_label, e.stage_label, e.players_label].filter(Boolean).join(' · '), sub2: e.ante_text, tag: e.source_label, tagTip: `Reference · read-only · ${e.pack}` }),
+    spot: () => ({ title: `${e.title} ${e.depth}bb`, sub: [e.format_label, e.stage_label, e.players_label].filter(Boolean), sub2: e.ante_text, tag: e.source_label, tagTip: `Reference, read-only\n${e.pack}` }),
     back: () => ({ href: '#/library', label: 'Library', title: 'Back to the Library' }),
     edit: () => resolveSpot(e),
     cardTools: (nd) => (nd?.type === 'decision' ? [{ label: 'Re-solve from here', title: 'Solve this spot with Theta, the line locked to the pack\'s ranges', run: () => resolveSpot({ ...e, id: `${e.id.replace(/#[^#]*$/, "")}#${nd.path}` }) }] : []),

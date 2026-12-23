@@ -176,8 +176,8 @@ export function stopLabel(r) {
   const st = run.settle || null;
   const reached = r?.exploitability_pct ?? r?.accuracy?.exploitability_pct ?? null;
   const target = run.target_exploitability_pct ?? r?.accuracy?.target_pct ?? null;
-  const moved = st?.movement_pp != null ? `Moved ${num(st.movement_pp, 1)} pts · Band ${num(st.band_pp, 1)} pts` : null;
-  const parts = (xs) => xs.filter(Boolean).join(' · ');
+  const moved = st?.movement_pp != null ? `Moved ${num(st.movement_pp, 1)} pts\nBand ${num(st.band_pp, 1)} pts` : null;
+  const parts = (xs) => xs.filter(Boolean).join('\n');
   if (by === 'settled') {
     return { label: 'Settled', kind: 'settled',
       tip: parts([moved, `${num(reached, 2)}% of the pot`, st?.floor_pct != null ? `Floor ${num(st.floor_pct)}%` : null, target != null ? `Target ${num(target)}%` : null, `${num(run.iterations, 0)} it`]) };

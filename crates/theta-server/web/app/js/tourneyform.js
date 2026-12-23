@@ -105,7 +105,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     if (!p.length) { ladderInfo.textContent = 'No payouts yet.'; return; }
     const total = p.reduce((a, b) => a + b, 0);
     const src = f.flight ? 'Day 1 flight: standard ladder of the flight' : f.payoutMode === 'pasted' ? 'Lobby ladder' : `Standard ladder, ${fmt.num(Number(f.paidShare), 1)} % paid`;
-    ladderInfo.textContent = `${src}: ${placesPaid(f)} paid, ${money(total)} in prizes · 1st ${money(p[0])}${p.length > 1 ? ` · min cash ${money(p[p.length - 1])}` : ''}`;
+    ladderInfo.textContent = `${src}: ${placesPaid(f)} paid, ${money(total)} in prizes, 1st ${money(p[0])}${p.length > 1 ? `, min cash ${money(p[p.length - 1])}` : ''}`;
   }
   // The ladder is read on the server after a pause in typing; the answer goes to the form drawn then
   // (a redraw in between draws a new one: `live`, module level).

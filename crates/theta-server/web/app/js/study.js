@@ -230,7 +230,7 @@ export function createStudy({ onFilter } = {}) {
         const p = pick(pts, x);
         const v = curveKind === 'equity' ? p.equity : p.ev;
         dots[k].setAttribute('cx', X(x)); dots[k].setAttribute('cy', Y(v)); dots[k].setAttribute('visibility', 'visible');
-        rows.push(h('div', { class: 'st-tiprow' }, h('span', { class: `sw st-${who}` }), h('b', null, who.toUpperCase()), ` ${p.hand} · ${p.class} · ${label(p.made)}`, h('span', { class: 'num' }, ` eq ${fmt.pct1(p.equity)} · EV ${fmt.num(p.ev, 2)}`)));
+        rows.push(h('div', { class: 'st-tiprow' }, h('span', { class: `sw st-${who}` }), h('b', null, who.toUpperCase()), ` ${p.hand}, ${p.class}, ${label(p.made)}`, h('span', { class: 'num' }, ` eq ${fmt.pct1(p.equity)}, EV ${fmt.num(p.ev, 2)}`)));
       });
       clear(tip, h('div', { class: 'faint' }, `Top ${fmt.pct(x)} of the range`), rows);
       tip.hidden = false;
@@ -247,7 +247,7 @@ export function createStudy({ onFilter } = {}) {
   // ---------- buckets and categories ----------
   function stratBar(strategy) {
     if (!strategy) return null;
-    return h('span', { class: 'st-strat', title: deco.map((a) => `${a.label} ${fmt.pct(strategy[a.index])}`).join(' · ') },
+    return h('span', { class: 'st-strat', title: deco.map((a) => `${a.label} ${fmt.pct(strategy[a.index])}`).join('\n') },
       deco.map((a) => (strategy[a.index] > 0.001 ? h('span', { style: { width: `${strategy[a.index] * 100}%`, background: a.color } }) : null)));
   }
 
