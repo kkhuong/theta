@@ -16,8 +16,15 @@ use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 fn run(players: usize, iterations: usize, bunching: Bunching) -> (f64, f64, usize) {
     let t = Instant::now();
     // Engine units are 1/100 chip; 1bb = 100 chips.
-    let setup = HandSetup::new(vec![200_000; players], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
-    let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
+    let setup =
+        HandSetup::new(vec![200_000; players], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+    let mut s = Solver::new(
+        setup,
+        EquityModel::ChipEv { rake: None },
+        3,
+        AlgorithmKind::FictitiousPlay,
+    )
+    .unwrap();
     s.set_bunching(bunching).unwrap();
     s.iterate(iterations).unwrap();
     (t.elapsed().as_secs_f64(), s.ev(0).unwrap(), s.nodes.len())
@@ -29,7 +36,10 @@ fn median(v: &mut [f64]) -> f64 {
 }
 
 fn main() {
-    let args: Vec<usize> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
+    let args: Vec<usize> = std::env::args()
+        .skip(1)
+        .filter_map(|a| a.parse().ok())
+        .collect();
     let players = args.first().copied().unwrap_or(9);
     let iterations = args.get(1).copied().unwrap_or(300);
     let runs = args.get(2).copied().unwrap_or(3);
@@ -46,8 +56,14 @@ fn main() {
         folded.push(t);
         ev_folded = ev;
     }
-    let (lo_n, hi_n) = (none.iter().cloned().fold(f64::MAX, f64::min), none.iter().cloned().fold(0.0, f64::max));
-    let (lo_f, hi_f) = (folded.iter().cloned().fold(f64::MAX, f64::min), folded.iter().cloned().fold(0.0, f64::max));
+    let (lo_n, hi_n) = (
+        none.iter().cloned().fold(f64::MAX, f64::min),
+        none.iter().cloned().fold(0.0, f64::max),
+    );
+    let (lo_f, hi_f) = (
+        folded.iter().cloned().fold(f64::MAX, f64::min),
+        folded.iter().cloned().fold(0.0, f64::max),
+    );
     println!(
         "{{\"players\": {players}, \"iterations\": {iterations}, \"runs\": {runs}, \"nodes\": {nodes}, \"none_median\": {:.2}, \"none_range\": [{lo_n:.2}, {hi_n:.2}], \"folded_median\": {:.2}, \"folded_range\": [{lo_f:.2}, {hi_f:.2}], \"ev0_none_chips\": {:.3}, \"ev0_folded_chips\": {:.3}}}",
         median(&mut none),

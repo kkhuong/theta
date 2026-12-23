@@ -83,8 +83,21 @@ enum Mode {
 
 /// Monte Carlo equity of `hero` against villains drawn from `v1` and `v2` (weights in [0, 1]), with the folders
 /// dealt first (`Mode::Plain`: no folders). Returns (mean, standard error, deals).
-fn monte_carlo(hero: usize, v1: &[f64], v2: &[f64], folds: &[Vec<f64>], deals: u64, seed: u64, mode: Mode, threads: usize) -> (f64, f64, u64) {
-    let combos: Vec<(u8, u8)> = (0..52u8).flat_map(|a| (0..a).map(move |b| (a, b))).filter(|&(a, b)| class_of_cards(a, b) == hero).collect();
+#[allow(clippy::too_many_arguments)]
+fn monte_carlo(
+    hero: usize,
+    v1: &[f64],
+    v2: &[f64],
+    folds: &[Vec<f64>],
+    deals: u64,
+    seed: u64,
+    mode: Mode,
+    threads: usize,
+) -> (f64, f64, u64) {
+    let combos: Vec<(u8, u8)> = (0..52u8)
+        .flat_map(|a| (0..a).map(move |b| (a, b)))
+        .filter(|&(a, b)| class_of_cards(a, b) == hero)
+        .collect();
     let done = AtomicU64::new(0);
     let parts: Vec<(f64, f64, u64)> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..threads)
@@ -134,7 +147,12 @@ fn monte_carlo(hero: usize, v1: &[f64], v2: &[f64], folds: &[Vec<f64>], deals: u
                         }
                         let mut board = 0u64;
                         if mode == Mode::RangeOnly {
-                            let used = 1u64 << h1 | 1u64 << h2 | 1u64 << a1 | 1u64 << a2 | 1u64 << b1 | 1u64 << b2;
+                            let used = 1u64 << h1
+                                | 1u64 << h2
+                                | 1u64 << a1
+                                | 1u64 << a2
+                                | 1u64 << b1
+                                | 1u64 << b2;
                             while board.count_ones() < 5 {
                                 let c = rng.below(52);
                                 if (used | board) >> c & 1 == 0 {
@@ -152,7 +170,11 @@ fn monte_carlo(hero: usize, v1: &[f64], v2: &[f64], folds: &[Vec<f64>], deals: u
                             evaluate(board | 1u64 << b1 | 1u64 << b2),
                         ];
                         let best = s[0].max(s[1]).max(s[2]);
-                        let x = if s[0] == best { 1.0 / s.iter().filter(|&&v| v == best).count() as f64 } else { 0.0 };
+                        let x = if s[0] == best {
+                            1.0 / s.iter().filter(|&&v| v == best).count() as f64
+                        } else {
+                            0.0
+                        };
                         sum += x;
                         sq += x * x;
                         n += 1;
@@ -164,16 +186,24 @@ fn monte_carlo(hero: usize, v1: &[f64], v2: &[f64], folds: &[Vec<f64>], deals: u
             .collect();
         handles.into_iter().map(|h| h.join().unwrap()).collect()
     });
-    let (sum, sq, n) = parts.iter().fold((0.0, 0.0, 0u64), |a, p| (a.0 + p.0, a.1 + p.1, a.2 + p.2));
+    let (sum, sq, n) = parts
+        .iter()
+        .fold((0.0, 0.0, 0u64), |a, p| (a.0 + p.0, a.1 + p.1, a.2 + p.2));
     let mean = sum / n as f64;
     (mean, ((sq / n as f64 - mean * mean) / n as f64).sqrt(), n)
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let deals: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1_500_000);
+    let deals: u64 = args
+        .get(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1_500_000);
     let iterations: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(300);
-    let threads: usize = std::env::var("MC_THREADS").ok().and_then(|s| s.parse().ok()).unwrap_or(4);
+    let threads: usize = std::env::var("MC_THREADS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4);
     let heroes: Vec<String> = std::env::var("HEROES")
         .unwrap_or_else(|_| "TT,AKo,76s,22".into())
         .split(',')
@@ -182,7 +212,13 @@ fn main() {
 
     // 8-max, 20bb (2000 chips), blinds 100/50, ante 12.5 chips from every player; engine units are 1/100 chip.
     let setup = HandSetup::new(vec![200_000; 8], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
-    let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
+    let mut s = Solver::new(
+        setup,
+        EquityModel::ChipEv { rake: None },
+        3,
+        AlgorithmKind::FictitiousPlay,
+    )
+    .unwrap();
     s.set_bunching(Bunching::Folded).unwrap();
     s.iterate(iterations).unwrap();
     let dec = |node: usize| s.nodes[node].decision().expect("a decision");
@@ -204,10 +240,19 @@ fn main() {
     folds.push(dec(node).strategy[0].clone());
     node = dec(node).children[0];
     assert_eq!(dec(node).actor, 7);
-    let pct = |r: &[f64]| 100.0 * (0..N).map(|c| r[c] * theta_preflop::hands::class_weight(c) as f64).sum::<f64>() / 1326.0;
+    let pct = |r: &[f64]| {
+        100.0
+            * (0..N)
+                .map(|c| r[c] * theta_preflop::hands::class_weight(c) as f64)
+                .sum::<f64>()
+            / 1326.0
+    };
     eprintln!(
         "ranges: folds {:?} %, CO jam {:.1} %, BTN call {:.1} %",
-        folds.iter().map(|f| format!("{:.1}", pct(f))).collect::<Vec<_>>(),
+        folds
+            .iter()
+            .map(|f| format!("{:.1}", pct(f)))
+            .collect::<Vec<_>>(),
         pct(&co),
         pct(&btn)
     );
@@ -215,11 +260,11 @@ fn main() {
     std::fs::write(
         &ranges_out,
         format!(
-        "{{\"ranges\": {{\"folds\": {}, \"co_jam\": {}, \"btn_call\": {}}}}}\n",
-        serde_json::to_string(&folds).unwrap(),
-        serde_json::to_string(&co).unwrap(),
-        serde_json::to_string(&btn).unwrap()
-    ),
+            "{{\"ranges\": {{\"folds\": {}, \"co_jam\": {}, \"btn_call\": {}}}}}\n",
+            serde_json::to_string(&folds).unwrap(),
+            serde_json::to_string(&co).unwrap(),
+            serde_json::to_string(&btn).unwrap()
+        ),
     )
     .unwrap();
 
@@ -245,11 +290,23 @@ fn main() {
             for b in (0..N).filter(|&b| co[b] > 0.0) {
                 for c in (0..N).filter(|&c| btn[c] > 0.0) {
                     let r = table.results(a, b, c);
-                    let w = co[b] * btn[c] * if deal { model.deal_weight(a, b, c) } else { 1.0 };
+                    let w = co[b]
+                        * btn[c]
+                        * if deal {
+                            model.deal_weight(a, b, c)
+                        } else {
+                            1.0
+                        };
                     let r = match board {
                         None => r,
                         Some((with_bc, avail)) => {
-                            let ratio = |x, y, z| if avail { model.scaled_ratio(x, y, z) } else { model.ratio[x * N + y] };
+                            let ratio = |x, y, z| {
+                                if avail {
+                                    model.scaled_ratio(x, y, z)
+                                } else {
+                                    model.ratio[x * N + y]
+                                }
+                            };
                             let bc = if with_bc { ratio(b, c, a) } else { [1.0; 3] };
                             fit(&r, &ratio(a, b, c), &ratio(a, c, b), &bc)
                         }
@@ -264,29 +321,46 @@ fn main() {
         };
         let plain = triple(false, None);
         let range_only = triple(true, None);
-        let triples: Vec<f64> = fits.iter().map(|&(bc, avail)| triple(true, Some((bc, avail)))).collect();
+        let triples: Vec<f64> = fits
+            .iter()
+            .map(|&(bc, avail)| triple(true, Some((bc, avail))))
+            .collect();
         // Class level: the hero's plain outcome distribution against the two ranges, fitted to the two-way
         // bunched/plain ratios of its three pairwise results aggregated over the ranges (what a solver could
         // afford per end node).
         let mut d = [0.0; 13];
-        for b in 0..N {
-            for c in 0..N {
-                let w = co[b] * btn[c];
+        for (b, &rb) in co.iter().enumerate() {
+            for (c, &rc) in btn.iter().enumerate() {
+                let w = rb * rc;
                 if w > 0.0 {
                     table.add_results(a, b, c, &mut d, w);
                 }
             }
         }
-        let (ab, ac, bc) = (model.ratio_vs(a, &co), model.ratio_vs(a, &btn), model.ratio_ranges(&co, &btn));
+        let (ab, ac, bc) = (
+            model.ratio_vs(a, &co),
+            model.ratio_vs(a, &btn),
+            model.ratio_ranges(&co, &btn),
+        );
         let class_eq = |q: &[f64; 13]| {
-            let num: f64 = OUTCOMES_3WAY.iter().enumerate().map(|(k, o)| q[k] * share(o)).sum();
+            let num: f64 = OUTCOMES_3WAY
+                .iter()
+                .enumerate()
+                .map(|(k, o)| q[k] * share(o))
+                .sum();
             num / q.iter().sum::<f64>()
         };
         let class_fit = class_eq(&fit(&d, &ab, &ac, &bc));
         let class_fit_no_bc = class_eq(&fit(&d, &ab, &ac, &[1.0; 3]));
 
         // DEALS = 0: the models only.
-        let mc = |seed, mode| if deals == 0 { (f64::NAN, 0.0, 0) } else { monte_carlo(a, &co, &btn, &folds, deals, seed, mode, threads) };
+        let mc = |seed, mode| {
+            if deals == 0 {
+                (f64::NAN, 0.0, 0)
+            } else {
+                monte_carlo(a, &co, &btn, &folds, deals, seed, mode, threads)
+            }
+        };
         let (mp, sp, np) = mc(11, Mode::Plain);
         let (mf, sf, nf) = mc(12, Mode::Folded);
         let (mr, sr, _) = mc(13, Mode::RangeOnly);
@@ -401,7 +475,15 @@ impl<'a> Model<'a> {
             }
         }
         let eps = bunching::board_weights(&q);
-        let mut m = Model { single, pair, eps, ratio: vec![[1.0; 3]; N * N], two: bunching::two_way(results, folders, board).table, results, board };
+        let mut m = Model {
+            single,
+            pair,
+            eps,
+            ratio: vec![[1.0; 3]; N * N],
+            two: bunching::two_way(results, folders, board).table,
+            results,
+            board,
+        };
         for x in 0..N {
             for y in 0..N {
                 m.ratio[x * N + y] = m.board_ratio(x, y, &eps);
@@ -433,10 +515,14 @@ impl<'a> Model<'a> {
     /// `z` leaves in the deck.
     fn scaled_ratio(&self, x: usize, y: usize, z: usize) -> [f64; 3] {
         let mut e = [0.0; 13];
-        for r in 0..13 {
+        for (r, e) in e.iter_mut().enumerate() {
             let avail = 4.0 - (rank_count(x, r) + rank_count(y, r)) as f64;
             let left = avail - rank_count(z, r) as f64;
-            e[r] = if avail > 0.0 { self.eps[r] * left / avail } else { 0.0 };
+            *e = if avail > 0.0 {
+                self.eps[r] * left / avail
+            } else {
+                0.0
+            };
         }
         self.board_ratio(x, y, &e)
     }
@@ -444,10 +530,10 @@ impl<'a> Model<'a> {
     /// The two-way bunched/plain ratio of class `a` against a range, per outcome.
     fn ratio_vs(&self, a: usize, range: &[f64]) -> [f64; 3] {
         let (mut num, mut den) = ([0.0; 3], [0.0; 3]);
-        for b in 0..N {
+        for (b, &w) in range.iter().enumerate() {
             for k in 0..3 {
-                num[k] += range[b] * self.two[(a * N + b) * 3 + k];
-                den[k] += range[b] * self.results[(a * N + b) * 3 + k];
+                num[k] += w * self.two[(a * N + b) * 3 + k];
+                den[k] += w * self.results[(a * N + b) * 3 + k];
             }
         }
         std::array::from_fn(|k| if den[k] > 0.0 { num[k] / den[k] } else { 1.0 })
@@ -456,9 +542,9 @@ impl<'a> Model<'a> {
     /// The same for one range against another.
     fn ratio_ranges(&self, x: &[f64], y: &[f64]) -> [f64; 3] {
         let (mut num, mut den) = ([0.0; 3], [0.0; 3]);
-        for a in 0..N {
-            for b in 0..N {
-                let w = x[a] * y[b];
+        for (a, &xa) in x.iter().enumerate() {
+            for (b, &yb) in y.iter().enumerate() {
+                let w = xa * yb;
                 for k in 0..3 {
                     num[k] += w * self.two[(a * N + b) * 3 + k];
                     den[k] += w * self.results[(a * N + b) * 3 + k];
