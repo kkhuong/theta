@@ -1,0 +1,16 @@
+//! An independent, deliberately slow reference solver (results/reference_solver_2026-12-23).
+//!
+//! It shares only the GAME DEFINITION with the engine (`RefGame::from_game`: board, ranges, the tree's menus as built,
+//! stacks, rake, node locks) and is otherwise written from scratch: its own explicit-node recursion, its own storage,
+//! its own card removal, its own showdown evaluator (`eval`: 21 five-card subsets, no tables), its own best response.
+//! No pruning, no skipping of any node for any reach, no SIMD, no `unsafe`, no isomorphism, no chance sampling, f64.
+//! Built for tests and the `reference_check` example (feature `reference`); not part of any release binary.
+
+pub mod eval;
+pub mod game;
+pub mod solve;
+#[cfg(test)]
+mod tests;
+
+pub use game::RefGame;
+pub use solve::{best_response, ev, exploitability, Profile, Solver, Variant};
