@@ -274,7 +274,7 @@ pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result
     let requested = theta_runtime::device::requested(device);
     let tournament = !matches!(solver.valuation.model, EquityModel::ChipEv { .. });
     let class = nash_gpu::class(solver.setup.players(), solver.memory_bytes(), tournament);
-    let d = nash_gpu::decide(&requested, &class, solver.setup.compat)?;
+    let d = nash_gpu::decide_bunched(&requested, &class, solver.setup.compat, solver.bunching())?;
     if d.choice.uses_gpu() {
         solver.use_gpu(d.strict)?;
     }

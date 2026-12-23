@@ -342,6 +342,27 @@ fn refusals_and_gpu_only() {
     }
 }
 
+/// The kernel reads the plain three-way tables: with the bunching effect on (the default), `gpu` falls back to the CPU
+/// with the reason and `gpu_only` is refused; the solver refuses too, whatever the caller decided. No Metal needed.
+#[test]
+fn bunching_keeps_the_solve_on_the_cpu() {
+    use crate::bunching::Bunching;
+    use theta_runtime::device::{Choice, DEVICE_REFUSED};
+    let c = class(3, 1 << 20, false);
+    let err = decide_bunched("gpu_only", &c, Compat::Fixed, Bunching::Folded).unwrap_err();
+    assert!(err.starts_with(DEVICE_REFUSED) && err.contains("bunching"), "{err}");
+    for asked in ["auto", "cpu", "gpu"] {
+        assert_eq!(decide_bunched(asked, &c, Compat::Fixed, Bunching::Folded).unwrap().choice, Choice::Cpu, "{asked}");
+    }
+    let setup = HandSetup::new(vec![100_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+    let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
+    s.set_bunching(Bunching::Folded).unwrap();
+    let err = s.use_gpu(false).unwrap_err();
+    assert!(err.starts_with(DEVICE_REFUSED) && err.contains("bunching"), "{err}");
+    assert!(s.gpu().is_none());
+}
+
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 /// The spots of the whole-solve tests: (name, setup, model). Every one has three-way showdowns.
 pub(crate) fn spots() -> Vec<(&'static str, HandSetup, EquityModel)> {
     let fixed = |stacks: Vec<i64>, ante: i64| {
@@ -371,6 +392,7 @@ pub(crate) fn spots() -> Vec<(&'static str, HandSetup, EquityModel)> {
     ]
 }
 
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 /// The largest gaps of two solves: (strategy, EV of a player relative to the largest |EV|, exploitability).
 pub(crate) fn gaps(a: &Solver, b: &Solver) -> (f64, f64, f64) {
     let mut strat = 0.0f64;
