@@ -231,9 +231,11 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   and what the board brings. The end node's total keeps the joint weights. Children of a decision are then
   conditioned on different folders, so HRC's bookkeeping check that a decision's children do not outweigh it is
   not applied with the bunching effect on.
-- **Refresh.** The folders' tables follow the strategies: before every iteration each two-way showdown whose folders'
-  ranges changed rebuilds its table (in parallel; each table on one thread, so the numbers do not depend on the
-  thread count) and recomputes its tables from its players' reach.
+- **Refresh.** The folders' tables follow the strategies: before every iteration each set of folders whose ranges
+  moved by more than 0.002 in some class since its table was built gets a new table (in parallel; each table on
+  one thread, so the numbers do not depend on the thread count), shared by every showdown with those folders, which
+  then recompute their tables from their players' reach. Fictitious play moves the ranges less every iteration, so
+  late iterations rebuild little.
 - **Left out.** Three-way showdowns, and two-way showdowns after a third player put chips in and folded, keep the
   plain tables. With no folder (heads-up, or a showdown nobody folded before) nothing changes, to the last bit.
 

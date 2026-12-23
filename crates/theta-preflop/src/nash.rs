@@ -28,7 +28,7 @@ use crate::preflop3::{self, Order};
 use crate::tree::{CheckNode, CheckRules, PostflopRules, TreeRules};
 use crate::bunching::{self as bunch, Bunching};
 use crate::{equity, fgs, preflop};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -387,7 +387,7 @@ type EndKey = (Vec<i64>, bool, Vec<Option<Vec<usize>>>, usize);
 pub(crate) struct EndSet {
     /// Each different result once, in the order first met.
     states: Vec<EndState>,
-    seen: std::collections::HashMap<EndKey, u32>,
+    seen: HashMap<EndKey, u32>,
 }
 
 impl EndSet {
@@ -1661,6 +1661,11 @@ enum Outweigh {
 /// twice, a sign flip).
 const BUNCHING_OUTWEIGH: f64 = 0.5;
 
+/// How far a folder's fold frequency (any class) may move before the bunching tables of its showdowns are
+/// rebuilt ([`Solver::refresh_bunching`]). The effect is a few per cent of equity, so a range 0.2 % off moves
+/// it by a few parts in 100,000; rebuilding only then skips most late iterations.
+const BUNCHING_REFRESH: f64 = 0.002;
+
 impl Outweigh {
     fn of(bunching: Bunching) -> Self {
         match bunching {
@@ -2455,7 +2460,8 @@ impl Solver {
 
     /// Turns the bunching effect on or off ([`crate::bunching`]). On: every two-way showdown that
     /// players folded on the way to weights its matchups by the folders' fold ranges, which follow the
-    /// strategies being solved (refreshed before every iteration; nodelocked folders keep theirs).
+    /// strategies being solved (refreshed when a folder's range moves by more than 0.002 in some class;
+    /// nodelocked folders keep theirs).
     /// Three-way showdowns, and two-way showdowns after a third player put chips in and folded, keep
     /// the plain tables.
     pub fn set_bunching(&mut self, bunching: Bunching) -> Result<(), String> {
@@ -2516,9 +2522,17 @@ impl Solver {
             return Ok(());
         }
         let compat = self.setup.compat;
-        let mut jobs: Vec<(usize, Vec<Hands>)> = Vec::new();
+        // Ends with the same folders (the same fold actions on the way) share one table: one job per folder
+        // set, then every end of the set takes the result.
+        let mut jobs: Vec<(Vec<(usize, usize)>, Vec<Hands>)> = Vec::new();
+        let mut ends: Vec<(usize, usize)> = Vec::new();
+        let mut job_of: HashMap<Vec<(usize, usize)>, usize> = HashMap::new();
         for (index, node) in self.nodes.iter().enumerate() {
             let NodeKind::End(End { bunch: Some(b), .. }) = &node.kind else { continue };
+            if let Some(&j) = job_of.get(&b.folders) {
+                ends.push((index, j));
+                continue;
+            }
             let folds: Vec<Hands> = b
                 .folders
                 .iter()
@@ -2527,10 +2541,20 @@ impl Solver {
                     NodeKind::End(_) => unreachable!("a folder's node is a decision"),
                 })
                 .collect();
-            if b.table.is_empty() || folds != b.folds {
-                jobs.push((index, folds));
+            // Rebuild when a folder's range moved by more than BUNCHING_REFRESH for some class since the
+            // table was built (fictitious play moves the ranges by less every iteration).
+            let moved = b.table.is_empty()
+                || b.folds.len() != folds.len()
+                || b.folds.iter().zip(&folds).any(|(old, new)| old.iter().zip(new).any(|(x, y)| (x - y).abs() > BUNCHING_REFRESH));
+            if moved {
+                job_of.insert(b.folders.clone(), jobs.len());
+                ends.push((index, jobs.len()));
+                jobs.push((b.folders.clone(), folds));
+            } else {
+                job_of.insert(b.folders.clone(), usize::MAX);
             }
         }
+        ends.retain(|&(_, j)| j != usize::MAX);
         if jobs.is_empty() {
             return Ok(());
         }
@@ -2559,12 +2583,13 @@ impl Solver {
             });
             slots.into_iter().map(|s| s.into_inner().unwrap().expect("every table was built")).collect()
         };
-        for ((index, folds), two) in jobs.into_iter().zip(built) {
+        let built: Vec<(Arc<Vec<f64>>, Arc<Vec<f64>>)> = built.into_iter().map(|t| (Arc::new(t.table), Arc::new(t.norm))).collect();
+        for (index, j) in ends {
             let NodeKind::End(end) = &mut self.nodes[index].kind else { unreachable!() };
             let b = end.bunch.as_mut().expect("job for a bunched end");
-            b.folds = folds;
-            b.table = Arc::new(two.table);
-            b.norm = Arc::new(two.norm);
+            b.folds.clone_from(&jobs[j].1);
+            b.table = Arc::clone(&built[j].0);
+            b.norm = Arc::clone(&built[j].1);
             end.rebuild_two_way(compat)?;
         }
         Ok(())
