@@ -325,12 +325,19 @@ pub trait Backend {
 /// The log's entries in the order the host applies them: by `(node, deal)`, which is a total order (a node is updated at
 /// most once per deal). Returns the entries' start offsets in that order.
 pub fn canonical(plan: &Plan, out: &BatchOut) -> Vec<usize> {
+    use rayon::prelude::*;
     let stride = plan.stride();
-    let mut order: Vec<usize> = (0..out.entries.len() / stride)
-        .map(|e| e * stride)
+    // Keys and offsets together, so the sort reads contiguous memory (a sort by a key looked up in the entries was the
+    // largest part of the apply step on 6 million entries).
+    let mut keyed: Vec<(u64, usize)> = (0..out.entries.len() / stride)
+        .into_par_iter()
+        .map(|e| {
+            let at = e * stride;
+            ((u64::from(out.entries[at]) << 32) | u64::from(out.entries[at + 1]), at)
+        })
         .collect();
-    order.sort_unstable_by_key(|&at| (out.entries[at], out.entries[at + 1]));
-    order
+    keyed.par_sort_unstable();
+    keyed.into_iter().map(|(_, at)| at).collect()
 }
 
 /// Why a solver of this build cannot run its deals on the GPU, apart from what the solver itself refuses.

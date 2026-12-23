@@ -128,3 +128,223 @@ abstraction other than the 169 classes, more than 16 runouts or 10 seats, a deci
 targets, a store other than the preflop one, more than 16 actions at a decision, a tree deeper than 64 nodes (`Plan::check`), no device,
 a build without a kernel. `gpu` falls back to the CPU with the reason in `run.device_note` / `device_warning`; `gpu_only` is an error;
 a failure mid-run (a launch that errors or a fault flag) goes on on the CPU from that batch when not strict.
+
+## 3. Results (what was run where)
+
+**Code under test.** The tests and timings on the pod ran the code of commit 0959d5ea (the kernel, the twin and the apply step
+as of the first complete version); everything after it is the device plumbing's move to theta-runtime, the deterministic CPU
+yardstick of the spread tests, the parallel sort of the log (`canonical`) and docs. The lavapipe numbers below are from the
+code before the parallel sort (the sort is not re-measured on any GPU: say so where it matters).
+
+### 3.1 Correctness: the kernels against the safe twin
+
+| where | run | result |
+|---|---|---|
+| this box (Linux, 4 cores), CubeCL on Mesa lavapipe | `cargo test -p theta-preflop --features gpu-cubecl --lib mc_gpu` (`THETA_GPU_TEST=1`) | 12 passed, 0 failed: the log equals the twin's entry for entry and the EVs bit for bit (every spot, runouts 1 and 8, every sampling mode), a full log is a fault, every launch of whole runs equals the twin's, hands after runs equal the twin's |
+| NVIDIA L4, CubeCL **CUDA** | same tests, `THETA_CUBECL_RUNTIME=cuda` | **12 passed, 0 failed** (raw/ in `results/gpu_cloud_2026-12-23_preflop_mc_nvidia_l4/tests_cuda_summary.txt`) |
+| NVIDIA L4, CubeCL **wgpu / Vulkan** (driver 595.112.13) | same tests, `THETA_CUBECL_RUNTIME=wgpu` | 11 passed, 1 failed: the 4 kernel-vs-twin tests passed; the failure is the twin's statistical spread test (no GPU in it), which in that commit compared with CPU runs on 2 threads (nondeterministic) and failed once (EV gap 1.18e-3 against a CPU spread of 0.96e-3). It was made deterministic afterwards (CPU runs on one thread) and passes on this box |
+| `mc.metal` compiled as C++ against the twin (any machine with a C++ compiler) | `the_metal_source_run_as_cpp_is_the_twin` | passes: the Metal source's logic is the twin's, bit for bit, on 7 spots, runouts 1 and 8, and through a whole run (checked backend) |
+| the Metal host (`metal.rs`) | `cargo check --target aarch64-apple-darwin --features gpu` on a stub crate with the real `objc2-metal` | compiles, clippy clean; **never run** |
+
+Both CubeCL backends (CUDA and Vulkan on the L4) therefore give the twin's log, and the twin's results are the same on every
+machine: a seed gives the same hand on lavapipe, CUDA and Vulkan.
+
+### 3.2 Accuracy against the CPU engine
+
+Method (`mc_gpu_bench`, `mc_gpu::accuracy`): for each spot, 6 CPU runs (`run_parallel`, other seeds and threads) and one device run
+of the same number of deals, all with 8 runouts per showdown (the API default). **EV gap**: the largest difference of a seat's EV
+(the running mean of the sampled equity), relative to the largest EV of the hand. **Strategy gap**: over the busiest decisions
+(updated at least 1/20 as often as the root), the class-weighted total variation distance of the average strategies, the largest
+over decisions. "CPU pairs" is the same measure between two CPU runs. **Within** = the device's mean gap to the CPU runs is at
+most the largest gap between two CPU runs (the owner's bar: within the CPU's own seed spread). Stacks 10-15 bb (12 bb on the raise trees), blinds 0.5 / 1 bb; "on top" = the ante added to every stack, "from the stacks" = taken out of it;
+push/fold trees except the `raise` ones (the general tree; the 6-handed raise trees allow 3 players per pot).
+
+NVIDIA L4, CubeCL CUDA (6 CPU runs per spot, 15 CPU threads):
+
+| spot | ante | deals | EV gap device-CPU (mean of runs) | EV gap CPU pairs (mean / max) | strategy gap device-CPU | strategy gap CPU pairs (mean / max) | within |
+|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 200000 | 9.74e-4 | 8.70e-4 / 1.54e-3 | 0.101 | 0.099 / 0.115 | yes |
+| icm3_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 200000 | 3.21e-4 | 1.39e-4 / 3.05e-4 | 0.109 | 0.115 / 0.137 | NO |
+| chip3_raise_bba1_top | ante 1 bb BB ante posted first, on top of the stacks | 400000 | 6.38e-4 | 4.83e-4 / 9.26e-4 | 0.228 | 0.230 / 0.256 | yes |
+| chip3_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 200000 | 1.07e-3 | 1.11e-3 / 1.97e-3 | 0.102 | 0.103 / 0.122 | yes |
+| icm3_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 2.87e-4 | 1.17e-4 / 1.67e-4 | 0.068 | 0.070 / 0.087 | NO |
+| chip6_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 300000 | 9.38e-4 | 9.32e-4 / 1.57e-3 | 0.105 | 0.104 / 0.124 | yes |
+| icm6_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 300000 | 4.99e-4 | 4.29e-4 / 7.58e-4 | 0.147 | 0.149 / 0.165 | yes |
+| chip6_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 300000 | 1.30e-3 | 1.15e-3 / 1.94e-3 | 0.112 | 0.131 / 0.147 | yes |
+| chip6_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 600000 | 7.79e-4 | 7.09e-4 / 1.19e-3 | 0.232 | 0.247 / 0.265 | yes |
+| icm6_raise_reg0125 | ante 0.125 bb from every seat, from the stacks | 600000 | 5.74e-4 | 4.36e-4 / 8.00e-4 | 0.332 | 0.333 / 0.355 | yes |
+| chip9_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 400000 | 1.03e-3 | 1.36e-3 / 2.03e-3 | 0.129 | 0.133 / 0.145 | yes |
+| icm9_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 4.57e-4 | 5.38e-4 / 8.69e-4 | 0.144 | 0.153 / 0.181 | yes |
+| chip9_push_bba1_top | ante 1 bb BB ante posted first, on top of the stacks | 400000 | 1.45e-3 | 1.57e-3 / 2.44e-3 | 0.131 | 0.138 / 0.154 | yes |
+| icm9_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 400000 | 4.26e-4 | 3.98e-4 / 5.57e-4 | 0.165 | 0.154 / 0.168 | yes |
+
+**12 of 14 spots within the CPU's spread on both measures; every strategy gap is within.** The two 3-handed ICM spots are marginally
+outside on EVs (3.2e-4 against a largest CPU-pair gap of 3.1e-4; 2.9e-4 against 1.7e-4): the ICM EVs of three seats vary little from
+run to run (CPU pair mean 1.4e-4, 1.2e-4), and the device's batches (regrets frozen over a batch) shift the running mean by about
+2e-4 of the largest EV. Checked on `icm3_raise_bba1` with the twin and 8 CPU runs: batch cap 16,384 (the default) 3.08e-4 against a CPU max
+of 3.23e-4 (inside), batch cap 1,024 1.87e-4 against 6.18e-4 (clearly inside) (`raw/icm3_raise_twin_batch_caps.txt`): the gap is the batch
+staleness, a smaller cap closes it and costs speed. Not hidden: by the letter of the bar two spots miss on one measure.
+
+Mesa lavapipe on this box (CubeCL Vulkan, 6 CPU runs, 4 CPU threads; the same code):
+
+| spot | ante | deals | EV gap device-CPU (mean of runs) | EV gap CPU pairs (mean / max) | strategy gap device-CPU | strategy gap CPU pairs (mean / max) | within |
+|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 200000 | 1.74e-3 | 1.36e-3 / 2.20e-3 | 0.095 | 0.100 / 0.124 | yes |
+| icm3_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 200000 | 2.77e-4 | 1.76e-4 / 3.55e-4 | 0.112 | 0.113 / 0.127 | yes |
+| chip3_raise_bba1_top | ante 1 bb BB ante posted first, on top of the stacks | 400000 | 8.18e-4 | 8.01e-4 / 1.56e-3 | 0.228 | 0.220 / 0.255 | yes |
+| chip3_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 200000 | 8.17e-4 | 7.18e-4 / 1.25e-3 | 0.097 | 0.096 / 0.107 | yes |
+| icm3_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 2.72e-4 | 1.48e-4 / 2.41e-4 | 0.074 | 0.067 / 0.078 | NO |
+| chip6_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 300000 | 7.54e-4 | 1.15e-3 / 1.60e-3 | 0.103 | 0.108 / 0.124 | yes |
+| icm6_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 300000 | 5.66e-4 | 5.31e-4 / 8.92e-4 | 0.158 | 0.162 / 0.177 | yes |
+| chip6_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 300000 | 1.28e-3 | 1.33e-3 / 2.44e-3 | 0.102 | 0.109 / 0.136 | yes |
+| chip6_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 600000 | 6.47e-4 | 8.16e-4 / 1.24e-3 | 0.219 | 0.229 / 0.248 | yes |
+| icm6_raise_reg0125 | ante 0.125 bb from every seat, from the stacks | 600000 | 5.89e-4 | 4.51e-4 / 7.49e-4 | 0.251 | 0.205 / 0.320 | yes |
+| chip9_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 400000 | 9.49e-4 | 1.13e-3 / 1.74e-3 | 0.137 | 0.138 / 0.162 | yes |
+| icm9_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 3.46e-4 | 4.16e-4 / 6.73e-4 | 0.144 | 0.144 / 0.164 | yes |
+| chip9_push_bba1_top | ante 1 bb BB ante posted first, on top of the stacks | 400000 | 9.96e-4 | 1.09e-3 / 1.52e-3 | 0.132 | 0.124 / 0.145 | yes |
+| icm9_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 400000 | 4.08e-4 | 4.96e-4 / 7.89e-4 | 0.155 | 0.144 / 0.162 | yes |
+
+(13 of 14 within; `icm3_raise_bba1` EV 2.72e-4 against 2.41e-4.) With 8 single-thread CPU runs and 3 device runs per spot
+(`explore_spread_statistics`, ignored test) the mean device-to-CPU gap is within 15 % of the mean CPU-to-CPU gap on every spot, EV and
+strategy: e.g. `chip3_push_bba1` EV 1.34e-3 vs 1.16e-3, strategy 0.093 vs 0.102; `icm6_push_reg0125` 6.5e-4 vs 6.9e-4, 0.159 vs 0.157;
+`chip9_push_reg0125` 1.39e-3 vs 1.17e-3, 0.138 vs 0.140.
+
+**Same seed vs the CPU**: not bit-comparable by construction (different random stream and batching, section 1.2); the same-seed
+equality that holds is device vs twin (above) and the apply step's use of the CPU's own `Store::update`.
+
+### 3.3 Speed
+
+2,000,000 deals per run, first device run (kernel compile) not timed, 8 runouts, medians not taken (one run per cell: indicative,
+the machines are shared). "seconds" are in the device run: building the snapshot / on the device (launch, wait, read back) / sorting and
+applying the log on the CPU (all 15 threads).
+
+**NVIDIA L4 (a 128-core AMD EPYC 7702 host, 15 CPU threads available to the pod), CubeCL CUDA:**
+
+| spot | nodes | decisions | CPU 1 thread | CPU 15 threads | device | device vs 1 thread | device vs 15 threads | batches (entries) | seconds: snapshot / device / apply |
+|---|---|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | 13 | 6 | 0.906 Mdeals/s | 4.527 Mdeals/s | 2.248 Mdeals/s | 2.48x | 0.50x | 213 (5702553) | 0.02 / 0.23 / 0.64 |
+| icm3_push_reg0125 | 13 | 6 | 0.955 Mdeals/s | 4.455 Mdeals/s | 2.585 Mdeals/s | 2.71x | 0.58x | 213 (5742496) | 0.02 / 0.22 / 0.54 |
+| chip3_raise_bba1_top | 61 | 24 | 0.628 Mdeals/s | 3.485 Mdeals/s | 1.309 Mdeals/s | 2.09x | 0.38x | 213 (7041886) | 0.02 / 0.40 / 1.10 |
+| chip3_push_reg0125_top | 13 | 6 | 0.992 Mdeals/s | 4.549 Mdeals/s | 2.248 Mdeals/s | 2.27x | 0.49x | 213 (5523884) | 0.02 / 0.22 / 0.65 |
+| icm3_raise_bba1 | 49 | 20 | 0.698 Mdeals/s | 3.904 Mdeals/s | 1.688 Mdeals/s | 2.42x | 0.43x | 213 (6330188) | 0.02 / 0.31 / 0.85 |
+| chip6_push_bba1 | 125 | 62 | 0.375 Mdeals/s | 2.096 Mdeals/s | 1.452 Mdeals/s | 3.88x | 0.69x | 213 (11881555) | 0.03 / 0.51 / 0.84 |
+| icm6_push_reg0125 | 125 | 62 | 0.417 Mdeals/s | 2.241 Mdeals/s | 1.548 Mdeals/s | 3.71x | 0.69x | 213 (11889661) | 0.02 / 0.48 / 0.79 |
+| chip6_push_reg0125_top | 125 | 62 | 0.390 Mdeals/s | 2.193 Mdeals/s | 1.504 Mdeals/s | 3.86x | 0.69x | 213 (11840000) | 0.02 / 0.51 / 0.80 |
+| chip6_raise_bba1 | 483 | 214 | 0.268 Mdeals/s | 1.745 Mdeals/s | 0.700 Mdeals/s | 2.61x | 0.40x | 213 (13431983) | 0.04 / 0.91 / 1.91 |
+| icm6_raise_reg0125 | 471 | 211 | 0.278 Mdeals/s | 1.783 Mdeals/s | 0.716 Mdeals/s | 2.58x | 0.40x | 213 (12859277) | 0.04 / 0.85 / 1.90 |
+| chip9_push_reg0125 | 1021 | 510 | 0.206 Mdeals/s | 1.318 Mdeals/s | 0.690 Mdeals/s | 3.35x | 0.52x | 213 (17932417) | 0.05 / 0.94 / 1.90 |
+| icm9_push_bba1 | 1021 | 510 | 0.232 Mdeals/s | 1.368 Mdeals/s | 0.859 Mdeals/s | 3.70x | 0.63x | 213 (17944916) | 0.05 / 0.85 / 1.43 |
+| chip9_push_bba1_top | 1021 | 510 | 0.211 Mdeals/s | 1.300 Mdeals/s | 0.694 Mdeals/s | 3.28x | 0.53x | 213 (17915162) | 0.05 / 0.93 / 1.90 |
+| icm9_push_reg0125_top | 1021 | 510 | 0.230 Mdeals/s | 1.343 Mdeals/s | 0.863 Mdeals/s | 3.75x | 0.64x | 213 (17949774) | 0.05 / 0.87 / 1.39 |
+
+**The same L4 through CubeCL's wgpu runtime (Vulkan):**
+
+| spot | nodes | decisions | CPU 1 thread | CPU 15 threads | device | device vs 1 thread | device vs 15 threads | batches (entries) | seconds: snapshot / device / apply |
+|---|---|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | 13 | 6 | 0.906 Mdeals/s | 4.518 Mdeals/s | 1.494 Mdeals/s | 1.65x | 0.33x | 213 (5702553) | 0.02 / 0.62 / 0.70 |
+| icm3_push_reg0125 | 13 | 6 | 0.945 Mdeals/s | 4.492 Mdeals/s | 1.318 Mdeals/s | 1.40x | 0.29x | 213 (5742496) | 0.02 / 0.80 / 0.70 |
+| chip3_raise_bba1_top | 61 | 24 | 0.624 Mdeals/s | 3.519 Mdeals/s | 1.010 Mdeals/s | 1.62x | 0.29x | 213 (7041886) | 0.02 / 1.01 / 0.94 |
+| chip3_push_reg0125_top | 13 | 6 | 0.990 Mdeals/s | 4.578 Mdeals/s | 1.427 Mdeals/s | 1.44x | 0.31x | 213 (5523884) | 0.02 / 0.72 / 0.66 |
+| icm3_raise_bba1 | 49 | 20 | 0.698 Mdeals/s | 3.747 Mdeals/s | 1.170 Mdeals/s | 1.68x | 0.31x | 213 (6330188) | 0.03 / 0.87 / 0.81 |
+| chip6_push_bba1 | 125 | 62 | 0.373 Mdeals/s | 2.148 Mdeals/s | 0.695 Mdeals/s | 1.86x | 0.32x | 213 (11881555) | 0.03 / 1.49 / 1.36 |
+| icm6_push_reg0125 | 125 | 62 | 0.418 Mdeals/s | 2.229 Mdeals/s | 0.731 Mdeals/s | 1.75x | 0.33x | 213 (11889661) | 0.03 / 1.35 / 1.36 |
+| chip6_push_reg0125_top | 125 | 62 | 0.388 Mdeals/s | 2.177 Mdeals/s | 0.712 Mdeals/s | 1.84x | 0.33x | 213 (11840000) | 0.03 / 1.45 / 1.33 |
+| chip6_raise_bba1 | 483 | 214 | 0.268 Mdeals/s | 1.715 Mdeals/s | 0.469 Mdeals/s | 1.75x | 0.27x | 213 (13431983) | 0.05 / 2.23 / 1.99 |
+| icm6_raise_reg0125 | 471 | 211 | 0.279 Mdeals/s | 1.766 Mdeals/s | 0.464 Mdeals/s | 1.66x | 0.26x | 213 (12859277) | 0.05 / 2.08 / 2.18 |
+| chip9_push_reg0125 | 1021 | 510 | 0.204 Mdeals/s | 1.273 Mdeals/s | 0.383 Mdeals/s | 1.87x | 0.30x | 213 (17932417) | 0.07 / 2.64 / 2.52 |
+| icm9_push_bba1 | 1021 | 510 | 0.232 Mdeals/s | 1.344 Mdeals/s | 0.440 Mdeals/s | 1.90x | 0.33x | 213 (17944916) | 0.07 / 2.21 / 2.27 |
+| chip9_push_bba1_top | 1021 | 510 | 0.212 Mdeals/s | 1.284 Mdeals/s | 0.393 Mdeals/s | 1.86x | 0.31x | 213 (17915162) | 0.07 / 2.57 / 2.46 |
+| icm9_push_reg0125_top | 1021 | 510 | 0.232 Mdeals/s | 1.357 Mdeals/s | 0.435 Mdeals/s | 1.88x | 0.32x | 213 (17949774) | 0.07 / 2.22 / 2.32 |
+
+**Mesa lavapipe (a software GPU on this 4-core box, 400,000 deals; the CPU columns ran beside other work):**
+
+| spot | nodes | decisions | CPU 1 thread | CPU 4 threads | device | device vs 1 thread | device vs 4 threads | batches (entries) | seconds: snapshot / device / apply |
+|---|---|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | 13 | 6 | 1.130 Mdeals/s | 1.863 Mdeals/s | 0.228 Mdeals/s | 0.20x | 0.12x | 114 (1139826) | 0.01 / 1.64 / 0.10 |
+| icm3_push_reg0125 | 13 | 6 | 1.244 Mdeals/s | 1.782 Mdeals/s | 0.234 Mdeals/s | 0.19x | 0.13x | 114 (1145737) | 0.01 / 1.60 / 0.10 |
+| chip3_raise_bba1_top | 61 | 24 | 0.799 Mdeals/s | 1.273 Mdeals/s | 0.156 Mdeals/s | 0.20x | 0.12x | 114 (1413341) | 0.02 / 2.40 / 0.14 |
+| chip6_push_bba1 | 125 | 62 | 0.377 Mdeals/s | 0.677 Mdeals/s | 0.096 Mdeals/s | 0.25x | 0.14x | 114 (2377516) | 0.02 / 3.92 / 0.23 |
+| icm6_push_reg0125 | 125 | 62 | 0.538 Mdeals/s | 0.725 Mdeals/s | 0.120 Mdeals/s | 0.22x | 0.17x | 114 (2374895) | 0.02 / 3.10 / 0.20 |
+| chip9_push_reg0125 | 1021 | 510 | 0.151 Mdeals/s | 0.361 Mdeals/s | 0.063 Mdeals/s | 0.42x | 0.18x | 114 (3588037) | 0.07 / 5.91 / 0.34 |
+| icm9_push_bba1 | 1021 | 510 | 0.225 Mdeals/s | 0.472 Mdeals/s | 0.071 Mdeals/s | 0.31x | 0.15x | 114 (3586049) | 0.11 / 5.15 / 0.39 |
+
+Reading: on the L4 the GPU path (CUDA) is **2.1-3.9x faster than one CPU thread** and **0.38-0.69x of 15 CPU threads**, the Vulkan path 1.4-1.9x
+and 0.26-0.33x; it does not beat the whole CPU on this pod. Where the time goes (CUDA): the kernel is 0.2-0.9 s of 2 M deals (2.1-9.1 Mdeals/s: about 1.3-2.0x
+the 15-thread CPU by itself) but sorting and applying the log on the CPU takes 0.5-1.9 s, more than the kernel. The apply step is
+sequential per decision (a node's updates depend on its visit counter and random draws), so 3-handed trees with 6 decisions use 6 of
+15 threads; the sort was one thread (parallelised afterwards, not re-measured here). CubeCL's CUDA runtime is 2.4-2.9x faster
+than its Vulkan path on the same card (kernel time). On lavapipe (the CPU pretending to be a GPU) the device is 0.2-0.4x of one CPU thread,
+as software must be. **Under the owner's rule (the GPU is chosen only where measured faster) `theta tune` keeps `preflop.mc` on the CPU on
+a machine like this pod**; a machine with few CPU threads beside a GPU, or the Mac, may differ and is for `theta tune` to measure. What
+would change the picture, in order of effort: the parallel sort (done), applying the log on the device (the kernel is already 1.3-2.0x
+the 15-thread CPU), overlapping the apply of one batch with the kernel of the next (one more batch of staleness).
+
+## 4. Metal and CI
+
+- **Metal kernel**: written (`mc.metal`, the third spelling of the twin) and its host (`metal.rs`, shared plan, same suite as CubeCL).
+  What was checked here: the source's logic as C++ against the twin (bit for bit); the Rust host compiles for `aarch64-apple-darwin`
+  against the real `objc2-metal` and passes clippy with the repo's unsafe lints; the unsafe gate has its entry (10 sites, `scripts/check_unsafe.py` clean).
+  What could not be: Apple's compiler accepting the MSL (`newLibraryWithSource`), a launch, timings. **Metal is not claimed to work.**
+- **Does GitHub's macOS arm64 runner expose a Metal device?** Read: `ci.yml` runs the suite on `macos-15` (arm64) without the `gpu` feature,
+  `setup.yml` has a `macos-dry-run` job named a dry run, `gpu.yml` has only an Intel-mac tune job described as "a virtual machine:
+  Apple's paravirtual Metal device or none". Nothing in the repo records a Metal run on a hosted runner, so it is **not known**.
+  The public CI lives on the mirror (github.com/kkhuong/theta; `scripts/ci-branch.sh` pushes `ci/*` / `gpu/*` branches there), which
+  this session's GitHub access (scoped to the monorepo, which has no workflows) cannot reach, so no `ci/preflop-mc-gpu` branch was pushed
+  and there is **no CI run id**. What was done instead: `gpu.yml` has two new jobs, `preflop-mc` (CubeCL on lavapipe, runs the kernel
+  tests on Linux) and `preflop-mc-metal` (macos-15: prints the runner's display info, runs `cargo test --features gpu ... mc_gpu`; with
+  `THETA_GPU_TEST=0` a runner without a device skips the Metal tests and logs "no Metal device", with a device they run). The first
+  `scripts/ci-branch.sh <ref> --prefix gpu` after the merge answers the question.
+- **For the owner's Mac (M3 Pro)**, from the checkout of branch `theta-preflop-mc-gpu`:
+
+```
+# correctness: the Metal kernel against the twin and the CPU (about 5 minutes; THETA_GPU_TEST=1 makes a missing device a failure)
+THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib mc_gpu -- --nocapture --test-threads 1
+
+# accuracy and speed on the 14 spots (the same tables as above), saved next to this file
+cargo run --release -p theta-preflop --features gpu --example mc_gpu_bench -- --spots all --seeds 6 --time-deals 2000000 \
+  | tee results/preflop_mc_gpu_2026-12-23/raw/mac_m3pro_metal_bench.md
+
+# the same kernel through CubeCL's Metal runtime (the proxy for the Linux path):
+THETA_GPU_KERNEL=cubecl cargo run --release -p theta-preflop --features gpu,gpu-cubecl-metal --example mc_gpu_bench -- --spots small
+
+# the tuned picks: theta tune measures the preflop.mc classes (6-max chip EV, 6-handed ICM; --thorough adds 3-handed raise, 9-handed ICM)
+cargo build --release -p theta-cli --features gpu && THETA_TUNING_FILE=/tmp/tuning.json target/release/theta --json tune --thorough | jq '.knobs.device.classes | with_entries(select(.key | startswith("preflop.mc")))'
+```
+
+## 5. Pods and cost
+
+| pod | machine | what | cost |
+|---|---|---|---|
+| wqn3wde3u5x381 | RTX 4090, community, $0.34/h | the container never started (empty log, exec 502 for 17 min); terminated | $0.119 (21 min) |
+| buh487ftr3y1pn | L4, secure, $0.69/h | healthy; the bundle push failed (jq argument too long); terminated by the launcher | $0.023 |
+| bblqmv651ye596 | L4 | healthy; the bundle push failed (exec timeout limit is 25 s); terminated | $0.023 |
+| iphb2cflvvy4y0 | L4, secure | **the run**: build 6 min, tests 2 x ~3 min, bench 2 x ~8 min; results fetched; terminated | $0.345 (30 min) |
+
+Planned worst case before launch: $0.51-1.04 per pod; **total about $0.51**, against the $5 limit. `runpod.sh status` showed no
+`theta-bench` pod of this session afterwards (others' pods were running during the session: not touched). The account's balance
+was $163.9 (prepaid) and the budget guard's `spent $16.18 of $30` at the start (`results/gpu_cloud/ledger.tsv` has the rows).
+The shared tooling changed: `runpod.sh` has `--bundle FILE` (a tarball sent through the exec API, for a tree the public mirror lacks
+and a cloud session cannot read) and `bundle POD`, `logs` works on Linux (the key as curl's config on stdin), `make_bundle.sh` builds the
+slice (theta-runtime, -cards, -payout, -postflop, -preflop, 2.1 MB); `bench_mc_gpu.sh` is the in-pod job. A first attempt with the code of the
+mirror was impossible: the sandbox's GitHub policy refuses the mirror (`--code` got a 403).
+
+## 6. Done, tested where, and left
+
+**Done**: the safe twin; the host plan with checks; the CubeCL kernel; the Metal kernel and host; the apply step on the CPU engine's own store;
+`McSolver::use_gpu` / `sample_deals` / `choose_device` with refusals, the CPU fallback and `gpu_only`; the `monte_carlo` engine's `device`
+argument and `run` block; `theta tune` measures `preflop.mc` classes (the class has `+tree=pushfold|raise`); `device: auto` follows
+the tuning file (no file, or an unmeasured class: the CPU; nothing changed by default; no golden touched); docs (USAGE, ROADMAP,
+`operations.md` regenerated); the unsafe gate (Metal host: 10 sites; `CubeBuf` moved with its entry); `scripts/pre-ci.sh` arch group clean.
+
+**Tested where**: twin + CPU engine: here (Linux x86_64). CubeCL: lavapipe here; NVIDIA L4 on CUDA (all pass) and Vulkan (kernel tests pass).
+Metal: the source as C++ here; the host only compiled; the first run is the owner's Mac or the CI's macOS job.
+
+**Left**: (1) run the Mac command and `theta tune` there; (2) speed: apply the log on the device or overlap it with the next launch (section 3.3);
+(3) node locks, frequency targets, postflop trees and subtree calculations, realization, HRC mode stay on the CPU; branches
+(`add_branch`, `solve_branch`) and live sessions still sample on the CPU; (4) the 3-handed ICM EVs sit at the edge of the CPU's spread
+at the default batch size (3.2); (5) merging `origin/main` was attempted and **not done**: main has diverged from the base branch
+`theta-preflop-autogpu` in `nash.rs`, `nash_gpu.rs`, `nash_gpu/tests.rs` and `bunching.rs` (conflicts in files this work does not touch:
+main carries the earlier preflop-GPU line with the bunching refusal, the base the auto-pick line); my files merge without conflict, the
+four conflicts are the owner's merge of the two preflop-GPU lines; (6) `origin/theta-live-mc-flake` does not exist (only
+`theta-mc-seed-fix`, not read); (7) `scripts/check-docs.sh` needs a release `theta` binary and was not run (`operations.md` was regenerated with the fast-test one and
+`pre-ci.sh`'s ops check passes); (8) `cargo fmt` over the whole workspace is not clean in files this work did not write (pre-existing); the new files are rustfmt-clean.

@@ -3,7 +3,7 @@
 //! `mc_gpu::accuracy` (chip EV and ICM, BB ante 1 bb and regular 0.125 bb, from the stack and on top).
 //!
 //!     cargo run --release -p theta-preflop --features gpu-cubecl --example mc_gpu_bench -- [--spots small|all]
-//!         [--seeds 6] [--time-deals 1000000] [--no-accuracy] [--no-timing] [--twin] [--runouts 8]
+//!         [--seeds 6] [--time-deals 1000000] [--no-accuracy] [--no-timing] [--twin] [--runouts 8] [--only NAME]
 //!
 //! The device is `mc_gpu::backend()` (Metal on a Mac with `--features gpu`, else CubeCL); `--twin` runs the safe Rust twin
 //! instead (a CPU run of the same algorithm: what the kernels are checked against). Output: markdown tables.
@@ -24,7 +24,8 @@ fn main() {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let mut backend: Box<dyn Backend> = if flag("--twin") { Box::new(Reference) } else { theta_preflop::mc_gpu::backend().unwrap_or_else(|e| panic!("{e}")) };
     println!("device: {}; CPU threads: {threads}; runouts {runouts}; spots: {}\n", backend.name(), if small { "small" } else { "all" });
-    let spots = accuracy::spots(small);
+    let only = value("--only");
+    let spots: Vec<_> = accuracy::spots(small).into_iter().filter(|s| only.as_deref().is_none_or(|o| s.name.contains(o))).collect();
 
     if !flag("--no-accuracy") {
         println!("### Accuracy: the device's gap to {seeds} CPU runs against the CPU's run-to-run spread\n");
