@@ -8,7 +8,7 @@ stopped part-way and replaced by the next, see "What was run"). Branch `theta-tr
 
 **This run covers far fewer spots than the 24-30 asked for** (see "What was run" and "Open questions"): the machine
 was 4 cores / 15 GB, and a RICH flop solve to 0.05 % of the pot takes 33-46 minutes even on the smallest spots; on
-single-raised pots RICH does not fit in memory at all. Read every number below as "this spot, this depth", not as a
+single-raised pots with a rainbow flop RICH does not fit in memory in f32 (it does on monotone flops, see the correction below). Read every number below as "this spot, this depth", not as a
 verdict over the draft's whole range.
 
 ## Question and set-up
@@ -183,10 +183,12 @@ tbp60_qjtt (QJ9tt), tbp100_a94r, tbp100_k72r, tbp100_t84r_co (3-bet pot 100bb), 
 (the 7 above plus srp100_k72r).
 
 Not run (skipped for time and memory; 19 of the 26 spots in `tree_menu list` were not solved at the flop root, and 24-30 were asked for):
-- **RICH on every single-raised pot.** `tree_menu estimate`: RICH needs 23.6 GB (SRP 25bb K72r), 34.5 GB (SRP 40bb K72r)
+- **RICH on every single-raised pot.** *Correction (same day): the first version said no single-raised pot fits; that was
+  checked on K72 rainbow only and is wrong. Monotone flops need 6.7-6.9 GB (25bb), 9.6-10.1 GB (40bb), 11.8-12.6 GB (100bb) in
+  f32; two-tone and paired flops 14-14.5 GB (25bb) in f32 and 7.3-13.8 GB at 16-bit.* `tree_menu estimate`, K72 rainbow: RICH needs 23.6 GB (SRP 25bb K72r), 34.5 GB (SRP 40bb K72r)
   and 42.9 GB (SRP 100bb K72r) in f32 on suit-isomorphic trees (12.3 / 17.9 / 22.4 GB at 16-bit), more than this
   machine's 15 GB; a 5-size flop plus 3-size turn and river menu for both players is far larger than `tree_study`'s
-  (aggressor-only flop menu, b75 later). So **no SRP depth has a RICH reference**: SRP rows are A vs B vs C only.
+  (aggressor-only flop menu, b75 later). So in the first run **no SRP depth had a RICH reference**: its SRP rows are A vs B vs C only.
   X1 (rich flop, turn and river b75) is 7.0 GB (SRP 25bb) to 9.2 GB (SRP 100bb) by the estimate: not run.
 - SRP 100bb flop solves at all (A and B alone would take about an hour on this machine); SRP 100bb is covered only by the subgames.
 - The other boards of the list (A83r, QJ9tt on SRP, T98tt, 765r, 654tt, KK4r, 993r, Q85 monotone, CO vs BTN SRP, 60bb A94r, ...): in
@@ -238,7 +240,7 @@ of the pot, C - A -0.04 / +0.20 / +0.05 (n=3; |B - A| max 0.27, median 0.05); 60
 single-raised pots are bigger: **SRP 25bb K72r B - A = +0.29 and C - A = +0.29 % of the pot; SRP 40bb K72r B - A = +0.64
 % of the pot (0.1 % accuracy)**. So the draft recipe A moves further from the next-richer tree B in single-raised pots (SPR 5-8)
 than in 3-bet pots, and in SRP the river b75 (C) already carries all of B's gap at 25bb. Whether RICH is further still
-there could not be measured (no SRP RICH fits).
+there was not measured in the first run.
 
 **Which menu stays within 0.3 % / 0.5 % of the pot of RICH at every depth:** none could be shown. RICH exists at two 3-bet
 pot depths, where A, B and C are all outside 0.5 % (0.57-0.80 %). No RICH at SRP depths. Between the small trees, B and C are

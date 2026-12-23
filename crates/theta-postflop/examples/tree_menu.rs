@@ -4,7 +4,7 @@
 //!
 //!   tree_menu list
 //!   tree_menu estimate SPOT TREE
-//!   tree_menu flop SPOT OUT_DIR [--trees RICH,A,B,C,A0] [--accuracy PCT] [--max-iters N] [--low-memory]
+//!   tree_menu flop SPOT OUT_DIR [--trees RICH,A,B,C,A0] [--accuracy PCT] [--max-iters N] [--every N] [--low-memory] [--compressed]
 //!   tree_menu sub SPOT OUT_DIR [--accuracy PCT] [--max-iters N]       # turn / river roots, RICH vs one-size vs all-in
 //!
 //! Trees (sizes are % of the pot, the same menu for both players, all-in always offered, raises as tree_study's config:
@@ -155,9 +155,13 @@ fn ranges(spot: &Spot) -> (Range, Range) {
 }
 
 fn build(spot: &Spot, cfg: TreeConfig, low_memory: bool) -> Game {
+    build_as(spot, cfg, low_memory, false)
+}
+
+fn build_as(spot: &Spot, cfg: TreeConfig, low_memory: bool, compressed: bool) -> Game {
     let (o, i) = ranges(spot);
     let make = || {
-        Game::with_options(cfg.clone(), [&o, &i], BuildOptions { compressed: false, isomorphic: true }).unwrap()
+        Game::with_options(cfg.clone(), [&o, &i], BuildOptions { compressed, isomorphic: true }).unwrap()
     };
     if !low_memory {
         return make();
@@ -181,6 +185,9 @@ fn solve(g: &mut Game, pct: f64, max: u32, every: u32) -> (u32, f64, f64) {
         it += 1;
         if it % every == 0 || it >= max {
             let e = g.exploitability_fast().0;
+            if it % 100 == 0 {
+                eprintln!("  it {it}: {:.3}% pot, {:.0}s", e / g.cfg.pot * 100.0, t0.elapsed().as_secs_f64());
+            }
             if e <= target || it >= max {
                 return (it, e, t0.elapsed().as_secs_f64());
             }
@@ -188,7 +195,15 @@ fn solve(g: &mut Game, pct: f64, max: u32, every: u32) -> (u32, f64, f64) {
     }
 }
 
+/// A spot of `SPOTS`, or `DEPTH@BOARD` (`tbp60@Kh7h2c`): the positions, pot, stacks and ranges of that depth on any flop.
 fn spot_of(name: &str) -> &'static Spot {
+    if let Some((depth, board)) = name.split_once('@') {
+        let like = |s: &&Spot| s.name.split('_').next() == Some(depth) && !s.name.ends_with("_co");
+        let base = SPOTS.iter().find(like).unwrap_or_else(|| panic!("unknown depth {depth}"));
+        assert_eq!(parse_board(board).unwrap().len(), 3, "{board}: a flop has three cards");
+        let leak = |s: &str| -> &'static str { Box::leak(s.to_string().into_boxed_str()) };
+        return Box::leak(Box::new(Spot { name: leak(&format!("{depth}_{board}")), board: leak(board), ..*base }));
+    }
     SPOTS.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("unknown spot {name}"))
 }
 
@@ -235,6 +250,8 @@ fn flop(args: &[String]) {
     let pct: f64 = opt(args, "--accuracy").map(|x| x.parse().unwrap()).unwrap_or(0.05);
     let max: u32 = opt(args, "--max-iters").map(|x| x.parse().unwrap()).unwrap_or(2000);
     let low = args.iter().any(|a| a == "--low-memory");
+    let c16 = args.iter().any(|a| a == "--compressed"); // 16-bit storage
+    let every: u32 = opt(args, "--every").map(|x| x.parse().unwrap()).unwrap_or(10);
     let pot = spot.pot_bb * BB;
     let mut out = std::fs::OpenOptions::new().create(true).append(true)
         .open(out_dir.join(format!("flop_{}.jsonl", spot.name))).unwrap();
@@ -244,9 +261,9 @@ fn flop(args: &[String]) {
     for name in &trees {
         let mn = menu(name);
         let t0 = Instant::now();
-        let mut g = build(spot, config(spot, spot.board, spot.pot_bb, spot.stack_bb, &mn, 0), low);
+        let mut g = build_as(spot, config(spot, spot.board, spot.pot_bb, spot.stack_bb, &mn, 0), low, c16);
         let build_s = t0.elapsed().as_secs_f64();
-        let (it, e, secs) = solve(&mut g, pct, max, 10);
+        let (it, e, secs) = solve(&mut g, pct, max, every);
         let mut line = measure(&g, pot);
         let mut loss_json = Value::Null;
         let mem = g.memory_bytes();
@@ -281,6 +298,7 @@ fn flop(args: &[String]) {
         o.insert("build_s".into(), json!(build_s));
         o.insert("threads".into(), json!(rayon::current_num_threads()));
         o.insert("low_memory".into(), json!(low));
+        o.insert("compressed_16bit".into(), json!(c16));
         writeln!(out, "{line}").unwrap();
         out.flush().unwrap();
         eprintln!("{} {name}: {it} it, {:.3}% pot, {secs:.0}s, {:.2} GB, EV bb {:?}", spot.name, e / pot * 100.0,
