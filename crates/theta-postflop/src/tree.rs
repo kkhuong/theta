@@ -1811,8 +1811,8 @@ impl<'a> Builder<'a> {
         self
     }
 
-    /// Dead-card rivers (an experiment, off by default; results/speed_exp_2026-12-22; `Game` turns it on with
-    /// `THETA_DEAD_RIVERS=1`): at a river deal, cards of one rank in suits that cannot make a flush on that board (at
+    /// Dead-card rivers (on by default since 2026-12-23; results/speed_exp_2026-12-22; `Game` turns it off with
+    /// `THETA_DEAD_RIVERS=0`): at a river deal, cards of one rank in suits that cannot make a flush on that board (at
     /// most one card of the suit on the turn board) and that no hand of either range holds are built once; the others
     /// are mirrors with `IDENTITY_PAIR`. Lossless: no hand holds either card, so the two subtrees see the same hands,
     /// reaches and showdown order (a flush is impossible in both suits) and take the same values bit for bit. Not with

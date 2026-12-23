@@ -927,6 +927,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     apply_caps(&mut e, a);
     runout::apply(&mut e, a)?;
     // Estimate first, from the settings alone: nothing is allocated yet.
+    e.set_unmerged_estimate(bunching.is_some());
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
@@ -1018,7 +1019,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             _ if low_memory => S::F32NoSums,
             _ => S::F32,
         };
-        let count = if isomorphic { &est.count_isomorphic } else { &est.count };
+        let count = match (isomorphic, kind) {
+            (true, S::Compact(_)) => &est.count_isomorphic_unmerged,
+            (true, _) => &est.count_isomorphic,
+            _ => &est.count,
+        };
         let board_len = board.split_whitespace().collect::<String>().len() / 2;
         let m = theta_postflop::estimate::memory(count, est.hands, board_len, est.threads, kind);
         estimate["memory_parts"] = json!({"rows": m.rows, "metadata": m.metadata, "tables": m.tables, "scratch": m.scratch, "base": m.base});
@@ -1080,7 +1085,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             (false, true) => est.bytes_isomorphic_low_memory,
             (false, false) => est.bytes_low_memory,
         };
-        let count = if reduced { &est.count_isomorphic } else { &est.count };
+        let count = if reduced && !compact { &est.count_isomorphic } else if reduced { &est.count_isomorphic_unmerged } else { &est.count };
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
     };
     let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
@@ -1408,6 +1413,7 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     }
     apply_caps(&mut e, a);
     runout::apply(&mut e, a)?;
+    e.set_unmerged_estimate(a.bunching.as_ref().is_some_and(|b| !b.is_null()));
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));

@@ -1,8 +1,8 @@
-//! Dead-card rivers (`tree::Builder::dead_rivers`, `THETA_DEAD_RIVERS=1`; results/speed_exp_2026-12-22): rivers of one
+//! Dead-card rivers (`tree::Builder::dead_rivers`, on by default, `THETA_DEAD_RIVERS=0` off; results/speed_exp_2026-12-22): rivers of one
 //! rank that no hand of either range holds, in suits that cannot make a flush, are built once. The answer must be the
 //! one of the full build: the same exploitability, EVs and strategies (up to the order of a few f64 sums).
 //!
-//! Only `dead_rivers_are_lossless` builds games: the switch is an environment variable of this test process.
+//! Every game here forces the merge on or off (`Game::with_dead_rivers`); the environment switch is tested in tests/dead_rivers_default.rs.
 
 use theta_postflop::cards::{parse_board, parse_card};
 use theta_postflop::range::Range;
@@ -26,11 +26,8 @@ fn turn() -> (TreeConfig, [Range; 2]) {
 }
 
 fn build(on: bool) -> Game {
-    std::env::set_var("THETA_DEAD_RIVERS", if on { "1" } else { "0" });
     let (cfg, r) = turn();
-    let g = Game::with_options(cfg, [&r[0], &r[1]], BuildOptions::default()).unwrap();
-    std::env::remove_var("THETA_DEAD_RIVERS");
-    g
+    Game::with_dead_rivers(cfg, [&r[0], &r[1]], BuildOptions::default(), on).unwrap()
 }
 
 /// (river cards built, identity mirrors) over the tree.
@@ -96,10 +93,7 @@ fn dead_rivers_are_lossless() {
     }
     let (a, b) = (c_off.exploitability_fast().0, c_on.exploitability_fast().0);
     assert!((a - b).abs() < 1e-5 * pot, "16-bit: {a} vs {b}");
-    // Off by default.
-    let (cfg, r) = turn();
-    let plain = Game::with_options(cfg, [&r[0], &r[1]], BuildOptions::default()).unwrap();
-    assert_eq!(rivers(&plain.root).1, 0);
+    // On by default (tests/dead_rivers_default.rs reads the environment switch in its own process).
 }
 
 #[test]

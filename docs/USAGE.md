@@ -1154,6 +1154,18 @@ regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.thet
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
 
+**Dead-card rivers (on by default since 2026-12-23).** In the suit-isomorphic build (`isomorphic`, the default), two
+river cards of one rank, in suits that cannot make a flush on that board, that no hand of either range holds, lead to
+river subtrees the solver computes identically. Theta builds one and reads the other through it. The answers do not
+change (same iterations, exploitability and EVs; on the GPU the same within f32), the tree gets smaller where both
+ranges leave whole ranks out (a narrow 4-bet pot about 38 % fewer entries, a tight 3-bet pot about 31 %, a wide
+single-raised pot none), and `run.estimate` (`memory_bytes`, `nodes`, the time) counts the merged tree. The bunching
+effect, a nodelock on a river and a player model build those rivers one by one first (the estimate then counts the
+tree without the merge for bunching), and the compact storage does not merge. `THETA_DEAD_RIVERS=0` turns the merge
+off for the process (to compare, or to read a node count as before); a `.theta` save records whether its tree was
+merged and opens into a game built the same way, whatever the setting is when it is opened. Pio's `.cfr` files are
+byte for byte the same either way.
+
 **`storage: "compact_avg"`** (a prototype, opt-in, never picked by `auto`; `results/storage_compare_2026-12-20`): the
 compact storage without the levers plus strategy sums, u16 beside each 8-bit river row (2 bytes per river entry and a
 scale) and f32 before the river, so `dcfr+` runs with its average strategy instead of the last iterate (no spike

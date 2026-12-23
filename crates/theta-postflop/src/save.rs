@@ -701,7 +701,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     }
     if index.dead_rivers() != game.has_dead_rivers() {
         return Err(format!(
-            "the file was saved from a game with dead-card rivers {} (THETA_DEAD_RIVERS); build the game with them {0}              (Game::with_dead_rivers)",
+            "the file was saved from a game with dead-card rivers {} (THETA_DEAD_RIVERS=0 turns them off); build the game with them {0}              (Game::with_dead_rivers)",
             if index.dead_rivers() { "on" } else { "off" }
         ));
     }
