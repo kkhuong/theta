@@ -351,8 +351,10 @@ fn bunching_keeps_the_solve_on_the_cpu() {
     use crate::bunching::Bunching;
     use theta_runtime::device::{Choice, DEVICE_REFUSED};
     let c = class(3, 1 << 20, false);
+    // A build without the kernel gives that reason first (it comes before the bunching effect's).
+    let why = refusal(Compat::Fixed).unwrap_or_else(|| "bunching".into());
     let err = decide_bunched("gpu_only", &c, Compat::Fixed, Bunching::Folded).unwrap_err();
-    assert!(err.starts_with(DEVICE_REFUSED) && err.contains("bunching"), "{err}");
+    assert!(err.starts_with(DEVICE_REFUSED) && err.contains(&why), "{err}");
     for asked in ["auto", "cpu", "gpu"] {
         assert_eq!(decide_bunched(asked, &c, Compat::Fixed, Bunching::Folded).unwrap().choice, Choice::Cpu, "{asked}");
     }
@@ -360,7 +362,7 @@ fn bunching_keeps_the_solve_on_the_cpu() {
     let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     s.set_bunching(Bunching::Folded).unwrap();
     let err = s.use_gpu(false).unwrap_err();
-    assert!(err.starts_with(DEVICE_REFUSED) && err.contains("bunching"), "{err}");
+    assert!(err.starts_with(DEVICE_REFUSED) && err.contains(&why), "{err}");
     assert!(s.gpu().is_none());
 }
 

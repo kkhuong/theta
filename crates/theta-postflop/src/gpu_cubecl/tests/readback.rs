@@ -27,6 +27,16 @@ fn makes() -> Vec<(&'static str, Box<dyn Fn() -> Game>)> {
     ]
 }
 
+/// The 16-bit storage is refused on WARP (an open bug, `CubeclSolver::with_options`): such a case is skipped there, as in
+/// solves.rs.
+fn warp_refused(client: &Client, e: &str, what: &str) -> bool {
+    let refused = is_warp(client) && e.contains("CubeCL on WARP");
+    if refused {
+        eprintln!("{what}: refused on WARP ({e})");
+    }
+    refused
+}
+
 fn readback<R: Runtime<Device: Default>>() {
     if !gpu_or_skip::<R>() {
         return;
@@ -34,7 +44,10 @@ fn readback<R: Runtime<Device: Default>>() {
     for (what, make) in makes() {
         // The solver's own game (the solver prepares its tree): the sums after the sums-only read, then after the full one.
         let mut g = make();
-        let mut s = CubeclSolver::with_options(client::<R>(), &mut g, Some(6)).unwrap();
+        let mut s = match CubeclSolver::with_options(client::<R>(), &mut g, Some(6)) {
+            Err(e) if warp_refused(&client::<R>(), &e, what) => continue,
+            r => r.unwrap(),
+        };
         s.iterate(7).unwrap();
         s.iterate(13).unwrap();
         let (mut x, mut y) = (vec![], vec![]);
@@ -55,7 +68,10 @@ fn unchecked<R: Runtime<Device: Default>>() {
     for (what, make) in makes() {
         // With the split sums the unchecked launch is refused (`bounds::check` proves the f32 sweep only).
         let mut g = make();
-        let s = CubeclSolver::with_variant(client::<R>(), &mut g, Some(6), Variant { unchecked: Some(true), ..Default::default() }).unwrap();
+        let s = match CubeclSolver::with_variant(client::<R>(), &mut g, Some(6), Variant { unchecked: Some(true), ..Default::default() }) {
+            Err(e) if warp_refused(&client::<R>(), &e, what) => continue,
+            r => r.unwrap(),
+        };
         assert!(!(s.split_sums() && s.is_unchecked()), "{what}: unchecked launch with split sums");
         drop(s);
         // The f32 sums: the unchecked launch gives the checked bits.
