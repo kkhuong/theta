@@ -348,8 +348,8 @@ fn rivers(s: &Value, target: f64, every: u32, max: u32) {
     let ev0 = g.ev_fast();
     let hands = g.t.hands.clone();
     let mut dead = [true; 52];
-    for p in 0..2 {
-        for &(x, y) in &hands[p] {
+    for side in &hands {
+        for &(x, y) in side {
             dead[x as usize] = false;
             dead[y as usize] = false;
         }
