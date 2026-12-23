@@ -181,7 +181,7 @@ The sweeps above agree. CFR+ gains 1.2-1.3× on push/fold and 2.1-2.8× on raise
 is a tie within the noise: 0.83-1.09× across the runs here. That is harmless either way, because its answers are the
 CPU's to the bit.
 
-**Proposal for the owner (not applied).** Set `AUTO_MAY_CHOOSE_GPU = true` in `theta-api/src/tune/preflop.rs`.
+**Proposal for the owner: approved 2026-12-23, applied on theta-preflop-autogpu.** Set `AUTO_MAY_CHOOSE_GPU = true` in `theta-api/src/tune/preflop.rs`.
 `theta tune` would then write the measured pick into the device table for the exact classes it measured. On this Mac
 that means:
 

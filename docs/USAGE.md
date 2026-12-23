@@ -188,9 +188,9 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   `THETA_DEVICE`) runs each iteration's three-way updates (the showdown tables and card-removal weights of three-player
   pots, about 90 % of a 6-max push/fold solve's time) on the Apple GPU (Metal; build feature `gpu`), the tree walks
   and the algorithm on the CPU. Class `preflop.nash/<players>/preflop/<size>/<chipev|icm>/<none|folded>/f32+alg=<fp|cfrplus>+tree=<pushfold|raise>`;
-  `auto` stays on the CPU for now: the GPU is opt-in (`theta tune` measures the exact classes, 6-max chip EV and
-  6-handed ICM push/fold and a 6-max raise tree by CFR+, more in `--thorough`, and records the measured pick
-  `would_choose`, but keeps the CPU until the owner decides; `results/preflop_gpu_2026-12-23`). The kernel works in
+  `auto` follows the tuning file: `theta tune` measures the exact classes (6-max chip EV and
+  6-handed ICM push/fold and a 6-max raise tree by CFR+, more in `--thorough`) and writes the faster device for each;
+  without a tuning file, or for a class not measured, `auto` stays on the CPU (`results/preflop_gpu_2026-12-23`). The kernel works in
   double-float (about 48 bits): with CFR+, and with fictitious play on push/fold trees, answers match the CPU's to
   rounding (EVs within 1e-13 of the largest EV), with the bunching effect on or off; fictitious play on raise trees can
   split a near tie the other way once the last bits differ and then follows its own path (EVs about 1e-4 apart after

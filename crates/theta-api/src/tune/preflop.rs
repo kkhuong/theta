@@ -13,8 +13,9 @@
 //! (`nash_gpu::exact`: CFR+ on any tree, fictitious play on push/fold) are measured; fictitious play on raise trees is
 //! never the GPU under auto.
 //!
-//! **What is written**: the measured pick of each class (`would_choose`, `gpu_faster`) in the detail; the device table
-//! keeps the CPU for every class until the owner turns [`AUTO_MAY_CHOOSE_GPU`] on (results/preflop_gpu_2026-12-23).
+//! **What is written**: the measured pick of each class (`would_choose`, `gpu_faster`) in the detail, and the same pick
+//! in the device table ([`AUTO_MAY_CHOOSE_GPU`], on by the owner's call 2026-12-23: the tuning file decides the
+//! device per class; results/preflop_gpu_2026-12-23).
 //!
 //! **Spots** (classes `preflop.nash/<players>/preflop/<size>/<payoff>/<bunching>/f32+alg=<fp|cfrplus>+tree=<..>`):
 //! 6-max chip EV and 6-handed ICM (50/30/20) push/fold by fictitious play, 12bb, and 6-max chip EV 25bb on a 2.2bb /
@@ -36,9 +37,9 @@ use theta_runtime::compat::Compat;
 const ITERATIONS: usize = 100;
 const RAISE_ITERATIONS: usize = 40;
 
-/// Whether the device table may take the GPU for a class measured faster and exact. Off: the owner's call
-/// (results/preflop_gpu_2026-12-23 has the measured picks and the proposal); the detail records the pick either way.
-pub(crate) const AUTO_MAY_CHOOSE_GPU: bool = false;
+/// Whether the device table may take the GPU for a class measured faster and exact. On (owner 2026-12-23: the tuning
+/// file decides CPU or GPU per class, as for every other path); off would keep the CPU and record the pick only.
+pub(crate) const AUTO_MAY_CHOOSE_GPU: bool = true;
 
 /// One spot: players, whether the payoff is ICM, the tree and the algorithm.
 #[derive(Clone, Copy, Debug)]
@@ -273,8 +274,7 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
         let need = super::device::DEVICE_MARGIN.max(2.0 * noise(&times[0]).max(noise(&times[1])));
         let win = 1.0 - g / c;
         let agrees = gap <= nash_gpu::SOLVE_EV_TOLERANCE;
-        // The measured pick (exact classes only, see `spots`); the device table takes it only once the owner turns
-        // AUTO_MAY_CHOOSE_GPU on (results/preflop_gpu_2026-12-23).
+        // The measured pick (exact classes only, see `spots`); the device table takes it (AUTO_MAY_CHOOSE_GPU).
         let faster = agrees && win >= need;
         let pick = if faster { "gpu" } else { "cpu" };
         let choice = json!(if AUTO_MAY_CHOOSE_GPU { pick } else { "cpu" });
