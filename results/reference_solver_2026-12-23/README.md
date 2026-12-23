@@ -85,7 +85,7 @@ CI-sized tests, and restores the tree. Result of `mutations/last_run.txt`, all 7
 
 | mutation | what | caught by |
 |---|---|---|
-| m1 | the zero-reach shortcut is back in `fast::walk` (`zero_opponent` returns at once) | step agreement; the nodelock repro (2.92 % of the pot, the 128.7 chips of the fix's README, read independently as 128.68); narrow low-SPR locked turns (seed 5 of the first draft, seeds 8 and 11 of the final test: 2.5 and 2.6 % of the pot after 1500 iterations) |
+| m1 | the zero-reach shortcut is back in `fast::walk` (`zero_opponent` returns at once) | step agreement; the nodelock repro (2.92 % of the pot, the 128.7 chips of the fix's README, read independently as 128.68); narrow low-SPR locked turns (seeds 8 and 11 of `narrow_low_spr_turns_with_a_locked_first_decision`: 2.5 and 2.6 % of the pot after 1500 iterations, 3.6 % on seed 12) |
 | m2 | the same in `walk_k` (the variants) | the nodelock repro; narrow low-SPR locked turns |
 | m3 | the same in the f64 walk (`solver::cfr`) | step agreement (the f64 walk is not run on locked spots) |
 | m4 | a wrong card-removal term: `fold_into` drops the "same combo of the opponent" add-back | step agreement; the nodelock repro; narrow turns |
@@ -115,7 +115,8 @@ To reproduce: `cargo run -p theta-postflop --profile fast-test --features refere
 | 3-way CPU solver (Dcfr, CFR+, Linear, Vanilla, DCFR+, PCFR+; Fast and General showdown) | agrees, reaches target; finding F1 (locks) |
 | CubeCL on lavapipe (software Vulkan, this session: Mesa 25.2.8 llvmpipe), 2 players | 7 spots x 300 iterations: the reference's exploitability of the GPU's strategy equals the engine's to 1e-4 chips (e.g. 0.11022 against 0.11029 on the nodelock repro, 0.0025 % of the pot) and every spot is within 0.014 % of the pot; the zero-reach spots included (log: `gpu_lavapipe.txt`) |
 | CubeCL on lavapipe, 3 players | SKIPPED by the engine: the 3-way solver's double-float probe refuses the wgpu device's compiler ("the device's compiler breaks double-float sums"), so no 3-way solve runs there (the router never sends one); the 3-way CubeCL is checked on CUDA below |
-| CubeCL on NVIDIA | NVIDIA_PLACEHOLDER |
+| CubeCL on NVIDIA L4 (Runpod, secure cloud, driver 595.112.07, commit = mirror 459aee498f36 + this branch's patch; `results/reference_solver_cloud_2026-12-23_nvidia_l4`), 2 players | CUDA runtime and wgpu-over-Vulkan runtime, 7 spots x 300 iterations each: reference exploitability = engine's f64 reading = engine's f32 reading to 1e-4 chips on every spot (CUDA: 0.11601 / 0.11607 / 0.11605 on the nodelock repro, 0.15304 / 0.15311 / 0.15317 on the narrow low-SPR turn; Vulkan 0.11703 / 0.11708 / 0.11709), every spot within 0.014 % of the pot, the zero-reach spots included. 9.4 s (CUDA) and 10.3 s (Vulkan) for the 7 spots |
+| CubeCL CUDA on NVIDIA L4, 3 players | 3 spots x 400 iterations (Dcfr, Fast evaluator): the reference's per-player gains equal the engine's to the printed 3 digits (e.g. river 1 pot 30: `[0.019, 0.210, 0.293]` both; zero-reach river pot 10: `[0.188, 0.071, 0.115]` both), all under 0.03 % of the pot. The 4th spot (first decision locked to check) is REFUSED by the GPU solver ("node locks run on the CPU: the 3-way GPU kernel has no locks yet"), so the GPU twin of F1 cannot be checked. The wgpu/Vulkan runtime is refused by the 3-way solver's double-float probe on the L4 too |
 | Metal (2 players: breadth-first and subtree; 3 players) | PENDING on the owner's Mac: Metal is not in the cloud. Command below |
 
 ### The command for the owner's Mac (Metal, and CubeCL on Metal)
@@ -167,3 +168,19 @@ players, flops (only a tiny turn tree runs in seconds), per-runout bet menus, li
 - `scripts/gpu-cloud/runpod.sh`: `THETA_CODE_MIRROR_PAIR` (a cloud session cannot read api.github.com through its proxy: give `<checkout commit>:<mirror commit>`),
   `THETA_CODE_EXCLUDE` (paths left out of the patch), and the request body / patch passed as a file (a 140 KB argument is over the kernel's per-argument limit; the
   Runpod API refuses a body over 100 KB).
+
+## Pods and cost (Runpod, owner-authorized 2026-12-23, budget $5)
+
+Stated before launching: NVIDIA L4 secure cloud, $0.69/h, 30-45 minutes planned, worst case $0.80-0.86 per pod (hard stops at minutes + 30), expected about $0.15. Both
+pods started `scripts/gpu-cloud/reference_cubecl.sh` through `runpod.sh launch --code` (a mirror commit plus a 73 KB patch of this branch, results and the
+goldens left out) and were terminated by `runpod.sh terminate` as soon as their results block was read (the script's own `run` waits on a log reader that is
+broken in this shell: `logs_raw` puts a process substitution in an array, so curl gets a closed descriptor; I read the log with curl directly and terminated by hand).
+
+| pod | what | minutes | cost (rate x minutes, the ledger's estimate) |
+|---|---|---|---|
+| `ugj9wn1h74uqly` | first run: CUDA, 2 players; 3-way refused (Fast evaluator not used: fixed) | 14 | $0.161 |
+| `a2nwkru87orpd5` | second run: CUDA and wgpu/Vulkan, 2 and 3 players | 13 | $0.149 |
+
+Total **$0.31**. Both are terminated (`runpod.sh status` at the end lists only a pod of another session, `theta-bench-20261223-164542`, which this task did not start and did not touch).
+`results/gpu_cloud/ledger.tsv` has the two rows. The key was written to `~/.runpod/key` with umask 077 for the session only (removed at the end), never printed,
+never in argv, never sent to a pod. Raw: `results/reference_solver_cloud_2026-12-23_nvidia_l4` (second run) and `..._l4_run1`.

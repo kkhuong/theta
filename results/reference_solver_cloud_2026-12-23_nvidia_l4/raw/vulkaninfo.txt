@@ -46,17 +46,17 @@ Devices:
 ========
 GPU0:
 	apiVersion         = 1.4.329
-	driverVersion      = 595.112.7.0
+	driverVersion      = 595.112.13.0
 	vendorID           = 0x10de
 	deviceID           = 0x27b8
 	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
 	deviceName         = NVIDIA L4
 	driverID           = DRIVER_ID_NVIDIA_PROPRIETARY
 	driverName         = NVIDIA
-	driverInfo         = 595.112.07
+	driverInfo         = 595.112.13
 	conformanceVersion = 1.4.3.3
-	deviceUUID         = 480ef233-d5ff-68c0-2061-4cce78a0d00c
-	driverUUID         = 91801ac2-0b75-5373-8809-23a595684e36
+	deviceUUID         = 0e2434cc-49c3-e297-9523-1184626625bd
+	driverUUID         = 06816af0-d2a0-5cc5-8739-c2f43ffca3e2
 GPU1:
 	apiVersion         = 1.4.318
 	driverVersion      = 25.2.8

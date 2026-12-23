@@ -9,14 +9,14 @@ test reference::tests::step_agreement_with_the_engines_dcfr_walks ... ok
 test reference::tests::the_nodelock_repro_reaches_its_target_on_every_walk_that_honours_locks ... ok
 test reference::tests::every_walk_on_turn_spots_including_emptied_lines ... ok
 test reference::tests::every_walk_with_a_locked_big_bet_nobody_calls ... ok
-test reference::tests::the_reference_converges_and_the_engine_agrees_on_its_strategy ... ok
 test reference::tests::three::every_3way_algorithm_on_random_rivers ... ok
+test reference::tests::the_reference_converges_and_the_engine_agrees_on_its_strategy ... ok
 test reference::tests::three::every_3way_algorithm_on_rivers_with_a_locked_big_bet ... ok
 test reference::tests::three::the_3way_best_response_honours_nodelocks ... ignored, finding F1: the 3-way best response ignores nodelocks (README of results/reference_solver_2026-12-23)
 test reference::tests::three::step_agreement_with_the_3way_solver ... ok
 test reference::tests::zero_sum_and_uniform_baseline ... ok
 test reference::tests::narrow_low_spr_turns_with_a_locked_first_decision ... ok
-test reference::tests::three::every_3way_algorithm_on_turns ... ok
 test reference::tests::three::the_multiway_zero_reach_river_converges ... ok
-test result: ok. 19 passed; 0 failed; 1 ignored; 0 measured; 250 filtered out; finished in 9.31s
-real	0m9.651s
+test reference::tests::three::every_3way_algorithm_on_turns ... ok
+test result: ok. 19 passed; 0 failed; 1 ignored; 0 measured; 250 filtered out; finished in 9.85s
+real	0m10.210s
