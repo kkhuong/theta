@@ -59,7 +59,7 @@ fn a_failed_spot_goes_to_the_ledger_and_the_tally() {
     std::env::remove_var("LEDGER");
     std::env::remove_var("LEDGER_BLOCK");
     let mut t = Tally::new(&path, 0.02);
-    let mut next = |feed: &mut Option<Feed>| feed.as_mut().unwrap().next_spot().unwrap() as usize;
+    let next = |feed: &mut Option<Feed>| feed.as_mut().unwrap().next_spot().unwrap() as usize;
     let a = next(&mut feed);
     feed.as_mut().unwrap().done(a as u64);
     t.written += 1;
