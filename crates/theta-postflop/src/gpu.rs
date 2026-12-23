@@ -1443,9 +1443,11 @@ const FOLD: u32 = 2;
 const SHOW: u32 = 3;
 
 impl GpuSolver {
-    /// Whether the terminal sums are split (double-float) rather than f32.
+    /// Whether the terminal sums are split (double-float) rather than f32: only the prefix-sum terminal kernel
+    /// (`term_ps`) has them, so a run forced onto `term_tg` or the direct kernel (`set_prefix_terminals(false)`,
+    /// `set_direct_terminals(true)`) or onto exact bunching's `term_bx` reports f32.
     pub fn split_sums(&self) -> bool {
-        self.split
+        self.split && self.ps && !self.direct && !self.bunched
     }
 
     /// Whether this machine has a Metal device.
