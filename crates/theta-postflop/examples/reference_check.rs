@@ -138,7 +138,10 @@ fn main() {
                                     println!("    {e}");
                                 }
                             }
-                            Err(e) => println!("3-way {name} {seed}: skipped ({e})"),
+                            Err(e) => {
+                                failures += 1;
+                                println!("3-way {name} {seed}: FAIL, did not run ({e})");
+                            }
                         }
                     }
                 }

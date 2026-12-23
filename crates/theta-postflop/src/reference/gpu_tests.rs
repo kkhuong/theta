@@ -1,5 +1,5 @@
 //! The GPU kernels' strategies judged by the reference (results/reference_solver_2026-12-23): the same checks as the CPU
-//! walks, on every GPU kernel this build has and this machine runs (Metal on the owner's Mac, CubeCL on lavapipe or an NVIDIA
+//! walks, on every GPU kernel this build has and this machine runs (Metal on a Mac, CubeCL on lavapipe or an NVIDIA
 //! GPU). Skipped with a note where there is no device; with `THETA_GPU_TEST=1` a missing CubeCL device fails.
 //!
 //!   cargo test -p theta-postflop --profile fast-test --features "gpu reference" --lib reference::gpu_tests -- --nocapture   (Mac)
@@ -63,6 +63,7 @@ fn every_gpu_kernel_against_the_reference() {
             info.runtime, info.name, info.software
         );
     }
+    let strict = std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1");
     let mut failures = vec![];
     for (label, spot, target) in spots() {
         for (name, run) in &kernels {
@@ -73,6 +74,9 @@ fn every_gpu_kernel_against_the_reference() {
             let t = std::time::Instant::now();
             if let Err(e) = run(&mut g, 300) {
                 eprintln!("{label}: {name} refused: {e}");
+                if strict {
+                    failures.push(format!("{label}: {name} refused: {e}"));
+                }
                 continue;
             }
             let secs = t.elapsed().as_secs_f64();
@@ -98,7 +102,7 @@ fn solvers3() -> Vec<(String, Solve3)> {
     if crate::gpu::GpuSolver::available() {
         v.push((
             "metal 3-way".into(),
-            Box::new(|g, it| crate::gpu_multiway::solve_to(g, it)),
+            Box::new(crate::gpu_multiway::solve_to),
         ));
     }
     #[cfg(feature = "gpu-cubecl")]
@@ -156,6 +160,10 @@ fn every_3way_gpu_kernel_against_the_reference() {
             }
             if let Err(e) = solve(&mut g, 400) {
                 eprintln!("{label}: {name} refused: {e}");
+                // Only the locked spot may be refused (a kernel without nodelocks).
+                if spot.lock == Lock3::None {
+                    failures.push(format!("{label}: {name} refused: {e}"));
+                }
                 continue;
             }
             match judge3(

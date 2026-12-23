@@ -271,7 +271,7 @@ mod three {
                             failures.push(format!("seed {seed}: {e}"));
                         }
                     }
-                    Err(e) => eprintln!("seed {seed}: skipped ({e})"),
+                    Err(e) => failures.push(format!("seed {seed} {}: did not run: {e}", p.name())),
                 }
             }
         }
