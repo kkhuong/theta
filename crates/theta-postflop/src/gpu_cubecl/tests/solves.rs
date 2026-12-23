@@ -324,18 +324,23 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 g.set_bunching(&b).unwrap();
                 g
             };
+            // The turn's last iterate is compared early: from about iteration 20 rounding decides where it is. At 80 the
+            // CPU alone ends anywhere from 0.25 to 0.81 when the pot moves by 1e-6 of itself, at 10 within 0.001 of 9.26
+            // (results/zero_reach_landing_2026-12-23.md).
+            let early = li && board.len() < 14;
+            let iters = if early { 10 } else { 80 };
             let (mut cpu, mut g) = (game(), game());
-            for _ in 0..80 {
+            for _ in 0..iters {
                 cpu.iterate();
             }
             let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
             assert!(s.shape().bx);
-            s.iterate(80).unwrap();
+            s.iterate(iters).unwrap();
             s.finish(&mut g).unwrap();
             let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
             eprintln!("bunching {board} li {li}: exploitability {ec:.5} vs {eg:.5}, OOP EV {:.5} vs {:.5}", vc[0], vg[0]);
-            let tol = 2e-3 * cpu.cfg.pot + 0.1 * ec;
+            let tol = if early { 0.01 } else { 2e-3 * cpu.cfg.pot + 0.1 * ec };
             assert!((ec - eg).abs() < tol, "{board}: exploitability {ec} vs {eg}");
             for p in 0..2 {
                 assert!((vc[p] - vg[p]).abs() < tol, "{board}: values {vc:?} vs {vg:?}");
