@@ -12,7 +12,9 @@ fn toy(extra: Value) -> Value {
     let r = "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s";
     let mut a = json!({"board": "Kh7h2h5d", "pot": 100, "stack": 150, "oop_range": r, "ip_range": r,
         "bets": {"turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2,
-        "threads": 2, "accuracy": 1.0, "max_iterations": 1000, "cache": false});
+        "threads": 2, "accuracy": 1.0, "max_iterations": 1000, "cache": false,
+        // The settled-root check keeps a check every chunk; the solves without it here are compared check for check.
+        "check_timing": "fixed"});
     for (k, v) in extra.as_object().unwrap() {
         a[k] = v.clone();
     }

@@ -31,12 +31,14 @@ use crate::convergence::{theil_sen, Check};
 // `ln` / `exp` pinned (jmath, fdlibm): the same check iterations on every OS.
 use theta_runtime::jmath::{exp, ln};
 
-/// Share of the way to the predicted target iteration the next check goes.
-pub const REACH: f64 = 0.6;
+/// Share of the way to the predicted target iteration the next check goes. REACH, STRETCH and MOST_STEPS were chosen
+/// on the recorded checks of nine flop solves (results/settled_root_2026-12-18/traces, targets 0.5 to 0.05 %): 38 %
+/// fewer checks, every solve stopping at the same iteration; a REACH of 0.65 already stopped one later.
+pub const REACH: f64 = 0.55;
 /// The next check at most this share of the iterations done further on ...
-pub const STRETCH: f64 = 0.5;
+pub const STRETCH: f64 = 1.0;
 /// ... and at most this many grid steps (the plain spacing) further on.
-pub const MOST_STEPS: u64 = 4;
+pub const MOST_STEPS: u64 = 6;
 /// A slope of ln exploitability on ln iteration flatter than this (a plateau, a rise) gives no prediction.
 pub const FLATTEST: f64 = -0.25;
 /// Checks the trend needs.
@@ -219,9 +221,9 @@ mod tests {
                 let (fixed, stop) = replay(CheckTiming::Fixed, f, target, 5000);
                 let (pred, stop2) = replay(CheckTiming::Predict, f, target, 5000);
                 assert!(stop2 >= stop, "{name} {target}: {stop2} < {stop}");
-                // Every check is a grid point the plain spacing checks.
+                // Every check is a grid point the plain spacing checks (or the limit).
                 let grid: Vec<u64> = std::iter::successors(Some(0u64), |&d| Some(d + spacing(d))).skip(1).take_while(|&d| d <= 5000).collect();
-                assert!(pred.iter().all(|c| grid.contains(c)), "{name}: {pred:?}");
+                assert!(pred.iter().all(|c| grid.contains(c) || *c == 5000), "{name}: {pred:?}");
                 if stop < 5000 {
                     assert!(pred.len() <= fixed.len(), "{name} {target}: {} > {}", pred.len(), fixed.len());
                     // Smooth curves: the same stop (at most one grid step later on the steepening one).
@@ -245,11 +247,10 @@ mod tests {
         let plateau: Vec<Check> = (1..=8).map(|i| Check { iteration: 50 * i, pct: 0.3 + 0.05 * (i % 2) as f64 }).collect();
         plan.measured(&plateau, 50);
         assert!(plan.planned().is_none());
-        // The prediction caps: at most STRETCH x done and MOST_STEPS steps.
+        // The prediction caps: at most STRETCH x done and MOST_STEPS steps (here 200 on from 200: 0.55 x 1800 more).
         plan.measured(&checks, 50);
-        let n = plan.planned().unwrap();
-        assert!(n <= 200 + 100 && n > 200, "{n}");
-        assert!(!plan.due(250, 300) && plan.due(250, 301) && plan.due(300, 350));
+        assert_eq!(plan.planned(), Some(400));
+        assert!(!plan.due(250, 300) && !plan.due(350, 400) && plan.due(350, 401) && plan.due(400, 450));
         plan.dense();
         assert!(plan.due(250, 300));
     }
