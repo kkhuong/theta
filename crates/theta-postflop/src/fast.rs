@@ -235,8 +235,8 @@ pub(super) fn no_reach(reach: &[f32]) -> bool {
 /// traverser's decisions below an opponent action the opponent had stopped taking at 0 (their average strategy
 /// uniform: folding half of a hand's range to a 45-chip all-in into a 1925-chip pot) or stale; the other player's
 /// best response steered there, and the solve stalled at several % of the pot
-/// (results/b200_stall_2026-12-23: 3bp100_co_btn_t84r with b80 and b200, the IP best-response gain flat at 23 chips
-/// from iteration 100 to 1500).
+/// (results/b200_stall_2026-12-23: 3bp100_co_btn_t84r with IP's flop bets b80 and b200, IP's best-response gain flat
+/// at 23 chips from iteration 100 to 400; with the full menu, 17 chips from 50 to 1500).
 ///
 /// Without our own reach either, nothing below changes what any reader sees (the regret discounts leave the regret
 /// match as it is and the strategy-sum discount scales each row), so the subtree is still skipped.
