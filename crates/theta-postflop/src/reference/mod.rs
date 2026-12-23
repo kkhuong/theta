@@ -8,7 +8,7 @@
 
 pub mod checks;
 pub mod checks3;
-pub mod eval;
+pub mod naive_showdown;
 pub mod game;
 #[cfg(all(
     test,

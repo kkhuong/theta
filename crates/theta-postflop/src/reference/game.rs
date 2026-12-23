@@ -2,7 +2,7 @@
 //! board, both ranges' hand lists and weights, the tree's menus as built (pots, stacks, caps, all-in rules), rake, and
 //! the node locks), and nothing else. Everything below this file is the reference's own code.
 
-use super::eval;
+use super::naive_showdown as eval;
 use crate::solver::Game;
 use crate::tree::Node;
 use std::cell::RefCell;

@@ -21,7 +21,7 @@ Written from scratch (no code copied from the fast walks, `vendor/GTOpen`, `../p
 
 | piece | file | how |
 |---|---|---|
-| showdown | `eval.rs` | rank a 7-card hand by trying all 21 five-card subsets, each classified by counting ranks and suits; no tables |
+| showdown | `naive_showdown.rs` | rank a 7-card hand by trying all 21 five-card subsets, each classified by counting ranks and suits; no tables |
 | tree walk | `solve.rs`, `multi_solve.rs` | recursion over explicit nodes in a `Vec`; every compatible deal (one hand per player, no shared card) walks the WHOLE tree on every pass |
 | storage | same | plain `Vec<f64>` per decision (`actions x hands`, action-major) for regrets and strategy sums |
 | card removal | same | deals are enumerated with disjoint hands; a dealt turn/river card kills every deal that holds it; chance probability is `1 / (52 - board - 2 * players)` |
@@ -162,7 +162,7 @@ players, flops (only a tiny turn tree runs in seconds), per-runout bet menus, li
 
 ## Files
 
-- `crates/theta-postflop/src/reference/`: `eval.rs`, `game.rs`, `solve.rs`, `multi.rs`, `multi_solve.rs`, `checks.rs`, `checks3.rs`, `tests.rs`, `gpu_tests.rs`.
+- `crates/theta-postflop/src/reference/`: `naive_showdown.rs`, `game.rs`, `solve.rs`, `multi.rs`, `multi_solve.rs`, `checks.rs`, `checks3.rs`, `tests.rs`, `gpu_tests.rs`.
 - `crates/theta-postflop/examples/reference_check.rs`; feature `reference` in `Cargo.toml`.
 - `scripts/gpu-cloud/reference_cubecl.sh` (the pod's script); `.github/workflows/gpu.yml` runs `reference::gpu_tests` on lavapipe.
 - `scripts/gpu-cloud/runpod.sh`: `THETA_CODE_MIRROR_PAIR` (a cloud session cannot read api.github.com through its proxy: give `<checkout commit>:<mirror commit>`),

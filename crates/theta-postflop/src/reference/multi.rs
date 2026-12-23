@@ -12,7 +12,7 @@
 //! layers with more than one contributor, layer by layer from the bottom. A player's value is what he wins minus what he
 //! put in (chip EV, net of his stack).
 
-use super::eval;
+use super::naive_showdown as eval;
 use crate::cards::combo_cards;
 use crate::multiway::solver::Game;
 use crate::multiway::tree::{build, EndKey, Node};
