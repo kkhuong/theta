@@ -74,7 +74,7 @@ fn pct(g: &Game) -> f64 {
 /// Iterate (`step` = one iteration) until the exploitability is at most `target` % of the pot, checked every `every`
 /// iterations, at most `max`. Returns the checks [(iteration, % of the pot)] and the seconds spent iterating.
 fn run(g: &mut Game, target: f64, every: u32, max: u32, step: &mut dyn FnMut(&mut Game)) -> (Vec<(u32, f64)>, f64) {
-    let mut checks = vec![];
+    let mut checks: Vec<(u32, f64)> = vec![];
     let mut secs = 0.0;
     let mut it = 0;
     loop {
@@ -449,7 +449,7 @@ fn river_cards(n: &Node) -> (usize, usize) {
 /// kernel refused the tree, or this build has no such kernel.
 #[allow(unused_variables, unused_mut)]
 fn run_gpu(device: &str, g: &mut Game, target: f64, every: u32, max: u32) -> Result<(Vec<(u32, f64)>, f64), String> {
-    let mut checks = vec![];
+    let mut checks: Vec<(u32, f64)> = vec![];
     let mut secs = 0.0;
     let mut it = 0;
     match device {
