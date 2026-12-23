@@ -73,9 +73,9 @@ fn rows_follow_the_table_layout() {
         assert_eq!(perm, preflop3::sorted_id(a, x, b).1);
         let (r, id) = t.row_id(a, x, b);
         assert_eq!(id, perm);
-        for k in 0..OUT {
+        for (k, &want) in r.iter().enumerate().take(OUT) {
             let got = join(tables.results[row * OUT + k]);
-            assert!((got - r[k]).abs() <= r[k].abs() * 2f64.powi(-47), "({a}, {x}, {b}) outcome {k}: the double-float table keeps the f64 value to 48 bits");
+            assert!((got - want).abs() <= want.abs() * 2f64.powi(-47), "({a}, {x}, {b}) outcome {k}: the double-float table keeps the f64 value to 48 bits");
         }
     }
 }
@@ -92,7 +92,10 @@ fn split_keeps_48_bits() {
     assert_eq!(join(split(0.0)), 0.0);
 }
 
-fn some_jobs(g: &mut Lcg) -> (Vec<Vec<f64>>, Vec<(u32, [usize; 3])>) {
+/// Hand lists, and jobs as (kind, indices of their lists).
+type SomeJobs = (Vec<Vec<f64>>, Vec<(u32, [usize; 3])>);
+
+fn some_jobs(g: &mut Lcg) -> SomeJobs {
     // (lists, (kind, indices of the lists)): dense, sparse and one-class changes; reaches with zeros.
     let mut lists = Vec::new();
     let mut jobs = Vec::new();
@@ -537,6 +540,12 @@ fn metal_contexts_are_capped() {
     if ready().is_err() {
         return;
     }
+    // The previous GPU test's thread drops its context when it exits, a moment after it gave the lock back.
+    let since = std::time::Instant::now();
+    while metal::live_contexts() > 0 && since.elapsed().as_secs() < 10 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(metal::live_contexts(), 0, "a context outlived its thread");
     let mut g = Lcg(5);
     let (lists, jobs) = some_jobs(&mut g);
     let batch = std::sync::Arc::new(Batch::pack(&as_jobs(&lists, &jobs)));

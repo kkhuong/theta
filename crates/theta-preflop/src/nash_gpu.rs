@@ -423,9 +423,12 @@ fn task_row(batch: &Batch, tables: &DfTables, h: &Head, x: usize, out: &mut [Df]
         let (mut wc, mut wd) = ([0.0f32; 2], [0.0f32; 2]);
         for &a in changed {
             let da = hands[a as usize];
-            let n = if every { N } else { present.len() };
-            for i in 0..n {
-                let y = if every { i } else { present[i] as usize };
+            let ys: Box<dyn Iterator<Item = usize>> = if every {
+                Box::new(0..N)
+            } else {
+                Box::new(present.iter().map(|&y| y as usize))
+            };
+            for y in ys {
                 let (row, _) = row_of(a as usize, x, y);
                 let w = df::mul(da, tables.freq[row]);
                 wc = df::add(wc, df::mul(w, rd[y]));
