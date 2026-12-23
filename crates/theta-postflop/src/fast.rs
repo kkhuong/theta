@@ -219,6 +219,52 @@ impl<'a> Pay<'a> {
     }
 }
 
+/// No hand has reach (reach is never negative, so the max is a branch-free test).
+#[inline]
+pub(super) fn no_reach(reach: &[f32]) -> bool {
+    reach.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0
+}
+
+/// `walk` at a node that is not `trav`'s decision and that the opponent does not reach (`reach_o` all 0; the
+/// values, already written as 0 by the caller, stay 0). Returns whether the node is done; false sends a chance node
+/// on through `walk`'s own deal (each card's subtree walked the same way).
+///
+/// Vanilla CFR, and DCFR on top of it, update every decision of the traverser on every iteration: the regrets are
+/// discounted and the strategy sums get the traverser's own reach times its current strategy, whatever the
+/// opponent's reach. Skipping the subtree (as `walk` did until 2026-12-23) left the strategy sums of the
+/// traverser's decisions below an opponent action the opponent had stopped taking at 0 (their average strategy
+/// uniform: folding half of a hand's range to a 45-chip all-in into a 1925-chip pot) or stale; the other player's
+/// best response steered there, and the solve stalled at several % of the pot
+/// (results/b200_stall_2026-12-23: 3bp100_co_btn_t84r with b80 and b200, the IP best-response gain flat at 23 chips
+/// from iteration 100 to 1500).
+///
+/// Without our own reach either, nothing below changes what any reader sees (the regret discounts leave the regret
+/// match as it is and the strategy-sum discount scales each row), so the subtree is still skipped.
+fn zero_opponent(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>) -> bool {
+    if no_reach(reach_t) {
+        return true;
+    }
+    match node {
+        Node::Fold { .. } | Node::Showdown { .. } => true,
+        Node::Chance(_) => false,
+        Node::Action(a) => {
+            // The opponent's decision: its reach after every action is still 0 (its strategy times 0), so its
+            // regret match is not needed; only our decisions below learn.
+            let nt = g.hands[trav].len();
+            let one = |child: &mut Node| {
+                let mut row = Buf::new(nt);
+                walk(g, child, trav, reach_t, reach_o, d, pay, &mut row);
+            };
+            if a.board.len() < crate::kernel::split_below() && a.children.len() > 1 {
+                a.children.par_iter_mut().for_each(one);
+            } else {
+                a.children.iter_mut().for_each(one);
+            }
+            true
+        }
+    }
+}
+
 /// Values of `trav` at `node` into `out` (one entry per `trav` hand), updating `trav`'s regrets
 /// and strategy sums on the way.
 pub(super) fn walk(
@@ -231,12 +277,15 @@ pub(super) fn walk(
     pay: Pay<'_>,
     out: &mut [f32],
 ) {
-    // Anything but our own decision is worth 0 without opponent reach (our decisions still
-    // discount their regrets). Reach is never negative, so the max is a branch-free test.
+    // Anything but our own decision is worth 0 without opponent reach. Our decisions below it still
+    // learn: DCFR discounts their regrets and adds our own reach to their strategy sums whatever the
+    // opponent's reach (`zero_opponent`). Reach is never negative, so the max is a branch-free test.
     let pruned = !matches!(node, Node::Action(a) if a.player == trav);
-    if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+    if pruned && no_reach(reach_o) {
         out.fill(0.0);
-        return;
+        if zero_opponent(g, node, trav, reach_t, reach_o, d, pay) {
+            return;
+        }
     }
     match node {
         Node::Fold {
@@ -269,7 +318,7 @@ pub(super) fn walk(
                     return;
                 }
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+                if child.first_player() != Some(trav) && no_reach(&ro) && no_reach(&rt) {
                     row.fill(0.0);
                 } else {
                     child.with(|child| walk(g, child, trav, &rt, &ro, d, pay.deal(c), row));
