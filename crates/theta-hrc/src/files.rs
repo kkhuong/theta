@@ -29,18 +29,16 @@ pub(crate) fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, Strin
 
 /// Writes to a temporary file next to `path` and moves it into place: theta's `.theta` format
 /// for a path ending in `.theta` or without an extension ([`wants_theta`]), HRC's `.hrcz`
-/// otherwise.
+/// otherwise. The `.hrcz` goes through `theta_save::write_file_atomically` (a temporary of this
+/// call's own, the last flush checked, synced before the rename). Until 2026-12-22 it was one
+/// shared `<path>.tmp` (two writers, or a stale one, clashed), flushed only on drop (a failed
+/// write was lost and the truncated file replaced the good one) and never synced.
 pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Result<(), String> {
     let path = path.as_ref();
     if wants_theta(path) {
         return save.write_theta_file(path, Options::default());
     }
-    let failed = |e: std::io::Error| format!("{}: {e}", path.display());
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".tmp");
-    let file = std::fs::File::create(&temporary).map_err(failed)?;
-    format::write(save, std::io::BufWriter::new(file))?;
-    std::fs::rename(&temporary, path).map_err(failed)
+    theta_save::write_file_atomically(path, |out| format::write(save, out))
 }
 
 /// Converts between `.hrcz`/`.hrcv` and `.theta` by the output's extension (see [`wants_theta`]).
@@ -93,4 +91,25 @@ pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String
 pub fn settings_of_file(path: impl AsRef<std::path::Path>) -> Result<Value, String> {
     let text = settings_text_of_file(path.as_ref())?;
     serde_json::from_str(&format::bare_nan_to_null(&text)).map_err(|e| format!("settings.json: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `write_file` goes through a temporary file of its own: a `<path>.tmp` already there (another
+    /// writer's, or one left behind; here a folder, which no file can be created over) is not in its
+    /// way. Until 2026-12-22 every `.hrcz` write used that one name and failed ("Is a directory").
+    #[test]
+    fn write_file_uses_a_temporary_file_of_its_own() {
+        let dir = theta_runtime::tempdir::TempDir::new("hrc-files-write");
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/mc_hu_simple_tree.hrcz");
+        let save = read_file(fixture).unwrap();
+        let target = dir.join("hand.hrcz");
+        std::fs::create_dir_all(dir.join("hand.hrcz.tmp")).unwrap();
+        write_file(&save, &target).unwrap();
+        assert_eq!(read_file(&target).unwrap().nodes.len(), save.nodes.len());
+        let left: Vec<String> = std::fs::read_dir(&*dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(left.len(), 2, "only the file and the folder: {left:?}");
+    }
 }
