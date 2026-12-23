@@ -9,7 +9,7 @@
 # Where the heavy checks run (docs/agents.md section 9): Miri, AddressSanitizer and Kani locally by
 # scripts/unsafe-checks.sh (integrate.sh runs --changed; the heavy Kani harnesses only with --kani-heavy) and in CI
 # (.github/workflows/ci.yml: job `unsafe-checks`; kani.yml, called by ci.yml's `kani`). The Kani harnesses are listed
-# in scripts/unsafe-checks.sh (KANI_HARNESSES, with their CI groups) as well as in `kani` below.
+# in safety/kani_harnesses.toml (with the code each covers and its CI time) as well as in `kani` below.
 #
 # Fields (all required; a list names tests: `fn NAME` must exist in the crate; a string "none: ..." is a written
 # reason, four words or more, why that check cannot apply):
@@ -34,7 +34,7 @@ safety = "Every index is in range by the asserts at the top of showdown_into (re
 safe_variant = "sweep::showdown_into_checked (feature checked-kernels selects it in fast.rs): the same operations with checked indexing, the same bits"
 diff_test = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "showdown_keeps_tiny_and_balanced_masses"]
 miri = ["sweep_matches_checked_on_random_inputs", "showdown_keeps_tiny_and_balanced_masses", "a_small_river_tree_is_one_arena"]
-kani = ["sweep_add_stays_in_bounds", "sweep_minus_cards_stays_in_bounds", "sweep_scans_stay_in_bounds_1v1", "sweep_scans_stay_in_bounds_1v2", "sweep_scans_stay_in_bounds_1v3", "sweep_scans_stay_in_bounds_2v1", "sweep_scans_stay_in_bounds_2v2", "sweep_scans_stay_in_bounds_2v3", "sweep_scans_stay_in_bounds_3v1", "sweep_scans_stay_in_bounds_3v2", "sweep_scans_stay_in_bounds_3v3", "sweep_values_stay_in_bounds_1v1", "sweep_values_stay_in_bounds_1v2", "sweep_values_stay_in_bounds_1v3", "sweep_values_stay_in_bounds_2v1", "sweep_values_stay_in_bounds_2v2", "sweep_values_stay_in_bounds_2v3", "sweep_values_stay_in_bounds_3v1", "sweep_values_stay_in_bounds_3v2", "sweep_values_stay_in_bounds_3v3"]
+kani = ["sweep_add_stays_in_bounds", "sweep_minus_cards_stays_in_bounds", "sweep_values_stay_in_bounds_1v1", "sweep_values_stay_in_bounds_1v2", "sweep_values_stay_in_bounds_1v3", "sweep_values_stay_in_bounds_2v1", "sweep_values_stay_in_bounds_2v2", "sweep_values_stay_in_bounds_2v3", "sweep_values_stay_in_bounds_3v1", "sweep_values_stay_in_bounds_3v2", "sweep_values_stay_in_bounds_3v3", "sweep_scans_stay_in_bounds_1v1", "sweep_scans_stay_in_bounds_1v2", "sweep_scans_stay_in_bounds_1v3", "sweep_scans_stay_in_bounds_2v1_24_seat0", "sweep_scans_stay_in_bounds_2v1_24_seat1", "sweep_scans_stay_in_bounds_2v1_22_seat0", "sweep_scans_stay_in_bounds_2v1_22_seat1", "sweep_scans_stay_in_bounds_2v2_24_seat0", "sweep_scans_stay_in_bounds_2v2_24_seat1", "sweep_scans_stay_in_bounds_2v2_22_seat0", "sweep_scans_stay_in_bounds_2v2_22_seat1", "sweep_scans_stay_in_bounds_2v3_24_seat0", "sweep_scans_stay_in_bounds_2v3_24_seat1", "sweep_scans_stay_in_bounds_2v3_22_seat0", "sweep_scans_stay_in_bounds_2v3_22_seat1", "sweep_scans_stay_in_bounds_3v1_246_seat0", "sweep_scans_stay_in_bounds_3v1_246_seat1", "sweep_scans_stay_in_bounds_3v1_224_seat0", "sweep_scans_stay_in_bounds_3v1_224_seat1", "sweep_scans_stay_in_bounds_3v1_244_seat0", "sweep_scans_stay_in_bounds_3v1_244_seat1", "sweep_scans_stay_in_bounds_3v1_222_seat0", "sweep_scans_stay_in_bounds_3v1_222_seat1", "sweep_scans_stay_in_bounds_3v2_246_seat0", "sweep_scans_stay_in_bounds_3v2_246_seat1", "sweep_scans_stay_in_bounds_3v2_224_seat0", "sweep_scans_stay_in_bounds_3v2_224_seat1", "sweep_scans_stay_in_bounds_3v2_244_seat0", "sweep_scans_stay_in_bounds_3v2_244_seat1", "sweep_scans_stay_in_bounds_3v2_222_seat0", "sweep_scans_stay_in_bounds_3v2_222_seat1", "sweep_scans_stay_in_bounds_3v3_246_seat0", "sweep_scans_stay_in_bounds_3v3_246_seat1", "sweep_scans_stay_in_bounds_3v3_224_seat0", "sweep_scans_stay_in_bounds_3v3_224_seat1", "sweep_scans_stay_in_bounds_3v3_244_seat0", "sweep_scans_stay_in_bounds_3v3_244_seat1", "sweep_scans_stay_in_bounds_3v3_222_seat0", "sweep_scans_stay_in_bounds_3v3_222_seat1"]
 asan = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "a_small_river_tree_is_one_arena"]
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -144,7 +144,7 @@ safety = "A block / chunk is one allocation (an anonymous private mapping from 1
 safe_variant = "crate::arena_checked (feature checked-kernels makes it crate::arena): every row, body and list in a Vec / Box of its own, the same API and accounting, no unsafe"
 diff_test = ["arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
 miri = ["arenas_match_on_random_operations", "rows_are_disjoint_contiguous_and_outlive_the_arena", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena"]
-kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spill_block_holds_its_row", "node_boxes_are_aligned_and_in_their_chunk", "node_seq_is_aligned_and_in_its_chunk"]
+kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spill_block_holds_its_row", "node_boxes_are_aligned_and_in_their_chunk", "node_seq_is_aligned_and_in_its_chunk_0", "node_seq_is_aligned_and_in_its_chunk_1", "node_seq_is_aligned_and_in_its_chunk_2", "node_seq_is_aligned_and_in_its_chunk_3"]
 asan = ["arenas_match_on_random_operations", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits", "a_small_river_tree_is_one_arena"]
 
 [[site]]
@@ -155,7 +155,7 @@ safety = "Each handle is the unique owner of its range (the bump allocators hand
 safe_variant = "crate::arena_checked (feature checked-kernels): Row = Box<[T]>, NodeBox = Box, Seq = Box<[T]>, the arena handles' sizes"
 diff_test = ["arenas_match_on_random_operations", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "an_arena_past_one_block_takes_the_rest_in_further_blocks"]
 miri = ["arenas_match_on_random_operations", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena", "an_arena_past_one_block_takes_the_rest_in_further_blocks"]
-kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spill_block_holds_its_row", "node_boxes_are_aligned_and_in_their_chunk", "node_seq_is_aligned_and_in_its_chunk"]
+kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spill_block_holds_its_row", "node_boxes_are_aligned_and_in_their_chunk", "node_seq_is_aligned_and_in_its_chunk_0", "node_seq_is_aligned_and_in_its_chunk_1", "node_seq_is_aligned_and_in_its_chunk_2", "node_seq_is_aligned_and_in_its_chunk_3"]
 asan = ["arenas_match_on_random_operations", "node_lists_and_boxes_own_their_values", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits"]
 
 # ------------------------------------------------------------------------------------------------------------------
