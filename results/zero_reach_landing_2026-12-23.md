@@ -58,3 +58,17 @@ plus the new `3bp_co_btn_Ts8c4d_b80_b200`). The 4 preflop flags on base come fro
   `golden_api` passes 6 of 6.
 - `scripts/pre-ci.sh`: see below.
 - Not run here: Metal (no Mac); the Metal checks stay owed. CubeCL on NVIDIA not run in this task.
+
+## Independent review (owner's rule, 2026-12-23)
+
+A separate review agent that did not write the code read the whole source diff (origin/main to this branch's merge of
+the three branches) at commit 8aa27245. Findings: no confirmed bug. It checked that the CPU walks (fast, reference,
+variants, rnr_walk, gpu_split, multiway) apply one rule (a subtree is skipped only when neither player has reach; the
+traverser's regret discount and strategy-sum update run once per node), that nodelocked rows still learn, and that the
+Metal and CubeCL kernels match the CPU rule (by reading: Metal cannot be built here and the CubeCL feature could not
+be fetched offline; those checks stay owed, Metal on the Mac). `cargo check -p theta-postflop --tests --examples`
+gave no errors or warnings; the new zero-reach tests pass. Observations, none a bug: the two approved test
+relaxations (above) are looser than before; the walks do more work per iteration (they descend into opponent-dead
+subtrees when the traverser still has reach); `zero_opponent_reach.rs` `step()` has two match arms with the same body;
+one long comment in `gpu_multiway_check.rs`. rustfmt reports diffs in the touched postflop files, as it already
+did on origin/main for the same files (pre-ci: warning only).
