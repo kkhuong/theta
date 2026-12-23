@@ -290,6 +290,28 @@ fn kill_branch_takes_the_action_out_of_the_solve() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// `kill_branch` on the root or on a runout card: no walk can take either out of the solve (neither is a decision's
+/// action), so the command says so. Until 2026-12-22 both answered "kill_branch ok!", flagged the node, and the solve
+/// went on unchanged (the turn's 5h runout was still dealt and played).
+#[test]
+fn kill_branch_refuses_the_root_and_a_runout_card() {
+    let mut s = Session::new();
+    for l in [
+        "set_threads 2", "set_range OOP AA", "set_range IP KK", "set_board AcKd2h4s", "set_pot 0 0 100",
+        "set_eff_stack 100", "set_bet_sizes oop,turn,bet,100", "set_bet_sizes oop,river,bet,100",
+    ] {
+        run(&mut s, l);
+    }
+    assert!(run(&mut s, "build_tree").starts_with("build_tree ok"));
+    for path in ["r:0", "r:0:c:c:5h"] {
+        let r = run(&mut s, &format!("kill_branch {path}"));
+        assert!(!r.starts_with("kill_branch ok!") && r.contains("not one"), "kill_branch {path}: {r}");
+    }
+    assert_eq!(run(&mut s, "list_nodes_with_flag_on DEAD_BRANCH 5"), "\nTotal: 0\n");
+    // A decision's action still is taken out.
+    assert_eq!(run(&mut s, "kill_branch r:0:c:c:5h:b100"), "kill_branch ok!\n");
+}
+
 /// A nodelock holds: IP's r:0:c locked to bet every combo (also the air), then OOP's best answer is to call
 /// AcQh every time (+50 against half value, half air, vs 0 for a fold). Every walk, and the lock still reads back.
 #[test]

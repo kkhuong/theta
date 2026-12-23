@@ -136,6 +136,8 @@ A4o A4s K4s K4o Q4s Q4o J4s J4o T4o T4s 94s 94o 84o 84s 74s 74o 64o 64s 54o 54s 
 53o 43o 43s 33 A2s A2o K2s K2o Q2o Q2s J2o J2s T2o T2s 92o 92s 82s 82o 72o 72s \
 62o 62s 52o 52s 42o 42s 32o 32s 22 ";
 const NO_TREE: &str = "missing/incorrect tree";
+/// `kill_branch` on the root or on a runout card: only a decision's action can be taken out of the solve.
+const KILL_NOT_ACTION: &str = "kill_branch takes out a decision's action: the root and a runout card are not one";
 const BAD_ARG: &str = "incorrect or missing argument";
 const TOO_MANY: &str = "This command doesn't accept as many arguments";
 
@@ -3565,8 +3567,10 @@ impl Session {
     /// Further tokens are not read. When the node is a decision's child, every Pio walk (auto, v4_small,
     /// v4_large, pio_cfr, original_pio) plays that action at 0: the decision's strategy is renormalised over
     /// its live actions, the update sees the dead action as worse than every live one, and the reported
-    /// strategy holds 0 for it (`PioGame::dead_actions`). The flag on the root or on a runout is kept and
-    /// read by no walk. theta's own kernel (DCFR) does not read the flag.
+    /// strategy holds 0 for it (`PioGame::dead_actions`). The root and a runout card are not a decision's
+    /// action: refused (`KILL_NOT_ACTION`), nothing flagged. Until 2026-12-22 they answered ok and set a flag no
+    /// walk reads, so the solve went on as if nothing had been asked. theta's own kernel (DCFR) does not read
+    /// the flag.
     fn kill_branch(&mut self, args: &[&str]) -> Result<String, String> {
         let mut slot = self.game_lock();
         if slot.is_none() {
@@ -3581,6 +3585,20 @@ impl Session {
             return Err(RUNNING.into());
         }
         let idx = node_slots(&g.root, path).expect("path checked");
+        let Some((_, parent)) = idx.split_last() else {
+            return Err(KILL_NOT_ACTION.into());
+        };
+        let mut n = &g.root;
+        for &i in parent {
+            n = match n {
+                Node::Action(a) => &a.children[i as usize],
+                Node::Chance(c) => &c.children()[i as usize],
+                _ => unreachable!("node_slots walked this path"),
+            };
+        }
+        if !matches!(n, Node::Action(_)) {
+            return Err(KILL_NOT_ACTION.into());
+        }
         g.set_flag(&idx, FLAG_DEAD);
         Ok("kill_branch ok!".into())
     }
@@ -18240,16 +18258,11 @@ TOTAL: 6
         assert!(!text(s.execute("kill_branch r:0:nope")).contains(RUNNING));
         assert!(text(s.execute("kill_branch r:0")).contains(RUNNING));
         s.gate.finish();
-        assert!(text(s.execute("kill_branch r:0 extra")).starts_with("kill_branch ok!"));
-        assert_eq!(
-            text(s.execute("list_nodes_with_flag_on DEAD_BRANCH 5")),
-            "r:0\n\nTotal: 1\n"
-        );
-        assert!(text(s.execute("kill_branch r:0:c")).starts_with("kill_branch ok!"));
-        let dead = text(s.execute("list_nodes_with_flag_on DEAD_BRANCH 5"));
-        assert!(dead.contains("r:0\n"), "{dead}");
-        assert!(dead.contains("r:0:c\n"), "{dead}");
-        assert!(dead.ends_with("\nTotal: 2\n"), "{dead}");
+        // The root is no decision's action: refused, nothing flagged.
+        assert!(text(s.execute("kill_branch r:0 extra")).contains(KILL_NOT_ACTION));
+        assert_eq!(text(s.execute("list_nodes_with_flag_on DEAD_BRANCH 5")), "\nTotal: 0\n");
+        assert!(text(s.execute("kill_branch r:0:c extra")).starts_with("kill_branch ok!"));
+        assert_eq!(text(s.execute("list_nodes_with_flag_on DEAD_BRANCH 5")), "r:0:c\n\nTotal: 1\n");
     }
 
     fn marked_at(s: &Session, path: &str) -> bool {
