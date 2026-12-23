@@ -232,11 +232,14 @@ struct Vals {
 
 /// One flop, or one card under a flop: its classes, both decisions' frequencies with their weights, both players'
 /// numbers.
+/// One side's decision: (action key, frequency) for each action, and the weight.
+type Side = Option<(Vec<(String, f64)>, f64)>;
+
 struct Point {
     flop: String,
     classes: Vec<(String, &'static str)>,
     /// OOP's first decision and IP's after OOP checks: (action key, frequency) and the weight.
-    sides: [Option<(Vec<(String, f64)>, f64)>; 2],
+    sides: [Side; 2],
     vals: Option<([Vals; 2], f64)>,
 }
 
@@ -283,14 +286,14 @@ impl Acc {
         self.flops.insert(p.flop.clone());
         self.members.push(i);
         self.points += 1;
-        for s in 0..2 {
-            if self.side_f[s].len() < keys[s].len() {
-                self.side_f[s].resize(keys[s].len(), 0.0);
+        for (s, keys_s) in keys.iter().enumerate() {
+            if self.side_f[s].len() < keys_s.len() {
+                self.side_f[s].resize(keys_s.len(), 0.0);
             }
             if let Some((list, w)) = &p.sides[s] {
                 self.side_w[s] += w;
                 for (key, f) in list {
-                    if let Some(k) = keys[s].iter().position(|x| x == key) {
+                    if let Some(k) = keys_s.iter().position(|x| x == key) {
                         self.side_f[s][k] += w * f;
                     }
                 }
@@ -298,12 +301,12 @@ impl Acc {
         }
         if let Some((v, w)) = &p.vals {
             self.val_w += w;
-            for s in 0..2 {
-                self.ev[s] += w * v[s].ev;
-                self.eq[s] += w * v[s].eq;
+            for (s, vs) in v.iter().enumerate() {
+                self.ev[s] += w * vs.ev;
+                self.eq[s] += w * vs.eq;
                 // EQR of the class = Σ(EV + invested) / Σ(EQ x pot): each node's EQR weighted by its EQ x pot.
-                if let Some(e) = v[s].eqr.filter(|e| e.is_finite()) {
-                    let d = w * v[s].eq * v[s].pot;
+                if let Some(e) = vs.eqr.filter(|e| e.is_finite()) {
+                    let d = w * vs.eq * vs.pot;
                     if d.is_finite() && d > 0.0 {
                         self.eqr_num[s] += d * e;
                         self.eqr_den[s] += d;
