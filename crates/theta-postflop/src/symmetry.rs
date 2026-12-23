@@ -56,6 +56,12 @@ impl Game {
         if !self.reduced {
             return Ok(());
         }
+        // A dead-card river's subtree stands for other cards too (`Builder::dead_rivers`): anything attached goes on
+        // the full tree.
+        if has_dead_rivers(&self.root) {
+            self.expand_isomorphic();
+            return Ok(());
+        }
         let at = self.walk_path(path)?;
         let Node::Action(a) = at.node else {
             return Err(format!("{path} is not a decision"));
@@ -84,7 +90,14 @@ impl Game {
                 _ => true,
             }
         }
-        !self.reduced || walk(self, &self.root)
+        fn attached(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.extra.is_some() || a.children.iter().any(attached),
+                Node::Chance(c) => c.built_children().iter().any(attached),
+                _ => false,
+            }
+        }
+        !self.reduced || (walk(self, &self.root) && !(has_dead_rivers(&self.root) && attached(&self.root)))
     }
 
     /// `attachments_symmetric`, or the full tree.
@@ -92,5 +105,14 @@ impl Game {
         if !self.attachments_symmetric() {
             self.expand_isomorphic();
         }
+    }
+}
+
+/// Whether a reduced tree holds dead-card rivers (`tree::IDENTITY_PAIR` mirrors; `Builder::dead_rivers`).
+pub(super) fn has_dead_rivers(n: &Node) -> bool {
+    match n {
+        Node::Action(a) => a.children.iter().any(has_dead_rivers),
+        Node::Chance(c) => c.mirrors.iter().any(|m| m.pair == crate::tree::IDENTITY_PAIR) || c.built_children().iter().any(has_dead_rivers),
+        _ => false,
     }
 }
