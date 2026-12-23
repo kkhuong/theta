@@ -1,0 +1,15 @@
+Wed Dec 23 00:03:19 PST 2026
+ 0:03  up 32 days,  6:55, 3 users, load averages: 63.79 59.33 56.80
+{"run": 0, "bunching": "none", "seconds": 9.09}
+{"run": 0, "bunching": "folded", "seconds": 16.75}
+{"run": 1, "bunching": "none", "seconds": 9.31}
+{"run": 1, "bunching": "folded", "seconds": 17.27}
+{"run": 2, "bunching": "none", "seconds": 9.32}
+{"run": 2, "bunching": "folded", "seconds": 16.94}
+{"run": 3, "bunching": "none", "seconds": 8.57}
+{"run": 3, "bunching": "folded", "seconds": 15.88}
+{"run": 4, "bunching": "none", "seconds": 8.17}
+{"run": 4, "bunching": "folded", "seconds": 15.81}
+{"players": 9, "iterations": 300, "runs": 5, "nodes": 384, "none_median": 9.09, "none_range": [8.17, 9.32], "folded_median": 16.75, "folded_range": [15.81, 17.27], "ev0_none_chips": 19.976, "ev0_folded_chips": 19.971}
+Wed Dec 23 00:05:27 PST 2026
+ 0:05  up 32 days,  6:58, 3 users, load averages: 65.22 61.27 57.91
