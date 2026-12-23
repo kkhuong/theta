@@ -25,8 +25,8 @@ solves. Program: `crates/theta-postflop/examples/tree_study.rs` (`tree_study lis
 - **Noise.** Both sides are exact best responses, so the only error is how far F's own strategy is from F's equilibrium:
   the true loss lies between the number shown and that number plus F's gap for that player (`noise_band_bb` in the raw
   lines; at most F's exploitability).
-- **Check of the method.** Nodelocking F's own tree into F (`--trees full`) must lose exactly 0 for both players (every
-  decision maps to itself): see "Validation" below.
+- **Check of the method.** Nodelocking F's own solved strategy into F (`--trees self`) must lose exactly 0 for both
+  players (every decision maps to itself): see "Validation" below.
 - **Ante:** none. Pots are blinds plus the open (and the 3-bet): chip EV.
 - Time and memory saved: S's solve time and tree memory against F's at the same accuracy (the Mac was heavily loaded by
   other jobs, so the times are rough; the memory is exact).
@@ -41,7 +41,31 @@ RESULTS
 
 ## Validation
 
-VALIDATION
+Status on 2026-12-22 (the Mac was shared with several build and data jobs; the gate held most solves for hours on
+memory and disk):
+
+- **Found: b200 stalls the solve.** With b200 offered beside the smaller sizes, the reference tree on 3bp100_co_btn_t84r
+  stopped converging: IP's best-response gain stayed at about 17 chips (1.7 bb, about 10 % of the pot) from iteration 50 to
+  1500 while OOP's fell to 0, total exploitability 4.85 % of the pot after 1500 iterations; IP after a check used b35, b44
+  and b58 about a third of the time each and never checked back. Probes (`tree_study probe SPOT TREE ITERS`, exploitability
+  and both players' gaps every 50 iterations):
+
+  | aggressor's flop sizes | 50 it | 100 it | 150 it | 300 it |
+  |---|---|---|---|---|
+  | b20 … b150 + b200 (old F) | 6.54 % | 5.40 % | 5.10 % | 4.92 % (IP gap stuck at 17 chips) |
+  | b25 … b150 + b200 (drop_20) | 6.76 % | 5.78 % | 5.40 % | |
+  | b20 … b150 (drop_200) | 2.88 % | 0.91 % | | |
+  | b33 + b150 | 2.91 % | 0.85 % | 0.34 % | |
+  | b200 alone | 1.79 % | 0.46 % | 0.21 % | 0.12 % at 200 |
+
+  So b200 alone is fine and every size but b200 is fine; the combination stalls. The reference tree now leaves b200 out,
+  and the stall is reported as a solver issue to investigate (the quality suite should get a spot for it once explained).
+  Not yet known whether the cause is the tree or the solver.
+- **Self check** (`--trees self`) is built into the program; its run on the 3-bet pots was queued behind the gate and is
+  in the raw files if it finished.
+- An earlier check that re-solved F as S found nonzero "losses" (OOP 0.03 bb, IP 0.80 bb) with about 11,800 decisions
+  per player falling back to the reference strategy; that run used the stalled b200 tree, so the IP number is mostly F's
+  own gap. The fallback reasons are now printed (first three) to finish this check.
 
 ## Not run on the Mac: the SRP spots (pod job)
 
