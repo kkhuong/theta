@@ -2251,7 +2251,12 @@ impl CubeclSolver {
         // The unchecked launch only for a plan whose every index is in range (`bounds::check`); any other plan runs
         // checked, saying why (a debug build stops: a plan that fails is a planner bug).
         let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
-        let unchecked = want_unchecked && {
+        // `bounds::check` proves the f32 sweep's workgroup indices only: the split sums' lo halves are not covered, so
+        // they always run checked.
+        if want_unchecked && shape.split {
+            eprintln!("theta: the CubeCL kernel runs bounds-checked: the unchecked launch is not proven for the split sums");
+        }
+        let unchecked = want_unchecked && !shape.split && {
             match check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len())) {
                 Ok(()) => true,
                 Err(e) => {

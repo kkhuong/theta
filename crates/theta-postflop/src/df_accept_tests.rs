@@ -24,7 +24,8 @@ fn cfg(board: &str, stack: f64) -> TreeConfig {
 
 const WIDE: &str = "22+,A2+,K2+,Q2+,J2+,T2+,92+,82s+,72s+,62s+,52s+,42s+,32s";
 
-type Run = (&'static str, fn(&mut Game, u32) -> Result<(), String>);
+/// A kernel: run `n` iterations on the game and write it back; Ok(whether its terminal sums were split).
+type Run = (&'static str, fn(&mut Game, u32) -> Result<bool, String>);
 
 fn kernels() -> Vec<Run> {
     #[allow(unused_mut)]
@@ -34,13 +35,16 @@ fn kernels() -> Vec<Run> {
         ("breadth-first", (|g, n| {
             let mut s = crate::gpu::GpuSolver::new(g)?;
             s.iterate(n)?;
-            s.finish(g)
-        }) as fn(&mut Game, u32) -> Result<(), String>),
+            let split = s.split_sums();
+            s.finish(g)?;
+            Ok(split)
+        }) as fn(&mut Game, u32) -> Result<bool, String>),
         ("subtree", |g, n| {
             let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
             s.iterate(n)?;
+            let split = s.split_sums();
             s.finish(g);
-            Ok(())
+            Ok(split)
         }),
     ]);
     #[cfg(feature = "gpu-cubecl")]
@@ -51,7 +55,9 @@ fn kernels() -> Vec<Run> {
             eprintln!("DF-ACCEPT cubecl sums: {}", s.sums_note().unwrap_or("split"));
         }
         s.iterate(n)?;
-        s.finish(g)
+        let split = s.split_sums();
+        s.finish(g)?;
+        Ok(split)
     }));
     v
 }
@@ -106,12 +112,16 @@ fn df_interior_tiny_compatible_mass() {
     cpu.iterate();
     let (na, rc, _) = at(&cpu, path);
     let n = cpu.t.hands[1].len();
+    let mut bad: Vec<String> = vec![];
     for (k, run) in kernels() {
         let (mut g, _) = make();
-        if let Err(e) = run(&mut g, 1) {
-            eprintln!("DF-ACCEPT {sums} | {k}: refused ({e})");
-            continue;
-        }
+        let split = match run(&mut g, 1) {
+            Ok(split) => split,
+            Err(e) => {
+                eprintln!("DF-ACCEPT {sums} | {k}: refused ({e})");
+                continue;
+            }
+        };
         let (_, rg, _) = at(&g, path);
         let (mut worst_as, mut worst_other) = (0f32, 0f32);
         for (h, hand) in cpu.t.hands[1].iter().enumerate() {
@@ -123,6 +133,11 @@ fn df_interior_tiny_compatible_mass() {
             if is_as(hand) { worst_as = worst_as.max(gap) } else { worst_other = worst_other.max(gap) }
         }
         eprintln!("DF-ACCEPT {sums} | one iteration | {k} at {path}: IP hands holding As {worst_as:.2e} of the hand's own row; other hands {worst_other:.2e}");
+        // Split sums: the tiny compatible mass costs no precision (measured 2.2e-7 / 2.9e-7 on Metal; f32 1.6e-3 / 2.9e-3).
+        if split {
+            bad.extend((worst_as > 1e-5).then(|| format!("{k}: one iteration, IP hands holding As {worst_as:.2e} of their row with split sums")));
+            bad.extend((worst_other > 1e-5).then(|| format!("{k}: one iteration, other hands {worst_other:.2e} of their row with split sums")));
+        }
     }
     // A whole solve: the average strategy at the node (probability points) and each IP hand's root EV (% of the pot)
     // against the CPU's own solve, and the exploitability.
@@ -136,10 +151,13 @@ fn df_interior_tiny_compatible_mass() {
     let pot = cpu.cfg.pot;
     for (k, run) in kernels() {
         let (mut g, _) = make();
-        if let Err(e) = run(&mut g, iters) {
-            eprintln!("DF-ACCEPT {sums} | {k}: refused ({e})");
-            continue;
-        }
+        let split = match run(&mut g, iters) {
+            Ok(split) => split,
+            Err(e) => {
+                eprintln!("DF-ACCEPT {sums} | {k}: refused ({e})");
+                continue;
+            }
+        };
         let (_, _, sg) = at(&g, path);
         let (eg, hg) = (g.exploitability_fast().0, g.hand_evs_fast(1));
         let (mut s_as, mut s_other, mut e_as, mut e_other) = (0f32, 0f32, 0f64, 0f64);
@@ -157,7 +175,12 @@ fn df_interior_tiny_compatible_mass() {
             eg * 100.0 / pot,
             ec * 100.0 / pot
         );
+        // Split sums: the CPU's strategy at the node within 0.05 points (measured 0.000; f32 breadth-first 0.164).
+        if split && s_as.max(s_other) > 0.05 {
+            bad.push(format!("{k}: {iters} iterations, strategy gap at {path} As {s_as:.3} other {s_other:.3} points with split sums"));
+        }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// Split sums required (`THETA_GPU_SUMS=split`): the run reports its sums, and a kernel that would use f32 refuses (CubeCL on a 32 KB device
