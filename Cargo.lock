@@ -4511,7 +4511,6 @@ dependencies = [
  "sha2 0.10.9",
  "theta-cards",
  "theta-payout",
- "theta-postflop",
  "theta-runtime",
  "zstd",
 ]
@@ -4520,10 +4519,12 @@ dependencies = [
 name = "theta-runtime"
 version = "0.1.0"
 dependencies = [
+ "cubecl",
  "libc",
  "libm",
  "objc2",
  "objc2-metal",
+ "rayon",
  "serde_json",
 ]
 

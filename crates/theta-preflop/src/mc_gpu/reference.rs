@@ -95,7 +95,7 @@ impl Cards {
 
 /// The seven-card evaluator on card indexes (`rank * 4 + suit`): `theta_cards::eval::evaluate` in 32-bit words. A
 /// strength, 1..=7462.
-pub fn eval7(cards: &[u32; 7], evtab: &[u32], hashoff: &[u32]) -> u32 {
+pub fn strength7(cards: &[u32; 7], evtab: &[u32], hashoff: &[u32]) -> u32 {
     let table = |i: u32| (evtab[(i >> 1) as usize] >> ((i & 1) * 16)) & 0xFFFF;
     let mut suit = [0u32; 4];
     let mut suits = [0u32; 4];
@@ -250,7 +250,7 @@ impl Walk<'_> {
             board[3],
             board[4],
         ];
-        eval7(&cards, &self.plan.evtab, &self.plan.hashoff)
+        strength7(&cards, &self.plan.evtab, &self.plan.hashoff)
     }
 
     /// The outcome of the showdown at end `node` over strengths `str_of` (per seat), as `End::outcome`.

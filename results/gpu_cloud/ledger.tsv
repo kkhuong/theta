@@ -50,3 +50,6 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-22T16:32:17Z	st9me7lqiiwybt	CPU cpu3c x16	secure	0.48	50	0.400	estimate (rate x minutes)	-	
 2026-12-22T17:11:29Z	17xdgpc0abi63h	CPU cpu3c x16	secure	0.48	37	0.296	estimate (rate x minutes)	-	
 2026-12-22T20:16:31Z	wpr6nx73qgltsn	CPU cpu3c x16	secure	0.48	42	0.336	estimate (rate x minutes)	-	
+2026-12-23T17:06:06Z	wqn3wde3u5x381	NVIDIA GeForce RTX 4090	community	0.34	21	0.119	estimate (rate x minutes)	-	container never started (exec 502, empty log after 17 min)
+2026-12-23T17:09:17Z	buh487ftr3y1pn	NVIDIA L4	secure	0.69	2	0.023	estimate (rate x minutes)	-	patch failed
+2026-12-23T17:11:25Z	bblqmv651ye596	NVIDIA L4	secure	0.69	2	0.023	estimate (rate x minutes)	-	patch failed

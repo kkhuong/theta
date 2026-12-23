@@ -3,7 +3,7 @@
 //! (`cubecl_backend::tests`, `metal::tests`) compare their logs with the twin's.
 
 use super::accuracy::{self, gap, spread};
-use super::reference::{eval7, run, Reference, Stream};
+use super::reference::{strength7, run, Reference, Stream};
 use super::*;
 use crate::mc::McSolver;
 
@@ -17,7 +17,7 @@ pub(crate) fn plan_of(spot: &accuracy::Spot, runouts: u32) -> (McSolver, Plan) {
 }
 
 #[test]
-fn eval7_is_the_cpu_evaluator() {
+fn strength7_is_the_cpu_evaluator() {
     let plan = accuracy::spots(true)[0].solver(1, 1).gpu_plan().unwrap();
     let mut rng = Stream { key: 12345, ctr: 0 };
     let mut seen = [0u32; 9];
@@ -42,7 +42,7 @@ fn eval7_is_the_cpu_evaluator() {
             }
         }
         let want = crate::eval::evaluate(set);
-        let got = eval7(&cards, &plan.evtab, &plan.hashoff);
+        let got = strength7(&cards, &plan.evtab, &plan.hashoff);
         assert_eq!(got as i16, want, "{cards:?}");
         seen[crate::eval::strength_category(want) as usize] += 1;
     }

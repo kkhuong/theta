@@ -237,7 +237,8 @@ done
 # file over API_MAX_LINES lines is feature logic to move to a service, engine or compatibility crate, unless it is
 # listed in API_LARGE with its reason (file@reason, one per line).
 API_MAX_LINES=1000
-API_LARGE='crates/theta-api/src/nash/args.rs@the request types of nash (HRC'"'"'s whole hand setup) and their conversion to engine settings'
+API_LARGE='crates/theta-api/src/nash/args.rs@the request types of nash (HRC'"'"'s whole hand setup) and their conversion to engine settings
+crates/theta-api/src/nash/montecarlo.rs@the Monte Carlo operation (its options, nodelocks, sampling steps and report); the device decision and the GPU run are in theta-preflop (mc/gpu.rs), 1021 lines on 2026-12-23 of which the GPU wiring is about 25'
 for f in $(find crates/theta-api/src -name '*.rs' | grep -v -e '_tests\.rs$' -e '/tests\.rs$' | sort); do
   n=$(wc -l < "$f" | tr -d ' ')
   [ "$n" -gt "$API_MAX_LINES" ] || continue
@@ -260,11 +261,13 @@ say "== 4 unsafe: outside the allowed modules (docs/ARCHITECTURE.md, Guardrails)
 #   theta-postflop  gpu_cubecl.rs                                     the CubeCL prototype (feature gpu-cubecl; 2026-12-20)
 #   theta-postflop  sweep.rs                                          the showdown sweep's unchecked reads (measured faster)
 #   theta-preflop   native/mapped.rs                                  the preflop tables' file mapping
+#   theta-preflop   mc_gpu/metal.rs                                   the Monte Carlo kernel's Metal host (feature gpu, macOS; 2026-12-23)
+#   theta-runtime   cubecl_device.rs                                  CubeBuf::arg, the CubeCL buffer's one unsafe call (moved from theta-postflop 2026-12-23)
 #   theta-runtime   os.rs                                             OS calls: memory, CPU time, stop signals
 #   theta-runtime   scoped.rs                                         a borrowed callback lent to deeper calls
 #   theta-pio       os.rs                                             the UPI session's OS calls (memory, cycles, strerror)
 #   theta-script    snapshot.rs                                       a position that owns its hand setup (self-reference)
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-preflop/src/nash_gpu/metal\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-preflop/src/nash_gpu/metal\.rs$|^crates/theta-preflop/src/mc_gpu/metal\.rs$|^crates/theta-runtime/src/(os|scoped|cubecl_device)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')

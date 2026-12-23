@@ -1,5 +1,5 @@
 //! The preflop Monte Carlo kernel in CubeCL (feature `gpu-cubecl`): CUDA on NVIDIA, wgpu (Vulkan, DX12) elsewhere, on the
-//! device `theta_postflop::gpu_cubecl::device` chooses (the process's one device, `THETA_CUBECL_RUNTIME` and
+//! device `theta_runtime::cubecl_device::device` chooses (the process's one device, `THETA_CUBECL_RUNTIME` and
 //! `THETA_GPU_ADAPTER` as for the postflop kernel). One `#[cube]` kernel, [`walk`], one thread per deal: the safe twin's
 //! operations (`reference.rs`) in the same order on the same arrays, with 32-bit words only (no u64: WGSL has none), so
 //! its log is the twin's entry for entry; the tests compare them bit for bit.
@@ -16,7 +16,7 @@
 
 use super::*;
 use cubecl::prelude::*;
-use theta_postflop::gpu_cubecl::{device, CubeBuf, DeviceInfo};
+use theta_runtime::cubecl_device::{device, CubeBuf, DeviceInfo};
 
 // The per-deal scratch (`me`), in words: the twin's `Walk` fields.
 const HANDS: usize = 0; // MAX_SEATS combos
@@ -122,7 +122,7 @@ fn draw_card(me: &mut Array<u32>, o: usize, m: usize, fault: &mut Array<u32>) ->
     card
 }
 
-/// `theta_cards::eval::evaluate` on the seven cards at `me[C7..]`, 32-bit words (`reference::eval7`).
+/// `theta_cards::eval::evaluate` on the seven cards at `me[C7..]`, 32-bit words (`reference::strength7`).
 #[cube]
 fn eval7(me: &mut Array<u32>, evtab: &[u32], hashoff: &[u32]) -> u32 {
     for i in 0..21usize {

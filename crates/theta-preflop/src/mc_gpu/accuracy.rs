@@ -46,7 +46,7 @@ fn chip() -> EquityModel {
     EquityModel::ChipEv { rake: None }
 }
 
-fn icm(n: usize) -> EquityModel {
+fn icm_model(n: usize) -> EquityModel {
     EquityModel::Icm {
         payouts: [50.0, 30.0, 20.0, 10.0, 5.0][..n.min(5)].to_vec(),
         bounty: None,
@@ -100,7 +100,7 @@ pub fn spots(small: bool) -> Vec<Spot> {
     add(
         "icm3_push_reg0125",
         setup(&[15.0, 9.0, 6.0], 0.125, reg, false),
-        icm(3),
+        icm_model(3),
         3,
         &push,
         200_000,
@@ -125,7 +125,7 @@ pub fn spots(small: bool) -> Vec<Spot> {
         add(
             "icm3_raise_bba1",
             setup(&[15.0, 9.0, 6.0], 1.0, bba, false),
-            icm(3),
+            icm_model(3),
             3,
             &raise,
             400_000,
@@ -143,7 +143,7 @@ pub fn spots(small: bool) -> Vec<Spot> {
     add(
         "icm6_push_reg0125",
         setup(&[15.0, 9.0, 6.0, 12.0, 8.0, 10.0], 0.125, reg, false),
-        icm(3),
+        icm_model(3),
         6,
         &push,
         300_000,
@@ -168,7 +168,7 @@ pub fn spots(small: bool) -> Vec<Spot> {
         add(
             "icm6_raise_reg0125",
             setup(&[15.0, 9.0, 6.0, 12.0, 8.0, 10.0], 0.125, reg, false),
-            icm(3),
+            icm_model(3),
             3,
             &raise,
             600_000,
@@ -191,7 +191,7 @@ pub fn spots(small: bool) -> Vec<Spot> {
             bba,
             false,
         ),
-        icm(5),
+        icm_model(5),
         9,
         &push,
         400_000,
@@ -213,7 +213,7 @@ pub fn spots(small: bool) -> Vec<Spot> {
                 reg,
                 true,
             ),
-            icm(5),
+            icm_model(5),
             9,
             &push,
             400_000,

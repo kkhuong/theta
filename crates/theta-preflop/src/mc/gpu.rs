@@ -117,6 +117,39 @@ impl McSolver {
         g::class(self.setup.players(), self.allocated_bytes(), tournament).with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }))
     }
 
+    /// The device of this hand's sampling (class [`Self::gpu_class`]): the shared decision with this engine's refusals
+    /// (`requested` as `theta_runtime::device::requested` gives it), [`Self::use_gpu`] when it chose the GPU. Kept on
+    /// [`Self::run_device`] for the answer's `run` block, which is written when the device was asked for, the GPU takes
+    /// part, or the decision has a note or a warning.
+    pub fn choose_device(&mut self, requested: &str) -> Result<(), String> {
+        let class = self.gpu_class();
+        let d = g::decide(requested, &class, self.setup.compat, self.gpu_refusal())?;
+        if d.choice.uses_gpu() {
+            self.use_gpu(d.strict)?;
+        }
+        let mut run = theta_runtime::device::RunDevice::of(&d);
+        if d.choice.uses_gpu() {
+            run.gpu_kernel = Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "metal-mc" } else { "cubecl-mc" }.into());
+        }
+        if let Some(w) = &run.device_warning {
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            ONCE.call_once(|| eprintln!("theta: {w}"));
+        }
+        let shown = requested != "auto" || d.choice.uses_gpu() || run.device_note.is_some() || run.device_warning.is_some();
+        self.run_device = shown.then_some(run);
+        Ok(())
+    }
+
+    /// The answer's `run` block: the decision, and a GPU failure mid-run (the rest ran on the CPU).
+    pub fn run_block(&self) -> Option<serde_json::Value> {
+        let mut run = self.run_device.clone()?;
+        if let Some(why) = self.gpu().and_then(|g| g.failure()) {
+            run.gpu_failure = Some(serde_json::json!({"device": "gpu", "error": why}));
+            run.device = "cpu".into();
+        }
+        Some(run.to_json())
+    }
+
     /// The deals of this hand from now on on the GPU (the decision is the caller's: `mc_gpu::decide`). `strict`
     /// (`gpu_only`): a GPU failure is then an error; otherwise the run goes on on the CPU from the failed batch
     /// ([`GpuPath::failure`] says why). Errors: the GPU refuses this hand (HRC's mode, what [`Self::gpu_refusal`] says), no

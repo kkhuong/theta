@@ -28,15 +28,27 @@ const EV_FLOOR: f64 = 2e-4;
 fn spots(profile: Profile) -> Vec<accuracy::Spot> {
     let all = accuracy::spots(false);
     let want: &[&str] = if profile == Profile::Thorough {
-        &["chip6_push_bba1", "icm6_push_reg0125", "chip3_raise_bba1_top", "icm9_push_bba1"]
+        &[
+            "chip6_push_bba1",
+            "icm6_push_reg0125",
+            "chip3_raise_bba1_top",
+            "icm9_push_bba1",
+        ]
     } else {
         &["chip6_push_bba1", "icm6_push_reg0125"]
     };
-    want.iter().filter_map(|w| all.iter().find(|s| s.name == *w).cloned()).collect()
+    want.iter()
+        .filter_map(|w| all.iter().find(|s| s.name == *w).cloned())
+        .collect()
 }
 
 /// Adds the `preflop.mc` classes to the device table (and costs and detail).
-pub(super) fn mc_classes(s: &mut Session, table: &mut Map<String, Value>, costs: &mut Map<String, Value>, detail: &mut Map<String, Value>) -> Result<(), String> {
+pub(super) fn mc_classes(
+    s: &mut Session,
+    table: &mut Map<String, Value>,
+    costs: &mut Map<String, Value>,
+    detail: &mut Map<String, Value>,
+) -> Result<(), String> {
     table.insert("preflop.mc/*".into(), json!("cpu"));
     let skip = if s.profile == Profile::Quick {
         Some("not measured by the quick profile (theta tune measures it)".to_string())
@@ -44,16 +56,28 @@ pub(super) fn mc_classes(s: &mut Session, table: &mut Map<String, Value>, costs:
         mc_gpu::refusal(Compat::Fixed).or_else(|| mc_gpu::ready().err())
     };
     if let Some(why) = skip {
-        detail.insert("preflop.mc/*".into(), json!({"choice": "cpu", "note": format!("preflop.mc: {why}")}));
+        detail.insert(
+            "preflop.mc/*".into(),
+            json!({"choice": "cpu", "note": format!("preflop.mc: {why}")}),
+        );
         note(s, &format!("preflop.mc classes: {why}: the CPU"));
         return Ok(());
     }
-    detail.insert("preflop.mc/*".into(), json!({"choice": "cpu", "note": "classes not measured: the CPU"}));
-    let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, 0);
+    detail.insert(
+        "preflop.mc/*".into(),
+        json!({"choice": "cpu", "note": "classes not measured: the CPU"}),
+    );
+    let threads = theta_preflop::resources::resolve_threads_for(
+        theta_preflop::tuning::Workload::MonteCarlo,
+        0,
+    );
     for spot in spots(s.profile) {
         s.check()?;
         if s.over_budget() {
-            note(s, "preflop.mc classes: not all measured, the calibration's time was used up");
+            note(
+                s,
+                "preflop.mc classes: not all measured, the calibration's time was used up",
+            );
             break;
         }
         let mut base = spot.solver(1, 8);
@@ -68,7 +92,10 @@ pub(super) fn mc_classes(s: &mut Session, table: &mut Map<String, Value>, costs:
             Ok((t.elapsed().as_secs_f64(), m))
         };
         if let Err(e) = base.use_gpu(true).and_then(|()| run(true, 1).map(|_| ())) {
-            detail.insert(class.clone(), json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}));
+            detail.insert(
+                class.clone(),
+                json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
+            );
             table.insert(class, json!("cpu"));
             continue;
         }
@@ -95,8 +122,14 @@ pub(super) fn mc_classes(s: &mut Session, table: &mut Map<String, Value>, costs:
             }
         }
         if let Some(e) = failed {
-            note(s, &format!("{class}: the GPU failed while timing, the CPU: {e}"));
-            detail.insert(class.clone(), json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}));
+            note(
+                s,
+                &format!("{class}: the GPU failed while timing, the CPU: {e}"),
+            );
+            detail.insert(
+                class.clone(),
+                json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
+            );
             table.insert(class, json!("cpu"));
             continue;
         }
@@ -107,7 +140,9 @@ pub(super) fn mc_classes(s: &mut Session, table: &mut Map<String, Value>, costs:
         let agrees = g.ev <= (2.0 * c.ev).max(EV_FLOOR) && g.strategy <= 2.0 * c.strategy.max(1e-3);
         let noise = |t: &[f64]| {
             let m = median(&mut t.to_vec());
-            let (lo, hi) = t.iter().fold((f64::INFINITY, 0.0f64), |(l, h), &x| (l.min(x), h.max(x)));
+            let (lo, hi) = t
+                .iter()
+                .fold((f64::INFINITY, 0.0f64), |(l, h), &x| (l.min(x), h.max(x)));
             (hi - lo) / 2.0 / m
         };
         let (ct, gt) = (median(&mut times[0].clone()), median(&mut times[1].clone()));
@@ -115,7 +150,11 @@ pub(super) fn mc_classes(s: &mut Session, table: &mut Map<String, Value>, costs:
         let win = 1.0 - gt / ct;
         let faster = agrees && win >= need;
         let choice = json!(if faster { "gpu" } else { "cpu" });
-        let ms = |t: &[f64]| t.iter().map(|x| (x * 1e4).round() / 10.0).collect::<Vec<_>>();
+        let ms = |t: &[f64]| {
+            t.iter()
+                .map(|x| (x * 1e4).round() / 10.0)
+                .collect::<Vec<_>>()
+        };
         table.insert(class.clone(), choice.clone());
         costs.insert(class.clone(), json!({"cpu": (ct / DEALS as f64 * 1e9).round() / 1e9, "gpu": (gt / DEALS as f64 * 1e9).round() / 1e9}));
         detail.insert(

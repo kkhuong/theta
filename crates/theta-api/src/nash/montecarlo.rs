@@ -780,31 +780,6 @@ fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64
     solver.sample_deals(deals, threads, a.seed)
 }
 
-/// The device of a Monte Carlo run (class `preflop.mc`: the sampled deals, walks and regret updates' arithmetic on the GPU, the
-/// updates applied by the CPU engine's own store): the shared decision with theta-preflop's refusals. Kept on the solver for
-/// the answer's `run` block, which is written when the device was asked for, the GPU takes part, or the decision has a note
-/// or a warning. Not for a hand that was already sampled (a loaded file keeps the CPU: its counters were made there).
-pub(super) fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
-    use theta_preflop::mc_gpu;
-    let requested = theta_runtime::device::requested(a.device.as_deref());
-    let class = solver.gpu_class();
-    let d = mc_gpu::decide(&requested, &class, solver.setup.compat, solver.gpu_refusal())?;
-    if d.choice.uses_gpu() {
-        solver.use_gpu(d.strict)?;
-    }
-    let mut run = theta_runtime::device::RunDevice::of(&d);
-    if d.choice.uses_gpu() {
-        run.gpu_kernel = Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "metal-mc" } else { "cubecl-mc" }.into());
-    }
-    if let Some(w) = &run.device_warning {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| eprintln!("theta: {w}"));
-    }
-    let shown = requested != "auto" || d.choice.uses_gpu() || run.device_note.is_some() || run.device_warning.is_some();
-    solver.run_device = shown.then_some(run);
-    Ok(())
-}
-
 /// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
 /// nodelock.
 pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
@@ -847,7 +822,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     // The device is decided once, before the first deal; a loaded or already sampled hand stays as it is.
     if solver.iterations == 0 && solver.gpu().is_none() && solver.run_device.is_none() {
-        choose_device(a, solver)?;
+        solver.choose_device(&theta_runtime::device::requested(a.device.as_deref()))?;
     }
     // The closures the branch and step code take cannot fail: the first failure (a strict GPU run's) is kept and ends the
     // call after them.
@@ -981,14 +956,8 @@ pub(super) fn report_monte_carlo(
     if cancelled {
         value["cancelled"] = json!(true);
     }
-    if let Some(mut run) = solver.run_device.clone() {
-        if let Some(g) = solver.gpu() {
-            if let Some(why) = g.failure() {
-                run.gpu_failure = Some(json!({"device": "gpu", "error": why}));
-                run.device = "cpu".into();
-            }
-        }
-        value["run"] = run.to_json();
+    if let Some(run) = solver.run_block() {
+        value["run"] = run;
     }
     if let Some(view) = view {
         value["board"] = json!(Board { streets: view.boards.clone() }.to_string_by_street());

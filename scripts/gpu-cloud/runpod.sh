@@ -369,19 +369,20 @@ cmd_launch() {
   cmd_launch
 }
 
-# --bundle: the tarball (gzip) as base64 in pieces of 400 KB, each cut into arguments of 4000 characters of one exec call
+# --bundle: the tarball (gzip) as base64 in pieces of 96 KB, each cut into arguments of 4000 characters of one exec call
 # (`POST /v2/pods/{id}/exec`: at most 256 arguments of 4096), appended to /root/bundle.b64, then decoded, checked against its
 # sha256 and unpacked into /opt/theta, where the waiting pod command goes on.
 push_bundle() { # pod
   local pod=$1 b64 n i chunk body sum
   b64=$(base64 < "$BUNDLE" | tr -d '\n'); sum=$(sha256sum "$BUNDLE" | cut -d' ' -f1); n=${#b64}
   api POST "$V2/pods/$pod/exec" '{"command": ["sh", "-c", "rm -f /root/bundle.b64; touch /root/bundle.b64"], "timeoutSeconds": 20}' > /dev/null || { note "exec failed on $pod"; return 1; }
-  for ((i = 0; i < n; i += 400000)); do
-    chunk=${b64:i:400000}
-    body=$(jq -cn --arg c "$chunk" '{command: (["sh", "-c", "for a in \"$@\"; do printf %s \"$a\"; done >> /root/bundle.b64", "sh"] + [range(0; ($c | length); 4000) as $k | $c[$k:$k + 4000]]), timeoutSeconds: 60}')
+  # A call's body is an argument of curl (at most ~128 KB on Linux): 96,000 characters of base64 per call, 24 arguments of 4000.
+  for ((i = 0; i < n; i += 96000)); do
+    chunk=${b64:i:96000}
+    body=$(printf '%s' "$chunk" | jq -Rsc '{command: (["sh", "-c", "for a in \"$@\"; do printf %s \"$a\"; done >> /root/bundle.b64", "sh"] + [range(0; length; 4000) as $k | .[$k:$k + 4000]]), timeoutSeconds: 20}')
     api POST "$V2/pods/$pod/exec" "$body" > /dev/null || { note "the bundle's piece at $i did not reach $pod"; return 1; }
   done
-  body=$(jq -cn --arg s "$sum" '{command: ["sh", "-c", "base64 -d /root/bundle.b64 > /root/bundle.tgz && [ \"$(sha256sum /root/bundle.tgz | cut -d\" \" -f1)\" = \"$1\" ] && tar xzf /root/bundle.tgz -C /opt/theta && touch /root/bundle.ok && echo THETA-BUNDLE-OK", "sh", $s], timeoutSeconds: 120}')
+  body=$(jq -cn --arg s "$sum" '{command: ["sh", "-c", "base64 -d /root/bundle.b64 > /root/bundle.tgz && [ \"$(sha256sum /root/bundle.tgz | cut -d\" \" -f1)\" = \"$1\" ] && tar xzf /root/bundle.tgz -C /opt/theta && touch /root/bundle.ok && echo THETA-BUNDLE-OK", "sh", $s], timeoutSeconds: 25}')
   api POST "$V2/pods/$pod/exec" "$body" | jq -r '.stdout // ""' | grep -q THETA-BUNDLE-OK || { note "the bundle did not unpack on $pod"; return 1; }
   note "bundle on $pod ($(wc -c < "$BUNDLE") bytes gzip, through exec)"
 }

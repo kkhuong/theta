@@ -17,10 +17,10 @@ checked-kernels = []
 # Off by default: other platforms never see these dependencies.
 gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/metal"]
 # The preflop Monte Carlo kernel in CubeCL (`mc_gpu::cubecl_backend`; class `preflop.mc`): CUDA on NVIDIA, wgpu (Vulkan, DX12) elsewhere,
-# through theta-postflop's device choice. Off by default. Macs use the native Metal kernel (feature `gpu`).
-gpu-cubecl = ["dep:cubecl", "cubecl/wgpu", "dep:theta-postflop", "theta-postflop/gpu-cubecl"]
-gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-postflop/gpu-cubecl-cuda"]
-gpu-cubecl-metal = ["gpu-cubecl", "cubecl/metal-native", "theta-postflop/gpu-cubecl-metal"]
+# through theta-runtime's `cubecl_device` (the device choice theta-postflop shares). Off by default. Macs use the native Metal kernel (feature `gpu`).
+gpu-cubecl = ["dep:cubecl", "cubecl/wgpu", "theta-runtime/cubecl"]
+gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
+gpu-cubecl-metal = ["gpu-cubecl", "cubecl/metal-native", "theta-runtime/cubecl-metal"]
 
 [dependencies]
 theta-runtime = { path = "../theta-runtime" }
@@ -47,7 +47,6 @@ serde = { version = "1", features = ["derive"] }
 
 # The CubeCL kernel's runtime and device choice (feature `gpu-cubecl`); pinned as in theta-postflop (alpha: breaking changes between minors).
 cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std"] }
-theta-postflop = { path = "../theta-postflop", optional = true }
 
 [dev-dependencies]
 # float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.
