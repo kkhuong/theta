@@ -22,6 +22,7 @@
           5.44321143e-7
         ],
         "iterations": 50,
+        "bunching": "folded",
         "nodes": [
           {
             "path": "[]",

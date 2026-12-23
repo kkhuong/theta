@@ -1,35 +1,35 @@
 $ theta nash --stacks 20,20,20 --blinds 1,0.5,1 --ante-type bb-blind-first --splash 3 --iterations 50
 exit: 0
 --- stdout
-BU    start    20.0000  ev    21.3205  (+1.3205)  exploitable by 0.000803
-SB    start    20.0000  ev    21.3208  (+1.3208)  exploitable by 0.000676
-BB    start    20.0000  ev    20.3587  (+0.3587)  exploitable by 0.001151
+BU    start    20.0000  ev    21.2880  (+1.2880)  exploitable by 0.000008
+SB    start    20.0000  ev    21.3124  (+1.3124)  exploitable by 0.000029
+BB    start    20.0000  ev    20.3996  (+0.3996)  exploitable by 0.000037
 
 [] BU to act
-  F         51.1%  K3o:0.425, K2o:0.963, Q2s:0.390, Q7o-Q2o, J5s:0.170, J4s:0.945, J3s-J2s, J8o:0.975, J7o-J2o, T5s-T2s, T8o:0.872, T7o-T2o, 95s:0.928, 94s-92s, 98o:0.143, 97o-92o, 85s:0.052, 84s-82s, 87o:0.945, 86o-82o, 74s-72s, 72o+, 64s:0.100, 63s-62s, 62o+, 53s:0.945, 52s, 52o+, 42s+, 42o+, 32s, 32o
-  R20       48.9%  22+, A2s+, A2o+, K2s+, K4o+, K3o:0.575, K2o:0.037, Q3s+, Q2s:0.610, Q8o+, J6s+, J5s:0.830, J4s:0.055, J9o+, J8o:0.025, T6s+, T9o, T8o:0.128, 96s+, 95s:0.072, 98o:0.857, 86s+, 85s:0.948, 87o:0.055, 75s+, 65s, 64s:0.900, 54s, 53s:0.055
+  F         51.0%  K3o-K2o, Q2s:0.912, Q7o-Q2o, J4s-J2s, J8o-J2o, T5s-T2s, T7o-T2o, 95s-92s, 97o-92o, 84s-82s, 82o+, 74s-72s, 72o+, 63s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o
+  R20       49.0%  22+, A2s+, A2o+, K2s+, K4o+, Q3s+, Q2s:0.088, Q8o+, J5s+, J9o+, T6s+, T8o+, 96s+, 98o, 85s+, 75s+, 64s+, 54s
 
 [F] SB to act
-  F         22.5%  J2o:0.945, T5o-T2o, 95o-92o, 83s:0.073, 82s:0.734, 85o:0.556, 84o-82o, 72s, 74o-72o, 62s, 64o-62o, 53o-52o, 42s:0.420, 42o+, 32s, 32o
-  R19       77.5%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J3o+, J2o:0.055, T2s+, T6o+, 92s+, 96o+, 84s+, 83s:0.927, 82s:0.266, 86o+, 85o:0.444, 73s+, 75o+, 63s+, 65o, 52s+, 54o, 43s, 42s:0.580
+  F         24.7%  J3o:0.436, J2o, T5o-T2o, 95o-92o, 83s:0.707, 82s, 85o-82o, 72s, 74o-72o, 62s, 64o-62o, 54o:0.908, 53o-52o, 42s, 42o+, 32s, 32o
+  R19       75.3%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J4o+, J3o:0.564, T2s+, T6o+, 92s+, 96o+, 84s+, 83s:0.293, 86o+, 73s+, 75o+, 63s+, 65o, 52s+, 54o:0.092, 43s
 
 [F, F] BB to act
   X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
 
 [F, R19] BB to act
-  F         42.6%  Q2o:0.343, J2s, J6o:0.646, J5o-J2o, T5s-T2s, T7o:0.465, T6o-T2o, 95s-92s, 97o-92o, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
-  C18       57.4%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q3o+, Q2o:0.657, J3s+, J7o+, J6o:0.354, T6s+, T8o+, T7o:0.535, 96s+, 98o, 87s
+  F         44.9%  Q3o:0.249, Q2o, J3s-J2s, J6o-J2o, T5s-T2s, T7o-T2o, 96s-92s, 97o-92o, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
+  C18       55.1%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q4o+, Q3o:0.751, J4s+, J7o+, T6s+, T8o+, 97s+, 98o, 87s
 
 [R20] SB to act
-  F         67.2%  K3s:0.915, K2s, K7o:0.688, K6o-K2o, Q7s-Q2s, Q9o:0.915, Q8o-Q2o, J8s:0.931, J7s-J2s, J9o-J2o, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
-  C19.5     32.8%  22+, A2s+, A2o+, K4s+, K3s:0.085, K8o+, K7o:0.312, Q8s+, QTo+, Q9o:0.085, J9s+, J8s:0.069, JTo, T9s
+  F         67.6%  K4s:0.046, K3s-K2s, K7o-K2o, Q7s-Q2s, Q9o-Q2o, J8s-J2s, J9o-J2o, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
+  C19.5     32.4%  22+, A2s+, A2o+, K5s+, K4s:0.954, K8o+, Q8s+, QTo+, J9s+, JTo, T9s
 
 [R20, F] BB to act
-  F         60.7%  K4o:0.915, K3o-K2o, Q5s:0.895, Q4s-Q2s, Q8o:0.915, Q7o-Q2o, J7s:0.915, J6s-J2s, J8o-J2o, T7s-T2s, T9o:0.931, T8o-T2o, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
-  C18       39.3%  22+, A2s+, A2o+, K2s+, K5o+, K4o:0.085, Q6s+, Q5s:0.105, Q9o+, Q8o:0.085, J8s+, J7s:0.085, J9o+, T8s+, T9o:0.069, 98s
+  F         62.2%  K5o:0.035, K4o-K2o, Q6s:0.079, Q5s-Q2s, Q8o-Q2o, J7s-J2s, J9o-J2o, T8s:0.108, T7s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
+  C18       37.8%  22+, A2s+, A2o+, K2s+, K6o+, K5o:0.965, Q7s+, Q6s:0.921, Q9o+, J8s+, JTo, T9s, T8s:0.892
 
 [R20, C19.5] BB to act
-  F         74.2%  22, A6o:0.921, A5o:0.633, A4o-A2o, K7s:0.819, K6s-K2s, K9o-K2o, Q8s:0.941, Q7s-Q2s, Q9o-Q2o, J8s:0.187, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s-92s, 92o+, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
-  C18       25.8%  33+, A2s+, A7o+, A6o:0.079, A5o:0.367, K8s+, K7s:0.181, KTo+, Q9s+, Q8s:0.059, QTo+, J9s+, J8s:0.813, JTo, T8s+, 98s, 87s
+  F         75.0%  22, A6o-A2o, K7s-K2s, K9o-K2o, Q8s-Q2s, Q9o-Q2o, J8s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s-92s, 92o+, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
+  C18       25.0%  33+, A2s+, A7o+, K8s+, KTo+, Q9s+, QTo+, J9s+, JTo, T8s+, 98s, 87s
 --- stderr
 
