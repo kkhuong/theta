@@ -231,7 +231,10 @@ inner_command() {
     printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl git >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
     return
   fi
-  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
+  # Without --commit (gpu.yml's runner jobs) /opt/theta is the caller's checkout: kept.
+  local clear=""
+  [ -n "$COMMIT" ] && clear="rm -rf /opt/theta; "
+  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; '"$clear"'apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
@@ -301,6 +304,11 @@ cmd_launch() {
   [ "$CODE" = 1 ] && [ -z "$COMMIT" ] && [ -z "$PATCH_B64" ] && resolve_code
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || COMMIT=$(mirror_head)
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
+  # The pod fetches one commit by name, and GitHub serves only a full id: an abbreviated one failed the fetch, which
+  # read as a slow network and marked a good host bad (2026-12-22).
+  if [ -n "$COMMIT" ] && ! printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
+    COMMIT=$(git -C "$THETA" rev-parse --verify -q "$COMMIT^{commit}") || die "--commit: not a commit here (give the full 40-character id)"
+  fi
   # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
   r=$(DRY=0 rate) || die "$(machine) is not offered (runpod.sh price --all / price --cpu)"
   est=$(awk -v r="$r" -v m="$MINUTES" 'BEGIN { printf "%.2f", r * (m + 30) / 60 }')

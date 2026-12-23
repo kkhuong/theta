@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use theta_postflop::cards::{combo_cards, combo_str, parse_board};
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
+use theta_postflop::gpu_multiway_route as route;
 use theta_postflop::multiway::run;
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{Algorithm, Game};
@@ -396,6 +397,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         Some(Value::String(x)) if x == "auto" => None,
         _ => return Err("compress: true, false or \"auto\"".into()),
     };
+    let device = route::Device::parse(args.get("device").and_then(Value::as_str).unwrap_or("cpu"))?;
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
@@ -427,8 +429,12 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         }
         return Ok(out);
     }
-    let run = || -> Result<Value, String> {
-        let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
+    let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
+    // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
+    // the solve (`route::solve` then solves it from the start on the CPU).
+    // The game, its timed unlocks and the save it was loaded from.
+    type Built = (Game, Vec<(u32, String)>, Option<theta_postflop::multiway::save::Index>);
+    let make = || -> Result<Built, String> {
         let build = || Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress);
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         if g.packed && algorithm == Algorithm::Mccfr {
@@ -467,9 +473,13 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             Some(path) => Some(theta_postflop::multiway::save::install_file(&mut g, path)?),
             None => None,
         };
+        Ok((g, unlock_at, loaded))
+    };
+    let run = || -> Result<Value, String> {
+        let (mut g, unlock_at, loaded) = make()?;
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / UNIT as f64;
-        let mut log = vec![];
+        let log = std::cell::RefCell::new(vec![]);
         // The spike guard (theta-study spike_guard; on for the low-memory last iterate). Under a tournament model the
         // gains are not chips, so only its relative tests apply.
         let (spike_guard, spike_grace) = theta_study::spike_guard::args_of(&args);
@@ -487,14 +497,19 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             unlock_at,
             guard,
         };
-        let run::Outcome { ev, gain, guard, root_values } = run::run(&mut g, &plan, &mut |c| {
+        let mut restart = || {
+            log.borrow_mut().clear();
+            make().map(|(g, _, _)| g)
+        };
+        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
             }
             entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
-            log.push(entry);
+            log.borrow_mut().push(entry);
         })?;
+        let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = theta_postflop::multiway::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))?;
@@ -566,12 +581,21 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             "evaluator": format!("{kind:?}").to_lowercase(),
             "algorithm": format!("{algorithm:?}").to_lowercase(),
             "cpu_seconds": theta_runtime::sysinfo::process_cpu_seconds(),
-            "convergence": log,
+            "convergence": log.into_inner(),
             "nodes": nodes,
             "lines": lines,
         });
         if !saved.is_null() {
             out["saved"] = saved;
+        }
+        if args.get("device").is_some_and(|d| !d.is_null()) {
+            out["run"] = json!({"device": if routed.backend == "cpu" { "cpu" } else { "gpu" }, "device_note": routed.note});
+            if routed.backend != "cpu" {
+                out["run"]["gpu_kernel"] = json!(routed.backend);
+            }
+            if let Some(why) = &routed.gpu_failure {
+                out["run"]["gpu_failure"] = json!({"device": device.name(), "error": why});
+            }
         }
         if let Some(x) = theta_study::spike_guard::extension_json(&guard) {
             out["spike_guard"] = x;
@@ -584,18 +608,35 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         }
         Ok(out)
     };
-    rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?.install(run)
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+    // A GPU failure injected by a test on this thread (theta-postflop `gpu_fault`, thread-local) goes with the solve
+    // into the pool's thread, and what is left of it comes back.
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    {
+        use theta_postflop::gpu_fault::inject;
+        let carried = inject(None);
+        let (r, left) = pool.install(|| {
+            inject(carried);
+            let r = run();
+            (r, inject(None))
+        });
+        inject(left);
+        r
+    }
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+    pool.install(run)
 }
 
 /// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
-/// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys.
+/// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
+/// `device` (another machine may open the file).
 pub fn settings_of(args: &Value) -> Value {
     if let Some(s) = args.get("save_settings").filter(|s| s.is_object()) {
         return s.clone();
     }
     let mut s = args.clone();
     if let Some(m) = s.as_object_mut() {
-        for k in ["save", "save_precision", "save_settings", "load", "estimate_only"] {
+        for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
             m.remove(k);
         }
     }
@@ -785,6 +826,7 @@ pub fn schema() -> Value {
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS), for 3 players in chip EV with the fast evaluator, dcfr-family algorithms and any storage; node locks, bunching, tournament payoffs, mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for tree sizes it measured faster on. The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},
             "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},

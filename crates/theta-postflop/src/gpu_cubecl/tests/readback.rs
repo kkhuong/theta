@@ -1,5 +1,6 @@
 //! The CubeCL solver's readbacks (audit 2026-12-22, E2-E4): `sync_strategy_sums` gives the sums `write_back` gives (the
-//! sums mode reads only the sums), and the unchecked launch (behind `bounds::check`) gives the checked launch's bits.
+//! sums mode reads only the sums), and the unchecked launch (behind `bounds::check`, f32 sums only) gives the checked
+//! launch's bits.
 
 use super::*;
 
@@ -52,10 +53,16 @@ fn unchecked<R: Runtime<Device: Default>>() {
         return;
     }
     for (what, make) in makes() {
+        // With the split sums the unchecked launch is refused (`bounds::check` proves the f32 sweep only).
+        let mut g = make();
+        let s = CubeclSolver::with_variant(client::<R>(), &mut g, Some(6), Variant { unchecked: Some(true), ..Default::default() }).unwrap();
+        assert!(!(s.split_sums() && s.is_unchecked()), "{what}: unchecked launch with split sums");
+        drop(s);
+        // The f32 sums: the unchecked launch gives the checked bits.
         let mut out = vec![];
         for un in [false, true] {
             let mut g = make();
-            let v = Variant { unchecked: Some(un), ..Default::default() };
+            let v = Variant { unchecked: Some(un), f32_sums: true, ..Default::default() };
             let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, Some(6), v).unwrap();
             assert_eq!(s.is_unchecked(), un, "{what}: the plan failed bounds::check");
             s.iterate(10).unwrap();

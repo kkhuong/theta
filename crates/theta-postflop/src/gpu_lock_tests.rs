@@ -414,6 +414,20 @@ fn f32_sums_against_the_cpu_f64_sums() {
             }
             println!("F32SUMS | {what} | control: CPU vs CPU with IP's tiny weights x (1 + 1e-6) | tiny-mass hands: EV gap max {a:.2e} % pot | other hands: EV gap max {b:.2e} % pot");
         }
+        // Control (every spot): the CPU against itself, every other root weight of both players one f32 step lower.
+        for step in [1u32, 16] {
+            let mut c2 = make();
+            for p in 0..2 {
+                c2.t.weights[p].iter_mut().step_by(2).for_each(|w| *w = f32::from_bits(w.to_bits() - step));
+            }
+            for _ in 0..*iters {
+                c2.iterate();
+            }
+            let (h2, s2) = (c2.hand_evs_fast(0), root_avg(&c2));
+            let ev = (0..hc.len()).map(|h| (hc[h] - h2[h]).abs() / pot * 100.0).fold(0f64, f64::max);
+            let st = sc.iter().flatten().zip(s2.iter().flatten()).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+            println!("F32SUMS | {what} | control: CPU vs CPU, weights {step} f32 step(s) lower | expl {:.5} % pot | EV gap max {ev:.2e} % pot, strategy gap max {st:.3}", c2.exploitability_fast().0 / pot * 100.0);
+        }
         for (name, run) in runners() {
             let mut g = make();
             run(&mut g, *iters).unwrap();

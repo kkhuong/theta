@@ -1300,7 +1300,9 @@ breadth-first kernel's working rows would not fit in half the available memory; 
 (2026-12-21; the CPU's 16-bit rounding, results/gpu_cubecl_storage_2026-12-21). `run.gpu_kernel` says which ran
 (`breadth_first` or `subtree`) and `run.gpu_kernel_note` why; a CPU run has
 neither key. `auto` picks the GPU only where `theta tune` measured it faster on this machine (on an M3 Pro: exact
-bunching); a machine where the GPU is faster gets it from `auto`.
+bunching); a machine where the GPU is faster gets it from `auto`. `run.gpu_sums` is the terminal sums the kernel used: `split` (double-float) or `f32`, with the reason in
+`run.gpu_kernel_note` and on stderr. `THETA_GPU_SUMS=split` makes a kernel that would use f32 refuse the solve (the CPU
+solves it; `gpu_only` errors): use it for training labels. `THETA_GPU_SUMS=f32` forces the old sums (A/B only).
 
 **GPU kernel off the Mac: CubeCL** (decided 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
@@ -1402,6 +1404,21 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
 `bunching` takes section 9's forms (e.g. `{"default":"8max","in_pot":["CO","BTN","BB"],"depth_bb":100}`); multiway
 always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
 the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`.
+
+**GPU for 3-way solves** (`device`, 2026-12-21; macOS, a theta built with `--features gpu`): `"device": "gpu"` solves a
+3-player spot on the native Metal kernel: chip EV (rake, side pots and unequal stacks included), any betting menu, every
+storage (16-bit games are solved in f32 on the GPU and written back in 16 bits), `low_memory`, and the `dcfr`,
+`dcfr-pf`, `dcfr+`, `cfr+`, `linear` and `vanilla` algorithms. Nodelocking, bunching, tournament payoffs, other
+algorithms, 2 or 4 players, and spots over half the GPU's working memory solve on the CPU, with the reason in
+`run.device_note`. `"gpu_only"` is an error instead of that fallback, `"auto"` takes the GPU from the tree size where
+whole solves measured faster on that kind of GPU (without a measurement: the CPU), `"cpu"` and leaving it out use the CPU. With `device` given the answer has `run.device`, and
+`run.gpu_kernel` (`metal`) after a GPU solve. When the GPU fails during the solve (a device error, work it never
+wrote, values that are not numbers, or a final gain far above what it measured), the spot is built again and solved
+from the start on the CPU, with `run.gpu_failure` and the reason in `run.device_note`; under `gpu_only` it is an error. `THETA_GPU_KERNEL` applies as in section 9. `THETA_GPU3_DF=0` sums the
+showdowns in compensated f32 instead of double-float: faster, less exact, for experiments. Design, agreement with the
+CPU and timings: `results/gpu_3way_2026-12-21/README.md`.
+
+    theta --json call postflop_solve_multiway '{"board":"Qh 9c 5d 2s","pot":12,"players":[...],"bets":{"bet":[66],"raise":[],"allin":true},"device":"gpu"}'
 
 A 3-way single-raised pot on the river (100bb, CO opens 2.5, BTN and BB call, SB folds; BB ante 1bb posted on top of
 the stack, so the pot is 9bb and everyone has 97.5bb behind; every player's full preflop range; file

@@ -17,11 +17,12 @@ pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<u
     Ok((plan, bun))
 }
 
-/// The kernel's shape for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows, `ncap` cached records.
+/// The kernel's shape for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows, `ncap` cached records, the
+/// split terminal sums or f32 (`split`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool) -> Shape {
+pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool, split: bool) -> Shape {
     let maxh = plan.maxh;
-    let sweep = 4 * maxh + 53;
+    let sweep = sweep_floats(maxh, split);
     let parts = (tg / 52).max(1);
     Shape {
         tg,
@@ -49,6 +50,7 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         r16: !plan.sc16.is_empty(),
         stoch: crate::tree::stochastic_mode() as u32 | (crate::tree::exact_dither() as u32) << 2,
         mr: mirrored(plan),
+        split,
     }
 }
 
@@ -60,7 +62,7 @@ pub(super) fn mirrored(plan: &Plan) -> bool {
 
 /// `bounds::check` for the CubeCL kernel's shape (and its sweep rows' length, which the shape derives from `maxh`).
 pub(super) fn check(plan: &Plan, s: &Shape, bun: Option<&subtree_plan::BunchingTables>, lens: bounds::Lens) -> Result<(), String> {
-    if s.sweep != 4 * s.maxh + 53 || s.nct != 52 * s.parts || s.wrows * s.maxh.max(1) > s.nb * s.sweep {
+    if s.sweep != sweep_floats(s.maxh, s.split) || s.nct != 52 * s.parts || s.wrows * s.maxh.max(1) > s.nb * s.sweep {
         return Err(format!("the CubeCL kernel's bounds: shape {s:?}"));
     }
     let l = bounds::Limits { tg: s.tg, hpt: s.hpt, maxh: s.maxh, amax: s.amax, dmax: s.dmax, levels: s.levels, li: s.li, r8: s.r8, r16: s.r16, bx: s.bx, locks: s.locks, metal_layout: false };
