@@ -1,12 +1,12 @@
-//! Strategy sums behind a pruned line (results/nodelock_unreached_2026-12-23). A narrow 4-bet pot on Ks7d2c4h (pot
+//! Strategy sums behind a pruned line (results/zero_reach_fix_2026-12-23). A narrow 4-bet pot on Ks7d2c4h (pot
 //! 4,400, 3,000 behind, no ante: the pot is dead money at the root) with OOP's whole turn range nodelocked to a mixed row
 //! at `r:0`: facing the locked 2,904 bet no IP hand calls (each folds or moves in), so no IP hand reaches the river
 //! after bet-call. Until 2026-12-23 the CPU walk (and the Metal subtree and CubeCL kernels) pruned that river for OOP
 //! entirely, strategy sums included: OOP's average there stayed at the uniform 50/50 start while its current strategy
 //! (which IP's regrets answer) had moved, IP's best response called and exploited the stale average, and the
 //! exploitability read 128.7 chips (2.9 % of the pot) after 400 iterations. Metal breadth-first, whose f32 call
-//! frequency stayed a hair above 0, read 0.07. The walk now adds OOP's own reach x current strategy to its sums below a
-//! pruned line (`fast::sums_only`), as an unpruned walk does: 0.064.
+//! frequency stayed a hair above 0, read 0.07. The walks now keep updating the traverser's decisions below a node no
+//! opponent hand reaches (results/b200_stall_2026-12-23, `fast::zero_opponent`), as an unpruned walk does: 0.065.
 
 use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
@@ -108,7 +108,7 @@ fn a_pruned_line_keeps_its_strategy_sums() {
 }
 
 /// The variants' walk (`Game::iterate_with`, a non-default kernel) keeps the sums below pruned subtrees too: DCFR+ with
-/// strategy sums. Before: 128.36 chips; after: 0.23.
+/// strategy sums. Before: 128.36 chips; after: 0.064.
 #[test]
 fn a_pruned_line_keeps_its_strategy_sums_with_dcfr_plus() {
     let mut g = locked(Some(CfrVariant::DcfrPlus));
@@ -117,6 +117,13 @@ fn a_pruned_line_keeps_its_strategy_sums_with_dcfr_plus() {
     }
     let pot = g.cfg.pot;
     let (e, _) = g.exploitability_fast();
-    eprintln!("DCFR+: exploitability {e} ({:.4} % of the pot)", e / pot * 100.0);
-    assert!(e < 0.001 * pot, "DCFR+: exploitability {e} chips ({} % of the pot)", e / pot * 100.0);
+    eprintln!(
+        "DCFR+: exploitability {e} ({:.4} % of the pot)",
+        e / pot * 100.0
+    );
+    assert!(
+        e < 0.001 * pot,
+        "DCFR+: exploitability {e} chips ({} % of the pot)",
+        e / pot * 100.0
+    );
 }
