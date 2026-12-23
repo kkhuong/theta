@@ -131,7 +131,7 @@ export function practicePage() {
 
   // ---------- left: leaks and the round's settings ----------
   function drawLeft() {
-    left.querySelector('.pr-src').textContent = review ? `${review.hands} hands · ${review.graded} decisions` : '';
+    left.querySelector('.pr-src').textContent = review ? `${review.hands} hands, ${review.graded} decisions` : '';
     left.querySelector('.pr-src').title = 'From My hands: your hand histories, every decision graded against Theta\'s solve';
     if (!review) {
       clear(leftBody, h('p', { class: 'small muted' }, 'No reviewed hands.'), button('Open My hands', () => { location.hash = '#/hands'; }, { kind: 'primary' }));
@@ -178,7 +178,7 @@ export function practicePage() {
         c.cards?.length ? h('span', { class: 'pr-cards' }, c.cards.map((x) => card(x, 's'))) : null,
         (c.lines || []).map((l) => h('span', { class: 'pr-chip-l' }, l.seat ? h('b', null, l.seat, ' ') : null, l.text)))));
     const table = h('div', { class: 'pr-table' },
-      h('div', { class: 'pr-hole' }, h('span', { class: 'small muted' }, `You · ${item.seat}`), h('span', { class: 'pr-cards' }, M.cardFaces(item.cards).map((x) => card(x, 'l')))),
+      h('div', { class: 'pr-hole' }, h('span', { class: 'small muted' }, `You ${item.seat}`), h('span', { class: 'pr-cards' }, M.cardFaces(item.cards).map((x) => card(x, 'l')))),
       item.board ? h('div', { class: 'pr-hole' }, h('span', { class: 'small muted' }, 'Board'), h('span', { class: 'pr-cards' }, M.cardFaces(item.board).map((x) => card(x, 'm')))) : null,
       h('dl', { class: 'pr-facts' }, M.tableFacts(item).map((f) => [h('dt', { title: f.tip }, f.t), h('dd', null, f.v)])));
     const acts = h('div', { class: 'pr-acts', role: 'group', 'aria-label': 'Your action' }, M.choiceButtons(item).map((c) => h('button', {
@@ -201,7 +201,7 @@ export function practicePage() {
         h('span', { class: 'small muted', title: 'What you did when you played this hand' }, 'At the table: ', h('b', null, v.table))),
       h('div', { class: 'pr-ans-row' },
         h('table', { class: 'tbl pr-mix', 'aria-label': 'Theta\'s strategy for your cards' },
-          h('thead', null, h('tr', null, h('th', null, `Theta · ${M.cardsText(item.cards)}`), h('th', { class: 'num', title: 'How often Theta takes the action with these two cards' }, 'Frequency'),
+          h('thead', null, h('tr', null, h('th', null, `Theta ${M.cardsText(item.cards)}`), h('th', { class: 'num', title: 'How often Theta takes the action with these two cards' }, 'Frequency'),
             h('th', { class: 'num', title: 'The action\'s EV in bb, against folding now' }, 'EV'), h('th', { class: 'num', title: 'EV given up next to Theta\'s best action, in bb' }, 'Cost'))),
           h('tbody', null, M.answerRows(graded).map((r) => h('tr', { class: r.picked ? 'pr-picked' : null },
             h('td', null, h('span', { class: `pr-sw pr-k-${r.kind}`, 'aria-hidden': 'true' }), r.name),
@@ -218,7 +218,7 @@ export function practicePage() {
     const missIds = new Set(sc.miss_ids || []);
     const missed = round.items.filter((x) => missIds.has(x.id));
     clear(centerBody, h('div', { class: 'pr-drill' },
-      h('div', { class: 'pr-drill-head' }, h('h1', null, `Round done · ${round.name}`), h('span', { class: 'small muted' }, `${round.items.length} hands`)),
+      h('div', { class: 'pr-drill-head' }, h('h1', null, `Round done: ${round.name}`), h('span', { class: 'small muted' }, `${round.items.length} hands`)),
       h('div', { class: 'pr-tiles' },
         h('div', { title: 'Hands you played as Theta: its best action, or one it takes at least 10% of the time' }, h('span', null, 'As Theta'), h('b', null, `${sc.as_theta} of ${sc.done}`), h('span', null, M.pct(sc.share, 0))),
         h('div', { title: 'EV given up this round, in bb' }, h('span', null, 'EV lost'), h('b', null, M.bb(sc.loss_bb)), h('span', null, `${M.bb(sc.done ? sc.loss_bb / sc.done : 0)} a hand`)),

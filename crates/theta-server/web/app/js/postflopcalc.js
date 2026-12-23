@@ -136,14 +136,14 @@ export async function createPostflopCalc(ctx) {
           if (mine !== asked) return;
           if (res.error) { warn.textContent = res.error; return; }
           count.textContent = `${fmt.combos(res.combos ?? (res.weights ? rangeCombos(res.weights) : null))} combos`;
-          warn.textContent = (res.range_warnings || res.warnings || []).map((w) => (typeof w === 'string' ? w : w.text || w.message)).join(' · ');
+          warn.textContent = (res.range_warnings || res.warnings || []).map((w) => (typeof w === 'string' ? w : w.text || w.message)).join('; ');
         };
         area.addEventListener('input', sync);
         sync();
         const reset = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { area.value = derived.ranges[seat] || ''; sync(); } }, 'Reset');
         return { area, el: h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, ctx.seats[seat] || `Seat ${seat + 1}`), area, h('div', { class: 'row' }, count, warn, h('span', { style: { flex: 1 } }), reset)) };
       });
-      clear(rangeBox, h('p', { class: 'small muted' }, `Board ${parseCards(derived.board).join(' ')} · actions before the ${STREET_NAMES[target.street]}: ${derived.start || 'none'}. Each player's range with the weights rounded; players who folded keep the range they folded (their cards are dealt too). Edit as combos with weights ("AsKs, AhKh:0.5") or classes ("TT+, AKs:0.5"); empty is any two cards.`),
+      clear(rangeBox, h('p', { class: 'small muted' }, `Board ${parseCards(derived.board).join(' ')}. Actions before the ${STREET_NAMES[target.street]}: ${derived.start || 'none'}. Each player's range with the weights rounded; players who folded keep the range they folded (their cards are dealt too). Edit as combos with weights ("AsKs, AhKh:0.5") or classes ("TT+, AKs:0.5"); empty is any two cards.`),
         areas.map((a) => a.el));
     } finally { status.textContent = ''; }
   }

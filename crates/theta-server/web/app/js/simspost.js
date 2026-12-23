@@ -10,7 +10,7 @@
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
 import { run } from './api.js';
-import { h, clear, toast } from './ui.js';
+import { h, clear, toast, kv } from './ui.js';
 import { createSimScreen, seg, cardChip, handPanel, ev2, pc1 } from './simscreen.js';
 import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf } from './simsmodel.js';
 
@@ -47,8 +47,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       return cards;
     },
     spot: () => ({
-      title: `${pos.ip} vs ${pos.oop} · ${bb(info.stack)}`,
-      sub: `pot ${bb(info.pot)} · SPR ${(Math.round((info.stack / info.pot) * 10) / 10)}`,
+      title: `${pos.ip} vs ${pos.oop} ${bb(info.stack)}`,
+      sub: [['Pot', bb(info.pot)], ['SPR', String(Math.round((info.stack / info.pot) * 10) / 10)]],
       sub2: info.name || '',
       tag: unit, tagTip: model === 'icm' ? 'ICM solve' : 'Chip EV solve',
       stop: stop(),
@@ -152,7 +152,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       const acts = (x?.actions || []).slice().sort((a, b2) => (b2.frequency || 0) - (a.frequency || 0));
       const detail = x ? h('div', { class: 'sm-run-d' },
         h('div', { class: 'sm-run-dh' }, h('b', null, `${next === 'turn' ? 'Turn' : 'River'} `, cardChip(runoutCard, 'sm-card sm-card-s')), h('span', null, `EV ${ev2(x.ev.oop)} / ${ev2(x.ev.ip)}`)),
-        h('div', null, `${firstPos} ${acts.map((a) => `${verb(a)} at ${pct(a.frequency)} frequency`).join(', ')}${x.equity != null ? ` · EQ ${pc1(x.equity)}` : ''}`),
+        h('div', null, `${firstPos} ${acts.map((a) => `${verb(a)} at ${pct(a.frequency)} frequency`).join(', ')}${x.equity != null ? `, EQ ${pc1(x.equity)}` : ''}`),
         h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => c.open(`${close.path}:${runoutCard}`) }, `Go to the ${next} ${cardText(runoutCard).t}`)) : null;
       clear(body,
         seg([['first', `${firstPos} EV`], ['other', `${pos[otherKey]} EV`], ['bets', `${firstPos} bets`]], runoutBy, (v) => { runoutBy = v; c.screen.refresh(); }, { label: 'Colour cards by' }),
@@ -268,7 +268,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       const first = cols.find((x) => x.v)?.v;
       const ROWS = [['value', 'Value', '#1F3A93'], ['bluff', 'Bluff', '#E07B00'], ['denial', 'Denial', '#0E7C86'], ['draw', 'Draw', '#5B6573'], ['costs', 'Costs', '#B8B8B8'], ['gain', 'Gain', null]];
       clear(body,
-        h('div', { class: 'sm-why-t' }, first ? `${cls} · ${String(first.kind || '').toLowerCase()} · ${first.bet || ''}` : `${cls} · not in range here`),
+        h('div', { class: 'sm-why-t' }, first ? [cls, String(first.kind || '').toLowerCase(), first.bet].filter(Boolean).join(', ') : `${cls}, not in range here`),
         h('table', { class: 'sm-tbl sm-why' },
           h('thead', null, h('tr', null, h('th', null, `vs ${base.label.replace(/ \d.*$/, '')}, bb`), cols.map((x) => h('th', { title: x.v?.rare ? 'Taken under 5% of the time: the split is rough' : '' }, `${x.t.short}${x.v?.rare ? '*' : ''}`)))),
           h('tbody', null, ROWS.map(([k, label, col]) => h('tr', { class: k === 'gain' ? 'sm-why-gain' : '' },

@@ -17,7 +17,7 @@
 // the call's own words), and ODDS (`odds`: pot odds, equity, the call's EQR, call minus fold, MDF, the folds a
 // bluff needs), computed by my_hands from the solve; the page only draws them.
 
-import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff } from './ui.js';
+import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
@@ -88,7 +88,7 @@ export function myHandsPage() {
     fileName = fl.map((f) => f.name).join(', ');
     nashById = null;
     const kb = fl.reduce((a, f) => a + (f.size || 0), 0) / 1024;
-    fileInfo.textContent = `${fl.length === 1 ? fl[0].name : `${fl.length} files`} · ${fmt.num(kb, 0)} KB`;
+    fileInfo.textContent = `${fl.length === 1 ? fl[0].name : `${fl.length} files`}, ${fmt.num(kb, 0)} KB`;
     fileInfo.title = fileName;
   }
   async function readServerFiles() {
@@ -150,8 +150,8 @@ export function myHandsPage() {
       sel = null;
       store.set('myhands.last', fileName);
       draw();
-      if (result.duplicates) fileInfo.textContent = `${fileInfo.textContent ? `${fileInfo.textContent} · ` : ''}${result.duplicates} repeated hand${result.duplicates === 1 ? '' : 's'} skipped`;
-      toast(`${result.hands} hands${result.duplicates ? ` (${result.duplicates} repeats skipped)` : ''} · ${result.graded} decisions graded · ${fmt.num(result.loss_bb, 2)} bb lost`);
+      if (result.duplicates) fileInfo.textContent = `${fileInfo.textContent ? `${fileInfo.textContent}, ` : ''}${result.duplicates} repeated hand${result.duplicates === 1 ? '' : 's'} skipped`;
+      toast(`${result.hands} hands${result.duplicates ? ` (${result.duplicates} repeats skipped)` : ''}, ${result.graded} decisions graded, ${fmt.num(result.loss_bb, 2)} bb lost`);
     } catch (e) { err.textContent = e.message; err.hidden = false; } finally {
       job = null; runBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
     }
@@ -161,7 +161,7 @@ export function myHandsPage() {
   const centerBody = h('div', { class: 'center-body' });
   const center = h('section', { class: 'center', 'aria-label': 'Review' }, centerBody);
   const sideBody = h('div', { class: 'pane-body' });
-  const side = h('aside', { class: 'pane pane-r', 'aria-label': 'Replay' }, h('div', { class: 'pane-head' }, h('h2', null, 'Replay'), h('span', { class: 'small faint' }, '← → step · N next mistake')), sideBody);
+  const side = h('aside', { class: 'pane pane-r', 'aria-label': 'Replay' }, h('div', { class: 'pane-head' }, h('h2', null, 'Replay'), h('span', { class: 'small faint' }, '← → step, N next mistake')), sideBody);
   const el = h('div', { class: 'study' }, left, center, side);
 
   function draw() {
@@ -177,7 +177,7 @@ export function myHandsPage() {
       h('dl', { class: 'kv' },
         h('dt', null, 'Hands'), h('dd', null, String(result.hands)),
         h('dt', null, 'Decisions graded'), h('dd', null, `${result.graded} (${result.postflop_solved} postflop spots solved)`),
-        h('dt', null, 'Lost to mistakes'), h('dd', null, `${fmt.num(result.loss_bb, 2)} bb · ${fmt.num(result.loss_per_100, 2)} bb / 100 hands`)),
+        h('dt', null, 'Lost to mistakes'), h('dd', null, `${fmt.num(result.loss_bb, 2)} bb (${fmt.num(result.loss_per_100, 2)} bb / 100 hands)`)),
       segmented([['mistakes', 'Mistakes'], ['leaks', 'Leaks'], ['stats', 'You vs the solve'], ['trend', 'Trend']], tab, (v) => { tab = v; store.set('myhands.tab', v); draw(); }, { label: 'View', small: true }),
       button('Practice', () => { location.hash = '#/practice'; }, { kind: 'sm', title: 'Play these decisions again, your leaks first (X)' }));
     let body;
@@ -303,10 +303,10 @@ export function myHandsPage() {
         h('span', { class: 'small muted' }, ['pre', 'flop', 'turn', 'river'][a.street] || ''), ' ', h('b', null, a.player === r.hero ? 'You' : p?.name || '?'), a.text ? ` ${a.text}` : ` ${a.action}${a.amount != null ? ` ${fmt.num(a.amount / r.big_blind, 1)} bb` : ''}${a.all_in ? ' (all-in)' : ''}`);
     }));
     const grades = mine.map((d) => h('div', { class: `mh-grade${(d.loss_bb || 0) > 0 ? ' bad' : ''}` },
-      h('div', null, h('b', null, `${d.street}: ${d.spot}`), d.line ? h('span', { class: 'small faint' }, ` · ${d.line}`) : null),
+      h('div', null, h('b', null, `${d.street}: ${d.spot}`), d.line ? h('span', { class: 'small faint' }, ` ${d.line}`) : null),
       h('div', { class: 'small', title: d.action_chips ? `In chips: played ${d.action_chips}, theta ${d.best_chips}` : null }, 'Played ', played(d.played || d.action), `; theta ${d.best}${d.frequency != null ? ` (it plays yours ${fmt.pct(d.frequency)})` : ''}; ${d.verdict}${(d.loss_bb || 0) > 0 ? `, ${fmt.num(d.loss_bb, 2)} bb` : ''}`),
       d.mapped || d.tree_note ? h('div', { class: 'small muted' }, [d.mapped, d.tree_note].filter(Boolean).join('; ')) : null,
-      d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev_bb ?? m.ev / r.big_blind, 2)})`).join(' · ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
+      d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev_bb ?? m.ev / r.big_blind, 2)})`).join(', ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
       d.odds ? oddsBlock(d.odds) : null,
       d.whys?.length ? d.whys.map((w) => whyBlock(d, w)) : d.why ? whyBlock(d, d.why) : null,
       d.open ? button('Open in Postflop', () => openPostflop(d, r), { kind: 'sm', title: 'Put this spot on the Postflop page: board, pot, stack, the assumed ranges, and bet sizing with the hand\'s own sizes and common ones (as many as fit in memory)' }) : null,
@@ -315,7 +315,7 @@ export function myHandsPage() {
     clear(sideBody,
       h('div', { class: 'sec' },
         h('div', { class: 'sec-t' }, `Hand ${r.hand}`, h('span', { class: 'faint' }, r.date || '')),
-        h('p', null, h('b', null, r.position), ' · ', r.cards ? cardsText(r.cards) : '', shown ? [' · board ', cardsText(shown)] : null),
+        h('p', null, kv(h('b', null, r.position), r.cards ? cardsText(r.cards) : '', shown ? ['Board', cardsText(shown)] : null)),
         h('div', { class: 'row' }, button('←', () => { step--; drawReplay(); }, { kind: 'sm', title: 'Step back (←)' }), button('→', () => { step++; drawReplay(); }, { kind: 'sm', title: 'Step on (→)' }), button('Next mistake', () => nextMistake(), { kind: 'sm', title: 'N' }), h('span', { class: 'small muted' }, stepLabel)),
         seats,
         atEnd ? endBlock(r) : null,
@@ -342,13 +342,13 @@ export function myHandsPage() {
         won && won[i] > 0 ? h('span', { class: 'num' }, ` +${bbs(r, won[i])}`) : null);
     }) : [];
     return h('div', { class: 'mh-end' },
-      h('div', { class: 'mh-end-h' }, h('b', null, showdown ? 'Showdown' : 'End of the hand'), ' · ', title),
+      h('div', { class: 'mh-end-h' }, h('b', null, showdown ? 'Showdown' : 'End of the hand'), ', ', title),
       rows,
-      net != null && (Math.abs(net) > 1e-9 || putIn > 0) ? h('div', { class: `mh-net ${net > 0 ? 'up' : net < 0 ? 'down' : ''}` }, `Your result · ${net > 0 ? '+' : net < 0 ? '−' : ''}${bbs(r, Math.abs(net))}`) : null,
+      net != null && (Math.abs(net) > 1e-9 || putIn > 0) ? h('div', { class: `mh-net ${net > 0 ? 'up' : net < 0 ? 'down' : ''}` }, `Your result ${net > 0 ? '+' : net < 0 ? '−' : ''}${bbs(r, Math.abs(net))}`) : null,
       h('div', { class: 'small muted' }, `Pot ${bbs(r, e.pot)}`,
-        e.rake != null ? ` · rake ${bbs(r, e.rake)}` : '',
-        e.unexplained != null ? ` · ${bbs(r, Math.abs(e.unexplained))} of the pot ${e.unexplained > 0 ? 'is not paid out' : 'more is paid out'} in the file (too much to be rake)` : '',
-        !e.from_text && won ? ' · from the actions (the file does not say who took the pot)' : ''));
+        e.rake != null ? `, rake ${bbs(r, e.rake)}` : '',
+        e.unexplained != null ? `, ${bbs(r, Math.abs(e.unexplained))} of the pot ${e.unexplained > 0 ? 'is not paid out' : 'more is paid out'} in the file (too much to be rake)` : '',
+        !e.from_text && won ? ', from the actions (the file does not say who took the pot)' : ''));
   }
 
   /** WHY at a postflop decision: what the louder action gains over the quieter one for your hand, in bb. `w`: one
@@ -372,7 +372,7 @@ export function myHandsPage() {
       : [w.best ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null, w.target, mark('target'), ' over ', w.base, mark('base')];
     return h('details', { class: 'mh-why', open: true },
       h('summary', { title: w.edge_bb != null ? `Your EV minus ${w.other}'s: ${fmt.signed(w.edge_bb, 2)} bb` : null }, h('b', null, 'Why '), ...head, ': ',
-        h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), kind ? ` · ${kind}` : '', w.frequency != null && !w.closes ? ` · ${fmt.pct(w.frequency)}` : ''),
+        h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), kind ? `, ${kind}` : '', w.frequency != null && !w.closes ? `, ${fmt.pct(w.frequency)}` : ''),
       h('div', { class: 'mh-why-rows small' }, REASONS.map((x) => row(x, 1)), COSTS.map((x) => row(x, -1))),
       w.solved === false || (w.notes || []).length ? h('div', { class: 'small faint' }, (w.notes || []).join('; ') || 'Hardly played line: rough split') : null);
   }
@@ -401,20 +401,20 @@ export function myHandsPage() {
     if (o.mdf) {
       const m = o.mdf;
       rows.push(h('div', { class: 'mh-odds-sep' }));
-      rows.push(row('MDF', ODDS_TIPS.mdf, fmt.pct(m.mdf), m.defends, m.mdf, `${n(m.before)} ÷ (${n(m.before)} + ${n(m.bet)}) · continues ${fmt.pct(m.defends)}`, m.defends >= m.mdf));
+      rows.push(row('MDF', ODDS_TIPS.mdf, fmt.pct(m.mdf), m.defends, m.mdf, `${n(m.before)} ÷ (${n(m.before)} + ${n(m.bet)}), continues ${fmt.pct(m.defends)}`, m.defends >= m.mdf));
       sum.push(`MDF ${fmt.pct(m.mdf)}`);
     }
     if (o.bluffs?.length) {
       rows.push(h('div', { class: 'mh-odds-sep' }));
       for (const b of o.bluffs) {
         rows.push(row('Bluff needs', ODDS_TIPS.bluff, fmt.pct(b.needs), b.folds, b.needs,
-          `${b.action}${b.mine ? ' (yours)' : ''}: ${n(b.risk)} ÷ (${n(b.risk)} + ${n(b.pot)})${b.folds != null ? ` · folds ${fmt.pct(b.folds)}` : ''}${b.semi ? ' · semi-bluff' : ''}`,
+          `${b.action}${b.mine ? ' (yours)' : ''}: ${n(b.risk)} ÷ (${n(b.risk)} + ${n(b.pot)})${b.folds != null ? `, folds ${fmt.pct(b.folds)}` : ''}${b.semi ? ', semi-bluff' : ''}`,
           b.folds != null ? b.folds >= b.needs : null));
       }
       sum.push(`bluff needs ${o.bluffs.map((b) => fmt.pct(b.needs)).join(', ')}`);
     }
     if (!rows.length) return null;
-    return h('details', { class: 'mh-why', open: true }, h('summary', null, h('b', null, 'Odds '), sum.join(' · ')), h('div', { class: 'mh-odds small' }, rows));
+    return h('details', { class: 'mh-why', open: true }, h('summary', null, h('b', null, 'Odds '), sum.join(', ')), h('div', { class: 'mh-odds small' }, rows));
   }
 
   function nextMistake() {

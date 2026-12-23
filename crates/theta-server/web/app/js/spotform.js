@@ -21,7 +21,7 @@ import { run } from './api.js';
 import { PRESETS, defaultForm, applyPreset, spotOf, seatLabels, formLabels, bubbleOf, capSettings, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff, kv } from './ui.js';
 import { popupMenu } from './menu.js';
 import { settings } from './settings.js';
 import { bettingSection, defaultBet, setBetFrom } from './treeform.js';
@@ -229,7 +229,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         button('Button ←', () => { rotate(form, -1); edited(form); }, { kind: 'ghost sm', title: 'Move the button back one seat: each stack takes the position before' }),
         button('Button →', () => { rotate(form, 1); edited(form); }, { kind: 'ghost sm', title: 'Move the button on one seat: each stack takes the next position' }),
         button('Clear stacks', () => { form.stacks = form.stacks.map(() => null); edited(form); }, { kind: 'ghost sm' })),
-      stacks.length ? h('p', { class: 'small faint st-sum' }, `Average ${show(total / stacks.length)} · shortest ${show(Math.min(...stacks))} · biggest ${show(Math.max(...stacks))} · total ${show(total)}`) : null,
+      stacks.length ? h('p', { class: 'small faint st-sum' }, kv(['Average', show(total / stacks.length)], ['Shortest', show(Math.min(...stacks))], ['Biggest', show(Math.max(...stacks))], ['Total', show(total)])) : null,
     ];
   }
 

@@ -82,8 +82,8 @@ const hd = {
     presets: [{ label: '33%', to: 200, to_bb: 1 }, { label: '50%', to: 300, to_bb: 1.5 }, { label: '75%', to: 450, to_bb: 2.25 }, { label: 'Pot', to: 600, to_bb: 3 }, { label: 'All-in', to: 7600, to_bb: 38 }] },
 };
 eq('chips: all-in first, then largest first', M.betChips(hd).map((c) => c.name), ['All-in', 'b100', 'b75', 'b50', 'b33']);
-eq('bet label', M.submitLabel(M.sizeState(hd, 200), 'bb', 200), 'Bet 1bb · b33');
-eq('bet label in chips', M.submitLabel(M.sizeState(hd, 450), 'chips', 200), 'Bet 450 · b75');
+eq('bet label', M.submitLabel(M.sizeState(hd, 200), 'bb', 200), 'Bet 1bb (b33)');
+eq('bet label in chips', M.submitLabel(M.sizeState(hd, 450), 'chips', 200), 'Bet 450 (b75)');
 eq('all-in label', M.submitLabel(M.sizeState(hd, 7600), 'bb', 200), 'All-in 38bb');
 eq('too small is not a bet', M.sizeState(hd, 100).ok, false);
 eq('not a number is not a bet', M.submitLabel(M.sizeState(hd, NaN), 'bb', 200), 'Bet');

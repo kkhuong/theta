@@ -42,7 +42,7 @@ export function viewOf(s) {
 /** The commands a copy that does not update itself needs; the whole instruction is the tooltip. */
 const manualTip = (s) => s.instructions || 'This copy does not update itself: close theta, run git pull and cargo build --release in its folder, and start it again';
 function manual() {
-  return h('span', { class: 'up-note' }, ' · ', code('git pull'), ', then ', code('cargo build --release'));
+  return h('span', { class: 'up-note' }, ': ', code('git pull'), ', then ', code('cargo build --release'));
 }
 
 function draw() {
@@ -55,11 +55,11 @@ function draw() {
   const strong = (t) => h('strong', null, t);
   // The line: a bold head, then short facts after "·"; a sentence that explains goes in a tooltip.
   const line = (head, rest, extra = null, tip = null) => {
-    const el = h('span', { class: 'up-text' }, strong(head), rest ? ` · ${rest}` : '', extra);
+    const el = h('span', { class: 'up-text' }, strong(head), rest ? `: ${rest}` : '', extra);
     el.title = tip || el.textContent;
     return el;
   };
-  const offer = [s.latest ? (s.current ? `you have ${s.current}` : '') : '', s.title || ''].filter(Boolean).join(' · ');
+  const offer = [s.latest ? (s.current ? `you have ${s.current}` : '') : '', s.title || ''].filter(Boolean).join(', ');
   const head = s.latest ? `Version ${s.latest}` : `${s.behind} change${s.behind === 1 ? '' : 's'}`;
   let parts = [];
   switch (kind) {
@@ -87,10 +87,10 @@ function draw() {
       parts = [line(`theta is now version ${s.built ?? '?'}`), button('Reload the page', () => reload(), { kind: 'sm primary', title: 'This page is from the version before' })];
       break;
     case 'unsupported':
-      parts = [line(head, [offer, `can't install here: ${s.why}`].filter(Boolean).join(' · '), null, `It cannot be installed from here: ${s.why}. Get the new version from its repository`)];
+      parts = [line(head, [offer, `can't install here: ${s.why}`].filter(Boolean).join(', '), null, `It cannot be installed from here: ${s.why}. Get the new version from its repository`)];
       break;
     case 'blocked':
-      parts = [line(head, [offer, s.why].filter(Boolean).join(' · '), manual(), `It cannot be installed automatically: ${s.why}. Update this copy with git pull, then cargo build --release`)];
+      parts = [line(head, [offer, s.why].filter(Boolean).join(', '), manual(), `It cannot be installed automatically: ${s.why}. Update this copy with git pull, then cargo build --release`)];
       break;
     case 'failed':
       parts = [line('Update failed', s.why || ''), button('Try again', () => startUpdate(), { kind: 'sm', title: s.recover || null })];
