@@ -74,6 +74,7 @@ impl McSolver {
         let seats = self.setup.players();
         let table = combos();
         let mut plan = Plan {
+            serial: Plan::next_serial(),
             seats,
             runouts: self.runouts(),
             sampling: match self.sampling {
@@ -142,7 +143,9 @@ impl McSolver {
             for class in 0..g::CLASSES {
                 let base = d.store.regrets(class);
                 for a in 0..n {
-                    out[class * n + a] = d.store.data[base + a].get() as f32;
+                    // Values below f32's normal range are zero for the kernel: GPUs may flush denormals, the twin must not differ.
+                    let r = d.store.data[base + a].get() as f32;
+                    out[class * n + a] = if r.abs() < f32::MIN_POSITIVE { 0.0 } else { r };
                 }
             }
             if explore {

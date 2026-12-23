@@ -73,6 +73,8 @@ pub const FAULT_LOG: u32 = 4;
 /// The tree and the tables a kernel reads, flat. Built from a solver by [`crate::mc::McSolver::gpu_plan`], uploaded once.
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
+    /// Which tables these are: a backend keeps the tables it uploaded for a serial and uploads again for another.
+    pub serial: u64,
     pub seats: usize,
     /// Most actions of a decision.
     pub amax: usize,
@@ -104,6 +106,12 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// A serial no other plan of this process has.
+    pub fn next_serial() -> u64 {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    }
+
     pub fn node_count(&self) -> usize {
         self.nodes.len() / NODE_STRIDE
     }

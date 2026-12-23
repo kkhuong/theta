@@ -2018,6 +2018,12 @@ impl CubeBuf {
         CubeBuf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)), len }
     }
 
+    /// A buffer of `n` words (at least 1) whose contents are not set: for kernels that write what is read back.
+    pub fn empty(client: &Client, n: usize) -> CubeBuf {
+        let len = n.max(1);
+        CubeBuf { h: client.empty(4 * len), len }
+    }
+
     /// Elements (at least 1).
     pub fn len(&self) -> usize {
         self.len

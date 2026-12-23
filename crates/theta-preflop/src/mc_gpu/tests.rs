@@ -218,3 +218,50 @@ fn explore_batch_caps() {
         }
     }
 }
+
+/// A launch on `backend` and on the twin: the same entries (in the canonical order) and the same EVs, to the bit.
+#[allow(dead_code)]
+pub(crate) fn assert_same_launch(plan: &Plan, snap: &Snapshot, launch: &Launch, backend: &mut dyn Backend, what: &str) {
+    let want = run(plan, snap, launch);
+    let got = backend.run(plan, snap, launch).unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert_eq!((got.fault, want.fault), (0, 0), "{what}");
+    assert_eq!(got.count, want.count, "{what}: entries");
+    let stride = plan.stride();
+    let (a, b) = (canonical(plan, &want), canonical(plan, &got));
+    assert_eq!(a.len(), b.len(), "{what}");
+    for (x, y) in a.iter().zip(&b) {
+        // The words past the actions of a decision with fewer than `amax` are never written: compare the used ones.
+        let n = (plan.nodes[want.entries[*x] as usize * NODE_STRIDE + 1] & 0xFF) as usize;
+        let (e, f) = (&want.entries[*x..*x + stride], &got.entries[*y..*y + stride]);
+        assert_eq!(&e[..3], &f[..3], "{what}");
+        assert_eq!(&e[3..3 + n], &f[3..3 + n], "{what}: node {} deal {} weights", e[0], e[1]);
+        assert_eq!(&e[3 + plan.amax..3 + plan.amax + n], &f[3 + plan.amax..3 + plan.amax + n], "{what}: node {} deal {} values", e[0], e[1]);
+    }
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&got.ev), bits(&want.ev), "{what}: EVs");
+}
+
+/// A backend that runs every launch on a device and on the twin, requires the same log and EVs, and returns the twin's:
+/// a whole run through it checks every batch of the run (`mc::run_gpu` drives it like any backend).
+pub(crate) struct Checked<'a> {
+    pub device: &'a mut dyn Backend,
+    pub what: String,
+    pub launches: u32,
+}
+
+impl Backend for Checked<'_> {
+    fn name(&self) -> String {
+        format!("{} checked against the twin", self.device.name())
+    }
+
+    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+        self.device.prepare(plan)
+    }
+
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+        self.launches += 1;
+        let what = format!("{} launch {}", self.what, self.launches);
+        assert_same_launch(plan, snap, launch, self.device, &what);
+        Ok(run(plan, snap, launch))
+    }
+}
