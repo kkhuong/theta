@@ -884,7 +884,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let root_street = (board.len() / 2).clamp(3, 5) - 3;
     let pot = m.get("pot").and_then(Value::as_f64).ok_or("spot: pot")?;
     let bb = a.bb.unwrap_or(1.0);
-    if !(bb > 0.0) {
+    if bb.is_nan() || bb <= 0.0 {
         return Err("bb: chips per big blind, above 0".into());
     }
     let streets: Vec<usize> = match &a.streets {
