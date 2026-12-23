@@ -2118,7 +2118,9 @@ impl<'a> Builder<'a> {
                 && s.bets_this_street < self.cfg.cap;
             if can_raise {
                 let after_call = pot_now + facing;
-                // Raise level: the street's opening bet and every raise so far.
+                // Raise level: the street's opening bet and every raise so far. No min-raise here, as Pio's trees:
+                // a small size can raise by less than the bet it faces. GTO Wizard enforces no-limit's min-raise;
+                // `caps.min_bet` turns it on (docs/reference/solver.md, "GTO Wizard builds its trees with ...").
                 for &pct in menu.raise_sizes(s.bets_this_street) {
                     let want = s.street_bet[o] + pct / 100.0 * after_call;
                     let t = self.clamp_total(s, p, want, pot_now);
