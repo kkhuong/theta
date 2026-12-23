@@ -1665,10 +1665,11 @@ pub struct GpuFlush {
     /// Tasks sent to the GPU, and their (changed x present) class pairs: how dense the work was.
     pub tasks: u64,
     pub pairs: u64,
-    /// Flushes with less work than `min_work` class pairs ([`crate::nash_gpu::GPU_MIN_WORK`]) run on the CPU: how many
-    /// did, and the threshold.
+    /// Flushes sparser than the density threshold ([`crate::nash_gpu::GPU_MIN_WORK`]) run on the CPU: how many did,
+    /// and the threshold (`min_work` + `work_per_task` per task, in [`crate::nash_gpu::flush_ops`]).
     pub cpu_flushes: u64,
     pub min_work: u64,
+    pub work_per_task: u64,
 }
 
 /// How far the children of a node may outweigh it, for one hand class, before [`combine_for_other_player`]

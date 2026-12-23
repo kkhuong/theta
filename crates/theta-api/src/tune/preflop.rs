@@ -4,7 +4,7 @@
 //!
 //! **What is timed**: an enumerated solve (the spot's algorithm and tree, the bunching effect as the default has it),
 //! from the same built tree, on the CPU (the Nash workload's threads) and with the three-way updates on the GPU (flushes
-//! under `nash_gpu::GPU_MIN_WORK` class pairs on the CPU, as a real solve). The GPU's one-time set-up (shader, the 92 MB
+//! sparser than `nash_gpu::GPU_MIN_WORK` on the CPU, as a real solve). The GPU's one-time set-up (shader, the 92 MB
 //! double-float table) is paid in the warm-up, as a program solving many spots pays it once per thread.
 //!
 //! **Rule**: as the other classes: a warm-up, at least 3 runs each, interleaved; the GPU must beat the CPU by
@@ -280,7 +280,7 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
         let choice = json!(if AUTO_MAY_CHOOSE_GPU { pick } else { "cpu" });
         let flushes = answers[1].gpu().map_or(
             json!(null),
-            |g| json!({"gpu": g.batches, "cpu_sparse": g.cpu_flushes, "min_work": g.min_work}),
+            |g| json!({"gpu": g.batches, "cpu_sparse": g.cpu_flushes, "min_work": g.min_work, "work_per_task": g.work_per_task}),
         );
         let ms = |t: &[f64]| {
             t.iter()
@@ -339,7 +339,8 @@ mod tests {
         if nash_gpu::ready().is_err() {
             return;
         }
-        let base = spot(spots(Profile::Thorough)[3]).unwrap();
+        // 6-max push/fold by CFR+: dense flushes, all past the density threshold.
+        let base = spot(spots(Profile::Thorough)[5]).unwrap();
         // The third GPU batch fails: inside the first GPU solve of the timed loop.
         inject(Some((2, Fault::Error)));
         let r = timed(&base, ITERATIONS, 3, || Ok(()));

@@ -597,12 +597,29 @@ pub fn decide(
 pub const BUNCHED_FLUSH_REFUSAL: &str =
     "bunching: a three-way end reads a bunched table and the GPU kernel reads the plain three-way table: the solve stays on the CPU";
 
-/// Flushes with less work than this (class pairs: the changed classes times the present ones of each table task, times
-/// every class for a triple task) run on the CPU: the launch and the copies cost more than the work
-/// (measured, results/preflop_gpu_2026-12-23). `Solver::set_gpu_min_work` changes it per solve.
-pub const GPU_MIN_WORK: u64 = 0;
+/// The density threshold: a flush runs on the GPU only when its work ([`flush_ops`]) is at least
+/// `GPU_MIN_WORK + GPU_WORK_PER_TASK * tasks`; sparser flushes stay on the CPU, where the launch, the copies and the
+/// per-task set-up of the GPU (one thread per task and class, whatever the work) would cost more than the work.
+/// Fitted to the cost of single flushes by shape (`flush_cost_by_work`, 60 shapes: the GPU costs about
+/// 240 us + 3.7 us per task + 0.0062 us per op, the CPU about 90 us + 0.3 us per task + 0.0155 us per op;
+/// results/preflop_gpu_2026-12-23, measured on a loaded machine). `Solver::set_gpu_min_work` changes it per solve.
+pub const GPU_MIN_WORK: u64 = 16_000;
+/// See [`GPU_MIN_WORK`].
+pub const GPU_WORK_PER_TASK: u64 = 360;
 
-/// A flush's work in class pairs ([`GPU_MIN_WORK`]).
+/// A flush's work in multiply-adds per class `x` of the updated player: 13 outcomes per (changed, present) class pair
+/// of a table task, 2 weights per (changed, any) pair of a triple task ([`GPU_MIN_WORK`]).
+pub fn flush_ops(table_pairs: u64, triple_pairs: u64) -> u64 {
+    table_pairs * OUT as u64 + triple_pairs * 2
+}
+
+/// Whether a flush of `ops` work ([`flush_ops`]) in `tasks` tasks goes to the GPU under the threshold `min_work`,
+/// `per_task` ([`GPU_MIN_WORK`]; `min_work` 0: every flush).
+pub fn dense_enough(ops: u64, tasks: u64, min_work: u64, per_task: u64) -> bool {
+    min_work == 0 || ops >= min_work.saturating_add(per_task.saturating_mul(tasks))
+}
+
+/// A flush's (changed x present) class pairs (triple tasks: x every class).
 pub fn work(batch: &Batch) -> u64 {
     batch
         .heads

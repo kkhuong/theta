@@ -26,16 +26,23 @@ impl Solver {
             strict,
             on: true,
             min_work: crate::nash_gpu::GPU_MIN_WORK,
+            work_per_task: crate::nash_gpu::GPU_WORK_PER_TASK,
             ..GpuFlush::default()
         });
         Ok(())
     }
 
-    /// Flushes with less work than `min_work` class pairs run on the CPU ([`crate::nash_gpu::GPU_MIN_WORK`] by
-    /// default; 0: every flush on the GPU). No effect without [`Solver::use_gpu`].
+    /// The density threshold of this solve: flushes with less work ([`crate::nash_gpu::flush_ops`]) than `min_work` +
+    /// [`crate::nash_gpu::GPU_WORK_PER_TASK`] per task run on the CPU ([`crate::nash_gpu::GPU_MIN_WORK`] by default;
+    /// 0: every flush on the GPU; `u64::MAX`: none). No effect without [`Solver::use_gpu`].
     pub fn set_gpu_min_work(&mut self, min_work: u64) {
         if let Some(g) = &mut self.gpu {
             g.min_work = min_work;
+            g.work_per_task = if min_work == 0 {
+                0
+            } else {
+                crate::nash_gpu::GPU_WORK_PER_TASK
+            };
         }
     }
 
@@ -88,17 +95,19 @@ impl Solver {
         let Some(g) = self.gpu.as_mut().filter(|g| g.on) else {
             return Ok(false);
         };
-        // The density threshold, counted as `nash_gpu::work` counts a packed batch, before anything is packed.
+        // The density threshold (`nash_gpu::GPU_MIN_WORK`), counted from the tasks before anything is packed.
         if g.min_work > 0 {
             let nonzero = |v: &[f64]| v.iter().filter(|&&x| x != 0.0).count() as u64;
-            let work: u64 = tasks
-                .iter()
-                .map(|t| match t {
-                    Task::Table(t) => nonzero(&t.delta) * nonzero(&t.other),
-                    Task::Triple(t) => nonzero(&t.delta) * N as u64,
-                })
-                .sum();
-            if work < g.min_work {
+            let (mut table, mut triple) = (0u64, 0u64);
+            for t in tasks.iter() {
+                match t {
+                    Task::Table(t) => table += nonzero(&t.delta) * nonzero(&t.other),
+                    Task::Triple(t) => triple += nonzero(&t.delta) * N as u64,
+                }
+            }
+            let ops = crate::nash_gpu::flush_ops(table, triple);
+            if !crate::nash_gpu::dense_enough(ops, tasks.len() as u64, g.min_work, g.work_per_task)
+            {
                 g.cpu_flushes += 1;
                 return Ok(false);
             }
@@ -236,5 +245,136 @@ pub(crate) mod capture {
                 jobs,
             });
         });
+    }
+}
+
+#[cfg(all(test, feature = "gpu", target_os = "macos"))]
+mod density_tests {
+    use super::super::{run_tasks, TableTask, Task, TripleTask, N};
+    use crate::nash_gpu::{Batch, Job};
+    use std::sync::Arc;
+    use std::time::Instant;
+    use theta_runtime::compat::Compat;
+
+    /// `tasks` table tasks (or triple tasks), each with `changed` changed classes against `present` present ones.
+    fn flush(tasks: usize, changed: usize, present: usize, triple: bool) -> Vec<Task> {
+        let hands = |n: usize, signed: bool| -> Vec<f64> {
+            (0..N)
+                .map(|h| {
+                    if h * n / N != (h + 1) * n / N {
+                        if signed {
+                            1e-3 * ((h % 7) as f64 - 3.1)
+                        } else {
+                            0.1 + 1e-3 * (h % 11) as f64
+                        }
+                    } else {
+                        0.0
+                    }
+                })
+                .collect()
+        };
+        (0..tasks)
+            .map(|i| {
+                if triple {
+                    Task::Triple(TripleTask {
+                        node: i,
+                        local: 0,
+                        delta: hands(changed, true),
+                        reach_c: hands(present, false),
+                        reach_d: hands(present, false),
+                        weight_c: Vec::new(),
+                        weight_d: Vec::new(),
+                        total: 0.0,
+                    })
+                } else {
+                    Task::Table(TableTask {
+                        node: i,
+                        local: 0,
+                        first: false,
+                        delta: Arc::new(hands(changed, true)),
+                        other: hands(present, false),
+                        target_reach: None,
+                        out: Vec::new(),
+                    })
+                }
+            })
+            .collect()
+    }
+
+    /// The fastest of `reps` runs of `f`, in microseconds.
+    fn best(reps: usize, mut f: impl FnMut()) -> f64 {
+        (0..reps)
+            .map(|_| {
+                let t = Instant::now();
+                f();
+                t.elapsed().as_secs_f64() * 1e6
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// The cost of one flush on the CPU (`run_tasks`, the Nash workload's threads) and on the GPU (pack, launch, wait,
+    /// unpack) by its shape: the measurement behind `nash_gpu::GPU_MIN_WORK` and `GPU_WORK_PER_TASK` (results/preflop_gpu_2026-12-23). The
+    /// fastest of 15 runs each (the machine is shared). Ignored: a measurement, prints a TSV.
+    #[test]
+    #[ignore]
+    fn flush_cost_by_work() {
+        if crate::nash_gpu::ready().is_err() {
+            return;
+        }
+        let table = crate::preflop3::table(Compat::Fixed).unwrap();
+        let mut backend = crate::nash_gpu::backend().unwrap();
+        println!("kind\ttasks\tchanged\tpresent\twork\tops\tcpu_us\tgpu_us\tgpu_over_cpu");
+        for triple in [false, true] {
+            for tasks in [1usize, 8, 32, 96, 320] {
+                for (changed, present) in [
+                    (1usize, 20usize),
+                    (1, 80),
+                    (2, 169),
+                    (8, 169),
+                    (32, 169),
+                    (169, 169),
+                ] {
+                    let base = flush(tasks, changed, present, triple);
+                    let batch = || {
+                        Batch::pack(
+                            &base
+                                .iter()
+                                .map(|t| match t {
+                                    Task::Table(t) => Job::Table {
+                                        delta: &t.delta,
+                                        other: &t.other,
+                                    },
+                                    Task::Triple(t) => Job::Triple {
+                                        delta: &t.delta,
+                                        reach_c: &t.reach_c,
+                                        reach_d: &t.reach_d,
+                                    },
+                                })
+                                .collect::<Vec<_>>(),
+                        )
+                    };
+                    let work = crate::nash_gpu::work(&batch());
+                    let ops = if triple {
+                        crate::nash_gpu::flush_ops(0, work)
+                    } else {
+                        crate::nash_gpu::flush_ops(work, 0)
+                    };
+                    let cpu = best(15, || {
+                        let mut t = base.clone();
+                        run_tasks(&mut t, table, Compat::Fixed);
+                    });
+                    let gpu = best(15, || {
+                        let b = batch();
+                        let raw = backend.run(&b).unwrap();
+                        b.unpack(&raw).unwrap();
+                    });
+                    let kind = if triple { "triple" } else { "table" };
+                    println!(
+                        "{kind}\t{tasks}\t{changed}\t{present}\t{work}\t{ops}\t{cpu:.0}\t{gpu:.0}\t{:.2}",
+                        gpu / cpu
+                    );
+                }
+            }
+        }
     }
 }

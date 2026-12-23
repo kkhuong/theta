@@ -14,7 +14,8 @@
 //! (the same, ICM 9-handed 30/20/14/11/9/7/5/4/0), `pf3` (3-handed 10bb push/fold, 2000 it).
 //!
 //! `NASH_GPU_BENCH_BUNCHING=none|folded` (default `folded`, the default of theta's own mode) sets the bunching effect;
-//! the GPU solves use `nash_gpu::GPU_MIN_WORK` unless `NASH_GPU_BENCH_MIN_WORK` is set. With a list there
+//! the GPU solves use the density threshold `nash_gpu::GPU_MIN_WORK` (plus `GPU_WORK_PER_TASK` per task, in
+//! `nash_gpu::flush_ops`; 0: every flush on the GPU) unless `NASH_GPU_BENCH_MIN_WORK` is set. With a list there
 //! (`NASH_GPU_BENCH_MIN_WORK=0,3000,10000`), the density sweep instead: per spot the CPU and the GPU at each threshold,
 //! `repeats` rounds interleaved; per threshold the median, the speed-up against the CPU, and the flushes on the GPU and
 //! on the CPU (results/preflop_gpu_2026-12-23).
