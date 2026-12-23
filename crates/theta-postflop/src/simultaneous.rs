@@ -45,7 +45,11 @@ impl Game {
         if !plain_rows(&self.root) {
             return Err("simultaneous updates: only f32 storage with built river subtrees".into());
         }
-        let mut start = Vec::new();
+        // OOP's starting regrets, in one allocation of the exact size (growing it by doubling left the allocator
+        // holding several times the rows on a flop).
+        let mut len = 0;
+        regret_rows(&mut self.root, 0, &mut |r| len += r.len());
+        let mut start = Vec::with_capacity(len);
         regret_rows(&mut self.root, 0, &mut |r| start.extend_from_slice(r));
         let d = self.next_discount();
         let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };

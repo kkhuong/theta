@@ -2119,7 +2119,7 @@ impl<'a> Builder<'a> {
             n.street_line = s.line;
             if allin { self.count_street_end(&n) } else { self.count_action(&n) }
         };
-        let (mut c, cards, mirrors, sub) = if self.iso.is_none() && self.runout.is_none() {
+        let (mut c, cards, mirrors, sub) = if self.iso.is_none() && self.runout.is_none() && self.dead == 0 {
             // Every card's subtree has the same shape: count one, multiply.
             let used = mask_of(&s.board);
             let cards = 52 - s.board.len() as u64;
