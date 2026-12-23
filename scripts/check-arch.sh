@@ -19,7 +19,7 @@
 #                 differential test, Miri / Kani proof or reason and AddressSanitizer coverage, or still on the
 #                 burn-down list (safety/burndown.txt, which may only shrink): scripts/check_unsafe.py; and every
 #                 Kani harness listed in safety/kani_harnesses.toml with code that exists: scripts/kani_plan.py check
-#   9 gpu-wait    a Metal command buffer committed or waited for outside theta-postflop's gpu_submit.rs, which reads its
+#   9 gpu-wait    a Metal command buffer committed or waited for outside theta-runtime's metal_submit.rs, which reads its
 #                 status and error (`waitUntilCompleted` returns for a failed command too)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
@@ -264,7 +264,7 @@ say "== 4 unsafe: outside the allowed modules (docs/ARCHITECTURE.md, Guardrails)
 #   theta-runtime   scoped.rs                                         a borrowed callback lent to deeper calls
 #   theta-pio       os.rs                                             the UPI session's OS calls (memory, cycles, strerror)
 #   theta-script    snapshot.rs                                       a position that owns its hand setup (self-reference)
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-preflop/src/nash_gpu/metal\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')
@@ -366,12 +366,12 @@ say "  count: $N_GATE"
 say ""
 
 # ---------------------------------------------------------------------------------------------
-say "== 9 gpu-wait: Metal command buffers committed or waited for outside gpu_submit.rs (the failure check, 2026-12-21) =="
+say "== 9 gpu-wait: Metal command buffers committed or waited for outside theta-runtime's metal_submit.rs (the failure check, 2026-12-21) =="
 : > "$TMPL"
 grep -rnE 'waitUntilCompleted|waitUntilScheduled|addCompletedHandler|\.commit\(\)|\.commandBuffer(WithUnretainedReferences)?\(\)' crates --include='*.rs' 2>/dev/null |
-  grep -v '^crates/theta-postflop/src/gpu_submit\.rs:' | grep -vE '^[^:]+:[0-9]+:\s*//' |
+  grep -v '^crates/theta-runtime/src/metal_submit\.rs:' | grep -vE '^[^:]+:[0-9]+:\s*//' |
   while IFS=: read -r f n _; do
-    echo "  [ ] $f:$n: go through gpu_submit (command_buffer, commit, Submitted::wait), so a failed command is an error" >> "$TMPL"
+    echo "  [ ] $f:$n: go through theta_runtime::metal_submit (command_buffer, commit, Submitted::wait), so a failed command is an error" >> "$TMPL"
   done
 N_WAIT=$(wc -l < "$TMPL" | tr -d ' ')
 cat "$TMPL" >> "$REPORT"

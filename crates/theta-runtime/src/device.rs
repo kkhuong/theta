@@ -148,21 +148,22 @@ impl Class {
     }
 }
 
-/// The preflop paths (GPU everywhere plan item 9: preflop Monte Carlo, the Nash solver, FGS): classes now, so the GPU
-/// kernels plug in later; the CPU today.
+/// The preflop paths (GPU everywhere plan item 9: preflop Monte Carlo, the Nash solver, FGS). `preflop.nash` has a GPU
+/// kernel since 2026-12-22 (theta-preflop `nash_gpu`: the enumerated engine's three-way updates on Metal; its caller
+/// decides with its own refusals); `preflop.mc` and `preflop.fgs` run on the CPU ([`decide_preflop`]).
 pub const PREFLOP_PATHS: [&str; 3] = ["preflop.mc", "preflop.nash", "preflop.fgs"];
 
-/// Why a preflop class cannot run on the GPU yet.
+/// Why a preflop class without a kernel (`preflop.mc`, `preflop.fgs`) cannot run on the GPU yet.
 pub const PREFLOP_NO_KERNEL: &str = "no preflop GPU kernel yet (GPU everywhere plan item 9)";
 
 /// The decision for a preflop class: [`decide`] with the GPU refused ([`PREFLOP_NO_KERNEL`]) and no split, so `auto`
 /// and `cpu` give the CPU (auto saying why when the build has a GPU), `gpu` the CPU with a warning, `gpu_only` an
-/// error. When a preflop GPU kernel lands, its caller passes its own refusals to [`decide`] instead.
+/// error. A path with a kernel passes its own refusals to [`decide`] instead (`preflop.nash`: theta-preflop
+/// `nash_gpu::decide`).
 ///
-/// Roadmap (docs/ROADMAP.md, "GPU everywhere"; handoff GPU_EVERYWHERE_PLAN.md section 9): the first preflop kernel is
-/// Monte Carlo, after GTOpen's design (1.61-1.64: packed sample tables, equal ranges built once, big games in parts,
-/// one piece or parts by the game's size); tune then measures `preflop.mc/<players>/preflop/<size>/...` per class and
-/// replaces the `preflop.mc/*` CPU entry.
+/// Roadmap (docs/ROADMAP.md, "GPU everywhere"; handoff GPU_EVERYWHERE_PLAN.md section 9, and handoff
+/// theta-2026-12-22/preflop-gpu.md): `preflop.nash` first (2026-12-22); Monte Carlo after GTOpen's design (1.61-1.64:
+/// packed sample tables, equal ranges built once, big games in parts); FGS last.
 pub fn decide_preflop(requested: &str, class: &Class, gpu_built: bool) -> Result<Decision, String> {
     let refusals = Refusals { gpu: Some(PREFLOP_NO_KERNEL.into()), split: Some(PREFLOP_NO_KERNEL.into()) };
     let cx = Context { gpu_built, ..Context::default() };
@@ -582,10 +583,11 @@ mod tests {
         Class::postflop("solve", 2, street_cards, bytes, payoff, bunching, storage)
     }
 
-    /// Preflop classes exist and always decide the CPU (no kernel yet); gpu_only says why.
+    /// Preflop classes exist; those without a kernel always decide the CPU, and gpu_only says why.
     #[test]
     fn preflop_classes_run_on_the_cpu_for_now() {
-        for path in PREFLOP_PATHS {
+        // preflop.nash has its kernel (theta-preflop `nash_gpu::decide`, tested there); the others have none.
+        for path in ["preflop.mc", "preflop.fgs"] {
             let c = Class::preflop(path, 6, 1 << 20, "icm");
             assert_eq!(c.key(), format!("{path}/6/preflop/small/icm/none/f32"));
             assert_eq!(Class::parse(&c.key()).unwrap(), c);

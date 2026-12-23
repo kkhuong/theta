@@ -159,6 +159,20 @@ kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spil
 asan = ["arenas_match_on_random_operations", "node_lists_and_boxes_own_their_values", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits"]
 
 # ------------------------------------------------------------------------------------------------------------------
+# theta-preflop: the enumerated engine's three-way updates on Metal (`nash_gpu`, feature `gpu`, macOS; 2026-12-22).
+
+[[site]]
+file = "crates/theta-preflop/src/nash_gpu/metal.rs"
+item = ["view", "Context::new", "Context::run", "as_bytes"]
+sites = 10
+safety = "Every buffer is this module's own StorageModeShared buffer (CPU-visible, page-aligned), never wrapped over other memory and never handed out. `view` asserts the length against the buffer and takes `&mut Buffer`; it is called only while no command buffer runs: the table buffers right after they are made (before any command), the batch buffers before `commit` and the results after `metal_submit` waited for the command and checked its status (the one place that waits; a dropped command is waited for too). The encoder binds live buffers of ours at offset 0 and copies one u32 (`tasks`) by setBytes. `as_bytes` views slices of `Plain` types only (u32, [f32; 2], the `repr(C)` `Head` of eight u32: no padding, asserted at compile time). The kernel's own reads: `Batch::check` proves on the host, before anything is copied, that every class list, class index (< 169), hands range and result range lies inside its array and that the results tile the output without overlap; the table rows it reads are `row_of(a, x, b)` with a, x, b < 169, below ROWS by construction (`rows_follow_the_table_layout` enumerates the layout). Each result slot is marked unwritten before the command and checked after (`Batch::unpack`), so a skipped or broken command is an error, never a value."
+safe_variant = "none: a GPU buffer's contents have no safe view; `nash_gpu::reference` (the kernel's arithmetic in safe Rust, the checked twin) is what the Metal results must equal bit for bit, and the engine's f64 tasks (`table_rows`, `triple_changes`) the reference of both"
+diff_test = ["metal_matches_the_twin_bit_for_bit", "the_twin_matches_the_engine_in_f64", "whole_solves_match_the_cpu", "bounds_checks_catch_bad_batches", "a_gpu_failure_falls_back_or_fails_loudly"]
+miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the twin and the host checks it relies on are safe Rust"
+kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
+asan = ["metal_matches_the_twin_bit_for_bit", "whole_solves_match_the_cpu"]
+
+# ------------------------------------------------------------------------------------------------------------------
 # theta-postflop: Metal (feature `gpu`, macOS) and CubeCL (feature `gpu-cubecl`; the CUDA / HIP layer `gpu_rt` was removed
 # 2026-12-22).
 
