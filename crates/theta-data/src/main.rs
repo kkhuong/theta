@@ -8,8 +8,8 @@
 //!     theta-data gen2 out.npy              enumerate the two-way table from scratch
 //!     theta-data gen3 out.npy [classes]    enumerate the three-way table (hours)
 //!     theta-data gen2-bunch out.tbn        the bunching effect's board table (theta-preflop `data/bunch2.tbn`):
-//!                                          how each two-way matchup changes when one card of each rank leaves
-//!                                          the deck (theta-preflop `bunching`)
+//!                                          each two-way matchup's outcomes by the ranks on the board (first and
+//!                                          second moments; theta-preflop `bunching`)
 //!     theta-data convert 2wh.dat out.npy   HRC's doubles to counts
 //!     theta-data compare a.npy b.npy       are two count tables equal?
 //!     theta-data info file.npy             shape and totals
@@ -154,63 +154,68 @@ fn generate_two_way() -> Vec<u32> {
 }
 
 /// The bunching effect's board table (theta-preflop `bunching`, file format there): for each pair of
-/// classes `i >= j` (the two-way table's record order), each rank `r` and each outcome (tie, `i` wins,
-/// `j` wins), the change in that outcome's probability, summed over the cards of rank `r` left in the
-/// deck, when that one card is taken out of the deck before the board is dealt; averaged over the
-/// combos of the pair. Exact: every board of every matchup is enumerated (`E[outcome | c not on the
-/// board]` from the counts with and without `c`).
+/// classes `i >= j` (the two-way table's record order) and each outcome (tie, `i` wins, `j` wins), the
+/// board's rank moments of that outcome: `E[outcome * n_r]` for each rank `r` (13; `n_r` the cards of rank
+/// `r` on the board) and `E[outcome * pairs_rs]` for each pair of ranks `r <= s` (91; `pairs_rs` the
+/// unordered pairs of board cards with those ranks: `n_r n_s`, or `n_r (n_r - 1) / 2` when `r = s`),
+/// over every board of the 48 cards left, averaged over the combos of the pair. Exact enumeration.
 fn generate_bunch_table() -> Vec<f32> {
     const RANKS: usize = 13;
+    const PAIRS_R: usize = 91;
+    const PER: usize = (RANKS + PAIRS_R) * 3;
     const BOARDS_48: f64 = 1_712_304.0; // C(48, 5)
-    const BOARDS_47: f64 = 1_533_939.0; // C(47, 5)
-    let table = Mutex::new(vec![0f32; pair_index(N, 0) * RANKS * 3]);
+    // Index of the rank pair r <= s.
+    let rank_pair = |r: usize, s: usize| s * (s + 1) / 2 + r;
+    let table = Mutex::new(vec![0f32; pair_index(N, 0) * PER]);
     let classes: Vec<usize> = (0..N).rev().collect();
     for_each_class(&classes, |i| {
         let hero = canonical_combo(i);
         let deck: Vec<u8> = (0..52).filter(|&c| c != hero.0 && c != hero.1).collect();
         let opponents = combos(&deck, i);
-        let mut counts = vec![[0u32; 3]; opponents.len()];
-        // with[o][card][outcome]: boards holding `card` with that outcome.
-        let mut with = vec![[[0u32; 3]; 52]; opponents.len()];
+        // sums[o][bin][outcome]: bins 0..13 the ranks, 13.. the rank pairs.
+        let mut sums = vec![[[0u32; 3]; RANKS + PAIRS_R]; opponents.len()];
         let hero_mask = 1u64 << hero.0 | 1u64 << hero.1;
         for_each_board_cards(&deck, |board, cards| {
             let mine = evaluate(board | hero_mask);
+            let mut bins = [0u8; 15];
+            for (k, &c) in cards.iter().enumerate() {
+                bins[k] = c >> 2;
+            }
+            let mut n = 5;
+            for a in 0..5 {
+                for b in a + 1..5 {
+                    let (r, s) = ((cards[a] >> 2).min(cards[b] >> 2) as usize, (cards[a] >> 2).max(cards[b] >> 2) as usize);
+                    bins[n] = (RANKS + rank_pair(r, s)) as u8;
+                    n += 1;
+                }
+            }
             for (k, o) in opponents.iter().enumerate() {
                 if o.mask & board != 0 {
                     continue;
                 }
                 let theirs = evaluate(board | o.mask);
                 let outcome = if mine == theirs { 0 } else if mine > theirs { 1 } else { 2 };
-                counts[k][outcome] += 1;
-                let w = &mut with[k];
-                for &c in cards {
-                    w[c as usize][outcome] += 1;
+                let w = &mut sums[k];
+                for &b in &bins {
+                    w[b as usize][outcome] += 1;
                 }
             }
         });
-        let mut sums = vec![[[0f64; 3]; RANKS]; i + 1];
+        let mut acc = vec![vec![0f64; PER]; i + 1];
         let mut combos_of = vec![0u32; i + 1];
         for (k, o) in opponents.iter().enumerate() {
             combos_of[o.class] += 1;
-            let dead = hero_mask | o.mask;
-            for c in 0..52usize {
-                if dead >> c & 1 != 0 {
-                    continue;
-                }
+            for bin in 0..RANKS + PAIRS_R {
                 for outcome in 0..3 {
-                    let all = counts[k][outcome] as f64;
-                    let without = (all - with[k][c][outcome] as f64) / BOARDS_47;
-                    sums[o.class][c / 4][outcome] += without - all / BOARDS_48;
+                    acc[o.class][bin * 3 + outcome] += sums[k][bin][outcome] as f64 / BOARDS_48;
                 }
             }
         }
         let mut table = table.lock().unwrap();
         for j in 0..=i {
             let n = combos_of[j].max(1) as f64;
-            for r in 0..RANKS {
-                for outcome in 0..3 {
-                    table[(pair_index(i, j) * RANKS + r) * 3 + outcome] = (sums[j][r][outcome] / n) as f32;
-                }
+            for v in 0..PER {
+                table[pair_index(i, j) * PER + v] = (acc[j][v] / n) as f32;
             }
         }
     });

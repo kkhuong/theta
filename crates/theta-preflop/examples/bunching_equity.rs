@@ -68,7 +68,7 @@ impl Rng {
 }
 
 /// Monte Carlo equity of `hero` against `villain` with `folds` dealt first (empty: no folders).
-fn monte_carlo(hero: usize, villain: &[f64], folds: &[Vec<f64>], deals: u64, seed: u64) -> (f64, f64) {
+fn monte_carlo(hero: usize, villain: &[f64], folds: &[Vec<f64>], deals: u64, seed: u64, range_only: bool) -> (f64, f64) {
     let vmax = villain.iter().cloned().fold(0.0, f64::max);
     let combos: Vec<(u8, u8)> = (0..52u8).flat_map(|a| (0..a).map(move |b| (a, b))).filter(|&(a, b)| class_of_cards(a, b) == hero).collect();
     let mut rng = Rng::new(seed);
@@ -107,8 +107,19 @@ fn monte_carlo(hero: usize, villain: &[f64], folds: &[Vec<f64>], deals: u64, see
             continue;
         }
         let mut board = 0u64;
-        for _ in 0..5 {
-            board |= 1u64 << draw(&mut len, &mut rng);
+        if range_only {
+            // The folders' cards go back into the deck: only whom the hero meets is conditioned.
+            let used = 1u64 << h1 | 1u64 << h2 | 1u64 << v1 | 1u64 << v2;
+            while board.count_ones() < 5 {
+                let c = rng.below(52);
+                if (used | board) >> c & 1 == 0 {
+                    board |= 1u64 << c;
+                }
+            }
+        } else {
+            for _ in 0..5 {
+                board |= 1u64 << draw(&mut len, &mut rng);
+            }
         }
         let mine = evaluate(board | 1u64 << h1 | 1u64 << h2);
         let theirs = evaluate(board | 1u64 << v1 | 1u64 << v2);
@@ -128,6 +139,8 @@ fn main() {
     let villain = classes(&spec["villain"]);
     let deals = spec["deals"].as_u64().unwrap_or(1_000_000);
     let seed = spec["seed"].as_u64().unwrap_or(7);
+    // "range_check": true also runs the Monte Carlo with the folders' cards back in the deck for the board.
+    let range_check = spec["range_check"].as_bool().unwrap_or(false);
     let mut results = vec![0.0; N * N * 3];
     for a in 0..N {
         for b in 0..N {
@@ -138,6 +151,7 @@ fn main() {
     let models: Vec<FolderModel> = folds.iter().map(|f| FolderModel::new(f)).collect();
     let board = BoardTable::get().expect("board table");
     let two = bunching::two_way(&results, &models, board);
+    let range_part = bunching::two_way_parts(&results, &models, None);
     let equity = |table: &[f64], a: usize| {
         let (mut num, mut den) = (0.0, 0.0);
         for b in 0..N {
@@ -149,17 +163,20 @@ fn main() {
     };
     for h in spec["hero"].as_array().expect("hero") {
         let a = class_index(h.as_str().unwrap()).expect("hero class");
-        let (mp, sp) = monte_carlo(a, &villain, &[], deals, seed);
-        let (mf, sf) = monte_carlo(a, &villain, &folds, deals, seed + 1);
+        let (mp, sp) = monte_carlo(a, &villain, &[], deals, seed, false);
+        let (mf, sf) = monte_carlo(a, &villain, &folds, deals, seed + 1, false);
+        let (mr, _) = if range_check { monte_carlo(a, &villain, &folds, deals, seed + 2, true) } else { (f64::NAN, 0.0) };
         println!(
-            "{{\"hero\": \"{}\", \"plain\": {:.4}, \"model\": {:.4}, \"mc_plain\": {:.4}, \"mc_plain_se\": {:.4}, \"mc_folded\": {:.4}, \"mc_folded_se\": {:.4}, \"deals\": {deals}}}",
+            "{{\"hero\": \"{}\", \"plain\": {:.4}, \"model\": {:.4}, \"model_range_only\": {:.4}, \"mc_plain\": {:.4}, \"mc_plain_se\": {:.4}, \"mc_folded\": {:.4}, \"mc_folded_se\": {:.4}, \"mc_range_only\": {:.4}, \"deals\": {deals}}}",
             class_name(a),
             equity(&results, a),
             equity(&two.table, a),
+            equity(&range_part.table, a),
             mp,
             sp,
             mf,
-            sf
+            sf,
+            mr
         );
     }
 }

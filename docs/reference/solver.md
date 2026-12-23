@@ -218,12 +218,14 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   matter beyond the two classes, so the 812,175 combo pairs collapse to 47,008 patterns. The folders are
   independent of each other (two folders may hold the same card); the error of that is second order.
 - **The board.** Folder `j` holds a given card of rank `r` with probability `s_j(r) / S_j` (scaled from 52 to the
-  48 cards left). The matchup's outcome probabilities move by `sum_r q_r S_r(a, b)`, where `S_r(a, b)` is the exact
-  change in each outcome when one card of rank `r` leaves the deck, summed over the cards of that rank left and
-  averaged over the combo pairs (`data/bunch2.tbn`, 14,365 pairs x 13 ranks x 3 outcomes, enumerated over every
-  board of every matchup by `theta-data gen2-bunch`, about 15 minutes on 11 cores). Random folders hold every
-  card equally often and the changes of all cards sum to zero, so they change nothing. This is first order in the
-  removed cards: the interactions of two removed cards are left out.
+  48 cards left); summed over the folders that is `q_r`, and a board is dealt with weight
+  `prod over its cards (1 - q_rank)`. With `1 - q_r = mean * (1 + eps_r)`, each outcome's probability is
+  `E[outcome * prod (1 + eps)]` over the total, expanded to second order in `eps`. That needs, per matchup and
+  outcome, the board's rank moments `E[outcome n_r]` (13) and `E[outcome pairs_rs]` (91 rank pairs; `n_r` the cards
+  of rank `r` on the board), averaged over the combo pairs: `data/bunch2.tbn`, 14,365 pairs x 104 moments x 3
+  outcomes, enumerated over every board of every matchup by `theta-data gen2-bunch`. Random folders give `eps = 0`
+  and change nothing. A first-order version (the change per removed card) recovered only 65-90 % of the Monte
+  Carlo's shift (small pairs worst); the second order is what ships.
 - **Weights.** The solver divides each class's weights by `m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`: a class
   reaches each end node as often as without the bunching effect, and the folders change only whom it meets there
   and what the board brings. The end node's total keeps the joint weights. Children of a decision are then
