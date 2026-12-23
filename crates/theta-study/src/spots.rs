@@ -1839,11 +1839,6 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     Ok(Output { json: out, text })
 }
 
-/// "Exact" after Fast (crate::mode): a Default solve whose handle holds a Fast solve of the same question on the
-/// same tree continues it from where it stopped. The chunks and the points where exploitability is measured are
-/// the ones a Default solve from scratch goes through, so the answer is the same (tests/fast_mode.rs), sooner.
-/// None when there is nothing to continue (another question, a simpler tree, anything changed on the spot since, the
-/// GPU, Pio's algorithms).
 /// An edited spot solved under the handle of the spot it replaces starts from that spot's regrets when the two are
 /// near (GTOpen 1.62; theta-postflop `warm::carry` and `warm::edit_refusal`; results/warm_resolve_2026-12-22: 1.5-2x
 /// fewer iterations after a stack or bet-size edit). The answer is solved to the same target as a cold solve, so only
@@ -1876,6 +1871,11 @@ fn head_start(spot: &Spot, handle: Option<&str>) -> Value {
     }
 }
 
+/// "Exact" after Fast (crate::mode): a Default solve whose handle holds a Fast solve of the same question on the
+/// same tree continues it from where it stopped. The chunks and the points where exploitability is measured are
+/// the ones a Default solve from scratch goes through, so the answer is the same (tests/fast_mode.rs), sooner.
+/// None when there is nothing to continue (another question, a simpler tree, anything changed on the spot since, the
+/// GPU, Pio's algorithms).
 fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> {
     let Some(found) = spots().get(handle) else { return Ok(None) };
     let question = fast_question(&spec_of(a));
