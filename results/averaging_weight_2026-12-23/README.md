@@ -43,7 +43,7 @@ On a rented 16-core machine, every spot in both storage formats (`results/gpu_cl
 | flop_mono (Ks7s2s) | f32 | 110 | 100 | 95 | 200 | 185 | 180 | 10 % |
 | flop_mono (Ks7s2s) | 16-bit | 110 | 100 | 95 | 200 | 185 | 180 | 10 % |
 
-The saving shrinks as the target tightens but never turns into a loss on these spots. A second list over 31 flops at two depths,
+On flops the saving shrinks as the target tightens (12-17 % to 3-12 %), on the turn and river it does not; no spot got slower. A second list over 31 flops at two depths,
 12 turns and 8 rivers (`scripts/gpu-cloud/averaging_weight.sh`) follows.
 
 **Ante structure:** none; pot 1,000 chips, 3,500 behind on the flop and 2,000 on the turn and river. Seconds in `raw/` were
