@@ -1,0 +1,47 @@
+# Summarises data/*.jsonl (resolve_bench output): per spot and case, iterations and seconds of each head start
+# against the cold re-solve, the answers' differences, and medians over spots. `snake analyze.sn [DIR]`.
+import json, sys, glob, os, statistics
+
+d = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+rows = []
+for f in sorted(glob.glob(os.path.join(d, "*.jsonl"))):
+    for line in open(f):
+        line = line.strip()
+        if line.startswith("{"):
+            rows.append(json.loads(line))
+
+def secs(r):
+    return r["secs_iter"] + r["secs_check"] + r["secs_prep"]
+
+by = {}
+for r in rows:
+    by.setdefault((r["spot"], r["case"]), {})[r["how"]] = r
+
+ratios = {}  # (case, how) -> list of (iter ratio, time ratio)
+print("| spot | case | cold its | head start | its | its ratio | time ratio | gap after edit/lock % | dEV vs cold % pot (OOP, IP) | root freq diff | final gap % |")
+print("|---|---|---|---|---|---|---|---|---|---|---|")
+for (spot, case), hs in sorted(by.items()):
+    if case == "base":
+        b = hs["cold"]
+        print(f"| {spot} | base | {b['iters']} | | | | | | | | {b['gap_pct']:.4f} |")
+        continue
+    cold = hs.get("cold")
+    if not cold:
+        continue
+    for how, r in hs.items():
+        if how == "cold":
+            continue
+        ir = r["iters"] / cold["iters"] if cold["iters"] else float("nan")
+        tr = secs(r) / secs(cold)
+        ratios.setdefault((case, how), []).append((ir, tr, max(r.get("dev_vs_cold_pct", [0, 0]))))
+        dev = r.get("dev_vs_cold_pct", [float("nan")] * 2)
+        fg = r["first_gap_pct"]
+        print(f"| {spot} | {case} | {cold['iters']} | {how} | {r['iters']} | {ir:.2f}x | {tr:.2f}x | {fg if fg is not None else '-'} | {dev[0]:.4f}, {dev[1]:.4f} | {r.get('root_freq_diff', float('nan')):.3f} | {r['gap_pct']:.4f} |")
+
+print()
+print("| case | head start | spots | median its ratio | median time ratio | speed-up (cold / head start, median) | worst time ratio | max dEV % pot |")
+print("|---|---|---|---|---|---|---|---|")
+for (case, how), v in sorted(ratios.items()):
+    its = [x[0] for x in v]
+    t = [x[1] for x in v]
+    print(f"| {case} | {how} | {len(v)} | {statistics.median(its):.2f}x | {statistics.median(t):.2f}x | {1/statistics.median(t):.2f}x | {max(t):.2f}x | {max(x[2] for x in v):.4f} |")

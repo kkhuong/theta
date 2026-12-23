@@ -188,27 +188,69 @@ impl Packed {
         b
     }
 
-    /// Rounds to nearest whatever THETA_STOCHASTIC_ROUNDING says ([`rounding_name`]: change both together).
+    /// Encode a decision's regrets and sums. By default (BUGS.md row 8; owner decision 2026-12-22) as the heads-up
+    /// rows: `THETA_STOCHASTIC_ROUNDING`'s mode (the sums stochastically,
+    /// the regrets too with `all`) and `THETA_EXACT_DITHER`; to nearest with `THETA_MULTIWAY_STOCHASTIC=0`
+    /// (`set_stochastic_rounding(false)`).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
+        let mode = if stochastic_rounding() { crate::tree::stochastic_mode() } else { 0 };
+        self.store_with(regrets, strat, mode, crate::tree::exact_dither());
+    }
+
+    /// `store` with the rounding given: `mode` as `tree::stochastic_mode` (0 nearest, 1 all stochastic, 2 the sums
+    /// stochastic), `exact` the full dither (`tree::sr16_exact`). The stochastic rows use the heads-up rows' seed and
+    /// dither (`tree::dither_seed`, `tree::dither`): reproducible on any thread count.
+    pub fn store_with(&mut self, regrets: &[f32], strat: &[f32], mode: u8, exact: bool) {
         let rmax = regrets.iter().fold(0f32, |m, x| m.max(x.abs()));
         self.rscale = rmax / 32767.0;
         let inv = if rmax > 0.0 { 32767.0 / rmax } else { 0.0 };
-        for (o, &x) in self.regrets.iter_mut().zip(regrets) {
-            *o = (x * inv).round() as i16;
+        if mode == 1 {
+            crate::tree::sr_fill_i16(&mut self.regrets[..], regrets, inv, crate::tree::dither_seed(rmax, regrets), exact);
+        } else {
+            for (o, &x) in self.regrets.iter_mut().zip(regrets) {
+                *o = (x * inv).round() as i16;
+            }
         }
         let smax = strat.iter().fold(0f32, |m, &x| m.max(x));
         self.sscale = smax / 65535.0;
         let inv = if smax > 0.0 { 65535.0 / smax } else { 0.0 };
-        for (o, &x) in self.strat.iter_mut().zip(strat) {
-            *o = (x * inv).round() as u16;
+        if mode != 0 {
+            crate::tree::sr_fill_u16(&mut self.strat[..], strat, inv, crate::tree::dither_seed(smax, strat), exact);
+        } else {
+            for (o, &x) in self.strat.iter_mut().zip(strat) {
+                *o = (x * inv).round() as u16;
+            }
         }
     }
 }
 
-/// How [`Packed::store`] rounds, in the names of `crate::tree::rounding_name`: always to nearest (the heads-up tree's
-/// setting does not reach it). tests/multiway_rounding.rs holds the name to what the store does.
+/// How [`Packed::store`] rounds, in the names of `crate::tree::rounding_name`: to nearest unless the 3-player
+/// stochastic rounding is on ([`stochastic_rounding`]), then the heads-up tree's mode. tests/multiway_rounding.rs
+/// holds the name to what the store does.
 pub fn rounding_name() -> &'static str {
-    "nearest"
+    if stochastic_rounding() { crate::tree::rounding_name() } else { "nearest" }
+}
+
+/// 0 off, 1 on, 255 not set yet (read `THETA_MULTIWAY_STOCHASTIC`).
+static STOCHASTIC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+/// Whether the 3-player 16-bit rows round stochastically (`Packed::store`). On by default (owner decision 2026-12-22;
+/// BUGS.md row 8: to nearest is the rounding that stalled heads-up 16-bit solves at 0.3-0.65 % of the pot).
+/// `THETA_MULTIWAY_STOCHASTIC` = `0` / `off` / `false` rounds to nearest (the old answers).
+pub fn stochastic_rounding() -> bool {
+    let m = STOCHASTIC.load(std::sync::atomic::Ordering::Relaxed);
+    if m != 255 {
+        return m == 1;
+    }
+    let off = matches!(std::env::var("THETA_MULTIWAY_STOCHASTIC").ok().as_deref().map(str::trim), Some("0") | Some("off") | Some("false"));
+    let on = !off;
+    STOCHASTIC.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+    on
+}
+
+/// Turn the 3-player 16-bit rows' stochastic rounding on or off for the process (`THETA_MULTIWAY_STOCHASTIC`).
+pub fn set_stochastic_rounding(on: bool) {
+    STOCHASTIC.store(on as u8, std::sync::atomic::Ordering::Relaxed);
 }
 
 #[derive(Clone, Debug)]
@@ -810,5 +852,51 @@ pub fn iso_error(c: &ChanceNode, card: &str, line: &str) -> String {
             crate::cards::card_str(c.cards[i as usize])
         ),
         None => format!("card '{card}' can't be dealt in line '{line}'"),
+    }
+}
+
+#[cfg(test)]
+mod packed_rounding_tests {
+    use super::Packed;
+
+    /// BUGS.md row 8: a 3-player 16-bit row rounds its sums to nearest, so a hand whose sum is 0.3 of a step below
+    /// its decision's largest stores 0 every time and stops learning (the stall heads-up 16-bit solves had before
+    /// 2026-12-20). With stochastic rounding (mode 2, the heads-up default; exact dither or not) the row's mean code is
+    /// 0.3 within 5 standard errors.
+    #[test]
+    fn small_sums_survive_with_stochastic_rounding() {
+        let n = 1 << 16;
+        let mut sums = vec![0.3f32 / 65535.0; n];
+        sums[0] = 1.0;
+        let regrets = vec![0.0f32; n];
+        let mean = |p: &Packed| p.strat.iter().skip(1).map(|&c| c as f64).sum::<f64>() / (n - 1) as f64;
+        let mut p = Packed::new(n);
+        p.store_with(&regrets, &sums, 0, false);
+        assert_eq!(mean(&p), 0.0, "to nearest: every small sum rounds away");
+        let se = (0.21f64 / n as f64).sqrt();
+        for exact in [false, true] {
+            p.store_with(&regrets, &sums, 2, exact);
+            let m = mean(&p);
+            assert!((m - 0.3).abs() < 5.0 * se, "stochastic (exact {exact}): mean code {m}, want 0.3");
+            assert_eq!(p.strat[0], 65535);
+            assert!(p.regrets.iter().all(|&r| r == 0));
+        }
+        // Mode 1 rounds the regrets stochastically too: 0.3 of a step on average.
+        let mut regrets = vec![0.3f32 / 32767.0; n];
+        regrets[0] = -1.0;
+        p.store_with(&regrets, &sums, 1, true);
+        let m = p.regrets.iter().skip(1).map(|&c| c as f64).sum::<f64>() / (n - 1) as f64;
+        assert!((m - 0.3).abs() < 5.0 * se, "stochastic regrets: mean code {m}, want 0.3");
+        assert_eq!(p.regrets[0], -32767);
+    }
+
+    /// On by default: `store` rounds as the heads-up rows unless `THETA_MULTIWAY_STOCHASTIC` turns it off.
+    #[test]
+    fn store_rounds_stochastically_by_default() {
+        if std::env::var_os("THETA_MULTIWAY_STOCHASTIC").is_some() {
+            return;
+        }
+        assert!(super::stochastic_rounding());
+        assert_eq!(super::rounding_name(), crate::tree::rounding_name());
     }
 }

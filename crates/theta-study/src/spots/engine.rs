@@ -778,6 +778,18 @@ impl Engine {
         self.game(|g| g.restart_solve())?
     }
 
+    /// Start this freshly built game from the solved game of `old`, the spot it replaces (GTOpen 1.62's edit head
+    /// start, theta-postflop `warm::carry`; results/warm_resolve_2026-12-22): Ok(Ok(report)) when carried, Ok(Err(why))
+    /// when `warm::edit_refusal` refuses (the game stays cold).
+    pub(super) fn head_start_from(&self, old: &Engine) -> Result<Result<tp::warm::WarmReport, String>, String> {
+        old.game(|og| {
+            self.game(|ng| match tp::warm::edit_refusal(og, ng) {
+                Some(why) => Ok(Err(why)),
+                None => tp::warm::carry(og, ng, tp::warm::EDIT_CLOCK).map(Ok),
+            })
+        })??
+    }
+
     /// Which GPU kernel a run uses ("breadth_first" or "subtree") and why, for the answer's `run`.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>, &'static str) {

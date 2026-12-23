@@ -1028,6 +1028,12 @@ count. `THETA_STOCHASTIC_ROUNDING` sets it for the process: `strategy` (the defa
 code: theta-postflop `tree::set_stochastic_rounding(bool)` (true: all; false: off) and
 `tree::set_stochastic_rounding_strategy_only(bool)` (true: the default; false: off). f32, low_memory and compact
 storage are not affected (compact's 8-bit rows always round stochastically).
+Two switches, **off by default** until the owner decides (2026-12-22, results/sr16_exact_2026-12-22/README.md):
+`THETA_EXACT_DITHER=1` (`tree::set_exact_dither`) rounds with every bit of the random number (the default adds it in
+f32, so near a row's largest entry only 8-9 of its bits count and a code steps up about 1/512 of a code too often;
+docs/BUGS.md row 7), on the CPU, Metal and CubeCL alike; `THETA_MULTIWAY_STOCHASTIC=1`
+(`multiway::tree::set_stochastic_rounding`) makes 3-way 16-bit solves round as heads-up ones do (the mode above), not
+to nearest (row 8).
 
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
 strategy sums (`low_memory`, `storage: "compact"`, a last-iterate-only variant) the answer is the last iterate, which
@@ -2160,6 +2166,15 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
   the ones a Default solve from scratch goes through, so the answer is the same as Default's, sooner (`run.continued_from`;
   checked in `crates/theta-api/tests/fast_mode.rs`). After a simplified tree, a lock, the GPU or Pio's algorithms it
   solves anew.
+- **Edited spots start from the last answer** (head start, after GTOpen 1.62; results/warm_resolve_2026-12-22): a
+  `postflop_solve` under the handle of an open, solved spot that differs only in stacks or bet sizes starts from that
+  spot's regrets, matched by action (fold, check and call alike, all-in with all-in, a bet with the nearest old size),
+  scaled by the pot, with no average strategy and DCFR's clock at 20. Only where it was measured: the same board and
+  ranges, a stack-to-pot ratio from 2/3 to 2 times the old one, chip EV (not ICM or other payoffs, no bunching),
+  theta's default DCFR in f32 storage, no nodelock on the old spot, on the CPU. It is still solved to the same target,
+  measured on the new tree, so only the time changes (1.4-2x fewer iterations on 8 chip-EV turns; under ICM no
+  reliable gain, so refused). `run.head_start` says what was carried, or why not (`refused`); `THETA_HEAD_START=0`
+  turns it off.
 - **A Fast question already solved in Default mode** (a fast pack below, or any earlier Default solve still in the cache)
   is answered by that exact answer at once: `"cached": true, "mode": "default", "accuracy.default_from_cache": true`.
 - **Determinism:** a Fast solve that stops on the clock depends on the machine's speed (`stopped_by: "time"`); one
