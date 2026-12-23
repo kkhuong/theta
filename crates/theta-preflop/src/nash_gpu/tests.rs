@@ -3,7 +3,9 @@
 //! ICM, antes, a dead small blind; fictitious play and CFR+).
 
 use super::*;
-use crate::betting::{AnteType, HandSetup};
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+use crate::betting::AnteType;
+use crate::betting::HandSetup;
 use crate::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_runtime::compat::Compat;
 

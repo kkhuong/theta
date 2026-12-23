@@ -1,7 +1,7 @@
 //! Commits Metal command buffers and waits for them, their status and error checked: theta-runtime's `metal_submit`
 //! (shared with theta-preflop's Metal kernel since 2026-12-22), under the name this crate's kernels use.
 
-pub(crate) use theta_runtime::metal_submit::{command_buffer, commit, Submitted};
+pub(crate) use theta_runtime::metal_submit::{command_buffer, commit, CommandBuffer, Submitted};
 
 #[cfg(test)]
 mod tests {
