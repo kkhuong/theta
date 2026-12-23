@@ -117,6 +117,35 @@ Reference strategy, aggressor's first flop action (OOP first to act): check 3 %,
 | drop_150 | 0.002 | 0.01 | 0.420 | 1.86 | +0.050 / +0.081 | 1.6 % / 1.6 % | 160 | 3 % | 15 % |
 | drop_200 | 0.003 | 0.01 | 0.094 | 0.42 | +0.050 / +0.081 | 0 / 0 | 180 | 1 % | -20 % |
 
+### 3bp100_bb_btn_k72r: 3-bet pot BB (11bb) vs BTN call, 100bb, board Kh7d2c
+
+Pot 22.5bb, 89.0bb behind (SPR 4.0), no ante, chip EV. Flop aggressor: OOP. Reference tree: 240 iterations, 0.294 % of the pot (gaps OOP 0.096bb, IP 0.037bb), 1.21 GB, 429 s on 4 threads (noisy).
+Reference strategy, aggressor's first flop action (OOP first to act): check 7 %, b20 10 %, b25 13 %, b33 19 %, b50 25 %, b70 13 %, b75 9 %, b80 3 %.
+
+| tree | OOP loss bb | OOP % pot | IP loss bb | IP % pot | noise band OOP / IP (bb) | fallbacks OOP / IP | iterations | memory saved | time saved (noisy) |
+|---|---|---|---|---|---|---|---|---|---|
+| self | 0.000 | 0.00 | 0.000 | 0.00 | +0.037 / +0.096 | 0 / 0 | 240 | 0 % | 100 % |
+| b20 | 0.291 | 1.29 | 22.721 | 100.98 | +0.037 / +0.096 | 0 / 0 | 180 | 64 % | 78 % |
+| b25 | 0.158 | 0.70 | 20.207 | 89.81 | +0.037 / +0.096 | 1.6 % / 1.6 % | 160 | 69 % | 87 % |
+| b33 | 0.029 | 0.13 | 16.934 | 75.26 | +0.037 / +0.096 | 9.6 % / 9.6 % | 160 | 74 % | 89 % |
+| b50 | -0.038 | -0.17 | 11.255 | 50.02 | +0.037 / +0.096 | 9.6 % / 9.6 % | 160 | 74 % | 89 % |
+| b75 | 0.113 | 0.50 | 6.830 | 30.36 | +0.037 / +0.096 | 9.6 % / 9.6 % | 140 | 74 % | 90 % |
+| b20_b75 | 0.081 | 0.36 | 6.589 | 29.28 | +0.037 / +0.096 | 0 / 0 | 180 | 57 % | 79 % |
+| b25_b75 | 0.051 | 0.23 | 6.616 | 29.41 | +0.037 / +0.096 | 1.6 % / 1.6 % | 160 | 61 % | 84 % |
+| b33_b75 | 0.029 | 0.13 | 6.697 | 29.76 | +0.037 / +0.096 | 9.6 % / 9.6 % | 160 | 66 % | 84 % |
+| b33_b150 | 0.033 | 0.15 | 5.932 | 26.36 | +0.037 / +0.096 | 21.6 % / 21.6 % | 160 | 71 % | 89 % |
+| b25_b100 | 0.125 | 0.56 | 4.522 | 20.10 | +0.037 / +0.096 | 1.6 % / 1.6 % | 180 | 61 % | 88 % |
+| drop_20 | -0.009 | -0.04 | 0.350 | 1.55 | +0.037 / +0.096 | 1.6 % / 1.6 % | 280 | 17 % | 54 % |
+| drop_25 | 0.000 | 0.00 | 0.548 | 2.44 | +0.037 / +0.096 | 0 / 0 | 200 | 13 % | 64 % |
+| drop_33 | -0.001 | -0.00 | 0.928 | 4.12 | +0.037 / +0.096 | 0 / 0 | 280 | 8 % | 43 % |
+| drop_50 | 0.031 | 0.14 | 1.238 | 5.50 | +0.037 / +0.096 | 0 / 0 | 200 | 8 % | 51 % |
+| drop_70 | 0.000 | 0.00 | 0.198 | 0.88 | +0.037 / +0.096 | 0 / 0 | 280 | 8 % | 42 % |
+| drop_75 | -0.002 | -0.01 | 0.183 | 0.81 | +0.037 / +0.096 | 0 / 0 | 200 | 8 % | 58 % |
+| drop_80 | 0.000 | 0.00 | 0.121 | 0.54 | +0.037 / +0.096 | 0 / 0 | 200 | 8 % | 67 % |
+| drop_100 | -0.007 | -0.03 | 0.931 | 4.14 | +0.037 / +0.096 | 0 / 0 | 240 | 8 % | 81 % |
+| drop_150 | -0.003 | -0.01 | 0.273 | 1.22 | +0.037 / +0.096 | 1.6 % / 1.6 % | 220 | 3 % | 8 % |
+| drop_200 | -0.003 | -0.01 | 0.031 | 0.14 | +0.037 / +0.096 | 0 / 0 | 240 | 1 % | 10 % |
+
 <!-- results:end -->
 
 ## Summary in poker terms
@@ -146,13 +175,38 @@ So the OOP 3-bettor can use b33 alone, or b25+b75 to be exact.
 The caller (BTN) again needs to have seen the sizes: a defence studied against one size is exploitable for 5.3-20bb,
 two sizes 3.5-5.5bb (b25+b100 best at 3.5bb). Drop-one: b50 (1.08bb), b33 (0.70bb), b100 (0.52bb), b25 (0.46bb), b150
 (0.42bb) and b20 (0.33bb) matter; b70, b75, b80 and b200 cover each other (0.07-0.16bb).
+
+**3bp100_bb_btn_k72r (BB 3-bets, BTN calls; BB out of position, SPR 4.0, Kh7d2c).** On the dry king-high board the
+3-bettor still leads 93 % but bigger: b50 25 %, b33 19 %, b70-b80 25 %, b20-b25 23 %. Here b50 alone is the best single
+size (0.00bb, noise 0.04bb), b33 alone 0.03bb, b33+b75 and b33+b150 0.03bb; small-only menus cost more: b25 alone
+0.16bb, b20 alone 0.29bb (1.3 % of the pot), and b75 alone 0.11bb. Dropping any single size costs BB nothing.
+The caller (BTN): one-size study 6.8-22.7bb exploitable, two sizes 4.5-6.7bb (b25+b100 best); drop-one: b50 (1.24bb),
+b33 and b100 (0.93bb each), b25 (0.55bb), b20 (0.35bb), b150 (0.27bb), b70/b75/b80 (0.12-0.20bb), b200 (0.03bb).
+
+**Across the three spots.**
+- *The bettor's menu:* in these 100bb 3-bet pots (SPR 4-5) the preflop aggressor gives up nothing measurable (within
+  0.05bb, 0.3 % of the pot) with **one well-chosen flop size**, in position or out of it: b25 or b33 on low connected
+  T84r (BTN IP), b33 on A94r (BB OOP), b50 or b33 on dry K72r (BB OOP). **b33 is the safe single size on all three**
+  (0.00-0.03bb). The wrong single size costs 0.2-0.3bb (about 1 % of the pot): b75 on T84r, b20 or b75 on A94r, b20 on K72r. Two
+  sizes (small + b75) never beat b33 alone by more than the noise. No single size in the rich menu is worth anything to
+  the bettor once the others are there (every drop-one tree 0.00bb).
+- *b200 (flop overbet):* the full solve never uses it on these boards, and dropping it costs the bettor 0 and the caller
+  0.00-0.09bb. Overbets don't belong on the flop in 3-bet pots at SPR 4-5.
+- *The caller's homework:* the big numbers are for the player who faces the bets. A caller who has only studied one size
+  and answers every size as the nearest one it knows can be exploited for 3-23bb (17-100 % of the pot) by a bettor who
+  knows exactly how it plays; with two sizes studied, 2-7bb. This is a worst case against a perfect exploiter, but it
+  says which sizes to study facing: **b33, b50 and b100** matter most (0.3-1.2bb each when missing), b20/b25 next
+  (0.2-0.55bb), while b70, b75 and b80 stand in for each other and b150/b200 are mostly covered by b100 (0.0-0.42bb). On these boards the IP
+  caller in BB-vs-BTN pots (SPR 4.0) loses more from missing sizes than the OOP caller in CO-vs-BTN (SPR 5.3).
+- Scope: three boards, 3-bet pots only (the SRP spots need a bigger machine, below); turn and river fixed at b75 +
+  all-in; nearest-size translation (a smarter translation would shrink the caller's numbers).
 <!-- summary:end -->
 
 ## Validation
 
 Rerun 2026-12-23 (translator fix in, b200 solver fix merged from theta-zero-reach-fix, b200 back in the reference tree):
 
-- **Self check passed on every spot run**: `self` loses 0.000bb for both players with every decision translated
+- **Self check passed on all three spots** (t84r, a94r, k72r): `self` loses 0.000bb for both players with every decision translated
   (337,435 OOP and 337,425 IP decisions on 3bp100_co_btn_t84r, 0 fallbacks). The numbers below are trusted.
 - **b200 no longer stalls**: the full reference tree with b200 reached 0.298 % of the pot in 180 iterations on
   3bp100_co_btn_t84r (it stuck at 4.9 % before the fix).
@@ -167,6 +221,9 @@ Rerun 2026-12-23 (translator fix in, b200 solver fix merged from theta-zero-reac
   had a bet to answer. That case is now a fallback like the others (`is a deal in S`). drop_150 and drop_200 were rerun
   in a second process with the fixed program; its reference solve was bit-identical (same best-response and EV chips,
   `raw/3bp100_bb_btn_a94r.tail_reference.jsonl`), and their two lines were appended to the spot's file.
+  On 3bp100_bb_btn_k72r the same two trees were run early in a second process with the fixed program (the first process,
+  started before the fix, was stopped after drop_100); its reference was bit-identical too
+  (`raw/3bp100_bb_btn_k72r.tail_reference.jsonl`).
 - Timings are noisy (other jobs on the Mac; one spot's "time saved" swung from +10 % to -120 % with load).
 
 Status on 2026-12-22 (the Mac was shared with several build and data jobs; the gate held most solves for hours on
