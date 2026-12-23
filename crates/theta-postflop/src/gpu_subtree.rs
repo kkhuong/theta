@@ -616,8 +616,8 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
         }
 #if MIRRORS
         // The cards a reduced tree left out whose representative is this child: its values with the traverser's hands'
-        // suits swapped (the CPU's `chance_sum` mirrors), through threadgroup memory (the permuted hands are other
-        // threads'). Uniform: every thread reads the same list.
+        // suits swapped (the CPU's `chance_sum` mirrors; pair 6, a dead-card river, reads the identity row), through
+        // threadgroup memory (the permuted hands are other threads'). Uniform: every thread reads the same list.
         if (chance && (vn.lc & 0xFFFFFFu) != 0u) {
             uint ms = (vn.lc & 0xFFFFFFu) - 1u;
             uint mc = c.mir[ms];
@@ -631,7 +631,7 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
                     if (h < c.nt) c.MR[h] = cv.x[q];
                 }
                 threadgroup_barrier(mem_flags::mem_threadgroup);
-                device const uint *pm = c.perm + (c.t * 6u + pair) * MAXH;
+                device const uint *pm = c.perm + (c.t * PERM_ROWS + pair) * MAXH;
                 for (uint q = 0; q < HPT; q++) {
                     uint h = c.lid + q * TG;
                     if (h < c.nt && !holds(c.hands[c.toff + h], mcard)) acc.x[q] += c.MR[pm[h]];
@@ -1018,10 +1018,11 @@ impl SubtreeSolver {
                 nb,
                 sweep,
                 format!(
-                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n#define EXACT16 {}\n",
+                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define PERM_ROWS {}u\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n#define EXACT16 {}\n",
                     units.len(),
                     r8rows as u32,
                     mirrors as u32,
+                    subtree_plan::PERM_ROWS,
                     !plan.lk.is_empty() as u32,
                     r16rows as u32,
                     crate::tree::stochastic_mode(),
@@ -1672,7 +1673,15 @@ mod tests {
             (p.mir[ms] > 0).then_some(ms + 1)
         }
         type Breaker = fn(&mut Plan) -> bool;
-        let cases: [(&str, Breaker); 8] = [
+        // A dead-card river's mirror (pair 6, the identity row), if the plan has one.
+        fn identity(p: &Plan) -> Option<usize> {
+            let pair = crate::tree::IDENTITY_PAIR as u32;
+            p.nodes.iter().filter(|g| g.kp & 15 == CHANCE && g.lc & 0xFF_FFFF != 0).find_map(|g| {
+                let ms = (g.lc & 0xFF_FFFF) as usize - 1;
+                (ms + 1..ms + 1 + p.mir[ms] as usize).find(|&e| (p.mir[e] >> 8) & 255 == pair)
+            })
+        }
+        let cases: [(&str, Breaker); 10] = [
             ("an orbit entry past the row", |p| {
                 if masked(p).is_none() || p.orb.is_empty() {
                     return false;
@@ -1702,6 +1711,20 @@ mod tests {
                 p.perm.truncate(6 * p.maxh);
                 true
             }),
+            ("a permutation table of the six suit swaps only (no identity row)", |p| {
+                if identity(p).is_none() {
+                    return false;
+                }
+                p.perm.truncate(2 * 6 * p.maxh);
+                true
+            }),
+            ("an identity row entry past the row", |p| {
+                if identity(p).is_none() {
+                    return false;
+                }
+                p.perm[(crate::subtree_plan::PERM_ROWS + crate::tree::IDENTITY_PAIR as usize) * p.maxh] = p.maxh as u32;
+                true
+            }),
             ("a mirror list past the table", |p| {
                 let Some(v) = listed(p) else { return false };
                 p.nodes[v].lc = (p.nodes[v].lc & !0xFF_FFFF) | (p.mir.len() as u32 + 1);
@@ -1715,7 +1738,7 @@ mod tests {
             }),
             ("a mirror entry's suit pair", |p| {
                 let Some(e) = entry(p) else { return false };
-                p.mir[e] = (p.mir[e] & !0xFF00) | (6 << 8);
+                p.mir[e] = (p.mir[e] & !0xFF00) | ((crate::subtree_plan::PERM_ROWS as u32) << 8);
                 true
             }),
             ("a mirror entry's card", |p| {
@@ -1724,9 +1747,14 @@ mod tests {
                 true
             }),
         ];
-        // A reduced turn (orbits and mirror lists), on f32 and low_memory rows, and a paired flop.
-        let mut seen = [false; 8];
-        for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false)] {
+        // A reduced turn (orbits and mirror lists), on f32 and low_memory rows, a paired flop, and a turn with
+        // dead-card rivers (identity mirrors).
+        let mut seen = [false; 10];
+        let reduced_game = |board: &str, li: bool| match board.strip_prefix("dead ") {
+            Some(b) => crate::gpu_dead_rivers_tests::dead_game(b, li, true),
+            None => reduced_game(board, li),
+        };
+        for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false), ("dead Ks7d2c4h", false)] {
             // The unbroken plan builds (and passes the check).
             SubtreeSolver::with_options(&mut reduced_game(board, li), false, Some(5)).unwrap_or_else(|e| panic!("{board} li {li}: {e}"));
             for (k, (what, f)) in cases.iter().enumerate() {

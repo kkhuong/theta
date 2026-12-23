@@ -36,6 +36,8 @@ const CHANCE: u32 = 1;
 const FOLD: u32 = 2;
 const NONE: u32 = 0xFFFF;
 const LOCK: u32 = subtree_plan::LOCK;
+/// Hand permutation rows per player (`subtree_plan::PERM_ROWS`: six suit swaps, then a dead-card river's identity).
+const PERM_ROWS: usize = subtree_plan::PERM_ROWS;
 
 /// The kernel's shape, fixed when it is compiled (the WGSL kernel's prepended constants).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1227,7 +1229,7 @@ fn visit(
                         for j in 0..mc {
                             let e = tab[ms + 1 + j];
                             if (e & 255) == a as u32 {
-                                let pb = c.off_perm + ((c.ct as usize) * 6 + ((e >> 8) & 255) as usize) * s.maxh;
+                                let pb = c.off_perm + ((c.ct as usize) * PERM_ROWS + ((e >> 8) & 255) as usize) * s.maxh;
                                 let mcard = e >> 16;
                                 sync_cube();
                                 #[unroll]

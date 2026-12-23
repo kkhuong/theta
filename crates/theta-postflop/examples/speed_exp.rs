@@ -21,8 +21,10 @@
 //!   [--target PCT]`: a cold solve against one warm-started from the same flop at another stack
 //!   (`warm::transfer_from_neighbour`), with the seed's own exploitability in the new spot (B&S's g(sigma)).
 //!
-//! - `dead SPOTS.json ID [--target PCT]`: the lossless dead-card river merge (`THETA_DEAD_RIVERS`) off and on:
-//!   tree size, iterations, time, exploitability and EVs.
+//! - `dead SPOTS.json ID [--target PCT] [--device cpu|metal|cubecl]`: the lossless dead-card river merge
+//!   (`Game::with_dead_rivers`) off and on: tree size, iterations, time, exploitability and EVs; on the CPU, the native
+//!   Metal subtree kernel (`--features gpu`) or the CubeCL kernel (`--features gpu-cubecl`), checked every N iterations
+//!   (the GPU's sums written back first).
 //!
 //! `--threads N` everywhere.
 
@@ -72,7 +74,7 @@ fn pct(g: &Game) -> f64 {
 /// Iterate (`step` = one iteration) until the exploitability is at most `target` % of the pot, checked every `every`
 /// iterations, at most `max`. Returns the checks [(iteration, % of the pot)] and the seconds spent iterating.
 fn run(g: &mut Game, target: f64, every: u32, max: u32, step: &mut dyn FnMut(&mut Game)) -> (Vec<(u32, f64)>, f64) {
-    let mut checks = vec![];
+    let mut checks: Vec<(u32, f64)> = vec![];
     let mut secs = 0.0;
     let mut it = 0;
     loop {
@@ -443,30 +445,79 @@ fn river_cards(n: &Node) -> (usize, usize) {
     }
 }
 
-/// Dead-card rivers (`THETA_DEAD_RIVERS`) off and on: tree size, iterations, time, exploitability and EVs.
-fn dead(s: &Value, target: f64, every: u32, max: u32) {
+/// `run` on a GPU kernel: `every` iterations a chunk, the strategy sums written back before each check. Err: the
+/// kernel refused the tree, or this build has no such kernel.
+#[allow(unused_variables, unused_mut)]
+fn run_gpu(device: &str, g: &mut Game, target: f64, every: u32, max: u32) -> Result<(Vec<(u32, f64)>, f64), String> {
+    let mut checks: Vec<(u32, f64)> = vec![];
+    let mut secs = 0.0;
+    let mut it = 0;
+    match device {
+        #[cfg(all(feature = "gpu", target_os = "macos"))]
+        "metal" => {
+            let mut sv = theta_postflop::gpu_subtree::SubtreeSolver::new(g)?;
+            loop {
+                let t = Instant::now();
+                sv.iterate(every)?;
+                sv.sync_strategy_sums(g);
+                secs += t.elapsed().as_secs_f64();
+                it += every;
+                let e = pct(g);
+                checks.push((it, e));
+                if e <= target || it >= max {
+                    sv.finish(g);
+                    return Ok((checks, secs));
+                }
+            }
+        }
+        #[cfg(feature = "gpu-cubecl")]
+        "cubecl" => {
+            let (client, _) = theta_postflop::gpu_cubecl::device()?;
+            let mut sv = theta_postflop::gpu_cubecl::CubeclSolver::new(client, g)?;
+            loop {
+                let t = Instant::now();
+                sv.iterate(every)?;
+                sv.sync_strategy_sums(g)?;
+                secs += t.elapsed().as_secs_f64();
+                it += every;
+                let e = pct(g);
+                checks.push((it, e));
+                if e <= target || it >= max {
+                    sv.finish(g)?;
+                    return Ok((checks, secs));
+                }
+            }
+        }
+        other => Err(format!("device {other}: not in this build (cpu, metal with --features gpu, cubecl with --features gpu-cubecl)")),
+    }
+}
+
+/// Dead-card rivers off and on: tree size, iterations, time, exploitability and EVs.
+fn dead(s: &Value, target: f64, every: u32, max: u32, device: &str) {
     let (cfg, r) = spot(s);
     let mut res = vec![];
     for on in [false, true] {
-        std::env::set_var("THETA_DEAD_RIVERS", if on { "1" } else { "0" });
         let t = Instant::now();
-        let mut g = build(&cfg, &r);
+        let mut g = Game::with_dead_rivers(cfg.clone(), [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic: true }, on).unwrap();
         let build_s = t.elapsed().as_secs_f64();
         let (built, mirrors) = river_cards(&g.root);
         let (nodes, entries) = g.root.count();
-        let (checks, secs) = run(&mut g, target, every, max, &mut |g| g.iterate());
+        let (checks, secs) = if device == "cpu" {
+            run(&mut g, target, every, max, &mut |g| g.iterate())
+        } else {
+            run_gpu(device, &mut g, target, every, max).unwrap_or_else(|e| panic!("{device}: {e}"))
+        };
         let ev = g.ev_fast();
         let it = checks.last().unwrap().0;
-        let line = json!({"spot": s["id"], "dead_rivers": on, "river_cards_built": built, "dead_mirrors": mirrors, "nodes": nodes,
+        let line = json!({"spot": s["id"], "device": device, "dead_rivers": on, "river_cards_built": built, "dead_mirrors": mirrors, "nodes": nodes,
                           "entries": entries, "build_s": build_s, "iterations": it, "seconds": secs, "s_per_iter": secs / it as f64,
                           "exploitability_pct": checks.last().unwrap().1, "ev": ev, "first_at": firsts(&checks, &TARGETS),
                           "targets": TARGETS, "checks": checks});
         println!("{line}");
         res.push((it, secs, ev, checks.last().unwrap().1));
     }
-    std::env::remove_var("THETA_DEAD_RIVERS");
     let pot = cfg.pot;
-    println!("{}", json!({"spot": s["id"], "summary": true, "same_iterations": res[0].0 == res[1].0,
+    println!("{}", json!({"spot": s["id"], "device": device, "summary": true, "same_iterations": res[0].0 == res[1].0,
                            "time_ratio_on_off": res[1].1 / res[0].1,
                            "ev_diff_pct_pot": [(res[1].2[0] - res[0].2[0]).abs() / pot * 100.0, (res[1].2[1] - res[0].2[1]).abs() / pot * 100.0],
                            "exploitability_diff_pct": res[1].3 - res[0].3}));
@@ -489,7 +540,7 @@ fn main() {
         "count" => count(&spots),
         "sim" => sim(&one(), target, every, max, get("--simultaneous-cap").map(|x| x.parse().unwrap())),
         "rivers" => rivers(&one(), target, every, max),
-        "dead" => dead(&one(), target, every, max),
+        "dead" => dead(&one(), target, every, max, &get("--device").unwrap_or_else(|| "cpu".into())),
         "neighbour" => neighbour(
             &one(),
             num("--seed-stack", 0.0),

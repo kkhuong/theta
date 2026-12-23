@@ -406,6 +406,9 @@ pub struct Session {
     added_blocks: Vec<AddedBlock>,
     /// `set_isomorphic_build`: `build_tree` builds theta-postflop's suit-isomorphic tree.
     isomorphic_build: bool,
+    /// `set_dead_rivers`: the dead-card river merge of an isomorphic build forced on or off (`None`: as
+    /// `THETA_DEAD_RIVERS` says).
+    dead_rivers: Option<bool>,
     /// `build_tree` left out the v4 walks' build payload (an isomorphic-build session: theta's
     /// kernel does not read it); `expand_for` installs it before a command that walks nodes.
     payload_pending: bool,
@@ -505,6 +508,7 @@ impl Session {
             subset: Vec::new(),
             added_blocks: Vec::new(),
             isomorphic_build: false,
+            dead_rivers: None,
             payload_pending: false,
             defer_payload: false,
             output_dir: None,
@@ -528,6 +532,12 @@ impl Session {
     /// so UPI replies are those of the full tree.
     pub fn set_isomorphic_build(&mut self, on: bool) {
         self.isomorphic_build = on;
+    }
+
+    /// Whether an isomorphic `build_tree` merges dead-card rivers (`theta_postflop::tree::Builder::dead_rivers`):
+    /// `Some` forces it (a native save opens into a game built as it was saved), `None` follows `THETA_DEAD_RIVERS`.
+    pub fn set_dead_rivers(&mut self, on: Option<bool>) {
+        self.dead_rivers = on;
     }
 
     /// Whether `build_tree` leaves out the v4 walks' build payload (an even strategy row per
@@ -934,7 +944,10 @@ impl Session {
                 }
                 let mut g = PioGame::new(if self.isomorphic_build {
                     let opts = theta_postflop::solver::BuildOptions { compressed: false, isomorphic: true };
-                    Game::with_options(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts)?
+                    match self.dead_rivers {
+                        Some(dead) => Game::with_dead_rivers(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts, dead)?,
+                        None => Game::with_options(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts)?,
+                    }
                 } else {
                     Game::new(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]])?
                 });

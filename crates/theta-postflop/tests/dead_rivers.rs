@@ -120,3 +120,159 @@ fn merge_keeps_flush_suits_and_live_cards() {
     assert_eq!(kept, vec![c("8c"), c("8d"), c("9c")]);
     assert_eq!(m.len(), 2);
 }
+
+/// `turn()`'s spot built by `Game::with_dead_rivers` (no environment variable): isomorphic, the merge on or off.
+fn built(board: &str, dead: bool) -> Game {
+    let (mut cfg, r) = turn();
+    cfg.board = parse_board(board).unwrap();
+    Game::with_dead_rivers(cfg, [&r[0], &r[1]], BuildOptions::default(), dead).unwrap()
+}
+
+/// (suit-swap mirrors, identity mirrors) over the tree.
+fn mirror_kinds(n: &Node) -> (usize, usize) {
+    match n {
+        Node::Action(a) => a.children.iter().map(mirror_kinds).fold((0, 0), |x, y| (x.0 + y.0, x.1 + y.1)),
+        Node::Chance(c) => {
+            let ids = c.mirrors.iter().filter(|m| m.pair == IDENTITY_PAIR).count();
+            c.built_children().iter().map(mirror_kinds).fold((c.mirrors.len() - ids, ids), |x, y| (x.0 + y.0, x.1 + y.1))
+        }
+        _ => (0, 0),
+    }
+}
+
+/// On top of suit isomorphism: a turn with three spades and a diamond (both kinds of mirror: clubs and hearts swap,
+/// and dead rivers of other suits merge by the identity) and a two-tone rainbow-river turn (two spades): spade rivers
+/// can make a flush and stay built; both give the full (non-isomorphic) build's answer.
+#[test]
+fn dead_rivers_compose_with_suit_isomorphism() {
+    for board in ["Ks7s2s4d", "Ks7s2c4h"] {
+        let mut on = built(board, true);
+        let (swaps, ids) = mirror_kinds(&on.root);
+        assert!(ids > 0, "{board}: no dead-card river");
+        if board == "Ks7s2s4d" {
+            assert!(swaps > 0, "{board}: no suit-swap mirror");
+        }
+        // Spade rivers stay built on the two-tone turn: no identity mirror stands for a spade.
+        fn no_spade(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.children.iter().all(no_spade),
+                Node::Chance(c) => c.mirrors.iter().all(|m| m.pair != IDENTITY_PAIR || m.card & 3 != 3) && c.built_children().iter().all(no_spade),
+                _ => true,
+            }
+        }
+        assert!(no_spade(&on.root), "{board}: a spade river was merged");
+        let (cfg, r) = {
+            let (mut cfg, r) = turn();
+            cfg.board = parse_board(board).unwrap();
+            (cfg, r)
+        };
+        let mut full = Game::new(cfg, [&r[0], &r[1]]).unwrap();
+        for _ in 0..100 {
+            on.iterate();
+            full.iterate();
+        }
+        let pot = full.cfg.pot;
+        let (a, b) = (on.exploitability_fast().0, full.exploitability_fast().0);
+        assert!((a - b).abs() < 1e-5 * pot, "{board}: merged {a} vs full {b}");
+        let (va, vb) = (on.ev_fast(), full.ev_fast());
+        assert!((0..2).all(|p| (va[p] - vb[p]).abs() < 1e-5 * pot), "{board}: EV {va:?} vs {vb:?}");
+    }
+}
+
+/// Nodelocks on a merged game. Above the river deals (the turn's first decision) the merge stays (every merged river
+/// is reached from the same turn decision); on a river the rivers are built one by one first
+/// (`Game::unmerge_dead_rivers`). Either way the answer is the unmerged game's with the same lock. (A rainbow turn: no
+/// suit swap, so an asymmetric lock row does not expand the tree for suit isomorphism's sake.)
+#[test]
+fn dead_rivers_with_a_nodelock() {
+    let lock = |g: &mut Game, path: &str| {
+        let (p, st) = g.strategy_at(path).unwrap();
+        let n = g.t.hands[p].len();
+        // A mixed row per hand (normalised by `lock_strategy`).
+        let row: Vec<f32> = (0..st.len()).map(|k| 1.0 + ((k % n) * 3 + k / n) as f32 % 4.0).collect();
+        g.lock_strategy(path, &row, None).unwrap();
+    };
+    for (path, kept) in [("r:0", true), ("r:0:c:c:8c", false)] {
+        let mut on = built("Ks7d2c4h", true);
+        let mut off = built("Ks7d2c4h", false);
+        lock(&mut on, path);
+        lock(&mut off, path);
+        assert_eq!(on.has_dead_rivers(), kept, "{path}: the merge kept");
+        for _ in 0..100 {
+            on.iterate();
+            off.iterate();
+        }
+        let pot = on.cfg.pot;
+        let (a, b) = (on.exploitability_fast().0, off.exploitability_fast().0);
+        assert!((a - b).abs() < 1e-5 * pot, "{path}: merged {a} vs unmerged {b}");
+        let (va, vb) = (on.ev_fast(), off.ev_fast());
+        assert!((0..2).all(|p| (va[p] - vb[p]).abs() < 1e-5 * pot), "{path}: EV {va:?} vs {vb:?}");
+    }
+}
+
+/// theta's native save of a merged game: the meta says `dead_rivers`, the file opens into a merged game of the same
+/// settings with the same numbers (bit for bit), and a game built without the merge refuses it with the reason (and
+/// the reverse). A save without dead rivers has no such key.
+#[test]
+fn dead_rivers_native_save_round_trip() {
+    use theta_postflop::save;
+    let mut g = built("Ks7s2s4d", true);
+    for _ in 0..40 {
+        g.iterate();
+    }
+    let mut file = std::io::Cursor::new(Vec::new());
+    save::save(&g, "{}", &mut file, save::Options::default()).unwrap();
+    file.set_position(0);
+    assert!(save::Index::read(&mut file).unwrap().dead_rivers());
+    let mut fresh = built("Ks7s2s4d", true);
+    file.set_position(0);
+    save::install(&mut fresh, &mut file).unwrap();
+    assert!(fresh.has_dead_rivers());
+    assert_eq!(fresh.exploitability_fast().0.to_bits(), g.exploitability_fast().0.to_bits());
+    assert_eq!(fresh.ev_fast().map(f64::to_bits), g.ev_fast().map(f64::to_bits));
+    file.set_position(0);
+    let e = save::install(&mut built("Ks7s2s4d", false), &mut file).map(|_| ()).expect_err("an unmerged game took a merged file");
+    assert!(e.contains("dead-card rivers on"), "{e}");
+    // A save without the merge: no key, and a merged game refuses it.
+    let off = built("Ks7s2s4d", false);
+    let mut file = std::io::Cursor::new(Vec::new());
+    save::save(&off, "{}", &mut file, save::Options::default()).unwrap();
+    file.set_position(0);
+    let index = save::Index::read(&mut file).unwrap();
+    assert!(!index.dead_rivers() && index.meta["dead_rivers"].is_null());
+    file.set_position(0);
+    let e = save::install(&mut built("Ks7s2s4d", true), &mut file).map(|_| ()).expect_err("a merged game took an unmerged file");
+    assert!(e.contains("dead-card rivers off"), "{e}");
+}
+
+/// The bunching effect weights each terminal by the folded players' chance of holding none of its cards, so two dead
+/// rivers of one rank are not alike under it (8c and 8d against a board with a club and a diamond: the folded ranges'
+/// card removal differs). `set_bunching` on a merged game builds the rivers one by one first, keeping the suit
+/// isomorphism (`Game::unmerge_dead_rivers`); the answer is then the unmerged game's with the same bunching. (Before
+/// 2026-12-23 the merge stayed: 0.02 % of the pot off in EV on Ks7d2c4h.)
+#[test]
+fn dead_rivers_with_the_bunching_effect() {
+    use theta_postflop::bunching::{Bunching, BunchingMethod};
+    let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
+    for (board, method) in [("Ks7d2c4h", BunchingMethod::Separable), ("Ks7d2c4h", BunchingMethod::Exact), ("Ks7s2s4d", BunchingMethod::Separable)] {
+        let mut on = built(board, true);
+        let mut off = built(board, false);
+        let b = Bunching::new(&folds, &on.cfg.board, method).unwrap();
+        on.set_bunching(&b).unwrap();
+        off.set_bunching(&b).unwrap();
+        let merged = on.has_dead_rivers();
+        for _ in 0..100 {
+            on.iterate();
+            off.iterate();
+        }
+        let pot = on.cfg.pot;
+        let (a, c) = (on.exploitability_fast().0, off.exploitability_fast().0);
+        let (va, vc) = (on.ev_fast(), off.ev_fast());
+        eprintln!("{method:?}: merged tree kept {merged}: exploitability {a} vs {c}, EV {va:?} vs {vc:?}");
+        assert!((a - c).abs() < 1e-5 * pot, "{method:?}: merged {a} vs unmerged {c}");
+        assert!((0..2).all(|p| (va[p] - vc[p]).abs() < 1e-5 * pot), "{method:?}: EV {va:?} vs {vc:?}");
+        assert!(!merged, "{method:?}: bunching kept the merged tree");
+        assert!(on.is_isomorphic() == off.is_isomorphic(), "{board} {method:?}: the suit-isomorphic mirrors are kept");
+        assert!(board != "Ks7s2s4d" || on.is_isomorphic(), "{board}: clubs and hearts still swap");
+    }
+}

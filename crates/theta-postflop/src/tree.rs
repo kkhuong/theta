@@ -1472,7 +1472,9 @@ pub const SUIT_PAIRS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (
 
 /// `Mirror::pair` of a dead-card river (`Builder::dead_rivers`): the representative's subtree stands for the card
 /// unchanged, with no suit swapped (`pair_suits` gives a suit swapped with itself; `Tables::suit_perm`'s last entry
-/// is the identity).
+/// is the identity; the GPU tables' 7th row, `subtree_plan::PERM_ROWS`). Sound only while nothing tells the two
+/// river cards apart: a feature that does (the bunching effect, a nodelock on one river) must call
+/// `Game::unmerge_dead_rivers` first, as `set_bunching` and `attach_at` do.
 pub const IDENTITY_PAIR: u8 = 6;
 
 /// The two suits a mirror's `pair` swaps: `SUIT_PAIRS[pair]`, or a suit with itself (no swap) for `IDENTITY_PAIR`.
