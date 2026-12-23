@@ -1,6 +1,3 @@
-# Every cheap CI check first (scripts/pre-ci.sh: file sizes, arch, unsafe registry, home paths, secrets): a failure here would
-# fail CI too, after an hour. Exit 1 = fix the branch. Emergency override: PRE_CI_SKIP="reason" (logged).
-"$CODE/theta/scripts/pre-ci.sh" --ref "$ref" --no-ops || { echo "ci-branch: refused by scripts/pre-ci.sh, nothing pushed" >&2; exit 1; }
 #!/bin/bash
 # Run the public CI (github.com/kkhuong/theta, .github/workflows/ci.yml) on a branch or commit of the monorepo, and
 # wait for it: the heavy gate of scripts/integrate.sh (the owner 2026-12-18: CI runs the full suites on Linux x86_64 and
@@ -45,6 +42,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$ref" ] || { sed -n '2,/^set /p' "$0" | grep '^#'; exit 2; }
+# Every cheap CI check first (scripts/pre-ci.sh: file sizes, arch, unsafe registry, home paths, secrets): a failure here would
+# fail CI too, after an hour. Exit 1 = fix the branch. Emergency override: PRE_CI_SKIP="reason" (logged).
+"$CODE/theta/scripts/pre-ci.sh" --ref "$ref" --no-ops || { echo "ci-branch: refused by scripts/pre-ci.sh, nothing pushed" >&2; exit 1; }
 unavailable() { echo "ci-branch: CI unavailable: $*" >&2; exit 3; }
 command -v gh > /dev/null || unavailable "no gh"
 git -C "$CODE" remote get-url "$MIRROR" > /dev/null 2>&1 || unavailable "no remote $MIRROR"
