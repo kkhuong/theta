@@ -38,8 +38,40 @@ window; outside the lock every row is marked noisy and only reported.
 
 ## Baseline run
 
-BASELINE
+First run, 2026-12-22, M3 Pro, 4 threads per spot, one repeat, through the gate while the Mac was shared with builds
+and data jobs, so **timings are noisy** (reported, never judged). Raw: `raw/results.jsonl`, `raw/summary.json`,
+`raw/summary.md`. Baseline: `results/quality_suite/baseline-macos-aarch64.json` (50 spots).
+
+| group | spots | worst exploitability (% of the pot) | solve time (s, sum) | peak memory (MB, max) |
+|---|---|---|---|---|
+| srp100 | 13 | 0.493 | 3437 | 1475 |
+| 3bp | 6 | 0.285 | 483 | 523 |
+| srp40 | 4 | 0.476 | 858 | 1656 |
+| turn | 6 | 0.297 | 57 | 99 |
+| river | 6 | 0.178 | 1 | 10 |
+| icm | 4 | 0.486 | 418 | 1655 |
+| 3way | 2 of 4 | 0.721 | 524 | 88 |
+| nodelock | 4 | 0.432 | 538 | 1390 |
+| preflop | 5 | 0.023 | 3 | 240 |
+
+Every 2-player postflop spot reached its own target (`target` in spots.json). Findings:
+
+- **The bunching effect costs about 6x on a flop solve.** bunching_srp_Kh7d2c (8-max, BTN vs BB, folders' hands
+  changing the deck) took 1186 s against 188 s for the same board in cash_rake_srp_Kh7d2c and 98 s for srp100_Kh7d2c,
+  at the same iterations (187). On a loaded machine, so the ratio is rough; worth a timing under `bench.sh lock`.
+- **3-player flop spots were too heavy for a nightly run.** With CO/BTN/BB ranges of 200+ combos each, one 3-player flop
+  solve ran past 30 minutes on 4 threads without finishing; both were stopped. The spots now use narrower ranges and a
+  2 % target; they are not in the baseline yet (they show as NEW until the next rebaseline).
+- 3way_turn_Kh7d2c5s stopped at its 600-iteration cap at 0.72 % (target 0.5 %): recorded as is. The comparison flags a
+  rise in exploitability or iterations, so a convergence change still shows.
+- The whole run took about 2 h 30 min of wall time. The nightly workflow allows 300 minutes.
+
+Check of the comparison: comparing the run with itself flags nothing. A copy with one spot's exploitability raised 50 %,
+its iterations doubled and another spot removed is flagged (ACCURACY, CONVERGENCE, MISSING; exit 1).
 
 ## Noise
 
-NOISE
+Not measured yet: the speed band needs repeats under `scripts/bench.sh lock --quiet -- quality_suite run OUT --reps 3`
+on a quiet machine (the night window). Until then every timing is marked noisy, and `compare` reports times without
+judging them. Accuracy, iterations and fingerprints do not depend on load. They change only when the code does,
+because each spot runs alone with the cache, tuning and report queue switched off.
