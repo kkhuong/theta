@@ -101,8 +101,36 @@ and total times and the 15 slowest tests.
   4 at a time, 18 with both tests in one process 3 at a time.
 - **repeat_runs side_by_side null under load**: the cache temporary-file race fix (4e77c05 on theta-defaults-1222) is
   already on theta-batch-1222c as 8e6f309. Both give every temporary name the process id and a per-process counter.
-  See the hand-back report for what was checked beyond that.
+  side_by_side passed in both full runs here under load average 50-130, and its failure message names each
+  failing step's error, so a remaining null would show its cause. The base has since also dropped `run.head_start` from the compared answer (43fd404), which a cache hit or a still-open spot changes.
 
-## After
+## After (branch theta-test-speed, `scripts/test-mac.sh`, 2026-12-22 19:56-21:15)
 
-(filled in by the after run below)
+`THETA_TEST_THREADS=5 scripts/test-mac.sh` through the gate: **1,638 tests, all passed** (34 skipped, 39 slow), then
+the doctests (all passed).
+- Build: 441 s. nextest: 4,330 s. Doctests: 10 s. Total: 4,784 s.
+- Per-test times: `raw/after_times.tsv`.
+- The Mac was as loaded as for the baseline (load average 50-130; the gate was held 2 h by the memory guard before the
+  run started). Wall times cannot be compared one to one: the baseline's nextest (4,311 s) ran 211 fewer tests (the
+  sweep), and the same tests took 13,742 s summed before and 16,634 s after, so this run had more competition.
+
+Where the splitting paid, as summed seconds before → summed after (longest single part):
+
+| test | before | after |
+|---|---:|---:|
+| golden_ranges range_texts_parse_and_print_as_before | 121 | 57 |
+| multiway_correctness evaluators (7 tests) | 303 | 39 |
+| golden_api api_golden (now 4 shards) | 379 | 546 (214) |
+| play off_tree_sizes_get_safe_resolves (now 3) | 1,568 | 1,680 (771) |
+| live mc random_runs_equal_the_working_file (now 4) | 335 | 804 (613) |
+| gen_pf_tables_writes_the_holdem_file | 631 | 0 (nightly) |
+
+The splits shorten the longest single test, which is what keeps the run's tail short when the Mac is otherwise idle.
+Under load the parts compete with each other, so their sum grows. The long tail is still the theta-play game tests
+(`resolve_gadget_protects_the_alternative` 1,331 s, `reviews_are_graded_only_against_settled_solves`, `same_seed_same_game`)
+and theta-api's my_hands / practice / import_antes (~1,000 s each). Those spend most of their wall time waiting for
+cores: `resolve_gadget` used 65 s of CPU for 1,671 s of wall in the baseline. They are the next things to shrink.
+
+Rough projection for a quiet Mac: the suite needs about 7,300 CPU-s minus gen_pf_tables' 1,600, so about 5,700 CPU-s.
+On 11 cores that is about 9-12 minutes of nextest plus a cached build, the same as the 16-vCPU pod's 15 minutes or
+better. This is not measured: the Mac was never quiet today.
