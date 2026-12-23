@@ -5,7 +5,9 @@
 //!
 //!   cargo run --release -p theta-postflop --example kernel_bench -- SPOT CONFIGS [REPEATS]
 //!
-//! SPOT: river_srp, turn_srp, flop_small, flop_twotone, flop_mono. CONFIGS: comma-separated
+//! SPOT: river_srp, turn_srp, flop_small, flop_twotone, flop_mono, or KIND:BOARD on any board: flop (one 75 % bet, 3.5
+//! pots behind), short (the same, one pot behind), full (33 and 75 % bets), turn and river (33 and 75 %, 2 pots behind),
+//! e.g. `flop:9h6d2c`. CONFIGS: comma-separated
 //! `variant[/prune[:rN][:tX][:wN][:u0]]` (u0: unreached hands count), e.g. `dcfr,dcfr/prune,pcfr+,dcfr/prune:r20:t0.5`.
 //! `THETA_KB_COMPRESS=1`: 16-bit storage.
 
@@ -30,7 +32,13 @@ fn spot(name: &str) -> (TreeConfig, u32) {
         "flop_small" => ("Kh7d2c", 3500.0, &[75.0], 600),
         "flop_twotone" => ("Ks7s2h", 3500.0, &[75.0], 600),
         "flop_mono" => ("Ks7s2s", 3500.0, &[75.0], 600),
-        _ => panic!("unknown spot {name}"),
+        _ => match name.split_once(':') {
+            Some(("flop", b)) => (b, 3500.0, &[75.0], 600),
+            Some(("short", b)) => (b, 1000.0, &[75.0], 600),
+            Some(("full", b)) => (b, 3500.0, &[33.0, 75.0], 600),
+            Some(("turn" | "river", b)) => (b, 2000.0, &[33.0, 75.0], 1000),
+            _ => panic!("unknown spot {name}"),
+        },
     };
     let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: true };
     let cfg = TreeConfig {
@@ -146,7 +154,8 @@ fn main() {
         }
     }
     eprintln!("load at end {}", load());
-    println!("spot\tconfig\tit_0.5\ts_0.5\tit_0.3\ts_0.3\tpruned_share\tterminals_per_it\treps");
+    let [a, b] = targets();
+    println!("spot\tconfig\tit_{a}\ts_{a}\tit_{b}\ts_{b}\tpruned_share\tterminals_per_it\treps");
     for (ci, c) in configs.iter().enumerate() {
         let m: Vec<f64> = (0..2).map(|j| median(&mut times[ci][j].clone())).collect();
         println!("{name}\t{c}\t{}\t{:.4}\t{}\t{:.4}\t{:.3}\t{:.0}\t{reps}", iters[ci][0], m[0], iters[ci][1], m[1], share[ci], terms[ci]);
