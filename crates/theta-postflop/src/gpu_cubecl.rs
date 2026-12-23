@@ -1553,8 +1553,8 @@ fn walk(
             ro[q] = f32::reinterpret(tab[off_weights + ooff + h]);
         }
     }
-    // A unit: the reaches along the path from the root (a node above that is not the traverser's decision and that no
-    // opponent hand reaches stops the walk, and the unit is worth 0).
+    // A unit: the reaches along the path from the root (a node above that is not the traverser's decision and that
+    // neither player's hands reach stops the walk, and the unit is worth 0).
     let mut cut = false;
     if !is_top && du > 0 {
         let mut path = Array::<u32>::new(s.dmax);

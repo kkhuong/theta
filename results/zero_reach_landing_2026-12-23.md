@@ -121,3 +121,20 @@ Run on Linux with lavapipe (Mesa's software Vulkan), where item 1 reproduces to 
    the places they had before the fix and the same answers. Whether that was the cause only a WARP run can tell.
 3. `golden_cli postflop_solve_json` re-recorded in its own commit. The old file held the stall itself: 200 iterations,
    6.01 % of the pot, not converged. Now 20 iterations, 0.075 %, converged.
+
+## Second independent review (branch theta-zero-reach-cubecl-fix at edc89c70f)
+
+Verdict: ready for public CI, no high or medium findings. What it added:
+
+- **The WARP chunk failure cannot come from what the fix computes.** The "river li" spot of the chunk test has no node that the
+  opponent stops reaching while the traverser goes on (counted on the CPU over 20 iterations: 0 inner nodes, 0 terminals), so the
+  second `any_reach` never ran there. What was left of the fix on that spot is a larger kernel. The likeliest cause is that WARP
+  compiles that kernel wrongly (inferred: the generated HLSL was not read).
+- The bunching river does have such nodes (3 inner, 20 terminals). With the old rule put back in the unit's cut loop only, lavapipe
+  gives WARP's message ("units 6 gave other bits") with units 1 and 48 still equal.
+- The iteration-10 comparison catches the old rule: 9.2930 against 9.2598 (bar 0.01; the healthy gap is 0.0004). At 80 iterations
+  the old rule's gap and the healthy kernel's are about the same size.
+- The failure on WARP comes and goes, so two green runs are wanted before trusting it.
+
+Its four low findings are fixed: the bit tests say how many words differ and by how much; the early case has a tight bar per hand;
+two descriptions of the old rule are corrected; this section.

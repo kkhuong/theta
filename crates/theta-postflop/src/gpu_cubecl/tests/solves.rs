@@ -79,6 +79,16 @@ fn suite<R: Runtime<Device: Default>>() {
     assert!((ec - eg).abs() <= 0.25 * ec + 0.02, "low_memory: exploitability {ec} vs {eg}");
 }
 
+/// How two runs' result words differ (a bit-equality failure's message): how many, and the largest relative difference.
+fn bit_diff(x: &[u32], y: &[u32]) -> String {
+    let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
+    let rel = x.iter().zip(y).map(|(p, q)| {
+        let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
+        (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
+    }).fold(0.0f64, f64::max);
+    format!("{n} of {} words differ, relative {rel:.2e}", x.len())
+}
+
 /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep, at the
 /// device's workgroup memory and at smaller devices' (mixed cached and uncached units, one set of sweep rows), and
 /// garbage in workgroup memory changes nothing either; WARP refuses the cache. On a Mac with the native kernel
@@ -111,14 +121,6 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         Some((shape, b, g.exploitability_per_player().iter().sum::<f64>()))
     };
     // How two runs differ: a few ulps (the compiler fused differently) or wrong values.
-    let diff = |x: &[u32], y: &[u32]| {
-        let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
-        let rel = x.iter().zip(y).map(|(p, q)| {
-            let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
-            (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
-        }).fold(0.0f64, f64::max);
-        format!("{n} of {} words differ, relative {rel:.2e}", x.len())
-    };
     let props = client::<R>().properties().hardware.clone();
     eprintln!("device: {} bytes of workgroup memory, {} threads per cube, planes {}-{}", props.max_shared_memory_size, props.max_units_per_cube, props.plane_size_min, props.plane_size_max);
     let warp = is_warp(&client::<R>());
@@ -139,17 +141,17 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
                     for (cache, b) in [(false, &b0), (true, &b1)] {
                         let p = run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None, poison: true, ..Default::default() }).unwrap().1;
                         if &p != b {
-                            bad.push(format!("{what}: garbage in workgroup memory changed the bits (plane {plane}, cache {cache}): {}", diff(b, &p)));
+                            bad.push(format!("{what}: garbage in workgroup memory changed the bits (plane {plane}, cache {cache}): {}", bit_diff(b, &p)));
                         }
                     }
                     out.push(b0.clone());
                     out.push(b1.clone());
                 } else if b0 != out[if plane { 2 } else { 0 }] {
-                    bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", diff(&out[if plane { 2 } else { 0 }], &b0)));
+                    bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", bit_diff(&out[if plane { 2 } else { 0 }], &b0)));
                 }
                 if b0 != b1 {
                     let again = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit, ..Default::default() }).unwrap().1;
-                    bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", diff(&b0, &b1), diff(&b1, &again)));
+                    bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", bit_diff(&b0, &b1), bit_diff(&b1, &again)));
                 }
             }
         }
@@ -346,9 +348,12 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 assert!((vc[p] - vg[p]).abs() < tol, "{board}: values {vc:?} vs {vg:?}");
                 let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
                 let (hg, _) = g.node_hand_evs("r:0", p).unwrap();
+                let hand_tol = if early { 0.05 } else { 0.5 + ec };
+                let gap = (0..hc.len()).filter(|&h| wc[h] > 0.0 && hc[h].is_finite()).map(|h| (hc[h] - hg[h]).abs()).fold(0.0, f64::max);
+                eprintln!("  player {p}: largest hand EV gap {gap:.2e} (bar {hand_tol:.2e})");
                 for h in 0..hc.len() {
                     if wc[h] > 0.0 && hc[h].is_finite() {
-                        assert!((hc[h] - hg[h]).abs() < 0.5 + ec, "{board} player {p} hand {h}: {} vs {}", hc[h], hg[h]);
+                        assert!((hc[h] - hg[h]).abs() < hand_tol, "{board} player {p} hand {h}: {} vs {}", hc[h], hg[h]);
                     }
                 }
             }
@@ -363,7 +368,7 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 bits(&g.root, &mut b);
                 match &first {
                     None => first = Some(b),
-                    Some(f) => assert!(f == &b, "bunching {board}: units {units} gave other bits"),
+                    Some(f) => assert!(f == &b, "bunching {board} li {li}: units {units} gave other bits: {}", bit_diff(f, &b)),
                 }
             }
         }
@@ -598,7 +603,7 @@ fn chunked_bits<R: Runtime<Device: Default>>() {
             bits(&g.root, &mut b);
             assert!(b.iter().any(|&w| w != 0), "{what}: all zero");
             if let Some(f) = out.first() {
-                assert!(f == &b, "{what}: chunk {chunk:?} changed the bits");
+                assert!(f == &b, "{what}: chunk {chunk:?} changed the bits: {}", bit_diff(f, &b));
             }
             out.push(b);
         }
