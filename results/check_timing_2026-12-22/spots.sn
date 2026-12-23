@@ -1,0 +1,25 @@
+#!/usr/bin/env snake
+# The spots of results/check_timing_2026-12-22: the four flops of results/flop_target_2026-12-20 (its spots.sn),
+# plus a turn and a river of the SRP K72 line (the flop spot's ranges, pot and stacks, the board one or two cards on).
+#
+# Ante structure: GTO Wizard library structure, 0.125bb ante from every player out of a 40.125bb stack (1bb dead in
+# the pot, from the stack); BTN opens 2.3bb, BB calls (SRP: pot 6.1, 37.7 behind) or 3-bets 9.2bb (3BP); ranges per
+# hand class and bet sizes from the built-in pack mtt-40bb.
+#
+#   snake spots.sn OUT.json
+import json, pathlib, sys
+root = pathlib.Path(__file__).resolve().parents[2]
+pack = json.load(open(root / "crates/theta-study/data/packs/mtt-40bb.json"))
+srp, tbp = pack["items"][0]["args"], pack["items"][1]["args"]
+
+SPOTS = [
+    {"id": "srp_k72r", "args": dict(srp, board="Ks7d2c")},
+    {"id": "srp_t96tt", "args": dict(srp, board="Th9h6c")},
+    {"id": "srp_883r", "args": dict(srp, board="8d8c3h")},
+    {"id": "3bp_a94r", "args": dict(tbp, board="Ah9d4c")},
+    {"id": "srp_k72r_turn", "args": dict(srp, board="Ks7d2c5h")},
+    {"id": "srp_k72r_river", "args": dict(srp, board="Ks7d2c5h9s")},
+]
+
+if __name__ == "__main__":
+    json.dump(SPOTS, open(sys.argv[1], "w"), indent=1)
