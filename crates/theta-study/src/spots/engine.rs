@@ -737,23 +737,40 @@ impl Engine {
         Err(format!("this theta was built without the GPU ({})", super::device::gpu_build_hint()))
     }
 
-    /// `n` iterations on the GPU, then the strategy sums into the game (for the readers; the last-iterate mode: the
-    /// regrets the GPU holds copies of and the 8-bit rows' scales).
+    /// `n` iterations on the GPU, then with `sync` the strategy sums into the game (for the readers and a check; the
+    /// last-iterate mode: the regrets the GPU holds copies of and the 8-bit rows' scales). Without it the game keeps
+    /// the state of the last sync (a chunk that is not a check, `theta_postflop::check_timing`; `gpu_sync` later).
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-    pub fn gpu_iterate(&self, gpu: &mut Gpu, n: u64) -> Result<(), String> {
+    pub fn gpu_iterate(&self, gpu: &mut Gpu, n: u64, sync: bool) -> Result<(), String> {
         // Under the game's lock: the GPU may write the game's own arenas (`GpuSolver::is_shared`),
         // so no reader sees a half-updated state.
         self.game(|g| {
             gpu.iterate(n as u32)?;
+            if sync {
+                gpu.sync_strategy_sums(g)?;
+                // Low-memory mode: the regrets stand in for the strategy sums of every reader until the next
+                // iteration, as after `fast_iterate` (no-op otherwise; parking moves rows, so the GPU's buffers
+                // still wrap them).
+                g.park_last_iterate();
+            }
+            Ok(())
+        })?
+    }
+    /// The GPU's state into the game for the readers and a check (what `gpu_iterate` does with `sync`).
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    pub fn gpu_sync(&self, gpu: &mut Gpu) -> Result<(), String> {
+        self.game(|g| {
             gpu.sync_strategy_sums(g)?;
-            // Low-memory mode: the regrets stand in for the strategy sums of every reader until the next iteration,
-            // as after `fast_iterate` (no-op otherwise; parking moves rows, so the GPU's buffers still wrap them).
             g.park_last_iterate();
             Ok(())
         })?
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-    pub fn gpu_iterate(&self, gpu: &mut Gpu, _n: u64) -> Result<(), String> {
+    pub fn gpu_sync(&self, gpu: &mut Gpu) -> Result<(), String> {
+        match *gpu {}
+    }
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+    pub fn gpu_iterate(&self, gpu: &mut Gpu, _n: u64, _sync: bool) -> Result<(), String> {
         match *gpu {}
     }
 

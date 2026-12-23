@@ -1055,6 +1055,19 @@ meets no spike at a limit (and every solve that reaches its target) runs exactly
 relative tests apply), with `spike_guard` and `accuracy_warning` in its result. theta-postflop: `convergence`
 (`Monitor`, `Guard`), `Game::solve_guarded`.
 
+**Check timing** (2026-12-22, `results/check_timing_2026-12-22/README.md`). A check (the exploitability walk, on a GPU
+solve also the copy of the rows back to the CPU) changes nothing in the solve but costs time, and only a check can end
+it. `postflop_solve` still iterates in the plain spacing's chunks (a quarter of the iterations done, 10 to 50), but
+leaves out the checks that cannot be the last: from the Theil–Sen line through the recent checks (log exploitability
+against log iteration) it predicts when the target will be met and checks next part of the way there (60 %, at most
+half the iterations done and 4 chunks ahead); with no clear downward trend it checks every chunk. A solve still stops
+only at a check that meets the target, at a chunk boundary the plain spacing also checks, so never earlier than with
+the plain spacing (the same iteration, or a chunk or two later when the trend promised more time than it took). It
+checks anyway at the iteration limit, when the clock runs out, on a cancel and while the spike guard extends, and
+every chunk in the last quarter of a limit when the spike guard is on. A call's own `check_every` and the
+settled-root check keep a check every chunk; `THETA_CHECK_TIMING=fixed` forces it (A/B, goldens). theta-postflop:
+`check_timing` (`CheckPlan`).
+
 **Settled-root check** (`"settle"`; 2026-12-18, `results/settled_root_2026-12-18/README.md`). An accuracy target
 says how far the whole strategy is from an equilibrium, not that the frequencies a report shows are final: where a
 node's actions have close values, a loose target (1.5 % of the pot) is met while that node's regrets are still

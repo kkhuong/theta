@@ -305,7 +305,8 @@ fn bits(g: &Game) -> Vec<u32> {
 /// A solve in chunks as the solve loop runs it (theta-study's `gpu_iterate`: iterate, the sums into the game, a
 /// last-iterate game parked; `gpu_finish` at the end) gives the same bits as one chunk of the same iterations, on every
 /// Metal kernel: nothing a chunk leaves behind (the reaches kept between passes, the reach stamps, parked rows, 8-bit
-/// scales, the split's rows) changes the next.
+/// scales, the split's rows) changes the next. Also with the sync left out after some chunks (the check plan,
+/// `theta_postflop::check_timing`: a chunk that is not a check leaves the rows on the GPU) on the GPU-only kernels.
 #[test]
 #[cfg_attr(miri, ignore = "Metal")]
 fn chunks_give_the_same_bits_as_one_run() {
@@ -330,30 +331,35 @@ fn chunks_give_the_same_bits_as_one_run() {
             Game::with_options(cfg("Kh 9h 5d 2d", 150.0), [&Range::parse(WIDE).unwrap(), &Range::parse(NARROW).unwrap()], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap()
         })),
     ];
-    let chunks: [&[u32]; 2] = [&[7], &[1, 2, 4]];
+    // (chunk sizes, sync after each chunk)
+    let chunks: [(&[u32], &[bool]); 3] = [(&[7], &[true]), (&[1, 2, 4], &[true, true, true]), (&[1, 2, 4], &[false, true, false])];
     let mut bad = vec![];
     for (name, make) in &makes {
         for kernel in ["breadth-first", "subtree", "split"] {
             let mut got: Vec<Vec<u32>> = vec![];
-            for plan in chunks {
+            for (plan, sync) in chunks {
                 let mut g = make();
                 let r: Result<(), String> = (|| {
                     match kernel {
                         "breadth-first" => {
                             let mut s = crate::gpu::GpuSolver::new(&mut g)?;
-                            for &n in plan {
+                            for (&n, &sync) in plan.iter().zip(sync) {
                                 s.iterate(n)?;
-                                s.sync_strategy_sums(&mut g);
-                                g.park_last_iterate();
+                                if sync {
+                                    s.sync_strategy_sums(&mut g);
+                                    g.park_last_iterate();
+                                }
                             }
                             s.finish(&mut g)
                         }
                         "subtree" => {
                             let mut s = crate::gpu_subtree::SubtreeSolver::new(&mut g)?;
-                            for &n in plan {
+                            for (&n, &sync) in plan.iter().zip(sync) {
                                 s.iterate(n)?;
-                                s.sync_strategy_sums(&mut g);
-                                g.park_last_iterate();
+                                if sync {
+                                    s.sync_strategy_sums(&mut g);
+                                    g.park_last_iterate();
+                                }
                             }
                             s.finish(&mut g);
                             Ok(())
@@ -376,12 +382,14 @@ fn chunks_give_the_same_bits_as_one_run() {
                 g.unpark_last_iterate();
                 got.push(bits(&g));
             }
-            if got.len() == 2 {
-                let same = got[0] == got[1];
-                eprintln!("{name} on {kernel}: chunks give the same bits: {same}");
-                if !same {
-                    let diff = got[0].iter().zip(&got[1]).filter(|(a, b)| a != b).count();
-                    bad.push(format!("{name} on {kernel}: {diff} of {} words differ", got[0].len()));
+            if got.len() == 3 {
+                for (i, other) in got.iter().enumerate().skip(1) {
+                    let same = got[0] == *other;
+                    eprintln!("{name} on {kernel}: chunks (plan {i}) give the same bits: {same}");
+                    if !same {
+                        let diff = got[0].iter().zip(other).filter(|(a, b)| a != b).count();
+                        bad.push(format!("{name} on {kernel} (plan {i}): {diff} of {} words differ", got[0].len()));
+                    }
                 }
             }
         }

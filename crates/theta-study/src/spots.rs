@@ -1481,6 +1481,7 @@ fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, 
 /// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
 fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, gpu_failed: Option<String>) -> Result<Value, Stopped> {
     use theta_postflop::convergence::{Ending, Guard, Limit, State};
+    use theta_postflop::check_timing::{CheckPlan, CheckTiming};
     use theta_postflop::settle::Settle;
     let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
     let control = theta_runtime::control::current();
@@ -1501,6 +1502,15 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
     let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
     let tracked: Vec<String> = if settle.on() { tracked_decisions(spot, settle.config.early) } else { vec![] };
+    // When to check (theta_postflop::check_timing): the plain spacing stays the grid of chunks; the plan leaves out
+    // grid points before the predicted target. A call's own `check_every` and the settled-root check (its window
+    // needs the checks) keep every grid point; THETA_CHECK_TIMING=fixed forces it.
+    let own_spacing = check_every.filter(|&c| c > 0);
+    let timing = if own_spacing.is_some() || settle.on() { CheckTiming::Fixed } else { CheckTiming::from_env()? };
+    let mut plan = CheckPlan::new(timing, accuracy.max(0.0));
+    let grid = |done: u64| own_spacing.unwrap_or_else(|| (done / 4).clamp(10, 50));
+    // Iterations past the last check (the results are then those of the last check).
+    let mut stale = false;
     let mut stopped_early = false;
     let mut target_at: Option<u64> = None;
     // Per check: [iterations, ms since the start, ms spent iterating (the checks' exploitability walks left out)].
@@ -1565,7 +1575,15 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
                 break;
             }
         }
-        let chunk = guard.spacing(check_every.filter(|&c| c > 0).unwrap_or_else(|| (done / 4).clamp(10, 50))).min(cap - done);
+        let chunk = guard.spacing(grid(done)).min(cap - done);
+        let after = done + chunk;
+        // The spike guard needs dense checks before a limit: the last quarter of the iteration or the time limit.
+        if guard.config.on && (after.saturating_mul(4) >= cap.saturating_mul(3) || clock.is_some_and(|t| started.elapsed().as_secs_f64() >= 0.75 * t)) {
+            plan.dense();
+        }
+        // A check at the limit, while the guard extends, and where the plan says (a cancel or the clock running out
+        // during the chunk also make it one, below).
+        let planned = after >= cap || guard.extending() || plan.due(after, after + guard.spacing(grid(after)));
         if est.is_none() {
             // The estimate is in the first progress report, before any iteration.
             est = memory.clone();
@@ -1575,7 +1593,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         let step = if let Some(b) = both.as_mut() {
             spot.engine.both_iterate(b, chunk)
         } else if let Some(g) = gpu.as_mut() {
-            spot.engine.gpu_iterate(g, chunk)
+            spot.engine.gpu_iterate(g, chunk, planned)
         } else if spot.fast {
             spot.engine.fast_iterate(chunk, spot.threads)
         } else {
@@ -1587,6 +1605,21 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         } else {
             step?;
         }
+        let check = planned || control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) || clock.is_some_and(|t| started.elapsed().as_secs_f64() >= t);
+        if !check {
+            // Not a check: the next chunk (the progress report keeps the last check's numbers).
+            done = after;
+            stale = true;
+            report(done, cap, &results, false, false, &est, &guard, &settle, None);
+            continue;
+        }
+        if !planned {
+            // The GPU's rows into the game for the check (the chunk left them on the GPU; both syncs every chunk).
+            if let Some(g) = gpu.as_mut() {
+                spot.engine.gpu_sync(g).map_err(Stopped::GpuFailed)?;
+            }
+        }
+        stale = false;
         results = spot_results(spot)?;
         // The CPU's own check of the strategy the GPU left: a number, or the rows hold something that is none.
         if (gpu.is_some() || both.is_some()) && !(results.exploitability.is_finite() && results.ev.iter().all(|x| x.is_finite())) {
@@ -1595,8 +1628,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         // Once per check: a NaN or an infinity ends the solve with an error, never with a result.
         let v = [results.ev[0], results.ev[1], results.mes[0], results.mes[1], results.exploitability, spot.gaps[0], spot.gaps[1]];
         theta_runtime::gains::all_finite("a root value (EVs, best responses, exploitability, gains)", &v)?;
-        done += chunk;
+        done = after;
         let state = guard.record(done, results.exploitability / scale * 100.0);
+        plan.measured(guard.checks(), guard.spacing(grid(done)));
         timeline.push(json!([done, (started.elapsed().as_secs_f64() * 1000.0).round(), iterate_ms.round()]));
         if settle.on() {
             let freqs = tracked.iter().map(|p| decision_frequencies(spot, p)).collect();
@@ -1627,6 +1661,10 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     let both_info = both.as_ref().map(device::both_info);
     if let Some(b) = both.take() {
         spot.engine.both_finish(b).map_err(Stopped::GpuFailed)?;
+    }
+    if stale {
+        // Stopped between checks (a cancel just after a chunk): the answer's numbers are those of its strategy.
+        results = spot_results(spot)?;
     }
     let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
     let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
