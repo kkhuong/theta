@@ -57,8 +57,9 @@ struct Spot {
     /// Chips in the pot at the root, the effective stack behind, the board at the root.
     pot: f64,
     stack: f64,
-    /// The effective stack the tree was built with: what an all-in puts in. A new solve's is `set_eff_stack`'s whole
-    /// number (UPI takes whole chips), so a stack of 37.71 builds a tree whose all-in is 37: every bet token is
+    /// The effective stack the tree was built with: what an all-in puts in. A new solve's is the exact stack on theta's
+    /// kernel and `set_eff_stack`'s whole number with Pio's algorithms (UPI takes whole chips: a stack of 37.71 builds a
+    /// tree whose all-in is 37). Every bet token is
     /// compared with this one, not with `stack`, to tell an all-in from a bet (2026-12-19: "b607" on the
     /// screen). A loaded spot has the engine's own numbers (`read_params`).
     tree_stack: f64,
@@ -853,6 +854,12 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     set_range(e, "IP", &a.ip_range)?;
     e.cmd(&format!("set_pot 0 0 {}", a.pot))?;
     e.cmd(&format!("set_eff_stack {}", a.stack))?;
+    // UPI's set_eff_stack reads whole chips (`%lld`: 97.5 is 97). theta's kernel builds the exact stack, so a 97.5bb
+    // stack's all-in is 97.5 (before 2026-12-22: 97, silently, a smaller SPR); Pio's walks keep UPI's whole chips
+    // (and the solve warns: `tree_stack_of`).
+    if fast {
+        e.set_eff_stack_exact(a.stack);
+    }
     for line in bet_commands(&a.bets, cards)? {
         e.cmd(&line)?;
     }
@@ -1170,9 +1177,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     drop(_building);
     theta_runtime::control::building_done();
-    // `set_eff_stack` reads the stack as a whole number (`%lld`: 37.71 is 37); not `show_effective_stack`, which is
-    // the most anyone puts in along the tree (5 in a 10bb pot with only a half-pot bet and no all-in).
-    let tree_stack = if a.stack >= 1.0 { a.stack.trunc() } else { a.stack };
+    // The stack the tree was built with: exact on theta's kernel (`configure`); Pio's walks read `set_eff_stack` as a
+    // whole number (`%lld`: 37.71 is 37). Not `show_effective_stack`, which is the most anyone puts in along the tree
+    // (5 in a 10bb pot with only a half-pot bet and no all-in).
+    let tree_stack = if fast { a.stack } else { tree_stack_of(a.stack) };
     let mut spot = Spot {
         engine: e,
         pot: a.pot,
@@ -1211,7 +1219,19 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if quick && run.get("spike_guard").is_none() {
         spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
     }
-    Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
+    let mut warnings = Vec::<String>::new();
+    if !fast && a.stack >= 1.0 && a.stack.fract() != 0.0 {
+        warnings.push(format!(
+            "stack {}: Pio's algorithms build whole chips (UPI's set_eff_stack), so the all-in is {}; give amounts in smaller units or use algorithm \"theta\" for the exact stack",
+            a.stack, tree_stack_of(a.stack)
+        ));
+    }
+    Ok((spot, json!({"tree": tree, "run": run, "warnings": warnings})))
+}
+
+/// The stack UPI's `set_eff_stack` builds (whole chips; a stack below one chip as it is).
+fn tree_stack_of(stack: f64) -> f64 {
+    if stack >= 1.0 { stack.trunc() } else { stack }
 }
 
 /// Sizes of the first street that whole chips would move by more than 3% of themselves; when
@@ -1914,8 +1934,34 @@ fn fmt_num(x: f64) -> String {
     }
 }
 
-/// What a child token of a decision means.
-fn describe_action(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64) -> Value {
+/// A size's % of the pot as a menu name: whole percent, or one decimal where it is not near a whole one (`b33`,
+/// `r32.9`).
+fn fmt_pct(pct: f64) -> String {
+    let r = pct.round();
+    if (pct - r).abs() < 0.05 {
+        format!("{}", r as i64)
+    } else {
+        format!("{pct:.1}")
+    }
+}
+
+/// Each player's chips since the root when the street of the decision at `path` began: the largest bet token before
+/// the path's last card (both players had matched it), 0 on the root's street. Tokens name the bettor's chips since
+/// the root (`b696` on the turn after a 198 flop bet: 498 on the turn).
+fn street_chips(path: &str) -> f64 {
+    let toks: Vec<&str> = path.split(':').skip(2).collect();
+    let is_card = |t: &str| t.len() == 2 && theta_postflop::cards::parse_card(t).is_some();
+    match toks.iter().rposition(|t| is_card(t)) {
+        Some(last) => toks[..last].iter().filter_map(|t| t.strip_prefix('b')?.parse::<f64>().ok()).fold(0.0, f64::max),
+        None => 0.0,
+    }
+}
+
+/// What a child token of a decision means. `street0`: each player's chips since the root when the street began
+/// (`street_chips`), so `street_to` is the actor's total on this street: a bet's size, a raise's "raise to"
+/// (GTO Wizard's and Pio's raise label), and `size` the menu name: `b33` (33 % of the pot) or `r55` (the call plus
+/// 55 % of the pot after calling).
+fn describe_action(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64, street0: f64) -> Value {
     let max = inv[0].max(inv[1]);
     let to_call = max - inv[player];
     match tok {
@@ -1932,15 +1978,19 @@ fn describe_action(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64
             let raise = to_call > 1e-9;
             let allin = to >= stack - 1e-9;
             let amount = to - inv[player];
+            let street_to = to - street0;
             let label = if allin {
                 format!("All-in {}", fmt_num(amount))
             } else if raise {
-                format!("Raise {} ({:.0}%)", fmt_num(amount), pct)
+                // Raise to the street total (a re-raise showed the chips added: "Raise 80" for a raise to 90 after a
+                // 10 bet, before 2026-12-22).
+                format!("Raise {} ({:.0}%)", fmt_num(street_to), pct)
             } else {
                 format!("Bet {} ({:.0}%)", fmt_num(amount), pct)
             };
+            let size = if allin { "allin".to_string() } else { format!("{}{}", if raise { 'r' } else { 'b' }, fmt_pct(pct)) };
             json!({"token": t, "action": if raise { "raise" } else { "bet" }, "allin": allin,
-                   "amount": amount, "to": to, "pct_pot": pct, "label": label})
+                   "amount": amount, "to": to, "street_to": street_to, "pct_pot": pct, "size": size, "label": label})
         }
     }
 }
@@ -1970,12 +2020,12 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
                 let bets: Vec<(String, Value)> = children
                     .iter()
                     .filter(|c| c.starts_with('b'))
-                    .map(|c| (c.clone(), describe_action(c, *player, *pot, *invested, spot.tree_stack)))
+                    .map(|c| (c.clone(), describe_action(c, *player, *pot, *invested, spot.tree_stack, street_chips(&path))))
                     .collect();
                 let options = || {
                     children
                         .iter()
-                        .map(|c| describe_action(c, *player, *pot, *invested, spot.tree_stack)["label"].as_str().unwrap_or("").to_string())
+                        .map(|c| describe_action(c, *player, *pot, *invested, spot.tree_stack, street_chips(&path))["label"].as_str().unwrap_or("").to_string())
                         .collect::<Vec<_>>()
                         .join(", ")
                 };
@@ -2018,7 +2068,7 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
         let label = match &kind {
             NodeKind::Decision { player, pot, invested, .. } => {
                 let who = if *player == 0 { "OOP" } else { "IP" };
-                format!("{who} {}", describe_action(&next, *player, *pot, *invested, spot.tree_stack)["label"].as_str().unwrap_or(""))
+                format!("{who} {}", describe_action(&next, *player, *pot, *invested, spot.tree_stack, street_chips(&path))["label"].as_str().unwrap_or(""))
             }
             _ => next.clone(),
         };
@@ -2210,7 +2260,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             let p = *player;
             let name = if p == 0 { "OOP" } else { "IP" };
             let children = spot.children(path)?;
-            let actions: Vec<Value> = children.iter().map(|c| describe_action(c, p, *pot, *invested, spot.tree_stack)).collect();
+            let actions: Vec<Value> = children.iter().map(|c| describe_action(c, p, *pot, *invested, spot.tree_stack, street_chips(path))).collect();
             let strat = spot.strategy(path)?;
             if strat.len() != children.len() {
                 return Err(format!("show_strategy {path}: {} rows for {} actions", strat.len(), children.len()));

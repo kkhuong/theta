@@ -123,19 +123,19 @@ fn compact_levers_follow_the_memory_limit() {
     assert!(err.contains("even with them"), "{err}");
 }
 
-/// An all-in is an all-in when the stack has a fraction of a chip (2026-12-19, "b607" on the Sims screen): UPI's
-/// `set_eff_stack` builds the tree with whole chips (37.71 -> 37), so the all-in token is b37; it is compared with the
-/// tree's stack, not the asked 37.71, and is labelled All-in with `allin` true, on the flop and after a bet and call.
+/// An all-in is an all-in when the stack has a fraction of a chip (2026-12-19, "b607" on the Sims screen), labelled
+/// All-in with `allin` true, on the flop and after a bet and call. Since 2026-12-22 theta's kernel builds the exact
+/// stack (37.71 puts in 37.71; UPI's `set_eff_stack` reads whole chips, 37, which only Pio's algorithms keep).
 #[test]
 fn all_in_with_a_fractional_stack() {
     let req = json!({"board": "Kh7d2c", "pot": 6.1, "stack": 37.71, "oop_range": "AA,KK,AKs", "ip_range": "QQ,AK",
                      "bets": {"flop": {"bet": "50,a"}, "turn": {"bet": "75,a"}, "river": {"bet": "75,a"}}, "max_iterations": 2, "threads": 1});
     let a: SolveArgs = crate::parse(&req).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
-    assert!(spot.tree_stack <= 37.71 && spot.tree_stack >= 37.0, "{}", spot.tree_stack);
+    assert_eq!(spot.tree_stack, 37.71);
     let acts = |spot: &mut Spot, path: &str| -> Vec<Value> {
         let NodeKind::Decision { player, pot, invested, .. } = spot.node(path).unwrap() else { panic!("{path}: not a decision") };
-        spot.children(path).unwrap().iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack)).collect()
+        spot.children(path).unwrap().iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path))).collect()
     };
     let root = acts(&mut spot, "r:0");
     let jam: Vec<&Value> = root.iter().filter(|x| x["allin"] == true).collect();
@@ -146,7 +146,39 @@ fn all_in_with_a_fractional_stack() {
     let turn = format!("r:0:{bet}:c:{}", spot.children(&format!("r:0:{bet}:c")).unwrap()[0]);
     let after = acts(&mut spot, &turn);
     assert_eq!(after.iter().filter(|x| x["allin"] == true).count(), 1, "{after:?}");
+    // The all-in puts in the whole 37.71.
+    assert!((jam[0]["to"].as_f64().unwrap() - 37.71).abs() < 1e-9, "{root:?}");
 }
+
+/// The menu names and street totals of bets and raises (`describe_action`), by hand: pot 600 on the river, OOP bets 198
+/// (b33), IP raises to 527 (r33: 198 + 0.33 x 996 = 526.7), OOP re-raises (r55: OOP calls 329 into 600 + 198 + 527
+/// = 1325, pot after calling 1654; 527 + 0.55 x 1654 = 1436.7 -> 1437).
+#[test]
+fn bet_and_raise_names_and_street_totals() {
+    let req = json!({"board": "Ks7d2c4h9s", "pot": 600, "stack": 9000, "oop_range": "AA,KK,72o", "ip_range": "QQ,JJ,65s",
+                     "bets": {"river": {"bet": "33", "raise": "33 | 55"}}, "cap": 4, "max_iterations": 1, "threads": 1});
+    let a: SolveArgs = crate::parse(&req).unwrap();
+    let (mut spot, _) = build_and_solve(&a, None).unwrap();
+    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> {
+        let NodeKind::Decision { player, pot, invested, .. } = spot.node(path).unwrap() else { panic!("{path}: not a decision") };
+        spot.children(path).unwrap().iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path))).collect()
+    };
+    let root = acts(&mut spot, "r:0");
+    assert_eq!(root[1]["size"], "b33", "{root:?}");
+    assert_eq!(root[1]["street_to"], 198.0);
+    let raise = acts(&mut spot, "r:0:b198");
+    let r = raise.iter().find(|x| x["action"] == "raise").unwrap();
+    assert_eq!((r["size"].as_str().unwrap(), r["street_to"].as_f64().unwrap()), ("r33", 527.0), "{raise:?}");
+    let rr = acts(&mut spot, "r:0:b198:b527");
+    let r = rr.iter().find(|x| x["action"] == "raise").unwrap();
+    // A raise to 1437: 1239 more chips (OOP had 198 in), labelled with the street total as GTO Wizard and Pio show it.
+    assert_eq!((r["size"].as_str().unwrap(), r["street_to"].as_f64().unwrap(), r["amount"].as_f64().unwrap()), ("r55", 1437.0, 1239.0), "{rr:?}");
+    assert!(r["label"].as_str().unwrap().starts_with("Raise 1437 "), "{r}");
+    assert_eq!(street_chips("r:0:b100:c:4h"), 100.0);
+    assert_eq!(street_chips("r:0:b100:c:4h:b500:b1500:c:9s:c"), 1500.0);
+    assert_eq!(street_chips("r:0:c:b33"), 0.0);
+}
+
 
 /// A heads-up solve whose values stop being numbers ends with an error, at the start and midway, f32 and 16-bit: never
 /// with a result, whatever the target.

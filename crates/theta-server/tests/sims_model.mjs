@@ -33,6 +33,8 @@ eq('label: call', M.postflopLabel({ action: 'call', amount: 1.2 }), 'Call 1.2bb'
 eq('label: bet b20', M.postflopLabel({ action: 'bet', amount: 1.22, to: 1.22, pct_pot: 20 }), 'b20 (1.22bb)');
 eq('label: r33 (4bb)', M.postflopLabel({ action: 'raise', amount: 4, to: 4, pct_pot: raisePct(4, 1.2, 7.3) }), 'r33 (4bb)');
 eq('label: r55 (5.9bb)', M.postflopLabel({ action: 'raise', amount: 5.9, to: 5.9, pct_pot: raisePct(5.9, 1.2, 7.3) }), 'r55 (5.9bb)');
+// A turn re-raise: `to` counts the flop's chips since the root, `street_to` is the raise to on the street (2026-12-22).
+eq('label: turn raise shows the street total', M.postflopLabel({ action: 'raise', amount: 12, to: 18, street_to: 14, pct_pot: 40 }), 'r40 (14bb)');
 eq('label: all-in with the chips behind', M.postflopLabel({ action: 'bet', allin: true, amount: 37.7, to: 37.7, pct_pot: 618 }, 37.7), 'All-in 37.7bb');
 eq('short: r55', M.postflopShort({ action: 'raise', pct_pot: 55.03 }), 'r55');
 
