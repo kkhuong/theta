@@ -464,10 +464,12 @@ impl Top<'_> {
         (z(rt, self.trav), z(ro, 1 - self.trav))
     }
 
-    /// Whether node `v` (not a unit root) stops the walk: not the traverser's decision and no opponent reach (the CPU's
-    /// rule; worth 0, nothing below updated).
-    fn pruned(&self, node: &Node, ro: &[f32]) -> bool {
-        !matches!(node, Node::Action(a) if a.player == self.trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0
+    /// Whether node `v` (not a unit root) stops the walk: not the traverser's decision and neither player reaches it
+    /// (the CPU's rule, `fast::walk`: without opponent reach it is worth 0, but the traverser's decisions below still
+    /// learn while it reaches them; results/b200_stall_2026-12-23).
+    fn pruned(&self, node: &Node, rt: &[f32], ro: &[f32]) -> bool {
+        let none = |r: &[f32]| r.iter().fold(0.0f32, |m, &x| m.max(x)) == 0.0;
+        !matches!(node, Node::Action(a) if a.player == self.trav) && none(ro) && none(rt)
     }
 }
 
@@ -498,7 +500,7 @@ fn walk_cpu_units(node: &mut Node, v: usize, c: &Top<'_>, rt: &[f32], ro: &[f32]
         }
         return;
     }
-    if c.pruned(node, ro) {
+    if c.pruned(node, rt, ro) {
         return;
     }
     match node {
@@ -550,7 +552,7 @@ fn top_walk(node: &mut Node, v: usize, c: &Top<'_>, rt: &[f32], ro: &[f32], out:
         }
         return;
     }
-    if c.pruned(node, ro) {
+    if c.pruned(node, rt, ro) {
         out.fill(0.0);
         return;
     }

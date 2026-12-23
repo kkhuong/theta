@@ -1085,7 +1085,12 @@ fn visit(
         let travdec = kind == ACTION && ((kp >> 8) & 15) == c.ct;
         let mut live = true;
         if !travdec && kind < FOLD {
+            // Worth 0 without opponent reach, but walked on while the traverser reaches it: its decisions below learn
+            // (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23). `live` is the same in every thread.
             live = any_reach(ro, c, wg, s);
+            if !live {
+                live = any_reach(rt, c, wg, s);
+            }
         }
         if !live {
             zero_row(out, s);
@@ -1573,6 +1578,9 @@ fn walk(
             let mut go = true;
             if !atrav {
                 go = any_reach(&ro, &mut c, &mut wg, s);
+                if !go {
+                    go = any_reach(&rt, &mut c, &mut wg, s);
+                }
             }
             if !go {
                 cut = true;
