@@ -2107,6 +2107,14 @@ fn values(
                         }
                     }
                 }
+                // A best response cannot deviate where the strategy is locked (as the fast walk, `fast::br_walk`):
+                // the locked hands play their nodelocked rows. Until 2026-12-22 they took the best action here, so
+                // `exploitability` (and `install_exploitative`'s values) disagreed with `exploitability_fast`.
+                if let (false, Some(l)) = (mix, a.strategy_lock()) {
+                    for h in (0..n).filter(|&h| l.mask[h]) {
+                        v[h] = (0..vals.len()).map(|i| l.strategy[i * n + h] as f64 * vals[i][h]).sum();
+                    }
+                }
                 v
             } else {
                 let nt = g.hands[trav].len();
@@ -2311,19 +2319,46 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
                             }
                         }
                     }
+                    // Into the rows the readers take the strategy from, in the node's storage. Nodelocked hands keep
+                    // playing their locked rows, frozen hands (and a whole-node lock: every hand) the strategy they have
+                    // (their row as a strategy: the average of sums, the regret match of regrets; one scale with the
+                    // 0/1 rows, which 8- and 16-bit rows need): until 2026-12-22 the best response overwrote them while
+                    // the nodelock stayed attached.
+                    let lock = a.strategy_lock().cloned();
+                    let frozen = a.frozen().map(<[bool]>::to_vec);
+                    let whole = a.locked;
+                    let kept = |h: usize| whole || frozen.as_ref().is_some_and(|f| f[h]);
+                    let set = |row: &mut [f32]| {
+                        for h in 0..n {
+                            match &lock {
+                                Some(l) if l.mask[h] => (0..n_act).for_each(|i| row[i * n + h] = l.strategy[i * n + h]),
+                                _ if kept(h) => {
+                                    let total: f32 = (0..n_act).map(|i| row[i * n + h].max(0.0)).sum();
+                                    for i in 0..n_act {
+                                        row[i * n + h] = if total > 0.0 { row[i * n + h].max(0.0) / total } else { 1.0 / n_act as f32 };
+                                    }
+                                }
+                                _ => (0..n_act).for_each(|i| row[i * n + h] = if i == choice[h] { 1.0 } else { 0.0 }),
+                            }
+                        }
+                    };
                     let mut row = vec![0.0f32; n_act * n];
-                    for h in 0..n {
-                        row[choice[h] * n + h] = 1.0;
-                    }
-                    // Into the rows the readers take the strategy from, in the node's storage.
                     let no_sums = a.strat_sum.is_empty();
                     match a.packed.as_deref_mut() {
                         // 8-bit without sums: the answer is the regret match of the regrets, a 0/1 row's is itself.
-                        Some(pk) if pk.is_fp8() && !pk.has_sums8() => pk.store_regrets(&row, n),
-                        Some(pk) => pk.store_strat(&row),
+                        Some(pk) if pk.is_fp8() && !pk.has_sums8() => {
+                            pk.load_regrets(&mut row);
+                            set(&mut row);
+                            pk.store_regrets(&row, n);
+                        }
+                        Some(pk) => {
+                            pk.load_strat(&mut row);
+                            set(&mut row);
+                            pk.store_strat(&row);
+                        }
                         // Low memory, not parked: no sums, the regrets are the answer.
-                        None if no_sums => a.regrets.copy_from_slice(&row),
-                        None => a.strat_sum.copy_from_slice(&row),
+                        None if no_sums => set(&mut a.regrets[..]),
+                        None => set(&mut a.strat_sum[..]),
                     }
                 }
                 for child in &mut a.children {
