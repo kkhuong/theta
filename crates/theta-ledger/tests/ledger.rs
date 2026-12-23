@@ -241,9 +241,9 @@ fn feed_renews_while_working_and_releases_on_drop() {
     let path = t.file("l.log");
     let mut obs = Ledger::open(&path).unwrap();
     obs.define_dataset("hu", 0, None).unwrap();
-    // Not set through env: build the same feed the env path builds (a 1.2 s lease, renewed by the heartbeat every 0.4 s).
+    // Not set through env: build the same feed the env path builds (a 4 s lease, renewed by the heartbeat every 1.3 s).
     std::env::set_var("LEDGER", &path);
-    std::env::set_var("LEDGER_TTL", "1.2");
+    std::env::set_var("LEDGER_TTL", "4");
     std::env::set_var("LEDGER_BLOCK", "3");
     std::env::set_var("LEDGER_WORKER", "feeder");
     let mut f = Feed::from_env("hu", 0, &t.file("out.jsonl"), "n").unwrap().unwrap().with_limit(4);
@@ -252,8 +252,8 @@ fn feed_renews_while_working_and_releases_on_drop() {
     }
     let n0 = f.next_spot().unwrap();
     f.done(n0);
-    // "Work" for 2.5 s, twice the lease: the heartbeat keeps the block, so a claim gets only fresh numbers.
-    std::thread::sleep(std::time::Duration::from_millis(2500));
+    // "Work" for 8.5 s, twice the lease: the heartbeat keeps the block, so a claim gets only fresh numbers.
+    std::thread::sleep(std::time::Duration::from_millis(8500));
     let other = obs.claim("hu", 3, &w("other"), 60.0, now()).unwrap().unwrap();
     assert_eq!(nums(&other.ranges), vec![3, 4, 5], "the feeder's 0..3 is still held");
     let (n1, n2) = (f.next_spot().unwrap(), f.next_spot().unwrap());
@@ -309,11 +309,11 @@ fn child_worker() {
                 return;
             }
         },
-        // Claim 10 numbers on a 1 s lease, finish 3, then hang (the parent kills it).
+        // Claim 10 numbers on a 4 s lease, finish 3, then hang (the parent kills it).
         "crash" => {
-            let lease = l.claim("hu", 10, &who, 1.0, now()).unwrap().unwrap();
+            let lease = l.claim("hu", 10, &who, 4.0, now()).unwrap().unwrap();
             for n in lease.ranges.iter().flat_map(|&(a, b)| a..b).take(3) {
-                l.done("hu", n, n + 1, Some((lease.id, now() + 1.0))).unwrap();
+                l.done("hu", n, n + 1, Some((lease.id, now() + 4.0))).unwrap();
             }
             writeln!(log, "ready").unwrap();
             log.flush().unwrap();
@@ -366,13 +366,16 @@ fn killed_worker_lease_expires_and_numbers_are_reclaimed() {
         assert!(t0.elapsed().as_secs() < 60, "child never got ready");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    let ready_at = now();
     // While the lease lives, a claim gets fresh numbers only.
     let early = l.claim("hu", 2, &w("early"), 60.0, now()).unwrap().unwrap();
     assert_eq!(nums(&early.ranges), vec![10, 11]);
     kid.kill().unwrap();
     kid.wait().unwrap();
-    // The dead worker's lease runs out (1 s after its last done), then its 7 unfinished numbers come back, lowest first.
-    std::thread::sleep(std::time::Duration::from_millis(1300));
+    // The dead worker's lease runs out (4 s after its last done, which was before we saw "ready"), then its 7 unfinished numbers come back, lowest first.
+    while now() < ready_at + 4.5 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     let back = l.claim("hu", 7, &w("rescuer"), 60.0, now()).unwrap().unwrap();
     assert_eq!(nums(&back.ranges), vec![3, 4, 5, 6, 7, 8, 9]);
     let s = l.refresh().unwrap();

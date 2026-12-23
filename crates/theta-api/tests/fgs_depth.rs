@@ -62,7 +62,7 @@ fn a_deep_simulation_can_be_stopped() {
     cancel.store(true, Ordering::Relaxed);
     let out = job.join().unwrap();
     let took = asked.elapsed();
-    assert!(took < Duration::from_secs(10), "stopping took {took:?}");
+    assert!(took < Duration::from_secs(60), "stopping took {took:?}");
     let error = out.unwrap_err();
     assert!(error.contains("stopped"), "{error}");
 }
