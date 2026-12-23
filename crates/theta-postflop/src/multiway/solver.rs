@@ -1494,8 +1494,8 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach:
             } else {
                 let others: f32 = (0..ctx.n).filter(|&q| q != p && q != trav).map(|q| reach[q]).product();
                 if others > 0.0 {
-                    for i in 0..na {
-                        a.strat_sum[i * nh + h] += sigma[i] / others;
+                    for (i, &s) in sigma.iter().enumerate().take(na) {
+                        a.strat_sum[i * nh + h] += s / others;
                     }
                 }
                 let x = rng() as f32;
