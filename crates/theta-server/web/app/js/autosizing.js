@@ -65,13 +65,14 @@ export function autoSizingPage() {
     state.preset = 'custom';
     preset.value = 'custom';
   }
+  const extra = { bets: [], raises: [] }; // sizes without a fixed chip seen on this page: switched off, they stay on offer
   function drawMenu() {
     const dim = !state.custom;
     const now = menuOf(state, result);
     const tip = !dim ? null : now ? 'The preset\'s menu. Click to edit as a custom menu.' : 'The preset\'s sizes show after a run. Click to start a custom menu.';
     const row = (title, key, menu, letter) => [
       h('div', { class: 'small muted' }, title),
-      h('div', { class: 'as-chips' }, chipsOf(menu, now?.[key]).map((v) => chip(`${letter}${v}`, !!now?.[key].includes(v), tip, () => {
+      h('div', { class: 'as-chips' }, (extra[key] = chipsOf(extra[key], now?.[key]), chipsOf(menu, extra[key])).map((v) => chip(`${letter}${v}`, !!now?.[key].includes(v), tip, () => {
         if (dim) { state.bets = [...(now?.bets || [])]; state.raises = [...(now?.raises || [])]; toCustom(); }
         const i = state[key].indexOf(v);
         if (i >= 0) state[key].splice(i, 1); else { state[key].push(v); state[key].sort((a, b) => a - b); }
