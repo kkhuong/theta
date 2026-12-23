@@ -1,0 +1,113 @@
+import json, sys
+BB_VS_BTN = "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o"
+BTN_OPEN = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo"
+CO_OPEN = "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,65s,ATo+,KJo+,QJo"
+BTN_FLAT_VS_CO = "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,54s,AJo-AQo,KJo+,QJo"
+BB_3BET = "TT+,AJs+,KQs,AQo+,A5s-A2s,KTs-KJs,QTs+,JTs,T9s,98s,87s,76s,65s"
+BTN_CALL_3BET = "77-QQ,A9s-AQs,KTs+,QTs+,JTs,T9s,98s,87s,AJo-AQo,KQo"
+BTN_3BET_CO = "TT+,AJs+,KQs,AKo,A5s-A3s,KTs-KJs,QTs+,JTs,T9s,98s,87s"
+CO_CALL_3BET = "77-QQ,ATs-AQs,KJs+,QJs,JTs,T9s,AJo-AQo,KQo"
+BTN_OPEN_40 = "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o"
+BB_VS_BTN_40 = "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o"
+SMALL = {"flop": {"bet": "33", "raise": "a"}, "turn": {"bet": "75", "raise": "a"}, "river": {"bet": "75", "raise": "a"}}
+TWO = {"flop": {"bet": "33,75", "raise": "a"}, "turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75", "raise": "a"}}
+spots = []
+def pf(name, group, about, board, pot_bb, stack_bb, oop, ip, acc, bets=SMALL, maxit=1000, extra=None, ante="none"):
+    a = {"board": board, "pot": round(pot_bb*10), "stack": round(stack_bb*10), "oop_range": oop, "ip_range": ip,
+         "bets": bets, "accuracy": acc, "max_iterations": maxit, "handle": "q"}
+    if extra: a.update(extra)
+    spots.append({"name": name, "group": group, "about": about + f"; 1bb = 10 chips; ante: {ante}", "target": acc,
+                  "steps": [{"op": "postflop_solve", "args": a}]})
+S = "SRP BTN 2.5bb vs BB, 100bb"
+for b in ["Kh7d2c", "As8h3d", "Th9h8c", "5s5d4c", "Qh6h5c", "Jh4h2h", "8d7c6s", "AdKcQh"]:
+    pf("srp100_" + b, "srp100", S, b, 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5)
+for b in ["Qd6s4h", "Js9s5d", "Ac7d2h"]:
+    pf("co_btn100_" + b, "srp100", "SRP CO 2.5bb vs BTN call, 100bb (CO OOP)", b, 6.5, 97.5, CO_OPEN, BTN_FLAT_VS_CO, 0.5)
+for b in ["Ac9d4h", "Kh7d2c", "7h6h5c"]:
+    pf("3bp_bb_btn_" + b, "3bp", "3-bet pot BB 11bb vs BTN call, 100bb (BB OOP)", b, 22.5, 89, BB_3BET, BTN_CALL_3BET, 0.3, TWO)
+for b in ["Ts8c4d", "QhJh3c", "9s9d4c"]:
+    pf("3bp_co_btn_" + b, "3bp", "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP)", b, 17.5, 92, CO_CALL_3BET, BTN_3BET_CO, 0.3, TWO)
+# The b200 stall (results/b200_stall_2026-12-23, examples/b200_stall.rs `80,200`): IP's flop bets b80, b200 and all-in,
+# OOP checks the flop (raise 60 %, no flop all-in), IP re-raises all-in only; turn and river b75 and all-in, raises
+# all-in; cap 3. Stalled at about 6.7 % of the pot before the zero-reach fix (0.114 % at 200 iterations after it).
+STALL = {"oop": {"flop": {"bet": "", "raise": "60"}}, "ip": {"flop": {"bet": "80,200,a", "raise": "60 | a"}},
+         "turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}
+pf("3bp_co_btn_Ts8c4d_b80_b200", "3bp", "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP), IP's flop bets b80 + b200 (the b200 stall)",
+   "Ts8c4d", 17.5, 92, CO_CALL_3BET, BTN_3BET_CO, 0.3, STALL, 1000, {"cap": 3})
+for b in ["Kh7d2c", "8h6h5c", "As5d3c", "QdTd7c"]:
+    pf("srp40_" + b, "srp40", "SRP BTN 2.2bb vs BB, 40bb", b, 4.9, 37.8, BB_VS_BTN_40, BTN_OPEN_40, 0.5)
+TR = {"turn": {"bet": "33,75", "raise": "60"}, "river": {"bet": "50,100", "raise": "60"}}
+for name, b, pot, st, o, i in [("srp100_Kh7d2c5s", "Kh7d2c5s", 5.5*2.3, 97.5-6.6, BB_VS_BTN, BTN_OPEN),
+                               ("srp100_As8h3dKd", "As8h3dKd", 5.5*2.3, 97.5-6.6, BB_VS_BTN, BTN_OPEN),
+                               ("srp100_Th9h8c2c", "Th9h8c2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN),
+                               ("3bp_Ac9d4hJs", "Ac9d4hJs", 22.5*1.66, 89-7.4, BB_3BET, BTN_CALL_3BET),
+                               ("srp40_Kh7d2cTd", "Kh7d2cTd", 4.9*2.3, 37.8-6, BB_VS_BTN_40, BTN_OPEN_40),
+                               ("srp100_Qh6h5cQs", "Qh6h5cQs", 5.5, 97.5, BB_VS_BTN, BTN_OPEN)]:
+    pf("turn_" + name, "turn", "turn root, ranges as the preflop line (flop ranges, not narrowed)", b, pot, st, o, i, 0.3, TR, 1200)
+RV = {"river": {"bet": "33,75,125", "raise": "60"}}
+for name, b, pot, st, o, i in [("srp100_Kh7d2c5s9h", "Kh7d2c5s9h", 12.6, 91, BB_VS_BTN, BTN_OPEN),
+                               ("srp100_As8h3dKd2c", "As8h3dKd2c", 12.6, 91, BB_VS_BTN, BTN_OPEN),
+                               ("srp100_Th9h8c2cAh", "Th9h8c2cAh", 5.5, 97.5, BB_VS_BTN, BTN_OPEN),
+                               ("3bp_Ac9d4hJs3c", "Ac9d4hJs3c", 37.3, 81.6, BB_3BET, BTN_CALL_3BET),
+                               ("srp40_Kh7d2cTd4s", "Kh7d2cTd4s", 11.3, 31.8, BB_VS_BTN_40, BTN_OPEN_40)]:
+    pf("river_" + name, "river", "river root, ranges as the preflop line", b, pot, st, o, i, 0.2, RV, 1500)
+pf("river_polar_KcQd7h4s2c", "river", "polar river: OOP KK,65s vs IP QQ, pot 10bb stack 10bb", "KcQd7h4s2c", 10, 10, "KK,65s", "QQ", 0.1, {"river": {"bet": "100", "raise": "a"}}, 1500)
+# ICM: 9-handed final table, real ladder (percent of the prize pool), 2 players to the flop from the BTN vs BB.
+FT = [26.0, 17.5, 12.6, 9.4, 7.2, 5.6, 4.5, 3.7, 3.1]
+pf("icm_ft9_srp_Kh7d2c", "icm", "ICM final table 9 left (ladder 26/17.5/12.6/9.4/7.2/5.6/4.5/3.7/3.1 %), BTN vs BB SRP 25bb, others 15-60bb", "Kh7d2c", 5.5, 22.5, BB_VS_BTN_40, BTN_OPEN_40, 0.5,
+   SMALL, 800, {"equity": {"model": "icm", "payouts": FT}, "table": {"other_stacks": [600, 450, 350, 300, 200, 150, 150]}}, ante="none (pot is blinds + open)")
+pf("icm_ft9_srp_8h6h5c", "icm", "ICM final table 9 left, same ladder, BTN vs BB SRP 25bb", "8h6h5c", 5.5, 22.5, BB_VS_BTN_40, BTN_OPEN_40, 0.5,
+   SMALL, 800, {"equity": {"model": "icm", "payouts": FT}, "table": {"other_stacks": [600, 450, 350, 300, 200, 150, 150]}})
+pf("icm_ft3_river", "icm", "ICM 3 left (ladder 50/30/20), river, short third stack", "Kh7d2c5s9h", 12.6, 30, BB_VS_BTN_40, BTN_OPEN_40, 0.2,
+   RV, 1500, {"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"other_stacks": [80]}})
+# MTT bubble: 100 entrants, 15 paid, a real WPT-like ladder (min cash 2 buy-ins), 18 left over 2 tables.
+LADDER = [25.0, 16.0, 11.5, 8.6, 6.8, 5.5, 4.6, 3.9, 3.3, 2.8, 2.6, 2.4, 2.2, 2.0, 2.0]
+pf("mtt_bubble_srp_Kh7d2c", "icm", "MTT bubble, 100 entrants 15 paid (ladder from 25 % down to 2 buy-ins), 18 left, BTN vs BB 30bb", "Kh7d2c", 5.5, 27.5, BB_VS_BTN_40, BTN_OPEN_40, 0.5,
+   SMALL, 800, {"equity": {"model": "mtt_icm", "payouts": LADDER, "other_stacks": [250, 400, 350, 300, 600, 200, 150, 500, 450, 280, 320, 380, 220, 260, 300, 180]}, "table": {"other_stacks": []}})
+# 3 players to the flop.
+def mw(name, about, board, pot, players, bets, it, tgt):
+    spots.append({"name": name, "group": "3way", "about": about + "; ante: none", "target": tgt,
+                  "steps": [{"op": "postflop_solve_multiway", "args": {"board": board, "pot": pot, "players": players, "bets": bets,
+                                                                        "iterations": it, "target_exploitability": tgt, "threads": 4, "cache": False}}]})
+P3 = lambda st: [{"name": "BB", "stack": st, "range": "99-22,A9s-A2s,KTs-K6s,QTs-Q8s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,ATo-A8o,KTo+,QTo+,JTo"},
+                 {"name": "CO", "stack": st, "range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,ATo+,KJo+,QJo"},
+                 {"name": "BTN", "stack": st, "range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,AJo-AQo,KJo+"}]
+# The flop spots use narrower ranges and a looser target: with P3's ranges one flop solve ran over 30 minutes on 4
+# threads (2026-12-22, loaded Mac) without finishing.
+P3N = lambda st: [{"name": "BB", "stack": st, "range": "99-55,A9s-A5s,KTs-K9s,QTs+,JTs,T9s,98s,87s,76s,ATo,KJo+"},
+                  {"name": "CO", "stack": st, "range": "88+,ATs+,KTs+,QTs+,JTs,T9s,AJo+,KQo"},
+                  {"name": "BTN", "stack": st, "range": "22-JJ,A9s-AJs,KTs-KQs,QTs+,JTs,T9s,98s,AJo-AQo,KQo"}]
+mw("3way_flop_Kh7d2c", "3 players to the flop: CO open, BTN and BB call, 100bb, flop b50 only, narrow ranges", "Kh7d2c", 80, P3N(970), {"bet": [50], "raise": [], "allin": True}, 200, 2.0)
+mw("3way_flop_Th9h8c", "3 players to the flop, wet board, b50, narrow ranges", "Th9h8c", 80, P3N(970), {"bet": [50], "raise": [], "allin": True}, 200, 2.0)
+mw("3way_turn_Kh7d2c5s", "3 players to the turn, b33/b75", "Kh7d2c5s", 80, P3(970), {"bet": [33, 75], "raise": [], "allin": True}, 600, 0.5)
+mw("3way_river_Kh7d2c5s9h", "3 players to the river, b50/b100, raise 100", "Kh7d2c5s9h", 80, P3(970), {"bet": [50, 100], "raise": [100], "allin": True}, 1500, 0.3)
+# Nodelocked: solve, then nodelock and solve again (the measured step).
+def lock(name, about, solve, lockargs):
+    solve = dict(solve); solve["handle"] = "q"
+    spots.append({"name": name, "group": "nodelock", "about": about + "; ante: none", "target": lockargs.get("accuracy"),
+                  "steps": [{"op": "postflop_solve", "args": solve}, {"op": "postflop_lock", "args": dict(lockargs, handle="q")}]})
+base = lambda b, acc=0.5: {"board": b, "pot": 55, "stack": 975, "oop_range": BB_VS_BTN, "ip_range": BTN_OPEN, "bets": SMALL, "accuracy": acc, "max_iterations": 1000}
+lock("lock_ip_cbet70_Kh7d2c", "IP c-bets b33 70 % of the time (frequency nodelock, fit ev), whole hand re-solved", base("Kh7d2c"),
+     {"line": "check", "frequency": {"action": "b18", "frequency": 0.7}, "accuracy": 0.5, "max_iterations": 1000})
+lock("lock_oop_never_checkraise_Kh7d2c", "OOP never check-raises the b33 c-bet (strategy nodelock)", base("Kh7d2c"),
+     {"line": "check, bet 33", "strategy": {"all": [0.4, 0.6, 0.0]}, "accuracy": 0.5, "max_iterations": 1000})
+lock("lock_ip_cbet_all_T98", "IP c-bets every hand on T98 two-tone (strategy nodelock)", base("Th9h8c"),
+     {"line": "check", "strategy": {"all": [0.0, 1.0, 0.0]}, "accuracy": 0.5, "max_iterations": 1000})
+lock("lock_river_overfold", "river: OOP overfolds to the b75 bet (calls 40 %), all runouts (river spot)",
+     {"board": "Kh7d2c5s9h", "pot": 126, "stack": 910, "oop_range": BB_VS_BTN, "ip_range": BTN_OPEN, "bets": RV, "accuracy": 0.2, "max_iterations": 1500},
+     {"line": "check, bet 75", "frequency": {"action": "c", "frequency": 0.4}, "accuracy": 0.2, "max_iterations": 1500})
+# Preflop (nash).
+def nash(name, about, args, tgt=None):
+    spots.append({"name": name, "group": "preflop", "about": about, "target": tgt, "steps": [{"op": "nash", "args": args}]})
+nash("pushfold_hu_10bb", "heads-up push/fold 10bb, no ante, chip EV", {"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "iterations": 300})
+nash("pushfold_3way_icm", "3-handed push/fold ICM 50/30/20, BB ante 1bb first, from the stack", {"stacks": [15, 12, 5], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first", "equity": {"model": "icm", "payouts": [50, 30, 20]}, "iterations": 300})
+nash("pushfold_6max_icm_ft", "6-handed push/fold, final table ICM ladder 40/25/15/10/6/4, BB ante 1bb first", {"stacks": [12, 25, 8, 30, 15, 10], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first", "equity": {"model": "icm", "payouts": [40, 25, 15, 10, 6, 4]}, "iterations": 300})
+nash("fgs_depth1_4way", "4-handed push/fold FGS depth 1 (50/30/20), BB ante 1bb first", {"stacks": [20, 15, 10, 8], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first", "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "iterations": 100})
+nash("raise_tree_hu_20bb", "heads-up 20bb, raise 2bb or all-in tree, no ante", {"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "iterations": 300, "tree": {"type": "simple", "preflop_sizes": ["2bb", "all-in"]}})
+# Cash and bunching.
+pf("cash_rake_srp_Kh7d2c", "srp100", "cash 3-5-10 rake preset (10 %, $6 cap), SRP BTN vs BB 100bb (1bb = 10 chips: $10)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
+   {"rake": {"fraction": 0.1, "cap": 6}})
+pf("bunching_srp_Kh7d2c", "srp100", "SRP BTN vs BB with bunching (theta's 8-max default folding ranges, 100bb)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
+   {"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 100}})
+json.dump({"about": "Solver-quality regression suite spots (examples/quality_suite/main.rs). Generated; 1bb = 10 chips in postflop spots.", "spots": spots}, open(sys.argv[1], "w"), indent=1)
+print(len(spots), "spots")

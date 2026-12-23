@@ -11,6 +11,8 @@ pub use arena_fast as arena;
 #[cfg(feature = "checked-kernels")]
 pub use arena_checked as arena;
 pub mod bunching;
+/// When a solve checks its exploitability (the plain spacing as a grid, checks before the predicted target left out).
+pub mod check_timing;
 /// Convergence read from a solve's exploitability checks; the spike guard of the last-iterate modes.
 pub mod convergence;
 pub mod estimate;
@@ -73,6 +75,9 @@ pub mod gpu_multiway_cubecl;
 /// Node locks on the GPU kernels against the CPU (Metal, CubeCL; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_lock_tests;
+/// Strategy sums below pruned subtrees on the GPU kernels against the CPU (2026-12-23).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu_unreached_tests;
 /// Tests: the shared GPU-vs-CPU comparison (every kernel against a CPU solve, gaps per class; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_check;

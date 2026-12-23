@@ -22,11 +22,13 @@
 //!   `E[outcome pairs_rs]` ([`BoardTable`], enumerated by `theta-data gen2-bunch` over every board of every
 //!   matchup). Random folders (`q` the same for every card) give `eps = 0`: no change.
 //!
-//! Three-way showdowns, and two-way showdowns after a third player put chips in, keep the plain
-//! tables (not covered yet: results/pushfold_bunching_2026-12-22 section 4). The planned model for them
-//! is the separable part only: each live class weighted by `prod_j P(j folds | its two cards are dead)
-//! / P(j folds)` ([`single_weights`]; no pair terms, no board term). The preflop GPU kernel relies on
-//! this: it reads the plain three-way table, and `Solver::use_gpu` refuses if a three-way end is bunched.
+//! The folders are every player who folded on the way to the showdown and is not in it, a third player who put
+//! chips in and then folded included (their range is then the product of their actions' frequencies: the raise
+//! or call, then the fold). Three-way showdowns keep the plain three-way table: the models tried (a pairwise fit
+//! of the board shift, per deal or per class) missed an independent Monte Carlo by up to 0.004 equity per class at
+//! the cost a solver can afford (`results/bunching_3way_2026-12-22/`). The preflop GPU kernel relies on this: it
+//! reads the plain three-way table only, and a solve with a bunched end that has three-way updates stays on the CPU
+//! (`Solver::gpu_refusal`).
 //!
 //! The solver normalises the weights per class (`m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`), so a
 //! class reaches every end node as often as without bunching: the folders change only whom it meets
@@ -356,6 +358,33 @@ pub fn board_weights(q: &[f64; RANKS]) -> [f64; RANKS] {
     eps
 }
 
+/// The outcome probabilities `[tie, a wins, b wins]` of the matchup `a` against `b` (plain outcome weights
+/// `r`, any scale) on the folders' board: `E[outcome * prod over board cards (1 + eps_rank)]` to second order,
+/// clamped at 0 (not renormalised).
+pub fn board_outcomes(board: &BoardTable, a: usize, b: usize, r: [f64; 3], eps: &[f64; RANKS]) -> [f64; 3] {
+    let frequency = r[0] + r[1] + r[2];
+    let moments = board.of(a, b);
+    let mut n = [0.0f64; 3];
+    for k in 0..3 {
+        n[k] = r[k] / frequency;
+    }
+    for (rank, row) in moments[..RANKS].iter().enumerate() {
+        for k in 0..3 {
+            n[k] += eps[rank] * row[k] as f64;
+        }
+    }
+    for s_rank in 0..RANKS {
+        for r_rank in 0..=s_rank {
+            let e = eps[r_rank] * eps[s_rank];
+            let row = &moments[RANKS + s_rank * (s_rank + 1) / 2 + r_rank];
+            for k in 0..3 {
+                n[k] += e * row[k] as f64;
+            }
+        }
+    }
+    n.map(|v| v.max(0.0))
+}
+
 /// The bunched two-way table of one showdown: `table[(a * N + b) * 3 + k]` is the weight of classes
 /// `a` and `b` meeting there with outcome `k` (tie, `a` wins, `b` wins), and `norm[a]` the factor that
 /// makes the weights of `a` sum to what they are without bunching (the solver divides by it).
@@ -387,28 +416,9 @@ pub fn two_way_parts(results: &[f64], folders: &[FolderModel], board: Option<&Bo
             }
             let mut out = [r[0], r[1], r[2]];
             if let Some(board) = board {
-                // E[outcome * prod over board cards (1 + eps_rank)] to second order, over its total.
-                let moments = board.of(a, b);
-                let mut n = [0.0f64; 3];
+                let n = board_outcomes(board, a, b, [r[0], r[1], r[2]], &eps);
                 for k in 0..3 {
-                    n[k] = r[k] / frequency;
-                }
-                for (rank, row) in moments[..RANKS].iter().enumerate() {
-                    for k in 0..3 {
-                        n[k] += eps[rank] * row[k] as f64;
-                    }
-                }
-                for s_rank in 0..RANKS {
-                    for r_rank in 0..=s_rank {
-                        let e = eps[r_rank] * eps[s_rank];
-                        let row = &moments[RANKS + s_rank * (s_rank + 1) / 2 + r_rank];
-                        for k in 0..3 {
-                            n[k] += e * row[k] as f64;
-                        }
-                    }
-                }
-                for k in 0..3 {
-                    out[k] = frequency * n[k].max(0.0);
+                    out[k] = frequency * n[k];
                 }
             }
             // Keep the pair's frequency: the board moves outcomes, not how often the hands meet.

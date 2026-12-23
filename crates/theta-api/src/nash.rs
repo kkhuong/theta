@@ -273,7 +273,7 @@ pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result
     use theta_preflop::nash_gpu;
     let requested = theta_runtime::device::requested(device);
     let class = solver.gpu_class();
-    let d = nash_gpu::decide(&requested, &class, solver.setup.compat, solver.gpu_exact())?;
+    let d = nash_gpu::decide(&requested, &class, solver.setup.compat, solver.gpu_exact(), solver.gpu_refusal())?;
     if d.choice.uses_gpu() {
         solver.use_gpu(d.strict)?;
     }

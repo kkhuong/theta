@@ -321,28 +321,28 @@ fn refusals_and_gpu_only() {
         pf_class(9, 1 << 20, true).key(),
         "preflop.nash/9/preflop/small/icm/none/f32+alg=fp+tree=pushfold"
     );
-    let err = decide("gpu_only", &c, Compat::Hrc, true).unwrap_err();
+    let err = decide("gpu_only", &c, Compat::Hrc, true, None).unwrap_err();
     assert!(
         err.starts_with(theta_runtime::device::DEVICE_REFUSED) && err.contains("HRC"),
         "{err}"
     );
     for asked in ["auto", "cpu", "gpu"] {
         assert_eq!(
-            decide(asked, &c, Compat::Hrc, true).unwrap().choice,
+            decide(asked, &c, Compat::Hrc, true, None).unwrap().choice,
             theta_runtime::device::Choice::Cpu,
             "{asked}"
         );
     }
     assert!(!matches!(
-        decide("both", &c, Compat::Fixed, true).unwrap().choice,
+        decide("both", &c, Compat::Fixed, true, None).unwrap().choice,
         theta_runtime::device::Choice::Both(_)
     ));
     match ready() {
         Ok(()) => assert_eq!(
-            decide("gpu_only", &c, Compat::Fixed, true).unwrap().choice,
+            decide("gpu_only", &c, Compat::Fixed, true, None).unwrap().choice,
             theta_runtime::device::Choice::Gpu
         ),
-        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true)
+        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true, None)
             .unwrap_err()
             .contains(&why)),
     }
@@ -359,8 +359,66 @@ fn refusals_and_gpu_only() {
     }
 }
 
-/// The bunching effect is no refusal: it changes only the two-way showdowns, which the CPU updates in the walk; no
-/// flushed end (three-way showdown, triple) reads a bunched table, so the kernel's inputs are the CPU's. The class
+/// A raise tree with the bunching effect has bunched two-way ends that also have three-way updates (a third player put
+/// chips in and folded): the solver says so before the decision, so `gpu` and `auto` (a tuning file that says gpu too) are
+/// the CPU with the reason, `gpu_only` an error, on every build; with bunching off the same tree has no refusal.
+#[test]
+fn bunched_ends_with_three_way_updates_are_refused_by_the_decision() {
+    use crate::bunching::Bunching;
+    use crate::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
+    use theta_runtime::device::{Choice, DEVICE_REFUSED};
+    let _serial = theta_runtime::tuning::device_test_guard();
+    let setup = HandSetup::new(vec![250_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+    let rules = TreeRules::Simple(SimpleRules {
+        sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
+        ..SimpleRules::default()
+    });
+    let mut s = Solver::with_rules(
+        setup,
+        EquityModel::ChipEv { rake: None },
+        3,
+        AlgorithmKind::CfrPlus { seed: 1 },
+        &rules,
+        CheckRules::app(false),
+    )
+    .unwrap();
+    assert_eq!(s.gpu_refusal(), None, "no bunching: no refusal");
+    s.set_bunching(Bunching::Folded).unwrap();
+    assert!(s.has_bunched_flush());
+    let why = s.gpu_refusal();
+    assert_eq!(why.as_deref(), Some(BUNCHED_FLUSH_REFUSAL));
+    let c = s.gpu_class();
+    let table = serde_json::json!({ c.key(): "gpu" });
+    theta_runtime::tuning::with_override("device", table, || {
+        for asked in ["gpu", "auto"] {
+            // As a build with a kernel and a device decides.
+            let d = decide_refused(asked, &c, Compat::Fixed, true, why.clone()).unwrap();
+            assert_eq!(d.choice, Choice::Cpu, "{asked}");
+            assert!(
+                asked == "auto" || d.note.as_deref().is_some_and(|n| n.contains("bunching")),
+                "{asked}: {d:?}"
+            );
+            // As this build decides.
+            let d = decide(asked, &c, Compat::Fixed, true, why.clone()).unwrap();
+            assert_eq!(d.choice, Choice::Cpu, "{asked}");
+        }
+        // Without the refusal the tuning file's pick stands: the refusal is what keeps the CPU.
+        let d = decide_refused("auto", &c, Compat::Fixed, true, None).unwrap();
+        assert_eq!(d.choice, Choice::Gpu);
+    });
+    let err = decide_refused("gpu_only", &c, Compat::Fixed, true, why.clone()).unwrap_err();
+    assert!(
+        err.starts_with(DEVICE_REFUSED) && err.contains("bunching"),
+        "{err}"
+    );
+    assert!(decide("gpu_only", &c, Compat::Fixed, true, why).is_err());
+    // A caller that skipped the decision is refused too.
+    assert!(s.use_gpu(false).unwrap_err().starts_with(DEVICE_REFUSED));
+    assert!(s.gpu().is_none());
+}
+
+/// The bunching effect alone is no refusal: on push/fold trees it changes only the two-way showdowns, which the CPU
+/// updates in the walk; no end with three-way updates is bunched, so the kernel's inputs are the CPU's. The class
 /// carries it (`folded`). No Metal needed.
 #[test]
 fn bunching_is_no_refusal() {
@@ -381,10 +439,10 @@ fn bunching_is_no_refusal() {
     );
     match ready() {
         Ok(()) => assert_eq!(
-            decide("gpu_only", &c, Compat::Fixed, true).unwrap().choice,
+            decide("gpu_only", &c, Compat::Fixed, true, None).unwrap().choice,
             Choice::Gpu
         ),
-        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true)
+        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true, None)
             .unwrap_err()
             .contains(&why)),
     }
@@ -396,8 +454,8 @@ fn bunching_is_no_refusal() {
             "{name}: the bunching effect applies to some two-way showdown"
         );
         assert!(
-            !s.flush_reads_bunched(),
-            "{name}: a flushed end reads a bunched table"
+            !s.has_bunched_flush() && s.gpu_refusal().is_none(),
+            "{name}: an end with three-way updates is bunched"
         );
         assert!(s.gpu_class().key().contains("/folded/"), "{name}");
         match ready() {
@@ -479,7 +537,7 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
     );
     let table = serde_json::json!({ fp_raise.key(): "gpu", cfr_raise.key(): "gpu" });
     theta_runtime::tuning::with_override("device", table, || {
-        let d = decide("auto", &fp_raise, Compat::Fixed, false).unwrap();
+        let d = decide("auto", &fp_raise, Compat::Fixed, false, None).unwrap();
         assert_eq!(d.choice, Choice::Cpu, "{d:?}");
         // Without the kernel the GPU is refused first (no note in a build without it); with it, the reason is ours.
         if ready().is_ok() {
@@ -488,13 +546,13 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
                 "{d:?}"
             );
             assert_eq!(
-                decide("auto", &cfr_raise, Compat::Fixed, true)
+                decide("auto", &cfr_raise, Compat::Fixed, true, None)
                     .unwrap()
                     .choice,
                 Choice::Gpu
             );
             assert_eq!(
-                decide("gpu", &fp_raise, Compat::Fixed, false)
+                decide("gpu", &fp_raise, Compat::Fixed, false, None)
                     .unwrap()
                     .choice,
                 Choice::Gpu

@@ -41,6 +41,9 @@ env:
   # Tests compare with recorded HRC results (crates/theta-preflop/src/compat.rs). The same setting as
   # .cargo/config.toml, set here as well so CI does not depend on that file.
   THETA_COMPAT: hrc
+  # The Python check scripts (check_unsafe.py, kani_plan.py) must not leave scripts/__pycache__ in the checkout
+  # (the "wrote nothing into the checkout" step, 2026-12-22).
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
   # The suite in three shards per platform (cargo-nextest partitions), fast-test profile (release optimisation, no

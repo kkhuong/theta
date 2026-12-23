@@ -564,14 +564,28 @@ pub const NOT_EXACT: &str = "fictitious play on a raise tree: the GPU's rounding
 /// reason and auto decides. `exact` ([`exact`]): false keeps `auto` on the CPU whatever the tuning file says
 /// ([`NOT_EXACT`]); an explicit `gpu` / `gpu_only` still runs on the GPU.
 ///
-/// The bunching effect is no refusal (since 2026-12-23): it changes only the two-way showdowns, which the CPU updates
-/// during the walk, never in a flush; the flush's three-way tables and triples read the plain three-way table on the
-/// CPU too, so the kernel's inputs are the CPU's (`Solver::use_gpu` checks that no flushed end is bunched).
+/// `solver_refusal` is what the solver itself says ([`crate::nash::Solver::gpu_refusal`]; `None`: it can run). The
+/// bunching effect alone is no refusal (since 2026-12-23): it changes the two-way showdowns, which the CPU updates during
+/// the walk, never in a flush. A solve with a bunched end that also has three-way updates is refused
+/// ([`BUNCHED_FLUSH_REFUSAL`]): `gpu` and `auto` run it on the CPU with the reason, `gpu_only` is an error.
 pub fn decide(
     requested: &str,
     class: &Class,
     compat: theta_runtime::compat::Compat,
     exact: bool,
+    solver_refusal: Option<String>,
+) -> Result<Decision, String> {
+    // The build's or the mode's refusal first: the solver's only matters where the GPU could run.
+    decide_refused(requested, class, compat, exact, refusal(compat).or(solver_refusal))
+}
+
+/// [`decide`] once every refusal of the GPU is known (`why`; `None`: it can run).
+fn decide_refused(
+    requested: &str,
+    class: &Class,
+    compat: theta_runtime::compat::Compat,
+    exact: bool,
+    why: Option<String>,
 ) -> Result<Decision, String> {
     let cx = Context {
         gpu_worth_telling: ready().is_ok() && warnings_on(),
@@ -579,7 +593,7 @@ pub fn decide(
         warn_on_refusal: !compat.is_hrc(),
         ..Context::default()
     };
-    let refusals = Refusals { gpu: refusal(compat), split: Some("the CPU+GPU split is not on preflop solves (device gpu runs the three-way updates on the GPU)".into()) };
+    let refusals = Refusals { gpu: why, split: Some("the CPU+GPU split is not on preflop solves (device gpu runs the three-way updates on the GPU)".into()) };
     let mut d = theta_runtime::device::decide(requested, class, &refusals, &cx)?;
     // auto chose the GPU (a tuning file says so) for a class where it is not exact: the CPU, with the reason. Only the
     // auto choice: everything else of the decision is as the shared rule gives it.
@@ -591,11 +605,12 @@ pub fn decide(
     Ok(d)
 }
 
-/// Why the solver refuses the GPU when a flushed end (a three-way showdown or a triple) reads a bunched table: the
-/// kernel reads the plain three-way table only. No end is so today (the bunching effect covers two-way showdowns);
-/// the check keeps it so if three-way bunching comes.
+/// Why the GPU refuses a solve with a bunched end that has three-way updates of its own: the kernel knows the plain
+/// three-way table only. Such ends are the two-way showdowns after a third player put chips in and folded (raise
+/// trees; the bunching effect covers them since 2026-12-22). Their flushed part (the triple's weights) reads the plain
+/// table on the CPU too, so the refusal is a precaution until that agreement is measured on Metal.
 pub const BUNCHED_FLUSH_REFUSAL: &str =
-    "bunching: a three-way end reads a bunched table and the GPU kernel reads the plain three-way table: the solve stays on the CPU";
+    "bunching: a two-way showdown after a third player put chips in and folded has bunched and three-way updates, and the GPU kernel knows the plain three-way table only: the solve stays on the CPU";
 
 /// The density threshold: a flush runs on the GPU only when its work ([`flush_ops`]) is at least
 /// `GPU_MIN_WORK + GPU_WORK_PER_TASK * tasks`; sparser flushes stay on the CPU, where the launch, the copies and the

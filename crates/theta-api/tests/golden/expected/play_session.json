@@ -646,7 +646,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -656,7 +656,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -825,7 +825,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -835,7 +835,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1029,7 +1029,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1039,7 +1039,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1231,7 +1231,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1241,7 +1241,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1473,7 +1473,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1483,7 +1483,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1715,7 +1715,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1725,7 +1725,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2020,23 +2020,23 @@
             "actions": [
               {
                 "action": "Fold",
-                "frequency": 0.959266305,
+                "frequency": 0.950586379,
                 "ev_bb": 0.0
               },
               {
                 "action": "Call 2.5bb",
-                "frequency": 0.0000264410464,
-                "ev_bb": -3.68616123
+                "frequency": 0.000026441041,
+                "ev_bb": -3.58056369
               },
               {
                 "action": "Raise to 8.5bb",
-                "frequency": 0.0405637361,
-                "ev_bb": -1.40545703
+                "frequency": 0.0492436215,
+                "ev_bb": -0.959739493
               },
               {
                 "action": "All-in 27bb",
-                "frequency": 0.000143520083,
-                "ev_bb": -4.1693368
+                "frequency": 0.000143520054,
+                "ev_bb": -4.19769587
               }
             ],
             "chosen": 1,
@@ -2063,11 +2063,11 @@
             "counted_loss_bb": 0.0,
             "verdict": "unsettled",
             "settled": false,
-            "movement_pp": 22.87,
+            "movement_pp": 22.7,
             "source": "turn (exact)",
             "grid": {
               "$array_len": 169,
-              "$sha": "c66358d6c85d2ff2",
+              "$sha": "2388267c97303047",
               "$sample": [
                 {
                   "i": 0,
@@ -2075,7 +2075,7 @@
                     "class": "22",
                     "weight": 0.001,
                     "strategy": [
-                      0.055,
+                      0.054,
                       0.944,
                       0.001,
                       0.001
@@ -2088,9 +2088,9 @@
                     "class": "32o",
                     "weight": 0.415,
                     "strategy": [
-                      0.964,
+                      0.955,
                       0.0,
-                      0.036,
+                      0.045,
                       0.0
                     ]
                   }
@@ -2115,8 +2115,8 @@
                     "weight": 0.001,
                     "strategy": [
                       0.0,
-                      0.144,
-                      0.854,
+                      0.182,
+                      0.816,
                       0.001
                     ]
                   }
@@ -2136,28 +2136,28 @@
             "actions": [
               {
                 "action": "Check",
-                "frequency": 0.0195644572,
-                "ev_bb": 0.849413793
+                "frequency": 0.0177610386,
+                "ev_bb": 0.870538866
               },
               {
                 "action": "Bet 3.3bb",
-                "frequency": 0.00780826528,
-                "ev_bb": 0.144570824
+                "frequency": 0.00759361405,
+                "ev_bb": 0.375925138
               },
               {
                 "action": "Bet 7.5bb",
-                "frequency": 0.0514012203,
-                "ev_bb": 1.48141707
+                "frequency": 0.0307463817,
+                "ev_bb": 1.30665129
               },
               {
                 "action": "Bet 15bb",
-                "frequency": 0.24625738,
-                "ev_bb": 1.95051297
+                "frequency": 0.176228657,
+                "ev_bb": 1.99883339
               },
               {
                 "action": "All-in 24.5bb",
-                "frequency": 0.67496866,
-                "ev_bb": 2.25099005
+                "frequency": 0.767670333,
+                "ev_bb": 2.47231591
               }
             ],
             "chosen": 0,
@@ -2189,11 +2189,11 @@
             "counted_loss_bb": 0.0,
             "verdict": "unsettled",
             "settled": false,
-            "movement_pp": 28.95,
+            "movement_pp": 31.04,
             "source": "river (exact)",
             "grid": {
               "$array_len": 169,
-              "$sha": "fdc09b1652a99fdd",
+              "$sha": "744151c06eb44dc4",
               "$sample": [
                 {
                   "i": 0,
@@ -2203,7 +2203,7 @@
                     "strategy": [
                       0.994,
                       0.001,
-                      0.002,
+                      0.003,
                       0.0,
                       0.002
                     ]
@@ -2215,11 +2215,11 @@
                     "class": "32o",
                     "weight": 0.001,
                     "strategy": [
-                      0.004,
-                      0.01,
-                      0.058,
-                      0.193,
-                      0.735
+                      0.003,
+                      0.012,
+                      0.036,
+                      0.137,
+                      0.811
                     ]
                   }
                 },
@@ -2229,11 +2229,11 @@
                     "class": "88",
                     "weight": 0.174,
                     "strategy": [
-                      0.019,
-                      0.04,
-                      0.433,
-                      0.418,
-                      0.091
+                      0.02,
+                      0.061,
+                      0.543,
+                      0.32,
+                      0.056
                     ]
                   }
                 },
@@ -2244,10 +2244,10 @@
                     "weight": 0.001,
                     "strategy": [
                       0.0,
-                      0.014,
-                      0.043,
-                      0.315,
-                      0.628
+                      0.013,
+                      0.037,
+                      0.286,
+                      0.665
                     ]
                   }
                 }
@@ -2297,10 +2297,10 @@
               "All-in 27bb"
             ],
             "strategy": [
-              0.205907539,
-              0.411447018,
-              0.338449538,
-              0.0441959091
+              0.194885537,
+              0.420103163,
+              0.344293028,
+              0.0407183319
             ],
             "chosen": "Bet 2.5bb",
             "ms": "<masked>"
@@ -2315,11 +2315,11 @@
               "All-in 24.5bb"
             ],
             "strategy": [
-              0.528840363,
-              0.183981612,
-              0.248387948,
-              0.0234926436,
-              0.0152973905
+              0.577089667,
+              0.217329293,
+              0.176648825,
+              0.0202820785,
+              0.00865009334
             ],
             "chosen": "Check",
             "ms": "<masked>"
@@ -2340,16 +2340,16 @@
         "      Raise to 4bb       theta   5.1%  EV -0.31bb",
         "      All-in 28bb        theta   1.5%  EV -0.43bb",
         "  turn 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb]: you Call 2.5bb (unsettled solve: not graded)",
-        "      Fold               theta  95.9%  EV -0.00bb",
-        "      Call 2.5bb         theta   0.0%  EV -3.69bb",
-        "      Raise to 8.5bb     theta   4.1%  EV -1.41bb",
-        "      All-in 27bb        theta   0.0%  EV -4.17bb",
+        "      Fold               theta  95.1%  EV -0.00bb",
+        "      Call 2.5bb         theta   0.0%  EV -3.58bb",
+        "      Raise to 8.5bb     theta   4.9%  EV -0.96bb",
+        "      All-in 27bb        theta   0.0%  EV -4.20bb",
         "  river 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks]: you Check (unsettled solve: not graded)",
-        "      Check              theta   2.0%  EV +0.85bb",
-        "      Bet 3.3bb          theta   0.8%  EV +0.14bb",
-        "      Bet 7.5bb          theta   5.1%  EV +1.48bb",
-        "      Bet 15bb           theta  24.6%  EV +1.95bb",
-        "      All-in 24.5bb      theta  67.5%  EV +2.25bb",
+        "      Check              theta   1.8%  EV +0.87bb",
+        "      Bet 3.3bb          theta   0.8%  EV +0.38bb",
+        "      Bet 7.5bb          theta   3.1%  EV +1.31bb",
+        "      Bet 15bb           theta  17.6%  EV +2.00bb",
+        "      All-in 24.5bb      theta  76.8%  EV +2.47bb",
         "  result +5.50bb, all-in EV +5.50bb",
         "",
         "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC",
@@ -2450,7 +2450,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2460,7 +2460,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2571,7 +2571,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2581,7 +2581,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2661,7 +2661,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2671,7 +2671,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2743,7 +2743,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 3.88,
+              "median_exploitability_pct": 3.66,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2753,7 +2753,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 30,
-              "median_exploitability_pct": 1.37,
+              "median_exploitability_pct": 1.29,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"

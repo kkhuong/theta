@@ -6,17 +6,17 @@
       "op": "postflop_solve",
       "json": {
         "game_value": {
-          "oop": 10.1347513,
+          "oop": 10.1347514,
           "ip": 9.86524849
         },
         "best_response": {
           "oop": 10.1672253,
           "ip": 9.892289
         },
-        "exploitability": 0.0297571361,
-        "exploitability_pct": 0.14878568,
+        "exploitability": 0.0297571466,
+        "exploitability_pct": 0.148785733,
         "gain": {
-          "oop": 0.0324739606,
+          "oop": 0.0324738973,
           "ip": 0.0270405027
         },
         "units": "chips",
@@ -88,32 +88,12 @@
               "exploitability_pct": 4.06467939
             },
             {
-              "iteration": 40,
-              "exploitability_pct": 2.71159921
-            },
-            {
               "iteration": 50,
-              "exploitability_pct": 1.85613453
-            },
-            {
-              "iteration": 62,
-              "exploitability_pct": 1.48006336
-            },
-            {
-              "iteration": 77,
-              "exploitability_pct": 1.43542755
+              "exploitability_pct": 1.85613505
             },
             {
               "iteration": 96,
-              "exploitability_pct": 0.931795059
-            },
-            {
-              "iteration": 120,
-              "exploitability_pct": 0.580123608
-            },
-            {
-              "iteration": 150,
-              "exploitability_pct": 0.334072681
+              "exploitability_pct": 0.93179556
             },
             {
               "iteration": 187,
@@ -121,7 +101,7 @@
             },
             {
               "iteration": 233,
-              "exploitability_pct": 0.14878568
+              "exploitability_pct": 0.148785733
             }
           ],
           "check_times": "<masked>",
@@ -152,7 +132,7 @@
               "action": "check",
               "label": "Check",
               "frequency": 0.664232623,
-              "ev": 8.24528756
+              "ev": 8.24528757
             },
             {
               "token": "b10",
@@ -269,14 +249,14 @@
                 0.0744505078,
                 1.09553105e-6
               ],
-              "ev": 9.99062175,
+              "ev": 9.99062173,
               "equity": 0.607142866,
               "action_ev": [
-                9.9938017,
+                9.99380168,
                 9.951123,
                 7.98360122
               ],
-              "eqr": 0.822757074
+              "eqr": 0.822757073
             },
             "A8s": {
               "combos": 4.0,
@@ -285,14 +265,14 @@
                 0.0231437478,
                 0.00168331474
               ],
-              "ev": 1.36854924,
+              "ev": 1.36854923,
               "equity": 0.202564105,
               "action_ev": [
-                1.37864492,
+                1.37864491,
                 1.08969662,
                 -0.646118169
               ],
-              "eqr": 0.337806453
+              "eqr": 0.337806451
             },
             "AKo": {
               "combos": 9.0,
@@ -320,7 +300,7 @@
               "ev": 33.8344167,
               "equity": 0.994791687,
               "action_ev": [
-                32.4626198,
+                32.46262,
                 33.8548573,
                 32.7905604
               ],
@@ -532,7 +512,7 @@
                 0.0620422664,
                 -2.33934689
               ],
-              "eqr": 0.0451714887
+              "eqr": 0.0451714886
             },
             "ATo": {
               "combos": 12.0,
@@ -580,7 +560,7 @@
                 0.0620422664,
                 -2.33934689
               ],
-              "eqr": 0.0451714887
+              "eqr": 0.0451714886
             },
             "TT": {
               "combos": 6.0,
@@ -621,14 +601,14 @@
                 0.0744505078,
                 1.09553105e-6
               ],
-              "ev": 9.99062175,
+              "ev": 9.99062173,
               "equity": 0.607142866,
               "action_ev": [
-                9.9938017,
+                9.99380168,
                 9.951123,
                 7.98360122
               ],
-              "eqr": 0.822757074
+              "eqr": 0.822757073
             },
             "K9o": {
               "combos": 7.0,
@@ -653,14 +633,14 @@
                 0.0846460685,
                 0.0163899176
               ],
-              "ev": 28.8276712,
+              "ev": 28.8276715,
               "equity": 0.981308401,
               "action_ev": [
-                28.8877551,
+                28.8877553,
                 28.5506784,
                 26.9627368
               ],
-              "eqr": 1.4688385
+              "eqr": 1.46883851
             },
             "98s": {
               "combos": 3.0,
@@ -685,14 +665,14 @@
                 0.0231437478,
                 0.00168331474
               ],
-              "ev": 1.36854924,
+              "ev": 1.36854923,
               "equity": 0.202564105,
               "action_ev": [
-                1.37864492,
+                1.37864491,
                 1.08969662,
                 -0.646118169
               ],
-              "eqr": 0.337806453
+              "eqr": 0.337806451
             },
             "88": {
               "combos": 6.0,
@@ -797,14 +777,14 @@
                 0.00795929041,
                 0.0192526579
               ],
-              "ev": 39.1909129,
+              "ev": 39.1909135,
               "equity": 1.0,
               "action_ev": [
-                39.2456434,
+                39.245644,
                 37.1393821,
                 37.2734359
               ],
-              "eqr": 1.95954564
+              "eqr": 1.95954567
             }
           },
           "players": {
@@ -861,7 +841,7 @@
             },
             "ip": {
               "combos": 227.0,
-              "ev": 9.86524862,
+              "ev": 9.86524861,
               "equity": 0.472417661,
               "grid": {
                 "AA": 6.0,
@@ -903,7 +883,7 @@
                 "22": 1.0
               },
               "values": {
-                "ev": 9.86524862,
+                "ev": 9.86524861,
                 "eq": 0.472417661,
                 "eqr": 1.0441236
               }
@@ -1761,17 +1741,17 @@
         "handle": "g-levels",
         "results": {
           "game_value": {
-            "oop": 10.1347513,
+            "oop": 10.1347514,
             "ip": 9.86524849
           },
           "best_response": {
             "oop": 10.1672253,
             "ip": 9.892289
           },
-          "exploitability": 0.0297571361,
-          "exploitability_pct": 0.14878568,
+          "exploitability": 0.0297571466,
+          "exploitability_pct": 0.148785733,
           "gain": {
-            "oop": 0.0324739606,
+            "oop": 0.0324738973,
             "ip": 0.0270405027
           },
           "units": "chips",
@@ -2665,17 +2645,17 @@
         "handle": "g-levels",
         "results": {
           "game_value": {
-            "oop": 10.1347513,
+            "oop": 10.1347514,
             "ip": 9.86524849
           },
           "best_response": {
             "oop": 10.1672253,
             "ip": 9.892289
           },
-          "exploitability": 0.0297571361,
-          "exploitability_pct": 0.14878568,
+          "exploitability": 0.0297571466,
+          "exploitability_pct": 0.148785733,
           "gain": {
-            "oop": 0.0324739606,
+            "oop": 0.0324738973,
             "ip": 0.0270405027
           },
           "units": "chips",
@@ -3446,17 +3426,17 @@
         "handle": "g-levels",
         "results": {
           "game_value": {
-            "oop": 10.1347513,
+            "oop": 10.1347514,
             "ip": 9.86524849
           },
           "best_response": {
             "oop": 10.1672253,
             "ip": 9.892289
           },
-          "exploitability": 0.0297571361,
-          "exploitability_pct": 0.14878568,
+          "exploitability": 0.0297571466,
+          "exploitability_pct": 0.148785733,
           "gain": {
-            "oop": 0.0324739606,
+            "oop": 0.0324738973,
             "ip": 0.0270405027
           },
           "units": "chips",
@@ -3560,10 +3540,6 @@
             {
               "iteration": 30,
               "exploitability_pct": 1.41848634
-            },
-            {
-              "iteration": 40,
-              "exploitability_pct": 0.837195982
             },
             {
               "iteration": 50,
@@ -5188,10 +5164,6 @@
               "exploitability_pct": 1.41848634
             },
             {
-              "iteration": 40,
-              "exploitability_pct": 0.837195982
-            },
-            {
               "iteration": 50,
               "exploitability_pct": 0.442682503
             },
@@ -6814,28 +6786,12 @@
               "exploitability_pct": 2.60542752
             },
             {
-              "iteration": 40,
-              "exploitability_pct": 3.76611023
-            },
-            {
               "iteration": 50,
               "exploitability_pct": 2.74135324
             },
             {
-              "iteration": 62,
-              "exploitability_pct": 1.68245665
-            },
-            {
-              "iteration": 77,
-              "exploitability_pct": 1.08227264
-            },
-            {
               "iteration": 96,
               "exploitability_pct": 0.654966223
-            },
-            {
-              "iteration": 120,
-              "exploitability_pct": 0.446977462
             },
             {
               "iteration": 150,

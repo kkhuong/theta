@@ -9,17 +9,12 @@ impl Solver {
     /// CPU from that flush (nothing was applied from the failed batch) and [`Solver::gpu`] says why. Errors: the GPU
     /// refuses this solve (HRC's mode, no device, no kernel in this build).
     pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
-        if let Some(why) = crate::nash_gpu::refusal(self.setup.compat) {
+        if let Some(why) =
+            crate::nash_gpu::refusal(self.setup.compat).or_else(|| self.gpu_refusal())
+        {
             return Err(format!(
                 "{}gpu: {why}",
                 theta_runtime::device::DEVICE_REFUSED
-            ));
-        }
-        if self.flush_reads_bunched() {
-            return Err(format!(
-                "{}gpu: {}",
-                theta_runtime::device::DEVICE_REFUSED,
-                crate::nash_gpu::BUNCHED_FLUSH_REFUSAL
             ));
         }
         self.gpu = Some(GpuFlush {
@@ -46,11 +41,16 @@ impl Solver {
         }
     }
 
-    /// Whether an end whose updates go through a flush (a three-way showdown, or a two-way end with a triple) reads a
-    /// bunched table: the GPU kernel reads only the plain three-way table, so such a solve stays on the CPU. False
-    /// today: the bunching effect covers two-way showdowns only ([`Solver::folders_of`]), whose updates the CPU makes
-    /// during the walk.
-    pub(crate) fn flush_reads_bunched(&self) -> bool {
+    /// Why this solve cannot take the GPU, whatever the build and the machine (`None`: it can); for
+    /// [`crate::nash_gpu::decide`].
+    pub fn gpu_refusal(&self) -> Option<String> {
+        self.has_bunched_flush()
+            .then(|| crate::nash_gpu::BUNCHED_FLUSH_REFUSAL.to_string())
+    }
+
+    /// Whether an end with flushed updates (a three-way showdown, or a two-way end with a triple) is bunched: two-way
+    /// showdowns after a third player put chips in and folded are ([`Solver::folders_of`]).
+    pub(crate) fn has_bunched_flush(&self) -> bool {
         self.nodes.iter().any(|n| {
             matches!(&n.kind, NodeKind::End(e) if e.bunch.is_some() && (e.kind == EndKind::Showdown3 || e.triple.is_some()))
         })
