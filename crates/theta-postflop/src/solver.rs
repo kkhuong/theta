@@ -22,6 +22,9 @@ pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
 #[path = "symmetry.rs"]
 mod symmetry;
+// Simultaneous updates (an experiment, off: results/speed_exp_2026-12-22).
+#[path = "simultaneous.rs"]
+mod simultaneous;
 
 #[path = "problem.rs"]
 mod problem;
@@ -233,7 +236,10 @@ impl Game {
         let sym = Builder::new(&cfg, &hands).problem_pairs(sym);
         let iso = (isomorphic && cfg.board.len() < 5).then_some(sym);
         let root_cards = cfg.board.len();
-        let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).build();
+        // Dead-card rivers: an experiment, off unless THETA_DEAD_RIVERS=1 (`Builder::dead_rivers`,
+        // results/speed_exp_2026-12-22). Only with an isomorphic build, whose readers know mirrors.
+        let dead = isomorphic && cfg.board.len() < 5 && std::env::var("THETA_DEAD_RIVERS").is_ok_and(|v| v == "1");
+        let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).dead_rivers(dead).build();
         let reduced = has_mirrors(&root);
         Ok(Game {
             cfg,
@@ -1471,7 +1477,7 @@ impl Game {
                     let next = if let Some(i) = c.cards.iter().position(|&y| y == x) {
                         &c.children()[i]
                     } else if let Some(m) = c.mirrors.iter().find(|m| m.card == x) {
-                        let sp = crate::tree::SUIT_PAIRS[m.pair as usize];
+                        let sp = crate::tree::pair_suits(m.pair);
                         for y in map.iter_mut() {
                             *y = crate::tree::swap_suits(*y, sp);
                         }

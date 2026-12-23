@@ -1458,7 +1458,8 @@ impl ChanceNode {
 }
 
 /// A card of a chance node that is not built: its subtree is `children[rep]`'s with the two
-/// suits of `SUIT_PAIRS[pair]` swapped (cards and hands).
+/// suits of `SUIT_PAIRS[pair]` swapped (cards and hands), or, for `pair == IDENTITY_PAIR`, as it is (a dead-card
+/// river: `Builder::dead_rivers`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mirror {
     pub card: Card,
@@ -1468,6 +1469,20 @@ pub struct Mirror {
 
 /// The suit pairs `(low, high)` that suit permutations are indexed by.
 pub const SUIT_PAIRS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+
+/// `Mirror::pair` of a dead-card river (`Builder::dead_rivers`): the representative's subtree stands for the card
+/// unchanged, with no suit swapped (`pair_suits` gives a suit swapped with itself; `Tables::suit_perm`'s last entry
+/// is the identity).
+pub const IDENTITY_PAIR: u8 = 6;
+
+/// The two suits a mirror's `pair` swaps: `SUIT_PAIRS[pair]`, or a suit with itself (no swap) for `IDENTITY_PAIR`.
+pub fn pair_suits(pair: u8) -> (u8, u8) {
+    if pair == IDENTITY_PAIR {
+        (0, 0)
+    } else {
+        SUIT_PAIRS[pair as usize]
+    }
+}
 
 /// Swap the suits of `pair` in card `c`.
 pub fn swap_suits(c: Card, (s1, s2): (u8, u8)) -> Card {
@@ -1519,6 +1534,40 @@ pub fn iso_mirrors(dealt: &[Card], cards: &[Card], sym: &[bool; 6]) -> Vec<Optio
             None
         })
         .collect()
+}
+
+/// `Builder::dead_rivers` at a river deal to `board`: among the built cards, each dead card (`dead`) of a suit with at
+/// most one card on `board` becomes a mirror (`IDENTITY_PAIR`) of the first such card of its rank; a card other
+/// mirrors already stand on (suit isomorphism) stays built. Indices of the mirrors are renumbered.
+pub fn merge_dead_rivers(board: &[Card], dead: u64, built: Vec<Card>, mirrors: Vec<Mirror>) -> (Vec<Card>, Vec<Mirror>) {
+    let mut suits = [0u8; 4];
+    board.iter().for_each(|&c| suits[(c & 3) as usize] += 1);
+    let free = |c: Card| dead & 1u64 << c != 0 && suits[(c & 3) as usize] <= 1;
+    let anchors: Vec<bool> = (0..built.len()).map(|i| mirrors.iter().any(|m| m.rep == i)).collect();
+    // For each built card: Some(index in `built` of its representative) when it becomes a mirror.
+    let mut to: Vec<Option<usize>> = vec![None; built.len()];
+    for j in 0..built.len() {
+        if !free(built[j]) || anchors[j] {
+            continue;
+        }
+        to[j] = (0..j).find(|&i| to[i].is_none() && free(built[i]) && built[i] >> 2 == built[j] >> 2);
+    }
+    let mut index = vec![usize::MAX; built.len()];
+    let mut kept = vec![];
+    for (i, &c) in built.iter().enumerate() {
+        if to[i].is_none() {
+            index[i] = kept.len();
+            kept.push(c);
+        }
+    }
+    let mut out: Vec<Mirror> = mirrors.into_iter().map(|m| Mirror { rep: index[m.rep], ..m }).collect();
+    for (j, t) in to.iter().enumerate() {
+        if let Some(i) = t {
+            out.push(Mirror { card: built[j], rep: index[*i], pair: IDENTITY_PAIR });
+        }
+    }
+    debug_assert!(out.iter().all(|m| m.rep < kept.len()));
+    (kept, out)
 }
 
 pub enum Node {
@@ -1608,6 +1657,8 @@ pub struct Builder<'a> {
     runout: Option<RunoutIndex>,
     /// Per player: hands each card blocks, and the hands held (`count`'s exact river rows with runout rules).
     blocks: [([u64; 52], std::collections::HashSet<(Card, Card)>); 2],
+    /// `dead_rivers`: the cards no hand of either player holds (0: off).
+    dead: u64,
 }
 
 /// The arenas `Builder::build` hands rows out of: regrets and strategy sums (f32), or the 16-bit
@@ -1628,6 +1679,7 @@ impl<'a> Builder<'a> {
             compressed: false,
             compact: false,
             iso: None,
+            dead: 0,
             store: None,
             nodes: None,
             menus: HashMap::new(),
@@ -1757,8 +1809,37 @@ impl<'a> Builder<'a> {
         self
     }
 
+    /// Dead-card rivers (an experiment, off by default; results/speed_exp_2026-12-22; `Game` turns it on with
+    /// `THETA_DEAD_RIVERS=1`): at a river deal, cards of one rank in suits that cannot make a flush on that board (at
+    /// most one card of the suit on the turn board) and that no hand of either range holds are built once; the others
+    /// are mirrors with `IDENTITY_PAIR`. Lossless: no hand holds either card, so the two subtrees see the same hands,
+    /// reaches and showdown order (a flush is impossible in both suits) and take the same values bit for bit. Not with
+    /// runout rules (menus by card) or the compact storage; the GPU refuses such a tree.
+    pub fn dead_rivers(mut self, on: bool) -> Self {
+        self.dead = 0;
+        if on {
+            let mut held = 0u64;
+            for hands in self.hands.iter() {
+                for &(a, b) in hands {
+                    held |= 1u64 << a | 1u64 << b;
+                }
+            }
+            self.dead = !held & ((1u64 << 52) - 1);
+        }
+        self
+    }
+
     /// Cards to build at a deal to `board` and the mirrors of the others.
     fn deal_cards(&self, board: &[Card]) -> (Vec<Card>, Vec<Mirror>) {
+        let (built, mirrors) = self.deal_cards_iso(board);
+        if self.dead == 0 || board.len() != 4 || self.runout.is_some() || self.compact {
+            return (built, mirrors);
+        }
+        merge_dead_rivers(board, self.dead, built, mirrors)
+    }
+
+    /// `deal_cards` with suit isomorphism only.
+    fn deal_cards_iso(&self, board: &[Card]) -> (Vec<Card>, Vec<Mirror>) {
         let used = mask_of(board);
         let all: Vec<Card> = (0..52u8).filter(|c| used & (1u64 << c) == 0).collect();
         let Some(sym) = &self.iso else {
@@ -2109,7 +2190,7 @@ impl<'a> Builder<'a> {
             n.street_line = s.line;
             if allin { self.count_street_end(&n) } else { self.count_action(&n) }
         };
-        let (mut c, cards, mirrors, sub) = if self.iso.is_none() && self.runout.is_none() {
+        let (mut c, cards, mirrors, sub) = if self.iso.is_none() && self.runout.is_none() && self.dead == 0 {
             // Every card's subtree has the same shape: count one, multiply.
             let used = mask_of(&s.board);
             let cards = 52 - s.board.len() as u64;
@@ -2523,6 +2604,13 @@ pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, Stri
 pub fn missing(n: &Node, t: &str, path: &str) -> String {
     if let Node::Chance(c) = n {
         if let Some(m) = c.mirrors.iter().find(|m| card_str(m.card).eq_ignore_ascii_case(t)) {
+            if m.pair == IDENTITY_PAIR {
+                return format!(
+                    "'{t}' in path '{path}' is not built (a river no hand holds a card of: it plays as {}); use that \
+                     card, or Game::expand_isomorphic()",
+                    card_str(c.cards[m.rep])
+                );
+            }
             return format!(
                 "'{t}' in path '{path}' is not built (suit isomorphism: it is {} with the suits swapped); \
                  use that card, or Game::expand_isomorphic()",

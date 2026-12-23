@@ -807,6 +807,9 @@ impl Plan {
                     // no sweep layout) are 1 + the start of its list in `mir`: the count, then per card its
                     // representative's child index | suit pair << 8 | card << 16.
                     if !ch.mirrors.is_empty() {
+                        if ch.mirrors.iter().any(|m| m.pair == crate::tree::IDENTITY_PAIR) {
+                            return Err("the GPU does not solve a tree with dead-card rivers (THETA_DEAD_RIVERS)".into());
+                        }
                         if mir.len() + 1 >= 1 << 24 {
                             return Err("too many left-out cards for the subtree kernel".into());
                         }
