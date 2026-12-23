@@ -1052,11 +1052,40 @@ fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
 }
 
 fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
+    let n = ctx.n;
+    // Worth 0 to the traverser where some opponent has no reach (every terminal value is a sum over the opponents'
+    // hands together). The traverser's decisions below still learn while it reaches them itself: DCFR discounts
+    // their regrets and adds its own reach times its current strategy to their strategy sums, whatever the
+    // opponents' reach. Returning here (as until 2026-12-23) left them frozen at stale or uniform averages that the
+    // best responses exploit: the heads-up walks' `fast::zero_opponent` (results/b200_stall_2026-12-23), for 3 ways
+    // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
     if reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) {
         out.fill(0.0);
-        return;
+        if reach[trav].iter().all(|&x| x == 0.0) {
+            return;
+        }
+        match node {
+            Node::Terminal(_) => return,
+            Node::Action(a) if a.player != trav => {
+                // An opponent's decision: every child stays without that opponent's reach, so the reaches pass down
+                // as they are (only the traverser's matters below) and the opponent's regret match is not needed.
+                let nt = out.len();
+                let one = |child: &mut Node| {
+                    let mut row = Buf::zeroed(nt);
+                    cfr(ctx, child, trav, reach, &mut row, d, board);
+                };
+                if a.work > PAR_WORK {
+                    a.children.par_iter_mut().for_each(one);
+                } else {
+                    a.children.iter_mut().for_each(one);
+                }
+                return;
+            }
+            // The traverser's decision (children worth 0: its regrets only discounted, its strategy sums updated) and
+            // chance nodes (each card's subtree the same way) go on below.
+            _ => {}
+        }
     }
-    let n = ctx.n;
     match node {
         Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
         Node::Chance(c) => {
@@ -1599,5 +1628,161 @@ mod nan_tests {
         g.iterate();
         let br = g.best_response();
         assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");
+    }
+}
+
+/// Decisions below a line some opponent no longer reaches (results/multiway_zero_reach_2026-12-23): the walk must keep
+/// updating the traverser's own decisions there (regret discount, own reach into the strategy sums), as the heads-up
+/// walks do since results/b200_stall_2026-12-23. Before, `cfr` returned at any node where an opponent had no reach,
+/// the traverser's own decisions included, so their averages stayed where they were (here: uniform) and the best
+/// responses read them.
+#[cfg(test)]
+pub(crate) mod zero_reach_tests {
+    use super::*;
+    use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
+    use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+    use std::sync::Arc;
+
+    struct ChipEv;
+    impl EndValue for ChipEv {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+            Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
+        }
+        fn chip_ev(&self) -> bool {
+            true
+        }
+    }
+
+    /// A 3-way river (Ks 7d 2c 9h 4s, pot 10, 40 behind each, chip EV): one bet of 75 % or all-in, cap 1, so after
+    /// player 0 bets, players 1 and 2 each fold or call. Ranges of a few dozen combos each.
+    pub(crate) fn river() -> Game {
+        let u = |x: f64| (x * UNIT as f64).round() as i64;
+        let m = StreetMenu { bet: vec![75.0], raise: vec![], allin: true };
+        let cfg = TreeConfig {
+            board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
+            pot: u(10.0),
+            stacks: vec![u(40.0); 3],
+            menus: vec![[m.clone(), m.clone(), m]; 3],
+            cap: 1,
+            allin_threshold: 0.0,
+            caps: Caps::default(),
+            round_to: UNIT,
+            sit_out: vec![false; 3],
+            iso_swaps: [false; 6],
+        };
+        let texts = ["KQs,KJs,K9s,A7s,77,99,QJs,JTs,T8s,65s,A5s,QTo", "AK,KT,98s,97s,88,TT,JJ,Q9s,A2s,76s", "AA,K8s,KJo,A9s,T9s,22,44,QQ,J9s,53s"];
+        let ranges: Vec<Vec<f32>> = texts.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
+        let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(40.0); 3], pot: u(10.0), rake: None, baseline: vec![40.0; 3] };
+        Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 30, Some(false)).unwrap()
+    }
+
+    /// How many (traverser, decision of the traverser) pairs the next iteration reaches with the traverser's own
+    /// reach but without some opponent's, under the current strategies: the decisions the old walk froze.
+    pub(crate) fn dead_own_decisions(g: &Game) -> usize {
+        fn go(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>]) -> usize {
+            let empty = |r: &Vec<f32>| r.iter().all(|&x| x == 0.0);
+            if empty(&reach[trav]) {
+                return 0;
+            }
+            match node {
+                Node::Terminal(_) => 0,
+                Node::Chance(c) => c.children.iter().zip(c.cards.iter()).map(|(ch, &card)| go(ctx, ch, trav, &deal(ctx, reach, card))).sum(),
+                Node::Action(a) => {
+                    let p = a.player;
+                    let dead = reach.iter().enumerate().any(|(q, r)| q != trav && empty(r));
+                    let nh = ctx.hands[p].len();
+                    let (strat, _) = a.current_strategy_decoded(nh);
+                    let here = (dead && p == trav) as usize;
+                    here + a
+                        .children
+                        .iter()
+                        .zip(strat.chunks(nh))
+                        .map(|(ch, srow)| {
+                            let mut r = reach.to_vec();
+                            for (x, &s) in r[p].iter_mut().zip(srow) {
+                                *x *= s;
+                            }
+                            go(ctx, ch, trav, &r)
+                        })
+                        .sum::<usize>()
+                }
+            }
+        }
+        (0..g.ctx.n).map(|t| go(&g.ctx, &g.root, t, &g.ctx.init)).sum()
+    }
+
+    fn node<'a>(g: &'a mut Game, line: &str) -> &'a mut ActionNode {
+        crate::multiway::tree::find_mut(&mut g.root, line).unwrap()
+    }
+
+    /// (largest |average - regret match| over the node's hands, largest |regret match - uniform|).
+    fn gaps(g: &mut Game, line: &str) -> (f32, f32) {
+        let a = node(g, line);
+        let nh = a.regrets.len() / a.actions.len();
+        let avg = a.average_strategy(nh);
+        let (cur, _) = a.current_strategy_decoded(nh);
+        let k = 1.0 / a.actions.len() as f32;
+        let d = avg.iter().zip(cur.iter()).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max);
+        let u = cur.iter().map(|y| (y - k).abs()).fold(0.0, f32::max);
+        (d, u)
+    }
+
+    /// One free iteration (every decision learns once against uniform play), then player 0's river decision is
+    /// nodelocked to check with every hand, 300 more. Nobody reaches the lines after player 0's bet any more, but
+    /// players 1 and 2 still reach their decisions there themselves: their regrets are what they learned (no new
+    /// counterfactual value: player 0 is not there), so their DCFR averages must close on their regret match. Before
+    /// the fix both stayed exactly uniform (the sums of iteration 1): player 1's decision one ply below the bet, and
+    /// player 2's two plies below (after player 1 calls).
+    #[test]
+    fn decisions_below_a_line_an_opponent_left_keep_averaging() {
+        let mut g = river();
+        g.iterate();
+        let bet = g.root_bet_token();
+        let n0 = g.ctx.hands[0].len();
+        let na = match &g.root {
+            Node::Action(a) => a.actions.len(),
+            _ => unreachable!(),
+        };
+        // Check (action 0) with every combo.
+        let strategy: Vec<Vec<f32>> = (0..na).map(|i| vec![if i == 0 { 1.0 } else { 0.0 }; 1326]).collect();
+        g.lock("", 0, &strategy, &[true; 1326]).unwrap();
+        assert!(n0 > 0);
+        for _ in 0..300 {
+            g.iterate();
+        }
+        let (ev, gain) = g.exploitability();
+        eprintln!("locked river after 301 iterations: EVs {ev:?}, best-response gains {gain:?} chips (pot 10)");
+        for line in [bet.clone(), format!("{bet}-c")] {
+            let (d, u) = gaps(&mut g, &line);
+            eprintln!("{line}: average - regret match {d:.4}, regret match - uniform {u:.4}");
+            assert!(u > 0.1, "{line}: the regret match is near uniform ({u}): the test cannot tell");
+            assert!(d < 0.01, "{line}: the average is {d} from the regret match: the decision stopped averaging");
+        }
+    }
+
+    /// The free river (no lock) converges, and its solve does reach the case: decisions of a traverser that some
+    /// opponent no longer reaches (regret matching gives exact zeros).
+    #[test]
+    fn the_free_river_converges() {
+        let mut g = river();
+        for _ in 0..200 {
+            g.iterate();
+        }
+        let dead = dead_own_decisions(&g);
+        assert!(dead > 0, "no decision of a traverser below a line an opponent left: the spot does not test the fix");
+        let (_, gain) = g.exploitability();
+        let total: f64 = gain.iter().sum();
+        eprintln!("free river after 200 iterations: {dead} decisions below lines an opponent left; gains {gain:?} chips, {:.3} % of the pot in all", total * 10.0);
+        // Fixed: 0.105 %; the old walk stalled at 0.750 % (player 1's gain flat at 0.066 chips from iteration 150).
+        assert!(total * 10.0 < 0.3, "gains {gain:?}: {:.3} % of the pot", total * 10.0);
+    }
+
+    impl Game {
+        fn root_bet_token(&self) -> String {
+            match &self.root {
+                Node::Action(a) => a.actions.iter().map(|x| x.token()).find(|t| t.starts_with('b')).unwrap(),
+                _ => unreachable!(),
+            }
+        }
     }
 }
