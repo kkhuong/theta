@@ -5,14 +5,26 @@
   "stack": 96.5,
   "oop_range": "22-JJ,A2s-AJs,K2s-KJs,Q2s-QJs,J4s+,T6s+,96s+,85s+,74s+,63s+,53s+,43s,A2o-AJo,K7o-KQo,Q8o+,J8o+,T8o+,98o,87o",
   "ip_range": "22+,A2s+,K2s+,Q4s+,J6s+,T6s+,96s+,85s+,75s+,64s+,54s,A2o+,K8o+,Q9o+,J9o+,T8o+,98o",
-  "bets": {"turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}},
-  "cap": 3,
+  "bets": {
+   "turn": {
+    "bet": "66",
+    "raise": ""
+   },
+   "river": {
+    "bet": "75",
+    "raise": ""
+   }
+  },
+  "cap": 2,
   "accuracy": 1.0,
-  "max_iterations": 800
+  "max_iterations": 600,
+  "threads": 3
  },
  "max_bets": 2,
  "max_raises": 1,
  "rounds": 2,
  "bb": 1,
- "handle": "auto-srp"
+ "handle": "auto-srp",
+ "preset": "gtow_mtt8_100",
+ "pot_type": "srp"
 }
