@@ -490,13 +490,19 @@ cmd_status() {
 # The container log as plain lines (SSE `data: {"line": ...}` events), backfilling up to 5000 lines.
 logs_raw() { # pod follow
   load_key
-  local args=(-sS -N -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") -H 'Accept: text/event-stream')
+  # The key goes to curl as its config on stdin (`-K -`): not in argv, not in the environment, and (unlike a process
+  # substitution held across the pipeline, which Linux's bash closed: "-K: error encountered when reading a file", 2026-12-23)
+  # also on Linux.
+  local args=(-sS -N -K - -H 'Accept: text/event-stream')
   [ "$2" = 1 ] || args+=(-m 60)
   [ "$DRY" = 1 ] && { echo "--- dry run: GET $V2/pods/$1/logs?source=container&tail=5000 (Authorization: Bearer <redacted>)" >&2; return 0; }
-  curl "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
+  printf 'header = "Authorization: Bearer %s"\n' "$KEY" | curl "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
 }
 
 cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
+
+# `bundle POD --bundle FILE`: the bundle into a pod that is already waiting for it (a `run` that was interrupted).
+cmd_bundle() { [ -n "$BUNDLE" ] && [ -f "$BUNDLE" ] || die "bundle POD --bundle FILE"; push_bundle "$POD_ARG"; }
 
 cmd_fetch() {
   if [ "$DRY" != 1 ] && [ "$(pod_field "$POD_ARG" 8)" = ssh ]; then pull_pod "$POD_ARG" final; return; fi
@@ -807,6 +813,7 @@ case $CMD in
   gone) cmd_gone ;;
   sync-loop) [ -n "$POD_ARG" ] || die "sync-loop POD"; cmd_sync_loop ;;
   logs) [ -n "$POD_ARG" ] || die "logs POD"; cmd_logs ;;
+  bundle) [ -n "$POD_ARG" ] || die "bundle POD --bundle FILE"; cmd_bundle ;;
   fetch) [ -n "$POD_ARG" ] || die "fetch POD"; cmd_fetch ;;
   terminate) [ -n "$POD_ARG" ] || die "terminate POD"; cmd_terminate ;;
   cleanup) cmd_cleanup ;;

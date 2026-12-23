@@ -222,7 +222,7 @@ fn the_twin_is_within_the_cpu_run_to_run_spread() {
     for spot in accuracy::spots(!all) {
         let mut cpu: Vec<McSolver> = (0..5u64).map(|i| spot.solver(100 + i, 8)).collect();
         for (i, s) in cpu.iter_mut().enumerate() {
-            s.run_parallel(spot.deals, 2, 1000 + i as u64);
+            s.run_parallel(spot.deals, 1, 1000 + i as u64);
         }
         let (mut gpu, plan) = plan_of(&spot, 8);
         gpu.run_gpu(&mut Reference, &plan, spot.deals, 77).unwrap();
@@ -257,7 +257,7 @@ fn explore_batch_caps() {
     let spot = &accuracy::spots(true)[2];
     let mut cpu: Vec<McSolver> = (0..5u64).map(|i| spot.solver(100 + i, 8)).collect();
     for (i, s) in cpu.iter_mut().enumerate() {
-        s.run_parallel(spot.deals, 2, 1000 + i as u64);
+        s.run_parallel(spot.deals, 1, 1000 + i as u64);
     }
     let (worst, mean_pair) = spread(&cpu);
     eprintln!(
@@ -634,7 +634,7 @@ pub(crate) fn device_runs_are_the_twins(dev: &mut dyn Backend) {
         );
         let mut cpu: Vec<McSolver> = (0..4u64).map(|i| spot.solver(100 + i, 8)).collect();
         for (i, c) in cpu.iter_mut().enumerate() {
-            c.run_parallel(spot.deals / 4, 2, 1000 + i as u64);
+            c.run_parallel(spot.deals / 4, 1, 1000 + i as u64);
         }
         let (worst, _) = spread(&cpu);
         let gaps: Vec<_> = cpu.iter().map(|c| gap(&a, c)).collect();
@@ -647,6 +647,44 @@ pub(crate) fn device_runs_are_the_twins(dev: &mut dyn Backend) {
             gev <= 3.0 * worst.ev && gst <= 2.0 * worst.strategy,
             "{}",
             spot.name
+        );
+    }
+}
+
+/// Exploration (not run by default): many CPU single-thread runs and several twin runs per spot, the gap distributions.
+#[test]
+#[ignore]
+fn explore_spread_statistics() {
+    for spot in accuracy::spots(true) {
+        let mut cpu: Vec<McSolver> = (0..8u64).map(|i| spot.solver(100 + i, 8)).collect();
+        for (i, s) in cpu.iter_mut().enumerate() {
+            s.run_parallel(spot.deals, 1, 1000 + i as u64);
+        }
+        let mut pairs = Vec::new();
+        for i in 0..cpu.len() {
+            for j in i + 1..cpu.len() {
+                pairs.push(gap(&cpu[i], &cpu[j]));
+            }
+        }
+        let mut gpus = Vec::new();
+        for seed in 0..3u64 {
+            let (mut g, plan) = plan_of(&spot, 8);
+            g.run_gpu(&mut Reference, &plan, spot.deals, 500 + seed).unwrap();
+            gpus.push(g);
+        }
+        let mut cross = Vec::new();
+        for g in &gpus {
+            for c in &cpu {
+                cross.push(gap(g, c));
+            }
+        }
+        let mean = |v: &[accuracy::Gap], f: fn(&accuracy::Gap) -> f64| v.iter().map(f).sum::<f64>() / v.len() as f64;
+        let max = |v: &[accuracy::Gap], f: fn(&accuracy::Gap) -> f64| v.iter().map(f).fold(0.0, f64::max);
+        eprintln!(
+            "{}: EV cpu-cpu mean {:.2e} max {:.2e}; gpu-cpu mean {:.2e} max {:.2e} | strat cpu-cpu mean {:.3} max {:.3}; gpu-cpu mean {:.3} max {:.3}",
+            spot.name,
+            mean(&pairs, |g| g.ev), max(&pairs, |g| g.ev), mean(&cross, |g| g.ev), max(&cross, |g| g.ev),
+            mean(&pairs, |g| g.strategy), max(&pairs, |g| g.strategy), mean(&cross, |g| g.strategy), max(&cross, |g| g.strategy)
         );
     }
 }

@@ -45,16 +45,25 @@ fn cpu_and_auto() {
     }
 }
 
-/// The Monte Carlo engine has no GPU path: a GPU device is an error, `cpu` / `auto` are fine.
+/// The Monte Carlo engine has a GPU path since 2026-12-23 (class `preflop.mc`, theta-preflop `mc_gpu`; until then a GPU device
+/// was an error). Without a kernel or a device (this default build, a machine without Metal) `gpu` runs on the CPU and
+/// says why, `gpu_only` is an error, `cpu` and `auto` are the CPU as before.
 #[test]
-fn monte_carlo_refuses_a_gpu_device() {
+fn monte_carlo_device() {
+    std::env::set_var("THETA_TUNE", "off");
+    std::env::set_var("THETA_DEVICE_WARNINGS", "off");
     let mut a = spot(Some("gpu"));
     a["engine"] = json!("monte_carlo");
     a["iterations"] = json!(2000);
     a["threads"] = json!(1);
-    assert!(solve(&a)
-        .unwrap_err()
-        .contains("monte_carlo engine runs on the CPU"));
+    let on_gpu = theta_preflop::mc_gpu::ready().is_ok();
+    if !on_gpu {
+        let out = solve(&a).unwrap();
+        assert_eq!(out["run"]["device"], "cpu", "{}", out["run"]);
+        assert!(out["run"]["device_note"].is_string() || out["run"]["device_warning"].is_string(), "{}", out["run"]);
+        a["device"] = json!("gpu_only");
+        assert!(solve(&a).is_err());
+    }
     a["device"] = json!("cpu");
     assert!(solve(&a).is_ok());
 }

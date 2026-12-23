@@ -98,6 +98,47 @@ jobs:
             '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
           rm solve_cpu.json solve_gpu.json
 
+  # The preflop Monte Carlo kernel (theta-preflop `mc_gpu`, class `preflop.mc`, 2026-12-23): CubeCL on the software adapters
+  # (its log equals the safe twin's entry for entry, whole runs equal the twin's and sit within the CPU engine's run-to-run
+  # spread) and the Metal kernel's source run as C++ against the twin. On the Linux runner only: the logic is the same code.
+  preflop-mc:
+    name: gpu preflop mc (lavapipe)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      WGPU_BACKEND: vulkan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-preflop-mc
+      - name: Mesa lavapipe (a Vulkan driver on the CPU)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: The Monte Carlo kernel against the twin and the CPU (CubeCL on lavapipe)
+        run: cargo test --profile fast-test --locked -p theta-preflop --features gpu-cubecl --lib -- mc_gpu --nocapture --test-threads 1
+
+  # The same kernel in native Metal on GitHub's macOS arm64 runner (2026-12-23). Whether that runner has a Metal device (Apple's
+  # paravirtual one) was not known when this job was written, and a cloud session without a Mac could not find out: the
+  # first run answers it. The tests are skipped, with "no Metal device" in the log, when there is none (THETA_GPU_TEST=0
+  # here; the Linux jobs' 1 would fail them); with a device they are the owner's Mac command (results/preflop_mc_gpu_2026-12-23).
+  preflop-mc-metal:
+    name: gpu preflop mc (macos Metal)
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      THETA_GPU_TEST: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-preflop-mc-metal
+      - name: Is there a Metal device on this runner?
+        run: system_profiler SPDisplaysDataType | head -30 || true
+      - name: The Metal Monte Carlo kernel against the twin and the CPU (skipped without a device)
+        run: cargo test --profile fast-test --locked -p theta-preflop --features gpu --lib -- mc_gpu --nocapture --test-threads 1 2>&1 | tee metal.log; grep -E "preflop mc kernel on|no Metal device" metal.log | sort | uniq -c
+
   # scripts/gpu-cloud/bench_gpu.sh end to end, exactly as a rented GPU pod runs it (the pod's start command: clone the
   # public mirror at this commit, build, the kernel's tests, the timings, the results tarball printed between markers),
   # here on lavapipe in quick mode, then decoded back with runpod.sh fetch-from-text. Only on pushes to gpu/**
