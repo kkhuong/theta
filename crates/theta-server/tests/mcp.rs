@@ -173,3 +173,28 @@ fn a_long_call_does_not_block_the_connection() {
     assert_eq!(reply["result"]["isError"], false);
     assert!(client.finish().0);
 }
+
+/// An agent's study sweep over MCP: `postflop_patterns` is a tool whose description says what it does without the
+/// docs, and its answer is the compact JSON (classes, pattern rows, the next step). A synthetic spot, no ante.
+#[test]
+fn study_patterns_tool() {
+    let mut client = Client::start();
+    client.result("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}}));
+    client.notify("notifications/initialized");
+    let tools = client.result("tools/list", json!({}));
+    let tool = tools["tools"].as_array().unwrap().iter().find(|t| t["name"] == "postflop_patterns").cloned().expect("the patterns tool");
+    let about = tool["description"].as_str().unwrap();
+    for words in ["flop texture", "EQR", "flop_class", "turn_class", "pattern rows"] {
+        assert!(about.contains(words), "the description names {words}: {about}");
+    }
+    let spot = json!({"pot": 10, "stack": 20, "oop_range": "AA,KK,AK,KQs,98s", "ip_range": "QQ,JJ,AK,AQs,T9s", "accuracy": 0, "max_iterations": 4,
+                      "settle": false, "bets": {"flop": {"bet": "33,75", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}});
+    let called = client.result("tools/call", json!({"name": "postflop_patterns", "arguments": {"spot": spot, "flops": ["Kh7d2c", "Kc9c5d", "9h8h4c"], "device": "cpu"}}));
+    assert_eq!(called["isError"], false, "{called}");
+    let v = &called["structuredContent"];
+    assert_eq!(v["level"], "flop");
+    assert!(v["classes"].as_array().unwrap().iter().any(|c| c["class"] == "K-high" && c["flops"] == 2));
+    assert!(v["overall"]["eqr"]["ip"].is_number());
+    assert!(v["next"].as_str().unwrap().contains("flop_class"));
+    assert!(client.finish().0);
+}

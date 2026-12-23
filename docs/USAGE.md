@@ -934,6 +934,81 @@ one call:
   Wizard) as above. No-limit's minimum raise is applied only with `caps.min_bet` (Pio's trees allow a raise below it,
   e.g. r33 against a 2x-pot bet raises by less than the bet).
 
+**Study patterns** (`postflop_patterns`): how one spot family plays across flops, made for AI agents that look for
+patterns to teach players (how c-bet frequency and size move with the flop texture, then with the turn and the river
+card). It returns compact JSON (class rows, pattern rows, `next`) and a short text table; over MCP it is the tool
+`postflop_patterns`. Three levels, each from the cache when asked again:
+
+- `level: "flop"` (the default): a flop report (`postflop_report` with the same `spot`, `flops`, `sizes` /
+  `standard_sizes`, `lead_raise`, `device`, `threads`: its defaults, its settled-root check, its caches) read again
+  by texture class. Every flop is in its high card class (`A-high`, `K-high`, `Q-high`, `J-high`, `T-high`, `low` =
+  9-high or lower), pairing (`unpaired`, `paired`, `trips`), suits (`rainbow`, `two-tone`, `monotone`), on unpaired
+  flops `connected` (three ranks inside five, a straight is possible; A-5-4 counts) or `disconnected`, and the
+  two-way classes high x suits (`A-high rainbow`), high x connectedness and suits x connectedness on unpaired flops
+  (`low connected`, `two-tone disconnected`), pairing x suits on paired ones (`paired two-tone`). Each row of
+  `classes` (and `overall`) has `flops`, `share` (of the flops' weight: how often such a flop comes), `oop` (OOP's
+  first action: each action's share, `check`, `bNN` sizes in % of the pot, `rNN`, `allin`, and `bet`, all bets
+  together), `ip` (IP's action after OOP checks: the c-bet when IP raised preflop), and both players' `ev` (chips),
+  `eq` and `eqr` at the root. Flops count by their weight (how many of the 22100 each stands for). `flop_rows` has
+  every flop's own numbers (default up to 200 flops).
+- `level: "turn"` with `flop_class` (one of the flop level's classes): the class's flops (the heaviest `max_flops`,
+  default 12) are solved with the report's settings through `postflop_solve` (the solve cache keeps their trees, so
+  the river level and a second call reopen them), and after `line` (the flop actions to the turn card; default OOP
+  checks, IP bets the size it uses most on the class after a check, OOP calls: `"check, bet 33, call"`; `"check,
+  check"` when IP never bets) every turn card is read: OOP's first turn decision and IP's after OOP checks. The
+  cards are grouped as `postflop_turn_cards` groups them: `overcard`, `pairs_top`, `pairs_lower`, `flush` (the 3rd
+  or 4th card of a suit), `straight` (a straight becomes possible), `blank`; a card can be in two. Each flop counts by
+  its weight, and inside a flop each card by the combos the player to act holds after it (over that flop's mean), so a
+  turn class's numbers are those of the ranges that get there. `solved` lists each flop solved, its cards read and
+  any skipped (a line that does not reach the card).
+- `level: "river"` with `flop_class` and `turn_class`: every river card after the turn cards of that class (at most
+  `max_turn_cards` of them per flop, spread over the class) and `turn_line` (the turn actions to the river card;
+  default OOP checks, IP bets the size it uses most on those turn cards after a check, OOP calls, read from the turn
+  level), grouped the same way by what the river card does to the turn board.
+
+`patterns` (every level): the classes where each action is used most and least (two each), among classes with at
+least `min_flops` flops (default 2, or all the flops there are), the largest differences from the average first, each
+with a sentence: "IP (after OOP checks) bets b33 62% of the time on A-high rainbow flops (41% on all flops; 3
+flops)". EQR of a class is the ratio of the sums, Σ(EV + chips put in) / Σ(EQ x pot), as one node's EQR (§9 "EV, EQ
+and EQR"). EV is theta's (chips won from the pot less every chip put in since the flop), so below the flop it is
+below the pot share by what the line put in. A small tree and a low `accuracy` keep a sweep quick: `postflop_report`'s
+`estimate_only` gives the flop level's time first. `refresh: true` solves again; run it as a job for progress.
+
+    theta --json call postflop_patterns '{"spot":{"pot":5.5,"stack":97.5,"oop_range":"...","ip_range":"...","accuracy":3},"flops":"quick","standard_sizes":true}'
+    theta --json call postflop_patterns '{"spot":{...},"flops":"quick","standard_sizes":true,"level":"turn","flop_class":"A-high"}'
+    theta --json call postflop_patterns '{"spot":{...},"flops":"quick","standard_sizes":true,"level":"river","flop_class":"A-high","turn_class":"blank"}'
+
+The text answer, on a small test spot (pot 10, stack 20, small ranges, b33 and b75, a few iterations; the golden
+case `postflop_patterns`), three flops: Kh7d2c twice the weight of Kc9c5d and 9h8h4c. Flop level:
+
+    Flop patterns: 3 flops (OOP: first action; IP: after OOP checks; % of the time)
+    class                    flops share | OOP    x  b33  b75 | IP     x  b33  b75 | EQR  OOP   IP
+    all                          3  100% |       28   33   39 |       81    9   10 |      126   44
+    K-high                       2   75% |       32   32   36 |       84    7    8 |      124   38
+    two-tone                     2   50% |       22   36   42 |       78   10   12 |      129   46
+    Patterns:
+      OOP bets (any size) 78% of the time on two-tone flops (72% on all flops; 2 flops)
+      OOP bets b75 42% of the time on two-tone flops (39% on all flops; 2 flops)
+      IP (after OOP checks) bets (any size) 16% of the time on K-high flops (19% on all flops; 2 flops)
+
+Turn level on the K-high flops after `"check, check"`:
+
+    Turn patterns on K-high flops (2 of 2 in the class) after check, check
+    class                    flops share | OOP    x  b75 | IP     x  b75 | EQR  OOP   IP
+    all                          2  100% |       52   48 |       77   23 |      107   74
+    overcard                     2    7% |       57   43 |       81   19 |      109   67
+    pairs_top                    2    4% |       57   43 |       76   24 |      108   67
+    pairs_lower                  2   13% |       59   41 |       80   20 |      107   70
+    blank                        2   57% |       53   47 |       78   22 |      107   74
+    Patterns:
+      OOP bets b75 41% of the time on lower-pairing turn cards (48% on all turn cards; 2 flops)
+      IP (after OOP checks) bets b75 19% of the time on overcard turn cards (23% on all turn cards; 2 flops)
+
+`share` is the class's part of the flops (by weight), or of the turn cards (by the combos that reach them). A class
+holding exactly the flops of another (say "low" and "disconnected" on one flop set) is marked `same_as` in the JSON
+and left out of the table and the patterns. Requests for a real spot (SRP BTN vs BB, 40bb, GTO Wizard ranges) are in
+`results/study_patterns_2026-12-22/`.
+
 **Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes by the file's extension:
 - `.theta` (or no extension): theta's own save. The settings (board, ranges, sizes, rake, caps, payoffs) are inside
   the file, and every regret and strategy sum and strategy lock of the (isomorphic) tree, compressed: `postflop_load`

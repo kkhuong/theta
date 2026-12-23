@@ -102,6 +102,7 @@ const SOLVES: &[&str] = &[
     "postflop_solve",
     "postflop_solve_multiway",
     "postflop_report",
+    "postflop_patterns",
     "postflop_study",
     "review_hands",
     "hand_histories",

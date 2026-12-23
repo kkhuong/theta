@@ -72,7 +72,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`practice_grade`](#practice_grade) | Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table. |
 | [`practice_score`](#practice_score) | Practice: a round's score from its practice_grade answers (the first answer of each hand): hands played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses to deal again. |
 | [`postflop_best_size`](#postflop_best_size) | Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. |
-| [`postflop_auto_sizing`](#postflop_auto_sizing) | Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with a rich menu (default bets b20 b25 b33 b50 b70 b75 b80 b100 b125 b150 b200 and all-in; first raises r33 r55 r83 r120 and all-in, rNN = the call plus NN% of the pot after calling; or a GTO Wizard library preset), keep the best max_bets / max_raises sizes per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the reduced strategy, the opponent best-responding), re-solve and repeat until stable. |
+| [`postflop_patterns`](#postflop_patterns) | Study patterns of one spot family for agents: how c-bet (and lead) frequency and size, EV, EQ and EQR change by flop texture, then by turn card and river card. level flop (default): a postflop_report over a flop set (flops44, quick, subsetN, flops1755 or a list; cached) grouped into texture classes (A-high .. low, paired, rainbow / two-tone / monotone, connected, and pairs of them such as "A-high rainbow" or "low connected"): per class OOP's first action and IP's after OOP checks (share of each bNN size, check, all-in, and bet total) and both players' EV, EQ, EQR; pattern rows ("IP (after OOP checks) bets b33 62% of the time on A-high rainbow flops (41% on all flops)"). level turn with flop_class (and line, default check / IP's most used bet / call): the class's flops solved (solve cache) and every turn card grouped (overcard, pairs_top, pairs_lower, flush, straight, blank); level river with turn_class (and turn_line): every river card after those turn cards. |
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
 | [`postflop_report_save`](#postflop_report_save) | Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again. |
 | [`postflop_report_load`](#postflop_report_load) | Open a report file written by postflop_report_save: the flop report as postflop_report returned it, the turn and river reports, the arguments it was run with, its title and when it was saved. |
@@ -85,7 +85,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_exploit`](#postflop_exploit) | Exploit view of a solved heads-up postflop spot (theta's kernel): at a decision, each hand's best response to the opponent's current strategy (with his node locks), without solving again. |
 | [`postflop_trust`](#postflop_trust) | "Trust the read" (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007) on a solved heads-up postflop spot: the villain's node locks are the read; the hero solves against a villain who plays the read with probability trust (0 to 1) and adapts freely otherwise. 1 is the maximal exploit, 0 the equilibrium. |
 | [`postflop_resolve`](#postflop_resolve) | Solve an open postflop spot further as it stands (its locks and trust level): after lock edits made without solving (postflop_lock with max_iterations 0), or to reach a tighter accuracy. |
-| [`postflop_why`](#postflop_why) | Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), equity denial (folds out worse that had equity), draw / block (called by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). |
+| [`postflop_why`](#postflop_why) | Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), equity denial (folds out worse that had equity), draw / block (called by better yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). |
 | [`postflop_ladder`](#postflop_ladder) | Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if this player over-folds by 5, 10, 20 points?" At a decision, the leak (overfold, overcall, underbluff, passive) moves steps of points of the player's range, in its order (an over-folder folds his lowest call EV first); the whole decision is locked and the player's earlier decisions on the line stay at theory (the node-locking method); each step is solved again on a private copy, warm-started from the step before. |
 | [`postflop_ladders`](#postflop_ladders) | The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
@@ -2165,31 +2165,33 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 | `size_menu` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone. |
 
 
-## postflop_auto_sizing
+## postflop_patterns
 
-Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with a rich menu (default bets b20 b25 b33 b50 b70 b75 b80 b100 b125 b150 b200 and all-in; first raises r33 r55 r83 r120 and all-in, rNN = the call plus NN% of the pot after calling; or a GTO Wizard library preset), keep the best max_bets / max_raises sizes per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the reduced strategy, the opponent best-responding), re-solve and repeat until stable. Returns the chosen sizes with how often each is used, the EV lost per player in bb and % of the pot against the rich tree, both solves' exploitability and the time; the simplified solve stays open (handle). Chip EV. Run it as a job.
+Study patterns of one spot family for agents: how c-bet (and lead) frequency and size, EV, EQ and EQR change by flop texture, then by turn card and river card. level flop (default): a postflop_report over a flop set (flops44, quick, subsetN, flops1755 or a list; cached) grouped into texture classes (A-high .. low, paired, rainbow / two-tone / monotone, connected, and pairs of them such as "A-high rainbow" or "low connected"): per class OOP's first action and IP's after OOP checks (share of each bNN size, check, all-in, and bet total) and both players' EV, EQ, EQR; pattern rows ("IP (after OOP checks) bets b33 62% of the time on A-high rainbow flops (41% on all flops)"). level turn with flop_class (and line, default check / IP's most used bet / call): the class's flops solved (solve cache) and every turn card grouped (overcard, pairs_top, pairs_lower, flush, straight, blank); level river with turn_class (and turn_line): every river card after those turn cards. Compact JSON (classes, patterns, overall, next) plus a text table. Small trees and low accuracy keep it quick; run it as a job.
 
-`theta --json call postflop_auto_sizing '{..}'` · `POST /api/postflop_auto_sizing` · MCP tool `postflop_auto_sizing`
+`theta --json call postflop_patterns '{..}'` · `POST /api/postflop_patterns` · MCP tool `postflop_patterns`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `spot` | object | yes |  | postflop_solve's arguments (board, pot, stack, ranges; bets for the streets not chosen here, cap, chip_unit, rake...). Chip EV only. |
-| `streets` | any |  |  | The streets to choose sizes for, in order: "flop", "turn", "river" or a list (default: the board's street). Each later street is chosen with the earlier ones' sizes; every street rich at once would build a far bigger tree. |
-| `preset` | "theta" \| "gtow_mtt8_100" \| "gtow_mtt8_40" \| "gtow_mtt8_20" \| "gtow_hu_60" \| "gtow_simple" |  | `"theta"` | The rich menus per street. theta: bets "20,25,33,50,70,75,80,100,125,150,200,a", raises "33,55,83,120,a" on every street, one size per slot on the river. gtow_*: GTO Wizard's library menus (MTT 8-max 100/40/20bb, heads-up 60bb; per pot_type), the river one size per slot. gtow_simple: one size per slot on every street. |
-| `pot_type` | "srp" \| "3bp" \| "4bp" |  | `"srp"` | Which of a gtow_* preset's menus. |
-| `bets` | string \| array |  |  | The bet (and donk) menu on every focus street, % of the pot, "a" for all-in; replaces the preset's. |
-| `raises` | string \| array |  |  | The first-raise menu on every focus street, the call plus % of the pot after calling, "a" for all-in; replaces the preset's. Re-raises are all-in only. |
-| `single` | any |  |  | Streets that keep one size per slot (a dynamic size, chosen per spot), beside the all-in: "river" (default from the preset), a list, or [] for none. |
-| `allin` | "always" \| "choose" |  | `"always"` | always: the all-in stays in every menu and does not count toward max_bets / max_raises (GTO Wizard's trees); choose: it is a size like the others. |
-| `max_bets` | integer |  | `2` | Bet sizes kept per slot (all-in counts as one). |
-| `max_raises` | integer |  | `1` | First-raise sizes kept per slot (all-in counts as one). |
-| `rounds` | integer |  | `2` | Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree. |
-| `accuracy` | number |  |  | Every solve's target, % of the pot (default: the spot's, else 0.5). |
-| `max_iterations` | integer |  |  |  |
-| `bb` | number |  | `1` | Chips per big blind, for the bb figures. |
-| `min_use` | number |  | `0.002` | Sizes used less than this share of the slot's decisions are dropped before any measure. |
-| `handle` | string |  |  | The simplified solve's handle (default: a new one). |
-| `choose_raises` | boolean |  | `true` | Also choose the first-raise sizes (false: the focus streets raise r55 or all-in, the bet stage's menu). |
+| `spot` | object | yes |  | The spot family: postflop_solve's arguments without board (pot, stack, oop_range, ip_range, bets, accuracy, equity, rake ...), as postflop_report takes them (defaults accuracy 1.5, settle true, flop b33/b75, turn and river b75). |
+| `flops` | any |  |  | The flops: "flops44" (default, 44 weighted flops standing for all 22100), "quick" (13), "subsetN" (e.g. "subset95": N of the 1,755 strategically different flops in proportion to weight), "flops1755" (all of them), or a list ["Kh7d2c", ...] or [[flop, weight], ...]. As postflop_report. |
+| `limit` | integer |  |  | Only the first N flops. |
+| `sizes` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The bet menu, as postflop_report's sizes. |
+| `standard_sizes` | boolean |  | `false` | As sizes "standard". |
+| `lead_raise` | string |  |  | As postflop_report's lead_raise (default "55"; "" keeps the spot's tree). |
+| `device` | "auto" \| "cpu" \| "gpu" \| "both" |  | `"auto"` | Where the flops are solved, as postflop_report's device (drill-down solves: cpu, gpu, else each solve's auto). |
+| `threads` | integer |  |  | Threads for each solve (0 = all). |
+| `refresh` | boolean |  | `false` | Solve again instead of answering from the report and solve caches. |
+| `level` | "flop" \| "turn" \| "river" |  | `"flop"` | flop: the flops by texture class. turn: the turn cards of one flop class (flop_class) by turn card class. river: the river cards after one turn card class (turn_class) of one flop class. |
+| `flop_class` | string |  |  | turn and river: a class of the flop level's classes[].class, e.g. "A-high rainbow", "low connected", "paired", "monotone". |
+| `line` | string |  |  | turn and river: the flop actions up to the turn card, as postflop_node's line ("check, bet 33, call", "check, check") or a Pio path ("r:0:c:b2:c"). Default: OOP checks, IP bets the size it uses most on the class's flops after a check, OOP calls ("check, check" when IP never bets). |
+| `turn_class` | "overcard" \| "pairs_top" \| "pairs_lower" \| "flush" \| "straight" \| "blank" |  |  | river: the turn cards to follow (as postflop_turn_cards' groups). |
+| `turn_line` | string |  |  | river: the turn actions after the turn card up to the river card. Default: OOP checks, IP bets the size it uses most on those turn cards after a check, OOP calls (the turn level answers it, from the cache). |
+| `max_flops` | integer |  | `12` | turn and river: the class's flops solved, the heaviest first. |
+| `max_turn_cards` | integer |  |  | river: at most this many turn cards of the class per flop (spread over the class's cards); default all. |
+| `min_flops` | integer |  | `2` | A class needs this many flops for pattern rows and the text table (fewer flops than this in all: all of them). |
+| `flop_rows` | boolean |  |  | flop: every flop's own row (default true up to 200 flops). |
+| `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 
 ## report_queue
@@ -2267,7 +2269,7 @@ The spot a solving call's arguments describe, as a fingerprint (16 hex digits): 
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `operation` | string | yes |  | The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report (any operation). |
+| `operation` | string | yes |  | The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report, postflop_patterns (any operation). |
 | `args` | object | yes |  | Its arguments, as a solve call or the spot form sends them. |
 | `result` | string |  |  | The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale). |
 
@@ -2359,7 +2361,7 @@ Solve an open postflop spot further as it stands (its locks and trust level): af
 
 ## postflop_why
 
-Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), equity denial (folds out worse that had equity), draw / block (called by better yet still gains), split (called by a hand it splits the pot with, yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). The parts add up to the difference of the two actions' EVs. Per hand, per kind of hand (made hand or draw) and by the opponent's kind of hand.
+Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kernel): for a bet or raise (target) against a check or call (base), each hand's EV gain split exactly into value (called by worse), bluff (folds out better), equity denial (folds out worse that had equity), draw / block (called by better yet still gains), and the costs: pays (called by better), bloat, raised, lost (folds out what would have paid). The parts add up to the difference of the two actions' EVs. Per hand, per kind of hand (made hand or draw) and by the opponent's kind of hand.
 
 `theta --json call postflop_why '{..}'` · `POST /api/postflop_why` · MCP tool `postflop_why`
 
