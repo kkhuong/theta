@@ -462,7 +462,12 @@ postflop calculation the port made with it.
   Now: amounts in chips; the whole ante and the all-in flag of the line (", and is all in");
   24-hour times; with a big blind posted and no small blind (three players or more) `skip_sb`
   set and the big blind last; the chat line skipped; the unexpected hand rejected with its
-  reason and the rest of the file read.
+  reason and the rest of the file read. Also (2026-12-22, study audit): 888 and PartyPoker
+  "Trny:" raises (chips added) read as street totals, the "Trny:" dead small blind, the all-in
+  words of GGPoker, CoinPoker and iPoker text read, an all-in that does not say whether it calls
+  or raises (Bovada, Cake, the older Winning text) judged by the street totals, the first
+  "Dealt to" of a PokerStars-format hand as the hero, and a CoinPoker line of an unknown name
+  skipped (details in [hand-histories](hand-histories.md)).
 - **Written hand histories** (`history/writer.rs`, `writer_fixed.rs`, `selfplay_fixed.rs`).
   HRC: the showdown calls the first pot "main pot" and the summary the last one; an odd chip of
   a split pot is shown with the last of the tied players although the stacks give it to the

@@ -22,8 +22,6 @@ mimalloc = { version = "0.1", default-features = false }
 [features]
 # The postflop GPU path (theta-api's `gpu`; macOS, Metal): cargo build --release --features gpu
 gpu = ["theta-api/gpu"]
-# The portable GPU kernel (Linux, Windows): cargo build --release --features gpu-wgpu
-gpu-wgpu = ["theta-api/gpu-wgpu"]
 # The CubeCL kernel, the GPU path off macOS: cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)
 gpu-cubecl = ["theta-api/gpu-cubecl"]
 gpu-cubecl-cuda = ["theta-api/gpu-cubecl-cuda"]

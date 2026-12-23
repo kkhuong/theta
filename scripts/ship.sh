@@ -5,7 +5,7 @@
 #   scripts/ship.sh < message.txt
 #   echo "What changed" | scripts/ship.sh --no-checks
 #
-# Run only when Kevin asks for a release. `theta-release publish` repeats the last step if it failed.
+# Run only when the owner asks for a release. `theta-release publish` repeats the last step if it failed.
 set -e
 cd "$(dirname "$0")/.."
 exec cargo run --release --quiet -p theta-update --bin theta-release -- ship "$@"

@@ -15,7 +15,7 @@
 //   refNode(answer, { players, depth, ante, line })   a reference decision as preflopNode's input (simspremodel.js)
 //   tokensOf(line)                     'F-F-R2' -> ['F', 'F', 'R2']
 //   decodeChart(chart)                 library_spots' compact chart ({ actions, enc }: 2 % steps) as a grid
-//   SEATS(n)                           Kevin's names: the last n of U9 U8 U7 LJ HJ CO BTN SB BB (heads-up SB BB)
+//   SEATS(n)                           the owner's names: the last n of U9 U8 U7 LJ HJ CO BTN SB BB (heads-up SB BB)
 
 import { ACTION_COLORS } from './simsmodel.js';
 

@@ -133,7 +133,7 @@ fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
         assert!(out.status.success());
         assert!(!String::from_utf8_lossy(&out.stderr).contains("measuring"), "{what}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "{what}: --no-tune wrote the file");
-        // A solve answers at once and starts the measurement in the background (stderr says so; Kevin 2026-12-19:
+        // A solve answers at once and starts the measurement in the background (stderr says so; the owner 2026-12-19:
         // never block a solve); the background `theta tune --quick` then writes a valid file.
         let t = Instant::now();
         let out = theta(&file, &["call", "--json", "nash", SMALL_SOLVE], &[("THETA_TUNE_BACKGROUND_WAIT", "0")]);

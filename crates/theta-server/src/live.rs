@@ -68,7 +68,8 @@ fn body_json(body: &[u8]) -> Result<Value, Answer> {
         return Ok(Value::Null);
     }
     let value: Value = serde_json::from_slice(body).map_err(|e| Answer::Json(400, json!({"error": format!("the request body is not valid JSON: {e}")})))?;
-    crate::files::confine_request(value).map_err(|message| Answer::Json(403, json!({"error": message})))
+    // 400 as the same check gives `POST /api/<operation>` (it was 403 here and for jobs: one refusal, two codes).
+    crate::files::confine_request(value).map_err(|message| Answer::Json(400, json!({"error": message})))
 }
 
 /// Answers a request below `/api/live`; `rest` is the path after it, without the leading slash.

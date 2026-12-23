@@ -1039,12 +1039,12 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 23008,
-            "size": "22.5 KB",
+            "bytes": 23120,
+            "size": "22.6 KB",
             "streets": {
               "preflop": {
-                "bytes": 21440,
-                "size": "20.9 KB"
+                "bytes": 21488,
+                "size": "21.0 KB"
               },
               "flop": {
                 "bytes": 0,
@@ -1060,8 +1060,8 @@
               }
             },
             "ends": {
-              "bytes": 1568,
-              "size": "1.53 KB"
+              "bytes": 1632,
+              "size": "1.59 KB"
             },
             "path_bytes": 208,
             "measured": true
@@ -1083,10 +1083,10 @@
             ]
           },
           "total": {
-            "bytes": 569296,
+            "bytes": 569408,
             "size": "556 KB"
           },
-          "allocated_bytes": 23008
+          "allocated_bytes": 23120
         },
         "selection": {
           "root": "[]",

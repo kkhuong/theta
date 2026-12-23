@@ -106,6 +106,9 @@ impl Game {
         if self.is_compressed() {
             return Err("trust the read needs f32 storage: turn compression off first".into());
         }
+        if self.last_iterate || self.is_compact() {
+            return Err("trust the read needs the average strategies: solve again without low_memory, with f32 storage".into());
+        }
         if self.t.fast_iso {
             self.sync_isomorphic();
             self.t.fast_iso = false;
@@ -231,14 +234,14 @@ impl Game {
 
     /// Per-action incentives at the decision `path` (Pio's `set_incentives_node`: each action's
     /// value gains incentive x matchup in the fast DCFR's regret update; `None` clears them). The
-    /// full tree is built first on an isomorphic build when the node stands for left-out cards.
+    /// full tree is built first when the incentives break the reduced one's suit symmetry (`symmetry`).
     pub fn set_incentives(&mut self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
-        if self.reduced && self.walk_path(path)?.perm.is_some() {
-            self.expand_isomorphic();
-        }
-        if self.t.fast_iso {
-            self.sync_isomorphic();
-            self.t.fast_iso = false;
+        // Clearing a row that is there changes nothing the tree's shape depends on.
+        if incentives.is_some() {
+            self.attach_at(path, &crate::tree::NodeExtra { incentives: incentives.clone(), ..Default::default() })?;
+        } else if self.reduced && self.walk_path(path)?.perm.is_some() {
+            // Below a left-out card nothing was ever set.
+            return Ok(());
         }
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {

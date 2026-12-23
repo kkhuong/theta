@@ -124,3 +124,24 @@ fn a_file_of_other_settings_is_refused() {
     other["load"] = json!(path);
     assert!(solve(other).is_err());
 }
+
+/// A low-memory solve (no strategy sums, the answer is the last iterate) saves and reloads: f32 and 16-bit storage
+/// identically, strategy16 within its quantization. Until 2026-12-22 its records lacked the sums (f32, 16-bit: the
+/// file did not load) or the save panicked (strategy16).
+#[test]
+fn low_memory_saves_and_reloads() {
+    for compress in [false, true] {
+        round_trip(json!({"compress": compress, "low_memory": true, "spike_guard": false}), &format!("low-{compress}.theta"));
+        let dir = TempDir::new("multiway-save");
+        let path = temp(&dir, "low16.theta");
+        let mut args = river(json!({"compress": compress, "low_memory": true, "spike_guard": false, "save_precision": "strategy16"}));
+        args["save"] = json!(path);
+        let solved = solve(args).unwrap();
+        let loaded = reload(&path);
+        let freqs = |v: &Value| v["nodes"][0]["frequencies"].as_array().cloned().unwrap_or_default();
+        assert!(!freqs(&solved).is_empty());
+        for (a, b) in freqs(&solved).iter().zip(freqs(&loaded).iter()) {
+            assert!((a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 1e-3, "compress {compress}: {a} vs {b}");
+        }
+    }
+}

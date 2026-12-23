@@ -154,8 +154,8 @@ mod gpu_df_tests {
                 eprintln!("CubeCL {name}: df products of {y}: {:?}", run_canary(&c, &[1.0], y).unwrap().1);
             }
             let refused = df_refusal(&c);
-            if name == "wgpu" && refused.is_some() {
-                eprintln!("CubeCL wgpu: refused, {}", refused.unwrap());
+            if let (Some(why), "wgpu") = (&refused, name) {
+                eprintln!("CubeCL wgpu: refused, {why}");
                 continue;
             }
             assert_eq!(refused, None, "CubeCL {name}");

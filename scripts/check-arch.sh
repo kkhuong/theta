@@ -78,6 +78,7 @@ rs_files() {
 #   theta-desktop   theta-desktop      4
 #   theta-tracker   theta-tracker      4      HRC's tracker import program, on top of theta-api
 #   theta-update    theta-update       0*     tool, but a leaf used by the interfaces (no deps)
+#   theta-ledger    theta-ledger       0      tool: the shared spot ledger for the leaf-net data generators (std + serde only)
 #   theta-check     theta-check        5      tool
 #   theta-data      theta-data         5      tool (builds the preflop tables)
 map_crate() { # prints "target layer kind"
@@ -93,6 +94,7 @@ map_crate() { # prints "target layer kind"
     theta-play) echo "theta-play 3 play" ;;
     theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;
     theta-update) echo "theta-update 0 tool" ;;
+    theta-ledger) echo "theta-ledger 0 tool" ;;
     theta-check|theta-data) echo "$1 5 tool" ;;
     *) echo "unknown 9 unknown" ;;
   esac
@@ -252,17 +254,16 @@ say ""
 say "== 4 unsafe: outside the allowed modules (docs/ARCHITECTURE.md, Guardrails) =="
 # The only files that may hold `unsafe` (refactor phase 6), each block with a `// SAFETY:` note and the module with
 # tests (under Miri where Miri can run them; docs/agents.md section 9):
-#   theta-postflop  arena.rs, simd.rs, avx_*.rs, gpu.rs, gpu_rt.rs   the solver's memory, SIMD kernels, GPU
+#   theta-postflop  arena.rs, simd.rs, avx_*.rs, gpu.rs           the solver's memory, SIMD kernels, GPU
 #   theta-postflop  gpu_subtree.rs                                    the subtree-major Metal kernel (merged 2026-12-19)
 #   theta-postflop  gpu_cubecl.rs                                     the CubeCL prototype (feature gpu-cubecl; 2026-12-20)
-#   theta-postflop  gpu_wgpu.rs                                       the wgpu kernel's unchecked shader (2026-12-20)
 #   theta-postflop  sweep.rs                                          the showdown sweep's unchecked reads (measured faster)
 #   theta-preflop   native/mapped.rs                                  the preflop tables' file mapping
 #   theta-runtime   os.rs                                             OS calls: memory, CPU time, stop signals
 #   theta-runtime   scoped.rs                                         a borrowed callback lent to deeper calls
 #   theta-pio       os.rs                                             the UPI session's OS calls (memory, cycles, strerror)
 #   theta-script    snapshot.rs                                       a position that owns its hand setup (self-reference)
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_rt|gpu_subtree|gpu_cubecl|gpu_wgpu|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')
@@ -282,7 +283,7 @@ say ""
 # ---------------------------------------------------------------------------------------------
 say "== 5 size: source files over 3,000 lines (split where natural, phase 6) =="
 # Documented exceptions: file@reason. Each is listed in the report but not counted.
-SIZE_EXCEPTIONS='crates/theta-pio/src/session.rs@the Pio command layer (UPI), compatibility code that changes rarely: stays one file (Kevin 2026-12-16, docs/REFACTOR_2026-12.md "Phase 6 additions")'
+SIZE_EXCEPTIONS='crates/theta-pio/src/session.rs@the Pio command layer (UPI), compatibility code that changes rarely: stays one file (the owner 2026-12-16, docs/REFACTOR_2026-12.md "Phase 6 additions")'
 : > "$TMPL"
 find crates/*/src -name '*.rs' -not -path '*/target*' | xargs wc -l | awk '$2 != "total" && $1 > 3000 {print $2 " " $1}' | sort -k2 -rn |
   while read -r f n; do
@@ -339,7 +340,7 @@ say "  count: $N_PROG"
 say ""
 
 say "== 8 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
-# Kevin 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
+# the owner 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
 # compared with the merge base of HEAD and origin/main (main where there is no origin).
 PY=$(command -v snake || command -v python3 || true)
 if [ -z "$PY" ]; then

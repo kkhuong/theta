@@ -341,6 +341,64 @@ fn rake_whole_pot_up_to_cap() {
     assert_eq!(a.ev(), b.ev(), "rake 0 changes nothing");
 }
 
+/// The table of [`spot`] with the players in these seats (the others in the rest, in order).
+fn seated(args: &mut Value, seats: [usize; 3]) {
+    let mut table = vec![0.0; 5];
+    let mut others = [40.0, 25.0].into_iter();
+    for (s, t) in table.iter_mut().enumerate() {
+        match seats.iter().position(|&x| x == s) {
+            Some(p) => *t = args["players"][p]["stack"].as_f64().unwrap(),
+            None => *t = others.next().unwrap(),
+        }
+    }
+    for (p, &s) in seats.iter().enumerate() {
+        args["players"][p]["seat"] = json!(s);
+    }
+    args["table_stacks"] = json!(table);
+    args.as_object_mut().unwrap().remove("others");
+}
+
+/// FGS values the next hands by seat (who is on the button, who posts the blinds), so it needs the seating; action
+/// order then `others` used to stand in for it (the first player to act on the button).
+#[test]
+fn fgs_needs_the_seating() {
+    let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
+    let err = parse(&spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3])).err().unwrap();
+    assert!(err.contains("table_stacks"), "{err}");
+    // The seating matters: the same end of the hand is worth something else with the players in the blinds.
+    let value = |seats: [usize; 3]| {
+        let mut args = spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);
+        seated(&mut args, seats);
+        let p = parse(&args).unwrap();
+        let end = key([40.0, 40.0, 0.0], [false, false, true]);
+        let mut cache = Default::default();
+        p.payoff.table(&end, &mut cache).unwrap()
+    };
+    assert_ne!(value([0, 1, 2]), value([2, 3, 4]), "fgs does not depend on the seating");
+}
+
+/// A negative pot, blind or `invested` was taken as given (a pot the winner pays into, blinds that pay the players).
+#[test]
+fn negative_amounts_are_refused() {
+    let base = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
+    let mut bad = vec![];
+    let mut a = base.clone();
+    a["pot"] = json!(-30);
+    bad.push(a);
+    let mut a = base.clone();
+    a["players"][0]["invested"] = json!(-5);
+    bad.push(a);
+    for blinds in [json!({"big_blind": -1}), json!({"big_blind": 0}), json!({"big_blind": 2, "small_blind": -1}), json!({"big_blind": 2, "ante": -0.5})] {
+        let mut a = base.clone();
+        a["blinds"] = blinds;
+        bad.push(a);
+    }
+    for args in bad {
+        assert!(parse(&args).is_err(), "{args}");
+    }
+    assert!(parse(&base).is_ok());
+}
+
 /// (d) ICM values add up to the prize pool at every end; with bounties, prize pool + bounties.
 #[test]
 fn icm_sums_to_prize_pool() {
@@ -353,7 +411,11 @@ fn icm_sums_to_prize_pool() {
         (json!({"model": "satellite", "seats": 2, "seat_value": 100}), 200.0),
     ];
     for (eq, pool) in cases {
-        let p = parse(&spot(eq.clone(), [40.0, 100.0, 70.0], [R1, R2, R3])).unwrap();
+        let mut args = spot(eq.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);
+        if eq["model"] == "fgs" {
+            seated(&mut args, [0, 1, 2]);
+        }
+        let p = parse(&args).unwrap();
         let ends = [
             key([40.0, 70.0, 70.0], [false; 3]),
             key([40.0, 40.0, 0.0], [false, false, true]),
@@ -811,4 +873,108 @@ fn four_way_evaluator_matches_brute_force() {
         }
     }
     assert!(tested > 20);
+}
+
+/// Rake (5 % up to a cap, side pots): every evaluator, and the default dispatch, equal brute force (three players).
+#[test]
+fn evaluators_match_brute_force_with_rake() {
+    let mut a = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
+    a["rake"] = json!({"fraction": 0.05, "cap": 3});
+    check_evaluators(a, None);
+}
+
+/// Four players: the default dispatch (the conditioned fast path when the payoff is separable, else brute force)
+/// equals brute force at every terminal, with rake and under ICM; the values add up to the pot (chip EV, no rake).
+#[test]
+fn four_way_dispatch_matches_brute_force_rake_and_icm() {
+    let base = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "players": [
+            {"name": "A", "stack": 30, "range": "KK,QQ,AK,AQ,65s,T9s"},
+            {"name": "B", "stack": 100, "range": "AA,77,KQ,KJs,A5s"},
+            {"name": "C", "stack": 60, "range": "44,AK,QJs,JTs,98s"},
+            {"name": "D", "stack": 80, "range": "22,KQs,AQs,76s,K7s"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true},
+    });
+    let mut raked = base.clone();
+    raked["rake"] = json!({"fraction": 0.05, "cap": 3});
+    let mut icm = base.clone();
+    icm["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+    icm["others"] = json!([40, 25]);
+    for args in [raked, icm] {
+        let p = parse(&args).unwrap();
+        let g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+        let (strength, ns) = river_strengths(&p.cfg.board);
+        let bm = p.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
+        let mut rng = Rng(0x0bad_cafe_1234_5678);
+        for (pay, folded) in g.ctx.payoffs.iter().zip(&g.ctx.folded) {
+            for trav in 0..4 {
+                let reach: Vec<Vec<f32>> = g.ctx.hands.iter().map(|h| h.iter().map(|_| if rng.next() < 0.15 { 0.0 } else { rng.next() }).collect()).collect();
+                let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
+                let zero = vec![0u16; 1326];
+                let showdown = folded.iter().filter(|f| !**f).count() > 1;
+                let t = Terminal {
+                    trav,
+                    hands: &g.ctx.hands,
+                    strength: if showdown { &strength } else { &zero },
+                    n_strength: if showdown { ns } else { 1 },
+                    reach: &refs,
+                    table: pay,
+                    folded,
+                    board: bm,
+                    order: None,
+                };
+                let n = g.ctx.hands[trav].len();
+                let (mut a, mut b) = (vec![0f32; n], vec![0f32; n]);
+                t.brute(&mut a);
+                t.eval(Kind::Fast, &mut b);
+                let scale = a.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
+                for h in 0..n {
+                    assert!((a[h] - b[h]).abs() <= 2e-4 * scale, "{}: end {folded:?} trav {trav} hand {h}: {} vs brute {}", args["equity"], b[h], a[h]);
+                }
+            }
+        }
+    }
+}
+
+/// 4-way river with rake and side pots (one short stack): the values add up to the pot minus what the rake takes, at
+/// most the cap, and the gains are small.
+#[test]
+fn four_way_river_with_rake() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "players": [
+            {"name": "SB", "stack": 100, "range": "KK,65s"},
+            {"name": "BB", "stack": 100, "range": "QQ,AK"},
+            {"name": "CO", "stack": 15, "range": "AA,T9s"},
+            {"name": "BTN", "stack": 100, "range": "77,KJs"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true},
+        "rake": {"fraction": 0.05, "cap": 3},
+        "iterations": 300, "check_every": 300,
+    });
+    let r = theta_api::postflop::multiway::solve(args).unwrap();
+    let ev: f64 = (0..4).map(|p| r["players"][p]["ev"].as_f64().unwrap()).sum();
+    assert!(ev < 40.0 - 1e-6 && ev >= 40.0 - 3.0 - 1e-6, "values add up to the pot minus the rake: {ev}");
+    for p in 0..4 {
+        let g = r["players"][p]["best_response_gain"].as_f64().unwrap();
+        assert!(g > -1e-3 && g < 2.0, "player {p} gain {g}");
+    }
+}
+
+/// Boards with many ties (a board that plays for most hands, a double-paired board, a four-flush): every evaluator,
+/// and the default dispatch, equal brute force, three players, chip EV with side pots and rake, and ICM.
+#[test]
+fn evaluators_match_brute_force_on_tied_boards() {
+    let ranges = ["22+,A2s+,K9s+,QTs,JTs,ATo+,KJo+,QJo", "33+,A5s+,KTs+,Q9s+,J9s+,T9s,A9o+,KTo+,QTo+,JTo", "22-99,A2s-A9s,K2s+,54s,65s,76s,A2o-A9o,K9o+"];
+    for board in ["Ac Ad Kh Kd Qc", "9h 9c 5d 5s 2c", "Ah Kh 8h 4h 2c", "Ts Js Qs Ks As"] {
+        let mut chips = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], ranges);
+        chips["board"] = json!(board);
+        chips["rake"] = json!({"fraction": 0.05, "cap": 3});
+        check_evaluators(chips, None);
+        let mut icm = spot(json!({"model": "icm", "payouts": [50, 30, 20]}), [40.0, 100.0, 70.0], ranges);
+        icm["board"] = json!(board);
+        check_evaluators(icm, None);
+    }
 }

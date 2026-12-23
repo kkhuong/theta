@@ -1,0 +1,31 @@
+# Scores of the arms on the held-out truth (train.sh), with paired bootstrap intervals over the truth spots.
+#   snake score.sn OUT
+import random, re, sys
+out = sys.argv[1]
+arms = ["normal200", "teacher200", "flops3", "normal600", "mixed600"]
+def read(a, model="tournament net"):
+    r, n = {}, None
+    for l in open(f"{out}/score_{a}.txt"):
+        if l.startswith("spot "):
+            n = int(l.split()[1])
+        m = re.match(rf"\s+{model}\s+whole range \(RMS\)\s+([\d.]+)\s+single class \(mean abs\)\s+([\d.]+)", l)
+        if m:
+            r[n] = (float(m[1]), float(m[2]))
+    return r
+S = {a: read(a) for a in arms}
+S["check-down"] = read("normal200", "check-down")
+ids = sorted(set.intersection(*[set(s) for s in S.values()]))
+assert ids and all(len(s) == len(ids) for s in S.values()), {k: len(s) for k, s in S.items()}
+rms = lambda s, k: (sum(s[n][0] ** 2 for n in k) / len(k)) ** 0.5
+sc = lambda s, k: sum(s[n][1] for n in k) / len(k)
+rng = random.Random(1)
+boots = [[rng.choice(ids) for _ in ids] for _ in range(4000)]
+def ci(f):
+    v = sorted(f(b) for b in boots)
+    return f"[{v[100]:+.2f}, {v[3899]:+.2f}]"
+print(f"{len(ids)} held-out spots; errors in % of the pot's swing; differences with 95 % paired bootstrap intervals (negative: better)")
+for a, s in S.items():
+    print(f"  {a:11s} whole range RMS {rms(s, ids):6.2f}   single class {sc(s, ids):6.2f}")
+for a, b in [("teacher200", "normal200"), ("flops3", "normal200"), ("teacher200", "normal600"), ("flops3", "normal600"), ("mixed600", "normal600"), ("flops3", "teacher200")]:
+    d = lambda f: f(S[a], ids) - f(S[b], ids)
+    print(f"  {a:10s} - {b:10s} whole {d(rms):+6.2f} {ci(lambda k: rms(S[a], k) - rms(S[b], k))}   class {d(sc):+6.2f} {ci(lambda k: sc(S[a], k) - sc(S[b], k))}")

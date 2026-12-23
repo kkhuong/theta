@@ -20,12 +20,15 @@ impl Decision {
         }
         let n = store.actions;
         let base = store.regrets(bucket);
-        let weight = store.data[base + n].get();
+        // What the warm-up rounds added was at other flop values.
+        let warm = self.warm_values.get(bucket * (n + 1)..(bucket + 1) * (n + 1));
+        let at = |a: usize| store.data[base + a].get() - warm.map_or(0.0, |w| w[a]);
+        let weight = at(n);
         // Not `weight > 0`: HRC tests `<= 0`, so a NaN weight gives NaNs by division.
         if weight <= 0.0 {
             return Some(vec![f64::NAN; n]);
         }
-        let first = store.data[base].get();
-        Some((0..n).map(|a| (store.data[base + a].get() - first) / weight).collect())
+        let first = at(0);
+        Some((0..n).map(|a| (at(a) - first) / weight).collect())
     }
 }

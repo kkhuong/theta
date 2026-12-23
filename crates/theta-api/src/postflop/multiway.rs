@@ -194,6 +194,9 @@ pub struct Parsed {
 pub fn parse(args: &Value) -> Result<Parsed, String> {
     let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)?;
     let pot = num(args, "pot")?.ok_or("'pot' is required (chips)")?;
+    if pot < 0.0 {
+        return Err("the pot can't be negative".into());
+    }
     let players = args.get("players").and_then(Value::as_array).ok_or("'players' is required (action order)")?;
     let n = players.len();
     if !(2..=4).contains(&n) {
@@ -218,7 +221,11 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         ranges.push(Range::parse(r)?.0);
         player_menus.push(menus(p.get("bets"), &default_menus)?);
         sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
-        invested.push(units(num(p, "invested")?.unwrap_or(0.0)));
+        let put_in = num(p, "invested")?.unwrap_or(0.0);
+        if put_in < 0.0 {
+            return Err("'invested' can't be negative".into());
+        }
+        invested.push(units(put_in));
         seats.push(num(p, "seat")?.map(|s| s as usize));
     }
     let caps_v = args.get("caps").cloned().unwrap_or(json!({}));
@@ -254,10 +261,21 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
             if s >= behind.len() {
                 return Err("seat out of range".into());
             }
+            // Two players in one seat would share its stack and its winnings.
+            if seat[..p].contains(&s) {
+                return Err(format!("seat {s} is given to two players: each player needs a seat of its own"));
+            }
             behind[s] = stacks[p];
         }
         (behind, seat)
     } else {
+        // FGS plays the next hands from this seating (the button moves; the last seat is the big blind). Players in
+        // action order then `others` is no seating: it put the first to act on the button of a 3-handed table.
+        if args.get("equity").and_then(|e| e.get("model")).and_then(Value::as_str) == Some("fgs") {
+            return Err("the fgs model needs the seating: give 'table_stacks' (preflop order, the big blind last) and \
+                        each player's 'seat'"
+                .into());
+        }
         let mut behind = stacks.clone();
         behind.extend(others.iter().map(|&x| units(x)));
         (behind, (0..n).collect())
@@ -288,6 +306,9 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let bb = units(num(&blinds, "big_blind")?.unwrap_or(1.0));
     let sb = units(num(&blinds, "small_blind")?.unwrap_or(bb as f64 / 2.0 / UNIT as f64));
     let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
+    if bb <= 0 || sb < 0 || ante < 0 {
+        return Err("blinds: a big blind above 0, a small blind and an ante of at least 0".into());
+    }
     let setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
     let valuation = Valuation::new(model, &setup)?;
     let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };
@@ -411,7 +432,9 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
     let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
     // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
     // the solve (`route::solve` then solves it from the start on the CPU).
-    let make = || -> Result<(Game, Vec<(u32, String)>, Option<theta_postflop::multiway::save::Index>), String> {
+    // The game, its timed unlocks and the save it was loaded from.
+    type Built = (Game, Vec<(u32, String)>, Option<theta_postflop::multiway::save::Index>);
+    let make = || -> Result<Built, String> {
         let build = || Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress);
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         if g.packed && algorithm == Algorithm::Mccfr {
@@ -486,7 +509,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
             log.borrow_mut().push(entry);
         })?;
-        let run::Outcome { ev, gain, guard } = routed.outcome;
+        let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = theta_postflop::multiway::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))?;
@@ -511,7 +534,11 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
                     o["best_response_gain_pct_pot"] = json!(100.0 * gain[p] / pot);
                 }
                 if args.get("hand_evs").and_then(Value::as_bool).unwrap_or(false) {
-                    let evs = g.hand_evs(p);
+                    // The last check's root values (the game has not changed since): no extra walk.
+                    let evs = match root_values.get(p) {
+                        Some(v) => g.hand_evs_from(p, v),
+                        None => g.hand_evs(p),
+                    };
                     let m: Map<String, Value> = g.ctx.hands[p]
                         .iter()
                         .zip(evs)
@@ -584,7 +611,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
     // A GPU failure injected by a test on this thread (theta-postflop `gpu_fault`, thread-local) goes with the solve
     // into the pool's thread, and what is left of it comes back.
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl", feature = "gpu-wgpu"))]
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     {
         use theta_postflop::gpu_fault::inject;
         let carried = inject(None);
@@ -596,7 +623,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         inject(left);
         r
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl", feature = "gpu-wgpu")))]
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
     pool.install(run)
 }
 

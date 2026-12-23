@@ -1,5 +1,5 @@
 //! Exploit ladders (`postflop_ladder`, `postflop_ladders`): "what if this player over-folds by 5, 10, 20 points?" on a
-//! solved heads-up spot, after the node-locking method of Kevin's coaching notes (poker-coach/tools/NODELOCK.md):
+//! solved heads-up spot, after the node-locking method of the owner's coaching notes (poker-coach/tools/NODELOCK.md):
 //!
 //! - the **whole decision** is locked: the leak moves `points` of the player's range from one kind of action to
 //!   another, in the order the leak gives (an over-folder folds his lowest call EV first), and every other hand keeps

@@ -18,6 +18,7 @@ deicm.lanes        4 (default)
 <masked line>
 postflop.device    the GPU only with exact bunching (default)
 batch.device       CPU workers only (default)
+device             the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off) (default)
 <masked line>
 <masked line>
 not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator

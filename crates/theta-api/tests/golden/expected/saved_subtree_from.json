@@ -1151,8 +1151,8 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 25592,
-            "size": "25.0 KB",
+            "bytes": 26248,
+            "size": "25.6 KB",
             "streets": {
               "preflop": {
                 "bytes": 0,
@@ -1167,13 +1167,13 @@
                 "size": "0 B"
               },
               "river": {
-                "bytes": 11688,
-                "size": "11.4 KB"
+                "bytes": 11912,
+                "size": "11.6 KB"
               }
             },
             "ends": {
-              "bytes": 13904,
-              "size": "13.6 KB"
+              "bytes": 14336,
+              "size": "14.0 KB"
             },
             "path_bytes": 6144,
             "measured": true
@@ -1205,10 +1205,10 @@
             ]
           },
           "total": {
-            "bytes": 1809788,
+            "bytes": 1810444,
             "size": "1.73 MB"
           },
-          "allocated_bytes": 25592
+          "allocated_bytes": 26248
         },
         "board": "Qh7d2c9s2s",
         "ev_sum": [

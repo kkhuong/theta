@@ -129,11 +129,8 @@ pub(crate) struct Watch {
 
 /// HRC's "Max. Exploit": the largest exploitability of a player, in the display unit.
 pub(crate) fn max_exploit(solver: &Solver, factor: f64) -> Result<f64, String> {
-    let mut worst = 0f64;
-    for p in 0..solver.setup.players() {
-        worst = worst.max(solver.exploitability(p)?);
-    }
-    Ok(worst * factor)
+    let gains = (0..solver.setup.players()).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+    Ok(theta_runtime::gains::worst_gain(&gains)? * factor)
 }
 
 /// The progress of a run of the enumerated engine, as a job and a live session report it.
@@ -248,6 +245,27 @@ pub(crate) enum Prepared {
     Enumerated(Box<EnumeratedHand>),
 }
 
+/// A straddle is posted by seats that are not blinds: one seat besides the blinds for a single or a button straddle
+/// (heads-up the button is the small blind), two for a double. Until 2026-12-22 a short table was solved with a blind
+/// posting the straddle, and a double straddle heads-up made a seat that is not there act first.
+pub(crate) fn check_straddle(setup: &HandSetup) -> Result<(), String> {
+    let blinds = if setup.skip_sb { 1 } else { 2 };
+    let others = setup.players().saturating_sub(blinds);
+    let (needed, kind) = match setup.straddle {
+        Straddle::Off => return Ok(()),
+        Straddle::Single => (1, "single"),
+        Straddle::Button => (1, "button"),
+        Straddle::Double => (2, "double"),
+    };
+    if others < needed {
+        return Err(format!(
+            "straddle: a {kind} straddle needs {needed} seat{} besides the blinds; this table has {others}",
+            if needed == 1 { "" } else { "s" }
+        ));
+    }
+    Ok(())
+}
+
 /// `nash` up to the first iteration of the enumerated engine.
 pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
@@ -272,6 +290,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         StraddleKind::Double => Straddle::Double,
         StraddleKind::Button => Straddle::Button,
     };
+    check_straddle(&setup)?;
     setup.splash = units(a.splash);
     setup.caps = caps::of_arguments(&a.tree, &a.postflop)?;
     let auto_depth = fgsdepth::of_arguments(&a.equity, a.stacks.len())?;
@@ -454,6 +473,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     let seats = seat_names(n, solver.setup.skip_sb);
     let mut ev = (0..n).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
     let mut exploit = (0..n).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+    theta_runtime::gains::worst_gain(&exploit)?;
     let mut start = solver.start_equity()?;
     let detail = view.detail_of(&solver.valuation.model, solver.setup.big_blind, &start)?;
     for values in [&mut ev, &mut exploit, &mut start] {

@@ -26,6 +26,8 @@ pub fn read_back(solver: &mut McSolver) -> Result<(), String> {
         }
     }
     solver.restart_count();
+    // Nor are the deals before a restart of the count (a file has none).
+    solver.warm_up = 0;
     Ok(())
 }
 

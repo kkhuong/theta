@@ -1,0 +1,13 @@
+lock taken 02:32:02
+bench.sh: the machine was not quiet within 1800 s (load 48.72); timing anyway, marked noisy
+
+running 1 test
+test tune::flops::tests::measure_flop_paths ... {"path":"realize","payoff":"chipev","flops":["Kh7d2c","9s8s4d","AhJc5d","Qc6c3s"],"paths":[{"path":"cpu","median_s":36.232456333,"runs_s":[47.033631167,32.424098541,36.232456333],"flops_on_gpu":0,"max_ev_gap_pot":0.0,"max_checkdown_gap_pot":0.0},{"path":"workers","median_s":29.314572834,"runs_s":[37.605708833,27.734800583,29.314572834],"flops_on_gpu":1,"max_ev_gap_pot":0.0008071926710643496,"max_checkdown_gap_pot":0.0},{"path":"gpu","median_s":30.075436334,"runs_s":[30.075436334,29.917056583,30.159798917],"flops_on_gpu":4,"max_ev_gap_pot":0.0030899075544464694,"max_checkdown_gap_pot":0.0}]}
+{"path":"label","payoff":"icm","flops":["Kh7d2c","9s8s4d","AhJc5d","Qc6c3s"],"paths":[{"path":"cpu","median_s":24.756777375,"runs_s":[24.083385292,25.904783583,24.756777375],"flops_on_gpu":0,"max_ev_gap_pot":0.0,"max_checkdown_gap_pot":0.0},{"path":"workers","median_s":20.761847291,"runs_s":[20.761847291,22.041899833,20.702924333],"flops_on_gpu":1,"max_ev_gap_pot":0.003018469797682233,"max_checkdown_gap_pot":0.0},{"path":"gpu","median_s":35.2602615,"runs_s":[29.822416291,35.2602615,40.892048875],"flops_on_gpu":4,"max_ev_gap_pot":0.011846016396512482,"max_checkdown_gap_pot":0.0}]}
+{"path":"label","payoff":"chipev","flops":["Kh7d2c","9s8s4d","AhJc5d","Qc6c3s"],"paths":[{"path":"cpu","median_s":15.912820958,"runs_s":[15.912820958,16.519510958,15.804202459],"flops_on_gpu":0,"max_ev_gap_pot":0.0,"max_checkdown_gap_pot":0.0},{"path":"workers","median_s":13.676881709,"runs_s":[13.614249083,13.963204291,13.676881709],"flops_on_gpu":1,"max_ev_gap_pot":0.0008071926710643496,"max_checkdown_gap_pot":0.0},{"path":"gpu","median_s":23.512596458,"runs_s":[23.512596458,23.48437025,27.557964916],"flops_on_gpu":4,"max_ev_gap_pot":0.0030899075544464694,"max_checkdown_gap_pot":0.0}]}
+{"path":"realize","payoff":"icm","flops":["Kh7d2c","9s8s4d","AhJc5d","Qc6c3s"],"paths":[{"path":"cpu","median_s":27.067144959,"runs_s":[27.067144959,29.456207291,24.830919125],"flops_on_gpu":0,"max_ev_gap_pot":0.0,"max_checkdown_gap_pot":0.0},{"path":"workers","median_s":21.587076458,"runs_s":[21.064623333,21.587076458,21.846613292],"flops_on_gpu":1,"max_ev_gap_pot":0.0027324944497258753,"max_checkdown_gap_pot":0.0},{"path":"gpu","median_s":40.720560208,"runs_s":[40.720560208,40.630931625,41.174445458],"flops_on_gpu":4,"max_ev_gap_pot":0.010791998310403849,"max_checkdown_gap_pot":0.0}]}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 1384.32s
+
+exit 0

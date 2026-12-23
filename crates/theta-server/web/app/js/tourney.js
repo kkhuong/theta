@@ -23,6 +23,9 @@
 // Units: chips everywhere (blinds, ante, payouts in the prize pool's currency); the table's and the
 // field's stacks in chips or in big blinds (form.unit), sent as chips.
 
+/** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked. */
+export const sbFieldState = (form) => ({ disabled: !!form.skipSb, title: form.skipSb ? 'Dead small blind: no small blind is posted' : '' });
+
 /** Seat names counted back from the BB: n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB
  * (heads-up: SB, BB). Ten or more players add U10, U11 ... before U9. */
 const OUR_SEATS = ['U9', 'U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
@@ -32,7 +35,7 @@ export const seatLabels = (n) => {
   return [...extra, ...OUR_SEATS.slice(Math.max(0, 9 - n))];
 };
 
-/** Kevin's default share of the field paid, and WSOP's. */
+/** The owner's default share of the field paid, and WSOP's. */
 export const PAID_SHARE = 12.5;
 export const WSOP_SHARE = 15;
 export const MAX_SEATS = 10;
@@ -250,7 +253,7 @@ export function chipsShort(x) {
   return t(v);
 }
 
-/** The blinds in Kevin's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none. */
+/** The blinds in the owner's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none. */
 export function blindsText({ sb, bb, ante = 0, anteKind = 'bb' }) {
   const a = Number(ante) > 0 && anteKind !== 'none' ? chipsShort(ante) : null;
   if (!a) return `${chipsShort(sb)}/${chipsShort(bb)}`;

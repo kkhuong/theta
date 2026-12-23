@@ -315,10 +315,10 @@ impl GpuMultiway {
     pub fn eval_terminal(&mut self, at: u32, trav: u32, reach: [&[f32]; 3]) -> Vec<f32> {
         let v = self.plan.list[at as usize] as usize;
         assert!(self.plan.kind[v] == plan::TERM, "list entry {at} is not a terminal");
-        for q in 0..3 {
+        for (q, row) in reach.iter().enumerate() {
             let o = self.plan.rr[v * 3 + q] as usize;
-            self.b.reach.view()[o..o + reach[q].len()].copy_from_slice(reach[q]);
-            self.b.nz.view()[self.plan.nzi[v * 3 + q] as usize] = reach[q].iter().any(|&x| x != 0.0) as u32;
+            self.b.reach.view()[o..o + row.len()].copy_from_slice(row);
+            self.b.nz.view()[self.plan.nzi[v * 3 + q] as usize] = row.iter().any(|&x| x != 0.0) as u32;
         }
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
         let full = self.plan.term.iter().zip(&self.plan.term3).any(|(r, &m)| m <= at && at < r.1);

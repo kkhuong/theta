@@ -15,6 +15,7 @@
 // (locks, edits, prunes) are nodecmds.js, on push/fold and full trees alike.
 
 import { handTree, joinPath as childPath, postflopPlace } from './hand.js';
+import { flopSpotFields } from './postflopform.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
@@ -635,12 +636,12 @@ export function preflopPage() {
     const [oop, ip] = live.sort((x, y) => postflopPlace(n, spot.args.skip_sb, x) - postflopPlace(n, spot.args.skip_sb, y));
     const steps = [...lineOf(last.nodes, last.root, path).slice(0, -1), { node, taken: a.index }];
     const { weights } = rangesAt(spot, steps);
-    const bb = spot.args.big_blind;
     return {
-      pot: st.pot / bb, stack: Math.min(st.stacks[oop], st.stacks[ip]) / bb,
-      oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'),
+      ...flopSpotFields({
+        args: spot.args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip),
+        oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: seats[oop], ipSeat: seats[ip],
+      }),
       oopSeat: seats[oop], ipSeat: seats[ip], where: `${lineText(steps, seats)} (${spot.name || 'preflop'})`,
-      rake: spot.kind === 'cash' && spot.args.equity?.rake ? spot.args.equity.rake : null,
     };
   }
 
@@ -788,7 +789,7 @@ export function preflopPage() {
     const bbs = a.stacks.map((s) => s / a.big_blind);
     const avg = bbs.reduce((x, y) => x + y, 0) / bbs.length;
     const model = { chip_ev: 'Chip EV', icm: 'ICM', mtt_icm: 'MTT ICM', fgs: 'FGS' }[a.equity?.model] || a.equity?.model || 'Chip EV';
-    const ante = a.ante ? `${fmt.num(a.ante / a.big_blind, 2)} bb, ${{ bb_ante_first: 'BB ante (ante first)', bb_blind_first: 'BB ante (blind first)', regular: 'everyone' }[a.ante_type] || a.ante_type || 'everyone'}` : 'none';
+    const ante = a.ante ? `${Number((a.ante / a.big_blind).toFixed(4))} bb, ${{ bb_ante_first: 'BB ante (ante first)', bb_blind_first: 'BB ante (blind first)', regular: 'everyone' }[a.ante_type] || a.ante_type || 'everyone'}` : 'none';
     const res = last?.result;
     const mem = res?.memory?.bytes ?? res?.memory?.own?.bytes;
     return h('details', { class: 'sec pf-settings' },

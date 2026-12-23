@@ -1,11 +1,12 @@
 //! Which kernel runs a `device: "gpu"` solve (merged 2026-12-19, results/gpu_subtree_2026-12-18/merge; the CubeCL
 //! route 2026-12-20).
 //!
-//! **Kernel families** (Kevin 2026-12-20: native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else,
-//! replacing the hand-written WGSL kernel). [`family`] picks one: `THETA_GPU_KERNEL` (`metal`, `cubecl`, `wgsl`) when
-//! set, else the platform's default: `metal` on macOS with feature `gpu`, else `cubecl` (feature `gpu-cubecl`), else
-//! `wgsl` (feature `gpu-wgpu`). A family the variable names but this build lacks is an error with the reason (never a
-//! silent CPU solve). The WGSL kernel stays selectable until CubeCL reaches parity with it, then is removed.
+//! **Kernel families** (the owner 2026-12-20: native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else,
+//! replacing the hand-written WGSL kernel). [`family`] picks one: `THETA_GPU_KERNEL` (`metal`, `cubecl`) when set, else
+//! the platform's default: `metal` on macOS with feature `gpu`, else `cubecl` (feature `gpu-cubecl`). A family the
+//! variable names but this build lacks is an error with the reason (never a silent CPU solve). The hand-written WGSL
+//! kernel (feature `gpu-wgpu`) was retired 2026-12-22 (the owner's decision: Metal and CubeCL only);
+//! `THETA_GPU_KERNEL=wgsl` (or `wgpu`) is an error that says so and names the replacement.
 //!
 //! On the Mac, two Metal kernels with the same interface (start from the game's regrets and sums, `iterate`,
 //! `sync_strategy_sums`, `finish`):
@@ -26,9 +27,8 @@
 //!
 //! Elsewhere (Linux, Windows) the run is the same subtree walk written once in CubeCL (`gpu_cubecl::CubeclSolver`,
 //! `Kernel::Cubecl`: CUDA when built with `gpu-cubecl-cuda` and the driver starts, else CubeCL's wgpu runtime on
-//! Vulkan / DX12), or the hand-written WGSL kernel (`gpu_wgpu::WgpuSolver`, `Kernel::Wgpu`), with no GPU fallback:
-//! what they refuse solves on the CPU with the reason. CubeCL runs locks, compact and 16-bit storage and exact bunching
-//! (2026-12-21; not 16-bit with bunching or locks); the WGSL kernel has none of these. Their steps return
+//! Vulkan / DX12), with no GPU fallback: what it refuses solves on the CPU with the reason. CubeCL runs locks, compact
+//! and 16-bit storage and exact bunching (2026-12-21; not 16-bit with bunching or locks). Its steps return
 //! the device's error (a lost device, a driver's watchdog), as the Metal kernels' do since 2026-12-21 (`gpu_fault`): the
 //! first error ends the run, the rows are not to be used, and the caller solves again from scratch on the CPU.
 
@@ -38,8 +38,6 @@ use crate::gpu::GpuSolver;
 use crate::gpu_cubecl::CubeclSolver;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu_subtree::SubtreeSolver;
-#[cfg(feature = "gpu-wgpu")]
-use crate::gpu_wgpu::WgpuSolver;
 use crate::Game;
 
 /// Below this many hands (the larger range) the breadth-first kernel is faster: a 32-thread threadgroup of the
@@ -55,8 +53,6 @@ pub enum Family {
     Metal,
     /// The CubeCL kernel (feature `gpu-cubecl`): CUDA, or wgpu (Vulkan, DX12; Metal on a Mac, for comparison).
     Cubecl,
-    /// The hand-written WGSL kernel through wgpu (feature `gpu-wgpu`), until CubeCL reaches parity.
-    Wgsl,
 }
 
 impl Family {
@@ -65,7 +61,6 @@ impl Family {
         match self {
             Family::Metal => "metal",
             Family::Cubecl => "cubecl",
-            Family::Wgsl => "wgsl",
         }
     }
 
@@ -74,7 +69,6 @@ impl Family {
         match self {
             Family::Metal => cfg!(all(feature = "gpu", target_os = "macos")),
             Family::Cubecl => cfg!(feature = "gpu-cubecl"),
-            Family::Wgsl => cfg!(feature = "gpu-wgpu"),
         }
     }
 
@@ -83,18 +77,23 @@ impl Family {
         match self {
             Family::Metal => "gpu (macOS)",
             Family::Cubecl => "gpu-cubecl",
-            Family::Wgsl => "gpu-wgpu",
         }
     }
 }
 
-/// The platform's default family: native Metal on macOS (feature `gpu`), else CubeCL, else the WGSL kernel.
+/// The platform's default family: native Metal on macOS (feature `gpu`), else CubeCL (also when neither is built:
+/// [`GpuRun::unavailable_reason`] then says this theta has no GPU kernel).
 pub fn default_family() -> Family {
-    [Family::Metal, Family::Cubecl, Family::Wgsl].into_iter().find(|f| f.built()).unwrap_or(Family::Wgsl)
+    if Family::Metal.built() {
+        Family::Metal
+    } else {
+        Family::Cubecl
+    }
 }
 
-/// The family `device: "gpu"` uses: `THETA_GPU_KERNEL` (`metal`, `cubecl`, `wgsl`; empty or `auto`: the default) when
-/// set, else [`default_family`]. An error names what the variable asked for and what this build has.
+/// The family `device: "gpu"` uses: `THETA_GPU_KERNEL` (`metal`, `cubecl`; empty or `auto`: the default) when set,
+/// else [`default_family`]. An error names what the variable asked for and what this build has; the retired `wgsl`
+/// (`wgpu`) is an error that says so.
 pub fn family() -> Result<Family, String> {
     family_named(&std::env::var("THETA_GPU_KERNEL").unwrap_or_default())
 }
@@ -104,16 +103,28 @@ pub fn family_named(asked: &str) -> Result<Family, String> {
     let asked = asked.trim().to_ascii_lowercase();
     let f = match asked.as_str() {
         "" | "auto" => return Ok(default_family()),
-        "metal" => Family::Metal,
+        // metal-bf / metal-subtree: the Metal family with one of its kernels forced ([`forced_kernel`]).
+        "metal" | "metal-bf" | "metal-subtree" => Family::Metal,
         "cubecl" => Family::Cubecl,
-        "wgsl" | "wgpu" => Family::Wgsl,
-        other => return Err(format!("THETA_GPU_KERNEL={other}: not a GPU kernel (metal, cubecl or wgsl)")),
+        "wgsl" | "wgpu" => return Err(format!("THETA_GPU_KERNEL={asked}: {WGSL_RETIRED}")),
+        other => return Err(format!("THETA_GPU_KERNEL={other}: not a GPU kernel (metal or cubecl; metal-bf or metal-subtree forces one Metal kernel)")),
     };
     if f.built() {
         Ok(f)
     } else {
         Err(format!("THETA_GPU_KERNEL={asked}: this theta was built without that kernel (cargo feature {})", f.feature()))
     }
+}
+
+/// Why `THETA_GPU_KERNEL=wgsl` is refused (2026-12-22).
+pub const WGSL_RETIRED: &str = "the hand-written WGSL kernel was retired on 2026-12-22 (Theta's GPU kernels are native \
+    Metal on macOS and CubeCL elsewhere); use THETA_GPU_KERNEL=cubecl (THETA_CUBECL_RUNTIME=wgpu runs it on Vulkan, \
+    DX12 or Metal through wgpu) or leave THETA_GPU_KERNEL unset";
+
+/// The kernel `THETA_GPU_KERNEL` forces (`metal-bf`, `metal-subtree`, `cubecl`: tests and `theta tune`, plan 2.4);
+/// None: the family's own routing.
+pub fn forced_kernel() -> Option<theta_runtime::device::Kernel> {
+    theta_runtime::device::Kernel::parse(&std::env::var("THETA_GPU_KERNEL").unwrap_or_default())
 }
 
 /// The kernel a `GpuRun` uses.
@@ -123,19 +134,17 @@ pub enum Kernel {
     Subtree,
     /// `gpu::GpuSolver`.
     BreadthFirst,
-    /// `gpu_wgpu::WgpuSolver` (the hand-written WGSL kernel).
-    Wgpu,
     /// `gpu_cubecl::CubeclSolver`.
     Cubecl,
 }
 
 impl Kernel {
-    /// The name in answers (`run.gpu_kernel`): "subtree", "breadth_first", "wgpu" or "cubecl".
+    /// The name in answers (`run.gpu_kernel`): "subtree", "breadth_first" or "cubecl" ("wgpu", the retired WGSL
+    /// kernel, until 2026-12-22).
     pub fn name(self) -> &'static str {
         match self {
             Kernel::Subtree => "subtree",
             Kernel::BreadthFirst => "breadth_first",
-            Kernel::Wgpu => "wgpu",
             Kernel::Cubecl => "cubecl",
         }
     }
@@ -146,8 +155,6 @@ enum Inner {
     Subtree(Box<SubtreeSolver>),
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     BreadthFirst(Box<GpuSolver>),
-    #[cfg(feature = "gpu-wgpu")]
-    Wgpu(Box<WgpuSolver>),
     #[cfg(feature = "gpu-cubecl")]
     Cubecl(Box<CubeclSolver>),
 }
@@ -160,8 +167,6 @@ macro_rules! each {
             Inner::Subtree($s) => $e,
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Inner::BreadthFirst($s) => $e,
-            #[cfg(feature = "gpu-wgpu")]
-            Inner::Wgpu($s) => $e,
             #[cfg(feature = "gpu-cubecl")]
             Inner::Cubecl($s) => $e,
         }
@@ -301,7 +306,7 @@ fn default_budget() -> Option<u64> {
     theta_runtime::sysinfo::available_memory().map(|a| a / 2)
 }
 
-/// The GPU [`family`] would run on, in one line ("CubeCL cuda: NVIDIA GeForce RTX 4090", "wgpu (WGSL) Vulkan: ...")
+/// The GPU [`family`] would run on, in one line ("CubeCL cuda: NVIDIA GeForce RTX 4090")
 /// and whether it is a software GPU; None for the Metal family (its caller names the Metal device) or no device.
 /// The kernel is part of the text, so `theta tune`'s fingerprint changes with it and a measurement of another kernel
 /// is redone.
@@ -310,14 +315,6 @@ pub fn portable_identity() -> Option<(String, bool)> {
         Family::Metal => None,
         #[cfg(feature = "gpu-cubecl")]
         Family::Cubecl => crate::gpu_cubecl::device().ok().map(|(_, i)| (i.text(), i.software)),
-        #[cfg(feature = "gpu-wgpu")]
-        Family::Wgsl => {
-            let i = crate::gpu_wgpu::adapter_info()?;
-            let n = i.name.to_ascii_lowercase();
-            let software = i.device_type == wgpu::DeviceType::Cpu
-                || ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| n.contains(s));
-            Some((format!("{} ({:?}, {:?}); driver {} {}", i.name, i.backend, i.device_type, i.driver, i.driver_info), software))
-        }
         #[allow(unreachable_patterns)]
         _ => None,
     }
@@ -325,7 +322,7 @@ pub fn portable_identity() -> Option<(String, bool)> {
 
 impl GpuRun {
     /// Whether this machine has a GPU for the run: a device of [`family`]'s kernel (a Metal device; a CubeCL runtime's
-    /// device; a wgpu adapter). False when `THETA_GPU_KERNEL` names a kernel this build lacks ([`unavailable_reason`]).
+    /// device). False when `THETA_GPU_KERNEL` names a kernel this build lacks ([`unavailable_reason`]).
     ///
     /// [`unavailable_reason`]: GpuRun::unavailable_reason
     pub fn available() -> bool {
@@ -340,15 +337,13 @@ impl GpuRun {
             Ok(Family::Metal) => (!SubtreeSolver::available()).then(|| "no Metal device".to_string()),
             #[cfg(feature = "gpu-cubecl")]
             Ok(Family::Cubecl) => crate::gpu_cubecl::device().err(),
-            #[cfg(feature = "gpu-wgpu")]
-            Ok(Family::Wgsl) => (!WgpuSolver::available()).then(|| "no GPU adapter (wgpu found no Vulkan or DX12 GPU)".to_string()),
             #[allow(unreachable_patterns)]
             Ok(f) => Some(format!("this theta was built without the {} kernel", f.name())),
         }
     }
 
     /// Puts `game` on the GPU with [`family`]'s kernel. Metal: the faster kernel that takes it (`start_with_budget`).
-    /// CubeCL and WGSL: their one kernel, no fallback. An error gives the reasons; the game is then as the last
+    /// CubeCL: its one kernel, no fallback. An error gives the reasons; the game is then as the last
     /// kernel's `new` leaves it on a refusal.
     pub fn start(game: &mut Game) -> Result<GpuRun, String> {
         Self::start_with(game, family()?)
@@ -361,8 +356,6 @@ impl GpuRun {
             Inner::Subtree(s) => s.split_sums(),
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Inner::BreadthFirst(s) => s.split_sums(),
-            #[cfg(feature = "gpu-wgpu")]
-            Inner::Wgpu(_) => false,
             #[cfg(feature = "gpu-cubecl")]
             Inner::Cubecl(s) => s.split_sums(),
         };
@@ -381,7 +374,7 @@ impl GpuRun {
             _ => None,
         };
         if sums == "f32" {
-            let why = why.unwrap_or_else(|| "f32 terminal sums (asked for, exact bunching, or the wgpu kernel)".to_string());
+            let why = why.unwrap_or_else(|| "f32 terminal sums (asked for, or exact bunching)".to_string());
             if crate::subtree_plan::split_sums_required() {
                 return Err(format!("{why}; split sums required (THETA_GPU_SUMS=split)"));
             }
@@ -407,12 +400,6 @@ impl GpuRun {
                 let checks = if s.is_unchecked() { "unchecked" } else { "bounds-checked" };
                 Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())), failed: None })
             }
-            #[cfg(feature = "gpu-wgpu")]
-            Family::Wgsl => {
-                let s = WgpuSolver::new(game)?;
-                let note = format!("wgpu kernel on {} ({:?})", s.adapter().name, s.adapter().backend);
-                Ok(GpuRun { inner: Inner::Wgpu(Box::new(s)), note: Some(note), failed: None })
-            }
             #[allow(unreachable_patterns)]
             f => Err(format!("this theta was built without the {} kernel", f.name())),
         }
@@ -420,7 +407,31 @@ impl GpuRun {
 
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     fn start_metal(game: &mut Game) -> Result<GpuRun, String> {
-        Self::start_with_budget(game, default_budget())
+        match forced_kernel() {
+            Some(k) => Self::start_kernel(game, k),
+            None => Self::start_with_budget(game, default_budget()),
+        }
+    }
+
+    /// `game` on exactly kernel `k` (no routing, no fallback: tests and `theta tune`, `THETA_GPU_KERNEL=metal-bf |
+    /// metal-subtree | cubecl`). An error: this build lacks the kernel, or it refuses the game.
+    #[allow(unused_variables, unused_imports)]
+    pub fn start_kernel(game: &mut Game, k: theta_runtime::device::Kernel) -> Result<GpuRun, String> {
+        use theta_runtime::device::Kernel as K;
+        let forced = |what: &str| Some(format!("{what} GPU kernel (forced: {})", k.name()));
+        match k {
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            K::MetalBf => GpuSolver::new(game).map(|s| GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: forced("breadth-first"), failed: None }),
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            K::MetalSubtree => match subtree_unsupported(game) {
+                Some(why) => Err(why),
+                None => SubtreeSolver::new(game).map(|s| GpuRun { inner: Inner::Subtree(Box::new(s)), note: forced("subtree"), failed: None }),
+            },
+            #[cfg(feature = "gpu-cubecl")]
+            K::Cubecl => Self::start_with(game, Family::Cubecl),
+            #[allow(unreachable_patterns)]
+            k => Err(format!("this theta was built without the {} kernel", k.name())),
+        }
     }
 
     /// The Metal kernel for `game`: the faster one that accepts it. The breadth-first one where it measured faster
@@ -474,15 +485,13 @@ impl GpuRun {
             Inner::Subtree(_) => Kernel::Subtree,
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Inner::BreadthFirst(_) => Kernel::BreadthFirst,
-            #[cfg(feature = "gpu-wgpu")]
-            Inner::Wgpu(_) => Kernel::Wgpu,
             #[cfg(feature = "gpu-cubecl")]
             Inner::Cubecl(_) => Kernel::Cubecl,
         }
     }
 
     /// Why the breadth-first kernel runs, why the subtree kernel runs where the breadth-first one is faster (memory),
-    /// or which device the CubeCL or wgpu kernel uses (None on the Metal subtree kernel otherwise).
+    /// or which device the CubeCL kernel uses (None on the Metal subtree kernel otherwise).
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()
     }
@@ -521,7 +530,7 @@ impl GpuRun {
         each!(self.inner, s => wrap(s.finish(game)))
     }
 
-    /// Bytes held on the GPU beyond the game's own storage (wgpu: its copies of the rows included).
+    /// Bytes held on the GPU beyond the game's own storage (copies of the rows included).
     pub fn bytes(&self) -> usize {
         each!(&self.inner, s => s.bytes())
     }
@@ -797,19 +806,23 @@ mod cubecl_tests {
         Game::new(cfg, [&Range::parse(OOP).unwrap(), &Range::parse(IP).unwrap()]).unwrap()
     }
 
-    /// `THETA_GPU_KERNEL`'s values: the default per platform, the three names, an unknown one refused with the list.
+    /// `THETA_GPU_KERNEL`'s values: the default per platform, the two names, the retired `wgsl` / `wgpu` refused with
+    /// the reason and the replacement, an unknown one refused with the list.
     #[test]
     fn the_kernel_family_is_chosen_by_name() {
         let default = if cfg!(all(feature = "gpu", target_os = "macos")) { Family::Metal } else { Family::Cubecl };
         assert_eq!(family_named(""), Ok(default));
         assert_eq!(family_named("auto"), Ok(default));
         assert_eq!(family_named(" CubeCL "), Ok(Family::Cubecl));
-        assert_eq!(family_named("wgsl").is_ok(), cfg!(feature = "gpu-wgpu"));
         assert_eq!(family_named("metal").is_ok(), cfg!(all(feature = "gpu", target_os = "macos")));
+        for forced in ["metal-bf", "Metal-Subtree"] {
+            assert_eq!(family_named(forced).ok(), cfg!(all(feature = "gpu", target_os = "macos")).then_some(Family::Metal), "{forced}");
+        }
         let e = family_named("vulkan").unwrap_err();
-        assert!(e.contains("metal, cubecl or wgsl"), "{e}");
-        if !cfg!(feature = "gpu-wgpu") {
-            assert!(family_named("wgsl").unwrap_err().contains("gpu-wgpu"));
+        assert!(e.contains("metal or cubecl"), "{e}");
+        for old in ["wgsl", "WGPU"] {
+            let e = family_named(old).unwrap_err();
+            assert!(e.contains("retired") && e.contains("THETA_GPU_KERNEL=cubecl"), "{e}");
         }
     }
 

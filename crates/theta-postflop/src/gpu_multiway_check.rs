@@ -813,7 +813,7 @@ mod gpu_df_tests {
         }
         let r = crate::gpu_multiway::df_products(&xs).unwrap();
         let (mut full, mut single) = (0f64, 0f64);
-        for (x, r) in xs.chunks_exact(4).zip(r.chunks_exact(4)) {
+        for (x, r) in xs.as_chunks::<4>().0.iter().zip(r.as_chunks::<4>().0) {
             let (a, b, bh) = (x[0] as f64 + x[1] as f64, x[2] as f64 + x[3] as f64, x[2] as f64);
             full = full.max(((r[0] as f64 + r[1] as f64) / (a * b) - 1.0).abs());
             single = single.max(((r[2] as f64 + r[3] as f64) / (a * bh) - 1.0).abs());

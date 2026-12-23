@@ -121,18 +121,9 @@ impl Report {
         bytes.extend((HEADER as u64).to_le_bytes());
         bytes.extend((packed.len() as u64).to_le_bytes());
         bytes.extend(&packed);
-        let name = path.file_name().ok_or_else(|| format!("{}: not a file name", path.display()))?;
-        let mut part = name.to_os_string();
-        part.push(".part");
-        let temporary = path.with_file_name(part);
-        let written = std::fs::File::create(&temporary).and_then(|mut f| {
-            f.write_all(&bytes)?;
-            f.sync_all()
-        });
-        if let Err(e) = written.and_then(|_| std::fs::rename(&temporary, path)) {
-            let _ = std::fs::remove_file(&temporary);
-            return Err(format!("{}: {e}", path.display()));
-        }
+        path.file_name().ok_or_else(|| format!("{}: not a file name", path.display()))?;
+        // Its own temporary file: two saves of one report (the app and a CLI, two tabs) shared `<name>.part`.
+        crate::write_file_atomically(path, |out| out.write_all(&bytes).map_err(|e| e.to_string()))?;
         Ok(bytes.len() as u64)
     }
 
@@ -205,7 +196,7 @@ mod tests {
         let report = sample();
         let bytes = report.write_file(&path, 1_766_000_000).unwrap();
         assert_eq!(bytes, std::fs::metadata(&path).unwrap().len());
-        assert!(!dir.join("r.theta.part").exists());
+        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 1, "a temporary file is left");
         let (back, at) = Report::read_file(&path).unwrap();
         assert_eq!(back, report);
         assert_eq!(at, 1_766_000_000);

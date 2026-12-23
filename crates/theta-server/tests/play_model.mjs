@@ -67,7 +67,7 @@ eq('match by time sends level_minutes', requests.match_time.tournament.level_min
 eq('match by hands sends level_hands', requests.match_hands.tournament.level_hands, 10);
 eq('fixed blinds: one level', requests.match_same.tournament.levels.length, 1);
 
-// Bet sizes: bNN as % of the pot, rNN the raise as % of the pot after calling (Kevin's example: BB facing b20
+// Bet sizes: bNN as % of the pot, rNN the raise as % of the pot after calling (the owner's example: BB facing b20
 // (1.2bb) into 7.3bb, r33 is 4bb and r55 5.9bb).
 const flop = { street: 'flop', pot_bb: 3, bets_bb: { you: 0, theta: 0 }, big_blind: 200 };
 eq('b75', M.sizeName(2.25, flop), 'b75');

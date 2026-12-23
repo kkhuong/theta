@@ -64,11 +64,20 @@ pub fn run(a: ImportArgs) -> Result<Output, String> {
         rejected.len(),
         if unrecognized > 0 { format!(", {unrecognized} pieces of text not recognized") } else { String::new() }
     ));
+    let not_solvable: Vec<&history::Hand> = import.hands.iter().filter(|h| h.unsolvable.is_some()).collect();
+    if let Some(h) = not_solvable.first() {
+        let (id, why) = (h.id.as_deref().unwrap_or("-"), h.unsolvable.as_deref().unwrap_or(""));
+        text.push(format!("{} of them cannot be solved: their antes follow no rule the solver has (first: hand {id}, {why})", not_solvable.len()));
+    }
     if hands.is_empty() && rejected.is_empty() {
         text.push(format!("supported: {}", history::SUPPORTED_SITES));
     }
+    let mut out = json!({"hands": hands, "rejected": rejected, "unrecognized": unrecognized});
+    if !not_solvable.is_empty() {
+        out["not_solvable"] = json!(not_solvable.len());
+    }
     Ok(Output {
-        json: json!({"hands": hands, "rejected": rejected, "unrecognized": unrecognized}),
+        json: out,
         text: text.join("\n"),
     })
 }

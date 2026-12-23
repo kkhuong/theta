@@ -77,11 +77,13 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/brand.js", "text/javascript; charset=utf-8"),
     asset!("app/js/bubble.js", "text/javascript; charset=utf-8"),
     asset!("app/js/cash.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/cashgames.js", "text/javascript; charset=utf-8"),
     asset!("app/js/desktop.js", "text/javascript; charset=utf-8"),
     asset!("app/js/editor.js", "text/javascript; charset=utf-8"),
     asset!("app/js/equitytool.js", "text/javascript; charset=utf-8"),
     asset!("app/js/exploit.js", "text/javascript; charset=utf-8"),
     asset!("app/js/ladder.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/nodelock.js", "text/javascript; charset=utf-8"),
     asset!("app/js/laddermodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/exports.js", "text/javascript; charset=utf-8"),
     asset!("app/js/filebrowser.js", "text/javascript; charset=utf-8"),
@@ -112,7 +114,10 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/playmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/plots.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/postflopform.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflopcalc.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/practice.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/practicemodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/preflop.js", "text/javascript; charset=utf-8"),
     asset!("app/js/range.js", "text/javascript; charset=utf-8"),
     asset!("app/js/rangeviewer.js", "text/javascript; charset=utf-8"),
@@ -403,7 +408,7 @@ fn serve_connection(stream: TcpStream, log_requests: bool, hosts: &Hosts) -> io:
     stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     loop {
-        match read_request(&mut reader, &stream)? {
+        match read_request(&mut reader, &stream, hosts)? {
             Incoming::Closed => return Ok(()),
             Incoming::Refused(reply) => {
                 send(&stream, &reply, false, false)?;
@@ -456,7 +461,7 @@ fn read_head_line(reader: &mut BufReader<TcpStream>, budget: &mut u64) -> io::Re
     Ok(String::from_utf8(line).ok())
 }
 
-fn read_request(reader: &mut BufReader<TcpStream>, stream: &TcpStream) -> io::Result<Incoming> {
+fn read_request(reader: &mut BufReader<TcpStream>, stream: &TcpStream, hosts: &Hosts) -> io::Result<Incoming> {
     let refuse = |status: u16, message: &str| Incoming::Refused(Reply::error(status, message));
     let mut budget = MAX_HEAD_BYTES;
 
@@ -502,8 +507,14 @@ fn read_request(reader: &mut BufReader<TcpStream>, stream: &TcpStream) -> io::Re
         Some(Ok(length)) => length,
         Some(Err(_)) => return Ok(refuse(400, "malformed Content-Length")),
     };
-    // Arguments are small; only a file that is uploaded may be large.
-    let limit = if target.split('?').next() == Some("/api/fs/upload") { crate::files::MAX_UPLOAD_BYTES } else { MAX_BODY_BYTES };
+    // Arguments are small; only a file that is uploaded may be large, and only by a request that `route` will
+    // take (a known host, no other site's origin): the body is read into memory before `route` sees it, so another
+    // web page could otherwise make the server hold 512 MiB per request.
+    let same_site = header("origin").is_none_or(|origin| {
+        origin.split_once("://").is_some_and(|(_, authority)| authority.eq_ignore_ascii_case(header("host").unwrap_or("")))
+    });
+    let upload = target.split('?').next() == Some("/api/fs/upload") && hosts.allows(header("host")) && same_site;
+    let limit = if upload { crate::files::MAX_UPLOAD_BYTES } else { MAX_BODY_BYTES };
     if length > limit as u64 {
         return Ok(refuse(413, &format!("request body is larger than {limit} bytes")));
     }
@@ -665,6 +676,8 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
                 Err(e) => return Reply::error(400, format!("the request body is not valid JSON: {e}")),
             }
         };
+        // Counted while it runs, so an update asks before its restart stops it.
+        let _calculating = crate::update::Calculating::start();
         return match run_operation(name, &args) {
             Ok(output) => Reply::json(200, &json!({"result": output.json, "text": output.text})),
             Err(Failure::Rejected(message)) => Reply::error(400, message),
@@ -710,9 +723,15 @@ fn legacy_page(path: &str) -> Option<&'static str> {
 
 /// For work on the GUI: with `THETA_WEB_DIR` set to `crates/theta-server/web`, its files are read
 /// from there on every request instead of from the binary, so an edit shows on reload.
+/// Whether `file` (a request path) names a file inside THETA_WEB_DIR: no empty or dot parts, and no `\\` or `:`,
+/// which Windows reads as separators and drives (`a\\..\\..\\x.md`, `C:x.md` left the folder there).
+fn development_path(file: &str) -> bool {
+    !file.split('/').any(|part| part.is_empty() || part.starts_with('.') || part.contains(['\\', ':']))
+}
+
 fn development_file(file: &str, reading: bool) -> Option<Reply> {
     let dir = std::env::var_os("THETA_WEB_DIR")?;
-    if file.split('/').any(|part| part.is_empty() || part.starts_with('.')) {
+    if !development_path(file) {
         return None;
     }
     let content_type = match file.rsplit('.').next()? {
@@ -770,9 +789,10 @@ fn jobs(request: &Request, rest: &str) -> Reply {
             Err(e) => return Reply::error(400, format!("the request body is not valid JSON: {e}")),
         }
     };
-    let args = match crate::files::confine_request(args) {
+    let args = match crate::files::confine_operation(first, args) {
         Ok(args) => args,
-        Err(message) => return Reply::error(403, message),
+        // 400, as the same check gives the operation answered at once (`POST /api/<operation>`).
+        Err(message) => return Reply::error(400, message),
     };
     match theta_api::control::start(first, args) {
         Ok(id) => {
@@ -803,7 +823,17 @@ fn foreign_origin(request: &Request) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{host_name, Hosts, ASSETS};
+    use super::{development_path, host_name, Hosts, ASSETS};
+
+    #[test]
+    fn development_files_stay_in_their_folder() {
+        for ok in ["app/index.html", "app/js/api.js"] {
+            assert!(development_path(ok), "{ok}");
+        }
+        for bad in ["../x.md", "app/../x.md", "a\\..\\..\\x.md", "C:x.md", "app/C:\\x.md", ".git/x", "app//x.js", ""] {
+            assert!(!development_path(bad), "{bad}");
+        }
+    }
     use std::path::Path;
 
     #[test]

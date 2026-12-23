@@ -546,6 +546,9 @@ fn file_endpoints_list_read_and_write() {
     assert_eq!(written.json()["size"], 7);
     assert_eq!(std::fs::read(dir.join("sub dir/new.json")).unwrap(), b"{\"a\":1}");
     assert_eq!(send(addr, "POST", &target, &[], b"x").status, 409);
+    // A "name" next to the "path" did not make the overwrite check skip.
+    assert_eq!(send(addr, "POST", &format!("{target}&name=other.json"), &[], b"y").status, 409);
+    assert_eq!(std::fs::read(dir.join("sub dir/new.json")).unwrap(), b"{\"a\":1}");
     assert_eq!(send(addr, "POST", &format!("{target}&overwrite=1"), &[], b"x").status, 200);
     assert_eq!(std::fs::read(dir.join("sub dir/new.json")).unwrap(), b"x");
     assert_eq!(send(addr, "POST", &format!("/api/fs/upload?path={}", at("sub dir")), &[], b"x").status, 400);
@@ -895,6 +898,11 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
     refused(send_to_host(addr, "POST", "/api/range", Some(&evil), &[("Origin", &evil_origin)], range.as_bytes()), "operation");
     refused(send_to_host(addr, "POST", "/api/jobs/range", Some(&evil), &[("Origin", &evil_origin)], range.as_bytes()), "job");
     refused(send_to_host(addr, "POST", "/api/fs/mkdir", Some(&evil), &[], b"{\"path\":\"/tmp/x\"}"), "mkdir");
+    // A large upload body is read into memory before the host and origin checks: it was accepted (up to 512 MiB) from
+    // any host or site; now only a body an operation may have.
+    let big = vec![b'x'; MAX_BODY_BYTES + 1];
+    assert_eq!(send_to_host(addr, "POST", &upload, Some(&evil), &[], &big).status, 413, "unknown host");
+    assert_eq!(send(addr, "POST", &upload, &[("Origin", "http://evil.example")], &big).status, 413, "other site");
     assert_eq!(std::fs::read(&secret).unwrap(), b"private");
     // Names that only look like the server's, a missing header, an unknown operation.
     for host in ["127.0.0.1.evil.example", "localhost.evil.example", "127.0.0.2", "0.0.0.0", "evil.example/127.0.0.1", ""] {

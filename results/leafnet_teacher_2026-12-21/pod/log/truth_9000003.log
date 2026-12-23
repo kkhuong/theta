@@ -1,0 +1,5 @@
+9000003: satellite spr 6.99 4798.6s 0.55% pot
+2 spot-players (1 spots x 2, 8 flops each), errors in % of the pot:
+  check-down  whole range (RMS)  19.88   single class (mean abs)  18.69
+  chip net    whole range (RMS)  21.94   single class (mean abs)  20.30
+  satellite        (2 spot-players) whole range RMS: check-down 19.88, chip net 21.94, ICM net NaN, tournament net NaN

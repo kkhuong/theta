@@ -123,6 +123,7 @@
           "player": "OOP",
           "board": "Ks7s2h5h",
           "pot": 100.0,
+          "pot_value": 100.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
@@ -465,6 +466,7 @@
           "player": "OOP",
           "board": "Ks7s2h5h",
           "pot": 100.0,
+          "pot_value": 100.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
@@ -751,6 +753,7 @@
         "player": "IP",
         "board": "Ks7s2h5h",
         "pot": 150.0,
+        "pot_value": 150.0,
         "invested": {
           "oop": 50.0,
           "ip": 0.0
@@ -1304,6 +1307,7 @@
           "player": "OOP",
           "board": "Ks7s2h5h",
           "pot": 100.0,
+          "pot_value": 100.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
@@ -1643,6 +1647,7 @@
           "player": "OOP",
           "board": "Ks7s2h5h",
           "pot": 100.0,
+          "pot_value": 100.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
@@ -1929,6 +1934,7 @@
         "player": "IP",
         "board": "Ks7s2h5h",
         "pot": 100.0,
+        "pot_value": 100.0,
         "invested": {
           "oop": 0.0,
           "ip": 0.0
@@ -2371,6 +2377,7 @@
         "player": "OOP",
         "board": "Ks7s2h5h",
         "pot": 100.0,
+        "pot_value": 100.0,
         "invested": {
           "oop": 0.0,
           "ip": 0.0
@@ -2718,6 +2725,7 @@
           "player": "OOP",
           "board": "Ks7s2h5h",
           "pot": 100.0,
+          "pot_value": 100.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0

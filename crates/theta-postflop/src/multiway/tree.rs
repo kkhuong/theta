@@ -188,6 +188,7 @@ impl Packed {
         b
     }
 
+    /// Rounds to nearest whatever THETA_STOCHASTIC_ROUNDING says ([`rounding_name`]: change both together).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
         let rmax = regrets.iter().fold(0f32, |m, x| m.max(x.abs()));
         self.rscale = rmax / 32767.0;
@@ -202,6 +203,12 @@ impl Packed {
             *o = (x * inv).round() as u16;
         }
     }
+}
+
+/// How [`Packed::store`] rounds, in the names of `crate::tree::rounding_name`: always to nearest (the heads-up tree's
+/// setting does not reach it). tests/multiway_rounding.rs holds the name to what the store does.
+pub fn rounding_name() -> &'static str {
+    "nearest"
 }
 
 #[derive(Clone, Debug)]
@@ -246,9 +253,17 @@ impl ActionNode {
 
     /// Update regrets and strategy sums in place (decode, `f`, encode when packed).
     pub fn update(&mut self, f: impl FnOnce(&mut [f32], &mut [f32])) {
+        self.update_decoded(None, f)
+    }
+
+    /// `update` with the 16-bit regrets already decoded (`current_strategy_decoded` of this visit: the rows have not
+    /// changed since), so they are not decoded twice.
+    pub fn update_decoded(&mut self, regrets: Option<Buf>, f: impl FnOnce(&mut [f32], &mut [f32])) {
         match &mut self.packed {
             Some(p) => {
-                let (mut r, mut s) = (p.regrets_buf(), p.strat_buf());
+                let mut r = regrets.unwrap_or_else(|| p.regrets_buf());
+                debug_assert_eq!(r.len(), p.regrets.len());
+                let mut s = p.strat_buf();
                 f(&mut r, &mut s);
                 p.store(&r, &s);
             }
@@ -271,6 +286,11 @@ impl ActionNode {
 
     /// Current (regret-matching) strategy with the lock applied.
     pub fn current_strategy(&self, nh: usize) -> Buf {
+        self.current_strategy_decoded(nh).0
+    }
+
+    /// `current_strategy` and, with 16-bit storage, the regrets it decoded (for `update_decoded`).
+    pub fn current_strategy_decoded(&self, nh: usize) -> (Buf, Option<Buf>) {
         // Only the regrets (decoded when packed).
         let r = self.regrets_f32();
         let mut s = Buf::zeroed(r.len());
@@ -285,7 +305,10 @@ impl ActionNode {
             crate::multiway::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
         }
         self.apply_lock(&mut s);
-        s
+        (s, match r {
+            Decoded::Buf(b) => Some(b),
+            Decoded::Row(_) => None,
+        })
     }
 
     /// The strategy an iteration plays: regret matching of `hat x R + w x m` with the

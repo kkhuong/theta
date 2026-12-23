@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: Kevin's $30 in all
+# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: the owner's $30 in all
 # (THETA_GPU_BUDGET), measured on the account itself (THETA_GPU_DEPOSITED minus the current balance), the cost shown
 # before every launch, every pod terminated at the end and capped by three independent stops.
 #
@@ -332,7 +332,7 @@ cmd_launch() {
   echo "image:          $IMAGE, container disk $DISK GB"
   if [ "$SSH" = 1 ]; then echo "mode:           ssh box (no script; rsync work in)"; else echo "script:         $SCRIPT"; fi
   awk -v t="$total" -v b="$BUDGET" 'BEGIN { exit !(t > b) }' && die "refused: \$$total would pass the \$$BUDGET budget"
-  if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then die "not launched: add --yes to launch (Kevin approves the cost first)"; fi
+  if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then die "not launched: add --yes to launch (the owner approves the cost first)"; fi
   name="$PREFIX-$(date -u +%Y%m%d-%H%M%S)"
   stop=$(utc_in $((MINUTES + 30)))
   body=$(pod_body "$name" "$stop")
@@ -678,7 +678,7 @@ cmd_cleanup() {
 }
 
 cmd_run() {
-  [ "$YES" = 1 ] || [ "$DRY" = 1 ] || die "run launches a pod: add --yes (Kevin approves the cost first)"
+  [ "$YES" = 1 ] || [ "$DRY" = 1 ] || die "run launches a pod: add --yes (the owner approves the cost first)"
   cmd_launch
   [ "$DRY" = 1 ] && { note "dry run: would follow the log until the results block, fetch, then terminate"; return 0; }
   local pod=$LAUNCHED log="$THETA/results/gpu_cloud/.log-$LAUNCHED.txt" deadline status

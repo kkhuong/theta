@@ -23,6 +23,12 @@ Options:
           Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river)
       --resolve
           Solve the saved spot again from its settings before locking (exact)
+      --earlier <EARLIER>
+          Earlier play kept as solved: none (the whole hand re-solves), line, player or streets (Pio's lock_up_to)
+      --all-runouts
+          The same nodelock on every turn and river card (Pio's lock_line)
+      --partial
+          Nodelock only the hands named in --strategy (Pio's combo_lock_node)
       --save <SAVE>
           
   -h, --help

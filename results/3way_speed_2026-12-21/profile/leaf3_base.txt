@@ -1,0 +1,12 @@
+build 0.13 s; hands per player [399, 328, 150]; decisions 104658, terminals 227599, rivers 799, state 265 MB (16-bit true)
+iterations (s, one thread): ["32.958", "26.991", "24.264"]
+fingerprint of the regrets and sums after 3: 1447595f5f79a5d5
+exploitability check 77.159 s; ev [-1.4767113427306315, 4.496272240975636, 6.98059070415303]; gain [7.814457296626209, 9.22677520434577, 8.304204540596066]
+| terminal kind | evaluations per iteration | us per evaluation | ns per traverser hand | s per iteration | share of an iteration |
+|---|---|---|---|---|---|
+| fold (one left) | 93988 | 21.49 | 73.1 | 2.020 | 8.3 % |
+| showdown, all in | 116598 | 70.41 | 231.9 | 8.209 | 33.8 % |
+| showdown, opponent folded | 244807 | 46.00 | 153.8 | 11.260 | 46.4 % |
+| showdown, traverser folded | 109589 | 18.79 | 63.5 | 2.060 | 8.5 % |
+| all terminals | 564982 | | | 23.549 | 97.1 % |
+profiling walk 25.127 s (fastest iteration 24.264 s)

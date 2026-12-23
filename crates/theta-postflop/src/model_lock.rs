@@ -41,8 +41,19 @@ impl Game {
         if self.is_compressed() {
             return Err("turn compression off before locking".into());
         }
+        if self.t.fast_iso {
+            self.sync_isomorphic();
+        }
         // Locks are kept on the nodes: shared river subtrees (compact storage) are built for good first.
         self.unshare_rivers();
+        // A decision of the reduced tree stands for its suit twins, whose paths the walk never names: a `skip` that
+        // leaves out one twin and not another (the user's nodelock on the 5h turn, not the 5d) needs the full tree.
+        if self.reduced {
+            let perms = suit_perms(&self.t.sym);
+            if !perms.is_empty() && skip_splits_twins(&self.root, player, &mut vec![("r:0".to_string(), None)], &perms, skip) {
+                self.expand_isomorphic();
+            }
+        }
         let hands = self.t.hands[player].clone();
         let weights = self.t.weights[player].clone();
         let mut locked = Vec::new();
@@ -50,6 +61,7 @@ impl Game {
         walk(&mut self.root, player, &hands, weights, "r:0".to_string(), &mut line, skip, f, &mut locked)?;
         if !locked.is_empty() {
             self.t.fast_iso = false;
+            self.expand_if_asymmetric();
             if self.iteration > 0 {
                 self.restart_pending = true;
             }
@@ -161,4 +173,143 @@ fn walk(
         _ => {}
     }
     Ok(())
+}
+
+/// Every suit permutation but the identity made of the swaps in `sym` (`tree::SUIT_PAIRS`): the twins of a path.
+fn suit_perms(sym: &[bool; 6]) -> Vec<[u8; 4]> {
+    let mut all = vec![[0u8, 1, 2, 3]];
+    let mut i = 0;
+    while i < all.len() {
+        for (k, &(a, b)) in crate::tree::SUIT_PAIRS.iter().enumerate() {
+            if sym[k] {
+                let mut q = all[i];
+                q.swap(a as usize, b as usize);
+                if !all.contains(&q) {
+                    all.push(q);
+                }
+            }
+        }
+        i += 1;
+    }
+    all.split_off(1)
+}
+
+/// Whether `skip` tells apart two suit twins (`perms`) of a decision of `player`. `parts` is the path so far, each
+/// part with its card when it is a deal.
+fn skip_splits_twins(n: &Node, player: usize, parts: &mut Vec<(String, Option<u8>)>, perms: &[[u8; 4]], skip: &dyn Fn(&str) -> bool) -> bool {
+    let join = |perm: Option<&[u8; 4]>, parts: &[(String, Option<u8>)]| {
+        let mut s = String::new();
+        for (i, (text, card)) in parts.iter().enumerate() {
+            if i > 0 {
+                s.push(':');
+            }
+            match (perm, card) {
+                (Some(q), Some(c)) => s.push_str(&crate::cards::card_str((c & !3) | q[(c & 3) as usize])),
+                _ => s.push_str(text),
+            }
+        }
+        s
+    };
+    match n {
+        Node::Action(a) => {
+            if a.player == player && a.actions.len() >= 2 && parts.iter().any(|p| p.1.is_some()) {
+                let here = skip(&join(None, parts));
+                if perms.iter().any(|q| skip(&join(Some(q), parts)) != here) {
+                    return true;
+                }
+            }
+            a.children.iter().any(|c| {
+                parts.push((child_id(a.invested, c), None));
+                let split = skip_splits_twins(c, player, parts, perms, skip);
+                parts.pop();
+                split
+            })
+        }
+        Node::Chance(c) => c.cards.iter().zip(c.built_children().iter()).any(|(&card, child)| {
+            parts.push((crate::cards::card_str(card), Some(card)));
+            let split = skip_splits_twins(child, player, parts, perms, skip);
+            parts.pop();
+            split
+        }),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::cards::parse_board;
+    use crate::range::Range;
+    use crate::tree::TreeConfig;
+    use crate::Game;
+
+    fn game(board: &str, iso: bool) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 20.0, eff_stack: 40.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![50.0];
+                cfg.sizes[p][st].raise = vec![100.0];
+            }
+        }
+        let oop = Range::parse("AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s").unwrap();
+        let ip = Range::parse("AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s").unwrap();
+        if iso {
+            Game::with_options(cfg, [&oop, &ip], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap()
+        } else {
+            Game::new(cfg, [&oop, &ip]).unwrap()
+        }
+    }
+
+    /// A model on every decision of IP: from his solved strategy, a third of every bet, raise and call moved to
+    /// the first action (check or fold).
+    fn lock_model(g: &mut Game) {
+        let locked = g
+            .lock_player_with(1, &|_| false, &mut |n, avg, _| {
+                let k = n.tokens.len();
+                let nh = avg.len() / k;
+                let mut st = avg.to_vec();
+                for h in 0..nh {
+                    for i in 1..k {
+                        let x = st[i * nh + h] / 3.0;
+                        st[i * nh + h] -= x;
+                        st[h] += x;
+                    }
+                }
+                Some(st)
+            })
+            .unwrap();
+        assert!(!locked.is_empty());
+        assert!(g.fully_locked(1) && !g.fully_locked(0));
+    }
+
+    /// Against a model on every decision of the villain, the hero's best response written in one walk
+    /// (`install_best_response`) has the best-response value as its EV, which iterating from the equilibrium only
+    /// approaches; more iterations keep it there. On a river, and on a reduced (suit-isomorphic) turn.
+    #[test]
+    fn exact_best_response_against_a_full_model() {
+        for (board, iso, iters) in [("Ks9d5c2h2d", false, 200), ("Ks9s5d2h", true, 60)] {
+            let (mut exact, mut iterated) = (game(board, iso), game(board, iso));
+            for g in [&mut exact, &mut iterated] {
+                for _ in 0..iters {
+                    g.iterate();
+                }
+                lock_model(g);
+            }
+            // The villain has nothing to gain; the hero's best-response value is the same in both games.
+            let br = iterated.exploitability_fast().1[0];
+            assert!(exact.install_best_response(1).is_err(), "OOP is not locked");
+            exact.install_best_response(0).unwrap();
+            let gap = |g: &Game| g.exploitability_fast().1[0] - g.ev_fast()[0];
+            assert!((exact.exploitability_fast().1[0] - br).abs() < 1e-3, "{board}: BR value moved");
+            assert!(gap(&exact).abs() < 1e-3, "{board}: exact gap {}", gap(&exact));
+            assert!(exact.exploitability_per_player()[1].abs() < 1e-3, "{board}: the villain gains");
+            for _ in 0..50 {
+                iterated.iterate();
+            }
+            assert!(gap(&iterated) > gap(&exact) + 1e-3, "{board}: iterating 50 times reached the exact answer ({} vs {})", gap(&iterated), gap(&exact));
+            for _ in 0..20 {
+                exact.iterate();
+            }
+            assert!(gap(&exact).abs() < 1e-3, "{board}: iterating on left the best response: gap {}", gap(&exact));
+        }
+    }
 }

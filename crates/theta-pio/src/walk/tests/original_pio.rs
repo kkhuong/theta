@@ -425,11 +425,9 @@ fn original_pio_vector_lane_takes_the_newton_step() {
     assert_ne!((0.45f32 * inv).to_bits(), (0.45f32 / x).to_bits());
 }
 
-/// River KK vs QQ. The OOP root does not take the mask. The one combo
-/// below the width starts at `1/n` and stays there: check and the
-/// uncalled bet pay the same pot. A combo past the width is not a lane,
-/// stays 0, and plays the last action. IP takes the mask and starts at
-/// the zero-counter fold.
+/// River KK vs QQ. Every combo starts at `1/n`, also the combos whose index is 1081 or more, which
+/// Pio's fill as read left at 0: a pure row `original_pio` never leaves (audit 2026-12-22). After one
+/// step every combo has moved: IP starts at `1/n` too and calls part of the time.
 #[test]
 fn original_pio_inits_uniform_then_blends() {
     let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
@@ -460,13 +458,13 @@ fn original_pio_inits_uniform_then_blends() {
         let bet = root.strat_sum[n + h];
         if idx >= width {
             past += 1;
-            assert_eq!(root.strat_sum[h].to_bits(), 0.0f32.to_bits());
-            assert_eq!(bet.to_bits(), 1.0f32.to_bits());
         } else {
             inside += 1;
-            assert_eq!(root.strat_sum[h].to_bits(), 0.5f32.to_bits());
-            assert_eq!(bet.to_bits(), 0.5f32.to_bits());
         }
+        // Every combo starts at 1/2 (`original_pio_river_init_is_uniform`) and has moved after one step,
+        // the combos past the width too (Pio's fill left them pure: they never moved).
+        assert!((root.strat_sum[h] + bet - 1.0).abs() < 1e-6);
+        assert!(bet > 0.0 && bet < 1.0 && bet != 0.5, "bet {bet}");
     }
     assert_eq!(inside, 1);
     assert_eq!(past, 2);
@@ -474,20 +472,14 @@ fn original_pio_inits_uniform_then_blends() {
         panic!("bet child")
     };
     let call = mean_row(&faced.strat_sum, 1, faced.actions.len());
-    assert_eq!(call.to_bits(), 0.0f32.to_bits(), "call {call}");
+    assert!(call > 0.0 && call < 0.5, "call {call}");
 }
 
-/// `0x14013df40` after the load in `0x14013b4f0`. The OOP root's last
-/// child is the bet, so `0x1400295e0` returns 0 and each combo below
-/// the width stores `1/n`. A combo past the width stays 0. IP always
-/// takes the mask. A zero stored front gathers as 0, so the
-/// counter is 0: `1/(n-1)` on the fronts and the residual on the last.
-/// A two-action OOP node whose last child has OOP behind is primed with
-/// last-action `1` first. The nuts have nothing stronger, so their
-/// counter stays 0 and the row is pure action 0. A weaker hand that
-/// does not share a card takes the nonzero counter and stores `1/n`.
+/// The solve's start on the river is `1/n` for every combo on every decision, whether or not the node
+/// takes Pio's mask fill (`river_equal_uses_mask`; that fill, `set_equal_strats`, stores `1/(n-1)` = a pure
+/// first action on a two-action node, and 0 on combos past the width: rows `original_pio` never leaves).
 #[test]
-fn original_pio_river_init_uses_the_mask() {
+fn original_pio_river_init_is_uniform() {
     let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
     let mut cfg = TreeConfig {
         board,
@@ -525,13 +517,12 @@ fn original_pio_river_init_uses_the_mask() {
     let mut inside = 0;
     let mut past = 0;
     for (h, &(c1, c2)) in g.game.t.hands[0].iter().enumerate() {
-        let want = if combo_index(c1, c2) >= width {
+        if combo_index(c1, c2) >= width {
             past += 1;
-            0.0f32
         } else {
             inside += 1;
-            share
-        };
+        }
+        let want = share;
         for k in 0..n_act {
             assert_eq!(root.strat_sum[k * n + h].to_bits(), want.to_bits());
         }
@@ -544,13 +535,12 @@ fn original_pio_river_init_uses_the_mask() {
     };
     assert_eq!(faced.actions.len(), ip_n);
     let n = faced.strat_sum.len() / ip_n;
-    let front = 1.0f32 / (ip_n - 1) as f32;
+    let front = 1.0f32 / ip_n as f32;
     let mut acc = 0.0f32;
     for _ in 0..ip_n - 1 {
         acc += front;
     }
     let last = 1.0 - acc;
-    assert_ne!(front.to_bits(), (1.0 / ip_n as f32).to_bits());
     for h in 0..n {
         for k in 0..ip_n - 1 {
             assert_eq!(
@@ -594,7 +584,7 @@ fn original_pio_river_init_uses_the_mask() {
         let pair = (hand.0 / 4, hand.1 / 4);
         let (a0, a1) = if pair == (11, 11) {
             kings += 1;
-            (1.0f32, 0.0f32)
+            (0.5f32, 0.5f32)
         } else if pair == (0, 0) {
             deuces += 1;
             (0.5, 0.5)
@@ -668,9 +658,8 @@ fn original_pio_small_strats_packs_the_stored_row() {
     }
 }
 
-/// A zero-counter fold plays the call at 0, so that action's weight is
-/// 0 and `acc` stays 0: a call bonus, even one that covers the showdown
-/// loss, does not move it. A row that already plays the call at `1/2`
+/// The facing node starts at `1/2` (not Pio's zero-counter fold, a pure row the update could never leave),
+/// so a call bonus moves it: +4 raises the call, -4 lowers it. A row that already plays the call at `1/2`
 /// has weight on both actions, and +4 raises the call. The root starts
 /// at `1/2`, so a bet bonus breaks the tie. The child walk finishes
 /// first. A check bonus pulls the root the other way.
@@ -720,10 +709,10 @@ fn original_pio_facing_incentive_moves_the_call() {
     let (_, call_pos) = once(Some(4.0), None);
     let (_, call_neg) = once(Some(-4.0), None);
     let (_, call_cover) = once(Some(120.0), None);
-    assert_eq!(call0.to_bits(), 0.0f32.to_bits());
-    assert_eq!(call_pos.to_bits(), 0.0f32.to_bits());
-    assert_eq!(call_neg.to_bits(), 0.0f32.to_bits());
-    assert_eq!(call_cover.to_bits(), 0.0f32.to_bits());
+    assert!(call0 > 0.0 && call0 < 0.5, "call {call0}");
+    assert!(call_pos > call0, "+4 {call_pos} base {call0}");
+    assert!(call_neg < call0, "-4 {call_neg} base {call0}");
+    assert!(call_cover > call_pos, "+120 {call_cover} +4 {call_pos}");
     assert!(
         (bet_root - bet0).abs() > 1e-4,
         "bet bonus did not move {bet_root} vs {bet0}"
