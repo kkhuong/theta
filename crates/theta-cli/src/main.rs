@@ -967,6 +967,11 @@ struct NashArgs {
     /// main pot takes it, a walk included; raked with the pot). Not with the continuation model.
     #[arg(long)]
     splash: Option<f64>,
+    /// Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of the players who
+    /// folded before a showdown leave the deck, drawn from their fold ranges, as GTO Wizard deals every seat.
+    /// none: only the live hands leave the deck (HRC's model).
+    #[arg(long, value_parser = ["none", "folded"])]
+    bunching: Option<String>,
     /// The small blind is dead (the last two seats are BU and BB).
     #[arg(long)]
     skip_sb: bool,
@@ -1418,6 +1423,9 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     }
     if let Some(splash) = a.splash {
         arguments["splash"] = json!(splash);
+    }
+    if let Some(bunching) = &a.bunching {
+        arguments["bunching"] = json!(bunching);
     }
     cap_arguments(a, &mut arguments)?;
     if let Some(node) = &a.pio_export {

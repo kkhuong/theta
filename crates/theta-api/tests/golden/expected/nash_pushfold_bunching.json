@@ -1,0 +1,546 @@
+{
+  "case": "nash_pushfold_bunching",
+  "about": "nash: 4-handed 12bb push/fold chip EV, 0.125bb ante from every player (from the stack): the bunching effect on (default) and off",
+  "steps": [
+    {
+      "op": "nash",
+      "json": {
+        "seats": [
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "start_equity": [
+          12.0,
+          12.0,
+          12.0,
+          12.0
+        ],
+        "ev": [
+          12.1214166,
+          12.2129824,
+          11.8907511,
+          11.7748499
+        ],
+        "exploitability": [
+          0.0000101156507,
+          3.17460409e-6,
+          6.37501076e-6,
+          0.0000114237958
+        ],
+        "iterations": 150,
+        "bunching": "folded",
+        "nodes": [
+          {
+            "path": "[]",
+            "type": "decision",
+            "player": 0,
+            "seat": "CO",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.711243189,
+                "range": "A3o-A2o, K7s:0.462, K6s-K2s, K9o-K2o, Q8s:0.315, Q7s-Q2s, Q9o-Q2o, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s-92s, 92o+, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "ev": {
+                  "$array_len": 169,
+                  "$sha": "a96b3c4cc180056f",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.0
+                    }
+                  ]
+                },
+                "ev_vs_best": {
+                  "$array_len": 169,
+                  "$sha": "ba7ba2839dc62686",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": -0.340394799
+                    },
+                    {
+                      "i": 1,
+                      "v": 1.16270213
+                    },
+                    {
+                      "i": 84,
+                      "v": -1.70152627
+                    },
+                    {
+                      "i": 168,
+                      "v": -4.72138693
+                    }
+                  ]
+                }
+              },
+              {
+                "action": "R11.87",
+                "frequency": 0.288756811,
+                "range": "22+, A2s+, A4o+, K8s+, K7s:0.538, KTo+, Q9s+, Q8s:0.685, QTo+, J8s+, JTo, T8s+, 98s, 87s",
+                "ev": {
+                  "$array_len": 169,
+                  "$sha": "3e38a37a914791ac",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.340394799
+                    },
+                    {
+                      "i": 1,
+                      "v": -1.16270213
+                    },
+                    {
+                      "i": 84,
+                      "v": 1.70152627
+                    },
+                    {
+                      "i": 168,
+                      "v": 4.72138693
+                    }
+                  ]
+                },
+                "ev_vs_best": {
+                  "$array_len": 169,
+                  "$sha": "3e38a37a914791ac",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.340394799
+                    },
+                    {
+                      "i": 1,
+                      "v": -1.16270213
+                    },
+                    {
+                      "i": 84,
+                      "v": 1.70152627
+                    },
+                    {
+                      "i": 168,
+                      "v": 4.72138693
+                    }
+                  ]
+                }
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%"
+          },
+          {
+            "path": "[F, F, R11.87]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.614493318,
+                "range": "K4o-K2o, Q6s:0.907, Q5s-Q2s, Q7o-Q2o, J7s-J2s, J9o:0.599, J8o-J2o, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "ev": {
+                  "$array_len": 169,
+                  "$sha": "a96b3c4cc180056f",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.0
+                    }
+                  ]
+                },
+                "ev_vs_best": {
+                  "$array_len": 169,
+                  "$sha": "4f9cdb8631b27059",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": -0.644186882
+                    },
+                    {
+                      "i": 1,
+                      "v": 3.54045035
+                    },
+                    {
+                      "i": 84,
+                      "v": -4.2368376
+                    },
+                    {
+                      "i": 168,
+                      "v": -9.70832583
+                    }
+                  ]
+                }
+              },
+              {
+                "action": "C10.87",
+                "frequency": 0.385506682,
+                "range": "22+, A2s+, A2o+, K2s+, K5o+, Q7s+, Q6s:0.093, Q8o+, J8s+, JTo, J9o:0.401, T9s",
+                "ev": {
+                  "$array_len": 169,
+                  "$sha": "0d84b6c006b53904",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.644186882
+                    },
+                    {
+                      "i": 1,
+                      "v": -3.54045035
+                    },
+                    {
+                      "i": 84,
+                      "v": 4.2368376
+                    },
+                    {
+                      "i": 168,
+                      "v": 9.70832583
+                    }
+                  ]
+                },
+                "ev_vs_best": {
+                  "$array_len": 169,
+                  "$sha": "0d84b6c006b53904",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.644186882
+                    },
+                    {
+                      "i": 1,
+                      "v": -3.54045035
+                    },
+                    {
+                      "i": 84,
+                      "v": 4.2368376
+                    },
+                    {
+                      "i": 168,
+                      "v": 9.70832583
+                    }
+                  ]
+                }
+              }
+            ],
+            "reached": 0.278172383,
+            "reached_text": "27.8%"
+          }
+        ],
+        "selection": {
+          "root": "[]",
+          "decisions": 15,
+          "missing": []
+        }
+      },
+      "text": [
+        "CO    start    12.0000  ev    12.1214  (+0.1214)  exploitable by 0.000010",
+        "BU    start    12.0000  ev    12.2130  (+0.2130)  exploitable by 0.000003",
+        "SB    start    12.0000  ev    11.8908  (-0.1092)  exploitable by 0.000006",
+        "BB    start    12.0000  ev    11.7748  (-0.2252)  exploitable by 0.000011",
+        "",
+        "[] CO to act",
+        "  F         71.1%  A3o-A2o, K7s:0.462, K6s-K2s, K9o-K2o, Q8s:0.315, Q7s-Q2s, Q9o-Q2o, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s-92s, 92o+, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R11.87    28.9%  22+, A2s+, A4o+, K8s+, K7s:0.538, KTo+, Q9s+, Q8s:0.685, QTo+, J8s+, JTo, T8s+, 98s, 87s",
+        "",
+        "[F, F, R11.87] BB to act",
+        "  F         61.4%  K4o-K2o, Q6s:0.907, Q5s-Q2s, Q7o-Q2o, J7s-J2s, J9o:0.599, J8o-J2o, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C10.87    38.6%  22+, A2s+, A2o+, K2s+, K5o+, Q7s+, Q6s:0.093, Q8o+, J8s+, JTo, J9o:0.401, T9s"
+      ]
+    },
+    {
+      "op": "nash",
+      "json": {
+        "seats": [
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "start_equity": [
+          12.0,
+          12.0,
+          12.0,
+          12.0
+        ],
+        "ev": [
+          12.1305035,
+          12.2231216,
+          11.8978107,
+          11.7485643
+        ],
+        "exploitability": [
+          7.50081279e-6,
+          6.46602255e-6,
+          5.57628671e-6,
+          0.0000141985196
+        ],
+        "iterations": 150,
+        "bunching": "none",
+        "nodes": [
+          {
+            "path": "[]",
+            "type": "decision",
+            "player": 0,
+            "seat": "CO",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.708981261,
+                "range": "A3o-A2o, K7s:0.103, K6s-K2s, K9o-K2o, Q7s-Q2s, QTo:0.304, Q9o-Q2o, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s:0.037, 96s-92s, 92o+, 86s-82s, 82o+, 76s:0.974, 75s-72s, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "ev": {
+                  "$array_len": 169,
+                  "$sha": "a96b3c4cc180056f",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.0
+                    }
+                  ]
+                },
+                "ev_vs_best": {
+                  "$array_len": 169,
+                  "$sha": "fdbf2f535d91ca60",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": -0.312595413
+                    },
+                    {
+                      "i": 1,
+                      "v": 1.1899301
+                    },
+                    {
+                      "i": 84,
+                      "v": -1.79681322
+                    },
+                    {
+                      "i": 168,
+                      "v": -4.80847476
+                    }
+                  ]
+                }
+              },
+              {
+                "action": "R11.87",
+                "frequency": 0.291018739,
+                "range": "22+, A2s+, A4o+, K8s+, K7s:0.897, KTo+, Q8s+, QJo, QTo:0.696, J8s+, JTo, T8s+, 98s, 97s:0.963, 87s, 76s:0.026",
+                "ev": {
+                  "$array_len": 169,
+                  "$sha": "89e58d1a0e1f3473",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.312595413
+                    },
+                    {
+                      "i": 1,
+                      "v": -1.1899301
+                    },
+                    {
+                      "i": 84,
+                      "v": 1.79681322
+                    },
+                    {
+                      "i": 168,
+                      "v": 4.80847476
+                    }
+                  ]
+                },
+                "ev_vs_best": {
+                  "$array_len": 169,
+                  "$sha": "89e58d1a0e1f3473",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.312595413
+                    },
+                    {
+                      "i": 1,
+                      "v": -1.1899301
+                    },
+                    {
+                      "i": 84,
+                      "v": 1.79681322
+                    },
+                    {
+                      "i": 168,
+                      "v": 4.80847476
+                    }
+                  ]
+                }
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%"
+          },
+          {
+            "path": "[F, F, R11.87]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.591251885,
+                "range": "K3o-K2o, Q4s-Q2s, Q7o-Q2o, J7s-J2s, J8o-J2o, T7s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+                "ev": {
+                  "$array_len": 169,
+                  "$sha": "a96b3c4cc180056f",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 1,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 84,
+                      "v": 0.0
+                    },
+                    {
+                      "i": 168,
+                      "v": 0.0
+                    }
+                  ]
+                },
+                "ev_vs_best": {
+                  "$array_len": 169,
+                  "$sha": "0d0ef28091f7729a",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": -0.783444707
+                    },
+                    {
+                      "i": 1,
+                      "v": 3.34564738
+                    },
+                    {
+                      "i": 84,
+                      "v": -4.53858534
+                    },
+                    {
+                      "i": 168,
+                      "v": -9.67023797
+                    }
+                  ]
+                }
+              },
+              {
+                "action": "C10.87",
+                "frequency": 0.408748115,
+                "range": "22+, A2s+, A2o+, K2s+, K4o+, Q5s+, Q8o+, J8s+, J9o+, T8s+",
+                "ev": {
+                  "$array_len": 169,
+                  "$sha": "3c5fec3852c033b8",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.783444707
+                    },
+                    {
+                      "i": 1,
+                      "v": -3.34564738
+                    },
+                    {
+                      "i": 84,
+                      "v": 4.53858534
+                    },
+                    {
+                      "i": 168,
+                      "v": 9.67023797
+                    }
+                  ]
+                },
+                "ev_vs_best": {
+                  "$array_len": 169,
+                  "$sha": "3c5fec3852c033b8",
+                  "$sample": [
+                    {
+                      "i": 0,
+                      "v": 0.783444707
+                    },
+                    {
+                      "i": 1,
+                      "v": -3.34564738
+                    },
+                    {
+                      "i": 84,
+                      "v": 4.53858534
+                    },
+                    {
+                      "i": 168,
+                      "v": 9.67023797
+                    }
+                  ]
+                }
+              }
+            ],
+            "reached": 0.28144248,
+            "reached_text": "28.1%"
+          }
+        ],
+        "selection": {
+          "root": "[]",
+          "decisions": 15,
+          "missing": []
+        }
+      },
+      "text": [
+        "CO    start    12.0000  ev    12.1305  (+0.1305)  exploitable by 0.000008",
+        "BU    start    12.0000  ev    12.2231  (+0.2231)  exploitable by 0.000006",
+        "SB    start    12.0000  ev    11.8978  (-0.1022)  exploitable by 0.000006",
+        "BB    start    12.0000  ev    11.7486  (-0.2514)  exploitable by 0.000014",
+        "",
+        "[] CO to act",
+        "  F         70.9%  A3o-A2o, K7s:0.103, K6s-K2s, K9o-K2o, Q7s-Q2s, QTo:0.304, Q9o-Q2o, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s:0.037, 96s-92s, 92o+, 86s-82s, 82o+, 76s:0.974, 75s-72s, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R11.87    29.1%  22+, A2s+, A4o+, K8s+, K7s:0.897, KTo+, Q8s+, QJo, QTo:0.696, J8s+, JTo, T8s+, 98s, 97s:0.963, 87s, 76s:0.026",
+        "",
+        "[F, F, R11.87] BB to act",
+        "  F         59.1%  K3o-K2o, Q4s-Q2s, Q7o-Q2o, J7s-J2s, J8o-J2o, T7s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C10.87    40.9%  22+, A2s+, A2o+, K2s+, K4o+, Q5s+, Q8o+, J8s+, J9o+, T8s+"
+      ]
+    },
+    {
+      "op": "nash",
+      "error": "bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine"
+    }
+  ]
+}
