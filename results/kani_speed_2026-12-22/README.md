@@ -146,6 +146,11 @@ unsafe heavy checks):
   modules' names, every module with unsafe sites, the check scripts and manifests, Cargo.lock and the toolchains in
   `~/Code/.theta-unsafe-cache` when they pass; a train with the same hash logs "unsafe heavy: cached pass for HASH"
   and skips them. `scripts/test-integrate.sh` scenario 8: a pass, a cached skip, a rerun after a one-byte change.
+- **A daytime train could not run Kani at all.** unsafe-checks.sh ran Kani under `bench.sh lock --quiet`, the
+  timing lock, which refuses outside the night window (22:00-08:00): in the 18:24 train every harness failed "not
+  run" after Miri, ASan and 963 tests had passed (the step itself took 1 s). It now takes the plain lock, which
+  only waits for a timing run; `scripts/test-unsafe-checks.sh` (CI's lint job) runs the step outside the window with
+  a fake cargo-kani and fails on the old form. Checked on this Mac at 19:45 with the real Kani: two harnesses proved.
 
 ## Per harness
 
