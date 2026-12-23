@@ -22,17 +22,31 @@ fn all_in() -> McSolver {
     mc
 }
 
+/// The second run's hands: with one thread its sum is the check (the deals are the generator's alone, the same on every
+/// machine); with several, the threads share the batches as they run, so two runs from the same seed can sum
+/// differently and two from different seeds alike (the outcomes come in steps of 1,000 and the sums of 20,000 deals
+/// spread over some 50,000: about one run in a hundred under load, CI 51268431356 on Windows). There the seed the run
+/// starts from is the check.
+///
+/// `before`: the sum the second run adds to (the first run's, or 0 after a restart of the count).
+fn deals_new_hands(mc: &mut McSolver, threads: usize, first: f64, before: f64, what: &str) {
+    assert_ne!(mc.run_seed(9), 9, "{threads} threads, {what}: the run starts from the first run's seed");
+    mc.run_parallel(20_000, threads, 9);
+    let second = mc.ev_sum()[0] - before;
+    if threads == 1 {
+        // The same deals again would give the same sum to the last bits; new deals differ by about 50,000.
+        assert!((second - first).abs() > 1_000.0, "{what}: the second run summed {second}, the first {first}");
+    }
+}
+
 #[test]
 fn a_second_parallel_run_deals_new_hands() {
     for threads in [1, 2] {
         let mut mc = all_in();
+        assert_eq!(mc.run_seed(9), 9, "a first run keeps its seed");
         mc.run_parallel(20_000, threads, 9);
         let first = mc.ev_sum()[0];
-        mc.run_parallel(20_000, threads, 9);
-        let second = mc.ev_sum()[0] - first;
-        // The same deals again would give the same sum to the last bits; new deals differ by about
-        // sqrt(20000) * 10bb.
-        assert!((second - first).abs() > 1_000.0, "{threads} threads: the second run summed {second}, the first {first}");
+        deals_new_hands(&mut mc, threads, first, first, "a second run");
     }
 }
 
@@ -47,8 +61,6 @@ fn a_hand_read_back_deals_new_hands() {
         let first = mc.ev_sum()[0];
         theta_preflop::mc::live::read_back(&mut mc).unwrap();
         assert_eq!(mc.ev_sum()[0], 0.0);
-        mc.run_parallel(20_000, threads, 9);
-        let second = mc.ev_sum()[0];
-        assert!((second - first).abs() > 1_000.0, "{threads} threads: the run after reading back summed {second}, the first {first}");
+        deals_new_hands(&mut mc, threads, first, 0.0, "after reading back");
     }
 }
