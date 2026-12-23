@@ -948,8 +948,8 @@
           "free": 2,
           "aggressor": null,
           "by_kind": {
-            "stab": 1,
-            "facing a bet": 2
+            "facing a bet": 2,
+            "stab": 1
           },
           "evidence": {
             "river.stab": {
@@ -1888,9 +1888,9 @@
           "free": 0,
           "aggressor": "IP",
           "by_kind": {
+            "facing a bet": 2,
             "facing a raise": 2,
-            "lead": 1,
-            "facing a bet": 2
+            "lead": 1
           },
           "evidence": {
             "river.lead": {
@@ -1959,7 +1959,7 @@
     },
     {
       "op": "postflop_play_as_model",
-      "error": "no player model \"nobody-such\" (presets: station, nit, maniac, reg; saved: none)"
+      "error": "no player model \"nobody-such\" (presets: station, nit, maniac, reg; saved: g1, g2, myreg)"
     },
     {
       "op": "postflop_close",
