@@ -1,0 +1,32 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "icm_ft3_river": {
+      "name": "icm_ft3_river",
+      "group": "icm",
+      "op": "postflop_solve",
+      "exploitability": 0.19501597953191463,
+      "exploitability_unit": "% of the pot",
+      "target": 0.2,
+      "iterations": 96.0,
+      "solve_s": 0.12217375,
+      "fingerprint": {
+        "/game_value/oop": 37.273620185847705,
+        "/game_value/ip": 37.89148580582276,
+        "/root/actions/*/frequency#0": 0.7122265197237865,
+        "/root/actions/*/frequency#1": 0.28490982754376737,
+        "/root/actions/*/frequency#2": 0.0009267472978002017,
+        "/root/actions/*/frequency#3": 0.001936907681520754
+      },
+      "peak_rss_bytes": 12599296.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.12217375
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

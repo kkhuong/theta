@@ -556,13 +556,14 @@ fn load_lay(tab: &[u32], c: &Ctx, l: usize, #[comptime] s: Shape) -> Lay {
     Lay { e, w, cb, cbn, ns: tab[sgb + 53] }
 }
 
-/// Whether some opponent hand has reach (three flags in rotation, as the WGSL kernel).
+/// Whether some hand of either player has reach (three flags in rotation, as the WGSL kernel): one flag and one barrier
+/// for both players.
 #[cube]
-fn any_reach(ro: &Array<f32>, c: &mut Ctx, wg: &mut Wg, #[comptime] s: Shape) -> bool {
+fn any_reach(ro: &Array<f32>, rt: &Array<f32>, c: &mut Ctx, wg: &mut Wg, #[comptime] s: Shape) -> bool {
     let mut hit = false;
     #[unroll]
     for q in 0..s.hpt {
-        if ro[q] > 0.0 {
+        if ro[q] > 0.0 || rt[q] > 0.0 {
             hit = true;
         }
     }
@@ -1087,10 +1088,7 @@ fn visit(
         if !travdec && kind < FOLD {
             // Worth 0 without opponent reach, but walked on while the traverser reaches it: its decisions below learn
             // (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23). `live` is the same in every thread.
-            live = any_reach(ro, c, wg, s);
-            if !live {
-                live = any_reach(rt, c, wg, s);
-            }
+            live = any_reach(ro, rt, c, wg, s);
         }
         if !live {
             zero_row(out, s);
@@ -1555,8 +1553,8 @@ fn walk(
             ro[q] = f32::reinterpret(tab[off_weights + ooff + h]);
         }
     }
-    // A unit: the reaches along the path from the root (a node above that is not the traverser's decision and that no
-    // opponent hand reaches stops the walk, and the unit is worth 0).
+    // A unit: the reaches along the path from the root (a node above that is not the traverser's decision and that
+    // neither player's hands reach stops the walk, and the unit is worth 0).
     let mut cut = false;
     if !is_top && du > 0 {
         let mut path = Array::<u32>::new(s.dmax);
@@ -1577,10 +1575,7 @@ fn walk(
             let atrav = ak == ACTION && ((akp >> 8) & 15) == ct;
             let mut go = true;
             if !atrav {
-                go = any_reach(&ro, &mut c, &mut wg, s);
-                if !go {
-                    go = any_reach(&rt, &mut c, &mut wg, s);
-                }
+                go = any_reach(&ro, &rt, &mut c, &mut wg, s);
             }
             if !go {
                 cut = true;
