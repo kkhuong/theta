@@ -49,9 +49,10 @@ features compiled in.
 ## What would settle it (on the Mac)
 
 1. Run the failing command at least twice and keep the whole panic text: `first_difference` prints the path
-   (`.nodes[i]...`) and both values, and `what` names the hand, the run and its `rng_state`.
-2. Replay that hand and `rng_state` alone. A failure that then repeats is a real difference between the live and the file path;
-   one that needs the full suite running points at state shared between tests.
+   (`.nodes[i]...`) and both values, and `what` names the hand's index and the run's arguments.
+2. Replay that hand alone. The `rng_state` of earlier runs comes from a counter all shards share and is not printed, so the
+   panic text may not be enough: print every run's arguments first. A failure that then repeats is a real difference between
+   the live and the file path; one that needs the full suite running points at state shared between tests.
 3. Run it without the `gpu` features too. `THETA_DEVICE=cpu` is not expected to change anything.
 
 ## Independent review (2026-12-23)
