@@ -18,7 +18,7 @@
 
 use super::value;
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use theta_postflop::Game;
 
 /// "oop" -> 0, "ip" -> 1.
@@ -193,7 +193,8 @@ pub fn lock_model(
         (Some(rows), Tally::Locked { label, street, numbers: [(agg_key, t_agg), (fold_key.unwrap_or(""), t_fold)] })
     };
     let notes = game.lock_player_with(p, keep, &f)?;
-    let mut by_kind: HashMap<&'static str, usize> = HashMap::new();
+    // Sorted: the JSON lists the kinds in one order on every run (a HashMap's order changed from process to process).
+    let mut by_kind: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut free = 0usize;
     let mut evidence: Map<String, Value> = Map::new();
     for note in notes.notes {
