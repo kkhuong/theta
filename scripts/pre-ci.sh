@@ -5,7 +5,7 @@
 #
 #   scripts/pre-ci.sh [--ref REF] [--base BASE] [--no-ops] [--no-clippy] [--bin THETA_BINARY]
 #
-#   --ref REF    the commit to check (default HEAD; another commit is extracted to a temporary folder)
+#   --ref REF    the commit to check (default HEAD; another commit is checked out in a temporary detached worktree, removed on exit)
 #   --base BASE  what the push adds to (default origin/main)
 #   --no-ops     skip the docs/operations.md freshness check
 #   --no-clippy  skip the clippy check (it builds the changed crates)
@@ -53,12 +53,15 @@ fi
 git -C "$CODE" rev-parse -q --verify "$base" >/dev/null || { echo "pre-ci: no base $base (git fetch origin)" >&2; exit 2; }
 FMT_BLOCKING=0   # theta-warnings-zero: 1 (rustfmt failures then block, as clippy on added lines does)
 T0=$SECONDS
-W=$(mktemp -d "${TMPDIR:-/tmp}/theta-pre-ci.XXXXXX"); trap 'rm -rf "$W"' EXIT
+W=$(mktemp -d "${TMPDIR:-/tmp}/theta-pre-ci.XXXXXX"); trap 'cleanup' EXIT
+cleanup() { [ -z "${WT:-}" ] || git -C "$CODE" worktree remove --force "$WT" >/dev/null 2>&1; rm -rf "$W"; git -C "$CODE" worktree prune >/dev/null 2>&1; }
 
-# The tree the file-based checks read: the working tree when REF is HEAD, else REF extracted.
+# The tree the file-based checks read: the working tree when REF is HEAD, else REF checked out in a temporary worktree.
 tree=$THETA
 if [ "$sha" != "$(git -C "$CODE" rev-parse HEAD)" ]; then
-  mkdir -p "$W/tree" && git -C "$CODE" archive "$sha" theta | tar -x -C "$W/tree" && tree=$W/tree/theta
+  # a detached worktree, not `git archive`: check-arch (programs.toml names) needs a real repository
+  WT=$W/wt; git -C "$CODE" worktree add -q --detach "$WT" "$sha" >/dev/null 2>&1 || { echo "pre-ci: cannot check out $sha" >&2; exit 2; }
+  tree=$WT/theta
 fi
 # A dirty working tree is what arch reads when REF is HEAD; say so, since CI reads the commit.
 dirty=
