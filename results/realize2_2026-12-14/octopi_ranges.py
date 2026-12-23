@@ -1,6 +1,6 @@
 # snake octopi_ranges.py LINE CODE -> range text of the actor taking CODE at LINE in Octopi's 20bb library
-import json, sys
-d = json.load(open('/Users/kkhuong/Code/poker-coach/reports/charts/octopi/octopi_cev_8max_20bb.json'))
+import os, json, sys
+d = json.load(open(os.path.expanduser('~/Code/poker-coach/reports/charts/octopi/octopi_cev_8max_20bb.json')))
 R = 'AKQJT98765432'
 def rng(line, code, reach=None):
     for k, n in d['nodes'].items():

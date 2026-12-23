@@ -1,4 +1,4 @@
-//! The VAULT reader: Kevin's hand database (`~/Code/hand-vault`; the SQLite file
+//! The VAULT reader: the owner's hand database (`~/Code/hand-vault`; the SQLite file
 //! `~/Library/Application Support/Hand Vault/hand-vault.db`, table `hands`: one row per hand with the whole
 //! hand as JSON), opened **read-only** through the `sqlite3` program (`mode=ro`; when the file's folder
 //! cannot take SQLite's lock files, `immutable=1`), with `query_only` on: nothing is ever written. Study

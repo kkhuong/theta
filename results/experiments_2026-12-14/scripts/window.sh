@@ -3,8 +3,8 @@
 # pause W23's leaf-net data generation (results/leafnet_2026-12-14/PAUSE) and this stream's own
 # long jobs, wait (at most 5 min) for an idle machine, run the E2/E3 timings, resume everything.
 # Retries for up to 12 hours.
-D=/Users/kkhuong/Code/theta/results/experiments_2026-12-14
-P=/Users/kkhuong/Code/theta/results/leafnet_2026-12-14/PAUSE
+D=$(cd "$(dirname "$0")/.." && pwd)
+P=$D/../leafnet_2026-12-14/PAUSE
 quiet() { ! pgrep -x cargo >/dev/null && ! pgrep -x rustc >/dev/null && ! pgrep -f "release/deps/" >/dev/null; }
 mine=""
 resume() { rm -f $P; [ -n "$mine" ] && kill -CONT $mine 2>/dev/null; mine=""; }
