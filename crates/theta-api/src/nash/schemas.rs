@@ -232,7 +232,10 @@ pub(super) fn nash_schema() -> Value {
                 "description": "Enumerated engine: where each iteration's three-way updates run (class preflop.nash; the GPU \
                                 is Metal, build feature gpu). auto: the CPU for now (the GPU is opt-in: fictitious play can split a near tie differently once the last bits differ; theta tune measures it); \
                                 gpu_only: a refusal or a GPU failure is an error. Default THETA_DEVICE, else auto. The \
-                                monte_carlo engine runs on the CPU."
+                                monte_carlo engine (class preflop.mc): the sampled deals' walks run on the GPU (Metal, build feature gpu, \
+                                or CubeCL, feature gpu-cubecl) and the CPU applies their regret updates; auto follows the tuning file's \
+                                measured pick per class and is the CPU without one; HRC's mode, node locks, postflop trees and equity \
+                                realization stay on the CPU (an explicit gpu says why; gpu_only is an error)."
             },
             "max_active": {
                 "type": "integer", "minimum": 2,

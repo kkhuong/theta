@@ -81,7 +81,7 @@ apt-get install -y -qq --no-install-recommends build-essential pkg-config curl c
 GPU_NAME=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1 || true)
 [ -n "$GPU_NAME" ] || GPU_NAME=unknown
 SLUG=$(echo "$GPU_NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/_/g; s/^_//; s/_$//' | cut -c1-40)
-OUT="$THETA/results/preflop_mc_gpu_cloud_$(date -u +%Y-%m-%d)_$SLUG"
+OUT="$THETA/results/gpu_cloud_$(date -u +%Y-%m-%d)_preflop_mc_$SLUG"
 mkdir -p "$OUT/raw"
 echo "$OUT" > "$STATE/outdir"
 say "GPU: $GPU_NAME -> $OUT"
@@ -120,17 +120,17 @@ SLIM="--no-default-features"
 
 say "build: tests and mc_gpu_bench (--features $FEATS, slim)"
 t0=$(date +%s)
-cargo build --release --locked -p theta-preflop $SLIM --features "$FEATS" --example mc_gpu_bench 2>&1 | tail -5
+cargo build --release -p theta-preflop $SLIM --features "$FEATS" --example mc_gpu_bench 2>&1 | tail -5
 echo "build_seconds_bench: $(( $(date +%s) - t0 ))" >> "$OUT/machine.txt"
 t0=$(date +%s)
-cargo test --release --locked -p theta-preflop $SLIM --features "$FEATS" --lib --no-run 2>&1 | tail -3
+cargo test --release -p theta-preflop $SLIM --features "$FEATS" --lib --no-run 2>&1 | tail -3
 echo "build_seconds_tests: $(( $(date +%s) - t0 ))" >> "$OUT/machine.txt"
 BENCH=$CARGO_TARGET_DIR/release/examples/mc_gpu_bench
 
 set +e
 for rt in wgpu cuda; do
   say "tests on CubeCL $rt: the kernel against the safe twin and the CPU"
-  THETA_CUBECL_RUNTIME=$rt THETA_GPU_TEST=1 cargo test --release --locked -p theta-preflop $SLIM --features "$FEATS" --lib -- mc_gpu \
+  THETA_CUBECL_RUNTIME=$rt THETA_GPU_TEST=1 cargo test --release -p theta-preflop $SLIM --features "$FEATS" --lib -- mc_gpu \
     --nocapture --test-threads 1 > "$OUT/raw/tests_$rt.txt" 2>&1
   echo "tests_${rt}_exit: $?" >> "$OUT/machine.txt"
   grep -E '^test |test result|preflop mc kernel on|gap' "$OUT/raw/tests_$rt.txt" | tee "$OUT/tests_${rt}_summary.txt"

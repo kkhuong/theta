@@ -197,11 +197,23 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   100 iterations; `results/preflop_gpu_2026-12-22`), so `auto` never takes the GPU there, whatever a tuning file says.
   Flushes with little work (fewer than `nash_gpu::GPU_MIN_WORK` changed × present class pairs) stay on the CPU, where
   a launch would cost more than the work. Refused: HRC's mode (exact
-  bits), the Monte Carlo engine (the CPU only; a `device` other than `auto` / `cpu` is an error there), a machine
-  without Metal. `gpu_only` makes a refusal or a GPU failure an error; under `gpu` / `auto` a GPU failure mid-solve
+  bits), a machine without Metal. `gpu_only` makes a refusal or a GPU failure an error; under `gpu` / `auto` a GPU failure mid-solve
   goes on on the CPU from that iteration (nothing of the failed step is used) and `run.gpu_failure` says so. The
   answer has a `run` block (`device`, `device_note`, `device_warning`, `gpu_kernel`, `gpu_failure`) when the device was
   asked for, the GPU took part, or the decision has a note.
+- **On the GPU** (Monte Carlo engine, 2026-12-23): the same `device` argument. Class
+  `preflop.mc/<players>/preflop/<size>/<chipev|icm>/none/f32+tree=<pushfold|raise>`. A batch of sampled deals (up to
+  16,384, growing with the deals done, `THETA_MC_GPU_BATCH`) is dealt, evaluated and walked on the GPU against a snapshot of the
+  regrets, one thread per deal (Metal with build feature `gpu` on a Mac, CubeCL with `gpu-cubecl`: CUDA, Vulkan,
+  DX12); the CPU then applies the regret updates in a fixed order with the engine's own f64 store, so a seed gives the same hand
+  on every device and run. It is a different sample from the CPU engine's (its own random stream, batches of deals that
+  do not see each other's updates), so the bar is the CPU's own seed-to-seed spread (results/preflop_mc_gpu_2026-12-23).
+  `auto` follows the tuning file (`theta tune` measures `preflop.mc` classes: 6-max chip EV and 6-handed ICM push/fold,
+  more in `--thorough`); no file or an unmeasured class: the CPU. Refused (the CPU, with the reason): HRC's mode, node locks
+  and frequency locks, betting after the flop, a subtree calculation, equity realization, an abstraction other than the
+  hand classes, more than 16 runouts, no device. `gpu_only` makes a refusal or a GPU failure an error; a failure mid-run
+  under `gpu` / `auto` goes on on the CPU from that batch (`run.gpu_failure`). Branches (`add_branch`, `solve_branch`) and
+  live sessions keep the CPU.
 - **Memory before a build:** `preflop_memory` (`{"nash": {...}}`) gives the RAM the game needs (`ram.needed_bytes`, the
   tree, the tables and the program; `fits` against the memory limit), the GPU and its memory, and `solve_on`. theta's
   preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no
@@ -2169,7 +2181,7 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
 | `batch.device` | `THETA_BATCH_DEVICE` (`cpu`/`both`) | CPU workers only | `postflop_report` `device: auto`: `{"flop": "both"}` runs a GPU worker beside the CPU worker (measured on a 4-flop report, `theta tune` and `--thorough`; not by `--quick`) |
-| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; extras `+alg=fp|cfrplus+tree=pushfold|raise`; measured by `theta tune`, the CPU kept: the GPU is opt-in), `preflop.mc` / `preflop.fgs` (the CPU, `preflop.mc/*`, until they have a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact` (`preflop.nash`: `none` or `folded`); storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
+| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; extras `+alg=fp|cfrplus+tree=pushfold|raise`; measured by `theta tune`, the CPU kept: the GPU is opt-in), `preflop.mc` (the Monte Carlo engine's deals, §5 "On the GPU"; extra `+tree=pushfold|raise`; measured by `theta tune`, the CPU kept without a measurement) / `preflop.fgs` (the CPU, `preflop.fgs/*`, until it has a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact` (`preflop.nash`: `none` or `folded`); storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,

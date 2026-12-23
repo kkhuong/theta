@@ -86,10 +86,17 @@ Not scheduled yet:
   within the CPU's one-step spread. **Preflop** (plan item 9): the first preflop kernel landed 2026-12-22 (branch
   `theta-preflop-gpu`, class `preflop.nash`): the enumerated engine's three-way updates of each iteration on Metal in
   double-float (theta-preflop `nash_gpu`; results/preflop_gpu_2026-12-22, design note for the rest in
-  handoff theta-2026-12-22/preflop-gpu.md); CubeCL for it, `preflop.mc` and `preflop.fgs` still answer "the CPU: no
-  preflop GPU kernel yet" (`theta_runtime::device::decide_preflop`). Monte Carlo: start from GTOpen's preflop Monte Carlo on the GPU (its 1.61, 1.63 and
-  1.64: packed sample tables, equal ranges built once, big games in parts, one piece or parts chosen by the game's
-  size), done Theta's way, with credit and a NOTICE entry if any code is copied (Apache-2.0).
+  handoff theta-2026-12-22/preflop-gpu.md); CubeCL for it and `preflop.fgs` still answer "the CPU: no
+  preflop GPU kernel yet" (`theta_runtime::device::decide_preflop`). **Monte Carlo (class `preflop.mc`) landed 2026-12-23**
+  (branch `theta-preflop-mc-gpu`, results/preflop_mc_gpu_2026-12-23): one thread per sampled deal deals, evaluates and
+  walks the tree against a frozen snapshot of the regrets and logs its updates; the CPU applies the log in a fixed order
+  with its own f64 store (no float atomics, same hand for a seed on every device). A safe Rust twin, CubeCL (done and tested
+  on lavapipe here; NVIDIA numbers in the results) and Metal (`mc.metal`; checked against the twin as C++ here, **not yet run
+  on a Mac**: the owner's M3 Pro runs the command in the results README) share one host plan. Written from the task's
+  description of GTOpen's preflop Monte Carlo (its 1.61, 1.63 and 1.64: packed sample tables, equal ranges built once, big
+  games in parts, one piece or parts chosen by the game's size): the clone was not in the cloud checkout, so no code was
+  read or copied. Left: the tuned picks on the Mac and the NVIDIA box, node locks, postflop trees and subtree calculations on
+  the GPU, the apply step on the device, and FGS.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
 - **Study speed: Fast mode and Default mode (decided 2026-12-17).** On a tournament break a player needs answers in seconds; at
@@ -441,7 +448,8 @@ Not scheduled yet:
     (paired-f32 emulation costs ~10-20x per operation); consumer NVIDIA cards run f64 at 1/64 rate; only data-centre
     cards (A100 / H100) are fast at it.
   - Monte Carlo sampled CFR uses f64 atomic adds (none in Metal) and a walk that branches differently per deal: a GPU
-    version is a new algorithm, a research item.
+    version is a new algorithm, a research item. (Done 2026-12-23 as the batched variant: the deals of a batch walk a
+    frozen snapshot, the updates are applied by the CPU in a fixed order; results/preflop_mc_gpu_2026-12-23.)
   - Preflop solves already take seconds (9-handed FGS 11.6 s, enumerated nash6 1.5 s after the 2026-12-20 speed work).
   - Effort if revisited: enumerated on A100/H100 via CubeCL ~2-3 days; FGS ~3-5 days; Mac paired-f32 versions +2-3
     days each with unknown gain; Monte Carlo 1-2 weeks; plus tests and upkeep for every later preflop feature.
