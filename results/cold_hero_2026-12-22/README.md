@@ -48,4 +48,5 @@ A re-solve stopped short (cancelled or out of iterations) leaves the hero's stra
 nothing: the run says so (`cold_restart_warning`) instead of restoring the old strategy (a copy of the hero's regrets
 and every strategy sum would cost up to the tree's size again in memory).
 
-Flop: see raw/flop.jsonl when present (the run was still going at hand-back; the turn and river decide the default).
+Flop: not measured. The flop run (reference to 0.1 %, up to 2000 iterations) gave no line in 1 h 40 min on the shared
+machine and was stopped to free memory for the gate; the turn and river decide the default.
