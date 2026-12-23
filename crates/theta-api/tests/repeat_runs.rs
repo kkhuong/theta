@@ -198,7 +198,8 @@ fn report_spot() -> Value {
 
 /// The cases whose main call the solve cache answers.
 fn cached_case(name: &str) -> bool {
-    !matches!(name, "preflop against a model" | "UPI" | "tables")
+    // auto sizing solves its trees itself, not through the solve cache.
+    !matches!(name, "preflop against a model" | "UPI" | "tables" | "auto sizing")
 }
 
 #[test]
