@@ -120,7 +120,7 @@ pub fn decode_board_table(bytes: &[u8]) -> Result<Vec<f32>, String> {
     if raw.len() != PAIRS * BINS * 3 * 4 {
         return Err(format!("bunching board table: {} bytes of values, expected {}", raw.len(), PAIRS * BINS * 3 * 4));
     }
-    let values: Vec<f32> = raw.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+    let values: Vec<f32> = raw.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
     if values.iter().any(|v| !v.is_finite()) {
         return Err("bunching board table: a value is not finite".into());
     }
@@ -411,8 +411,8 @@ pub fn two_way_parts(results: &[f64], folders: &[FolderModel], board: Option<&Bo
             // Keep the pair's frequency: the board moves outcomes, not how often the hands meet.
             let sum: f64 = out.iter().sum();
             let fix = if sum > 0.0 { frequency / sum } else { 0.0 };
-            for k in 0..3 {
-                out[k] *= fix * m;
+            for o in &mut out {
+                *o *= fix * m;
             }
             table[(a * N + b) * 3..(a * N + b) * 3 + 3].copy_from_slice(&out);
             if a != b {

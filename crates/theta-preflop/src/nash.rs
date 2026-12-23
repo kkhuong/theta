@@ -1666,6 +1666,11 @@ const BUNCHING_OUTWEIGH: f64 = 0.5;
 /// it by a few parts in 100,000; rebuilding only then skips most late iterations.
 const BUNCHING_REFRESH: f64 = 0.002;
 
+/// A bunched end's folders: (decision node, child index of the fold) on the way to it.
+type Folders = Vec<(usize, usize)>;
+/// A bunching table and its per-class normalisation, shared by the ends with the same folders.
+type SharedTable = (Arc<Vec<f64>>, Arc<Vec<f64>>);
+
 impl Outweigh {
     fn of(bunching: Bunching) -> Self {
         match bunching {
@@ -2524,9 +2529,9 @@ impl Solver {
         let compat = self.setup.compat;
         // Ends with the same folders (the same fold actions on the way) share one table: one job per folder
         // set, then every end of the set takes the result.
-        let mut jobs: Vec<(Vec<(usize, usize)>, Vec<Hands>)> = Vec::new();
+        let mut jobs: Vec<(Folders, Vec<Hands>)> = Vec::new();
         let mut ends: Vec<(usize, usize)> = Vec::new();
-        let mut job_of: HashMap<Vec<(usize, usize)>, usize> = HashMap::new();
+        let mut job_of: HashMap<Folders, usize> = HashMap::new();
         for (index, node) in self.nodes.iter().enumerate() {
             let NodeKind::End(End { bunch: Some(b), .. }) = &node.kind else { continue };
             if let Some(&j) = job_of.get(&b.folders) {
@@ -2583,7 +2588,7 @@ impl Solver {
             });
             slots.into_iter().map(|s| s.into_inner().unwrap().expect("every table was built")).collect()
         };
-        let built: Vec<(Arc<Vec<f64>>, Arc<Vec<f64>>)> = built.into_iter().map(|t| (Arc::new(t.table), Arc::new(t.norm))).collect();
+        let built: Vec<SharedTable> = built.into_iter().map(|t| (Arc::new(t.table), Arc::new(t.norm))).collect();
         for (index, j) in ends {
             let NodeKind::End(end) = &mut self.nodes[index].kind else { unreachable!() };
             let b = end.bunch.as_mut().expect("job for a bunched end");
