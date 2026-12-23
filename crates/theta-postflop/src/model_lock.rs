@@ -337,9 +337,12 @@ mod tests {
         assert!(g.fully_locked(1) && !g.fully_locked(0));
     }
 
+    /// One lock: (path, strategy bits, mask, strategy sums' bits).
+    type LockBits = (String, Vec<u32>, Vec<bool>, Vec<u32>);
+
     /// Every lock of the tree in walk order: (path, strategy bits, mask), and the strategy sums' bits.
-    fn locks_of(g: &Game) -> Vec<(String, Vec<u32>, Vec<bool>, Vec<u32>)> {
-        fn go(n: &Node, path: String, out: &mut Vec<(String, Vec<u32>, Vec<bool>, Vec<u32>)>) {
+    fn locks_of(g: &Game) -> Vec<LockBits> {
+        fn go(n: &Node, path: String, out: &mut Vec<LockBits>) {
             match n {
                 Node::Action(a) => {
                     if let Some(l) = a.strategy_lock() {
@@ -404,9 +407,12 @@ mod tests {
         }
     }
 
+    /// One decision: (player, regrets, strategy sums, lock).
+    type Row = (usize, Vec<f32>, Vec<f32>, Option<Vec<f32>>);
+
     /// Every decision's (player, regrets, strategy sums, lock), in walk order.
-    fn rows_of(g: &Game) -> Vec<(usize, Vec<f32>, Vec<f32>, Option<Vec<f32>>)> {
-        fn go(n: &Node, out: &mut Vec<(usize, Vec<f32>, Vec<f32>, Option<Vec<f32>>)>) {
+    fn rows_of(g: &Game) -> Vec<Row> {
+        fn go(n: &Node, out: &mut Vec<Row>) {
             match n {
                 Node::Action(a) => {
                     out.push((a.player, a.regrets.to_vec(), a.strat_sum.to_vec(), a.strategy_lock().map(|l| l.strategy.clone())));

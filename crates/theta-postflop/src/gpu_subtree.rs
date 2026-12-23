@@ -1575,11 +1575,14 @@ mod tests {
     use crate::tree::TreeConfig;
     use std::cell::{Cell, RefCell};
 
+    /// A change to a plan, made once.
+    type Tamper = Box<dyn FnOnce(&mut Plan)>;
+
     thread_local! {
         /// Skip the bounds check (`build`): the path before reduced trees were checked, for the same-bits test.
         pub(super) static UNCHECKED: Cell<bool> = const { Cell::new(false) };
         /// A change to the next plan `build` makes (one entry out of range), taken by that build.
-        static TAMPER: RefCell<Option<Box<dyn FnOnce(&mut Plan)>>> = RefCell::new(None);
+        static TAMPER: RefCell<Option<Tamper>> = RefCell::new(None);
     }
 
     pub(super) fn tamper(mut plan: Plan) -> Plan {
@@ -1635,7 +1638,8 @@ mod tests {
             let ms = (p.nodes[v].lc & 0xFF_FFFF) as usize - 1;
             (p.mir[ms] > 0).then_some(ms + 1)
         }
-        let cases: [(&str, fn(&mut Plan) -> bool); 8] = [
+        type Breaker = fn(&mut Plan) -> bool;
+        let cases: [(&str, Breaker); 8] = [
             ("an orbit entry past the row", |p| {
                 if masked(p).is_none() || p.orb.is_empty() {
                     return false;
