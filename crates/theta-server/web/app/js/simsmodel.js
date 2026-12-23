@@ -107,7 +107,7 @@ export function orderActions(list) {
 }
 
 /**
- * A postflop action as theta writes it: bets bNN (amount), raises rNN (raise-to amount; NN = the raise as % of the pot
+ * A postflop action as theta writes it: bets bNN (amount), raises rNN (raise to, the street total `street_to`; NN = the raise as % of the pot
  * after calling, Pio's convention, which postflop_node's pct_pot already is), all-in with the chips behind.
  */
 export function postflopLabel(a, behind = null) {
@@ -116,7 +116,7 @@ export function postflopLabel(a, behind = null) {
   if (a.action === 'call') return `Call ${bb(a.amount)}`;
   if (a.allin) return `All-in ${bb(behind ?? a.to ?? a.amount)}`;
   if (a.action === 'bet') return `b${Math.round(a.pct_pot)} (${bb(a.amount)})`;
-  if (a.action === 'raise') return `r${Math.round(a.pct_pot)} (${bb(a.to ?? a.amount)})`;
+  if (a.action === 'raise') return `r${Math.round(a.pct_pot)} (${bb(a.street_to ?? a.to ?? a.amount)})`;
   return a.label || a.action;
 }
 /** The short form of the same label (the grid's legend chips, the combo table's columns): b20, r33, All-in. */

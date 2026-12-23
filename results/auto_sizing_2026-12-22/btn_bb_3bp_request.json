@@ -1,0 +1,30 @@
+{
+ "spot": {
+  "board": "Ks7d2c",
+  "pot": 23.5,
+  "stack": 88,
+  "oop_range": "QQ+,AK,AQs,AJs,A5s-A4s,KQs,KJs,76s,65s,AQo",
+  "ip_range": "JJ-77,AQs-ATs,KQs,KJs,QJs,JTs,T9s,98s,AQo,AJo,KQo",
+  "bets": {
+   "turn": {
+    "bet": "75,a",
+    "raise": "a"
+   },
+   "river": {
+    "bet": "75,a",
+    "raise": "a"
+   }
+  },
+  "cap": 3,
+  "accuracy": 1.0,
+  "max_iterations": 600,
+  "threads": 3
+ },
+ "max_bets": 2,
+ "max_raises": 1,
+ "rounds": 2,
+ "bb": 1,
+ "handle": "auto-3bp",
+ "preset": "gtow_mtt8_100",
+ "pot_type": "3bp"
+}

@@ -144,7 +144,9 @@
               "allin": false,
               "amount": 50.0,
               "to": 50.0,
+              "street_to": 50.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 50 (50%)",
               "frequency": 0.996764505,
               "ev": 82.4799888
@@ -487,7 +489,9 @@
               "allin": false,
               "amount": 50.0,
               "to": 50.0,
+              "street_to": 50.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 50 (50%)",
               "frequency": 0.996764505,
               "ev": 82.4799888
@@ -782,7 +786,9 @@
             "allin": false,
             "amount": 170.0,
             "to": 170.0,
+            "street_to": 170.0,
             "pct_pot": 60.0,
+            "size": "r60",
             "label": "Raise 170 (60%)",
             "frequency": 0.000470718107,
             "ev": 119.111655
@@ -1328,7 +1334,9 @@
               "allin": false,
               "amount": 50.0,
               "to": 50.0,
+              "street_to": 50.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 50 (50%)",
               "frequency": 0.996763427,
               "ev": 82.4799827
@@ -1668,7 +1676,9 @@
               "allin": false,
               "amount": 50.0,
               "to": 50.0,
+              "street_to": 50.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 50 (50%)",
               "frequency": 0.996882709,
               "ev": 82.4787725
@@ -1955,7 +1965,9 @@
             "allin": false,
             "amount": 50.0,
             "to": 50.0,
+            "street_to": 50.0,
             "pct_pot": 50.0,
+            "size": "b50",
             "label": "Bet 50 (50%)",
             "frequency": 0.116144906,
             "ev": 46.1136212
@@ -2398,7 +2410,9 @@
             "allin": false,
             "amount": 50.0,
             "to": 50.0,
+            "street_to": 50.0,
             "pct_pot": 50.0,
+            "size": "b50",
             "label": "Bet 50 (50%)",
             "frequency": 0.996882709,
             "ev": 82.4787725
@@ -2746,7 +2760,9 @@
               "allin": false,
               "amount": 50.0,
               "to": 50.0,
+              "street_to": 50.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 50 (50%)",
               "frequency": 0.996764505,
               "ev": 82.4799888

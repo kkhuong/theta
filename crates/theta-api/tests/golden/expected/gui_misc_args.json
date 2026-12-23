@@ -827,7 +827,9 @@
               "allin": false,
               "amount": 3.3,
               "to": 3.3,
+              "street_to": 3.3,
               "pct_pot": 33.0,
+              "size": "b33",
               "label": "Bet 3.30 (33%)",
               "frequency": 0.333333343,
               "ev": 12.9433339
@@ -838,7 +840,9 @@
               "allin": false,
               "amount": 7.5,
               "to": 7.5,
+              "street_to": 7.5,
               "pct_pot": 75.0,
+              "size": "b75",
               "label": "Bet 7.50 (75%)",
               "frequency": 0.333333343,
               "ev": 12.9166671

@@ -1,0 +1,1254 @@
+//! `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing, done Theta's way).
+//!
+//! For each decision slot (street x player x kind: bet, donk, first raise) the spot is solved with a rich menu,
+//! every size is ranked by how often it is used and by the EV its player loses when it is removed, and the best
+//! `max_bets` / `max_raises` sizes are kept. The loss of a removal is measured, not guessed from frequency: the
+//! player's strategy at every decision of the slot is nodelocked to the reduced strategy (each hand's share of the
+//! removed size moves to the nearest kept size, by ratio of the % of the pot) and the opponent best-responds; the
+//! loss is the opponent's best-response gain over the same measure on the rich solve (so the player's own solve
+//! noise cancels out). Sizes are dropped one at a time, cheapest first (greedy backward elimination).
+//!
+//! Rounds: the tree is solved again with the kept sizes and their neighbours in the menu, and the sizes chosen
+//! again, until two rounds agree (or `rounds`). Bets are chosen first (the raise menu meanwhile `r55` and all-in),
+//! then raises (with the chosen bets). The last solve uses the chosen sizes only: its EV against the rich solves is
+//! the EV lost, per player, in bb and in % of the pot, beside both solves' exploitability (their error bars).
+//!
+//! Sizes: `bNN` = NN % of the pot before the bet (dead money included); `rNN` = the call plus NN % of the pot after
+//! calling (PioSOLVER's and GTO Wizard's convention, `tests/sizing_rules.rs` in theta-postflop). Re-raises (the
+//! second raise of a street and later) are all-in only in every tree here. Streets after the focus ones keep the
+//! spot's own menus. Chip EV, f32 storage.
+
+use super::*;
+use std::collections::BTreeMap;
+use std::time::Instant;
+use theta_postflop::tree::{Action, ActionNode, Node};
+use theta_postflop::Game;
+
+const STREET_NAMES: [&str; 3] = ["flop", "turn", "river"];
+/// GTO Wizard's library and the owner's list (2026-12-22): small b20 / b25 for 3-bet pots, b70 / b80 beside b75.
+const DEFAULT_BETS: &str = "20,25,33,50,70,75,80,100,125,150,200,a";
+/// The call plus 33 / 55 / 83 / 120 % of the pot after calling, and all-in: GTO Wizard's deep-stack raise menu on
+/// the flop and turn (check-raises, raises of leads and re-raises alike). Against a b33: about 2.2x, 2.9x, 3.9x, 5.2x.
+const DEFAULT_RAISES: &str = "33,55,83,120,a";
+
+/// One street of a preset: the rich menus auto sizing chooses from, and whether the street plays one size per slot.
+#[derive(Clone, Debug, PartialEq)]
+struct StreetPreset {
+    bet: &'static str,
+    lead: &'static str,
+    raise: &'static str,
+    single: bool,
+}
+
+const fn sp(
+    bet: &'static str,
+    lead: &'static str,
+    raise: &'static str,
+    single: bool,
+) -> StreetPreset {
+    StreetPreset {
+        bet,
+        lead,
+        raise,
+        single,
+    }
+}
+
+/// Preset names, for the schema and errors.
+pub const PRESETS: [&str; 6] = [
+    "theta",
+    "gtow_mtt8_100",
+    "gtow_mtt8_40",
+    "gtow_mtt8_20",
+    "gtow_hu_60",
+    "gtow_simple",
+];
+
+/// A preset's menus per street (flop, turn, river) for a pot type ("srp", "3bp", "4bp"). The gtow_* presets are the
+/// size menus of GTO Wizard's pre-solved libraries (read 2026-12-22, sizes only; all-in is in every menu): flop and turn
+/// fixed menus, the river one dynamic size per slot. "theta" is the rich default (b70 and b80 beside GTO Wizard's sizes,
+/// on the owner's list), the river single-size like GTO Wizard's. "gtow_simple" is the 6-max Simple library's one
+/// size per node on every street, chosen from the theta menu.
+fn preset_menus(name: &str, pot_type: &str) -> Result<[StreetPreset; 3], String> {
+    let deep_r = "33,55,83,120";
+    let t = DEFAULT_BETS;
+    let p = match (name, pot_type) {
+        ("theta", _) => [
+            sp(t, t, DEFAULT_RAISES, false),
+            sp(t, t, DEFAULT_RAISES, false),
+            sp(t, t, DEFAULT_RAISES, true),
+        ],
+        ("gtow_simple", _) => [
+            sp(t, t, DEFAULT_RAISES, true),
+            sp(t, t, DEFAULT_RAISES, true),
+            sp(t, t, DEFAULT_RAISES, true),
+        ],
+        ("gtow_mtt8_100", "srp") => [
+            sp("33,66,100,150", "33", deep_r, false),
+            sp("20,33,55,83,125,200,300", "20,50", deep_r, false),
+            sp("50,75,100", "50,75,100", "33,75,150", true),
+        ],
+        ("gtow_mtt8_100", "3bp") => [
+            sp("10,25,50,75,100,150", "10,25,50,75,100,150", deep_r, false),
+            sp("10,25,50,75,100,150", "15,40", deep_r, false),
+            sp("50,75,100", "50,75,100", "a", true),
+        ],
+        ("gtow_mtt8_100", "4bp") => [
+            sp("10,25,50,75,100", "10,25,50,75,100", "33,55", false),
+            sp("10,25", "15", "a", false),
+            sp("50,75", "50,75", "a", true),
+        ],
+        ("gtow_mtt8_40", "srp") => [
+            sp("20,33,55,83,125", "33", "33,55", false),
+            sp("20,33,55,83,125,200", "20,50", "33,55", false),
+            sp("20,50,75,100", "20,50,75,100", "33,75", true),
+        ],
+        ("gtow_mtt8_40", "3bp") => [
+            sp("10,25,50,75,100", "10,25,50,75,100", "33,55", false),
+            sp("10,25,50,75,100", "15", "33,55", false),
+            sp("20,50", "20,50", "a", true),
+        ],
+        ("gtow_mtt8_20", "srp") => [
+            sp("33,55,83,125", "33", "33,55", false),
+            sp("33,55,83,125,200", "33", "33,55", false),
+            sp("20,75", "20,75", "a", true),
+        ],
+        ("gtow_mtt8_20", "3bp") => [
+            sp("10,25,50,75", "10,25,50,75", "25,40", false),
+            sp("10,25,50,75", "15,40", "25,40", false),
+            sp("50", "50", "a", true),
+        ],
+        ("gtow_hu_60", "srp") => [
+            sp("25,38,49,75,100,151", "38,75", "35,55,83,120", false),
+            sp("25,50,75,100,150,300", "33", "35,55,83,120", false),
+            sp("50,75", "50,75", "75,150", true),
+        ],
+        ("gtow_hu_60", "3bp") => [
+            sp("10,25,50,75,100", "10,25,50,75,100", deep_r, false),
+            sp("10,25,50,75", "15,40", "33,55", false),
+            sp("20,75", "20,75", "50", true),
+        ],
+        (n, pt) if PRESETS.contains(&n) => {
+            return Err(format!(
+                "preset {n}: no {pt} menus (srp, 3bp; gtow_mtt8_100 also 4bp)"
+            ))
+        }
+        (n, _) => return Err(format!("preset {n:?}: one of {}", PRESETS.join(", "))),
+    };
+    Ok(p)
+}
+
+/// "flop", "turn,river" or ["turn", "river"] as street indices (0 flop .. 2 river), sorted.
+fn street_list(v: &Value, what: &str) -> Result<Vec<usize>, String> {
+    let list: Vec<String> = match v {
+        Value::String(s) => s
+            .split([',', ' '])
+            .filter(|x| !x.is_empty())
+            .map(String::from)
+            .collect(),
+        Value::Array(x) => x
+            .iter()
+            .filter_map(|y| y.as_str().map(String::from))
+            .collect(),
+        _ => return Err(format!("{what}: \"flop\" or a list")),
+    };
+    let mut out = vec![];
+    for s in list {
+        out.push(
+            STREET_NAMES
+                .iter()
+                .position(|x| *x == s)
+                .ok_or(format!("{what}: unknown street {s}"))?,
+        );
+    }
+    out.sort_unstable();
+    out.dedup();
+    Ok(out)
+}
+/// The raise menu while bets are chosen.
+const BET_STAGE_RAISES: &str = "55,a";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Args {
+    spot: Value,
+    #[serde(default)]
+    streets: Option<Value>,
+    #[serde(default)]
+    bets: Option<Value>,
+    #[serde(default)]
+    raises: Option<Value>,
+    #[serde(default)]
+    max_bets: Option<usize>,
+    #[serde(default)]
+    max_raises: Option<usize>,
+    #[serde(default)]
+    rounds: Option<usize>,
+    #[serde(default)]
+    accuracy: Option<f64>,
+    #[serde(default)]
+    max_iterations: Option<u64>,
+    #[serde(default)]
+    bb: Option<f64>,
+    #[serde(default)]
+    min_use: Option<f64>,
+    #[serde(default)]
+    choose_raises: Option<bool>,
+    #[serde(default)]
+    handle: Option<String>,
+    #[serde(default)]
+    preset: Option<String>,
+    #[serde(default)]
+    pot_type: Option<String>,
+    #[serde(default)]
+    single: Option<Value>,
+    #[serde(default)]
+    allin: Option<String>,
+}
+
+pub fn schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["spot"],
+        "properties": {
+            "spot": {"type": "object", "description": "postflop_solve's arguments (board, pot, stack, ranges; bets for the streets not chosen here, cap, chip_unit, rake...). Chip EV only."},
+            "streets": {"description": "The streets to choose sizes for, in order: \"flop\", \"turn\", \"river\" or a list (default: the board's street). Each later street is chosen with the earlier ones' sizes; every street rich at once would build a far bigger tree."},
+            "preset": {"type": "string", "enum": PRESETS, "default": "theta", "description": format!("The rich menus per street. theta: bets \"{DEFAULT_BETS}\", raises \"{DEFAULT_RAISES}\" on every street, one size per slot on the river. gtow_*: GTO Wizard's library menus (MTT 8-max 100/40/20bb, heads-up 60bb; per pot_type), the river one size per slot. gtow_simple: one size per slot on every street.")},
+            "pot_type": {"type": "string", "enum": ["srp", "3bp", "4bp"], "default": "srp", "description": "Which of a gtow_* preset's menus."},
+            "bets": {"type": ["string", "array"], "description": "The bet (and donk) menu on every focus street, % of the pot, \"a\" for all-in; replaces the preset's."},
+            "raises": {"type": ["string", "array"], "description": "The first-raise menu on every focus street, the call plus % of the pot after calling, \"a\" for all-in; replaces the preset's. Re-raises are all-in only."},
+            "single": {"description": "Streets that keep one size per slot (a dynamic size, chosen per spot), beside the all-in: \"river\" (default from the preset), a list, or [] for none."},
+            "allin": {"type": "string", "enum": ["always", "choose"], "default": "always", "description": "always: the all-in stays in every menu and does not count toward max_bets / max_raises (GTO Wizard's trees); choose: it is a size like the others."},
+            "max_bets": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2, "description": "Bet sizes kept per slot (all-in counts as one)."},
+            "max_raises": {"type": "integer", "minimum": 1, "maximum": 3, "default": 1, "description": "First-raise sizes kept per slot (all-in counts as one)."},
+            "rounds": {"type": "integer", "minimum": 1, "maximum": 5, "default": 2, "description": "Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree."},
+            "accuracy": {"type": "number", "description": "Every solve's target, % of the pot (default: the spot's, else 0.5)."},
+            "max_iterations": {"type": "integer"},
+            "bb": {"type": "number", "default": 1, "description": "Chips per big blind, for the bb figures."},
+            "min_use": {"type": "number", "default": 0.002, "description": "Sizes used less than this share of the slot's decisions are dropped before any measure."},
+            "handle": {"type": "string", "description": "The simplified solve's handle (default: a new one)."},
+            "choose_raises": {"type": "boolean", "default": true, "description": "Also choose the first-raise sizes (false: the focus streets raise r55 or all-in, the bet stage's menu)."},
+        }
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+enum Size {
+    Pct(f64),
+    AllIn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum Kind {
+    Bet,
+    Donk,
+    Raise,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct Slot {
+    street: usize,
+    player: usize,
+    kind: Kind,
+}
+
+impl Slot {
+    fn name(&self) -> String {
+        format!(
+            "{} {} {}",
+            STREET_NAMES[self.street],
+            if self.player == 0 { "OOP" } else { "IP" },
+            match self.kind {
+                Kind::Bet => "bet",
+                Kind::Donk => "donk",
+                Kind::Raise => "raise",
+            }
+        )
+    }
+}
+
+fn label(kind: Kind, s: Size) -> String {
+    match s {
+        Size::AllIn => "allin".into(),
+        Size::Pct(p) => format!(
+            "{}{}",
+            if kind == Kind::Raise { 'r' } else { 'b' },
+            fmt_pct(p)
+        ),
+    }
+}
+
+/// A menu as `bets` text, the all-in as a size far over any stack, which the tree builder turns into the all-in. Not
+/// "a": "a" in any of a player's menus on a street turns on the all-in for that player's bets, donks and raises alike
+/// (`StreetSizes::allin`), so a slot that dropped the all-in would get it back from another slot's menu.
+fn menu_text(m: &[Size]) -> String {
+    m.iter()
+        .map(|s| match s {
+            Size::AllIn => ALLIN.to_string(),
+            Size::Pct(p) => format!("{p}"),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// A size (% of the pot) no stack reaches: the builder makes it the all-in.
+const ALLIN: &str = "100000";
+
+/// "20,33,a" or [20, 33, "a"] as sizes, sorted, all-in last.
+fn parse_menu(v: &Value, what: &str) -> Result<Vec<Size>, String> {
+    let toks = size_tokens(v, what)?;
+    let mut out: Vec<Size> = toks
+        .iter()
+        .map(|t| {
+            if t == "a" {
+                Ok(Size::AllIn)
+            } else {
+                t.parse::<f64>()
+                    .map(Size::Pct)
+                    .map_err(|e| format!("{what}: {t}: {e}"))
+            }
+        })
+        .collect::<Result<_, _>>()?;
+    out.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    out.dedup();
+    if out.is_empty() {
+        return Err(format!("{what}: no sizes"));
+    }
+    Ok(out)
+}
+
+/// A size's place on one scale for "nearest": the log of the % of the pot (all-in: its % at the decision).
+fn scale(s: Size, allin_pct: f64) -> f64 {
+    match s {
+        Size::Pct(p) => p.max(1e-6).ln(),
+        Size::AllIn => allin_pct.max(1e-6).ln(),
+    }
+}
+
+/// One decision of a slot, as the walks find it.
+struct Seen {
+    slot: Slot,
+    /// Per action: the menu size it plays (None: check, call, fold).
+    sizes: Vec<Option<Size>>,
+    /// The all-in's % of the pot at this decision.
+    allin_pct: f64,
+    /// The check or call: where a removed size's share goes when no size is kept (never the fold).
+    passive: usize,
+    /// Chance of reaching it (cards) x both players' reach mass.
+    weight: f64,
+    /// The acting player's average strategy (action-major) and reach per hand.
+    avg: Vec<f32>,
+    reach: Vec<f32>,
+}
+
+#[derive(Clone)]
+struct St {
+    s0: f64,
+    new_street: bool,
+    bets: u32,
+    last: Option<usize>,
+    prev: Option<usize>,
+}
+
+/// The decision's slot and each action's menu size, when it is in `menus`.
+fn classify(
+    a: &ActionNode,
+    st: &St,
+    cfg: &theta_postflop::tree::TreeConfig,
+    menus: &BTreeMap<Slot, Vec<Size>>,
+) -> Option<(Slot, Vec<Option<Size>>, f64)> {
+    let street = a.board.len().checked_sub(3)?;
+    let p = a.player;
+    let o = 1 - p;
+    let facing = a.actions.iter().any(|x| matches!(x, Action::Fold));
+    let kind = if facing {
+        if st.bets != 1 {
+            return None;
+        }
+        Kind::Raise
+    } else if p == 0 && st.prev == Some(1) && st.bets == 0 {
+        Kind::Donk
+    } else {
+        Kind::Bet
+    };
+    let slot = Slot {
+        street,
+        player: p,
+        kind,
+    };
+    let menu = menus.get(&slot)?;
+    let sb = [a.invested[0] - st.s0, a.invested[1] - st.s0];
+    let pot_now = cfg.pot + a.invested[0] + a.invested[1];
+    let f = sb[o] - sb[p];
+    let all_in = cfg.eff_stack - st.s0;
+    let pct_of = |t: f64| {
+        if f > 1e-9 {
+            (t - sb[o]) / (pot_now + f) * 100.0
+        } else {
+            (t - sb[p]) / pot_now * 100.0
+        }
+    };
+    let allin_pct = pct_of(all_in);
+    let sizes = a
+        .actions
+        .iter()
+        .map(|x| match *x {
+            Action::Bet(t) if t >= all_in - 1e-6 => Some(Size::AllIn),
+            Action::Bet(t) => {
+                let pct = pct_of(t);
+                menu.iter()
+                    .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None })
+                    .min_by(|x, y| (x - pct).abs().partial_cmp(&(y - pct).abs()).unwrap())
+                    .map(Size::Pct)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    sizes
+        .iter()
+        .any(Option::is_some)
+        .then_some((slot, sizes, allin_pct))
+}
+
+fn average(a: &ActionNode, n: usize) -> Vec<f32> {
+    let k = a.actions.len();
+    let mut out = vec![0f32; k * n];
+    for h in 0..n {
+        let sum: f32 = (0..k).map(|i| a.strat_sum[i * n + h].max(0.0)).sum();
+        for i in 0..k {
+            out[i * n + h] = if sum > 0.0 {
+                a.strat_sum[i * n + h].max(0.0) / sum
+            } else {
+                1.0 / k as f32
+            };
+        }
+    }
+    out
+}
+
+/// Every decision of the slots in `menus` (depth first, built cards only: a mirrored card is read through its twin),
+/// with the reach mass of both players and the chance of the cards. Nothing below the last focus street is walked.
+fn collect(g: &Game, menus: &BTreeMap<Slot, Vec<Size>>) -> Vec<Seen> {
+    let deepest = menus.keys().map(|s| s.street).max().unwrap_or(0) + 3;
+    let mut out = vec![];
+    let st = St {
+        s0: 0.0,
+        new_street: true,
+        bets: 0,
+        last: None,
+        prev: None,
+    };
+    let reach = [g.t.weights[0].clone(), g.t.weights[1].clone()];
+    walk_seen(g, &g.root, st, reach, 1.0, deepest, menus, &mut out);
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn walk_seen(
+    g: &Game,
+    n: &Node,
+    mut st: St,
+    reach: [Vec<f32>; 2],
+    chance: f64,
+    deepest: usize,
+    menus: &BTreeMap<Slot, Vec<Size>>,
+    out: &mut Vec<Seen>,
+) {
+    match n {
+        Node::Action(a) => {
+            if a.board.len() > deepest {
+                return;
+            }
+            if st.new_street {
+                st.s0 = a.invested[0];
+                st.new_street = false;
+            }
+            let p = a.player;
+            let nh = g.t.hands[p].len();
+            let avg = average(a, nh);
+            if let Some((slot, sizes, allin_pct)) = classify(a, &st, &g.cfg, menus) {
+                let w = chance
+                    * reach[0].iter().map(|&x| x as f64).sum::<f64>()
+                    * reach[1].iter().map(|&x| x as f64).sum::<f64>();
+                out.push(Seen {
+                    slot,
+                    sizes,
+                    allin_pct,
+                    passive: passive_action(&a.actions),
+                    weight: w,
+                    avg: avg.clone(),
+                    reach: reach[p].clone(),
+                });
+            }
+            for (i, (act, ch)) in a.actions.iter().zip(a.children.iter()).enumerate() {
+                let mut r = reach.clone();
+                for (h, x) in r[p].iter_mut().enumerate() {
+                    *x *= avg[i * nh + h];
+                }
+                let mut s = st.clone();
+                if matches!(act, Action::Bet(_)) {
+                    s.bets += 1;
+                    s.last = Some(p);
+                }
+                walk_seen(g, ch, s, r, chance, deepest, menus, out);
+            }
+        }
+        Node::Chance(c) => {
+            if c.board.len() >= deepest {
+                return;
+            }
+            let st = St {
+                s0: st.s0,
+                new_street: true,
+                bets: 0,
+                last: None,
+                prev: st.last,
+            };
+            for (i, ch) in c.built_children().iter().enumerate() {
+                let twins = 1 + c.mirrors.iter().filter(|m| m.rep == i).count();
+                walk_seen(
+                    g,
+                    ch,
+                    st.clone(),
+                    reach.clone(),
+                    chance * c.weight * twins as f64,
+                    deepest,
+                    menus,
+                    out,
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Writes `rows[i]` (an average strategy, action-major) into the strategy sums of the i-th decision `collect` found
+/// (same walk, same order).
+fn write_rows(g: &mut Game, menus: &BTreeMap<Slot, Vec<Size>>, rows: &[Option<Vec<f32>>]) {
+    let deepest = menus.keys().map(|s| s.street).max().unwrap_or(0) + 3;
+    let cfg = g.cfg.clone();
+    let mut i = 0usize;
+    let st = St {
+        s0: 0.0,
+        new_street: true,
+        bets: 0,
+        last: None,
+        prev: None,
+    };
+    walk_write(&mut g.root, st, deepest, menus, &cfg, rows, &mut i);
+}
+
+fn walk_write(
+    n: &mut Node,
+    mut st: St,
+    deepest: usize,
+    menus: &BTreeMap<Slot, Vec<Size>>,
+    cfg: &theta_postflop::tree::TreeConfig,
+    rows: &[Option<Vec<f32>>],
+    i: &mut usize,
+) {
+    match n {
+        Node::Action(a) => {
+            if a.board.len() > deepest {
+                return;
+            }
+            if st.new_street {
+                st.s0 = a.invested[0];
+                st.new_street = false;
+            }
+            if classify(a, &st, cfg, menus).is_some() {
+                if let Some(Some(row)) = rows.get(*i) {
+                    a.strat_sum.copy_from_slice(row);
+                }
+                *i += 1;
+            }
+            let p = a.player;
+            let acts: Vec<Action> = a.actions.iter().copied().collect();
+            for (act, ch) in acts.iter().zip(a.children.iter_mut()) {
+                let mut s = st.clone();
+                if matches!(act, Action::Bet(_)) {
+                    s.bets += 1;
+                    s.last = Some(p);
+                }
+                walk_write(ch, s, deepest, menus, cfg, rows, i);
+            }
+        }
+        Node::Chance(c) => {
+            if c.board.len() >= deepest {
+                return;
+            }
+            let st = St {
+                s0: st.s0,
+                new_street: true,
+                bets: 0,
+                last: None,
+                prev: st.last,
+            };
+            for ch in c.built_children_mut().iter_mut() {
+                walk_write(ch, st.clone(), deepest, menus, cfg, rows, i);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `seen`'s strategy with the sizes in `removed` taken out: each hand's share of a removed size goes to the nearest
+/// kept size on the % scale (check or call where the decision keeps none).
+/// The check (first to act) or the call (facing a bet) of a decision.
+fn passive_action(actions: &[Action]) -> usize {
+    actions
+        .iter()
+        .position(|a| matches!(a, Action::Check | Action::Call))
+        .unwrap_or(0)
+}
+
+fn reduced_row(seen: &Seen, nh: usize, removed: &[Size]) -> Vec<f32> {
+    let k = seen.sizes.len();
+    let mut row = seen.avg.clone();
+    let kept: Vec<usize> = (0..k)
+        .filter(|&i| seen.sizes[i].is_some_and(|s| !removed.contains(&s)))
+        .collect();
+    let passive = seen.passive;
+    for j in 0..k {
+        let Some(s) = seen.sizes[j] else { continue };
+        if !removed.contains(&s) {
+            continue;
+        }
+        let x = scale(s, seen.allin_pct);
+        let to = kept
+            .iter()
+            .copied()
+            .min_by(|&a, &b| {
+                let d = |i: usize| (scale(seen.sizes[i].unwrap(), seen.allin_pct) - x).abs();
+                d(a).partial_cmp(&d(b)).unwrap()
+            })
+            .unwrap_or(passive);
+        for h in 0..nh {
+            row[to * nh + h] += row[j * nh + h];
+            row[j * nh + h] = 0.0;
+        }
+    }
+    row
+}
+
+/// The opponent's best-response value (chips per hand pair) against the current strategies.
+fn br_value(g: &Game, o: usize) -> Result<f64, String> {
+    let (ev, w) = g.node_hand_values("r:0", o, true)?;
+    let s: f64 = ev
+        .iter()
+        .zip(&w)
+        .filter(|(e, w)| **w > 0.0 && e.is_finite())
+        .map(|(e, w)| e * w)
+        .sum();
+    Ok(s / g.pair_weight())
+}
+
+/// One slot's choice on a solved game.
+struct Choice {
+    kept: Vec<Size>,
+    /// Use of every menu size present (share of the slot's decisions, reach weighted).
+    usage: Vec<(Size, f64)>,
+    /// Sizes dropped in order with the slot's loss (chips) when dropped.
+    dropped: Vec<(Size, f64, &'static str)>,
+    /// The player's loss with every dropped size removed at once (chips).
+    loss: f64,
+}
+
+fn choose(
+    g: &mut Game,
+    menus: &BTreeMap<Slot, Vec<Size>>,
+    focus: &[Slot],
+    max_of: impl Fn(Slot) -> usize,
+    min_use: f64,
+    allin_always: bool,
+) -> Result<BTreeMap<Slot, Choice>, String> {
+    let seen = collect(g, menus);
+    let base_br = [br_value(g, 0)?, br_value(g, 1)?];
+    let mut out = BTreeMap::new();
+    for &slot in focus {
+        let idx: Vec<usize> = (0..seen.len()).filter(|&i| seen[i].slot == slot).collect();
+        if idx.is_empty() {
+            continue;
+        }
+        let nh = g.t.hands[slot.player].len();
+        // Use per size: reach-weighted frequency over the slot's decisions.
+        let mut used: BTreeMap<String, (Size, f64)> = BTreeMap::new();
+        let mut total = 0.0;
+        for &i in &idx {
+            let s = &seen[i];
+            let mass: f64 = s.reach.iter().map(|&x| x as f64).sum();
+            if mass <= 0.0 {
+                continue;
+            }
+            total += s.weight;
+            for (a, size) in s.sizes.iter().enumerate() {
+                let Some(size) = size else { continue };
+                let f: f64 = (0..nh)
+                    .map(|h| s.reach[h] as f64 * s.avg[a * nh + h] as f64)
+                    .sum::<f64>()
+                    / mass;
+                used.entry(label(slot.kind, *size))
+                    .or_insert((*size, 0.0))
+                    .1 += f * s.weight;
+            }
+        }
+        let mut usage: Vec<(Size, f64)> = used
+            .into_values()
+            .map(|(s, u)| (s, if total > 0.0 { u / total } else { 0.0 }))
+            .collect();
+        usage.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        let max = max_of(slot);
+        let mut kept: Vec<Size> = usage.iter().map(|u| u.0).collect();
+        // With `allin_always` the all-in stays in every menu (GTO Wizard's trees): never dropped, not counted.
+        let free = |s: &Size| allin_always && *s == Size::AllIn;
+        let counted = |kept: &[Size]| kept.iter().filter(|s| !free(s)).count();
+        let mut removed: Vec<Size> = vec![];
+        let mut dropped = vec![];
+        let o = 1 - slot.player;
+        let measure = |g: &mut Game, removed: &[Size]| -> Result<f64, String> {
+            let mut rows: Vec<Option<Vec<f32>>> = vec![None; seen.len()];
+            for &i in &idx {
+                rows[i] = Some(reduced_row(&seen[i], nh, removed));
+            }
+            write_rows(g, menus, &rows);
+            let v = br_value(g, o);
+            // Back to the solved strategy (its average, normalised: the same strategy for every reader).
+            for &i in &idx {
+                rows[i] = Some(seen[i].avg.clone());
+            }
+            write_rows(g, menus, &rows);
+            Ok(v? - base_br[o])
+        };
+        // Barely used sizes first, least used first, while more than `max` remain.
+        let mut by_use = usage.clone();
+        by_use.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        for (s, u) in by_use {
+            if counted(&kept) <= max || u >= min_use {
+                break;
+            }
+            if free(&s) {
+                continue;
+            }
+            kept.retain(|x| *x != s);
+            removed.push(s);
+            dropped.push((s, f64::NAN, "barely used"));
+        }
+        while counted(&kept) > max {
+            let mut best: Option<(Size, f64)> = None;
+            for &s in kept.iter().filter(|s| !free(s)) {
+                let mut r = removed.clone();
+                r.push(s);
+                let loss = measure(g, &r)?;
+                if best.is_none_or(|b| loss < b.1) {
+                    best = Some((s, loss));
+                }
+            }
+            let (s, loss) = best.unwrap();
+            kept.retain(|x| *x != s);
+            removed.push(s);
+            dropped.push((s, loss, "least EV lost"));
+        }
+        let loss = if removed.is_empty() {
+            0.0
+        } else {
+            measure(g, &removed)?
+        };
+        out.insert(
+            slot,
+            Choice {
+                kept,
+                usage,
+                dropped,
+                loss,
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// The spot's bets object with the focus streets' menus.
+fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
+    let mut spot = base.clone();
+    let bets = spot
+        .as_object_mut()
+        .unwrap()
+        .entry("bets")
+        .or_insert(json!({}));
+    if !bets.is_object() {
+        *bets = json!({});
+    }
+    for (slot, m) in menus {
+        let who = if slot.player == 0 { "oop" } else { "ip" };
+        let street = STREET_NAMES[slot.street];
+        if !bets[who].is_object() {
+            bets[who] = json!({});
+        }
+        if !bets[who][street].is_object() {
+            bets[who][street] = json!({});
+        }
+        let text = menu_text(m);
+        match slot.kind {
+            Kind::Bet => bets[who][street]["bet"] = json!(text),
+            Kind::Donk => bets[who][street]["donk"] = json!(text),
+            // The first raise from the menu, every later raise all-in.
+            Kind::Raise => bets[who][street]["raise"] = json!(format!("{text} | {ALLIN}")),
+        }
+    }
+    spot
+}
+
+/// A solve's figures (the tree itself is dropped as soon as its sizes are chosen: one big tree in memory at a time).
+#[derive(Clone, Copy)]
+struct Figures {
+    ev: [f64; 2],
+    exploitability_pct: f64,
+    iterations: u64,
+    seconds: f64,
+    nodes: f64,
+}
+
+struct Solved {
+    spot: Spot,
+    fig: Figures,
+}
+
+fn solve(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Result<Solved, String> {
+    let t = Instant::now();
+    let v = spot_with(base, menus);
+    let a: SolveArgs = crate::parse(&v)?;
+    let (spot, info) = build_and_solve(&a, None)?;
+    let r = &spot.results;
+    let fig = Figures {
+        ev: r.ev,
+        exploitability_pct: r.exploitability / spot.scale * 100.0,
+        iterations: spot.iterations,
+        seconds: t.elapsed().as_secs_f64(),
+        nodes: info["tree"]["nodes"].as_f64().unwrap_or(0.0),
+    };
+    Ok(Solved { spot, fig })
+}
+
+/// The kept sizes and their neighbours in `menu`.
+fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
+    let mut out: Vec<Size> = vec![];
+    for (i, s) in menu.iter().enumerate() {
+        let near = kept.contains(s)
+            || menu.get(i + 1).is_some_and(|x| kept.contains(x))
+            || (i > 0 && kept.contains(&menu[i - 1]));
+        if near {
+            out.push(*s);
+        }
+    }
+    out
+}
+
+pub fn run(args: &Value) -> Result<Output, String> {
+    let a: Args = crate::parse(args)?;
+    let started = Instant::now();
+    let mut base = with_presets(&a.spot)?;
+    let m = base.as_object_mut().ok_or("spot: an object")?;
+    for k in ["equity", "table", "bunching"] {
+        if m.get(k).is_some_and(|v| !v.is_null()) {
+            return Err(format!(
+                "postflop_auto_sizing measures chip EV: spot.{k} is not supported yet"
+            ));
+        }
+    }
+    for k in [
+        "handle",
+        "save",
+        "estimate_only",
+        "mode",
+        "low_memory",
+        "algorithm",
+        "runout_bets",
+        "tree_preset",
+    ] {
+        m.remove(k);
+    }
+    // The measures read the f32 strategy sums.
+    m.insert("storage".into(), json!("f32"));
+    m.entry("chip_unit").or_insert(json!(0.01));
+    if let Some(x) = a.accuracy {
+        m.insert("accuracy".into(), json!(x));
+    }
+    m.entry("accuracy").or_insert(json!(0.5));
+    if let Some(x) = a.max_iterations {
+        m.insert("max_iterations".into(), json!(x));
+    }
+    let board: String = m
+        .get("board")
+        .and_then(Value::as_str)
+        .ok_or("spot: board")?
+        .split_whitespace()
+        .collect();
+    let root_street = (board.len() / 2).clamp(3, 5) - 3;
+    let pot = m.get("pot").and_then(Value::as_f64).ok_or("spot: pot")?;
+    let bb = a.bb.unwrap_or(1.0);
+    if bb.is_nan() || bb <= 0.0 {
+        return Err("bb: chips per big blind, above 0".into());
+    }
+    let streets: Vec<usize> = match &a.streets {
+        None => vec![root_street],
+        Some(v) => street_list(v, "streets")?,
+    };
+    if let Some(&s) = streets.iter().find(|&&s| s < root_street) {
+        return Err(format!(
+            "streets: the {} is before the board's street",
+            STREET_NAMES[s]
+        ));
+    }
+    if streets.is_empty() {
+        return Err("streets: none".into());
+    }
+    // The rich menus per street: the preset's (default "theta"), `bets` / `raises` over every street.
+    let preset_name = a.preset.clone().unwrap_or_else(|| "theta".into());
+    let pot_type = a.pot_type.clone().unwrap_or_else(|| "srp".into());
+    let preset = preset_menus(&preset_name, &pot_type)?;
+    let mut bet_m: Vec<Vec<Size>> = vec![];
+    let mut lead_m: Vec<Vec<Size>> = vec![];
+    let mut raise_m: Vec<Vec<Size>> = vec![];
+    for (i, st) in preset.iter().enumerate() {
+        let what = |k: &str| format!("preset {preset_name} {pot_type} {} {k}", STREET_NAMES[i]);
+        bet_m.push(match &a.bets {
+            Some(v) => parse_menu(v, "bets")?,
+            None => parse_menu(&json!(st.bet), &what("bet"))?,
+        });
+        lead_m.push(match &a.bets {
+            Some(v) => parse_menu(v, "bets")?,
+            None => parse_menu(&json!(st.lead), &what("lead"))?,
+        });
+        raise_m.push(match &a.raises {
+            Some(v) => parse_menu(v, "raises")?,
+            None => parse_menu(&json!(st.raise), &what("raise"))?,
+        });
+    }
+    let allin_always = match a.allin.as_deref() {
+        None | Some("always") => true,
+        Some("choose") => false,
+        Some(x) => return Err(format!("allin: \"always\" or \"choose\", not {x:?}")),
+    };
+    for m in bet_m
+        .iter_mut()
+        .chain(lead_m.iter_mut())
+        .chain(raise_m.iter_mut())
+    {
+        if allin_always && !m.contains(&Size::AllIn) {
+            m.push(Size::AllIn);
+        }
+    }
+    // Streets with one dynamic size per slot (GTO Wizard's rivers): default the river, or the preset's.
+    let single: Vec<usize> = match &a.single {
+        None => (0..3).filter(|&i| preset[i].single).collect(),
+        Some(v) => street_list(v, "single")?,
+    };
+    let stage_raises = parse_menu(&json!(BET_STAGE_RAISES), "raises")?;
+    let max_bets = a.max_bets.unwrap_or(2).clamp(1, 3);
+    let max_raises = a.max_raises.unwrap_or(1).clamp(1, 3);
+    let max_of = |s: Slot| {
+        if single.contains(&s.street) {
+            1
+        } else if s.kind == Kind::Raise {
+            max_raises
+        } else {
+            max_bets
+        }
+    };
+    let rounds = a.rounds.unwrap_or(2).clamp(1, 5);
+    let min_use = a.min_use.unwrap_or(0.002).max(0.0);
+    let choose_raises = a.choose_raises.unwrap_or(true);
+
+    // Menus of every focus slot: rich bets (and donks after the root street), stage raises.
+    let mut picks: BTreeMap<Slot, Vec<Size>> = BTreeMap::new();
+    let mut stages = vec![];
+    for &street in &streets {
+        for stage in ["bets", "raises"] {
+            if stage == "raises" && !choose_raises {
+                continue;
+            }
+            let mut menus: BTreeMap<Slot, Vec<Size>> = picks.clone();
+            let mut focus = vec![];
+            for p in 0..2 {
+                let bet = Slot {
+                    street,
+                    player: p,
+                    kind: Kind::Bet,
+                };
+                let raise = Slot {
+                    street,
+                    player: p,
+                    kind: Kind::Raise,
+                };
+                let donk = Slot {
+                    street,
+                    player: p,
+                    kind: Kind::Donk,
+                };
+                let has_donk = p == 0 && street > root_street;
+                if stage == "bets" {
+                    menus.insert(bet, bet_m[street].clone());
+                    focus.push(bet);
+                    if has_donk {
+                        menus.insert(donk, lead_m[street].clone());
+                        focus.push(donk);
+                    }
+                    menus.insert(raise, stage_raises.clone());
+                } else {
+                    menus.insert(raise, raise_m[street].clone());
+                    focus.push(raise);
+                }
+            }
+            let rich_menus = menus.clone();
+            let mut round_log = vec![];
+            let mut rich: Option<Figures> = None;
+            let mut prev: Option<BTreeMap<Slot, Vec<Size>>> = None;
+            for round in 1..=rounds {
+                let solved = solve(&base, &menus)?;
+                let choice = solved.spot.engine.with_game(|g| {
+                    g.sync_isomorphic();
+                    choose(g, &menus, &focus, max_of, min_use, allin_always)
+                })??;
+                let chosen: BTreeMap<Slot, Vec<Size>> =
+                    choice.iter().map(|(s, c)| (*s, c.kept.clone())).collect();
+                round_log.push(round_json(
+                    round,
+                    &solved.fig,
+                    &choice,
+                    pot,
+                    bb,
+                    &menus,
+                    &focus,
+                ));
+                let stable = prev.as_ref() == Some(&chosen);
+                // The next round's tree: the kept sizes and their neighbours in the rich menu.
+                let mut next = menus.clone();
+                for (s, k) in &chosen {
+                    next.insert(*s, with_neighbours(k, &rich_menus[s]));
+                }
+                if rich.is_none() {
+                    rich = Some(solved.fig);
+                }
+                drop(solved);
+                prev = Some(chosen);
+                // Two rounds agree, or the next round would solve the same tree again.
+                if stable || next == menus {
+                    break;
+                }
+                menus = next;
+            }
+            let chosen = prev.unwrap_or_default();
+            for s in &focus {
+                if let Some(k) = chosen.get(s) {
+                    picks.insert(*s, k.clone());
+                }
+            }
+            // Raises not chosen yet stay the stage menu in the next stage's tree.
+            if stage == "bets" {
+                for p in 0..2 {
+                    picks.insert(
+                        Slot {
+                            street,
+                            player: p,
+                            kind: Kind::Raise,
+                        },
+                        stage_raises.clone(),
+                    );
+                }
+            }
+            stages.push((street, stage, rich.unwrap(), round_log));
+        }
+    }
+    // The simplified tree.
+    let simple = solve(&base, &picks)?;
+    let mut stage_json = vec![];
+    let mut text_rows = vec![];
+    for (street, stage, rich, rounds) in &stages {
+        let lost = [rich.ev[0] - simple.fig.ev[0], rich.ev[1] - simple.fig.ev[1]];
+        stage_json.push(json!({
+            "street": STREET_NAMES[*street], "stage": stage,
+            "rich": solved_json(rich, pot, bb),
+            "ev_lost": ev_lost_json(lost, pot, bb),
+            "rounds": rounds,
+        }));
+        text_rows.push(format!(
+            "{} {}: EV lost vs the rich tree OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot); rich exploitability {:.2}% pot",
+            STREET_NAMES[*street], stage, lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, rich.exploitability_pct
+        ));
+    }
+    let chosen_json: Vec<Value> = picks
+        .iter()
+        .filter(|(s, _)| streets.contains(&s.street) && (choose_raises || s.kind != Kind::Raise))
+        .map(|(s, k)| json!({"street": STREET_NAMES[s.street], "player": if s.player == 0 { "OOP" } else { "IP" }, "kind": format!("{:?}", s.kind).to_lowercase(),
+                            "sizes": k.iter().map(|x| label(s.kind, *x)).collect::<Vec<_>>()}))
+        .collect();
+    // Use of the chosen sizes in the simplified solve.
+    let usage = simple.spot.engine.with_game(|g| {
+        g.sync_isomorphic();
+        let seen = collect(g, &picks);
+        let mut by: BTreeMap<Slot, BTreeMap<String, f64>> = BTreeMap::new();
+        let mut totals: BTreeMap<Slot, f64> = BTreeMap::new();
+        for s in &seen {
+            let nh = g.t.hands[s.slot.player].len();
+            let mass: f64 = s.reach.iter().map(|&x| x as f64).sum();
+            if mass <= 0.0 {
+                continue;
+            }
+            *totals.entry(s.slot).or_default() += s.weight;
+            for (a, size) in s.sizes.iter().enumerate() {
+                if let Some(size) = size {
+                    let f: f64 = (0..nh)
+                        .map(|h| s.reach[h] as f64 * s.avg[a * nh + h] as f64)
+                        .sum::<f64>()
+                        / mass;
+                    *by.entry(s.slot)
+                        .or_default()
+                        .entry(label(s.slot.kind, *size))
+                        .or_default() += f * s.weight;
+                }
+            }
+        }
+        by.into_iter()
+            .map(|(s, m)| {
+                let t = totals[&s];
+                (
+                    s,
+                    m.into_iter()
+                        .map(|(k, v)| (k, if t > 0.0 { v / t } else { 0.0 }))
+                        .collect::<BTreeMap<_, _>>(),
+                )
+            })
+            .collect::<BTreeMap<Slot, BTreeMap<String, f64>>>()
+    })?;
+    let chosen_json: Vec<Value> = chosen_json
+        .into_iter()
+        .map(|mut c| {
+            let slot = picks.keys().find(|s| {
+                STREET_NAMES[s.street] == c["street"]
+                    && (if s.player == 0 { "OOP" } else { "IP" }) == c["player"]
+                    && format!("{:?}", s.kind).to_lowercase() == c["kind"]
+            });
+            if let Some(u) = slot.and_then(|s| usage.get(s)) {
+                c["use"] = json!(u
+                    .iter()
+                    .map(|(k, v)| (k.clone(), json!((v * 1000.0).round() / 1000.0)))
+                    .collect::<Map<String, Value>>());
+            }
+            c
+        })
+        .collect();
+    let first_rich = &stages[0].2;
+    let lost = [
+        first_rich.ev[0] - simple.fig.ev[0],
+        first_rich.ev[1] - simple.fig.ev[1],
+    ];
+    let handle = register(a.handle.clone(), simple.spot);
+    let simple_json = solved_json(&simple.fig, pot, bb);
+    let total_s = started.elapsed().as_secs_f64();
+    let json = json!({
+        "chosen": chosen_json,
+        "ev_lost": ev_lost_json(lost, pot, bb),
+        "simplified": simple_json,
+        "rich": solved_json(first_rich, pot, bb),
+        "stages": stage_json,
+        "handle": handle,
+        "seconds": r3(total_s),
+        "settings": {"preset": preset_name, "pot_type": pot_type,
+                     "menus": streets.iter().map(|&s| json!({"street": STREET_NAMES[s],
+                         "bets": bet_m[s].iter().map(|x| label(Kind::Bet, *x)).collect::<Vec<_>>(),
+                         "leads": lead_m[s].iter().map(|x| label(Kind::Donk, *x)).collect::<Vec<_>>(),
+                         "raises": raise_m[s].iter().map(|x| label(Kind::Raise, *x)).collect::<Vec<_>>(),
+                         "single_size": single.contains(&s)})).collect::<Vec<_>>(),
+                     "allin": if allin_always { "always" } else { "choose" }, "max_bets": max_bets, "max_raises": max_raises, "rounds": rounds,
+                     "min_use": min_use, "bb": bb, "streets": streets.iter().map(|&s| STREET_NAMES[s]).collect::<Vec<_>>(), "bet_stage_raises": BET_STAGE_RAISES,
+                     "reraises": "all-in only", "units": "chip EV"},
+        "method": "Per slot (street, player, bet / donk / first raise): solve with the rich menu, drop sizes one at a time by the EV their player loses \
+                   when the slot's decisions are nodelocked to the strategy without the size (its share moved to the nearest kept size) and the opponent \
+                   best-responds; re-solve with the kept sizes and their neighbours until two rounds agree; bets first (raises r55 and all-in), then \
+                   raises. ev_lost: EV in the first rich tree minus EV in the simplified tree, per player (positive = that player is worse off).",
+    });
+    let mut text = String::from("Auto sizing (chip EV)\n");
+    text.push_str("street  player  kind   sizes            use\n");
+    for c in json["chosen"].as_array().unwrap() {
+        let sizes: Vec<&str> = c["sizes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        let use_txt: Vec<String> = c["use"]
+            .as_object()
+            .map(|m| {
+                m.iter()
+                    .map(|(k, v)| format!("{k} {:.0}%", v.as_f64().unwrap_or(0.0) * 100.0))
+                    .collect()
+            })
+            .unwrap_or_default();
+        text.push_str(&format!(
+            "{:<7} {:<7} {:<6} {:<16} {}\n",
+            c["street"].as_str().unwrap_or(""),
+            c["player"].as_str().unwrap_or(""),
+            c["kind"].as_str().unwrap_or(""),
+            sizes.join(" "),
+            use_txt.join(", ")
+        ));
+    }
+    text.push_str(&format!(
+        "EV lost vs the rich tree: OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot)\nexploitability: rich {:.2}% pot, simplified {:.2}% pot; {:.0} s; handle {}\n",
+        lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, first_rich.exploitability_pct, simple.fig.exploitability_pct, total_s, json["handle"].as_str().unwrap_or("")
+    ));
+    for r in text_rows {
+        text.push_str(&r);
+        text.push('\n');
+    }
+    Ok(Output { json, text })
+}
+
+fn r3(x: f64) -> Value {
+    if x.is_finite() {
+        json!((x * 1000.0).round() / 1000.0)
+    } else {
+        Value::Null
+    }
+}
+
+fn ev_json(ev: [f64; 2], pot: f64, bb: f64) -> Value {
+    json!({"oop_bb": r3(ev[0] / bb), "ip_bb": r3(ev[1] / bb), "oop_pct_pot": r3(ev[0] / pot * 100.0), "ip_pct_pot": r3(ev[1] / pot * 100.0)})
+}
+
+fn ev_lost_json(lost: [f64; 2], pot: f64, bb: f64) -> Value {
+    json!({"oop_bb": r3(lost[0] / bb), "ip_bb": r3(lost[1] / bb), "oop_pct_pot": r3(lost[0] / pot * 100.0), "ip_pct_pot": r3(lost[1] / pot * 100.0)})
+}
+
+fn solved_json(s: &Figures, pot: f64, bb: f64) -> Value {
+    json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes})
+}
+
+fn round_json(
+    round: usize,
+    s: &Figures,
+    choice: &BTreeMap<Slot, Choice>,
+    pot: f64,
+    bb: f64,
+    menus: &BTreeMap<Slot, Vec<Size>>,
+    focus: &[Slot],
+) -> Value {
+    let slots: Vec<Value> = focus
+        .iter()
+        .filter_map(|slot| {
+            let c = choice.get(slot)?;
+            Some(json!({
+                "slot": slot.name(),
+                "menu": menus[slot].iter().map(|x| label(slot.kind, *x)).collect::<Vec<_>>(),
+                "kept": c.kept.iter().map(|x| label(slot.kind, *x)).collect::<Vec<_>>(),
+                "use": c.usage.iter().map(|(x, u)| (label(slot.kind, *x), r3(*u))).collect::<Map<String, Value>>(),
+                "dropped": c.dropped.iter().map(|(x, l, why)| json!({"size": label(slot.kind, *x), "ev_lost_bb": r3(*l / bb), "ev_lost_pct_pot": r3(*l / pot * 100.0), "why": why})).collect::<Vec<_>>(),
+                "nodelocked_loss_bb": r3(c.loss / bb),
+                "nodelocked_loss_pct_pot": r3(c.loss / pot * 100.0),
+            }))
+        })
+        .collect();
+    json!({"round": round, "solve": solved_json(s, pot, bb), "slots": slots})
+}
+
+#[cfg(test)]
+#[path = "auto_sizing_tests.rs"]
+mod tests;
