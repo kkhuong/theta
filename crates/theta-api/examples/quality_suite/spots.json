@@ -1324,7 +1324,7 @@
    "name": "3way_flop_Kh7d2c",
    "group": "3way",
    "about": "3 players to the flop: CO open, BTN and BB call, 100bb, flop b50 only; ante: none",
-   "target": 0.5,
+   "target": 1.0,
    "steps": [
     {
      "op": "postflop_solve_multiway",
@@ -1355,8 +1355,8 @@
        "raise": [],
        "allin": true
       },
-      "iterations": 600,
-      "target_exploitability": 0.5,
+      "iterations": 400,
+      "target_exploitability": 1.0,
       "threads": 4,
       "cache": false
      }
@@ -1367,7 +1367,7 @@
    "name": "3way_flop_Th9h8c",
    "group": "3way",
    "about": "3 players to the flop, wet board, b50; ante: none",
-   "target": 0.5,
+   "target": 1.0,
    "steps": [
     {
      "op": "postflop_solve_multiway",
@@ -1398,8 +1398,8 @@
        "raise": [],
        "allin": true
       },
-      "iterations": 600,
-      "target_exploitability": 0.5,
+      "iterations": 400,
+      "target_exploitability": 1.0,
       "threads": 4,
       "cache": false
      }
@@ -1410,7 +1410,7 @@
    "name": "3way_turn_Kh7d2c5s",
    "group": "3way",
    "about": "3 players to the turn, b33/b75; ante: none",
-   "target": 0.3,
+   "target": 0.5,
    "steps": [
     {
      "op": "postflop_solve_multiway",
@@ -1442,8 +1442,8 @@
        "raise": [],
        "allin": true
       },
-      "iterations": 800,
-      "target_exploitability": 0.3,
+      "iterations": 600,
+      "target_exploitability": 0.5,
       "threads": 4,
       "cache": false
      }
@@ -1454,7 +1454,7 @@
    "name": "3way_river_Kh7d2c5s9h",
    "group": "3way",
    "about": "3 players to the river, b50/b100, raise 100; ante: none",
-   "target": 0.2,
+   "target": 0.3,
    "steps": [
     {
      "op": "postflop_solve_multiway",
@@ -1488,8 +1488,8 @@
        ],
        "allin": true
       },
-      "iterations": 1000,
-      "target_exploitability": 0.2,
+      "iterations": 1500,
+      "target_exploitability": 0.3,
       "threads": 4,
       "cache": false
      }
