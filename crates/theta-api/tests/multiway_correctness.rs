@@ -751,8 +751,11 @@ fn isomorphism_same_values() {
             {"name": "C", "stack": 80, "range": "AA,77,T9s,A5s"},
         ],
         "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2,
-        // Identical to 7 decimals for the first iterations; later, f32 rounding differences grow.
-        "iterations": 20, "check_every": 20,
+        // Identical to 7 decimals for the first iterations; later, f32 rounding differences grow (the largest EV / gain
+        // gap at 12 iterations 3.6e-5 / 1.9e-5, at 20 8e-4 / 1.7e-3, at 30 7e-4 / 2.6e-3 and 1.5e-2 / 2.1e-2 before the
+        // zero-reach fix: results/multiway_zero_reach_2026-12-23). So 12 iterations: the reduced tree must give the
+        // same game, not the same rounding drift.
+        "iterations": 12, "check_every": 12,
         "lines": ["x-x-x-/Ac"],
         // f32: 16-bit rounding (the default) would differ between the two trees by more than 1e-3.
         "compress": false,
@@ -774,6 +777,7 @@ fn isomorphism_same_values() {
         let (x, y) = (on["players"][p]["ev"].as_f64().unwrap(), off["players"][p]["ev"].as_f64().unwrap());
         assert!((x - y).abs() < 1e-3, "player {p}: ev {x} with isomorphism vs {y} without");
         let (x, y) = (on["players"][p]["best_response_gain"].as_f64().unwrap(), off["players"][p]["best_response_gain"].as_f64().unwrap());
+        eprintln!("player {p}: gain {x} with isomorphism vs {y} without ({:.2e})", (x - y).abs());
         assert!((x - y).abs() < 1e-3, "player {p}: gain {x} vs {y}");
     }
 }

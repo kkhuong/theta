@@ -389,6 +389,21 @@ pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: 
     gap
 }
 
+/// The zero-reach river of `multiway::solver::zero_reach_tests` (decisions of a traverser below lines some opponent
+/// no longer reaches, results/multiway_zero_reach_2026-12-23) on the backend against the CPU: `check_solve` at 100
+/// iterations, after making sure the CPU solve reaches such decisions.
+pub(crate) fn check_zero_reach(name: &str, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) -> Gap3 {
+    use crate::multiway::solver::zero_reach_tests::{dead_own_decisions, river};
+    let mut g = river();
+    for _ in 0..100 {
+        g.iterate();
+    }
+    let dead = dead_own_decisions(&g);
+    eprintln!("{name}: {dead} decisions below lines an opponent left at iteration 100");
+    assert!(dead > 0, "{name}: the spot reaches no such decision");
+    check_solve(name, &river, 100, false, solve, 0.2)
+}
+
 /// One iteration from the same state, along a low-memory solve (`gpu` runs the game to an iteration count). On this
 /// river a whole solve cannot be compared: its last iterate at 60 iterations ends 0.07 to 2.9 % of the pot from the
 /// converged EVs on the CPU alone when the starting weights move by 1e-6 (`gpu3_low_memory_spread`), so it is compared
@@ -468,7 +483,7 @@ pub(crate) fn twin_asymmetry(g: &Game) -> (f64, usize) {
 /// The twin check (the 2-player GPU's drift guard, for 3-way): `iters` iterations of `spot`'s reduced tree with
 /// `solve` (the backend); `low`: the low-memory last iterate. Suit twins end with the same strategies (within
 /// `twin_tol` in probability, and no further apart than the CPU's own reduced solve leaves them plus `twin_tol`), and
-/// the reduced solve's EVs and gains agree with the backend's and the CPU's full-tree solves within `bar_pct` of the pot.
+/// the reduced solve's EVs and gains agree with the backend's and the CPU's full-tree solves within `bar_pct` of the pot (in low memory: the reduced solve against the CPU's full tree, the backend's full tree against the CPU's within the CPU's own band under last-bit moves).
 pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>, twin_tol: f64, bar_pct: f64) {
     let run = |mut g: Game, on_backend: bool| {
         if low {
@@ -490,12 +505,38 @@ pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool,
     assert!(twin_swaps(&full).is_empty(), "{name}: the full tree kept a swap");
     let pot = red.ctx.cfg.pot as f64 / UNIT as f64;
     let (ev_r, gain_r) = red.exploitability();
-    for (what, g) in [("backend full tree", &full), ("CPU full tree", &cpu_full)] {
-        let (ev, gain) = g.exploitability();
-        let pct = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
-        let (de, dg) = (pct(&ev_r, &ev), pct(&gain_r, &gain));
-        eprintln!("twins {name}: reduced vs {what}: EV {de:.4} % gain {dg:.4} % of the pot");
-        assert!(de <= bar_pct && dg <= bar_pct, "{name}: reduced vs {what}: EV {de:.4} %, gain {dg:.4} % (bar {bar_pct} %)");
+    let pct = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
+    // The low-memory last iterate is not converged at this length: a last-bit change moves it by more than the plain
+    // bar (turn_iso, 40 iterations, the CPU's full tree with its starting weights moved by a relative 1e-6: EV 0.16 %,
+    // gain 0.56 % of the pot; results/multiway_zero_reach_2026-12-23). So in low memory the reduced solve is held to
+    // the plain bar against the CPU's full tree only, and the backend's full tree against the CPU's by principle 8:
+    // no further apart than the CPU's own band under such moves (two seeds) + 25 % + 0.01 % of the pot.
+    let (ec, gc) = cpu_full.exploitability();
+    let (ev_b, gain_b) = full.exploitability();
+    let (de, dg) = (pct(&ev_r, &ec), pct(&gain_r, &gc));
+    eprintln!("twins {name}: reduced vs CPU full tree: EV {de:.4} % gain {dg:.4} % of the pot");
+    assert!(de <= bar_pct && dg <= bar_pct, "{name}: reduced vs CPU full tree: EV {de:.4} %, gain {dg:.4} % (bar {bar_pct} %)");
+    let (de, dg) = (pct(&ev_r, &ev_b), pct(&gain_r, &gain_b));
+    eprintln!("twins {name}: reduced vs backend full tree: EV {de:.4} % gain {dg:.4} % of the pot");
+    if !low {
+        assert!(de <= bar_pct && dg <= bar_pct, "{name}: reduced vs backend full tree: EV {de:.4} %, gain {dg:.4} % (bar {bar_pct} %)");
+    } else {
+        let mut band = (0.0f64, 0.0f64);
+        for seed in [0xa076_1d64_78bd_642fu64, 0xe703_7ed1_a0b4_28db] {
+            let mut g = spot().game_full();
+            let mut rng = Rng(seed);
+            for x in g.ctx.init.iter_mut().flat_map(|r| r.iter_mut()) {
+                *x *= 1.0 + 1e-6 * (rng.next() - 0.5);
+            }
+            let (e, gn) = run(g, false).exploitability();
+            band = (band.0.max(pct(&ec, &e)), band.1.max(pct(&gc, &gn)));
+        }
+        let (de, dg) = (pct(&ec, &ev_b), pct(&gc, &gain_b));
+        eprintln!(
+            "twins {name}: backend vs CPU full tree: EV {de:.4} % gain {dg:.4} %; the CPU's band under 1e-6 moves EV {:.4} % gain {:.4} % of the pot",
+            band.0, band.1
+        );
+        assert!(de <= band.0 * 1.25 + 0.01 && dg <= band.1 * 1.25 + 0.01, "{name}: backend vs CPU full tree: EV {de:.4} %, gain {dg:.4} % (CPU band {:.4} / {:.4} %)", band.0, band.1);
     }
 }
 
@@ -575,6 +616,14 @@ mod metal {
 
     #[test]
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_matches_the_cpu_below_lines_an_opponent_left() {
+        if gpu() {
+            check_zero_reach("river_zero_reach", &solve_to);
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_matches_the_cpu_river() {
         if gpu() {
             check_solve("river_wide", &|| river_wide().game(false), 60, false, &solve_to, 0.2);
@@ -607,6 +656,46 @@ mod metal {
         if gpu() {
             check_twins("turn_iso", turn_iso, 40, false, &solve_to, 1e-4, 0.2);
             check_twins("turn_iso_low_memory", turn_iso, 40, true, &solve_to, 1e-4, 0.2);
+        }
+    }
+
+    /// The twin check's full-tree comparison with the CPU as the backend (a measurement, bar 100 %): how far the
+    /// CPU's own reduced and full trees end apart, sums and the low-memory last iterate (results/multiway_zero_reach_2026-12-23).
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cpu3_reduced_against_full_tree() {
+        let cpu = |g: &mut Game, it: u32| {
+            (0..it).for_each(|_| g.iterate());
+            Ok(())
+        };
+        check_twins("turn_iso cpu", turn_iso, 40, false, &cpu, 1.0, 100.0);
+        check_twins("turn_iso_low_memory cpu", turn_iso, 40, true, &cpu, 1.0, 100.0);
+        // The low-memory last iterate, per tree: Metal against the CPU, and the CPU's own spread (starting weights
+        // moved by a relative 1e-6).
+        let pct = |a: &[f64], b: &[f64], pot: f64| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
+        for (tree, full) in [("reduced", false), ("full", true)] {
+            let make = || {
+                let mut g = if full { turn_iso().game_full() } else { turn_iso().game(false) };
+                g.set_last_iterate();
+                g
+            };
+            let mut c = make();
+            cpu(&mut c, 40).unwrap();
+            let mut m = make();
+            solve_to(&mut m, 40).unwrap();
+            let pot = c.ctx.cfg.pot as f64 / UNIT as f64;
+            let ((ec, gc), (em, gm)) = (c.exploitability(), m.exploitability());
+            eprintln!("low memory {tree}: Metal vs CPU EV {:.4} % gain {:.4} % of the pot", pct(&ec, &em, pot), pct(&gc, &gm, pot));
+            for seed in [0xa076_1d64_78bd_642fu64, 0xe703_7ed1_a0b4_28db] {
+                let mut p = make();
+                let mut rng = Rng(seed);
+                for x in p.ctx.init.iter_mut().flat_map(|r| r.iter_mut()) {
+                    *x *= 1.0 + 1e-6 * (rng.next() - 0.5);
+                }
+                cpu(&mut p, 40).unwrap();
+                let (ep, gp) = p.exploitability();
+                eprintln!("low memory {tree}: CPU moved 1e-6 vs CPU EV {:.4} % gain {:.4} % of the pot", pct(&ec, &ep, pot), pct(&gc, &gp, pot));
+            }
         }
     }
 

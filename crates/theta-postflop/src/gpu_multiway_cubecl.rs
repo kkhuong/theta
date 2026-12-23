@@ -1215,7 +1215,11 @@ pub fn up(
     if yy < count && h < n {
         let v = list[(lo + yy) as usize];
         let out = (vs[v as usize] + h) as usize;
-        if !alive(nz, nzi, v, trav) {
+        // Dead for the traverser (an opponent without reach): worth 0, except that the traverser's own decisions
+        // still update while its row has mass (children dead, worth 0): the CPU's `cfr` and the Metal `up`,
+        // results/multiway_zero_reach_2026-12-23. Every index is in bounds for any node (no short-circuit needed).
+        let own_decision = mode == 0 && kind[v as usize] == ACTION && player[v as usize] == trav && nz[nzi[(v * 3 + trav) as usize] as usize] != 0;
+        if !alive(nz, nzi, v, trav) && !own_decision {
             val[out] = 0.0f32;
         } else {
             let f0 = fc[v as usize];
@@ -2113,6 +2117,14 @@ mod tests {
             assert!(s.write_back(&mut h).unwrap_err().contains("injected"), "{name}");
             assert!(s.write_back(&mut h).is_ok());
             eprintln!("CubeCL {name}: failed steps are errors");
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left() {
+        for (rt, c) in solver_clients() {
+            let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
+            check_zero_reach(&format!("river_zero_reach cubecl-{rt}"), &f);
         }
     }
 
