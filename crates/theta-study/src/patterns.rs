@@ -266,6 +266,8 @@ fn vals_of(node: &Value) -> [Vals; 2] {
 #[derive(Default)]
 struct Acc {
     flops: BTreeSet<String>,
+    /// The points in the class (indices), to find classes that hold the same points.
+    members: Vec<usize>,
     points: usize,
     side_w: [f64; 2],
     side_f: [Vec<f64>; 2],
@@ -277,8 +279,9 @@ struct Acc {
 }
 
 impl Acc {
-    fn add(&mut self, p: &Point, keys: &[Vec<String>; 2]) {
+    fn add(&mut self, i: usize, p: &Point, keys: &[Vec<String>; 2]) {
         self.flops.insert(p.flop.clone());
+        self.members.push(i);
         self.points += 1;
         for s in 0..2 {
             if self.side_f[s].len() < keys[s].len() {
@@ -384,29 +387,49 @@ fn aggregate(points: &[Point], kind_order: &[&str]) -> (Value, Vec<Value>, [Vec<
         .sum();
     let mut all = Acc::default();
     let mut classes: Vec<(String, &'static str, Acc)> = Vec::new();
-    for p in points {
-        all.add(p, &keys);
+    for (i, p) in points.iter().enumerate() {
+        all.add(i, p, &keys);
         for (c, by) in &p.classes {
             match classes.iter_mut().find(|x| &x.0 == c) {
-                Some(x) => x.2.add(p, &keys),
+                Some(x) => x.2.add(i, p, &keys),
                 None => {
                     let mut a = Acc::default();
-                    a.add(p, &keys);
+                    a.add(i, p, &keys);
                     classes.push((c.clone(), by, a));
                 }
             }
         }
     }
-    classes.sort_by_key(|(_, by, _)| {
-        kind_order
-            .iter()
-            .position(|k| k == by)
-            .unwrap_or(kind_order.len())
+    // By kind, then (card classes) in postflop_turn_cards' group order; stable, so flop classes keep their order.
+    classes.sort_by_key(|(c, by, _)| {
+        (
+            kind_order
+                .iter()
+                .position(|k| k == by)
+                .unwrap_or(kind_order.len()),
+            crate::turn_cards::GROUPS
+                .iter()
+                .position(|g| g.0 == c)
+                .unwrap_or(0),
+        )
     });
-    let rows = classes
-        .iter()
-        .map(|(c, by, a)| a.row(c, by, &keys, total_w))
-        .collect();
+    let mut rows: Vec<Value> = Vec::with_capacity(classes.len());
+    for (k, (c, by, a)) in classes.iter().enumerate() {
+        let mut row = a.row(c, by, &keys, total_w);
+        // A class that holds exactly the points of another (or of all): the same numbers under another name.
+        let same = if a.members == all.members {
+            Some("all".to_string())
+        } else {
+            classes[..k]
+                .iter()
+                .find(|x| x.2.members == a.members)
+                .map(|x| x.0.clone())
+        };
+        if let Some(same) = same {
+            row["same_as"] = json!(same);
+        }
+        rows.push(row);
+    }
     (all.row("all", "all", &keys, total_w), rows, keys)
 }
 
@@ -435,13 +458,20 @@ fn patterns(
         if ks.iter().filter(|k| is_aggressive(k)).count() > 1 {
             ks.push("bet".into());
         }
+        // At a first decision the check is what the bets leave: its rows would repeat theirs.
+        if ks.iter().any(|k| is_aggressive(k)) {
+            ks.retain(|k| k != "check");
+        }
         for key in &ks {
             let Some(all) = overall[side][key].as_f64() else {
                 continue;
             };
             let mut cands: Vec<(&Value, f64)> = rows
                 .iter()
-                .filter(|r| r["flops"].as_u64().unwrap_or(0) as usize >= min_flops)
+                .filter(|r| {
+                    r["flops"].as_u64().unwrap_or(0) as usize >= min_flops
+                        && r.get("same_as").is_none()
+                })
                 .filter_map(|r| r[side][key].as_f64().map(|f| (r, f)))
                 .collect();
             if cands.len() < 2 {
@@ -1019,6 +1049,7 @@ pub fn text(v: &Value) -> String {
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|r| r.get("same_as").is_none())
         .filter(|r| r["flops"].as_u64().unwrap_or(0) >= mf)
     {
         s.push_str(&line(row));
@@ -1211,6 +1242,22 @@ mod tests {
             t["text"],
             "OOP bets b50 90% of the time on p turn cards (50% on all turn cards; 2 flops)"
         );
+    }
+
+    #[test]
+    fn a_class_with_the_same_points_says_so() {
+        let mut pts = vec![
+            point("A", "x", 0.2, 1.0, 1.0, 0.5, 1.0),
+            point("B", "y", 0.6, 1.0, 1.0, 0.5, 1.0),
+        ];
+        pts[0].classes.push(("z".into(), "card"));
+        pts[1].classes.push(("w".into(), "card"));
+        pts[0].classes.push(("w".into(), "card"));
+        let (_, rows, _) = aggregate(&pts, &CARD_KINDS);
+        let row = |c: &str| rows.iter().find(|r| r["class"] == c).unwrap().clone();
+        assert_eq!(row("z")["same_as"], "x");
+        assert_eq!(row("w")["same_as"], "all");
+        assert!(row("x").get("same_as").is_none());
     }
 
     #[test]
