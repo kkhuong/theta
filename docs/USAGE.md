@@ -2470,11 +2470,15 @@ against the reads, against the mixture, against adapting seats, and (heads-up, c
 
 **Play as model after the flop** (`postflop_play_as_model`; Postflop page, Play as model box). A model's postflop
 tendencies are locked onto every decision of one player of a solved spot (theta's kernel), fitted from the solved
-strategy, and the spot is solved again (`max_iterations` default the street's: 2000 on a flop, 1200 on a turn or a
+strategy (on all cores: each deal's subtree in parallel, the same locks as one thread's walk), and the spot is solved again (`max_iterations` default the street's: 2000 on a flop, 1200 on a turn or a
 river). Where the model (with the user's own nodelocks) fixes every decision of that player, the other player's
 answer is his exact best response, written in one walk over all cores (`run.exact_best_response: true`, no
 iterations; his EV is then the best-response value; results/model_lock_br_2026-12-22); where it leaves a decision
-free, or a read is trusted, the spot is solved again (`exact_best_response_refused` says why). The model is the first
+free, or a read is trusted, the spot is solved again (`exact_best_response_refused` says why) with the other player's
+regrets restarted from nothing (GTOpen's cold-hero restart, `run.cold_restart: true`; each `postflop_trust` level below 1
+too; fewer iterations and a hero EV nearer the answer, results/cold_hero_2026-12-22). A re-solve stopped before its
+accuracy (cancelled or out of iterations) says so in `run.cold_restart_warning`: the hero's strategy is then a partial
+re-solve; `postflop_resolve` goes on. The model is the first
 chip in the locks list; a click on it opens trust the read, and `postflop_trust` takes it as the read. `off: true`
 removes it.
 
