@@ -1070,11 +1070,7 @@ impl Packed {
         let scale = src.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         let enc = if scale > 0.0 { i16::MAX as f32 / scale } else { 0.0 };
         if stochastic_rounding() {
-            let seed = dither_seed(scale, src);
-            for (i, (d, &x)) in self.regrets.iter_mut().zip(src).enumerate() {
-                let y = x * enc;
-                *d = (y + dither(seed, i)).floor().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-            }
+            sr_fill_i16(&mut self.regrets[..], src, enc, dither_seed(scale, src), exact_dither());
         } else {
             for (d, &x) in self.regrets.iter_mut().zip(src) {
                 *d = (x * enc).round() as i16;
@@ -1105,11 +1101,7 @@ impl Packed {
         // against the row's largest stops learning (its increments round away), and the average stalls above 0.1 %
         // of the pot (results/storage_compare_2026-12-20; the 16-bit body's default does the same).
         if fp8 || stochastic_strategy() {
-            let seed = dither_seed(scale, src);
-            for (i, (d, &x)) in strat.iter_mut().zip(src).enumerate() {
-                let y = x * enc;
-                *d = (y + dither(seed, i)).floor().clamp(0.0, u16::MAX as f32) as u16;
-            }
+            sr_fill_u16(strat, src, enc, dither_seed(scale, src), exact_dither());
         } else {
             for (d, &x) in strat.iter_mut().zip(src) {
                 *d = (x * enc).round() as u16;
@@ -1217,6 +1209,85 @@ fn stochastic_rounding() -> bool {
 
 fn stochastic_strategy() -> bool {
     stochastic_mode() != 0
+}
+
+/// 0 off, 1 on, 255 not set yet (read `THETA_EXACT_DITHER`: `exact_dither_from_env`).
+static EXACT_DITHER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+/// `THETA_EXACT_DITHER`'s value: `1` / `on` / `true` / `exact` turn the exact stochastic rounding on (`sr16_exact`);
+/// anything else, or unset, keeps the default (`floor(x f + dither)` in f32).
+pub fn exact_dither_from_env(v: Option<&str>) -> bool {
+    matches!(v.map(str::trim), Some("1") | Some("on") | Some("true") | Some("exact"))
+}
+
+/// Whether the 16-bit rows' stochastic rounding uses every bit of the dither (`sr16_exact`). Off by default: it changes
+/// default answers in their last bits (BUGS.md row 7, results/sr16_exact_2026-12-22).
+pub fn exact_dither() -> bool {
+    let m = EXACT_DITHER.load(std::sync::atomic::Ordering::Relaxed);
+    if m != 255 {
+        return m == 1;
+    }
+    let on = exact_dither_from_env(std::env::var("THETA_EXACT_DITHER").ok().as_deref());
+    EXACT_DITHER.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+    on
+}
+
+/// Turn the exact stochastic rounding of the 16-bit rows on or off for the process (`THETA_EXACT_DITHER`).
+pub fn set_exact_dither(on: bool) {
+    EXACT_DITHER.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `floor(x f + u)` with the product and the sum taken exactly (BUGS.md row 7): the default's `(x * f + u).floor()`
+/// in f32 rounds `x f` to 24 bits and then `x f + u` again, so near 65535 only 8 bits of `u` survive (a code goes up
+/// with probability about frac + 1/512, not frac). Here `y = x f` rounded, `e` its exact remainder (`x f = y + e`,
+/// from a fused multiply-add, or in f64 where the 48-bit product is exact; the GPU kernels use `fma(x, f, -y)`: the
+/// same bits), and the step up decided by `frac(y) + e + u >= 1` with exact f32 operations: `d = frac(y) - (1 - u)`
+/// is exact for |y| >= 1 (multiples of 2^-24 under 1), so the probability of each code is exact to the dither's 24
+/// bits; below 1 within 2^-25. The step down (`frac(y) = 0`, `e < 0`, `u < -e`) is the true value just under the integer `y`.
+#[inline]
+pub fn sr16_exact(x: f32, f: f32, u: f32) -> f32 {
+    let y = x * f;
+    // The remainder of the product, exact either way (the same bits): a fused multiply-add where the target has one
+    // (one instruction, vectorises), else f64 (no software fma on x86 without FMA).
+    #[cfg(any(target_arch = "aarch64", target_feature = "fma"))]
+    let e = x.mul_add(f, -y);
+    #[cfg(not(any(target_arch = "aarch64", target_feature = "fma")))]
+    let e = (x as f64 * f as f64 - y as f64) as f32;
+    let fl = y.floor();
+    let fr = y - fl;
+    let d = fr - (1.0 - u);
+    fl + ((d >= -e) as u8 as f32) - ((fr == 0.0 && u < -e) as u8 as f32)
+}
+
+/// A row of i16 codes rounded stochastically: `floor(x enc + dither(seed, i))` (the default, in f32) or `sr16_exact`
+/// (`exact`), clamped as Rust's saturating cast. Also the 3-player 16-bit rows (`multiway::tree::Packed::store`).
+pub(crate) fn sr_fill_i16(dst: &mut [i16], src: &[f32], enc: f32, seed: u64, exact: bool) {
+    let (lo, hi) = (i16::MIN as f32, i16::MAX as f32);
+    if exact {
+        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
+            *d = sr16_exact(x, enc, dither(seed, i)).clamp(lo, hi) as i16;
+        }
+    } else {
+        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
+            let y = x * enc;
+            *d = (y + dither(seed, i)).floor().clamp(lo, hi) as i16;
+        }
+    }
+}
+
+/// As `sr_fill_i16` for a row of u16 codes (strategy sums), clamped to [0, 65535].
+pub(crate) fn sr_fill_u16(dst: &mut [u16], src: &[f32], enc: f32, seed: u64, exact: bool) {
+    let hi = u16::MAX as f32;
+    if exact {
+        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
+            *d = sr16_exact(x, enc, dither(seed, i)).clamp(0.0, hi) as u16;
+        }
+    } else {
+        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
+            let y = x * enc;
+            *d = (y + dither(seed, i)).floor().clamp(0.0, hi) as u16;
+        }
+    }
 }
 
 /// A row's dither seed: from its scale and first and last values, which change every iteration,
@@ -2625,79 +2696,7 @@ pub fn describe(n: &Node) -> String {
 }
 
 #[cfg(test)]
-mod cap_tests {
-    use super::*;
-    use crate::cards::parse_board;
-    use crate::range::Range;
-
-    fn river(caps: StreetCaps, stack: f64) -> crate::Game {
-        let mut cfg = TreeConfig {
-            board: parse_board("Kh 7d 2c 5s 9h").unwrap(),
-            pot: 100.0,
-            eff_stack: stack,
-            cap: 10,
-            caps,
-            ..Default::default()
-        };
-        for p in 0..2 {
-            cfg.sizes[p][2] = StreetSizes { bet: vec![50.0, 150.0], raise: vec![100.0], reraise: vec![], donk: None, allin: true };
-        }
-        let r = Range::parse("AA,KK,QQ,77,22,AK,KQ").unwrap();
-        crate::Game::new(cfg, [&r, &r]).unwrap()
-    }
-
-    /// (largest increment over the facing bet, most wagers in a line, every total a multiple of `step`).
-    fn scan(n: &Node, wagers: u32, step: f64, out: &mut (f64, u32, bool)) {
-        if let Node::Action(a) = n {
-            let largest = a.invested[0].max(a.invested[1]);
-            for (act, c) in a.actions.iter().zip(&a.children) {
-                if let Action::Bet(t) = act {
-                    out.0 = out.0.max(t - largest);
-                    out.1 = out.1.max(wagers + 1);
-                    out.2 &= (t / step - (t / step).round()).abs() < 1e-9;
-                    scan(c, wagers + 1, step, out);
-                } else {
-                    scan(c, wagers, step, out);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn washington_caps_limit_wagers() {
-        let caps = StreetCaps { max_bet: Some(300.0), max_raises: Some(3), bet_increment: Some(5.0), ..Default::default() };
-        let g = river(caps, 5000.0);
-        let mut s = (0.0, 0, true);
-        scan(&g.root, 0, 5.0, &mut s);
-        assert!(s.0 <= 300.0 + 1e-9, "largest increment {}", s.0);
-        assert_eq!(s.1, 4, "bet + 3 raises");
-        assert!(s.2, "totals are $5 multiples");
-        // Without caps the same menu goes far past both limits.
-        let g = river(StreetCaps::default(), 5000.0);
-        let mut s = (0.0, 0, true);
-        scan(&g.root, 0, 1.0, &mut s);
-        assert!(s.0 > 300.0 && s.1 > 4);
-    }
-
-    #[test]
-    fn short_stack_all_in_within_the_cap_stays_exact() {
-        let caps = StreetCaps { max_bet: Some(300.0), bet_increment: Some(5.0), ..Default::default() };
-        let g = river(caps, 233.0);
-        let Node::Action(a) = &g.root else { panic!() };
-        assert!(a.actions.contains(&Action::Bet(233.0)), "{:?}", a.actions);
-    }
-
-    #[test]
-    fn total_cap_stops_raises() {
-        let caps = StreetCaps { max_bet_total: Some(100.0), ..Default::default() };
-        let g = river(caps, 5000.0);
-        let Node::Action(a) = &g.root else { panic!() };
-        // Bets 50 and 150 -> 50 and 100; all-in -> 100.
-        assert_eq!(a.actions, vec![Action::Check, Action::Bet(50.0), Action::Bet(100.0)]);
-        let Node::Action(b) = &a.children[2] else { panic!() };
-        assert_eq!(b.actions, vec![Action::Check, Action::Bet(50.0), Action::Bet(100.0)].iter().copied().filter(|_| false).chain([Action::Fold, Action::Call]).collect::<Vec<_>>());
-    }
-}
+mod cap_tests;
 
 #[cfg(test)]
 mod raise_level_tests {
@@ -2935,21 +2934,7 @@ mod fp8_row_bench {
 }
 
 #[cfg(test)]
-mod stochastic_mode_tests {
-    use super::stochastic_mode_from_env as m;
+mod stochastic_mode_tests;
 
-    /// Strategy-sum stochastic rounding is the default (unset, empty, unknown); `0` / `off` turns it off.
-    #[test]
-    fn the_default_is_strategy_sums_and_it_can_be_turned_off() {
-        assert_eq!(m(None), 2);
-        assert_eq!(m(Some("")), 2);
-        assert_eq!(m(Some("strategy")), 2);
-        assert_eq!(m(Some("bogus")), 2);
-        for off in ["0", "off", "false", "nearest", " off "] {
-            assert_eq!(m(Some(off)), 0, "{off}");
-        }
-        for all in ["1", "on", "true", "all"] {
-            assert_eq!(m(Some(all)), 1, "{all}");
-        }
-    }
-}
+#[cfg(test)]
+mod exact_dither_tests;

@@ -1,0 +1,5 @@
+gate: waiting (all slots busy) 04:49:14
+gate: waiting (disk 29 GB free, need 30) 04:51:00
+gate: waiting (all slots busy) 04:53:15
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.79s
+

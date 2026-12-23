@@ -3,7 +3,7 @@ name = "theta-update"
 license = "AGPL-3.0-or-later"
 version = "0.1.0"
 edition = "2021"
-description = "Versions and updates of pie-rs: the sealed public version file, the update check, the release tool"
+description = "Versions and updates of pie-rs: the signed public version file, the update check, the release tool"
 
 [lib]
 name = "theta_update"
@@ -15,5 +15,6 @@ path = "src/bin/theta-release.rs"
 
 [dependencies]
 aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
 getrandom = "0.4"
 serde_json = "1"

@@ -111,12 +111,12 @@ fn hand_order(s: &mut Session) -> Vec<String> {
 /// A river solved by hand: OOP holds one bluff catcher (AcQh), IP one nut hand (KhKs, a set) and one air hand
 /// (6c5d), pot 100, IP may bet the pot, OOP may only check, call or fold. At the equilibrium IP bets the set
 /// always and the air half the time (one bluff per two value bets), OOP calls half the time; EVs (share of the
-/// pot, Pio's convention): OOP 25, IP 75; per combo the set 150, the air 0. Checked on `pio_cfr`, the walk
-/// that converges here (the others: `walks_converge_on_a_river`); this guards the output side: which row is
+/// pot, Pio's convention): OOP 25, IP 75; per combo the set 150, the air 0. Checked on `pio_cfr` and the v4 walks
+/// (`original_pio`: `walks_converge_on_a_river`); this guards the output side: which row is
 /// which action, which column which combo, EV units.
 #[test]
 fn polar_river_matches_the_hand_solution() {
-    for alg in ["pio_cfr"] {
+    for alg in ["pio_cfr", "auto", "v4_small", "v4_large"] {
         let mut s = polar(alg);
         let res = run(&mut s, "calc_results");
         let val = |key: &str| -> f64 {
@@ -172,12 +172,10 @@ fn exploitable(s: &mut Session) -> f64 {
     res.lines().find(|l| l.starts_with("Exploitable for")).unwrap().rsplit(':').next().unwrap().trim().parse().unwrap()
 }
 
-/// Every Pio walk should drive a 2-combo river to equilibrium. Measured 2026-12-22 on origin/main (3000
-/// iterations; pot 100): pio_cfr 0.000, auto / v4_small 2.13, v4_large 2.47, original_pio 25.0 (and on the
-/// golden river spot after 5000: auto 0.66, v4_large 0.79, original_pio 23.2, pio_cfr 0.001). Ignored until the
-/// walks are fixed: see ~/Code/handoff/theta-2026-12-22/audit-pio.md.
+/// Every Pio walk drives a 2-combo river to equilibrium (3000 iterations; pot 100). Before the v4 walks showed their
+/// average (the anchor) instead of the last iterate (audit-pio bug 3): auto / v4_small 2.133, v4_large 2.471; after:
+/// 0.001 each; pio_cfr 0.000, original_pio 0.033.
 #[test]
-#[ignore = "BUG (audit-pio): v4_small and v4_large stall above the equilibrium"]
 fn walks_converge_on_a_river() {
     let mut bad = vec![];
     for alg in ["auto", "v4_small", "v4_large", "pio_cfr", "original_pio"] {
@@ -324,6 +322,40 @@ fn locked_bet_all_makes_oop_call() {
         }
         if oop[1][at("AcQh")] < 0.98 {
             bad.push(format!("{alg}: OOP calls only {}", oop[1][at("AcQh")]));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The golden river spot (tests/golden/river.upi: two sizes and a raise, 6-7 hand classes a side) after 5000
+/// iterations. Before the v4 walks showed their average (bug 3): auto / v4_small 0.90 % of the pot, v4_large 1.70 %;
+/// after: 0.013 each; pio_cfr 0.000.
+#[test]
+fn walks_converge_on_the_golden_river() {
+    let mut bad = vec![];
+    for alg in ["auto", "v4_small", "v4_large", "pio_cfr"] {
+        let mut s = Session::new();
+        for l in [
+            "set_threads 2",
+            "set_range OOP KK,QQ,AK,AQ,65s,76s,T9s",
+            "set_range IP QQ,JJ,AQ,KQ,KJ,98s",
+            "set_board KcQd7h4s2c",
+            "set_pot 0 0 100",
+            "set_eff_stack 200",
+            "set_bet_sizes oop,river,bet,50,100",
+            "set_bet_sizes ip,river,bet,50,100",
+            "set_bet_sizes oop,river,raise,100",
+            "set_bet_sizes ip,river,raise,100",
+            &format!("set_algorithm {alg}"),
+        ] {
+            assert!(run(&mut s, l).contains("ok"), "{alg} {l}");
+        }
+        assert!(run(&mut s, "build_tree").starts_with("build_tree ok"), "{alg}");
+        run(&mut s, "go 5000 steps");
+        run(&mut s, "wait_for_solver");
+        let e = exploitable(&mut s);
+        if e > 0.1 {
+            bad.push(format!("{alg}: exploitable for {e} of a 100 pot"));
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
