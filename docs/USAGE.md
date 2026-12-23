@@ -120,6 +120,26 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
     theta nash --stacks 2500,2500,2500,2500 --blinds 100,50,10 --help    # all options
 
 - **Push/fold** (default): the exact enumerated engine, up to three players per pot.
+- **The bunching effect** (`bunching`, CLI `--bunching`; enumerated engine; since 2026-12-22): the players who folded
+  before a showdown did not fold random hands. They fold mostly weak hands (low cards, few aces), so the players
+  still in hold aces and broadways a little more often, and the board brings high cards a little more often. With
+  `bunching: "folded"` (the default) theta takes the folded hands out of the deck, drawn from each folder's fold range
+  in the strategy being solved (or the nodelocked range of a locked folder), as GTO Wizard and the `monte_carlo`
+  engine do by dealing every seat. `bunching: "none"` removes only the live hands (HRC's model; the default in HRC
+  mode, `THETA_COMPAT=hrc`, which promises HRC's numbers). The result says which was used (`bunching`).
+  - **What it changes:** late-position call-vs-jam decisions most. Small pairs and suited connectors call for less
+    (overcards come more often and the jammer holds more high cards), Ax and broadways for more. Example, 8-max
+    20bb ChipEV (0.125bb ante from every player, from the stack, so 20bb behind), BB facing a BTN jam after five
+    folds: TT's all-in equity against the jam range is 0.720 without and 0.699 with the bunching effect. Heads-up
+    (nobody folds before the action) nothing changes, to the last bit.
+  - **How:** for each two-way showdown, every pair of classes is weighted by how likely the folders were to fold
+    with those four cards out of the deck (exact over each folder's 1326 combos, folders independent of each
+    other), and the outcome probabilities move by the exact change each removed card makes, times how often the
+    folders hold it (first order). Three-way showdowns keep the plain table. Details and the check against an
+    independent Monte Carlo and GTO Wizard: [solver reference](reference/solver.md), "The bunching effect", and
+    `results/pushfold_bunching_2026-12-22/`.
+  - **Cost:** the folders' tables follow the strategies, so they are rebuilt before every iteration; see the
+    results folder for the timings.
 - **Fast mode** (`mode: "fast"`, `--mode fast`): 150 iterations instead of 300 (Monte Carlo 250,000 deals), and
   the result says how exploitable it is (`accuracy`); §15 "Fast mode and Default mode".
 - **Raise/call/limp trees:** `tree: {"type": "simple", "preflop_sizes": ["2.2bb", "3x", "all-in"]}`, HRC's general

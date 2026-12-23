@@ -202,6 +202,45 @@ correction per entry (see "theta data files"), and the engine uses, for each tab
 The two modes thus differ in the last bit of 42 % of the three-way numbers, which can move a
 solver's results in their last digits.
 
+## The bunching effect (enumerated engine)
+
+`nash` `bunching: "folded"` (the default outside HRC mode; `crates/theta-preflop/src/bunching.rs`, `Solver::set_bunching`)
+takes the hands of the players who folded before a two-way showdown out of the deck. GTO Wizard deals every seat a
+hand, and so does theta's Monte Carlo engine; HRC's tables (`bunching: "none"`) remove only the live hands.
+
+For a showdown of classes `a` and `b` with folders `j`, each folding class `x` with probability `phi_j(x)` (their
+strategy at their fold, as it is when the iteration starts; a nodelocked folder's locked range):
+
+- **Who meets whom.** The pair's weight is multiplied by `M(a, b)`, the average over the combo pairs of `a` and `b`
+  of `prod_j P(j folds | the four cards dead) / P(j folds)`. Each factor is exact by inclusion-exclusion over the
+  folder's combos: `P(j folds | D) = (S - sum_d s(d) + sum_{d < d'} phi(d d')) / C(48, 2)` with `S` the weighted
+  number of folded combos and `s(d)` those holding card `d`. Only the classes of the four cross pairs of cards
+  matter beyond the two classes, so the 812,175 combo pairs collapse to 47,008 patterns. The folders are
+  independent of each other (two folders may hold the same card); the error of that is second order.
+- **The board.** Folder `j` holds a given card of rank `r` with probability `s_j(r) / S_j` (scaled from 52 to the
+  48 cards left). The matchup's outcome probabilities move by `sum_r q_r S_r(a, b)`, where `S_r(a, b)` is the exact
+  change in each outcome when one card of rank `r` leaves the deck, summed over the cards of that rank left and
+  averaged over the combo pairs (`data/bunch2.tbn`, 14,365 pairs x 13 ranks x 3 outcomes, enumerated over every
+  board of every matchup by `theta-data gen2-bunch`, about 15 minutes on 11 cores). Random folders hold every
+  card equally often and the changes of all cards sum to zero, so they change nothing. This is first order in the
+  removed cards: the interactions of two removed cards are left out.
+- **Weights.** The solver divides each class's weights by `m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`: a class
+  reaches each end node as often as without the bunching effect, and the folders change only whom it meets there
+  and what the board brings. The end node's total keeps the joint weights. Children of a decision are then
+  conditioned on different folders, so HRC's bookkeeping check that a decision's children do not outweigh it is
+  not applied with the bunching effect on.
+- **Refresh.** The folders' tables follow the strategies: before every iteration each two-way showdown whose folders'
+  ranges changed rebuilds its table (in parallel; each table on one thread, so the numbers do not depend on the
+  thread count) and recomputes its tables from its players' reach.
+- **Left out.** Three-way showdowns, and two-way showdowns after a third player put chips in and folded, keep the
+  plain tables. With no folder (heads-up, or a showdown nobody folded before) nothing changes, to the last bit.
+
+Checks: `crates/theta-preflop/src/bunching.rs` tests (inclusion-exclusion against brute force, random folders change
+nothing, the board table sums to zero), `crates/theta-preflop/tests/pushfold_bunching.rs` (heads-up unchanged,
+the direction of the effect, off again gives the plain engine), the example `bunching_equity` (the model's all-in
+equity against an independent Monte Carlo that deals every folder), and `results/pushfold_bunching_2026-12-22/`
+(against the Monte Carlo and GTO Wizard's saved call-vs-jam spots; timings).
+
 ## theta data files (`.tdat`)
 
 theta's format for the tables (`theta_preflop::native`): a header (magic `THETADAT`, version, kind,

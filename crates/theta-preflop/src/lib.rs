@@ -23,6 +23,7 @@ pub mod betting;
 pub mod tree;
 pub mod fgs;
 pub mod nash;
+pub mod bunching;
 pub mod mc;
 pub mod abstraction;
 pub mod rangetools;

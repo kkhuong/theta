@@ -341,6 +341,10 @@ pub struct NashArgs {
     pub(super) seed: u64,
     #[serde(default)]
     pub(super) max_active: Option<usize>,
+    /// Enumerated engine: the bunching effect (the folded players' hands leave the deck); default
+    /// `folded`, `none` in HRC mode (`theta_preflop::bunching`).
+    #[serde(default)]
+    pub(super) bunching: Option<BunchingArg>,
     #[serde(default)]
     pub(super) check_nodes: CheckNodesArg,
     /// Monte Carlo: write the solved hand to this `.hrcz` file.
@@ -423,6 +427,22 @@ pub struct NashArgs {
 
 pub(super) fn default_estimate_limit() -> u64 {
     100_000_000
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum BunchingArg {
+    None,
+    Folded,
+}
+
+impl BunchingArg {
+    pub(super) fn engine(self) -> theta_preflop::bunching::Bunching {
+        match self {
+            BunchingArg::None => theta_preflop::bunching::Bunching::None,
+            BunchingArg::Folded => theta_preflop::bunching::Bunching::Folded,
+        }
+    }
 }
 
 #[derive(Deserialize, Default, Clone, Copy, PartialEq)]
