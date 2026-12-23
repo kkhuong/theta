@@ -1544,6 +1544,50 @@ dd.im-v-mistake { color: var(--danger); }
   .sh-row-x { width: 44px; }
 }
 
+/* ---------- Auto sizes (js/autosizing.js) ---------- */
+.as-page { padding: var(--s3); display: grid; gap: var(--s3); align-content: start; }
+.as-wrap { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.as-col { display: grid; gap: var(--s3); align-content: start; min-width: 0; }
+.as-grow { flex: 1; }
+.panel-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
+.panel-box > header { display: flex; align-items: center; gap: var(--s2); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.panel-box > header h3 { margin: 0; font-size: var(--fs); font-weight: 600; }
+.as-bar { display: flex; align-items: center; gap: var(--s3); padding: 8px 12px; flex-wrap: nowrap; }
+.as-bar .pb { width: 160px; }
+.as-check { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); }
+.as-body { padding: 12px; display: grid; gap: 4px; }
+.as-body.flush { padding: 0; overflow-x: auto; }
+.as-chips { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 8px; }
+.as-chip { height: 22px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); font: 500 var(--fs-s) var(--mono); color: var(--text-3); cursor: pointer; }
+.as-chip.on { background: var(--accent-weak); border-color: var(--accent); color: var(--accent); }
+.as-chip.dim { opacity: 0.7; }
+.as-mx { display: grid; grid-template-columns: 44px 1fr 1fr 54px; gap: 4px 6px; align-items: center; font-size: var(--fs-s); }
+.as-mx input { width: 100%; min-height: 24px; padding: 2px 6px; }
+.as-h { color: var(--text-2); font-weight: 600; font-size: var(--fs-xs); }
+.as-tip { border-bottom: 1px dotted var(--text-3); cursor: help; width: max-content; }
+.as-sw { position: relative; width: 34px; height: 18px; border: 0; border-radius: 9px; background: var(--line-strong); cursor: pointer; padding: 0; }
+.as-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.12s; }
+.as-sw.on { background: var(--accent); }
+.as-sw.on::after { left: 18px; }
+.as-strip { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: stretch; }
+.as-stat { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.as-stat b { font-size: var(--fs-m); font-variant-numeric: tabular-nums; }
+.as-stat span { font-size: var(--fs-xs); color: var(--text-3); }
+.as-open { align-self: center; margin-left: auto; }
+.as-table { border-collapse: collapse; width: 100%; }
+.as-table th { font-weight: 600; font-size: var(--fs-s); color: var(--text-2); text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+.as-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.as-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.as-sz { display: inline-flex; gap: 5px; padding: 1px 6px; margin-right: 3px; border-radius: 3px; font: 600 var(--fs-s) var(--mono); white-space: nowrap; }
+.as-sz em { font-style: normal; font-weight: 500; opacity: 0.9; }
+.as-rb { display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--surface-2); min-width: 220px; }
+.as-rb i { display: block; height: 100%; }
+.as-drop details summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-s); padding: 4px 0; }
+.as-drop table { width: 100%; border-collapse: collapse; }
+.as-drop td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
+.as-empty { padding: var(--s4); }
+.as-bar select { max-width: 260px; }
+
 /* ---------- Sims screen (js/simscreen.js, simspost.js; the redesign's Study, Runouts, EquityBoth boards) ----------
  * The decision strip on top, the square grid capped by the window's height, the panels beside it. Navy #00175A,
  * blue #006FCF, white panels on #F4F4F4; the action colours are the app's (js/actions.js). */
@@ -2480,47 +2524,3 @@ dd.im-v-mistake { color: var(--danger); }
 .nl-item.here { background: var(--accent-weak); }
 .nl-item-t { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
 .nl-apply { width: 100%; height: 42px; font-size: 15px; margin-bottom: 8px; justify-content: center; }
-
-/* ---------- Auto sizes (js/autosizing.js) ---------- */
-.as-page { padding: var(--s3); display: grid; gap: var(--s3); align-content: start; }
-.as-wrap { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--s3); align-items: start; }
-.as-col { display: grid; gap: var(--s3); align-content: start; min-width: 0; }
-.as-grow { flex: 1; }
-.panel-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
-.panel-box > header { display: flex; align-items: center; gap: var(--s2); padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.panel-box > header h3 { margin: 0; font-size: var(--fs); font-weight: 600; }
-.as-bar { display: flex; align-items: center; gap: var(--s3); padding: 8px 12px; flex-wrap: nowrap; }
-.as-bar .pb { width: 160px; }
-.as-check { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); }
-.as-body { padding: 12px; display: grid; gap: 4px; }
-.as-body.flush { padding: 0; overflow-x: auto; }
-.as-chips { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 8px; }
-.as-chip { height: 22px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); font: 500 var(--fs-s) var(--mono); color: var(--text-3); cursor: pointer; }
-.as-chip.on { background: var(--accent-weak); border-color: var(--accent); color: var(--accent); }
-.as-chip.dim { opacity: 0.7; }
-.as-mx { display: grid; grid-template-columns: 44px 1fr 1fr 54px; gap: 4px 6px; align-items: center; font-size: var(--fs-s); }
-.as-mx input { width: 100%; min-height: 24px; padding: 2px 6px; }
-.as-h { color: var(--text-2); font-weight: 600; font-size: var(--fs-xs); }
-.as-tip { border-bottom: 1px dotted var(--text-3); cursor: help; width: max-content; }
-.as-sw { position: relative; width: 34px; height: 18px; border: 0; border-radius: 9px; background: var(--line-strong); cursor: pointer; padding: 0; }
-.as-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.12s; }
-.as-sw.on { background: var(--accent); }
-.as-sw.on::after { left: 18px; }
-.as-strip { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: stretch; }
-.as-stat { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-.as-stat b { font-size: var(--fs-m); font-variant-numeric: tabular-nums; }
-.as-stat span { font-size: var(--fs-xs); color: var(--text-3); }
-.as-open { align-self: center; margin-left: auto; }
-.as-table { border-collapse: collapse; width: 100%; }
-.as-table th { font-weight: 600; font-size: var(--fs-s); color: var(--text-2); text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
-.as-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.as-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.as-sz { display: inline-flex; gap: 5px; padding: 1px 6px; margin-right: 3px; border-radius: 3px; font: 600 var(--fs-s) var(--mono); white-space: nowrap; }
-.as-sz em { font-style: normal; font-weight: 500; opacity: 0.9; }
-.as-rb { display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--surface-2); min-width: 220px; }
-.as-rb i { display: block; height: 100%; }
-.as-drop details summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-s); padding: 4px 0; }
-.as-drop table { width: 100%; border-collapse: collapse; }
-.as-drop td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
-.as-empty { padding: var(--s4); }
-.as-bar select { max-width: 260px; }
