@@ -35,7 +35,12 @@ pub fn five(cards: [u8; 5]) -> u32 {
         s
     };
     let by_group: Vec<u32> = groups.iter().map(|g| g.1).collect();
-    match (straight_high, flush, groups[0].0, groups.get(1).map(|g| g.0)) {
+    match (
+        straight_high,
+        flush,
+        groups[0].0,
+        groups.get(1).map(|g| g.0),
+    ) {
         (Some(h), true, _, _) => pack(8, &[h]),
         (_, _, 4, _) => pack(7, &by_group),
         (_, _, 3, Some(2)) => pack(6, &by_group),
@@ -85,15 +90,15 @@ mod tests {
     #[test]
     fn categories_order() {
         let order = [
-            "2c 5d 9h Js Kc 3d 4h",         // king high
-            "2c 2d 9h Js Kc 3d 4h",         // pair
-            "2c 2d 9h 9s Kc 3d 4h",         // two pair
-            "2c 2d 2h Js Kc 3d 4h",         // trips
-            "2c 3d 4h 5s 6c Kd Kh",         // straight beats the pair
-            "2h 7h 9h Jh Kh 3d 4c",         // flush
-            "2c 2d 2h 9s 9c Kd 4h",         // full house
-            "2c 2d 2h 2s 9c Kd 4h",         // quads
-            "Ts Js Qs Ks As 3d 4h",         // royal straight flush
+            "2c 5d 9h Js Kc 3d 4h", // king high
+            "2c 2d 9h Js Kc 3d 4h", // pair
+            "2c 2d 9h 9s Kc 3d 4h", // two pair
+            "2c 2d 2h Js Kc 3d 4h", // trips
+            "2c 3d 4h 5s 6c Kd Kh", // straight beats the pair
+            "2h 7h 9h Jh Kh 3d 4c", // flush
+            "2c 2d 2h 9s 9c Kd 4h", // full house
+            "2c 2d 2h 2s 9c Kd 4h", // quads
+            "Ts Js Qs Ks As 3d 4h", // royal straight flush
         ];
         let scores: Vec<u32> = order.iter().map(|h| seven(&hand(h))).collect();
         // The straight (index 4) is listed between trips and flush; every step must rise.

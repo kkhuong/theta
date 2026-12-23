@@ -33,7 +33,9 @@ fn walk_value(
         }
         RNode3::Act { player, kids, .. } => {
             let nh = rg.hands[*player].len();
-            (0..kids.len()).map(|a| cur.0[ni][a * nh + h[*player]] * walk_value(rg, cur, p, kids[a], board, h)).sum()
+            (0..kids.len())
+                .map(|a| cur.0[ni][a * nh + h[*player]] * walk_value(rg, cur, p, kids[a], board, h))
+                .sum()
         }
     }
 }
@@ -58,14 +60,35 @@ pub fn ev(rg: &RefGame3, prof: &Profile3) -> Vec<f64> {
 
 /// Best-response value of one hand of `p`: `rho[q][i]` is opponent q's weight times his probability of playing to the
 /// node with hand i (`rho[p]` unused).
-fn br_value(rg: &RefGame3, prof: &Profile3, honour: bool, p: usize, ni: usize, board: &mut Vec<u8>, hp: usize, rho: &[Vec<f64>]) -> f64 {
+#[allow(clippy::too_many_arguments)]
+fn br_value(
+    rg: &RefGame3,
+    prof: &Profile3,
+    honour: bool,
+    p: usize,
+    ni: usize,
+    board: &mut Vec<u8>,
+    hp: usize,
+    rho: &[Vec<f64>],
+) -> f64 {
     match &rg.nodes[ni] {
         RNode3::Term { key } => {
             let others: Vec<usize> = (0..rg.n).filter(|&q| q != p).collect();
             let mut total = 0.0;
             let mut h = vec![0usize; rg.n];
             h[p] = hp;
-            fn rec(rg: &RefGame3, key: &super::super::multiway::tree::EndKey, board: &[u8], others: &[usize], k: usize, h: &mut Vec<usize>, rho: &[Vec<f64>], w: f64, p: usize, total: &mut f64) {
+            fn rec(
+                rg: &RefGame3,
+                key: &super::super::multiway::tree::EndKey,
+                board: &[u8],
+                others: &[usize],
+                k: usize,
+                h: &mut Vec<usize>,
+                rho: &[Vec<f64>],
+                w: f64,
+                p: usize,
+                total: &mut f64,
+            ) {
                 if k == others.len() {
                     *total += w * rg.values(key, board, h)[p];
                     return;
@@ -86,7 +109,18 @@ fn br_value(rg: &RefGame3, prof: &Profile3, honour: bool, p: usize, ni: usize, b
                         }
                     }
                     if ok {
-                        rec(rg, key, board, others, k + 1, h, rho, w * rho[q][i], p, total);
+                        rec(
+                            rg,
+                            key,
+                            board,
+                            others,
+                            k + 1,
+                            h,
+                            rho,
+                            w * rho[q][i],
+                            p,
+                            total,
+                        );
                     }
                 }
             }
@@ -106,7 +140,18 @@ fn br_value(rg: &RefGame3, prof: &Profile3, honour: bool, p: usize, ni: usize, b
                         if q == p {
                             rho[q].clone()
                         } else {
-                            rho[q].iter().enumerate().map(|(i, &x)| { let (a, b) = rg.hands[q][i]; if a == c || b == c { 0.0 } else { x } }).collect()
+                            rho[q]
+                                .iter()
+                                .enumerate()
+                                .map(|(i, &x)| {
+                                    let (a, b) = rg.hands[q][i];
+                                    if a == c || b == c {
+                                        0.0
+                                    } else {
+                                        x
+                                    }
+                                })
+                                .collect()
                         }
                     })
                     .collect();
@@ -120,7 +165,10 @@ fn br_value(rg: &RefGame3, prof: &Profile3, honour: bool, p: usize, ni: usize, b
             let q = *player;
             let nh = rg.hands[q].len();
             if q == p {
-                let vals: Vec<f64> = kids.iter().map(|&c| br_value(rg, prof, honour, p, c, board, hp, rho)).collect();
+                let vals: Vec<f64> = kids
+                    .iter()
+                    .map(|&c| br_value(rg, prof, honour, p, c, board, hp, rho))
+                    .collect();
                 match lock.as_ref().filter(|(mask, _)| honour && mask[hp]) {
                     Some((_, row)) => (0..kids.len()).map(|a| row[a * nh + hp] * vals[a]).sum(),
                     None => vals.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
@@ -129,7 +177,11 @@ fn br_value(rg: &RefGame3, prof: &Profile3, honour: bool, p: usize, ni: usize, b
                 let mut v = 0.0;
                 for (a, &c) in kids.iter().enumerate() {
                     let mut r2 = rho.to_vec();
-                    r2[q] = rho[q].iter().enumerate().map(|(i, &x)| x * prof.0[ni][a * nh + i]).collect();
+                    r2[q] = rho[q]
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &x)| x * prof.0[ni][a * nh + i])
+                        .collect();
                     v += br_value(rg, prof, honour, p, c, board, hp, &r2);
                 }
                 v
@@ -159,7 +211,11 @@ pub fn best_response(rg: &RefGame3, prof: &Profile3, honour_locks: bool) -> Vec<
                                 .map(|i| {
                                     let (a, b) = rg.hands[q][i];
                                     let (c, d) = rg.hands[p][hp];
-                                    if a == c || a == d || b == c || b == d { 0.0 } else { rg.weights[q][i] }
+                                    if a == c || a == d || b == c || b == d {
+                                        0.0
+                                    } else {
+                                        rg.weights[q][i]
+                                    }
                                 })
                                 .collect()
                         }
@@ -205,7 +261,19 @@ impl<'a> Solver3<'a> {
                 _ => vec![],
             })
             .collect();
-        let mut s = Solver3 { rg, variant, iteration: 0, regrets: shape.clone(), sums: shape.clone(), cur: shape.clone(), dr: shape.clone(), ds: shape.clone(), visits: shape.clone(), touched: shape.iter().map(|v| vec![false; v.len()]).collect(), deals: rg.deals() };
+        let mut s = Solver3 {
+            rg,
+            variant,
+            iteration: 0,
+            regrets: shape.clone(),
+            sums: shape.clone(),
+            cur: shape.clone(),
+            dr: shape.clone(),
+            ds: shape.clone(),
+            visits: shape.clone(),
+            touched: shape.iter().map(|v| vec![false; v.len()]).collect(),
+            deals: rg.deals(),
+        };
         s.refresh();
         s
     }
@@ -226,7 +294,11 @@ impl<'a> Solver3<'a> {
                     }
                     let pos: f64 = (0..k).map(|a| self.regrets[i][a * nh + h].max(0.0)).sum();
                     for a in 0..k {
-                        self.cur[i][a * nh + h] = if pos > 0.0 { self.regrets[i][a * nh + h].max(0.0) / pos } else { 1.0 / k as f64 };
+                        self.cur[i][a * nh + h] = if pos > 0.0 {
+                            self.regrets[i][a * nh + h].max(0.0) / pos
+                        } else {
+                            1.0 / k as f64
+                        };
                     }
                 }
             }
@@ -264,7 +336,11 @@ impl<'a> Solver3<'a> {
                     }
                     let s: f64 = (0..k).map(|a| self.sums[i][a * nh + h]).sum();
                     for a in 0..k {
-                        out[i][a * nh + h] = if s > 0.0 { self.sums[i][a * nh + h] / s } else { 1.0 / k as f64 };
+                        out[i][a * nh + h] = if s > 0.0 {
+                            self.sums[i][a * nh + h] / s
+                        } else {
+                            1.0 / k as f64
+                        };
                     }
                 }
             }
@@ -287,7 +363,12 @@ impl<'a> Solver3<'a> {
 
     fn pass(&mut self, trav: usize) {
         self.refresh();
-        for v in self.dr.iter_mut().chain(self.ds.iter_mut()).chain(self.visits.iter_mut()) {
+        for v in self
+            .dr
+            .iter_mut()
+            .chain(self.ds.iter_mut())
+            .chain(self.visits.iter_mut())
+        {
             v.iter_mut().for_each(|x| *x = 0.0);
         }
         let rg = self.rg;
@@ -295,7 +376,19 @@ impl<'a> Solver3<'a> {
         for h in &deals {
             let mut board = rg.board.clone();
             let reach = vec![1.0; rg.n];
-            walk(rg, &self.cur, &mut self.dr, &mut self.ds, &mut self.visits, trav, 0, &mut board, h, &reach, 1.0);
+            walk(
+                rg,
+                &self.cur,
+                &mut self.dr,
+                &mut self.ds,
+                &mut self.visits,
+                trav,
+                0,
+                &mut board,
+                h,
+                &reach,
+                1.0,
+            );
         }
         self.deals = deals;
         let t = self.iteration as f64;
@@ -307,7 +400,9 @@ impl<'a> Solver3<'a> {
             _ => (1.0, 1.0, 1.0),
         };
         for (i, n) in rg.nodes.iter().enumerate() {
-            let RNode3::Act { player, lock, .. } = n else { continue };
+            let RNode3::Act { player, lock, .. } = n else {
+                continue;
+            };
             if *player != trav {
                 continue;
             }
@@ -325,8 +420,13 @@ impl<'a> Solver3<'a> {
                         r2 = r2.max(0.0);
                         self.sums[i][x] += t * self.ds[i][x] / self.visits[i][x].max(1.0);
                     }
-                    Variant::Vanilla => self.sums[i][x] += self.ds[i][x] / self.visits[i][x].max(1.0),
-                    Variant::Dcfr => self.sums[i][x] = self.sums[i][x] * strat + self.ds[i][x] / self.visits[i][x].max(1.0),
+                    Variant::Vanilla => {
+                        self.sums[i][x] += self.ds[i][x] / self.visits[i][x].max(1.0)
+                    }
+                    Variant::Dcfr => {
+                        self.sums[i][x] =
+                            self.sums[i][x] * strat + self.ds[i][x] / self.visits[i][x].max(1.0)
+                    }
                 }
                 self.regrets[i][x] = r2;
             }
@@ -366,7 +466,20 @@ fn walk(
                     continue;
                 }
                 board.push(c);
-                v += prob * walk(rg, cur, dr, ds, vis, trav, child, board, h, reach, pc * prob);
+                v += prob
+                    * walk(
+                        rg,
+                        cur,
+                        dr,
+                        ds,
+                        vis,
+                        trav,
+                        child,
+                        board,
+                        h,
+                        reach,
+                        pc * prob,
+                    );
                 board.pop();
             }
             v
@@ -387,7 +500,11 @@ fn walk(
             if q == trav {
                 let v: f64 = (0..k).map(|a| sig(a) * vals[a]).sum();
                 // Weight of the other players: their prior weights times their reach, and the chance probability.
-                let w: f64 = (0..rg.n).filter(|&o| o != trav).map(|o| rg.weights[o][h[o]] * reach[o]).product::<f64>() * pc;
+                let w: f64 = (0..rg.n)
+                    .filter(|&o| o != trav)
+                    .map(|o| rg.weights[o][h[o]] * reach[o])
+                    .product::<f64>()
+                    * pc;
                 for a in 0..k {
                     dr[ni][a * nh + hq] += w * (vals[a] - v);
                     ds[ni][a * nh + hq] += rg.weights[trav][h[trav]] * reach[trav] * sig(a);

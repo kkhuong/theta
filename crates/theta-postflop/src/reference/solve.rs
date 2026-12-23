@@ -60,6 +60,7 @@ enum Mode {
 
 /// Value of one hand of player `p`, summed over the opponent's hands (`reach_o` has each opponent hand's weight times
 /// its probability of playing to `node`), under `profile`.
+#[allow(clippy::too_many_arguments)]
 fn hand_value(
     rg: &RefGame,
     profile: &Profile,
@@ -106,8 +107,10 @@ fn hand_value(
             let n = rg.hands[q].len();
             let k = kids.len();
             if q == p {
-                let vals: Vec<f64> =
-                    kids.iter().map(|&c| hand_value(rg, profile, mode, p, c, board, h, reach_o)).collect();
+                let vals: Vec<f64> = kids
+                    .iter()
+                    .map(|&c| hand_value(rg, profile, mode, p, c, board, h, reach_o))
+                    .collect();
                 let locked = lock.as_ref().filter(|(mask, _)| mask[h]);
                 if mode == Mode::BestResponse && locked.is_none() {
                     vals.iter().cloned().fold(f64::NEG_INFINITY, f64::max)
@@ -119,7 +122,11 @@ fn hand_value(
             } else {
                 let mut v = 0.0;
                 for (a, &c) in kids.iter().enumerate() {
-                    let ro: Vec<f64> = reach_o.iter().enumerate().map(|(j, &r)| r * profile.0[ni][a * n + j]).collect();
+                    let ro: Vec<f64> = reach_o
+                        .iter()
+                        .enumerate()
+                        .map(|(j, &r)| r * profile.0[ni][a * n + j])
+                        .collect();
                     v += hand_value(rg, profile, mode, p, c, board, h, &ro);
                 }
                 v
@@ -134,7 +141,11 @@ fn player_value(rg: &RefGame, profile: &Profile, mode: Mode, p: usize) -> f64 {
     for h in 0..rg.hands[p].len() {
         let reach_o: Vec<f64> = (0..rg.hands[1 - p].len())
             .map(|j| {
-                let ok = if p == 0 { rg.compatible(h, j) } else { rg.compatible(j, h) };
+                let ok = if p == 0 {
+                    rg.compatible(h, j)
+                } else {
+                    rg.compatible(j, h)
+                };
                 if ok {
                     rg.weights[1 - p][j]
                 } else {
@@ -153,12 +164,18 @@ fn player_value(rg: &RefGame, profile: &Profile, mode: Mode, p: usize) -> f64 {
 
 /// Expected payoff of each player when both follow `profile`.
 pub fn ev(rg: &RefGame, profile: &Profile) -> [f64; 2] {
-    [player_value(rg, profile, Mode::Play, 0), player_value(rg, profile, Mode::Play, 1)]
+    [
+        player_value(rg, profile, Mode::Play, 0),
+        player_value(rg, profile, Mode::Play, 1),
+    ]
 }
 
 /// Each player's best-response value against the other's strategy in `profile`.
 pub fn best_response(rg: &RefGame, profile: &Profile) -> [f64; 2] {
-    [player_value(rg, profile, Mode::BestResponse, 0), player_value(rg, profile, Mode::BestResponse, 1)]
+    [
+        player_value(rg, profile, Mode::BestResponse, 0),
+        player_value(rg, profile, Mode::BestResponse, 1),
+    ]
 }
 
 /// Exploitability in chips: `(BR0 + BR1 - EV0 - EV1) / 2`, and the two best-response values.
@@ -236,8 +253,11 @@ impl<'a> Solver<'a> {
                     }
                     let pos: f64 = (0..k).map(|a| self.regrets[i][a * nh + h].max(0.0)).sum();
                     for a in 0..k {
-                        self.cur[i][a * nh + h] =
-                            if pos > 0.0 { self.regrets[i][a * nh + h].max(0.0) / pos } else { 1.0 / k as f64 };
+                        self.cur[i][a * nh + h] = if pos > 0.0 {
+                            self.regrets[i][a * nh + h].max(0.0) / pos
+                        } else {
+                            1.0 / k as f64
+                        };
                     }
                 }
             }
@@ -278,7 +298,11 @@ impl<'a> Solver<'a> {
                     }
                     let s: f64 = (0..k).map(|a| self.sums[i][a * nh + h]).sum();
                     for a in 0..k {
-                        out[i][a * nh + h] = if s > 0.0 { self.sums[i][a * nh + h] / s } else { 1.0 / k as f64 };
+                        out[i][a * nh + h] = if s > 0.0 {
+                            self.sums[i][a * nh + h] / s
+                        } else {
+                            1.0 / k as f64
+                        };
                     }
                 }
             }
@@ -302,7 +326,12 @@ impl<'a> Solver<'a> {
 
     fn pass(&mut self, trav: usize) {
         self.refresh();
-        for v in self.delta_r.iter_mut().chain(self.delta_s.iter_mut()).chain(self.visits.iter_mut()) {
+        for v in self
+            .delta_r
+            .iter_mut()
+            .chain(self.delta_s.iter_mut())
+            .chain(self.visits.iter_mut())
+        {
             v.iter_mut().for_each(|x| *x = 0.0);
         }
         let rg = self.rg;
@@ -312,7 +341,19 @@ impl<'a> Solver<'a> {
                     continue;
                 }
                 let mut board = rg.board.clone();
-                walk(rg, &self.cur, &mut self.delta_r, &mut self.delta_s, &mut self.visits, trav, 0, &mut board, [h0, h1], [1.0, 1.0], 1.0);
+                walk(
+                    rg,
+                    &self.cur,
+                    &mut self.delta_r,
+                    &mut self.delta_s,
+                    &mut self.visits,
+                    trav,
+                    0,
+                    &mut board,
+                    [h0, h1],
+                    [1.0, 1.0],
+                    1.0,
+                );
             }
         }
         // Apply the pass's deltas to the traverser's decisions with the variant's discount.
@@ -320,13 +361,23 @@ impl<'a> Solver<'a> {
         let (pos, neg, strat) = match self.variant {
             Variant::Dcfr => {
                 let prev = t - 1.0;
-                let p = if prev > 0.0 { prev.powf(1.5) / (prev.powf(1.5) + 1.0) } else { 0.0 };
-                (p, if prev > 0.0 { 0.5 } else { 0.0 }, (prev / t) * (prev / t))
+                let p = if prev > 0.0 {
+                    prev.powf(1.5) / (prev.powf(1.5) + 1.0)
+                } else {
+                    0.0
+                };
+                (
+                    p,
+                    if prev > 0.0 { 0.5 } else { 0.0 },
+                    (prev / t) * (prev / t),
+                )
             }
             _ => (1.0, 1.0, 1.0),
         };
         for (i, n) in rg.nodes.iter().enumerate() {
-            let RNode::Act { player, lock, .. } = n else { continue };
+            let RNode::Act { player, lock, .. } = n else {
+                continue;
+            };
             if *player != trav {
                 continue;
             }
@@ -344,8 +395,13 @@ impl<'a> Solver<'a> {
                         r2 = r2.max(0.0);
                         self.sums[i][x] += t * self.delta_s[i][x] / self.visits[i][x].max(1.0);
                     }
-                    Variant::Vanilla => self.sums[i][x] += self.delta_s[i][x] / self.visits[i][x].max(1.0),
-                    Variant::Dcfr => self.sums[i][x] = self.sums[i][x] * strat + self.delta_s[i][x] / self.visits[i][x].max(1.0),
+                    Variant::Vanilla => {
+                        self.sums[i][x] += self.delta_s[i][x] / self.visits[i][x].max(1.0)
+                    }
+                    Variant::Dcfr => {
+                        self.sums[i][x] = self.sums[i][x] * strat
+                            + self.delta_s[i][x] / self.visits[i][x].max(1.0)
+                    }
                 }
                 self.regrets[i][x] = r2;
             }
@@ -385,7 +441,20 @@ fn walk(
                     continue;
                 }
                 board.push(c);
-                v += prob * walk(rg, cur, dr, ds, vis, trav, child, board, h, reach, pc * prob);
+                v += prob
+                    * walk(
+                        rg,
+                        cur,
+                        dr,
+                        ds,
+                        vis,
+                        trav,
+                        child,
+                        board,
+                        h,
+                        reach,
+                        pc * prob,
+                    );
                 board.pop();
             }
             v

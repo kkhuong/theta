@@ -20,9 +20,17 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 pub enum RNode3 {
-    Act { player: usize, kids: Vec<usize>, lock: Option<(Vec<bool>, Vec<f64>)> },
-    Chance { cards: Vec<(u8, usize)> },
-    Term { key: EndKey },
+    Act {
+        player: usize,
+        kids: Vec<usize>,
+        lock: Option<(Vec<bool>, Vec<f64>)>,
+    },
+    Chance {
+        cards: Vec<(u8, usize)>,
+    },
+    Term {
+        key: EndKey,
+    },
 }
 
 pub struct RefGame3 {
@@ -47,7 +55,11 @@ fn bit(c: u8) -> u64 {
 
 impl RefGame3 {
     /// Copy the definition (and the average strategies) of a 3-player game. `rake` is the payoff model's.
-    pub fn from_game(g: &Game, rake: Option<(f64, i64)>, pot: i64) -> Result<(RefGame3, Profile3), String> {
+    pub fn from_game(
+        g: &Game,
+        rake: Option<(f64, i64)>,
+        pot: i64,
+    ) -> Result<(RefGame3, Profile3), String> {
         let n = g.ctx.n;
         let hands: Vec<Vec<(u8, u8)>> = (0..n)
             .map(|p| {
@@ -55,16 +67,18 @@ impl RefGame3 {
                     .iter()
                     .map(|&c| {
                         let (a, b) = combo_cards(c as usize);
-                        (a as u8, b as u8)
+                        (a, b)
                     })
                     .collect()
             })
             .collect();
-        let weights = (0..n).map(|p| g.ctx.init[p].iter().map(|&w| w as f64).collect()).collect();
+        let weights = (0..n)
+            .map(|p| g.ctx.init[p].iter().map(|&w| w as f64).collect())
+            .collect();
         let built = build(&g.ctx.cfg, usize::MAX)?;
         let mut rg = RefGame3 {
             n,
-            board: g.ctx.cfg.board.iter().map(|&c| c as u8).collect(),
+            board: g.ctx.cfg.board.clone(),
             hands,
             weights,
             nodes: vec![],
@@ -77,9 +91,20 @@ impl RefGame3 {
         Ok((rg, prof))
     }
 
-    fn import(&mut self, game: &Node, built: &Node, ends: &[EndKey], prof: &mut Profile3) -> Result<usize, String> {
+    fn import(
+        &mut self,
+        game: &Node,
+        built: &Node,
+        ends: &[EndKey],
+        prof: &mut Profile3,
+    ) -> Result<usize, String> {
         let id = self.nodes.len();
-        self.nodes.push(RNode3::Term { key: EndKey { invested: vec![], folded: vec![] } });
+        self.nodes.push(RNode3::Term {
+            key: EndKey {
+                invested: vec![],
+                folded: vec![],
+            },
+        });
         prof.0.push(vec![]);
         match (game, built) {
             (Node::Action(a), Node::Action(b)) => {
@@ -92,7 +117,11 @@ impl RefGame3 {
                         let s: f64 = (0..k).map(|i| row[i * nh + h]).sum();
                         if l.mask[h] {
                             for i in 0..k {
-                                row[i * nh + h] = if s > 0.0 { row[i * nh + h] / s } else { 1.0 / k as f64 };
+                                row[i * nh + h] = if s > 0.0 {
+                                    row[i * nh + h] / s
+                                } else {
+                                    1.0 / k as f64
+                                };
                             }
                         }
                     }
@@ -102,20 +131,27 @@ impl RefGame3 {
                 for (gc, bc) in a.children.iter().zip(b.children.iter()) {
                     kids.push(self.import(gc, bc, ends, prof)?);
                 }
-                self.nodes[id] = RNode3::Act { player: a.player, kids, lock };
+                self.nodes[id] = RNode3::Act {
+                    player: a.player,
+                    kids,
+                    lock,
+                };
             }
             (Node::Chance(c), Node::Chance(b)) => {
                 if !c.iso.is_empty() {
                     return Err("an isomorphic deal: the reference needs the full tree".into());
                 }
                 let mut cards = vec![];
-                for ((card, gc), bc) in c.cards.iter().zip(c.children.iter()).zip(b.children.iter()) {
-                    cards.push((*card as u8, self.import(gc, bc, ends, prof)?));
+                for ((card, gc), bc) in c.cards.iter().zip(c.children.iter()).zip(b.children.iter())
+                {
+                    cards.push((*card, self.import(gc, bc, ends, prof)?));
                 }
                 self.nodes[id] = RNode3::Chance { cards };
             }
             (Node::Terminal(_), Node::Terminal(t)) => {
-                self.nodes[id] = RNode3::Term { key: ends[t.pay as usize].clone() };
+                self.nodes[id] = RNode3::Term {
+                    key: ends[t.pay as usize].clone(),
+                };
             }
             _ => return Err("the game's tree and a fresh build differ in shape".into()),
         }
@@ -156,7 +192,10 @@ impl RefGame3 {
     }
 
     pub fn deal_weight(&self, h: &[usize]) -> f64 {
-        h.iter().enumerate().map(|(p, &i)| self.weights[p][i]).product()
+        h.iter()
+            .enumerate()
+            .map(|(p, &i)| self.weights[p][i])
+            .product()
     }
 
     pub fn strength(&self, board: &[u8], hand: (u8, u8)) -> u32 {
@@ -177,7 +216,15 @@ impl RefGame3 {
     pub fn values(&self, key: &EndKey, board: &[u8], h: &[usize]) -> Vec<f64> {
         let live = key.folded.iter().filter(|&&f| !f).count();
         let strength: Vec<Option<u32>> = (0..self.n)
-            .map(|p| if key.folded[p] { None } else if live > 1 { Some(self.strength(board, self.hands[p][h[p]])) } else { Some(0) })
+            .map(|p| {
+                if key.folded[p] {
+                    None
+                } else if live > 1 {
+                    Some(self.strength(board, self.hands[p][h[p]]))
+                } else {
+                    Some(0)
+                }
+            })
             .collect();
         self.values_with(key, &strength)
     }
@@ -187,8 +234,14 @@ impl RefGame3 {
         let n = self.n;
         let mut inv = key.invested.clone();
         // The uncalled part of the biggest investment comes back (the top investor is the lowest seat on a tie).
-        let top = (0..n).max_by_key(|&p| (inv[p], std::cmp::Reverse(p))).unwrap();
-        let second = (0..n).filter(|&p| p != top).map(|p| inv[p]).max().unwrap_or(0);
+        let top = (0..n)
+            .max_by_key(|&p| (inv[p], std::cmp::Reverse(p)))
+            .unwrap();
+        let second = (0..n)
+            .filter(|&p| p != top)
+            .map(|p| inv[p])
+            .max()
+            .unwrap_or(0);
         if inv[top] > second {
             inv[top] = second;
         }
@@ -206,8 +259,8 @@ impl RefGame3 {
         for (li, &hi) in levels.iter().enumerate() {
             let mut amount = if li == 0 { self.pot } else { 0 };
             let mut contributors = if li == 0 { n } else { 0 };
-            for p in 0..n {
-                let c = (inv[p] - lo).clamp(0, hi - lo);
+            for &x in &inv {
+                let c = (x - lo).clamp(0, hi - lo);
                 amount += c;
                 if li != 0 && c > 0 {
                     contributors += 1;
@@ -231,8 +284,16 @@ impl RefGame3 {
                     }
                 }
             }
-            let best = eligible.iter().map(|&p| strength[p].unwrap()).max().unwrap();
-            let mut winners: Vec<usize> = eligible.iter().cloned().filter(|&p| strength[p].unwrap() == best).collect();
+            let best = eligible
+                .iter()
+                .map(|&p| strength[p].unwrap())
+                .max()
+                .unwrap();
+            let mut winners: Vec<usize> = eligible
+                .iter()
+                .cloned()
+                .filter(|&p| strength[p].unwrap() == best)
+                .collect();
             let ties = winners.len() as i64;
             for &w in &winners {
                 win[w] += amount / ties;

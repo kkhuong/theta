@@ -80,13 +80,19 @@ impl Spot3 {
         }
         let u = |x: f64| (x * UNIT as f64).round() as i64;
         let pot = *r.pick(&[10.0, 20.0, 30.0]);
-        let stacks: Vec<i64> = (0..3).map(|_| u(pot * *r.pick(&[0.5, 1.0, 2.0, 3.0]))).collect();
+        let stacks: Vec<i64> = (0..3)
+            .map(|_| u(pot * *r.pick(&[0.5, 1.0, 2.0, 3.0])))
+            .collect();
         let menu_sizes = [33.0, 50.0, 75.0, 100.0];
         let menus: Vec<[StreetMenu; 3]> = (0..3)
             .map(|_| {
                 let mut m = || StreetMenu {
                     bet: vec![*r.pick(&menu_sizes)],
-                    raise: if r.chance(0.5) { vec![*r.pick(&[60.0, 100.0])] } else { vec![] },
+                    raise: if r.chance(0.5) {
+                        vec![*r.pick(&[60.0, 100.0])]
+                    } else {
+                        vec![]
+                    },
                     allin: r.chance(0.5),
                 };
                 [m(), m(), m()]
@@ -105,14 +111,25 @@ impl Spot3 {
             iso_swaps: [false; 6],
         };
         let rake = r.chance(0.3).then(|| (0.05, *r.pick(&[u(0.5), u(50.0)])));
-        Spot3 { seed, street, cfg, ranges, rake, lock }
+        Spot3 {
+            seed,
+            street,
+            cfg,
+            ranges,
+            rake,
+            lock,
+        }
     }
 
     /// The 3-way river of results/multiway_zero_reach_2026-12-23 (Ks7d2c9h4s, pot 10, 40 behind each, one 75 % bet or all-in,
     /// cap 1, no ante, chip EV; examples/multiway_zero_reach.rs `river`).
     pub fn river_repro(lock: Lock3) -> Spot3 {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
-        let menu = StreetMenu { bet: vec![75.0], raise: vec![], allin: true };
+        let menu = StreetMenu {
+            bet: vec![75.0],
+            raise: vec![],
+            allin: true,
+        };
         let cfg = TreeConfig {
             board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
             pot: u(10.0),
@@ -125,9 +142,20 @@ impl Spot3 {
             sit_out: vec![false; 3],
             iso_swaps: [false; 6],
         };
-        let texts = ["KQs,KJs,K9s,A7s,77,99,QJs,JTs,T8s,65s,A5s,QTo", "AK,KT,98s,97s,88,TT,JJ,Q9s,A2s,76s", "AA,K8s,KJo,A9s,T9s,22,44,QQ,J9s,53s"];
+        let texts = [
+            "KQs,KJs,K9s,A7s,77,99,QJs,JTs,T8s,65s,A5s,QTo",
+            "AK,KT,98s,97s,88,TT,JJ,Q9s,A2s,76s",
+            "AA,K8s,KJo,A9s,T9s,22,44,QQ,J9s,53s",
+        ];
         let ranges = texts.iter().map(|t| Range::parse(t).unwrap().0).collect();
-        Spot3 { seed: 0, street: Street3::River, cfg, ranges, rake: None, lock }
+        Spot3 {
+            seed: 0,
+            street: Street3::River,
+            cfg,
+            ranges,
+            rake: None,
+            lock,
+        }
     }
 
     pub fn payoff(&self) -> PayoffModel {
@@ -142,7 +170,13 @@ impl Spot3 {
     }
 
     pub fn game(&self, kind: Kind) -> Result<Game, String> {
-        Game::new(self.cfg.clone(), &self.ranges, &self.payoff(), kind, 1 << 30)
+        Game::new(
+            self.cfg.clone(),
+            &self.ranges,
+            &self.payoff(),
+            kind,
+            1 << 30,
+        )
     }
 
     /// Lock the first decision when due (`iteration` iterations done); true if it did.
@@ -156,18 +190,32 @@ impl Spot3 {
         if !due {
             return false;
         }
-        let crate::multiway::tree::Node::Action(root) = &g.root else { return false };
+        let crate::multiway::tree::Node::Action(root) = &g.root else {
+            return false;
+        };
         let (player, k) = (root.player, root.actions.len());
         if k < 2 {
             return false;
         }
         if self.lock == Lock3::CheckAfterOne {
-            let strategy: Vec<Vec<f32>> = (0..k).map(|a| vec![if a == 0 { 1.0 } else { 0.0 }; 1326]).collect();
+            let strategy: Vec<Vec<f32>> = (0..k)
+                .map(|a| vec![if a == 0 { 1.0 } else { 0.0 }; 1326])
+                .collect();
             return g.lock("", player, &strategy, &[true; 1326]).is_ok();
         }
         let mut r = Rng(self.seed ^ 0xB16B00B5);
         let strategy: Vec<Vec<f32>> = (0..k)
-            .map(|a| (0..1326).map(|_| if a == k - 1 { 1.0 + r.below(3) as f32 } else { r.below(3) as f32 * 0.5 }).collect())
+            .map(|a| {
+                (0..1326)
+                    .map(|_| {
+                        if a == k - 1 {
+                            1.0 + r.below(3) as f32
+                        } else {
+                            r.below(3) as f32 * 0.5
+                        }
+                    })
+                    .collect()
+            })
             .collect();
         g.lock("", player, &strategy, &[true; 1326]).is_ok()
     }
@@ -181,7 +229,15 @@ pub struct Path3 {
 
 impl Path3 {
     pub fn name(&self) -> String {
-        format!("3-way {} / {:?}", Algorithm::NAMES.iter().zip(ALGS.iter()).find(|(_, a)| **a == self.algorithm).map_or("?", |(n, _)| n), self.kind)
+        format!(
+            "3-way {} / {:?}",
+            Algorithm::NAMES
+                .iter()
+                .zip(ALGS.iter())
+                .find(|(_, a)| **a == self.algorithm)
+                .map_or("?", |(n, _)| n),
+            self.kind
+        )
     }
 }
 
@@ -219,6 +275,16 @@ pub const AGREE3: f64 = 2e-4;
 pub fn run3(spot: &Spot3, path: Path3, target: f64, max_iters: u32) -> Result<Outcome3, String> {
     let mut g = spot.game(path.kind)?;
     g.algorithm = path.algorithm;
+    run3_game(spot, g, path, target, max_iters)
+}
+
+fn run3_game(
+    spot: &Spot3,
+    mut g: Game,
+    path: Path3,
+    target: f64,
+    max_iters: u32,
+) -> Result<Outcome3, String> {
     let pot = spot.cfg.pot as f64;
     spot.apply_lock(&mut g);
     let mut n = 0;
@@ -236,11 +302,27 @@ pub fn run3(spot: &Spot3, path: Path3, target: f64, max_iters: u32) -> Result<Ou
             break;
         }
     }
+    judge3(spot, &g, path, n)
+}
+
+/// The reference's reading of the strategy a 3-way game holds (after any solver wrote its state back), next to the engine's.
+pub fn judge3(spot: &Spot3, g: &Game, path: Path3, iterations: u32) -> Result<Outcome3, String> {
+    let pot = spot.cfg.pot as f64;
+    let n = iterations;
     let (ev_engine, gain_engine) = g.exploitability();
-    let (rg, prof) = RefGame3::from_game(&g, spot.rake, spot.cfg.pot)?;
+    let (rg, prof) = RefGame3::from_game(g, spot.rake, spot.cfg.pot)?;
     let (gain_reference, ev_reference) = gains(&rg, &prof, false);
     let (gain_honouring_locks, _) = gains(&rg, &prof, true);
-    Ok(Outcome3 { path, iterations: n, gain_reference, gain_engine, ev_reference, ev_engine, pot, gain_honouring_locks })
+    Ok(Outcome3 {
+        path,
+        iterations: n,
+        gain_reference,
+        gain_engine,
+        ev_reference,
+        ev_engine,
+        pot,
+        gain_honouring_locks,
+    })
 }
 
 impl Outcome3 {
@@ -249,13 +331,23 @@ impl Outcome3 {
         let mut bad = vec![];
         for q in 0..self.gain_reference.len() {
             if (self.gain_reference[q] - self.gain_engine[q]).abs() > AGREE3 * p {
-                bad.push(format!("player {q} gain: reference {:.4} != engine {:.4}", self.gain_reference[q], self.gain_engine[q]));
+                bad.push(format!(
+                    "player {q} gain: reference {:.4} != engine {:.4}",
+                    self.gain_reference[q], self.gain_engine[q]
+                ));
             }
             if (self.ev_reference[q] - self.ev_engine[q]).abs() > AGREE3 * p {
-                bad.push(format!("player {q} EV: reference {:.4} != engine {:.4}", self.ev_reference[q], self.ev_engine[q]));
+                bad.push(format!(
+                    "player {q} EV: reference {:.4} != engine {:.4}",
+                    self.ev_reference[q], self.ev_engine[q]
+                ));
             }
         }
-        let worst = self.gain_honouring_locks.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let worst = self
+            .gain_honouring_locks
+            .iter()
+            .cloned()
+            .fold(f64::NEG_INFINITY, f64::max);
         if worst > target * p {
             bad.push(format!(
                 "not within the target: largest reference gain {:.4} ({:.4} % of the pot) after {} iterations, target {:.4} %",
@@ -297,7 +389,13 @@ pub fn step_agreement3(spot: &Spot3, n: u32, variant: Variant) -> Result<(f64, f
         (r, s)
     };
     // Engine decisions in pre-order -> the reference's node indices.
-    let act_ids: Vec<usize> = rg.nodes.iter().enumerate().filter(|(_, n)| matches!(n, super::multi::RNode3::Act { .. })).map(|(i, _)| i).collect();
+    let act_ids: Vec<usize> = rg
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| matches!(n, super::multi::RNode3::Act { .. }))
+        .map(|(i, _)| i)
+        .collect();
     let expand = |v: Vec<Vec<f64>>| -> Vec<Vec<f64>> {
         let mut out = vec![vec![]; rg.nodes.len()];
         for (k, x) in v.into_iter().enumerate() {
@@ -327,4 +425,3 @@ pub fn step_agreement3(spot: &Spot3, n: u32, variant: Variant) -> Result<(f64, f
     }
     Ok((dr, ds))
 }
-

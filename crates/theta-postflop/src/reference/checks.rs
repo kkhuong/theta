@@ -1,7 +1,7 @@
 //! The checks the reference exists for: random small spots, every fast path's strategy, judged by the reference's own
 //! best response (results/reference_solver_2026-12-23). Shared by the tests and `examples/reference_check.rs`.
 
-use super::{exploitability, ev, Profile, RefGame, Solver, Variant};
+use super::{ev, exploitability, Profile, RefGame, Solver, Variant};
 use crate::cards::{combo_index, Card};
 use crate::kernel::CfrVariant;
 use crate::range::Range;
@@ -13,6 +13,7 @@ use crate::Game;
 pub struct Rng(pub u64);
 
 impl Rng {
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
@@ -94,7 +95,13 @@ impl Spot {
         }
         let pot = *r.pick(&[60.0, 100.0, 140.0]);
         let stack = pot * *r.pick(&[0.6, 1.0, 1.5, 2.5]);
-        let mut cfg = TreeConfig { board, pot, eff_stack: stack, cap: 2 + r.below(2) as u32, ..Default::default() };
+        let mut cfg = TreeConfig {
+            board,
+            pot,
+            eff_stack: stack,
+            cap: 2 + r.below(2) as u32,
+            ..Default::default()
+        };
         let menu = [33.0, 50.0, 75.0, 100.0, 150.0];
         for p in 0..2 {
             for st in 0..3 {
@@ -111,20 +118,43 @@ impl Spot {
             }
         }
         let rake = r.chance(0.25).then(|| (0.05, *r.pick(&[3.0, 100.0])));
-        Spot { seed, street, cfg, ranges, rake, lock }
+        Spot {
+            seed,
+            street,
+            cfg,
+            ranges,
+            rake,
+            lock,
+        }
     }
 
     /// The narrow 4-bet pot of tests/nodelock_unreached.rs (Ks7d2c4h, pot 4,400, 3,000 behind, no ante, cap 2, b66 and all-in).
     pub fn repro(lock: Lock) -> Spot {
-        let mut cfg = TreeConfig { board: crate::cards::parse_board("Ks 7d 2c 4h").unwrap(), pot: 4400.0, eff_stack: 3000.0, cap: 2, ..Default::default() };
+        let mut cfg = TreeConfig {
+            board: crate::cards::parse_board("Ks 7d 2c 4h").unwrap(),
+            pot: 4400.0,
+            eff_stack: 3000.0,
+            cap: 2,
+            ..Default::default()
+        };
         for p in 0..2 {
             for st in 0..3 {
                 cfg.sizes[p][st].bet = vec![66.0];
                 cfg.sizes[p][st].allin = true;
             }
         }
-        let ranges = [Range::parse("QQ+,AKs,AKo,A5s").unwrap(), Range::parse("QQ+,AKs,AKo").unwrap()];
-        Spot { seed: 0, street: Street::Turn, cfg, ranges, rake: None, lock }
+        let ranges = [
+            Range::parse("QQ+,AKs,AKo,A5s").unwrap(),
+            Range::parse("QQ+,AKs,AKo").unwrap(),
+        ];
+        Spot {
+            seed: 0,
+            street: Street::Turn,
+            cfg,
+            ranges,
+            rake: None,
+            lock,
+        }
     }
 
     /// The repro's family: a random turn card set, narrow strong ranges, low SPR, b66 and all-in, cap 2, a locked first decision.
@@ -142,8 +172,17 @@ impl Spot {
             board.push(deck.swap_remove(i));
         }
         s.cfg.board = board;
-        let menu = ["QQ+,AKs,AKo,A5s", "JJ+,AQs+,AKo", "TT+,AJs+,KQs,AQo+", "99+,AJs+,KQs,AKo,76s", "QQ+,AKs"];
-        s.ranges = [Range::parse(r.pick(&menu)).unwrap(), Range::parse(r.pick(&menu)).unwrap()];
+        let menu = [
+            "QQ+,AKs,AKo,A5s",
+            "JJ+,AQs+,AKo",
+            "TT+,AJs+,KQs,AQo+",
+            "99+,AJs+,KQs,AKo,76s",
+            "QQ+,AKs",
+        ];
+        s.ranges = [
+            Range::parse(r.pick(&menu)).unwrap(),
+            Range::parse(r.pick(&menu)).unwrap(),
+        ];
         s.cfg.pot = 4400.0;
         s.cfg.eff_stack = *r.pick(&[1500.0, 3000.0, 4500.0]);
         s
@@ -153,7 +192,10 @@ impl Spot {
         let mut g = Game::with_options(
             self.cfg.clone(),
             [&self.ranges[0], &self.ranges[1]],
-            BuildOptions { compressed: false, isomorphic },
+            BuildOptions {
+                compressed: false,
+                isomorphic,
+            },
         )
         .expect("spot builds");
         if let Some((f, c)) = self.rake {
@@ -181,8 +223,8 @@ impl Spot {
         let (i, player, k) = cands[(self.seed as usize / 7) % cands.len()];
         let n = rg.hands[player].len();
         let mut row = vec![0.0f32; k * n];
-        for h in 0..n {
-            row[h] = 1.0; // action 0 is the fold
+        for x in row.iter_mut().take(n) {
+            *x = 1.0; // action 0 is the fold
         }
         Some((rg.paths[i].clone(), row))
     }
@@ -190,7 +232,12 @@ impl Spot {
     fn repro_row(&self, g: &Game) -> Option<(String, Vec<f32>)> {
         let k = g.children_at("r:0").ok()?.len();
         let n = g.t.hands[0].len();
-        Some(("r:0".into(), (0..k * n).map(|x| 1.0 + ((x % n) * 3 + x / n) as f32 % 4.0).collect()))
+        Some((
+            "r:0".into(),
+            (0..k * n)
+                .map(|x| 1.0 + ((x % n) * 3 + x / n) as f32 % 4.0)
+                .collect(),
+        ))
     }
 
     fn big_bet_lock(&self, g: &Game) -> Option<(String, Vec<f32>)> {
@@ -204,7 +251,11 @@ impl Spot {
         let mut row = vec![0.0f32; k * n];
         for h in 0..n {
             for a in 0..k {
-                row[a * n + h] = if a == k - 1 { 1.0 + r.below(3) as f32 } else { r.below(3) as f32 * 0.5 };
+                row[a * n + h] = if a == k - 1 {
+                    1.0 + r.below(3) as f32
+                } else {
+                    r.below(3) as f32 * 0.5
+                };
             }
         }
         Some(("r:0".into(), row))
@@ -220,7 +271,13 @@ impl Spot {
         if !due {
             return false;
         }
-        let lock = if self.lock == Lock::ReproRow { self.repro_row(g) } else if matches!(self.lock, Lock::BigBetAtStart | Lock::BigBetMidSolve) { self.big_bet_lock(g) } else { self.fold_lock(g) };
+        let lock = if self.lock == Lock::ReproRow {
+            self.repro_row(g)
+        } else if matches!(self.lock, Lock::BigBetAtStart | Lock::BigBetMidSolve) {
+            self.big_bet_lock(g)
+        } else {
+            self.fold_lock(g)
+        };
         match lock {
             Some((path, row)) => g.lock_strategy(&path, &row, None).is_ok(),
             None => false,
@@ -239,6 +296,8 @@ pub enum Walk {
     Variant(CfrVariant),
     /// The fast DCFR on the isomorphic build.
     Isomorphic,
+    /// A GPU kernel (Metal, CubeCL) that solved the game and wrote it back (`gpu_tests`).
+    Gpu(&'static str),
 }
 
 impl Walk {
@@ -248,6 +307,7 @@ impl Walk {
             Walk::F64Reference => "f64 reference walk".into(),
             Walk::Variant(v) => format!("walk_k {}", v.name()),
             Walk::Isomorphic => "fast::walk, isomorphic build".into(),
+            Walk::Gpu(k) => format!("GPU kernel {k}"),
         }
     }
 }
@@ -286,19 +346,38 @@ pub fn run_walk(spot: &Spot, walk: Walk, target: f64, max_iters: u32) -> Outcome
             n += 1;
             spot.apply_lock(&mut g);
         }
-        let e = if walk == Walk::F64Reference { g.exploitability().0 } else { g.exploitability_fast().0 };
+        let e = if walk == Walk::F64Reference {
+            g.exploitability().0
+        } else {
+            g.exploitability_fast().0
+        };
         if e <= target * pot || n >= max_iters {
             break;
         }
     }
+    judge(&g, walk, n)
+}
+
+/// The reference's reading of the strategy a game holds (after any solver, CPU or GPU, wrote its state), next to the engine's.
+pub fn judge(g: &Game, walk: Walk, iterations: u32) -> Outcome {
+    let pot = g.cfg.pot;
     let engine = g.exploitability().0;
     let engine_fast = g.exploitability_fast().0;
     let ev_engine = g.ev();
-    let rg = RefGame::from_game(&g).expect("definition");
-    let prof = Profile::from_game(&rg, &g).expect("strategies");
+    let rg = RefGame::from_game(g).expect("definition");
+    let prof = Profile::from_game(&rg, g).expect("strategies");
     let reference = exploitability(&rg, &prof).0;
     let ev_reference = ev(&rg, &prof);
-    Outcome { walk, iterations: n, reference, engine, engine_fast, ev_reference, ev_engine, pot }
+    Outcome {
+        walk,
+        iterations,
+        reference,
+        engine,
+        engine_fast,
+        ev_reference,
+        ev_engine,
+        pot,
+    }
 }
 
 /// The bars (fractions of the pot). The engine's f64 readers and the reference see the same f32 strategy: they agree
@@ -312,14 +391,23 @@ impl Outcome {
         let p = self.pot;
         let mut bad = vec![];
         if (self.reference - self.engine).abs() > AGREE_F64 * p {
-            bad.push(format!("reference exploitability {:.6} != engine f64 {:.6}", self.reference, self.engine));
+            bad.push(format!(
+                "reference exploitability {:.6} != engine f64 {:.6}",
+                self.reference, self.engine
+            ));
         }
         if (self.reference - self.engine_fast).abs() > AGREE_F32 * p {
-            bad.push(format!("reference exploitability {:.6} != engine f32 {:.6}", self.reference, self.engine_fast));
+            bad.push(format!(
+                "reference exploitability {:.6} != engine f32 {:.6}",
+                self.reference, self.engine_fast
+            ));
         }
         for q in 0..2 {
             if (self.ev_reference[q] - self.ev_engine[q]).abs() > AGREE_F64 * p {
-                bad.push(format!("player {q} EV: reference {:.6} != engine {:.6}", self.ev_reference[q], self.ev_engine[q]));
+                bad.push(format!(
+                    "player {q} EV: reference {:.6} != engine {:.6}",
+                    self.ev_reference[q], self.ev_engine[q]
+                ));
             }
         }
         if self.reference > target * p {
@@ -334,7 +422,12 @@ impl Outcome {
         if bad.is_empty() {
             Ok(())
         } else {
-            Err(format!("{} on seed spot {:?}: {}", self.walk.name(), self.walk, bad.join("; ")))
+            Err(format!(
+                "{} on seed spot {:?}: {}",
+                self.walk.name(),
+                self.walk,
+                bad.join("; ")
+            ))
         }
     }
 }
@@ -402,7 +495,8 @@ pub fn step_agreement(spot: &Spot, n: u32, f64_walk: bool) -> (f64, f64) {
         let mut s = vec![vec![]; rg.nodes.len()];
         for (i, node) in rg.nodes.iter().enumerate() {
             if let super::game::RNode::Act { .. } = node {
-                if let crate::tree::Node::Action(a) = g.walk_path(&rg.paths[i]).expect("path").node {
+                if let crate::tree::Node::Action(a) = g.walk_path(&rg.paths[i]).expect("path").node
+                {
                     r[i] = a.regrets.iter().map(|&x| x as f64).collect();
                     s[i] = a.strat_sum.iter().map(|&x| x as f64).collect();
                 }

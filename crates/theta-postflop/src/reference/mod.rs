@@ -10,6 +10,11 @@ pub mod checks;
 pub mod checks3;
 pub mod eval;
 pub mod game;
+#[cfg(all(
+    test,
+    any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")
+))]
+mod gpu_tests;
 pub mod multi;
 pub mod multi_solve;
 pub mod solve;
@@ -17,6 +22,6 @@ pub mod solve;
 mod tests;
 
 pub use game::RefGame;
-pub use solve::{best_response, ev, exploitability, Profile, Solver, Variant};
 pub use multi::{Profile3, RefGame3};
 pub use multi_solve::Solver3;
+pub use solve::{best_response, ev, exploitability, Profile, Solver, Variant};

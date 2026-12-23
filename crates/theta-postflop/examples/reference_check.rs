@@ -14,7 +14,11 @@ use theta_postflop::reference::checks::*;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let get = |k: &str, d: &str| -> String {
-        args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned().unwrap_or(d.into())
+        args.iter()
+            .position(|a| a == k)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+            .unwrap_or(d.into())
     };
     let family = get("--family", "all");
     let from: u64 = get("--from", "1").parse().unwrap();
@@ -32,21 +36,45 @@ fn main() {
     let mut spots: Vec<(String, Spot)> = vec![];
     for seed in from..=to {
         if family == "river" || family == "all" {
-            spots.push((format!("river {seed}"), Spot::random(seed, Street::River, Lock::None)));
-            spots.push((format!("river fold-lock {seed}"), Spot::random(seed, Street::River, Lock::FoldAtStart)));
-            spots.push((format!("river big-bet mid {seed}"), Spot::random(seed, Street::River, Lock::BigBetMidSolve)));
+            spots.push((
+                format!("river {seed}"),
+                Spot::random(seed, Street::River, Lock::None),
+            ));
+            spots.push((
+                format!("river fold-lock {seed}"),
+                Spot::random(seed, Street::River, Lock::FoldAtStart),
+            ));
+            spots.push((
+                format!("river big-bet mid {seed}"),
+                Spot::random(seed, Street::River, Lock::BigBetMidSolve),
+            ));
         }
         if family == "turn" || family == "all" {
-            spots.push((format!("turn {seed}"), Spot::random(seed, Street::Turn, Lock::None)));
-            spots.push((format!("turn fold-lock mid {seed}"), Spot::random(seed, Street::Turn, Lock::FoldMidSolve)));
-            spots.push((format!("turn big-bet {seed}"), Spot::random(seed, Street::Turn, Lock::BigBetAtStart)));
+            spots.push((
+                format!("turn {seed}"),
+                Spot::random(seed, Street::Turn, Lock::None),
+            ));
+            spots.push((
+                format!("turn fold-lock mid {seed}"),
+                Spot::random(seed, Street::Turn, Lock::FoldMidSolve),
+            ));
+            spots.push((
+                format!("turn big-bet {seed}"),
+                Spot::random(seed, Street::Turn, Lock::BigBetAtStart),
+            ));
         }
         if family == "narrow" || family == "all" {
-            spots.push((format!("narrow low-SPR turn {seed}"), Spot::random_narrow(seed, Lock::ReproRow)));
+            spots.push((
+                format!("narrow low-SPR turn {seed}"),
+                Spot::random_narrow(seed, Lock::ReproRow),
+            ));
         }
     }
     if family == "repro" || family == "all" {
-        spots.push(("nodelock repro (tests/nodelock_unreached.rs)".into(), Spot::repro(Lock::ReproRow)));
+        spots.push((
+            "nodelock repro (tests/nodelock_unreached.rs)".into(),
+            Spot::repro(Lock::ReproRow),
+        ));
     }
     let mut failures = 0;
     let t0 = std::time::Instant::now();
@@ -87,6 +115,11 @@ fn main() {
             }
         }
     }
-    println!("{} spots, {} failures, {:.1}s", spots.len(), failures, t0.elapsed().as_secs_f64());
-    std::process::exit(if failures == 0 { 1 - 1 } else { 1 });
+    println!(
+        "{} spots, {} failures, {:.1}s",
+        spots.len(),
+        failures,
+        t0.elapsed().as_secs_f64()
+    );
+    std::process::exit(if failures == 0 { 0 } else { 1 });
 }

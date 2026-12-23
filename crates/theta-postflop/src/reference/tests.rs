@@ -6,7 +6,13 @@ use crate::tree::TreeConfig;
 use crate::Game;
 
 fn river_spot(board: &str, r0: &str, r1: &str) -> Game {
-    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 3, ..Default::default() };
+    let mut cfg = TreeConfig {
+        board: parse_board(board).unwrap(),
+        pot: 100.0,
+        eff_stack: 150.0,
+        cap: 3,
+        ..Default::default()
+    };
     for p in 0..2 {
         for st in 0..3 {
             cfg.sizes[p][st].bet = vec![50.0, 100.0];
@@ -15,12 +21,24 @@ fn river_spot(board: &str, r0: &str, r1: &str) -> Game {
         }
     }
     let (a, b) = (Range::parse(r0).unwrap(), Range::parse(r1).unwrap());
-    Game::with_options(cfg, [&a, &b], BuildOptions { compressed: false, isomorphic: false }).unwrap()
+    Game::with_options(
+        cfg,
+        [&a, &b],
+        BuildOptions {
+            compressed: false,
+            isomorphic: false,
+        },
+    )
+    .unwrap()
 }
 
 #[test]
 fn zero_sum_and_uniform_baseline() {
-    let g = river_spot("Kh 7d 2c 4s 9h", "AA,KQs,QJs,JTs,87s,A5s", "KK,QQ,AKs,T9s,66");
+    let g = river_spot(
+        "Kh 7d 2c 4s 9h",
+        "AA,KQs,QJs,JTs,87s,A5s",
+        "KK,QQ,AKs,T9s,66",
+    );
     let rg = RefGame::from_game(&g).unwrap();
     let u = Profile::uniform(&rg);
     let e = ev(&rg, &u);
@@ -31,7 +49,11 @@ fn zero_sum_and_uniform_baseline() {
 
 #[test]
 fn the_reference_converges_and_the_engine_agrees_on_its_strategy() {
-    let g = river_spot("Kh 7d 2c 4s 9h", "AA,KQs,QJs,JTs,87s,A5s", "KK,QQ,AKs,T9s,66");
+    let g = river_spot(
+        "Kh 7d 2c 4s 9h",
+        "AA,KQs,QJs,JTs,87s,A5s",
+        "KK,QQ,AKs,T9s,66",
+    );
     let rg = RefGame::from_game(&g).unwrap();
     let mut s = Solver::new(&rg, Variant::PlusLinear);
     s.run(600);
@@ -40,7 +62,11 @@ fn the_reference_converges_and_the_engine_agrees_on_its_strategy() {
     assert!(x < 0.5, "{x}");
     // The engine's own exploitability of the profile the reference solved: write it into a copy via locks is
     // not needed; compare on the engine's solve instead.
-    let mut g2 = river_spot("Kh 7d 2c 4s 9h", "AA,KQs,QJs,JTs,87s,A5s", "KK,QQ,AKs,T9s,66");
+    let mut g2 = river_spot(
+        "Kh 7d 2c 4s 9h",
+        "AA,KQs,QJs,JTs,87s,A5s",
+        "KK,QQ,AKs,T9s,66",
+    );
     for _ in 0..600 {
         g2.iterate();
     }
@@ -59,7 +85,10 @@ fn random_river_spots_agree_on_the_fast_walk() {
     for seed in 1..=6u64 {
         let spot = Spot::random(seed, Street::River, Lock::None);
         let o = run_walk(&spot, Walk::FastDcfr, 0.0005, 1200);
-        eprintln!("seed {seed}: ref {:.6} eng {:.6} fast {:.6} iters {} pot {}", o.reference, o.engine, o.engine_fast, o.iterations, o.pot);
+        eprintln!(
+            "seed {seed}: ref {:.6} eng {:.6} fast {:.6} iters {} pot {}",
+            o.reference, o.engine, o.engine_fast, o.iterations, o.pot
+        );
         o.verdict(0.0005).unwrap();
     }
 }
@@ -76,7 +105,13 @@ fn all_walks() -> Vec<Walk> {
 }
 use crate::kernel::CfrVariant;
 
-fn sweep(street: Street, lock: Lock, seeds: std::ops::RangeInclusive<u64>, target: f64, max_iters: u32) {
+fn sweep(
+    street: Street,
+    lock: Lock,
+    seeds: std::ops::RangeInclusive<u64>,
+    target: f64,
+    max_iters: u32,
+) {
     let mut failures = vec![];
     for seed in seeds {
         let spot = Spot::random(seed, street, lock);
@@ -134,7 +169,14 @@ fn the_nodelock_repro_reaches_its_target_on_every_walk_that_honours_locks() {
     let spot = Spot::repro(Lock::ReproRow);
     for w in all_walks().into_iter().filter(|w| *w != Walk::F64Reference) {
         let o = run_walk(&spot, w, 0.001, 800);
-        eprintln!("repro {:<28} iters {:>4} ref {:.4} eng {:.4} ({:.4} % of the pot)", w.name(), o.iterations, o.reference, o.engine, o.reference / o.pot * 100.0);
+        eprintln!(
+            "repro {:<28} iters {:>4} ref {:.4} eng {:.4} ({:.4} % of the pot)",
+            w.name(),
+            o.iterations,
+            o.reference,
+            o.engine,
+            o.reference / o.pot * 100.0
+        );
         o.verdict(0.001).unwrap();
     }
 }
@@ -146,7 +188,14 @@ fn narrow_low_spr_turns_with_a_locked_first_decision() {
         let spot = Spot::random_narrow(seed, Lock::ReproRow);
         for w in all_walks().into_iter().filter(|w| *w != Walk::F64Reference) {
             let o = run_walk(&spot, w, 0.002, 600);
-            eprintln!("narrow {seed} {:<28} iters {:>4} ref {:.4} eng {:.4} ({:.4} % of the pot)", w.name(), o.iterations, o.reference, o.engine, o.reference / o.pot * 100.0);
+            eprintln!(
+                "narrow {seed} {:<28} iters {:>4} ref {:.4} eng {:.4} ({:.4} % of the pot)",
+                w.name(),
+                o.iterations,
+                o.reference,
+                o.engine,
+                o.reference / o.pot * 100.0
+            );
             if let Err(e) = o.verdict(0.002) {
                 failures.push(e);
             }
@@ -181,16 +230,33 @@ mod three {
     fn paths() -> Vec<Path3> {
         let mut v = vec![];
         for kind in [Kind::Fast, Kind::General] {
-            for algorithm in [Algorithm::Dcfr, Algorithm::CfrPlus, Algorithm::Linear, Algorithm::Vanilla] {
+            for algorithm in [
+                Algorithm::Dcfr,
+                Algorithm::CfrPlus,
+                Algorithm::Linear,
+                Algorithm::Vanilla,
+            ] {
                 v.push(Path3 { algorithm, kind });
             }
         }
-        v.push(Path3 { algorithm: Algorithm::DcfrPlus, kind: Kind::Fast });
-        v.push(Path3 { algorithm: Algorithm::PcfrPlus, kind: Kind::Fast });
+        v.push(Path3 {
+            algorithm: Algorithm::DcfrPlus,
+            kind: Kind::Fast,
+        });
+        v.push(Path3 {
+            algorithm: Algorithm::PcfrPlus,
+            kind: Kind::Fast,
+        });
         v
     }
 
-    fn sweep(street: Street3, lock: Lock3, seeds: std::ops::RangeInclusive<u64>, target: f64, max_iters: u32) {
+    fn sweep(
+        street: Street3,
+        lock: Lock3,
+        seeds: std::ops::RangeInclusive<u64>,
+        target: f64,
+        max_iters: u32,
+    ) {
         let mut failures = vec![];
         for seed in seeds {
             let spot = Spot3::random(seed, street, lock);
@@ -234,8 +300,20 @@ mod three {
     fn the_multiway_zero_reach_river_converges() {
         for lock in [Lock3::None, Lock3::CheckAfterOne] {
             let spot = Spot3::river_repro(lock);
-            let o = run3(&spot, Path3 { algorithm: Algorithm::Dcfr, kind: Kind::Fast }, 0.0015, 400).unwrap();
-            eprintln!("river repro {lock:?}: iters {} reference gains {:.3?} (units, pot {})", o.iterations, o.gain_reference, o.pot);
+            let o = run3(
+                &spot,
+                Path3 {
+                    algorithm: Algorithm::Dcfr,
+                    kind: Kind::Fast,
+                },
+                0.0015,
+                400,
+            )
+            .unwrap();
+            eprintln!(
+                "river repro {lock:?}: iters {} reference gains {:.3?} (units, pot {})",
+                o.iterations, o.gain_reference, o.pot
+            );
             o.verdict(0.0015).unwrap();
         }
     }
@@ -250,12 +328,12 @@ mod three {
                 let (dr, ds) = step_agreement3(&spot, 25, variant).unwrap();
                 eprintln!("3-way seed {seed} {variant:?}: worst step regret diff {dr:.2e}, sum diff {ds:.2e}");
                 if dr > 3e-4 || ds > 1e-5 {
-                    failures.push(format!("seed {seed} {variant:?}: regret {dr:.2e}, sum {ds:.2e} (bars 3e-4, 1e-5)"));
+                    failures.push(format!(
+                        "seed {seed} {variant:?}: regret {dr:.2e}, sum {ds:.2e} (bars 3e-4, 1e-5)"
+                    ));
                 }
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 }
-
-

@@ -3,7 +3,6 @@
 //! the node locks), and nothing else. Everything below this file is the reference's own code.
 
 use super::eval;
-use crate::cards::Card;
 use crate::solver::Game;
 use crate::tree::Node;
 use std::cell::RefCell;
@@ -12,11 +11,24 @@ use std::collections::HashMap;
 pub enum RNode {
     /// A decision. `lock`: hands that must play a fixed row (a nodelock): `mask[h]`, and `row` action-major
     /// (`actions x hands` of the player), rows normalised.
-    Act { player: usize, kids: Vec<usize>, lock: Option<(Vec<bool>, Vec<f64>)> },
+    Act {
+        player: usize,
+        kids: Vec<usize>,
+        lock: Option<(Vec<bool>, Vec<f64>)>,
+    },
     /// A deal: every card that can come, with its subtree.
-    Chance { cards: Vec<(u8, usize)> },
-    Fold { folder: usize, pot: f64, inv: [f64; 2] },
-    Show { pot: f64, inv: [f64; 2] },
+    Chance {
+        cards: Vec<(u8, usize)>,
+    },
+    Fold {
+        folder: usize,
+        pot: f64,
+        inv: [f64; 2],
+    },
+    Show {
+        pot: f64,
+        inv: [f64; 2],
+    },
 }
 
 pub struct RefGame {
@@ -46,8 +58,11 @@ impl RefGame {
             g.t.weights[0].iter().map(|&w| w as f64).collect(),
             g.t.weights[1].iter().map(|&w| w as f64).collect(),
         ];
-        let locks: HashMap<String, (Vec<bool>, Vec<f32>)> =
-            g.strategy_locks().into_iter().map(|(p, l)| (p, (l.mask, l.strategy))).collect();
+        let locks: HashMap<String, (Vec<bool>, Vec<f32>)> = g
+            .strategy_locks()
+            .into_iter()
+            .map(|(p, l)| (p, (l.mask, l.strategy)))
+            .collect();
         let mut rg = RefGame {
             board: g.cfg.board.clone(),
             hands,
@@ -67,15 +82,34 @@ impl RefGame {
         Ok(rg)
     }
 
-    fn import(&mut self, g: &Game, path: &str, locks: &HashMap<String, (Vec<bool>, Vec<f32>)>) -> Result<usize, String> {
+    fn import(
+        &mut self,
+        g: &Game,
+        path: &str,
+        locks: &HashMap<String, (Vec<bool>, Vec<f32>)>,
+    ) -> Result<usize, String> {
         let id = self.nodes.len();
         self.paths.push(path.to_string());
         // Placeholder, filled below (children are pushed after their parent: pre-order).
-        self.nodes.push(RNode::Show { pot: 0.0, inv: [0.0; 2] });
+        self.nodes.push(RNode::Show {
+            pot: 0.0,
+            inv: [0.0; 2],
+        });
         let v = g.walk_path(path)?;
         let node = match v.node {
-            Node::Fold { folder, pot, invested } => RNode::Fold { folder: *folder, pot: *pot, inv: *invested },
-            Node::Showdown { pot, invested, .. } => RNode::Show { pot: *pot, inv: *invested },
+            Node::Fold {
+                folder,
+                pot,
+                invested,
+            } => RNode::Fold {
+                folder: *folder,
+                pot: *pot,
+                inv: *invested,
+            },
+            Node::Showdown { pot, invested, .. } => RNode::Show {
+                pot: *pot,
+                inv: *invested,
+            },
             Node::Action(a) => {
                 let player = a.player;
                 let toks = g.children_at(path)?;
@@ -90,7 +124,11 @@ impl RefGame {
                     for h in 0..n {
                         let s: f64 = (0..k).map(|i| row[i * n + h]).sum();
                         for i in 0..k {
-                            row[i * n + h] = if s > 0.0 { row[i * n + h] / s } else { 1.0 / k as f64 };
+                            row[i * n + h] = if s > 0.0 {
+                                row[i * n + h] / s
+                            } else {
+                                1.0 / k as f64
+                            };
                         }
                     }
                     (mask.clone(), row)
@@ -147,7 +185,11 @@ impl RefGame {
                 if folder == p {
                     -inv[p]
                 } else {
-                    let paid = if self.rake_folds { self.rake(pot, inv) } else { 0.0 };
+                    let paid = if self.rake_folds {
+                        self.rake(pot, inv)
+                    } else {
+                        0.0
+                    };
                     pot + inv[1 - p] - paid
                 }
             }
@@ -192,9 +234,4 @@ impl RefGame {
         let (a, b) = self.hands[p][h];
         a == c || b == c
     }
-}
-
-/// The board is the game's cards, as engine cards.
-pub fn card_vec(b: &[Card]) -> Vec<u8> {
-    b.iter().map(|&c| c as u8).collect()
 }
