@@ -129,6 +129,24 @@ job; kani.yml has its own concurrency group, so a newer push to the same `kani/*
 the older run (main and the weekly run are never cancelled), and it never waits behind ci.yml's own group; Kani
 still does not run on trains (`ci/**`), so it never delays a merge.
 
+### 6. Prove each piece of code once
+
+Added the same evening, at the owner's request (the train that merged this branch spent 1.8 hours in the local
+unsafe heavy checks):
+
+- **CI: a cache of passes.** `kani_plan.py fingerprint` hashes, per harness, the global files whole, the files it
+  covers whole, and of its other covered files every code line that `list --base` would count as a change to it (the
+  same `hit` rule, so the two agree: checked on this branch with the edits of section 1, the harnesses whose
+  fingerprint changed were exactly those `--base HEAD` selected, every case). Each prover job that passes uploads
+  its harnesses' fingerprints; a `record` job adds them to the Actions cache `kani-passed-*`; the next plan leaves
+  out every harness whose fingerprint is there (`--passed`). So the weekly run, an on-demand run, a `kani/**` push
+  and a re-run after an unrelated failure prove only what is new; dispatching kani.yml with `force` proves
+  everything. Kani's version, the workflow and the manifest are global files, so a new Kani proves everything again.
+- **Local: integrate.sh's unsafe heavy checks** (Miri, ASan, Kani's light harnesses) record a hash of the changed
+  modules' names, every module with unsafe sites, the check scripts and manifests, Cargo.lock and the toolchains in
+  `~/Code/.theta-unsafe-cache` when they pass; a train with the same hash logs "unsafe heavy: cached pass for HASH"
+  and skips them. `scripts/test-integrate.sh` scenario 8: a pass, a cached skip, a rerun after a one-byte change.
+
 ## Per harness
 
 Before: each harness's line in the run's summary (its own `cargo kani` build and proof, one at a time). After: the

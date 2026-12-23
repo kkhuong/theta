@@ -5,6 +5,7 @@ site of theta is listed in safety/unsafe_sites.toml with its proof. Run with sna
     snake scripts/check_unsafe.py list                 every site found: file, item, line, kind
     snake scripts/check_unsafe.py modules [--base REF] the files with unsafe sites that changed since REF
                                                        (merge base with REF; scripts/integrate.sh's heavy checks)
+    snake scripts/check_unsafe.py files                every file with unsafe sites (integrate.sh's cache hash)
 
 A site is an `unsafe` block, `unsafe fn`, `unsafe impl`, `unsafe trait`, `#[unsafe(...)]` attribute or an FFI
 declaration block (`extern "C" { ... }`, `unsafe extern`) in any .rs file under crates/ (src, tests, examples,
@@ -452,6 +453,11 @@ def main(argv):
         return 0
     if cmd == "modules":
         return modules(base)
+    if cmd == "files":
+        found, _ = all_sites()
+        for f in sorted({f for f, _ in found}):
+            print(f)
+        return 0
     print(__doc__)
     return 2
 
