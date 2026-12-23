@@ -278,6 +278,8 @@ fn kids(aux: Option<&mut Aux>, k: usize) -> Vec<Option<&mut Aux>> {
 
 /// `walk_k` for one subtree in the last-iterate mode of `k` at iteration `t`, without pruning or predictions (the GPU
 /// split's CPU units: `solver::UnitWalker`).
+// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
     let ctx = Ctx { step: k.opts.variant.step(t), prune: None, k };
