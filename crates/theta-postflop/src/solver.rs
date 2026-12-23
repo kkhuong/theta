@@ -2071,6 +2071,14 @@ fn values(
                         }
                     }
                 }
+                // A best response cannot deviate where the strategy is locked (as the fast walk, `fast::br_walk`):
+                // the locked hands play their nodelocked rows. Until 2026-12-22 they took the best action here, so
+                // `exploitability` (and `install_exploitative`'s values) disagreed with `exploitability_fast`.
+                if let (false, Some(l)) = (mix, a.strategy_lock()) {
+                    for h in (0..n).filter(|&h| l.mask[h]) {
+                        v[h] = (0..vals.len()).map(|i| l.strategy[i * n + h] as f64 * vals[i][h]).sum();
+                    }
+                }
                 v
             } else {
                 let nt = g.hands[trav].len();
