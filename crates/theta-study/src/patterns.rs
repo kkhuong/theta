@@ -986,7 +986,10 @@ pub fn text(v: &Value) -> String {
     };
     let (ko, ki) = (keys("oop"), keys("ip"));
     let mut s = match level {
-        "flop" => format!("Flop patterns: {} flops\n", v["flops"]),
+        "flop" => format!(
+            "Flop patterns: {} flops (OOP: first action; IP: after OOP checks; % of the time)\n",
+            v["flops"]
+        ),
         _ => format!(
             "{} patterns on {} flops ({} of {} in the class) after {}{}\n",
             if level == "turn" { "Turn" } else { "River" },
@@ -1024,7 +1027,7 @@ pub fn text(v: &Value) -> String {
             .join(" ")
     };
     s.push_str(&format!(
-        "{:<24} {:>5} {:>5} | OOP {} | IP after x {} | EQR OOP   IP\n",
+        "{:<24} {:>5} {:>5} | OOP {} | IP  {} | EQR  OOP   IP\n",
         "class",
         "flops",
         "share",
@@ -1034,9 +1037,9 @@ pub fn text(v: &Value) -> String {
     let mf = v["min_flops"].as_u64().unwrap_or(1);
     let line = |row: &Value| -> String {
         format!(
-            "{:<24} {:>5} {:>4.0}% |     {} |            {} |    {} {}\n",
+            "{:<24} {:>5} {:>4.0}% |     {} |     {} |     {} {}\n",
             row["class"].as_str().unwrap_or(""),
-            row["flops"],
+            row["flops"].as_u64().unwrap_or(0),
             row["share"].as_f64().unwrap_or(0.0) * 100.0,
             cell(row, "oop", &ko),
             cell(row, "ip", &ki),
