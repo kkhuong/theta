@@ -82,7 +82,8 @@ pub struct Shape {
     /// the packed-row buffer (`fp8`: regret in the low half), the row's scales at `sc8[2 aux]` and `sc8[2 aux + 1]`;
     /// decoded as `Packed::load_regrets` / `load_strat`, encoded as `store_regrets` / `store_strat` (`encode16`).
     pub r16: bool,
-    /// `THETA_STOCHASTIC_ROUNDING`'s mode for the 16-bit rows (`tree::stochastic_mode`: 0 nearest, 1 all, 2 the sums).
+    /// `THETA_STOCHASTIC_ROUNDING`'s mode for the 16-bit rows (`tree::stochastic_mode`: 0 nearest, 1 all, 2 the sums),
+    /// plus 4 with `THETA_EXACT_DITHER` (`tree::sr16_exact`).
     pub stoch: u32,
     /// The split terminal sums (`sweep`): every mass a pair (hi, lo), the workgroup rows sized for both halves.
     pub split: bool,
@@ -355,11 +356,26 @@ fn round_away(u: f32) -> f32 {
 /// `floor(x f + dither)` (`stoch`), clamped to [lo, hi] as Rust's saturating cast; as the u16 bits.
 #[cube]
 #[allow(clippy::too_many_arguments)]
-fn code16(x: f32, f: f32, lo: u32, hi: u32, e: u32, stoch: bool, min_c: f32, max_c: f32) -> u32 {
+fn code16(x: f32, f: f32, lo: u32, hi: u32, e: u32, stoch: bool, exact: bool, min_c: f32, max_c: f32) -> u32 {
     let u = x * f;
     let mut c = 0.0f32;
     if stoch {
-        c = (u + dither16(lo, hi, e)).floor();
+        if exact {
+            // tree.rs's `sr16_exact`: the product's remainder from a fused multiply-add, the step in exact f32.
+            let r = fma(x, f, -u);
+            let fl = u.floor();
+            let fr = u - fl;
+            let d = dither16(lo, hi, e);
+            c = fl;
+            if fr - (1.0f32 - d) >= -r {
+                c += 1.0f32;
+            }
+            if fr == 0.0f32 && d < -r {
+                c -= 1.0f32;
+            }
+        } else {
+            c = (u + dither16(lo, hi, e)).floor();
+        }
     } else {
         c = round_away(u);
     }
@@ -450,8 +466,8 @@ fn encode16(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, 
         if j != NONE32 {
             for a in 0..na {
                 let e = a * k + j as usize;
-                let cr = code16(buf[a * s.hpt + q], er, rl, rh, e as u32, comptime!(s.stoch == 1), f32::new(-32768.0_f32), f32::new(32767.0_f32));
-                let cs = code16(sb[a * s.hpt + q], es, sl, sh, e as u32, comptime!(s.stoch != 0), 0.0f32, f32::new(65535.0_f32));
+                let cr = code16(buf[a * s.hpt + q], er, rl, rh, e as u32, comptime!((s.stoch & 3) == 1), comptime!((s.stoch & 4) != 0), f32::new(-32768.0_f32), f32::new(32767.0_f32));
+                let cs = code16(sb[a * s.hpt + q], es, sl, sh, e as u32, comptime!((s.stoch & 3) != 0), comptime!((s.stoch & 4) != 0), 0.0f32, f32::new(65535.0_f32));
                 fp8[roff + e].store(cr | (cs << 16u32));
             }
         }

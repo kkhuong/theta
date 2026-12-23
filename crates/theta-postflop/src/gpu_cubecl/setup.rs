@@ -48,7 +48,7 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         r8: !plan.sc8.is_empty(),
         bx,
         r16: !plan.sc16.is_empty(),
-        stoch: crate::tree::stochastic_mode() as u32,
+        stoch: crate::tree::stochastic_mode() as u32 | (crate::tree::exact_dither() as u32) << 2,
         mr: mirrored(plan),
         split,
     }

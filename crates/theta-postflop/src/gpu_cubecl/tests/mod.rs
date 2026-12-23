@@ -402,8 +402,8 @@ fn enc16_rows(src: &[f32], desc: &[u32], out: &mut [u32], scale: &mut [f32], fla
         let (sl, sh) = seed16(ss, src[st], src[st + len - 1]);
         for e in 0..len {
             let x = src[st + e];
-            let cr = code16(x, er, rl, rh, e as u32, (flags & 1u32) != 0, f32::new(-32768.0_f32), f32::new(32767.0_f32));
-            let cs = code16(x, es, sl, sh, e as u32, (flags & 2u32) != 0, 0.0f32, f32::new(65535.0_f32));
+            let cr = code16(x, er, rl, rh, e as u32, (flags & 1u32) != 0, (flags & 4u32) != 0, f32::new(-32768.0_f32), f32::new(32767.0_f32));
+            let cs = code16(x, es, sl, sh, e as u32, (flags & 2u32) != 0, (flags & 4u32) != 0, 0.0f32, f32::new(65535.0_f32));
             out[st + e] = cr | (cs << 16u32);
         }
         scale[2 * r] = sr;
@@ -460,7 +460,8 @@ fn encoder16_bits<R: Runtime<Device: Default>>(strict: bool) {
         src.extend_from_slice(r);
     }
     let (mut differ, mut total) = (0usize, 0usize);
-    for flags in 0..4u32 {
+    // flags 4..8: the same with `THETA_EXACT_DITHER`'s rounding (`tree::sr16_exact`).
+    for flags in 0..8u32 {
         let (sh, dh) = (client.create_from_slice(&bytes_f32(&src)), client.create_from_slice(&bytes_u32(&desc)));
         let oh = client.create_from_slice(&bytes_u32(&vec![0u32; src.len()]));
         let ch = client.create_from_slice(&bytes_f32(&vec![0f32; 2 * rows.len()]));
@@ -492,7 +493,9 @@ fn encoder16_bits<R: Runtime<Device: Default>>(strict: bool) {
             let es = if ss > 0.0 { 65535.0 / ss } else { 0.0 };
             let code = |scale: f32, f: f32, stoch: bool, lo: f32, hi: f32| -> Vec<f32> {
                 let seed = crate::tree::dither_seed(scale, r);
-                r.iter().enumerate().map(|(k, &v)| if stoch { (v * f + crate::tree::dither(seed, k)).floor() } else { (v * f).round() }.clamp(lo, hi)).collect()
+                let u = |k| crate::tree::dither(seed, k);
+                let st = |k, v: f32| if flags & 4 != 0 { crate::tree::sr16_exact(v, f, u(k)) } else { (v * f + u(k)).floor() };
+                r.iter().enumerate().map(|(k, &v)| if stoch { st(k, v) } else { (v * f).round() }.clamp(lo, hi)).collect()
             };
             let want_r: Vec<i16> = code(sr, er, flags & 1 != 0, -32768.0, 32767.0).iter().map(|&v| v as i16).collect();
             let want_s: Vec<u16> = code(ss, es, flags & 2 != 0, 0.0, 65535.0).iter().map(|&v| v as u16).collect();

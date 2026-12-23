@@ -1281,6 +1281,42 @@ impl Game {
         self.restarts += 1;
     }
 
+    /// Go on after a lock change keeping a share of the old answer (GTOpen 1.62's `restart_after_locks`,
+    /// results/warm_resolve_2026-12-22): every strategy sum is multiplied by `keep` (in [0, 1]; a factor changes no
+    /// average, a locked hand's row included), the regrets stay, and the DCFR clock goes to `min(iteration, clock)`.
+    /// `keep = clock / iteration` makes the old answer count as `clock` iterations. A pending restart
+    /// (`restart_pending`) is replaced by this one. Does nothing to the sums of a last-iterate game (it keeps none).
+    pub fn restart_keeping(&mut self, clock: u32, keep: f32) {
+        assert!((0.0..=1.0).contains(&keep), "restart_keeping: keep {keep} is not in [0, 1]");
+        fn walk(n: &mut Node, k: f32) {
+            match n {
+                Node::Action(a) => {
+                    match a.packed.as_deref_mut() {
+                        Some(pk) if pk.is_fp8() || pk.strat.is_empty() => {}
+                        Some(pk) => {
+                            let mut s = vec![0.0f32; pk.entries()];
+                            pk.load_strat(&mut s);
+                            s.iter_mut().for_each(|x| *x *= k);
+                            pk.store_strat(&s);
+                        }
+                        None => a.strat_sum.iter_mut().for_each(|x| *x *= k),
+                    }
+                    a.children.iter_mut().for_each(|c| walk(c, k));
+                }
+                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| walk(c, k)),
+                _ => {}
+            }
+        }
+        self.unpark_last_iterate();
+        if !self.last_iterate {
+            walk(&mut self.root, keep);
+        }
+        self.iteration = self.iteration.min(clock);
+        self.restart_pending = false;
+        self.clear_trust_sums();
+        self.restarts += 1;
+    }
+
     /// Remove the lock at `path` (true if there was one). Its hands learn again from their
     /// regrets; the strategy sums keep the locked rows as history.
     pub fn unlock_strategy(&mut self, path: &str) -> Result<bool, String> {

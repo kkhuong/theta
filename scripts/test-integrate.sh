@@ -8,7 +8,8 @@
 # train's CI fails while a docs train lands: merged again on the new main, bisected, left unmerged, nothing pending;
 # 4. a parked train killed: its branch back in the queue, local main clean; 5. a failed local gate bisected without
 # CI, the rest of the round gated whole once; 6. a mixed train pushes its docs-only branch first; 7. a branch that
-# conflicts only with an earlier branch of its train is deferred to the next one, its waiter waiting.
+# conflicts only with an earlier branch of its train is deferred to the next one, its waiter waiting; 8. a refusal by
+# scripts/pre-ci.sh of the train result: nothing pushed, local main restored to where the run started.
 # Exit 0 when every check passes. The scratch repository is left in $TMPDIR for reading.
 set -u
 I=${1:-$(cd "$(dirname "$0")" && pwd)/integrate.sh}
@@ -108,6 +109,17 @@ bash "$I" --queue c7a c7b > "$S/c7.out" 2>&1; echo "rc=$?" >> "$S/c7.out"
 check "c7b deferred (not dropped) in the first train, naming c7a" "grep -q 'deferred: c7b conflicts with c7a in this batch' $S/c7.out"
 check "c7a merged; c7b's outcome came from the next train (conflict with main now)" "git -C $S/code merge-base --is-ancestor c7a origin/main && grep -qE 'c7b +conflict' $S/c7.out"
 check "c7b's first conflict was not recorded as an outcome" "[ \$(awk -F'\\t' '\$2 == \"c7b\"' $S/code/.integrate_done | wc -l) = 1 ]"
+
+echo "== scenario 8: scripts/pre-ci.sh refuses the train result: nothing pushed, local main back where it was"
+mk c8 theta/crates/x/src/c8.rs 'fn c8(){}'
+printf '#!/bin/bash\necho "FAIL  arch (stub)"; exit 1\n' > "$S/prefail.sh"; chmod +x "$S/prefail.sh"
+git -C $S/code fetch -q origin; sleep 3; git -C $S/code fetch -q origin   # scenario 7's waiter may still be pushing
+before=$(git -C $S/code rev-parse HEAD); obefore=$(git -C $S/code rev-parse origin/main)
+INTEGRATE_PRE_CI_CMD="$S/prefail.sh" bash "$I" --train c8 --push > "$S/c8.out" 2>&1; echo "rc=$?" >> "$S/c8.out"
+check "refused (exit 1, pre-ci named)" "grep -q 'pre-ci refused the push' $S/c8.out || grep -q 'pre-ci.sh refused' $S/c8.out; grep -q 'rc=1' $S/c8.out"
+check "local main unchanged" "[ \"\$(git -C $S/code rev-parse HEAD)\" = $before ]"
+check "origin/main unchanged" "[ \"\$(git -C $S/code rev-parse origin/main)\" = $obefore ]"
+check "c8 recorded as not merged, no pending file" "grep -q 'refused by pre-ci' $S/c8.out && [ ! -f $S/code/.integrate_pending ]"
 
 echo "logs: $S"
 exit $fail

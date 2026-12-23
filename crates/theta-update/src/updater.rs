@@ -431,7 +431,8 @@ mod tests {
 pub struct Updater {
     pub root: PathBuf,
     pub version_url: String,
-    pub version_key: String,
+    /// The public key releases are checked with (64 hex digits; [`crate::code::PUBLIC_KEY`]).
+    pub public_key: String,
     /// The version the running program was built from (see [`Status::rebuild`]).
     pub built: Option<u64>,
     /// The update is left to the user ([`manual_by_default`]: `THETA_UPDATE_MANUAL=1`): [`Updater::check`]
@@ -443,11 +444,11 @@ pub struct Updater {
 
 impl Updater {
     /// An updater that reads the version file with [`fetch_url`] and builds with [`cargo_build`].
-    pub fn new(root: impl Into<PathBuf>, version_url: impl Into<String>, version_key: impl Into<String>) -> Updater {
+    pub fn new(root: impl Into<PathBuf>, version_url: impl Into<String>, public_key: impl Into<String>) -> Updater {
         Updater {
             root: root.into(),
             version_url: version_url.into(),
-            version_key: version_key.into(),
+            public_key: public_key.into(),
             built: None,
             manual: manual_by_default(),
             fetch: Box::new(fetch_url),
@@ -484,7 +485,7 @@ impl Updater {
             Fetched::Text(text) => text,
         };
         let Release { version: latest, at, title } =
-            open(&text, &self.version_key).ok_or("The version file online isn't readable (not made with this copy's key).")?;
+            open(&text, &self.public_key).ok_or("The version file online isn't signed with this copy's release key (or is damaged).")?;
         status.published = true;
         status.latest = Some(latest);
         status.title = title;
