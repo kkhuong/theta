@@ -150,17 +150,19 @@ fn complete(path: &str) -> Result<Save, String> {
     Ok(save)
 }
 
+/// As HRC: into a temporary file next to the target, then moved over it (`theta_save::write_file_atomically`: a
+/// temporary of this call's own, flushed with its error checked and synced before the rename). Until 2026-12-22 it was
+/// one shared `<path>.tmp` (two writers, or a stale one, clashed), the zip's last buffer was flushed only on drop (a
+/// failed write was lost and the truncated file replaced the good one) and nothing was synced.
 fn write(save: &Save, path: &str) -> Result<(), String> {
-    // As HRC: into a temporary file next to the target, then moved over it.
     let target = Path::new(path);
-    let temporary = target.with_file_name(format!("{}.tmp", target.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()));
-    let file = std::fs::File::create(&temporary).map_err(|e| format!("{}: {e}", temporary.display()))?;
-    if theta_save::native::wants_theta(target) {
-        save.write_theta(std::io::BufWriter::new(file), theta_save::native::Options::default())?;
-    } else {
-        save.write(std::io::BufWriter::new(file))?;
-    }
-    std::fs::rename(&temporary, target).map_err(|e| format!("{path}: {e}"))
+    theta_save::write_file_atomically(target, |out| {
+        if theta_save::native::wants_theta(target) {
+            save.write_theta(out, theta_save::native::Options::default())
+        } else {
+            save.write(out)
+        }
+    })
 }
 
 #[derive(Deserialize)]
@@ -370,6 +372,24 @@ mod tests {
         assert_eq!(name_problem("a/b"), Some("Name contains invalid characters."));
         assert_eq!(name_problem("it's"), Some("Name contains invalid characters."));
         assert_eq!(name_problem("BU vs BB (3-bet pot) 40bb"), None);
+    }
+
+    /// `write` goes through a temporary file of its own: a `<path>.tmp` already there (another writer's, or one left
+    /// behind; here a folder, which no one can create a file over) is not in its way. Until 2026-12-22 every writer
+    /// used that one name and failed ("Is a directory"); two at once clashed.
+    #[test]
+    fn write_uses_a_temporary_file_of_its_own() {
+        let dir = theta_runtime::tempdir::TempDir::new("files-write");
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/mc_hu_simple_tree.hrcz");
+        let save = Save::read_file(fixture).unwrap();
+        for name in ["hand.hrcz", "hand.theta"] {
+            let target = dir.join(name);
+            std::fs::create_dir_all(dir.join(format!("{name}.tmp"))).unwrap();
+            write(&save, &target.to_string_lossy()).unwrap();
+            assert_eq!(Save::read_file(&target).unwrap().nodes.len(), save.nodes.len(), "{name}");
+        }
+        let left: Vec<String> = std::fs::read_dir(&*dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(left.len(), 4, "only the two files and the two folders: {left:?}");
     }
 
     #[test]
