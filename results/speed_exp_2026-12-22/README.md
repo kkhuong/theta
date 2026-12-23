@@ -11,7 +11,7 @@ target, no early stop. **Nothing here changes a default; every switch is off.**
 | 1 | **Dead-card rivers**: rivers of one rank that no hand of either range holds, in suits that cannot make a flush, built once (lossless reduction beyond suit isomorphism) | `THETA_DEAD_RIVERS=1` (`tree::Builder::dead_rivers`) | **lossless**: the same EVs, exploitability and iteration counts to every printed digit | narrow ranges only: 4-bet pot 0.55x time, -38 % memory; tight 3-bet pot -31 % memory (time noisy); **library ranges: no dead card, no effect** | **keep, off**; candidate default once the GPU kernels take it (below) |
 | 2 | Near-equivalent rivers (same rank, flush-irrelevant suit, any range): measured as the merged tree would play (each group's first river's strategy copied to the others) | none (measurement, `speed_exp rivers`) | adds 0.13 % (K72), 0.074 % (T96), 0.017 % (A94) of the pot to a 0.05 % solve | 0.44-0.69x river subtrees | **drop**: lossy, over the target on 2 of 3 spots |
 | 3 | Simultaneous updates (speed queue item 3) | `Game::iterate_simultaneous` (nothing calls it) | converges, far slower | 9x the iterations to 0.5 % on 883; at 2.5x alternating's iterations still 0.46-0.80 % of the pot vs 0.05 % | **drop**: no fused walk could pay |
-| 4 | Warm start from a neighbouring spot (same flop, other stack) at the 0.05 % target, with B&S's g(sigma) | none (existing `warm::transfer_from_neighbour`, `speed_exp neighbour`) | exact (the solve still runs to its own target) | see section 4 | see section 4 |
+| 4 | Warm start from a neighbouring spot (same flop, other stack) at the 0.05 % target, with B&S's g(sigma) | none (existing `warm::transfer_from_neighbour`, `speed_exp neighbour`) | exact (the solve still runs to its own target) | not measured today (the machine's build queue gave up twice) | **open**; earlier runs at looser targets were null |
 | 5 | Speed queue items 1, 2, 4 (FGS free summation order, FGS root-finding, DE-ICM window) | - | - | - | done 2026-12-16 (results/speed_fgs_icm_2026-12-16): 1 and 2 dropped, 4 kept and merged; not re-run |
 
 ## Spots
@@ -74,7 +74,7 @@ ranges: 4-bet and 5-bet pots, tight 3-bet pots, locked or trimmed ranges, spots 
 | 4bp_k72r_narrow | 30,576 / 18,668 | 1.67 M / 1.03 M (-38 %) | 90 / 90 | 0.04876 % / 0.04876 % | 1966.92264, 2433.07744 both | **0.55x** (7.6 -> 4.2 s) |
 | 3bp_a94r_tight | 58,800 / 40,475 | 11.8 M / 8.2 M (-31 %) | 230 / 230 | 0.04639 % / 0.04639 % | 978.24672, 1011.75325 both | 1.16x (26.6 -> 30.9 s, loaded machine) |
 
-RETIME: see "Re-timing" below.
+The time ratios are single runs on a loaded machine (see "Re-timing").
 
 **Code** (`crates/theta-postflop`): `tree::Builder::dead_rivers` and `tree::merge_dead_rivers` (built only at river
 deals, not with runout rules or the compact storage); `Game::build` turns it on with `THETA_DEAD_RIVERS=1` for
@@ -132,11 +132,23 @@ a 10x+ gap. Unit tests: `simultaneous::tests` (OOP's first regrets equal alterna
 
 ## 4. Warm start from a neighbouring spot
 
-WARMRESULT
+**Not measured.** `speed_exp neighbour` is built for it: solve a seed spot (same flop and ranges, another stack:
+3bp_a94r from 27bb and 29.5bb, srp_883r from 33bb), print the B&S g(sigma) of the seed's strategy in the target
+spot, then run the target to 0.05 % cold and from each warm start (`regrets:0.3`, `regrets:0.1`, `sar:0.3`,
+`sar:0.05`, `strategy:2`; `crates/theta-postflop/src/warm.rs`). Both 3bp_a94r runs waited for a build slot or a
+memory-guard hold until the gate gave up (`raw/neighbour_*.err`); nothing ran. Earlier evidence, all at looser
+targets: results/warm_start_2026-12-18, results/leafnet_fast_2026-12-21, results/report_sizes_2026-12-19 found no
+useful head start from a neighbouring spot. The 0.05 % run is the next step on a free machine:
+
+    speed_exp neighbour results/flop_target_2026-12-20/spots.json 3bp_a94r --seed-stack 27 \
+        --variants regrets:0.3,regrets:0.1,sar:0.3,sar:0.05,strategy:2
 
 ## Re-timing
 
-RETIMING
+Not done: `scripts/bench.sh lock --quiet` was never free (other agents' builds and data generation all evening).
+To do before a default: `speed_exp dead` on both narrow spots, three runs each, under the bench lock. The memory
+saving (-31 to -38 % entries) and the identical iteration count do not depend on load; the time gain should follow
+the entries (the river walk is most of the work) but is not yet measured cleanly.
 
 ## Files
 
