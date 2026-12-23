@@ -1,0 +1,63 @@
+# Solver-quality regression suite, nightly on the public CI, CPU only (results/quality_suite_2026-12-22; docs/USAGE.md
+# "Quality suite"). About fifty fixed spots (crates/theta-api/examples/quality_suite/spots.json) solved to their targets;
+# exploitability, iterations, fingerprints (game values, first-decision frequencies) and peak memory are compared with
+# the committed baseline (results/quality_suite/baseline-<os>-<arch>.json, else the Mac's with cross-platform
+# tolerances). An accuracy, convergence or answer change fails the job; times on a shared runner are noisy, so they are
+# reported, never judged (the Mac's quiet runs under `scripts/bench.sh lock --quiet` judge speed; perf.yml tracks CI speed).
+# Rebaseline: run it by hand with rebaseline=true; the artifact quality-linux-x86_64 holds summary.json, which the owner
+# or an agent commits as results/quality_suite/baseline-linux-x86_64.json (nothing is committed automatically).
+name: quality
+
+on:
+  schedule:
+    - cron: "10 9 * * *" # 09:10 UTC (01:10 Pacific), after ci.yml's nightly
+  push:
+    branches: ["quality/**"]
+  workflow_dispatch:
+    inputs:
+      rebaseline:
+        description: "Only record (no comparison); commit the artifact's summary.json as the platform's baseline"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_RELEASE_LTO: thin
+  RUST_BACKTRACE: "1"
+
+jobs:
+  quality:
+    name: quality linux-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: quality-linux-x86_64
+      - name: Build the suite (release)
+        run: cargo build --release --locked -p theta-api --example quality_suite
+      - name: Solve the spots
+        run: target/release/examples/quality_suite run quality-out
+      - name: Compare with the baseline
+        if: ${{ !inputs.rebaseline }}
+        shell: bash
+        run: |
+          base=results/quality_suite/baseline-linux-x86_64.json
+          [ -f "$base" ] || base=results/quality_suite/baseline-macos-aarch64.json
+          status=0
+          target/release/examples/quality_suite compare "$base" quality-out > quality-out/compare.md || status=$?
+          cat quality-out/compare.md
+          { echo '### Quality suite'; echo; cat quality-out/compare.md; echo; cat quality-out/summary.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-linux-x86_64
+          path: quality-out/
+          retention-days: 90
