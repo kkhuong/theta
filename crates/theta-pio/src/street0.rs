@@ -1215,8 +1215,8 @@ mod tests {
             let s = i * 8;
             f64::from_le_bytes(raw[s..s + 8].try_into().unwrap())
         };
-        let aa_kk = 0 * CLASSES + 3;
-        let kk_aa = 3 * CLASSES + 0;
+        let aa_kk = 3; // row 0 (AA), column 3 (KK)
+        let kk_aa = 3 * CLASSES; // row 3 (KK), column 0 (AA)
         assert_eq!(word(aa_kk), 10_986_372.0);
         assert_eq!(word(kk_aa), 50_371_344.0);
         assert_eq!(word(N + aa_kk), 285_228.0);
