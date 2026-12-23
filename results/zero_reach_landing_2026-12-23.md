@@ -72,3 +72,26 @@ relaxations (above) are looser than before; the walks do more work per iteration
 subtrees when the traverser still has reach); `zero_opponent_reach.rs` `step()` has two match arms with the same body;
 one long comment in `gpu_multiway_check.rs`. rustfmt reports diffs in the touched postflop files, as it already
 did on origin/main for the same files (pre-ci: warning only).
+
+## NOT LANDED: public CI on ci/zr-72669e40 (split of 8aa27245's successor, run 51415997342)
+
+Phase 2 found real failures, so nothing was pushed to either main. Base (mirror main 459aee49) had passed the same
+`gpu cubecl` jobs twice (runs 51324799647, 51365190541).
+
+1. `gpu / gpu cubecl linux-lavapipe`: `gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel` fails: board Ks 7d 2c 5h, dead-card
+   rivers on ("li true"): CubeCL exploitability 0.771 % against the CPU's 0.412 % of the pot (EV 47.354 vs 47.363). The
+   CubeCL kernel with the zero-reach change (`gpu_cubecl.rs` `visit` and `walk`: a second `any_reach(rt)` when the
+   opponent has no reach) converges worse than the CPU on the bunching tree.
+2. `gpu / gpu cubecl windows-warp`: the same bunching test ("units 6 gave other bits") and
+   `gpu_cubecl_wgsl_chunked_copies_keep_every_bit` ("river li: chunk Some(148) changed the bits"): the answers now depend on
+   how the walk is cut into units or chunks, which they must not. These two are bit-equality tests, not tolerances.
+3. `test linux-aarch64 3/3`: `theta-cli` `golden_cli` case `postflop_solve_json` differs (line 6). A golden the local
+   run did not cover (only theta-postflop, theta-api, theta-preflop were run). Probably the fix's expected numeric
+   change like the 13 golden_api cases, but not yet traced with the revert method.
+4. macOS arm64 test shards cancelled (runner shortage, not failures). Other jobs: see the run page.
+
+Not fixed here: items 1 and 2 are in GPU kernel code that cannot be run in this session (no GPU, no lavapipe), and the
+review by reading did not find them. Next steps: reproduce item 1 on a pod or with lavapipe, check the second
+`any_reach` call in the CubeCL `visit` / `walk` (flag rotation, barrier placement) and the unit / chunk cut handling
+for subtrees now walked without opponent reach; trace and re-record `golden_cli postflop_solve_json` (and run
+`cargo test -p theta-cli` for any other CLI golden); then repeat phase 2.
