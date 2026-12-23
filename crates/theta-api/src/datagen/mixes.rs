@@ -4,6 +4,7 @@
 //! `target_records` sit outside the recipe and may change (proposed -> open -> closed).
 
 use super::draw::{DrawV1, DrawV2, Spot};
+use super::draw_v3::DrawV3;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -75,7 +76,7 @@ pub struct Tags {
 
 impl Mix {
     /// Whether the mix's ranges are by hand class (every combo of a class the same weight): int-v1 draws and
-    /// class-level imports. int-v2 draws per combo, so its records need combo1326 ranges.
+    /// class-level imports. int-v2 and int-v3 draw per combo, so their records need combo1326 ranges.
     pub fn ranges_per_class(&self) -> bool {
         matches!(self.draw, Some(Draw::V1(_))) || self.kind == Kind::Import
     }
@@ -140,6 +141,7 @@ impl Tags {
 pub enum Draw {
     V1(DrawV1),
     V2(DrawV2),
+    V3(Box<DrawV3>),
 }
 
 impl Draw {
@@ -147,11 +149,13 @@ impl Draw {
         let d = match v.get("version").and_then(Value::as_str) {
             Some("int-v1") => Draw::V1(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?),
             Some("int-v2") => Draw::V2(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?),
-            other => return Err(format!("draw version {other:?}: this build knows int-v1 and int-v2")),
+            Some("int-v3") => Draw::V3(Box::new(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?)),
+            other => return Err(format!("draw version {other:?}: this build knows int-v1, int-v2 and int-v3")),
         };
         match &d {
             Draw::V1(x) => x.check()?,
             Draw::V2(x) => x.check()?,
+            Draw::V3(x) => x.check()?,
         }
         Ok(d)
     }
@@ -160,6 +164,7 @@ impl Draw {
         match self {
             Draw::V1(d) => d.draw(n),
             Draw::V2(d) => d.draw(n),
+            Draw::V3(d) => d.draw(n),
         }
     }
 
@@ -167,6 +172,7 @@ impl Draw {
         match self {
             Draw::V1(d) => &d.version,
             Draw::V2(d) => &d.version,
+            Draw::V3(d) => &d.version,
         }
     }
 
@@ -174,6 +180,7 @@ impl Draw {
         match self {
             Draw::V1(d) => &d.class_order,
             Draw::V2(d) => &d.class_order,
+            Draw::V3(d) => &d.class_order,
         }
     }
 
@@ -181,13 +188,20 @@ impl Draw {
         match self {
             Draw::V1(d) => d.spr_centi,
             Draw::V2(d) => d.spr_centi,
+            Draw::V3(d) => d.spr_centi,
         }
+    }
+
+    /// The draw makes spots this build's solve cannot value (int-v3 with MTT ICM): workers refuse the mix.
+    pub fn needs_mtt_icm(&self) -> bool {
+        matches!(self, Draw::V3(d) if d.needs_mtt_icm())
     }
 
     pub fn has_tournament(&self) -> bool {
         match self {
             Draw::V1(d) => d.tournament.is_some(),
             Draw::V2(d) => d.tournament.is_some(),
+            Draw::V3(d) => d.recipe != "chip",
         }
     }
 }
@@ -239,6 +253,8 @@ pub struct Mix {
     pub draw: Option<Draw>,
     /// The flop solve settings (theta-preflop realization's `Settings`, frozen in full).
     pub solve: Option<theta_preflop::realize::Settings>,
+    /// The record schema its records are written in: 1, or 2 for int-v3 (adds `inputs.context`).
+    pub record_schema: u32,
     /// The accuracy a record must reach (exploitability, % of the pot).
     pub accuracy_target_pct: f64,
     /// A solve that stopped above the target is solved again with this many iterations (0: no second try).
@@ -312,7 +328,7 @@ fn build(e: MixEntry) -> Result<Mix, String> {
     let tags: Tags = serde_json::from_value(field("tags")?.clone()).map_err(|x| format!("mix {}: tags: {x}", e.id))?;
     tags.check(e.id)?;
     if kind == Kind::Legacy {
-        return Ok(Mix { entry: e, kind, tags, draw: None, solve: None, accuracy_target_pct: f64::INFINITY, retry_max_iterations: 0, source: None });
+        return Ok(Mix { entry: e, kind, tags, draw: None, solve: None, record_schema: 1, accuracy_target_pct: f64::INFINITY, retry_max_iterations: 0, source: None });
     }
     if kind == Kind::Import {
         let source = field("source")?.clone();
@@ -325,7 +341,7 @@ fn build(e: MixEntry) -> Result<Mix, String> {
             return Err(format!("mix {}: record_schema and tags.label_schema must be {}", e.id, super::record::SCHEMA));
         }
         let accuracy_target_pct = tags.accuracy_target_pct;
-        return Ok(Mix { entry: e, kind, tags, draw: None, solve: None, accuracy_target_pct, retry_max_iterations: 0, source: Some(source) });
+        return Ok(Mix { entry: e, kind, tags, draw: None, solve: None, record_schema: 1, accuracy_target_pct, retry_max_iterations: 0, source: Some(source) });
     }
     let want = if kind == Kind::HuIcm { "icm" } else { "chip" };
     if tags.pot_players != 2 || tags.payoff != want {
@@ -352,10 +368,12 @@ fn build(e: MixEntry) -> Result<Mix, String> {
     }
     let accuracy_target_pct = field("accuracy_target_pct")?.as_f64().filter(|x| x.is_finite() && *x > 0.0).ok_or(format!("mix {}: accuracy_target_pct", e.id))?;
     let retry_max_iterations = field("retry_max_iterations")?.as_u64().ok_or(format!("mix {}: retry_max_iterations", e.id))? as u32;
-    if field("record_schema")?.as_u64() != Some(super::record::SCHEMA as u64) {
-        return Err(format!("mix {}: record_schema must be {}", e.id, super::record::SCHEMA));
+    // int-v3 mixes write record v2 (inputs.context); every older draw writes v1.
+    let record_schema = if matches!(draw, Draw::V3(_)) { super::record::SCHEMA_V2 } else { super::record::SCHEMA };
+    if field("record_schema")?.as_u64() != Some(record_schema as u64) {
+        return Err(format!("mix {}: record_schema must be {record_schema}", e.id));
     }
-    if tags.accuracy_target_pct != accuracy_target_pct || tags.label_schema != super::record::SCHEMA {
+    if tags.accuracy_target_pct != accuracy_target_pct || tags.label_schema != record_schema {
         return Err(format!("mix {}: tags.accuracy_target_pct / label_schema disagree with the recipe", e.id));
     }
     let lo = draw.spr_centi()[0] as f64 / 100.0;
@@ -363,7 +381,7 @@ fn build(e: MixEntry) -> Result<Mix, String> {
     if tags.spr != [lo, hi] {
         return Err(format!("mix {}: tags.spr {:?} but the draw is {lo}-{hi}", e.id, tags.spr));
     }
-    Ok(Mix { entry: e, kind, tags, draw: Some(draw), solve: Some(solve), accuracy_target_pct, retry_max_iterations, source: None })
+    Ok(Mix { entry: e, kind, tags, draw: Some(draw), solve: Some(solve), record_schema, accuracy_target_pct, retry_max_iterations, source: None })
 }
 
 fn draw_players(draw: &Value) -> Option<[u32; 2]> {

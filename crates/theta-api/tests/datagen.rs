@@ -34,11 +34,12 @@ fn draw(m: u32, n: u64) -> Spot {
 
 #[test]
 fn the_built_in_mixes_load_and_their_class_order_is_todays_strength_order() {
-    assert_eq!(mixes().len(), 6);
+    // Mixes 6-8 are the int-v3 mixes (tests/datagen_v3.rs).
+    assert_eq!(mixes().len(), 9);
     assert_eq!(mix(0).kind, mixes::Kind::Legacy);
     assert_eq!(mix(5).kind, mixes::Kind::Import);
     let order = strength_order();
-    for id in [1, 2, 3, 4] {
+    for id in [1, 2, 3, 4, 6, 7, 8] {
         assert_eq!(mix(id).draw.as_ref().unwrap().class_order(), order.as_slice(), "mix {id}");
     }
     assert!(mix(1).ranges_per_class() && !mix(3).ranges_per_class() && mix(5).ranges_per_class());

@@ -278,6 +278,9 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
         (_, "proposed") if !o.allow_proposed => return Err(format!("mix {} is only proposed (--allow-proposed for a trial)", o.mix)),
         _ => {}
     }
+    if mix.draw.as_ref().is_some_and(|d| d.needs_mtt_icm()) {
+        return Err(format!("mix {}: its draw makes spots valued by MTT ICM (large fields), which this build's solve does not do yet", o.mix));
+    }
     if mix.entry.status == "open" {
         if let Err((_, text)) = super::preflight::run() {
             return Err(format!("the pre-flight gate does not pass (theta datagen preflight):\n{text}"));
@@ -486,7 +489,7 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
     let started = now();
     let outcome = solve(&inputs);
     let mut rec = Record {
-        schema: record::SCHEMA,
+        schema: mix.record_schema,
         mix: mix.id(),
         mix_sha256: mix.entry.sha256.clone(),
         n,

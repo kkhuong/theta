@@ -117,6 +117,9 @@ pub struct Spot {
     pub ranges: Vec<Vec<u16>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tour: Option<TourV1>,
+    /// int-v3: the tournament around the spot (stage, field, venue, table, ladder, ...); None for every older draw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v3: Option<super::draw_v3::SpotV3>,
     pub provenance: Provenance,
 }
 
@@ -286,6 +289,7 @@ impl DrawV1 {
             range_format: super::inputs::CLASS169.into(),
             ranges,
             tour,
+            v3: None,
             provenance: prov,
         }
     }
@@ -461,13 +465,14 @@ impl DrawV2 {
             range_format: super::inputs::COMBO1326.into(),
             ranges,
             tour,
+            v3: None,
             provenance: prov,
         }
     }
 }
 
 /// Log-uniform on the integers `lo..=hi`: each value weighted 2^40 / v (integer division).
-fn log_uniform(rng: &mut IntRng, lo: u64, hi: u64) -> u64 {
+pub(super) fn log_uniform(rng: &mut IntRng, lo: u64, hi: u64) -> u64 {
     let weight = |v: u64| (1u64 << 40) / v;
     let total: u64 = (lo..=hi).map(weight).sum();
     let mut x = rng.below(total);
@@ -482,7 +487,7 @@ fn log_uniform(rng: &mut IntRng, lo: u64, hi: u64) -> u64 {
 }
 
 /// e^(m / 1000) in fixed point (scale 2^40), integers only (Taylor series; |m| up to 3,000).
-fn exp_milli(m: i64) -> u128 {
+pub(super) fn exp_milli(m: i64) -> u128 {
     const S: u128 = 1 << 40;
     let x = (m.unsigned_abs() as u128) * S / 1000;
     let (mut sum, mut term, mut k) = (S, S, 1u128);

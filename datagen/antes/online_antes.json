@@ -1,0 +1,16 @@
+{
+  "about": "Online (ACR-style) ante paid by every player, as thousandths of the big blind, by stage. PLACEHOLDER: the owner said to read these from real ACR structure sheets before the pilot; until then each value is the median ante / big blind of the owner's online hands in that stage (field_stacks/field_stacks.json, 'Antes (online)'), rounded to the nearest 1/1000. Swap the numbers for the sheets' values and make a new mix (the mix pins this file's sha256).",
+  "placeholder": true,
+  "source": "placeholder: medians from the owner's hand histories (field_stacks.json antes), not structure sheets",
+  "ante_permille_of_bb": {
+    "early": 125,
+    "middle": 125,
+    "approach": 125,
+    "bubble": 130,
+    "in_money": 150,
+    "deep": 150,
+    "tables_3_2": 100,
+    "final_table": 167,
+    "heads_up": 168
+  }
+}

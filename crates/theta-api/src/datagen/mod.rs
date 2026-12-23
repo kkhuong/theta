@@ -3,7 +3,8 @@
 //!
 //! - [`mixes`]: frozen recipes (`theta/datagen/mixes.json`); [`blocks`]: who makes which numbers
 //!   (`theta/datagen/blocks.json`) and the reserved test ranges.
-//! - [`draw`]: spot number -> spot, integers only (the same spot on every chip).
+//! - [`draw`]: spot number -> spot, integers only (the same spot on every chip); [`draw_v3`]: int-v3, the tournament
+//!   around the spot (stage, field, live/online, table, ladder, stacks; datagen/README.md).
 //! - [`inputs`]: the complete spot of a record; [`record`]: record v1 and the validator; [`shard`]: shard files,
 //!   names and headers; [`arrays`]: base64 arrays and the combo order.
 //! - [`solve`]: the solve and its raw per-combo outputs; [`worker`]: block/slot stride, skip and resume, shards,
@@ -15,6 +16,7 @@ pub mod blocks;
 pub mod check;
 pub mod cli;
 pub mod draw;
+pub mod draw_v3;
 pub mod hub;
 pub mod inputs;
 pub mod mixes;

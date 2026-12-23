@@ -25,6 +25,9 @@ resume, STOP files), re-implemented in theta's own design.
   spread over blocks 0-3). The test `the_draw_is_byte_identical_to_the_fixture` runs on every CI platform (macOS
   arm64, Linux and Windows x86-64): the cross-chip check. Regenerate (`DATAGEN_WRITE_FIXTURE=1`) only for a new
   draw version.
+- `fixtures/draw_v3_fixture.txt`: the same for the int-v3 mixes 6-8 (300 numbers in a row, 200 spread over blocks 0-3);
+  test `the_v3_draw_is_byte_identical_to_the_fixture` in `tests/datagen_v3.rs`.
+- `ladders/`, `antes/`, `field_stacks/`: the data files int-v3 reads (placeholders marked; sha256 pinned in the recipe).
 - `dataset_card.md`: the dataset's README (to upload when the owner says so).
 
 ## The draws (int-v1, int-v2)
@@ -47,6 +50,40 @@ hundredths of a big blind, payouts as integer weights.
 
 Every spot carries its provenance (`width_bp`, `cap_bp`, class noise count, combo noise and the suit offsets, the
 flop's weight and the list's total, the tournament kind): how it was drawn, for reweighting and coverage audits.
+
+## The int-v3 draw and record v2 (mixes 6-8, proposed)
+
+Design and the owner's decisions of 2026-12-23: `icm_data_design.md` (branch `theta-fleet-schedule`). Code:
+`crates/theta-api/src/datagen/draw_v3.rs`; tests `crates/theta-api/tests/datagen_v3.rs`; coverage of 100,000 draws:
+`results/datagen_draw_v3_2026-12-23/`. int-v3 takes int-v2's flop, ranges and SPR unchanged (same code, mix seed) and
+draws the tournament around the spot from a second integer stream, so a spot's cards do not depend on it.
+
+- **Stage and share of the field left**: nine stages (early 15, middle 12, approaching the money 10, bubble 10, just in the
+  money 12, deep 12, 3-2 tables 12, final table 14, heads-up 3 %; draft starting shares), players left log-uniform inside
+  a stage; field 1,000 or 2,000, 12.5 % or 15 % paid, min cash about 2 buy-ins. Stage boundaries follow the places paid
+  (`stage_range`).
+- **Live / online** half and half: live BB ante 1 bb; online every player antes, a share of the big blind by stage from
+  `antes/online_antes.json` (**placeholder**: the owner's hand-history medians, to be replaced by ACR structure sheets).
+- **Table**: format (live 9/8/6-max 50/30/20, online 5/55/40) and seats taken (full 60 / one empty 20 / two or more empty
+  20 live; 50/25/25 online; down to 5 seated, 6-max 4); final tables and heads-up keep their format and seat everyone left.
+- **Ladders**: `ladders/ladders.json`, one source per ladder and a `placeholder` flag; today theta-payout's standard fitted
+  ladder per field and share paid (**placeholder**). Real ladders are new rows, no code change; a changed data file is a new
+  mix (the recipe pins the sha256 of `ladders.json`, `online_antes.json` and `field_stacks/field_stacks.json`).
+- **Stacks of the others**: quantiles by stage from `field_stacks/field_stacks.json` (the owner's online hands); int-v2's
+  log-normal where a stage's data is thin (fewer than 5 tournaments or 100 hands; recorded per spot in `stack_source`). The
+  two in the pot keep int-v2's rule: pot 10 bb of dead money, SPR x 10 bb behind, one covers the other by 1 + 2 u1 u2.
+- **Recipes**: `icm` (mix 6), `chip` (mix 7: the same stage draw valued in chips, no ladder), `invented` (mix 8: chip
+  leaders, micro stacks, everyone short or deep, wide spreads, flat / top-heavy / satellite-like / small-bubble / winner-take-all
+  ladders, unusual antes, 3- to 9-handed). Bounties: record fields only (`bounty_kind` "none", empty `bounties_centi`).
+- **ICM model** (`context.icm_model`): `malmuth-harville` when the table is the whole field left (final tables, heads-up,
+  invented spots; the solve's model), `mtt-icm` otherwise (large fields). **This build's solve does not value `mtt-icm`**:
+  `Inputs::solvable` refuses such spots and a worker refuses a mix whose draw makes them (mix 6) even with
+  `--allow-proposed`. Wiring MTT / DE-ICM into the flop solve (`theta_payout::mtt_de`, or `realize::value_curve`) is the next step.
+- **Record v2**: `schema` 2, `inputs.format` `theta-flop-spot-v2`, and `inputs.context` (stage, share left, players left,
+  field size, places paid, venue, ante type and size, max seats, seats taken, ladder id / source / placeholder, ICM model,
+  recipe version, stack source, every seated stack, places to the next pay jump, covering, bounty kind and bounties).
+  Records of mixes 1-4 stay schema 1 and read as before; the validator takes both and checks the context
+  (`SpotV3::check`), the redraw and the schema against the mix's `record_schema`.
 
 ## What kind of data (tags)
 
@@ -213,7 +250,7 @@ rebuilds every record from its row exactly (`snake scripts/datagen/test_compact_
 reference: time, iterations, per-combo drift); `scripts/datagen/pilot_e2e.sh` is step 2 (1,000 spots end to end).
 Both are ready and not run; the pilot sets the targets of mixes 3 and 4 before they open.
 
-Tests: `cargo test -p theta-api --test datagen`, `node scripts/datagen/test_fleet_space.mjs` (public and private
+Tests: `cargo test -p theta-api --test datagen --test datagen_v3`, `node scripts/datagen/test_fleet_space.mjs` (public and private
 datasets against a mock with fixture status files, the token only to the hub, PKCE, the Space folder, device
 regions), `snake scripts/datagen/test_pod_check.sn`.
 

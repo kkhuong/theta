@@ -4,12 +4,15 @@
 
 use super::arrays;
 use super::draw::{Provenance, Spot};
+use super::draw_v3::{SpotV3, MH, MTT};
 use super::mixes::{Kind, Mix};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub const FORMAT: &str = "theta-flop-spot-v1";
+/// Record v2 inputs: v1 plus `context`.
+pub const FORMAT_V2: &str = "theta-flop-spot-v2";
 
 /// `range_format` "class169": 169 class weights (u16, 1/10,000) in theta's class order (`AA`, `AKs`, ...,
 /// datagen/README.md); every combo of a class has its class's weight. Allowed only for mixes that draw by class.
@@ -54,6 +57,9 @@ pub struct Inputs {
     pub rake: Option<Rake>,
     /// The draw that made the spot (None for imported data).
     pub draw: Option<DrawInfo>,
+    /// Record v2 (int-v3): the tournament around the spot. Absent in v1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<SpotV3>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extras: BTreeMap<String, Value>,
 }
@@ -147,6 +153,16 @@ pub struct DrawInfo {
     pub provenance: Provenance,
 }
 
+/// The ante of an int-v3 spot, as text.
+fn ante_text(c: &SpotV3) -> String {
+    let bb = c.ante_milli_bb as f64 / 1000.0;
+    match c.ante_type.as_str() {
+        "bb" => format!("big-blind ante {bb} bb (posted first by the big blind, from its stack); {} event", c.venue),
+        "all" => format!("ante {bb} bb from every player ({} event); stacks as at the start of the hand", c.venue),
+        _ => format!("no ante ({} event)", c.venue),
+    }
+}
+
 /// The bets of a mix's solve settings as a [`Tree`].
 pub fn tree_of(s: &theta_preflop::realize::Settings) -> Tree {
     let b = &s.bets;
@@ -203,7 +219,7 @@ impl Inputs {
                 Payoff {
                     kind: "icm".into(),
                     ladder: Some(tour.payout_weights.iter().map(|&w| w as f64).collect()),
-                    players_left: Some(stacks.len() as u32),
+                    players_left: Some(spot.v3.as_ref().map_or(stacks.len() as u64, |c| c.players_left) as u32),
                     stacks_bb: Some(stacks),
                     bounties: None,
                     lose: (0..2).map(|p| t.lose(pot, p)).collect(),
@@ -215,7 +231,7 @@ impl Inputs {
         let floor = settings.floor;
         let solver_ranges = spot.ranges.iter().map(|w| floored(&spot.range_format, w, floor).map(|f| arrays::f32s(&f))).collect::<Result<Vec<_>, _>>()?;
         Ok(Inputs {
-            format: FORMAT.into(),
+            format: if spot.v3.is_some() { FORMAT_V2 } else { FORMAT }.into(),
             board: spot.board.clone(),
             canonical_board: spot.canonical.clone(),
             suit_perm: spot.suit_perm.clone(),
@@ -223,7 +239,10 @@ impl Inputs {
             behind_bb,
             pot_bb: pot,
             dead_bb: pot,
-            ante: mix.tags.ante.clone(),
+            ante: match &spot.v3 {
+                Some(c) => ante_text(c),
+                None => mix.tags.ante.clone(),
+            },
             blinds: None,
             range_format: spot.range_format.clone(),
             ranges: spot.ranges.iter().map(|w| arrays::u16s(w)).collect(),
@@ -248,6 +267,7 @@ impl Inputs {
                 spr_centi: spot.spr_centi,
                 provenance: spot.provenance.clone(),
             }),
+            context: spot.v3.clone(),
             extras: BTreeMap::new(),
         })
     }
@@ -269,7 +289,14 @@ impl Inputs {
             "icm" => {
                 let stacks = p.stacks_bb.as_ref().ok_or("icm without stacks_bb")?;
                 let ladder = p.ladder.as_ref().ok_or("icm without a ladder")?;
-                if stacks.len() < 2 || p.players_left != Some(stacks.len() as u32) {
+                if stacks.len() < 2 {
+                    return Err("icm: at least two stacks".into());
+                }
+                match &self.context {
+                    Some(c) if c.icm_model != MH => return Err(format!("icm model {}: this build values Malmuth-Harville only (the table must be the whole field left)", c.icm_model)),
+                    _ => {}
+                }
+                if p.players_left != Some(stacks.len() as u32) {
                     return Err("icm: players_left must count stacks_bb".into());
                 }
                 let sum: f64 = ladder.iter().sum();
@@ -281,8 +308,20 @@ impl Inputs {
 
     /// The shape of every per-player list and the formats.
     pub fn check(&self) -> Result<(), String> {
-        if self.format != FORMAT {
+        if self.format != FORMAT && self.format != FORMAT_V2 {
             return Err(format!("inputs format {:?}", self.format));
+        }
+        if (self.format == FORMAT_V2) != self.context.is_some() {
+            return Err("inputs format v2 and `context` go together (v1 has none)".into());
+        }
+        if let Some(c) = &self.context {
+            c.check(c.table_centi.len())?;
+            if c.table_centi.len() >= 2 && self.payoff.kind != "chip" && self.payoff.stacks_bb.as_ref().is_some_and(|s| s.len() != c.table_centi.len() || s.iter().zip(&c.table_centi).any(|(a, b)| (a * 100.0).round() as u64 != *b)) {
+                return Err("context.table_centi must be payoff.stacks_bb in hundredths".into());
+            }
+            if (c.icm_model == "chip-ev") != (self.payoff.kind == "chip") {
+                return Err("context.icm_model chip-ev goes with a chip payoff only".into());
+            }
         }
         let n = self.order.len();
         if !(2..=3).contains(&n) || self.behind_bb.len() != n || self.ranges.len() != n || self.solver_ranges.len() != n || self.payoff.lose.len() != n || self.payoff.swing.len() != n {
@@ -305,6 +344,9 @@ impl Inputs {
         self.check()?;
         if self.players() != 2 {
             return Err("this build solves flops with 2 players to the flop only".into());
+        }
+        if let Some(c) = self.context.as_ref().filter(|c| c.icm_model == MTT) {
+            return Err(format!("icm model {} ({} players left, {} seated): this build values Malmuth-Harville tables only", c.icm_model, c.players_left, c.seats_taken));
         }
         if self.rake.is_some() || self.payoff.bounties.is_some() {
             return Err("rake and bounties are not solved by this build yet".into());

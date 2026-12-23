@@ -18,8 +18,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-/// The record format this build writes and reads (record v1).
+/// Record v1: what every mix before int-v3 writes.
 pub const SCHEMA: u32 = 1;
+/// Record v2 (int-v3 mixes): v1 plus `inputs.context` (stage, field, venue, ante, table, ladder, ICM model, bounties).
+/// This build reads both; a mix writes the one its recipe names (`record_schema`).
+pub const SCHEMA_V2: u32 = 2;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -187,8 +190,8 @@ pub fn validate_value(v: &Value, mixes: &[Mix], blocks: &Blocks, expect: &Expect
     if v.get("schema").is_none() {
         return validate_legacy(v, mixes, blocks, expect);
     }
-    if v.get("schema").and_then(Value::as_u64) != Some(SCHEMA as u64) {
-        return Err(Refusal::Schema(format!("schema {} (this build reads {SCHEMA})", v["schema"])));
+    if ![Some(SCHEMA as u64), Some(SCHEMA_V2 as u64)].contains(&v.get("schema").and_then(Value::as_u64)) {
+        return Err(Refusal::Schema(format!("schema {} (this build reads {SCHEMA} and {SCHEMA_V2})", v["schema"])));
     }
     let r: Record = serde_json::from_value(v.clone()).map_err(|e| Refusal::Schema(e.to_string()))?;
     validate(&r, mixes, blocks, expect)
@@ -203,6 +206,9 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
     }
     if mix.kind == Kind::Legacy {
         return Err(Refusal::WrongMix("mix 0 (legacy) is read from leafnet_data's lines only".into()));
+    }
+    if r.schema != mix.record_schema {
+        return Err(Refusal::Schema(format!("a schema {} record of mix {}, which writes schema {}", r.schema, r.mix, mix.record_schema)));
     }
     if r.tags != mix.tags {
         return Err(Refusal::WrongTags(format!("the record says {} ({}), mix {} is {} ({})", r.tags.label(), r.tags.path(), r.mix, mix.tags.label(), mix.tags.path())));
@@ -443,9 +449,9 @@ pub fn check_range_format(i: &Inputs, per_class: bool) -> Result<(), Refusal> {
 pub fn shard_header(mix: &Mix, name: &ShardName) -> Value {
     let mut h = serde_json::json!({
         "theta_shard": 1, "kind": name.kind, "label": mix.tags.label(), "tags": mix.tags,
-        "mix": mix.id(), "mix_name": mix.entry.name, "mix_sha256": mix.entry.sha256, "record_schema": SCHEMA,
+        "mix": mix.id(), "mix_name": mix.entry.name, "mix_sha256": mix.entry.sha256, "record_schema": mix.record_schema,
         "block": name.block, "slot": name.slot, "of": name.of, "first": name.first, "last": name.last, "count": name.count,
-        "label_schema": label_schema(),
+        "label_schema": label_schema_of(mix.record_schema),
     });
     if let Some(src) = &mix.source {
         h["source"] = src.clone();
@@ -455,8 +461,13 @@ pub fn shard_header(mix: &Mix, name: &ShardName) -> Value {
 
 /// What the arrays of a record v1 are (written into every shard header, so a shard explains itself).
 pub fn label_schema() -> Value {
-    serde_json::json!({
-        "version": SCHEMA,
+    label_schema_of(SCHEMA)
+}
+
+/// [`label_schema`] of record schema `version` (2 adds the `inputs.context` description).
+pub fn label_schema_of(version: u32) -> Value {
+    let mut v = serde_json::json!({
+        "version": version,
         "encoding": "base64 of little-endian values; f32 unless named; strategies u16 (1/65,535); ranges u16 (1/10,000)",
         "combo_order": "theta-cards-v1: card = rank * 4 + suit (2c = 0, 2d, 2h, 2s, ..., As = 51), combo (hi > lo) index hi * (hi - 1) / 2 + lo; outputs list only the combos the board does not block, ascending (1,176 on a flop); datagen/combo_order.txt",
         "class_order": "theta class order (AA, AKs, ..., datagen/README.md) for class169 ranges and level-class outputs",
@@ -470,7 +481,11 @@ pub fn label_schema() -> Value {
         "outputs.root.action_ev": {"unit": "as ev", "what": "EV per action and combo (action-major); strategy-weighted, out of position's give its ev"},
         "outputs.root.replies[]": {"what": "in position's reply after each out-of-position action: strategy (u16) and action_ev"},
         "inputs.solver_ranges": {"what": "the 1,326 weights the solver read (after the floor), per player"},
-    })
+    });
+    if version >= SCHEMA_V2 {
+        v["inputs.context"] = serde_json::json!({"what": "int-v3: stage, share of the field left, players left, field size, places paid, live/online, ante type and size (thousandths of a bb), table format (max seats) and seats taken, ladder id / source / placeholder flag, ICM model, recipe version, stack source, every seated stack at the start of the hand, places to the next pay jump, bounty kind and bounties", "unit": "stacks in hundredths of a bb"});
+    }
+    v
 }
 
 /// Checks a shard's header against its mix, its path (when known) and the net being trained.
@@ -491,8 +506,8 @@ pub fn check_shard(header: Option<&Value>, name: Option<&ShardName>, mixes: &[Mi
             return Err(Refusal::WrongMix(format!("a mix {id} shard without its source and licence attribution")));
         }
     }
-    if h["record_schema"].as_u64() != Some(SCHEMA as u64) || h.get("label_schema").is_none() {
-        return Err(Refusal::Schema(format!("shard header: record_schema {SCHEMA} and label_schema expected")));
+    if h["record_schema"].as_u64() != Some(mix.record_schema as u64) || h.get("label_schema").is_none() {
+        return Err(Refusal::Schema(format!("shard header: record_schema {} and label_schema expected", mix.record_schema)));
     }
     if let Some(n) = name {
         if n.kind != mix.tags.path() {

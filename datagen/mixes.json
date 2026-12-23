@@ -360,6 +360,316 @@
         "note": "GTOpen's heads-up flop values (data/), converted by scripts/datagen/import_gtopen.sn: class169 ranges, class-level outputs (level class: 169 per player, ev and checkdown only), the source's job and index in each record. Kept apart from theta's own mixes; a trainer opts in."
       },
       "sha256": "5684820c48c7208db17d10dcdbe05bfc3446135f2d67adccab3ddadaf9416249"
+    },
+    {
+      "id": 6,
+      "name": "p2-icm-v3",
+      "status": "proposed",
+      "target_records": 775000,
+      "recipe": {
+        "kind": "hu_icm",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "table_size": "any",
+          "payoff": "icm",
+          "payoff_detail": {
+            "stages_permille": "early 150, middle 120, approach 100, bubble 100, in_money 120, deep 120, tables_3_2 120, final_table 140, heads_up 30 (owner's starting shares, 2026-12-23; not final)",
+            "fields": "1,000 or 2,000 entries, 12.5 % or 15 % paid, min cash about 2 buy-ins",
+            "ladders": "datagen/ladders/ladders.json: PLACEHOLDER (theta-payout standard fitted ladder), one source per ladder, swappable without code",
+            "venue": "live 50 % / online 50 %; formats and empty seats per the owner's table-format decision",
+            "icm_model": "malmuth-harville when the table is the whole field left (final tables, heads-up), else mtt-icm (not valued by this build yet: workers refuse the mix)",
+            "bounties": "none (record fields only)"
+          },
+          "players_left": [2, 2000],
+          "others_stacks": "stacks of the others at the table from the owner's online hand histories by stage (datagen/field_stacks/field_stacks.json); int-v2's log-normal (8-60 bb average, sigma about 0.6) where a stage's data is thin (fewer than 5 tournaments or 100 hands); the two in the pot: SPR x 10 bb behind, one covers the other by 1 + 2 u1 u2",
+          "game": "mtt",
+          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's inputs.context stores the ante type and size and the stacks at the start of the hand.",
+          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle.",
+          "spr": [0.6, 15.0],
+          "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
+          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
+          "accuracy_target_pct": 0.5,
+          "label_schema": 2
+        },
+        "record_schema": 2,
+        "draw": {
+          "version": "int-v3",
+          "seed": 6,
+          "recipe_version": "icm-v3.0-draft",
+          "recipe": "icm",
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "width_bp": [600, 6500],
+          "capped_permille": [400, 150],
+          "cap_bp": [200, 1000],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "spr_centi": [60, 1500],
+          "pot_bb": 10,
+          "combo_noise_permille": 500,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "stages_permille": [["early", 150], ["middle", 120], ["approach", 100], ["bubble", 100], ["in_money", 120], ["deep", 120], ["tables_3_2", 120], ["final_table", 140], ["heads_up", 30]],
+          "fields_permille": [[1000, 500], [2000, 500]],
+          "paid_permille": [[125, 500], [150, 500]],
+          "min_cash_centi": 200,
+          "live_permille": 500,
+          "live": {
+            "formats_permille": [[9, 500], [8, 300], [6, 200]],
+            "full_permille": 600,
+            "one_empty_permille": 200
+          },
+          "online": {
+            "formats_permille": [[9, 50], [8, 550], [6, 400]],
+            "full_permille": 500,
+            "one_empty_permille": 250
+          },
+          "live_ante_milli": 1000,
+          "fallback": {
+            "average_centi": [800, 6000],
+            "spread_permille": 1200,
+            "min_tournaments": 5,
+            "min_hands": 100
+          },
+          "data": {
+            "ladders_sha256": "ae20dddd650903f817d914d1b79dc7be1c741e49ba176935851832d343cd3995",
+            "antes_sha256": "acf9ef0a501df8561ee088aefb0af7558a9a9708b32043b72e815a0d48da9b85",
+            "field_stacks_sha256": "d9abe76a0dc67bccf47a40afd41dd434c8ec0d39b159244be7a184b441ea3798"
+          }
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [33.0],
+            "turn": [75.0],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 2
+          },
+          "target_pct": 0.5,
+          "max_iterations": 400,
+          "min_frequency": 0.002,
+          "floor": 0.002,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 0.5,
+        "retry_max_iterations": 1500,
+        "note": "int-v3 ICM recipe: the owner's stage shares over a 1,000 / 2,000-entry field, live and online, table formats and empty seats, placeholder ladders and antes, stack shapes from the owner's hands. Spots where the table is not the whole field need MTT ICM, which this build's solve does not do yet, so workers refuse this mix until it is wired. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it."
+      },
+      "sha256": "254e6e460a8b6698fbe694bc5bd26ed14e964b34874d5d968973952e0cd7e2cb"
+    },
+    {
+      "id": 7,
+      "name": "p2-chips-v3",
+      "status": "proposed",
+      "target_records": 125000,
+      "recipe": {
+        "kind": "hu_chips",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "table_size": "any",
+          "payoff": "chip",
+          "payoff_detail": null,
+          "players_left": null,
+          "others_stacks": null,
+          "game": "any",
+          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's inputs.context stores the ante type and size and the stacks at the start of the hand.",
+          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle.",
+          "spr": [0.6, 15.0],
+          "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
+          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
+          "accuracy_target_pct": 0.5,
+          "label_schema": 2
+        },
+        "record_schema": 2,
+        "draw": {
+          "version": "int-v3",
+          "seed": 7,
+          "recipe_version": "chip-v3.0-draft",
+          "recipe": "chip",
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "width_bp": [600, 6500],
+          "capped_permille": [400, 150],
+          "cap_bp": [200, 1000],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "spr_centi": [60, 1500],
+          "pot_bb": 10,
+          "combo_noise_permille": 500,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "stages_permille": [["early", 150], ["middle", 120], ["approach", 100], ["bubble", 100], ["in_money", 120], ["deep", 120], ["tables_3_2", 120], ["final_table", 140], ["heads_up", 30]],
+          "fields_permille": [[1000, 500], [2000, 500]],
+          "paid_permille": [[125, 500], [150, 500]],
+          "min_cash_centi": 200,
+          "live_permille": 500,
+          "live": {
+            "formats_permille": [[9, 500], [8, 300], [6, 200]],
+            "full_permille": 600,
+            "one_empty_permille": 200
+          },
+          "online": {
+            "formats_permille": [[9, 50], [8, 550], [6, 400]],
+            "full_permille": 500,
+            "one_empty_permille": 250
+          },
+          "live_ante_milli": 1000,
+          "fallback": {
+            "average_centi": [800, 6000],
+            "spread_permille": 1200,
+            "min_tournaments": 5,
+            "min_hands": 100
+          },
+          "data": {
+            "ladders_sha256": "ae20dddd650903f817d914d1b79dc7be1c741e49ba176935851832d343cd3995",
+            "antes_sha256": "acf9ef0a501df8561ee088aefb0af7558a9a9708b32043b72e815a0d48da9b85",
+            "field_stacks_sha256": "d9abe76a0dc67bccf47a40afd41dd434c8ec0d39b159244be7a184b441ea3798"
+          }
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [33.0],
+            "turn": [75.0],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 2
+          },
+          "target_pct": 0.5,
+          "max_iterations": 400,
+          "min_frequency": 0.002,
+          "floor": 0.002,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 0.5,
+        "retry_max_iterations": 1500,
+        "note": "int-v3 chip EV recipe: the same stage / venue / table draw as p2-icm-v3, valued in chips (no ladder); about 12.5 % of the data. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it."
+      },
+      "sha256": "a0ac4efce085d44d43891b8c435a99b139d5dd8b782284c9cd08587a6b996479"
+    },
+    {
+      "id": 8,
+      "name": "p2-invented-v3",
+      "status": "proposed",
+      "target_records": 100000,
+      "recipe": {
+        "kind": "hu_icm",
+        "tags": {
+          "net": "flop-leaf",
+          "pot_players": 2,
+          "table_size": "any",
+          "payoff": "icm",
+          "payoff_detail": {
+            "ladders": "flat, top_heavy, satellite, small_bubble, winner_take_all (invented)",
+            "shapes": "chip_leader, micro_stacks, all_short, all_deep, wide",
+            "antes": "none, bb or all, unusual sizes",
+            "tables": "3- to 9-handed",
+            "icm_model": "malmuth-harville",
+            "bounties": "none"
+          },
+          "players_left": [3, 9],
+          "others_stacks": "invented shapes: extreme chip leaders, micro stacks, everyone short or deep, wide spreads; the two in the pot as int-v2",
+          "game": "mtt",
+          "ante": "live: big-blind ante 1 bb, posted first by the big blind from its stack; online: every player antes, ACR style, a share of the big blind by stage (datagen/antes/online_antes.json, PLACEHOLDER values: the owner's hand-history medians until the structure sheets are read). The flop pot is still 10 bb of dead money (SPR x 10 bb behind); the record's inputs.context stores the ante type and size and the stacks at the start of the hand.",
+          "blinds": "not modelled: the flop pot is drawn directly (10 bb of dead money); no preflop, so no dead small blind or straddle.",
+          "spr": [0.6, 15.0],
+          "tree": "flop 33 %, turn 75 %, river check or all-in; all-in always offered; raises all-in only; 2 bets/raises per street (theta-preflop realization's default Bets)",
+          "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
+          "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
+          "accuracy_target_pct": 0.5,
+          "label_schema": 2
+        },
+        "record_schema": 2,
+        "draw": {
+          "version": "int-v3",
+          "seed": 8,
+          "recipe_version": "invented-v3.0-draft",
+          "recipe": "invented",
+          "class_order": [168, 154, 140, 126, 112, 98, 84, 167, 70, 166, 165, 155, 164, 142, 129, 153, 56, 163, 116, 152, 162, 151, 141, 161, 103, 128, 42, 139, 150, 159, 160, 90, 115, 138, 158, 77, 149, 157, 127, 102, 51, 64, 137, 148, 125, 156, 114, 28, 38, 147, 89, 136, 25, 146, 124, 101, 113, 76, 12, 145, 135, 63, 144, 111, 123, 14, 134, 88, 50, 100, 143, 133, 110, 37, 122, 132, 75, 99, 87, 24, 62, 131, 97, 109, 121, 11, 0, 130, 49, 120, 86, 74, 36, 96, 119, 108, 118, 23, 85, 83, 73, 61, 95, 117, 10, 107, 48, 106, 72, 82, 35, 60, 94, 105, 69, 22, 71, 104, 81, 59, 9, 47, 93, 68, 34, 92, 58, 55, 80, 46, 21, 91, 57, 67, 8, 41, 45, 54, 79, 33, 44, 78, 66, 20, 43, 40, 53, 32, 7, 27, 31, 65, 29, 30, 39, 52, 19, 26, 6, 18, 16, 17, 13, 15, 5, 3, 4, 2, 1],
+          "width_bp": [600, 6500],
+          "capped_permille": [400, 150],
+          "cap_bp": [200, 1000],
+          "mixed_from_bp": 9000,
+          "noise_permille": 300,
+          "spr_centi": [60, 1500],
+          "pot_bb": 10,
+          "combo_noise_permille": 500,
+          "suit_offset_permille": 150,
+          "combo_jitter_permille": 100,
+          "stages_permille": [["early", 150], ["middle", 120], ["approach", 100], ["bubble", 100], ["in_money", 120], ["deep", 120], ["tables_3_2", 120], ["final_table", 140], ["heads_up", 30]],
+          "fields_permille": [[1000, 500], [2000, 500]],
+          "paid_permille": [[125, 500], [150, 500]],
+          "min_cash_centi": 200,
+          "live_permille": 500,
+          "live": {
+            "formats_permille": [[9, 500], [8, 300], [6, 200]],
+            "full_permille": 600,
+            "one_empty_permille": 200
+          },
+          "online": {
+            "formats_permille": [[9, 50], [8, 550], [6, 400]],
+            "full_permille": 500,
+            "one_empty_permille": 250
+          },
+          "live_ante_milli": 1000,
+          "fallback": {
+            "average_centi": [800, 6000],
+            "spread_permille": 1200,
+            "min_tournaments": 5,
+            "min_hands": 100
+          },
+          "data": {
+            "ladders_sha256": "ae20dddd650903f817d914d1b79dc7be1c741e49ba176935851832d343cd3995",
+            "antes_sha256": "acf9ef0a501df8561ee088aefb0af7558a9a9708b32043b72e815a0d48da9b85",
+            "field_stacks_sha256": "d9abe76a0dc67bccf47a40afd41dd434c8ec0d39b159244be7a184b441ea3798"
+          },
+          "invented": {
+            "players_permille": [[3, 150], [4, 200], [5, 100], [6, 150], [7, 100], [8, 100], [9, 200]],
+            "shapes_permille": [["chip_leader", 250], ["micro_stacks", 200], ["all_short", 150], ["all_deep", 150], ["wide", 250]],
+            "ladders_permille": [["flat", 200], ["top_heavy", 200], ["satellite", 150], ["small_bubble", 250], ["winner_take_all", 200]],
+            "top_weights": [1000, 680, 500, 380, 300, 240, 200, 170, 150],
+            "live_antes_permille": [["bb", 1000, 500], ["bb", 500, 150], ["bb", 2000, 150], ["none", 0, 200]],
+            "online_antes_permille": [["all", 125, 250], ["all", 500, 200], ["all", 250, 200], ["all", 1000, 200], ["none", 0, 150]]
+          }
+        },
+        "solve": {
+          "flops": 1,
+          "bets": {
+            "flop": [33.0],
+            "turn": [75.0],
+            "river": [],
+            "raise": [],
+            "allin": true,
+            "cap": 2
+          },
+          "target_pct": 0.5,
+          "max_iterations": 400,
+          "min_frequency": 0.002,
+          "floor": 0.002,
+          "damping": 0.0,
+          "max_spots": 16,
+          "smooth": 0.0,
+          "average": false,
+          "leafnet": false
+        },
+        "accuracy_target_pct": 0.5,
+        "retry_max_iterations": 1500,
+        "note": "int-v3 invented spots: deliberately off-shape (chip leaders, micro stacks, everyone short or deep, flat / top-heavy / satellite-like / small-bubble ladders, unusual antes, 3- to 9-handed), Malmuth-Harville valued; about 10 % of the data. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it."
+      },
+      "sha256": "b6499415702fff1d2dce002c6f110064be525e840054751afd6f7366e9bd04f1"
     }
   ]
 }
