@@ -44,6 +44,25 @@ fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
 }
 
+/// The recorded replies, built into this test program: a program built from older code is compared with the replies
+/// recorded for that code, not with the files of a newer checkout (2026-12-22: a run of a program built before 1cae36a
+/// against the goldens 1cae36a re-recorded read as an original_pio flake "under load", EV OOP 25.888 against 43.041).
+/// Cargo rebuilds the test when a file changes.
+fn recorded(name: &str, alg: &str) -> &'static str {
+    macro_rules! table {
+        ($($n:literal $a:literal),* $(,)?) => {
+            match (name, alg) {
+                $(($n, $a) => include_str!(concat!("golden/", $n, "_", $a, ".out")),)*
+                _ => "",
+            }
+        };
+    }
+    table!(
+        "river" "auto", "river" "v4_small", "river" "v4_large", "river" "pio_cfr", "river" "original_pio",
+        "turn" "auto", "turn" "v4_small", "turn" "v4_large", "turn" "pio_cfr", "turn" "original_pio",
+    )
+}
+
 fn check(name: &str) {
     let script = std::fs::read_to_string(dir().join(format!("{name}.upi"))).unwrap();
     let record = std::env::var_os("THETA_GOLDEN_RECORD").is_some();
@@ -56,7 +75,7 @@ fn check(name: &str) {
             std::fs::write(&path, &got).unwrap();
             continue;
         }
-        let want = std::fs::read_to_string(&path).unwrap_or_default();
+        let want = recorded(name, alg);
         if got != want {
             let first = got.lines().zip(want.lines()).position(|(a, b)| a != b);
             bad.push(format!(

@@ -28,6 +28,35 @@ threads-required = 'num-test-threads'
 filter = 'package(theta-cli) & binary(tune)'
 threads-required = 'num-test-threads'
 
+# The Mac profile (scripts/test-mac.sh: the whole suite on an 18 GB M3 Pro in place of a cloud pod). Most tests solve on
+# several threads themselves; 8 at a time keep the 11 cores busy through the long single-threaded stretches, and the
+# memory-heavy group below keeps the peak inside 18 GB without swapping.
+[profile.mac]
+test-threads = 8
+slow-timeout = { period = "120s" }
+failure-output = "final"
+status-level = "fail"
+
+[profile.mac.junit]
+path = "junit.xml"
+
+# Tests whose process peaks above about 1.5 GB (measured with /usr/bin/time -l, results/test_speed_2026-12-22): at most
+# two at once in any profile, so with the rest of a run they stay inside the Mac's 18 GB (the largest, a Monte Carlo
+# hand of nash::selection, reaches 3.7 GB).
+[test-groups]
+mem-heavy = { max-threads = 2 }
+
+[[profile.default.overrides]]
+filter = """
+(package(theta-api) & (test(/^nash::selection::tests::monte_carlo_parts_equal_the_whole/)
+  | test(/^nash::live::mc::tests::random_runs_equal_the_working_file/)))
+| (package(theta-api) & binary(my_hands) & test(reviews_preflop_and_postflop_decisions))
+| (package(theta-api) & binary(practice) & test(practice_replays_my_hands_decisions_as_graded))
+| (package(theta-api) & binary(import_antes) & test(my_hands_flop_pot_with_a_big_blind_ante))
+| (package(theta-api) & binary(runout_menus) & test(spr_rules_with_the_fixed_menu_solve_bit_for_bit))
+"""
+test-group = 'mem-heavy'
+
 # A JUnit report of every run (per-test times; scripts/integrate.sh prints the slowest from it):
 # target/nextest/fast-test/junit.xml in the checkout (nextest's store folder, not CARGO_TARGET_DIR).
 [profile.fast-test.junit]

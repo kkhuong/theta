@@ -256,15 +256,17 @@ fn untimed(text: &str) -> String {
     clean
 }
 
-#[test]
-fn random_runs_equal_the_working_file() {
+/// 24 random hands of 8 runs each, in four tests of 6 hands (one process each under nextest, so they run side by
+/// side: as one test it was the suite's longest, minutes on a busy Mac). Shard 0 starts from the seed the single test
+/// used; the others from seeds of their own. Each shard is deterministic (one thread, seeded sampling).
+fn random_runs_equal_the_working_file(shard: u64) {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
     // THETA_LIVE_MC_SEED tries other hands.
-    let seed = std::env::var("THETA_LIVE_MC_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x2545_F491_4F6C_DD1D);
-    let mut rng = Random(seed);
+    let seed = std::env::var("THETA_LIVE_MC_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x2545_F491_4F6C_DD1D_u64);
+    let mut rng = Random(if shard == 0 { seed } else { seed ^ shard.wrapping_mul(0x9E37_79B9_7F4A_7C15) });
     let (mut hands, mut runs, mut refused) = (0, 0, 0);
-    while hands < 24 {
+    while hands < 6 {
         let hand = random_hand(&mut rng);
         let work = scratch(&td, &format!("work-{hands}.hrcz"));
         let work = work.to_str().unwrap().to_string();
@@ -311,7 +313,28 @@ fn random_runs_equal_the_working_file() {
         );
         assert!(close(&id));
     }
-    assert!(runs > 100 && refused > 3 && refused < runs / 2, "{runs} runs, {refused} refused");
+    // Some runs are refused (the file way refuses them too), most are not.
+    assert!(runs == 48 && refused > 0 && refused < runs / 2, "{runs} runs, {refused} refused");
+}
+
+#[test]
+fn random_runs_equal_the_working_file_0() {
+    random_runs_equal_the_working_file(0);
+}
+
+#[test]
+fn random_runs_equal_the_working_file_1() {
+    random_runs_equal_the_working_file(1);
+}
+
+#[test]
+fn random_runs_equal_the_working_file_2() {
+    random_runs_equal_the_working_file(2);
+}
+
+#[test]
+fn random_runs_equal_the_working_file_3() {
+    random_runs_equal_the_working_file(3);
 }
 
 #[test]

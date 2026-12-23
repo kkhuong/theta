@@ -351,7 +351,12 @@ reads are checked in every test run; `Cargo.toml`) builds much faster and gives 
 goldens and benchmark fingerprints (checked in phase 1); timings use `--release`. The whole suite under cargo-nextest (each test in its own
 process, `.config/nextest.toml`): `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace
 --no-fail-fast` (`--profile` is nextest's profile, `--cargo-profile` the build profile), then `cargo test --profile
-fast-test --doc --workspace` for the doctests. **Temporary folders in tests** (refactor phase 6): every test makes
+fast-test --doc --workspace` for the doctests. On the Mac, `scripts/test-mac.sh` runs both in place of a cloud pod
+(nextest's `mac` profile: 8 tests at once, the tests that peak above about 1.5 GB in the `mem-heavy` group, at most two
+at once in every profile) and prints the times and the slowest tests (results/test_speed_2026-12-22). Checks too long
+for every run are `#[ignore = "nightly: ..."]` with names starting `nightly_`: CI runs them on its nightly schedule
+(`--run-ignored only -E 'test(/nightly_/)'`); a test whose loop covers independent cases is split into one test per
+case (`_0`, `_1`, ... or a name per case) so nextest runs them side by side. **Temporary folders in tests** (refactor phase 6): every test makes
 its folder or file with `theta_runtime::tempdir::TempDir::new("tag")` (`$TMPDIR/theta-test-<tag>-<pid>-<n>`),
 which removes it with its contents when it is dropped, also when the test panics; never a hand-made
 `std::env::temp_dir().join(...)` (a failed test left those behind: 33 GB by 2026-12-17). `scripts/integrate.sh`
