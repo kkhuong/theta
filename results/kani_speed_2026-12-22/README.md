@@ -301,5 +301,6 @@ KANI_SOLVER=minisat scripts/unsafe-checks.sh --kani --kani-heavy   # every harne
 ```
 
 Runs (github.com/kkhuong/theta/actions): before 51187233293, 51198656821; after 51208805003 (two provers per job),
-51220343774 and 51221663838 (four); solvers 51209570669; the values contract 51212891250, 51217670402,
+51220343774 and 51221663838 (four), and 51223095731 on this branch's final code merged with main (58 of 58, 5 prover
+jobs, 4 min 16 s); solvers 51209570669; the values contract 51212891250, 51217670402,
 51219142121.
