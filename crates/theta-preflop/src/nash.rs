@@ -1642,9 +1642,37 @@ pub struct Solver {
     bunching: Bunching,
 }
 
+/// How far the children of a node may outweigh it, for one hand class, before [`combine_for_other_player`]
+/// reports broken bookkeeping.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Outweigh {
+    /// HRC's check: not at all (1e-9 absolute; negative weights fail too).
+    Strict,
+    /// With the bunching effect: a node's children are conditioned on different folders, so their weights need
+    /// not add up exactly; allow an excess up to this fraction of the node's weight. Negative weights still fail.
+    Loose(f64),
+    /// No check (best responses, as HRC).
+    Off,
+}
+
+/// The loose bound with the bunching effect on. The per-class normalisation keeps each class's total weight;
+/// what moves between siblings is how the folders' conditioning shifts weight between the opponents' classes.
+/// Half the node's weight is well beyond that and still catches real bookkeeping bugs (a child counted
+/// twice, a sign flip).
+const BUNCHING_OUTWEIGH: f64 = 0.5;
+
+impl Outweigh {
+    fn of(bunching: Bunching) -> Self {
+        match bunching {
+            Bunching::None => Outweigh::Strict,
+            Bunching::Folded => Outweigh::Loose(BUNCHING_OUTWEIGH),
+        }
+    }
+}
+
 /// The first child holds everything not going to the other children
 /// (`qY.b(int,int,boolean)` and the same code in `qY.a(boolean[])`).
-fn combine_for_other_player(children: &[&HandEvs], strict: bool, path: &str) -> Result<HandEvs, String> {
+fn combine_for_other_player(children: &[&HandEvs], check: Outweigh, path: &str) -> Result<HandEvs, String> {
     let first = children[0];
     let mut ev = vec![0.0; N];
     let mut weight = vec![0.0; N];
@@ -1659,12 +1687,13 @@ fn combine_for_other_player(children: &[&HandEvs], strict: bool, path: &str) -> 
     for h in 0..N {
         let excess = weight[h] - first.weight[h];
         if excess > 0.0 {
-            ensure!(
-                !strict || !(excess > 1e-9 || weight[h] < -EPS || first.weight[h] < -EPS),
-                "{path}: children outweigh the node: {} > {}",
-                weight[h],
-                first.weight[h]
-            );
+            let negative = weight[h] < -EPS || first.weight[h] < -EPS;
+            let broken = match check {
+                Outweigh::Strict => excess > 1e-9 || negative,
+                Outweigh::Loose(fraction) => excess > 1e-9 + fraction * first.weight[h].abs() || negative,
+                Outweigh::Off => false,
+            };
+            ensure!(!broken, "{path}: children outweigh the node: {} > {}", weight[h], first.weight[h]);
         } else {
             ev[h] += first.ev[h] * (first.weight[h] - weight[h]);
             weight[h] = first.weight[h];
@@ -1933,8 +1962,8 @@ impl Solver {
         }
         let path = self.nodes[index].path_string();
         // With the bunching effect a node's children are conditioned on different folders, so their
-        // weights need not add up exactly: the check is HRC's bookkeeping, not the model's.
-        let strict = self.bunching == Bunching::None;
+        // weights need not add up exactly: a looser check ([`Outweigh`]).
+        let check = Outweigh::of(self.bunching);
         let NodeKind::Decision(d) = &mut self.nodes[index].kind else { unreachable!() };
         d.child_evs = results.iter().map(|r| r[actor].clone()).collect();
         if let (Some(s), Some(r)) = (free, d.rnr.as_mut()) {
@@ -1953,7 +1982,7 @@ impl Solver {
                 // The free type's own continuation values.
                 own_evs_of(d.rnr.as_ref().map_or(&d.strategy, |r| &r.free), &evs)
             } else {
-                combine_for_other_player(&evs, strict, &path)?
+                combine_for_other_player(&evs, check, &path)?
             }));
         }
         Ok(out)
@@ -2154,7 +2183,7 @@ impl Solver {
         }
         let refs: Vec<&HandEvs> = evs.iter().collect();
         if d.actor != player {
-            return combine_for_other_player(&refs, !best_response && self.bunching == Bunching::None, &node.path_string());
+            return combine_for_other_player(&refs, if best_response { Outweigh::Off } else { Outweigh::of(self.bunching) }, &node.path_string());
         }
         if !best_response {
             return Ok(own_evs(d, &refs));
@@ -2777,5 +2806,31 @@ mod kernel_tests {
                 assert!(want.iter().zip(&got[x]).all(|(a, b)| a.to_bits() == b.to_bits()), "row {x}, zeros {zeros}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod outweigh_tests {
+    use super::*;
+
+    fn evs(weight: f64) -> HandEvs {
+        HandEvs { ev: vec![1.0; N], weight: vec![weight; N], kind: 3 }
+    }
+
+    /// HRC's strict check fails on any excess; the bunching effect's loose check allows a bounded one and still
+    /// fails past it, and on negative weights.
+    #[test]
+    fn loose_check_is_bounded() {
+        let node = evs(1.0);
+        let small = evs(1.1);
+        let large = evs(1.6);
+        let negative = evs(-0.1);
+        let loose = Outweigh::of(Bunching::Folded);
+        assert!(combine_for_other_player(&[&node, &small], Outweigh::Strict, "t").is_err());
+        assert!(combine_for_other_player(&[&node, &small], loose, "t").is_ok());
+        assert!(combine_for_other_player(&[&node, &large], loose, "t").is_err());
+        assert!(combine_for_other_player(&[&negative, &small], loose, "t").is_err());
+        assert!(combine_for_other_player(&[&node, &large], Outweigh::Off, "t").is_ok());
+        assert_eq!(Outweigh::of(Bunching::None), Outweigh::Strict);
     }
 }
