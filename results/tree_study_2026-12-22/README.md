@@ -7,14 +7,15 @@ solves. Program: `crates/theta-postflop/examples/tree_study.rs` (`tree_study lis
 ## Method
 
 - **Reference tree F.** The preflop aggressor's first flop bet is offered at b20 b25 b33 b50 b70 b75 b80 b100 b150
-  (the owner asked for b20/b25, common in 3-bet pots and recent sims, and b70/b80, which other tools offer; b200 is left
-  out for now, see "Found: b200 stalls the solve"). The other player has no flop lead when OOP (it checks to the raiser
+  plus b200 (the owner asked for b20/b25, common in 3-bet pots and recent sims, and b70/b80, which other tools offer).
+  b200 was left out of the first run because it stalled the solve; that was a solver bug, fixed on theta-zero-reach-fix
+  (results/b200_stall_2026-12-23), and the 2026-12-23 rerun has b200 back in. The other player has no flop lead when OOP (it checks to the raiser
   and may check-raise to 60 % of the pot after calling), and a b33 stab after a check when IP. Flop raises: one size (60 %
   of the pot after calling) and all-in; a re-raise
   is all-in only. Turn and river: b75 and all-in for both players; raises are all-in only.
 - **Simplified trees S** change only the aggressor's flop sizes (every other part of the tree is the same as F): one size
   (b20, b25, b33, b50, b75), two sizes (b20+b75, b25+b75, b33+b75, b33+b150, b25+b100), and "drop one" trees (F without one
-  size, `drop_N`), which show what each single size is worth.
+  size, `drop_N`, including `drop_200`), which show what each single size is worth.
 - **Measuring the loss (nodelock and best response).** F and each S are solved to the same accuracy. For each player, S's
   strategy for that player is nodelocked into F at every one of that player's decisions on every runout, and the other player's best
   response in F is computed exactly (one walk, no solving). Where the other player uses a size S does not have, the
@@ -27,19 +28,102 @@ solves. Program: `crates/theta-postflop/examples/tree_study.rs` (`tree_study lis
   lines; at most F's exploitability).
 - **Check of the method.** Nodelocking F's own solved strategy into F (`--trees self`) must lose exactly 0 for both
   players (every decision maps to itself): see "Validation" below.
-- **Ante:** none. Pots are blinds plus the open (and the 3-bet): chip EV.
+- **Ante:** none (no BB ante, no per-player ante). Pots are the 3-bet and its call plus the dead blinds: chip EV, no ICM.
+- **Stacks:** 100bb starting stacks; behind on the flop: 92bb (CO vs BTN 3-bet, SPR 5.3) and 89bb (BB vs BTN 3-bet, SPR 4.0).
 - Time and memory saved: S's solve time and tree memory against F's at the same accuracy (the Mac was heavily loaded by
   other jobs, so the times are rough; the memory is exact).
 
 ## Spots
 
-RESULTS_SPOTS
+Rerun 2026-12-23 (branch theta-tree-study-rerun: batch-1222e plus theta-zero-reach-fix, b200 back in the reference
+tree), in this order, one spot per process, `--accuracy 0.3 --max-iters 1500`, 4 threads at nice 5 beside other jobs:
+
+| spot | preflop | board | pot | behind | SPR | flop aggressor |
+|---|---|---|---|---|---|---|
+| 3bp100_co_btn_t84r | BTN 3-bets to 8bb, CO calls | Ts8c4d | 17.5bb | 92bb | 5.3 | BTN (IP) |
+| 3bp100_bb_btn_a94r | BTN opens, BB 3-bets to 11bb, BTN calls | Ac9d4h | 22.5bb | 89bb | 4.0 | BB (OOP) |
+| 3bp100_bb_btn_k72r | BTN opens, BB 3-bets to 11bb, BTN calls | Kh7d2c | 22.5bb | 89bb | 4.0 | BB (OOP) |
+
+    T=self,b20,b25,b33,b50,b75,b20_b75,b25_b75,b33_b75,b33_b150,b25_b100,drop_20,drop_25,drop_33,drop_50,drop_70,drop_75,drop_80,drop_100,drop_150,drop_200
+    RAYON_NUM_THREADS=4 nice -n 5 target/release/examples/tree_study run SPOT results/tree_study_2026-12-22/raw --trees $T --accuracy 0.3 --max-iters 1500
 
 ## Results
 
-RESULTS
+How to read: "loss" is what that player gives up in the reference game by playing the simplified tree's strategy (the
+other player best-responds with the full menu). The aggressor's loss is the real price of a simpler betting menu. The
+defender's loss is the price of having only studied defending against the simplified menu's sizes: facing a size it
+never saw, it defends as it would against the nearest size it knows, and an opponent who knows exactly how it will
+answer picks the size that hurts most. It is a worst case against a perfect exploiter, not what a population costs you.
+Loss in bb and % of the starting pot; the true loss lies between the number and the number plus the noise band (so
+small negative numbers are 0). "Fallbacks": decisions with no counterpart in the simplified tree, left at the reference
+strategy (see Validation).
+
+<!-- results:begin -->
+### 3bp100_co_btn_t84r: 3-bet pot BTN (8bb) vs CO call, 100bb (CO OOP), board Ts8c4d
+
+Pot 17.5bb, 92.0bb behind (SPR 5.3), no ante, chip EV. Flop aggressor: IP. Reference tree: 180 iterations, 0.298 % of the pot (gaps OOP 0.051bb, IP 0.053bb), 1.17 GB, 54 s on 4 threads (noisy).
+Reference strategy, aggressor's first flop action (IP after the check): check 8 %, b20 26 %, b25 26 %, b33 24 %, b50 14 %, b70 1 %, b75 1 %, b80 1 %.
+
+| tree | OOP loss bb | OOP % pot | IP loss bb | IP % pot | noise band OOP / IP (bb) | fallbacks OOP / IP | iterations | memory saved | time saved (noisy) |
+|---|---|---|---|---|---|---|---|---|---|
+| self | 0.000 | 0.00 | 0.000 | 0.00 | +0.053 / +0.051 | 0 / 0 | 180 | 0 % | 100 % |
+| b20 | 15.459 | 88.34 | 0.014 | 0.08 | +0.053 / +0.051 | 0 / 0 | 140 | 76 % | 82 % |
+| b25 | 13.843 | 79.10 | -0.006 | -0.03 | +0.053 / +0.051 | 0 / 0 | 140 | 76 % | 82 % |
+| b33 | 10.970 | 62.69 | 0.001 | 0.01 | +0.053 / +0.051 | 0 / 0 | 140 | 76 % | 82 % |
+| b50 | 5.893 | 33.67 | 0.072 | 0.41 | +0.053 / +0.051 | 4.2 % / 4.2 % | 140 | 80 % | 84 % |
+| b75 | 3.056 | 17.46 | 0.232 | 1.33 | +0.053 / +0.051 | 18.2 % / 18.2 % | 140 | 84 % | 87 % |
+| b20_b75 | 3.358 | 19.19 | 0.010 | 0.06 | +0.053 / +0.051 | 3.5 % / 3.5 % | 200 | 70 % | 66 % |
+| b25_b75 | 3.356 | 19.18 | -0.011 | -0.06 | +0.053 / +0.051 | 3.5 % / 3.5 % | 180 | 70 % | 69 % |
+| b33_b75 | 2.930 | 16.74 | 0.004 | 0.02 | +0.053 / +0.051 | 3.5 % / 3.5 % | 160 | 70 % | 73 % |
+| b33_b150 | 2.870 | 16.40 | -0.005 | -0.03 | +0.053 / +0.051 | 0 / 0 | 160 | 70 % | 75 % |
+| b25_b100 | 2.004 | 11.45 | -0.008 | -0.04 | +0.053 / +0.051 | 3.5 % / 3.5 % | 180 | 70 % | 70 % |
+| drop_20 | 0.204 | 1.17 | -0.001 | -0.01 | +0.053 / +0.051 | 0 / 0 | 200 | 15 % | 7 % |
+| drop_25 | 0.290 | 1.66 | -0.002 | -0.01 | +0.053 / +0.051 | 0 / 0 | 200 | 15 % | 6 % |
+| drop_33 | 0.477 | 2.73 | -0.001 | -0.01 | +0.053 / +0.051 | 0 / 0 | 200 | 15 % | 5 % |
+| drop_50 | 0.576 | 3.29 | -0.019 | -0.11 | +0.053 / +0.051 | 3.5 % / 3.5 % | 200 | 11 % | -1 % |
+| drop_70 | 0.086 | 0.49 | -0.003 | -0.02 | +0.053 / +0.051 | 0 / 0 | 180 | 7 % | 10 % |
+| drop_75 | 0.076 | 0.44 | -0.003 | -0.02 | +0.053 / +0.051 | 0 / 0 | 180 | 7 % | 8 % |
+| drop_80 | 0.015 | 0.09 | -0.003 | -0.02 | +0.053 / +0.051 | 0 / 0 | 180 | 7 % | 8 % |
+| drop_100 | 0.267 | 1.53 | -0.006 | -0.03 | +0.053 / +0.051 | 0 / 0 | 180 | 7 % | -87 % |
+| drop_150 | 0.044 | 0.25 | -0.004 | -0.02 | +0.053 / +0.051 | 3.5 % / 3.5 % | 180 | 7 % | -86 % |
+| drop_200 | -0.003 | -0.02 | -0.009 | -0.05 | +0.053 / +0.051 | 0 / 0 | 200 | 2 % | -120 % |
+
+<!-- results:end -->
+
+## Summary in poker terms
+
+All spots: 100bb 3-bet pots, no ante (no BB ante, no per-player ante), chip EV, no rake.
+
+<!-- summary:begin -->
+**3bp100_co_btn_t84r (BTN 3-bets, CO calls; BTN in position, SPR 5.3, Ts8c4d).** On this low, connected-but-dry
+board the 3-bettor in position barely needs a menu. The full solve bets small almost every time it is checked to (b20,
+b25 and b33 about a quarter each, b50 14 %, check 8 %; b70+ about 3 %, b200 never). Any one small size (b20, b25 or
+b33) loses BTN nothing measurable (within the 0.05bb noise); b50 alone costs 0.07bb (0.4 % of the pot) and b75 alone
+0.23bb (1.3 %). Dropping any single size from the full menu costs BTN nothing. So BTN can play T84r 3-bet pots with
+one small c-bet (b25 or b33) and lose nothing.
+For the caller (CO) the story is about what it has studied facing: a CO who only studied defending against one small
+size and plays every other size as if it were that one can be exploited hard by a BTN who knows it (10.9 to 15.5bb, the
+BTN overbets into a defence built for b20-b33). Two-size practice cuts that to 2-3.4bb (b25+b100 best at 2.0bb), and
+drop-one trees show which sizes the defender must have seen: b50 (0.58bb) and b33 (0.48bb) most, then b25 (0.29bb),
+b100 (0.27bb) and b20 (0.20bb); b70, b75, b80, b150 and b200 each matter little (0.0-0.09bb) because neighbouring sizes
+cover them.
+<!-- summary:end -->
 
 ## Validation
+
+Rerun 2026-12-23 (translator fix in, b200 solver fix merged from theta-zero-reach-fix, b200 back in the reference tree):
+
+- **Self check passed on every spot run**: `self` loses 0.000bb for both players with every decision translated
+  (337,435 OOP and 337,425 IP decisions on 3bp100_co_btn_t84r, 0 fallbacks). The numbers below are trusted.
+- **b200 no longer stalls**: the full reference tree with b200 reached 0.298 % of the pot in 180 iterations on
+  3bp100_co_btn_t84r (it stuck at 4.9 % before the fix).
+- **Fallbacks** (decisions left at the reference strategy because the simplified tree has no counterpart): only in
+  flop-raised pots, where the simplified tree's bigger flop size leaves less behind, so the reference tree's turn or
+  river b75 maps to the simplified tree's all-in; the reference player facing an all-in raise over its b75 then has no
+  counterpart decision (in the simplified tree it was the one all-in). Up to 18 % of decisions in the b75 tree on
+  3bp100_co_btn_t84r, 3.5 % in most trees, 0 in many; all deep in raised pots with little reach. Keeping the reference
+  strategy there likely understates the loss slightly; not fixed in this rerun.
+- Timings are noisy (other jobs on the Mac; one spot's "time saved" swung from +10 % to -120 % with load).
 
 Status on 2026-12-22 (the Mac was shared with several build and data jobs; the gate held most solves for hours on
 memory and disk):
