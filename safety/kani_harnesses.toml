@@ -1,5 +1,6 @@
 # The Kani proof harnesses (`#[kani::proof]`, `#[kani::proof_for_contract]`), the code each one covers, and its time
-# on CI (seconds, compile and proof, GitHub's ubuntu-24.04 runner; results/kani_speed_2026-12-22). Read by
+# on CI (seconds of proof, four at a time on GitHub's ubuntu-24.04 runner as kani.yml runs them: run 51221663838,
+# results/kani_speed_2026-12-22). Read by
 # scripts/kani_plan.py: `list --base REF` runs only the harnesses whose covered code changed (scripts/unsafe-checks.sh
 # --changed, integrate.sh's unsafe heavy checks, and CI's Kani jobs on a pull request and on main's push), `plan`
 # spreads the selected ones over CI jobs by time (.github/workflows/kani.yml), `check` (check-arch group 8) checks
@@ -63,7 +64,7 @@ file = "crates/theta-postflop/src/arena.rs"
 module = "arena_fast::proofs"
 module_in_file = "proofs"
 covers = ["@arena_common", "@row_arena"]
-harnesses = { arena_row_stays_in_its_block = 8, arena_rows_do_not_overlap = 23, arena_spill_block_holds_its_row = 7 }
+harnesses = { arena_row_stays_in_its_block = 12, arena_rows_do_not_overlap = 33, arena_spill_block_holds_its_row = 10 }
 
 [[family]]
 crate = "theta-postflop"
@@ -71,7 +72,7 @@ file = "crates/theta-postflop/src/arena.rs"
 module = "arena_fast::proofs"
 module_in_file = "proofs"
 covers = ["@arena_common", "@node_arena", "crates/theta-postflop/src/arena.rs::proofs::node_seq"]
-harnesses = { node_boxes_are_aligned_and_in_their_chunk = 12, node_seq_is_aligned_and_in_its_chunk_0 = 20, node_seq_is_aligned_and_in_its_chunk_1 = 25, node_seq_is_aligned_and_in_its_chunk_2 = 30, node_seq_is_aligned_and_in_its_chunk_3 = 40 }
+harnesses = { node_boxes_are_aligned_and_in_their_chunk = 17, node_seq_is_aligned_and_in_its_chunk_0 = 2, node_seq_is_aligned_and_in_its_chunk_1 = 14, node_seq_is_aligned_and_in_its_chunk_2 = 22, node_seq_is_aligned_and_in_its_chunk_3 = 29 }
 
 # `add`'s contract proof.
 [[family]]
@@ -80,7 +81,7 @@ file = "crates/theta-postflop/src/sweep.rs"
 module = "solver::fast::sweep::proofs"
 module_in_file = "proofs"
 covers = ["crates/theta-postflop/src/sweep.rs::add", "@show_item"]
-harnesses = { sweep_add_stays_in_bounds = 6 }
+harnesses = { sweep_add_stays_in_bounds = 10 }
 
 # `minus_cards`' contract proof.
 [[family]]
@@ -89,7 +90,7 @@ file = "crates/theta-postflop/src/sweep.rs"
 module = "solver::fast::sweep::proofs"
 module_in_file = "proofs"
 covers = ["crates/theta-postflop/src/sweep.rs::minus_cards", "@show_item"]
-harnesses = { sweep_minus_cards_stays_in_bounds = 5 }
+harnesses = { sweep_minus_cards_stays_in_bounds = 8 }
 
 # `values_into` under its precondition `values_pre` (it calls `minus_cards`).
 [[family]]
@@ -98,7 +99,7 @@ file = "crates/theta-postflop/src/sweep.rs"
 module = "solver::fast::sweep::proofs"
 module_in_file = "proofs"
 covers = ["crates/theta-postflop/src/sweep.rs::values_into", "crates/theta-postflop/src/sweep.rs::minus_cards", "crates/theta-postflop/src/sweep.rs::proofs::values", "crates/theta-postflop/src/sweep.rs::proofs::values_pre", "@show_item"]
-harnesses = { sweep_values_stay_in_bounds_1v1 = 6, sweep_values_stay_in_bounds_1v2 = 6, sweep_values_stay_in_bounds_1v3 = 6, sweep_values_stay_in_bounds_2v1 = 6, sweep_values_stay_in_bounds_2v2 = 6, sweep_values_stay_in_bounds_2v3 = 6, sweep_values_stay_in_bounds_3v1 = 6, sweep_values_stay_in_bounds_3v2 = 6, sweep_values_stay_in_bounds_3v3 = 6 }
+harnesses = { sweep_values_stay_in_bounds_1v1 = 1, sweep_values_stay_in_bounds_1v2 = 1, sweep_values_stay_in_bounds_1v3 = 1, sweep_values_stay_in_bounds_2v1 = 3, sweep_values_stay_in_bounds_2v2 = 3, sweep_values_stay_in_bounds_2v3 = 2, sweep_values_stay_in_bounds_3v1 = 3, sweep_values_stay_in_bounds_3v2 = 4, sweep_values_stay_in_bounds_3v3 = 3 }
 
 # `showdown_into`'s scans, with `add` and `minus_cards` replaced by their proved contracts and `values_into` by its stub.
 [[family]]
@@ -123,42 +124,42 @@ covers = [
   "@show_item",
 ]
 [family.harnesses]
-sweep_scans_stay_in_bounds_1v1 = 22
-sweep_scans_stay_in_bounds_1v2 = 28
-sweep_scans_stay_in_bounds_1v3 = 41
-sweep_scans_stay_in_bounds_2v1_24_seat0 = 27
-sweep_scans_stay_in_bounds_2v1_24_seat1 = 31
-sweep_scans_stay_in_bounds_2v1_22_seat0 = 19
-sweep_scans_stay_in_bounds_2v1_22_seat1 = 15
-sweep_scans_stay_in_bounds_2v2_24_seat0 = 38
-sweep_scans_stay_in_bounds_2v2_24_seat1 = 35
-sweep_scans_stay_in_bounds_2v2_22_seat0 = 19
-sweep_scans_stay_in_bounds_2v2_22_seat1 = 23
-sweep_scans_stay_in_bounds_2v3_24_seat0 = 51
-sweep_scans_stay_in_bounds_2v3_24_seat1 = 43
-sweep_scans_stay_in_bounds_2v3_22_seat0 = 30
-sweep_scans_stay_in_bounds_2v3_22_seat1 = 30
-sweep_scans_stay_in_bounds_3v1_246_seat0 = 70
-sweep_scans_stay_in_bounds_3v1_246_seat1 = 59
-sweep_scans_stay_in_bounds_3v1_224_seat0 = 44
-sweep_scans_stay_in_bounds_3v1_224_seat1 = 46
-sweep_scans_stay_in_bounds_3v1_244_seat0 = 43
-sweep_scans_stay_in_bounds_3v1_244_seat1 = 49
-sweep_scans_stay_in_bounds_3v1_222_seat0 = 22
-sweep_scans_stay_in_bounds_3v1_222_seat1 = 18
-sweep_scans_stay_in_bounds_3v2_246_seat0 = 75
-sweep_scans_stay_in_bounds_3v2_246_seat1 = 72
-sweep_scans_stay_in_bounds_3v2_224_seat0 = 50
-sweep_scans_stay_in_bounds_3v2_224_seat1 = 42
-sweep_scans_stay_in_bounds_3v2_244_seat0 = 53
-sweep_scans_stay_in_bounds_3v2_244_seat1 = 54
-sweep_scans_stay_in_bounds_3v2_222_seat0 = 22
-sweep_scans_stay_in_bounds_3v2_222_seat1 = 26
-sweep_scans_stay_in_bounds_3v3_246_seat0 = 78
-sweep_scans_stay_in_bounds_3v3_246_seat1 = 86
-sweep_scans_stay_in_bounds_3v3_224_seat0 = 48
-sweep_scans_stay_in_bounds_3v3_224_seat1 = 60
-sweep_scans_stay_in_bounds_3v3_244_seat0 = 59
-sweep_scans_stay_in_bounds_3v3_244_seat1 = 53
-sweep_scans_stay_in_bounds_3v3_222_seat0 = 35
-sweep_scans_stay_in_bounds_3v3_222_seat1 = 37
+sweep_scans_stay_in_bounds_1v1 = 30
+sweep_scans_stay_in_bounds_1v2 = 37
+sweep_scans_stay_in_bounds_1v3 = 49
+sweep_scans_stay_in_bounds_2v1_24_seat0 = 41
+sweep_scans_stay_in_bounds_2v1_24_seat1 = 36
+sweep_scans_stay_in_bounds_2v1_22_seat0 = 22
+sweep_scans_stay_in_bounds_2v1_22_seat1 = 24
+sweep_scans_stay_in_bounds_2v2_24_seat0 = 44
+sweep_scans_stay_in_bounds_2v2_24_seat1 = 34
+sweep_scans_stay_in_bounds_2v2_22_seat0 = 29
+sweep_scans_stay_in_bounds_2v2_22_seat1 = 29
+sweep_scans_stay_in_bounds_2v3_24_seat0 = 61
+sweep_scans_stay_in_bounds_2v3_24_seat1 = 60
+sweep_scans_stay_in_bounds_2v3_22_seat0 = 39
+sweep_scans_stay_in_bounds_2v3_22_seat1 = 42
+sweep_scans_stay_in_bounds_3v1_246_seat0 = 84
+sweep_scans_stay_in_bounds_3v1_246_seat1 = 74
+sweep_scans_stay_in_bounds_3v1_224_seat0 = 42
+sweep_scans_stay_in_bounds_3v1_224_seat1 = 53
+sweep_scans_stay_in_bounds_3v1_244_seat0 = 58
+sweep_scans_stay_in_bounds_3v1_244_seat1 = 53
+sweep_scans_stay_in_bounds_3v1_222_seat0 = 24
+sweep_scans_stay_in_bounds_3v1_222_seat1 = 29
+sweep_scans_stay_in_bounds_3v2_246_seat0 = 84
+sweep_scans_stay_in_bounds_3v2_246_seat1 = 97
+sweep_scans_stay_in_bounds_3v2_224_seat0 = 53
+sweep_scans_stay_in_bounds_3v2_224_seat1 = 56
+sweep_scans_stay_in_bounds_3v2_244_seat0 = 49
+sweep_scans_stay_in_bounds_3v2_244_seat1 = 61
+sweep_scans_stay_in_bounds_3v2_222_seat0 = 32
+sweep_scans_stay_in_bounds_3v2_222_seat1 = 32
+sweep_scans_stay_in_bounds_3v3_246_seat0 = 103
+sweep_scans_stay_in_bounds_3v3_246_seat1 = 113
+sweep_scans_stay_in_bounds_3v3_224_seat0 = 67
+sweep_scans_stay_in_bounds_3v3_224_seat1 = 69
+sweep_scans_stay_in_bounds_3v3_244_seat0 = 74
+sweep_scans_stay_in_bounds_3v3_244_seat1 = 74
+sweep_scans_stay_in_bounds_3v3_222_seat0 = 41
+sweep_scans_stay_in_bounds_3v3_222_seat1 = 44

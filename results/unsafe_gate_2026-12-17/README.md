@@ -125,6 +125,11 @@ CI run (51009998764) also caught the helper harnesses' first form: Kani's NaN ch
 with unconstrained floats (not a bounds failure; real reaches and sums are finite, so the inputs are now assumed
 finite). On this Mac Kani is still not run (disk and memory are shared with other agents); CI proves it.
 
+Later the same day (results/kani_speed_2026-12-22): 58 harnesses (the scans one per tie pattern and seat, `node_seq`
+one per list length), contracts for `add` and `minus_cards`, one build and four provers per CI job, jobs planned by
+measured time, and only the harnesses whose covered code changed on a pull request or main's push
+(safety/kani_harnesses.toml): every harness in under 5 minutes on CI.
+
 ## Miri
 
 `scripts/unsafe-checks.sh --all --miri-only` (nightly 2026-12-16, aarch64-apple-darwin), log [miri.log](miri.log):
