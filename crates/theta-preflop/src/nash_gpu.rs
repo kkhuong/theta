@@ -520,7 +520,9 @@ pub fn decide_bunched(
     compat: theta_runtime::compat::Compat,
     bunching: crate::bunching::Bunching,
 ) -> Result<Decision, String> {
-    let why = if bunching != crate::bunching::Bunching::None { Some(BUNCHING_REFUSAL.to_string()) } else { refusal(compat) };
+    // The build or mode refusal first (no kernel in this build, HRC mode), as Solver::use_gpu: the bunching effect only
+    // matters where the GPU could run.
+    let why = refusal(compat).or_else(|| (bunching != crate::bunching::Bunching::None).then(|| BUNCHING_REFUSAL.to_string()));
     let cx = Context {
         gpu_worth_telling: ready().is_ok() && warnings_on(),
         gpu_built: cfg!(all(feature = "gpu", target_os = "macos")),
