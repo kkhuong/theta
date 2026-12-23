@@ -152,55 +152,76 @@ pub fn lock_model(
     aggressor: Option<usize>,
     streets: Option<&[String]>,
     first_street: usize,
-    keep: &dyn Fn(&str) -> bool,
+    keep: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<Value, String> {
     let post = profile["postflop"].clone();
+    // The fit of one decision, on many threads at once (theta-postflop walks the deals in parallel): it keeps no
+    // counters, its tally goes in the note and is counted below in walk order.
+    let f = |n: &theta_postflop::solver::model_lock::ModelNode, avg: &[f32], reach: &[f32]| -> (Option<Vec<f32>>, Tally) {
+        let street = street_name(n.board_len);
+        if streets.is_some_and(|s| !s.iter().any(|x| x == street)) {
+            return (None, Tally::Skipped);
+        }
+        let kind = kind_of(n.player, n.board_len, n.line, first_street, aggressor);
+        let stat = |name: &str| post.get(street).and_then(|s| s.get(name)).or_else(|| post.get("any").and_then(|s| s.get(name))).and_then(value);
+        let (agg_key, fold_key, size_key) = match kind {
+            "vs_bet" => ("raise_vs_bet", Some("fold_to_bet"), "raise_size_pct"),
+            "vs_raise" => ("reraise", Some("fold_to_raise"), "raise_size_pct"),
+            k => (k, None, "bet_size_pct"),
+        };
+        let t_agg = stat(agg_key);
+        let t_fold = fold_key.and_then(stat);
+        if t_agg.is_none() && t_fold.is_none() {
+            return (None, Tally::Free);
+        }
+        let nh = reach.len();
+        let groups: Vec<u8> = n.tokens.iter().map(|t| if t == "f" { 2 } else if t == "c" { 1 } else { 0 }).collect();
+        let size = stat(size_key).or_else(|| stat("bet_size_pct")).map(|x| x.0).and_then(|want| {
+            (0..groups.len()).filter(|&i| groups[i] == 0).min_by(|&a, &b| {
+                // All-in only when it is the nearest size: a size beyond the stack is all-in's own.
+                let pa = pct_of(&n.tokens[a], n.player, n.pot, n.invested);
+                let pb = pct_of(&n.tokens[b], n.player, n.pot, n.invested);
+                (pa - want).abs().total_cmp(&(pb - want).abs())
+            })
+        });
+        let rows = fit(avg, reach, nh, &groups, t_agg.as_ref().map(|x| x.0), t_fold.as_ref().map(|x| x.0), size);
+        let label = match kind {
+            "vs_bet" => "facing a bet",
+            "vs_raise" => "facing a raise",
+            k => k,
+        };
+        (Some(rows), Tally::Locked { label, street, numbers: [(agg_key, t_agg), (fold_key.unwrap_or(""), t_fold)] })
+    };
+    let notes = game.lock_player_with(p, keep, &f)?;
     let mut by_kind: HashMap<&'static str, usize> = HashMap::new();
     let mut free = 0usize;
     let mut evidence: Map<String, Value> = Map::new();
-    let locked = {
-        let mut f = |n: &theta_postflop::solver::model_lock::ModelNode, avg: &[f32], reach: &[f32]| -> Option<Vec<f32>> {
-            let street = street_name(n.board_len);
-            if streets.is_some_and(|s| !s.iter().any(|x| x == street)) {
-                return None;
-            }
-            let kind = kind_of(n.player, n.board_len, n.line, first_street, aggressor);
-            let stat = |name: &str| post.get(street).and_then(|s| s.get(name)).or_else(|| post.get("any").and_then(|s| s.get(name))).and_then(value);
-            let (agg_key, fold_key, size_key) = match kind {
-                "vs_bet" => ("raise_vs_bet", Some("fold_to_bet"), "raise_size_pct"),
-                "vs_raise" => ("reraise", Some("fold_to_raise"), "raise_size_pct"),
-                k => (k, None, "bet_size_pct"),
-            };
-            let t_agg = stat(agg_key);
-            let t_fold = fold_key.and_then(stat);
-            if t_agg.is_none() && t_fold.is_none() {
-                free += 1;
-                return None;
-            }
-            for (k, x) in [(agg_key, &t_agg), (fold_key.unwrap_or(""), &t_fold)] {
-                if let Some((v, e, n)) = x {
-                    evidence.entry(format!("{street}.{k}")).or_insert(json!({"value": v, "evidence": e, "n": n}));
+    for note in notes.notes {
+        match note {
+            Tally::Skipped => {}
+            Tally::Free => free += 1,
+            Tally::Locked { label, street, numbers } => {
+                for (k, x) in numbers {
+                    if let Some((v, e, n)) = x {
+                        evidence.entry(format!("{street}.{k}")).or_insert(json!({"value": v, "evidence": e, "n": n}));
+                    }
                 }
+                *by_kind.entry(label).or_default() += 1;
             }
-            let nh = reach.len();
-            let groups: Vec<u8> = n.tokens.iter().map(|t| if t == "f" { 2 } else if t == "c" { 1 } else { 0 }).collect();
-            let size = stat(size_key).or_else(|| stat("bet_size_pct")).map(|x| x.0).and_then(|want| {
-                (0..groups.len()).filter(|&i| groups[i] == 0).min_by(|&a, &b| {
-                    // All-in only when it is the nearest size: a size beyond the stack is all-in's own.
-                    let pa = pct_of(&n.tokens[a], n.player, n.pot, n.invested);
-                    let pb = pct_of(&n.tokens[b], n.player, n.pot, n.invested);
-                    (pa - want).abs().total_cmp(&(pb - want).abs())
-                })
-            });
-            *by_kind.entry(match kind { "vs_bet" => "facing a bet", "vs_raise" => "facing a raise", k => k }).or_default() += 1;
-            Some(fit(avg, reach, nh, &groups, t_agg.map(|x| x.0), t_fold.map(|x| x.0), size))
-        };
-        game.lock_player_with(p, keep, &mut f)?
-    };
+        }
+    }
     let who = if p == 0 { "OOP" } else { "IP" };
-    let info = json!({"player": who, "player_index": p, "model": profile["name"], "kind": profile["kind"], "decisions": locked.len(), "free": free,
+    let info = json!({"player": who, "player_index": p, "model": profile["name"], "kind": profile["kind"], "decisions": notes.locked.len(), "free": free,
                       "aggressor": aggressor.map(|a| if a == 0 { "OOP" } else { "IP" }), "by_kind": by_kind, "evidence": evidence});
     Ok(info)
+}
+
+/// What the fit did at one decision (`lock_model`'s note): outside the streets asked for, no number for it (left
+/// free), or locked (its kind's label, and the model's numbers it used: key, (value, evidence, n)).
+enum Tally {
+    Skipped,
+    Free,
+    Locked { label: &'static str, street: &'static str, numbers: [(&'static str, Option<(f64, String, Option<u64>)>); 2] },
 }
 
 /// Removes the model's locks of player `p` (the paths `keep` names stay); how many decisions were unlocked.
