@@ -70,12 +70,41 @@ the solve stops with `device refused: gpu: the GPU failed at iteration N: ...`. 
 
 ## Speed
 
-SPEED_TABLE_PENDING
+`nash_gpu_bench 3` (release, feature `gpu`) ran under `scripts/bench.sh lock --quiet` at 22:00. The machine never got
+quiet: the 1-minute load was 64-82 from other agents' builds and tests, so after the 1,500 s cap it timed anyway,
+**marked noisy**. Raw output: `raw/nash_gpu_bench.txt`. Method: per spot, one cold GPU solve (shader compile and
+the 92 MB table), one warm CPU solve, then 3 CPU and 3 GPU solves interleaved from the same built tree, timing
+`Solver::iterate` only. Medians below. Blinds 50/100, BB ante 1bb posted first, from the stack. Push/fold trees
+unless named. M3 Pro, 11 CPU cores, 18 GB.
+
+| spot | players | iterations | CPU s | GPU s | GPU speed-up | max EV gap | tasks / iteration | density |
+|---|---|---|---|---|---|---|---|---|
+| pf3 (10bb, chip EV) | 3 | 2000 | 0.58 | 0.53 | 1.10x | 4.3e-16 | 4.6 | 0.006 |
+| pf6 (12bb, chip EV) | 6 | 300 | 1.64 | 1.52 | 1.08x | 3.7e-16 | 71 | 0.002 |
+| pf6_icm (12bb, ICM 50/30/20) | 6 | 300 | 1.50 | 1.61 | 0.93x | 0 | 67 | 0.001 |
+| nash6 (25bb, 2.2bb / all-in tree, FP) | 6 | 300 | 4.03 | 4.68 | 0.86x | 7.3e-5 (FP near tie) | 167 | 0.019 |
+| nash6_cfr (the same, CFR+) | 6 | 300 | 25.2 | 9.0 | **2.80x** | 8.2e-14 | 179 | 0.075 |
+| pf9 (12bb, chip EV) | 9 | 300 | 5.71 | 8.57 | 0.67x | 3.7e-16 | 322 | 0.002 |
+| pf9_icm (12bb, ICM 9 places) | 9 | 300 | 4.73 | 7.94 | 0.60x | 3.1e-16 | 306 | 0.001 |
+
+Density is the share of the (changed class × present class) pairs out of 169 × 169 per task: how much work each task
+gives the GPU.
+
+- **CFR+ on a raise tree is where the GPU pays: 2.8x.** CFR+ changes every class every iteration (density 0.075),
+  so each launch has real work.
+- **Fictitious play on push/fold trees gives it almost nothing.** Only the few classes whose best response changed
+  have work (density 0.001-0.006). A launch then costs about what the CPU spends on the whole flush, so the result is
+  break-even at 3-6 players and slower at 9.
+- Noisy, as said. The CPU side shared 11 cores with load 64-82 and the GPU side shared the GPU with other agents'
+  tests, so take the ratios as rough. Re-run quiet: `scripts/bench.sh lock --quiet -- nash_gpu_bench 3`.
+- What follows: the GPU path suits CFR+ (and dense updates in general). The handoff note's kernel ideas (threadgroup
+  tiles, splitting the `a` loop over a SIMD group) and a density threshold below which a flush stays on the CPU are
+  the next steps. With those, tune could choose per class and algorithm.
 
 ## Commands
 
 ```
 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- nash_gpu --nocapture
 cargo test --profile fast-test -p theta-api --features gpu --test preflop_gpu
-cargo run --release -p theta-preflop --features gpu --example nash_gpu_bench -- 3
+scripts/bench.sh lock --quiet -- cargo run --release -p theta-preflop --features gpu --example nash_gpu_bench -- 3
 ```
