@@ -50,4 +50,5 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-22T16:32:17Z	st9me7lqiiwybt	CPU cpu3c x16	secure	0.48	50	0.400	estimate (rate x minutes)	-	
 2026-12-22T17:11:29Z	17xdgpc0abi63h	CPU cpu3c x16	secure	0.48	37	0.296	estimate (rate x minutes)	-	
 2026-12-22T20:16:31Z	wpr6nx73qgltsn	CPU cpu3c x16	secure	0.48	42	0.336	estimate (rate x minutes)	-	
-2026-12-23T16:37:10Z	8jyhdwau2bx1vn	NVIDIA A40	secure	0.59	16	0.157	estimate (rate x minutes)	459aee498f3667c12657f3c2210e55bbc67ce1b8	unhealthy host (GPU or network)
+2026-12-23T16:37:10Z	8jyhdwau2bx1vn	NVIDIA A40	secure	0.59	16	0.157	estimate (rate x minutes)	459aee498f3667c12657f3c2210e55bbc67ce1b8	health check read no log (runpod.sh logs bug, fixed: the pod itself was fine); terminated at 16 min
+2026-12-23T16:48:53Z	jn2nc1qh0fvrq4	NVIDIA A40	secure	0.59	12	0.118	estimate (rate x minutes)	459aee498f3667c12657f3c2210e55bbc67ce1b8	
