@@ -86,7 +86,9 @@ kani_run() { # crate log path...
   for p in "$@"; do hargs+=(--harness "$p"); done
   # KANI_SOLVER (cadical, kissat, minisat): every harness with that SAT solver, over its `#[kani::solver]` (timings).
   [ -z "${KANI_SOLVER:-}" ] || hargs+=(--solver "$KANI_SOLVER")
-  if [ -z "${CI:-}" ] && [ -x scripts/bench.sh ]; then lock=(scripts/bench.sh lock --quiet --); fi
+  # The plain lock (waits for a timing run, never refused by day); `lock --quiet` is for timings only, and outside
+  # the night window it refuses (exit 4): every harness then failed "not run" in a daytime train (2026-12-22).
+  if [ -z "${CI:-}" ] && [ -x scripts/bench.sh ]; then lock=(scripts/bench.sh lock --); fi
   ${lock[@]+"${lock[@]}"} env CARGO_TARGET_DIR="$TARGET/kani" cargo kani -Z stubbing -Z function-contracts -Z unstable-options \
     -p "$crate" --exact "${hargs[@]}" -j "$KANI_JOBS" --output-format terse --harness-timeout "${KANI_TIMEOUT}m" 2>&1 | tee "$log"
 }
