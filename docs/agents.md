@@ -615,7 +615,7 @@ not depend on the machine.
   `#[kani::proof_for_contract]` functions of theta-postflop: arena.rs, sweep.rs) are listed in
   `safety/kani_harnesses.toml` with the code each one covers and its CI time; `scripts/kani_plan.py` reads it. All of
   a crate's selected harnesses run in one `cargo kani -Z stubbing -Z function-contracts` (one build), `KANI_JOBS`
-  provers at a time (`--kani-jobs`, default 2), each under its own timeout (`KANI_TIMEOUT` minutes, default 20) and,
+  provers at a time (`--kani-jobs`, default 4), each under its own timeout (`KANI_TIMEOUT` minutes, default 20) and,
   locally, inside `scripts/bench.sh lock` so it never overlaps a timing run. `--changed BASE` runs only the harnesses
   whose covered code changed (by item: a function, impl, struct, module; comments and doc comments do not count), FILE
   those covering the file, `--kani-harness NAME` the ones named. Those over a minute on CI are **heavy**: locally only

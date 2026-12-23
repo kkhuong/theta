@@ -17,7 +17,7 @@
 # Which run: all (--kani), those named (--kani-harness), those whose covered code changed since BASE (--changed: by
 # item, so a change to a function no harness runs skips Kani), or those covering one of the FILEs. All of a crate's
 # in one `cargo kani -Z stubbing -Z function-contracts -p CRATE --exact --harness PATH...` (one build; target folder
-# $CARGO_TARGET_DIR/kani), KANI_JOBS provers at a time (--kani-jobs; default 2), each harness under its own timeout
+# $CARGO_TARGET_DIR/kani), KANI_JOBS provers at a time (--kani-jobs; default 4), each harness under its own timeout
 # (KANI_TIMEOUT minutes, default 20, `--harness-timeout`: it counts as failed when it expires) and, on this machine,
 # the whole run under the shared benchmark lock (scripts/bench.sh lock) so it never overlaps a timing run (not in CI,
 # where CI=true). A heavy harness (over a minute on CI's runner: safety/kani_harnesses.toml) runs only with
@@ -40,7 +40,7 @@ HOST=$(rustc -vV | sed -n 's/^host: //p')
 PY=$(command -v snake || command -v python3)
 miri=1; asan=1; kani=1; kani_heavy=0; mode=files; base=origin/main; files=()
 KANI_TIMEOUT=${KANI_TIMEOUT:-20}
-KANI_JOBS=${KANI_JOBS:-2}
+KANI_JOBS=${KANI_JOBS:-4}
 kani_names=()
 while [ $# -gt 0 ]; do
   case "$1" in
