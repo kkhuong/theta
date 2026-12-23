@@ -1,7 +1,7 @@
 //! The bunching effect in the enumerated push/fold engine (`theta_preflop::bunching`, `Solver::set_bunching`).
 //!
-//! Every spot here is chip EV, stacks in chips with the ante taken from the stack (a regular ante: every
-//! player posts it), no rake.
+//! Every spot here is chip EV unless it says ICM, stacks in chips with the ante taken from the stack (a regular
+//! ante: every player posts it), no rake.
 
 use theta_preflop::betting::HandSetup;
 use theta_preflop::bunching::Bunching;
@@ -97,5 +97,40 @@ fn off_again_is_plain() {
     for p in 0..4 {
         let (a, b) = (s.ev(p).unwrap(), plain.ev(p).unwrap());
         assert!((a - b).abs() < 1e-6 * (1.0 + a.abs()), "player {p}: {a} vs {b}");
+    }
+}
+
+/// Tournament payouts (ICM): the bunching effect works the same way, because it changes who meets whom and
+/// the board, not how chips turn into prize money. Four left, three paid (50/30/20), 10bb each, 12.5-chip ante
+/// from every player (from the stack). The big blind facing the small blind's jam after two folds: small
+/// pairs gain less from calling than without the bunching effect, aces more. The solve still converges.
+#[test]
+fn icm_bubble_bb_vs_sb_jam() {
+    let run = |bunching| {
+        let model = EquityModel::Icm { payouts: vec![50.0, 30.0, 20.0], bounty: None };
+        let mut s = Solver::new(setup(&[10.0, 10.0, 10.0, 10.0], 12.5), model, 3, AlgorithmKind::FictitiousPlay).unwrap();
+        s.set_bunching(bunching).unwrap();
+        s.iterate(600).unwrap();
+        s
+    };
+    let plain = run(Bunching::None);
+    let folded = run(Bunching::Folded);
+    // Root: UTG; fold → BTN; fold → SB; jam → BB.
+    let btn = child(&folded, 0, 0);
+    let sb = child(&folded, btn, 0);
+    let bb = child(&folded, sb, 1);
+    let call = child(&folded, bb, 1);
+    let fold = child(&folded, bb, 0);
+    let edge = |s: &Solver, class: &str| {
+        let c = class_index(class).unwrap();
+        s.hand_evs_at(call, 3).unwrap()[c] - s.hand_evs_at(fold, 3).unwrap()[c]
+    };
+    for small in ["22", "33"] {
+        assert!(edge(&folded, small) < edge(&plain, small), "{small}: {} vs {}", edge(&folded, small), edge(&plain, small));
+    }
+    assert!(edge(&folded, "AA") > edge(&plain, "AA"), "AA: {} vs {}", edge(&folded, "AA"), edge(&plain, "AA"));
+    for p in 0..4 {
+        let x = folded.exploitability(p).unwrap();
+        assert!(x.is_finite() && x < 0.5, "player {p} exploitable by {x}");
     }
 }
