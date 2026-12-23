@@ -253,7 +253,7 @@ pod_body() { # name stop_at
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
     --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
-    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" \
+    --arg mbps "${THETA_MIN_MBPS:-5}" --rawfile patch <(printf %s "$PATCH_B64") \
     --arg from "$(git -C "$THETA" rev-parse HEAD 2>/dev/null || echo unknown)$([ -z "$(git -C "$THETA" status --porcelain -- . 2>/dev/null | head -1)" ] || echo ' (uncommitted changes)')" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
