@@ -59,9 +59,9 @@ fn walk(g: &Game, node: &Node, trav: usize, reach: &[Vec<f32>], board: u64, acc:
         Node::Chance(c) => {
             for (child, &card) in c.children.iter().zip(c.cards.iter()) {
                 let mut r = reach.to_vec();
-                for p in 0..ctx.n {
+                for (p, rp) in r.iter_mut().enumerate().take(ctx.n) {
                     for &h in &ctx.card_hands[p][card as usize] {
-                        r[p][h as usize] = 0.0;
+                        rp[h as usize] = 0.0;
                     }
                 }
                 walk(g, child, trav, &r, board | 1 << card, acc, out);
@@ -159,13 +159,13 @@ fn main() {
         let it = times.iter().cloned().fold(f64::MAX, f64::min);
         println!("| terminal kind | evaluations per iteration | us per evaluation | ns per traverser hand | s per iteration | share of an iteration |");
         println!("|---|---|---|---|---|---|");
-        for k in 0..4 {
+        for (k, name) in NAMES.iter().enumerate().take(4) {
             if acc.count[k] == 0 {
                 continue;
             }
             println!(
                 "| {} | {} | {:.2} | {:.1} | {:.3} | {:.1} % |",
-                NAMES[k],
+                name,
                 acc.count[k],
                 acc.secs[k] / acc.count[k] as f64 * 1e6,
                 acc.secs[k] / acc.hands[k] as f64 * 1e9,

@@ -50,7 +50,7 @@ fn hu(spot: &str, iters: u32) {
         let (mut solve, mut t) = (0.0, std::time::Instant::now());
         while g.iteration < iters {
             g.iterate();
-            if g.iteration % 10 == 0 {
+            if g.iteration.is_multiple_of(10) {
                 solve += t.elapsed().as_secs_f64();
                 row.push(100.0 * g.exploitability_fast().0 / g.cfg.pot);
                 t = std::time::Instant::now();
@@ -59,8 +59,8 @@ fn hu(spot: &str, iters: u32) {
         eprintln!("{spot} {}: {:.2} s iterating ({:.2} ms per iteration)", names[m], solve, 1000.0 * solve / iters as f64);
     }
     println!("iteration\t{}", names.join("\t"));
-    for k in 0..rows[0].len() {
-        println!("{}\t{:.5}\t{:.5}\t{:.5}\t{:.5}", 10 * (k + 1), rows[0][k], rows[1][k], rows[2][k], rows[3][k]);
+    for (k, first) in rows[0].iter().enumerate() {
+        println!("{}\t{:.5}\t{:.5}\t{:.5}\t{:.5}", 10 * (k + 1), first, rows[1][k], rows[2][k], rows[3][k]);
     }
 }
 

@@ -56,7 +56,7 @@ fn ranges_without_a_deal_are_an_error() {
             let _ = tx.send(solve(a));
         });
         let r = rx.recv_timeout(std::time::Duration::from_secs(60)).expect("the solve returns (MCCFR looked for a deal forever)");
-        let e = r.err().expect("an error");
+        let e = r.expect_err("an error");
         assert!(e.contains("no deal"), "{e}");
     }
 }
@@ -70,7 +70,7 @@ fn mccfr_with_bunching_is_refused() {
         a["players"][p]["name"] = json!(name);
     }
     let r = std::panic::catch_unwind(|| theta_api::call("postflop_solve_multiway", &a));
-    let e = r.expect("no panic").err().expect("an error");
+    let e = r.expect("no panic").expect_err("an error");
     assert!(e.contains("bunching"), "{e}");
 }
 

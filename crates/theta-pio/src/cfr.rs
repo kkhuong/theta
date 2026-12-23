@@ -699,7 +699,7 @@ fn read_node(input: &mut &[u8], depth: u32) -> Result<SavedNode, u8> {
         if kind < 2 {
             strategy = decode_decision_rows(bytes, nchildren, width)?;
         } else if kind == 4 {
-            ranges = bytes.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+            ranges = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
         }
     }
     if has_pay != 0 {

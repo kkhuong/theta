@@ -50,7 +50,7 @@ pub fn read(path: &str) -> Result<Vec<u32>, String> {
     if count.checked_mul(4) != Some(data.len()) {
         return Err(format!("{path}: the header announces {count} values ({shape:?}), the file holds {} bytes of them", data.len()));
     }
-    Ok(data.chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect())
+    Ok(data.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect())
 }
 
 #[cfg(test)]

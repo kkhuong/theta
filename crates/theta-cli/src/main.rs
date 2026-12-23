@@ -1524,8 +1524,8 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
         Command::Ranges { file, add } => {
             // Each --add (a name and a range) is saved in turn; a repeated --add was dropped (four values matched no pair).
             let mut last = None;
-            for pair in add.chunks_exact(2) {
-                last = Some(theta_api::call("saved_ranges", &json!({"file": file, "add_name": pair[0], "add_range": pair[1]}))?);
+            for [name, range] in add.as_chunks::<2>().0 {
+                last = Some(theta_api::call("saved_ranges", &json!({"file": file, "add_name": name, "add_range": range}))?);
             }
             last.map_or_else(|| theta_api::call("saved_ranges", &json!({"file": file})), Ok)
         }

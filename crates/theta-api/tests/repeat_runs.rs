@@ -247,10 +247,8 @@ fn run_case(run: &Value, dir: &Path) -> Value {
     for (op, args) in &case.steps {
         let mut args = place(args, &tmp, &handle);
         if let Some(t) = run["threads"].as_u64() {
-            for a in [&mut args] {
-                if a.get("threads").is_some() {
-                    a["threads"] = json!(t);
-                }
+            if args.get("threads").is_some() {
+                args["threads"] = json!(t);
             }
         }
         if run["cache"] == false && theta_api::cache::OPERATIONS.contains(op) {

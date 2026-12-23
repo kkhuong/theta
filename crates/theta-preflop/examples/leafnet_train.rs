@@ -189,7 +189,7 @@ fn main() {
         let file = std::io::BufReader::new(std::fs::File::open(path).expect("data"));
         let before = lines.len();
         lines.extend(file.lines().map_while(Result::ok).filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok()));
-        from_eval.extend(std::iter::repeat(eval).take(lines.len() - before));
+        from_eval.extend(std::iter::repeat_n(eval, lines.len() - before));
     }
     // Subgame samples (`source: sub`, leafnet_data with LEAFNET_SUBS): trained on with LEAFNET_SUB_WEIGHT (1) times
     // their class weights, never measured (the held-out error is the flop-rooted spots'); LEAFNET_SUB_WEIGHT=0 leaves

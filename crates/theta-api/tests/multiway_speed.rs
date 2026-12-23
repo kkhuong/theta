@@ -83,8 +83,8 @@ fn hand_evs_from_check_same_bits() {
             g.iterate();
         }
         let (_, _, values) = g.exploitability_values();
-        for pl in 0..3 {
-            assert_eq!(bits(&g.hand_evs_from(pl, &values[pl])), bits(&g.hand_evs(pl)), "{name}: player {pl}");
+        for (pl, v) in values.iter().enumerate().take(3) {
+            assert_eq!(bits(&g.hand_evs_from(pl, v)), bits(&g.hand_evs(pl)), "{name}: player {pl}");
         }
     }
 }

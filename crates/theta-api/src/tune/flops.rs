@@ -53,7 +53,7 @@ fn bets() -> FlopBets {
 
 /// A third of the combos (every third combo index, weights 1 and 0.5): a small representative tree.
 fn ranges() -> [Vec<f32>; 2] {
-    let r = |off: usize| (0..1326).map(|i| if (i + off) % 3 == 0 { if i % 2 == 0 { 1.0 } else { 0.5 } } else { 0.0 }).collect();
+    let r = |off: usize| (0..1326).map(|i| if (i + off).is_multiple_of(3) { if i % 2 == 0 { 1.0 } else { 0.5 } } else { 0.0 }).collect();
     [r(0), r(1)]
 }
 

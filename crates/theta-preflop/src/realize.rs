@@ -278,7 +278,7 @@ fn to_swing_units(solver: &McSolver, spot: &Spot, solved: &mut Solved) {
 fn swing_factor(solver: &McSolver, spot: &Spot) -> f64 {
     let NodeKind::End(end) = &solver.nodes[spot.node].kind else { return 1.0 };
     let swing = crate::mc::realization::swing(end);
-    if !(swing > 0.0) {
+    if swing.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return 1.0;
     }
     // The whole pot in the end's units (chip EV: chips).
@@ -1577,7 +1577,7 @@ mod tests {
             };
             Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.04, iterations: 40 })
         };
-        let e = solve_heads_up(&s, &[("Kc9d5h".into(), 1.0)], &settings, &stub).err().expect("an error");
+        let e = solve_heads_up(&s, &[("Kc9d5h".into(), 1.0)], &settings, &stub).expect_err("an error");
         assert!(e.contains("end toy flop Kc9d5h") && e.contains("not a number"), "{e}");
     }
 
