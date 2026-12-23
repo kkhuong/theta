@@ -1,0 +1,13 @@
+diff --git a/theta/crates/theta-postflop/src/fast.rs b/theta/crates/theta-postflop/src/fast.rs
+index 98576fa7..03f59f05 100644
+--- a/theta/crates/theta-postflop/src/fast.rs
++++ b/theta/crates/theta-postflop/src/fast.rs
+@@ -241,7 +241,7 @@ pub(super) fn no_reach(reach: &[f32]) -> bool {
+ /// Without our own reach either, nothing below changes what any reader sees (the regret discounts leave the regret
+ /// match as it is and the strategy-sum discount scales each row), so the subtree is still skipped.
+ fn zero_opponent(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>) -> bool {
+-    if no_reach(reach_t) {
++    if true || no_reach(reach_t) {
+         return true;
+     }
+     match node {

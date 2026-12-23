@@ -45,6 +45,14 @@ pub enum Lock {
     FoldAtStart,
     /// Locked after 10 iterations (the lock restarts the averages).
     FoldMidSolve,
+    /// The first player's opening decision locked to a mixed row that bets big (the largest action) with about half of
+    /// every hand: the other player stops calling it, and the bettor's decisions below the call are a line nobody
+    /// opposes (the shape of results/zero_reach_fix_2026-12-23's nodelock repro). Before the first iteration.
+    BigBetAtStart,
+    /// The same lock after 10 iterations.
+    BigBetMidSolve,
+    /// The row of results/zero_reach_fix_2026-12-23's repro (tests/nodelock_unreached.rs) at the first decision, before the first iteration.
+    ReproRow,
 }
 
 #[derive(Clone, Debug)]
@@ -106,6 +114,41 @@ impl Spot {
         Spot { seed, street, cfg, ranges, rake, lock }
     }
 
+    /// The narrow 4-bet pot of tests/nodelock_unreached.rs (Ks7d2c4h, pot 4,400, 3,000 behind, no ante, cap 2, b66 and all-in).
+    pub fn repro(lock: Lock) -> Spot {
+        let mut cfg = TreeConfig { board: crate::cards::parse_board("Ks 7d 2c 4h").unwrap(), pot: 4400.0, eff_stack: 3000.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![66.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let ranges = [Range::parse("QQ+,AKs,AKo,A5s").unwrap(), Range::parse("QQ+,AKs,AKo").unwrap()];
+        Spot { seed: 0, street: Street::Turn, cfg, ranges, rake: None, lock }
+    }
+
+    /// The repro's family: a random turn card set, narrow strong ranges, low SPR, b66 and all-in, cap 2, a locked first decision.
+    pub fn random_narrow(seed: u64, lock: Lock) -> Spot {
+        let mut r = Rng(seed.wrapping_mul(0xD6E8FEB86659FD93) | 1);
+        for _ in 0..4 {
+            r.next();
+        }
+        let mut s = Spot::repro(lock);
+        s.seed = seed;
+        let mut deck: Vec<Card> = (0..52).collect();
+        let mut board = vec![];
+        for _ in 0..4 {
+            let i = r.below(deck.len());
+            board.push(deck.swap_remove(i));
+        }
+        s.cfg.board = board;
+        let menu = ["QQ+,AKs,AKo,A5s", "JJ+,AQs+,AKo", "TT+,AJs+,KQs,AQo+", "99+,AJs+,KQs,AKo,76s", "QQ+,AKs"];
+        s.ranges = [Range::parse(r.pick(&menu)).unwrap(), Range::parse(r.pick(&menu)).unwrap()];
+        s.cfg.pot = 4400.0;
+        s.cfg.eff_stack = *r.pick(&[1500.0, 3000.0, 4500.0]);
+        s
+    }
+
     pub fn game(&self, isomorphic: bool) -> Game {
         let mut g = Game::with_options(
             self.cfg.clone(),
@@ -144,17 +187,41 @@ impl Spot {
         Some((rg.paths[i].clone(), row))
     }
 
+    fn repro_row(&self, g: &Game) -> Option<(String, Vec<f32>)> {
+        let k = g.children_at("r:0").ok()?.len();
+        let n = g.t.hands[0].len();
+        Some(("r:0".into(), (0..k * n).map(|x| 1.0 + ((x % n) * 3 + x / n) as f32 % 4.0).collect()))
+    }
+
+    fn big_bet_lock(&self, g: &Game) -> Option<(String, Vec<f32>)> {
+        let toks = g.children_at("r:0").ok()?;
+        let k = toks.len();
+        if k < 2 {
+            return None;
+        }
+        let n = g.t.hands[0].len();
+        let mut r = Rng(self.seed ^ 0xB16B00B5);
+        let mut row = vec![0.0f32; k * n];
+        for h in 0..n {
+            for a in 0..k {
+                row[a * n + h] = if a == k - 1 { 1.0 + r.below(3) as f32 } else { r.below(3) as f32 * 0.5 };
+            }
+        }
+        Some(("r:0".into(), row))
+    }
+
     /// Apply the spot's lock (if any) to a game that has run `iteration` iterations; true if it did.
     pub fn apply_lock(&self, g: &mut Game) -> bool {
         let due = match self.lock {
             Lock::None => return false,
-            Lock::FoldAtStart => g.iteration == 0,
-            Lock::FoldMidSolve => g.iteration == 10,
+            Lock::FoldAtStart | Lock::BigBetAtStart | Lock::ReproRow => g.iteration == 0,| Lock::BigBetAtStart => g.iteration == 0,
+            Lock::FoldMidSolve | Lock::BigBetMidSolve => g.iteration == 10,
         };
         if !due {
             return false;
         }
-        match self.fold_lock(g) {
+        let lock = if self.lock == Lock::ReproRow { self.repro_row(g) } else if matches!(self.lock, Lock::BigBetAtStart | Lock::BigBetMidSolve) { self.big_bet_lock(g) } else { self.fold_lock(g) };
+        match lock {
             Some((path, row)) => g.lock_strategy(&path, &row, None).is_ok(),
             None => false,
         }
@@ -320,4 +387,39 @@ pub fn value_agreement(spot: &Spot, target: f64) -> Result<String, String> {
         "values engine {:.4}/{:.4}, reference {:.4}/{:.4}; exploitability {e_eng:.5} (engine) + {e_ref:.5} (reference), {done} reference iterations",
         v_eng[0], v_eng[1], v_ref[0], v_ref[1]
     ))
+}
+
+/// Step agreement (check c): the reference's DCFR and the engine's DCFR walks (`iterate` = `fast::walk`, and
+/// `iterate_reference`), `n` iterations from the start on the same full tree: the largest difference of any regret
+/// (relative to 1 + |regret|) and of any hand's average strategy, over every decision. A decision that neither player
+/// reaches is excluded from the strategy comparison where the engine skips it by design (see the README).
+pub fn step_agreement(spot: &Spot, n: u32, f64_walk: bool) -> (f64, f64) {
+    let mut g = spot.game(false);
+    let rg = RefGame::from_game(&g).expect("definition");
+    let mut s = Solver::new(&rg, Variant::Dcfr);
+    for _ in 0..n {
+        if f64_walk {
+            g.iterate_reference();
+        } else {
+            g.iterate();
+        }
+        s.iterate();
+    }
+    let avg = s.average();
+    let (mut dr, mut ds) = (0.0f64, 0.0f64);
+    for (i, node) in rg.nodes.iter().enumerate() {
+        if let super::game::RNode::Act { .. } = node {
+            let v = g.walk_path(&rg.paths[i]).expect("path");
+            if let crate::tree::Node::Action(a) = v.node {
+                for (x, &r) in a.regrets.iter().enumerate() {
+                    dr = dr.max((r as f64 - s.regrets[i][x]).abs() / (1.0 + s.regrets[i][x].abs()));
+                }
+            }
+            let (_, theirs) = g.strategy_at(&rg.paths[i]).expect("strategy");
+            for (x, &t) in theirs.iter().enumerate() {
+                ds = ds.max((t as f64 - avg.0[i][x]).abs());
+            }
+        }
+    }
+    (dr, ds)
 }

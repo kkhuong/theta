@@ -73,3 +73,7 @@ required-features = ["gpu-cubecl"]
 # Kani proof harnesses (`#[cfg(kani)]`, the unsafe gate: safety/unsafe_sites.toml).
 # `theta_asan`: AddressSanitizer builds (scripts/unsafe-checks.sh) take every arena block from the allocator.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(theta_asan)'] }
+
+[[example]]
+name = "reference_check"
+required-features = ["reference"]
