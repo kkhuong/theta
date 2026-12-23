@@ -10,7 +10,7 @@
     "ante": 0.125,
     "iterations": 150,
     "detail": ["evs"],
-    "nodes": {"open": ["F, F, R12"], "depth": 1}
+    "nodes": {"open": ["F, F, R11.87"], "depth": 0}
    }
   },
   {
@@ -23,7 +23,7 @@
     "iterations": 150,
     "bunching": "none",
     "detail": ["evs"],
-    "nodes": {"open": ["F, F, R12"], "depth": 1}
+    "nodes": {"open": ["F, F, R11.87"], "depth": 0}
    }
   },
   {
