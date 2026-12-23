@@ -1738,7 +1738,7 @@ pub struct Variant {
     pub f32_sums: bool,
     /// `Shape::poison` (tests).
     pub poison: bool,
-    /// CubeCL's unchecked launch (None: `THETA_CUBECL_UNCHECKED=1`); only for a plan that passes `bounds::check`.
+    /// CubeCL's unchecked launch (None: `THETA_CUBECL_UNCHECKED=1`); only for a plan that passes `bounds::check`, on f32 sums.
     pub unchecked: Option<bool>,
     /// Bytes of one upload or readback chunk of the f32 rows (tests; None: [`CHUNK`]).
     pub chunk: Option<usize>,
