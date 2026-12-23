@@ -39,6 +39,7 @@ const BB_VS_U8: &str = "QQ-22,AQs-A2s,K9s+,Q9s+,J9s+,T8s+,97s+,86s+,75s+,65s,54s
 const SB_OPEN: &str = "22+,A2s+,K4s+,Q7s+,J7s+,T7s+,97s+,86s+,75s+,65s,54s,A5o+,K9o+,Q9o+,J9o+,T9o";
 const BB_VS_SB: &str = "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K7o,QJo-Q8o,J8o+,T8o+,98o,87o";
 
+#[derive(Clone)]
 struct Spot {
     name: &'static str,
     about: &'static str,
@@ -50,6 +51,18 @@ struct Spot {
     /// Seats that saw the flop, and the depth of the folding table.
     seats: [&'static str; 2],
     depth: f64,
+}
+
+/// A listed spot, or `srp_BOARD` / `3bp_BOARD`: the first study's single-raised or 3-bet pot on any flop.
+fn find_spot(name: &str) -> Spot {
+    if let Some(s) = SPOTS.iter().find(|s| s.name == name) {
+        return s.clone();
+    }
+    let (kind, board) = name.split_once('_').expect("unknown spot");
+    assert!(board.len() == 6 && parse_board(board).is_ok(), "{name}: not a flop");
+    let like = SPOTS.iter().find(|s| s.name == format!("{kind}_Kh7d2c")).expect("unknown spot: srp_BOARD or 3bp_BOARD");
+    let name: &'static str = Box::leak(name.to_string().into_boxed_str());
+    Spot { name, board: name.split_once('_').unwrap().1, ..like.clone() }
 }
 
 const SPOTS: &[Spot] = &[
@@ -249,7 +262,7 @@ fn tables(g: &Game) -> Vec<(String, String, Option<Decision>)> {
 }
 
 fn run(args: &[String]) {
-    let spot = SPOTS.iter().find(|s| s.name == args[0]).expect("unknown spot");
+    let spot = &find_spot(&args[0]);
     let out_dir = std::path::PathBuf::from(&args[1]);
     std::fs::create_dir_all(&out_dir).unwrap();
     let (mut pct, mut max, mut method) = (0.3, 1000u32, BunchingMethod::Separable);
@@ -394,7 +407,7 @@ fn run(args: &[String]) {
 /// in B's game: what playing each costs. Timings: seconds per iteration of the three games, interleaved, 3 rounds.
 /// `--exact 1`: also `exact` (E) as the reference for B and M.
 fn methods(args: &[String]) {
-    let spot = SPOTS.iter().find(|s| s.name == args[0]).expect("unknown spot");
+    let spot = &find_spot(&args[0]);
     let out_dir = std::path::PathBuf::from(&args[1]);
     std::fs::create_dir_all(&out_dir).unwrap();
     let opt = |k: &str, d: f64| args.iter().position(|a| a == k).map_or(d, |i| args[i + 1].parse().unwrap());

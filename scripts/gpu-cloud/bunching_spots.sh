@@ -8,7 +8,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); THETA=$(cd "$HERE/../.." && pwd)
 STATE=/root/theta-bench; mkdir -p "$STATE"
 MINUTES=${THETA_BENCH_MINUTES:-90}; IDLE=${THETA_IDLE_MINUTES:-10}
-OUT="$THETA/results/gpu_cloud_bunching_spots2"; mkdir -p "$OUT/raw"
+OUT="$THETA/results/gpu_cloud_bunching_boards"; mkdir -p "$OUT/raw"
 END=$(( $(date +%s) + (MINUTES - 5) * 60 ))
 say() { echo "[bunching $(date -u +%H:%M:%S)] $*"; }
 pack() {
@@ -36,11 +36,11 @@ run() { # spot, flags: one at a time (the timings need the whole machine)
   say "$1: exit $rc"; tail -4 "$OUT/raw/$1.txt"
 }
 D="$OUT/spots"
-# The spots the first pod (same script at 9434346f0, the list's order, 120 min) had no time for: its last ones, `exact` as
-# the reference on the narrow 3-bet pots, then the first study's four. What does not fit the time is in skipped.txt.
-run 3bp_8d8c3h "$OUT/exact" --exact 1
-run 3bp_QsJs7d "$OUT/exact" --exact 1
-for s in srp20_9s8s4d sb_bb_As7h4d sb_bb_Td6s3h 3bp_Kh7d2c srp_8d8c3h srp_Kh7d2c srp_6s5s4d; do run "$s" "$D"; done
+# Third list: board types the first two (9434346f0; e.g. K72, A83, QJ7, T98, K84 monotone, 542, 654, 883) leave out: broadway,
+# nine-high dry and two-tone, connected, low rainbow, ace- and king-high two-tone, monotone, paired high, middle and low,
+# trips. 0.3 % of the pot: the losses compared are 0.6 % and up. What does not fit the time is in skipped.txt.
+for b in 9h6d2c 9s7s4s KhKd7c Ks7s2h AhKdQc 9h8d7c 4h4d2c As8s3s 9s5s2d AhAd6c 7h5d3c Kh4d4c As9s4h JsJd6s 7h7d7c 6s5s4s; do run "srp_$b" "$D" --accuracy 0.3; done
+for b in 9h6d2c 9s7s4s KhKd7c; do run "3bp_$b" "$D" --accuracy 0.3; done
 pack
 say "done"
 sleep $((IDLE * 60))
