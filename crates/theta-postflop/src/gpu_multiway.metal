@@ -8,9 +8,10 @@
 //
 // Reach rows are shared down the tree: a node has a row per player (`rr[v * 3 + q]`, offsets into `reach`); only the
 // acting player's row is new below a decision, every player's below a chance card. `nz[v * 3 + q]` says whether the
-// row has a nonzero entry: a node where an opponent of the traverser has none is skipped (value 0, no update), as the
-// CPU's `cfr` returns early there. A dead node's descendants are dead (rows only lose mass going down). `down` writes
-// a row's flag at its owner (the node where it is new); readers look it up through `nzi`.
+// row has a nonzero entry: a node where an opponent of the traverser has none is worth 0 and skipped, except the
+// traverser's own decisions while its row there has mass (they still update, as in the CPU's `cfr`). A dead node's
+// descendants are dead (rows only lose mass going down). `down` writes a row's flag at its owner (the node where it
+// is new); readers look it up through `nzi`.
 //
 // Terminal values, chip EV, three players (any of them folded): for the traverser's hand h with strength s, the
 // opponents j, k (the other two players in order) and the payoff U[x][z] by the classes of their hands (0 weaker
@@ -474,7 +475,11 @@ kernel void up(constant P &p [[buffer(0)]], device const uint *list [[buffer(1)]
     uint h = id.x;
     if (h >= n) return;
     device float *out = val + vs[v];
-    if (!alive(nz, nzi, v, trav)) {
+    // A node where an opponent has no reach is worth 0, but the traverser's own decisions there still update (regret
+    // discount, own reach into the strategy sums) while its row has mass: their children are dead too, so worth 0
+    // (the CPU's `cfr`, results/multiway_zero_reach_2026-12-23). Uniform over the node: no divergence within a row.
+    if (!alive(nz, nzi, v, trav)
+        && !(p.mode == 0 && kind[v] == ACTION && player[v] == trav && nz[nzi[v * 3 + trav]] != 0)) {
         out[h] = 0.0f;
         return;
     }

@@ -1,0 +1,31 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "co_btn100_Ac7d2h": {
+      "name": "co_btn100_Ac7d2h",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.33823210429246203,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 233.0,
+      "solve_s": 144.751382458,
+      "fingerprint": {
+        "/game_value/oop": 36.273377215581135,
+        "/game_value/ip": 28.726623299732175,
+        "/root/actions/*/frequency#0": 0.1569136785430601,
+        "/root/actions/*/frequency#1": 0.8430847155240675,
+        "/root/actions/*/frequency#2": 1.5994797888237618e-6
+      },
+      "peak_rss_bytes": 824950784.0,
+      "time_spread": null,
+      "solve_s_all": [
+        144.751382458
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "co_btn100_Js9s5d": {
+      "name": "co_btn100_Js9s5d",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.43858513101593666,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 333.0,
+      "solve_s": 124.3853065,
+      "fingerprint": {
+        "/game_value/oop": 28.992621251190716,
+        "/game_value/ip": 36.0073801146518,
+        "/root/actions/*/frequency#0": 0.3822935845416326,
+        "/root/actions/*/frequency#1": 0.6177056829163687,
+        "/root/actions/*/frequency#2": 7.452897549635389e-7
+      },
+      "peak_rss_bytes": 511098880.0,
+      "time_spread": null,
+      "solve_s_all": [
+        124.3853065
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

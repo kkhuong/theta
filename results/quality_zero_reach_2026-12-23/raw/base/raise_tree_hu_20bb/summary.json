@@ -1,0 +1,30 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "raise_tree_hu_20bb": {
+      "name": "raise_tree_hu_20bb",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 0.02251075204028652,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 300.0,
+      "solve_s": 0.069506167,
+      "fingerprint": {
+        "/ev/0": 20.12007675948722,
+        "/ev/1": 19.87992324051282,
+        "/nodes/0/actions/*/frequency#0": 0.16985516397437617,
+        "/nodes/0/actions/*/frequency#1": 0.8301448360256238
+      },
+      "peak_rss_bytes": 62701568.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.069506167
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

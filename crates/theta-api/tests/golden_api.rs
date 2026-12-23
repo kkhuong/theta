@@ -298,13 +298,15 @@ fn summarise(v: &Value) -> Value {
     }
 }
 
-/// Wall-clock milliseconds inside a text line ("read 0 ms, wrote 1 ms") become `<n> ms`.
-fn mask_ms(line: &str) -> String {
+/// Wall-clock times inside a text line: milliseconds ("read 0 ms, wrote 1 ms") become `<n> ms`, and whole seconds closed by a
+/// semicolon ("0.26% pot; 0 s; handle g-auto", postflop_auto_sizing) become `<n> s;`.
+fn mask_times(line: &str) -> String {
     let words: Vec<&str> = line.split(' ').collect();
     let mut out: Vec<&str> = Vec::with_capacity(words.len());
     for (i, w) in words.iter().enumerate() {
-        let next = words.get(i + 1).map(|n| n.trim_end_matches([',', ';', '.', ')']));
-        if next == Some("ms") && !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()) {
+        let next = words.get(i + 1).copied().unwrap_or("");
+        let time = next.trim_end_matches([',', ';', '.', ')']) == "ms" || next == "s;";
+        if time && !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()) {
             out.push("<n>");
         } else {
             out.push(w);
@@ -324,7 +326,7 @@ fn normalise_text(text: &str, ctx: &Ctx, text_mask: &[String], mask: &[String]) 
     let t = ctx.strip_paths(text);
     let lines: Vec<String> = t
         .lines()
-        .map(|l| if text_mask.iter().any(|m| l.contains(m.as_str())) { "<masked line>".to_string() } else { mask_ms(l) })
+        .map(|l| if text_mask.iter().any(|m| l.contains(m.as_str())) { "<masked line>".to_string() } else { mask_times(l) })
         .collect();
     let joined = lines.join("\n");
     if std::env::var_os("GOLDEN_FULL_TEXT").is_some() {

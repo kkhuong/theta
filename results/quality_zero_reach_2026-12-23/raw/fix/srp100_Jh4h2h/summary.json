@@ -1,0 +1,31 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "srp100_Jh4h2h": {
+      "name": "srp100_Jh4h2h",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.4798432260972098,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 333.0,
+      "solve_s": 125.132430833,
+      "fingerprint": {
+        "/game_value/oop": 17.2218874091884,
+        "/game_value/ip": 37.77811387737351,
+        "/root/actions/*/frequency#0": 0.7231255523827044,
+        "/root/actions/*/frequency#1": 0.2768741778334988,
+        "/root/actions/*/frequency#2": 2.833343491863794e-7
+      },
+      "peak_rss_bytes": 422723584.0,
+      "time_spread": null,
+      "solve_s_all": [
+        125.132430833
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}
