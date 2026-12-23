@@ -147,7 +147,7 @@ fn every_3way_gpu_kernel_against_the_reference() {
     let mut failures = vec![];
     for (name, solve) in solvers3() {
         for (label, spot, target) in &spots {
-            let mut g = spot.game(Kind::General).unwrap();
+            let mut g = spot.game(Kind::Fast).unwrap();
             spot.apply_lock(&mut g);
             if spot.lock == Lock3::CheckAfterOne {
                 // The lock comes after one free iteration (as on the CPU): the GPU solve continues from there.
@@ -163,7 +163,7 @@ fn every_3way_gpu_kernel_against_the_reference() {
                 &g,
                 Path3 {
                     algorithm: crate::multiway::solver::Algorithm::Dcfr,
-                    kind: Kind::General,
+                    kind: Kind::Fast,
                 },
                 400,
             ) {

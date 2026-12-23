@@ -8,7 +8,7 @@
 set -uo pipefail
 
 MINUTES=${THETA_BENCH_MINUTES:-40}
-IDLE=${THETA_IDLE_MINUTES:-6}
+IDLE=${THETA_IDLE_MINUTES:-2}
 HERE=$(cd "$(dirname "$0")" && pwd)
 THETA=$(cd "$HERE/../.." && pwd)
 STATE=/root/theta-bench
@@ -103,14 +103,20 @@ cargo test --release --locked -p theta-postflop --features "$FEATS" --lib --no-r
 echo "build_seconds_tests: $(( $(date +%s) - t0 ))" >> "$OUT/machine.txt"
 
 set +e
-say "GPU checks: reference::gpu_tests (2 and 3 players)"
-THETA_GPU_TEST=1 cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- reference::gpu_tests --nocapture --test-threads 1 > "$OUT/raw/gpu_tests.txt" 2>&1
-GPU_RC=$?
+GPU_RC=0
+: > "$OUT/gpu_summary.txt"
+for rt in cuda wgpu; do
+  say "GPU checks: reference::gpu_tests (2 and 3 players) on CubeCL's $rt runtime"
+  THETA_GPU_TEST=1 THETA_CUBECL_RUNTIME=$rt cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- reference::gpu_tests --nocapture --test-threads 1 > "$OUT/raw/gpu_tests_$rt.txt" 2>&1
+  rc=$?
+  echo "gpu_tests_exit_$rt: $rc" >> "$OUT/machine.txt"
+  [ $rc -ne 0 ] && GPU_RC=$rc
+  { echo "== CubeCL runtime $rt"; grep -E '^test |test result|ref |reference gains|refused|skipped|no CubeCL|CubeCL device' "$OUT/raw/gpu_tests_$rt.txt"; } >> "$OUT/gpu_summary.txt"
+done
 say "CPU checks on this machine: reference::"
 ( time cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- reference:: --skip gpu_tests --test-threads 4 ) > "$OUT/raw/cpu_tests.txt" 2>&1
 CPU_RC=$?
 set -e
-grep -E '^test |test result|ref |reference gains|refused|skipped|no CubeCL' "$OUT/raw/gpu_tests.txt" | tee "$OUT/gpu_summary.txt" || true
 grep -E '^test |test result|^real' "$OUT/raw/cpu_tests.txt" | tee "$OUT/cpu_summary.txt" || true
 echo "gpu_tests_exit: $GPU_RC" >> "$OUT/machine.txt"
 echo "cpu_tests_exit: $CPU_RC" >> "$OUT/machine.txt"

@@ -660,3 +660,19 @@ tests are `crates/theta-api/tests/multiway_*.rs`. Before / after numbers of the 
 - `Game` is the heads-up mode; 3 players (2 to 4): `multiway::Game` (section "3-player mode" below). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
 - Verification: `cargo test --release -p theta-postflop` and `cargo run --release -p theta-check` (same spots in
   postflop-solver: values and per-hand EVs agree within both exploitabilities).
+
+## The independent reference solver (`reference`)
+
+A deliberately slow second solver that shares only the game definition with the engine (board, ranges, the betting tree as built,
+rake, node locks) and is otherwise written from scratch: explicit-node f64 CFR that visits every node for every deal whatever the
+reach, a 21-subset 7-card evaluator, its own best response and exploitability, and a 3-player version with its own side-pot payoff.
+Compiled for tests and with `--features reference`, never in a release binary. Every fast walk and GPU twin is judged by it
+(`reference::tests`, `reference::gpu_tests`): the reference's exploitability of the strategy a path produced must equal the engine's own
+reading and reach the solve's target. Design, bars, mutation checks, results and findings: `results/reference_solver_2026-12-23/README.md`.
+
+- CI-sized checks (about 30 s): `cargo test -p theta-postflop --profile fast-test --lib reference::`.
+- Heavy sweeps: `cargo run -p theta-postflop --profile fast-test --features reference --example reference_check -- --family all --from 1 --to 12`.
+- GPU: `THETA_GPU_TEST=1 cargo test -p theta-postflop --profile fast-test --features gpu,reference --lib reference::gpu_tests -- --nocapture --test-threads 1`
+  (Metal; `gpu-cubecl,reference` for CubeCL).
+- Mutation checks (reintroduce the zero-reach shortcut and other bugs locally, the checks must fail):
+  `results/reference_solver_2026-12-23/mutations/run.sh`.
