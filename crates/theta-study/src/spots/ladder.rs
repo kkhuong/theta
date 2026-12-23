@@ -157,7 +157,7 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
     let actions: Vec<Value> = children
         .iter()
         .map(|c| {
-            let mut d = describe_action(c, player, pot, invested, spot.tree_stack, street_chips(&path));
+            let mut d = describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path));
             d["short"] = json!(short(&d));
             d
         })
