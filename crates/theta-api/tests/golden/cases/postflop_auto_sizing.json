@@ -1,0 +1,32 @@
+{
+ "about": "postflop_auto_sizing on a small river (pot 20, stack 40, no ante: a synthetic spot): bets from b33 / b75 / b150 / all-in, first raises r55 / all-in, one size each, one round; then the simplified solve's root (its handle stays open)",
+ "steps": [
+  {
+   "op": "postflop_auto_sizing",
+   "args": {
+    "spot": {
+     "board": "Kh7d2c5s9h",
+     "pot": 20,
+     "stack": 40,
+     "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
+     "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+     "accuracy": 0.3,
+     "max_iterations": 300
+    },
+    "bets": "33,75,150,a",
+    "raises": "55,a",
+    "max_bets": 1,
+    "max_raises": 1,
+    "rounds": 1,
+    "handle": "g-auto"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-auto",
+    "line": ""
+   }
+  }
+ ]
+}

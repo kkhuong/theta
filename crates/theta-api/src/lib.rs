@@ -462,6 +462,17 @@ fn postflop_study_operations() -> Vec<Operation> {
             input_schema: theta_study::best_size::schema(),
         },
         Operation {
+            name: "postflop_auto_sizing",
+            description: "Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with a rich menu (default bets b20 \
+                          b25 b33 b50 b70 b75 b80 b100 b125 b150 b200 and all-in; first raises r33 r55 r83 r120 and all-in, rNN = the call \
+                          plus NN% of the pot after calling; or a GTO Wizard library preset), keep the best max_bets / max_raises sizes \
+                          per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the \
+                          reduced strategy, the opponent best-responding), re-solve and repeat until stable. Returns the chosen sizes \
+                          with how often each is used, the EV lost per player in bb and % of the pot against the rich tree, both \
+                          solves' exploitability and the time; the simplified solve stays open (handle). Chip EV. Run it as a job.",
+            input_schema: theta_study::spots::auto_sizing::schema(),
+        },
+        Operation {
             name: "report_queue",
             description: "Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself \
                           when the ones before it are done), remove takes a waiting one out, stop stops the running one only \
@@ -642,6 +653,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "practice_grade" => theta_study::practice::grade(args).map(Output::from),
         "practice_score" => theta_study::practice::score(args).map(Output::from),
         "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
+        "postflop_auto_sizing" => theta_study::spots::auto_sizing::run(args).map(Output::from),
         "report_queue" => theta_study::report_queue::run(args).map(Output::from),
         "postflop_report_save" => theta_study::report_file::save(args).map(Output::from),
         "postflop_report_load" => theta_study::report_file::load(args).map(Output::from),
