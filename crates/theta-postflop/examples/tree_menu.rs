@@ -126,6 +126,15 @@ fn menu(name: &str) -> Menu {
     }
 }
 
+/// `name`'s menu for a flop pot of `pot_bb`, without flop bets below the 1bb minimum bet (b15 into a 4.5bb pot is 0.68bb).
+fn legal_menu(name: &str, pot_bb: f64) -> Menu {
+    let mut mn = menu(name);
+    let had = mn.bets[0].len();
+    mn.bets[0].retain(|pct| pct / 100.0 * pot_bb >= 1.0 - 1e-9);
+    assert!(had == 0 || !mn.bets[0].is_empty(), "{name}: every flop bet is below 1bb in a {pot_bb}bb pot");
+    mn
+}
+
 fn config(spot: &Spot, board: &str, pot_bb: f64, stack_bb: f64, mn: &Menu, first_street: usize) -> TreeConfig {
     let street = |s: usize| StreetSizes {
         bet: mn.bets[s].clone(),
@@ -230,7 +239,7 @@ fn main() {
         }
         Some("estimate") => {
             let spot = spot_of(&args[1]);
-            let cfg = config(spot, spot.board, spot.pot_bb, spot.stack_bb, &menu(&args[2]), 0);
+            let cfg = config(spot, spot.board, spot.pot_bb, spot.stack_bb, &legal_menu(&args[2], spot.pot_bb), 0);
             let (o, i) = ranges(spot);
             let e = theta_postflop::estimate::estimate(&cfg, [&o, &i], 0, 0.05).unwrap();
             println!("{} {} hands {:?} f32 iso {:.2} GB, 16-bit {:.2} GB, s/iter {:.3}", spot.name, args[2], e.hands,
@@ -259,7 +268,7 @@ fn flop(args: &[String]) {
     let snap = out_dir.join(format!(".{}.rich.theta", spot.name));
     let mut rich: Option<(Game, TreeConfig, [f64; 2])> = None;
     for name in &trees {
-        let mn = menu(name);
+        let mn = legal_menu(name, spot.pot_bb);
         let t0 = Instant::now();
         let mut g = build_as(spot, config(spot, spot.board, spot.pot_bb, spot.stack_bb, &mn, 0), low, c16);
         let build_s = t0.elapsed().as_secs_f64();
@@ -267,6 +276,8 @@ fn flop(args: &[String]) {
         let mut line = measure(&g, pot);
         let mut loss_json = Value::Null;
         let mem = g.memory_bytes();
+        // Flop betting frequencies (b<chips>): OOP first to act, IP after a check.
+        let (oop_root, ip_after_check) = (freqs(&g, "r:0"), freqs(&g, "r:0:c"));
         let mut keep_rich: Option<[f64; 2]> = None;
         if loss_on && name == "RICH" {
             let (_, br) = g.exploitability_fast();
@@ -298,6 +309,8 @@ fn flop(args: &[String]) {
         o.insert("build_s".into(), json!(build_s));
         o.insert("threads".into(), json!(rayon::current_num_threads()));
         o.insert("low_memory".into(), json!(low));
+        o.insert("oop_root".into(), oop_root);
+        o.insert("ip_after_check".into(), ip_after_check);
         o.insert("compressed_16bit".into(), json!(c16));
         writeln!(out, "{line}").unwrap();
         out.flush().unwrap();
@@ -623,4 +636,36 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
         theta_postflop::save::install(f, &mut std::fs::File::open(snap).unwrap()).unwrap();
     }
     (loss, info)
+}
+
+// (copied from tree_study.rs)
+/// Frequencies of the decision at `path` over the acting player's range: (token, share).
+fn freqs(g: &Game, path: &str) -> Value {
+    let Ok((p, row)) = g.strategy_at(path) else {
+        return Value::Null;
+    };
+    let toks = g.children_at(path).unwrap_or_default();
+    let w = &g.t.weights[p];
+    let hands = &g.t.hands[p];
+    let board = &g.cfg.board;
+    let live: Vec<f64> = (0..w.len())
+        .map(|h| {
+            if board.contains(&hands[h].0) || board.contains(&hands[h].1) {
+                0.0
+            } else {
+                w[h] as f64
+            }
+        })
+        .collect();
+    let tw: f64 = live.iter().sum();
+    let nh = w.len();
+    let mut m = serde_json::Map::new();
+    for (k, t) in toks.iter().enumerate() {
+        let f: f64 = (0..nh)
+            .map(|h| row[k * nh + h] as f64 * live[h])
+            .sum::<f64>()
+            / tw;
+        m.insert(t.clone(), json!((f * 10000.0).round() / 10000.0));
+    }
+    Value::Object(m)
 }
