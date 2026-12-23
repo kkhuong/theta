@@ -280,19 +280,20 @@ mod tests {
         assert!(gpu_takes(10, 2, Some(3.0), Some(8.0), 9.0));
     }
 
-    /// Four jobs, two CPU workers at 60 ms a job and a GPU at 15 ms: the GPU takes most of them and the batch ends
-    /// well before two CPU rounds (120 ms); before the rule it took one and the batch took two CPU rounds.
+    /// Four jobs, two CPU workers at 300 ms a job and a GPU at 30 ms: the GPU takes most of them and the batch ends
+    /// well before two CPU rounds (600 ms); before the rule it took one and the batch took two CPU rounds. The gap is
+    /// wide on purpose: Windows sleeps in ~16 ms ticks and a shared CI runner starts threads late.
     #[test]
     fn a_fast_gpu_takes_the_tail() {
         let never = AtomicBool::new(false);
         let t = std::time::Instant::now();
         let out = run(4, plan(2, true), &never, |k, w| {
-            std::thread::sleep(std::time::Duration::from_millis(if w == Worker::Gpu { 15 } else { 60 }));
+            std::thread::sleep(std::time::Duration::from_millis(if w == Worker::Gpu { 30 } else { 300 }));
             Job::Done(k)
         }, |_| {});
         let ms = t.elapsed().as_millis();
         assert!(out.count(Worker::Gpu) >= 2, "{} jobs on the GPU", out.count(Worker::Gpu));
-        assert!(ms < 110, "{ms} ms");
+        assert!(ms < 550, "{ms} ms");
         assert_eq!(out.into_results().unwrap(), vec![0, 1, 2, 3]);
     }
 

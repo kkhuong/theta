@@ -126,13 +126,6 @@ pub(crate) fn build_stamp() -> String {
         .clone()
 }
 
-/// A temporary file name of this call's own ("tmp-<process>-<n>"): two calls of one request at once (two lanes, two
-/// windows) would otherwise write one file, and the first to move it into place leaves the other nothing to keep.
-fn own_tmp() -> String {
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    format!("tmp-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
-}
-
 impl Cache {
     /// The cache of this program, from the environment; `None` when it is off or has no place.
     pub fn from_env() -> Option<Cache> {
@@ -187,7 +180,7 @@ impl Cache {
         }
         let mut run_args = plan.args.clone();
         // postflop_solve keeps its tree: into the cache if the call does not save it.
-        let injected = (plan.keeps_tree && plan.save.is_none()).then(|| self.artifact(&key, &format!("{}.theta", own_tmp())));
+        let injected = (plan.keeps_tree && plan.save.is_none()).then(|| self.artifact(&key, &format!("{}.tmp.theta", unique())));
         if let Some(path) = &injected {
             let _ = std::fs::create_dir_all(&self.dir);
             run_args["save"] = json!(path.to_string_lossy());
@@ -400,7 +393,7 @@ impl Cache {
             let ok = if moved {
                 std::fs::rename(&from, &to).is_ok()
             } else {
-                let tmp = self.artifact(key, &format!("{ext}.{}", own_tmp()));
+                let tmp = self.artifact(key, &format!("{ext}.{}.tmp", unique()));
                 std::fs::copy(&from, &tmp).is_ok() && std::fs::rename(&tmp, &to).is_ok()
             };
             if !ok {
@@ -419,7 +412,7 @@ impl Cache {
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
             "artifact": ext_stored, "artifact_sum": artifact_sum, "sum": sha256_hex(body.as_bytes()), "body": body,
         });
-        let tmp = self.dir.join(format!("{key}.json.{}", own_tmp()));
+        let tmp = self.dir.join(format!("{key}.json.{}.tmp", unique()));
         std::fs::write(&tmp, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, self.entry(key)).map_err(|e| e.to_string())?;
         self.evict();
@@ -805,4 +798,12 @@ mod tests;
 
 fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A name part no other writer of the cache folder uses at the same time (this process, this call): two processes or
+/// threads solving the same key wrote the same `KEY.tmp.theta` / `KEY.json.tmp`, and the second rename found its file
+/// gone (repeat_runs side_by_side: "saving ...tmp.theta: No such file or directory").
+fn unique() -> String {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    format!("{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
