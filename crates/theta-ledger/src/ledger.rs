@@ -46,7 +46,9 @@ impl Ledger {
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir)?;
         }
-        let file = OpenOptions::new().read(true).append(true).create(true).open(&path)?;
+        // Write access, not append: Windows refuses set_len (cutting a torn line, compaction) on an append-only handle.
+        // Every write seeks to the end first, under the lock.
+        let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
         let mut l = Ledger { path, file, state: State::default(), offset: 0 };
         l.transact(true, |s| Ok(((), if s.gen == 0 { vec![Event::Log { v: 1, gen: 1, next_id: 1 }] } else { vec![] })))?;
         Ok(l)
@@ -121,6 +123,7 @@ impl Ledger {
                 text.push_str(&serde_json::to_string(e).map_err(io::Error::other)?);
                 text.push('\n');
             }
+            self.file.seek(io::SeekFrom::End(0))?;
             self.file.write_all(text.as_bytes())?;
             if sync {
                 self.file.sync_data()?;
@@ -256,6 +259,7 @@ impl Ledger {
             // One write of the new content to a fresh file, swapped in with a rename would orphan other handles'
             // files; truncating and rewriting in place keeps every handle on this file.
             self.file.set_len(0)?;
+            self.file.seek(io::SeekFrom::Start(0))?;
             self.file.write_all(text.as_bytes())?;
             self.file.sync_data()?;
             self.state = State::default();
