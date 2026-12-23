@@ -1999,14 +1999,14 @@ impl DeviceInfo {
 
 /// A device buffer of four-byte elements with its length, for the CubeCL kernels. The fields are private and the only
 /// constructor uploads exactly `len` elements, so the length [`CubeBuf::arg`] states is always the buffer's own.
-pub(crate) struct CubeBuf {
+pub struct CubeBuf {
     h: cubecl::server::Handle,
     len: usize,
 }
 
 impl CubeBuf {
     /// Uploads the words `f(0) .. f(n - 1)` (one zero word for `n` = 0), written straight into the upload's bytes.
-    pub(crate) fn from_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
+    pub fn from_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
         use rayon::prelude::*;
         let len = n.max(1);
         let mut bytes = vec![0u8; len * 4];
@@ -2019,18 +2019,24 @@ impl CubeBuf {
     }
 
     /// Elements (at least 1).
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.len
     }
 
     /// The whole buffer, as f32.
-    pub(crate) fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
+    pub fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
         let bytes = client.read_one(self.h.clone()).map_err(|e| format!("CubeCL: {e:?}"))?;
         Ok(bytes.as_chunks::<4>().0.iter().map(|&c| f32::from_le_bytes(c)).collect())
     }
 
+    /// The first `n` words of the buffer (a read copies `n` words, not the whole buffer), as u32.
+    pub fn read_u32(&self, client: &Client, n: usize) -> Result<Vec<u32>, String> {
+        let bytes = client.read_one(self.h.clone().offset_end(((self.len - n.min(self.len)) * 4) as u64)).map_err(|e| format!("CubeCL: {e:?}"))?;
+        Ok(bytes.as_chunks::<4>().0.iter().map(|&c| u32::from_le_bytes(c)).collect())
+    }
+
     /// The buffer as a launch argument.
-    pub(crate) fn arg(&self) -> BufferArg {
+    pub fn arg(&self) -> BufferArg {
         // SAFETY: `from_words` made the handle from exactly `len` four-byte elements, nothing resizes it, and the
         // fields are private.
         unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len) }

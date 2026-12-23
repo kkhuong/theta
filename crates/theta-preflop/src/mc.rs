@@ -34,6 +34,8 @@ use crate::tree::{CheckRules, PostflopRules, TreeRules};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod boardlock;
+mod gpu;
+pub use gpu::GpuRun;
 mod branch;
 /// The "Bunching" tab of HRC's node dialog: theta-cards' panel over this engine's actions and generator.
 pub mod bunching {

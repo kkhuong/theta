@@ -1,0 +1,352 @@
+//! The preflop Monte Carlo engine's deals on the GPU (class `preflop.mc`; GPU everywhere plan item 9, 2026-12-23).
+//! Design and measurements: results/preflop_mc_gpu_2026-12-23/README.md.
+//!
+//! **What moves.** A batch of deals: each one is dealt (hole cards, board, extra runouts), evaluated and walked down the
+//! tree against a frozen snapshot of the regrets, on the device, one thread per deal. The device returns the per-seat EV
+//! of every deal and a *log*: one entry per regret update (`node`, `deal`, class and kind, the sampled strategy's
+//! weights, the value of each action). No float atomics: the entries are sorted by `(node, deal)` on the host and applied
+//! with the CPU engine's own [`Store::update`](crate::mc) in f64, nodes in parallel, so a seed's result is the same on
+//! every backend and every run ([`crate::mc::McSolver::run_gpu`]).
+//!
+//! **One host plan.** [`Plan`] (the tree and the tables, flat `u32` / `f32` words, built once), [`Snapshot`] (per batch),
+//! [`Launch`] and [`BatchOut`] are shared; a [`Backend`] only moves them and runs the kernel. [`reference`] is the kernel
+//! written again in safe Rust, operation for operation: it runs on any machine and in CI, and every device backend's log
+//! must equal it exactly (`canonical` order; the tests). [`Plan::check`] validates every index the kernel reads before any
+//! launch.
+//!
+//! **Arithmetic.** The kernel decides with integer operations, f32 additions, comparisons, `max` and multiplications by a
+//! power of two or by one f32 only (no division, square root or fused multiply-add on any path that picks a card or an
+//! action), so the twin, Metal and CubeCL agree bit for bit. Weights and action values travel as f32 and are turned into
+//! f64 probabilities and payoffs by the host; the CPU engine's regrets stay f64.
+//!
+//! **Refusals**: HRC's compatibility mode (it promises HRC's own bits), node locks and frequency targets, trees with
+//! decisions after the flop, postflop (subtree) calculations, equity realization, abstractions other than the 169 hand
+//! classes, more than [`MAX_RUNOUTS`] runouts, a tree past the kernel's limits, no device, a build without a kernel.
+
+use theta_runtime::device::{Class, Context, Decision, Refusals};
+
+pub mod accuracy;
+pub mod reference;
+#[cfg(test)]
+mod tests;
+#[cfg(feature = "gpu-cubecl")]
+pub mod cubecl_backend;
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub mod metal;
+
+/// Words per node in [`Plan::nodes`].
+pub const NODE_STRIDE: usize = 4;
+/// Node kinds (word 0 of a node, low byte).
+pub const DECISION: u32 = 0;
+pub const END: u32 = 1;
+/// Flags of a decision (word 0, bits 8 and up).
+pub const FLAG_CHECK_CONTINUES: u32 = 1 << 8;
+pub const FLAG_FOLD_DESPITE_CHECK: u32 = 1 << 9;
+/// Hand classes (the buckets of a preflop decision).
+pub const CLASSES: usize = crate::hands::NUM_CLASSES;
+/// Hole-card combinations.
+pub const COMBOS: usize = crate::hands::NUM_COMBOS;
+/// Seats the kernel's arrays hold.
+pub const MAX_SEATS: usize = 10;
+/// Runouts per showdown the kernel's arrays hold.
+pub const MAX_RUNOUTS: u32 = 16;
+/// Actions per decision the kernel's arrays hold.
+pub const MAX_ACTIONS: usize = 16;
+/// Stack frames per deal (the longest path of decisions + 1) the kernel's arrays hold.
+pub const MAX_DEPTH: usize = 64;
+/// Draws a deal tries for a free card before it takes the first free one and flags the deal (never seen: a free card
+/// is drawn with probability above 1/52).
+pub const DEAL_TRIES: u32 = 1024;
+/// "No value" in the kernel's `u32` tables.
+pub const NONE: u32 = u32::MAX;
+
+/// Sampling modes of [`Plan::sampling`] (`mc::Sampling`).
+pub const PLAIN: u32 = 0;
+pub const EXPLORE: u32 = 1;
+pub const PRUNED: u32 = 2;
+
+/// Fault bits of [`BatchOut::fault`].
+pub const FAULT_STACK: u32 = 1;
+pub const FAULT_DEAL: u32 = 2;
+pub const FAULT_LOG: u32 = 4;
+
+/// The tree and the tables a kernel reads, flat. Built from a solver by [`crate::mc::McSolver::gpu_plan`], uploaded once.
+#[derive(Clone, Debug, Default)]
+pub struct Plan {
+    pub seats: usize,
+    /// Most actions of a decision.
+    pub amax: usize,
+    /// Stack frames per deal: the longest root-to-end path of nodes.
+    pub dmax: usize,
+    /// Boards a showdown is valued over (1: the dealt board only).
+    pub runouts: u32,
+    /// `1 / runouts` as an f32 (a multiplication, never a division, in the kernel).
+    pub inv_runouts: f32,
+    /// [`PLAIN`], [`EXPLORE`] or [`PRUNED`].
+    pub sampling: u32,
+    /// [`NODE_STRIDE`] words per node: `[kind | flags, actions | actor << 8 (decision) or players (end), kids (decision)
+    /// or end_off, reg_off (decision, in floats) or eq_off (end, in floats)]`.
+    pub nodes: Vec<u32>,
+    /// The children of every decision, in order.
+    pub kids: Vec<u32>,
+    /// Per end at `end_off`: the players still in (`k` seats), then the positions in that list from the largest
+    /// investment to the smallest (`k` indexes).
+    pub ends: Vec<u32>,
+    /// Per end at `eq_off`: `3^(k-1)` outcomes of `seats` values.
+    pub eq: Vec<f32>,
+    /// Per combo: its two cards (0..52, `rank * 4 + suit`) and its hand class.
+    pub combos: Vec<u32>,
+    /// The seven-card evaluator's table (262,144 `u16`s in 131,072 words) and its 64 hash offsets.
+    pub evtab: Vec<u32>,
+    pub hashoff: Vec<u32>,
+    /// Floats of a [`Snapshot`]'s regrets.
+    pub reg_len: usize,
+}
+
+impl Plan {
+    pub fn node_count(&self) -> usize {
+        self.nodes.len() / NODE_STRIDE
+    }
+
+    /// Words of one log entry: `node, deal, class | kind << 16`, then `amax` weights and `amax` action values.
+    pub fn stride(&self) -> usize {
+        3 + 2 * self.amax
+    }
+
+    /// Decisions in the tree.
+    pub fn decisions(&self) -> usize {
+        (0..self.node_count()).filter(|&i| self.nodes[i * NODE_STRIDE] & 0xFF == DECISION).count()
+    }
+
+    /// Every index the kernel will read, checked (before any launch): sizes, children, offsets, end tables.
+    pub fn check(&self) -> Result<(), String> {
+        let bad = |what: String| Err(format!("preflop mc gpu plan: {what}"));
+        let n = self.node_count();
+        if !(2..=MAX_SEATS).contains(&self.seats) {
+            return bad(format!("{} seats", self.seats));
+        }
+        if !(1..=MAX_ACTIONS).contains(&self.amax) {
+            return bad(format!("{} actions at most", self.amax));
+        }
+        if !(2..=MAX_DEPTH).contains(&self.dmax) {
+            return bad(format!("stack depth {}", self.dmax));
+        }
+        if !(1..=MAX_RUNOUTS).contains(&self.runouts) || self.sampling > PRUNED {
+            return bad(format!("{} runouts, sampling {}", self.runouts, self.sampling));
+        }
+        if self.nodes.len() != n * NODE_STRIDE || n == 0 || n >= (1 << 28) {
+            return bad(format!("{} node words", self.nodes.len()));
+        }
+        if self.combos.len() != 3 * COMBOS || self.evtab.len() != 131_072 || self.hashoff.len() != 64 {
+            return bad("the combo or evaluator tables have the wrong size".into());
+        }
+        for c in 0..COMBOS {
+            let (a, b, k) = (self.combos[3 * c], self.combos[3 * c + 1], self.combos[3 * c + 2]);
+            if a >= 52 || b >= 52 || a == b || k as usize >= CLASSES {
+                return bad(format!("combo {c}"));
+            }
+        }
+        let (mut regs, mut decisions) = (0usize, 0usize);
+        if self.nodes[0] & 0xFF != DECISION {
+            return bad("the root is not a decision".into());
+        }
+        for i in 0..n {
+            let w = &self.nodes[i * NODE_STRIDE..(i + 1) * NODE_STRIDE];
+            match w[0] & 0xFF {
+                DECISION => {
+                    let (actions, actor) = ((w[1] & 0xFF) as usize, (w[1] >> 8) as usize);
+                    if !(2..=self.amax).contains(&actions) || actor >= self.seats {
+                        return bad(format!("decision {i}: {actions} actions, actor {actor}"));
+                    }
+                    if w[0] >> 10 != 0 {
+                        return bad(format!("decision {i}: flags {:#x}", w[0]));
+                    }
+                    let (kids, reg) = (w[2] as usize, w[3] as usize);
+                    if kids.checked_add(actions).is_none_or(|e| e > self.kids.len()) {
+                        return bad(format!("decision {i}: children {kids}+{actions} of {}", self.kids.len()));
+                    }
+                    if reg != regs {
+                        return bad(format!("decision {i}: regrets at {reg}, expected {regs}"));
+                    }
+                    for a in 0..actions {
+                        let kid = self.kids[kids + a] as usize;
+                        // Pre-order: a child comes after its parent, so the walk ends.
+                        if kid >= n || kid <= i {
+                            return bad(format!("decision {i}: child {kid}"));
+                        }
+                    }
+                    regs += CLASSES * actions;
+                    decisions += 1;
+                }
+                END => {
+                    let (k, off, eq) = (w[1] as usize, w[2] as usize, w[3] as usize);
+                    if !(1..=self.seats).contains(&k) || off.checked_add(2 * k).is_none_or(|e| e > self.ends.len()) {
+                        return bad(format!("end {i}: {k} players at {off}"));
+                    }
+                    let outcomes = 3usize.pow(k as u32 - 1);
+                    if eq.checked_add(outcomes * self.seats).is_none_or(|e| e > self.eq.len()) {
+                        return bad(format!("end {i}: equities at {eq}"));
+                    }
+                    let (players, order) = (&self.ends[off..off + k], &self.ends[off + k..off + 2 * k]);
+                    if players.iter().any(|&p| p as usize >= self.seats) || order.iter().any(|&o| o as usize >= k) {
+                        return bad(format!("end {i}: players or order out of range"));
+                    }
+                    let mut seen = vec![false; k];
+                    for &o in order {
+                        if std::mem::replace(&mut seen[o as usize], true) {
+                            return bad(format!("end {i}: order repeats a position"));
+                        }
+                    }
+                }
+                other => return bad(format!("node {i}: kind {other}")),
+            }
+        }
+        if regs != self.reg_len || decisions == 0 {
+            return bad(format!("regrets {regs} of {}", self.reg_len));
+        }
+        // The stack depth: the longest path of nodes (the pre-order makes one pass enough).
+        let mut depth = vec![0usize; n];
+        depth[0] = 1;
+        let mut longest = 1;
+        for i in 0..n {
+            let w = &self.nodes[i * NODE_STRIDE..(i + 1) * NODE_STRIDE];
+            if w[0] & 0xFF == DECISION {
+                for a in 0..(w[1] & 0xFF) as usize {
+                    let kid = self.kids[w[2] as usize + a] as usize;
+                    depth[kid] = depth[kid].max(depth[i] + 1);
+                    longest = longest.max(depth[kid]);
+                }
+            }
+        }
+        if longest > self.dmax {
+            return bad(format!("the tree is {longest} nodes deep, the stack holds {}", self.dmax));
+        }
+        Ok(())
+    }
+}
+
+/// What changes between batches: the regrets of every decision (f32; `regrets[reg_off + class * actions + a]`) and the
+/// exploration probability of every node (0 for an end or for plain sampling).
+#[derive(Clone, Debug, Default)]
+pub struct Snapshot {
+    pub regrets: Vec<f32>,
+    pub pexp: Vec<f32>,
+}
+
+impl Snapshot {
+    pub fn check(&self, plan: &Plan) -> Result<(), String> {
+        if self.regrets.len() != plan.reg_len || self.pexp.len() != plan.node_count() {
+            return Err(format!(
+                "preflop mc gpu snapshot: {} regrets of {}, {} probabilities of {}",
+                self.regrets.len(),
+                plan.reg_len,
+                self.pexp.len(),
+                plan.node_count()
+            ));
+        }
+        if self.regrets.iter().any(|r| r.is_nan()) || self.pexp.iter().any(|p| !(0.0..=1.0).contains(p)) {
+            return Err("preflop mc gpu snapshot: a NaN regret or a probability outside [0, 1]".into());
+        }
+        Ok(())
+    }
+}
+
+/// One launch: the deals `0..deals` of a batch, whose streams derive from `key`, and room for `capacity` log entries.
+#[derive(Clone, Copy, Debug)]
+pub struct Launch {
+    pub key: [u32; 2],
+    pub deals: u32,
+    pub capacity: u32,
+}
+
+/// What a launch returns.
+#[derive(Clone, Debug, Default)]
+pub struct BatchOut {
+    /// `deals * seats` EVs, deal-major.
+    pub ev: Vec<f32>,
+    /// Entries the kernel tried to write (more than `capacity` means the log overflowed: [`FAULT_LOG`]).
+    pub count: u32,
+    /// The entries written, `min(count, capacity) * stride` words, in the device's order (see [`canonical`]).
+    pub entries: Vec<u32>,
+    pub fault: u32,
+}
+
+/// A device that runs the kernel: it only moves the arrays and runs it.
+pub trait Backend {
+    /// What it runs on ("safe reference twin", "CubeCL cuda: NVIDIA ...", "Metal: Apple M3 Pro").
+    fn name(&self) -> String;
+    /// Uploads the plan (once per solver).
+    fn prepare(&mut self, plan: &Plan) -> Result<(), String>;
+    /// One batch against a snapshot.
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String>;
+}
+
+/// The log's entries in the order the host applies them: by `(node, deal)`, which is a total order (a node is updated at
+/// most once per deal). Returns the entries' start offsets in that order.
+pub fn canonical(plan: &Plan, out: &BatchOut) -> Vec<usize> {
+    let stride = plan.stride();
+    let mut order: Vec<usize> = (0..out.entries.len() / stride).map(|e| e * stride).collect();
+    order.sort_unstable_by_key(|&at| (out.entries[at], out.entries[at + 1]));
+    order
+}
+
+/// Why a solver of this build cannot run its deals on the GPU, apart from what the solver itself refuses.
+pub fn refusal(compat: theta_runtime::compat::Compat) -> Option<String> {
+    if compat.is_hrc() {
+        return Some("HRC's compatibility mode promises HRC's own bits (its sampler, its order); the GPU path is not that".into());
+    }
+    if !cfg!(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos"))) {
+        return Some("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into());
+    }
+    None
+}
+
+/// The device to run on: native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else
+/// CubeCL (CUDA, Vulkan, DX12). Errors: no device.
+pub fn backend() -> Result<Box<dyn Backend>, String> {
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    {
+        if std::env::var("THETA_GPU_KERNEL").map_or(true, |k| !k.eq_ignore_ascii_case("cubecl")) {
+            return Ok(Box::new(metal::MetalBackend::new()?));
+        }
+    }
+    #[cfg(feature = "gpu-cubecl")]
+    {
+        return Ok(Box::new(cubecl_backend::CubeclBackend::new()?));
+    }
+    #[allow(unreachable_code)]
+    Err("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into())
+}
+
+/// Whether this build and machine have a device for the kernel.
+pub fn ready() -> Result<(), String> {
+    backend().map(|_| ())
+}
+
+/// Whether device warnings are on (`THETA_DEVICE_WARNINGS` not `off`: the test suite's setting).
+fn warnings_on() -> bool {
+    !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"))
+}
+
+/// The class of a Monte Carlo run, for the tuned device table: `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32`,
+/// the size from the tree's bytes, `payoff` chipev or icm (every tournament model).
+pub fn class(players: usize, tree_bytes: u64, tournament: bool) -> Class {
+    Class::preflop("preflop.mc", players.min(255) as u8, tree_bytes, if tournament { "icm" } else { "chipev" })
+}
+
+/// The device of a Monte Carlo run of `class` in mode `compat`: the shared decision (`requested` as
+/// `theta_runtime::device::requested` gives it: auto takes the tuned file's measured pick for the exact class, an
+/// unmeasured class or no file stays on the CPU) with this kernel's refusals; `solver_refusal` is what
+/// [`crate::mc::McSolver::gpu_refusal`] said (`None`: the solver can). No split form: device both is refused with the
+/// reason and auto decides.
+pub fn decide(requested: &str, class: &Class, compat: theta_runtime::compat::Compat, solver_refusal: Option<String>) -> Result<Decision, String> {
+    let why = refusal(compat).or_else(|| solver_refusal.map(|s| format!("this hand is outside the kernel: {s}")));
+    let cx = Context {
+        gpu_worth_telling: ready().is_ok() && warnings_on(),
+        gpu_built: cfg!(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos"))),
+        warn_on_refusal: !compat.is_hrc(),
+        ..Context::default()
+    };
+    let refusals = Refusals { gpu: why, split: Some("the CPU+GPU split is not on the Monte Carlo engine (device gpu runs the deals on the GPU)".into()) };
+    theta_runtime::device::decide(requested, class, &refusals, &cx)
+}
