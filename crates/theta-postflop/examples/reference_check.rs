@@ -3,7 +3,7 @@
 //! reference::`.
 //!
 //!   cargo run -p theta-postflop --profile fast-test --features reference --example reference_check -- \
-//!       [--family river|turn|narrow|repro|values|all] [--from 1] [--to 40] [--target 0.002]
+//!       [--family river|turn|narrow|repro|three|values|all] [--from 1] [--to 40] [--target 0.002]
 //!
 //! Prints one line per spot and walk; exits 1 when any check fails (the strategy must equal the engine's own exploitability
 //! to the documented bars and reach the target).
@@ -100,6 +100,48 @@ fn main() {
             if let Err(e) = verdict {
                 failures += 1;
                 println!("    {e}");
+            }
+        }
+    }
+    if family == "three" || family == "all" {
+        use theta_postflop::multiway::showdown::Kind;
+        use theta_postflop::multiway::solver::Algorithm;
+        use theta_postflop::reference::checks3::*;
+        for seed in from..=to {
+            for (street, lock, name) in [
+                (Street3::River, Lock3::None, "river"),
+                (Street3::River, Lock3::BigBetAtStart, "river big-bet lock"),
+                (Street3::Turn, Lock3::None, "turn"),
+            ] {
+                let spot = Spot3::random(seed, street, lock);
+                for kind in [Kind::Fast, Kind::General] {
+                    for algorithm in [
+                        Algorithm::Dcfr,
+                        Algorithm::CfrPlus,
+                        Algorithm::Linear,
+                        Algorithm::Vanilla,
+                        Algorithm::DcfrPlus,
+                        Algorithm::PcfrPlus,
+                    ] {
+                        let path = Path3 { algorithm, kind };
+                        let (t3, iters3) = if lock == Lock3::None {
+                            (0.01, 800)
+                        } else {
+                            (0.02, 200)
+                        };
+                        match run3(&spot, path, t3, iters3) {
+                            Ok(o) => {
+                                let v = o.verdict(t3);
+                                println!("3-way {name} {seed:<3} {:<30} iters {:>4}  gains ref {:.3?} engine {:.3?}  {}", path.name(), o.iterations, o.gain_reference, o.gain_engine, if v.is_ok() { "ok" } else { "FAIL" });
+                                if let Err(e) = v {
+                                    failures += 1;
+                                    println!("    {e}");
+                                }
+                            }
+                            Err(e) => println!("3-way {name} {seed}: skipped ({e})"),
+                        }
+                    }
+                }
             }
         }
     }

@@ -336,4 +336,34 @@ mod three {
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
+    /// FINDING F1 (results/reference_solver_2026-12-23/README.md): the 3-way solver's best response (`values` in
+    /// `Mode::Best`) ignores nodelocks: a locked hand "deviates" from its locked row, so the locked player's gain counts what the
+    /// lock costs him, and `Game::exploitability` / the run loop's `max_gain` never fall under it. The heads-up engine's best
+    /// response honours locks (since 2026-12-22). On the zero-reach river with player 0 locked to check at its first decision
+    /// the engine reads a gain of 240 units (24 % of the pot) for player 0 where the reference, which lets locked hands keep
+    /// their row, reads 0.005. Un-ignore when the 3-way best response (CPU, Metal, CubeCL) honours locks.
+    #[test]
+    #[ignore = "finding F1: the 3-way best response ignores nodelocks (README of results/reference_solver_2026-12-23)"]
+    fn the_3way_best_response_honours_nodelocks() {
+        let spot = Spot3::river_repro(Lock3::CheckAfterOne);
+        let o = run3(
+            &spot,
+            Path3 {
+                algorithm: Algorithm::Dcfr,
+                kind: Kind::Fast,
+            },
+            0.0015,
+            400,
+        )
+        .unwrap();
+        eprintln!(
+            "locked player's gain: engine {:.3}, reference (locks honoured) {:.3}, pot {}",
+            o.gain_engine[0], o.gain_honouring_locks[0], o.pot
+        );
+        assert!(
+            o.gain_engine[0] < 0.0015 * o.pot,
+            "the engine counts the deviation from the lock: {:.3} units",
+            o.gain_engine[0]
+        );
+    }
 }
