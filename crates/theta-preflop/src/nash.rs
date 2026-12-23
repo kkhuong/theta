@@ -2180,6 +2180,9 @@ impl Solver {
         if let Some(why) = crate::nash_gpu::refusal(self.setup.compat) {
             return Err(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED));
         }
+        if self.bunching != Bunching::None {
+            return Err(format!("{}gpu: {}", theta_runtime::device::DEVICE_REFUSED, crate::nash_gpu::BUNCHING_REFUSAL));
+        }
         self.gpu = Some(GpuFlush { strict, on: true, failure: None, batches: 0, tasks: 0, pairs: 0 });
         Ok(())
     }

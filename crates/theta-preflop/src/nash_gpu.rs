@@ -505,7 +505,22 @@ pub fn decide(
     class: &Class,
     compat: theta_runtime::compat::Compat,
 ) -> Result<Decision, String> {
-    let why = refusal(compat);
+    decide_bunched(requested, class, compat, crate::bunching::Bunching::None)
+}
+
+/// Why the kernel refuses a solve with the bunching effect: it reads the plain three-way tables, not the bunched ones.
+pub const BUNCHING_REFUSAL: &str =
+    "bunching: the GPU kernel reads the plain three-way tables, not the bunching effect's: the solve stays on the CPU";
+
+/// [`decide`] for a solve with `bunching`: with the bunching effect on, `gpu` falls back to the CPU (with the reason)
+/// and `gpu_only` is refused ([`BUNCHING_REFUSAL`]).
+pub fn decide_bunched(
+    requested: &str,
+    class: &Class,
+    compat: theta_runtime::compat::Compat,
+    bunching: crate::bunching::Bunching,
+) -> Result<Decision, String> {
+    let why = if bunching != crate::bunching::Bunching::None { Some(BUNCHING_REFUSAL.to_string()) } else { refusal(compat) };
     let cx = Context {
         gpu_worth_telling: ready().is_ok() && warnings_on(),
         gpu_built: cfg!(all(feature = "gpu", target_os = "macos")),
