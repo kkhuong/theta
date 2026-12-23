@@ -400,6 +400,7 @@ pub(crate) fn gaps(a: &Solver, b: &Solver) -> (f64, f64, f64) {
 #[test]
 #[cfg_attr(miri, ignore = "Metal")]
 fn metal_matches_the_twin_bit_for_bit() {
+    let _gpu = gpu_tests();
     if ready().is_err() {
         eprintln!("no Metal device; skipping");
         return;
@@ -430,6 +431,7 @@ fn metal_matches_the_twin_bit_for_bit() {
 #[test]
 #[cfg_attr(miri, ignore = "Metal")]
 fn whole_solves_match_the_cpu() {
+    let _gpu = gpu_tests();
     if ready().is_err() {
         eprintln!("no Metal device; skipping");
         return;
@@ -466,6 +468,7 @@ fn whole_solves_match_the_cpu() {
 #[test]
 #[cfg_attr(miri, ignore = "Metal")]
 fn a_gpu_failure_falls_back_or_fails_loudly() {
+    let _gpu = gpu_tests();
     use theta_runtime::gpu_fault::{inject, Fault};
     if ready().is_err() {
         return;
@@ -513,4 +516,53 @@ fn a_gpu_failure_falls_back_or_fails_loudly() {
             "{fault:?}: two good batches before the failure"
         );
     }
+}
+
+/// The GPU tests one at a time: each test thread keeps a Metal context (92 MB) until it ends, and at most
+/// [`metal::MAX_CONTEXTS`] live at once.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+fn gpu_tests() -> std::sync::MutexGuard<'static, ()> {
+    static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    GPU.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// No more than [`metal::MAX_CONTEXTS`] contexts (92 MB each) at once: a thread past the cap gets an error naming it
+/// (the solve then runs on the CPU, or fails with `gpu_only`), and every context gives its claim back when its thread
+/// ends.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "Metal")]
+fn metal_contexts_are_capped() {
+    let _gpu = gpu_tests();
+    if ready().is_err() {
+        return;
+    }
+    let mut g = Lcg(5);
+    let (lists, jobs) = some_jobs(&mut g);
+    let batch = std::sync::Arc::new(Batch::pack(&as_jobs(&lists, &jobs)));
+    let threads = metal::MAX_CONTEXTS + 1;
+    let all_ran = std::sync::Arc::new(std::sync::Barrier::new(threads));
+    let results: Vec<Result<usize, String>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                let (batch, all_ran) = (batch.clone(), all_ran.clone());
+                scope.spawn(move || {
+                    let r = backend().and_then(|mut b| b.run(&batch)).map(|o| o.len());
+                    // Hold this thread's context until every thread has tried.
+                    all_ran.wait();
+                    r
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let ok = results.iter().filter(|r| r.is_ok()).count();
+    assert_eq!(ok, metal::MAX_CONTEXTS, "{results:?}");
+    let err = results.iter().find_map(|r| r.as_ref().err()).unwrap();
+    assert!(err.contains("contexts already in use"), "{err}");
+    assert_eq!(
+        metal::live_contexts(),
+        0,
+        "every context given back when its thread ended"
+    );
 }

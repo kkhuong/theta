@@ -17,6 +17,7 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -100,16 +101,47 @@ struct Context {
     idx: Growing,
     hands: Growing,
     out: Growing,
+    _slot: Slot,
 }
 
 thread_local! {
     /// Built on a thread's first GPU batch and kept for its later solves (the table is 92 MB; Metal buffers are not
-    /// `Send`, so each thread that solves on the GPU has its own).
+    /// `Send`, so each thread that solves on the GPU has its own, at most [`MAX_CONTEXTS`] at once).
     static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
+}
+
+/// Contexts alive at once (each holds the 92 MB table): a thread past the cap solves on the CPU (`gpu`) or fails
+/// (`gpu_only`) with the reason, never a third copy. Solves run one per thread; two allow a tune or a second solve beside
+/// one.
+pub const MAX_CONTEXTS: usize = 2;
+
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+/// A claim on one of the [`MAX_CONTEXTS`], given back when its context is dropped (the thread ends, or a failure).
+struct Slot;
+
+impl Slot {
+    fn claim() -> Result<Slot, String> {
+        LIVE.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < MAX_CONTEXTS).then_some(n + 1))
+            .map(|_| Slot)
+            .map_err(|n| format!("Metal: {n} preflop GPU contexts already in use (92 MB each, at most {MAX_CONTEXTS})"))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        LIVE.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Contexts alive now (tests).
+pub fn live_contexts() -> usize {
+    LIVE.load(Ordering::Acquire)
 }
 
 impl Context {
     fn new() -> Result<Context, String> {
+        let slot = Slot::claim()?;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device on this machine")?;
         let queue = dev.newCommandQueue().ok_or("Metal: no command queue")?;
         let opts = MTLCompileOptions::new();
@@ -146,6 +178,7 @@ impl Context {
             idx: none(),
             hands: none(),
             out: none(),
+            _slot: slot,
         })
     }
 

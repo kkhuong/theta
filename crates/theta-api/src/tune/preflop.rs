@@ -64,6 +64,37 @@ fn solve(base: &Solver, gpu: bool) -> Result<(f64, Solver), String> {
     Ok((t.elapsed().as_secs_f64(), s))
 }
 
+/// Times (CPU, GPU) and the first answer of each.
+type Timed = ([Vec<f64>; 2], [Solver; 2]);
+
+/// `reps` interleaved solves of `base` on the CPU and the GPU: the times and the first answer of each. The outer error
+/// stops the calibration (`check`: cancelled or out of time; a CPU failure); the inner one is a GPU failure, which
+/// leaves the class on the CPU.
+fn timed(
+    base: &Solver,
+    reps: usize,
+    mut check: impl FnMut() -> Result<(), String>,
+) -> Result<Result<Timed, String>, String> {
+    let mut times = [Vec::new(), Vec::new()];
+    let mut answers: [Option<Solver>; 2] = [None, None];
+    for rep in 0..reps {
+        for k in 0..2 {
+            let i = (k + rep) % 2;
+            check()?;
+            match solve(base, i == 1) {
+                Ok((t, solved)) => {
+                    times[i].push(t);
+                    answers[i].get_or_insert(solved);
+                }
+                Err(e) if i == 1 => return Ok(Err(e)),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    let [c, g] = answers;
+    Ok(Ok((times, [c.expect("solved"), g.expect("solved")])))
+}
+
 /// EV and exploitability gaps of two solves, relative to the largest EV.
 fn agreement(a: &Solver, b: &Solver) -> Result<f64, String> {
     let n = a.setup.players();
@@ -130,21 +161,23 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
             continue;
         }
         let reps = s.repeats().max(3);
-        let mut times = [Vec::new(), Vec::new()];
-        let mut answers: [Option<Solver>; 2] = [None, None];
-        for rep in 0..reps {
-            for k in 0..2 {
-                let i = (k + rep) % 2;
-                s.check()?;
-                let (t, solved) = solve(&base, i == 1)?;
-                times[i].push(t);
-                answers[i].get_or_insert(solved);
+        let (times, answers) = match timed(&base, reps, || s.check())? {
+            Ok(m) => m,
+            Err(e) => {
+                // A GPU failure mid-measurement: this class stays on the CPU, the calibration goes on.
+                note(
+                    s,
+                    &format!("{class}: the GPU failed while timing, the CPU: {e}"),
+                );
+                detail.insert(
+                    class.clone(),
+                    json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
+                );
+                table.insert(class, json!("cpu"));
+                continue;
             }
-        }
-        let gap = agreement(
-            answers[0].as_ref().expect("solved"),
-            answers[1].as_ref().expect("solved"),
-        )?;
+        };
+        let gap = agreement(&answers[0], &answers[1])?;
         let noise = |t: &[f64]| {
             let m = median(&mut t.to_vec());
             let (lo, hi) = t
@@ -195,5 +228,30 @@ mod tests {
                 "preflop.nash"
             );
         }
+    }
+
+    /// A GPU failure while timing leaves the class on the CPU (the inner error); the calibration is not stopped.
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    #[test]
+    fn a_gpu_failure_while_timing_keeps_the_cpu() {
+        use theta_runtime::gpu_fault::{inject, Fault};
+        if nash_gpu::ready().is_err() {
+            return;
+        }
+        let base = spot(3, false).unwrap();
+        // The third GPU batch fails: inside the first GPU solve of the timed loop.
+        inject(Some((2, Fault::Error)));
+        let r = timed(&base, 3, || Ok(()));
+        inject(None);
+        let gpu_failed = r
+            .expect("the calibration goes on")
+            .expect_err("the GPU failed");
+        assert!(
+            gpu_failed.contains("the GPU failed at iteration"),
+            "{gpu_failed}"
+        );
+        // Without a fault: both paths timed.
+        let (times, _) = timed(&base, 1, || Ok(())).unwrap().unwrap();
+        assert_eq!((times[0].len(), times[1].len()), (1, 1));
     }
 }
