@@ -17,9 +17,12 @@
 //!
 //! `compare` flags, per spot (exit 1 when anything is flagged):
 //!   ACCURACY     exploitability above the baseline's by more than the noise (relative 2 %, plus 0.002 % of the pot;
-//!                10 % and 0.01 with --cross-platform, a baseline from another processor)
+//!                cross-platform (--cross-platform, or a baseline from another processor): only above the spot's own
+//!                target as well, by more than 10 %)
 //!   CONVERGENCE  more iterations than the baseline's plus one check interval (10 %, at least 20)
-//!   ANSWER       a fingerprint number moved by more than 0.005 absolute plus 0.2 % relative (0.02 / 1 % cross-platform)
+//!   ANSWER       a fingerprint number moved by more than 0.005 absolute plus 0.2 % relative
+//!   Cross-platform, CONVERGENCE and ANSWER are reported as notes, not flagged (another processor stops at other
+//!   checkpoints); commit a baseline from the same processor for the strict checks.
 //!   SPEED        median solve time above the baseline's by more than its noise band (both quiet only): the band is
 //!                three times the baseline repeats' spread (max - min over median), at least 5 %
 //!   MEMORY       peak memory 5 % + 32 MB above the baseline (same platform only)
@@ -400,6 +403,20 @@ fn run(args: &[String]) {
 }
 
 /// Problems of `new` against `base` for one spot.
+/// Prefix of a verdict that is reported but not flagged.
+const NOTE: &str = "note: ";
+
+/// Against a baseline from another processor, iteration counts and answers are reported, not flagged: the solve stops
+/// at other checkpoints there, so they differ without a regression. Commit a baseline from the same processor
+/// (`quality.yml` with `rebaseline`, or `quality_suite baseline`) for the strict checks.
+fn note(cross: bool) -> &'static str {
+    if cross {
+        NOTE
+    } else {
+        ""
+    }
+}
+
 fn judge(
     base: &Value,
     new: &Value,
@@ -418,14 +435,21 @@ fn judge(
     );
     if !ne.is_finite() {
         why.push(format!("ACCURACY exploitability is {ne}"));
-    } else if be.is_finite() && ne > be * (1.0 + rel) + abs {
+    } else if be.is_finite()
+        && ne > be * (1.0 + rel) + abs
+        // Another processor stops at other checkpoints: only above the spot's own target is a regression there.
+        && !(cross && new["target"].as_f64().is_some_and(|t| ne <= t * (1.0 + rel)))
+    {
         why.push(format!(
             "ACCURACY exploitability {ne:.5} > baseline {be:.5}"
         ));
     }
     if let (Some(bi), Some(ni)) = (base["iterations"].as_f64(), new["iterations"].as_f64()) {
         if ni > bi + (bi * 0.1).max(20.0) {
-            why.push(format!("CONVERGENCE {ni} iterations > baseline {bi}"));
+            why.push(format!(
+                "{}CONVERGENCE {ni} iterations > baseline {bi}",
+                note(cross)
+            ));
         }
     }
     let (fa, fr) = if cross { (0.02, 0.01) } else { (0.005, 0.002) };
@@ -444,7 +468,8 @@ fn judge(
     }
     if !moved.is_empty() {
         why.push(format!(
-            "ANSWER {} moved: {}",
+            "{}ANSWER {} moved: {}",
+            note(cross),
             moved.len(),
             moved.into_iter().take(4).collect::<Vec<_>>().join("; ")
         ));
@@ -517,7 +542,7 @@ fn compare(args: &[String]) -> i32 {
             continue;
         };
         let why = judge(b, n, cross, same_platform, both_quiet);
-        if !why.is_empty() {
+        if why.iter().any(|w| !w.starts_with(NOTE)) {
             flagged += 1;
         }
         println!(
