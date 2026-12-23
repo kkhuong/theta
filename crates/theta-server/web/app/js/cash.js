@@ -3,21 +3,22 @@
 
 import { capSettings, seatLabels, setCap } from './spot.js';
 import { betArgs, defaultBet } from './treeform.js';
+import { cashFields, capChips } from './cashgames.js';
 
 export const CASH_PRESETS = {
   wa13: {
     title: '1-3 No Limit', text: 'Washington: $1/$3, $300 max bet, 3 raises a street.',
-    form: { sb: 1, bb: 3, thirdBlind: false, straddle: false, increment: 1, minBet: 3, players: 9, stack: 300, maxBet: 300, maxRaises: 3, rake: 10, rakeCap: 5, openSize: 5, threeBet: 3 },
+    form: { ...cashFields('wa-1-3'), straddle: false, players: 9, stack: 300, openSize: 5, threeBet: 3 },
   },
   wa3510: {
     title: '3-5-10', text: 'Washington: $3/$5 with a $10 third blind, $5 steps, $300 max bet, 3 raises.',
-    form: { sb: 3, bb: 5, thirdBlind: true, straddle: false, increment: 5, minBet: 10, players: 9, stack: 1000, maxBet: 300, maxRaises: 3, rake: 10, rakeCap: 5, openSize: 3, threeBet: 3 },
+    form: { ...cashFields('wa-3-5-10'), straddle: false, players: 9, stack: 1000, openSize: 3, threeBet: 3 },
   },
 };
 
 export function defaultCashForm() {
   const f = CASH_PRESETS.wa13.form;
-  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), rakeType: 'no_flop_no_drop', engine: 'preflop', iterations: 150, samples: 10_000_000, geo: 66, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, bet: defaultBet() };
+  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), engine: 'preflop', iterations: 150, samples: 10_000_000, geo: 66, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, bet: defaultBet() };
 }
 
 function applyCashPreset(id) {
@@ -43,7 +44,7 @@ export async function argsOf(form, caps) {
   } else if (form.thirdBlind) args.straddle = form.straddle ? 'double' : 'single';
   else if (form.straddle) args.straddle = 'single';
   if (Number(form.splash) > 0) args.splash = Number(form.splash);
-  if (form.rake > 0) args.equity.rake = { fraction: form.rake / 100, cap: Number(form.rakeCap) || 0, type: form.rakeType };
+  if (form.rake > 0) args.equity.rake = { fraction: form.rake / 100, cap: capChips(form.rakeCap), type: form.rakeType };
   const open = Number(form.openSize) || 3;
   const three = Number(form.threeBet) || 3;
   args.tree = {

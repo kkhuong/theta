@@ -54,8 +54,12 @@ pub fn write(t: &Table, number: u64, session: u64, date: &str, ante: &str, level
     if !wrote_hole {
         hole(&mut o, t);
     }
-    if let Some((p, x)) = t.uncalled {
-        let _ = writeln!(o, "Uncalled bet ({x}) returned to {}", NAMES[p]);
+    // What comes back unplayed: the bet nobody called, and a regular ante above what a shorter all-in ante matched.
+    for p in 0..2 {
+        let back = t.uncalled.filter(|u| u.0 == p).map_or(0, |u| u.1) + t.ante_returned(p);
+        if back > 0 {
+            let _ = writeln!(o, "Uncalled bet ({back}) returned to {}", NAMES[p]);
+        }
     }
     if t.showdown {
         for st in street + 1..=3 {

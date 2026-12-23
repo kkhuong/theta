@@ -480,7 +480,7 @@ impl MGame {
             for (a, va) in vals.iter().enumerate() {
                 for h in 0..np {
                     if best && self.nodes[i].locked.is_none() {
-                        v[h] = v[h].max(va[h]);
+                        v[h] = theta_runtime::gains::max32(v[h], va[h]);
                     } else {
                         v[h] += s[a * np + h] * va[h];
                     }

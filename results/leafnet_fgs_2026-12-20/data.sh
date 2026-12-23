@@ -35,16 +35,23 @@ phase() { # TAG MINUTES WF WI THREADS FGS_OFFSET ICM_OFFSET: one phase of worker
     THETA_THREADS=$5 LEAFNET_STOP_AT=$stop LEAFNET_ICM=1 LEAFNET_OFFSET=$7 LEAFNET_WORKER=$w LEAFNET_WORKERS=$4 \
       $BIN/leafnet_data $OUT/data_icm${tag}_w$w.jsonl 100000 > $OUT/data_icm${tag}_w$w.log 2>&1 &
   done
-  wait
+  # A worker's exit code 3 means too many of its spots failed (leafnet_data's Tally); any other failure counts too.
+  local p; for p in $(jobs -p); do wait "$p" || echo "worker pid $p of phase '${tag:-main}': exit $?" >> $OUT/FAILED; done
   local n=$(cat $OUT/data_fgs${tag}_w*.jsonl $OUT/data_icm${tag}_w*.jsonl 2>/dev/null | wc -l) s=$(( $(date +%s) - t0 ))
   echo "phase '${tag:-main}': $3 FGS + $4 ICM workers x $5 threads: $n spots in $s s = $(( n * 3600 / (s > 0 ? s : 1) )) spots/hour"
 }
 echo "data.sh: $wf FGS + $wi ICM workers x $threads threads (memory ${mem_gb} GB, cap $max workers), $1 minutes"
 t0=$(date +%s)
 main=$1
+rm -f $OUT/FAILED
 if [ -n "${CALIBRATE:-}" ]; then
   phase _cal "$CALIBRATE" 2 2 8 $(( fo + 90000 )) $(( io + 90000 )) | tee -a $OUT/layout.txt
   main=$(( $1 - ($(date +%s) - t0) / 60 ))
 fi
 phase "" "$main" $wf $wi $threads $fo $io | tee -a $OUT/layout.txt
 echo "fgs $(cat $OUT/data_fgs*_w*.jsonl 2>/dev/null | wc -l) spots, icm $(cat $OUT/data_icm*_w*.jsonl 2>/dev/null | wc -l) spots in $(( $(date +%s) - t0 )) s"
+if [ -s $OUT/FAILED ] || ls $OUT/data_*.skipped >/dev/null 2>&1; then
+  echo "ERROR: spots were skipped or workers failed: $(cat $OUT/data_*.skipped 2>/dev/null | wc -l) skipped"; cat $OUT/FAILED 2>/dev/null
+  [ -s $OUT/FAILED ] && exit 3
+fi
+exit 0

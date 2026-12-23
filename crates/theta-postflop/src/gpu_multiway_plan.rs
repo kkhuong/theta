@@ -893,7 +893,9 @@ pub fn run<S: Solver3 + ?Sized>(
             agree(gpu, worst, plan.pot, s.iteration())?;
         }
     }
-    Ok(Outcome { ev, gain, guard: guard.finish(s.iteration() as u64, t0.elapsed().as_secs_f64(), false) })
+    // No root values: the backend measured them in f32 (or the CPU did through `exploitability`), so a caller asking
+    // for hand EVs walks the written-back game once more.
+    Ok(Outcome { ev, gain, guard: guard.finish(s.iteration() as u64, t0.elapsed().as_secs_f64(), false), root_values: vec![] })
 }
 
 /// The solve loop against backends that fail without saying so (no GPU needed).

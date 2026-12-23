@@ -174,7 +174,8 @@ tree above the memory limit; run long ones as HTTP jobs to watch progress and ca
 question from disk (`"cached": true`, with `cache.solve_seconds` the original time and, for Monte Carlo,
 `cache.provenance` {seed, deals, threads, repeatable}). Monte Carlo: the seed is part of the question, so ask with
 another `seed` (or `cache: false`) for an independent sample, and always when timing or comparing runs. A cached
-`postflop_solve` is reopened as a session under a handle as usual. Details: USAGE.md, "Solve cache".
+`postflop_solve` is reopened as a session under a handle as usual. Files named in the arguments count by their
+content: an edited file is solved again. Details: USAGE.md, "Solve cache".
 
 **Speed settings.** theta measures its speed-only settings (threads per part, batch sizes, CPU or GPU) once per
 machine and theta version and saves them (`tune`; USAGE.md §15, "Auto-tuning"). The first solve on a new machine
@@ -602,7 +603,7 @@ not depend on the machine.
   cargo +nightly miri test -p theta-runtime --lib -- os:: scoped::
   cargo +nightly miri test -p theta-script --lib -- snapshot
   cargo +nightly miri test -p theta-pio --lib -- os::
-  cargo +nightly miri test -p theta-postflop --features gpu-rt --lib -- arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep
+  cargo +nightly miri test -p theta-postflop --lib -- arena simd:: fast::tests::showdown fast::tests::sweep
   cargo +nightly miri test -p theta-preflop --lib -- native::mapped::
   ```
   Miri cannot run foreign calls (sysctl, `/proc`, kernel32, signals, `strerror`), file mapping, inline assembly

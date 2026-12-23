@@ -7,6 +7,10 @@
 //!
 //! Rump, Ogita and Oishi, "Accurate floating-point summation" (2008).
 
+// `#[cube]` code in the kernel's own forms, as gpu_cubecl.rs's: every variable initialised before a branch assigns it,
+// integer division written out (`(a + b - 1) / b`, `% 32 == 0`) as the DSL expands it.
+#![allow(unused_assignments, clippy::manual_div_ceil, clippy::manual_is_multiple_of)]
+
 use super::*;
 use crate::gpu_df_cube::{df_add, df_from, df_mulf, df_two_sum, df_value, Df};
 

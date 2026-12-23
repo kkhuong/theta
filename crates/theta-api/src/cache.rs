@@ -9,6 +9,9 @@
 //!   same question), whole numbers written one way (`20` = `20.0`), whitespace removed from
 //!   range strings (any key containing `range`), `null` = left out; without the fields that cannot change it
 //!   ([`IGNORED`]: threads, memory limits, progress, the save path, the session handle, ..);
+//! - a file named by the arguments counts by its content, not its name: it is read once and put into the arguments
+//!   (`theta_study::inputs::resolve`), and the key and the solve both use that reading. `postflop_solve_multiway`
+//!   with `load` (go on from a saved game) always solves;
 //! - for a preflop solve with `postflop: leafnet`, the contents of the nets in use (`THETA_LEAFNET*` can switch them
 //!   without another build);
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
@@ -79,7 +82,9 @@ const IGNORED: [&str; 12] = [
 const WRITES: [&str; 4] = ["save_viewer", "export", "json_export", "pio_export"];
 
 /// Entry layout; a change makes older entries misses.
-const FORMAT: u64 = 1;
+/// 2: the answer (`json`, `text`) is kept as one string (`body`) with its SHA-256 (`sum`): a damaged entry (a flipped
+/// digit is still JSON) is found and solved again, not served. The tree file's own SHA-256 is `artifact_sum`.
+const FORMAT: u64 = 2;
 
 const DEFAULT_MB: u64 = 2048;
 
@@ -121,6 +126,13 @@ pub(crate) fn build_stamp() -> String {
         .clone()
 }
 
+/// A temporary file name of this call's own ("tmp-<process>-<n>"): two calls of one request at once (two lanes, two
+/// windows) would otherwise write one file, and the first to move it into place leaves the other nothing to keep.
+fn own_tmp() -> String {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    format!("tmp-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
 impl Cache {
     /// The cache of this program, from the environment; `None` when it is off or has no place.
     pub fn from_env() -> Option<Cache> {
@@ -143,7 +155,8 @@ impl Cache {
     pub fn key(&self, name: &str, args: &Value) -> String {
         let canon = canonical(name, args);
         let post = &canon["postflop"];
-        let leafnet = name == "nash" && (post["type"] == "leafnet" || post == "leafnet");
+        // The answers the leaf nets make: `leafnet`, and `three_way` (the three-player net, also under `realization`).
+        let leafnet = name == "nash" && (post["type"] == "leafnet" || post == "leafnet" || post["three_way"] == true);
         let text = format!(
             "theta solve cache {FORMAT}\n{}\n{}\n{}\n{name}\n{}{}",
             self.version,
@@ -174,7 +187,7 @@ impl Cache {
         }
         let mut run_args = plan.args.clone();
         // postflop_solve keeps its tree: into the cache if the call does not save it.
-        let injected = (plan.keeps_tree && plan.save.is_none()).then(|| self.artifact(&key, "tmp.theta"));
+        let injected = (plan.keeps_tree && plan.save.is_none()).then(|| self.artifact(&key, &format!("{}.theta", own_tmp())));
         if let Some(path) = &injected {
             let _ = std::fs::create_dir_all(&self.dir);
             run_args["save"] = json!(path.to_string_lossy());
@@ -283,9 +296,19 @@ impl Cache {
     fn lookup(&self, name: &str, key: &str, plan: &Plan) -> Option<Output> {
         let path = self.entry(key);
         let bytes = std::fs::read(&path).ok()?;
-        let entry: Value = match serde_json::from_slice(&bytes) {
-            Ok(v) => v,
-            Err(_) => {
+        let entry: Value = match serde_json::from_slice::<Value>(&bytes).ok().and_then(|mut e| {
+            // The answer, checked against its sum, put back where the rest of this function reads it.
+            let body = e["body"].as_str()?;
+            if e["sum"].as_str() != Some(sha256_hex(body.as_bytes()).as_str()) {
+                return None;
+            }
+            let body: Value = serde_json::from_str(body).ok()?;
+            e["json"] = body["json"].clone();
+            e["text"] = body["text"].clone();
+            Some(e)
+        }) {
+            Some(v) => v,
+            None => {
                 self.remove(key);
                 return None;
             }
@@ -302,7 +325,8 @@ impl Cache {
         }
         let artifact = entry["artifact"].as_str().map(|ext| self.artifact(key, ext));
         if let Some(a) = &artifact {
-            if !a.is_file() {
+            let whole = std::fs::read(a).ok().is_some_and(|b| entry["artifact_sum"].as_str() == Some(sha256_hex(&b).as_str()));
+            if !whole {
                 self.remove(key);
                 return None;
             }
@@ -369,13 +393,14 @@ impl Cache {
     ) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let mut ext_stored = Value::Null;
+        let mut artifact_sum = Value::Null;
         if let Some((from, ext, moved)) = artifact {
             let ext = if ext.is_empty() { "theta".to_string() } else { ext };
             let to = self.artifact(key, &ext);
             let ok = if moved {
                 std::fs::rename(&from, &to).is_ok()
             } else {
-                let tmp = self.artifact(key, &format!("{ext}.tmp"));
+                let tmp = self.artifact(key, &format!("{ext}.{}", own_tmp()));
                 std::fs::copy(&from, &tmp).is_ok() && std::fs::rename(&tmp, &to).is_ok()
             };
             if !ok {
@@ -385,14 +410,16 @@ impl Cache {
                 return Err("could not keep the solved tree".into());
             }
             ext_stored = json!(ext);
+            artifact_sum = std::fs::read(&to).map(|b| json!(sha256_hex(&b))).map_err(|e| e.to_string())?;
         }
+        let body = serde_json::to_string(&json!({"json": json, "text": text})).map_err(|e| e.to_string())?;
         let stored_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let entry = json!({
             "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_preflop::compat::name(),
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
-            "artifact": ext_stored, "json": json, "text": text,
+            "artifact": ext_stored, "artifact_sum": artifact_sum, "sum": sha256_hex(body.as_bytes()), "body": body,
         });
-        let tmp = self.dir.join(format!("{key}.json.tmp"));
+        let tmp = self.dir.join(format!("{key}.json.{}", own_tmp()));
         std::fs::write(&tmp, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, self.entry(key)).map_err(|e| e.to_string())?;
         self.evict();
@@ -539,6 +566,14 @@ impl Plan {
         if name == "nash" && WRITES.iter().any(|k| obj.get(*k).is_some_and(|v| !v.is_null())) {
             return None;
         }
+        // Goes on from a saved game, which the key would hold by name only (and the file is as large as the game).
+        if obj.get("load").is_some_and(|v| !v.is_null()) {
+            return None;
+        }
+        // The files the call names, read here once for the key and for the solve. One that cannot be read: not
+        // cached, and the solve says what is wrong.
+        crate::study_host::install();
+        let args = &theta_study::inputs::resolve(name, args).ok()?;
         let save = obj.get("save").and_then(Value::as_str).map(str::to_string);
         let save_ext = save
             .as_deref()
@@ -721,7 +756,9 @@ pub fn fingerprint_schema() -> Value {
 
 /// The arguments as the key sees them (see the module documentation).
 pub fn canonical(name: &str, args: &Value) -> Value {
-    let mut obj = args.as_object().cloned().unwrap_or_default();
+    // Files by their content (nothing is read when `args` went through `Plan::of`, which did it).
+    let resolved = theta_study::inputs::resolve(name, args);
+    let mut obj = resolved.as_ref().unwrap_or(args).as_object().cloned().unwrap_or_default();
     for k in IGNORED {
         obj.remove(k);
     }
@@ -764,204 +801,8 @@ fn normalise(v: &Value, key: &str) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::cell::Cell;
+mod tests;
 
-    fn temp_cache(tag: &str) -> (theta_runtime::tempdir::TempDir, Cache) {
-        let td = theta_runtime::tempdir::TempDir::new(&format!("cache-{tag}"));
-        let dir = td.to_path_buf();
-        (td, Cache { dir, limit_bytes: 1 << 30, version: "test-1".into(), build: "b".into() })
-    }
-
-    #[test]
-    fn spot_fingerprint_is_the_spot_not_the_solving() {
-        let base = json!({"board": "Ks7d2c", "pot": 6.1, "stack": 37.7, "oop_range": "AA,KK", "ip_range": "QQ, AK", "accuracy": 0.5});
-        let fp = |v: &Value| spot_fingerprint("postflop_solve", v);
-        let same = |change: Value| {
-            let mut v = base.clone();
-            for (k, x) in change.as_object().unwrap() {
-                v[k] = x.clone();
-            }
-            fp(&v)
-        };
-        assert_eq!(fp(&base).len(), 16);
-        // Solving, output and file settings, spaces in a range, a default given or not: the same spot.
-        for change in [json!({"accuracy": 0.2}), json!({"max_iterations": 50, "threads": 2, "mode": "fast", "storage": "u16"}), json!({"ip_range": "QQ,AK"}),
-                       json!({"save": "/tmp/x.theta", "handle": "h1", "hands": true}), json!({"pot": 6.10})] {
-            assert_eq!(same(change.clone()), fp(&base), "{change}");
-        }
-        // The spot itself: a different one.
-        for change in [json!({"board": "Kh7d2c"}), json!({"pot": 6}), json!({"stack": 97}), json!({"oop_range": "AA"}),
-                       json!({"bets": {"flop": {"bet": "33"}}}), json!({"cap": 4}), json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}})] {
-            assert_ne!(same(change.clone()), fp(&base), "{change}");
-        }
-        // Another operation with the same arguments is another spot.
-        assert_ne!(spot_fingerprint("postflop_report", &base), fp(&base));
-        // Push/fold to full tree, ante or a stack changed: a different preflop spot; iterations or seed: the same.
-        let nash = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first"});
-        let n = |extra: Value| {
-            let mut v = nash.clone();
-            for (k, x) in extra.as_object().unwrap() {
-                v[k] = x.clone();
-            }
-            spot_fingerprint("nash", &v)
-        };
-        assert_eq!(n(json!({"iterations": 50, "seed": 7})), n(json!({})));
-        assert_ne!(n(json!({"engine": "monte_carlo"})), n(json!({})));
-        assert_ne!(n(json!({"ante": 0})), n(json!({})));
-        assert_ne!(n(json!({"stacks": [1000, 1000, 900]})), n(json!({})));
-        let op = fingerprint_op(&json!({"operation": "nash", "args": nash, "result": n(json!({}))})).unwrap();
-        assert_eq!(op.json["stale"], json!(false));
-        let op = fingerprint_op(&json!({"operation": "nash", "args": nash, "result": n(json!({"ante": 0}))})).unwrap();
-        assert_eq!(op.json["stale"], json!(true));
-        assert_eq!(fingerprint_op(&json!({"operation": "nash", "args": nash})).unwrap().json["stale"], Value::Null);
-        assert!(fingerprint_op(&json!({"operation": "nope", "args": {}})).is_err());
-    }
-
-    fn nash_args() -> Value {
-        json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 50})
-    }
-
-    /// The real `nash`, counting how often it ran.
-    fn solve_counted<'a>(count: &'a Cell<u32>) -> impl Fn(&Value) -> Result<Output, String> + 'a {
-        move |a: &Value| {
-            count.set(count.get() + 1);
-            crate::call_uncached("nash", a)
-        }
-    }
-
-    fn without_marks(mut v: Value) -> Value {
-        if let Some(m) = v.as_object_mut() {
-            m.remove("cached");
-            m.remove("cache");
-        }
-        v
-    }
-
-    #[test]
-    fn same_arguments_hit_with_the_same_json() {
-        let (_td, cache) = temp_cache("hit");
-        let n = Cell::new(0);
-        let first = cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
-        // Key order, 1000 vs 1000.0, defaults written out and threads do not matter.
-        let same = json!({"small_blind": 50.0, "big_blind": 100, "stacks": [1000.0, 1000], "iterations": 50,
-                          "threads": 3, "engine": "enumerated"});
-        let second = cache.through("nash", &same, solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 1, "the second call is answered from the cache");
-        assert_eq!(second.json["cached"], true);
-        assert!(second.json["cache"]["solve_seconds"].as_f64().is_some());
-        assert_eq!(without_marks(second.json.clone()), first.json);
-        assert!(first.json.get("cached").is_none());
-    }
-
-    #[test]
-    fn a_changed_result_argument_misses() {
-        let (_td, cache) = temp_cache("miss");
-        let n = Cell::new(0);
-        cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
-        let mut other = nash_args();
-        other["stacks"] = json!([1000, 900]);
-        let out = cache.through("nash", &other, solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 2);
-        assert!(out.json.get("cached").is_none());
-        // cache: false solves again and the operation never sees the flag.
-        let mut off = nash_args();
-        off["cache"] = json!(false);
-        cache.through("nash", &off, solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 3);
-    }
-
-    #[test]
-    fn a_new_version_or_build_misses() {
-        let (_td, cache) = temp_cache("version");
-        let n = Cell::new(0);
-        cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
-        let newer = Cache { version: "test-2".into(), ..cache.clone() };
-        assert_ne!(cache.key("nash", &nash_args()), newer.key("nash", &nash_args()));
-        newer.through("nash", &nash_args(), solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 2);
-        // An entry under the right key but written by another version is a miss, and removed.
-        let key = cache.key("nash", &nash_args());
-        let path = cache.entry(&key);
-        let mut entry: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        entry["version"] = json!("test-0");
-        std::fs::write(&path, entry.to_string()).unwrap();
-        cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 3);
-    }
-
-    #[test]
-    fn a_corrupt_entry_is_ignored() {
-        let (_td, cache) = temp_cache("corrupt");
-        let n = Cell::new(0);
-        cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
-        let key = cache.key("nash", &nash_args());
-        std::fs::write(cache.entry(&key), b"{\"format\": 1, \"json\": {trunc").unwrap();
-        let out = cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 2, "solved again");
-        assert!(out.json.get("cached").is_none());
-        // And stored again: the next call hits.
-        let out = cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
-        assert_eq!((n.get(), out.json["cached"].clone()), (2, json!(true)));
-    }
-
-    #[test]
-    fn least_recently_used_entries_are_evicted() {
-        let (_td, mut cache) = temp_cache("evict");
-        let n = Cell::new(0);
-        let args = |bb: u32| json!({"stacks": [1000, 1000], "big_blind": bb, "small_blind": 50, "iterations": 20});
-        cache.through("nash", &args(100), solve_counted(&n)).unwrap();
-        let one = cache.stats()["bytes"].as_u64().unwrap();
-        // Room for two entries.
-        cache.limit_bytes = one * 2 + one / 2;
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        cache.through("nash", &args(110), solve_counted(&n)).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        // A hit renews the first.
-        cache.through("nash", &args(100), solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 2);
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        cache.through("nash", &args(120), solve_counted(&n)).unwrap();
-        assert_eq!(cache.stats()["entries"], 2);
-        // 110 was the least recently used: gone; 100 still answers.
-        cache.through("nash", &args(100), solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 3);
-        cache.through("nash", &args(110), solve_counted(&n)).unwrap();
-        assert_eq!(n.get(), 4);
-        assert_eq!(cache.clear(), 2);
-        assert_eq!(cache.stats()["entries"], 0);
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn the_limit_respects_free_disk_space() {
-        let (_td, cache) = temp_cache("disk");
-        let cache = Cache { limit_bytes: u64::MAX, ..cache };
-        let free = free_disk_bytes(&cache.dir).expect("df works here");
-        assert!(free > 0);
-        // Other programs write meanwhile: within 1%.
-        let limit = cache.effective_limit(0) as f64;
-        assert!((limit - free as f64 / 10.0).abs() < free as f64 / 1000.0, "{limit} vs {free}");
-        let small = Cache { limit_bytes: 1000, ..cache };
-        assert_eq!(small.effective_limit(0), 1000);
-    }
-
-    #[test]
-    fn ranges_and_ignored_fields_are_normalised() {
-        let (_td, cache) = temp_cache("canon");
-        let a = json!({"oop_range": "AA, KK,QQ", "board": "Kh7d2c", "threads": 4, "save": "x.theta"});
-        let b = json!({"oop_range": "AA,KK,QQ", "board": "Kh7d2c", "progress": true});
-        assert_eq!(cache.key("postflop_solve", &a), cache.key("postflop_solve", &b));
-        let with_null = json!({"oop_range": "AA,KK,QQ", "board": "Kh7d2c", "memory_mb": null, "bunching": null});
-        assert_eq!(cache.key("postflop_solve", &b), cache.key("postflop_solve", &with_null));
-        let c = json!({"oop_range": "AA,KK", "board": "Kh7d2c"});
-        assert_ne!(cache.key("postflop_solve", &a), cache.key("postflop_solve", &c));
-        // Monte Carlo: the seed is part of the key.
-        let mc = |seed: u64| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "seed": seed});
-        assert_ne!(cache.key("nash", &mc(1)), cache.key("nash", &mc(2)));
-        let mut unseeded = mc(1);
-        unseeded.as_object_mut().unwrap().remove("seed");
-        assert_eq!(cache.key("nash", &mc(1)), cache.key("nash", &unseeded), "the default seed is 1");
-    }
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }

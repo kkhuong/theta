@@ -125,6 +125,7 @@
         "stats": {
           "hands": 0,
           "net_bb": 0.0,
+          "net_chips": 0,
           "bb_per_100": 0.0,
           "bb_per_100_ci95": 0.0,
           "allin_ev_bb": 0.0,
@@ -133,6 +134,7 @@
           "decisions": 0,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -349,6 +351,7 @@
         "stats": {
           "hands": 0,
           "net_bb": 0.0,
+          "net_chips": 0,
           "bb_per_100": 0.0,
           "bb_per_100_ci95": 0.0,
           "allin_ev_bb": 0.0,
@@ -357,6 +360,7 @@
           "decisions": 1,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -604,6 +608,7 @@
         "stats": {
           "hands": 1,
           "net_bb": 5.5,
+          "net_chips": 1100,
           "bb_per_100": 550.0,
           "bb_per_100_ci95": null,
           "allin_ev_bb": 5.5,
@@ -612,6 +617,7 @@
           "decisions": 4,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -781,6 +787,7 @@
         "stats": {
           "hands": 1,
           "net_bb": 5.5,
+          "net_chips": 1100,
           "bb_per_100": 550.0,
           "bb_per_100_ci95": null,
           "allin_ev_bb": 5.5,
@@ -789,6 +796,7 @@
           "decisions": 4,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -973,6 +981,7 @@
         "stats": {
           "hands": 2,
           "net_bb": -24.5,
+          "net_chips": -4900,
           "bb_per_100": -1225.0,
           "bb_per_100_ci95": 3479.0,
           "allin_ev_bb": -3.00274572,
@@ -981,6 +990,7 @@
           "decisions": 5,
           "unsettled_decisions": 3,
           "ev_loss_bb": 4.98444397,
+          "ev_loss_chips": 996.888794,
           "ev_loss_bb_per_100": 249.222198,
           "biggest_mistakes": [
             {
@@ -1173,6 +1183,7 @@
         "stats": {
           "hands": 2,
           "net_bb": -24.5,
+          "net_chips": -4900,
           "bb_per_100": -1225.0,
           "bb_per_100_ci95": 3479.0,
           "allin_ev_bb": -3.00274572,
@@ -1181,6 +1192,7 @@
           "decisions": 5,
           "unsettled_decisions": 3,
           "ev_loss_bb": 4.98444397,
+          "ev_loss_chips": 996.888794,
           "ev_loss_bb_per_100": 249.222198,
           "biggest_mistakes": [
             {
@@ -1404,6 +1416,7 @@
         "stats": {
           "hands": 3,
           "net_bb": -20.8,
+          "net_chips": -4160,
           "bb_per_100": -693.333333,
           "bb_per_100_ci95": 2262.82639,
           "allin_ev_bb": 0.697254284,
@@ -1412,6 +1425,7 @@
           "decisions": 7,
           "unsettled_decisions": 4,
           "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
           "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
@@ -1644,6 +1658,7 @@
         "stats": {
           "hands": 3,
           "net_bb": -20.8,
+          "net_chips": -4160,
           "bb_per_100": -693.333333,
           "bb_per_100_ci95": 2262.82639,
           "allin_ev_bb": 0.697254284,
@@ -1652,6 +1667,7 @@
           "decisions": 7,
           "unsettled_decisions": 4,
           "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
           "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
@@ -1737,6 +1753,7 @@
         "hand": 1,
         "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
         "level": 1,
+        "big_blind": 200,
         "finished": true,
         "your_cards": [
           "2h",
@@ -1766,6 +1783,7 @@
             "line": "start",
             "pot_bb": 2.5,
             "to_call_bb": 0.5,
+            "street_bet_bb": 0.5,
             "combo": "8c2h",
             "class": "82o",
             "actions": [
@@ -1880,6 +1898,7 @@
             "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb",
             "pot_bb": 4.0,
             "to_call_bb": 1.0,
+            "street_bet_bb": 0.0,
             "combo": "8c2h",
             "class": "82o",
             "actions": [
@@ -1995,6 +2014,7 @@
             "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
             "pot_bb": 7.5,
             "to_call_bb": 2.5,
+            "street_bet_bb": 0.0,
             "combo": "8c2h",
             "class": "82o",
             "actions": [
@@ -2110,6 +2130,7 @@
             "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
             "pot_bb": 10.0,
             "to_call_bb": 0.0,
+            "street_bet_bb": 0.0,
             "combo": "8c2h",
             "class": "82o",
             "actions": [
@@ -2372,6 +2393,7 @@
         "stats": {
           "hands": 3,
           "net_bb": -20.8,
+          "net_chips": -4160,
           "bb_per_100": -693.333333,
           "bb_per_100_ci95": 2262.82639,
           "allin_ev_bb": 0.697254284,
@@ -2380,6 +2402,7 @@
           "decisions": 7,
           "unsettled_decisions": 4,
           "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
           "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
@@ -2449,6 +2472,7 @@
         "hands": [
           {
             "hand": 1,
+            "big_blind": 200,
             "net_bb": 5.5,
             "allin_ev_bb": 5.5,
             "ev_loss_bb": 0.0,
@@ -2459,6 +2483,7 @@
           },
           {
             "hand": 2,
+            "big_blind": 200,
             "net_bb": -30.0,
             "allin_ev_bb": -8.50274572,
             "ev_loss_bb": 4.98444397,
@@ -2469,6 +2494,7 @@
           },
           {
             "hand": 3,
+            "big_blind": 200,
             "net_bb": 3.7,
             "allin_ev_bb": 3.7,
             "ev_loss_bb": 0.175826721,
@@ -2488,6 +2514,7 @@
         "$json_text": {
           "hands": 3,
           "net_bb": -20.8,
+          "net_chips": -4160,
           "bb_per_100": -693.333333,
           "bb_per_100_ci95": 2262.82639,
           "allin_ev_bb": 0.697254284,
@@ -2496,6 +2523,7 @@
           "decisions": 7,
           "unsettled_decisions": 4,
           "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
           "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
@@ -2576,6 +2604,7 @@
         "stats": {
           "hands": 3,
           "net_bb": -20.8,
+          "net_chips": -4160,
           "bb_per_100": -693.333333,
           "bb_per_100_ci95": 2262.82639,
           "allin_ev_bb": 0.697254284,
@@ -2584,6 +2613,7 @@
           "decisions": 7,
           "unsettled_decisions": 4,
           "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
           "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
@@ -2656,6 +2686,7 @@
         "$json_text": {
           "hands": 3,
           "net_bb": -20.8,
+          "net_chips": -4160,
           "bb_per_100": -693.333333,
           "bb_per_100_ci95": 2262.82639,
           "allin_ev_bb": 0.697254284,
@@ -2664,6 +2695,7 @@
           "decisions": 7,
           "unsettled_decisions": 4,
           "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
           "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {

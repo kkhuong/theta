@@ -34,9 +34,11 @@ import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './
 import { ladderPanel } from './ladder.js';
 import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
+import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
+import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs } from './postflopform.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -47,23 +49,12 @@ const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
 /** Bet-size presets (% of the pot; "a" all-in). One or two sizes keep trees small. */
 const SIZE_PRESETS = {
   // Memory on Kh7d2c, 6 bb pot, 97 bb behind, the default ranges (about 60% of hands each).
-  srp: { title: 'Single-raised pot', text: 'Flop 33%, turn 66%, river 75% or all-in; raises all-in; bet + 1 raise. ≈ 0.75 GB at 100 bb.', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 },
+  srp: { title: 'Single-raised pot', text: 'Flop 33%, turn 66%, river 75% or all-in; raises all-in; bet + 1 raise. ≈ 0.75 GB at 100 bb.', ...SRP_SIZES },
   srpRaise: { title: 'SRP, flop raise 60%', text: 'As single-raised pot with a 60% flop raise. ≈ 1.3 GB at 100 bb.', bets: { flop: ['33', '60'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 },
   srp2: { title: 'SRP, two flop sizes', text: 'Flop 33% and 75%. ≈ 1.3 GB at 100 bb.', bets: { flop: ['33,75', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 },
   threebet: { title: '3-bet pot', text: 'Low SPR: flop 25%, turn 50%, river all-in; raises all-in.', bets: { flop: ['25', 'a'], turn: ['50', 'a'], river: ['a', 'a'] }, cap: 2 },
   simple: { title: 'Simple', text: 'One size a street, raises all-in: the smallest tree (≈ 0.3 GB at 100 bb).', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['a', 'a'] }, cap: 2 },
 };
-
-const DEFAULT_FORM = {
-  board: 'Kh7d2c', pot: 6, stack: 97, preset: 'srp',
-  oop: 'AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo',
-  ip: 'QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo',
-  bets: SIZE_PRESETS.srp.bets, cap: 2, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '',
-  accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '',
-  oopPos: 'BB', ipPos: 'BTN',
-};
-/** Our position names, counted back from the BB (the Sims screen names the players by them). */
-const POSITIONS = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'];
 
 export function postflopPage() {
   const savedForm = store.get('postflop.form', {});
@@ -79,12 +70,9 @@ export function postflopPage() {
   const fromPreflop = handoff.postflop;
   handoff.postflop = null;
   if (fromPreflop) {
-    f = { ...f, pot: Math.round(fromPreflop.pot * 100) / 100, stack: Math.round(fromPreflop.stack * 100) / 100, oop: fromPreflop.oop || f.oop, ip: fromPreflop.ip || f.ip };
-    if (POSITIONS.includes(fromPreflop.oopSeat)) f.oopPos = fromPreflop.oopSeat;
-    if (POSITIONS.includes(fromPreflop.ipSeat)) f.ipPos = fromPreflop.ipSeat;
-    if (fromPreflop.rake) { f.rake = Math.round(fromPreflop.rake.fraction * 1000) / 10; f.rakeCap = ''; }
+    f = spotForm(f, fromPreflop.fields);
     store.set('postflop.form', f);
-    setTimeout(() => toast(`Ranges of ${fromPreflop.oopSeat} (OOP) and ${fromPreflop.ipSeat} (IP) after ${fromPreflop.where}. Pick a flop.`), 50);
+    setTimeout(() => toast(`Ranges of ${fromPreflop.oopSeat} (OOP) and ${fromPreflop.ipSeat} (IP) after ${fromPreflop.where}. ${fromPreflop.note ? `Set up in ${fromPreflop.note}. ` : ''}Pick a flop.`), 50);
   }
   // The accuracy a solve asks for: the form's, else the street's default.
   const accuracyOf = () => Number(f.accuracy) || defaultAccuracyPct(f.board);
@@ -224,6 +212,8 @@ export function postflopPage() {
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), presets, h('div', { class: 'sizes' }, rows),
       h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, onInput: (v) => { f.cap = v; save(); } })),
         field('Max bet (bb)', num(f.maxBet, { min: 0, step: 1, onInput: (v) => { f.maxBet = v ?? ''; save(); } }), 'live cap; blank: none'),
+        field('Bet step (bb)', num(f.increment, { min: 0, step: 0.5, onInput: (v) => { f.increment = v ?? ''; save(); } }), 'blank: any size'),
+        field('Min bet (bb)', num(f.minBet, { min: 0, step: 1, onInput: (v) => { f.minBet = v ?? ''; save(); } }), 'blank: none'),
         field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
@@ -245,7 +235,7 @@ export function postflopPage() {
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
         h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
         model,
-        f.model === 'icm' ? [field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : null),
+        f.model === 'icm' ? [field('Both players\' stacks (bb)', text(f.behind, { mono: true, placeholder: 'the effective stack each', onInput: (v) => { f.behind = v; save(); } }), 'out of position first'), field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : null),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
@@ -267,20 +257,8 @@ export function postflopPage() {
     // Fast: the server picks the accuracy (and says what it reached).
     if (args.mode === 'fast') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
-    if (f.cash) args.cash = f.cash;
-    const caps = {};
-    if (f.maxBet !== '' && f.maxBet != null && Number(f.maxBet) > 0) caps.max_bet = Number(f.maxBet);
-    if (f.maxRaises !== '' && f.maxRaises != null && Number(f.maxRaises) >= 0) caps.max_raises_per_street = Math.round(Number(f.maxRaises));
-    if (Object.keys(caps).length) args.caps = caps;
-    if (f.rake !== '' && f.rake != null && Number(f.rake) > 0) args.rake = { fraction: Number(f.rake) / 100, ...(Number(f.rakeCap) > 0 ? { cap: Number(f.rakeCap) } : {}) };
-    if (f.model === 'icm') {
-      const payouts = String(f.payouts).split(/[,\s]+/).filter(Boolean).map(Number);
-      if (!payouts.length || payouts.some((x) => !(x >= 0))) throw new Error('ICM: enter the payouts.');
-      args.equity = { model: 'icm', payouts };
-      const others = String(f.others).split(/[,\s]+/).filter(Boolean).map(Number);
-      args.table = { other_stacks: others };
-    }
-    return args;
+    // Rake, bet limits and ICM, all in big blinds (a cash game's dollars converted; postflopform.js).
+    return Object.assign(args, limitArgs(f));
   }
 
   // ---------- memory: shown live, asked before a big tree ----------
@@ -518,10 +496,8 @@ export function postflopPage() {
 
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
   function openPackSpot(a) {
-    f = { ...f, board: a.board, pot: a.pot, stack: a.stack, oop: typeof a.oop_range === 'string' ? a.oop_range : f.oop, ip: typeof a.ip_range === 'string' ? a.ip_range : f.ip, cap: a.cap || f.cap, preset: '',
-      // The pack's question exactly: no rake, caps or tournament model unless the pack has them.
-      rake: '', rakeCap: '', cash: '', model: 'chip', maxBet: '', maxRaises: '' };
-    if (a.bets) f.bets = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(a.bets[st]?.bet ?? f.bets[st]?.[0] ?? ''), String(a.bets[st]?.raise ?? f.bets[st]?.[1] ?? '')]]));
+    // The pack's question exactly: nothing of the form's last spot stays (postflopform.js).
+    f = spotForm(f, solveSpotFields(a).fields);
     if (a.accuracy) f.accuracy = a.accuracy;
     store.set('postflop.form', f);
     drawForm();
@@ -564,7 +540,7 @@ export function postflopPage() {
   const lineEl = h('nav', { class: 'line', 'aria-label': 'Line' });
   const nodeHead = h('div', { class: 'node-info' });
   const actsEl = h('div', { class: 'acts', role: 'toolbar', 'aria-label': 'Actions' });
-  const rv = createRangeViewer({ title: '' });
+  const rv = createRangeViewer({ title: '', onUnit: () => draw() });
   const study = createStudy({ onFilter: () => draw() });
   const pair = sideBySide(rv);
   let studyPath = null;
@@ -735,7 +711,9 @@ export function postflopPage() {
       h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} bb`)),
       node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} bb`)) : null,
       h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
-      node.locked ? h('span', { class: 'pill lock' }, 'locked') : null);
+      node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
+      // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
+      node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null);
     clear(actsEl, deco.map((a, i) => {
       const b = h('button', { type: 'button', class: 'act-btn', title: `${a.label} (${i + 1})` },
         h('span', { class: 'ab-c', style: { background: a.color } }),
@@ -759,11 +737,11 @@ export function postflopPage() {
       const k = classOfHand(x.hand);
       const name = CLASS_NAMES[k];
       if (!combos.has(name)) combos.set(name, []);
-      combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, eqr: x.eqr, aev: x.action_ev });
+      combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, eqr: x.eqr, chip: x.chip_ev, aev: x.action_ev });
     }
     rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
-    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', ...eqrExtras() });
+    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', evUnits: evUnitsOf(), ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
@@ -789,6 +767,36 @@ export function postflopPage() {
   }
   function viewKey() { return `${view}|${handle}|${path}|${solveTick}|${view === 'why' ? whyTarget ?? '' : ''}`; }
   const unitOf = () => (node.ev_units === 'payout' ? '$' : 'bb');
+
+  /** The EV units of a payout-model (ICM) node, GTO Wizard's, for the range viewer's unit select: chip EV in bb
+   *  (the default), CSTE, CSTE % of pot, $EV and TEQ, then the engine's own $ equity. The API gives the numbers
+   *  (postflop_node's icm_units: each player's value of folding now and what one payout unit is in each unit,
+   *  theta-payout evunits), so every unit here is (EV − fold value) × that. None under chip EV. */
+  function evUnitsOf() {
+    if (node?.ev_units !== 'payout' || node.type !== 'decision') return undefined;
+    const units = [];
+    if (Object.values(node.grid || {}).some((g) => g?.chip_ev != null)) {
+      units.push({ id: 'bb', label: 'bb', symbol: 'bb', title: 'Chip EV in big blinds: the same strategies valued in chips', value: (c) => c.chip ?? null });
+    }
+    const iu = node.icm_units;
+    const fold = iu?.fold_value?.[node.player === 'OOP' ? 'oop' : 'ip'];
+    const per = iu?.per_payout;
+    if (Number.isFinite(fold) && per) {
+      const unit = (id, label, symbol, k, pct, title) => {
+        if (!Number.isFinite(k)) return;
+        const f = k * (pct ? 100 : 1);
+        const map = (x) => (x - fold) * f;
+        units.push({ id, label, symbol, title, value: (c) => (c.ev != null && Number.isFinite(c.ev) ? map(c.ev) : null), map });
+      };
+      const chips = `${fmt.num(iu.chips_in_play, 1)} bb in play`;
+      unit('cste', 'CSTE', 'bb CSTE', per.cste, false, `Chip-scaled tournament equity: $EV × chips in play ÷ prizes left, in bb (${chips}, ${fmt.num(iu.prizes_left, 0)} left); folding = 0`);
+      unit('pot', 'CSTE % of pot', '% of pot', per.cste_pot, true, `CSTE ÷ the pot (${fmt.bb(iu.pot)} bb): the share of the pot's value the hand captures`);
+      unit('usd', '$EV', '$', per.usd, false, 'Prize money won or lost under ICM against folding now');
+      unit('teq', 'TEQ', '% TEQ', per.teq, true, `Table equity: $EV ÷ the table's $EV (OOP's + IP's here, ${fmt.num(iu.table_ev, 0)})`);
+    }
+    if (units.length) units.push({ id: 'equity', label: '$ equity', symbol: '$', native: true, title: 'The hand\'s whole prize equity, not against folding' });
+    return units;
+  }
 
   // ---------- EV / EQ / EQR (computed by the API: postflop_node's values, class_values, eqr) ----------
   const EQR_HELP = 'EQ: equity against the other range here (its share of the pot if the board is run out with no more betting). EV: the hand\'s EV from here (theta counts chips already put in since the start of the spot as spent). EQR = EV as a share of the pot / (EQ x P), P the pot as GTO Wizard counts it: the pot when the street began plus the player\'s chips on this street plus his chips on it when he last decided (facing a bet: his chips twice, so the bet still to call is left out); with no bet outstanding P is the whole pot. 100% realises exactly its equity, more overrealises, less underrealises.';
@@ -1082,7 +1090,12 @@ export function postflopPage() {
     const hands = (node.hands || []).filter((x) => x.weight > 0.0005);
     const sel = rv.selected;
     const rows = hands.filter((x) => (sel == null ? true : classOfHand(x.hand) === sel) && study.matches(x.hand));
-    const val = (x) => (sortKey === 'ev' ? x.ev : sortKey === 'eq' ? x.equity : sortKey === 'eqr' ? x.eqr : sortKey === 'chip' ? x.chip_ev : sortKey === 'w' ? x.weight : sortKey === 'hand' ? 0 : x.strategy?.[Number(sortKey.slice(1))]) ?? -Infinity;
+    const icm = node.ev_units === 'payout';
+    // The range viewer's EV unit, when it is one of the ICM units (CSTE, % of pot, $EV, TEQ).
+    const eu = icm ? rv.evUnit() : null;
+    const inUnit = eu && !eu.native && eu.id !== 'bb' ? (x) => eu.value({ ev: x.ev }) : null;
+    if (!inUnit && sortKey === 'u') sortKey = 'ev';
+    const val = (x) => (sortKey === 'ev' ? x.ev : sortKey === 'eq' ? x.equity : sortKey === 'eqr' ? x.eqr : sortKey === 'chip' ? x.chip_ev : sortKey === 'u' && inUnit ? inUnit(x) : sortKey === 'w' ? x.weight : sortKey === 'hand' ? 0 : x.strategy?.[Number(sortKey.slice(1))]) ?? -Infinity;
     rows.sort((a, b) => (sortKey === 'hand' ? sortDir * a.hand.localeCompare(b.hand) : sortDir * (val(a) - val(b))));
     const th = (key, label, cls = 'num') => {
       const t = h('th', { class: `${cls} sortable`, 'aria-sort': sortKey === key ? (sortDir < 0 ? 'descending' : 'ascending') : null, tabindex: 0 }, label);
@@ -1091,10 +1104,9 @@ export function postflopPage() {
       t.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); });
       return t;
     };
-    const icm = node.ev_units === 'payout';
     const withEqr = nodeHasEqr();
     if (!withEqr && sortKey === 'eqr') sortKey = 'ev';
-    const head = h('tr', { title: EQR_HELP }, th('hand', 'Hand', ''), th('w', 'Weight'), th('eq', 'EQ'), th('ev', icm ? 'EV $' : 'EV'), icm ? th('chip', 'Chip EV') : null, withEqr ? th('eqr', 'EQR') : null, deco.map((a) => th(`a${a.index}`, h('span', null, h('span', { class: 'sw', style: { background: a.color } }), shortLabel(a.label)))));
+    const head = h('tr', { title: EQR_HELP }, th('hand', 'Hand', ''), th('w', 'Weight'), th('eq', 'EQ'), th('ev', icm ? 'EV $' : 'EV'), icm ? th('chip', 'Chip EV') : null, inUnit ? th('u', eu.label) : null, withEqr ? th('eqr', 'EQR') : null, deco.map((a) => th(`a${a.index}`, h('span', null, h('span', { class: 'sw', style: { background: a.color } }), shortLabel(a.label)))));
     const shown = rows.slice(0, 300);
     const body = shown.map((x) => h('tr', null,
       h('td', null, cardsText(canonCombo(x.hand))),
@@ -1102,6 +1114,7 @@ export function postflopPage() {
       h('td', { class: 'num' }, fmt.pct1(x.equity)),
       h('td', { class: 'num' }, fmt.num(x.ev, 2)),
       icm ? h('td', { class: 'num' }, fmt.num(x.chip_ev, 2)) : null,
+      inUnit ? h('td', { class: 'num' }, fmt.num(inUnit(x), 2)) : null,
       withEqr ? h('td', { class: 'num', title: x.eqr == null ? (node.eqr_note || 'EQR is not defined where EQ is 0') : null }, x.eqr == null ? '–' : fmt.pct(x.eqr)) : null,
       deco.map((a) => h('td', { class: 'num' }, fmt.pct(x.strategy?.[a.index])))));
     return h('div', { class: 'sec' },
@@ -1159,7 +1172,7 @@ export function postflopPage() {
 
   function lockSection(deco) {
     const sel = rv.selected;
-    const s = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', node.locked ? h('span', { class: 'pill lock' }, 'locked') : null));
+    const s = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Nodelock this decision', node.locked ? h('span', { class: 'pill lock', title: 'This decision\'s strategy is fixed' }, 'nodelocked') : null));
     const opt = (key, label, title) => {
       const cb = h('input', { type: 'checkbox', checked: !!lockOpts[key] });
       cb.addEventListener('change', () => { lockOpts[key] = cb.checked; store.set('postflop.lockOpts', lockOpts); });
@@ -1170,7 +1183,8 @@ export function postflopPage() {
         opt('solve', 'Solve after locking', 'Off: lock now and Re-solve later (the strategies shown stay the old solve\'s until then)'),
         opt('freeze', 'Freeze earlier decisions', 'Also lock every decision on the way here at its current strategy, so both ranges arrive as solved')),
       h('div', { class: 'rin-btns' },
-        button('Lock as is', () => doLock({}), { kind: 'sm', keys: 'L' }),
+        button('Nodelock…', () => openPanel(deco), { kind: 'sm primary', keys: 'N', title: 'Set this decision\'s strategy by range or by hand, choose what else re-solves' }),
+        button('Nodelock as is', () => doLock({}), { kind: 'sm', keys: 'L' }),
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
         button('Paint an action…', () => lockPaint(deco), { kind: 'sm', title: 'Paint the combos that take an action with the range editor' }),
         sel != null ? button(`Set ${CLASS_NAMES[sel]}…`, () => lockHand(deco, CLASS_NAMES[sel]), { kind: 'sm' }) : null,
@@ -1214,9 +1228,29 @@ export function postflopPage() {
       for (const fp of r.frozen || []) await locks.record(fp, null, solveNow);
       await locks.record(lockedPath, beforeLock, solveNow);
       if (solveNow) locks.solved();
-      toast(extra.unlock ? (solveNow ? 'Unlocked; solved again' : 'Unlocked: Re-solve when ready') : solveNow ? 'Locked; solved again' : 'Locked: Re-solve when ready');
+      toast(extra.unlock ? (solveNow ? 'Unlocked; solved again' : 'Unlocked: Re-solve when ready') : solveNow ? 'Nodelocked; solved again' : 'Nodelocked: Re-solve when ready');
       await go(path);
     } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
+  }
+
+  /** The nodelock panel (nodelock.js): its edits run as postflop_lock jobs with this page's progress bar. */
+  function openPanel(deco) {
+    if (!handle || node.type !== 'decision') return;
+    const lockedPath = path;
+    openNodelock({
+      names: (() => { const n = ladderNames(); return { OOP: n.oop, IP: n.ip }; })(),
+      handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
+      runLock: async (args) => {
+        pb.el.hidden = false;
+        pb.set(null, 'Nodelocking and solving again…');
+        solveBtn.disabled = true;
+        const started = Date.now();
+        job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
+        stopBtn.hidden = false;
+        try { return await job.promise; } finally { job = null; setBusy(false); }
+      },
+      onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
+    });
   }
 
   /** The decisions right after each action of a node: [{ token, label, actions: [{label, frequency}] }]. */
@@ -1235,7 +1269,7 @@ export function postflopPage() {
 
   /** Paint the hands that take one action with the range editor; the other actions share the rest as they did. */
   async function lockPaint(deco) {
-    const pick = await dialog({ title: 'Lock by painting', body: h('p', null, 'Which action\'s hands do you want to paint? Each combo\'s weight becomes how often it takes the action.'), buttons: [['Cancel', null], ...deco.map((a) => [a.label, a.index, ''])] });
+    const pick = await dialog({ title: 'Nodelock by painting', body: h('p', null, 'Which action\'s hands do you want to paint? Each combo\'s weight becomes how often it takes the action.'), buttons: [['Cancel', null], ...deco.map((a) => [a.label, a.index, ''])] });
     if (pick == null) return;
     const a = deco.find((x) => x.index === pick);
     const hands = (node.hands || []).filter((x) => x.weight > 0);
@@ -1263,10 +1297,10 @@ export function postflopPage() {
     const fitText = h('p', { class: 'small muted' }, FITS[fit]);
     const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; }, { label: 'Which hands change', small: true });
     const ok = await dialog({
-      title: 'Lock overall frequencies',
+      title: 'Nodelock overall frequencies',
       body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])),
         h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
-      buttons: [['Cancel', null], ['Lock and solve', true, 'primary']],
+      buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']],
     });
     if (!ok) return;
     const target = inputs.map((x) => Math.max(0, Number(x.value) || 0));
@@ -1287,7 +1321,7 @@ export function postflopPage() {
   async function lockHand(deco, name) {
     const cell = node.grid?.[name];
     const inputs = deco.map((a) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((cell?.strategy?.[a.index] ?? 0) * 100), style: { width: '80px' } }));
-    const ok = await dialog({ title: `Lock ${name}`, body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), h('p', { class: 'small muted' }, 'Every combo of the hand plays this mix; the other hands keep their solved strategy. The node is locked and solved again.')], buttons: [['Cancel', null], ['Lock and solve', true, 'primary']] });
+    const ok = await dialog({ title: `Nodelock ${name}`, body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), h('p', { class: 'small muted' }, 'Every combo of the hand plays this mix; the other hands keep their solved strategy. The decision is nodelocked and solved again.')], buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']] });
     if (!ok) return;
     const row = new Array(node.actions.length).fill(0);
     deco.forEach((a, i) => { row[a.index] = Math.max(0, Number(inputs[i].value) || 0); });
@@ -1333,7 +1367,7 @@ export function postflopPage() {
       solveInfo = r;
       store.set('postflop.handle', handle);
       store.set('postflop.solvedArgs', null);
-      store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: 'chip', file: path });
+      store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', file: path });
       stale.clear();
       solveTick++;
       locks.reset();
@@ -1342,7 +1376,7 @@ export function postflopPage() {
       treeFile = /\.theta$/i.test(path) ? path : null;
       treeAuto = null;
       markTree(false);
-      if (r.spot) { f = { ...f, board: r.spot.board ?? f.board, pot: r.spot.pot ?? f.pot, stack: r.spot.stack ?? f.stack }; store.set('postflop.form', f); drawForm(); }
+      if (r.spot) { f = spotForm(f, solveSpotFields(r.spot).fields); store.set('postflop.form', f); drawForm(); }
       history.length = 0;
       await go('r:0');
       if (simOn) showSims('r:0');
@@ -1535,6 +1569,7 @@ export function postflopPage() {
     if (e.key === 'Backspace') { back(); return true; }
     if (e.key === 'Home') { go('r:0'); return true; }
     if (e.key === 'l' && node.type === 'decision') { doLock({}); return true; }
+    if (e.key === 'n' && node.type === 'decision') { openPanel(decoOf(node)); return true; }
     if (e.key === 'q' && node.type === 'decision') { quiz(); return true; }
     if (e.key === 'v' && node.type === 'decision') { pair.toggle(); return true; }
     if (e.key === 'b' && node.type === 'decision') { setView(view === 'best' ? 'solved' : 'best'); return true; }

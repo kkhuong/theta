@@ -826,7 +826,8 @@ fn weighted(tab: &mut [f32], pre: u32, r: u32, tot: Df, d01: Df, d12: Df, u2: f3
 /// masses of rj and rj A over j's class-x hands avoiding h, and Jy those of rj also holding y. The Metal kernel walks
 /// k's hands holding h1 or h2 instead (two per y), so it takes the smaller range as k; here nothing depends on k's size.
 #[cube(launch)]
-#[allow(clippy::too_many_arguments)]
+// `manual_swap`: the kernel DSL has no `std::mem::swap`.
+#[allow(clippy::too_many_arguments, clippy::manual_swap)]
 pub fn term2(
     tlist: &[u32],
     tpay: &[u32],
@@ -1350,18 +1351,21 @@ struct Bufs {
     marks: Buf,
 }
 
+/// [`rank_table`]'s answer: the table, each (context, player)'s base in it, `gstr` with each group's row.
+type RankTable = (Vec<u32>, Vec<u32>, Vec<u32>);
+
 /// Per river context and player, for every strength any player holds there (a row) and card y (52: all), where that
 /// strength's class starts and ends among the player's hands holding y: `lo | hi << 16`, positions in the terminal
 /// table's kind (segment entries plus y). Returns the table, each (context, player)'s base in it, and `gstr` with each
 /// group's row in the high half. The shared plan's `rank` (the Metal kernel's) has no card 52, whose positions pass its 8
 /// bits: Metal searches there, while here one load beats a search (measured on NVIDIA).
-fn rank_table(p: &Plan3) -> Result<(Vec<u32>, Vec<u32>, Vec<u32>), String> {
+fn rank_table(p: &Plan3) -> Result<RankTable, String> {
     if p.tabg + 53 > 0xFFFF {
         return Err(format!("the 3-way terminal table has {} entries a kind, above 16 bits", p.tabg));
     }
     let mut gstr: Vec<u32> = p.gstr.iter().map(|&s| s as u32).collect();
     let (mut rank, mut base) = (vec![], Vec::with_capacity(p.ctxs.len()));
-    for cx in p.ctxs.chunks_exact(3) {
+    for cx in p.ctxs.as_chunks::<3>().0 {
         let groups = |c: &plan::CtxEntry| c.goff as usize..(c.goff + c.ng) as usize;
         let mut rows: Vec<u32> = cx.iter().flat_map(|c| p.gstr[groups(c)].iter().map(|&s| s as u32)).collect();
         rows.sort_unstable();
@@ -1723,12 +1727,12 @@ impl GpuMultiwayCubecl {
     pub fn eval_terminal(&mut self, at: u32, trav: u32, reach: [&[f32]; 3]) -> Result<Vec<f32>, String> {
         let v = self.plan.list[at as usize] as usize;
         assert!(self.plan.kind[v] == plan::TERM, "list entry {at} is not a terminal");
-        for q in 0..3 {
-            let n = reach[q].len() as u32;
-            let src = up_f32(&self.client, reach[q]);
+        for (q, row) in reach.iter().enumerate() {
+            let n = row.len() as u32;
+            let src = up_f32(&self.client, row);
             let o = self.plan.rr[v * 3 + q];
             put_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&src), arg(&self.b.reach), o, n);
-            let flag = up_u32(&self.client, &[reach[q].iter().any(|&x| x != 0.0) as u32]);
+            let flag = up_u32(&self.client, &[row.iter().any(|&x| x != 0.0) as u32]);
             let at = self.plan.nzi[v * 3 + q];
             put_u32::launch(&self.client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(1), arg(&flag), arg(&self.b.nz), at, 1);
         }

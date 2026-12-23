@@ -26,6 +26,7 @@ mod linestats;
 mod mode;
 mod nash;
 pub mod play;
+mod play_ops;
 pub mod postflop;
 use theta_study::spots::bunching as postflop_bunching;
 mod review;
@@ -295,18 +296,30 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_lock",
-            description: "Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): \
+            description: "Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): \
                           to its current strategy; to given frequencies for every hand, hand classes, single hands or all \
                           1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO \
-                          Wizard does. partial locks only the hands named. Or unlock it. Then solves again (a job reports \
+                          Wizard does. partial nodelocks only the hands named; all_runouts the same line on every turn and \
+                          river card (Pio's lock_line); earlier keeps earlier play as solved (none: the whole hand \
+                          re-solves; line, player, or streets: Pio's lock_up_to). Or unlock it, unlock_all, undo the last \
+                          edit (or one decision's: Pio's undo_edit), undo_all. Then solves again (a job reports \
                           progress), so the rest of the tree adapts, and returns the game values and the node before and \
                           after (compare).",
             input_schema: postflop::lock_schema(),
         },
         Operation {
             name: "postflop_locks",
-            description: "The locked nodes of an open postflop spot (by postflop_lock), as Pio paths.",
+            description: "The nodelocked decisions of an open postflop spot (by postflop_lock), as Pio paths, with who acts, \
+                          the nodelocked mix, whole or partial and (combos) which hands (Pio's show_locked_combos); those kept \
+                          as solved for earlier play (held); every nodelocked decision in the tree (in_tree); incentives.",
             input_schema: postflop::locks_schema(),
+        },
+        Operation {
+            name: "postflop_incentives",
+            description: "Per-action incentives at a decision of a postflop spot (Pio's set_incentives_node / _line, \
+                          show_incentives, clear_incentives): a bonus per action added while solving only, never to the \
+                          EVs reported. Without a line: the list.",
+            input_schema: postflop::incentives_schema(),
         },
         Operation {
             name: "postflop_save",
@@ -361,64 +374,11 @@ pub fn operations() -> Vec<Operation> {
     list.extend(simslib::operations());
     list.extend(postflop_study_operations());
     list.extend(postflop::exploit_operations());
-    list.extend(play_operations());
+    list.extend(play_ops::operations());
     list.extend(models::operations());
     cache::document(&mut list);
     mode::document(&mut list);
     list
-}
-
-/// Play vs theta (play/): a human plays heads-up no-limit hold'em against theta.
-fn play_operations() -> Vec<Operation> {
-    vec![
-        Operation {
-            name: "play_new",
-            description: "Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no \
-                          site connectors, no live assistance). Settings: effective stack 10-200bb, ante (regular or BB, \
-                          from the stack or on top), chip EV, theta's thinking time per decision (default 3 s) or fixed \
-                          iterations, seed (reproducible deals); or tournament (a heads-up freezeout: presets turbo, \
-                          hyper, live or your levels; stacks carry over, blinds rise by minutes or hands); resolve (safe \
-                          re-solving of off-tree sizes, default). Deals hand 1 (theta acts first if it is its turn) and \
-                          returns the table: cards, pot, stacks, legal actions with size presets, session stats, and the \
-                          session id (or the whole state with stateless). docs/reference/play.md.",
-            input_schema: play::new_schema(),
-        },
-        Operation {
-            name: "play_act",
-            description: "Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, \
-                          allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its \
-                          solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street \
-                          with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling \
-                          its mixed strategy. Returns the table as play_new.",
-            input_schema: play::act_schema(),
-        },
-        Operation {
-            name: "play_state",
-            description: "Play vs theta: the table and session stats of a session, without acting.",
-            input_schema: play::session_schema(serde_json::json!({})),
-        },
-        Operation {
-            name: "play_review",
-            description: "Play vs theta: review a hand (each of your decisions: theta's strategy for your combo, the EV \
-                          of every action from theta's solve at that node, your EV loss and a verdict; the range grid by \
-                          class; theta's decisions; the hand history in PokerStars format) or, without hand, the session: \
-                          bb/100 with a 95% interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's \
-                          thinking times.",
-            input_schema: play::review_schema(),
-        },
-        Operation {
-            name: "play_end",
-            description: "Play vs theta: end a session (final stats); delete removes its file.",
-            input_schema: play::end_schema(),
-        },
-        Operation {
-            name: "play_structures",
-            description: "Play vs theta: the tournament presets (turbo, hyper, live) for a setup form: name, starting \
-                          stack, level length and every level's blinds (sb, bb, ante, ante_type, the compact text \
-                          100/200(200) and the stack in big blinds).",
-            input_schema: play::structures_schema(),
-        },
-    ]
 }
 
 /// The study tools on solved postflop spots (postflop_study.rs).
@@ -468,6 +428,29 @@ fn postflop_study_operations() -> Vec<Operation> {
                           line, hand class and position, the hero's stats beside the solve's on the same decisions, the \
                           loss by day and each hand's replay data. Run it as a job.",
             input_schema: theta_study::myhands::schema(),
+        },
+        Operation {
+            name: "practice_round",
+            description: "Practice (after GTOpen 1.60): from a my_hands result, the leaks (decisions grouped by spot, hand class, \
+                          position, street or line, EV lost worst first) and a round of hands to play again from one leak or \
+                          all: the misses mixed with decisions played right, shuffled by seed; `only` deals given hands again \
+                          (Repeat my misses). Each hand has the table as faced and the choices most aggressive first; its \
+                          answer is for practice_grade. Nothing is solved.",
+            input_schema: theta_study::practice::round_schema(),
+        },
+        Operation {
+            name: "practice_grade",
+            description: "Practice: grade a pick on a practice_round hand with My Hands' grading (Theta's best action or one it \
+                          takes at least 10% of the time plays as Theta and costs 0): Theta's mix with each action's EV and \
+                          cost in bb, the hand's EV with the mix, EQ, EQR and pot odds, and what was played at the table.",
+            input_schema: theta_study::practice::grade_schema(),
+        },
+        Operation {
+            name: "practice_score",
+            description: "Practice: a round's score from its practice_grade answers (the first answer of each hand): hands \
+                          played as Theta, EV lost beside what the same decisions cost at the table, by spot, and the misses \
+                          to deal again.",
+            input_schema: theta_study::practice::score_schema(),
         },
         Operation {
             name: "postflop_best_size",
@@ -644,6 +627,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_lock" => postflop::lock(args),
         "postflop_save" => postflop::save(args),
         "postflop_locks" => postflop::locks(args),
+        "postflop_incentives" => postflop::incentives(args),
         "postflop_load" => postflop::load(args),
         "postflop_close" => postflop::close(args),
         "upi" => postflop::upi(args),
@@ -654,6 +638,9 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_study" => theta_study::postflop::study(args).map(Output::from),
         "postflop_quiz" => theta_study::postflop::quiz(args).map(Output::from),
         "postflop_report" => theta_study::postflop::report(args).map(Output::from),
+        "practice_round" => theta_study::practice::round(args).map(Output::from),
+        "practice_grade" => theta_study::practice::grade(args).map(Output::from),
+        "practice_score" => theta_study::practice::score(args).map(Output::from),
         "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
         "report_queue" => theta_study::report_queue::run(args).map(Output::from),
         "postflop_report_save" => theta_study::report_file::save(args).map(Output::from),

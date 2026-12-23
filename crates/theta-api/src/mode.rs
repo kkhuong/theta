@@ -1,4 +1,4 @@
-//! The study mode around the solve cache (theta-study's `mode`: Fast or Default, Kevin's spec 2026-12-17). Only the
+//! The study mode around the solve cache (theta-study's `mode`: Fast or Default, the owner's spec 2026-12-17). Only the
 //! orchestration is here: which arguments run, the Fast question's look-up of the Default answer in the cache, and
 //! the schema. What each mode means is theta-study's.
 
@@ -13,7 +13,7 @@ pub(crate) fn call(name: &str, args: &Value, m: Mode) -> Result<Output, String> 
         // Solved before in Default mode (a fast pack): that exact answer, at once.
         if let Some(c) = cache::Cache::from_env() {
             if let Some(mut hit) = c.answer(name, &dflt) {
-                mode::describe(name, m, Source::DefaultFromCache, &dflt, &mut hit.json, &mut hit.text);
+                mode::describe(name, m, Source::DefaultFromCache, &dflt, &mut hit.json, &mut hit.text)?;
                 return Ok(hit);
             }
         }
@@ -23,7 +23,7 @@ pub(crate) fn call(name: &str, args: &Value, m: Mode) -> Result<Output, String> 
         Mode::Fast => mode::fast_args(name, args)?,
     };
     let mut out = cache::through(name, &run, |a| crate::call_uncached(name, a))?;
-    mode::describe(name, m, Source::Asked, &run, &mut out.json, &mut out.text);
+    mode::describe(name, m, Source::Asked, &run, &mut out.json, &mut out.text)?;
     Ok(out)
 }
 

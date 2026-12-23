@@ -143,7 +143,7 @@ for f in "${files[@]}"; do
       [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
       todo+=("theta-postflop|gpu||gpu_subtree:: gpu_kernel:: gpu_split::") ;;
     crates/theta-postflop/src/*)
-      todo+=("theta-postflop|gpu-rt|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
+      todo+=("theta-postflop||arena simd:: fast::tests::showdown fast::tests::sweep|arena simd:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
     crates/theta-preflop/src/native/mapped.rs)
       todo+=("theta-preflop||native::mapped::|native::mapped::") ;;
     crates/theta-runtime/src/*)

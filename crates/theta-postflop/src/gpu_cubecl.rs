@@ -3,7 +3,7 @@
 //! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, or wgpu's Metal backend), WGSL,
 //! SPIR-V (Vulkan) or CUDA C++ at run time.
 //!
-//! The kernel is a line-for-line port of the hand-written WGSL kernel (`gpu_wgpu.wgsl`; the Metal original is
+//! The kernel is a line-for-line port of the hand-written WGSL kernel (`gpu_wgpu.wgsl`, retired 2026-12-22; the Metal original is
 //! `gpu_subtree.rs`) over the same host plan (`subtree_plan`) and the same table layout, so the arithmetic is the same
 //! operations in the same order: on one adapter, without fast math, it gives the WGSL kernel's bits. What differs:
 //! - WGSL's per-level `visit_D` functions (WGSL has no recursion) are one Rust function recursing on a comptime depth;
@@ -11,7 +11,7 @@
 //! - Rows (each thread's `HPT` hands) are local arrays passed by reference with an output array, not by value.
 //! - Module-level private variables are a `Ctx` struct.
 //!
-//! Since 2026-12-20 (Kevin: native Metal stays on the Mac, CubeCL is the GPU kernel everywhere else) `gpu_kernel`
+//! Since 2026-12-20 (the owner: native Metal stays on the Mac, CubeCL is the GPU kernel everywhere else) `gpu_kernel`
 //! routes `device: "gpu"` here off macOS (CUDA when built and its driver starts, else wgpu: Vulkan, DX12), and on the
 //! Mac with `THETA_GPU_KERNEL=cubecl` (CubeCL's native Metal runtime: the proxy measurement). [`device`] is the
 //! process's one device. The bench (`examples/cubecl_bench.rs`) and the tests compare it with the CPU kernel and the
@@ -25,6 +25,11 @@ pub use cubecl::__private::Runtime;
 
 use crate::subtree_plan::{self, Cut, Plan, PlanOptions};
 use crate::Game;
+use crate::subtree_plan::bounds;
+
+/// The plan, the shape and `bounds::check` for a solver.
+mod setup;
+use setup::{check, lens_of, mirrored, plan_of, shape_of};
 
 const ACTION: u32 = 0;
 const CHANCE: u32 = 1;
@@ -81,6 +86,11 @@ pub struct Shape {
     pub stoch: u32,
     /// The split terminal sums (`sweep`): every mass a pair (hi, lo), the workgroup rows sized for both halves.
     pub split: bool,
+    /// A suit-isomorphic (reduced) tree kept reduced (2026-12-22, the WGSL kernel's `MRSIZE > 1`, ported before its
+    /// retirement): a traverser's decision reads its children's values through the hands' orbits under the swaps its
+    /// board keeps (`Plan::orb`), and a chance node adds the left-out cards' values as its representatives' with the
+    /// traverser's suits swapped (`Plan::mir`, `Plan::perm`), through one more row of workgroup memory (`Wg::mr`).
+    pub mr: bool,
 }
 
 impl Shape {
@@ -141,6 +151,10 @@ struct Ctx {
     off_str: usize,
     n0: usize,
     n1: usize,
+    /// A reduced tree's tables in `tab` (`Plan::mir`, `Plan::perm`, `Plan::orb`; words 15-17).
+    off_mir: usize,
+    off_perm: usize,
+    off_orb: usize,
 }
 
 /// Where this thread's hands are in an 8-bit row (the native Metal kernel's `Keep`): `k` hands per action row and each
@@ -190,6 +204,8 @@ struct Wg {
     cf: Shared<[f32]>,
     /// The encoders' first and last entries of the row (8-bit: 0 and 1; 16-bit: the regrets' 0 and 1, the sums' 2 and 3).
     red: Shared<[f32]>,
+    /// A reduced tree's twins' values pass through this row (`Shape::mr`: `maxh` floats, else 1).
+    mr: Shared<[f32]>,
 }
 
 /// crate::fp8's code `c` with the row's scale `s` (`decode_one`): 0 for code 0, else the f32 with bits
@@ -1140,6 +1156,30 @@ fn visit(
                     }
                 }
                 visit(tab, regrets, ssum, vrow, fp8, sc8, bmat, c, wg, lays, ch, &ro2, &rt2, &mut cv, comptime!(d + 1), s);
+                if comptime!(s.mr) {
+                    // A reduced tree: each hand takes its orbit representative's value under the swaps this board
+                    // keeps, so the strategy stays symmetric (`subtree_plan::orbit_table`). Uniform: the node's mask.
+                    let sm = nd(tab, c, wg, v, 5usize) & 63;
+                    if travdec && sm != 0 {
+                        sync_cube();
+                        #[unroll]
+                        for q in 0..s.hpt {
+                            let h = c.lid + q * s.tg;
+                            if h < c.nt {
+                                wg.mr[h] = cv[q];
+                            }
+                        }
+                        sync_cube();
+                        let ob = c.off_orb + ((c.ct as usize) * 64 + sm as usize) * s.maxh;
+                        #[unroll]
+                        for q in 0..s.hpt {
+                            let h = c.lid + q * s.tg;
+                            if h < c.nt {
+                                cv[q] = wg.mr[tab[ob + h] as usize];
+                            }
+                        }
+                    }
+                }
                 if travdec {
                     #[unroll]
                     for q in 0..s.hpt {
@@ -1157,6 +1197,39 @@ fn visit(
                             acc[q] = x;
                         } else {
                             acc[q] = acc[q] + x;
+                        }
+                    }
+                }
+                if comptime!(s.mr) {
+                    // The cards a reduced tree left out whose representative is this child: its values with the
+                    // traverser's hands' suits swapped (the CPU's `chance_sum` mirrors), through workgroup memory.
+                    // Uniform: every thread reads the same list.
+                    let ml = nd(tab, c, wg, v, 5usize) & 0xFF_FFFF;
+                    if chance && ml != 0 {
+                        let ms = c.off_mir + ml as usize - 1;
+                        let mc = tab[ms] as usize;
+                        for j in 0..mc {
+                            let e = tab[ms + 1 + j];
+                            if (e & 255) == a as u32 {
+                                let pb = c.off_perm + ((c.ct as usize) * 6 + ((e >> 8) & 255) as usize) * s.maxh;
+                                let mcard = e >> 16;
+                                sync_cube();
+                                #[unroll]
+                                for q in 0..s.hpt {
+                                    let h = c.lid + q * s.tg;
+                                    if h < c.nt {
+                                        wg.mr[h] = cv[q];
+                                    }
+                                }
+                                sync_cube();
+                                #[unroll]
+                                for q in 0..s.hpt {
+                                    let h = c.lid + q * s.tg;
+                                    if h < c.nt && !holds(hand_of(tab, c.off_hands, c.toff, c.nt, h), mcard) {
+                                        acc[q] = acc[q] + wg.mr[tab[pb + h] as usize];
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1298,6 +1371,7 @@ fn walk(
         tn: Shared::<[u32]>::new_slice(comptime!(max(s.ncap * 8, 1))),
         cf: Shared::<[f32]>::new_slice(comptime!(max(s.ncap * 4, 1))),
         red: Shared::<[f32]>::new_slice(4usize),
+        mr: Shared::<[f32]>::new_slice(comptime!(if s.mr { s.maxh } else { 1 })),
     };
     let ct = trav;
     let mut nt = n0 as usize;
@@ -1348,6 +1422,9 @@ fn walk(
         off_str: tab[13] as usize,
         n0: n0 as usize,
         n1: n1 as usize,
+        off_mir: tab[15] as usize,
+        off_perm: tab[16] as usize,
+        off_orb: tab[17] as usize,
     };
     if comptime!(s.poison) {
         // Tests: garbage in all of workgroup memory first (`Shape::poison`).
@@ -1543,16 +1620,16 @@ fn sweep_floats(maxh: usize, split: bool) -> usize {
 }
 
 /// Workgroup memory bytes of the kernel (as the WGSL kernel counts them).
-fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize, split: bool) -> usize {
+fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize, split: bool, mirrors: bool) -> usize {
     let k = 1 + split as usize;
-    [nb * sweep_floats(maxh, split), k * tg, k * tg.div_ceil(32), k * 52 * parts, 3, 4].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
+    [nb * sweep_floats(maxh, split), k * tg, k * tg.div_ceil(32), k * 52 * parts, 3, 4, if mirrors { maxh } else { 1 }].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
 }
 
 /// The one table of u32 words the kernel reads (the WGSL kernel's layout: a header with each table's offset, words 0
 /// to 14, then the tables; word 10, each unit's showdown layout, is the native Metal kernel's `ulay`; 11-13 the 8-bit
 /// rows' `lo8` / `lt8` and exact bunching's strengths; 14 the locks (`Plan::lk`)).
 fn table(plan: &Plan, strength: &[u32]) -> Vec<u32> {
-    let mut tab: Vec<u32> = vec![0; 15];
+    let mut tab: Vec<u32> = vec![0; 18];
     let mut slot = 0usize;
     let mut put = |words: Vec<u32>, tab: &mut Vec<u32>| {
         tab[slot] = tab.len() as u32;
@@ -1590,16 +1667,37 @@ fn table(plan: &Plan, strength: &[u32]) -> Vec<u32> {
     put(strength.to_vec(), &mut tab);
     // Word 14: the locks.
     put(plan.lk.iter().map(|v| v.to_bits()).collect(), &mut tab);
+    // Words 15-17: a reduced tree's left-out cards, the suit swaps' hand permutations and the orbits (`Shape::mr`;
+    // empty for a full tree).
+    let mirrors = mirrored(plan);
+    put(plan.mir.clone(), &mut tab);
+    put(if mirrors { plan.perm.clone() } else { vec![] }, &mut tab);
+    put(if mirrors { plan.orb.clone() } else { vec![] }, &mut tab);
     tab.push(0);
     tab
 }
 
-fn bytes_u32(x: &[u32]) -> Vec<u8> {
-    x.iter().flat_map(|w| w.to_le_bytes()).collect()
+// Host <-> device bytes without a copy (audit 2026-12-22, E3): every GPU CubeCL targets is little-endian, as the host
+// (`cast_slice` reinterprets in place); a read whose bytes are not 4-aligned falls back to a copy.
+#[cfg(target_endian = "big")]
+compile_error!("the CubeCL kernel's buffers are little-endian host memory");
+
+fn bytes_u32(x: &[u32]) -> &[u8] {
+    bytemuck::cast_slice(x)
 }
 
-fn bytes_f32(x: &[f32]) -> Vec<u8> {
-    x.iter().flat_map(|w| w.to_le_bytes()).collect()
+fn bytes_f32(x: &[f32]) -> &[u8] {
+    bytemuck::cast_slice(x)
+}
+
+/// `b` read as floats: in place when aligned, else copied.
+fn floats(b: &[u8]) -> std::borrow::Cow<'_, [f32]> {
+    bytemuck::try_cast_slice(b).map_or_else(|_| std::borrow::Cow::Owned(f32_of(b)), std::borrow::Cow::Borrowed)
+}
+
+/// `b` read as words: in place when aligned, else copied.
+fn words(b: &[u8]) -> std::borrow::Cow<'_, [u32]> {
+    bytemuck::try_cast_slice(b).map_or_else(|_| std::borrow::Cow::Owned(u32_of(b)), std::borrow::Cow::Borrowed)
 }
 
 fn f32_of(b: &[u8]) -> Vec<f32> {
@@ -1624,6 +1722,68 @@ pub struct Variant {
     pub f32_sums: bool,
     /// `Shape::poison` (tests).
     pub poison: bool,
+    /// CubeCL's unchecked launch (None: `THETA_CUBECL_UNCHECKED=1`); only for a plan that passes `bounds::check`.
+    pub unchecked: Option<bool>,
+    /// Bytes of one upload or readback chunk of the f32 rows (tests; None: [`CHUNK`]).
+    pub chunk: Option<usize>,
+}
+
+/// Most bytes of one upload or readback chunk of the f32 rows (2026-12-22, the retired WGSL kernel's rule): the rows go
+/// between the game and the device chunk by chunk, each chunk waited for, so a copy never holds a second whole set of
+/// rows on the host (a big flop's peak footprint).
+pub const CHUNK: usize = 32 << 20;
+
+/// The game's f32 rows (8-bit and 16-bit rows are elsewhere) sorted by their packed offset (`Plan::act_roff`, floats):
+/// (offset, the regret row, the sum row). The last-iterate mode: the row that holds the regrets (`strat_sum` while
+/// parked) and no sums. The same pre-order walk as `Plan::scatter_rows`.
+type Rows<'g> = Vec<(usize, &'g mut [f32], &'g mut [f32])>;
+fn rows_of<'g>(plan: &Plan, game: &'g mut Game) -> Rows<'g> {
+    let mut out: Rows<'g> = Vec::with_capacity(plan.act_roff.len());
+    let mut stack: Vec<&'g mut crate::tree::Node> = vec![&mut game.root];
+    let mut k = 0usize;
+    while let Some(node) = stack.pop() {
+        match node {
+            crate::tree::Node::Action(a) => {
+                let off = plan.act_roff[k] as usize;
+                k += 1;
+                let crate::tree::ActionNode { regrets, strat_sum, children, packed, .. } = &mut **a;
+                if packed.is_none() {
+                    if plan.li {
+                        let row = if regrets.is_empty() { &mut strat_sum[..] } else { &mut regrets[..] };
+                        out.push((off, row, &mut []));
+                    } else {
+                        out.push((off, &mut regrets[..], &mut strat_sum[..]));
+                    }
+                }
+                stack.extend(children.iter_mut().rev());
+            }
+            crate::tree::Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
+            _ => {}
+        }
+    }
+    debug_assert_eq!(k, plan.act_roff.len());
+    out.sort_unstable_by_key(|r| r.0);
+    out
+}
+
+/// The rows (of `rows`, sorted) that meet the floats `[lo, lo + n)`, as an index range.
+fn rows_in(rows: &Rows, lo: usize, n: usize) -> std::ops::Range<usize> {
+    let a = rows.partition_point(|r| r.0 + r.1.len().max(r.2.len()) <= lo);
+    let b = rows.partition_point(|r| r.0 < lo + n);
+    a..b.max(a)
+}
+
+/// The part of a row at `off` inside the floats `[lo, lo + n)`: (start in the row, start in the chunk, floats).
+fn overlap(off: usize, len: usize, lo: usize, n: usize) -> Option<(usize, usize, usize)> {
+    let a = off.max(lo);
+    let b = (off + len).min(lo + n);
+    (a < b).then(|| (a - off, a - lo, b - a))
+}
+
+/// The floats `[lo, lo + n)` of a buffer of `total` floats (its logical length: never `Handle::size()`, which can be
+/// the padded allocation and gave short reads, audit 2026-12-22).
+fn span(h: &Handle, lo: usize, n: usize, total: usize) -> Handle {
+    h.clone().offset_start(4 * lo as u64).offset_end(4 * (total - lo - n) as u64)
 }
 
 /// The subtree-major solver on a CubeCL runtime `R` (same interface as the wgpu and Metal subtree solvers).
@@ -1636,6 +1796,11 @@ pub struct CubeclSolver {
     ssum_len: usize,
     vrow: Handle,
     vrow_len: usize,
+    /// The value rows `iterate` checks for proof of work (every unit root's, the top root's: player 1's rows, the last
+    /// pass), as float ranges of the value-row buffer.
+    proof: Vec<(usize, usize)>,
+    /// `UNWRITTEN` marks for the value rows, made once (`iterate` uploads them before every step).
+    marks: Vec<f32>,
     /// The compact storage's 8-bit rows (u32 words, four codes each) and their scales; exact bunching's matrices. One
     /// word or float when the tree has none.
     fp8: Handle,
@@ -1649,8 +1814,36 @@ pub struct CubeclSolver {
     iteration: u32,
     /// Why the terminal sums are plain f32 on this device (`None`: they are split).
     sums_note: Option<String>,
-    /// `THETA_CUBECL_UNCHECKED=1`: CubeCL's unchecked launch (no bounds checks in the kernel; an A/B only).
+    /// `THETA_CUBECL_UNCHECKED=1` (or `Variant::unchecked`) and a plan that passed `bounds::check`: CubeCL's unchecked
+    /// launch (no bounds checks in the kernel). Off by default (the owner's call, results/gpu_cubecl_unchecked_2026-12-22).
     unchecked: bool,
+    /// Bytes of one readback chunk of the f32 rows (`CHUNK`; `Variant::chunk` in tests).
+    chunk: usize,
+}
+
+/// The game's f32 rows into `bufs` (regrets, sums; `entries` floats each, the sums only with sums), one chunk of at
+/// most `chunk` bytes at a time, each written and waited for before the next is built.
+fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2], entries: usize, chunk: usize) -> Result<(), String> {
+    let per = (chunk / 4).max(1);
+    let rows = rows_of(plan, game);
+    let sets: &[(bool, &Handle)] = if plan.li { &[(false, bufs[0])] } else { &[(false, bufs[0]), (true, bufs[1])] };
+    for &(sums, h) in sets {
+        let mut lo = 0usize;
+        while lo < entries {
+            let n = per.min(entries - lo);
+            let mut v = vec![0f32; n];
+            for (off, r, s) in &rows[rows_in(&rows, lo, n)] {
+                let row: &[f32] = if sums { s } else { r };
+                if let Some((a, b, m)) = overlap(*off, row.len(), lo, n) {
+                    v[b..b + m].copy_from_slice(&row[a..a + m]);
+                }
+            }
+            client.write(&span(h, lo, n, entries), cubecl::bytes::Bytes::from_elems(v));
+            block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))?;
+            lo += n;
+        }
+    }
+    Ok(())
 }
 
 /// The client of runtime `R`'s default device.
@@ -1662,30 +1855,94 @@ where
 }
 
 /// A client of CubeCL's wgpu runtime on a device Theta requests itself, with no optional features and the adapter's
-/// limits (the adapter named like `THETA_GPU_ADAPTER`, else the first discrete, then integrated GPU). CubeCL's own
-/// device request asks for every feature the adapter lists, which Runpod's partly mounted NVIDIA driver refuses
-/// ("Initialization of an object has failed") while Theta's minimal request works.
+/// limits (the adapter [`pick_adapter`] chooses). CubeCL's own device request asks for every feature the adapter
+/// lists, which Runpod's partly mounted NVIDIA driver refuses ("Initialization of an object has failed") while
+/// Theta's minimal request works.
 pub fn wgpu_client_minimal() -> Result<Client, String> {
     wgpu_client_minimal_backend().map(|(c, _)| c)
 }
+
+/// What [`pick_adapter`] knows of a wgpu adapter: its name, its kind and its backend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdapterKind {
+    Discrete,
+    Integrated,
+    Virtual,
+    /// A software adapter (Mesa lavapipe / llvmpipe, WARP).
+    Cpu,
+    Other,
+}
+
+/// The adapter to use among `adapters` (name, kind, backend name as wgpu prints it: "Vulkan", "Metal", "Dx12", "Gl"):
+/// the one whose name contains `want` (`THETA_GPU_ADAPTER`, case ignored; none: an error listing what was found),
+/// else the best kind, discrete, integrated, virtual, then software (`fallback`, `THETA_GPU_FALLBACK=1`: software
+/// first), and for the same kind Vulkan, then Metal, then DX12 (DX12 needs DXC). GL adapters are never chosen
+/// unless named. The rule of the retired WGSL kernel's adapter choice, kept for CubeCL (2026-12-22).
+pub fn pick_adapter(adapters: &[(String, AdapterKind, String)], want: Option<&str>, fallback: bool) -> Result<usize, String> {
+    let found = || adapters.iter().map(|(n, _, b)| format!("{n} ({b})")).collect::<Vec<_>>().join(", ");
+    if adapters.is_empty() {
+        return Err("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)".into());
+    }
+    if let Some(w) = want.map(str::to_ascii_lowercase).filter(|w| !w.is_empty()) {
+        return adapters
+            .iter()
+            .position(|(n, _, _)| n.to_ascii_lowercase().contains(&w))
+            .ok_or_else(|| format!("CubeCL wgpu: no adapter named like {w:?} (THETA_GPU_ADAPTER; found: {})", found()));
+    }
+    let rank = |(_, kind, backend): &(String, AdapterKind, String)| {
+        let k = match kind {
+            AdapterKind::Cpu if fallback => -1,
+            AdapterKind::Discrete => 0,
+            AdapterKind::Integrated => 1,
+            AdapterKind::Virtual => 2,
+            AdapterKind::Cpu => 3,
+            AdapterKind::Other => 4,
+        };
+        let b = match backend.to_ascii_lowercase().as_str() {
+            "vulkan" => 0,
+            "metal" => 1,
+            "dx12" => 2,
+            _ => 3,
+        };
+        (k, b)
+    };
+    adapters
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| matches!(a.2.to_ascii_lowercase().as_str(), "vulkan" | "metal" | "dx12"))
+        .min_by_key(|(_, a)| rank(a))
+        .map(|(i, _)| i)
+        .ok_or_else(|| format!("CubeCL wgpu: no Vulkan, Metal or DX12 adapter (found: {})", found()))
+}
+
+/// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
+static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
 fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     use cubecl::wgpu::wgpu;
     let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
-    let all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
-    let want = std::env::var("THETA_GPU_ADAPTER").ok().filter(|s| !s.is_empty()).map(|s| s.to_ascii_lowercase());
-    let rank = |a: &wgpu::Adapter| match a.get_info().device_type {
-        wgpu::DeviceType::DiscreteGpu => 0,
-        wgpu::DeviceType::IntegratedGpu => 1,
-        _ => 2,
-    };
-    let adapter = match &want {
-        Some(w) => all.into_iter().find(|a| a.get_info().name.to_ascii_lowercase().contains(w.as_str())),
-        None => all.into_iter().min_by_key(rank),
-    }
-    .ok_or("CubeCL wgpu: no adapter")?;
+    let mut all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let described: Vec<(String, AdapterKind, String)> = all
+        .iter()
+        .map(|a| {
+            let i = a.get_info();
+            let kind = match i.device_type {
+                wgpu::DeviceType::DiscreteGpu => AdapterKind::Discrete,
+                wgpu::DeviceType::IntegratedGpu => AdapterKind::Integrated,
+                wgpu::DeviceType::VirtualGpu => AdapterKind::Virtual,
+                wgpu::DeviceType::Cpu => AdapterKind::Cpu,
+                wgpu::DeviceType::Other => AdapterKind::Other,
+            };
+            (i.name.clone(), kind, format!("{:?}", i.backend))
+        })
+        .collect();
+    let want = std::env::var("THETA_GPU_ADAPTER").ok();
+    let fallback = std::env::var("THETA_GPU_FALLBACK").is_ok_and(|v| v == "1");
+    let pick = pick_adapter(&described, want.as_deref(), fallback)?;
+    WGPU_SOFTWARE.store(described[pick].1 == AdapterKind::Cpu, std::sync::atomic::Ordering::Relaxed);
+    let adapter = all.swap_remove(pick);
     let backend = adapter.get_info().backend;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("theta cubecl"),
@@ -1738,8 +1995,8 @@ impl CubeBuf {
         let len = n.max(1);
         let mut bytes = vec![0u8; len * 4];
         bytes[..n * 4].par_chunks_mut(1 << 20).enumerate().for_each(|(c, out)| {
-            for (i, w) in out.chunks_exact_mut(4).enumerate() {
-                w.copy_from_slice(&f((c << 18) + i).to_le_bytes());
+            for (i, w) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                *w = f((c << 18) + i).to_le_bytes();
             }
         });
         CubeBuf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)), len }
@@ -1753,7 +2010,7 @@ impl CubeBuf {
     /// The whole buffer, as f32.
     pub(crate) fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
         let bytes = client.read_one(self.h.clone()).map_err(|e| format!("CubeCL: {e:?}"))?;
-        Ok(bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+        Ok(bytes.as_chunks::<4>().0.iter().map(|&c| f32::from_le_bytes(c)).collect())
     }
 
     /// The buffer as a launch argument.
@@ -1820,7 +2077,9 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     let id = &c.properties().identity;
                     let name = if id.name.is_empty() { c.name().to_string() } else { id.name.clone() };
                     let lower = name.to_ascii_lowercase();
-                    let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s));
+                    // By name, and (wgpu) by the adapter's own kind: a CPU adapter is software whatever its name.
+                    let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s))
+                        || (r == "wgpu" && WGPU_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed));
                     let fallback = (!failed.is_empty()).then(|| failed.join("; "));
                     if let Some(f) = &fallback {
                         eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
@@ -1888,7 +2147,12 @@ impl CubeclSolver {
     /// `with_options` with the kernel's variant chosen (tests, A/Bs); `Variant::default()` reads the environment.
     pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, String> {
         // The compact storage's 8-bit rows, exact bunching and the 16-bit storage too (2026-12-21); locks run elsewhere.
-        let li = subtree_plan::prepare_full(game, true, true, false, true)?;
+        // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
+        // bunching (its terminals' matrices are the full tree's) and in the 16-bit storage (theta-study's
+        // `gpu_solves_reduced` counts both as the full tree).
+        let keep_reduced = game.bunching().is_none() && !game.is_compressed();
+        let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
+        let mirrors = game.is_isomorphic();
         // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
         // the CPU since the split sums' kernel changes (GPU CI 51074117589 and 51176964601), with or without the probe;
         // f32 storage there, and 16-bit on Metal, lavapipe and wgpu on Metal, match. Refused until it is found.
@@ -1912,7 +2176,7 @@ impl CubeclSolver {
         let wg_limit = variant.wg_limit.map_or(props.hardware.max_shared_memory_size, |w| w.min(props.hardware.max_shared_memory_size));
         // Workgroup memory: the sweep rows (two sets when 128 cached node records still fit beside them, as the native
         // kernel), then as many cached node records (8 words) and terminal coefficients (4 floats) as fit.
-        // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (Kevin's rule: GPU changes ship on by
+        // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (the owner's rule: GPU changes ship on by
         // default only when measured better); the bits are the same either way (tests). Never on WARP (Windows' software
         // D3D12 adapter): there the cached kernel gave wrong values on a turn (exploitability 51.5 for 4.89, depending on
         // which kernels ran before it in the process) and one variant of it hung, while Metal, wgpu on Metal and lavapipe
@@ -1920,7 +2184,7 @@ impl CubeclSolver {
         let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1")) && !is_warp(&client);
         let per_node = if cache { 48 } else { 0 };
         // The split sums where both halves fit and the device's arithmetic passes the probe; else the f32 sums, and why.
-        let wide = workgroup_bytes(maxh, tg, 1, parts, true);
+        let wide = workgroup_bytes(maxh, tg, 1, parts, true, mirrors);
         let sums_note = if !subtree_plan::split_sums() || variant.f32_sums {
             Some("f32 terminal sums asked for".to_string())
         } else if game.bunching().is_some() {
@@ -1936,8 +2200,8 @@ impl CubeclSolver {
             crate::gpu_df_cube::df_refusal(&client).map(|why| format!("f32 terminal sums: {why}"))
         };
         let split = sums_note.is_none();
-        let nb = if workgroup_bytes(maxh, tg, 2, parts, split) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
-        let need = workgroup_bytes(maxh, tg, nb, parts, split);
+        let nb = if workgroup_bytes(maxh, tg, 2, parts, split, mirrors) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
+        let need = workgroup_bytes(maxh, tg, nb, parts, split, mirrors);
         if need > wg_limit {
             return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"));
         }
@@ -1945,49 +2209,10 @@ impl CubeclSolver {
         let ncap = if cache { wg_limit.saturating_sub(need + 32) / 48 } else { 0 };
         let order = subtree_plan::preorder(game);
         let cap = if ncap > 0 { ncap } else { usize::MAX };
-        let plan = Plan::build(game, &order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true })?;
-        let mut plan = plan;
+        let (plan, bun) = plan_of(game, &order, units, cap, li)?;
         debug_assert_eq!(plan.maxh, maxh);
-        let bun = subtree_plan::bunching_tables(game, &order, &plan)?;
-        if let Some(b) = &bun {
-            // A terminal's board matrix in its record's `roff` (unused by terminals otherwise).
-            for (g, &m) in plan.nodes.iter_mut().zip(&b.term_mat) {
-                if m != u32::MAX {
-                    g.roff = m;
-                }
-            }
-        }
-        let rows8 = plan.sc8.len();
-        let sweep = sweep_floats(maxh, split);
-        let shape = Shape {
-            tg,
-            hpt,
-            maxh,
-            amax: plan.amax,
-            dmax: plan.depth + 2,
-            nb,
-            sweep,
-            parts,
-            nct: 52 * parts,
-            ng: tg.div_ceil(32),
-            li,
-            // Levels below a walk's start (a unit root, or the top tree's root), as the native kernel's DREL.
-            levels: plan.drel,
-            plane,
-            nsg: tg / 32,
-            ncb: 52usize.div_ceil((tg / 32).max(1)),
-            ncap,
-            wrows: nb * sweep / maxh.max(1),
-            locks: !plan.lk.is_empty(),
-            poison: variant.poison,
-            r8: rows8 > 0,
-            bx: bun.is_some(),
-            r16: !plan.sc16.is_empty(),
-            stoch: crate::tree::stochastic_mode() as u32,
-            split,
-        };
+        let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
-        let (r, sums) = plan.gather_rows(&order);
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
         let w16 = if shape.r16 { vec![] } else { plan.gather_fp8(&order) };
         let (r16, s16) = if shape.r16 { plan.gather_fp16(&order) } else { (vec![], vec![]) };
@@ -2001,31 +2226,50 @@ impl CubeclSolver {
         }
         fp8.resize(fp8.len().max(1), 0);
         sc8.resize(sc8.len().max(1), 0.0);
-        let mats: Vec<f32> = match bun {
-            Some(b) => b.mats,
-            None => vec![0.0],
+        // The matrices move into their buffer; the rest of the tables stay for `bounds::check` (which reads the
+        // matrices' length from `lens.bmat`).
+        let (mats, bun) = match bun {
+            Some(mut b) => (std::mem::take(&mut b.mats), Some(b)),
+            None => (vec![0.0], None),
+        };
+        // The unchecked launch only for a plan whose every index is in range (`bounds::check`); any other plan runs
+        // checked, saying why (a debug build stops: a plan that fails is a planner bug).
+        let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
+        let unchecked = want_unchecked && {
+            match check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len())) {
+                Ok(()) => true,
+                Err(e) => {
+                    debug_assert!(false, "{e}");
+                    eprintln!("theta: {e}: the CubeCL kernel runs bounds-checked");
+                    false
+                }
+            }
         };
         let page = client.properties().memory.max_page_size;
         if 4 * mats.len() as u64 > page {
             return Err(format!("CubeCL: exact bunching's weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000));
         }
         let entries = plan.entries.max(1);
-        let mut r = r;
-        r.resize(entries, 0.0);
         let ssum_len = if li { 4 } else { entries };
-        let mut sums = sums;
-        sums.resize(ssum_len, 0.0);
         let vrow_len = (plan.slots as usize * maxh).max(4);
+        let top = (!plan.single).then_some(0u32);
+        let proof: Vec<(usize, usize)> = plan.units.iter().copied().chain(top).map(|v| {
+            let at = plan.nodes[v as usize].vslot as usize * maxh;
+            (at, at + plan.n[1] as usize)
+        }).collect();
+        let marks = vec![crate::gpu_fault::UNWRITTEN; vrow_len];
         let tab_h = client.create_from_slice(&bytes_u32(&tab));
-        let regrets = client.create_from_slice(&bytes_f32(&r));
-        let ssum = client.create_from_slice(&bytes_f32(&sums));
+        // The f32 rows chunk by chunk (`CHUNK`); the last-iterate mode's sums are a 4-float stub.
+        let regrets = client.empty(4 * entries);
+        let ssum = if li { client.create_from_slice(&bytes_f32(&[0.0; 4])) } else { client.empty(4 * entries) };
+        upload_rows(&client, &plan, game, [&regrets, &ssum], entries, variant.chunk.unwrap_or(CHUNK))?;
         let vrow = client.create_from_slice(&bytes_f32(&vec![0f32; vrow_len]));
         let (fp8_len, sc8_len, bmat_len) = (fp8.len(), sc8.len(), mats.len());
         let fp8 = client.create_from_slice(&bytes_u32(&fp8));
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked: std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1") })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
     }
 
     pub fn cut(&self) -> &Cut {
@@ -2067,14 +2311,14 @@ impl CubeclSolver {
     /// error (the device's, a panic of the runtime, or no trace of the work: `crate::gpu_fault`) leaves the rows
     /// unusable.
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
-        use crate::gpu_fault::{next, written, Fault, INJECTED, UNWRITTEN};
+        use crate::gpu_fault::{next, written, Fault, INJECTED};
         if count == 0 {
             return Ok(());
         }
         let fault = next();
         no_panic(|| {
             // The value rows are rewritten by every pass: a fresh buffer of marks, checked after the step.
-            self.vrow = self.client.create_from_slice(&bytes_f32(&vec![UNWRITTEN; self.vrow_len]));
+            self.vrow = self.client.create_from_slice(bytes_f32(&self.marks));
             if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
                 self.launch(count);
             }
@@ -2082,13 +2326,10 @@ impl CubeclSolver {
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
                 return Err(format!("CubeCL: {INJECTED}"));
             }
-            let rows = f32_of(&self.client.read_one(self.vrow.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-            // The last pass is player 1's: every unit root's row, and the tree root's.
-            let top = (!self.plan.single).then_some(0u32);
-            self.plan.units.iter().copied().chain(top).try_for_each(|v| {
-                let at = self.plan.nodes[v as usize].vslot as usize * self.plan.maxh;
-                written(&rows[at..at + self.plan.n[1] as usize], "the subtrees' values")
-            })
+            // The last pass is player 1's: every unit root's row, and the tree root's (read in place).
+            let b = self.read(&self.vrow)?;
+            let rows = floats(&b);
+            self.proof.iter().try_for_each(|&(a, z)| written(&rows[a..z], "the subtrees' values"))
         })
     }
 
@@ -2118,9 +2359,11 @@ impl CubeclSolver {
                     let count = if top == 1 { 1 } else { units };
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's
                     // own, made in `with_options` from vectors of exactly those lengths (tab_len words, entries, the
-                    // sums' and value rows' lengths), never resized. The default launch is CubeCL's checked one
-                    // (bounds checks in the kernel); `launch_unchecked` (THETA_CUBECL_UNCHECKED=1, an A/B only) relies
-                    // on the tables' indices being in range, which the differential tests exercise.
+                    // sums' and value rows' lengths), never resized (`iterate` remakes the value rows at `vrow_len`).
+                    // The default launch is CubeCL's checked one (bounds checks in the kernel); `launch_unchecked`
+                    // (THETA_CUBECL_UNCHECKED=1) runs only when `bounds::check` proved every index the kernel computes
+                    // from this plan in range against these lengths (`with_variant`), with the checked = unchecked
+                    // differential tests (tests::solves) as the second net.
                     unsafe {
                         if self.unchecked {
                             walk::launch_unchecked(
@@ -2176,30 +2419,61 @@ impl CubeclSolver {
         no_panic(|| self.read_back(game))
     }
 
+    /// One buffer's bytes (CubeCL's read; the device's error, if any, as a string).
+    fn read(&self, h: &Handle) -> Result<impl std::ops::Deref<Target = [u8]>, String> {
+        self.client.read_one(h.clone()).map_err(|e| format!("CubeCL: {e:?}"))
+    }
+
+    /// The f32 rows (the regrets and / or the sums) chunk by chunk (`CHUNK`), straight from the device into the game's
+    /// rows: no whole-tree host copy.
+    fn read_rows(&self, game: &mut Game, regrets: bool, sums: bool) -> Result<(), String> {
+        game.unpark_last_iterate();
+        let total = self.plan.entries.max(1);
+        let per = (self.chunk / 4).max(1);
+        let mut rows = rows_of(&self.plan, game);
+        let sets = [(false, &self.regrets, regrets), (true, &self.ssum, sums)];
+        for (is_sums, h, want) in sets {
+            if !want {
+                continue;
+            }
+            let mut lo = 0usize;
+            while lo < self.plan.entries {
+                let n = per.min(self.plan.entries - lo);
+                let b = self.read(&span(h, lo, n, total))?;
+                let got = floats(&b);
+                if got.len() != n {
+                    return Err(format!("CubeCL: read {} floats of a chunk of {n}", got.len()));
+                }
+                let range = rows_in(&rows, lo, n);
+                for (off, r, s) in &mut rows[range] {
+                    let row: &mut [f32] = if is_sums { s } else { r };
+                    if let Some((a, b, m)) = overlap(*off, row.len(), lo, n) {
+                        row[a..a + m].copy_from_slice(&got[b..b + m]);
+                    }
+                }
+                lo += n;
+            }
+        }
+        Ok(())
+    }
+
     fn read_back(&self, game: &mut Game) -> Result<(), String> {
-        let mut r = f32_of(&self.client.read_one(self.regrets.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-        r.truncate(self.plan.entries);
-        let s = if self.plan.li {
-            vec![]
-        } else {
-            let mut s = f32_of(&self.client.read_one(self.ssum.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-            s.truncate(self.plan.entries);
-            s
-        };
-        self.plan.scatter_rows(game, &r, &s);
+        self.read_rows(game, true, !self.plan.li)?;
         if !self.plan.sc8.is_empty() {
-            let words = u32_of(&self.client.read_one(self.fp8.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
+            let wb = self.read(&self.fp8)?;
+            let words = words(&wb);
             let mut w16: Vec<i16> = words.iter().flat_map(|&w| [w as u16 as i16, (w >> 16) as u16 as i16]).collect();
             w16.truncate(self.plan.fp8_len);
-            let sc = f32_of(&self.client.read_one(self.sc8.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-            self.plan.scatter_fp8(game, &w16, &sc);
+            let cb = self.read(&self.sc8)?;
+            self.plan.scatter_fp8(game, &w16, &floats(&cb));
         }
         if self.shape.r16 {
-            let mut words = u32_of(&self.client.read_one(self.fp8.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
-            words.truncate(self.plan.fp16_len);
+            let wb = self.read(&self.fp8)?;
+            let words = &words(&wb)[..self.plan.fp16_len];
             let r16: Vec<i16> = words.iter().map(|&w| w as u16 as i16).collect();
             let s16: Vec<u16> = words.iter().map(|&w| (w >> 16) as u16).collect();
-            let sc = f32_of(&self.client.read_one(self.sc8.clone()).map_err(|e| format!("CubeCL: {e:?}"))?);
+            let cb = self.read(&self.sc8)?;
+            let sc = floats(&cb);
             let (rs, ss): (Vec<f32>, Vec<f32>) = sc.chunks_exact(2).map(|p| (p[0], p[1])).unzip();
             self.plan.scatter_fp16(game, Some((&r16, &s16)), &rs, &ss);
         }
@@ -2207,8 +2481,19 @@ impl CubeclSolver {
         Ok(())
     }
 
+    /// The strategy sums (what a run's strategy reads between chunks) and the iteration count into `game`. The sums
+    /// mode reads only the sums (half the bytes of `write_back`; the game's regrets stay as they were until
+    /// `write_back` / `finish`); the last-iterate mode (its strategy is the regrets) and 16-bit rows (regret and sum
+    /// in one word) read everything.
     pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
-        self.write_back(game)
+        if self.plan.li || self.shape.r16 {
+            return self.write_back(game);
+        }
+        no_panic(|| {
+            self.read_rows(game, false, true)?;
+            game.iteration = self.iteration;
+            Ok(())
+        })
     }
 
     pub fn finish(self, game: &mut Game) -> Result<(), String> {
@@ -2217,543 +2502,4 @@ impl CubeclSolver {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::cards::parse_board;
-    use crate::range::Range;
-    use crate::tree::{Node, TreeConfig};
-
-    /// Whole solves against the CPU and native Metal kernels (this file keeps the encoder tests and the shared helpers).
-    mod solves;
-
-    fn game(board: &str, bets: &[f64], cap: u32, wide: bool) -> Game {
-        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap, ..Default::default() };
-        for p in 0..2 {
-            for st in 0..3 {
-                cfg.sizes[p][st].bet = bets.to_vec();
-                cfg.sizes[p][st].raise = vec![100.0];
-                cfg.sizes[p][st].allin = true;
-            }
-        }
-        let (a, b) = if wide {
-            let all = "22+,A2s+,K2s+,Q2s+,J2s+,T2s+,92s+,82s+,72s+,62s+,52s+,42s+,32s,A2o+,K2o+,Q2o+,J2o+,T2o+,92o+,82o+,72o+,62o+,52o+,42o+,32o";
-            (all, all)
-        } else {
-            ("AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s,K7s,Q7s", "AA,KK,JJ,TT,77,AK,AQ,AJ,KQ,KJ,KT,QJ,JT,T9s,98s,87s,A4s,K9s")
-        };
-        let mut g = Game::new(cfg, [&Range::parse(a).unwrap(), &Range::parse(b).unwrap()]).unwrap();
-        g.rake_fraction = 0.05;
-        g.rake_cap = 3.0;
-        g
-    }
-
-    fn averages(n: &Node, out: &mut Vec<(f32, f32)>) {
-        match n {
-            Node::Action(a) => {
-                let nh = a.strat_sum.len() / a.children.len();
-                for h in 0..nh {
-                    let tot: f32 = (0..a.children.len()).map(|i| a.strat_sum[i * nh + h]).sum();
-                    out.extend((0..a.children.len()).map(|i| (if tot > 0.0 { a.strat_sum[i * nh + h] / tot } else { 0.0 }, tot)));
-                }
-                a.children.iter().for_each(|c| averages(c, out));
-            }
-            Node::Chance(c) => c.children().iter().for_each(|c| averages(c, out)),
-            _ => {}
-        }
-    }
-
-    fn bits(n: &Node, out: &mut Vec<u32>) {
-        match n {
-            Node::Action(a) => {
-                out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
-                a.children.iter().for_each(|c| bits(c, out));
-            }
-            Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
-            _ => {}
-        }
-    }
-
-    /// `iters` iterations of the CubeCL kernel on runtime `R` (in two calls), the game after.
-    fn run<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<usize>, iters: u32) -> Result<Game, String> {
-        let mut g = make();
-        let mut s = CubeclSolver::with_options(client::<R>(), &mut g, units)?;
-        s.iterate(iters / 2)?;
-        s.iterate(iters - iters / 2)?;
-        s.finish(&mut g)?;
-        assert_eq!(g.iteration, iters);
-        Ok(g)
-    }
-
-    fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
-        // CubeCL panics when no device is there; a test machine without a GPU skips unless THETA_GPU_TEST=1.
-        let ok = std::panic::catch_unwind(|| {
-            let c = client::<R>();
-            eprintln!("CubeCL runtime {}: {:?}", c.name(), c.properties().hardware.max_units_per_cube);
-        })
-        .is_ok();
-        assert!(ok || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
-        ok
-    }
-
-    // ---------------------------------------------------------------- the compact storage and exact bunching (2026-12-21)
-
-    /// The 8-bit encoder's pieces (`seed8`, `bits8`, `enc8`, the guard, the byte writes through u32 words) on rows given
-    /// by the host: one cube per row (`desc`: start in `src`, length, hands per action row, first byte in `out`), every
-    /// thread computing the row's maximum itself (the solver's `encode8` reduces it across the cube).
-    #[cube(launch)]
-    fn enc_rows(src: &[f32], desc: &[u32], out: &mut [Atomic<u32>], scale: &mut [f32]) {
-        let r = CUBE_POS_X as usize;
-        let lid = UNIT_POS as usize;
-        let tg = CUBE_DIM_X as usize;
-        let st = desc[r * 4] as usize;
-        let len = desc[r * 4 + 1] as usize;
-        let n = desc[r * 4 + 2] as usize;
-        let base = desc[r * 4 + 3] as usize;
-        let mut mx = 0.0f32;
-        for e in 0..len {
-            mx = max(mx, src[st + e]);
-        }
-        let ok = mx > 0.0 && mx <= f32::new(3.402_823_5e38_f32);
-        let mut sc = 0.0f32;
-        let mut inv = 0.0f32;
-        let mut seed = 0u32;
-        if ok {
-            sc = mx / f32::new(1.875_f32);
-            inv = 1.0f32 / sc;
-            seed = seed8(sc, src[st], src[st + len - 1], len as u32);
-        }
-        let na = len / n;
-        let mut h = lid;
-        while h < n {
-            let mut any = 0u32;
-            let mut arg = 255u32;
-            let mut best = 0.0f32;
-            for a in 0..na {
-                let y = src[st + a * n + h];
-                if ok {
-                    any |= enc8(y * inv, bits8(seed, (a * n + h) as u32));
-                }
-                if y > best {
-                    best = y;
-                    arg = a as u32;
-                }
-            }
-            for a in 0..na {
-                let y = src[st + a * n + h];
-                let mut x = 0u32;
-                if ok {
-                    x = enc8(y * inv, bits8(seed, (a * n + h) as u32));
-                    if any == 0 && arg == a as u32 {
-                        x |= 1u32;
-                    }
-                }
-                let b = base + a * n + h;
-                if x != 0 {
-                    out[b / 4].fetch_xor(x << (((b % 4) * 8) as u32));
-                }
-            }
-            h += tg;
-        }
-        if lid == 0 {
-            scale[r] = sc;
-        }
-    }
-
-    /// Rows encoded by [`enc_rows`] on runtime `R`: (16-bit words, scale) per row.
-    fn cubecl_encode<R: Runtime<Device: Default>>(rows: &[(Vec<f32>, usize)]) -> Vec<(Vec<i16>, f32)> {
-        let client = client::<R>();
-        let (mut src, mut desc, mut words) = (vec![], vec![], 0usize);
-        for (r, n) in rows {
-            desc.extend([src.len() as u32, r.len() as u32, *n as u32, 2 * words as u32]);
-            src.extend_from_slice(r);
-            words += crate::fp8::words(r.len());
-        }
-        let nw = words.div_ceil(2).max(1);
-        let (sh, dh) = (client.create_from_slice(&bytes_f32(&src)), client.create_from_slice(&bytes_u32(&desc)));
-        let oh = client.create_from_slice(&bytes_u32(&vec![0u32; nw]));
-        let ch = client.create_from_slice(&bytes_f32(&vec![0f32; rows.len()]));
-        // SAFETY: each buffer's element count is the length of the vector it was made from.
-        unsafe {
-            enc_rows::launch(
-                &client,
-                CubeCount::Static(rows.len() as u32, 1, 1),
-                CubeDim::new_1d(64),
-                BufferArg::from_raw_parts(sh, src.len()),
-                BufferArg::from_raw_parts(dh, desc.len()),
-                BufferArg::from_raw_parts(oh.clone(), nw),
-                BufferArg::from_raw_parts(ch.clone(), rows.len()),
-            );
-        }
-        let w32 = u32_of(&client.read_one(oh).unwrap());
-        let w16: Vec<i16> = w32.iter().flat_map(|&w| [w as u16 as i16, (w >> 16) as u16 as i16]).collect();
-        let sc = f32_of(&client.read_one(ch).unwrap());
-        let mut at = 0usize;
-        rows.iter()
-            .enumerate()
-            .map(|(i, (r, _))| {
-                let k = crate::fp8::words(r.len());
-                let w = w16[at..at + k].to_vec();
-                at += k;
-                (w, sc[i])
-            })
-            .collect()
-    }
-
-    /// The CubeCL 8-bit encoder gives the CPU's codes and scale bit for bit (`crate::fp8::encode_words`; the native
-    /// Metal kernel's `gpu_encoder_matches_the_cpu_bit_for_bit` rows): the 64-bit seed in u32 pairs, stochastic rounding
-    /// from the same hash, the per-hand guard, an odd row's last word, all-zero and infinite rows. A runtime whose
-    /// division is not IEEE's (WGSL allows 2.5 ulp) may differ in the scale's last bit: reported, asserted only with
-    /// `THETA_CUBECL_BITS=1` there; asserted always on CUDA and CubeCL's native Metal runtime.
-    fn encoder_bits<R: Runtime<Device: Default>>(strict: bool) {
-        if !gpu_or_skip::<R>() {
-            return;
-        }
-        let mut x = 0x2545_F491_4F6C_DD1Du64;
-        let mut rnd = move || {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            (x >> 11) as f64 / (1u64 << 53) as f64
-        };
-        let mut rows: Vec<(Vec<f32>, usize)> = vec![];
-        for &n in &[1usize, 2, 7, 64, 255, 300, 1081, 1326] {
-            for &na in &[1usize, 2, 3, 6] {
-                for kind in 0..5 {
-                    let r: Vec<f32> = (0..n * na)
-                        .map(|_| {
-                            let u = rnd();
-                            match kind {
-                                0 => (u * 100.0) as f32,
-                                1 => if u < 0.7 { 0.0 } else { (rnd() * 3.0) as f32 },
-                                2 => (2f64.powf(-40.0 * u) * 1e3) as f32,
-                                3 => if u < 0.01 { 1e6 } else { (rnd() * 1e-3) as f32 },
-                                _ => (u * 4.0).floor() as f32,
-                            }
-                        })
-                        .collect();
-                    rows.push((r, n));
-                }
-            }
-        }
-        rows.push((vec![0.0; 3 * 50], 50));
-        rows.push((vec![1.0, f32::INFINITY, 2.0, 0.0], 2));
-        rows.push((vec![0.0, 1e-30, 0.0, 2e-30, 0.0, 0.0], 3));
-        let gpu = cubecl_encode::<R>(&rows);
-        let (mut bad, mut codes) = (vec![], 0usize);
-        for (i, ((r, n), (gw, gs))) in rows.iter().zip(&gpu).enumerate() {
-            let mut cw = vec![0i16; crate::fp8::words(r.len())];
-            let cs = crate::fp8::encode_words(r, *n, &mut cw);
-            if gs.to_bits() != cs.to_bits() || gw != &cw {
-                let diff = gw.iter().zip(&cw).filter(|(a, b)| a != b).count();
-                bad.push(format!("row {i} ({n} hands, {} entries): scale {gs} vs {cs}, {diff} words differ", r.len()));
-            }
-            codes += r.len();
-        }
-        eprintln!("CubeCL 8-bit encoder: {} of {} rows differ from the CPU ({codes} codes)", bad.len(), rows.len());
-        if strict || std::env::var("THETA_CUBECL_BITS").is_ok_and(|v| v == "1") {
-            assert!(bad.is_empty(), "{}", bad.join("\n"));
-        }
-    }
-
-    const LI: crate::kernel::KernelOptions =
-        crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true };
-
-    /// The native Metal tests' compact spot (`gpu::tests::li_game_with`; that module is Mac-only): a turn or river with
-    /// ranges of a few hundred hands, compact (with these levers) or low_memory, DCFR+ for the last iterate. `scale`
-    /// multiplies OOP's range weights (1 + 2^-20: the same game with other rounding, an independent stream of the
-    /// stochastic rounding).
-    fn li_game_with(board: &str, compact: bool, levers: crate::tree::CompactLevers, scale: f32) -> Game {
-        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
-        for p in 0..2 {
-            for st in 0..3 {
-                cfg.sizes[p][st].bet = vec![50.0];
-                cfg.sizes[p][st].raise = vec![100.0];
-                cfg.sizes[p][st].allin = true;
-            }
-        }
-        let oop = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,A8o+,KTo+,QTo+,JTo").unwrap();
-        let ip = Range::parse("99-22,A9s-A2s,K9s-K5s,QTs+,JTs,T9s,98s,87s,76s,ATo+,KJo+,QJo").unwrap();
-        let build = || Game::new(cfg.clone(), [&oop, &ip]).unwrap();
-        let mut g = if compact { crate::tree::build_compact_with(levers, build) } else { crate::tree::build_without_sums(build) };
-        g.set_kernel_options(LI);
-        for w in g.t.weights[0].iter_mut() {
-            *w *= scale;
-        }
-        g
-    }
-
-    /// Every regret, the 8-bit rows decoded (scales checked), and the number of 8-bit rows.
-    fn regrets_of(g: &Game) -> (Vec<f32>, usize) {
-        fn go(n: &Node, out: &mut Vec<f32>, rows8: &mut usize) {
-            match n {
-                Node::Action(a) => {
-                    match a.packed.as_deref() {
-                        Some(pk) => {
-                            assert!(pk.is_fp8() && pk.regret_scale >= 0.0 && pk.regret_scale.is_finite(), "scale {}", pk.regret_scale);
-                            let mut d = vec![0f32; pk.entries()];
-                            pk.load_regrets(&mut d);
-                            out.extend(d);
-                            *rows8 += 1;
-                        }
-                        None => out.extend(a.regrets.iter().copied()),
-                    }
-                    a.children.iter().for_each(|c| go(c, out, rows8));
-                }
-                Node::Chance(c) => c.children_iter().for_each(|(_, ch)| ch.with(|x| go(x, out, rows8))),
-                _ => {}
-            }
-        }
-        let (mut out, mut rows8) = (vec![], 0);
-        go(&g.root, &mut out, &mut rows8);
-        (out, rows8)
-    }
-
-    /// The bits of a compact game: f32 rows, and each 8-bit row's words and scale.
-    fn bits_c(n: &Node, out: &mut Vec<u32>) {
-        match n {
-            Node::Action(a) => {
-                match a.packed.as_deref() {
-                    Some(pk) => {
-                        out.extend(pk.regrets.iter().map(|&w| w as u16 as u32));
-                        out.push(pk.regret_scale.to_bits());
-                        // A 16-bit row's sums (an 8-bit row has none) and the sums' scale (the 8-bit marker).
-                        out.extend(pk.strat.iter().map(|&w| w as u32));
-                        out.push(pk.strat_scale.to_bits());
-                    }
-                    None => out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits())),
-                }
-                a.children.iter().for_each(|c| bits_c(c, out));
-            }
-            Node::Chance(c) => c.children_iter().for_each(|(_, ch)| ch.with(|x| bits_c(x, out))),
-            _ => {}
-        }
-    }
-
-    /// Largest difference of two games' action frequencies at the root and one action below it, in points (the native
-    /// Metal tests' `strategy_gap`).
-    fn strategy_gap(a: &Game, b: &Game) -> f64 {
-        let mut worst = 0.0f64;
-        let mut paths = vec!["r:0".to_string()];
-        for k in ["c", "b50", "b150"] {
-            paths.push(format!("r:0:{k}"));
-        }
-        let root_w: f64 = a.node_hand_evs("r:0", 0).map(|(_, w)| w.iter().sum()).unwrap_or(0.0);
-        for path in paths {
-            let (Ok((p, x)), Ok((_, y))) = (a.strategy_at(&path), b.strategy_at(&path)) else { continue };
-            let Ok((_, w)) = a.node_hand_evs(&path, p) else { continue };
-            let total: f64 = w.iter().sum();
-            if total.is_nan() || total <= 0.02 * root_w {
-                continue;
-            }
-            let n = w.len();
-            for act in 0..x.len() / n {
-                let f = |s: &[f32]| (0..n).map(|h| w[h] * s[act * n + h] as f64).sum::<f64>() / total;
-                worst = worst.max(100.0 * (f(&x) - f(&y)).abs());
-            }
-        }
-        worst
-    }
-
-    fn answer(g: &Game) -> (f64, [f64; 2]) {
-        let e = g.exploitability_per_player();
-        (e[0] + e[1], g.ev_fast())
-    }
-
-    /// One cube per row, lane 0 alone: the row's scales (the largest |entry|, the largest entry), then every entry's
-    /// regret and sum code through `code16` with `encode16`'s seeds; (regret, sum) in one word as the kernel stores
-    /// them. `desc`: (first entry, entries) per row; `flags` bit 0: regrets stochastic, bit 1: sums stochastic.
-    #[cube(launch)]
-    fn enc16_rows(src: &[f32], desc: &[u32], out: &mut [u32], scale: &mut [f32], flags: u32) {
-        let r = CUBE_POS_X as usize;
-        if UNIT_POS == 0 {
-            let st = desc[r * 2] as usize;
-            let len = desc[r * 2 + 1] as usize;
-            let mut sr = 0.0f32;
-            let mut ss = 0.0f32;
-            for e in 0..len {
-                sr = max(sr, src[st + e].abs());
-                ss = max(ss, src[st + e]);
-            }
-            let mut er = 0.0f32;
-            if sr > 0.0f32 {
-                er = f32::new(32767.0_f32) / sr;
-            }
-            let mut es = 0.0f32;
-            if ss > 0.0f32 {
-                es = f32::new(65535.0_f32) / ss;
-            }
-            let (rl, rh) = seed16(sr, src[st], src[st + len - 1]);
-            let (sl, sh) = seed16(ss, src[st], src[st + len - 1]);
-            for e in 0..len {
-                let x = src[st + e];
-                let cr = code16(x, er, rl, rh, e as u32, (flags & 1u32) != 0, f32::new(-32768.0_f32), f32::new(32767.0_f32));
-                let cs = code16(x, es, sl, sh, e as u32, (flags & 2u32) != 0, 0.0f32, f32::new(65535.0_f32));
-                out[st + e] = cr | (cs << 16u32);
-            }
-            scale[2 * r] = sr;
-            scale[2 * r + 1] = ss;
-        }
-    }
-
-    /// The CubeCL 16-bit rounding (`code16`, `seed16`, `dither16`: the 64-bit seed and Weyl step in u32 pairs) gives the
-    /// CPU's codes and scales bit for bit (`Packed::store_regrets` / `store_strat` in the default mode, the other modes
-    /// against tree.rs's `dither_seed` / `dither`): rows of 1 to 6630 entries, signed and positive, ties at half a code
-    /// (Rust's half away from zero, which WGSL's `round` is not), 40 binades. A runtime whose division or
-    /// multiply-add is not IEEE's (WGSL allows 2.5 ulp division; CUDA may fuse `x f + dither`) may differ in a code's
-    /// last bit: reported, asserted with `strict` (native Metal) or `THETA_CUBECL_BITS=1`.
-    fn encoder16_bits<R: Runtime<Device: Default>>(strict: bool) {
-        if !gpu_or_skip::<R>() {
-            return;
-        }
-        let strict = strict || std::env::var("THETA_CUBECL_BITS").is_ok_and(|v| v == "1");
-        let mut x = 0x9E37_79B9_7F4A_7C15u64;
-        let mut rnd = move || {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            (x >> 11) as f64 / (1u64 << 53) as f64
-        };
-        let mut rows: Vec<Vec<f32>> = vec![];
-        for &n in &[1usize, 2, 7, 64, 300, 1081, 6630] {
-            for kind in 0..5 {
-                let mut r: Vec<f32> = (0..n)
-                    .map(|_| {
-                        let u = rnd();
-                        let sign = if rnd() < 0.5 { -1.0 } else { 1.0 };
-                        match kind {
-                            0 => ((u - 0.5) * 200.0) as f32,
-                            1 => (u * 1e4) as f32,
-                            2 => (2f64.powf(-40.0 * u) * 1e3 * sign) as f32,
-                            3 => (((u * 32766.0).floor() + 0.5) * sign) as f32,
-                            _ => (u * 4.0).floor() as f32,
-                        }
-                    })
-                    .collect();
-                if kind == 3 && n > 1 {
-                    // Scale 32767: the regrets' codes are the values, so x.5 is a tie.
-                    r[0] = 32767.0;
-                }
-                rows.push(r);
-            }
-        }
-        rows.push(vec![0.0; 50]);
-        let client = client::<R>();
-        let (mut src, mut desc) = (vec![], vec![]);
-        for r in &rows {
-            desc.extend([src.len() as u32, r.len() as u32]);
-            src.extend_from_slice(r);
-        }
-        let (mut differ, mut total) = (0usize, 0usize);
-        for flags in 0..4u32 {
-            let (sh, dh) = (client.create_from_slice(&bytes_f32(&src)), client.create_from_slice(&bytes_u32(&desc)));
-            let oh = client.create_from_slice(&bytes_u32(&vec![0u32; src.len()]));
-            let ch = client.create_from_slice(&bytes_f32(&vec![0f32; 2 * rows.len()]));
-            // SAFETY: each buffer's element count is the length of the vector it was made from.
-            unsafe {
-                enc16_rows::launch(
-                    &client,
-                    CubeCount::Static(rows.len() as u32, 1, 1),
-                    CubeDim::new_1d(32),
-                    BufferArg::from_raw_parts(sh, src.len()),
-                    BufferArg::from_raw_parts(dh, desc.len()),
-                    BufferArg::from_raw_parts(oh.clone(), src.len()),
-                    BufferArg::from_raw_parts(ch.clone(), 2 * rows.len()),
-                    flags,
-                );
-            }
-            let words = u32_of(&client.read_one(oh).unwrap());
-            let sc = f32_of(&client.read_one(ch).unwrap());
-            let mut at = 0usize;
-            for (i, r) in rows.iter().enumerate() {
-                let n = r.len();
-                let w = &words[at..at + n];
-                at += n;
-                let mut pk = crate::tree::Packed::new16(vec![0i16; n].into(), vec![0u16; n].into());
-                pk.store_regrets(r, 0);
-                pk.store_strat(r);
-                let (sr, ss) = (pk.regret_scale, pk.strat_scale);
-                let er = if sr > 0.0 { 32767.0 / sr } else { 0.0 };
-                let es = if ss > 0.0 { 65535.0 / ss } else { 0.0 };
-                let code = |scale: f32, f: f32, stoch: bool, lo: f32, hi: f32| -> Vec<f32> {
-                    let seed = crate::tree::dither_seed(scale, r);
-                    r.iter().enumerate().map(|(k, &v)| if stoch { (v * f + crate::tree::dither(seed, k)).floor() } else { (v * f).round() }.clamp(lo, hi)).collect()
-                };
-                let want_r: Vec<i16> = code(sr, er, flags & 1 != 0, -32768.0, 32767.0).iter().map(|&v| v as i16).collect();
-                let want_s: Vec<u16> = code(ss, es, flags & 2 != 0, 0.0, 65535.0).iter().map(|&v| v as u16).collect();
-                if flags == 2 {
-                    assert_eq!((&pk.regrets[..], &pk.strat[..]), (&want_r[..], &want_s[..]), "row {i}: the reference is the CPU's store");
-                }
-                let bad_scale = (sc[2 * i].to_bits(), sc[2 * i + 1].to_bits()) != (sr.to_bits(), ss.to_bits());
-                let bad = (0..n).filter(|&k| (w[k] as u16 as i16, (w[k] >> 16) as u16) != (want_r[k], want_s[k])).count();
-                differ += bad + bad_scale as usize;
-                total += n;
-                if strict {
-                    assert!(!bad_scale, "row {i} flags {flags}: scales {:?} vs {:?}", (sc[2 * i], sc[2 * i + 1]), (sr, ss));
-                    assert_eq!(bad, 0, "row {i} ({n} entries, flags {flags}): {bad} codes differ");
-                }
-            }
-        }
-        eprintln!("CubeCL 16-bit rounding: {differ} of {total} codes and scales differ from the CPU");
-        assert!(total > 100_000);
-    }
-
-    /// A DCFR game in the 16-bit storage: `li_game_with`'s spot with strategy sums, OOP's weights times `scale`.
-    fn game16(board: &str, scale: f32) -> Game {
-        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
-        for p in 0..2 {
-            for st in 0..3 {
-                cfg.sizes[p][st].bet = vec![50.0];
-                cfg.sizes[p][st].raise = vec![100.0];
-                cfg.sizes[p][st].allin = true;
-            }
-        }
-        let oop = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,A8o+,KTo+,QTo+,JTo").unwrap();
-        let ip = Range::parse("99-22,A9s-A2s,K9s-K5s,QTs+,JTs,T9s,98s,87s,76s,ATo+,KJo+,QJo").unwrap();
-        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
-        for w in g.t.weights[0].iter_mut() {
-            *w *= scale;
-        }
-        g.set_compression(true);
-        g
-    }
-
-    #[test]
-    #[cfg_attr(miri, ignore = "GPU driver")]
-    fn gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu() {
-        encoder16_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
-    }
-
-    #[cfg(feature = "gpu-cubecl-metal")]
-    #[test]
-    #[cfg_attr(miri, ignore = "GPU driver")]
-    fn gpu_cubecl_metal_16bit_rounding_matches_the_cpu() {
-        encoder16_bits::<cubecl::metal::MetalRuntime>(true);
-    }
-
-    #[cfg(feature = "gpu-cubecl-cuda")]
-    #[test]
-    #[cfg_attr(miri, ignore = "GPU driver")]
-    fn gpu_cubecl_cuda_16bit_rounding_matches_the_cpu() {
-        encoder16_bits::<cubecl::cuda::CudaRuntime>(false);
-    }
-
-    #[test]
-    #[cfg_attr(miri, ignore = "GPU driver")]
-    fn gpu_cubecl_wgsl_encoder_matches_the_cpu() {
-        encoder_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
-    }
-
-    #[cfg(feature = "gpu-cubecl-metal")]
-    #[test]
-    #[cfg_attr(miri, ignore = "GPU driver")]
-    fn gpu_cubecl_metal_encoder_matches_the_cpu() {
-        encoder_bits::<cubecl::metal::MetalRuntime>(true);
-    }
-
-    #[cfg(feature = "gpu-cubecl-cuda")]
-    #[test]
-    #[cfg_attr(miri, ignore = "GPU driver")]
-    fn gpu_cubecl_cuda_encoder_matches_the_cpu() {
-        encoder_bits::<cubecl::cuda::CudaRuntime>(true);
-    }
-}
+mod tests;

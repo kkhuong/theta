@@ -1,4 +1,4 @@
-//! `device: "both"`: the CPU and the GPU on the same solve (feature `gpu`, macOS; 2026-12-19, Kevin: "CPU and GPU
+//! `device: "both"`: the CPU and the GPU on the same solve (feature `gpu`, macOS; 2026-12-19, the owner: "CPU and GPU
 //! work on the same solve together").
 //!
 //! The subtree kernel (`crate::gpu_subtree`) cuts the tree into units (river subtrees under the turn, turn and river

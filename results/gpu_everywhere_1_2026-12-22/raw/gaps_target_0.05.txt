@@ -1,0 +1,10 @@
+gate: waiting (memory-guard hold) 05:27:01
+
+running 1 test
+test tune::flops::tests::measure_flop_paths ... {"path":"label","payoff":"icm","flops":["Kh7d2c","9s8s4d","AhJc5d","Qc6c3s"],"target_pct":0.05,"max_iterations":2000,"cpu_iterations":[500,240,560,260],"cpu_one_step_spread_pot":0.0009153212962051072,"paths":[{"path":"cpu","median_s":633.767651708,"runs_s":[633.767651708],"flops_on_gpu":0,"iterations":[500,240,560,260],"max_ev_gap_pot":0.0,"max_checkdown_gap_pot":0.0,"within_cpu_one_step_spread":true},{"path":"workers","median_s":429.0067885,"runs_s":[429.0067885],"flops_on_gpu":1,"iterations":[500,240,560,260],"max_ev_gap_pot":0.0002890258000074031,"max_checkdown_gap_pot":0.0,"within_cpu_one_step_spread":true},{"path":"gpu","median_s":269.98843375,"runs_s":[269.98843375],"flops_on_gpu":4,"iterations":[640,240,560,260],"max_ev_gap_pot":0.0011495852133947438,"max_checkdown_gap_pot":0.0,"within_cpu_one_step_spread":false}]}
+{"path":"label","payoff":"chipev","flops":["Kh7d2c","9s8s4d","AhJc5d","Qc6c3s"],"target_pct":0.05,"max_iterations":2000,"cpu_iterations":[720,220,420,240],"cpu_one_step_spread_pot":0.0007958740640596317,"paths":[{"path":"cpu","median_s":435.38461025,"runs_s":[435.38461025],"flops_on_gpu":0,"iterations":[720,220,420,240],"max_ev_gap_pot":0.0,"max_checkdown_gap_pot":0.0,"within_cpu_one_step_spread":true},{"path":"workers","median_s":207.343599,"runs_s":[207.343599],"flops_on_gpu":1,"iterations":[720,220,420,240],"max_ev_gap_pot":0.00007516731070791315,"max_checkdown_gap_pot":0.0,"within_cpu_one_step_spread":true},{"path":"gpu","median_s":200.04692275,"runs_s":[200.04692275],"flops_on_gpu":4,"iterations":[600,220,460,240],"max_ev_gap_pot":0.000980555259795679,"max_checkdown_gap_pot":0.0,"within_cpu_one_step_spread":false}]}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 60 filtered out; finished in 2920.92s
+
+exit 0

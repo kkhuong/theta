@@ -179,14 +179,37 @@ fn job_runs(id: u64) -> bool {
     theta_api::control::status(id).is_some_and(|status| status["state"] == "running")
 }
 
-/// Calculations a restart would stop: running jobs, and live sessions that are iterating.
+/// Operations answered while the client waits (`POST /api/<operation>`: the app runs nash, load, convert and the
+/// like this way). The guard counts one while it lives.
+static WAITED_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One operation a client is waiting for (see [`running`]); dropped when it is answered or panics.
+pub struct Calculating(());
+
+impl Calculating {
+    pub fn start() -> Calculating {
+        WAITED_ON.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Calculating(())
+    }
+}
+
+impl Drop for Calculating {
+    fn drop(&mut self) {
+        WAITED_ON.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Calculations a restart would stop: running jobs, operations a client is waiting for (they were not counted, so
+/// an update restarted the server in the middle of a solve the app had asked for), and live sessions that are
+/// iterating.
 fn running() -> usize {
+    let waited_on = WAITED_ON.load(std::sync::atomic::Ordering::SeqCst);
     let jobs: Vec<u64> = shared().jobs.clone();
     let jobs = jobs.into_iter().filter(|id| job_runs(*id)).count();
     let live = theta_api::live::summary()["sessions"]
         .as_array()
         .map_or(0, |sessions| sessions.iter().filter(|s| s["state"] == "running" || s["state"] == "building").count());
-    jobs + live
+    jobs + live + waited_on
 }
 
 pub fn status() -> Value {
@@ -360,7 +383,51 @@ pub fn own_exe() -> Option<PathBuf> {
     std::env::current_exe().ok()
 }
 
+/// Whether an update's `cargo build --release` in `root` replaces `exe` (the target directory `target`, default
+/// `root/target`): only then is restarting `exe` running the new version. Restarting another copy (a debug build, a
+/// program copied elsewhere) runs the old version, which finds itself behind and builds and restarts again, forever.
+pub fn update_rebuilds(exe: &Path, root: &Path, target: Option<&Path>) -> bool {
+    let target = target.map_or_else(|| root.join("target"), |t| root.join(t));
+    match (exe.canonicalize(), target.join("release").canonicalize()) {
+        (Ok(exe), Ok(release)) => exe.parent() == Some(release.as_path()),
+        _ => false,
+    }
+}
+
 /// Whether this process is the restart after an update.
 pub fn restarted() -> bool {
     std::env::var_os("THETA_RESTARTED").is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{running, update_rebuilds, Calculating};
+
+    /// An operation answered while the client waits (the app's nash, load, convert) was not a running calculation:
+    /// confirming an update restarted the server in the middle of it without the "would be stopped" question.
+    #[test]
+    fn an_operation_a_client_waits_for_is_running() {
+        let before = running();
+        let calculating = Calculating::start();
+        assert_eq!(running(), before + 1);
+        drop(calculating);
+        assert_eq!(running(), before);
+    }
+
+    /// A server run from a debug build (or a copy elsewhere) restarted itself after an update: the old program,
+    /// still behind, built and restarted again.
+    #[test]
+    fn only_the_program_the_update_builds_is_restarted() {
+        let root = theta_runtime::tempdir::TempDir::new("update-rebuilds");
+        let root = root.path();
+        for dir in ["target/release", "target/debug", "elsewhere/release"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join("theta-website"), b"").unwrap();
+        }
+        assert!(update_rebuilds(&root.join("target/release/theta-website"), root, None));
+        assert!(!update_rebuilds(&root.join("target/debug/theta-website"), root, None));
+        assert!(!update_rebuilds(&root.join("elsewhere/release/theta-website"), root, None));
+        assert!(update_rebuilds(&root.join("elsewhere/release/theta-website"), root, Some(std::path::Path::new("elsewhere"))));
+        assert!(!update_rebuilds(&root.join("target/release/theta-website"), root, Some(&root.join("elsewhere"))));
+    }
 }

@@ -88,7 +88,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       if (n.street === 'flop') {
         const r = await run('postflop_turn_cards', { handle, line: close.path });
         const first = r.player === 'OOP' ? 'oop' : 'ip';
-        return { first, cards: r.cards.map((c) => ({ card: c.card, pot: c.pot, ev: { [first]: c.ev, [first === 'oop' ? 'ip' : 'oop']: c.pot != null && c.ev != null ? c.pot - c.ev : null }, equity: c.equity, actions: c.actions })) };
+        return { first, cards: r.cards.map((c) => ({ card: c.card, pot: c.pot, ev: { [first]: c.ev, [first === 'oop' ? 'ip' : 'oop']: c.other_ev ?? null }, equity: c.equity, actions: c.actions })) };
       }
       // The turn: every river card's first decision, read one by one (no river report in the API).
       const chance = await run('postflop_node', { handle, line: close.path });

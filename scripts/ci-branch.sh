@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run the public CI (github.com/kkhuong/theta, .github/workflows/ci.yml) on a branch or commit of the monorepo, and
-# wait for it: the heavy gate of scripts/integrate.sh (Kevin 2026-12-18: CI runs the full suites on Linux x86_64 and
+# wait for it: the heavy gate of scripts/integrate.sh (the owner 2026-12-18: CI runs the full suites on Linux x86_64 and
 # aarch64, macOS and Windows, so the Mac does not).
 #
 #   scripts/ci-branch.sh REF [--name NAME] [--prefix PREFIX] [--timeout MINUTES] [--keep]
@@ -10,13 +10,13 @@
 # 3. pushes the split to the mirror (remote mirror-theta) as branch `ci/NAME` (default: the split's short hash);
 #    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS but Intel macOS, lint,
 #    theta-check, x86-v3, gpu, setup). A NAME starting `train-` (integrate.sh's code tier) runs only the core jobs:
-#    the suite on Linux x86_64 and macOS arm64, lint, theta-check (Kevin 2026-12-20: core CI before the merge, the
+#    the suite on Linux x86_64 and macOS arm64, lint, theta-check (the owner 2026-12-20: core CI before the merge, the
 #    other platforms on main's push after it); integrate.sh's full tier uses `full-<sha>` (all of them);
 # 4. waits read-only (`gh run list` / `gh run view -R kkhuong/theta`) for the run of exactly that commit, prints each
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
 # --prefix gpu pushes `gpu/NAME` instead, which runs only gpu.yml (the portable GPU kernel on software adapters, a few
 # minutes): for iterating on that kernel without the whole CI. --prefix setup pushes `setup/NAME`, which runs only
-# setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-wgpu feature's build cost).
+# setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-cubecl feature's build cost).
 # --prefix perf pushes `perf/NAME`, which runs only perf.yml (the speed-regression check on four OSes, ~10 minutes).
 #
 # Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished

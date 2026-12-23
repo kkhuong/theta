@@ -1,13 +1,14 @@
 //! PartyPoker tournaments: the format with "Trny:" and "Blinds(..)" in the
 //! header (`C_nF_`) and the "Tourney Texas Holdem Game Table" format (`C_nH_`).
 
-use super::{actor, action, empty_seats, find, from_button, index_of, order, put, street_from_zero, substring, Parser, State};
+use super::{actor, action, after_big_blind, empty_seats, find, from_button, index_of, order, put, raises_to_totals, street_from_zero, substring, Parser, State};
 use theta_preflop::betting::ActionKind;
 use crate::jdate::{SimpleDateFormat, StrictFormat};
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
 use crate::jtext::{amount, cards, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_runtime::compat;
 
 /// `C_nF_`.
 pub(crate) struct Party {
@@ -21,6 +22,8 @@ pub(crate) struct Party {
     buy_in: Pattern,
     zone: Pattern,
     date: SimpleDateFormat,
+    /// Blind posts, read in fixed mode only (HRC reads none in this format).
+    post: Pattern,
 }
 
 impl Party {
@@ -43,6 +46,7 @@ impl Party {
             buy_in: Pattern::new(r".*?NL ?Texas Hold\'em [^\d]*([\d\.]+) (?:USD|EUR) Buy-in", f),
             zone: Pattern::new(" [A-Z]{2,4} ", 0),
             date: SimpleDateFormat::new("EEEE,MMMM dd,HH:mm:ss yyyy"),
+            post: Pattern::new(r"^([^\t\n\x0B\f\r]+?) posts (?:small|big) blind \[([\d\,\.]+)\]", MULTILINE),
         }
     }
 }
@@ -86,6 +90,25 @@ impl Parser for Party {
             m.region(m.end(1), m.end(0));
         }
         hand.seats = from_button(&seats, button as i64)?;
+        // Fixed mode: a big blind posted and no small blind (a dead small blind, three players or more): the small
+        // blind is skipped and the big blind acts last, as the PokerStars reader does. HRC always orders from the
+        // button, so the first player after it is taken for the small blind and the next for the big blind.
+        if !compat::hrc() {
+            let (mut small, mut big) = (false, None);
+            let mut m = self.post.matcher(text);
+            while m.find() {
+                if m.group(0).is_some_and(|g| g.contains("posts small blind")) {
+                    small = true;
+                } else if big.is_none() {
+                    big = m.group(1).map(str::to_string);
+                }
+            }
+            let players = seats.iter().flatten().count();
+            if let Some(name) = big.filter(|n| !small && players > 2 && seats.iter().flatten().any(|s| &s.name == n)) {
+                hand.skip_sb = true;
+                hand.seats = after_big_blind(&seats, Some(&name))?;
+            }
+        }
 
         let begin = index_of(text, "** Dealing down cards **");
         for line in lines(substring(text, begin, text.len() as i64)?) {
@@ -121,6 +144,16 @@ impl Parser for Party {
                 hand.seats[player].cards = cards(m.group(2))?;
             }
         }
+
+        // "raises [900]" and "is all-In  [425]" are what the player adds.
+        let mut posts = Vec::new();
+        let mut m = self.post.matcher(text);
+        while m.find() {
+            if let Some(p) = hand.seats.iter().position(|s| Some(s.name.as_str()) == m.group(1)) {
+                posts.push((p, (amount(m.group(2))? * 100.0).round() as i64));
+            }
+        }
+        raises_to_totals(&mut hand, &posts);
 
         let mut m = self.buy_in.matcher(text);
         if m.looking_at() {

@@ -9,6 +9,7 @@
 //! - [`compat`]: HRC mode: the [`compat::Compat`] value engines take explicitly, and the process-wide mode (`THETA_COMPAT=hrc`) the edges turn into it;
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
 //! - [`cache`]: theta's cache directory;
+//! - [`gains`]: the largest gain of a solve, an error when it is not a finite number;
 //! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to
 //!   deeper calls on the same thread. The crate's only `unsafe` code is in these two (docs/ARCHITECTURE.md).
 //! - [`tempdir`]: temporary folders removed on drop, also on a panic (`theta-test-*`; what every test uses).
@@ -18,6 +19,7 @@
 pub mod cache;
 pub mod compat;
 pub mod control;
+pub mod gains;
 pub mod interrupt;
 pub mod jmath;
 pub mod programs;
@@ -28,4 +30,6 @@ pub mod scoped;
 pub mod sysinfo;
 pub mod tempdir;
 pub mod tuning;
+pub mod device;
+pub mod workers;
 pub mod x86_level;

@@ -10,7 +10,7 @@
 //! profile has no number, `equilibrium` (the seat plays theta's equilibrium there).
 //!
 //! - storage: one JSON file per profile in the user data dir (`dir()`), presets built in;
-//! - `vault`: a profile from Kevin's VAULT hand database (read-only);
+//! - `vault`: a profile from the owner's VAULT hand database (read-only);
 //! - `preflop`: models on seats of the enumerated preflop engine (`nash` `models`), locked or
 //!   with trust the read (`preflop_trust`);
 //! - `postflop`: play as model on a heads-up postflop spot (`postflop_play_as_model`) and the

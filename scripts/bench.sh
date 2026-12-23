@@ -4,18 +4,18 @@
 #
 #   scripts/bench.sh list
 #   scripts/bench.sh run BIN_DIR OUT_DIR [--reps 3] [--only a,b] [--skip a,b] [--skip-long]
-#   scripts/bench.sh compare [--tol] BASELINE_DIR NEW_DIR
+#   scripts/bench.sh compare [--tol] [--warn-perf] BASELINE_DIR NEW_DIR
 #   scripts/bench.sh ab BASE_BIN_DIR NEW_BIN_DIR OUT_DIR [run options]
 #   scripts/bench.sh lock [--quiet] [--] CMD [ARGS]   run CMD holding the lock (a build, then `bench.sh run` inside
 #                                              it); --quiet: wait for a quiet machine before CMD (CMD measures itself)
 #   scripts/bench.sh wait                      return once no timing run holds the lock (what builds call first)
 #
-# Night window (Kevin 2026-12-17): timings (`run`, `ab`, `lock --quiet`) run only between 22:00 and 08:00
+# Night window (the owner 2026-12-17): timings (`run`, `ab`, `lock --quiet`) run only between 22:00 and 08:00
 # (BENCH_WINDOW=22-8, local time) and refuse outside it with exit 4, unless BENCH_ANYTIME=1. Inside the window any
 # holder of the lock makes builds wait (`bench.sh wait`: scripts/integrate.sh, scripts/test-affected.sh,
 # scripts/slot.sh run); by day only a timing run (BENCH_ANYTIME) does, and plain `bench.sh lock` builds run freely
 # side by side. A timing run marks the lock with a `timing` file.
-# Builds never wait behind a lock that only waits (Kevin 2026-12-20: a quiet-timing run held the lock for 30+ minutes
+# Builds never wait behind a lock that only waits (the owner 2026-12-20: a quiet-timing run held the lock for 30+ minutes
 # while waiting for quiet, blocking every build, which kept the machine busy): while a holder waits for a quiet
 # machine the lock carries a `quiet_wait` file and `bench.sh wait` returns at once. The quiet wait is capped
 # (BENCH_QUIET_MAX, default 1800 s): past it the timing runs anyway and is marked noisy (`noisy: ...` in meta.txt,
@@ -39,7 +39,8 @@
 #
 # compare: per case, flags median wall time more than 3 % above the baseline, median peak RSS more than 2 %
 # above it, a changed answer (mc6, multi-threaded Monte Carlo, excepted) and cases missing on either side;
-# exit 1 when anything is flagged. Two modes for the answers:
+# exit 1 when anything is flagged (--warn-perf: time and memory only warn, printed WARN-TIME / WARN-MEMORY, and never
+# set the exit status; answers, missing cases and unstable repeats still do). Two modes for the answers:
 #   exact (default): any fingerprint change is flagged. For refactor moves, which keep the same bits.
 #   --tol: the first repeat's outputs in each side's raw/ are compared number by number within the bars of
 #     docs/ARCHITECTURE.md principle 8 (preflop EVs 1e-9 relative, strategies 1e-6, range texts one unit of
@@ -75,10 +76,10 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 UTIL="$HERE/bench_util.py"
-# The lock is shared by every checkout on Kevin's Mac; elsewhere (an x86_64 machine for scripts/x86-ab.sh) it is
+# The lock is shared by every checkout on the owner's Mac; elsewhere (an x86_64 machine for scripts/x86-ab.sh) it is
 # the user's own.
 if [ -d "$HOME/Code" ]; then LOCK=${BENCH_LOCK:-$HOME/Code/.bench_lock}; else LOCK=${BENCH_LOCK:-$HOME/.theta_bench_lock}; fi
-# Portable to Linux and to Windows' Git Bash (2026-12-18, cross-platform phase 1): Python is `snake` on Kevin's Mac,
+# Portable to Linux and to Windows' Git Bash (2026-12-18, cross-platform phase 1): Python is `snake` on the owner's Mac,
 # else python3 / python; the timing is BSD `/usr/bin/time -l` (macOS), GNU `/usr/bin/time -v` (Linux), else bash's
 # `time` (Git Bash: wall and CPU, no memory); the load average from sysctl or /proc/loadavg.
 PY=${BENCH_PYTHON:-$(command -v snake || command -v python3 || command -v python)}
@@ -538,7 +539,8 @@ cmd_ab() {
   release_lock
   snake "$UTIL" summarize "$out/base" > /dev/null
   snake "$UTIL" summarize "$out/new" > /dev/null
-  snake "$UTIL" compare --tol "$out/base" "$out/new"
+  # BENCH_WARN_PERF=1 (the nightly): a speed or memory change only warns; a changed answer still exits 1
+  snake "$UTIL" compare --tol ${BENCH_WARN_PERF:+--warn-perf} "$out/base" "$out/new"
 }
 
 case ${1:-} in

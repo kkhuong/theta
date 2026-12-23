@@ -1,5 +1,5 @@
 //! The lock of one exploit-ladder step (`postflop_ladder`, theta-study's `spots::ladder`): a decision's solved strategy
-//! with a leak put in, after the node-locking method of Kevin's coaching notes (poker-coach/tools/NODELOCK.md, GTO
+//! with a leak put in, after the node-locking method of the owner's coaching notes (poker-coach/tools/NODELOCK.md, GTO
 //! Wizard's nodelocking as coaches teach it):
 //!
 //! - the **whole node** is locked: every hand the leak does not move keeps its solved mix, so the rest of the range

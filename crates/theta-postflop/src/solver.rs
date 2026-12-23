@@ -20,6 +20,9 @@ pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
+#[path = "symmetry.rs"]
+mod symmetry;
+
 #[path = "problem.rs"]
 mod problem;
 
@@ -112,8 +115,8 @@ pub struct Tables {
     /// of `p` with those two suits swapped, or `None` when `p`'s range is not symmetric under
     /// the swap.
     pub suit_perm: [Vec<Option<Vec<u32>>>; 2],
-    /// The suit pairs (`tree::SUIT_PAIRS`) under whose swap the starting problem maps onto itself: both ranges and
-    /// the starting board (`tree::board_pairs`). `tree::live_pairs` says which of them a later node keeps.
+    /// The suit pairs (`tree::SUIT_PAIRS`) under whose swap the starting problem maps onto itself: both ranges the
+    /// starting board and the menus (`tree::Builder::problem_pairs`). `tree::live_pairs` says which of them a later node keeps.
     pub sym: [bool; 6],
     /// Cards of the starting board: a node's `board[root_cards..]` were dealt in the tree.
     pub root_cards: usize,
@@ -227,7 +230,7 @@ impl Game {
         }
         let suit_perm = [0, 1].map(|p| fast::suit_perms(&hands[p], &weights[p]));
         let sym: [bool; 6] = std::array::from_fn(|k| suit_perm[0][k].is_some() && suit_perm[1][k].is_some());
-        let sym = crate::tree::board_pairs(&cfg.board, &sym);
+        let sym = Builder::new(&cfg, &hands).problem_pairs(sym);
         let iso = (isomorphic && cfg.board.len() < 5).then_some(sym);
         let root_cards = cfg.board.len();
         let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).build();
@@ -594,8 +597,10 @@ impl Game {
     ///
     /// At that player's nodes the chosen action is the strict maximum of the
     /// child values, and a tie keeps the lowest action index. The 0/1 row is
-    /// written into `strat_sum`. Regrets are left as they were, so the next
-    /// DCFR iteration still regret-matches the old regrets. The opponent's
+    /// written where the node keeps its answer: the strategy sums (f32, 16-bit,
+    /// compact_avg), else the regrets (a low-memory game between steps, the
+    /// compact storage's 8-bit rows). Otherwise regrets are left as they were, so
+    /// the next DCFR iteration still regret-matches the old regrets. The opponent's
     /// average strategy is what the values are measured against.
     pub fn install_exploitative(&mut self, player: usize) {
         self.expand_isomorphic();
@@ -605,6 +610,62 @@ impl Game {
             cap: self.rake_cap,
         };
         install_mes(&self.t, &mut self.root, player, &reach, rake);
+    }
+
+    /// Whether every decision of `player` with a choice is fixed for every hand by a strategy lock (a player
+    /// model on all of them, user nodelocks): the other player's best response is then the whole answer
+    /// (`install_best_response`).
+    pub fn fully_locked(&self, player: usize) -> bool {
+        fn go(n: &Node, p: usize) -> bool {
+            match n {
+                Node::Action(a) => {
+                    (a.player != p || a.actions.len() < 2 || a.strategy_lock().is_some_and(|l| l.mask.iter().all(|&m| m)))
+                        && a.children.iter().all(|c| go(c, p))
+                }
+                // Shared river subtrees (compact storage) hold no locks.
+                Node::Chance(c) => !c.is_shared() && c.built_children().iter().all(|c| go(c, p)),
+                _ => true,
+            }
+        }
+        go(&self.root, player)
+    }
+
+    /// Against an opponent whose every decision is locked (`fully_locked`), write `player`'s exact best response
+    /// into his strategy in one walk (`fast::br_install`): at each of his decisions, each hand the action of highest
+    /// value (pure; a tie keeps the lowest index), in the sums and the regrets, so his EV is then the best-response
+    /// value and further iterations stay there. His own locked hands keep their rows. No iterations: the restart of
+    /// the averages a lock change left pending is dropped (the answer is not an average). Refused (nothing
+    /// changed) where the opponent has a free decision, with trust (`set_trust`), on a tree with fast isomorphism or
+    /// shared rivers, or where one of `player`'s decisions has a whole-node lock or frozen hands.
+    pub fn install_best_response(&mut self, player: usize) -> Result<(), String> {
+        fn plain(n: &Node, p: usize) -> bool {
+            match n {
+                Node::Action(a) => (a.player != p || (!a.locked && a.frozen().is_none())) && a.children.iter().all(|c| plain(c, p)),
+                Node::Chance(c) => !c.is_shared() && c.built_children().iter().all(|c| plain(c, p)),
+                _ => true,
+            }
+        }
+        if !self.fully_locked(1 - player) {
+            return Err("the other player has decisions no lock fixes".into());
+        }
+        if self.trust.is_some() {
+            return Err("the game plays against a trusted read".into());
+        }
+        if self.t.fast_iso {
+            return Err("fast isomorphism skips runouts".into());
+        }
+        if !plain(&self.root, player) {
+            return Err("a decision of the player has a whole-node lock or frozen hands".into());
+        }
+        let n = self.t.hands[player].len();
+        let mut out = vec![0f32; n];
+        let mut root = std::mem::replace(&mut self.root, Node::Fold { folder: 0, pot: 0.0, invested: [0.0; 2] });
+        fast::br_install::install(&self.t, &mut root, player, &self.t.weights[1 - player], self.pay(), &mut out);
+        self.root = root;
+        self.restart_pending = false;
+        // A changed state for `state_fingerprint` (the iteration number stays).
+        self.restarts += 1;
+        Ok(())
     }
 
     /// Best-response values per player and exploitability (chips; mean of the two gains).
@@ -775,6 +836,16 @@ impl Game {
             ev[0] + ev[1]
         };
         (((br[0] + br[1] - base) / 2.0, br), None)
+    }
+
+    /// In a game with a utility (`set_utility` / `set_icm`): each player's best-response gain in its own utility units and
+    /// the per-hand EVs, from the walks of [`Self::exploitability_fast_evs`] (4 per check). None in a chip game.
+    pub fn exploitability_fast_gaps(&self) -> Option<([f64; 2], [Vec<f64>; 2])> {
+        self.payoff.as_ref()?;
+        let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
+        let values = [0, 1].map(|p| self.fast_values(p, false));
+        let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
+        Some((gap, [0, 1].map(|p| self.hand_evs_of(p, &values[p]))))
     }
 
     /// Each player's best-response gain over the average strategies (own units: chips, or the
@@ -1142,15 +1213,9 @@ impl Game {
                 st[i * n + h] = st[i * n + h].max(0.0) / sum;
             }
         }
-        // On an isomorphic build a lock keeps the tree reduced when the suit symmetry survives
-        // it: the node stands for itself only (no left-out card on its path stands for it) and
-        // the locked rows are the same for hands that differ by a suit swap its subtree uses.
-        // Otherwise (a lock on one runout, a lock that treats AhKh and AdKd differently) the
-        // full tree is built first.
-        if self.reduced && !self.lock_keeps_isomorphism(path, player, &st, &mask) {
-            self.expand_isomorphic();
-        }
-        self.t.fast_iso = false;
+        // A lock on one runout, or one that treats AhKh and AdKd differently, needs the full tree (`symmetry`).
+        let lock = crate::tree::NodeLock { strategy: st, mask };
+        self.attach_at(path, &crate::tree::NodeExtra { lock: Some(lock.clone()), ..Default::default() })?;
         // A last-iterate game keeps no sums: the locked rows go into its regrets, parked in `strat_sum` (a game not
         // parked yet panicked here before 2026-12-21: an empty `strat_sum`; results/gpu_parity_2026-12-21).
         self.park_last_iterate();
@@ -1158,67 +1223,18 @@ impl Game {
         let Node::Action(a) = node else {
             return Err(format!("{path} is not a decision"));
         };
-        for h in (0..n).filter(|&h| mask[h]) {
+        // Without sums (the last iterate, not parked) the regrets are what the readers show.
+        let row = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
+        for h in (0..n).filter(|&h| lock.mask[h]) {
             for i in 0..n_act {
-                a.strat_sum[i * n + h] = st[i * n + h];
+                row[i * n + h] = lock.strategy[i * n + h];
             }
         }
-        a.set_strategy_lock(Some(crate::tree::NodeLock { strategy: st, mask }));
+        a.set_strategy_lock(Some(lock));
         if self.iteration > 0 {
             self.restart_pending = true;
         }
         Ok(())
-    }
-
-    /// Whether a lock of `player`'s hands at `path` (normalised rows `st`, `mask`) leaves the
-    /// isomorphic tree exact (see `lock_strategy`).
-    fn lock_keeps_isomorphism(&self, path: &str, player: usize, st: &[f32], mask: &[bool]) -> bool {
-        let Ok(tokens) = crate::tree::path_tokens(path) else { return false };
-        let mut node = &self.root;
-        for tok in tokens {
-            if let Node::Chance(c) = node {
-                let Some(card) = crate::cards::parse_card(&tok) else { return false };
-                let Some(i) = c.cards.iter().position(|&x| x == card) else { return false };
-                if c.mirrors.iter().any(|m| m.rep == i) {
-                    return false;
-                }
-                node = &c.children()[i];
-            } else {
-                let Some(i) = crate::tree::child_index(node, &tok) else { return false };
-                let Node::Action(a) = node else { return false };
-                node = &a.children[i];
-            }
-        }
-        fn pairs(n: &Node, out: &mut [bool; 6]) {
-            match n {
-                Node::Action(a) => a.children.iter().for_each(|c| pairs(c, out)),
-                Node::Chance(c) => {
-                    for m in &c.mirrors {
-                        out[m.pair as usize] = true;
-                    }
-                    // A shared river subtree deals no further card.
-                    c.built_children().iter().for_each(|ch| pairs(ch, out));
-                }
-                _ => {}
-            }
-        }
-        let mut used = [false; 6];
-        pairs(node, &mut used);
-        let n = mask.len();
-        let n_act = st.len() / n.max(1);
-        for (k, _) in used.iter().enumerate().filter(|(_, u)| **u) {
-            let Some(q) = self.t.suit_perm[player][k].as_ref() else { return false };
-            for h in 0..n {
-                let j = q[h] as usize;
-                if mask[h] != mask[j] {
-                    return false;
-                }
-                if mask[h] && (0..n_act).any(|i| (st[i * n + h] - st[i * n + j]).abs() > 1e-5) {
-                    return false;
-                }
-            }
-        }
-        true
     }
 
     /// Start the averages again after a change of the game (a lock set or removed mid-solve):
@@ -1230,7 +1246,9 @@ impl Game {
         fn walk(n: &mut Node) {
             match n {
                 Node::Action(a) => {
-                    let nh = if a.actions.is_empty() { 0 } else { a.strat_sum.len().max(a.packed.as_ref().map_or(0, |p| p.strat.len())) / a.actions.len() };
+                    // A packed body's sums hold `entries()` numbers (an 8-bit body's, `has_sums8`, two scale words
+                    // more; one without sums none, and `store_strat` then stores nothing).
+                    let nh = if a.actions.is_empty() { 0 } else { a.strat_sum.len().max(a.packed.as_ref().map_or(0, |p| p.entries())) / a.actions.len() };
                     let mut fresh = vec![0.0f32; a.actions.len() * nh];
                     if let Some(l) = crate::tree::lock_of(&a.extra) {
                         for (i, row) in fresh.chunks_exact_mut(nh.max(1)).enumerate() {
@@ -1252,7 +1270,13 @@ impl Game {
                 _ => {}
             }
         }
+        // A parked low-memory game keeps its regrets (the answer) in `strat_sum`: they are not sums to clear.
+        let parked = self.parked;
+        self.unpark_last_iterate();
         walk(&mut self.root);
+        if parked {
+            self.park_last_iterate();
+        }
         self.iteration = self.iteration.min(restart_at);
         self.restarts += 1;
     }
@@ -1339,6 +1363,14 @@ impl Game {
     /// turn or river card. On an isomorphic build any card works (a left-out card is answered
     /// from its twin).
     pub fn node_hand_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+        self.node_hand_values(path, player, false)
+    }
+
+    /// [`Self::node_hand_evs`], or with `best_response` each hand's best-response value against the opponent's
+    /// average strategy below the node (same units and weights): a subgame's own exploitability is the
+    /// weight-weighted gain of the best responses (the leaf-net generator's subgame samples, `realize`).
+    pub fn node_hand_values(&self, path: &str, player: usize, best_response: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let avg = !best_response;
         let v = self.walk_path(path)?;
         let opp = &v.reach[1 - player];
         let mut out = vec![0.0f32; self.t.hands[player].len()];
@@ -1346,11 +1378,11 @@ impl Game {
         let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
         let pay = self.pay_at(&tree_board);
         match &v.perm {
-            None => fast::br_walk(&self.t, v.node, player, opp, pay, true, &mut out),
+            None => fast::br_walk(&self.t, v.node, player, opp, pay, avg, &mut out),
             Some(q) => {
                 let o = permute_in(opp, &q[1 - player]);
                 let mut w = vec![0.0f32; out.len()];
-                fast::br_walk(&self.t, v.node, player, &o, pay, true, &mut w);
+                fast::br_walk(&self.t, v.node, player, &o, pay, avg, &mut w);
                 for (h, x) in out.iter_mut().enumerate() {
                     *x = w[q[player][h] as usize];
                 }
@@ -2035,7 +2067,7 @@ fn values(
                         if mix {
                             v[h] += avg[i * n + h] as f64 * va[h];
                         } else {
-                            v[h] = v[h].max(va[h]);
+                            v[h] = theta_runtime::gains::max64(v[h], va[h]);
                         }
                     }
                 }
@@ -2179,7 +2211,7 @@ pub fn both_values(
                         if a.locked {
                             mes[h] += s * cm[h];
                         } else {
-                            mes[h] = mes[h].max(cm[h]);
+                            mes[h] = theta_runtime::gains::max64(mes[h], cm[h]);
                         }
                     }
                 }
@@ -2243,11 +2275,19 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
                             }
                         }
                     }
-                    for x in &mut a.strat_sum {
-                        *x = 0.0;
-                    }
+                    let mut row = vec![0.0f32; n_act * n];
                     for h in 0..n {
-                        a.strat_sum[choice[h] * n + h] = 1.0;
+                        row[choice[h] * n + h] = 1.0;
+                    }
+                    // Into the rows the readers take the strategy from, in the node's storage.
+                    let no_sums = a.strat_sum.is_empty();
+                    match a.packed.as_deref_mut() {
+                        // 8-bit without sums: the answer is the regret match of the regrets, a 0/1 row's is itself.
+                        Some(pk) if pk.is_fp8() && !pk.has_sums8() => pk.store_regrets(&row, n),
+                        Some(pk) => pk.store_strat(&row),
+                        // Low memory, not parked: no sums, the regrets are the answer.
+                        None if no_sums => a.regrets.copy_from_slice(&row),
+                        None => a.strat_sum.copy_from_slice(&row),
                     }
                 }
                 for child in &mut a.children {
@@ -2732,5 +2772,62 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A turn spot for the storage tests below.
+    fn storage_game() -> Game {
+        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![75.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s").unwrap();
+        Game::new(cfg, [&r, &r]).unwrap()
+    }
+
+    /// UPI's `set_mes` (`install_exploitative`) on 16-bit storage and on a low-memory game between steps: it wrote
+    /// into `strat_sum`, which those storages leave empty (index out of bounds). The best response goes into the
+    /// rows the readers take the strategy from, and the player's gain is then 0.
+    #[test]
+    fn best_response_installs_in_every_storage() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mk = |how: usize| {
+            let mut g = storage_game();
+            match how {
+                0 => {}
+                1 => g.set_compression(true),
+                _ => g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true }),
+            }
+            for _ in 0..40 {
+                g.iterate();
+            }
+            g
+        };
+        for how in 0..3 {
+            let mut g = mk(how);
+            g.install_exploitative(0);
+            let gap = g.exploitability_per_player()[0];
+            assert!(gap.abs() < 1e-3 * g.cfg.pot, "storage {how}: OOP still gains {gap} after its best response");
+        }
+    }
+
+    /// A low-memory game between steps is parked (its regrets, the answer, sit in `strat_sum`): starting the averages
+    /// again (`restart_averaging`, as `set_bunching` / `clear_bunching` do mid-solve) cleared them, so the solve
+    /// started over. It has no averages to start again: the answer stays.
+    #[test]
+    fn restart_keeps_a_parked_last_iterate() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mut g = storage_game();
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+        for _ in 0..60 {
+            g.iterate();
+        }
+        g.park_last_iterate();
+        let before = g.exploitability_fast().0;
+        g.restart_averaging(10);
+        let after = g.exploitability_fast().0;
+        assert_eq!(before.to_bits(), after.to_bits(), "{before} -> {after}");
     }
 }

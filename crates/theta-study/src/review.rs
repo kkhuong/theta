@@ -29,11 +29,21 @@ pub fn review_hand(hand: &Hand, settings: &Settings) -> ReviewHand {
 
 /// Reviews one hand (`C_bW_.m305_a`); see [`theta_preflop::fgs::review::review`].
 pub fn review(hand: &Hand, settings: &Settings) -> Result<Outcome, String> {
+    if let Some(reason) = &hand.unsolvable {
+        return Err(format!("not solvable: {reason}"));
+    }
     review::review(&review_hand(hand, settings), settings)
 }
 
 /// Reviews every hand, on [`theta_runtime::resources::threads`] threads; the results do not depend on them.
 pub fn review_all(hands: &[Hand], settings: &Settings) -> Vec<Result<Outcome, String>> {
-    let spots: Vec<ReviewHand> = hands.iter().map(|h| review_hand(h, settings)).collect();
-    review::review_all(&spots, settings)
+    let spots: Vec<ReviewHand> = hands.iter().filter(|h| h.unsolvable.is_none()).map(|h| review_hand(h, settings)).collect();
+    let mut solved = review::review_all(&spots, settings).into_iter();
+    hands
+        .iter()
+        .map(|h| match &h.unsolvable {
+            Some(reason) => Err(format!("not solvable: {reason}")),
+            None => solved.next().expect("a result for every hand reviewed"),
+        })
+        .collect()
 }

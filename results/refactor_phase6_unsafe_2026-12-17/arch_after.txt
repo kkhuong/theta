@@ -35,7 +35,7 @@ Rules: docs/ARCHITECTURE.md. Report only unless --strict.
 
 == 5 size: source files over 3,000 lines (split where natural, phase 6) ==
   [ ] crates/theta-api/src/nash.rs: 3457 lines
-  (exception) crates/theta-pio/src/session.rs: 20926 lines; the Pio command layer (UPI), compatibility code that changes rarely: stays one file (Kevin 2026-12-16, docs/REFACTOR_2026-12.md "Phase 6 additions")
+  (exception) crates/theta-pio/src/session.rs: 20926 lines; the Pio command layer (UPI), compatibility code that changes rarely: stays one file (the owner 2026-12-16, docs/REFACTOR_2026-12.md "Phase 6 additions")
   (web assets .js / .html / .css: none over 3,000 lines)
   count: 1
 

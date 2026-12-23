@@ -197,6 +197,8 @@ fn leafnet_schema() -> Value {
             "rounds": {"type": "integer", "minimum": 0, "default": 2, "description": "Times the tables are computed from the current preflop ranges."},
             "round_iterations": {"type": "integer", "minimum": 0, "description": "Deals sampled before each table computation (default: iterations)."},
             "cache_dir": {"type": "string", "description": "Where round tables are cached (\"\" for none)."},
+            "nodelocks_in_rounds": {"type": "boolean", "default": super::realize::NODELOCKS_IN_ROUNDS_DEFAULT,
+                                    "description": "With preflop nodelocks (locks, frequency_locks): put them on before the first round (after lock_after deals, then reset), so each flop is valued with the ranges of the nodelocked game. Off: the rounds play the game without the nodelocks, which go on for the final sampling only, so the flop values ignore them."},
             "average": {"type": "boolean", "default": false, "description": "Each round's table is the average of the rounds so far (round r weighted r)."},
             "three_way": {"type": "boolean", "default": false, "description": "Value the pots three players see the flop of with chips behind with the three-player leaf net (learned from exact three-way flop solves; chip EV only) instead of the mean of the heads-up ends of their kind. Experimental (docs/reference/leafnet.md, \"The three-player net\"; THETA_LEAFNET3 names the net file)."},
             "icm": {"type": "boolean", "default": false, "description": "Under a tournament model (icm, mtt_icm, fgs, bounties): value the heads-up ends with the tournament leaf net, trained on exact flop solves under tournament payoffs and fed each end's payoff pressure read off the model's value of the stacks after the hand (what winning or losing the stacks behind adds or costs against a pot share), instead of the chip net's values taken as shares of the pot's prize-money swing. Without a tournament net (THETA_LEAFNET_TOUR or a shipped one): the ICM net, plain ICM only. Experimental (docs/reference/leafnet.md, \"The tournament net\")."},
@@ -277,6 +279,8 @@ fn realization_schema() -> Value {
                                            the value of the next hands from there), so the risk of busting or losing \
                                            stacks postflop costs prize money. Off: chip solves, their pot shares applied \
                                            as shares of the pot's prize-money swing. No effect under chip EV."},
+            "nodelocks_in_rounds": {"type": "boolean", "default": super::realize::NODELOCKS_IN_ROUNDS_DEFAULT,
+                                    "description": "With preflop nodelocks (locks, frequency_locks): put them on before the first round (after lock_after deals, then reset), so each flop is valued with the ranges of the nodelocked game. Off: the rounds play the game without the nodelocks, which go on for the final sampling only, so the flop values ignore them."},
             "cache_dir": {"type": "string",
                           "description": "Where the tables of each round are kept, keyed by the hand, tree, model and \
                                           these settings; a run with the same ones reads them instead of solving \

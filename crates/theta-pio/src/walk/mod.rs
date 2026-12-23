@@ -71,6 +71,7 @@ impl PioGame {
     pub fn iterate_v4_small(&mut self) {
         let suit_iso = self.suit_iso;
         self.game.expand_isomorphic();
+        let dead = self.dead_actions();
         let (game, pio) = self.parts();
         game.iteration += 1;
         let t = game.iteration as f32;
@@ -81,7 +82,7 @@ impl PioGame {
         for trav in 0..2 {
             v4_walk(
                 &game.t,
-                &mut game.root, pio,
+                &mut game.root, pio, &dead,
                 trav,
                 &game.t.weights[trav],
                 &game.t.weights[1 - trav],
@@ -109,6 +110,7 @@ impl PioGame {
     ) {
         let suit_iso = self.suit_iso;
         self.game.expand_isomorphic();
+        let dead = self.dead_actions();
         let (game, pio) = self.parts();
         let rake = Rake {
             fraction: game.rake_fraction,
@@ -127,7 +129,7 @@ impl PioGame {
                     (reach_ip, reach_oop)
                 };
                 let node = node_steps_mut(&mut game.root, steps);
-                v4_walk(&game.t, node, pio, trav, rt, ro, t, rake, iso);
+                v4_walk(&game.t, node, pio, &dead, trav, rt, ro, t, rake, iso);
             }
         }
     }
@@ -148,6 +150,7 @@ impl PioGame {
     ) {
         let suit_iso = self.suit_iso;
         self.game.expand_isomorphic();
+        let dead = self.dead_actions();
         let (game, pio) = self.parts();
         let rake = Rake {
             fraction: game.rake_fraction,
@@ -166,7 +169,7 @@ impl PioGame {
                     (reach_ip, reach_oop)
                 };
                 let node = node_steps_mut(&mut game.root, steps);
-                v4l_walk(&game.t, node, pio, trav, rt, ro, t, rake, false, iso);
+                v4l_walk(&game.t, node, pio, &dead, trav, rt, ro, t, rake, false, iso);
             }
         }
     }
@@ -190,6 +193,7 @@ impl PioGame {
         small: bool,
     ) {
         self.game.expand_isomorphic();
+        let dead = self.dead_actions();
         let game = &mut self.game;
         let rake = Rake {
             fraction: game.rake_fraction,
@@ -208,7 +212,7 @@ impl PioGame {
                 };
                 let node = node_steps_mut(&mut game.root, steps);
                 pio_cfr_walk(
-                    &game.t, node, trav, rt, ro, t, rake, false, small, false,
+                    &game.t, node, &dead, trav, rt, ro, t, rake, false, small, false,
                 );
             }
         }
@@ -230,6 +234,7 @@ impl PioGame {
         small: bool,
     ) {
         self.game.expand_isomorphic();
+        let dead = self.dead_actions();
         let game = &mut self.game;
         let rake = Rake {
             fraction: game.rake_fraction,
@@ -247,7 +252,7 @@ impl PioGame {
                 };
                 let node = node_steps_mut(&mut game.root, steps);
                 original_pio_walk(
-                    &game.t, node, trav, rt, ro, step, rake, false, small, false,
+                    &game.t, node, &dead, trav, rt, ro, step, rake, false, small, false,
                 );
             }
         }
@@ -299,6 +304,7 @@ impl PioGame {
     pub fn iterate_v4_large(&mut self) {
         let suit_iso = self.suit_iso;
         self.game.expand_isomorphic();
+        let dead = self.dead_actions();
         let (game, pio) = self.parts();
         game.iteration += 1;
         let t = game.iteration as f32;
@@ -309,7 +315,7 @@ impl PioGame {
         for trav in 0..2 {
             v4l_walk(
                 &game.t,
-                &mut game.root, pio,
+                &mut game.root, pio, &dead,
                 trav,
                 &game.t.weights[trav],
                 &game.t.weights[1 - trav],
@@ -326,7 +332,7 @@ impl PioGame {
     /// `t` starts at 1. An unlocked all-zero row is the build fill from
     /// `0x140141050` before the walk. A locked row is left alone, and the
     /// walk still puts the remainder on the last action, so that zero row
-    /// plays the last action. The update runs when the node is locked.
+    /// plays the last action. A locked node is not updated.
     /// theta's own `Game::iterate` is not involved.
     pub fn iterate_pio_cfr(&mut self) {
         self.iterate_pio_cfr_mode(false);
@@ -338,6 +344,7 @@ impl PioGame {
     pub fn iterate_pio_cfr_mode(&mut self, small: bool) {
         let suit_iso = self.suit_iso;
         self.game.expand_isomorphic();
+        let dead = self.dead_actions();
         let (game, pio) = self.parts();
         game.iteration += 1;
         pio_cfr_init(&mut game.root, pio, &game.t.hands, small);
@@ -350,6 +357,7 @@ impl PioGame {
             pio_cfr_walk(
                 &game.t,
                 &mut game.root,
+                &dead,
                 trav,
                 &game.t.weights[trav],
                 &game.t.weights[1 - trav],
@@ -392,6 +400,7 @@ impl PioGame {
     pub fn iterate_original_pio_mode(&mut self, small: bool) {
         let suit_iso = self.suit_iso;
         self.game.expand_isomorphic();
+        let dead = self.dead_actions();
         let (game, pio) = self.parts();
         game.iteration += 1;
         original_pio_init(&mut game.root, pio, &game.t.hands, small);
@@ -404,6 +413,7 @@ impl PioGame {
             original_pio_walk(
                 &game.t,
                 &mut game.root,
+                &dead,
                 trav,
                 &game.t.weights[trav],
                 &game.t.weights[1 - trav],
@@ -729,5 +739,71 @@ pub fn clear_chance_locks(node: &mut Node) {
             }
         }
         Node::Fold { .. } | Node::Showdown { .. } => {}
+    }
+}
+
+/// Dead actions per decision id (`PioGame::dead_actions`, from `kill_branch`).
+pub type DeadActions = std::collections::HashMap<u32, Vec<bool>>;
+
+/// The dead mask of decision `id` with `n_act` actions, when it has one and at least one action stays live.
+pub(crate) fn dead_mask(dead: &DeadActions, id: u32, n_act: usize) -> Option<&[bool]> {
+    dead.get(&id).map(Vec::as_slice).filter(|m| m.len() == n_act && m.iter().any(|d| !d))
+}
+
+/// Strategy rows (`n_act` rows of `n` hands): a dead action plays 0 and each hand's live actions are
+/// renormalised (equal over the live actions when they sum to 0).
+pub(crate) fn mask_dead_rows(rows: &mut [f32], dead: &[bool], n: usize) {
+    let n_act = dead.len();
+    if rows.len() != n_act * n {
+        return;
+    }
+    let live = dead.iter().filter(|d| !**d).count();
+    if live == 0 {
+        return;
+    }
+    for h in 0..n {
+        let mut sum = 0.0f32;
+        for i in 0..n_act {
+            if dead[i] {
+                rows[i * n + h] = 0.0;
+            } else {
+                let x = rows[i * n + h];
+                sum += if x.is_finite() { x.max(0.0) } else { 0.0 };
+            }
+        }
+        for i in 0..n_act {
+            if !dead[i] {
+                let x = rows[i * n + h];
+                let x = if x.is_finite() { x.max(0.0) } else { 0.0 };
+                rows[i * n + h] = if sum > 0.0 && sum.is_finite() { x / sum } else { 1.0 / live as f32 };
+            }
+        }
+    }
+}
+
+/// Child values the update sees: a dead action is worth less than every live one for each hand, so no
+/// walk moves weight onto it (the node's own value is taken before this, on the masked strategy).
+pub(crate) fn penalise_dead(vals: &mut [Vec<f64>], dead: &[bool]) {
+    if vals.len() != dead.len() {
+        return;
+    }
+    let n = vals.first().map_or(0, Vec::len);
+    for h in 0..n {
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for (i, v) in vals.iter().enumerate() {
+            if !dead[i] && v[h].is_finite() {
+                lo = lo.min(v[h]);
+                hi = hi.max(v[h]);
+            }
+        }
+        if !lo.is_finite() {
+            continue;
+        }
+        let gap = (hi - lo).max(lo.abs()).max(hi.abs()).max(1e-3);
+        for (i, v) in vals.iter_mut().enumerate() {
+            if dead[i] {
+                v[h] = lo - gap;
+            }
+        }
     }
 }

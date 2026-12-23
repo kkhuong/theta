@@ -2,13 +2,14 @@
 //! (`C_nJ_`). By elimination against HRC's list of supported sites this is
 //! CoinPoker; the class itself does not name the site.
 
-use super::{action, empty_seats, find, index_of, order, put, street_from_zero, substring, Parser, State};
+use super::{action, all_in_calls_that_raise, all_in_raises_for_less_are_calls, empty_seats, find, index_of, order, put, street_from_zero, substring, Parser, State};
 use theta_preflop::betting::ActionKind;
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, MULTILINE};
 use crate::jtext::{amount, cards, lines, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_runtime::compat;
 
 pub(crate) struct CoinPoker {
     head: Pattern,
@@ -121,16 +122,23 @@ impl Parser for CoinPoker {
             let mut m = self.action.matcher(line);
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
-                // An unknown name is taken for the first player.
-                let player = find(&hand.seats, m.group(1).unwrap_or("")).unwrap_or(0);
+                // HRC takes an unknown name for the first player; fixed, the line is skipped (a chat line, or
+                // someone not seated, acts for nobody).
+                let player = match find(&hand.seats, m.group(1).unwrap_or("")) {
+                    Ok(p) => p,
+                    Err(_) if compat::hrc() => 0,
+                    Err(_) => continue,
+                };
+                // "calls 405 and is all-in": HRC never reads the words (no action is all-in).
+                let all_in = !compat::hrc() && m.group(4).is_some_and(|r| r.contains("all-in"));
                 if verb.starts_with("checks") {
                     hand.events.push(action(player, ActionKind::Check, 0.0, false)?);
                 } else if verb.starts_with("folds") {
                     hand.events.push(action(player, ActionKind::Fold, 0.0, false)?);
                 } else if verb.starts_with("calls") {
-                    hand.events.push(action(player, ActionKind::Call, amount(m.group(3))?, false)?);
+                    hand.events.push(action(player, ActionKind::Call, amount(m.group(3))?, all_in)?);
                 } else if verb.starts_with("raises") || verb.starts_with("bets") {
-                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(3))?, false)?);
+                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(3))?, all_in)?);
                 }
                 continue;
             }
@@ -151,6 +159,16 @@ impl Parser for CoinPoker {
                 }
             }
         }
+        // Fixed mode: an all-in "call" above the bet faced is a raise; an all-in raise to no more is a call.
+        let mut posts = Vec::new();
+        let mut m = self.blind.matcher(text);
+        while m.find() {
+            if let Ok(p) = find(&hand.seats, m.group(1).unwrap_or("")) {
+                posts.push((p, (amount(m.group(3))? * 100.0).round() as i64));
+            }
+        }
+        all_in_calls_that_raise(&mut hand, &posts);
+        all_in_raises_for_less_are_calls(&mut hand, &posts);
         Ok(hand)
     }
 }

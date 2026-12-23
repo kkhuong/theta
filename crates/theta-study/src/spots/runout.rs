@@ -26,7 +26,7 @@ use theta_postflop::cards::parse_card;
 use theta_postflop::tree::{fmt_chips, RunoutRule, RunoutSizes, StreetSizes};
 
 /// The rules of a solve's `runout_bets` as JSON (the file read when it names one).
-pub(super) fn rules_json(v: &Value) -> Result<Vec<Value>, String> {
+pub(crate) fn rules_json(v: &Value) -> Result<Vec<Value>, String> {
     match v {
         Value::Array(a) => Ok(a.clone()),
         Value::Object(m) if m.contains_key("rules") => rules_json(&m["rules"]),

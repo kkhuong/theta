@@ -75,7 +75,7 @@ fn auto_declines(decisions: usize, backend: &str, min: Option<usize>) -> Option<
 
 /// The 3-way backend `gpu_kernel::family` picks ("" without one), by the name [`start`] returns: CubeCL by its runtime,
 /// as each has its own `auto` minimum.
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 fn backend() -> &'static str {
     use crate::gpu_kernel::{family, Family};
     match family() {
@@ -92,7 +92,7 @@ fn backend() -> &'static str {
     }
 }
 
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 fn backend() -> &'static str {
     ""
 }
@@ -103,7 +103,7 @@ pub fn gpu_refusal(game: &Game) -> Option<String> {
     crate::gpu_multiway_plan::unsupported(game).or_else(device_refusal)
 }
 
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 fn device_refusal() -> Option<String> {
     use crate::gpu_kernel::{family, Family, GpuRun};
     match family() {
@@ -113,7 +113,6 @@ fn device_refusal() -> Option<String> {
         Ok(Family::Cubecl) => cubecl_refusal(),
         #[cfg(not(feature = "gpu-cubecl"))]
         Ok(Family::Cubecl) => GpuRun::unavailable_reason(),
-        Ok(Family::Wgsl) => Some("the WGSL kernel does not run 3-way solves".into()),
         Err(e) => Some(e),
     }
 }
@@ -131,7 +130,7 @@ fn cubecl_refusal() -> Option<String> {
         .clone()
 }
 
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 fn device_refusal() -> Option<String> {
     Some("this theta was built without a GPU kernel (cargo feature gpu on macOS)".into())
 }

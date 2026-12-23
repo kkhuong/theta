@@ -18,7 +18,6 @@ pub(crate) enum Bar<'a> {
     F32,
     /// The last iterate (low_memory, compact): exploitability within 1.5x the CPU's plus 0.02 % of the pot, EVs within
     /// 0.5 % of the pot, frequencies within 5 points.
-    #[allow(dead_code)] // for callers (low_memory and compact classes)
     LastIterate,
     /// Principle 8 for a storage whose rounding the GPU does not reproduce over a solve (16-bit): the GPU tracks the
     /// CPU as closely as a second CPU solve of this game (built by the closure: the same spot with other rounding)
@@ -281,5 +280,123 @@ mod tests {
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
         all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
+    }
+
+    /// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
+    /// `medium` (lavapipe) one board per chance class.
+    fn spots() -> &'static str {
+        match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
+            Ok("small") => "small",
+            Ok("medium") => "medium",
+            _ => "all",
+        }
+    }
+
+    /// The WGSL kernel's test spots (retired 2026-12-22), on every kernel: a river or turn with one 50 % bet, a 100 %
+    /// raise and all-in, cap 2; a flop with all-in runouts (no flop or turn bets) and a river bet. Ranges as the WGSL
+    /// kernel's reduced-tree test.
+    fn spot(board: &str, li: bool, isomorphic: bool) -> Game {
+        let flop = board.split_whitespace().count() == 3;
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic }).unwrap();
+        if li {
+            let mut g = crate::tree::build_without_sums(build);
+            g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        } else {
+            build()
+        }
+    }
+
+    /// Payoffs from a utility table, as the WGSL kernel's ICM test (50/30/20, a third stack of 80, rake off), on a
+    /// river and a turn; and a bounty-shaped table (chips plus 40 for busting the opponent: not monotone) on a river.
+    /// Every kernel against the CPU (WGSL parity before its retirement, 2026-12-22).
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn utility_tables_against_the_cpu() {
+        let boards: &[&str] = if spots() == "small" { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
+        for &board in boards {
+            let icm = || {
+                let mut g = river_or_turn(board);
+                g.rake_fraction = 0.0;
+                g.set_icm([150.0, 220.0], &[300.0, 80.0], &[50.0, 30.0, 20.0]).unwrap();
+                g
+            };
+            all_kernels(&format!("icm {board}"), &icm, 300, Bar::F32, &[]);
+        }
+        let bounty = || {
+            let mut g = river_or_turn("Ks 7d 2c 5h 9s");
+            g.set_utility([150.0, 150.0], |p, fin| fin[p] + if fin[1 - p] <= 0.0 { 40.0 } else { 0.0 }).unwrap();
+            g
+        };
+        all_kernels("bounty river", &bounty, 300, Bar::F32, &[]);
+    }
+
+    fn river_or_turn(board: &str) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![50.0];
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let oop = Range::parse("AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s,K7s,Q7s").unwrap();
+        let ip = Range::parse("AA,KK,JJ,TT,77,AK,AQ,AJ,KQ,KJ,KT,QJ,JT,T9s,98s,87s,A4s,K9s").unwrap();
+        Game::new(cfg, [&oop, &ip]).unwrap()
+    }
+
+    /// Tiny ranges (KK,65s vs QQ on KcQd7h4s2c, one pot-sized bet), as the WGSL kernel's test: every kernel against
+    /// the CPU.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn tiny_ranges_against_the_cpu() {
+        let make = || {
+            let mut cfg = TreeConfig { board: parse_board("Kc Qd 7h 4s 2c").unwrap(), pot: 100.0, eff_stack: 100.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            Game::new(cfg, [&Range::parse("KK,65s").unwrap(), &Range::parse("QQ").unwrap()]).unwrap()
+        };
+        all_kernels("tiny ranges", &make, 300, Bar::F32, &[]);
+    }
+
+    /// Flops (two chance levels) and suit-isomorphic (reduced) trees, f32 with sums and the last iterate, as the WGSL
+    /// kernel's reduced-tree test: every kernel against a CPU solve of the same reduced tree (the Metal kernels keep
+    /// it reduced, CubeCL expands it to the full tree), and the full flop tree as such.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn flops_and_reduced_trees_against_the_cpu() {
+        let boards: &[&str] = match spots() {
+            "small" => {
+                eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (chance nodes)");
+                return;
+            }
+            "medium" => &["7c 7d 7h", "Kh 9h 5d 2d"],
+            _ => &["7c 7d Ah", "7c 7d 7h", "Ks Kd 5h", "Kh 9h 5d 2d"],
+        };
+        for &board in boards {
+            all_kernels(&format!("reduced {board}"), &|| spot(board, false, true), 40, Bar::F32, &[]);
+            all_kernels(&format!("reduced {board} li"), &|| spot(board, true, true), 400, Bar::LastIterate, &[]);
+        }
+        // The compact storage (8-bit river rows, the last iterate) on a reduced turn.
+        let compact = || {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::ON, || spot("Kh 9h 5d 2d", false, true));
+            g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        };
+        all_kernels("reduced Kh 9h 5d 2d compact", &compact, 400, Bar::LastIterate, &[]);
+        all_kernels("full flop 7c 7d 7h", &|| spot("7c 7d 7h", false, false), 40, Bar::F32, &[]);
     }
 }

@@ -1,0 +1,345 @@
+//! `bounds::check`, the condition of CubeCL's unchecked launch (audit 2026-12-22): every plan the solver builds passes
+//! (f32, low_memory, compact 8-bit rows with every lever, 16-bit, exact bunching, node locks; river and turn; several
+//! cuts and thread shapes), and a plan with one index out of range is refused. Host only: no GPU needed.
+
+use super::*;
+use crate::bunching::{Bunching, BunchingMethod};
+use crate::subtree_plan::{BunchingTables, UNIT_ROOT};
+
+/// A built plan as `with_variant` builds it, its bunching tables and the buffers' lengths.
+struct Built {
+    plan: Plan,
+    bun: Option<BunchingTables>,
+    shape: Shape,
+    lens: bounds::Lens,
+}
+
+fn built(mut g: Game, units: Option<usize>, tg: usize) -> Built {
+    // As `with_variant`: a suit-isomorphic tree stays reduced except with bunching or 16-bit rows.
+    let keep_reduced = g.bunching().is_none() && !g.is_compressed();
+    let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
+    let order = subtree_plan::preorder(&g);
+    let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li).unwrap();
+    let hpt = plan.maxh.div_ceil(tg);
+    let shape = shape_of(&plan, bun.is_some(), tg, hpt, 2, false, 0, false, false);
+    let fp8 = if shape.r16 { plan.fp16_len } else { plan.fp8_len.div_ceil(2) }.max(1);
+    let sc8 = if shape.r16 { 2 * plan.sc16.len() } else { plan.sc8.len() }.max(1);
+    let bmat = bun.as_ref().map_or(1, |b| b.mats.len());
+    let lens = lens_of(&plan, fp8, sc8, bmat);
+    Built { plan, bun, shape, lens }
+}
+
+impl Built {
+    fn check(&self) -> Result<(), String> {
+        check(&self.plan, &self.shape, self.bun.as_ref(), self.lens)
+    }
+}
+
+fn bunched(board: &str, li: bool) -> Game {
+    let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
+    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+    for p in 0..2 {
+        for st in 0..3 {
+            cfg.sizes[p][st].bet = vec![50.0];
+            cfg.sizes[p][st].raise = vec![100.0];
+            cfg.sizes[p][st].allin = true;
+        }
+    }
+    let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
+    let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
+    let mut g = if li {
+        let mut g = crate::tree::build_without_sums(|| Game::new(cfg.clone(), [&r, &r]).unwrap());
+        g.set_kernel_options(LI);
+        g
+    } else {
+        Game::new(cfg, [&r, &r]).unwrap()
+    };
+    g.set_bunching(&b).unwrap();
+    g
+}
+
+fn locked(board: &str) -> Game {
+    let mut g = game(board, &[50.0], 2, false);
+    let (p, mut st) = g.strategy_at("r:0").unwrap();
+    let n = g.t.hands[p].len();
+    st.iter_mut().enumerate().for_each(|(i, x)| *x = 1.0 + ((i / n + i % n) % 3) as f32);
+    let mask: Vec<bool> = (0..n).map(|h| h % 4 != 0).collect();
+    g.lock_strategy("r:0", &st, Some(&mask)).unwrap();
+    g
+}
+
+/// Every kind of plan the solver builds.
+fn makes() -> Vec<(String, Box<dyn Fn() -> Game>)> {
+    use crate::tree::CompactLevers;
+    let mut v: Vec<(String, Box<dyn Fn() -> Game>)> = vec![];
+    for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] {
+        v.push((format!("{board} f32"), Box::new(move || game(board, &[33.0, 75.0], 2, false))));
+        v.push((format!("{board} low_memory"), Box::new(move || li_game_with(board, false, CompactLevers::OFF, 1.0))));
+        for levers in CompactLevers::ALL {
+            v.push((format!("{board} compact {levers:?}"), Box::new(move || li_game_with(board, true, levers, 1.0))));
+        }
+        v.push((format!("{board} 16-bit"), Box::new(move || game16(board, 1.0))));
+        v.push((format!("{board} bunching"), Box::new(move || bunched(board, false))));
+        v.push((format!("{board} bunching li"), Box::new(move || bunched(board, true))));
+        v.push((format!("{board} locked"), Box::new(move || locked(board))));
+    }
+    v.push(("wide river".into(), Box::new(|| game("Ks 7d 2c 5h 9s", &[50.0], 2, true))));
+    // Reduced (suit-isomorphic) trees, kept reduced (2026-12-22): orbits at decisions, left-out cards at chance nodes.
+    for board in ["Kh 9h 5d 2d", "7c 7d 7h", "Ks Kd 5h"] {
+        v.push((format!("{board} reduced"), Box::new(move || iso(board, false))));
+        v.push((format!("{board} reduced li"), Box::new(move || iso(board, true))));
+    }
+    v
+}
+
+/// A suit-isomorphic game (`BuildOptions::isomorphic`): a turn with a bet per street, or a flop with no flop or turn
+/// bets (gpu_check's flop spot, small enough for host tests).
+pub(super) fn iso(board: &str, li: bool) -> Game {
+    let flop = parse_board(board).unwrap().len() == 3;
+    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+    for p in 0..2 {
+        for st in 0..3 {
+            cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+            cfg.sizes[p][st].raise = vec![100.0];
+            cfg.sizes[p][st].allin = true;
+        }
+    }
+    let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+    let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap();
+    let g = if li {
+        let mut g = crate::tree::build_without_sums(build);
+        g.set_kernel_options(LI);
+        g
+    } else {
+        build()
+    };
+    assert!(g.is_isomorphic(), "{board}: not a reduced tree");
+    g
+}
+
+#[test]
+fn every_plan_the_solver_builds_passes() {
+    for (what, make) in makes() {
+        for units in [Some(1), Some(6), None] {
+            for tg in [32, 256, 1024] {
+                let b = built(make(), units, tg);
+                if b.shape.hpt > 4 {
+                    continue;
+                }
+                b.check().unwrap_or_else(|e| panic!("{what} units {units:?} tg {tg}: {e}"));
+            }
+        }
+    }
+}
+
+/// `f` breaks one index of a passing plan; the check must refuse it.
+fn refused(what: &str, make: &dyn Fn() -> Game, f: &dyn Fn(&mut Built) -> bool) {
+    let mut b = built(make(), Some(6), 256);
+    b.check().unwrap_or_else(|e| panic!("{what}: the unbroken plan: {e}"));
+    assert!(f(&mut b), "{what}: nothing to break in this plan");
+    let e = b.check().expect_err(&format!("{what}: a broken plan passed"));
+    eprintln!("{what}: {e}");
+}
+
+/// The first node of `kind` (and `pred`) in the full table.
+fn first(b: &Built, pred: impl Fn(&subtree_plan::GNode) -> bool) -> Option<usize> {
+    b.plan.nodes.iter().position(pred)
+}
+
+#[test]
+fn a_plan_with_an_index_out_of_range_is_refused() {
+    use crate::subtree_plan::{ACTION, FOLD, LOCK, R8, SHOW};
+    let river = || game("Ks 7d 2c 5h 9s", &[33.0, 75.0], 2, false);
+    let turn = || game("Ks 7d 2c 5h", &[50.0], 2, false);
+    let decision = |b: &Built| first(b, |g| g.kp & 15 == ACTION && g.kp & (R8 | LOCK) == 0);
+    refused("f32 row past the regrets", &river, &|b| {
+        let Some(v) = decision(b) else { return false };
+        b.plan.nodes[v].roff = b.lens.regrets as u32;
+        true
+    });
+    refused("buffers shorter than the rows", &river, &|b| {
+        b.lens.regrets -= 1;
+        b.lens.ssum -= 1;
+        true
+    });
+    refused("too many actions", &river, &|b| {
+        let Some(v) = decision(b) else { return false };
+        b.plan.nodes[v].kp += (b.plan.amax as u32) << 16;
+        true
+    });
+    refused("terminal coefficients", &river, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == FOLD) else { return false };
+        b.plan.nodes[v].aux = b.plan.coefs.len() as u32;
+        true
+    });
+    refused("showdown layout", &river, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == SHOW) else { return false };
+        b.plan.nodes[v].lc = (b.plan.nodes[v].lc & !0xFF_FFFF) | (b.plan.loff.len() / 4) as u32;
+        true
+    });
+    refused("card segments out of order", &river, &|b| {
+        b.plan.seg.swap(3, 4);
+        b.plan.seg[3] = b.plan.seg[4];
+        true
+    });
+    refused("sorted place past the row", &river, &|b| {
+        b.plan.oh[0].ps = b.plan.maxh as u16;
+        true
+    });
+    refused("card segment place", &river, &|b| {
+        b.plan.th[0].ena = (2 * b.plan.maxh + 52) as u16;
+        true
+    });
+    refused("a child outside its subtree", &river, &|b| {
+        let Some(v) = decision(b) else { return false };
+        b.plan.nodes[v + 1].size = 0;
+        true
+    });
+    refused("unit value slot", &river, &|b| {
+        let u = b.plan.units[0] as usize;
+        b.plan.nodes[u].vslot = b.plan.slots;
+        true
+    });
+    refused("value rows buffer", &river, &|b| {
+        b.lens.vrow = b.plan.slots as usize * b.plan.maxh - 1;
+        true
+    });
+    refused("a top leaf's value slot", &turn, &|b| {
+        let Some(v) = b.plan.topt.iter().skip(1).position(|g| g.kp & UNIT_ROOT != 0) else { return false };
+        b.plan.topt[v + 1].vslot = b.plan.slots;
+        true
+    });
+    refused("too few levels (a subtree would be worth 0)", &turn, &|b| {
+        b.shape.levels -= 1;
+        true
+    });
+    refused("too few hands per thread", &river, &|b| {
+        b.shape.hpt = 1;
+        b.shape.tg = 32;
+        b.plan.maxh > 32
+    });
+    refused("unit layout", &river, &|b| {
+        b.plan.ulay[0] = (b.plan.loff.len() / 4) as u32;
+        true
+    });
+    // 8-bit rows.
+    let compact = || li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::OFF, 1.0);
+    let trimmed = || li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers { trim: true, share: false }, 1.0);
+    refused("8-bit row past the words", &compact, &|b| {
+        let Some(v) = first(b, |g| g.kp & R8 != 0) else { return false };
+        b.plan.nodes[v].roff = 2 * b.lens.fp8 as u32;
+        true
+    });
+    refused("8-bit scale", &compact, &|b| {
+        let Some(v) = first(b, |g| g.kp & R8 != 0) else { return false };
+        b.plan.nodes[v].aux = b.plan.sc8.len() as u32;
+        true
+    });
+    refused("8-bit rows on a shape without them", &compact, &|b| {
+        b.shape.r8 = false;
+        true
+    });
+    refused("kept-hands index past the kept count", &trimmed, &|b| {
+        let Some(&lo) = b.plan.lo8.iter().find(|&&l| l != u32::MAX) else { return false };
+        let lo = lo as usize;
+        let k = b.plan.lt8[lo];
+        let n = b.plan.maxh.min(b.plan.lt8.len() - lo - 1);
+        let Some(j) = b.plan.lt8[lo + 1..lo + 1 + n].iter().position(|&j| j != u32::MAX) else { return false };
+        b.plan.lt8[lo + 1 + j] = k;
+        true
+    });
+    // 16-bit rows.
+    let sixteen = || game16("Ks 7d 2c 5h 9s", 1.0);
+    refused("16-bit row past the words", &sixteen, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == ACTION) else { return false };
+        b.plan.nodes[v].roff = b.plan.fp16_len as u32;
+        true
+    });
+    refused("16-bit scale", &sixteen, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == ACTION) else { return false };
+        b.plan.nodes[v].aux = b.plan.sc16.len() as u32;
+        true
+    });
+    refused("a decision of a 16-bit tree that is not a 16-bit row", &sixteen, &|b| {
+        b.plan.act_r8[0] = u32::MAX;
+        true
+    });
+    // Exact bunching.
+    let bun = || bunched("Ks 7d 2c 5h 9s", false);
+    refused("board matrix past the weights", &bun, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == SHOW) else { return false };
+        let nn = b.plan.n[0] as usize * b.plan.n[1] as usize;
+        b.plan.nodes[v].roff = (b.lens.bmat / (2 * nn)) as u32;
+        true
+    });
+    refused("strengths of a layout", &bun, &|b| {
+        let Some(t) = b.bun.as_mut() else { return false };
+        t.strength.truncate(t.strength.len() - 1);
+        true
+    });
+    // Locks.
+    let lk = || locked("Ks 7d 2c 5h 9s");
+    refused("lock entry past the locks", &lk, &|b| {
+        let Some(v) = first(b, |g| g.kp & LOCK != 0) else { return false };
+        b.plan.nodes[v].aux = b.plan.lk.len() as u32;
+        true
+    });
+    refused("a lock on a shape without locks", &lk, &|b| {
+        b.shape.locks = false;
+        true
+    });    // Reduced trees: the twins' tables (`bounds::mirrors`).
+    let reduced = || iso("Kh 9h 5d 2d", false);
+    let masked = |b: &Built| first(b, |g| g.kp & 15 == ACTION && g.lc & 63 != 0);
+    let listed = |b: &Built| first(b, |g| g.kp & 15 == subtree_plan::CHANCE && g.lc & 0xFF_FFFF != 0);
+    refused("an orbit entry past the row", &reduced, &|b| {
+        if masked(b).is_none() || b.plan.orb.is_empty() {
+            return false;
+        }
+        let i = b.plan.orb.len() - 1;
+        b.plan.orb[i] = b.plan.maxh as u32;
+        true
+    });
+    refused("an orbit table too short for a decision's mask", &reduced, &|b| {
+        if masked(b).is_none() {
+            return false;
+        }
+        b.plan.orb.truncate(64 * b.plan.maxh);
+        true
+    });
+    refused("a suit permutation entry past the row", &reduced, &|b| {
+        if listed(b).is_none() {
+            return false;
+        }
+        b.plan.perm[0] = b.plan.maxh as u32;
+        true
+    });
+    refused("a mirror list past the table", &reduced, &|b| {
+        let Some(v) = listed(b) else { return false };
+        b.plan.nodes[v].lc = (b.plan.nodes[v].lc & !0xFF_FFFF) | (b.plan.mir.len() as u32 + 1);
+        true
+    });
+    refused("a mirror list's count past the table", &reduced, &|b| {
+        let Some(v) = listed(b) else { return false };
+        let ms = (b.plan.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+        b.plan.mir[ms] = b.plan.mir.len() as u32;
+        true
+    });
+    refused("a mirror entry's suit pair", &reduced, &|b| {
+        let Some(v) = listed(b) else { return false };
+        let ms = (b.plan.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+        if b.plan.mir[ms] == 0 {
+            return false;
+        }
+        b.plan.mir[ms + 1] |= 6 << 8;
+        true
+    });
+    refused("a mirror entry's card", &reduced, &|b| {
+        let Some(v) = listed(b) else { return false };
+        let ms = (b.plan.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+        if b.plan.mir[ms] == 0 {
+            return false;
+        }
+        b.plan.mir[ms + 1] = (b.plan.mir[ms + 1] & 0xFFFF) | 52 << 16;
+        true
+    });
+}

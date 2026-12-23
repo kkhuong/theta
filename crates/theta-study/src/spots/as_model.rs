@@ -2,7 +2,7 @@
 //! fitting and locking are theta-study's (`crate::models::postflop`, refactor phase 4); here the spot's
 //! session, the solve after it and the model's entry in `postflop_locks`.
 
-use super::{get, results_json, run_solver};
+use super::{get, results_json, run_solver, spot_results, Spot};
 use crate::models::resolve;
 use crate::Output;
 use serde_json::{json, Value};
@@ -96,12 +96,36 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
-    let run = if max_iterations > 0 { run_solver(&mut spot, accuracy, max_iterations, check_every, Some(&handle))? } else { Value::Null };
+    let run = if max_iterations > 0 { solve_against(&mut spot, p, accuracy, max_iterations, check_every, &handle)? } else { Value::Null };
     let text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
     Ok(Output { json: json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)}), text })
 }
 
+
+/// The other player's answer to the model on `p`. Where the model (with the user's nodelocks) fixes every decision of
+/// `p`, it is the exact best response, written in one walk (theta-postflop `Game::install_best_response`): no
+/// iterations, and the hero's EV is the best-response value. Before (results/model_lock_br_2026-12-22), the spot was
+/// solved again from the equilibrium's regrets and stopped at `accuracy`, the hero up to twice that below his best
+/// response. Elsewhere (a decision the model leaves free, a trusted read) it is solved again as before.
+fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, check_every: Option<u64>, handle: &str) -> Result<Value, String> {
+    let started = std::time::Instant::now();
+    match spot.engine.with_game(|g| g.install_best_response(1 - p))? {
+        Ok(()) => {
+            spot.results = spot_results(spot)?;
+            let pct = spot.results.exploitability / spot.scale * 100.0;
+            Ok(json!({"iterations": 0, "total_iterations": spot.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,
+                      "target_exploitability_pct": accuracy, "converged": spot.results.exploitability <= accuracy.max(0.0) / 100.0 * spot.scale,
+                      "exploitability_pct": pct, "cancelled": false, "device": "cpu", "exact_best_response": true}))
+        }
+        Err(why) => {
+            let mut run = run_solver(spot, accuracy, max_iterations, check_every, Some(handle))?;
+            run["exact_best_response"] = json!(false);
+            run["exact_best_response_refused"] = json!(why);
+            Ok(run)
+        }
+    }
+}
 
 /// For the reports' `villain_model` ({model, player, aggressor, trust, dir}): the model on the
 /// flop's solved spot, solved again, and at trust below 1 trust the read for the other player.

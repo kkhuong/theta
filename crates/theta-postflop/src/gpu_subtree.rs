@@ -28,7 +28,7 @@
 //! f64): compiled with fast math off. Kept beside `crate::gpu` (the reference); used only where measured faster.
 //!
 //! Host side: `crate::subtree_plan` (which games, the pre-order tree, the cut, the sweep layouts, the coefficients),
-//! shared with the wgpu kernel (`crate::gpu_wgpu`), so a support is added there once; this module adds Metal's
+//! shared with the CubeCL kernel (`crate::gpu_cubecl`), so a support is added there once; this module adds Metal's
 //! threadgroup-memory budget (the unit cap), the buffers and the dispatches.
 //!
 //! Unsafe gate (safety/unsafe_sites.toml): the Metal calls objc2-metal marks `unsafe` and the views of shared buffers,
@@ -924,7 +924,7 @@ impl SubtreeSolver {
     }
 
     fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool) -> Result<SubtreeSolver, String> {
-        // Which games, the pre-order tree, the cut and every table: the host side shared with the wgpu kernel
+        // Which games, the pre-order tree, the cut and every table: the host side shared with the CubeCL kernel
         // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
         // The compact storage's 8-bit rows and (2026-12-21) the 16-bit storage's rows too.
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, false)?;
@@ -1024,12 +1024,12 @@ impl SubtreeSolver {
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline walk: {}", e.localizedDescription()))
         };
         // One hand per thread, or the fewest per thread a 1024-thread group allows (1081 hands: 544 threads x 2).
-        let hpt = maxh.div_ceil(1024);
+        let mut hpt = maxh.div_ceil(1024);
         let mut tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let mut walk = compile(tg, hpt)?;
         if walk.maxTotalThreadsPerThreadgroup() < tg {
             tg = (walk.maxTotalThreadsPerThreadgroup() / 32 * 32).max(32);
-            let hpt = maxh.div_ceil(tg);
+            hpt = maxh.div_ceil(tg);
             if hpt > 4 {
                 return Err(format!("Metal: {tg} threads per threadgroup is too few for {maxh} hands"));
             }
@@ -1037,6 +1037,38 @@ impl SubtreeSolver {
             if walk.maxTotalThreadsPerThreadgroup() < tg {
                 return Err("Metal: the subtree kernel's threadgroup does not fit".into());
             }
+        }
+        // The bounds layer (`subtree_plan::bounds`, shared with CubeCL; Metal's buffer layout): every index the
+        // shader computes from the plan stays inside its buffer, checked before any buffer is made. Reduced trees
+        // (mirrors) wait for the mirror bounds there.
+        if plan.orb.is_empty() && plan.mir.is_empty() {
+            use crate::subtree_plan::bounds;
+            let limits = bounds::Limits {
+                tg,
+                hpt,
+                maxh,
+                amax,
+                dmax: depth + 2,
+                levels: drel,
+                li,
+                r8: r8rows,
+                r16: r16rows,
+                bx: false,
+                locks: !plan.lk.is_empty(),
+                metal_layout: true,
+            };
+            let lens = bounds::Lens {
+                regrets: entries,
+                ssum: match &shared {
+                    Some([_, s]) => s.len(),
+                    None => if li { 0 } else { entries },
+                },
+                vrow: slots as usize * maxh,
+                fp8: if r16rows { plan.fp16_len } else { fp8_len },
+                sc8: if r16rows { rows16 } else { rows8 },
+                bmat: 0,
+            };
+            bounds::check(&plan, &limits, None, lens)?;
         }
         let regrets = match (&shared, &shared_li) {
             (Some([r, _]), _) => wrap(&dev, r).ok_or("Metal: no-copy buffer failed")?,
@@ -1555,7 +1587,7 @@ mod tests {
     use crate::range::Range;
     use crate::tree::TreeConfig;
 
-    /// The reduced (suit-isomorphic) tree on the subtree kernel (Kevin 2026-12-20: "let gpu have these savings too"):
+    /// The reduced (suit-isomorphic) tree on the subtree kernel (the owner 2026-12-20: "let gpu have these savings too"):
     /// solved as it is, left-out cards read through their twins (`Plan::mir`) as the CPU does, it tracks the CPU's
     /// reduced solve, the CPU's full solve and the expanded GPU solve (exploitability and EVs within 0.2 % of the pot)
     /// and holds less GPU memory. Paired rainbow and trips flops, a paired flop of other ranks, two-tone turns; f32 and

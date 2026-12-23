@@ -829,7 +829,7 @@ fn safe_resolve_latency() {
     }
 }
 
-/// The BB-ante default is blind first (Kevin 2026-12-16): the live preset, a level's "bb" and
+/// The BB-ante default is blind first (the owner 2026-12-16): the live preset, a level's "bb" and
 /// "bb_blind_first" post the big blind first; "bb_ante_first" keeps the ante first. A big blind with
 /// 1.5bb at a 1bb blind + 1bb ante posts a live blind by default and the whole ante ante-first.
 #[test]
@@ -857,7 +857,7 @@ fn bb_ante_default_is_blind_first() {
     }
 }
 
-/// Blinds in the UI's one compact form (Kevin 2026-12-18): BB ante `100/200(200)`, an ante from everyone
+/// Blinds in the UI's one compact form (the owner 2026-12-18): BB ante `100/200(200)`, an ante from everyone
 /// `100(25)/200(25)`, none `100/200`; the presets of `play_structures` carry it for every level.
 #[test]
 fn blinds_in_the_compact_form() {

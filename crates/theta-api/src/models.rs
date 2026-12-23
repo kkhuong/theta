@@ -137,6 +137,9 @@ fn trust_op(args: &Value) -> Result<Output, String> {
     let mut points = Vec::new();
     let mut last = Value::Null;
     let mut cancelled = false;
+    // The level of `last` (the result returned): counted by levels run, not by readouts (a level without a trust
+    // readout made `points` shorter and "trust" name an earlier level than the result's).
+    let mut last_level = None;
     for (i, &p) in levels.iter().enumerate() {
         if i > 0 {
             prepared.solver.set_trust_level(p)?;
@@ -167,6 +170,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
             points.push(pt);
         }
         last = out.json;
+        last_level = Some(p);
         if cancelled {
             break;
         }
@@ -184,7 +188,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         ));
     }
     Ok(Output {
-        json: json!({"hero": hero, "points": points, "trust": levels.get(points.len().saturating_sub(1)), "cancelled": cancelled,
+        json: json!({"hero": hero, "points": points, "trust": last_level, "cancelled": cancelled,
                      "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0, "result": last,
                      "unit": last["unit"].clone(),
                      "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result"}),

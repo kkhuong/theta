@@ -38,7 +38,7 @@ pub(crate) enum Step {
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct IterateStep {
-    iterations: u64,
+    pub(super) iterations: u64,
     #[serde(default)]
     reset: ResetValue,
     #[serde(default)]

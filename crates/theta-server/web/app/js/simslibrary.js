@@ -1,4 +1,4 @@
-// theta app: the Sims Library (#/library; Kevin's layout A of 2026-12-20 with the token search of C). Ready-made
+// theta app: the Sims Library (#/library; the owner's layout A of 2026-12-20 with the token search of C). Ready-made
 // solutions from theta's library folder and the user's reference folders (Range Library packs, saved GTOW / Octopi
 // trees: read in place, read-only). Three panes: the tree (Format › stage › players › depth with counts,
 // Favourites, Downloaded, the sources as switches, Reference folders…), the spots at the selection (or a search's

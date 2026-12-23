@@ -161,6 +161,8 @@ struct RunoutIndex {
     wild: Vec<usize>,
     /// Every line a rule names, and one no rule names (for the suit-isomorphism check).
     line_set: Vec<u64>,
+    /// One SPR from every stretch between the rules' SPR limits (for the suit-isomorphism check).
+    sprs: Vec<f64>,
     root_len: usize,
 }
 
@@ -187,13 +189,16 @@ impl RunoutIndex {
         line_set.sort_unstable();
         line_set.dedup();
         line_set.push(line_mix(LINE_ROOT, "\u{0}no rule names this line"));
-        RunoutIndex { rules: r.rules.clone(), lines, exact, wild, line_set, root_len }
+        // The limits themselves (`[low, high)`), and one below them all.
+        let mut sprs: Vec<f64> = r.rules.iter().filter_map(|x| x.spr).flat_map(|(lo, hi)| [lo, hi]).chain([-1.0]).collect();
+        sprs.sort_unstable_by(f64::total_cmp);
+        sprs.dedup();
+        RunoutIndex { rules: r.rules.clone(), lines, exact, wild, line_set, sprs, root_len }
     }
 
     /// The first rule for `street` (1 turn, 2 river) at line `line` on `board` (the whole board so far), with the
-    /// street's starting SPR `spr` (`None`: rules with an SPR range match any; the suit-isomorphism check, where
-    /// they name no cards and so give a card and its mirror the same menus).
-    fn rule(&self, street: usize, line: u64, board: &[Card], spr: Option<f64>) -> Option<&RunoutRule> {
+    /// street's starting SPR `spr`.
+    fn rule(&self, street: usize, line: u64, board: &[Card], spr: f64) -> Option<&RunoutRule> {
         let run = &board[self.root_len.min(board.len())..];
         let hit = self.exact.get(&(street, line, cards_key(run))).copied();
         let wild = self.wild.iter().copied().take_while(|&i| hit.is_none_or(|h| i < h)).find(|&i| {
@@ -202,7 +207,7 @@ impl RunoutIndex {
                 && self.lines[i].is_none_or(|h| h == line)
                 && x.cards.len() <= run.len()
                 && x.cards.iter().zip(run).all(|(w, &c)| w.is_none_or(|w| w == c))
-                && x.spr.is_none_or(|(lo, hi)| spr.is_none_or(|v| v >= lo && v < hi))
+                && x.spr.is_none_or(|(lo, hi)| spr >= lo && spr < hi)
         });
         wild.or(hit).map(|i| &self.rules[i])
     }
@@ -503,13 +508,28 @@ impl ActionNode {
         match self.packed.as_deref() {
             // Low memory, not parked: no sums, the regrets floored at 0 (the last iterate).
             None if self.strat_sum.is_empty() && !self.regrets.is_empty() => {
-                std::borrow::Cow::Owned(self.regrets.iter().map(|x| x.max(0.0)).collect())
+                let mut v: Vec<f32> = self.regrets.iter().map(|x| x.max(0.0)).collect();
+                self.play_locked(&mut v);
+                std::borrow::Cow::Owned(v)
             }
             None => std::borrow::Cow::Borrowed(&self.strat_sum[..]),
             Some(pk) => {
                 let mut v = vec![0.0f32; pk.entries()];
                 pk.load_strat(&mut v);
+                self.play_locked(&mut v);
                 std::borrow::Cow::Owned(v)
+            }
+        }
+    }
+
+    /// The nodelocked hands' rows of an action-major strategy: their nodelock. For storages whose rows do not hold it
+    /// (8-bit and 16-bit rows, and regrets without sums).
+    pub(crate) fn play_locked(&self, strategy: &mut [f32]) {
+        if let Some(NodeLock { strategy: st, mask }) = self.strategy_lock() {
+            for (row, lrow) in strategy.chunks_exact_mut(mask.len()).zip(st.chunks_exact(mask.len())) {
+                for ((x, &l), _) in row.iter_mut().zip(lrow).zip(mask).filter(|(_, m)| **m) {
+                    *x = l;
+                }
             }
         }
     }
@@ -1002,8 +1022,9 @@ impl Packed {
     }
 
     /// Encode `regrets` and `strat` into this node's rows (in place when the lengths agree). An 8-bit body keeps the
-    /// regrets only: `regrets`, or `strat` when the regrets are all 0 (a saved strategy: the last iterate is the
-    /// normalised regrets, so the strategy stands for them).
+    /// regrets: `regrets`, or `strat` when the regrets are all 0 (a saved strategy: the last iterate is the
+    /// normalised regrets, so the strategy stands for them); one with sums (`has_sums8`, storage compact_avg) keeps
+    /// `strat` as its sums too (encoded again: to one step of the row's largest sum).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
         if self.is_fp8() {
             let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() { regrets } else { strat };
@@ -1013,6 +1034,9 @@ impl Packed {
                     Some((codes, scale)) => self.set_fp8_codes(&codes, scale),
                     None => self.store_regrets(src, 0),
                 }
+            }
+            if self.has_sums8() && strat.len() == self.entries() {
+                self.store_strat(strat);
             }
             return;
         }
@@ -1157,6 +1181,16 @@ pub(crate) fn stochastic_mode() -> u8 {
     let m = stochastic_mode_from_env(std::env::var("THETA_STOCHASTIC_ROUNDING").ok().as_deref());
     STOCHASTIC.store(m, std::sync::atomic::Ordering::Relaxed);
     m
+}
+
+/// How this (heads-up) tree's 16-bit storage rounds now, as a name for records (leaf-net labels carry it): `nearest`,
+/// `stochastic_sums` (the default) or `stochastic_all`. The multiway store has its own: `multiway::tree::rounding_name`.
+pub fn rounding_name() -> &'static str {
+    match stochastic_mode() {
+        0 => "nearest",
+        1 => "stochastic_all",
+        _ => "stochastic_sums",
+    }
 }
 
 /// 16-bit storage rounds stochastically (reproducibly: the dither is a hash of the entry's index
@@ -1577,37 +1611,37 @@ impl<'a> Builder<'a> {
         self.runout
             .as_ref()
             .filter(|_| street > 0)
-            .and_then(|r| r.rule(street, s.street_line, &s.board, Some(self.street_spr(s))))
+            .and_then(|r| r.rule(street, s.street_line, &s.board, self.street_spr(s)))
             .and_then(|r| r.sizes[p].as_ref())
             .unwrap_or(&self.cfg.sizes[p][street])
     }
 
-    /// Both players' menus at `street` on `board` after line `line` (for the isomorphism check).
-    fn menus_at(&self, street: usize, line: u64, board: &[Card]) -> [&StreetSizes; 2] {
-        let rule = self.runout.as_ref().and_then(|r| r.rule(street, line, board, None));
-        [0, 1].map(|p| rule.and_then(|r| r.sizes[p].as_ref()).unwrap_or(&self.cfg.sizes[p][street]))
-    }
-
-    /// With runout rules: whether `card` dealt to `board` after line `line` may be built as the mirror of `rep`
-    /// (suit swap `pair`): every menu below the deal is the same under the swap. A river deal compares its line's
-    /// river menus; a turn deal every line's turn menus and every river below.
-    fn mirror_ok(&self, board: &[Card], line: u64, card: Card, rep: Card, pair: (u8, u8)) -> bool {
-        let Some(r) = &self.runout else {
-            return true;
-        };
-        let with = |c: &[Card]| -> Board {
-            let mut b = Board::new(board);
-            c.iter().for_each(|&x| b.push(x));
-            b
-        };
-        if board.len() == 4 {
-            return self.menus_at(2, line, &with(&[card])) == self.menus_at(2, line, &with(&[rep]));
+    /// The pairs of `sym` (the ranges') under whose swap the whole starting problem maps onto itself: the starting
+    /// board, and the menus of every runout, after every line and at every SPR. A rule for the 9h alone breaks hearts
+    /// everywhere, not only at the 9h: the players come to every other card with it in mind.
+    pub fn problem_pairs(&self, sym: [bool; 6]) -> [bool; 6] {
+        let sym = board_pairs(&self.cfg.board, &sym);
+        // A river spot deals nothing: its menus are the starting ones (and `cfg.sizes` has no street after the river).
+        let Some(r) = self.runout.as_ref().filter(|_| self.cfg.board.len() < 5) else { return sym };
+        let used = mask_of(&self.cfg.board);
+        let free: Vec<Card> = (0..52u8).filter(|&c| used & 1u64 << c == 0).collect();
+        // Every street and runout dealt after the starting board.
+        let mut runs: Vec<Vec<Card>> = free.iter().map(|&c| vec![c]).collect();
+        if self.cfg.board.len() == 3 {
+            runs.extend(free.iter().flat_map(|&a| free.iter().filter(move |&&b| b != a).map(move |&b| vec![a, b])));
         }
-        let used = mask_of(board) | 1u64 << card;
-        r.line_set.iter().all(|&h| {
-            self.menus_at(1, h, &with(&[card])) == self.menus_at(1, h, &with(&[rep]))
-                && (0..52u8).filter(|x| used & (1u64 << x) == 0).all(|x| {
-                    self.menus_at(2, h, &with(&[card, x])) == self.menus_at(2, h, &with(&[rep, swap_suits(x, pair)]))
+        let menus = |run: &[Card], line: u64, spr: f64| {
+            let board: Vec<Card> = self.cfg.board.iter().chain(run).copied().collect();
+            let street = board.len() - 3;
+            let rule = r.rule(street, line, &board, spr);
+            [0, 1].map(|p| rule.and_then(|r| r.sizes[p].as_ref()).unwrap_or(&self.cfg.sizes[p][street]))
+        };
+        std::array::from_fn(|k| {
+            sym[k]
+                && runs.iter().all(|run| {
+                    let twin: Vec<Card> = run.iter().map(|&c| swap_suits(c, SUIT_PAIRS[k])).collect();
+                    // Each run and its twin once.
+                    *run >= twin || r.line_set.iter().all(|&h| r.sprs.iter().all(|&v| menus(run, h, v) == menus(&twin, h, v)))
                 })
         })
     }
@@ -1648,28 +1682,18 @@ impl<'a> Builder<'a> {
     /// `sym[pair]` says both ranges are symmetric under the swap of `SUIT_PAIRS[pair]`. `None`
     /// (the default) builds every card. Applies to `count` too.
     pub fn isomorphic(mut self, sym: Option<[bool; 6]>) -> Self {
-        self.iso = sym.map(|s| board_pairs(&self.cfg.board, &s)).filter(|s| s.iter().any(|&x| x));
+        self.iso = sym.map(|s| self.problem_pairs(s)).filter(|s| s.iter().any(|&x| x));
         self
     }
 
     /// Cards to build at a deal to `board` and the mirrors of the others.
-    fn deal_cards(&self, board: &[Card], line: u64) -> (Vec<Card>, Vec<Mirror>) {
+    fn deal_cards(&self, board: &[Card]) -> (Vec<Card>, Vec<Mirror>) {
         let used = mask_of(board);
         let all: Vec<Card> = (0..52u8).filter(|c| used & (1u64 << c) == 0).collect();
         let Some(sym) = &self.iso else {
             return (all, vec![]);
         };
-        let mut reps = iso_mirrors(&board[self.cfg.board.len()..], &all, sym);
-        if self.runout.is_some() {
-            // Runout rules: a card whose menus differ from its representative's (under the swap) is built itself.
-            for i in 0..reps.len() {
-                if let Some((j, pair)) = reps[i] {
-                    if !self.mirror_ok(board, line, all[i], all[j], SUIT_PAIRS[pair as usize]) {
-                        reps[i] = None;
-                    }
-                }
-            }
-        }
+        let reps = iso_mirrors(&board[self.cfg.board.len()..], &all, sym);
         let mut index = vec![usize::MAX; all.len()];
         let mut built = vec![];
         for (i, r) in reps.iter().enumerate() {
@@ -2026,7 +2050,7 @@ impl<'a> Builder<'a> {
             (c, cards as usize, 0, sub)
         } else {
             // Built cards only; below a turn card the river's classes depend on that card.
-            let (built, mirrors) = self.deal_cards(&s.board, s.line);
+            let (built, mirrors) = self.deal_cards(&s.board);
             let head = Self::chance_bytes(built.len(), mirrors.len());
             let mut c = TreeCount { meta_bytes: head, meta_compact: head, ..Default::default() };
             let sub = next(built[0]);
@@ -2263,7 +2287,7 @@ impl<'a> Builder<'a> {
             };
         }
         let allin = self.remaining(&s, 0) <= 0.0 || self.remaining(&s, 1) <= 0.0;
-        let (cards, mirrors) = self.deal_cards(&s.board, s.line);
+        let (cards, mirrors) = self.deal_cards(&s.board);
         let weight = 1.0 / (52 - s.board.len() - 4) as f64;
         let next = |c: Card| {
             let mut n = s.clone();
@@ -2853,55 +2877,7 @@ mod raise_level_tests {
 }
 
 #[cfg(test)]
-mod runout_tests {
-    use super::*;
-    use crate::cards::parse_board;
-    use crate::range::Range;
-
-    fn words(n: &Node) -> u64 {
-        match n {
-            Node::Action(a) => {
-                a.packed.as_ref().filter(|_| a.board.len() == 5).map_or(0, |p| p.regrets.len() as u64) + a.children.iter().map(words).sum::<u64>()
-            }
-            Node::Chance(c) => c.built_children().iter().map(words).sum(),
-            _ => 0,
-        }
-    }
-
-    /// The compact storage's river words with runout rules (each river card its own menu): the count is exact.
-    #[test]
-    fn compact_river_words_are_counted_exactly() {
-        for board in ["Ks7d2c4h", "Qs8s3s"] {
-            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 300.0, cap: 3, ..Default::default() };
-            for p in 0..2 {
-                cfg.sizes[p][1] = StreetSizes { bet: vec![50.0], allin: true, ..Default::default() };
-                cfg.sizes[p][2] = StreetSizes { bet: vec![33.0], raise: vec![100.0], allin: true, ..Default::default() };
-            }
-            cfg.runout = RunoutSizes {
-                rules: (0..52u8)
-                    .map(|c| RunoutRule {
-                        street: 2,
-                        cards: if board.len() == 8 { vec![Some(c)] } else { vec![None, Some(c)] },
-                        line: Some(vec!["c".into(), "c".into()]),
-                        spr: None,
-                        sizes: [Some(StreetSizes { bet: vec![[20.0, 75.0, 100.0][c as usize % 3]], allin: c % 2 == 0, ..Default::default() }), None],
-                    })
-                    .collect(),
-            };
-            let r = Range::parse("AA,KK,QQ,77,AK,KQ,T9s,98s,65s").unwrap();
-            let g = crate::Game::new(cfg.clone(), [&r, &r]).unwrap();
-            let hands = &g.t.hands;
-            for iso in [None, Some(crate::solver::symmetric_pairs(hands, &g.t.weights))] {
-                for levers in [CompactLevers::ON, CompactLevers::OFF] {
-                    let count = Builder::new(&cfg, hands).isomorphic(iso).compact(true).levers(levers).count();
-                    let built = build_compact_with(levers, || Builder::new(&cfg, hands).isomorphic(iso).build());
-                    let want = if levers.trim { count.river_words } else { count.river_words_full([hands[0].len(), hands[1].len()]) };
-                    assert_eq!(words(&built), want, "{board} iso {} {levers:?}", iso.is_some());
-                }
-            }
-        }
-    }
-}
+mod runout_tests;
 
 #[cfg(test)]
 mod fp8_row_bench {

@@ -4,7 +4,7 @@ usage: snake compare.py A.json B.json [--tol REL]
 Prints "identical" when every number (and string) is the same, else the largest absolute and
 relative differences and where they are; with --tol, fails (exit 1) when a relative difference
 exceeds REL. Strategies are compared to 4 decimals and other numbers to 1e-5 relative by
-check(): Kevin's bar for a change that may move the last bits.
+check(): the owner's bar for a change that may move the last bits.
 """
 import json
 import sys

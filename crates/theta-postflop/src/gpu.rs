@@ -1628,10 +1628,10 @@ impl GpuSolver {
                         lkoff[v] = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU".to_string())?;
                         lk.extend(e);
                     }
+                    let row = a.actions.len() * game.t.hands[a.player].len();
                     if li {
                         // The current strategy packed breadth-first; the regrets at their own offsets.
-                        let too_big = || "the tree is too big for the GPU (2^32 entries)".to_string();
-                        soff[v] = u32::try_from(entries).map_err(|_| too_big())?;
+                        soff[v] = crate::subtree_plan::row32("strategy rows", entries, row)?;
                         let off = match a.packed.as_deref() {
                             Some(pk) => {
                                 rscale[v] = pk.regret_scale;
@@ -1675,16 +1675,24 @@ impl GpuSolver {
                                 off
                             }
                         };
-                        roff[v] = u32::try_from(off).map_err(|_| too_big())?;
+                        roff[v] = match a.packed.as_deref() {
+                            Some(pk) => crate::subtree_plan::row32("8-bit rows", off, pk.regrets.len())?,
+                            None => crate::subtree_plan::row32("rows", off, row)?,
+                        };
                         act_roff.push(roff[v]);
                         act_soff.push(soff[v]);
                         act.push(v as u32);
                     } else {
                         // Shared: the row's own offset in the arena; else packed breadth-first.
-                        soff[v] = match &shared {
-                            Some(_) => a.regrets.placement().map_or(0, |(_, o)| o) as u32,
-                            None => entries as u32,
-                        };
+                        // Checked: a row past 2^32 entries would wrap onto another (`subtree_plan::index32`).
+                        soff[v] = crate::subtree_plan::row32(
+                            "rows",
+                            match &shared {
+                                Some(_) => a.regrets.placement().map_or(0, |(_, o)| o),
+                                None => entries,
+                            },
+                            row,
+                        )?;
                         act_soff.push(soff[v]);
                         entries += a.strat_sum.len();
                         act.push(v as u32);
@@ -1850,6 +1858,60 @@ impl GpuSolver {
         if let Some([r, _]) = &shared {
             // Indexed by arena offsets: the whole block.
             entries = r.len();
+        }
+        // The bounds layer (`gpu/bounds.rs`): every index the shaders compute from these tables stays inside its
+        // buffer, value and reach rows in 32-bit indices included; checked before any buffer is made.
+        {
+            let (mut rlen, mut packed) = (vec![0u32; nn], vec![false; nn]);
+            for (v, &(node, ..)) in order.iter().enumerate() {
+                if let Node::Action(a) = node {
+                    let (len, pk) = match a.packed.as_deref() {
+                        Some(pk) => (pk.regrets.len(), true),
+                        None => (a.regrets.len(), false),
+                    };
+                    rlen[v] = u32::try_from(len).map_err(|_| "a row past 2^32 entries".to_string())?;
+                    packed[v] = pk;
+                }
+            }
+            let regrets = match (&shared, &shared_li.0) {
+                (Some([r, _]), _) | (None, Some(r)) => r.len(),
+                (None, None) => if li { f32_len } else { entries },
+            };
+            bounds::check(&bounds::Tables {
+                levels: &levels,
+                kind: &kind,
+                player: &player,
+                parent: &parent,
+                first: &first,
+                nch: &nch,
+                soff: &soff,
+                roff: &roff,
+                rlen: &rlen,
+                packed: &packed,
+                loff: &loff,
+                lkoff: &lkoff,
+                rslot: &rslot,
+                board: &board,
+                boff: &boff,
+                moff: &moff,
+                mir: &mir,
+                n,
+                maxh,
+                slots,
+                li,
+                bunching: game.bunching().is_some(),
+                strat: entries,
+                regrets,
+                ssum: match &shared {
+                    Some([_, s]) => s.len(),
+                    None => if li { 0 } else { entries },
+                },
+                fp8: shared_li.1.as_ref().map_or(fp8_len, |q| q.len()),
+                ltab: ltab.len(),
+                lk: lk.len(),
+                boards: tables.len(),
+                bmat: bmat.len(),
+            })?;
         }
         let mut reach = zeros(&dev, slots as usize * rs * 4)?;
         // SAFETY: `reach` was just made (`slots * rs` floats, slots >= 1) and nothing else refers to it.
@@ -2560,5 +2622,10 @@ impl GpuSolver {
 // kernels' host side, shared by every GPU kernel (`subtree_plan`).
 pub(crate) use crate::subtree_plan::{last_iterate_mode, terminal_coefs};
 
+/// The breadth-first kernel's bounds layer: its tables against its buffers' lengths, before any command runs.
+mod bounds;
 #[cfg(test)]
 pub(crate) mod tests;
+/// The audit of 2026-12-22: every Metal kernel against the CPU row by row.
+#[cfg(test)]
+mod audit_tests;

@@ -419,7 +419,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     evLegend, h('p', { class: 'small faint' }, 'Top % fills by the hands\' EVs here, best first.')) : null;
   drawEvLegend();
 
-  // Beside the grid: the brush always, the rest in tabs, so the grid and what edits it fit the window (Kevin,
+  // Beside the grid: the brush always, the rest in tabs, so the grid and what edits it fit the window (the owner,
   // 2026-12-16: never scroll to see or edit a range). The tab is remembered in this browser.
   const brushSec = h('div', { class: 'sec re-brush' }, h('div', { class: 'sec-t' }, 'Brush', h('span', { class: 'faint' }, 'B / E, 1–4')), h('div', { class: 'brush' }, modeSeg, brushSeg, custom), h('p', { class: 'small muted' }, 'Click or drag over hands; shift-click also paints every better hand of its kind (higher pairs, higher kickers). Painting a hand that has the brush weight already removes it.'));
   const panels = {
