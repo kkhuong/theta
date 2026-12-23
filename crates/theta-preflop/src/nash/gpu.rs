@@ -129,7 +129,7 @@ impl Solver {
                 .collect::<Vec<_>>(),
         );
         let raw = crate::nash_gpu::backend().and_then(|mut b| b.run(&batch));
-        #[cfg(test)]
+        #[cfg(all(test, feature = "gpu", target_os = "macos"))]
         if let Ok(raw) = &raw {
             capture::record(&batch, raw, tasks);
         }
@@ -183,8 +183,8 @@ impl Solver {
 
 /// The GPU flushes of a solve, kept for the tests (this thread only, while capturing): each batch, the kernel's raw
 /// results and the tasks' f64 inputs, so a test can hold real solves' batches to the twin bit for bit and to the
-/// engine's f64 tasks.
-#[cfg(test)]
+/// engine's f64 tasks. Only in builds with the kernel (nothing to capture without it).
+#[cfg(all(test, feature = "gpu", target_os = "macos"))]
 pub(crate) mod capture {
     use super::super::Task;
     use crate::nash_gpu::{Batch, Df, TABLE, TRIPLE};

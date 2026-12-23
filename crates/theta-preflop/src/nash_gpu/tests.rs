@@ -481,11 +481,12 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
     theta_runtime::tuning::with_override("device", table, || {
         let d = decide("auto", &fp_raise, Compat::Fixed, false).unwrap();
         assert_eq!(d.choice, Choice::Cpu, "{d:?}");
-        assert!(
-            d.note.as_deref().is_some_and(|n| n.contains("raise tree")),
-            "{d:?}"
-        );
+        // Without the kernel the GPU is refused first (no note in a build without it); with it, the reason is ours.
         if ready().is_ok() {
+            assert!(
+                d.note.as_deref().is_some_and(|n| n.contains("raise tree")),
+                "{d:?}"
+            );
             assert_eq!(
                 decide("auto", &cfr_raise, Compat::Fixed, true)
                     .unwrap()
