@@ -8,7 +8,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); THETA=$(cd "$HERE/../.." && pwd)
 STATE=/root/theta-bench; mkdir -p "$STATE"
 MINUTES=${THETA_BENCH_MINUTES:-90}; IDLE=${THETA_IDLE_MINUTES:-10}
-OUT="$THETA/results/gpu_cloud_bunching_spots"; mkdir -p "$OUT/raw"
+OUT="$THETA/results/gpu_cloud_bunching_spots2"; mkdir -p "$OUT/raw"
 END=$(( $(date +%s) + (MINUTES - 5) * 60 ))
 say() { echo "[bunching $(date -u +%H:%M:%S)] $*"; }
 pack() {
@@ -36,11 +36,11 @@ run() { # spot, flags: one at a time (the timings need the whole machine)
   say "$1: exit $rc"; tail -4 "$OUT/raw/$1.txt"
 }
 D="$OUT/spots"
-# New spots first (the four of the first study are the first four of the list), then those four, then `exact` as the
-# reference on one narrow 3-bet pot: what does not fit the time is named in skipped.txt.
-ALL=$("$B" list | awk '{ print $1 }')
-for s in $(echo "$ALL" | tail -n +5) $(echo "$ALL" | head -4); do run "$s" "$D"; done
+# The spots the first pod (same script at 9434346f0, the list's order, 120 min) had no time for: its last ones, `exact` as
+# the reference on the narrow 3-bet pots, then the first study's four. What does not fit the time is in skipped.txt.
 run 3bp_8d8c3h "$OUT/exact" --exact 1
+run 3bp_QsJs7d "$OUT/exact" --exact 1
+for s in srp20_9s8s4d sb_bb_As7h4d sb_bb_Td6s3h 3bp_Kh7d2c srp_8d8c3h srp_Kh7d2c srp_6s5s4d; do run "$s" "$D"; done
 pack
 say "done"
 sleep $((IDLE * 60))
