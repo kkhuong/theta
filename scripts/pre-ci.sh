@@ -118,6 +118,9 @@ c_clippy() {
   [ "$tree" = "$THETA" ] || { echo "SKIP (REF is not HEAD: clippy reads the working tree)"; return 99; }
   local crates c gate=${GATE_SH:-$HOME/Code/handoff/theta-2026-12-21/scripts/gate.sh} args=() out
   crates=$(printf '%s\n' "$changed" | sed -n 's#^crates/\([^/]*\)/.*\.rs$#\1#p' | sort -u)
+  # Crates outside the workspace (Cargo.toml's exclude: theta-desktop, theta-tracker) are not `-p` targets.
+  local excluded; excluded=$(sed -n 's/^exclude *= *\[\(.*\)\]/\1/p' "$tree/Cargo.toml" | tr ',' '\n' | sed -n 's#.*"crates/\([^"]*\)".*#\1#p')
+  [ -z "$excluded" ] || crates=$(printf '%s\n' "$crates" | grep -vxF "$excluded" || true)
   [ -n "$crates" ] || { echo "no changed Rust crates"; return 0; }
   for c in $crates; do args+=(-p "$c"); done
   [ -x "$gate" ] || gate=
