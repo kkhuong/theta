@@ -3,11 +3,11 @@
 // file); Continue (the last spots and the recent files: the desktop app's Open Recent list, with the autosaves of the
 // Sims folder, or this browser's); Favourites (Library spots) and the tournaments set up in the Quick MTT form.
 
-import { h, clear, store } from './ui.js';
+import { h, clear, store, kv } from './ui.js';
 import { recent } from './files.js';
 import { fs } from './api.js';
 import * as desktop from './desktop.js';
-import { tournaments, tournamentLine, forgetTournament, startPreflop, when } from './simsstore.js';
+import { tournaments, tournamentFacts, forgetTournament, startPreflop, when } from './simsstore.js';
 import { librarySummary, libraryFolders, srcBadge, stateEl, lens } from './simslibrary.js';
 
 const KIND_LABEL = { preflop: 'Preflop', postflop: 'Postflop', report: 'Report', setup: 'Setup' };
@@ -15,7 +15,7 @@ const MOD = () => (/Mac/.test(navigator.platform) ? '⌘O' : 'Ctrl+O');
 
 export function homePage() {
   const start = (title, text, run, extra = {}) => {
-    const a = h('a', { class: 'lb-chipbtn', href: extra.href || '#/', ...extra.attrs, title: [text, extra.attrs?.title].filter(Boolean).join(' · ') }, h('b', null, title));
+    const a = h('a', { class: 'lb-chipbtn', href: extra.href || '#/', ...extra.attrs, title: [text, extra.attrs?.title].filter(Boolean).join('\n') }, h('b', null, title));
     a.addEventListener('click', (e) => { if (run) { e.preventDefault(); run(); } });
     return a;
   };
@@ -27,7 +27,7 @@ export function homePage() {
     start('Tournament spot', 'ICM over the field: payouts, players left, stacks', () => startPreflop('quick', store.get('preflop.qForm', null)), { attrs: { title: 'The Quick MTT form (P)' } }),
     start('Postflop spot', 'Positions, stacks, board and sizes', null, { href: '#/postflop', attrs: { title: 'Postflop (F)' } }),
     start('Cash game', 'Rake, straddles, live presets', () => startPreflop('cash')),
-    start('Open a file', desktop.isDesktop() ? `theta, HRC, PioSOLVER · ${MOD()} or drop a file` : 'theta, HRC, PioSOLVER files in the theta folder', openFile, { attrs: { title: desktop.isDesktop() ? `Open… (${MOD()})` : 'Files in the theta folder (D)' } }));
+    start('Open a file', desktop.isDesktop() ? `theta, HRC, PioSOLVER (${MOD()} or drop a file)` : 'theta, HRC, PioSOLVER files in the theta folder', openFile, { attrs: { title: desktop.isDesktop() ? `Open… (${MOD()})` : 'Files in the theta folder (D)' } }));
 
   // ---------- Continue: the last spots, then the recent files ----------
   const contList = h('div', { class: 'sh-rows' });
@@ -45,11 +45,11 @@ export function homePage() {
     const rows = [];
     const last = store.get('preflop.lastSpot', null);
     if (last?.name || last?.summary) {
-      rows.push(row({ title: last.name || 'Last preflop spot', sub: last.summary || '', right: last.at ? `Last spot · ${when(last.at)}` : 'Last spot', href: '#/preflop' }));
+      rows.push(row({ title: last.name || 'Last preflop spot', sub: last.summary || '', right: last.at ? `Last spot ${when(last.at)}` : 'Last spot', href: '#/preflop' }));
     }
     const pf = store.get('postflop.form', null);
     if (pf?.board) {
-      rows.push(row({ title: `Postflop · ${pf.board}`, sub: [`pot ${pf.pot}bb`, `${pf.stack}bb behind`, pf.model === 'icm' ? 'ICM' : 'cEV'].join(' · '), right: 'Last spot', href: '#/postflop' }));
+      rows.push(row({ title: `Postflop ${pf.board}`, sub: kv(['Pot', `${pf.pot}bb`], ['Behind', `${pf.stack}bb`], ['Model', pf.model === 'icm' ? 'ICM' : 'cEV']), right: 'Last spot', href: '#/postflop' }));
     }
     let files = [];
     try { files = (await recent.shown()).filter((e) => e.kind !== 'multiway'); } catch { files = []; }
@@ -59,8 +59,8 @@ export function homePage() {
       const setup = /setup|json/i.test(e.format || '') || /\.json$/i.test(name);
       rows.push(row({
         title: name.replace(/\.(theta|hrcz|hrcv|cfr|json)$/i, ''),
-        sub: [KIND_LABEL[e.kind] || KIND_LABEL[page], e.format].filter(Boolean).join(' · '),
-        right: e.at ? `${setup ? 'Setup' : 'Saved'} · ${when(e.at)}` : '',
+        sub: kv(KIND_LABEL[e.kind] || KIND_LABEL[page], e.format),
+        right: e.at ? `${setup ? 'Setup' : 'Saved'} ${when(e.at)}` : '',
         href: `#/${page}`, tip: e.path,
         onOpen: () => store.set('app.pendingOpen', { path: e.path, kind: page, as: e.kind || page }),
         onRemove: () => recent.remove(e.path).then(drawContinue),
@@ -79,8 +79,8 @@ export function homePage() {
   function drawTournaments() {
     const list = tournaments();
     clear(tourList, list.length ? list.map((t) => row({
-      title: t.name || `${tournamentLine(t).split(' · ')[0]} tournament`,
-      sub: tournamentLine(t),
+      title: t.name || `${tournamentFacts(t)[0][1]} entries tournament`,
+      sub: kv(tournamentFacts(t)),
       onOpen: (e) => { e.preventDefault(); startPreflop('quick', t.form); },
       onRemove: () => { forgetTournament(t.key); drawTournaments(); },
       tip: `Open in the tournament form: ${t.stages.map((n) => `${n} left`).join(', ')}`,
@@ -112,7 +112,7 @@ export function homePage() {
     try {
       const s = await librarySummary();
       const n = (x) => Number(x || 0).toLocaleString('en-US');
-      libCount.textContent = `${n(s.total)} spots · ${n(s.counts.included)} included · ${n(s.counts.downloaded)} downloaded`;
+      clear(libCount, kv(['Spots', n(s.total)], ['Included', n(s.counts.included)], ['Downloaded', n(s.counts.downloaded)]));
       clear(fmtRow, s.tree.map((f) => {
         const a = h('a', { class: 'lb-chipbtn', href: '#/library', title: `${f.label}: ${n(f.count)} spots`, 'aria-label': `${f.label}, ${n(f.count)} spots` }, h('b', null, f.label), ' ', h('span', null, n(f.count)));
         a.addEventListener('click', () => store.set('library.state', { ...store.get('library.state', {}), path: [f.id] }));
@@ -121,7 +121,7 @@ export function homePage() {
       favAll.textContent = s.favourites.length ? `All ${s.favourites.length}` : '';
       clear(favList, s.favourites.length ? s.favourites.slice(0, 5).map((e) => {
         const a = h('a', { class: 'sh-row', href: '#/library', title: e.pack },
-          h('span', { class: 'sh-row-main' }, h('span', { class: 'sh-row-t' }, `${e.title} · ${e.depth}bb`), h('span', { class: 'sh-row-s' }, [e.format_label, e.stage_label, e.players_label].filter(Boolean).join(' · '))),
+          h('span', { class: 'sh-row-main' }, h('span', { class: 'sh-row-t' }, `${e.title} ${e.depth}bb`), h('span', { class: 'sh-row-s' }, kv(e.format_label, e.stage_label, e.players_label))),
           h('span', { class: 'sh-row-r lb-favr' }, srcBadge(e), stateEl(e)));
         a.addEventListener('click', () => store.set('library.state', { ...store.get('library.state', {}), selected: e.id }));
         return a;
@@ -137,7 +137,7 @@ export function homePage() {
     try {
       const [s, info] = await Promise.all([fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json()), fs.info()]);
       const lib = await libraryFolders();
-      about.append(`theta ${s.release != null ? `release ${s.release}` : s.version || ''} · theta folder `, h('span', { class: 'mono' }, info.workspace), ' · library folder ', h('span', { class: 'mono' }, lib.library), ' · ', h('a', { href: '#/help' }, 'Help'));
+      about.append(kv(['theta', s.release != null ? `release ${s.release}` : s.version || ''], ['theta folder', h('span', { class: 'mono' }, info.workspace)], ['library folder', h('span', { class: 'mono' }, lib.library)], h('a', { href: '#/help' }, 'Help')));
     } catch { /* an older server */ }
   })();
 

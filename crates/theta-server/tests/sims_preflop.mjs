@@ -68,9 +68,9 @@ eq('node: behind by position', node.behind, { CO: 20, BTN: 25, SB: 19.5, BB: 9 }
 const win = M.preflopEnd({ path: '[F, R200, F, F]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 900], bets: [0, 200, 50, 100], folded: [true, false, true, true], allIn: [false, false, false, false], pot: 375 } });
 eq('end: a win', [win.type, win.end, win.text], ['terminal', 'win', 'BTN wins 3.75bb']);
 const fl = M.preflopEnd({ path: '[F, R200, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 800], bets: [0, 200, 50, 200], folded: [true, false, true, false], allIn: [false, false, false, false], pot: 475 } });
-eq('end: the flop', [fl.end, fl.live, fl.text], ['flop', ['BTN', 'BB'], 'BTN vs BB · pot 4.75bb']);
+eq('end: the flop', [fl.end, fl.live, fl.text], ['flop', ['BTN', 'BB'], 'BTN vs BB, pot 4.75bb']);
 const sd = M.preflopEnd({ path: '[F, R2500, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 1600, 1950, 0], bets: [0, 900, 50, 900], folded: [true, false, true, false], allIn: [false, false, false, true], pot: 1875 } });
-eq('end: an all-in called', [sd.end, sd.text], ['showdown', 'All-in · pot 18.75bb']);
+eq('end: an all-in called', [sd.end, sd.text], ['showdown', 'All-in, pot 18.75bb']);
 
 // The strip: seat cards with the action taken, the end card, the players still to act after the current one.
 const strip = M.preflopStrip([{ node, token: 'R200' }, { node: fl, token: null }], { cur: 1, names: { BTN: 'Terrance Reid' }, stacks: { BTN: 25 } });

@@ -27,7 +27,7 @@ eq('card faces', M.cardFaces('Td').map((c) => c.rank + c.name), ['Tdiamond']);
 
 // The leaks.
 const rows = M.leakRows(D.round.leaks);
-eq('leaks: worst first and full bar', [rows[0].label, rows[0].bar], ['Flop · facing a c-bet', 100]);
+eq('leaks: worst first and full bar', [rows[0].label, rows[0].bar], ['Flop, facing a c-bet', 100]);
 eq('leaks: misses', rows[0].misses, '1/2');
 eq('leaks: lost', rows[0].lost, '0.99bb');
 eq('drill label', M.leakShort('Flop · facing a c-bet'), 'facing a c-bet');
@@ -58,7 +58,7 @@ eq('answer rows', ar.map((r) => [r.name, r.often, r.ev, r.cost]), [
 ]);
 eq('picked and best', ar.map((r) => [r.picked, r.best]), [[false, false], [false, false], [false, true], [true, false]]);
 const v = M.verdict(g);
-eq('verdict', [v.ok, v.text, v.table], [false, 'Miss · −0.99bb', 'Fold · −0.99bb']);
+eq('verdict', [v.ok, v.text, v.table], [false, 'Miss −0.99bb', 'Fold −0.99bb']);
 eq('verdict line', v.line, 'Theta: r50 (6.8bb) 27.6% of the time, Call 1.95bb 72.4% of the time');
 eq('values', M.valueRows(g).map((x) => `${x.t} ${x.v}`), ['EV +0.98bb', 'EQ 34.6%', 'EQR 86%', 'Pot odds 19.9%']);
 eq('as Theta', M.verdict({ ...g, as_theta: true }).text, 'As Theta');

@@ -61,7 +61,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   title.lastChild.append(undoBtn, redoBtn, clearBtn);
 
   // text box, in sync both ways
-  const ta = h('textarea', { class: 'mono', rows: 4, spellcheck: 'false', 'aria-label': 'Range as text', placeholder: 'Type or paste: 22+, A2s+, KTo:0.5 (HRC) · AA,AKs:0.5,AsKd (Pio / GTO Wizard)' });
+  const ta = h('textarea', { class: 'mono', rows: 4, spellcheck: 'false', 'aria-label': 'Range as text', placeholder: 'Type or paste: 22+, A2s+, KTo:0.5 (HRC), AA,AKs:0.5,AsKd (Pio / GTO Wizard)' });
   const taStatus = h('span', { class: 'small faint' });
   const warn = rangeWarnings();
   const fmtSeg = segmented([['hrc', 'HRC'], ['pio', 'Pio'], ['gtow', 'GTO Wizard']], textFormat, (v) => { textFormat = v; store.set('re.format', v); writeText(); }, { small: true, label: 'Text format' });
@@ -134,7 +134,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   // (HRC's slider). The field takes an exact share.
   let fillMode = store.get('re.fillMode', 'exact');
   const topSlider = h('input', { type: 'range', min: 0, max: 100, step: 0.5, value: 0, 'aria-label': 'Top percent of hands', style: { flex: 1 } });
-  const topLabel = h('span', { class: 'num small', style: { minWidth: '120px' } }, '0% · 0 combos');
+  const topLabel = h('span', { class: 'num small', style: { minWidth: '120px' } }, '0%, 0 combos');
   const topField = h('input', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '%', 'aria-label': 'Exact percent of hands', title: 'Enter: the best hands in full and one hand class in part' });
   const fillSeg = segmented([['exact', 'From the top'], ['slider', 'Grow / shrink this range']], fillMode, (v) => { fillMode = v; store.set('re.fillMode', v); }, { small: true, label: 'How the percent fills the range' });
   const fillArgs = (fraction, mode) => ({ range: mode === 'slider' ? (comboRangeText(expandClasses(classMeans(w)), 'pio') || '') : '', fill: Math.max(0, Math.min(1, fraction)), fill_mode: mode, ...(ranking ? { ranking } : {}) });
@@ -145,13 +145,13 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       const cls = new Float64Array(169);
       for (const [n, x] of Object.entries(r.hands || {})) { const k = CLASS_NAMES.indexOf(n); if (k >= 0) cls[k] = x; }
       apply(() => expandClasses(cls), { group: 'top' });
-      topLabel.textContent = `${fmt.pct1(r.fraction ?? p / 100)} · ${fmt.combos(r.combos ?? p / 100 * 1326)} combos`;
+      topLabel.textContent = `${fmt.pct1(r.fraction ?? p / 100)}, ${fmt.combos(r.combos ?? p / 100 * 1326)} combos`;
     } catch (e) { toast(e.message, 'error'); }
   }
   let topTimer = null;
   topSlider.addEventListener('input', () => {
     const p = Number(topSlider.value);
-    topLabel.textContent = `${p.toFixed(1)}% · ${fmt.combos(p / 100 * 1326)} combos`;
+    topLabel.textContent = `${p.toFixed(1)}%, ${fmt.combos(p / 100 * 1326)} combos`;
     clearTimeout(topTimer);
     topTimer = setTimeout(() => fillTo(p, fillMode), 120);
   });
@@ -386,7 +386,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
         const r = await run('filter_by_edge', { ev: evs, edge, factor });
         if (mine !== seq) return;
         latest = r;
-        info.textContent = `${fmt.pct1(r.fraction)} of hands · ${fmt.combos(r.combos)} combos`;
+        info.textContent = `${fmt.pct1(r.fraction)} of hands, ${fmt.combos(r.combos)} combos`;
         notation.textContent = r.notation || '(no hand)';
       } catch (e) { if (mine === seq) info.textContent = e.message; }
     }
@@ -426,7 +426,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     select: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Select by rule'), rules,
       fillSeg,
       h('div', { class: 'row', style: { alignItems: 'center' } }, h('span', { class: 'small muted' }, 'Top'), topSlider, topLabel),
-      h('div', { class: 're-fill' }, h('span', { class: 'small muted' }, 'Exactly'), topField, h('span', { class: 'small faint' }, `% (Enter) · ranked by ${ranking ? 'EV' : 'HRC\'s order'}`))),
+      h('div', { class: 're-fill' }, h('span', { class: 'small muted' }, 'Exactly'), topField, h('span', { class: 'small faint' }, `% (Enter), ranked by ${ranking ? 'EV' : 'HRC\'s order'}`))),
     text: h('div', { class: 'sec re-panel' },
       h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, h('span', { class: 'sec-t' }, 'As text'), fmtSeg), ta, warn.el, taStatus,
       h('div', { class: 'sec-t' }, 'Import and copy'), importRow, copyRow),
@@ -485,7 +485,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   function drawStats() {
     let c = 0;
     for (let i = 0; i < 1326; i++) c += w[i];
-    stats.textContent = `${fmt.combos(c)} combos · ${fmt.pct1(c / 1326)} of hands`;
+    stats.textContent = `${fmt.combos(c)} combos, ${fmt.pct1(c / 1326)} of hands`;
   }
   function paintClasses(test, group = null) {
     apply((v) => {
@@ -758,7 +758,7 @@ export function editorPage() {
   const el = h('div', { class: 'page' }, h('div', { class: 'page-in' },
     h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '16px' } },
       h('h1', null, 'Range editor'),
-      h('span', { class: 'small muted' }, 'Drag to paint · right-click a hand for its combos · text and grid stay in sync')),
+      h('span', { class: 'small muted' }, 'Drag to paint, right-click a hand for its combos, text and grid stay in sync')),
     ed.el));
   if (fromHash) parseRangeFull(fromHash).then((p) => ed.set(p.combos || p.classes)).catch((e) => toast(e.message, 'error'));
   return { el, onKey: ed.onKey, dispose: ed.dispose };

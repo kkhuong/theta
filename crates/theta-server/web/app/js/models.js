@@ -74,7 +74,7 @@ export function modelsPage() {
     clear(listEl, models.map((m) => {
       const b = h('button', { type: 'button', class: 'md-item', role: 'option', 'aria-selected': String(current?.name === m.name) },
         h('b', null, m.name), h('span', { class: `pill${m.kind === 'vault' ? ' accent' : ''}` }, m.kind),
-        h('span', { class: 'small faint' }, `${m.evidence.measured} measured · ${m.evidence.estimated} est.`));
+        h('span', { class: 'small faint' }, `${m.evidence.measured} measured, ${m.evidence.estimated} est.`));
       b.addEventListener('click', () => open(m.name));
       return b;
     }));
@@ -312,21 +312,21 @@ export function preflopModelsPanel(result, nodePath, opts = {}) {
     if (node.evidence === 'equilibrium') {
       parts.push(h('p', { class: 'small' }, `${node.seat} here (${SPOT_LABELS[node.spot] || node.spot}): `, evidenceBadge(null), ' the model has no number; the seat plays the equilibrium.'));
     } else {
-      parts.push(h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, `${node.seat} · ${SPOT_LABELS[node.spot] || node.spot}`), h('th', null, 'model'), h('th', null, 'plays'), h('th', null, 'equil.'))),
+      parts.push(h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, `${node.seat} ${SPOT_LABELS[node.spot] || node.spot}`), h('th', null, 'model'), h('th', null, 'plays'), h('th', null, 'equil.'))),
         h('tbody', null, Object.keys(node.frequencies || {}).map((g) => h('tr', null, h('td', null, g),
           h('td', null, fmt.pct1(node.targets?.[g]?.value), ' ', evidenceBadge(node.targets?.[g])),
           h('td', null, fmt.pct1(node.frequencies[g])), h('td', { class: 'faint' }, fmt.pct1(node.equilibrium?.[g])))))));
-      parts.push(h('p', { class: 'small faint' }, `From the model's ${node.model_position} · ${SPOT_LABELS[node.model_spot] || node.model_spot}.`));
+      parts.push(h('p', { class: 'small faint' }, `From the model's ${node.model_position}, ${SPOT_LABELS[node.model_spot] || node.model_spot}.`));
       const c = node.correction;
       if (c) {
         const s = c.situation || {};
         const ctx = `${s.raiser} raised to ${fmt.num(s.faced_bb, 1)}bb (${fmt.num(s.faced_pct, 0)}% of ${fmt.num(s.effective_bb, 1)}bb effective)`;
-        const cell = c.cell ? [c.cell.raiser, c.cell.size, c.cell.stack].filter((x) => x && x !== '*').join(' · ') : '';
+        const cell = c.cell ? [c.cell.raiser, c.cell.size, c.cell.stack].filter((x) => x && x !== '*').join(' ') : '';
         const before = Object.entries(c.before || {}).map(([a, v]) => `${a} ${fmt.pct1(v)}`).join(', ');
         parts.push(h('p', { class: 'small' + (c.applied ? '' : ' faint') }, c.applied ? h('b', null, c.note || 'Corrected for this raise') : c.note, ': ', ctx,
-          cell ? ` · cell ${cell} ` : ' ', c.cell ? evidenceBadge({ value: 1, evidence: c.evidence, n: c.n }) : null,
-          c.hands?.groups?.length ? ` · by hand (${c.hands.groups.length} groups)` : '',
-          c.applied && before ? h('span', { class: 'faint' }, ` · before: ${before}`) : null));
+          cell ? `, cell ${cell} ` : ' ', c.cell ? evidenceBadge({ value: 1, evidence: c.evidence, n: c.n }) : null,
+          c.hands?.groups?.length ? `, by hand (${c.hands.groups.length} groups)` : '',
+          c.applied && before ? h('span', { class: 'faint' }, `, before: ${before}`) : null));
       }
     }
   }

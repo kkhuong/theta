@@ -116,13 +116,13 @@ eq('max iterations: river', M.defaultMaxIterations('Kh7d2c5s9h'), 1200);
 const settledRun = { exploitability_pct: 0.09, run: { iterations: 187, stopped_by: 'settled', target_exploitability_pct: 0.05, converged: false,
   settle: { early: true, settled: true, movement_pp: 1.42, band_pp: 2, floor_pct: 0.5, stopped_early: true } } };
 eq('stop: settled label', M.stopLabel(settledRun)?.label, 'Settled');
-eq('stop: settled tooltip', M.stopLabel(settledRun)?.tip, 'Moved 1.4 pts · Band 2 pts · 0.09% of the pot · Floor 0.5% · Target 0.05% · 187 it');
+eq('stop: settled tooltip', M.stopLabel(settledRun)?.tip, 'Moved 1.4 pts\nBand 2 pts\n0.09% of the pot\nFloor 0.5%\nTarget 0.05%\n187 it');
 const targetRun = { exploitability_pct: 0.481, run: { iterations: 150, stopped_by: 'target', target_exploitability_pct: 0.5, converged: true,
   settle: { early: true, settled: false, movement_pp: 7.25, band_pp: 2, floor_pct: 1, stopped_early: false } } };
 eq('stop: target label', M.stopLabel(targetRun)?.label, 'Target');
 eq('stop: target still moving is amber', M.stopLabel(targetRun)?.kind, 'moving');
 eq('stop: target and settled', M.stopLabel({ ...targetRun, run: { ...targetRun.run, settle: { ...targetRun.run.settle, settled: true, movement_pp: 1.1 } } })?.kind, 'target');
-eq('stop: target tooltip (still moving)', M.stopLabel(targetRun)?.tip, '0.48% of the pot · Target 0.5% · Moved 7.3 pts · Band 2 pts · 150 it');
+eq('stop: target tooltip (still moving)', M.stopLabel(targetRun)?.tip, '0.48% of the pot\nTarget 0.5%\nMoved 7.3 pts\nBand 2 pts\n150 it');
 eq('stop: a run without the check (converged)', M.stopLabel({ exploitability_pct: 0.4, run: { iterations: 77, converged: true, target_exploitability_pct: 0.5 } })?.label, 'Target');
 eq('stop: a limit has no label', M.stopLabel({ exploitability_pct: 0.9, run: { iterations: 1000, stopped_by: 'iterations', converged: false } }), null);
 eq('stop: cancelled has no label', M.stopLabel({ run: { cancelled: true, stopped_by: 'settled' } }), null);
