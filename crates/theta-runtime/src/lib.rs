@@ -19,9 +19,15 @@
 pub mod cache;
 pub mod compat;
 pub mod control;
+/// A failed GPU step never passes for one that ran: proof-of-work marks and injected failures (every GPU kernel;
+/// moved from theta-postflop on 2026-12-22, shared with theta-preflop).
+pub mod gpu_fault;
 pub mod gains;
 pub mod interrupt;
 pub mod jmath;
+/// Commits Metal command buffers and waits for them, status and error checked: the only place that does (feature `metal`).
+#[cfg(all(feature = "metal", target_os = "macos"))]
+pub mod metal_submit;
 pub mod programs;
 pub mod os;
 pub mod registry;

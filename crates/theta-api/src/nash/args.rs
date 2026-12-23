@@ -339,6 +339,10 @@ pub struct NashArgs {
     pub(super) algorithm: AlgorithmArg,
     #[serde(default = "default_seed")]
     pub(super) seed: u64,
+    /// Enumerated engine: where the three-way updates run (auto, cpu, gpu, gpu_only; else THETA_DEVICE, else auto):
+    /// class `preflop.nash`, theta-preflop `nash_gpu`.
+    #[serde(default)]
+    pub(super) device: Option<String>,
     #[serde(default)]
     pub(super) max_active: Option<usize>,
     #[serde(default)]

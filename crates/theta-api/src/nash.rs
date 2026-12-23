@@ -266,6 +266,45 @@ pub(crate) fn check_straddle(setup: &HandSetup) -> Result<(), String> {
     Ok(())
 }
 
+/// The device of an enumerated solve (class `preflop.nash`: the three-way updates of each iteration on the GPU, the
+/// rest on the CPU): the shared decision with theta-preflop's refusals. Kept on the solver for the answer's `run` block,
+/// which is written when the device was asked for, the GPU takes part, or the decision has a note or a warning.
+pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result<(), String> {
+    use theta_preflop::nash_gpu;
+    let requested = theta_runtime::device::requested(device);
+    let tournament = !matches!(solver.valuation.model, EquityModel::ChipEv { .. });
+    let class = nash_gpu::class(solver.setup.players(), solver.memory_bytes(), tournament);
+    let d = nash_gpu::decide(&requested, &class, solver.setup.compat)?;
+    if d.choice.uses_gpu() {
+        solver.use_gpu(d.strict)?;
+    }
+    let mut run = theta_runtime::device::RunDevice::of(&d);
+    if d.choice.uses_gpu() {
+        run.gpu_kernel = Some("metal-nash3".into());
+    }
+    if let Some(w) = &run.device_warning {
+        // On stderr once per process, as heads-up does.
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| eprintln!("theta: {w}"));
+    }
+    let shown = requested != "auto" || d.choice.uses_gpu() || run.device_note.is_some() || run.device_warning.is_some();
+    solver.run_device = shown.then_some(run);
+    Ok(())
+}
+
+/// The answer's `run` block of an enumerated solve: the decision, and a GPU failure mid-solve (the rest ran on the CPU).
+fn run_block(solver: &Solver) -> Option<Value> {
+    let mut run = solver.run_device.clone()?;
+    if let Some(g) = solver.gpu() {
+        if let Some(why) = &g.failure {
+            run.gpu_failure = Some(json!({"device": "gpu", "error": why}));
+            run.device = "cpu".into();
+        }
+        run.workers = None;
+    }
+    Some(run.to_json())
+}
+
 /// `nash` up to the first iteration of the enumerated engine.
 pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
@@ -333,6 +372,9 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("betting after the flop needs the monte_carlo engine".into());
     }
     if a.engine == EngineArg::MonteCarlo {
+        if a.device.as_deref().is_some_and(|d| d != "auto" && d != "cpu") {
+            return Err("device: the monte_carlo engine runs on the CPU (the GPU runs the enumerated engine's three-way updates)".into());
+        }
         if a.trace > 0 {
             return Err("trace needs the enumerated engine".into());
         }
@@ -412,6 +454,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     rules_error(script.as_deref())?;
     let mut solver = solver?;
     crate::control::building_done();
+    choose_device(&mut solver, a.device.as_deref())?;
 
     // HRC's workflow: solve, lock ranges, then re-run from a fresh step size.
     if !a.locks.is_empty() {
@@ -534,6 +577,9 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     }
     if cancelled {
         value["cancelled"] = json!(true);
+    }
+    if let Some(run) = run_block(solver) {
+        value["run"] = run;
     }
     detail.describe(&solver.setup, &mut value);
     theta_study::models::preflop::describe(solver, &|v: &mut [f64]| detail.convert(v), &mut value);

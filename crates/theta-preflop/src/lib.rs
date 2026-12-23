@@ -23,6 +23,8 @@ pub mod betting;
 pub mod tree;
 pub mod fgs;
 pub mod nash;
+/// The enumerated engine's three-way updates on the GPU (class `preflop.nash`; Metal with feature `gpu`).
+pub mod nash_gpu;
 pub mod mc;
 pub mod abstraction;
 pub mod rangetools;

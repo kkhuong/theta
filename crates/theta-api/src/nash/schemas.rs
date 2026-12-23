@@ -227,6 +227,13 @@ pub(super) fn nash_schema() -> Value {
             },
             "algorithm": {"enum": ["fictitious_play", "cfr_plus"], "default": "fictitious_play"},
             "seed": {"type": "integer", "default": 1, "description": "For the random partial updates of cfr_plus."},
+            "device": {
+                "enum": ["auto", "cpu", "gpu", "gpu_only"], "default": "auto",
+                "description": "Enumerated engine: where each iteration's three-way updates run (class preflop.nash; the GPU \
+                                is Metal, build feature gpu). auto: the CPU for now (the GPU is opt-in: fictitious play can split a near tie differently once the last bits differ; theta tune measures it); \
+                                gpu_only: a refusal or a GPU failure is an error. Default THETA_DEVICE, else auto. The \
+                                monte_carlo engine runs on the CPU."
+            },
             "max_active": {
                 "type": "integer", "minimum": 2,
                 "description": "Players allowed in one pot. Enumerated: 2 or 3 (default 3). Monte Carlo: default all."

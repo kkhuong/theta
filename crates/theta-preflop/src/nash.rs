@@ -624,7 +624,7 @@ struct Triple {
 /// Probability of three classes being dealt together, as
 /// `table[first][second * (second + 1) / 2 + third]` with `third <= second` (`ri`).
 /// From the three-way table of mode `compat`.
-fn three_way_frequency(compat: Compat) -> Result<&'static [Vec<f64>], String> {
+pub(crate) fn three_way_frequency(compat: Compat) -> Result<&'static [Vec<f64>], String> {
     static T: [OnceLock<Vec<Vec<f64>>>; 2] = [OnceLock::new(), OnceLock::new()];
     let table = preflop3::table(compat)?;
     Ok(T[usize::from(compat.is_hrc())].get_or_init(|| {
@@ -644,7 +644,7 @@ fn three_way_frequency(compat: Compat) -> Result<&'static [Vec<f64>], String> {
 
 /// What a change in one player's reach does to the other two players'
 /// weights and to the total (`rd.a(ru)` and the loop of `rt.a(int, double[])`).
-fn triple_changes(
+pub(crate) fn triple_changes(
     delta: &[f64],
     reach_c: &[f64],
     reach_d: &[f64],
@@ -1257,7 +1257,7 @@ enum Task {
 /// `delta[a] * other[b] * results(a, x, b)[outcome]`: the additions of
 /// `preflop3::Table::add_results` in the same order, with the 13 sums kept in registers and the
 /// renumbering of each triple's outcomes a constant of the code (one copy per renumbering).
-fn table_rows(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f64; 13]], table: &preflop3::Table) {
+pub(crate) fn table_rows(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f64; 13]], table: &preflop3::Table) {
     let changed: Vec<(usize, f64)> = (0..N).filter(|&h| delta[h] != 0.0).map(|h| (h, delta[h])).collect();
     let present: Vec<(usize, f64)> = (0..N).filter(|&h| other[h] != 0.0).map(|h| (h, other[h])).collect();
     #[inline(always)]
@@ -1594,6 +1594,25 @@ pub struct Solver {
     rnr: Option<rnr::Rnr>,
     /// Free text a front end keeps with the hand (theta-api: the player models of the solve, as JSON).
     pub note: Option<String>,
+    /// The three-way updates on the GPU (`nash_gpu`, class `preflop.nash`), when the device decision chose it.
+    gpu: Option<GpuFlush>,
+    /// The device decision of the solve as a front end reports it (theta-api: the answer's `run` block), set with it.
+    pub run_device: Option<theta_runtime::device::RunDevice>,
+}
+
+/// The device state of a solve whose three-way updates run on the GPU ([`Solver::use_gpu`]).
+#[derive(Clone, Debug, Default)]
+pub struct GpuFlush {
+    /// `gpu_only`: a GPU failure is an error instead of the CPU for the rest of the solve.
+    pub strict: bool,
+    /// Still on the GPU (false after a failure under auto / gpu: the rest runs on the CPU).
+    pub on: bool,
+    /// The first GPU failure, and the flushes done on the GPU before it.
+    pub failure: Option<String>,
+    pub batches: u64,
+    /// Tasks sent to the GPU, and their (changed x present) class pairs: how dense the work was.
+    pub tasks: u64,
+    pub pairs: u64,
 }
 
 /// The first child holds everything not going to the other children
@@ -1723,7 +1742,7 @@ impl Solver {
             preflop3::table(setup.compat)?;
         }
         let mut solver =
-            Solver { setup, valuation, nodes, algorithm: Algorithm::new(algorithm), tasks: Vec::new(), iterations: 0, rnr: None, note: None };
+            Solver { setup, valuation, nodes, algorithm: Algorithm::new(algorithm), tasks: Vec::new(), iterations: 0, rnr: None, note: None, gpu: None, run_device: None };
         let ones: Vec<Hands> = vec![vec![1.0; N]; n];
         solver.initialise(0, &ones)?;
         Ok(solver)
@@ -2052,13 +2071,75 @@ impl Solver {
         Ok(())
     }
 
+    /// The three-way updates of this solve from now on on the GPU (`nash_gpu`; the decision is the caller's:
+    /// `nash_gpu::decide`). `strict` (`gpu_only`): a GPU failure is then an error; otherwise the solve goes on on the
+    /// CPU from that flush (nothing was applied from the failed batch) and [`Solver::gpu`] says why. Errors: the GPU
+    /// refuses this solve (HRC's mode, no device, no kernel in this build).
+    pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
+        if let Some(why) = crate::nash_gpu::refusal(self.setup.compat) {
+            return Err(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED));
+        }
+        self.gpu = Some(GpuFlush { strict, on: true, failure: None, batches: 0, tasks: 0, pairs: 0 });
+        Ok(())
+    }
+
+    /// The GPU state of the solve (None: the CPU only).
+    pub fn gpu(&self) -> Option<&GpuFlush> {
+        self.gpu.as_ref()
+    }
+
+    /// The tasks of one flush on the GPU: Ok(true) when their results are in, Ok(false) when the CPU is to compute them
+    /// (no GPU, or it failed under auto / gpu: recorded, the CPU from then on). A failure under `gpu_only` is an error.
+    fn flush_on_gpu(&mut self, tasks: &mut [Task]) -> Result<bool, String> {
+        use crate::nash_gpu::{Batch, Job, JobOut};
+        let Some(g) = self.gpu.as_mut().filter(|g| g.on) else { return Ok(false) };
+        let batch = Batch::pack(
+            &tasks
+                .iter()
+                .map(|t| match t {
+                    Task::Table(t) => Job::Table { delta: &t.delta, other: &t.other },
+                    Task::Triple(t) => Job::Triple { delta: &t.delta, reach_c: &t.reach_c, reach_d: &t.reach_d },
+                })
+                .collect::<Vec<_>>(),
+        );
+        let outs = crate::nash_gpu::backend().and_then(|mut b| b.run(&batch)).and_then(|raw| batch.unpack(&raw));
+        match outs {
+            Ok(outs) => {
+                for (task, out) in tasks.iter_mut().zip(outs) {
+                    match (task, out) {
+                        (Task::Table(t), JobOut::Table(rows)) => t.out = rows,
+                        (Task::Triple(t), JobOut::Triple { weight_c, weight_d, total }) => {
+                            t.weight_c = weight_c;
+                            t.weight_d = weight_d;
+                            t.total = total;
+                        }
+                        _ => return Err("preflop GPU batch: results in another order than the tasks".into()),
+                    }
+                }
+                g.batches += 1;
+                g.tasks += batch.heads.len() as u64;
+                g.pairs += batch.heads.iter().map(|h| h.n_changed as u64 * if h.kind == crate::nash_gpu::TABLE { h.n_present as u64 } else { crate::nash_gpu::N as u64 }).sum::<u64>();
+                Ok(true)
+            }
+            Err(e) if g.strict => Err(format!("{}gpu: the GPU failed at iteration {}: {e}", theta_runtime::device::DEVICE_REFUSED, self.iterations + 1)),
+            Err(e) => {
+                g.on = false;
+                g.failure = Some(format!("at iteration {} (after {} batches on the GPU): {e}", self.iterations + 1, g.batches));
+                Ok(false)
+            }
+        }
+    }
+
     /// Computes and applies the deferred three-way updates (`rd.a()`).
     fn flush(&mut self) -> Result<(), String> {
         if self.tasks.is_empty() {
             return Ok(());
         }
         let mut tasks = std::mem::take(&mut self.tasks);
-        run_tasks(&mut tasks, preflop3::table(self.setup.compat)?, self.setup.compat);
+        let table = preflop3::table(self.setup.compat)?;
+        if !self.flush_on_gpu(&mut tasks)? {
+            run_tasks(&mut tasks, table, self.setup.compat);
+        }
         // HRC applies the showdown tables first, then the triples.
         for task in &tasks {
             if let Task::Table(t) = task {
